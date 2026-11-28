@@ -1,7 +1,7 @@
 import {embedDiscoveryCandidates,commitDiscoveryEmbeddings} from './embedding-discovery.js';
 import {EMBEDDING_2_SPACE} from './embedding-2-space.js';
 import {embeddingPolicySql,parseEmbeddingPolicy,embeddingRetrievalMinimum,embeddingCandidateRules,type EmbeddingIndexPolicy} from "./embedding-policy.js";
-import {createEmbeddingClient,embeddingInSpace,embeddingSpaceForClient,embeddingInputHash,holdUntilEmbeddingSpaceReadable} from './embedding-provider.js';
+import {createEmbeddingClient,embeddingInSpace,embeddingSpaceForClient,embeddingInputHash,holdUntilEmbeddingSpaceReadable,readableEmbeddingSpace} from './embedding-provider.js';
 /**
  * Layer 2 — turning one inspiration into evidence for the profile's signals.
  *
@@ -296,7 +296,12 @@ export async function deriveSignalsForInspiration(
   // Support corrections above need no space and are committed. Discovery
   // embeds through the policy-bound client, so without a readable space it
   // waits here, before the capture's embedding and extraction are paid for.
-  if(!deps.embeddingClient)holdUntilEmbeddingSpaceReadable(embeddingPolicy);
+  // Unsettled support returns first: the queue's support retry owns it, and
+  // the wait is only ever recorded for a version whose support settled.
+  if(!deps.embeddingClient&&!readableEmbeddingSpace(embeddingPolicy)){
+    if(supportReview?.retryable)return emptyResult("no_candidates");
+    holdUntilEmbeddingSpaceReadable(embeddingPolicy);
+  }
   const embeddingClient=deps.embeddingClient??createEmbeddingClient(undefined,embeddingPolicy);
 
   /*

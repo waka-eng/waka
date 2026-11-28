@@ -1,5 +1,6 @@
 import {indexEmbeddingSource,EmbeddingIndexNeedsRetry} from './embedding-indexer.js';
-import {EmbeddingProviderUnavailableError} from './embedding-provider.js';
+import {EmbeddingProviderUnavailableError,holdUntilEmbeddingSpaceReadable} from './embedding-provider.js';
+import {embeddingPolicySql,parseEmbeddingPolicy} from './embedding-policy.js';
 import {EMBEDDING_2_SPACE} from './embedding-2-space.js';
 /**
  * Postgres is the queue.
@@ -1054,8 +1055,7 @@ export async function drainBackgroundJobs(
       // A recovered claim's holds are failures, except a missing embedding
       // space: that wait precedes paid discovery, so replay loses nothing.
       if (err instanceof BackgroundJobHeldError && (!(recovered && processorEntered) || err.reason === 'embedding_space')) {
-        if (err.reason === 'cadence') await store.holdJob(job, err.heldUntil);
-        else await store.holdJob(job, err.heldUntil, err.reason);
+        await store.holdJob(job, err.heldUntil, err.reason);
         result.held += 1;
         console.log("[background-jobs] refresh waits", {
           jobId: job.id,
@@ -1172,6 +1172,8 @@ export type ClaimedBackgroundJob = BackgroundJob & {
   /** Queue metadata, separate from the payload passed to job processors. */
   lockDeferral?: unknown;
   terminalRecoveryVersion?: string | null;
+  /** The request version whose support settled before an embedding-space hold. */
+  embeddingSpaceHeld?: string | null;
 };
 
 export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<BackgroundJobResult | void> {
@@ -1370,6 +1372,12 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       const [source] = await getDb().select({ id: inspirations.id }).from(inspirations)
         .where(and(eq(inspirations.id, payload.inspirationId), eq(inspirations.profileId, job.profileId))).limit(1);
       if (!source) return dropPoisonPayload(job);
+      // Support already settled for a version waiting on its space; recheck
+      // that wait before the retry guard, which would read it as a failure.
+      if (job.type === 'derive_signals' && job.embeddingSpaceHeld === job.requestVersion.toString()) {
+        const [owner] = await getDb().select({ policy: embeddingPolicySql(job.profileId) }).from(profiles).where(eq(profiles.id, job.profileId)).limit(1);
+        holdUntilEmbeddingSpaceReadable(parseEmbeddingPolicy(job.profileId, owner?.policy));
+      }
       if (job.type === 'derive_signals' && (job.lastError !== null || job.terminalRecoveryVersion === job.requestVersion.toString())) {
         const dispatch = await derivationRetryDispatchState(getDb(), {
           jobId: job.id, profileId: job.profileId, requestVersion: job.requestVersion.toString(),
@@ -1924,7 +1932,6 @@ async function claimNextBackgroundJob(now = new Date(), overdueBefore?: Date, ca
       attempts = job.attempts + 1,
       rerun_requested = false,
       result = NULL,
-      payload = CASE WHEN jsonb_typeof(job.payload) = 'object' THEN job.payload - 'embeddingSpaceHeld' ELSE job.payload END,
       locked_at = ${nowIso}::timestamptz,
       started_at = ${nowIso}::timestamptz,
       updated_at = ${nowIso}::timestamptz
@@ -1955,9 +1962,10 @@ async function claimNextBackgroundJob(now = new Date(), overdueBefore?: Date, ca
       job.profile_id AS "profileId",
       job.type,
       CASE WHEN jsonb_typeof(job.payload) = 'object'
-        THEN job.payload - ARRAY['lockDeferral','failureDisposition','terminalRecoveryVersion']
+        THEN job.payload - ARRAY['lockDeferral','failureDisposition','terminalRecoveryVersion','embeddingSpaceHeld']
            ELSE job.payload END AS payload,
       job.payload->'lockDeferral' AS "lockDeferral",
+      job.payload->>'embeddingSpaceHeld' AS "embeddingSpaceHeld",
       job.payload->>'terminalRecoveryVersion' AS "terminalRecoveryVersion",
       job.result,
       job.request_version AS "requestVersion",
@@ -2014,6 +2022,7 @@ async function markJobSucceeded(job: BackgroundJob, completion: BackgroundJobRes
           ELSE 'succeeded'::background_job_status
         END,
         result = CASE WHEN rerun_requested THEN NULL ELSE ${completion ? JSON.stringify(completion) : null}::jsonb END,
+        payload = CASE WHEN jsonb_typeof(payload) = 'object' THEN payload - 'embeddingSpaceHeld' ELSE payload END,
         completed_version = GREATEST(completed_version, ${job.requestVersion.toString()}::bigint),
         rerun_requested = false,
         attempts = CASE WHEN rerun_requested THEN 0 ELSE attempts END,
@@ -2035,9 +2044,11 @@ async function markJobSucceeded(job: BackgroundJob, completion: BackgroundJobRes
  * for days must not exhaust itself into `failed` without ever failing), and
  * `last_error` stays clean — there is no error to record.
  *
- * An `embedding_space` hold keeps `last_error`, which the derivation retry
- * guard reads, and marks the claimed version so support state can tell it
- * from active work. The claim clears that mark; new input wakes it.
+ * An `embedding_space` hold is thrown only once support for the claimed
+ * version has settled. It keeps `last_error`, which the derivation retry
+ * guard reads, and marks that version so support state can tell the wait
+ * from active work. A rerun request re-checks soon, as for support; new
+ * input and activation wake it; any other settlement clears the mark.
  */
 async function holdBackgroundJob(job: BackgroundJob, until: Date, reason: BackgroundJobHoldReason = 'cadence'): Promise<void> {
   await getDb().execute(sql`
@@ -2049,10 +2060,11 @@ async function holdBackgroundJob(job: BackgroundJob, until: Date, reason: Backgr
         attempts = GREATEST(attempts - 1, 0),
         last_error = CASE WHEN ${reason} = 'embedding_space' THEN last_error END,
         run_after = CASE WHEN ${reason} = 'cadence' AND payload->>'reason' = 'manual' THEN now()
-          WHEN ${reason} = 'support' AND rerun_requested THEN LEAST(${until.toISOString()}::timestamptz, now() + interval '5 seconds')
+          WHEN ${reason} IN ('support','embedding_space') AND rerun_requested THEN LEAST(${until.toISOString()}::timestamptz, now() + interval '5 seconds')
           ELSE ${until.toISOString()}::timestamptz END,
-        payload = CASE WHEN ${reason} = 'embedding_space' AND jsonb_typeof(payload) = 'object'
-          THEN payload || jsonb_build_object('embeddingSpaceHeld', ${job.requestVersion.toString()}::text) ELSE payload END,
+        payload = CASE WHEN jsonb_typeof(payload) <> 'object' THEN payload
+          WHEN ${reason} = 'embedding_space' THEN payload || jsonb_build_object('embeddingSpaceHeld', ${job.requestVersion.toString()}::text)
+          ELSE payload - 'embeddingSpaceHeld' END,
         result = NULL,
         rerun_requested = false,
         updated_at = now()
@@ -2092,8 +2104,8 @@ async function markJobFailedOrPending(
         -- Return the retry attempt while keeping the job run in the model
         -- budget ledger. A lock can occur after a provider call.
         payload = CASE WHEN jsonb_typeof(payload) <> 'object' THEN payload
-          WHEN rerun_requested THEN payload - 'failureDisposition'
-          ELSE payload || jsonb_build_object('failureDisposition', ${disposition}::text)
+          WHEN rerun_requested THEN payload - ARRAY['failureDisposition','embeddingSpaceHeld']
+          ELSE (payload - 'embeddingSpaceHeld') || jsonb_build_object('failureDisposition', ${disposition}::text)
             || CASE WHEN ${Boolean(lockDeferral?.runAfter)}
               AND request_version = ${job.requestVersion.toString()}::bigint
               THEN jsonb_build_object('lockDeferral', ${JSON.stringify(lockDeferral?.checkpoint ?? null)}::jsonb)

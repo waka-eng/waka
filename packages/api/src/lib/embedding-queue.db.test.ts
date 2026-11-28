@@ -7,7 +7,7 @@ import postgres from 'postgres';
 import {afterAll,beforeAll,beforeEach,expect,it,vi} from 'vitest';
 import {createTestDatabase,type TestDatabase} from '../../test/helpers/index.js';
 import {getDb} from './db.js';
-import {postgresBackgroundJobStore,processBackgroundJob,drainBackgroundJobs,enqueueDeriveSignals,enqueueSignalReembed} from './queue.js';
+import {postgresBackgroundJobStore,processBackgroundJob,drainBackgroundJobs,enqueueDeriveSignals,enqueueSignalReembed,enqueueReviewAnswerDerivation} from './queue.js';
 import {EMBEDDING_2_SPACE} from './embedding-2-space.js';
 import {EMBEDDING_2_CANDIDATE_POLICY} from './embedding-policy.js';
 import {setDefaultModelProviderForTests,type ModelProvider} from './model-provider.js';
@@ -218,17 +218,50 @@ it('runs review-answer support claims, then holds discovery for an unenrolled pr
  expect(review).toHaveBeenCalledOnce();expect(review.mock.calls[0]![0]).toMatchObject({discover:true});expect(wire).toHaveBeenCalledOnce();
  expect((await t.sql`SELECT statement FROM signals WHERE profile_id=${f.profileId}`).map(r=>r.statement)).toContain('I leave room to reconsider plans.');
 });
-it('holds a statement re-embed for an unenrolled profile, and a readable review wakes it instead of polling',async()=>{
+it('holds a statement re-embed for an unenrolled profile and marks it for the activation wake',async()=>{
  const f=await owner(false),[signal]=await t.sql`INSERT INTO signals(profile_id,statement) VALUES(${f.profileId},'The wording I chose myself.') RETURNING id`;
  const request=await enqueueSignalReembed(f.profileId,signal.id);await onlyRunnable('reembed_signal');
  expect(await drainBackgroundJobs({limit:1})).toMatchObject({claimed:1,held:1,failed:0,retried:0});expect(wire).not.toHaveBeenCalled();
- const [held]=await t.sql`SELECT status,attempts,last_error,run_after FROM background_jobs WHERE id=${request.jobId}`;
- expect(held).toMatchObject({status:'pending',attempts:0,last_error:null});expect(new Date(held.run_after).getTime()).toBeGreaterThan(Date.now()+60_000);
- await enroll(f.profileId);
- const [source]=await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${f.profileId},'A little room for something unplanned.') RETURNING id`;
- await reviewAnswer(f.profileId,source.id);const job=await claimOnly('derive_review_answer');
- await t.sql`UPDATE background_jobs SET run_after=${held.run_after} WHERE id=${request.jobId}`;
- await expect(processBackgroundJob(job)).rejects.toMatchObject({name:'BackgroundJobHeldError',reason:'support'});
- expect(new Date((await t.sql`SELECT run_after FROM background_jobs WHERE id=${request.jobId}`)[0].run_after).getTime()).toBeLessThanOrEqual(Date.now());
- expect(review).not.toHaveBeenCalled();
+ const [held]=await t.sql`SELECT status,attempts,last_error,run_after,request_version::text AS version,payload->>'embeddingSpaceHeld' AS mark FROM background_jobs WHERE id=${request.jobId}`;
+ expect(held).toMatchObject({status:'pending',attempts:0,last_error:null,mark:held.version});expect(new Date(held.run_after).getTime()).toBeGreaterThan(Date.now()+60_000);
+});
+it('lets an unsettled support review retry instead of recording an embedding-space wait',async()=>{
+ const f=await owner(false);await building(f.profileId);const text='A little room for something unplanned.',[source]=await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${f.profileId},${text}) RETURNING id`;
+ const [cited]=await t.sql`INSERT INTO signals(profile_id,statement) VALUES(${f.profileId},'I keep space open in my plans.') RETURNING id`;
+ await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id,statement_revision,material_revision) SELECT ${f.profileId},${f.profileId},${cited.id},${source.id},1,personal_revision FROM inspiration_revisions WHERE inspiration_id=${source.id}`;
+ await t.sql`UPDATE inspirations SET text=${text+' Edited.'} WHERE id=${source.id}`;
+ const request=await enqueueDeriveSignals(f.profileId,source.id,'edited');await onlyRunnable('derive_signals');
+ const unavailable=vi.fn(async()=>{throw Error('Synthetic provider outage');}),touched=onlyTheseModelCalls({assessSignalSupport:unavailable});
+ expect(await drainBackgroundJobs({limit:1})).toMatchObject({claimed:1,held:0});
+ expect(unavailable).toHaveBeenCalledOnce();expect(touched).not.toHaveBeenCalled();expect(wire).not.toHaveBeenCalled();
+ const [row]=await t.sql`SELECT last_error,payload->>'embeddingSpaceHeld' AS mark FROM background_jobs WHERE id=${request.jobId}`;
+ expect(row.mark).toBeNull();expect(row.last_error).not.toBeNull();
+ expect(await loadSignalSupportWorkState(getDb(),f.profileId)).toMatchObject({pending:true});
+});
+it('re-holds a settled wait before the derivation retry guard could read it as a failure',async()=>{
+ const f=await owner(false);await building(f.profileId);const [source]=await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${f.profileId},'A little room for something unplanned.') RETURNING id`;
+ const request=await enqueueDeriveSignals(f.profileId,source.id,'created');await onlyRunnable('derive_signals');
+ await t.sql`UPDATE background_jobs SET last_error='{"category":"unexpected"}' WHERE id=${request.jobId}`;
+ const touched=onlyTheseModelCalls();
+ expect(await drainBackgroundJobs({limit:1})).toMatchObject({claimed:1,held:1});
+ // Without its receipt the retry guard reports this claim stale and would settle it unrun.
+ await t.sql`DELETE FROM inspiration_processing WHERE inspiration_id=${source.id}`;
+ const [held]=await t.sql`SELECT run_after,attempts FROM background_jobs WHERE id=${request.jobId}`;
+ expect(await drainBackgroundJobs({limit:1,now:new Date(new Date(held.run_after).getTime()+1000)})).toMatchObject({claimed:1,held:1,succeeded:0,failed:0});
+ expect((await t.sql`SELECT status,attempts,last_error FROM background_jobs WHERE id=${request.jobId}`)[0]).toEqual({status:'pending',attempts:held.attempts,last_error:'{"category":"unexpected"}'});
+ expect(touched).not.toHaveBeenCalled();
+});
+it('re-checks a held review answer within seconds when its answer changes or new work is requested',async()=>{
+ const f=await owner(false);await building(f.profileId);const [source]=await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${f.profileId},'A little room for something unplanned.') RETURNING id`;
+ const answer=await reviewAnswer(f.profileId,source.id);await onlyRunnable('derive_review_answer');
+ const touched=onlyTheseModelCalls(),hold=async()=>{expect(await drainBackgroundJobs({limit:1,now:new Date(Date.now()+10_000)})).toMatchObject({claimed:1,held:1});
+  const [row]=await t.sql`SELECT run_after,request_version::text AS version,payload->>'embeddingSpaceHeld' AS mark FROM background_jobs WHERE id=${answer.jobId}`;
+  expect(row.mark).toBe(row.version);expect(new Date(row.run_after).getTime()).toBeGreaterThan(Date.now()+60_000);};
+ const due=async()=>expect(new Date((await t.sql`SELECT run_after FROM background_jobs WHERE id=${answer.jobId}`)[0].run_after).getTime()).toBeLessThanOrEqual(Date.now()+6_000);
+ await hold();
+ // The answer's own trigger requests the new work.
+ await t.sql`UPDATE review_answers SET answer='I leave room to change my plans, mostly.' WHERE id=${answer.answerId}`;await due();
+ await hold();
+ await getDb().transaction(tx=>enqueueReviewAnswerDerivation(f.profileId,answer.sessionId,answer.answerId,tx));await due();
+ expect(touched).not.toHaveBeenCalled();
 });

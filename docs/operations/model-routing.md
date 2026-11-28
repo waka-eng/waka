@@ -115,12 +115,15 @@ without recounting the approved monitoring cost envelope.
   semantic comparisons. Capture and review-answer derivation still run and
   commit their support corrections, which need no space, then wait before
   the embedding and discovery calls; statement re-embeds wait before the
-  factory. A waiting job returns to pending with its attempt and last
-  error kept, a save shows waiting rather than failed, and the wait does
-  not count as active support work, so readings and principles proceed.
-  Enrollment and activation send no wake, so held work re-checks hourly
-  and proceeds on the first check after activation; new input for a held
-  job re-checks at once. A factory refusal that still surfaces is terminal
+  factory. Unsettled support retries first; a wait is recorded only once
+  support for that request has settled. A waiting job returns to pending
+  with its attempt and last error kept, a save shows waiting rather than
+  failed, and the wait does not count as active support work, so readings
+  and principles proceed. Activation wakes the profile's waiting work in
+  the same transaction; otherwise held work re-checks hourly, and new
+  input or a rerun request re-checks within seconds. New-human enrollment
+  happens at profile creation, before any work exists, so it wakes
+  nothing. A factory refusal that still surfaces is terminal
   and named (`embedding_compatibility_held` or
   `embedding_invalid_configuration`, notice `embedding_space_unavailable`),
   never an ambiguous failure. Production existing profiles need independently

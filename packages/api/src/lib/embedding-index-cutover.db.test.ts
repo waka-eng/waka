@@ -20,6 +20,13 @@ it('uses the actual server capability: CI16 fails closed;17 can enroll an actual
   await expect(activateEmbeddingIndex(t.db,m)).rejects.toMatchObject({code:'unsupported_deadline'});
   expect(await t.sql`SELECT profile_id FROM profile_embedding_indexes WHERE profile_id=${p.id}`).toHaveLength(0);
   expect(await t.sql`SELECT revision::text AS revision FROM generation_revisions WHERE profile_id=${p.id}`).toEqual([g]);
- }else expect(await activateEmbeddingIndex(t.db,m)).toMatchObject({activated:true,profiles:1,providerCalls:0});
+ }else{
+  // Work waiting for this space wakes with the activation; other deferred work keeps its time.
+  const later=new Date(Date.now()+3600000).toISOString();
+  const [waiting]=await t.sql`INSERT INTO background_jobs(profile_id,type,payload,run_after) VALUES(${p.id},'reembed_signal',jsonb_build_object('signalId',${randomUUID()}::text,'embeddingSpaceHeld','1'),${later}) RETURNING id`;
+  const [deferred]=await t.sql`INSERT INTO background_jobs(profile_id,type,payload,run_after) VALUES(${p.id},'reembed_signal',jsonb_build_object('signalId',${randomUUID()}::text),${later}) RETURNING id`;
+  expect(await activateEmbeddingIndex(t.db,m)).toMatchObject({activated:true,profiles:1,providerCalls:0});
+  expect((await t.sql`SELECT id,run_after<=now() AS due FROM background_jobs WHERE profile_id=${p.id} ORDER BY id=${waiting.id} DESC`).map(r=>[r.id,r.due])).toEqual([[waiting.id,true],[deferred.id,false]]);
+ }
  expect(await t.sql`SELECT id FROM embedding_index_attempts WHERE account_id=${a.id}`).toHaveLength(0);
 });

@@ -1,4 +1,5 @@
-/** Privileged keyless C1. No caller proof/checker, provider, queue or repair. */
+/** Privileged keyless C1. No caller proof/checker, provider or repair. Its
+ * only queue write wakes work that was waiting for this space. */
 import {createHash} from 'node:crypto';
 import {sql} from 'drizzle-orm';
 import type {PostgresJsDatabase} from 'drizzle-orm/postgres-js';
@@ -96,6 +97,9 @@ export async function activateEmbeddingIndex(db:Db,value:unknown){
   if(Date.parse(m.expiresAt)<=Date.now())throw new EmbeddingCutoverRefused('deadline');
   for(const p of [...m.profiles].sort((a,b)=>a.id.localeCompare(b.id)))await tx.execute(sql`UPDATE profile_embedding_indexes SET active_space=${m.targetSpace},active_epoch=active_epoch+1,active_threshold_policy=${m.thresholdPolicy},building_space=NULL,building_threshold_policy=NULL,cutover_covered_version=${p.frontier}::bigint,updated_at=clock_timestamp() WHERE profile_id=${p.id}::uuid`);
   await tx.execute(sql`SELECT advance_generation_revisions(${ids(m)})`);
+  // One statement, never waiting on a claim: a skipped row keeps its hourly check.
+  await tx.execute(sql`UPDATE background_jobs SET run_after=now() WHERE id IN (SELECT id FROM background_jobs
+   WHERE profile_id=ANY(${ids(m)}) AND status='pending' AND payload ? 'embeddingSpaceHeld' AND run_after>now() FOR UPDATE SKIP LOCKED)`);
   const after=await tuples(tx,m);
   return {activated:true as const,profiles:m.profiles.length,providerCalls:0 as const,coverage:proof.report,measurements:{statementBudgetUnits:statements,fieldPayloadBytes:bytes,elapsedMs:performance.now()-started},privateMetadata:{before,after}};
  },{isolationLevel:'read committed'});

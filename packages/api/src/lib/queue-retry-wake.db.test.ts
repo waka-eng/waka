@@ -148,6 +148,19 @@ it.each([
   } finally { notice.mockRestore(); }
 });
 
+it('re-checks an embedding-space wait soon when a rerun was requested during the claim', async () => {
+  const job = await fixture(0, 3);
+  const until = new Date(Date.now() + 3_600_000);
+  const result = await drainBackgroundJobs({now,limit:1,processor:async () => {
+    await t.sql`UPDATE background_jobs SET rerun_requested=true WHERE id=${job.id}`;
+    throw new BackgroundJobHeldError(until, 'Synthetic space wait', 'embedding_space');
+  }});
+  expect(result).toMatchObject({held:1,failed:0});
+  const [row] = await t.sql`SELECT status,rerun_requested,run_after,payload->>'embeddingSpaceHeld' AS mark FROM background_jobs WHERE id=${job.id}`;
+  expect(row).toMatchObject({status:'pending',rerun_requested:false,mark:'1'});
+  expect(new Date(row.run_after).getTime()).toBeLessThanOrEqual(Date.now() + 6_000);
+});
+
 it('holds a recovered claim that waits on an embedding space, keeping its last error and recovery version', async () => {
   const job = await fixture(0, 3);
   await t.sql`UPDATE background_jobs SET last_error='{"category":"unexpected"}',payload=jsonb_build_object('terminalRecoveryVersion',request_version::text) WHERE id=${job.id}`;

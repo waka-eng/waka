@@ -140,13 +140,7 @@ export async function deriveSignalsForReviewAnswer(input:{profileId:string;sessi
   // Support decisions above need no space and are committed. Discovery does.
   if(!deps.embeddingClient)holdUntilEmbeddingSpaceReadable(generation.embeddingPolicy);
   const [reembedding]=await db.select({id:backgroundJobs.id}).from(backgroundJobs).where(and(eq(backgroundJobs.profileId,input.profileId),eq(backgroundJobs.type,'reembed_signal'),inArray(backgroundJobs.status,['pending','running']))).limit(1);
-  if(reembedding){
-    // A re-embed held while the space was unreadable would otherwise sleep
-    // out its hourly check while this answer polls every five seconds.
-    await db.execute(sql`UPDATE background_jobs SET run_after=now() WHERE profile_id=${input.profileId}::uuid AND type='reembed_signal'
-      AND status='pending' AND run_after>now() AND payload ? 'embeddingSpaceHeld'`);
-    throw new BackgroundJobHeldError(new Date(Date.now()+5000),'Signal wording is being indexed');
-  }
+  if(reembedding)throw new BackgroundJobHeldError(new Date(Date.now()+5000),'Signal wording is being indexed');
   const embedding=deps.embeddingClient??createEmbeddingClient(undefined,generation.embeddingPolicy);
   embeddingSpaceForClient(embedding);
   const request=modelInput(material,[],true);await beforeModel();const discovered=parseReviewAnswerDerivation(await provider.deriveReviewAnswer(request),request);
