@@ -16,7 +16,7 @@ export interface TopOfMindQualityContext {
 export const REVIEW_SOURCE_CHARS = 1600;
 
 export interface ReadingQualityRejection {
-  reason: 'language' | 'single_source' | 'copied_source' | 'dash';
+  reason: 'language' | 'korean_style' | 'single_source' | 'copied_source' | 'dash' | 'stock_phrase';
   fields: Array<'body' | 'belief' | 'prompt'>;
   distinctOrigins: number;
 }
@@ -97,6 +97,34 @@ export function copiesSource(text: string, sources: readonly string[]): boolean 
   });
 }
 
+/**
+ * THE FORMULA'S TELLS (live eval, 2026-11-28). Readings across eight people
+ * kept reaching for the same scaffolding ("These saves suggest", "is taking
+ * shape", "is moving from X to Y"). A phrase that fits every reading says
+ * nothing about this one, so it sends the entry back for a rewrite.
+ */
+const STOCK_PHRASES: readonly RegExp[] = [
+  /\bthese (saves|inspirations|pulses|signals) (suggest|show|reveal|point)/iu,
+  /\bthe possibility taking shape\b/iu,
+  /\btaking shape\b/iu,
+  /\b(is|are|you're|you are) moving from\b[^.!?]*\bto\b/iu,
+  /\bsomething is shifting\b/iu,
+  /\ba (quiet|deeper) (thread|pattern) (runs|emerges)\b/iu,
+];
+export function usesStockPhrase(text: string): boolean {
+  return STOCK_PHRASES.some(phrase => phrase.test(text));
+}
+
+/**
+ * The founder's Korean copy rule: no formal 니다 endings (됩니다, 옮겨갑니다,
+ * 있습니다), and none of the product-internal or stiff words people do not
+ * say about themselves. Korean readings only; English is untouched.
+ */
+export const KOREAN_BANNED_WORDS = ['영감', '시그널', '신호', '노트', '간직', '리뷰', '당신', '메모리'] as const;
+export function breaksKoreanStyle(text: string): boolean {
+  return /니다(?=[\s.!?。,"”’)\]]|$)/u.test(text) || KOREAN_BANNED_WORDS.some(word => text.includes(word));
+}
+
 /** Dashes as punctuation: an em or en dash anywhere, or a hyphen standing
  * alone between spaces. Hyphenated words are fine. */
 export function usesDash(text: string): boolean {
@@ -130,12 +158,16 @@ export function readingQualityIssue(entry: {
   };
   const wrongLanguage = fields.filter(field => !readingMatchesLocale(entry[field]!, context.locale));
   if (wrongLanguage.length) return reject('language', wrongLanguage);
+  const stiffKorean = context.locale === 'ko-KR' ? fields.filter(field => breaksKoreanStyle(entry[field]!)) : [];
+  if (stiffKorean.length) return reject('korean_style', stiffKorean);
   if (distinctReadingOrigins(entry.citedSignalIds, context) < 2) return reject('single_source', []);
   const sources = [...context.sourceTexts.values()].flat();
   const copied = fields.filter(field => copiesSource(entry[field]!, sources));
   if (copied.length) return reject('copied_source', copied);
   const dashed = fields.filter(field => usesDash(entry[field]!));
   if (dashed.length) return reject('dash', dashed);
+  const stock = fields.filter(field => usesStockPhrase(entry[field]!));
+  if (stock.length) return reject('stock_phrase', stock);
   return null;
 }
 
@@ -155,6 +187,8 @@ export function readingFeedback(code: string, locale: SupportedLocale): string {
     case 'single_source': return 'Connect at least two different saves in each entry; signals from one save count as one.';
     case 'copied_source': return 'Do not copy a sentence from a save. Use your own words, with at most one quote of eight words or fewer.';
     case 'dash': return 'Use no dashes as punctuation; use a period or a comma.';
+    case 'korean_style': return `End no Korean sentence in 니다 (write 돼요, 옮겨가요, 있어요), and never use these words: ${KOREAN_BANNED_WORDS.join(', ')}.`;
+    case 'stock_phrase': return 'Drop the stock phrases ("These saves suggest", "taking shape", "is moving from X to Y"). Say the particular thing plainly, and open differently.';
     case 'grounding': return 'Remove every event, person, action, habit or quote the saves do not show. Interpretation may stay.';
     case 'synthesis': return 'Name what two or more saves share instead of restating one of them.';
     case 'generic': return 'It would be true of almost anyone. Name the particular thing, act, place or phrase these saves share.';

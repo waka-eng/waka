@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { copiesSource, readingFeedback, readingMatchesLocale, readingQualityIssue, reviewReadingEntries, usesDash, type TopOfMindQualityContext } from './top-of-mind-quality.js';
+import { breaksKoreanStyle, copiesSource, readingFeedback, readingMatchesLocale, readingQualityIssue, reviewReadingEntries, usesDash, usesStockPhrase, type TopOfMindQualityContext } from './top-of-mind-quality.js';
 import { approveReadingReview } from '../../test/helpers/top-of-mind-review.js';
 import { applyTopOfMindComparison, buildTopOfMindComparisonRequest, buildTopOfMindReviewRequest, buildTopOfMindSynthesisRequest, parseTopOfMindReview } from '../queue/gemini.js';
 import type { TopOfMindSynthesisInput } from './model-provider.js';
@@ -297,8 +297,28 @@ describe('quotation detection', () => {
     expect(usesDash('A well-worn, re-read book.')).toBe(false);
     expect(readingQualityIssue({ ...entry, body: 'Small navigation choices — they shape the whole experience for you.' }, context)).toBe('dash');
   });
+  /* The live eval's formula tells and the founder's Korean copy rule
+     (2026-11-28): each sends the entry back for one rewrite. */
+  it('rejects the formula\'s stock phrases, and keeps a plain observation', () => {
+    for (const body of ['These saves suggest a slower year for you and your family.', 'A quieter way of working is taking shape in your notes.',
+      'You are moving from busy weeks to slow mornings at the window.']) {
+      expect(usesStockPhrase(body)).toBe(true);
+      expect(readingQualityIssue({ ...entry, body }, context)).toBe('stock_phrase');
+    }
+    expect(usesStockPhrase('You moved the plants to the window, and the weeks got slower.')).toBe(false);
+  });
+  it('rejects formal 니다 endings and the banned words in Korean readings only', () => {
+    const ko = { ...context, locale: 'ko-KR' as const };
+    for (const body of ['작은 선택이 경험을 바꾼다는 걸 알게 됩니다.', '관심이 내비게이션으로 옮겨갑니다', '당신은 작은 실험을 좋아해요.', '이 영감은 작은 실험에서 와요.', '노트마다 같은 질문이 있어요.']) {
+      expect(breaksKoreanStyle(body)).toBe(true);
+      expect(readingQualityIssue({ ...entry, body }, ko)).toBe('korean_style');
+    }
+    expect(readingQualityIssue({ ...entry, body: '작은 길찾기 선택이 경험 전체를 바꾼다는 걸 계속 보고 있어요.' }, ko)).toBeNull();
+    expect(readingQualityIssue({ ...entry, body: 'You keep the notes you would never show anyone, and the memos too.' }, context)).toBeNull();
+    expect(readingFeedback('korean_style', 'ko-KR')).toContain('니다');
+  });
   it('turns rejection codes into plain instructions, never wording or source text', () => {
-    for (const code of ['single_source', 'copied_source', 'dash', 'grounding', 'generic', 'synthesis', 'language', 'empty', 'unknown_code']) {
+    for (const code of ['korean_style', 'stock_phrase', 'single_source', 'copied_source', 'dash', 'grounding', 'generic', 'synthesis', 'language', 'empty', 'unknown_code']) {
       const line = readingFeedback(code, 'ko-KR');
       expect(line.length).toBeGreaterThan(10);
       expect(usesDash(line)).toBe(false);
