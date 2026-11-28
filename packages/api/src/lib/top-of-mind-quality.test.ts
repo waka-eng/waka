@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { copiesSource, readingMatchesLocale, readingQualityIssue, reviewReadingEntries, type TopOfMindQualityContext } from './top-of-mind-quality.js';
+import { copiesSource, readingFeedback, readingMatchesLocale, readingQualityIssue, reviewReadingEntries, usesDash, type TopOfMindQualityContext } from './top-of-mind-quality.js';
 import { approveReadingReview } from '../../test/helpers/top-of-mind-review.js';
 import { applyTopOfMindComparison, buildTopOfMindComparisonRequest, buildTopOfMindReviewRequest, buildTopOfMindSynthesisRequest, parseTopOfMindReview } from '../queue/gemini.js';
 import type { TopOfMindSynthesisInput } from './model-provider.js';
@@ -274,6 +274,36 @@ describe('quotation detection', () => {
   it('allows fresh wording with a shared topic or product name', () => {
     expect(copiesSource('You connect quick experiments with clearer navigation.', [...context.sourceTexts.values()].flat())).toBe(false);
     expect(copiesSource('You are exploring how WAKA can support reflection.', ['I tried WAKA today.'])).toBe(false);
+  });
+  /* The old rule rejected any five shared words, so the person could never
+     be quoted. One short quote is now how a reading shows its evidence
+     (2026-11-28); a reading made mostly of one of their sentences is not. */
+  it('allows one quote of eight words or fewer, inside a reading that is mostly its own', () => {
+    const source = 'I like cities at 6am, before they decide what they are. The rest of the day is noise.';
+    expect(copiesSource('A window, an empty bench, a city at 6am. You save the moment just "before they decide what they are". The spaces you want still have room left in them.', [source])).toBe(false);
+    expect(copiesSource('You keep the hour “before they decide what they are” and nothing after it, which is a choice about room.', [source])).toBe(false);
+  });
+  it('rejects two quotes, a quote over eight words, and an entry that is mostly one source sentence', () => {
+    const source = 'I like cities at 6am, before they decide what they are. The rest of the day is noise.';
+    expect(copiesSource('You keep "cities at 6am" and "the rest of the day is noise" apart.', [source])).toBe(true);
+    expect(copiesSource('You wrote "I like cities at 6am, before they decide what they are" and meant it.', [source])).toBe(true);
+    expect(copiesSource('So: I like cities at 6am, before they decide what they are!', [source])).toBe(true);
+    expect(copiesSource('i like cities at 6am before they decide what they are, truly', [source.normalize('NFD')])).toBe(true);
+  });
+  it('rejects dashes used as punctuation in any generated field, and keeps hyphenated words', () => {
+    expect(usesDash('You keep the hour — and nothing after it.')).toBe(true);
+    expect(usesDash('Late nights – never alone.')).toBe(true);
+    expect(usesDash('Late nights - never alone.')).toBe(true);
+    expect(usesDash('A well-worn, re-read book.')).toBe(false);
+    expect(readingQualityIssue({ ...entry, body: 'Small navigation choices — they shape the whole experience for you.' }, context)).toBe('dash');
+  });
+  it('turns rejection codes into plain instructions, never wording or source text', () => {
+    for (const code of ['single_source', 'copied_source', 'dash', 'grounding', 'generic', 'synthesis', 'language', 'empty', 'unknown_code']) {
+      const line = readingFeedback(code, 'ko-KR');
+      expect(line.length).toBeGreaterThan(10);
+      expect(usesDash(line)).toBe(false);
+    }
+    expect(readingFeedback('language', 'ko-KR')).toContain('Korean');
   });
 });
 

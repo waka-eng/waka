@@ -10,11 +10,14 @@
  *     model's only job is to say what pattern this capture is evidence of.
  *
  *   synthesizeTopOfMind — layer 3, per refresh. Reads the profile's selected
- *     signals and returns the WHOLE artifact. The artifact is the unit: a
- *     model asked to patch entries has to reason about diffs it cannot see,
- *     and every incremental variant of this call in practice drifted into
- *     appending. It may also answer "nothing changed", which is a decision
- *     the caller records as a version rather than a silent no-op.
+ *     signals and the saves behind them, and returns the WHOLE artifact. The
+ *     artifact is the unit: a model asked to patch entries has to reason
+ *     about diffs it cannot see, and every incremental variant of this call
+ *     in practice drifted into appending. The personal prompt no longer
+ *     offers "nothing changed" (2026-11-28); a legacy `noChange` is still
+ *     parsed as an advisory hint. `judgeTopOfMindCandidates` (optional) ranks
+ *     and critiques candidate readings for the harness in
+ *     lib/top-of-mind-harness.ts.
  *
  * Everything below the interface is deliberately shallow. Selection, ranking,
  * validation, versioning, and the lock rule live in lib/signal-match-or-mint.ts
@@ -232,7 +235,23 @@ export interface TopOfMindSynthesisInput {
    * shared voice rather than to one person.
    */
   group?: { name: string; memberNames: string[] };
+  /**
+   * THE MATERIAL ITSELF. The supporting saves of the selected signals, each
+   * rendered by `renderSaveMaterial` (bounded), newest and most cited first.
+   * Signals are the index the entries cite; these are what the reading is
+   * written from. Absent on legacy callers, which then read statements only.
+   */
+  saves?: Array<{ id: string; savedAt: Date; signalIds: string[]; material: string }>;
+  /** Harness only: the angle one candidate looks from first. */
+  angle?: TopOfMindCandidateAngle;
+  /**
+   * Harness only: a draft to improve and the concrete reasons it fell short
+   * (a judge's critique, or the publication checks' rejection reasons).
+   */
+  revision?: { draft: TopOfMindSynthesisEntry[]; reasons: string[] };
 }
+
+export type TopOfMindCandidateAngle = 'connection' | 'tension' | 'change';
 
 export interface TopOfMindSynthesisEntry {
   type: TopOfMindEntryType;
@@ -280,6 +299,9 @@ export interface TopOfMindReviewResult {
      * specific, for verdicts recorded before the check existed. */
     specific?: boolean;
     supportingInspirationIds: string[];
+    /** One short sentence naming what is wrong, when something is. It is
+     * fed back to the writer on the one retry, never shown or logged. */
+    problem?: string | null;
     /** Smallest opposite-reading set covering this entry's complete meaning.
      * [] means uncovered. Required on both sides during an evaluation. */
     coveredByIndices?: number[];
@@ -287,6 +309,34 @@ export interface TopOfMindReviewResult {
     coveredByLeadingEntry?: boolean;
     /** Index of the specific leading entry the comparison actually saw. */
     leadingEntryIndex?: number;
+  }>;
+}
+
+/**
+ * The candidate judge: scores lead entries on the six things a reading that
+ * lands does, and says concretely what each one gets wrong. Used twice per
+ * refresh: to critique the candidates (its reasons drive one revision) and to
+ * choose between the best candidate and its revision. Fact checks stay with
+ * the publication reviewer; this call only ranks and critiques.
+ */
+export interface TopOfMindJudgeInput {
+  preferredLocale: SupportedLocale;
+  candidates: Array<{ body: string; belief?: string | null; prompt?: string | null; saveIds: string[] }>;
+  saves: Array<{ id: string; material: string }>;
+}
+
+export const TOP_OF_MIND_JUDGE_CRITERIA = ['specific', 'surprising', 'connective', 'tension', 'evidenced', 'confident'] as const;
+export type TopOfMindJudgeCriterion = (typeof TOP_OF_MIND_JUDGE_CRITERIA)[number];
+
+export interface TopOfMindJudgeResult {
+  candidates: Array<{
+    index: number;
+    /** 1..5 per criterion. */
+    scores: Record<TopOfMindJudgeCriterion, number>;
+    /** States an event, person, action or habit no save shows. */
+    inventsFacts: boolean;
+    /** Concrete, short: what to fix. Fed back to the writer, never logged. */
+    reasons: string[];
   }>;
 }
 
@@ -503,8 +553,10 @@ export interface ReflectionQuestionResult {
 /** A hunch: one tentative line from the first saves (insight goal, phase 3). */
 export interface HunchInput {
   preferredLocale: SupportedLocale;
-  /** Newest first, at most six, each with words. */
-  saves: Array<{ id: string; text: string; prompt: string | null }>;
+  /** Newest first, at most six. `material` is the save rendered by
+   * `renderSaveMaterial`, so an image, link or recording saved without typed
+   * words still counts; `text` alone is the legacy shape. */
+  saves: Array<{ id: string; text: string; prompt: string | null; material?: string }>;
   /** Earlier hunches the person said Not quite to, with what they said instead. */
   declined: Array<{ body: string; correction: string }>;
 }
@@ -572,6 +624,8 @@ export interface ModelProvider {
     input: TopOfMindSynthesisInput,
   ): Promise<TopOfMindSynthesisResult>;
   reviewTopOfMind(input: TopOfMindReviewInput): Promise<TopOfMindReviewResult>;
+  /** Optional: a provider without it writes one candidate and no revision. */
+  judgeTopOfMindCandidates?(input: TopOfMindJudgeInput): Promise<TopOfMindJudgeResult>;
 }
 
 let defaultProvider: ModelProvider | null = null;
