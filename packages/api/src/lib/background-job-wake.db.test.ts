@@ -16,6 +16,7 @@ vi.mock('@aws-sdk/client-scheduler', () => ({ SchedulerClient: class { send = st
 import { armBackgroundJobLease, cancelBackgroundJobLease, cancelBackgroundJobWakes, prepareBackgroundJobWake, recoverBackgroundJobWakes,
   type BackgroundJobWake, retireBackgroundJobWake } from './background-job-wake.js';
 import { drainBackgroundJobs, postgresBackgroundJobStore } from './queue.js';
+import { enableFixtureEmbedding2 } from '../../test/helpers/embedding2.js';
 let t: TestDatabase;
 const creates = () => state.send.mock.calls.filter(([command]) => command.constructor.name === 'CreateScheduleCommand');
 const deletes = () => state.send.mock.calls.filter(([command]) => command.constructor.name === 'DeleteScheduleCommand');
@@ -73,6 +74,20 @@ it('recovers schedule transport failure through later activity without an idle t
   expect((await t.sql`SELECT payload FROM background_jobs`)[0]!.payload).toEqual({});
   await recoverBackgroundJobWakes('worker'); expect(creates()).toHaveLength(2);
   await recoverBackgroundJobWakes('worker'); expect(creates()).toHaveLength(2);
+});
+
+it('arms no timer for a parked policy wait and resumes wake repair after enrollment', async () => {
+  const f = await fixture();
+  await t.sql`UPDATE background_jobs SET type='derive_signals',
+    payload=jsonb_build_object('embeddingPolicyWaitVersion',request_version::text) WHERE profile_id=${f.profileId}`;
+  await recoverBackgroundJobWakes('worker');
+  await recoverBackgroundJobWakes('worker');
+  expect(creates()).toHaveLength(0);
+  await enableFixtureEmbedding2(t,f.profileId);
+  await recoverBackgroundJobWakes('worker');
+  await recoverBackgroundJobWakes('worker');
+  expect(creates()).toHaveLength(1);
+  expect(await prepareBackgroundJobWake(event(),new Date('2026-11-01T12:00:01Z'))).toBe(true);
 });
 
 it('keeps a delivered lease marker until retirement is confirmed', async () => {

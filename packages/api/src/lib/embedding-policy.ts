@@ -48,4 +48,4 @@ export function embeddingCandidateRules(policy:EmbeddingIndexPolicy|undefined){
 export function embeddingRetrievalMinimum(policy:EmbeddingIndexPolicy|undefined,task:'chat'|'recall'|'related'|'gardener',legacy:number){return embeddingCandidateRules(policy)?.[task].minimum??legacy;}
 export function embeddingNeedsMeaningReview(model:string){return model===EMBEDDING_2_SPACE.id;}
 /** Single PK InitPlan for a reader whose owner is already authorized. */
-export function activeEmbeddingSpaceSql(profileId:string){return sql<string|null>`(SELECT active_space FROM profile_embedding_indexes WHERE profile_id=${profileId}::uuid AND active_space=${EMBEDDING_2_SPACE.id} AND active_threshold_policy=${EMBEDDING_2_CANDIDATE_POLICY})`;}
+export function activeEmbeddingSpaceSql(profileId:string|SQLWrapper){return sql<string|null>`(SELECT active_space FROM profile_embedding_indexes WHERE profile_id=${profileId}::uuid AND active_space=${EMBEDDING_2_SPACE.id} AND active_threshold_policy=${EMBEDDING_2_CANDIDATE_POLICY})`;}
