@@ -7,10 +7,14 @@ import postgres from 'postgres';
 import {afterAll,beforeAll,beforeEach,expect,it,vi} from 'vitest';
 import {createTestDatabase,type TestDatabase} from '../../test/helpers/index.js';
 import {getDb} from './db.js';
-import {postgresBackgroundJobStore,processBackgroundJob,drainBackgroundJobs,enqueueDeriveSignals} from './queue.js';
+import {postgresBackgroundJobStore,processBackgroundJob,drainBackgroundJobs,enqueueDeriveSignals,enqueueTopOfMindRefresh,hasNearTermRequestedReading,readBackgroundJobRecoveryState} from './queue.js';
+import {prepareBackgroundJobWake} from './background-job-wake.js';
+import * as notices from './job-failure-notices.js';
+import {enableFixtureEmbedding2} from '../../test/helpers/embedding2.js';
 import {EMBEDDING_2_SPACE} from './embedding-2-space.js';
 import {EMBEDDING_2_CANDIDATE_POLICY} from './embedding-policy.js';
 import {setDefaultModelProviderForTests,type ModelProvider} from './model-provider.js';
+import {ModelConfigurationError} from './model-routing.js';
 import {createReviewSession} from './review-sessions.js';
 import {Hono} from 'hono';
 import type {AuthEnv} from './middleware.js';
@@ -132,4 +136,152 @@ it('defers a real publication lock and resumes capture derivation from the stage
   expect((await t.sql`SELECT pending_embedding IS NULL AS cleared,requested_version=completed_version AS done FROM embedding_index_work WHERE source_id=${source.id}`)[0])
    .toEqual({cleared:true,done:true});
  } finally {unlock?.();await holder;await peer.end();}
+});
+
+it('parks linked save and reading on their original requests without spending, scheduling or exposing stale support', async () => {
+ await owner();
+ await owner();
+ const ownerFixture = await owner(false);
+ const {profileId, accountId} = ownerFixture;
+ const [source] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${profileId},'Before I chose a plan.') RETURNING id`;
+ const [signal] = await t.sql`INSERT INTO signals(profile_id,statement) VALUES(${profileId},'I leave room to reconsider plans.') RETURNING id`;
+ await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id) VALUES(${profileId},${profileId},${signal.id},${source.id})`;
+ await t.sql`UPDATE inspirations SET text='I set a new plan after reflection.' WHERE id=${source.id}`;
+ await t.sql`DELETE FROM profile_embedding_indexes WHERE profile_id=${profileId}`;
+ const save = await enqueueDeriveSignals(profileId,source.id,'edited');
+ await t.sql`INSERT INTO background_job_runs(account_id,job_id,request_version,attempt,started_at)
+   VALUES(${accountId},${save.jobId},${save.requestVersion}::bigint,1,now()-interval '1 minute')`;
+ await t.sql`UPDATE background_jobs SET attempts=1 WHERE id=${save.jobId}`;
+ const assess = vi.fn(async (input: Parameters<ModelProvider['assessSignalSupport']>[0]) => ({
+   assessments: input.claims.map(claim => ({signalId:claim.signalId,verdict:'unsupported' as const,sourceIds:[]})),
+ }));
+ setDefaultModelProviderForTests({name:'synthetic',extractSignalCandidates:extract,assessSignalSupport:assess} as unknown as ModelProvider);
+ const notice = vi.spyOn(notices, 'deliverTerminalJobNotices');
+ try {
+   const due = new Date(Date.now()+1000);
+   expect(await drainBackgroundJobs({limit:1,now:due})).toMatchObject({claimed:1,held:1,failed:0,retried:0});
+   const [reading] = await t.sql`SELECT id,request_version::text FROM background_jobs WHERE profile_id=${profileId} AND type='refresh_top_of_mind' AND status='pending'`;
+   const refresh = reading ? {jobId:reading.id,requestVersion:reading.request_version} : await enqueueTopOfMindRefresh(profileId,'signals_changed');
+   expect(await drainBackgroundJobs({now:new Date(Date.now()+2000)})).toMatchObject({claimed:1,held:1,failed:0});
+   const [parked] = await t.sql`SELECT status,attempts,max_attempts,request_version::text,last_error,locked_at,
+     payload->>'embeddingPolicyWaitVersion' AS waiting,
+     to_char(run_after AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "runAfter"
+     FROM background_jobs WHERE id=${save.jobId}`;
+   expect(parked).toMatchObject({status:'pending',attempts:1,max_attempts:3,request_version:save.requestVersion,waiting:save.requestVersion,last_error:null,locked_at:null});
+   const app = humanApp(ownerFixture);
+   const url = '/api/inspirations/'+source.id+'/processing';
+   expect(await (await app.request(url)).json()).toMatchObject({phase:'waiting',stage:'derivation',runAfter:null,canRetry:false,receipt:{id:save.receipt.id}});
+   expect(await (await app.request('/api/inspirations/processing')).json()).toMatchObject({failed:0,items:[{phase:'waiting',stage:'derivation',runAfter:null}]});
+   const [support] = await t.sql`SELECT current FROM signal_support_edges(${signal.id})`;
+   expect(support?.current).toBe(false);
+   const future = new Date(Date.now()+3600000);
+   expect(await prepareBackgroundJobWake({kind:'pending',profileId,runAfter:parked.runAfter,token:randomUUID()},future)).toBe(false);
+   expect(await hasNearTermRequestedReading([{id:refresh.jobId,profileId,requestVersion:refresh.requestVersion}],getDb(),future)).toBe(false);
+   expect(await readBackgroundJobRecoveryState(getDb(),future)).toMatchObject({overdue:0,exhaustedLeases:0});
+   expect(await drainBackgroundJobs({now:future})).toMatchObject({claimed:0,held:0});
+   expect(await t.sql`SELECT id FROM background_job_runs WHERE account_id=${accountId}`).toHaveLength(1);
+   expect(assess).not.toHaveBeenCalled();
+   expect(extract).not.toHaveBeenCalled();
+   expect(wire).not.toHaveBeenCalled();
+   expect(notice).not.toHaveBeenCalled();
+
+   // Reproduce committed valid policy and prepared work, without running a migration operator.
+   await enableFixtureEmbedding2(t,profileId);
+   await t.sql`SELECT embedding_index_request(${profileId}::uuid,'inspiration',${source.id}::uuid,'personal')`;
+   await t.sql`UPDATE background_jobs SET run_after=now()+interval '1 day' WHERE profile_id=${profileId} AND id<>${save.jobId} AND status='pending'`;
+   expect(await prepareBackgroundJobWake({kind:'pending',profileId,runAfter:parked.runAfter,token:randomUUID()},future)).toBe(true);
+   // Simulate drift after a real support commit, before the original
+   // post-support policy read. The paid phase keeps its accounting.
+   await t.sql`CREATE FUNCTION drift_after_fixture_save_support() RETURNS trigger LANGUAGE plpgsql AS $$
+     BEGIN
+       UPDATE profile_embedding_indexes SET active_threshold_policy='synthetic-rejected-policy' WHERE profile_id=NEW.profile_id;
+       RETURN NEW;
+     END $$`;
+   await t.sql`CREATE TRIGGER drift_after_fixture_save_support AFTER INSERT ON signal_support_reviews
+     FOR EACH ROW EXECUTE FUNCTION drift_after_fixture_save_support()`;
+   try {
+     expect(await drainBackgroundJobs({limit:1,now:future})).toMatchObject({claimed:1,held:1,failed:0});
+     expect(await t.sql`SELECT id FROM background_job_runs WHERE job_id=${save.jobId}`).toHaveLength(2);
+     expect(assess).toHaveBeenCalledOnce();
+     expect(extract).not.toHaveBeenCalled();
+     expect(wire).not.toHaveBeenCalled();
+   } finally {
+     await t.sql`DROP TRIGGER drift_after_fixture_save_support ON signal_support_reviews`;
+     await t.sql`DROP FUNCTION drift_after_fixture_save_support()`;
+   }
+   await enableFixtureEmbedding2(t,profileId);
+   expect(await drainBackgroundJobs({limit:1,now:new Date(future.getTime()+1000)})).toMatchObject({claimed:1,succeeded:1,failed:0});
+   expect(await t.sql`SELECT status,attempts,request_version::text,completed_version::text, payload ? 'embeddingPolicyWaitVersion' AS waiting
+     FROM background_jobs WHERE id=${save.jobId}`).toEqual([{
+       status:'succeeded',attempts:2,request_version:save.requestVersion,completed_version:save.requestVersion,waiting:false,
+     }]);
+   expect(assess).toHaveBeenCalledOnce();
+   expect(extract).toHaveBeenCalledOnce();
+   expect(wire).toHaveBeenCalledOnce();
+   expect(await t.sql`SELECT id FROM background_job_runs WHERE account_id=${accountId} AND job_id=${save.jobId}`).toHaveLength(3);
+   expect(notice).not.toHaveBeenCalled();
+ } finally { notice.mockRestore(); }
+});
+
+it('finishes blank unlinked and excluded saves without an active policy or any model calls', async () => {
+ const f = await owner(false);
+ const [blank] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${f.profileId},' ') RETURNING id`;
+ const save = await enqueueDeriveSignals(f.profileId,blank.id,'created');
+ expect(await drainBackgroundJobs({now:new Date(Date.now()+1000)})).toMatchObject({succeeded:1,held:0,failed:0});
+ expect(await (await humanApp(f).request('/api/inspirations/'+blank.id+'/processing')).json())
+   .toMatchObject({phase:'ready',receipt:{id:save.receipt.id}});
+ const [hidden] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${f.profileId},'Synthetic erased source') RETURNING id`;
+ const erase = await enqueueDeriveSignals(f.profileId,hidden.id,'created');
+ await t.sql`UPDATE inspirations SET memory_excluded_at=now() WHERE id=${hidden.id}`;
+ expect(await drainBackgroundJobs({now:new Date(Date.now()+1000)})).toMatchObject({succeeded:1,held:0,failed:0});
+ expect(await t.sql`SELECT status FROM background_jobs WHERE id=${erase.jobId}`).toEqual([{status:'succeeded'}]);
+ expect(extract).not.toHaveBeenCalled();
+ expect(wire).not.toHaveBeenCalled();
+});
+
+it('allows cached save processing with no OpenRouter key and keeps generation configuration failure terminal', async () => {
+ const f = await owner();
+ const [cached] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${f.profileId},'Previously indexed synthetic words.') RETURNING id`;
+ const [other] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${f.profileId},'Another previously indexed save.') RETURNING id`;
+ expect(await drainBackgroundJobs({limit:2,now:new Date(Date.now()+1000)})).toMatchObject({claimed:2,succeeded:2});
+ wire.mockClear();
+ vi.stubEnv('OPENROUTER_API_KEY','');
+ await enqueueDeriveSignals(f.profileId,cached.id,'created');
+ expect(await drainBackgroundJobs({now:new Date(Date.now()+1000)})).toMatchObject({claimed:1,succeeded:1,failed:0});
+ expect(extract).toHaveBeenCalledOnce();
+ expect(wire).not.toHaveBeenCalled();
+
+ const save = await enqueueDeriveSignals(f.profileId,other.id,'created');
+ extract.mockRejectedValueOnce(new ModelConfigurationError('Synthetic generation configuration failure'));
+ const notice = vi.spyOn(notices,'deliverTerminalJobNotices');
+ try {
+   expect(await drainBackgroundJobs({now:new Date(Date.now()+1000)})).toMatchObject({claimed:1,held:0,failed:1});
+   expect(await t.sql`SELECT status,last_error,payload->>'failureDisposition' AS disposition
+     FROM background_jobs WHERE id=${save.jobId}`).toEqual([{status:'failed',last_error:'model_configuration',disposition:'permanent'}]);
+   expect(notice).toHaveBeenCalledExactlyOnceWith(getDb(),save.jobId);
+   expect(await t.sql`SELECT id FROM embedding_index_attempts WHERE source_id=${other.id}`).toHaveLength(1);
+   expect(extract).toHaveBeenCalledTimes(2);
+   expect(wire).not.toHaveBeenCalled();
+ } finally { notice.mockRestore(); }
+});
+
+it('parks the companion index job on a rejected policy instead of rerunning inactive work', async () => {
+ const f = await owner();
+ await t.sql`UPDATE profile_embedding_indexes SET active_threshold_policy='synthetic-rejected-policy' WHERE profile_id=${f.profileId}`;
+ const [source] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${f.profileId},'Synthetic index work awaiting valid policy.') RETURNING id`;
+ const [job] = await t.sql`UPDATE background_jobs SET payload=payload||jsonb_build_object('pendingWake', jsonb_build_object(
+   'kind','pending','profileId',profile_id,'token',gen_random_uuid(),
+   'runAfter',to_char(run_after AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')))
+   WHERE profile_id=${f.profileId} AND type='index_embedding' RETURNING id,request_version::text`;
+ const now = new Date(Date.now()+1000);
+ expect(await drainBackgroundJobs({now})).toMatchObject({claimed:1,held:1,failed:0});
+ expect(await drainBackgroundJobs({now})).toMatchObject({claimed:0});
+ expect(await t.sql`SELECT id FROM background_job_runs WHERE job_id=${job.id}`).toHaveLength(0);
+ expect(wire).not.toHaveBeenCalled();
+ await enableFixtureEmbedding2(t,f.profileId);
+ expect(await drainBackgroundJobs({now})).toMatchObject({claimed:1,succeeded:1,failed:0});
+ expect(await t.sql`SELECT status,request_version::text,completed_version::text FROM background_jobs WHERE id=${job.id}`)
+   .toEqual([{status:'succeeded',request_version:job.request_version,completed_version:job.request_version}]);
+ expect(await t.sql`SELECT status FROM embedding_index_attempts WHERE source_id=${source.id}`).toEqual([{status:'committed'}]);
+ expect(wire).toHaveBeenCalledOnce();
 });

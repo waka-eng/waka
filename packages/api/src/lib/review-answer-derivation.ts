@@ -1,6 +1,7 @@
 import {embedDiscoveryCandidates,commitDiscoveryEmbeddings} from './embedding-discovery.js';
 import {EMBEDDING_2_SPACE} from './embedding-2-space.js';
 import {createEmbeddingClient,embeddingSpaceForClient} from './embedding-provider.js';
+import {requireDerivationEmbedding} from './embedding-policy-wait.js';
 import {and,asc,eq,inArray,sql} from 'drizzle-orm';
 import {backgroundJobs,profiles,reviewAnswerProcessing,reviewSignalSupport,signalReviewEvidence,signals,type BackgroundJob,type BackgroundJobResult} from '../db/index.js';
 import {getDb} from './db.js';
@@ -93,7 +94,9 @@ export async function deriveSignalsForReviewAnswer(input:{profileId:string;sessi
   if(prior?.derivedAt&&prior.materialHash===material.hash&&deps.job&&prior.derivationJobId===deps.job.id&&prior.derivationRequestVersion===deps.job.requestVersion){
     await db.transaction(tx=>guard(tx,material!,generation!));return {status:'replayed' as const};
   }
-  const provider=deps.modelProvider??await getDefaultModelProvider();
+  const requireEmbedding=()=>deps.embeddingClient
+    ? embeddingSpaceForClient(deps.embeddingClient) : requireDerivationEmbedding(generation?.embeddingPolicy);
+  let provider=deps.modelProvider;
   let metered=false;
   const beforeModel=async()=>{if(!metered&&deps.job){await reserveReviewModelRun(deps.job);metered=true;}};
   const sourceHash=material.hash;
@@ -103,6 +106,8 @@ export async function deriveSignalsForReviewAnswer(input:{profileId:string;sessi
     .where(and(eq(signals.profileId,input.profileId),inArray(signals.id,claimIds))).orderBy(asc(signals.id)):[];
   const pending=claims.filter(claim=>!cached.some(row=>row.signalId===claim.id&&row.materialHash===material!.hash&&row.statementRevision===claim.revision&&row.policy===REVIEW_SUPPORT_POLICY));
   if(pending.length){
+    requireEmbedding();
+    provider??=await getDefaultModelProvider();
     const batch=pending.slice(0,SUPPORT_BATCH),request=modelInput(material,batch.map(row=>({signalId:row.id,statement:row.statement})),false);
     await beforeModel();const report=parseReviewAnswerDerivation(await provider.deriveReviewAnswer(request),request);
     await db.transaction(async tx=>{
@@ -137,8 +142,10 @@ export async function deriveSignalsForReviewAnswer(input:{profileId:string;sessi
   if(receipt?.discoveryHash===material.hash){
     await db.transaction(async tx=>{await guard(tx,material!,generation!);await finish(tx,material!,deps,{derived:true,signalIds:touched});});return {status:'derived' as const};
   }
+  requireEmbedding();
   const [reembedding]=await db.select({id:backgroundJobs.id}).from(backgroundJobs).where(and(eq(backgroundJobs.profileId,input.profileId),eq(backgroundJobs.type,'reembed_signal'),inArray(backgroundJobs.status,['pending','running']))).limit(1);
   if(reembedding)throw new BackgroundJobHeldError(new Date(Date.now()+5000),'Signal wording is being indexed');
+  provider??=await getDefaultModelProvider();
   const embedding=deps.embeddingClient??createEmbeddingClient(undefined,generation.embeddingPolicy);
   embeddingSpaceForClient(embedding);
   const request=modelInput(material,[],true);await beforeModel();const discovered=parseReviewAnswerDerivation(await provider.deriveReviewAnswer(request),request);
@@ -155,7 +162,7 @@ export async function deriveSignalsForReviewAnswer(input:{profileId:string;sessi
     await acquireSignalDerivationLock(tx,input.profileId);
     const applied=await applyCandidates(tx,{profileId:input.profileId,inspirationId:null,evidenceOwnerProfileId:input.profileId,
       reviewSource:{answerId:input.answerId,withdrawnSignalIds:new Set(decisions.filter(row=>row.lastExplicit==='unsupported').map(row=>row.signalId)),attach:(transaction,signalId)=>writeReviewEvidence(transaction,material!,signalId)},
-      candidates,embeddingModel:embedding.model,embeddingPolicy:generation!.embeddingPolicy,provider,preferredLocale:material!.locale,now:new Date(),beforeWrites:()=>guard(tx,material!,generation!)});
+      candidates,embeddingModel:embedding.model,embeddingPolicy:generation!.embeddingPolicy,provider:provider!,preferredLocale:material!.locale,now:new Date(),beforeWrites:()=>guard(tx,material!,generation!)});
     const ids=[...applied.matchedSignalIds,...applied.mintedSignalIds];
     const reading=ids.length?await enqueueTopOfMindRefresh(input.profileId,'signals_changed',tx):undefined;
     await finish(tx,material!,deps,{derived:true,discovered:true,reading,signalIds:ids});await commitDiscoveryEmbeddings(tx,input.profileId,discovery?.map(row=>row.attemptId)??[]);return applied;
