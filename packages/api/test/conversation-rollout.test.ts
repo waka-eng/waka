@@ -11,12 +11,13 @@ it('gates enablement to approved production/dev stages and retains an operator o
   expect(sst).toContain('WAKA_MODEL_CHAT: "deepseek/deepseek-v4.1-flash-1017"');
 });
 it('audits the new dev native chat pin while retaining the deliberate manual OR baseline',()=>{
-  expect(workflow).toContain('.chatModel == "gpt-6.1-terra"');
+  const audit=readFileSync(new URL('../../../scripts/dev-gpt-config-audit.mjs',import.meta.url),'utf8');
+  expect(audit).toContain('hostedModelProfile(expected.provider)');
   expect(workflow).toContain('node scripts/dev-gpt-config-audit.mjs');
   expect(ci).toContain('WAKA_MODEL_CHAT: deepseek/deepseek-v4.1-flash-1017');
   expect(ci).toContain('--expected-model=deepseek/deepseek-v4.1-flash-1017');
   expect(sst).toContain('OPENROUTER_GENERATION_MODEL: "deepseek/deepseek-v4.1-flash-1017"');
-  expect(workflow).toContain('.generationModel == "deepseek/deepseek-v4.1-flash-1017"');
+  expect(audit).toContain("env.OPENROUTER_GENERATION_MODEL==='deepseek/deepseek-v4.1-flash-1017'");
   expect(workflow).not.toContain('google/gemini-3.8-flash');
 });
 it('uses the same environment for API and background worker',()=>{

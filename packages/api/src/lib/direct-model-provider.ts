@@ -1,0 +1,79 @@
+/** Task contracts shared by the direct generation providers. */
+import {
+  buildSignalExtractionRequest,parseSignalCandidates,buildSignalSupportRequest,parseSignalSupport,
+  buildSignalMatchJudgementRequest,parseSignalMatchJudgement,buildTopOfMindSynthesisRequest,parseTopOfMindSynthesis,
+  buildTopOfMindReviewRequest,parseTopOfMindReview,buildTopOfMindComparisonRequest,applyTopOfMindComparison,
+  buildPrincipleDistillRequest,parseDistilledPrinciples,buildPrincipleGroundingRequest,parsePrincipleGrounding,
+  buildPrincipleRelationRequest,parsePrincipleRelation,buildDeclarationRouteRequest,parseDeclarationRoute,
+  buildReflectionQuestionRequest,parseReflectionQuestion,buildHunchRequest,parseHunch,buildReviewQuestionRequest,parseReviewQuestion,
+  buildConversationReplyRequest,parseConversationReply,buildReviewAnswerDerivationRequest,parseReviewAnswerDerivation,
+} from '../queue/gemini.js';
+import {MODEL_DECLINED,ModelDidNotAnswerError,DeclarationNotConsideredError,type ModelProvider} from './model-provider.js';
+import type {GenerationTask} from './model-routing.js';
+import type {GeminiShapedRequest} from './generation-schema.js';
+import {emitOperationalMetric} from './operational-metrics.js';
+import {recordOperationalFault} from './operational-fault.js';
+
+// The worker clears model bodies after publication. Keep only a closed outcome
+// on the existing result event so an empty first review can be diagnosed.
+type FirstPrincipleOutput = 'no_proposal' | 'invalid_candidate_list' | 'all_candidates_filtered' | 'candidates_parsed';
+
+function firstPrincipleOutput(raw: unknown, parsed: { candidates: unknown[] }): FirstPrincipleOutput {
+  if (parsed.candidates.length > 0) return 'candidates_parsed';
+  if (!raw || typeof raw !== 'object' || !('candidates' in raw) || !Array.isArray(raw.candidates)) {
+    return 'invalid_candidate_list';
+  }
+  return raw.candidates.length === 0 ? 'no_proposal' : 'all_candidates_filtered';
+}
+
+export function createDirectModelProvider(
+  name: 'openai' | 'anthropic',
+  configFor: (task: GenerationTask) => {model: string; effort: 'low' | 'medium'},
+  call: (task: GenerationTask, request: GeminiShapedRequest, schema: string, label: string) => Promise<unknown>,
+  pinnedModel?: string,
+): ModelProvider {
+  async function ask<T>(task:GenerationTask,label:string,schema:string,request:GeminiShapedRequest,parse:(value:unknown)=>T,
+    onDeclined?:()=>T, describeFirstOutput?:(raw:unknown,parsed:T)=>FirstPrincipleOutput):Promise<T>{
+    const config=configFor(task);
+    const stage=['development','dev','production','local','test'].includes(process.env.WAKA_STAGE??'')?process.env.WAKA_STAGE:'other';
+    const result=(outcome:'accepted'|'declined'|'rejected',firstOutput?:FirstPrincipleOutput)=>emitOperationalMetric({event:'model_result',Stage:stage,Provider:name,
+      task,model:config.model,reasoning:config.effort,outcome,...(firstOutput?{firstPrincipleOutput:firstOutput}:{})}); // No EMF, payloads, errors or identifiers.
+    const payload=await call(task,request,schema,label);
+    if(payload===MODEL_DECLINED){result('declined');if(onDeclined)return onDeclined();throw new ModelDidNotAnswerError(label);}
+    if(payload===null){result('rejected');throw new ModelDidNotAnswerError(label);}
+    try{
+      const parsed=parse(payload);
+      result('accepted',describeFirstOutput?.(payload,parsed));
+      return parsed;
+    }catch(error){result('rejected');recordOperationalFault('provider_failure');throw error;}
+  }
+  return {
+    name,
+    ...(pinnedModel ? { pinnedModel } : {}),
+    answerConversation:input=>ask('chat','conversation reply','conversation_reply',buildConversationReplyRequest(input),value=>parseConversationReply(value,input)),
+    askReflectionQuestion:input=>ask('reflect','reflection follow-up','reflection_question',buildReflectionQuestionRequest(input),value=>parseReflectionQuestion(value,input)),
+    writeHunch:input=>ask('reflect','hunch','hunch',buildHunchRequest(input),value=>parseHunch(value,input)),
+    askReviewQuestion:input=>ask('reflect','review question','review_question',buildReviewQuestionRequest(input),value=>parseReviewQuestion(value,input)),
+    deriveReviewAnswer:input=>ask('extract','review derivation','review_derivation',buildReviewAnswerDerivationRequest(input),value=>parseReviewAnswerDerivation(value,input)),
+    async extractSignalCandidates(input){
+      if(!input.inspiration.text.trim()&&!input.reflections.length&&!input.attachments.length)return {statements:[],category:null};
+      return ask('extract','signal extraction','signal_candidates',buildSignalExtractionRequest(input),value=>parseSignalCandidates(value,input),()=>({statements:[],category:null}));
+    },
+    assessSignalSupport:input=>ask('support','signal support assessment','signal_support',buildSignalSupportRequest(input),parseSignalSupport),
+    judgeSignalMatch:input=>ask('judge','signal match judgement','signal_match',buildSignalMatchJudgementRequest(input),value=>parseSignalMatchJudgement(value,input.alternativeStatement!==undefined)),
+    synthesizeTopOfMind:input=>ask('synthesize','top-of-mind synthesis','top_of_mind',buildTopOfMindSynthesisRequest(input),parseTopOfMindSynthesis),
+    async reviewTopOfMind(input){
+      const reviewed=await ask('review','top-of-mind review','top_of_mind_review',buildTopOfMindReviewRequest(input),parseTopOfMindReview);
+      if(!input.comparison)return reviewed;
+      return ask('judge','top-of-mind comparison','top_of_mind_comparison',buildTopOfMindComparisonRequest(input,reviewed),value=>applyTopOfMindComparison(input,reviewed,value));
+    },
+    distillPrinciples:input=>ask('principles','principle distillation','principles',buildPrincipleDistillRequest(input),value=>parseDistilledPrinciples(value,input),()=>({candidates:[]}),
+      input.firstPrinciple?firstPrincipleOutput:undefined),
+    assessPrincipleGrounding:input=>ask('principles','principle grounding','principle_grounding',buildPrincipleGroundingRequest(input),value=>parsePrincipleGrounding(value,input)),
+    judgePrincipleRelation:input=>ask('principleJudge','principle relation judgement','principle_relation',buildPrincipleRelationRequest(input),value=>parsePrincipleRelation(value,input)),
+    async routeDeclaration(input){
+      try{return await ask('route','declaration routing','declaration_route',buildDeclarationRouteRequest(input),parseDeclarationRoute);}
+      catch(error){if(error instanceof ModelDidNotAnswerError)throw new DeclarationNotConsideredError('Declaration routing returned no usable verdict');throw error;}
+    },
+  };
+}

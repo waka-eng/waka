@@ -16,6 +16,7 @@ import { z } from 'zod';
 import { callOpenRouter, getOpenRouterApiKey, OpenRouterHttpError, GOOGLE_AI_STUDIO_ROUTING } from './openrouter-http.js';
 import {ModelConfigurationError,configuredGenerationProvider} from './model-routing.js';
 import {openAiRequest,callOpenAi,OpenAiHttpError} from './openai-http.js';
+import {AnthropicHttpError,callAnthropicImage} from './anthropic-http.js';
 import {heifInferenceJpeg,HeifImageError} from './heif-image.js';
 
 export const IMAGE_DESCRIPTION_MODEL = "deepseek/deepseek-v4.1-flash-1017";
@@ -223,6 +224,7 @@ export async function describeImage(input: {
   contentType: string;
   openRouterApiKey?: string;
   openAiApiKey?:string;
+  anthropicApiKey?:string;
   /** Injectable so the request shape can be asserted without a network. */
   fetchFn?: typeof fetch;
 }): Promise<string> {
@@ -241,10 +243,15 @@ export async function describeImage(input: {
   }
 
   const contentType = input.contentType.split(';')[0]!.trim().toLowerCase();
-  if(configuredGenerationProvider()==='openai'&&['image/png','image/jpeg','image/webp'].includes(contentType)){
+  const provider = configuredGenerationProvider();
+  const canUseDirectVision = contentType === 'image/png' || contentType === 'image/jpeg' || contentType === 'image/webp';
+  if (canUseDirectVision && (provider === 'openai' || provider === 'anthropic')) {
     try{
-      const result=await callOpenAi(openAiRequest('image',[
-        {role:'system',content:[{type:'input_text',text:DESCRIPTION_PROMPT+'\nReturn only JSON with a description string.'}]},
+      const system = DESCRIPTION_PROMPT+'\nReturn only JSON with a description string.';
+      const result = provider === 'anthropic'
+        ? await callAnthropicImage(system, {mediaType:contentType,bytes:input.bytes}, {apiKey:input.anthropicApiKey,fetchFn:input.fetchFn})
+        : await callOpenAi(openAiRequest('image',[
+        {role:'system',content:[{type:'input_text',text:system}]},
         {role:'user',content:[{type:'input_text',text:'Describe the attached image.'},
           {type:'input_image',image_url:`data:${contentType};base64,${base64FromBytes(input.bytes)}`,detail:'auto'}]},
       ],'image_description',{type:'OBJECT',properties:{description:{type:'STRING'}},required:['description']},800),
@@ -254,7 +261,7 @@ export async function describeImage(input: {
       return parsed.data.description.slice(0,MAX_IMAGE_DESCRIPTION_CHARS);
     }catch(error){
       if(error instanceof ImageDescriptionError)throw error;
-      const status=error instanceof OpenAiHttpError?error.status:undefined;
+      const status=error instanceof OpenAiHttpError || error instanceof AnthropicHttpError ? error.status : undefined;
       throw new ImageDescriptionError('Direct image description failed',{transient:!(error instanceof ModelConfigurationError)&&(status===undefined||isRetryableStatus(status))});
     }
   }

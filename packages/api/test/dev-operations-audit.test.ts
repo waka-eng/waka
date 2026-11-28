@@ -34,7 +34,7 @@ it('projects the complete public canonical profile once in each of the same two 
     const projected=query.match(/^\{environment:\{([^}]*)\},database:Environment\.Variables\.DB_CONNECTION_URL,logGroup:LoggingConfig\.LogGroup\}$/)?.[1];expect(projected).toBeDefined();
     const pairs=projected!.split(',').map(value=>value.split(':'));const keys=pairs.map(([key])=>key!);
     expect(new Set(keys).size).toBe(keys.length);
-    expect(keys.sort()).toEqual([...Object.keys(modelProfile),'PUBLIC_WEB_URL','PUBLIC_API_URL','NODE_ENV','WAKA_INSECURE_COOKIES','WAKA_STAGE','OPENROUTER_GENERATION_MODEL','WAKA_ENRICHMENT_ALLOWED_HOSTS','WAKA_TRUSTED_PROXY_HOPS','WAKA_OPENROUTER_DATA_COLLECTION','WAKA_OPENROUTER_REQUIRE_ZDR'].sort());
+    expect(keys.sort()).toEqual([...Object.keys(modelProfile),'WAKA_ANTHROPIC_MODEL','PUBLIC_WEB_URL','PUBLIC_API_URL','NODE_ENV','WAKA_INSECURE_COOKIES','WAKA_STAGE','OPENROUTER_GENERATION_MODEL','WAKA_ENRICHMENT_ALLOWED_HOSTS','WAKA_TRUSTED_PROXY_HOPS','WAKA_OPENROUTER_DATA_COLLECTION','WAKA_OPENROUTER_REQUIRE_ZDR'].sort());
     for(const [key,value] of pairs)expect(value).toBe('Environment.Variables.'+key);
   }
   expect(JSON.stringify(result)).not.toContain('PRIVATE_DB');

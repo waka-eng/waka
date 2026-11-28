@@ -24,7 +24,7 @@ function files(directory) {
 for (const path of files(dist)) {
   if (!/\.(html|js|css|json)$/.test(path)) continue;
   const source = readFileSync(path, 'utf8');
-  for (const key of ['OPENROUTER_API_KEY', 'GEMINI_API_KEY', 'DB_CONNECTION_URL', 'JWT_SECRET', 'AUTH_SECRET']) {
+  for (const key of ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'OPENROUTER_API_KEY', 'GEMINI_API_KEY', 'DB_CONNECTION_URL', 'JWT_SECRET', 'AUTH_SECRET']) {
     const value = process.env[key];
     if (value && value.length >= 12 && source.includes(value)) throw new Error(`Sensitive ${key} entered the mobile bundle.`);
   }

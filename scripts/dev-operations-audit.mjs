@@ -2,12 +2,12 @@ import {execFileSync} from 'node:child_process';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {verifyRuntimeConfiguration} from './runtime-config-policy.mjs';
-import modelProfile from '../infra/model-profile.json' with {type:'json'};
+import {hostedModelProfile} from '../infra/hosted-generation.mjs';
 
 const stages=new Set(['queue_wait','material_read','context_read','embedding','model','publication_validation']);
 const numeric=value=>typeof value==='number'&&Number.isFinite(value)&&value>=0;
 const modelOperations=new Set(['conversation','signal_extraction','signal_match','signal_support','top_of_mind','principles','principle_relation','principle_grounding','declaration','reflection','review_question','review_derivation','embedding','other']);
-const fields=[...new Set([...Object.keys(modelProfile),'PUBLIC_WEB_URL','PUBLIC_API_URL','NODE_ENV','WAKA_INSECURE_COOKIES','WAKA_STAGE',
+const fields=[...new Set([...Object.keys(hostedModelProfile('anthropic')),'PUBLIC_WEB_URL','PUBLIC_API_URL','NODE_ENV','WAKA_INSECURE_COOKIES','WAKA_STAGE',
   'OPENROUTER_GENERATION_MODEL','WAKA_ENRICHMENT_ALLOWED_HOSTS','WAKA_TRUSTED_PROXY_HOPS',
   'WAKA_OPENROUTER_DATA_COLLECTION','WAKA_OPENROUTER_REQUIRE_ZDR'])];
 const query='{environment:{'+fields.map(key=>`${key}:Environment.Variables.${key}`).join(',')+'},database:Environment.Variables.DB_CONNECTION_URL,logGroup:LoggingConfig.LogGroup}';
@@ -45,7 +45,7 @@ export function summarizeDevEvents(kind,events){
     if(kind==='recovery'&&body.event==='queue_recovery'&&body.Stage==='development')
       readings.push(Object.fromEntries(['OverdueJobs','OldestOverdueMs','ExhaustedLeases','RecoveryChecks']
         .filter(key=>numeric(body[key])).map(key=>[key,body[key]])));
-    if(kind==='usage'&&body.event==='model_usage'&&body.Stage==='development'&&['openrouter','gemini'].includes(body.Provider))
+    if(kind==='usage'&&body.event==='model_usage'&&body.Stage==='development'&&['openrouter','gemini','anthropic','openai'].includes(body.Provider))
       readings.push({provider:body.Provider,...(modelOperations.has(body.operation)?{operation:body.operation}:{}),
         ...(['received','http_error','unknown'].includes(body.outcome)?{outcome:body.outcome}:{}),...Object.fromEntries(['ModelRequests','UnpricedRequests','CostUsd','inputTokens','outputTokens','durationMs']
         .filter(key=>numeric(body[key])).map(key=>[key,body[key]]))});
@@ -75,7 +75,7 @@ export function readDevLogPages(kind,args,awsRead,maxPages=5){
 }
 
 /** Default at most 45 reads (85 at the explicit maximum), never an invocation. */
-export function auditDevOperations({api,worker,now=Date.now(),awsRead,maxLogPages=5,since}){
+export function auditDevOperations({api,worker,now=Date.now(),awsRead,maxLogPages=5,since,provider=process.env.WAKA_GENERATION_PROVIDER}){
   validateDevAuditTargets(api,worker);
   if(!Number.isInteger(maxLogPages)||maxLogPages<1||maxLogPages>10)throw new Error('Log page bound must be between one and ten');
   const start=since===undefined?now-60*60*1000:Date.parse(since);
@@ -103,11 +103,11 @@ export function auditDevOperations({api,worker,now=Date.now(),awsRead,maxLogPage
     }
   }
   if(environments.api&&environments.worker){
-    try{report.configuration=verifyRuntimeConfiguration({api:environments.api.environment,worker:environments.worker.environment},'development');}
+    try{report.configuration=verifyRuntimeConfiguration({api:environments.api.environment,worker:environments.worker.environment},'development',provider);}
     catch{report.failures.push('runtime_policy_failed');}
     report.configuration.apiWorkerDatabaseIdentical=typeof environments.api.database==='string'&&!!environments.api.database&&
       environments.api.database===environments.worker.database;
-    report.configuration.chatModelsMatch=['api','worker'].every(role=>environments[role].environment?.WAKA_MODEL_CHAT===modelProfile.WAKA_MODEL_CHAT);
+    report.configuration.chatModelsMatch=['api','worker'].every(role=>environments[role].environment?.WAKA_MODEL_CHAT===hostedModelProfile(provider).WAKA_MODEL_CHAT);
     report.configuration.restrictivePrivacyOverrides=['api','worker'].every(role=>
       environments[role].environment?.WAKA_OPENROUTER_DATA_COLLECTION==='deny'&&environments[role].environment?.WAKA_OPENROUTER_REQUIRE_ZDR==='1');
     if(!report.configuration.apiWorkerDatabaseIdentical)report.failures.push('runtime_database_mismatch');

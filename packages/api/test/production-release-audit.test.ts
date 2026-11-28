@@ -112,3 +112,17 @@ it('requires production signup closed and human secrets absent in API/worker/pri
  for(const role of ['apiFunctionName','backgroundWorkerFunctionName','principleRefreshFunctionName'] as const)for(const patch of [{WAKA_TURNSTILE_SECRET:'SYNTHETIC_PRIVATE_HUMAN_KEY'},{WAKA_TURNSTILE_SITE_KEY:'synthetic-site'},{WAKA_SIGNUP_ADMISSION:'turnstile'}]){const f=fixture(),read=f.read;const report=auditProductionRelease({...f,read:(args:string[])=>{const row=read(args);return args.at(-1)===f.outputs[role]&&'Environment' in row?{...row,Environment:{Variables:{...row.Environment!.Variables,...patch}}}:row;}});expect(report.passed).toBe(false);expect(report.checks.signupAdmissionIsolated).toBe(false);expect(JSON.stringify(report)).not.toContain('SYNTHETIC_PRIVATE');}
  const f=fixture();Object.assign(f.consumerEnv,{WAKA_TURNSTILE_SECRET:'SYNTHETIC_PRIVATE_HUMAN_KEY'});const r=auditProductionRelease(f);expect(r.checks.cleanupNoSignupSecrets).toBe(false);expect(r.checks.cleanupIsolated).toBe(false);expect(r.passed).toBe(false);
 });
+
+it('verifies Claude on all three production consumers and rejects an inactive credential',async()=>{
+ const {hostedModelProfile}=await import(/* @vite-ignore */resolve(__dirname,'../../../infra/hosted-generation.mjs'));
+ const {auditProductionRelease}=await load();
+ const f=fixture();
+ Object.assign(f.expected,{provider:'anthropic',anthropic:'PRIVATE_CLAUDE'});
+ Object.assign(f.env,hostedModelProfile('anthropic'),{OPENAI_API_KEY:undefined,ANTHROPIC_API_KEY:'PRIVATE_CLAUDE'});
+ const report=auditProductionRelease(f);
+ expect(report.passed).toBe(true);
+ for(const role of ['api','worker','principleRefresh']) expect(report.checks[role+'AnthropicMatches']).toBe(true);
+ expect(JSON.stringify(report)).not.toContain('PRIVATE_CLAUDE');
+ f.env.OPENAI_API_KEY='PRIVATE_OLD';
+ expect(auditProductionRelease(f).passed).toBe(false);
+});

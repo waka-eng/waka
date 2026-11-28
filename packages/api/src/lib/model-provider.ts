@@ -593,6 +593,9 @@ export async function getDefaultModelProvider(): Promise<ModelProvider> {
       if(!process.env.OPENAI_API_KEY?.trim())throw new Error('Selected OpenAI provider requires OPENAI_API_KEY');
       const {createOpenAiModelProvider}=await import('./openai-model-provider.js');
       defaultProvider=timeModelProvider(createOpenAiModelProvider());
+    } else if (selected==='anthropic') {
+      const { createAnthropicModelProvider } = await import('./anthropic-model-provider.js');
+      defaultProvider = timeModelProvider(createAnthropicModelProvider());
     } else if (selected==='openrouter') {
       if(!process.env.OPENROUTER_API_KEY?.trim())throw new Error('Selected OpenRouter provider requires OPENROUTER_API_KEY');
       const { createOpenRouterModelProvider } = await import(
