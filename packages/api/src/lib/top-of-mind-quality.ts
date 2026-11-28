@@ -194,6 +194,64 @@ export function usesDash(text: string): boolean {
   return /[—–]|\s-\s|\s--\s?/u.test(own);
 }
 
+/* SPECIFIC OR SILENT (insight goal, phase 2): words that carry no particular
+   thing. Function words, plus the trait and value vocabulary a horoscope is
+   made of. A reading resting only on these names nothing from its saves. */
+const ABSTRACT_WORDS = new Set(`a an the and or but nor so yet if then than that this these those there here
+of to in on at by for from with without into onto over under about after before between through around
+is are was were be been being am do does did done have has had having can could will would shall should may might must
+not no yes very more most less least much many some any all every each both either neither other another
+own same such just only also even still again ever never always often sometimes really quite rather
+it its i me my mine we us our you your yours they them their he him his she her who whom whose what which when where why how
+keep keeps kept keeping save saves saved saving find finds found finding look looks looking feel feels felt feeling
+want wants wanted seem seems seemed make makes made thing things something anything everything someone anyone everyone
+people person life lives time times world day days way ways part parts kind lot
+value values valued growth grow growing meaning meaningful purpose connection connections connected balance
+journey change changes changing self yourself authentic authenticity deep deeply deeper inner true truth
+important matter matters care cares caring drawn searching search seeking seek beauty beautiful simple simplicity
+moments moment experiences experience reflective curious curiosity heart open mind new ideas idea`.split(/\s+/).filter(Boolean));
+
+const HANGUL_ABSTRACT = new Set(['당신은', '당신', '자신', '자신의', '자신을', '마음', '마음을', '마음이', '의미', '의미를', '의미가',
+  '성장', '성장을', '성장에', '가치', '가치를', '삶', '삶을', '삶의', '사람', '사람들', '사람들과', '사람과', '것', '것을', '것이', '것에',
+  '무언가', '무언가를', '진정한', '깊은', '깊이', '연결', '연결을', '균형', '균형을', '변화', '변화를', '찾고', '찾는', '원해요',
+  '있어요', '있는', '중요한', '소중한', '좋아해요', '좋아하는', '아름다운', '새로운', '순간', '순간을', '모든', '그리고', '하지만',
+  '그런', '이런', '저장한', '저장하는', '계속', '늘', '항상', '더', '잘', '너무', '정말', '조금']);
+
+function readingWords(text: string): string[] {
+  return (text.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
+    .filter(word => /\p{Script=Hangul}/u.test(word) ? !HANGUL_ABSTRACT.has(word) && word.length >= 2
+      : !ABSTRACT_WORDS.has(word) && (word.length >= 3 || /\p{N}/u.test(word)));
+}
+
+/** Two words share a stem: identical, a Latin pair with a common start of
+ * five letters ("hospital", "hospitals"), or Hangul words whose first two
+ * syllables agree ("제주에서", "제주를"), which absorbs particles. */
+function sameStem(left: string, right: string): boolean {
+  if (left === right) return true;
+  const hangul = /\p{Script=Hangul}/u;
+  if (hangul.test(left) && hangul.test(right)) {
+    return [...left].slice(0, 2).join('') === [...right].slice(0, 2).join('');
+  }
+  if (left.length < 5 || right.length < 5) return false;
+  return left.slice(0, 5) === right.slice(0, 5);
+}
+
+/** The cheap half of "specific or silent": a reading must reuse at least one
+ * concrete word or name from the saves it rests on (a place, a person, an
+ * object, an act), not only abstractions. The model reviewer's `specific`
+ * verdict judges the rest; this only catches the readings that name nothing. */
+export function reusesConcreteSourceWord(text: string, sources: readonly string[]): boolean {
+  const sourceWords = [...new Set(sources.flatMap(readingWords))];
+  const words = readingWords(text);
+  if (words.some(word => sourceWords.some(source => sameStem(word, source)))) return true;
+  // A Korean reading of English saves (or the reverse) cannot repeat their
+  // words. Without a shared script this check has nothing to compare, so it
+  // stays silent and leaves the judgement to the reviewer's `specific` verdict.
+  const hangul = (word: string) => /\p{Script=Hangul}/u.test(word);
+  const readingHangul = (text.match(/\p{Script=Hangul}/gu)?.length ?? 0) * 2 >= (text.match(/\p{L}/gu)?.length ?? 0);
+  return !sourceWords.some(source => hangul(source) === readingHangul);
+}
+
 export function readingSourceFingerprint(texts:readonly string[]):string|null {
   const parts = [...new Set(texts.map(normalize).filter(Boolean))].sort();
   return parts.length ? JSON.stringify(parts) : null;
@@ -278,7 +336,21 @@ function feedbackFor(code: string, locale: SupportedLocale): string {
   }
 }
 
-type ReviewEntry =TopOfMindReviewInput['entries'][number] & { citedSignalIds: string[] };
+/** The concrete-word pre-check for one entry, against the saves it cites.
+ * NOT YET IN `readingQualityIssue`: wiring it there rejects the placeholder
+ * bodies ("An actual new reading") that 26 orchestration tests publish, so it
+ * waits for those fixtures to be given real words. Until then the fixture
+ * suite (`top-of-mind-specificity.test.ts`) is its only caller. */
+export function readingSpecificityIssue(entry: {
+  body: string; belief?: string | null; prompt?: string | null; citedSignalIds: string[];
+}, context: TopOfMindQualityContext): 'generic' | null {
+  const text = [entry.body, entry.belief, entry.prompt].filter(field => Boolean(field?.trim())).join('\n');
+  const cited = [...new Set(entry.citedSignalIds.flatMap(id => context.signalOrigins.get(id) ?? []))]
+    .flatMap(id => context.sourceTexts.get(id) ?? []);
+  return reusesConcreteSourceWord(text, cited) ? null : 'generic';
+}
+
+type ReviewEntry = TopOfMindReviewInput['entries'][number] & { citedSignalIds: string[] };
 
 /** One bounded review for new and carried machine entries together. Original
  * IDs come from current evidence, never from a model-provided citation. */
