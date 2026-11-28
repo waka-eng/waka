@@ -1,13 +1,12 @@
 // Run for one stage at a time, before its normal checked deployment.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { projectEnvPath } from './project-env.mjs';
 import { parseEnv } from 'node:util';
 
 const repository = 'waka-eng/waka';
-const defaultFile = join(homedir(), '.config', 'waka', 'claude.env');
+const checkoutRoot = fileURLToPath(new URL('../', import.meta.url));
 
 function github(args, input) {
   const result = spawnSync('gh', args, {
@@ -20,7 +19,7 @@ function github(args, input) {
   }
 }
 
-export function configureHostedGeneration(stage, provider, { file = defaultFile, run = github } = {}) {
+export function configureHostedGeneration(stage, provider, { file, run = github } = {}) {
   if (!['development', 'production'].includes(stage) || !['anthropic', 'openai'].includes(provider)) {
     throw new Error('Usage: node scripts/configure-hosted-generation.mjs development|production anthropic|openai');
   }
@@ -28,9 +27,9 @@ export function configureHostedGeneration(stage, provider, { file = defaultFile,
   const scope = ['--repo', repository];
   if (stage === 'production') scope.push('--env', 'production');
   if (provider === 'anthropic') {
-    const { ANTHROPIC_API_KEY: key } = parseEnv(readFileSync(file, 'utf8'));
+    const { ANTHROPIC_API_KEY: key } = parseEnv(readFileSync(file ?? projectEnvPath(checkoutRoot), 'utf8'));
     if (!key || key.length > 4096 || !/^sk-ant-[\x21-\x7e]+$/.test(key)) {
-      throw new Error('Enter a Claude API key in the private claude.env file.');
+      throw new Error('Enter a Claude API key in the project-root .env file.');
     }
     // Write the credential first. Failure must never enable an unconfigured provider.
     run(['secret', 'set', 'ANTHROPIC_API_KEY_' + suffix, ...scope], key);

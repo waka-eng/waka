@@ -1,11 +1,12 @@
 /** Execute the operator and runner boundaries with disposable credentials. */
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { expect, it, vi } from 'vitest';
 import { hostedModelProfile, generationKeyMatches } from '../../../infra/hosted-generation.mjs';
+import { projectEnvPath } from '../../../scripts/project-env.mjs';
 import { configureHostedGeneration } from '../../../scripts/configure-hosted-generation.mjs';
 
 const root = resolve(__dirname, '../../..');
@@ -16,7 +17,7 @@ const key = 'sk-ant-not-a-real-key';
 
 it.each(['development', 'production'])('selects Claude only after saving the key for %s', stage => {
   const dir = mkdtempSync(resolve(tmpdir(), 'waka-claude-test-'));
-  const file = resolve(dir, 'claude.env');
+  const file = resolve(dir, '.env');
   try {
     const run = vi.fn();
     writeFileSync(file, 'ANTHROPIC_API_KEY=\n');
@@ -76,4 +77,49 @@ it.each(['development', 'production'])('exercises %s workflow preflight with eac
     expect(entry).toBe("${{ env.WAKA_GENERATION_PROVIDER == 'anthropic' && secrets.ANTHROPIC_API_KEY_"+suffix+" || '' }}");
     expect(step.env.OPENAI_API_KEY??step.env.SST_SECRET_OpenAiApiKey).toContain("env.WAKA_GENERATION_PROVIDER == 'openai'");
   }
+});
+
+it('provisions from the primary project .env when invoked in a linked release checkout', () => {
+  const temp = realpathSync(mkdtempSync(resolve(tmpdir(), 'waka-project-env-')));
+  const primary = resolve(temp, 'WAKA project');
+  const release = resolve(temp, 'release checkout');
+  const bin = resolve(temp, 'bin');
+  const receipt = resolve(temp, 'calls');
+  try {
+    mkdirSync(primary);
+    mkdirSync(bin);
+    const git = (...args: string[]) => execFileSync('git', ['-C', primary,
+      '-c', 'user.name=WAKA Test', '-c', 'user.email=test@example.invalid',
+      '-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgSign=false', ...args], {stdio:'ignore'});
+    git('init', '-q');
+    mkdirSync(resolve(primary, 'scripts'));
+    for (const name of ['configure-hosted-generation.mjs', 'project-env.mjs']) {
+      copyFileSync(resolve(root, 'scripts', name), resolve(primary, 'scripts', name));
+    }
+    git('add', 'scripts');
+    git('commit', '-qm', 'fixture');
+    git('worktree', 'add', '--detach', release);
+    expect(projectEnvPath(primary)).toBe(resolve(primary, '.env'));
+    expect(projectEnvPath(release)).toBe(resolve(primary, '.env'));
+
+    writeFileSync(resolve(primary, '.env'), 'ANTHROPIC_API_KEY=' + key + '\nDB_CONNECTION_URL=private-db-fixture\n', {mode:0o600});
+    writeFileSync(resolve(release, '.env'), 'ANTHROPIC_API_KEY=wrong-checkout\n');
+    writeFileSync(resolve(bin, 'gh'), [
+      '#!/bin/sh',
+      'if [ "$1" = secret ]; then [ "$(cat)" = "sk-ant-not-a-real-key" ] || exit 1; fi',
+      'echo "$1:$3" >> "$RECEIPT"',
+    ].join('\n'), {mode:0o700});
+    const env = {PATH:bin+':'+process.env.PATH, HOME:temp, RECEIPT:receipt};
+    for (const stage of ['development', 'production']) {
+      const run = spawnSync(process.execPath,
+        [resolve(release,'scripts/configure-hosted-generation.mjs'),stage,'anthropic'],
+        {cwd:temp,env,encoding:'utf8'});
+      expect(run.status).toBe(0);
+      expect(run.stdout + run.stderr).not.toMatch(/sk-ant-|private-db-fixture/);
+    }
+    expect(readFileSync(receipt,'utf8').trim().split('\n')).toEqual([
+      'secret:ANTHROPIC_API_KEY_DEVELOPMENT', 'variable:WAKA_GENERATION_PROVIDER_DEVELOPMENT',
+      'secret:ANTHROPIC_API_KEY_PRODUCTION', 'variable:WAKA_GENERATION_PROVIDER_PRODUCTION',
+    ]);
+  } finally { rmSync(temp, {recursive:true,force:true}); }
 });
