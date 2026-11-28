@@ -10,13 +10,9 @@ vi.mock("./signal-support-batches.js", async () => {
 });
 
 import { deriveSignalsForInspiration } from "./signal-derivation.js";
-import { EMBEDDING_2_SPACE } from "./embedding-2-space.js";
-import { EMBEDDING_2_CANDIDATE_POLICY } from "./embedding-policy.js";
 
 it("returns missing_inspiration when the source vanishes during coverage planning", async () => {
-  // One stub row answers every read, including the readable-space check that precedes coverage planning.
-  const row = { id: "capture", profileId: "person", visibility: "private", embeddingPolicy: { profileId: "person",
-    activeSpace: EMBEDDING_2_SPACE.id, activeEpoch: "1", activeThresholdPolicy: EMBEDDING_2_CANDIDATE_POLICY, buildingSpace: null } };
+  const row = { id: "capture", profileId: "person", visibility: "private" };
   const chain = { from: () => chain, where: () => chain, limit: async () => [row] };
   const db = { select: () => chain } as never;
   const result = await deriveSignalsForInspiration({ inspirationId: "capture", reason: "edited" }, {

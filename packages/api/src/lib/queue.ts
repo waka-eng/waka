@@ -162,7 +162,7 @@ import { OpenAiHttpError } from './openai-http.js';
 import { ModelConfigurationError } from './model-routing.js';
 import {recordPerformanceStage} from './performance-stages.js';
 import { z } from 'zod';
-import { BackgroundJobHeldError } from './background-job-hold.js';
+import { BackgroundJobHeldError, type BackgroundJobHoldReason } from './background-job-hold.js';
 import { recordOperationalFault } from './operational-fault.js';
 import {QUEUE_RECOVERY_LIMITS,type QueueRecoveryState} from './queue-recovery.js';
 import { loadPendingSignalSupportSources } from './signal-support-state.js';
@@ -331,7 +331,7 @@ export interface BackgroundJobStore {
   ): Promise<void>;
   /** Put a claimed job back to sleep until `until` — a hold, not a failure:
       the claim's attempt is handed back and no error is recorded. */
-  holdJob(job: BackgroundJob, until: Date, reason?: 'support' | 'cadence'): Promise<void>;
+  holdJob(job: BackgroundJob, until: Date, reason?: BackgroundJobHoldReason): Promise<void>;
 }
 
 // ---------------------------------------------------------------------------
@@ -421,7 +421,12 @@ async function enqueueKeyedJob(input: {
         ELSE background_jobs.payload
       END,
       attempts = CASE WHEN ${TERMINAL_JOB_STATUS} THEN 0 ELSE background_jobs.attempts END,
-      run_after = CASE WHEN ${TERMINAL_JOB_STATUS} THEN EXCLUDED.run_after ELSE background_jobs.run_after END,
+      -- New input re-checks a missing embedding space now: its support
+      -- correction needs no space and must not wait for the hourly check.
+      run_after = CASE WHEN ${TERMINAL_JOB_STATUS} THEN EXCLUDED.run_after
+        WHEN background_jobs.status = 'pending'::background_job_status AND background_jobs.payload ? 'embeddingSpaceHeld'
+          THEN LEAST(background_jobs.run_after, EXCLUDED.run_after)
+        ELSE background_jobs.run_after END,
       locked_at = CASE WHEN ${TERMINAL_JOB_STATUS} THEN NULL ELSE background_jobs.locked_at END,
       last_error = CASE WHEN ${TERMINAL_JOB_STATUS} THEN NULL ELSE background_jobs.last_error END,
       rerun_requested = CASE
@@ -1046,9 +1051,11 @@ export async function drainBackgroundJobs(
       if (await store.markSucceeded(job, completion ?? null)) result.succeeded += 1;
     } catch (err) {
       const recovered = job.terminalRecoveryVersion === job.requestVersion.toString();
-      if (err instanceof BackgroundJobHeldError && !(recovered && processorEntered)) {
-        if (err.reason === 'support') await store.holdJob(job, err.heldUntil, 'support');
-        else await store.holdJob(job, err.heldUntil);
+      // A recovered claim's holds are failures, except a missing embedding
+      // space: that wait precedes paid discovery, so replay loses nothing.
+      if (err instanceof BackgroundJobHeldError && (!(recovered && processorEntered) || err.reason === 'embedding_space')) {
+        if (err.reason === 'cadence') await store.holdJob(job, err.heldUntil);
+        else await store.holdJob(job, err.heldUntil, err.reason);
         result.held += 1;
         console.log("[background-jobs] refresh waits", {
           jobId: job.id,
@@ -1917,6 +1924,7 @@ async function claimNextBackgroundJob(now = new Date(), overdueBefore?: Date, ca
       attempts = job.attempts + 1,
       rerun_requested = false,
       result = NULL,
+      payload = CASE WHEN jsonb_typeof(job.payload) = 'object' THEN job.payload - 'embeddingSpaceHeld' ELSE job.payload END,
       locked_at = ${nowIso}::timestamptz,
       started_at = ${nowIso}::timestamptz,
       updated_at = ${nowIso}::timestamptz
@@ -2026,8 +2034,12 @@ async function markJobSucceeded(job: BackgroundJob, completion: BackgroundJobRes
  * moment the floor opens, the claim's attempt is handed back (a job held
  * for days must not exhaust itself into `failed` without ever failing), and
  * `last_error` stays clean — there is no error to record.
+ *
+ * An `embedding_space` hold keeps `last_error`, which the derivation retry
+ * guard reads, and marks the claimed version so support state can tell it
+ * from active work. The claim clears that mark; new input wakes it.
  */
-async function holdBackgroundJob(job: BackgroundJob, until: Date, reason: 'support' | 'cadence' = 'cadence'): Promise<void> {
+async function holdBackgroundJob(job: BackgroundJob, until: Date, reason: BackgroundJobHoldReason = 'cadence'): Promise<void> {
   await getDb().execute(sql`
     WITH held AS (
     UPDATE background_jobs
@@ -2035,10 +2047,12 @@ async function holdBackgroundJob(job: BackgroundJob, until: Date, reason: 'suppo
         locked_at = NULL,
         started_at = NULL,
         attempts = GREATEST(attempts - 1, 0),
-        last_error = NULL,
+        last_error = CASE WHEN ${reason} = 'embedding_space' THEN last_error END,
         run_after = CASE WHEN ${reason} = 'cadence' AND payload->>'reason' = 'manual' THEN now()
           WHEN ${reason} = 'support' AND rerun_requested THEN LEAST(${until.toISOString()}::timestamptz, now() + interval '5 seconds')
           ELSE ${until.toISOString()}::timestamptz END,
+        payload = CASE WHEN ${reason} = 'embedding_space' AND jsonb_typeof(payload) = 'object'
+          THEN payload || jsonb_build_object('embeddingSpaceHeld', ${job.requestVersion.toString()}::text) ELSE payload END,
         result = NULL,
         rerun_requested = false,
         updated_at = now()
@@ -2285,10 +2299,11 @@ function failureDisposition(error: unknown, budgetSpent: boolean): 'retryable' |
     return error.code === 'provider_refused' || error.code === 'input_too_large' ? 'permanent' : 'ambiguous';
   }
   if (error instanceof ModelConfigurationError || (error instanceof OpenRouterHttpError && error.creditRefused)) return 'permanent';
+  // Refused by the client factory, before any embedding request exists, but
+  // possibly after paid work. Work that checks first is held instead; a late
+  // refusal is terminal and named, so no retry repeats the paid part.
+  if (error instanceof EmbeddingProviderUnavailableError) return 'permanent';
   const bounded = budgetSpent ? 'exhausted' : 'retryable';
-  // Refused by the client factory, before any embedding request exists.
-  // Work that checks first is held instead; this names a late refusal.
-  if (error instanceof EmbeddingProviderUnavailableError) return error.code === 'invalid_configuration' ? 'permanent' : bounded;
   if (error instanceof OpenAiHttpError || error instanceof OpenRouterHttpError) {
     if (isRetryableProviderResponse(error)) return bounded;
     if (error.status >= 400 && error.status < 500 && ![408, 409, 429].includes(error.status)) return 'permanent';

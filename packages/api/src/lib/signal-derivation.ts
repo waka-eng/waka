@@ -209,14 +209,6 @@ export async function deriveSignalsForInspiration(
       return emptyResult("no_candidates");
     }
   }
-  // Discovery embeds through the policy-bound client. Without a readable
-  // space it cannot finish, so wait before the paid support review rather
-  // than spend it and fail. Support-only work never embeds.
-  if (!input.supportOnly && !deps.embeddingClient) {
-    const [owner] = await db.select({ embeddingPolicy: embeddingPolicySql(profileId) }).from(profiles)
-      .where(eq(profiles.id, profileId)).limit(1);
-    holdUntilEmbeddingSpaceReadable(parseEmbeddingPolicy(profileId, owner?.embeddingPolicy));
-  }
   const provider = deps.modelProvider ?? (await getDefaultModelProvider());
   // Planning large-source coverage reads the source too; a source deleted
   // mid-run is the same ordinary outcome as below, not a retryable fault.
@@ -301,6 +293,10 @@ export async function deriveSignalsForInspiration(
   ]);
 
   const embeddingPolicy=parseEmbeddingPolicy(profileId,profileRows[0]?.embeddingPolicy);
+  // Support corrections above need no space and are committed. Discovery
+  // embeds through the policy-bound client, so without a readable space it
+  // waits here, before the capture's embedding and extraction are paid for.
+  if(!deps.embeddingClient)holdUntilEmbeddingSpaceReadable(embeddingPolicy);
   const embeddingClient=deps.embeddingClient??createEmbeddingClient(undefined,embeddingPolicy);
 
   /*

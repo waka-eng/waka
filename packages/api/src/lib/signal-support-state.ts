@@ -51,6 +51,10 @@ export async function loadPendingSignalSupportSources(db: Pick<ReturnType<typeof
     ORDER BY e.owner_profile_id, e.inspiration_id`);
 }
 
+/** A job waiting on an unreadable embedding space already committed its
+ * support work for the version it holds; only discovery is waiting. */
+const heldForEmbeddingSpace = sql`(j.status::text = 'pending' AND j.payload->>'embeddingSpaceHeld' IS NOT DISTINCT FROM j.request_version::text)`;
+
 /** Scope includes only the profile's own sources and jobs landing on it —
  * never a retired room job the same person's save once fanned out. */
 export async function loadSignalSupportWorkState(db: Pick<ReturnType<typeof getDb>, 'execute'>, profileId: string) {
@@ -64,13 +68,13 @@ export async function loadSignalSupportWorkState(db: Pick<ReturnType<typeof getD
       -- A legacy room job (deriveIntoProfileId set) never counts as the
       -- owner's own work; the worker settles it unrun.
       AND j.profile_id = p.id AND ${withoutLegacyGroupDestination(sql`j.payload`)}
-      AND i.profile_id = p.id`);
+      AND i.profile_id = p.id AND NOT ${heldForEmbeddingSpace}`);
   const pendingIds = new Set(sources.map((source) => source.inspirationId));
   const relevant = jobs.filter((job) => pendingIds.has(job.inspirationId) ||
     ((job.type === 'review_signal_support' || job.type === 'assess_signal_support') && (job.status === 'pending' || job.status === 'running')));
   const reviewJobs=await db.execute<WorkState>(sql`SELECT DISTINCT j.status::text,j.run_after AS "runAfter",j.locked_at AS "lockedAt"
     FROM background_jobs j JOIN review_answers a ON a.id::text=j.payload->>'answerId' AND a.profile_id=j.profile_id
-    WHERE j.profile_id=${profileId}::uuid AND j.type::text='derive_review_answer'
+    WHERE j.profile_id=${profileId}::uuid AND j.type::text='derive_review_answer' AND NOT ${heldForEmbeddingSpace}
       AND EXISTS(SELECT 1 FROM signal_review_evidence e WHERE e.profile_id=a.profile_id AND e.answer_id=a.id
         AND review_evidence_current(e.profile_id,e.signal_id,e.answer_id) IS NOT TRUE)`);
   const activeJobs = [...relevant,...reviewJobs].filter((job) => job.status === 'pending' || job.status === 'running');

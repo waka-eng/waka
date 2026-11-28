@@ -44,7 +44,7 @@ it.each(['native001','absent control'] as const)('refuses review discovery befor
  const f=await fixture(),embed=vi.fn(async()=>vector);
  const embeddingClient=unavailable==='native001'?{model:'gemini-embedding-001',embed}:undefined;
  await expect(deriveSignalsForReviewAnswer(f.input,{db:t.db as never,modelProvider:provider,embeddingClient}))
-   .rejects.toMatchObject(unavailable==='native001'?{code:'invalid_configuration'}:{name:'BackgroundJobHeldError',reason:'support'});
+   .rejects.toMatchObject(unavailable==='native001'?{code:'invalid_configuration'}:{name:'BackgroundJobHeldError',reason:'embedding_space'});
  expect(derive).not.toHaveBeenCalled();
  expect(embed).not.toHaveBeenCalled();
  expect(await t.sql`SELECT id FROM signals WHERE profile_id=${f.input.profileId}`).toHaveLength(0);

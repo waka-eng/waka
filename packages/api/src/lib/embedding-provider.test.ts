@@ -28,7 +28,7 @@ it('holds queue work, rather than refusing it, exactly where the factory would r
  const now=Date.now();
  for(const policy of [undefined,nativeEmbeddingPolicy(ready.profileId),{...ready,activeThresholdPolicy:PROVISIONAL_EMBEDDING_2_POLICY},{...nativeEmbeddingPolicy(ready.profileId),buildingSpace:EMBEDDING_2_SPACE.id}]){
   let held:unknown;try{holdUntilEmbeddingSpaceReadable(policy);}catch(error){held=error;}
-  expect(held).toBeInstanceOf(BackgroundJobHeldError);expect(held).toMatchObject({reason:'support'});
+  expect(held).toBeInstanceOf(BackgroundJobHeldError);expect(held).toMatchObject({reason:'embedding_space'});
   expect((held as BackgroundJobHeldError).heldUntil.getTime()).toBeGreaterThanOrEqual(now+EMBEDDING_SPACE_RECHECK_MS);
  }
  expect(()=>holdUntilEmbeddingSpaceReadable(ready)).not.toThrow();

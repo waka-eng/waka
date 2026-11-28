@@ -27,12 +27,12 @@ export function readableEmbeddingSpace(policy?:EmbeddingIndexPolicy): EmbeddingS
  * cutover touch no queue), so the hold itself is the re-check. */
 export const EMBEDDING_SPACE_RECHECK_MS = 60 * 60_000;
 
-/** Queue work that will need the policy-bound client waits here, before any
- * paid call, instead of reaching the factory's refusal after it. A retry
- * cannot make a space readable; only enrollment or cutover can. */
+/** Queue work that will need the policy-bound client waits here, after its
+ * embedding-free work and before any paid discovery call, instead of reaching
+ * the factory's refusal. Only enrollment or cutover makes a space readable. */
 export function holdUntilEmbeddingSpaceReadable(policy?:EmbeddingIndexPolicy): void {
   if (!readableEmbeddingSpace(policy)) {
-    throw new BackgroundJobHeldError(new Date(Date.now() + EMBEDDING_SPACE_RECHECK_MS), 'Semantic work waits for a readable embedding space', 'support');
+    throw new BackgroundJobHeldError(new Date(Date.now() + EMBEDDING_SPACE_RECHECK_MS), 'Semantic work waits for a readable embedding space', 'embedding_space');
   }
 }
 

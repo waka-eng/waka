@@ -17,6 +17,7 @@ import type {AuthEnv} from './middleware.js';
 import {createInspirationsRoutes} from '../routes/inspirations.js';
 import {loadInspirationProcessingStatus} from './inspiration-processing-status.js';
 import {EMBEDDING_SPACE_RECHECK_MS} from './embedding-provider.js';
+import {assertSignalSupportSettled,loadSignalSupportWorkState} from './signal-support-state.js';
 import {indexEmbeddingSource} from './embedding-indexer.js';
 let t:TestDatabase;const originalUrl=process.env.DB_CONNECTION_URL!,wire=vi.fn<typeof fetch>();
 const extract=vi.fn(async()=>({statements:[],category:null})),review=vi.fn(async(input:any)=>({assessments:[],statements:[{statement:'I leave room to reconsider plans.',quote:input.answer}]}));
@@ -25,15 +26,15 @@ beforeEach(async()=>{await t.truncateAll();vi.stubEnv('OPENROUTER_API_KEY','SYNT
 afterAll(async()=>{setDefaultModelProviderForTests(null);await getDb().$client.end();vi.unstubAllGlobals();vi.unstubAllEnvs();process.env.DB_CONNECTION_URL=originalUrl;await t?.cleanup();});
 async function owner(active=true){const[a]=await t.sql`INSERT INTO accounts(email) VALUES(${randomUUID()+'@example.test'}) RETURNING id`,[p]=await t.sql`INSERT INTO profiles(account_id,type,name) VALUES(${a.id},'human','Synthetic') RETURNING id`;if(active)await t.sql`INSERT INTO profile_embedding_indexes(profile_id,active_space,active_epoch,active_threshold_policy) VALUES(${p.id},${EMBEDDING_2_SPACE.id},1,${EMBEDDING_2_CANDIDATE_POLICY})`;return{accountId:a.id as string,profileId:p.id as string};}
 async function claimOnly(type:string){await t.sql`UPDATE background_jobs SET run_after=CASE WHEN type::text=${type} THEN now()-interval '1 second' ELSE now()+interval '1 day' END WHERE status='pending'`;const job=await postgresBackgroundJobStore.claimNext(new Date());expect(job?.type).toBe(type);return job!;}
-/** Any provider method fails the test loudly; the call is also recorded. */
-function refuseModelCalls(){const touched=vi.fn();setDefaultModelProviderForTests(new Proxy({},{get:(_,key)=>key==='name'?'synthetic':key==='then'?undefined:(..._args:unknown[])=>{touched(key);throw Error('Held work must not call a model');}}) as unknown as ModelProvider);return touched;}
+/** Any provider method not supplied fails loudly; the attempt is recorded. */
+function onlyTheseModelCalls(allowed:Record<string,unknown>={}){const touched=vi.fn();setDefaultModelProviderForTests(new Proxy(allowed,{get:(target,key)=>key==='name'?'synthetic':key==='then'?undefined:key in target?target[key as string]:(..._args:unknown[])=>{touched(key);throw Error('Held work must not call this model');}}) as unknown as ModelProvider);return touched;}
+async function onlyRunnable(type:string){await t.sql`UPDATE background_jobs SET run_after=CASE WHEN type::text=${type} THEN now()-interval '1 second' ELSE now()+interval '1 day' END WHERE status='pending'`;}
 /** An existing profile being built, not yet activated: sources get index
  * work, but the space is not readable. */
 async function building(profileId:string){await t.sql`INSERT INTO profile_embedding_indexes(profile_id,building_space,building_threshold_policy) VALUES(${profileId},${EMBEDDING_2_SPACE.id},'embedding2.unvalidated')`;}
 /** The activation's end state: a readable space on the existing control row. */
 async function enroll(profileId:string){await t.sql`INSERT INTO profile_embedding_indexes(profile_id,active_space,active_epoch,active_threshold_policy) VALUES(${profileId},${EMBEDDING_2_SPACE.id},1,${EMBEDDING_2_CANDIDATE_POLICY})
  ON CONFLICT(profile_id) DO UPDATE SET active_space=EXCLUDED.active_space,active_epoch=profile_embedding_indexes.active_epoch+1,active_threshold_policy=EXCLUDED.active_threshold_policy,building_space=NULL,building_threshold_policy=NULL`;}
-async function onlyRunnable(type:string){await t.sql`UPDATE background_jobs SET run_after=CASE WHEN type::text=${type} THEN now()-interval '1 second' ELSE now()+interval '1 day' END WHERE status='pending'`;}
 function humanApp(f:{accountId:string;profileId:string},keyScoped=false,access:'read_only'|'read_capture'='read_capture'){
  const app=new Hono<AuthEnv>();app.route('/api/inspirations',createInspirationsRoutes({getDatabase:()=>getDb(),authMiddleware:async(c,next)=>{c.set('session',{sessionId:randomUUID(),account:{id:f.accountId,email:'synthetic@example.test'},profile:{id:f.profileId,accountId:f.accountId,type:'human',name:'Synthetic',preferredLocale:'en-US'},...(keyScoped?{keyScoped:true,keeperAccess:access}:{})});await next();}}));return app;
 }
@@ -146,59 +147,88 @@ it('defers a real publication lock and resumes capture derivation from the stage
  } finally {unlock?.();await holder;await peer.end();}
 });
 
-it('holds capture derivation for an unenrolled profile before any model call, shows it waiting, and resumes after enrollment',async()=>{
+async function reviewAnswer(profileId:string,sourceId:string){
+ const session=(await createReviewSession(t.db as never,profileId,{id:randomUUID(),inspirationIds:[sourceId]}))!,answerId=randomUUID();
+ await t.sql`INSERT INTO review_answers(id,profile_id,session_id,question_job_id,input_hash,context_hash,question,answer,source_count) VALUES(${answerId},${profileId},${session.id},${randomUUID()},'synthetic','synthetic','What stayed with you?','I leave room to change my plans.',1)`;
+ await t.sql`INSERT INTO review_answer_sources(profile_id,session_id,answer_id,inspiration_id,source_revision,referenced) VALUES(${profileId},${session.id},${answerId},${sourceId},1,true)`;
+ const [job]=await t.sql`SELECT id FROM background_jobs WHERE type='derive_review_answer' AND profile_id=${profileId} AND payload->>'answerId'=${answerId}`;
+ return {jobId:job.id as string,answerId,sessionId:session.id as string};
+}
+const supported=()=>vi.fn(async(input:{sources:Array<{id:string}>;claims:Array<{signalId:string}>})=>({assessments:input.claims.map(claim=>({signalId:claim.signalId,verdict:'supported' as const,sourceIds:[input.sources[0]!.id]}))}));
+it('commits support corrections, then holds capture discovery for an unenrolled profile without blocking support state, and resumes after enrollment',async()=>{
  const f=await owner(false);await building(f.profileId);const text='A little room for something unplanned.',[source]=await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${f.profileId},${text}) RETURNING id`;
- // Stale support for this capture: the paid review that used to run, then fail, on an unreadable space.
  const [cited]=await t.sql`INSERT INTO signals(profile_id,statement) VALUES(${f.profileId},'I keep space open in my plans.') RETURNING id`;
  await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id,statement_revision,material_revision) SELECT ${f.profileId},${f.profileId},${cited.id},${source.id},1,personal_revision FROM inspiration_revisions WHERE inspiration_id=${source.id}`;
+ // An edit leaves that support stale; correcting it needs no embedding space.
  await t.sql`UPDATE inspirations SET text=${text+' Edited.'} WHERE id=${source.id}`;
- const request=await enqueueDeriveSignals(f.profileId,source.id,'created');await onlyRunnable('derive_signals');
- const touched=refuseModelCalls(),before=Date.now();
+ const request=await enqueueDeriveSignals(f.profileId,source.id,'edited');await onlyRunnable('derive_signals');
+ // An earlier failure's diagnostic is the derivation retry guard's input; a hold keeps it.
+ await t.sql`UPDATE background_jobs SET last_error='{"category":"unexpected"}' WHERE id=${request.jobId}`;
+ const support=supported(),touched=onlyTheseModelCalls({assessSignalSupport:support}),before=Date.now();
  expect(await drainBackgroundJobs({limit:1})).toMatchObject({claimed:1,held:1,failed:0,retried:0});
- expect(touched).not.toHaveBeenCalled();expect(wire).not.toHaveBeenCalled();
- const [held]=await t.sql`SELECT status,attempts,last_error,run_after FROM background_jobs WHERE id=${request.jobId}`;
- expect(held).toMatchObject({status:'pending',attempts:0,last_error:null});
+ expect(support).toHaveBeenCalledOnce();expect(touched).not.toHaveBeenCalled();expect(wire).not.toHaveBeenCalled();
+ const [held]=await t.sql`SELECT status,attempts,last_error,run_after,request_version::text AS version,payload->>'embeddingSpaceHeld' AS mark FROM background_jobs WHERE id=${request.jobId}`;
+ expect(held).toMatchObject({status:'pending',attempts:0,last_error:'{"category":"unexpected"}',mark:held.version});
  expect(new Date(held.run_after).getTime()).toBeGreaterThanOrEqual(before+EMBEDDING_SPACE_RECHECK_MS);
- expect(await t.sql`SELECT id FROM background_job_runs WHERE account_id=${f.accountId}`).toHaveLength(0);
+ expect(await loadSignalSupportWorkState(getDb(),f.profileId)).toMatchObject({active:false,pending:false,failed:false});
+ await expect(assertSignalSupportSettled(getDb(),f.profileId,new Date())).resolves.toBeUndefined();
  expect(await loadInspirationProcessingStatus(getDb(),{profileId:f.profileId,inspirationId:source.id})).toMatchObject({stage:'derivation',phase:'waiting',canRetry:false});
- // Still unenrolled at the next check: held again, nothing spent.
- const recheck=new Date(new Date(held.run_after).getTime()+1000);
- expect(await drainBackgroundJobs({limit:1,now:recheck})).toMatchObject({claimed:1,held:1,failed:0});expect(touched).not.toHaveBeenCalled();
+ // Still unenrolled at the next check: held again, the committed correction reused.
+ // The reading that correction requested runs meanwhile; it does not wait on discovery.
+ expect(await drainBackgroundJobs({limit:2,now:new Date(new Date(held.run_after).getTime()+1000)})).toMatchObject({claimed:2,succeeded:1,held:1,failed:0});
+ expect(support).toHaveBeenCalledOnce();expect(touched).not.toHaveBeenCalled();
+ // New input does not wait for the hourly check, and is support work until it runs.
+ await t.sql`UPDATE inspirations SET text=${text+' Edited twice.'} WHERE id=${source.id}`;
+ await enqueueDeriveSignals(f.profileId,source.id,'edited');
+ expect(new Date((await t.sql`SELECT run_after FROM background_jobs WHERE id=${request.jobId}`)[0].run_after).getTime()).toBeLessThanOrEqual(Date.now());
+ expect(await loadSignalSupportWorkState(getDb(),f.profileId)).toMatchObject({active:true});
+ expect(await drainBackgroundJobs({limit:1})).toMatchObject({claimed:1,held:1,failed:0});expect(support).toHaveBeenCalledTimes(2);
+ await t.sql`UPDATE background_jobs SET run_after=now()+interval '1 day' WHERE type='refresh_top_of_mind' AND status='pending'`;expect(touched).not.toHaveBeenCalled();
  const [again]=await t.sql`SELECT run_after FROM background_jobs WHERE id=${request.jobId}`;
  await enroll(f.profileId);
  // The coverage an activation proves for existing statements; the capture itself is indexed by its derivation.
  await indexEmbeddingSource(getDb(),{profileId:f.profileId,sourceKind:'signal',sourceId:cited.id,space:EMBEDDING_2_SPACE.id});
- expect((await t.sql`SELECT outcome FROM embedding_index_work WHERE profile_id=${f.profileId} AND source_kind='signal'`)[0].outcome).toBe('current');
- expect((await t.sql`SELECT status FROM background_jobs WHERE id=${request.jobId}`)[0].status).toBe('pending');wire.mockClear();
- const support=vi.fn(async(input:{sources:Array<{id:string}>;claims:Array<{signalId:string}>})=>({assessments:input.claims.map(claim=>({signalId:claim.signalId,verdict:'supported' as const,sourceIds:[input.sources[0]!.id]}))}));
- setDefaultModelProviderForTests({name:'synthetic',extractSignalCandidates:extract,deriveReviewAnswer:review,judgeSignalMatch:async()=>({relation:'same'}),
-  assessSignalSupport:support} as unknown as ModelProvider);
- extract.mockResolvedValueOnce({statements:[{statement:'I leave room to reconsider plans.',quote:text+' Edited.',reason:null,relatedEvidence:[]}],category:null} as never);
- const resumed=await drainBackgroundJobs({limit:1,now:new Date(new Date(again.run_after).getTime()+1000)});
- expect(resumed).toMatchObject({claimed:1,succeeded:1,held:0,failed:0});expect(support).toHaveBeenCalledOnce();expect(extract).toHaveBeenCalledOnce();expect(wire).toHaveBeenCalled();
- expect((await t.sql`SELECT status FROM background_jobs WHERE id=${request.jobId}`)[0].status).toBe('succeeded');
- expect((await t.sql`SELECT statement FROM signals WHERE profile_id=${f.profileId} ORDER BY created_at`).map(r=>r.statement)).toContain('I leave room to reconsider plans.');
+ expect((await t.sql`SELECT outcome FROM embedding_index_work WHERE profile_id=${f.profileId} AND source_kind='signal'`)[0].outcome).toBe('current');wire.mockClear();
+ onlyTheseModelCalls({assessSignalSupport:support,extractSignalCandidates:extract,judgeSignalMatch:async()=>({relation:'same'})});
+ extract.mockResolvedValueOnce({statements:[{statement:'I leave room to reconsider plans.',quote:text+' Edited twice.',reason:null,relatedEvidence:[]}],category:null} as never);
+ expect(await drainBackgroundJobs({limit:1,now:new Date(new Date(again.run_after).getTime()+1000)})).toMatchObject({claimed:1,succeeded:1,held:0,failed:0});
+ expect(support).toHaveBeenCalledTimes(2);expect(extract).toHaveBeenCalledOnce();expect(wire).toHaveBeenCalled();
+ expect((await t.sql`SELECT status,payload->>'embeddingSpaceHeld' AS mark FROM background_jobs WHERE id=${request.jobId}`)[0]).toEqual({status:'succeeded',mark:null});
+ expect((await t.sql`SELECT statement FROM signals WHERE profile_id=${f.profileId}`).map(r=>r.statement)).toContain('I leave room to reconsider plans.');
 });
-it('holds review-answer derivation for an unenrolled profile before its metered call and resumes after enrollment',async()=>{
+it('runs review-answer support claims, then holds discovery for an unenrolled profile, and resumes after enrollment',async()=>{
  const f=await owner(false);await building(f.profileId);const [source]=await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${f.profileId},'A little room for something unplanned.') RETURNING id`;
- const session=(await createReviewSession(t.db as never,f.profileId,{id:randomUUID(),inspirationIds:[source.id]}))!,answerId=randomUUID();
- await t.sql`INSERT INTO review_answers(id,profile_id,session_id,question_job_id,input_hash,context_hash,question,answer,source_count) VALUES(${answerId},${f.profileId},${session.id},${randomUUID()},'synthetic','synthetic','What stayed with you?','I leave room to change my plans.',1)`;
- await t.sql`INSERT INTO review_answer_sources(profile_id,session_id,answer_id,inspiration_id,source_revision,referenced) VALUES(${f.profileId},${session.id},${answerId},${source.id},1,true)`;
- const [job]=await t.sql`SELECT id FROM background_jobs WHERE type='derive_review_answer' AND profile_id=${f.profileId}`;await onlyRunnable('derive_review_answer');
- const touched=refuseModelCalls();
+ const answer=await reviewAnswer(f.profileId,source.id);
+ const [claim]=await t.sql`INSERT INTO signals(profile_id,statement) VALUES(${f.profileId},'I keep space open in my plans.') RETURNING id`;
+ await t.sql`INSERT INTO signal_review_evidence(profile_id,signal_id,session_id,answer_id,statement_revision,answer_revision,source_count,question_context_included) VALUES(${f.profileId},${claim.id},${answer.sessionId},${answer.answerId},1,1,1,true)`;
+ await onlyRunnable('derive_review_answer');
+ const assess=vi.fn(async(input:any)=>({assessments:input.claims.map((row:any)=>({signalId:row.signalId,verdict:'supported',quote:input.answer})),statements:[]}));
+ const touched=onlyTheseModelCalls({deriveReviewAnswer:assess});
  expect(await drainBackgroundJobs({limit:1})).toMatchObject({claimed:1,held:1,failed:0,retried:0});
  expect(touched).not.toHaveBeenCalled();expect(wire).not.toHaveBeenCalled();
- const [held]=await t.sql`SELECT status,attempts,last_error,run_after FROM background_jobs WHERE id=${job.id}`;expect(held).toMatchObject({status:'pending',attempts:0,last_error:null});
- expect(await t.sql`SELECT id FROM review_model_runs WHERE profile_id=${f.profileId}`).toHaveLength(0);
+ expect(assess).toHaveBeenCalledOnce();expect(assess.mock.calls[0]![0]).toMatchObject({discover:false});
+ const [held]=await t.sql`SELECT status,attempts,last_error,run_after,request_version::text AS version,payload->>'embeddingSpaceHeld' AS mark FROM background_jobs WHERE id=${answer.jobId}`;
+ expect(held).toMatchObject({status:'pending',attempts:0,last_error:null,mark:held.version});
+ expect(await loadSignalSupportWorkState(getDb(),f.profileId)).toMatchObject({active:false});
  await enroll(f.profileId);
- setDefaultModelProviderForTests({name:'synthetic',extractSignalCandidates:extract,deriveReviewAnswer:review,judgeSignalMatch:async()=>({relation:'same'})} as unknown as ModelProvider);
+ await indexEmbeddingSource(getDb(),{profileId:f.profileId,sourceKind:'signal',sourceId:claim.id,space:EMBEDDING_2_SPACE.id});wire.mockClear();
+ onlyTheseModelCalls({deriveReviewAnswer:review,judgeSignalMatch:async()=>({relation:'same'})});
+ await t.sql`UPDATE background_jobs SET run_after=now()+interval '1 day' WHERE type='refresh_top_of_mind' AND status='pending'`;
  expect(await drainBackgroundJobs({limit:1,now:new Date(new Date(held.run_after).getTime()+1000)})).toMatchObject({claimed:1,succeeded:1,held:0,failed:0});
- expect(review).toHaveBeenCalledOnce();expect(wire).toHaveBeenCalledOnce();
- expect((await t.sql`SELECT statement FROM signals WHERE profile_id=${f.profileId}`)[0].statement).toBe('I leave room to reconsider plans.');
+ expect(review).toHaveBeenCalledOnce();expect(review.mock.calls[0]![0]).toMatchObject({discover:true});expect(wire).toHaveBeenCalledOnce();
+ expect((await t.sql`SELECT statement FROM signals WHERE profile_id=${f.profileId}`).map(r=>r.statement)).toContain('I leave room to reconsider plans.');
 });
-it('holds a statement re-embed for an unenrolled profile without reaching the embedding factory',async()=>{
+it('holds a statement re-embed for an unenrolled profile, and a readable review wakes it instead of polling',async()=>{
  const f=await owner(false),[signal]=await t.sql`INSERT INTO signals(profile_id,statement) VALUES(${f.profileId},'The wording I chose myself.') RETURNING id`;
  const request=await enqueueSignalReembed(f.profileId,signal.id);await onlyRunnable('reembed_signal');
  expect(await drainBackgroundJobs({limit:1})).toMatchObject({claimed:1,held:1,failed:0,retried:0});expect(wire).not.toHaveBeenCalled();
- expect((await t.sql`SELECT status,attempts,last_error FROM background_jobs WHERE id=${request.jobId}`)[0]).toEqual({status:'pending',attempts:0,last_error:null});
+ const [held]=await t.sql`SELECT status,attempts,last_error,run_after FROM background_jobs WHERE id=${request.jobId}`;
+ expect(held).toMatchObject({status:'pending',attempts:0,last_error:null});expect(new Date(held.run_after).getTime()).toBeGreaterThan(Date.now()+60_000);
+ await enroll(f.profileId);
+ const [source]=await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${f.profileId},'A little room for something unplanned.') RETURNING id`;
+ await reviewAnswer(f.profileId,source.id);const job=await claimOnly('derive_review_answer');
+ await t.sql`UPDATE background_jobs SET run_after=${held.run_after} WHERE id=${request.jobId}`;
+ await expect(processBackgroundJob(job)).rejects.toMatchObject({name:'BackgroundJobHeldError',reason:'support'});
+ expect(new Date((await t.sql`SELECT run_after FROM background_jobs WHERE id=${request.jobId}`)[0].run_after).getTime()).toBeLessThanOrEqual(Date.now());
+ expect(review).not.toHaveBeenCalled();
 });

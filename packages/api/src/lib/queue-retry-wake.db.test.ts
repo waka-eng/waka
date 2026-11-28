@@ -124,7 +124,7 @@ it.each([
   [new OpenRouterHttpError('synthetic credit detail', 402, true), 'permanent', 'provider_credit_refused', 0],
   [new EmbeddingIndexNeedsRetry('commit_unconfirmed'), 'ambiguous', 'embedding_commit_unconfirmed', 0],
   [new EmbeddingProviderUnavailableError('invalid_configuration'), 'permanent', 'embedding_invalid_configuration', 0],
-  [new EmbeddingProviderUnavailableError('compatibility_held'), 'exhausted', 'embedding_compatibility_held', 2],
+  [new EmbeddingProviderUnavailableError('compatibility_held'), 'permanent', 'embedding_compatibility_held', 0],
   [Object.assign(new Error('synthetic timeout detail'), { code: 'ETIMEDOUT' }), 'ambiguous', '{"category":"transport","code":"ETIMEDOUT"}', 0],
   [new Error('Synthetic write acknowledgement lost', {cause: {code:'08006'}}), 'ambiguous', '{"category":"database","code":"08006"}', 0],
   [new Error('Synthetic opaque cause'), 'ambiguous', '{"category":"unexpected"}', 0],
@@ -148,12 +148,14 @@ it.each([
   } finally { notice.mockRestore(); }
 });
 
-it('retries a late embedding space refusal as a named bounded failure, never an ambiguous one', async () => {
+it('holds a recovered claim that waits on an embedding space, keeping its last error and recovery version', async () => {
   const job = await fixture(0, 3);
-  const result = await drainBackgroundJobs({now,limit:1,processor:async () => { throw new EmbeddingProviderUnavailableError('compatibility_held'); }});
-  expect(result).toMatchObject({failed:0,retried:1});
-  expect((await t.sql`SELECT status,last_error,payload->>'failureDisposition' AS disposition
-    FROM background_jobs WHERE id=${job.id}`)[0]).toEqual({ status: 'pending', last_error: 'embedding_compatibility_held', disposition: 'retryable' });
+  await t.sql`UPDATE background_jobs SET last_error='{"category":"unexpected"}',payload=jsonb_build_object('terminalRecoveryVersion',request_version::text) WHERE id=${job.id}`;
+  const until = later(3600);
+  const result = await drainBackgroundJobs({now,limit:1,processor:async () => { throw new BackgroundJobHeldError(until, 'Synthetic space wait', 'embedding_space'); }});
+  expect(result).toMatchObject({held:1,failed:0,retried:0});
+  expect((await t.sql`SELECT status,attempts,last_error,run_after=${until.toISOString()}::timestamptz AS due,payload->>'terminalRecoveryVersion' AS recovery,payload->>'embeddingSpaceHeld' AS held
+    FROM background_jobs WHERE id=${job.id}`)[0]).toEqual({status:'pending',attempts:0,last_error:'{"category":"unexpected"}',due:true,recovery:'1',held:'1'});
 });
 
 it('defers real lock conflicts without spending processing attempts or leaking bound values', async () => {

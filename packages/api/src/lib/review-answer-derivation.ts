@@ -93,8 +93,6 @@ export async function deriveSignalsForReviewAnswer(input:{profileId:string;sessi
   if(prior?.derivedAt&&prior.materialHash===material.hash&&deps.job&&prior.derivationJobId===deps.job.id&&prior.derivationRequestVersion===deps.job.requestVersion){
     await db.transaction(tx=>guard(tx,material!,generation!));return {status:'replayed' as const};
   }
-  // Discovery needs a readable space; wait before the metered support call.
-  if(!deps.embeddingClient)holdUntilEmbeddingSpaceReadable(generation.embeddingPolicy);
   const provider=deps.modelProvider??await getDefaultModelProvider();
   let metered=false;
   const beforeModel=async()=>{if(!metered&&deps.job){await reserveReviewModelRun(deps.job);metered=true;}};
@@ -139,8 +137,16 @@ export async function deriveSignalsForReviewAnswer(input:{profileId:string;sessi
   if(receipt?.discoveryHash===material.hash){
     await db.transaction(async tx=>{await guard(tx,material!,generation!);await finish(tx,material!,deps,{derived:true,signalIds:touched});});return {status:'derived' as const};
   }
+  // Support decisions above need no space and are committed. Discovery does.
+  if(!deps.embeddingClient)holdUntilEmbeddingSpaceReadable(generation.embeddingPolicy);
   const [reembedding]=await db.select({id:backgroundJobs.id}).from(backgroundJobs).where(and(eq(backgroundJobs.profileId,input.profileId),eq(backgroundJobs.type,'reembed_signal'),inArray(backgroundJobs.status,['pending','running']))).limit(1);
-  if(reembedding)throw new BackgroundJobHeldError(new Date(Date.now()+5000),'Signal wording is being indexed');
+  if(reembedding){
+    // A re-embed held while the space was unreadable would otherwise sleep
+    // out its hourly check while this answer polls every five seconds.
+    await db.execute(sql`UPDATE background_jobs SET run_after=now() WHERE profile_id=${input.profileId}::uuid AND type='reembed_signal'
+      AND status='pending' AND run_after>now() AND payload ? 'embeddingSpaceHeld'`);
+    throw new BackgroundJobHeldError(new Date(Date.now()+5000),'Signal wording is being indexed');
+  }
   const embedding=deps.embeddingClient??createEmbeddingClient(undefined,generation.embeddingPolicy);
   embeddingSpaceForClient(embedding);
   const request=modelInput(material,[],true);await beforeModel();const discovered=parseReviewAnswerDerivation(await provider.deriveReviewAnswer(request),request);
