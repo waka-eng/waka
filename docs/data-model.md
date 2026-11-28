@@ -1441,8 +1441,11 @@ agent's distilled working memory.
 - **Derived, not quoted**: each machine entry connects at least two distinct
   inspirations through its cited signals and speaks the profile's selected
   language. Several signals from one original are still one inspiration.
-  Copied wording and wrong-language machine entries do not survive a refresh,
-  including a model's `noChange` response. A separate publication review checks
+  Mostly-copied wording (one quote of at most eight of the person's words is
+  allowed), dashes and wrong-language machine entries do not survive a refresh,
+  including a recorded client's `noChange` response. The writer reads the
+  supporting saves themselves (bounded, rendered once by `renderSaveMaterial`);
+  signals are the index the entries cite. A separate publication review checks
   the actual language and whether distinct cited originals meaningfully support
   the connection, not merely whether citations exist. Rejected replies retry
   without replacing a valid reading; human-kept wording remains exact.
@@ -1457,9 +1460,12 @@ agent's distilled working memory.
   machine entry may fill a truly empty reading despite an incorrect
   `noChange` hint. A reading containing human edits remains a meaningful baseline.
   Semantic novelty comparison remains an inactive experiment:
-  its live accuracy gate failed. Normal refreshes use the existing synthesis
-  hint and exact persisted-content comparison; no new schedule or recurring
-  database read is enabled.
+  its live accuracy gate failed. Normal refreshes use exact persisted-content
+  comparison; the personal prompt no longer offers `noChange`. No new schedule
+  or recurring database read is enabled.
+- **Never an empty first reading.** A first pass that would show nothing writes
+  no version; the hunch keeps speaking. A live reading silences the hunch only
+  while it shows a non-dismissed entry.
 - **Current support is projected when read.** Personal current and historical
   version reads check the entire citation set against standing, owned evidence.
   A retired, dismissed, unsupported, missing or foreign-evidenced signal cannot
