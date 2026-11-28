@@ -251,7 +251,7 @@ export interface TopOfMindSynthesisInput {
   revision?: { draft: TopOfMindSynthesisEntry[]; reasons: string[] };
 }
 
-export type TopOfMindCandidateAngle = 'connection' | 'tension' | 'change';
+export type TopOfMindCandidateAngle = 'cross_context' | 'tension' | 'change';
 
 export interface TopOfMindSynthesisEntry {
   type: TopOfMindEntryType;

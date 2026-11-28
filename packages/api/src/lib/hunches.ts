@@ -21,7 +21,7 @@ type Db = ReturnType<typeof getDb>;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
 /** How many recent saves a hunch reads. */
-export const HUNCH_SAVES = 6;
+export const HUNCH_SAVES = 10;
 
 /** A reading counts as live only when it shows something: a live version
  * whose every entry was dismissed (or that has none) says nothing, and must
@@ -35,7 +35,7 @@ export async function hasLiveReading(db: Pick<Db, 'select'>, profileId: string):
 }
 
 /** How much of one save a hunch reads, rendered by `renderSaveMaterial`. */
-export const HUNCH_SAVE_CHARS = 600;
+export const HUNCH_SAVE_CHARS = 500;
 
 /** What a hunch is written from: the newest saves (typed or not), and what was declined. */
 export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string): Promise<HunchInput | null> {

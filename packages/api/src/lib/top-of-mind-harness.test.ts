@@ -25,15 +25,15 @@ function provider(judge: (input: TopOfMindJudgeInput) => TopOfMindJudgeResult) {
 }
 
 describe('writeReading', () => {
-  it('writes three angled candidates, revises the best with its critique, and keeps the revision when it scores higher', async () => {
+  it('writes three angled candidates, prefers the cross-context pairing even when it scores lower, revises it with its critique, and keeps the revision', async () => {
     const fake = provider(request => request.candidates.length === 3
-      ? { candidates: [verdict(0, 2), verdict(1, 4, ['the second sentence only restates the photo']), verdict(2, 3)] }
+      ? { candidates: [verdict(0, 2, ['the second sentence only restates the photo']), verdict(1, 4), verdict(2, 3)] }
       : { candidates: [verdict(0, 4), verdict(1, 5)] });
     const budget = new ReadingCallBudget();
     const written = await writeReading({ provider: fake, input, check: pass, savesFor, budget });
-    expect(fake.synthesizeTopOfMind.mock.calls.slice(0, TOP_OF_MIND_CANDIDATES).map(([call]) => call.angle)).toEqual(['connection', 'tension', 'change']);
+    expect(fake.synthesizeTopOfMind.mock.calls.slice(0, TOP_OF_MIND_CANDIDATES).map(([call]) => call.angle)).toEqual(['cross_context', 'tension', 'change']);
     const revision = fake.synthesizeTopOfMind.mock.calls[3]![0].revision!;
-    expect(revision.draft.map(row => row.body)).toEqual(['Draft from tension.']);
+    expect(revision.draft.map(row => row.body)).toEqual(['Draft from cross_context.']);
     expect(revision.reasons).toEqual(['the second sentence only restates the photo']);
     // The judge reads the material behind the leads, not just their words.
     expect(fake.judgeTopOfMindCandidates.mock.calls[0]![0].saves.map(row => row.id)).toEqual(['s1', 's2']);
@@ -42,7 +42,7 @@ describe('writeReading', () => {
     expect(budget.calls).toEqual({ candidate: 3, critique: 1, revise: 1, select: 1, review: 0, retry: 0 });
   });
 
-  it('keeps the original when its revision scores lower, and never chooses an invented fact', async () => {
+  it('keeps the original when its revision scores lower, and never prefers a cross-context draft that invents a fact', async () => {
     const fake = provider(request => request.candidates.length === 3
       ? { candidates: [verdict(0, 5, [], true), verdict(1, 3, ['too long']), verdict(2, 2)] }
       : { candidates: [verdict(0, 4), verdict(1, 3)] });

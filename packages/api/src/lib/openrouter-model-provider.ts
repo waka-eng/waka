@@ -176,7 +176,8 @@ export function createOpenRouterModelProvider(): ModelProvider {
       return parseReviewQuestion(payload,input);
     },
     async writeHunch(input) {
-      const payload = await ask(() => buildHunchRequest(input), "hunch", "WAKA_MODEL_REFLECT", "hunch");
+      // The hunch is a first reading: the strong (synthesize) route since 2026-11-28.
+      const payload = await callOpenRouter(topOfMindRequest(buildHunchRequest(input), 'WAKA_MODEL_SYNTHESIZE', 'hunch'), "hunch");
       if (payload === null || payload === MODEL_DECLINED) throw new ModelDidNotAnswerError("hunch");
       return parseHunch(payload, input);
     },

@@ -40,7 +40,11 @@ export const TOP_OF_MIND_CANDIDATES = 3;
  */
 export const TOP_OF_MIND_MAX_MODEL_CALLS = 9;
 
-const ANGLES: readonly TopOfMindCandidateAngle[] = ['connection', 'tension', 'change'];
+/* The first angle hunts across contexts (live eval, 2026-11-28): the hidden
+   truths the readings missed were pairings of saves from different parts of
+   a life or months apart, so one candidate always looks for exactly that. */
+const CROSS_CONTEXT_ANGLE: TopOfMindCandidateAngle = 'cross_context';
+const ANGLES: readonly TopOfMindCandidateAngle[] = [CROSS_CONTEXT_ANGLE, 'tension', 'change'];
 
 export type ReadingCallStep = 'candidate' | 'critique' | 'revise' | 'select' | 'review' | 'retry';
 
@@ -91,7 +95,7 @@ export interface WrittenReading {
 const total = (verdict: TopOfMindJudgeResult['candidates'][number]) =>
   verdict.inventsFacts ? 0 : Object.values(verdict.scores).reduce((sum, value) => sum + value, 0);
 
-interface Viable { result: TopOfMindSynthesisResult; lead: TopOfMindSynthesisEntry; reasons: string[] }
+interface Viable { result: TopOfMindSynthesisResult; lead: TopOfMindSynthesisEntry; reasons: string[]; angle?: TopOfMindCandidateAngle }
 
 export async function writeReading(options: WriteReadingOptions): Promise<WrittenReading> {
   const { provider, input, check, savesFor, budget } = options;
@@ -103,11 +107,12 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
 
   const settled = await Promise.allSettled(ANGLES.slice(0, TOP_OF_MIND_CANDIDATES)
     .map(angle => budget.spend('candidate', () => provider.synthesizeTopOfMind({ ...input, angle }))));
-  const written = settled.flatMap(row => row.status === 'fulfilled' ? [row.value] : []);
+  const angled = settled.flatMap((row, index) => row.status === 'fulfilled' ? [{ result: row.value, angle: ANGLES[index]! }] : []);
+  const written = angled.map(row => row.result);
   if (!written.length) throw (settled.find((row): row is PromiseRejectedResult => row.status === 'rejected')!.reason);
-  const viable: Viable[] = written.flatMap(result => {
+  const viable: Viable[] = angled.flatMap(({ result, angle }) => {
     const verdict = check(result);
-    return verdict.lead ? [{ result, lead: verdict.lead, reasons: verdict.reasons }] : [];
+    return verdict.lead ? [{ result, lead: verdict.lead, reasons: verdict.reasons, angle }] : [];
   });
   // Nothing passed the checks: hand back the first draft so the refresh
   // records why and spends its one retry on those reasons.
@@ -123,7 +128,9 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
     };
   };
 
-  let best = viable[0]!;
+  // Without a judge verdict the cross-context draft still leads when it
+  // passed the deterministic gates; the reviewer checks its facts later.
+  let best = viable.find(row => row.angle === CROSS_CONTEXT_ANGLE) ?? viable[0]!;
   let bestScore: number | null = null;
   try {
     const critique = await budget.spend('critique', () => judge(judgeInput(viable)));
@@ -131,6 +138,13 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
     for (const verdict of critique.candidates) {
       if (bestScore === null || total(verdict) > bestScore) { bestScore = total(verdict); bestIndex = verdict.index; }
     }
+    /* PREFER THE CROSS-CONTEXT PAIRING. When it passed the gates and the
+       judge finds no invented fact, it is the reading to revise and publish,
+       even when a same-context candidate scored a little higher: that pairing
+       is the depth the readings were missing. */
+    const across = viable.findIndex(row => row.angle === CROSS_CONTEXT_ANGLE);
+    const acrossVerdict = critique.candidates.find(row => row.index === across);
+    if (across >= 0 && acrossVerdict && !acrossVerdict.inventsFacts) { bestIndex = across; bestScore = total(acrossVerdict); }
     best = { ...viable[bestIndex]!, reasons: [...viable[bestIndex]!.reasons, ...critique.candidates.find(row => row.index === bestIndex)!.reasons] };
   } catch (error) {
     // A judge outage costs the revision, not the reading.

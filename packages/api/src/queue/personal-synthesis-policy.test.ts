@@ -3,7 +3,7 @@
 import {describe,expect,it} from 'vitest';
 import {TOP_OF_MIND_SYNTHESIS_SYSTEM_INSTRUCTION,TOP_OF_MIND_JUDGE_SYSTEM_INSTRUCTION,buildTopOfMindJudgeRequest,buildTopOfMindReviewRequest,buildTopOfMindSynthesisRequest,parseTopOfMindJudge} from './gemini.js';
 import type {TopOfMindSynthesisInput} from '../lib/model-provider.js';
-import {usesDash} from '../lib/top-of-mind-quality.js';
+import {usesDash,usesStockPhrase} from '../lib/top-of-mind-quality.js';
 
 const input:TopOfMindSynthesisInput={profileId:'p',preferredLocale:'en-US',provisional:false,
   signals:[{id:'a',statement:'Possible attention to slow mornings.',confidence:40,evidenceCount:2,lastEvidenceAt:null,inspirationIds:['s1','s2']}],
@@ -34,10 +34,24 @@ describe('the reading instruction leads with what a reading is for',()=>{
     expect(text.indexOf('WHAT A READING THAT LANDS DOES')).toBeLessThan(text.indexOf('FACTS STAY STRICT'));
     expect(text).toContain('Never invent an event, person, place, action, habit or outcome');
   });
-  it('carries three invented examples and two anti-examples, written without dashes',()=>{
+  it('breaks the formula: optional shape line, varied openings, no stock phrases, and a cross-context hunt',()=>{
+    const text=TOP_OF_MIND_SYNTHESIS_SYSTEM_INSTRUCTION;
+    expect(text).toContain('A short shape line, twelve words or fewer,');
+    expect(text).toContain('is optional: use it only when it earns its place');
+    expect(text).toContain('Vary the opening');
+    expect(text).toContain('No stock phrases');
+    expect(text).toContain('Look across contexts');
+    const lead=user(buildTopOfMindSynthesisRequest({...input,angle:'cross_context'}));
+    expect(lead).toMatch(/look first for a pairing of saves from DIFFERENT contexts/);
+    // The examples' own leads never open on a bare list of three, nor use the stock phrases.
+    const leads=text.slice(text.indexOf('EXAMPLES')).split('\n').filter(line=>line.startsWith('Lead'));
+    for(const line of leads){expect(line).not.toMatch(/^Lead[^:]*: [^.]+, [^.]+, [^.]+\./);expect(usesStockPhrase(line)).toBe(false);}
+  });
+  it('carries three invented examples and three anti-examples, written without dashes',()=>{
     const examples=TOP_OF_MIND_SYNTHESIS_SYSTEM_INSTRUCTION.slice(TOP_OF_MIND_SYNTHESIS_SYSTEM_INSTRUCTION.indexOf('EXAMPLES'));
     expect(examples.match(/^Lead/gm)).toHaveLength(3);
-    expect(examples.match(/^Not this/gm)).toHaveLength(2);
+    // The third anti-example is the formula the live eval kept finding (2026-11-28).
+    expect(examples.match(/^Not this/gm)).toHaveLength(3);
     expect(usesDash(examples)).toBe(false);
   });
   it('no longer pulls toward returning nothing or the old reading',()=>{
@@ -65,6 +79,8 @@ describe('the reading instruction leads with what a reading is for',()=>{
       revision:{draft:[{type:'pattern',body:'A draft.',citedSignalIds:['a']}],reasons:['ends on a trait anyone has']}}));
     expect(korean).toContain('Locale: ko-KR');
     expect(korean).toContain('마지막 점검');
+    expect(korean).toContain('End no sentence in the formal 니다 form');
+    for (const word of ['영감', '시그널', '신호', '노트', '간직', '리뷰', '당신', '메모리']) expect(korean).toContain(word);
     expect(korean).toContain('look first for where two saves pull against each other');
     expect(korean).toContain('<<<draft to improve>>>');
     expect(korean).toContain('<<<what a careful reader said is wrong with it>>>\n- ends on a trait anyone has');

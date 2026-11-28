@@ -72,7 +72,7 @@ it('writes from the saves themselves, including a photo with no typed words, wit
     expect(first.saves![0]!.material).toContain('image words: nothing is finished');
     expect(first.saves![1]!.material).toContain('their words: My grandmother never measured anything');
     // Three angled candidates, the critique, one revision, the choice, the review.
-    expect(provider.synthesizeTopOfMind.mock.calls.map(([call]) => call.angle ?? (call.revision ? 'revision' : 'plain'))).toEqual(['connection', 'tension', 'change', 'revision']);
+    expect(provider.synthesizeTopOfMind.mock.calls.map(([call]) => call.angle ?? (call.revision ? 'revision' : 'plain'))).toEqual(['cross_context', 'tension', 'change', 'revision']);
     expect(provider.judgeTopOfMindCandidates).toHaveBeenCalledTimes(2);
     expect(provider.reviewTopOfMind).toHaveBeenCalledTimes(1);
     // The reviewer reads the same rendering, image words included.

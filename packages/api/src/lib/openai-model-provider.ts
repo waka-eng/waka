@@ -47,7 +47,8 @@ export function createOpenAiModelProvider():ModelProvider {
     name:'openai',
     answerConversation:input=>ask('chat','conversation reply','conversation_reply',buildConversationReplyRequest(input),value=>parseConversationReply(value,input)),
     askReflectionQuestion:input=>ask('reflect','reflection follow-up','reflection_question',buildReflectionQuestionRequest(input),value=>parseReflectionQuestion(value,input)),
-    writeHunch:input=>ask('reflect','hunch','hunch',buildHunchRequest(input),value=>parseHunch(value,input)),
+    // The hunch is a first reading: the strong (synthesize) route since 2026-11-28.
+    writeHunch:input=>ask('synthesize','hunch','hunch',buildHunchRequest(input),value=>parseHunch(value,input)),
     askReviewQuestion:input=>ask('reflect','review question','review_question',buildReviewQuestionRequest(input),value=>parseReviewQuestion(value,input)),
     deriveReviewAnswer:input=>ask('extract','review derivation','review_derivation',buildReviewAnswerDerivationRequest(input),value=>parseReviewAnswerDerivation(value,input)),
     async extractSignalCandidates(input){
