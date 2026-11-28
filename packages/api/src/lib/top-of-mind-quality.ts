@@ -217,7 +217,7 @@ const HANGUL_ABSTRACT = new Set(['당신은', '당신', '자신', '자신의', '
   '있어요', '있는', '중요한', '소중한', '좋아해요', '좋아하는', '아름다운', '새로운', '순간', '순간을', '모든', '그리고', '하지만',
   '그런', '이런', '저장한', '저장하는', '계속', '늘', '항상', '더', '잘', '너무', '정말', '조금']);
 
-function readingWords(text: string): string[] {
+export function readingWords(text: string): string[] {
   return (text.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
     .filter(word => /\p{Script=Hangul}/u.test(word) ? !HANGUL_ABSTRACT.has(word) && word.length >= 2
       : !ABSTRACT_WORDS.has(word) && (word.length >= 3 || /\p{N}/u.test(word)));
@@ -226,7 +226,7 @@ function readingWords(text: string): string[] {
 /** Two words share a stem: identical, a Latin pair with a common start of
  * five letters ("hospital", "hospitals"), or Hangul words whose first two
  * syllables agree ("제주에서", "제주를"), which absorbs particles. */
-function sameStem(left: string, right: string): boolean {
+export function sameStem(left: string, right: string): boolean {
   if (left === right) return true;
   const hangul = /\p{Script=Hangul}/u;
   if (hangul.test(left) && hangul.test(right)) {

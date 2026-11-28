@@ -1,0 +1,129 @@
+/**
+ * THE FAKE CLIENT: a deterministic stand-in for the model, so the reading
+ * eval runs in CI with no key and no network (goal: docs/goals/wow-insights.md).
+ *
+ * It is not a model and does not pretend to be one. Each call answers from
+ * the words it was handed with fixed string rules: extraction names a save's
+ * longest concrete word, synthesis joins two signals from different saves,
+ * the hunch names the two newest saves' words, the reviewer approves. The
+ * point is that the CURRENT production code around those calls (derivation,
+ * matching, promotion, selection, publication checks, the hunch writer) runs
+ * for real on a disposable database, and that the same input gives the same
+ * report every time. The readings it writes are deliberately plain; a fake
+ * report scoring well would be a bug in the judge.
+ *
+ * The embedding stand-in hashes stems into 768 dimensions, so saves that
+ * share words land near each other and matching has something to do.
+ */
+import { createHash } from 'node:crypto';
+
+import type { ModelProvider, SignalCandidateExtractionInput, TopOfMindSynthesisInput } from '../../packages/api/src/lib/model-provider.js';
+import { readingWords } from '../../packages/api/src/lib/top-of-mind-quality.js';
+
+export const FAKE_EMBEDDING_MODEL = 'reading-eval-hash-v1';
+const DIMENSIONS = 768;
+
+function stem(word: string): string {
+  return /\p{Script=Hangul}/u.test(word) ? [...word].slice(0, 2).join('') : word.slice(0, 5);
+}
+
+export function hashEmbedding(text: string): number[] {
+  const vector = new Array<number>(DIMENSIONS).fill(0);
+  const tokens = readingWords(text).map(stem);
+  for (const token of tokens.length ? tokens : [text.normalize('NFKC').trim() || 'empty']) {
+    const digest = createHash('sha256').update(token).digest();
+    vector[digest.readUInt16BE(0) % DIMENSIONS]! += digest[2]! & 1 ? 1 : -1;
+  }
+  const norm = Math.hypot(...vector) || 1;
+  return vector.map(value => value / norm);
+}
+
+export function createFakeEmbeddingClient() {
+  return { model: FAKE_EMBEDDING_MODEL, dimensions: DIMENSIONS, embed: async (input: string) => hashEmbedding(input) };
+}
+
+/** The most concrete word: longest, then first in the text. Hangul words
+ * lose a trailing particle so the word reads as a noun. */
+export function concreteWord(text: string): string | null {
+  const words = readingWords(text);
+  if (!words.length) return null;
+  const best = [...words].sort((a, b) => [...b].length - [...a].length || words.indexOf(a) - words.indexOf(b))[0]!;
+  return /\p{Script=Hangul}/u.test(best) ? best.replace(/(?:에서|으로|에게|까지|부터|처럼|이랑|하고|은|는|이|가|을|를|에|의|도|로|와|과|랑|만)$/u, '') || best : best;
+}
+
+const korean = (locale: string) => locale === 'ko-KR';
+
+function statementFor(word: string, locale: string): string {
+  return /\p{Script=Hangul}/u.test(word) || korean(locale) ? `${word} 쪽으로 자꾸 마음이 간다.` : `Keeps returning to ${word}.`;
+}
+
+const STATEMENT_WORD = [/^Keeps returning to (.+)\.$/u, /^(.+) 쪽으로 자꾸 마음이 간다\.$/u];
+
+function wordOf(statement: string): string {
+  for (const shape of STATEMENT_WORD) { const match = shape.exec(statement); if (match) return match[1]!; }
+  return concreteWord(statement) ?? statement;
+}
+
+/** Says again an existing statement whose word this save also uses, so
+ * matching, evidence and promotion have something real to do; then names
+ * this save's own most concrete word. */
+function extract(input: SignalCandidateExtractionInput) {
+  const material = [input.inspiration.text, ...input.attachments.map(row => row.text)].join('\n')
+    .replace(/^(?:Words|Image):\s*/gmu, '');
+  const words = readingWords(material).map(stem);
+  const again = input.existingStatements
+    .filter(row => { const word = wordOf(row.statement); return words.includes(stem(word.toLowerCase())); })
+    .slice(0, 2).map(row => ({ statement: row.statement }));
+  const word = concreteWord(material);
+  const sentence = word ? input.inspiration.text.split(/(?<=[.!?。！？])\s+|\n+/u).find(part => part.includes(word)) : undefined;
+  const fresh = word && !again.some(row => wordOf(row.statement) === word)
+    ? [{ statement: statementFor(word, input.preferredLocale), ...(sentence ? { quote: sentence.trim() } : {}) }] : [];
+  return { statements: [...again, ...fresh], category: null };
+}
+
+function synthesize(input: TopOfMindSynthesisInput) {
+  const [first, ...rest] = input.signals;
+  if (!first) return { entries: [] };
+  const firstOrigins = new Set(first.inspirationIds ?? []);
+  const second = rest.find(signal => (signal.inspirationIds ?? []).some(id => !firstOrigins.has(id)));
+  if (!second) return { entries: [], noChange: true };
+  const [a, b] = [wordOf(first.statement), wordOf(second.statement)].map(word => word.charAt(0).toUpperCase() + word.slice(1)) as [string, string];
+  const body = korean(input.preferredLocale)
+    ? `${a}와 ${b}가 같은 시기에 함께 나와요. 둘 다 당신이 자꾸 돌아가는 곳이에요.`
+    : `${a} and ${b} turn up in the same stretch of your saves. Both are places you keep going back to.`;
+  return { entries: [{ type: 'pattern' as const, body, citedSignalIds: [first.id, second.id] }] };
+}
+
+const unused = (task: string) => async (): Promise<never> => { throw new Error(`the reading eval does not call ${task}`); };
+
+export function createFakeModelProvider(): ModelProvider {
+  return {
+    name: 'reading-eval-fake',
+    extractSignalCandidates: async input => extract(input),
+    assessSignalSupport: async input => ({ assessments: input.claims.map(claim => ({
+      signalId: claim.signalId, verdict: 'supported' as const, sourceIds: input.sources.slice(0, 1).map(source => source.id) })) }),
+    judgeSignalMatch: async input => wordOf(input.candidateStatement) === wordOf(input.existingStatement)
+      ? { relation: 'same', ...(input.alternativeStatement !== undefined ? { target: 1 as const } : {}) }
+      : { relation: 'independent' },
+    synthesizeTopOfMind: async input => synthesize(input),
+    reviewTopOfMind: async input => ({ entries: input.entries.map((entry, index) => ({
+      index, languageMatches: true, grounded: true, synthesized: true, specific: true, supportingInspirationIds: entry.inspirationIds })) }),
+    writeHunch: async input => {
+      const [newest, next] = input.saves;
+      const words = [newest, next].flatMap(save => save ? [concreteWord(save.text)] : []).filter((word): word is string => Boolean(word));
+      const [a = korean(input.preferredLocale) ? '처음 저장한 것' : 'what you saved first', b = a] = words;
+      const hunch = korean(input.preferredLocale)
+        ? `요즘 저장한 것들이 ${a}와 ${b} 주변을 맴돌아요. 맞아요?`
+        : `Your first saves keep circling ${a} and ${b}. Am I close?`;
+      return { hunch, inspirationIds: [newest, next].flatMap(save => save ? [save.id] : []) };
+    },
+    answerConversation: unused('answerConversation'),
+    askReflectionQuestion: unused('askReflectionQuestion'),
+    askReviewQuestion: unused('askReviewQuestion'),
+    deriveReviewAnswer: unused('deriveReviewAnswer'),
+    distillPrinciples: unused('distillPrinciples'),
+    assessPrincipleGrounding: unused('assessPrincipleGrounding'),
+    judgePrincipleRelation: unused('judgePrincipleRelation'),
+    routeDeclaration: unused('routeDeclaration'),
+  };
+}

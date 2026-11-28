@@ -1,0 +1,5 @@
+{
+  "extends": "../../packages/api/tsconfig.json",
+  "compilerOptions": { "module": "ESNext", "target": "ES2022" },
+  "include": ["./*.ts"]
+}

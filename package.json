@@ -63,6 +63,7 @@
     "e2e:the-timeline": "tsx tools/e2e/the-timeline.ts",
     "e2e:coming-back": "tsx tools/e2e/coming-back.ts",
     "e2e:the-character": "tsx tools/e2e/the-character.ts",
+    "eval:wow": "tsx tools/eval/wow.ts",
     "mcp:package": "node tools/mcp-distribution/build.mjs",
     "mcp:check": "node --test tools/mcp-distribution/smoke.test.mjs"
   },

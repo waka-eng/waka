@@ -65,6 +65,8 @@ snap.json
 /work/principle-relation-eval/
 /work/principle-grounding-eval/
 /work/mobile-foundation/
+# Reading eval reports (pnpm eval:wow): readings and scores, per run.
+/work/wow-eval/
 
 # Agent and session scratch: browser probes, screenshots, throwaway scripts.
 # These were committed once by an all-files add during a parallel session and
