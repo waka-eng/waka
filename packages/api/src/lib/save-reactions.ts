@@ -12,7 +12,11 @@
  * lands in time the bubble stays "Saved". A late line is still stored, so a
  * chat opened on the save later binds to it.
  *
- * BUDGET: one model call per save with words, never retried (the job has a
+ * A SAVE WITH NO WORDS (a screenshot, a link) asks once what was read off
+ * it has landed (`enqueueSaveReactionAfterRead`, from the enrichment
+ * commit), and the web keeps looking for up to fifteen seconds for those.
+ *
+ * BUDGET: one model call per save, never retried (the job has a
  * single attempt; a failure is logged and leaves no line). The input is at
  * most ~2.4k characters of the save plus eight 160-character excerpts; the
  * output is capped at 200 tokens.
@@ -23,7 +27,7 @@ import type { getDb } from './db.js';
 import { isSupportedLocale } from './locales.js';
 import type { ModelProvider, SaveReactionInput } from './model-provider.js';
 import { effectiveAttachmentStatus, effectiveAttachmentText } from './attachment-material.js';
-import { renderSaveMaterial, saveExcerpt, saveGround, type SaveMaterialAttachment } from './save-reaction-material.js';
+import { renderSaveMaterial, saveExcerpt, saveGround, saveVoice, type SaveMaterialAttachment } from './save-reaction-material.js';
 import { gateSaveReaction } from './save-reaction-gates.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -54,7 +58,7 @@ export async function loadSaveReactionInput(db: Reader, profileId: string, inspi
     db.select({ id: inspirations.id, text: inspirations.text, prompt: inspirations.prompt, createdAt: inspirations.createdAt }).from(inspirations)
       .where(and(eq(inspirations.profileId, profileId), eq(inspirations.id, inspirationId), isNull(inspirations.memoryExcludedAt))).limit(1),
   ]);
-  if (!profile || !save || !save.text.trim()) return null;
+  if (!profile || !save) return null;
   const [answers, recent] = await Promise.all([
     db.select({ question: reflections.question, answer: reflections.answer }).from(reflections)
       .where(and(eq(reflections.profileId, profileId), eq(reflections.inspirationId, inspirationId), eq(reflections.skipped, false)))
@@ -66,6 +70,10 @@ export async function loadSaveReactionInput(db: Reader, profileId: string, inspi
   ]);
   const media = await attachmentsOf(db, profileId, [save.id, ...recent.map(row => row.id)]);
   const material = { text: save.text, prompt: save.prompt, reflections: answers, attachments: media.get(save.id) ?? [] };
+  /* A screenshot or a link with nothing read off it yet has nothing to
+     react to; its line is asked for again once the read lands. */
+  const ground = saveGround(material);
+  if (!ground.trim()) return null;
   const input: SaveReactionInput = {
     preferredLocale: isSupportedLocale(profile.preferredLocale) ? profile.preferredLocale : 'en-US',
     save: { id: save.id, savedOn: day(save.createdAt), material: renderSaveMaterial(material) },
@@ -74,7 +82,7 @@ export async function loadSaveReactionInput(db: Reader, profileId: string, inspi
       return excerpt ? [{ id: row.id, savedOn: day(row.createdAt), excerpt }] : [];
     }),
   };
-  return { input, ground: saveGround(material), text: save.text };
+  return { input, ground, voice: saveVoice(material), text: save.text };
 }
 
 export type SaveReactionOutcome = 'written' | 'skipped' | 'refused' | 'failed';
@@ -88,6 +96,8 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
   profileId: string; inspirationId: string; beforeCommit?: (tx: Tx) => Promise<void>;
 }): Promise<SaveReactionOutcome> {
   if (!provider.reactToSave) return 'skipped';
+  /* One line per save: a second read landing never buys a second call. */
+  if (await readSaveReaction(db, input.profileId, input.inspirationId)) return 'skipped';
   const loaded = await loadSaveReactionInput(db, input.profileId, input.inspirationId);
   if (!loaded) return 'skipped';
   let result;
@@ -96,7 +106,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
     console.warn('[save-reaction] no line; the bubble keeps "Saved"', { reason: error instanceof Error ? error.name : 'unknown' });
     return 'failed';
   }
-  const gated = gateSaveReaction(result, { ground: loaded.ground, recent: loaded.input.recent });
+  const gated = gateSaveReaction(result, { ground: loaded.ground, voice: loaded.voice, recent: loaded.input.recent });
   if (!gated) return 'refused';
   return db.transaction(async (tx) => {
     await input.beforeCommit?.(tx);

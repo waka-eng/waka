@@ -15,6 +15,7 @@ import { drainBackgroundJobs } from './queue.js';
 import { createInspirationsRoutes } from '../routes/inspirations.js';
 import { loadSaveReactionInput, writeSaveReaction } from './save-reactions.js';
 import { gateSaveReaction } from './save-reaction-gates.js';
+import { enrichAttachment } from './signal-enrichment.js';
 import { prepareConversationOpening, projectConversationOpening, resolveConversationOpening } from './conversation-opening.js';
 
 let t: TestDatabase, originalUrl: string, sequence = 0;
@@ -189,6 +190,90 @@ describe('a save gets one line back', () => {
     const id = await save(p.profileId, 'A studio with one chair.', '2026-11-28T12:00:00Z');
     react.mockImplementation(async () => { await t.sql`UPDATE inspirations SET text='A garden.' WHERE id=${id}`; return { line: 'One chair. Small on purpose?', connectsTo: [] }; });
     expect(await writeSaveReaction(t.db as never, { reactToSave: react }, { profileId: p.profileId, inspirationId: id })).toBe('skipped');
+  });
+});
+
+describe('a screenshot or a link saved without words', () => {
+  async function wordless(profileId: string, attachments: Array<{ type: 'image' | 'link'; url: string }>) {
+    const [row] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${profileId},'') RETURNING id`;
+    const ids: string[] = [];
+    for (const item of attachments) {
+      const [a] = await t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,s3_key,content_type,enrichment_status)
+        VALUES (${profileId},${row.id},${item.type},${item.url},${item.type === 'image' ? `owned/${randomUUID()}.png` : null},${item.type === 'image' ? 'image/png' : null},'pending') RETURNING id`;
+      ids.push(a.id as string);
+    }
+    return { id: row.id as string, attachmentIds: ids };
+  }
+  const screenshot = async () => ({ result: { status: 'ready' as const, kind: 'image_description' as const, reason: null,
+    text: 'Words: Rent a studio with one chair. Work alone.\nImage: A phone screenshot of a post with a small white room.' } });
+  const page = async () => ({ result: { status: 'ready' as const, kind: 'page_body' as const, reason: null, text: 'A guide to renting a tiny studio by the hour.' },
+    link: { title: 'The one chair studio', hostname: 'example.test', siteName: 'Example' } });
+  const jobs = async (id: string) => t.sql`SELECT status::text FROM background_jobs WHERE type='react_to_save' AND payload->>'inspirationId'=${id}`;
+
+  it('asks once the picture is read, and reacts to its words, not a raw quote of them', async () => {
+    const p = await person();
+    const s = await wordless(p.profileId, [{ type: 'image', url: 'synthetic-photo' }]);
+    expect(await jobs(s.id), 'asked before anything was read').toHaveLength(0);
+    await enrichAttachment(s.attachmentIds[0]!, { db: t.db as never, readAttachment: screenshot });
+    expect(await jobs(s.id)).toEqual([{ status: 'pending' }]);
+    react.mockResolvedValue({ line: 'A studio with one chair. Wanting to work alone?', connectsTo: [] });
+    await runReactions();
+    expect(react.mock.calls[0]![0].save.material).toContain('Words in the image: Rent a studio with one chair');
+    expect(await p.reaction(s.id)).toEqual({ phase: 'ready', line: 'A studio with one chair. Wanting to work alone?', connectsTo: [] });
+  });
+
+  it('asks once the link is read, from its title and page', async () => {
+    const p = await person();
+    const s = await wordless(p.profileId, [{ type: 'link', url: 'https://example.test/studio' }]);
+    await enrichAttachment(s.attachmentIds[0]!, { db: t.db as never, readAttachment: page });
+    react.mockResolvedValue({ line: 'A tiny studio by the hour. Thinking of one?', connectsTo: [] });
+    await runReactions();
+    expect(react.mock.calls[0]![0].save.material).toContain('Link title: The one chair studio');
+    expect((await p.reaction(s.id)).line).toBe('A tiny studio by the hour. Thinking of one?');
+  });
+
+  it('waits for the last of several attachments, and never asks twice', async () => {
+    const p = await person();
+    const s = await wordless(p.profileId, [{ type: 'image', url: 'a' }, { type: 'link', url: 'https://example.test/b' }]);
+    await enrichAttachment(s.attachmentIds[0]!, { db: t.db as never, readAttachment: screenshot });
+    expect(await jobs(s.id), 'asked while the link was still being read').toHaveLength(0);
+    await enrichAttachment(s.attachmentIds[1]!, { db: t.db as never, readAttachment: page });
+    react.mockResolvedValue({ line: 'One chair, by the hour. Work alone?', connectsTo: [] });
+    await runReactions();
+    expect(await p.reaction(s.id)).toMatchObject({ phase: 'ready' });
+    /* A later read (a retried attachment) finds the line and spends nothing. */
+    expect(await writeSaveReaction(t.db as never, { reactToSave: react }, { profileId: p.profileId, inspirationId: s.id })).toBe('skipped');
+    expect(react).toHaveBeenCalledTimes(1);
+  });
+
+  it('holds a screenshot\'s line to the same gates, against what was read off it', async () => {
+    const p = await person();
+    const s = await wordless(p.profileId, [{ type: 'image', url: 'synthetic-photo' }]);
+    await enrichAttachment(s.attachmentIds[0]!, { db: t.db as never, readAttachment: screenshot });
+    react.mockResolvedValue({ line: 'A lovely thing to keep. Tell me more?', connectsTo: [] });
+    await runReactions();
+    expect(await p.reaction(s.id)).toEqual({ phase: 'none' });
+  });
+
+  it('asks nothing when nothing could be read, or for a save that had words', async () => {
+    const p = await person();
+    const s = await wordless(p.profileId, [{ type: 'image', url: 'synthetic-photo' }]);
+    await enrichAttachment(s.attachmentIds[0]!, { db: t.db as never, readAttachment: async () => ({ result: { status: 'unavailable' as const, reason: 'unreadable' } }) });
+    expect(await jobs(s.id)).toHaveLength(0);
+    const [worded] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${p.profileId},'My own words') RETURNING id`;
+    const [a] = await t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,enrichment_status) VALUES (${p.profileId},${worded.id},'link','https://example.test/c','pending') RETURNING id`;
+    await enrichAttachment(a.id as string, { db: t.db as never, readAttachment: page });
+    expect(await jobs(worded.id as string), 'a worded save asked at save time already').toHaveLength(0);
+  });
+
+  it('opens a chat on the reaction to a picture with no words of its own', async () => {
+    const p = await person();
+    const s = await wordless(p.profileId, [{ type: 'image', url: 'synthetic-photo' }]);
+    await enrichAttachment(s.attachmentIds[0]!, { db: t.db as never, readAttachment: screenshot });
+    react.mockResolvedValue({ line: 'A studio with one chair. Wanting to work alone?', connectsTo: [] });
+    await runReactions();
+    const binding = await prepareConversationOpening(t.db as never, p.profileId, { locale: 'en-US', text: '', source: { kind: 'inspiration', id: s.id, reaction: true } });
+    expect(await projectConversationOpening(t.db as never, p.profileId, binding)).toMatchObject({ available: true, ask: 'A studio with one chair. Wanting to work alone?', wordless: true });
   });
 });
 

@@ -87,3 +87,15 @@ export function saveGround(input: SaveMaterialInput): string {
     })]
     .filter(Boolean).join('\n');
 }
+
+/** The words a person or an author wrote, without a machine's description of
+    a picture: what decides which language a reaction is said in. */
+export function saveVoice(input: SaveMaterialInput): string {
+  return [input.text, ...(input.reflections ?? []).map(row => row.answer ?? ''),
+    ...(input.attachments ?? []).flatMap(row => {
+      const ready = row.status === 'ready' ? row.text ?? '' : '';
+      if (row.type === 'image') return [ready ? imageParts(ready).words : ''];
+      return [row.title ?? '', row.description ?? '', ready];
+    })]
+    .filter(Boolean).join('\n');
+}

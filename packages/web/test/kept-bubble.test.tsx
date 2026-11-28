@@ -28,8 +28,14 @@ const FACTS = vi.hoisted(() => ({ inspirations: [{ id: 'kept', text: 'Something 
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS) }));
 vi.mock('../src/lib/api', async original => ({
   ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
-  createInspiration: vi.fn(async (input: { text: string }) => ({ id: 'new-save', profileId: 'profile-viewer', text: input.text, kind: 'note', source: 'app',
-    visibility: 'private', attachments: [], reflections: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() })),
+  /* "SCREENSHOT" stands in for a picture saved with no words of its own:
+     the server answers with an empty text and the image, its words read. */
+  createInspiration: vi.fn(async (input: { text: string }) => ({ id: 'new-save', profileId: 'profile-viewer', text: input.text === 'SCREENSHOT' ? '' : input.text, kind: 'note', source: 'app',
+    visibility: 'private', attachments: input.text === 'SCREENSHOT' ? [{ id: '66666666-6666-4666-8666-666666666666', inspirationId: 'new-save', type: 'image', url: '/api/attachments/shot', name: 'shot.png',
+      contentType: 'image/png', size: 4, createdAt: new Date().toISOString(), enrichment: { status: 'ready', kind: 'image_description', text: 'Words: Rent a studio with one chair.\nImage: A post.', errorReason: null,
+        updatedAt: new Date().toISOString(), link: null, image: { width: 10, height: 10 },
+        words: { status: 'ready', text: 'Rent a studio with one chair.', read: 'Rent a studio with one chair.', correction: null, revision: '1' } } }] : [],
+    reflections: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() })),
   fetchInspirationSaveRequest: vi.fn(async () => { const { ApiError: E } = await import('../src/lib/api/http'); throw new E({ status: 404, code: 'save_not_found', message: 'Not saved yet' }); }),
   fetchPrinciples: vi.fn(async () => []),
   /* The creature's line back to this save: still being written, then ready. */
@@ -142,6 +148,51 @@ it('opens the chat with the reaction as its first message, bound to the save', a
   expect(turns[0]?.textContent).toContain('Glued the chair myself.');
   expect(turns[1]?.getAttribute('data-role')).toBe('assistant');
   expect(turns[1]?.textContent, 'the chat did not open on the reaction').toContain(REACTION);
+});
+
+/* A SCREENSHOT SAVED WITHOUT WORDS (coordinator, 2026-11-28: most saves are
+   screenshots). Its line is asked for only once the picture is read, so the
+   bubble holds "Saved" (not the picture's raw words) and keeps looking for
+   up to fifteen seconds; the reaction then takes the line. */
+const SHOT_REACTION = 'A studio with one chair. Wanting to work alone?';
+it('holds a screenshot on "Saved" while its line is coming, then says the reaction, not its raw words', async () => {
+  vi.mocked(fetchSaveReaction).mockReset()
+    .mockResolvedValueOnce({ phase: 'none' }).mockResolvedValueOnce({ phase: 'none' }).mockResolvedValueOnce({ phase: 'none' })
+    .mockResolvedValueOnce({ phase: 'processing' }).mockResolvedValue({ phase: 'ready', line: SHOT_REACTION, connectsTo: [] });
+  world = await mountWorld(FACTS); await settle();
+  await saveWords('SCREENSHOT');
+  await settle(400, 6); // more than three seconds on: a worded save would have stopped looking
+  expect(bubble(), 'the picture\'s raw words stood in for its reaction').toBe('Saved');
+  await settle(500, 8); // about seven seconds on
+  expect(bubble()).toBe(SHOT_REACTION);
+  expect(world.container.querySelector('.jar-char-bubble-acts')?.textContent ?? '').toContain('Chat about this');
+});
+
+it('falls back to the screenshot\'s words only when no line came in fifteen seconds', async () => {
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'none' });
+  world = await mountWorld(FACTS); await settle();
+  await saveWords('SCREENSHOT');
+  await settle(500, 12); // six seconds on: still looking
+  expect(bubble()).toBe('Saved');
+  await settle(500, 22); // seventeen seconds on: it gave up
+  expect(bubble()).toContain('Rent a studio with one chair.');
+  const looked = vi.mocked(fetchSaveReaction).mock.calls.length;
+  await settle(500, 6);
+  expect(vi.mocked(fetchSaveReaction).mock.calls.length, 'it kept looking past fifteen seconds').toBe(looked);
+});
+
+it('opens the chat about a screenshot on its reaction, bound to the save', async () => {
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'ready', line: SHOT_REACTION, connectsTo: [] });
+  vi.mocked(prepareConversationOpening).mockClear().mockResolvedValue({ available: true, provenance: 'application', quote: '', wordless: true, ask: SHOT_REACTION, sources: [],
+    binding: { version: 1, locale: 'en-US', kind: 'source', source: { kind: 'inspiration', id: 'new-save', hash: 'synthetic-current-proof' }, why: false, supports: [], reaction: true, hash: '1'.repeat(64) } });
+  world = await mountWorld(FACTS); await settle();
+  await saveWords('SCREENSHOT');
+  await settle(400, 4);
+  expect(bubble()).toBe(SHOT_REACTION);
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act[data-invites="chat"]')!.click());
+  for (let i = 0; i < 20 && !world.container.querySelector('.chat-message'); i++) await settle();
+  expect(vi.mocked(prepareConversationOpening).mock.lastCall?.[1]).toEqual({ locale: 'en-US', text: '', source: { kind: 'inspiration', id: 'new-save', reaction: true } });
+  expect(world.container.textContent, 'the chat did not open on the reaction').toContain(SHOT_REACTION);
 });
 
 /* Code review, 2026-11-08: a second save while "Saved" stood said the same

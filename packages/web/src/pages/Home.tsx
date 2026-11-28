@@ -136,7 +136,7 @@ import { deleteAccount } from "../lib/api/auth";
 import { canKeep, KEEP_FILE_LIMIT, whyNotKept, type KeepReadiness } from "../lib/keep-ready";
 import { dictationAvailable, useDictation } from "../lib/use-dictation";
 import { useImageWords } from "../lib/use-image-words";
-import { bubbleStayMs, REACTION_POLL_MS, REACTION_WAIT_MS } from "../lib/kept-bubble";
+import { bubbleStayMs, reactionLooks } from "../lib/kept-bubble";
 import { PrinciplesOverlay, PrinciplesAsterisk } from "../components/PrinciplesOverlay";
 import { useOpenClaimsLink } from "../lib/open-claims-link";
 import { InspirationReviewCard } from "../components/InspirationReviewCard";
@@ -5250,7 +5250,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         }
         if (initiated) setShareArrived(false);
         if (initiated && closeAfterSave.current) { closeAfterSave.current = false; window.setTimeout(() => window.close(), 1700); }
-        if(initiated&&memoryScope)setRecentInspiration({owner:`${memoryScope.accountId}:${memoryScope.profileId}`,id:made.id,text:displayText,attachments:detail.attachments});
+        if(initiated&&memoryScope)setRecentInspiration({owner:`${memoryScope.accountId}:${memoryScope.profileId}`,id:made.id,text:displayText,own:made.text,attachments:detail.attachments});
         viewNavigationRef.current.closeComposer();
       } };
     },
@@ -6123,7 +6123,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     barSavedTimer.current = window.setTimeout(() => { barSavedTimer.current = null; setBarSaved(false); }, BAR_SAVED_MS);
   }, []);
   useEffect(() => () => { if (barSavedTimer.current !== null) window.clearTimeout(barSavedTimer.current); }, []);
-  const [recentInspiration,setRecentInspiration]=useState<{owner:string;id:string;text:string;attachments:InspirationDetail['attachments']}|null>(null);
+  const [recentInspiration,setRecentInspiration]=useState<{owner:string;id:string;text:string;/** The person's own words; `text` may be a label such as Photo. */own:string;attachments:InspirationDetail['attachments']}|null>(null);
   /**
    * FROM KEEPING A THING TO TALKING ABOUT IT.
    *
@@ -6237,29 +6237,48 @@ const RETRY_READ_LIMIT_MS = 20_000;
      lands, or the line failed its checks, "Saved" stays: nothing generic
      stands in. It replaces the after-save question (2026-11-26), which was
      a survey ("What made X matter?") rather than a reaction. Only while
-     that bubble is up, and only for a save with words. */
+     that bubble is up.
+
+     A SCREENSHOT OR A LINK SAVED WITHOUT WORDS (coordinator, 2026-11-28:
+     most saves are screenshots) has nothing to react to until the server
+     has read it, so its line is asked for when that read lands. The bubble
+     stays "Saved" and keeps looking, gently slower, for up to fifteen
+     seconds (`reactionLooks`), and says the reaction instead of the
+     picture's raw words. Only when no line came does it fall back to the
+     words it read, as before. */
   /* Keyed on the save's beat as well as its id, so each "Saved" waits for
      its own line and never shows the one before it. */
-  const [saveReaction, setSaveReaction] = useState<{ id: string; beat: number; line: string } | null>(null);
-  const reactTo = charSay === say('worldBubbleKept') && !standingAsAgent && !offline && visibleInspiration?.text.trim() ? visibleInspiration.id : null;
+  const [saveReaction, setSaveReaction] = useState<{ id: string; beat: number; line: string | null; done: boolean } | null>(null);
+  const keptMedia = Boolean(visibleInspiration && !visibleInspiration.own.trim() && visibleInspiration.attachments.some(item => item.type === 'image' || item.type === 'link'));
+  const reactTo = charSay === say('worldBubbleKept') && !standingAsAgent && !offline && visibleInspiration && (visibleInspiration.own.trim() || keptMedia) ? visibleInspiration.id : null;
   useEffect(() => {
     if (!reactTo) return undefined;
     let live = true;
     const profile = memoryScope?.profileId ? { profile: memoryScope.profileId } : {};
-    const beat = keptSaves;
+    const beat = keptSaves, waits = reactionLooks(keptMedia);
+    setSaveReaction({ id: reactTo, beat, line: null, done: false });
     void (async () => {
+      let line: string | null = null;
       try {
         let answer = await fetchSaveReaction(reactTo, profile);
-        for (let looks = 1; live && answer.phase === 'processing' && looks * REACTION_POLL_MS <= REACTION_WAIT_MS; looks += 1) {
-          await new Promise(resolve => window.setTimeout(resolve, REACTION_POLL_MS));
+        /* A save with words asked at save time, so "none" is final; a
+           picture's line is not asked until it has been read. */
+        const waiting = () => answer.phase === 'processing' || keptMedia && answer.phase === 'none';
+        for (const wait of waits) {
+          if (!live || !waiting()) break;
+          await new Promise(resolve => window.setTimeout(resolve, wait));
           if (live) answer = await fetchSaveReaction(reactTo, profile);
         }
-        if (live && answer.phase === 'ready') setSaveReaction({ id: reactTo, beat, line: answer.line });
+        if (answer.phase === 'ready') line = answer.line;
       } catch { /* the bubble keeps "Saved"; nothing generic stands in */ }
+      if (live) setSaveReaction({ id: reactTo, beat, line, done: true });
     })();
     return () => { live = false; };
-  }, [reactTo, keptSaves, memoryScope?.profileId]);
-  const keptReaction = saveReaction && saveReaction.id === visibleInspiration?.id && saveReaction.beat === keptSaves ? saveReaction.line : null;
+  }, [reactTo, keptSaves, keptMedia, memoryScope?.profileId]);
+  const ownReaction = saveReaction && saveReaction.id === visibleInspiration?.id && saveReaction.beat === keptSaves ? saveReaction : null;
+  const keptReaction = ownReaction?.line ?? null;
+  /** Still looking for a picture's line: the bubble holds on "Saved". */
+  const reactionPending = keptMedia && Boolean(reactTo) && !ownReaction?.done;
   /** What a chat about the save opens with: the note, and the words read. */
   const keptSubject = (kept: { id: string; text: string }) => {
     const read = keptWords?.status === 'ready' && kept.id === visibleInspiration?.id ? keptWords.text?.trim() : '';
@@ -10181,7 +10200,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
                     it led into a chat on a press nothing advertised. */}
                 {/* An unreadable picture's words say nothing here either
                     (founder, 2026-11-12): only words read, or reading. */}
-                {charSay === say('worldBubbleKept') && keptWords && (keptWords.status === 'reading' || (keptWords.status === 'ready' && keptWords.text)) ? <>
+                {/* A picture's reaction, or the wait for it, outranks its raw
+                    words: they show only when no line came (2026-11-28). */}
+                {charSay === say('worldBubbleKept') && !keptReaction && !reactionPending && keptWords && (keptWords.status === 'reading' || (keptWords.status === 'ready' && keptWords.text)) ? <>
                   <span className="jar-char-bubble-of">{say('worldBubbleKept')}</span>
                   <span className="jar-char-bubble-reading" role="status">{keptWords.status === 'ready' && keptWords.text ? `“${keptWords.text}”`
                     : say('worldReadWordsReading')}</span>
@@ -10214,14 +10235,15 @@ const RETRY_READ_LIMIT_MS = 20_000;
                      (E5); See all pulls up the saves. A keep with no words
                      has nothing to talk about yet, so it offers See all. */
                   <span className="jar-char-bubble-acts">
-                    {visibleInspiration && keptSubject(visibleInspiration).text ? <button type="button" className="jar-char-bubble-act" data-invites="chat"
+                    {visibleInspiration && (keptReaction || keptSubject(visibleInspiration).text) ? <button type="button" className="jar-char-bubble-act" data-invites="chat"
                       disabled={talking}
                       onClick={() => {
                         const kept = keptSubject(visibleInspiration), words = keptWords?.status==='ready'&&keptWords.text?.trim()&&keptImageId;
                         /* The reaction the bubble said is WAKA's first turn in
-                           the chat, bound to the save it was about; a save
-                           shown with its picture's words opens on those. */
-                        if (keptReaction && !words) { chatOn({ ask: keptReaction, quote: kept.text, inspirationId: kept.id || undefined, selection:{locale,text:kept.text,source:{kind:'inspiration',id:kept.id,reaction:true}} }); return; }
+                           the chat, bound to the save it was about (its own
+                           words, or the picture itself); a save shown with
+                           its picture's words opens on those. */
+                        if (keptReaction) { const own = visibleInspiration.own.trim(); chatOn({ ask: keptReaction, quote: own, inspirationId: kept.id || undefined, selection:{locale,text:own,source:{kind:'inspiration',id:kept.id,reaction:true}} }); return; }
                         chatOn({ quote: kept.text, inspirationId: kept.id || undefined,selection:{locale,text:kept.text,source:{kind:'inspiration',id:kept.id,...(words?{imageId:keptImageId}:{})}} }); }}>
                       {say(talking ? 'worldTalkOpening' : 'worldTalkAboutThis')}
                     </button> : null}

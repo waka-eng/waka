@@ -737,6 +737,26 @@ export async function enqueueSaveReaction(profileId: string, inspirationId: stri
     idempotencyKey: `react_to_save:${profileId}:${inspirationId}`, maxAttempts: 1 }, transaction);
 }
 
+/** A save with no words of its own (a screenshot, a link) gets its line once
+ * what was read off it has landed: called inside the enrichment commit, it
+ * enqueues only when the save is the person's own, has no words, has no
+ * reaction yet, nothing of it is still being read, and something was read.
+ * A save with words already asked at save time. */
+export async function enqueueSaveReactionAfterRead(profileId: string, inspirationId: string,
+  transaction: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult | null> {
+  const rows = await transaction.execute(sql`
+    SELECT 1 FROM inspirations i
+    WHERE i.profile_id = ${profileId}::uuid AND i.id = ${inspirationId}::uuid
+      AND i.source = 'app' AND i.memory_excluded_at IS NULL AND btrim(i.text) = ''
+      AND NOT EXISTS (SELECT 1 FROM save_reactions r WHERE r.profile_id = i.profile_id AND r.inspiration_id = i.id)
+      AND NOT EXISTS (SELECT 1 FROM attachments a WHERE a.profile_id = i.profile_id AND a.inspiration_id = i.id
+        AND a.enrichment_status = 'pending'::attachment_enrichment_status)
+      AND EXISTS (SELECT 1 FROM attachments a WHERE a.profile_id = i.profile_id AND a.inspiration_id = i.id
+        AND a.type IN ('image', 'link') AND (a.enrichment_status = 'ready'::attachment_enrichment_status OR nullif(btrim(coalesce(a.title, '')), '') IS NOT NULL))`);
+  if (!(rows as unknown as unknown[]).length) return null;
+  return enqueueSaveReaction(profileId, inspirationId, transaction);
+}
+
 /** A new hunch that must honour the Not quite on `hunchId`. */
 export async function enqueueHunchAfterCorrection(profileId: string, hunchId: string,
   transaction?: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> {

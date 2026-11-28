@@ -23,6 +23,9 @@
 export interface SaveReactionGateContext {
   /** The save's own words and what was read off it (`saveGround`). */
   ground: string;
+  /** Written words only (no picture description), for the language check;
+      defaults to `ground`. */
+  voice?: string;
   /** The recent saves offered to the model, with the day each was saved. */
   recent: Array<{ id: string; savedOn: string }>;
 }
@@ -140,9 +143,12 @@ export function gateSaveReaction(result: { line: string; connectsTo: string[] },
 
   const korean = hangulShare(line) > 0.3;
   if (line.length > (korean ? SAVE_REACTION_MAX_KO : SAVE_REACTION_MAX_EN)) return null;
-  const saveShare = hangulShare(context.ground);
+  /* A screenshot with no words in it has no language of its own: the
+     preferred language decides, as the prompt says. */
+  const voice = context.voice ?? context.ground;
+  const saveShare = hangulShare(voice);
   if (saveShare > 0.5 && !korean) return null;
-  if (saveShare < 0.05 && (context.ground.match(LATIN)?.length ?? 0) >= 12 && korean) return null;
+  if (saveShare < 0.05 && (voice.match(LATIN)?.length ?? 0) >= 12 && korean) return null;
   if (!sharesANoun(line, context.ground)) return null;
   return { line, connectsTo: cited };
 }
