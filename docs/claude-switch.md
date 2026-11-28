@@ -2,7 +2,9 @@
 
 ## What the owner does
 
-Put the Anthropic API key on the operator Mac in `~/.config/waka/claude.env` and ask the operator to switch WAKA to Claude. The file contains one line, `ANTHROPIC_API_KEY=`, with the key after the equals sign. Keep the file private (mode 0600). Adding the key by itself leaves the active provider unchanged.
+Enter your Anthropic API key after `ANTHROPIC_API_KEY=` in the private `.env` at the root of your WAKA checkout. On a fresh clone, create this ignored file with mode 0600 and the single line `ANTHROPIC_API_KEY=`. Then tell the operator to switch to Claude. Adding the key alone leaves OpenAI active.
+
+Git ignores `.env`. A push carries the adapter, workflows and blank example. The operator reads the key from the primary checkout even when running the release commands from a linked worktree. Development uses the repository Actions secret `ANTHROPIC_API_KEY_DEVELOPMENT`; production uses `ANTHROPIC_API_KEY_PRODUCTION` in the GitHub `production` environment. Each deployment provisions its own SST secret through stdin. The owner only fills in the project-root file.
 
 ## How the operator switches
 
@@ -13,4 +15,4 @@ Put the Anthropic API key on the operator Mac in `~/.config/waka/claude.env` and
 
 The hosted default is OpenAI. The Claude profile uses Sonnet 5.5 (`claude-sonnet-5-5`) through direct Anthropic Messages for text generation and supported still-image descriptions. It keeps the existing Embedding2, audio, GIF and HEIF routes on OpenRouter. Switching generation needs no re-embedding or database migration and does not require an iPhone update. New Claude requests are billed to the Anthropic API account.
 
-For local development only, set `WAKA_GENERATION_PROVIDER=anthropic` and `ANTHROPIC_API_KEY` in the private server environment. See [.env.example](../.env.example). The browser and mobile app use WAKA's API and require no provider credential.
+For local development, set `WAKA_GENERATION_PROVIDER=anthropic` for `pnpm dev:local`. Its server processes can read the key from the same project-root `.env`; existing database and stack settings stay in `.env.local`. See [.env.example](../.env.example). The browser and mobile app use WAKA's API and require no provider credential.
