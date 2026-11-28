@@ -744,8 +744,12 @@ the saves are the material:
 perceptive friend naming the shape across the saves that the person has not
 put into words), then the six things a reading that lands does (specific,
 surprising, connective, tension or change, evidenced, confident), then the
-voice: each entry at most about 50 words; the lead moves from the surface to
-a shape line of twelve words or fewer to what it might mean; dissolve, never
+voice: each entry at most about 50 words; the lead names what the saves share
+and what it might mean, and a shape line of twelve words or fewer is
+optional; the opening varies (never a bare list of three things as a habit);
+no stock phrases ("These saves suggest", "taking shape", "is moving from X to
+Y"); look across contexts (the same behaviour at work and at home, a plain
+phrase that carries more than its words, a change over months); dissolve, never
 stack (the **trace test**: if a reader can tell which single save a sentence
 came from, rewrite it); plain words; no dashes as punctuation; insights are
 statements, never questions; at most one quote of the person's own words per
@@ -771,7 +775,8 @@ what was written (`isUnchanged`), never by the model.
 
 1. `TOP_OF_MIND_CANDIDATES` (3) candidates from the synthesize route (the
    strongest configured model), each told to look first from a different
-   angle: the connection, the tension, the change. Angled candidates run at
+   angle: a cross-context pairing (saves from different parts of a life, or
+   months apart, sharing an unspoken pattern), the tension, the change. Angled candidates run at
    temperature 0.6 where the model takes one; every other synthesis call
    stays at 0. One failed candidate does not fail the pass.
 2. Each candidate goes through the deterministic gates (citations, contested
@@ -780,7 +785,9 @@ what was written (`isUnchanged`), never by the model.
 3. **Critique:** one `judgeTopOfMindCandidates` call scores every viable lead
    from 1 to 5 on the six criteria, flags invented facts (scored 0), and says
    concretely what each gets wrong. It reads the leads and the rendered saves
-   behind them.
+   behind them. **The cross-context candidate is preferred** whenever it
+   passed the gates and the judge finds no invented fact, even when another
+   scored higher: the live eval's missed truths were exactly those pairings.
 4. **Revise:** the best candidate is rewritten once with its critique (and any
    gate reasons) fenced into the prompt. Skipped when the critique names
    nothing to fix.
@@ -849,7 +856,12 @@ one source sentence (a single shared run longer than `READING_COPY_MAX_SHARE`
 (0.6) of the entry's normalised length). The rule it replaced rejected any 24
 shared normalised letters, about five words, so the person could never be
 quoted. A dash used as punctuation (em dash, en dash, a spaced hyphen) rejects
-the field; hyphenated words are fine. A
+the field; hyphenated words are fine. Two more voice gates send an entry back
+for the one retry: a stock phrase (`usesStockPhrase`: "these saves suggest",
+"taking shape", "is moving from X to Y" and a few kin), and, for Korean
+readings, a formal 니다 ending or one of the banned words 영감, 시그널, 신호,
+노트, 간직, 리뷰, 당신, 메모리 (`breaksKoreanStyle`, the founder's Korean copy
+rule). The Korean closing check in the prompt states the same rule. A
 separate model review then checks the actual language and meaning of new and
 carried machine entries together. French/Spanish in English mode, mostly-English
 Korean, unsupported motives or habits, unilateral conclusions from contradictory
@@ -937,8 +949,14 @@ back the setting (and onboarding, if included). After commit the worker is woken
 wake failure cannot lose the durable job or turn the save into a failed request.
 
 **The hunch reads the same material.** Before a reading can be published the
-creature guesses from the newest saves (`packages/api/src/lib/hunches.ts`).
-It now reads each save through `renderSaveMaterial`, so an image, link or
+creature guesses from the newest saves (`packages/api/src/lib/hunches.ts`),
+now up to `MAX_HUNCH_SAVES` (10), each rendered with its date, on the
+synthesize (strong) route. It must never describe a single save back: it
+connects at least two, or names what is unusual about keeping one. A claim
+alone, or a claim with a short question, is accepted; the exact "Am I close?"
+suffix is no longer forced. Its prompt carries invented examples and
+anti-examples, and its parser applies the dash, stock-phrase and Korean
+gates. It reads each save through `renderSaveMaterial`, so an image, link or
 recording saved without typed words counts: a save is read when its rendering
 carries anything, and one still being read is skipped until it is ready. An
 attachment's enrichment finishing `ready` asks for the hunch the capture could
@@ -1772,6 +1790,7 @@ are deterministic application rules, not separate LLM calls. Current vector rows
 | `MAX_EXISTING_CATEGORIES` | 24 | Shelves the reading is shown before it names a new one, busiest first |
 | `MAX_TOP_OF_MIND_ENTRIES` | 7 | Entries one artifact may hold |
 | `MAX_TOP_OF_MIND_JUDGE_CANDIDATES` | 4 | Most lead entries one reading-judge call scores |
+| `MAX_HUNCH_SAVES` | 10 | Newest rendered saves one hunch reads |
 
 Generation remains schema-constrained JSON. All user-originated text and
 enrichment output is delimiter-fenced, and the system instructions pin the
