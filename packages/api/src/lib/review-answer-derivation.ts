@@ -138,7 +138,7 @@ export async function deriveSignalsForReviewAnswer(input:{profileId:string;sessi
     await db.transaction(async tx=>{await guard(tx,material!,generation!);await finish(tx,material!,deps,{derived:true,signalIds:touched});});return {status:'derived' as const};
   }
   // Support decisions above need no space and are committed. Discovery does.
-  if(!deps.embeddingClient)holdUntilEmbeddingSpaceReadable(generation.embeddingPolicy);
+  if(!deps.embeddingClient)holdUntilEmbeddingSpaceReadable(generation.embeddingPolicy,metered);
   const [reembedding]=await db.select({id:backgroundJobs.id}).from(backgroundJobs).where(and(eq(backgroundJobs.profileId,input.profileId),eq(backgroundJobs.type,'reembed_signal'),inArray(backgroundJobs.status,['pending','running']))).limit(1);
   if(reembedding)throw new BackgroundJobHeldError(new Date(Date.now()+5000),'Signal wording is being indexed');
   const embedding=deps.embeddingClient??createEmbeddingClient(undefined,generation.embeddingPolicy);

@@ -120,13 +120,14 @@ without recounting the approved monitoring cost envelope.
   with its attempt and last error kept, a save shows waiting rather than
   failed, and the wait does not count as active support work, so readings
   and principles proceed. Activation wakes the profile's waiting work in
-  the same transaction; otherwise held work re-checks hourly, and new
+  the same transaction and asks its running derivations to re-check; otherwise held work re-checks hourly, and new
   input or a rerun request re-checks within seconds. New-human enrollment
   happens at profile creation, before any work exists, so it wakes
-  nothing. A factory refusal that still surfaces is terminal
-  and named (`embedding_compatibility_held` or
-  `embedding_invalid_configuration`, notice `embedding_space_unavailable`),
-  never an ambiguous failure. Production existing profiles need independently
+  nothing. A held claim that already paid for support review stays in
+  the model budget. A factory refusal that still surfaces is named
+  (`embedding_compatibility_held` or `embedding_invalid_configuration`,
+  notice `embedding_space_unavailable`), never an ambiguous failure: it is
+  terminal for the work that holds up front and a bounded retry elsewhere. Production existing profiles need independently
   verified coverage and an atomic activation; new enrollment alone does
   not prove it.
 

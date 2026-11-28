@@ -5,7 +5,8 @@ import {
 } from './inspiration-embeddings.js';
 import {cosineSimilarity} from '../scoring/vector.js';
 import {EMBEDDING_2_SPACE,hashEmbedding2Input} from './embedding-2-space.js';
-import {embeddingPolicyValidated,type EmbeddingIndexPolicy} from './embedding-policy.js';
+import {sql,type SQL} from 'drizzle-orm';
+import {embeddingPolicySql,embeddingPolicyValidated,parseEmbeddingPolicy,type EmbeddingIndexPolicy} from './embedding-policy.js';
 import {BackgroundJobHeldError} from './background-job-hold.js';
 
 export type EmbeddingSpace = {readonly model: string; readonly dimensions: number};
@@ -23,17 +24,26 @@ export function readableEmbeddingSpace(policy?:EmbeddingIndexPolicy): EmbeddingS
   return policy && embeddingPolicyValidated(policy.activeSpace,policy.activeThresholdPolicy) ? model2Space : null;
 }
 
-/** Nothing wakes held work when a space becomes readable (enrollment and
- * cutover touch no queue), so the hold itself is the re-check. */
+/** The fallback re-check. Activation and new input wake held work sooner;
+ * this bounds a wait that nothing woke (a skipped lock, an operator path). */
 export const EMBEDDING_SPACE_RECHECK_MS = 60 * 60_000;
 
 /** Queue work that will need the policy-bound client waits here, after its
  * embedding-free work and before any paid discovery call, instead of reaching
  * the factory's refusal. Only enrollment or cutover makes a space readable. */
-export function holdUntilEmbeddingSpaceReadable(policy?:EmbeddingIndexPolicy): void {
+export function holdUntilEmbeddingSpaceReadable(policy?:EmbeddingIndexPolicy, spent = false): void {
   if (!readableEmbeddingSpace(policy)) {
-    throw new BackgroundJobHeldError(new Date(Date.now() + EMBEDDING_SPACE_RECHECK_MS), 'Semantic work waits for a readable embedding space', 'embedding_space');
+    throw new BackgroundJobHeldError(new Date(Date.now() + EMBEDDING_SPACE_RECHECK_MS), 'Semantic work waits for a readable embedding space', 'embedding_space', spent);
   }
+}
+
+/** A re-claimed wait checks its space again before anything else. An owner
+ * that is gone has nothing to wait for: the caller settles the job unrun. */
+export async function recheckEmbeddingSpaceWait(db: {execute: (query: SQL) => PromiseLike<ArrayLike<{policy: unknown}>>}, profileId: string): Promise<'owner_missing' | 'readable'> {
+  const [owner] = Array.from(await db.execute(sql`SELECT ${embeddingPolicySql(profileId)} AS policy FROM profiles WHERE id=${profileId}::uuid`));
+  if (!owner) return 'owner_missing';
+  holdUntilEmbeddingSpaceReadable(parseEmbeddingPolicy(profileId, owner.policy));
+  return 'readable';
 }
 
 export function embeddingInputHash(space:EmbeddingSpace|string,input:string,task:EmbeddingTaskType='RETRIEVAL_DOCUMENT'){

@@ -170,6 +170,9 @@ it('commits support corrections, then holds capture discovery for an unenrolled 
  const [held]=await t.sql`SELECT status,attempts,last_error,run_after,request_version::text AS version,payload->>'embeddingSpaceHeld' AS mark FROM background_jobs WHERE id=${request.jobId}`;
  expect(held).toMatchObject({status:'pending',attempts:0,last_error:'{"category":"unexpected"}',mark:held.version});
  expect(new Date(held.run_after).getTime()).toBeGreaterThanOrEqual(before+EMBEDDING_SPACE_RECHECK_MS);
+ // The support review was paid for in this claim, so the claim stays in the budget.
+ expect(await t.sql`SELECT id FROM background_job_runs WHERE account_id=${f.accountId} AND job_id=${request.jobId}`).toHaveLength(1);
+ expect((await postgresBackgroundJobStore.usageForAccount(f.accountId,new Date(Date.now()-3600000))).startedInWindow).toBe(1);
  expect(await loadSignalSupportWorkState(getDb(),f.profileId)).toMatchObject({active:false,pending:false,failed:false});
  await expect(assertSignalSupportSettled(getDb(),f.profileId,new Date())).resolves.toBeUndefined();
  expect(await loadInspirationProcessingStatus(getDb(),{profileId:f.profileId,inspirationId:source.id})).toMatchObject({stage:'derivation',phase:'waiting',canRetry:false});
@@ -177,6 +180,8 @@ it('commits support corrections, then holds capture discovery for an unenrolled 
  // The reading that correction requested runs meanwhile; it does not wait on discovery.
  expect(await drainBackgroundJobs({limit:2,now:new Date(new Date(held.run_after).getTime()+1000)})).toMatchObject({claimed:2,succeeded:1,held:1,failed:0});
  expect(support).toHaveBeenCalledOnce();expect(touched).not.toHaveBeenCalled();
+ // That re-check spent nothing, so its claim is handed back to the budget.
+ expect(await t.sql`SELECT id FROM background_job_runs WHERE account_id=${f.accountId} AND job_id=${request.jobId}`).toHaveLength(1);
  // New input does not wait for the hourly check, and is support work until it runs.
  await t.sql`UPDATE inspirations SET text=${text+' Edited twice.'} WHERE id=${source.id}`;
  await enqueueDeriveSignals(f.profileId,source.id,'edited');
@@ -209,6 +214,9 @@ it('runs review-answer support claims, then holds discovery for an unenrolled pr
  expect(assess).toHaveBeenCalledOnce();expect(assess.mock.calls[0]![0]).toMatchObject({discover:false});
  const [held]=await t.sql`SELECT status,attempts,last_error,run_after,request_version::text AS version,payload->>'embeddingSpaceHeld' AS mark FROM background_jobs WHERE id=${answer.jobId}`;
  expect(held).toMatchObject({status:'pending',attempts:0,last_error:null,mark:held.version});
+ // The metered support call stays counted after the hold.
+ expect(await t.sql`SELECT id FROM review_model_runs WHERE job_id=${answer.jobId}`).toHaveLength(1);
+ expect((await postgresBackgroundJobStore.usageForAccount(f.accountId,new Date(Date.now()-3600000))).startedInWindow).toBeGreaterThanOrEqual(1);
  expect(await loadSignalSupportWorkState(getDb(),f.profileId)).toMatchObject({active:false});
  await enroll(f.profileId);
  await indexEmbeddingSource(getDb(),{profileId:f.profileId,sourceKind:'signal',sourceId:claim.id,space:EMBEDDING_2_SPACE.id});wire.mockClear();
@@ -250,6 +258,7 @@ it('re-holds a settled wait before the derivation retry guard could read it as a
  expect(await drainBackgroundJobs({limit:1,now:new Date(new Date(held.run_after).getTime()+1000)})).toMatchObject({claimed:1,held:1,succeeded:0,failed:0});
  expect((await t.sql`SELECT status,attempts,last_error FROM background_jobs WHERE id=${request.jobId}`)[0]).toEqual({status:'pending',attempts:held.attempts,last_error:'{"category":"unexpected"}'});
  expect(touched).not.toHaveBeenCalled();
+ expect(await t.sql`SELECT id FROM background_job_runs WHERE account_id=${f.accountId}`).toHaveLength(0);
 });
 it('re-checks a held review answer within seconds when its answer changes or new work is requested',async()=>{
  const f=await owner(false);await building(f.profileId);const [source]=await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${f.profileId},'A little room for something unplanned.') RETURNING id`;

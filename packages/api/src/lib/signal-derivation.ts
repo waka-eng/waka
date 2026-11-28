@@ -184,6 +184,7 @@ export async function deriveSignalsForInspiration(
   const profileId = inspirationRow.profileId;
   let supportReview: SignalDerivationResult["supportReview"];
   let reviewedMaterialHash: string | null = null;
+  let supportCalls = 0;
   const emptyResult = (status: SignalDerivationResult["status"]): SignalDerivationResult => ({
     status, inspirationId: inspirationRow.id, profileId, candidateCount: 0,
     matchedSignalIds: [], mintedSignalIds: [], promotedSignalIds: [], supportReview,
@@ -231,6 +232,7 @@ export async function deriveSignalsForInspiration(
       provider, maxCalls: 1, reuseCurrentAssessments: true });
     if (review.status !== "current") throw new Error("Source material changed during support assessment");
     reviewedMaterialHash = review.material.hash;
+    supportCalls = review.calls;
     const applied = review.calls > 0 ? await applySignalSupportReview(db, review, { beforeCommit: deps.beforeCommit,
       onReadingRequested: deps.processingRequest ? (tx, job) => bindInspirationReading(tx, processingInput(review.material.revision), job) : undefined }) : null;
     supportReview = { checked: review.items.length, withdrawn: applied?.withdrawn.length ?? 0,
@@ -300,7 +302,7 @@ export async function deriveSignalsForInspiration(
   // the wait is only ever recorded for a version whose support settled.
   if(!deps.embeddingClient&&!readableEmbeddingSpace(embeddingPolicy)){
     if(supportReview?.retryable)return emptyResult("no_candidates");
-    holdUntilEmbeddingSpaceReadable(embeddingPolicy);
+    holdUntilEmbeddingSpaceReadable(embeddingPolicy,supportCalls>0);
   }
   const embeddingClient=deps.embeddingClient??createEmbeddingClient(undefined,embeddingPolicy);
 

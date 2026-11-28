@@ -148,6 +148,15 @@ it.each([
   } finally { notice.mockRestore(); }
 });
 
+it.each(['compatibility_held', 'invalid_configuration'] as const)('retries a %s refusal in work that does not hold for the space up front', async (code) => {
+  const job = await fixture(0, 3);
+  await t.sql`UPDATE background_jobs SET type='index_embedding' WHERE id=${job.id}`;
+  const result = await drainBackgroundJobs({now,limit:1,processor:async () => { throw new EmbeddingProviderUnavailableError(code); }});
+  expect(result).toMatchObject({failed:0,retried:1});
+  expect((await t.sql`SELECT status,last_error,payload->>'failureDisposition' AS disposition FROM background_jobs WHERE id=${job.id}`)[0])
+    .toEqual({status:'pending',last_error:'embedding_'+code,disposition:'retryable'});
+});
+
 it('re-checks an embedding-space wait soon when a rerun was requested during the claim', async () => {
   const job = await fixture(0, 3);
   const until = new Date(Date.now() + 3_600_000);

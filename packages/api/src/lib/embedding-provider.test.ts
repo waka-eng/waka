@@ -2,7 +2,7 @@
  * configuration and `global.fetch` is a no-network tripwire. Actual native
  * constructors/profile selection and unchanged storage geometry are executed. */
 import {afterEach,expect,it,vi} from 'vitest';
-import {createEmbeddingClient,configuredEmbeddingClient,readableEmbeddingSpace,embeddingInSpace,holdUntilEmbeddingSpaceReadable,EMBEDDING_SPACE_RECHECK_MS} from './embedding-provider.js';
+import {createEmbeddingClient,configuredEmbeddingClient,readableEmbeddingSpace,embeddingInSpace,holdUntilEmbeddingSpaceReadable,recheckEmbeddingSpaceWait,EMBEDDING_SPACE_RECHECK_MS} from './embedding-provider.js';
 import {BackgroundJobHeldError} from './background-job-hold.js';
 import {GEMINI_EMBEDDING_MODEL} from './inspiration-embeddings.js';
 import {EMBEDDING_2_SPACE} from './embedding-2-space.js';
@@ -32,6 +32,12 @@ it('holds queue work, rather than refusing it, exactly where the factory would r
   expect((held as BackgroundJobHeldError).heldUntil.getTime()).toBeGreaterThanOrEqual(now+EMBEDDING_SPACE_RECHECK_MS);
  }
  expect(()=>holdUntilEmbeddingSpaceReadable(ready)).not.toThrow();
+});
+it('re-checks a held wait: an erased owner is settled, an unreadable space waits again, a readable one proceeds',async()=>{
+ const db=(rows:Array<{policy:unknown}>)=>({execute:async()=>rows});
+ expect(await recheckEmbeddingSpaceWait(db([]),ready.profileId)).toBe('owner_missing');
+ await expect(recheckEmbeddingSpaceWait(db([{policy:null}]),ready.profileId)).rejects.toMatchObject({name:'BackgroundJobHeldError',reason:'embedding_space'});
+ expect(await recheckEmbeddingSpaceWait(db([{policy:{profileId:ready.profileId,activeSpace:ready.activeSpace,activeEpoch:'1',activeThresholdPolicy:ready.activeThresholdPolicy,buildingSpace:null}}]),ready.profileId)).toBe('readable');
 });
 it('checks dimensions and nondegenerate finite geometry without normalizing stored values',()=>{
  const space=readableEmbeddingSpace(ready)!,values=[2,...Array<number>(767).fill(0)],copy=values.slice();

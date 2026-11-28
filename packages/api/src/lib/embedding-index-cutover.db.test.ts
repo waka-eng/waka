@@ -25,8 +25,11 @@ it('uses the actual server capability: CI16 fails closed;17 can enroll an actual
   const later=new Date(Date.now()+3600000).toISOString();
   const [waiting]=await t.sql`INSERT INTO background_jobs(profile_id,type,payload,run_after) VALUES(${p.id},'reembed_signal',jsonb_build_object('signalId',${randomUUID()}::text,'embeddingSpaceHeld','1'),${later}) RETURNING id`;
   const [deferred]=await t.sql`INSERT INTO background_jobs(profile_id,type,payload,run_after) VALUES(${p.id},'reembed_signal',jsonb_build_object('signalId',${randomUUID()}::text),${later}) RETURNING id`;
+  // A claim that may be about to wait re-checks soon after it settles.
+  const [running]=await t.sql`INSERT INTO background_jobs(profile_id,type,payload,status,locked_at,started_at,attempts) VALUES(${p.id},'reembed_signal',jsonb_build_object('signalId',${randomUUID()}::text),'running',now(),now(),1) RETURNING id`;
   expect(await activateEmbeddingIndex(t.db,m)).toMatchObject({activated:true,profiles:1,providerCalls:0});
-  expect((await t.sql`SELECT id,run_after<=now() AS due FROM background_jobs WHERE profile_id=${p.id} ORDER BY id=${waiting.id} DESC`).map(r=>[r.id,r.due])).toEqual([[waiting.id,true],[deferred.id,false]]);
+  expect((await t.sql`SELECT id,status::text,run_after<=now() AS due,rerun_requested FROM background_jobs WHERE profile_id=${p.id}`).sort((x,y)=>[waiting.id,deferred.id,running.id].indexOf(x.id)-[waiting.id,deferred.id,running.id].indexOf(y.id)).map(r=>[r.id,r.status,r.due,r.rerun_requested]))
+   .toEqual([[waiting.id,'pending',true,false],[deferred.id,'pending',false,false],[running.id,'running',true,true]]);
  }
  expect(await t.sql`SELECT id FROM embedding_index_attempts WHERE account_id=${a.id}`).toHaveLength(0);
 });

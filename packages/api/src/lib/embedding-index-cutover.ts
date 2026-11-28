@@ -97,9 +97,14 @@ export async function activateEmbeddingIndex(db:Db,value:unknown){
   if(Date.parse(m.expiresAt)<=Date.now())throw new EmbeddingCutoverRefused('deadline');
   for(const p of [...m.profiles].sort((a,b)=>a.id.localeCompare(b.id)))await tx.execute(sql`UPDATE profile_embedding_indexes SET active_space=${m.targetSpace},active_epoch=active_epoch+1,active_threshold_policy=${m.thresholdPolicy},building_space=NULL,building_threshold_policy=NULL,cutover_covered_version=${p.frontier}::bigint,updated_at=clock_timestamp() WHERE profile_id=${p.id}::uuid`);
   await tx.execute(sql`SELECT advance_generation_revisions(${ids(m)})`);
-  // One statement, never waiting on a claim: a skipped row keeps its hourly check.
-  await tx.execute(sql`UPDATE background_jobs SET run_after=now() WHERE id IN (SELECT id FROM background_jobs
-   WHERE profile_id=ANY(${ids(m)}) AND status='pending' AND payload ? 'embeddingSpaceHeld' AND run_after>now() FOR UPDATE SKIP LOCKED)`);
+  // One statement, never waiting on a claim: a waiting row runs now, and a
+  // running one that may be about to wait re-checks soon. A skipped row keeps
+  // its hourly check.
+  await tx.execute(sql`UPDATE background_jobs SET run_after=CASE WHEN status='pending' THEN now() ELSE run_after END,
+   rerun_requested=rerun_requested OR status='running'
+   WHERE id IN (SELECT id FROM background_jobs WHERE profile_id=ANY(${ids(m)}) AND (
+    status='pending' AND payload ? 'embeddingSpaceHeld' AND run_after>now()
+    OR status='running' AND type::text IN ('derive_signals','derive_review_answer','reembed_signal')) FOR UPDATE SKIP LOCKED)`);
   const after=await tuples(tx,m);
   return {activated:true as const,profiles:m.profiles.length,providerCalls:0 as const,coverage:proof.report,measurements:{statementBudgetUnits:statements,fieldPayloadBytes:bytes,elapsedMs:performance.now()-started},privateMetadata:{before,after}};
  },{isolationLevel:'read committed'});

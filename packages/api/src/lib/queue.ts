@@ -1,6 +1,5 @@
 import {indexEmbeddingSource,EmbeddingIndexNeedsRetry} from './embedding-indexer.js';
-import {EmbeddingProviderUnavailableError,holdUntilEmbeddingSpaceReadable} from './embedding-provider.js';
-import {embeddingPolicySql,parseEmbeddingPolicy} from './embedding-policy.js';
+import {EmbeddingProviderUnavailableError,recheckEmbeddingSpaceWait} from './embedding-provider.js';
 import {EMBEDDING_2_SPACE} from './embedding-2-space.js';
 /**
  * Postgres is the queue.
@@ -332,7 +331,7 @@ export interface BackgroundJobStore {
   ): Promise<void>;
   /** Put a claimed job back to sleep until `until` — a hold, not a failure:
       the claim's attempt is handed back and no error is recorded. */
-  holdJob(job: BackgroundJob, until: Date, reason?: BackgroundJobHoldReason): Promise<void>;
+  holdJob(job: BackgroundJob, until: Date, reason?: BackgroundJobHoldReason, spent?: boolean): Promise<void>;
 }
 
 // ---------------------------------------------------------------------------
@@ -1055,7 +1054,7 @@ export async function drainBackgroundJobs(
       // A recovered claim's holds are failures, except a missing embedding
       // space: that wait precedes paid discovery, so replay loses nothing.
       if (err instanceof BackgroundJobHeldError && (!(recovered && processorEntered) || err.reason === 'embedding_space')) {
-        await store.holdJob(job, err.heldUntil, err.reason);
+        await store.holdJob(job, err.heldUntil, err.reason, err.spent);
         result.held += 1;
         console.log("[background-jobs] refresh waits", {
           jobId: job.id,
@@ -1075,7 +1074,7 @@ export async function drainBackgroundJobs(
       const budgetSpent = lockDeferral
         ? lockDeferral.runAfter === null
         : job.attempts >= job.maxAttempts || malformedRetrySpent;
-      const terminal = failureDisposition(err, budgetSpent) !== 'retryable';
+      const terminal = failureDisposition(err, budgetSpent, job.type) !== 'retryable';
       await store.markFailedOrPending(job, err, terminal, failedAt, lockDeferral);
       if (terminal) result.failed += 1;
       else {
@@ -1375,8 +1374,7 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       // Support already settled for a version waiting on its space; recheck
       // that wait before the retry guard, which would read it as a failure.
       if (job.type === 'derive_signals' && job.embeddingSpaceHeld === job.requestVersion.toString()) {
-        const [owner] = await getDb().select({ policy: embeddingPolicySql(job.profileId) }).from(profiles).where(eq(profiles.id, job.profileId)).limit(1);
-        holdUntilEmbeddingSpaceReadable(parseEmbeddingPolicy(job.profileId, owner?.policy));
+        if (await recheckEmbeddingSpaceWait(getDb(), job.profileId) === 'owner_missing') return dropPoisonPayload(job);
       }
       if (job.type === 'derive_signals' && (job.lastError !== null || job.terminalRecoveryVersion === job.requestVersion.toString())) {
         const dispatch = await derivationRetryDispatchState(getDb(), {
@@ -2050,7 +2048,7 @@ async function markJobSucceeded(job: BackgroundJob, completion: BackgroundJobRes
  * from active work. A rerun request re-checks soon, as for support; new
  * input and activation wake it; any other settlement clears the mark.
  */
-async function holdBackgroundJob(job: BackgroundJob, until: Date, reason: BackgroundJobHoldReason = 'cadence'): Promise<void> {
+async function holdBackgroundJob(job: BackgroundJob, until: Date, reason: BackgroundJobHoldReason = 'cadence', spent = false): Promise<void> {
   await getDb().execute(sql`
     WITH held AS (
     UPDATE background_jobs
@@ -2073,7 +2071,8 @@ async function holdBackgroundJob(job: BackgroundJob, until: Date, reason: Backgr
       AND attempts = ${job.attempts}
     RETURNING id
     )
-    DELETE FROM background_job_runs run WHERE run.job_id IN (SELECT id FROM held)
+    -- A claim that already paid for model work stays in the budget.
+    DELETE FROM background_job_runs run WHERE NOT ${spent} AND run.job_id IN (SELECT id FROM held)
       AND run.request_version=${job.requestVersion.toString()}::bigint
       AND run.attempt=${job.attempts}
       AND run.started_at=${coerceNullableDate(job.lockedAt)?.toISOString() ?? null}::timestamptz
@@ -2093,7 +2092,7 @@ async function markJobFailedOrPending(
     lockDeferral?.runAfter ?? (exhausted ? coerceDate(job.runAfter) : calculateBackoffRunAfter(job, now, err))
   ).toISOString();
   const diagnostic = jobFailureDiagnostic(err);
-  const disposition = failureDisposition(err, exhausted);
+  const disposition = failureDisposition(err, exhausted, job.type);
   const [settled] = await getDb().execute<{ status: 'failed' | 'pending'; runAfter: Date | string; currentFailure: boolean }>(sql`
     UPDATE background_jobs
     SET status = CASE WHEN rerun_requested THEN 'pending'::background_job_status ELSE ${status}::background_job_status END,
@@ -2301,7 +2300,10 @@ function jobFailureDiagnostic(error: unknown): string {
   return JSON.stringify(safeErrorDiagnostic(error));
 }
 
-function failureDisposition(error: unknown, budgetSpent: boolean): 'retryable' | 'exhausted' | 'permanent' | 'ambiguous' {
+/** These check the space up front and hold; a late refusal there may follow paid work. */
+const EMBEDDING_SPACE_HELD_TYPES: ReadonlySet<string> = new Set(['derive_signals', 'derive_review_answer', 'reembed_signal']);
+
+function failureDisposition(error: unknown, budgetSpent: boolean, type?: string): 'retryable' | 'exhausted' | 'permanent' | 'ambiguous' {
   if (error instanceof EmbeddingIndexNeedsRetry) {
     if (error.code === 'publication_pending') {
       const state = databaseSqlState(error);
@@ -2311,11 +2313,11 @@ function failureDisposition(error: unknown, budgetSpent: boolean): 'retryable' |
     return error.code === 'provider_refused' || error.code === 'input_too_large' ? 'permanent' : 'ambiguous';
   }
   if (error instanceof ModelConfigurationError || (error instanceof OpenRouterHttpError && error.creditRefused)) return 'permanent';
-  // Refused by the client factory, before any embedding request exists, but
-  // possibly after paid work. Work that checks first is held instead; a late
-  // refusal is terminal and named, so no retry repeats the paid part.
-  if (error instanceof EmbeddingProviderUnavailableError) return 'permanent';
   const bounded = budgetSpent ? 'exhausted' : 'retryable';
+  // Refused by the client factory, before any embedding request exists. Work
+  // that holds up front meets this only after paid work, so it is terminal
+  // there; elsewhere (indexing mid-cutover) a bounded retry is safe.
+  if (error instanceof EmbeddingProviderUnavailableError) return type && EMBEDDING_SPACE_HELD_TYPES.has(type) ? 'permanent' : bounded;
   if (error instanceof OpenAiHttpError || error instanceof OpenRouterHttpError) {
     if (isRetryableProviderResponse(error)) return bounded;
     if (error.status >= 400 && error.status < 500 && ![408, 409, 429].includes(error.status)) return 'permanent';
