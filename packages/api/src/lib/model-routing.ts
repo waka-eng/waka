@@ -1,6 +1,7 @@
 /** Reviewed task routing. Credential presence never overrides an explicit choice. */
 import modelProfile from '../../../../infra/model-profile.json';
-export type GenerationProvider = 'openai' | 'openrouter' | 'gemini';
+import anthropicProfile from '../../../../infra/anthropic-model.json';
+export type GenerationProvider = 'openai' | 'anthropic' | 'openrouter' | 'gemini';
 export class ModelConfigurationError extends Error {constructor(message:string){super(message);this.name='ModelConfigurationError';}}
 export const GPT_TERRA = 'gpt-6.1-terra';
 export const GPT_SOL = 'gpt-6.1-sol';
@@ -11,20 +12,26 @@ export const TEXT_TASK_ENV = {
   review: 'WAKA_MODEL_TOP_OF_MIND_REVIEW', principles: 'WAKA_MODEL_PRINCIPLES',
   principleJudge: 'WAKA_MODEL_PRINCIPLE_JUDGE', route: 'WAKA_MODEL_ROUTE', image: 'WAKA_MODEL_IMAGE',
 } as const;
-export type GptTask = keyof typeof TEXT_TASK_ENV;
+export type GenerationTask = keyof typeof TEXT_TASK_ENV;
 export function configuredGenerationProvider(): GenerationProvider {
   const selected = process.env.WAKA_GENERATION_PROVIDER?.trim();
   if (!selected) return process.env.OPENROUTER_API_KEY?.trim() ? 'openrouter' : 'gemini';
-  if (selected !== 'openai' && selected !== 'openrouter' && selected !== 'gemini') {
+  if (selected !== 'openai' && selected !== 'anthropic' && selected !== 'openrouter' && selected !== 'gemini') {
     throw new ModelConfigurationError('Unknown generation provider configuration');
   }
   return selected;
 }
-export function nativeGptTask(task: GptTask) {
+export function nativeGptTask(task: GenerationTask) {
   const model = process.env[TEXT_TASK_ENV[task]]?.trim() || modelProfile[TEXT_TASK_ENV[task]];
   if (model !== GPT_TERRA && model !== GPT_SOL) throw new ModelConfigurationError('Unsupported native GPT task model configuration');
   return { model, effort: task === 'synthesize' ? 'medium' as const : 'low' as const };
 }
+export function nativeAnthropicTask(task: GenerationTask) {
+  const model = process.env.WAKA_ANTHROPIC_MODEL?.trim() || anthropicProfile.model;
+  if (model !== anthropicProfile.model) throw new ModelConfigurationError('Unsupported native Anthropic model configuration');
+  return { model, effort: task === 'synthesize' ? 'medium' as const : 'low' as const };
+}
+
 /** Also used by the retained OR adapter: Sol must never inherit disabled reasoning. */
 export function gptCapabilities(model: string, synthesis = false) {
   if (![GPT_TERRA, GPT_SOL, 'openai/'+GPT_TERRA, 'openai/'+GPT_SOL].includes(model)) return null;

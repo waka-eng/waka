@@ -158,6 +158,7 @@ import { derivationRetryDispatchState } from './job-failure-recovery.js';
 import { deliverTerminalJobNotices } from './job-failure-notices.js';
 import { OpenRouterHttpError } from './openrouter-http.js';
 import { OpenAiHttpError } from './openai-http.js';
+import { AnthropicHttpError } from './anthropic-http.js';
 import { ModelConfigurationError } from './model-routing.js';
 import {recordPerformanceStage} from './performance-stages.js';
 import { z } from 'zod';
@@ -2150,7 +2151,7 @@ function calculateBackoffRunAfter(job: Pick<BackgroundJob, 'attempts'>, now: Dat
 }
 
 function isRetryableProviderResponse(error: unknown): boolean {
-  return (error instanceof OpenRouterHttpError || error instanceof OpenAiHttpError)
+  return (error instanceof OpenRouterHttpError || error instanceof OpenAiHttpError || error instanceof AnthropicHttpError)
     && (error.status === 429 || (error.status >= 500 && error.status <= 599));
 }
 
@@ -2160,7 +2161,7 @@ function jobFailureDiagnostic(error: unknown): string {
   if (error instanceof EmbeddingIndexNeedsRetry) return `embedding_${error.code}`;
   if (error instanceof BackgroundJobHeldError) return 'recovered_work_held';
   if (error instanceof OpenRouterHttpError && error.creditRefused) return 'provider_credit_refused';
-  if (error instanceof OpenRouterHttpError || error instanceof OpenAiHttpError) {
+  if (error instanceof OpenRouterHttpError || error instanceof OpenAiHttpError || error instanceof AnthropicHttpError) {
     const status = error.status;
     if (status === 402) return 'provider_credit_refused';
     return Number.isInteger(status) && status >= 400 && status <= 599 ? `provider_http_${status}` : 'provider_http_failure';
@@ -2182,7 +2183,7 @@ function failureDisposition(error: unknown, budgetSpent: boolean): 'retryable' |
   }
   if (error instanceof ModelConfigurationError || (error instanceof OpenRouterHttpError && error.creditRefused)) return 'permanent';
   const bounded = budgetSpent ? 'exhausted' : 'retryable';
-  if (error instanceof OpenAiHttpError || error instanceof OpenRouterHttpError) {
+  if (error instanceof OpenAiHttpError || error instanceof OpenRouterHttpError || error instanceof AnthropicHttpError) {
     if (isRetryableProviderResponse(error)) return bounded;
     if (error.status >= 400 && error.status < 500 && ![408, 409, 429].includes(error.status)) return 'permanent';
     return 'ambiguous';

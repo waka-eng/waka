@@ -1,9 +1,9 @@
 # Model routing and production preparation
 
-The single reviewed task/provider profile is [model-profile.json](../../infra/model-profile.json).
+The default hosted OpenAI task profile is [model-profile.json](../../infra/model-profile.json).
 SST uses it for explicit `development`, `dev` and `production` stages; other
 stages retain their existing selection. A source candidate is not a live rollout.
-Its native provider is OpenAI Responses: Terra-low for text and supported vision,
+It uses OpenAI Responses with Terra-low for text and supported vision,
 Sol-medium for reading drafts, Terra-low for mandatory publication review.
 The existing prompt builders and application parsers are shared. No tool use,
 streaming, Pro mode, server-side conversation history or automatic paid fallback
@@ -20,19 +20,16 @@ account access, a model-quality comparison or a deployment has passed.
 
 ## Selection and credentials
 
-`WAKA_GENERATION_PROVIDER` accepts `openai`, `openrouter` or `gemini`. An explicit
+`WAKA_GENERATION_PROVIDER` accepts `openai`, `anthropic`, `openrouter` or `gemini`. An explicit
 selection requires that provider's key; it never falls back after a missing key,
 HTTP failure or unknown dispatch. The optional `gemini` selection uses the
-OpenRouter key for Gemini 3.1 Flash Lite. Hosted dev and production select OpenAI
-explicitly.
-An OpenAI key's mere presence does not select it. Task configuration is read from
+OpenRouter key for Gemini 3.1 Flash Lite. Hosted dev and production default to OpenAI. Each stage can select direct Claude separately. See the [switch and rollback procedure](../claude-switch.md).
+For OpenAI, task configuration is read from
 the existing `WAKA_MODEL_*` names; native IDs must be `gpt-6.1-terra` or
 `gpt-6.1-sol`, without an OR prefix. Sol never receives disabled reasoning or
 sampling controls; Terra-low tasks also omit sampling controls.
 
-SST creates the existing `OpenAiApiKey` secret for development/dev/production and
-injects `OPENAI_API_KEY` into API, BackgroundWorker and PrincipleRefresh through
-the same profile. Web, cleanup, monitoring, probe and budget functions receive no
+SST binds the selected generation credential to the API, BackgroundWorker and PrincipleRefresh. OpenAI uses `OpenAiApiKey` and `OPENAI_API_KEY`. Claude uses `AnthropicApiKey` and `ANTHROPIC_API_KEY`. Web, cleanup, monitoring, probe and budget functions receive no
 model key. Release preflight must establish credential readiness; provider
 entitlement is not established by source or by sharing a key reference.
 
@@ -51,9 +48,9 @@ receives neither OpenAI value. Validation fails before stage reads, secret write
 migrations or deployment if the required production credential is absent.
 Secret-name metadata alone does not establish a value or provider entitlement.
 
-[`set-openai-secret.mjs`](../../scripts/set-openai-secret.mjs) is the one stdin
+[`set-generation-secret.mjs`](../../scripts/set-generation-secret.mjs) is the one stdin
 mechanism for all three exact stages. It rejects aliases/whitespace/unknown
-stages, missing or oversized keys, sends no key in argv, strips OpenAI key env
+stages, missing or oversized keys, sends no key in argv, strips both providers’ key env
 names from the child, and bounds private child diagnostics. It replaces the
 former development-only helper; there is no alias or second setter. Source tests
 use synthetic keys and fake children. Running it still requires an authorized
@@ -77,7 +74,7 @@ compiled `embedding2.dev-candidates.v1` is an explicitly limited dev policy,
 not independent calibration or evidence of broad production quality. See the
 [production readiness gates](production-readiness.md).
 
-## Responses contract and privacy
+## OpenAI Responses contract and privacy
 
 Each request is stateless with `store:false`, `stream:false`, a bounded completion
 cap and no response-history ID or tools. Only completed, matching-model assistant
@@ -104,7 +101,7 @@ without recounting the approved monitoring cost envelope.
 
 ## Media and embedding routes
 
-- Native OpenAI Terra handles supported PNG, JPEG, and WebP. GIF uses
+- The selected direct provider handles supported PNG, JPEG, and WebP. Claude accepts up to 7,500,000 raw bytes per image. GIF uses
   OpenRouter DeepSeek. HEIC and HEIF use OpenRouter Gemini 3.1 Flash Lite
   with Google AI Studio pinned. The worker decodes a bounded derivative for
   inference and retains the original file. A transport failure does not

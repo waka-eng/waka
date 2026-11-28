@@ -1,7 +1,7 @@
 import { fetchModelWithTimeout } from './gemini-http.js';
 import { MODEL_DECLINED } from './model-provider.js';
 import { recordModelUsage } from './model-usage.js';
-import { ModelConfigurationError,nativeGptTask, type GptTask } from './model-routing.js';
+import { ModelConfigurationError,nativeGptTask, type GenerationTask } from './model-routing.js';
 import { toJsonSchema, type GeminiShapedRequest } from './generation-schema.js';
 
 const OPENAI_RESPONSES_URL = 'https://api.openai.com/v1/responses';
@@ -12,7 +12,7 @@ export interface OpenAiRequest {
   reasoning:{effort:'low'|'medium'}; max_output_tokens:number;
   text:{format:{type:'json_object'}|{type:'json_schema';name:string;strict:true;schema:Record<string,unknown>}};
 }
-export function openAiRequest(task:GptTask, input:OpenAiInput, schemaName:string,
+export function openAiRequest(task:GenerationTask, input:OpenAiInput, schemaName:string,
   schema:Parameters<typeof toJsonSchema>[0]|undefined, maxOutputTokens=8192, jsonObject=false):OpenAiRequest {
   const config=nativeGptTask(task);
   // Root anyOf is outside the strict root-object contract. The unchanged task
@@ -27,7 +27,7 @@ export function openAiRequest(task:GptTask, input:OpenAiInput, schemaName:string
   return {model:config.model,store:false,stream:false,input:formattedInput,reasoning:{effort:config.effort},
     max_output_tokens:maxOutputTokens,text:{format}};
 }
-export function openAiTextRequest(task:GptTask, request:GeminiShapedRequest, schemaName:string):OpenAiRequest {
+export function openAiTextRequest(task:GenerationTask, request:GeminiShapedRequest, schemaName:string):OpenAiRequest {
   const input:OpenAiInput=[];
   const system=(request.systemInstruction?.parts??[]).map(p=>p.text).join('\n').trim();
   if(system)input.push({role:'system',content:[{type:'input_text',text:system}]});

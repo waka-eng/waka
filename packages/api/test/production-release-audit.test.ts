@@ -178,3 +178,17 @@ it('accepts explicit production off only on the canonical API with no challenge 
   expect(JSON.stringify(r)).not.toContain('SYNTHETIC_PRIVATE');
  }
 });
+
+it('verifies Claude on all three production consumers and rejects an inactive credential',async()=>{
+ const {hostedModelProfile}=await import(/* @vite-ignore */resolve(__dirname,'../../../infra/hosted-generation.mjs'));
+ const {auditProductionRelease}=await load();
+ const f=fixture();
+ Object.assign(f.expected,{provider:'anthropic',anthropic:'PRIVATE_CLAUDE'});
+ Object.assign(f.env,hostedModelProfile('anthropic'),{OPENAI_API_KEY:undefined,ANTHROPIC_API_KEY:'PRIVATE_CLAUDE'});
+ const report=auditProductionRelease(f);
+ expect(report.passed).toBe(true);
+ for(const role of ['api','worker','principleRefresh']) expect(report.checks[role+'AnthropicMatches']).toBe(true);
+ expect(JSON.stringify(report)).not.toContain('PRIVATE_CLAUDE');
+ f.env.OPENAI_API_KEY='PRIVATE_OLD';
+ expect(auditProductionRelease(f).passed).toBe(false);
+});
