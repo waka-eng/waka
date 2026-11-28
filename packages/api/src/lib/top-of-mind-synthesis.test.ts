@@ -24,8 +24,12 @@ import {
   countLockViolations,
   isUnchanged,
   validateSynthesizedEntries,
+  chooseReadingSaves,
+  TOP_OF_MIND_SAVE_CHARS,
+  TOP_OF_MIND_SAVE_LIMIT,
   type CarriedEntry,
 } from "./top-of-mind-synthesis.js";
+import type { SaveMaterial } from "./save-material.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = new Date("2026-08-15T12:00:00.000Z");
@@ -336,6 +340,42 @@ describe("cold start: the artifact appears before patterns have recurred", () =>
     expect(chosen.signals).toHaveLength(TOP_OF_MIND_SIGNAL_LIMIT);
     expect(new Set(chosen.signals).size).toBe(TOP_OF_MIND_SIGNAL_LIMIT);
     expect(chosen.provisional).toBe(true);
+  });
+
+  /* Three signals from one save filled the floor and no reading could be
+     written while a second save sat unread (2026-11-28). */
+  it('reaches a second save when the pick would otherwise rest on one', () => {
+    const origin: Record<string, string[]> = { 'emerging-0': ['save-1'], 'emerging-1': ['save-1'], 'emerging-2': ['save-1'], 'emerging-3': ['save-2'] };
+    const chosen = chooseSelection([], e(4), [], undefined, row => origin[row] ?? []);
+    expect(chosen.signals).toEqual(['emerging-0', 'emerging-1', 'emerging-2', 'emerging-3']);
+    // Already two saves: nothing changes.
+    expect(chooseSelection([], e(4), [], undefined, row => [row]).signals).toEqual(['emerging-0', 'emerging-1', 'emerging-2']);
+    // At the cap, the last slot is the one that gives way.
+    const full = a(TOP_OF_MIND_SIGNAL_LIMIT + 1);
+    const capped = chooseSelection(full, [], [], undefined, row => [row === full.at(-1) ? 'save-2' : 'save-1']);
+    expect(capped.signals).toHaveLength(TOP_OF_MIND_SIGNAL_LIMIT);
+    expect(capped.signals.at(-1)).toBe(full.at(-1));
+    // Established profiles never widen with a forming single-observation signal.
+    expect(chooseSelection(a(3), ['emerging-x'], [], undefined, row => [row === 'emerging-x' ? 'save-2' : 'save-1']).signals).toEqual(a(3));
+  });
+});
+
+describe('the writer reads the saves behind the selected signals', () => {
+  const save = (id: string, day: number): SaveMaterial => ({ id, createdAt: new Date(NOW.getTime() - day * DAY), kind: 'note',
+    text: `Words of ${id}.`, prompt: null, reflections: [], attachments: [] });
+  it('takes turns across signals, prefers the save behind most signals, then the newest, and reads a copy once', () => {
+    const materials = new Map([save('old', 30), save('shared', 20), save('new', 1), save('copy', 2), save('b-only', 5)].map(row => [row.id, row]));
+    const sourceTexts = new Map([...materials].map(([id, row]) => [id, [id === 'copy' ? 'Words of new.' : row.text]]));
+    const signalOrigins = new Map([['a', ['old', 'shared', 'new', 'copy']], ['b', ['shared', 'b-only']]]);
+    const chosen = chooseReadingSaves([{ id: 'a' }, { id: 'b' }], { signalOrigins, sourceTexts, materials }, 3, 400);
+    // Round one: a's most cited (shared), then b's next (b-only); round two: a's newest (new).
+    expect(chosen.map(row => row.id)).toEqual(['new', 'b-only', 'shared']);
+    expect(chosen.find(row => row.id === 'shared')!.signalIds).toEqual(['a', 'b']);
+    expect(chosen[0]!.material).toContain('their words: Words of new.');
+    const all = chooseReadingSaves([{ id: 'a' }, { id: 'b' }], { signalOrigins, sourceTexts, materials });
+    expect(all.map(row => row.id)).not.toContain('copy');
+    expect(all.every(row => row.material.length <= TOP_OF_MIND_SAVE_CHARS)).toBe(true);
+    expect(TOP_OF_MIND_SAVE_LIMIT).toBe(24);
   });
 });
 
