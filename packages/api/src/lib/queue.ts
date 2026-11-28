@@ -693,8 +693,8 @@ export type GenerateHunchPayload = { inspirationId: string } | { afterHunchId: s
 /** A hunch after a save, while the profile has no reading yet (insight goal,
  * phase 3). Keyed by the save, so a retried capture asks once. */
 export async function enqueueHunchAfterSave(profileId: string, inspirationId: string,
-  transaction: Pick<ReturnType<typeof getDb>, "execute" | "select">): Promise<EnqueueResult | null> {
-  if (await hasLiveReading(transaction, profileId)) return null;
+  transaction?: Pick<ReturnType<typeof getDb>, "execute" | "select">): Promise<EnqueueResult | null> {
+  if (await hasLiveReading(transaction ?? getDb(), profileId)) return null;
   return enqueueKeyedJob({ profileId, type: "generate_hunch", payload: { inspirationId },
     idempotencyKey: `generate_hunch:${profileId}:save:${inspirationId}` }, transaction);
 }
@@ -1353,6 +1353,16 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
         throw new Error(
           `Attachment enrichment failed for ${payload.attachmentId}: ${enrichment.reason}`,
         );
+      }
+
+      /* A SAVE WITHOUT TYPED WORDS STILL COUNTS (2026-11-28). An image, link
+         or recording saved alone asked for no hunch, because at capture there
+         was nothing to read yet. Once its reading is ready, it asks, keyed by
+         the save as the capture would have been, while no reading is live. */
+      if (enrichment.status === 'ready') {
+        const [owner] = await getDb().select({ source: inspirations.source }).from(inspirations)
+          .where(and(eq(inspirations.id, payload.inspirationId), eq(inspirations.profileId, job.profileId))).limit(1);
+        if (owner?.source === 'app') await enqueueHunchAfterSave(job.profileId, payload.inspirationId);
       }
 
       // The enrichment writer already committed scope-correct derivation

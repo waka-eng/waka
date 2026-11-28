@@ -10,9 +10,10 @@
  * Only while there is no live reading: once one exists, the reading is what
  * the creature says, and no more hunches are written.
  */
-import { and, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
-import { hunches, inspirations, profiles, signalEvidence, signals, topOfMinds } from '../db/index.js';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { hunches, inspirations, profiles, signalEvidence, signals, topOfMindEntries, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
+import { hasSaveMaterial, loadSaveMaterials, renderSaveMaterial } from './save-material.js';
 import { isSupportedLocale } from './locales.js';
 import type { HunchInput, ModelProvider } from './model-provider.js';
 
@@ -22,26 +23,45 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 /** How many recent saves a hunch reads. */
 export const HUNCH_SAVES = 6;
 
+/** A reading counts as live only when it shows something: a live version
+ * whose every entry was dismissed (or that has none) says nothing, and must
+ * not silence the hunch for good (2026-11-28). */
 export async function hasLiveReading(db: Pick<Db, 'select'>, profileId: string): Promise<boolean> {
   const [row] = await db.select({ id: topOfMinds.id }).from(topOfMinds)
-    .where(and(eq(topOfMinds.profileId, profileId), eq(topOfMinds.status, 'live'))).limit(1);
+    .where(and(eq(topOfMinds.profileId, profileId), eq(topOfMinds.status, 'live'),
+      sql`EXISTS (SELECT 1 FROM ${topOfMindEntries} WHERE ${topOfMindEntries.topOfMindId} = ${topOfMinds.id}
+        AND ${topOfMindEntries.dismissedAt} IS NULL AND btrim(${topOfMindEntries.body}) <> '')`)).limit(1);
   return Boolean(row);
 }
 
-/** What a hunch is written from: the newest saves with words, and what was declined. */
+/** How much of one save a hunch reads, rendered by `renderSaveMaterial`. */
+export const HUNCH_SAVE_CHARS = 600;
+
+/** What a hunch is written from: the newest saves (typed or not), and what was declined. */
 export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string): Promise<HunchInput | null> {
   const [profile] = await db.select({ preferredLocale: profiles.preferredLocale }).from(profiles).where(eq(profiles.id, profileId)).limit(1);
   if (!profile) return null;
-  const saves = await db.select({ id: inspirations.id, text: inspirations.text, prompt: inspirations.prompt }).from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt), ne(inspirations.text, '')))
-    .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(HUNCH_SAVES);
+  /* An image, link or recording saved without typed words is a save like any
+     other (2026-11-28): it used to be skipped for having empty text, so a
+     person whose first saves were photos heard nothing. A save counts when
+     its rendering carries anything at all; one still being read is skipped
+     until its reading is ready. */
+  const recent = await db.select({ id: inspirations.id, text: inspirations.text, prompt: inspirations.prompt }).from(inspirations)
+    .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt)))
+    .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(HUNCH_SAVES * 2);
+  const materials = await loadSaveMaterials(db, profileId, recent.map(row => row.id));
+  const saves = recent.flatMap(row => {
+    const material = materials.get(row.id);
+    return material && hasSaveMaterial(material)
+      ? [{ id: row.id, text: row.text, prompt: row.prompt, material: renderSaveMaterial(material, HUNCH_SAVE_CHARS) }] : [];
+  }).slice(0, HUNCH_SAVES);
   if (!saves.length) return null;
   const declined = await db.select({ body: hunches.body, correction: hunches.correction }).from(hunches)
     .where(and(eq(hunches.profileId, profileId), eq(hunches.status, 'declined')))
     .orderBy(desc(hunches.updatedAt)).limit(2);
   return {
     preferredLocale: isSupportedLocale(profile.preferredLocale) ? profile.preferredLocale : 'en-US',
-    saves: saves.map(row => ({ id: row.id, text: row.text, prompt: row.prompt })),
+    saves,
     declined: declined.filter((row): row is { body: string; correction: string } => Boolean(row.correction)),
   };
 }
