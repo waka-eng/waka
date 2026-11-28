@@ -19,6 +19,9 @@ export interface ReadingQualityRejection {
   reason: 'language' | 'korean_style' | 'single_source' | 'copied_source' | 'dash' | 'stock_phrase';
   fields: Array<'body' | 'belief' | 'prompt'>;
   distinctOrigins: number;
+  /** The exact offending words of newly written text, for the writer's retry.
+   * Never logged: they are generated wording. */
+  tokens?: string[];
 }
 
 const normalize = (text: string) => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -34,20 +37,26 @@ export function readingMatchesLocale(text: string, locale: SupportedLocale): boo
     : latin > 0 && latin >= letters * 0.8;
 }
 
-/** At most one quoted span per entry, of at most this many words. */
+/** At most one quoted span of the person's own words per entry, of at most this many words. */
 export const READING_QUOTE_MAX_WORDS = 8;
-/** An entry is a copy when one source sentence makes up more than this share of it. */
+/** An entry is a copy when one source makes up more than this share of it. */
 export const READING_COPY_MAX_SHARE = 0.6;
 
 const QUOTED_SPAN = /"([^"]+)"|“([^”]+)”|‘([^’]+)’|「([^」]+)」|『([^』]+)』/gu;
+const inner = (match: RegExpMatchArray | string[]) => (match.slice(1).find(Boolean) ?? '').trim();
 /** The quoted spans in an entry, as the person's words it claims to carry. */
 export function quotedSpans(text: string): string[] {
-  return [...text.matchAll(QUOTED_SPAN)].map(match => (match.slice(1).find(Boolean) ?? '').trim()).filter(Boolean);
+  return [...text.matchAll(QUOTED_SPAN)].map(inner).filter(Boolean);
+}
+/** The text with every quoted span removed: the person's own words are
+ * theirs, and the voice gates judge only what the reading says itself. */
+export function withoutQuotes(text: string): string {
+  return text.replace(QUOTED_SPAN, ' ');
 }
 const wordCount = (text: string) => text.split(/\s+/u).filter(word => /[\p{L}\p{N}]/u.test(word)).length;
 
-/** Longest common substring length, prefiltered: a common run of `need`
- * characters must contain one of the candidate's blocks of half that length. */
+/** Longest common substring of at least `need` characters, prefiltered: such
+ * a run must contain one of the candidate's blocks of half that length. */
 function sharesRun(candidate: string, passage: string, need: number): boolean {
   if (need <= 0) return true;
   if (passage.length < need) return false;
@@ -72,36 +81,41 @@ function sharesRun(candidate: string, passage: string, need: number): boolean {
 }
 
 /**
- * A reading may carry the person's own words once (one quoted span of at
- * most READING_QUOTE_MAX_WORDS words): their exact phrase is often the
- * evidence. What it may not be is mostly one of their sentences: an entry is
- * a copy when a single source sentence (or the whole of a short source)
- * accounts for more than READING_COPY_MAX_SHARE of its normalised length,
- * however it is punctuated, cased or wrapped in new filler. A second quote,
- * or a longer one, is a copy too: that is stitching, not reading.
+ * A reading may carry the person's own words once: one quoted span taken
+ * from a save, of at most READING_QUOTE_MAX_WORDS words. Other quoted text (a
+ * title the save does not contain) is not their words and is not limited.
+ * The allowed quote never counts toward copying. What a field may not be is
+ * mostly a save: it is a copy when one run shared with a single source makes
+ * up more than READING_COPY_MAX_SHARE of what the field says outside that
+ * quote, however it is punctuated, cased or wrapped in new filler.
  *
  * The rule this replaced rejected any 24-letter overlap (about five words),
  * so the person could never be quoted at all. (insight goal, 2026-11-28)
  */
 export function copiesSource(text: string, sources: readonly string[]): boolean {
-  const candidate = normalize(text);
-  if (!candidate) return true;
-  const quotes = quotedSpans(text);
-  if (quotes.length > 1 || quotes.some(quote => wordCount(quote) > READING_QUOTE_MAX_WORDS)) return true;
-  const need = Math.floor(candidate.length * READING_COPY_MAX_SHARE) + 1;
-  return sources.some(source => {
-    const original = normalize(source);
-    if (!original) return false;
-    if (original.includes(candidate)) return true;
-    return [source, ...source.split(/[.!?。！？\n]+/u)].some(sentence => sharesRun(candidate, normalize(sentence), need));
+  if (!normalize(text)) return true;
+  const originals = sources.map(normalize).filter(Boolean);
+  const theirs = quotedSpans(text).filter(quote => {
+    const words = normalize(quote);
+    return words.length > 0 && originals.some(original => original.includes(words));
   });
+  if (theirs.length > 1 || theirs.some(quote => wordCount(quote) > READING_QUOTE_MAX_WORDS)) return true;
+  const own = normalize(text.replace(QUOTED_SPAN, (span: string, ...groups: unknown[]) => {
+    const words = (groups.slice(0, 5).find((group): group is string => typeof group === 'string' && group.length > 0) ?? '').trim();
+    return theirs.includes(words) ? ' ' : span;
+  }));
+  // A field that is only the allowed quote copies nothing beyond it.
+  if (!own) return false;
+  const need = Math.floor(own.length * READING_COPY_MAX_SHARE) + 1;
+  return originals.some(original => original.includes(own) || sharesRun(own, original, need));
 }
 
 /**
  * THE FORMULA'S TELLS (live eval, 2026-11-28). Readings across eight people
  * kept reaching for the same scaffolding ("These saves suggest", "is taking
  * shape", "is moving from X to Y"). A phrase that fits every reading says
- * nothing about this one, so it sends the entry back for a rewrite.
+ * nothing about this one, so it sends the entry back for a rewrite. Quoted
+ * words are the person's and are not judged.
  */
 const STOCK_PHRASES: readonly RegExp[] = [
   /\bthese (saves|inspirations|pulses|signals) (suggest|show|reveal|point)/iu,
@@ -111,24 +125,56 @@ const STOCK_PHRASES: readonly RegExp[] = [
   /\bsomething is shifting\b/iu,
   /\ba (quiet|deeper) (thread|pattern) (runs|emerges)\b/iu,
 ];
+export function stockPhrases(text: string): string[] {
+  const own = withoutQuotes(text);
+  return STOCK_PHRASES.flatMap(phrase => { const hit = own.match(phrase); return hit ? [hit[0]] : []; });
+}
 export function usesStockPhrase(text: string): boolean {
-  return STOCK_PHRASES.some(phrase => phrase.test(text));
+  return stockPhrases(text).length > 0;
 }
 
 /**
- * The founder's Korean copy rule: no formal 니다 endings (됩니다, 옮겨갑니다,
- * 있습니다), and none of the product-internal or stiff words people do not
- * say about themselves. Korean readings only; English is untouched.
+ * The founder's Korean copy rule: no sentence-final formal ㅂ니다 endings
+ * (됩니다, 옮겨갑니다, 있습니다), and none of the product-internal or stiff
+ * words people do not say about themselves. Korean readings only.
+ *
+ * Whole words, not substrings (code review, 2026-11-28): 노트북, 신호등 and
+ * 코드리뷰 are other words; a banned word counts on its own or followed by a
+ * particle (노트를, 당신은). 다니다 is a verb, not a formal ending: only a
+ * syllable carrying the ㅂ final before 니다, at the end of a sentence,
+ * counts. The person's quoted words are theirs and are not judged.
  */
 export const KOREAN_BANNED_WORDS = ['영감', '시그널', '신호', '노트', '간직', '리뷰', '당신', '메모리'] as const;
+const KOREAN_PARTICLES = '(?:이에요|예요|이라는|라는|이야|이죠|에서|에게|에는|에도|에선|으로|처럼|보다|이랑|이나|마다|까지|부터|이라|와의|과의|을|를|이|가|은|는|에|께|와|과|도|만|로|의|랑|나|야|죠)?';
+const KOREAN_BANNED = new RegExp(`(?<![\\p{L}\\p{N}])(?:${KOREAN_BANNED_WORDS.join('|')})${KOREAN_PARTICLES}(?![\\p{L}\\p{N}])`, 'gu');
+const HANGUL_BASE = 0xac00;
+const JONGSEONG_BIEUP = 17;
+const hasBieupFinal = (syllable: string | undefined) => {
+  const code = syllable?.codePointAt(0);
+  return code !== undefined && code >= HANGUL_BASE && code <= 0xd7a3 && (code - HANGUL_BASE) % 28 === JONGSEONG_BIEUP;
+};
+/** The exact offending tokens: banned words as written, and formal endings. */
+export function koreanStyleViolations(text: string): string[] {
+  const own = withoutQuotes(text);
+  const found = [...own.matchAll(KOREAN_BANNED)].map(match => match[0]);
+  for (const sentence of own.split(/[.!?。！？…\n]+/u)) {
+    const trimmed = sentence.replace(/[\s"'”’)\]]+$/u, '');
+    if (trimmed.endsWith('니다') && hasBieupFinal(trimmed.at(-3))) {
+      found.push(trimmed.split(/\s+/u).at(-1)!);
+    }
+  }
+  return [...new Set(found)];
+}
 export function breaksKoreanStyle(text: string): boolean {
-  return /니다(?=[\s.!?。,"”’)\]]|$)/u.test(text) || KOREAN_BANNED_WORDS.some(word => text.includes(word));
+  return koreanStyleViolations(text).length > 0;
 }
 
-/** Dashes as punctuation: an em or en dash anywhere, or a hyphen standing
- * alone between spaces. Hyphenated words are fine. */
+/** Dashes as punctuation: an em or en dash, or a hyphen standing alone
+ * between spaces. Hyphenated words, numeric ranges (8–10) and the person's
+ * quoted words are fine. */
 export function usesDash(text: string): boolean {
-  return /[—–]|\s-\s|\s--\s?/u.test(text);
+  const own = withoutQuotes(text).replace(/(\d)\s*[–—-]{1,2}\s*(?=\d)/gu, '$1 ');
+  return /[—–]|\s-\s|\s--\s?/u.test(own);
 }
 
 export function readingSourceFingerprint(texts:readonly string[]):string|null {
@@ -146,28 +192,40 @@ export function distinctReadingOrigins(ids: readonly string[], context: TopOfMin
   return originals.size;
 }
 
-/** Applied to generated and carried machine text. Human-kept words bypass
- * this check at the caller and always remain byte-identical. */
+/**
+ * Applied to generated and carried machine text. Human-kept words bypass
+ * this check at the caller and always remain byte-identical.
+ *
+ * `style: false` is for text already published: the voice gates added on
+ * 2026-11-28 (Korean style, dashes, stock phrases) judge only newly written
+ * text, so a standing reading is replaced when a new one passes, never
+ * emptied for failing a rule it was written before (code review).
+ */
 export function readingQualityIssue(entry: {
   body: string; belief?: string | null; prompt?: string | null; citedSignalIds: string[];
-}, context: TopOfMindQualityContext, onRejected?: (detail: ReadingQualityRejection) => void): ReadingQualityRejection['reason'] | null {
+}, context: TopOfMindQualityContext, onRejected?: (detail: ReadingQualityRejection) => void,
+options: { style?: boolean } = {}): ReadingQualityRejection['reason'] | null {
+  const style = options.style !== false;
   const fields = (['body', 'belief', 'prompt'] as const).filter(field => Boolean(entry[field]?.trim()));
-  const reject = (reason: ReadingQualityRejection['reason'], failedFields: ReadingQualityRejection['fields']) => {
-    onRejected?.({ reason, fields: failedFields, distinctOrigins: distinctReadingOrigins(entry.citedSignalIds, context) });
+  const reject = (reason: ReadingQualityRejection['reason'], failedFields: ReadingQualityRejection['fields'], tokens?: string[]) => {
+    onRejected?.({ reason, fields: failedFields, distinctOrigins: distinctReadingOrigins(entry.citedSignalIds, context), ...(tokens?.length ? { tokens } : {}) });
     return reason;
   };
   const wrongLanguage = fields.filter(field => !readingMatchesLocale(entry[field]!, context.locale));
   if (wrongLanguage.length) return reject('language', wrongLanguage);
-  const stiffKorean = context.locale === 'ko-KR' ? fields.filter(field => breaksKoreanStyle(entry[field]!)) : [];
-  if (stiffKorean.length) return reject('korean_style', stiffKorean);
+  if (style && context.locale === 'ko-KR') {
+    const stiff = fields.filter(field => breaksKoreanStyle(entry[field]!));
+    if (stiff.length) return reject('korean_style', stiff, stiff.flatMap(field => koreanStyleViolations(entry[field]!)));
+  }
   if (distinctReadingOrigins(entry.citedSignalIds, context) < 2) return reject('single_source', []);
   const sources = [...context.sourceTexts.values()].flat();
   const copied = fields.filter(field => copiesSource(entry[field]!, sources));
   if (copied.length) return reject('copied_source', copied);
+  if (!style) return null;
   const dashed = fields.filter(field => usesDash(entry[field]!));
   if (dashed.length) return reject('dash', dashed);
   const stock = fields.filter(field => usesStockPhrase(entry[field]!));
-  if (stock.length) return reject('stock_phrase', stock);
+  if (stock.length) return reject('stock_phrase', stock, stock.flatMap(field => stockPhrases(entry[field]!)));
   return null;
 }
 
@@ -176,7 +234,13 @@ export function readingQualityIssue(entry: {
  * instructions, never the rejected words or any source text: the writer
  * already has both, and these lines are built only from controlled codes.
  */
-export function readingFeedback(code: string, locale: SupportedLocale): string {
+export function readingFeedback(code: string, locale: SupportedLocale, tokens: readonly string[] = []): string {
+  const base = feedbackFor(code, locale);
+  // The exact words to change, when a gate knows them (they are the writer's own output).
+  return tokens.length ? `${base} Change exactly: ${tokens.map(token => `"${token}"`).join(', ')}.` : base;
+}
+
+function feedbackFor(code: string, locale: SupportedLocale): string {
   const language = locale === 'ko-KR' ? 'Korean' : 'English';
   switch (code) {
     case 'no_owned_citations': case 'invalid_citations': case 'foreign_source':

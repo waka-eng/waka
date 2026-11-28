@@ -355,6 +355,17 @@ describe("cold start: the artifact appears before patterns have recurred", () =>
     const capped = chooseSelection(full, [], [], undefined, row => [row === full.at(-1) ? 'save-2' : 'save-1']);
     expect(capped.signals).toHaveLength(TOP_OF_MIND_SIGNAL_LIMIT);
     expect(capped.signals.at(-1)).toBe(full.at(-1));
+    // A focus and a side of a contested pair keep their slots; the widening
+    // takes the last ordinary slot, or nothing when there is none.
+    const contested = new Set([full[TOP_OF_MIND_SIGNAL_LIMIT - 1]!]);
+    const kept = chooseSelection(full, [], [full[TOP_OF_MIND_SIGNAL_LIMIT - 2]!], undefined,
+      row => [row === full.at(-1) ? 'save-2' : 'save-1'], row => contested.has(row));
+    expect(kept.signals).toContain(full[TOP_OF_MIND_SIGNAL_LIMIT - 1]);
+    expect(kept.signals).toContain(full[TOP_OF_MIND_SIGNAL_LIMIT - 2]);
+    expect(kept.signals).toContain(full.at(-1));
+    expect(kept.signals).toHaveLength(TOP_OF_MIND_SIGNAL_LIMIT);
+    expect(chooseSelection(full, [], [], undefined, row => [row === full.at(-1) ? 'save-2' : 'save-1'], () => true).signals)
+      .toEqual(full.slice(0, TOP_OF_MIND_SIGNAL_LIMIT));
     // Established profiles never widen with a forming single-observation signal.
     expect(chooseSelection(a(3), ['emerging-x'], [], undefined, row => [row === 'emerging-x' ? 'save-2' : 'save-1']).signals).toEqual(a(3));
   });

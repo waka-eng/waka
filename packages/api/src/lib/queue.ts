@@ -699,6 +699,19 @@ export async function enqueueHunchAfterSave(profileId: string, inspirationId: st
     idempotencyKey: `generate_hunch:${profileId}:save:${inspirationId}` }, transaction);
 }
 
+/** A hunch for a save that had no typed words, once its attachment reading
+ * is ready. Asked at most once per save: a distinct key, and never a reset of
+ * a job that already ran (a second attachment, or a re-read, asks nothing). */
+export async function enqueueHunchAfterEnrichment(profileId: string, inspirationId: string): Promise<EnqueueResult | null> {
+  const db = getDb();
+  if (await hasLiveReading(db, profileId)) return null;
+  const idempotencyKey = `generate_hunch:${profileId}:enriched:${inspirationId}`;
+  const [asked] = await db.select({ id: backgroundJobs.id }).from(backgroundJobs)
+    .where(and(eq(backgroundJobs.profileId, profileId), eq(backgroundJobs.idempotencyKey, idempotencyKey))).limit(1);
+  if (asked) return null;
+  return enqueueKeyedJob({ profileId, type: "generate_hunch", payload: { inspirationId }, idempotencyKey });
+}
+
 /** A new hunch that must honour the Not quite on `hunchId`. */
 export async function enqueueHunchAfterCorrection(profileId: string, hunchId: string,
   transaction?: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> {
@@ -1360,9 +1373,10 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
          was nothing to read yet. Once its reading is ready, it asks, keyed by
          the save as the capture would have been, while no reading is live. */
       if (enrichment.status === 'ready') {
-        const [owner] = await getDb().select({ source: inspirations.source }).from(inspirations)
+        const [owner] = await getDb().select({ source: inspirations.source, text: inspirations.text }).from(inspirations)
           .where(and(eq(inspirations.id, payload.inspirationId), eq(inspirations.profileId, job.profileId))).limit(1);
-        if (owner?.source === 'app') await enqueueHunchAfterSave(job.profileId, payload.inspirationId);
+        // Only a save with no typed words: a typed save already asked at capture.
+        if (owner?.source === 'app' && !owner.text.trim()) await enqueueHunchAfterEnrichment(job.profileId, payload.inspirationId);
       }
 
       // The enrichment writer already committed scope-correct derivation
@@ -1415,6 +1429,9 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
         reason: payload.reason,
       }, { beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job),
         onPublished: onReadingPublished,
+        /* A retry after a failed attempt writes once: the candidate harness
+           already spent its calls on this request (code review, 2026-11-28). */
+        harness: job.lastError === null || job.lastError === undefined,
       });
       console.log("[background-jobs] refreshed top of mind", {
         jobId: job.id,

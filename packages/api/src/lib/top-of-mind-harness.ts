@@ -58,10 +58,12 @@ export class ReadingCallBudget {
   total = 0;
   constructor(readonly limit = TOP_OF_MIND_MAX_MODEL_CALLS) {}
   remaining(): number { return this.limit - this.total; }
-  async spend<T>(step: ReadingCallStep, work: () => Promise<T>): Promise<T> {
-    if (this.total >= this.limit) throw new ReadingCallBudgetError();
-    this.total += 1;
-    this.calls[step] += 1;
+  /** `cost` is the real model calls the work makes (a review with the
+   * experimental comparison makes two). */
+  async spend<T>(step: ReadingCallStep, work: () => Promise<T>, cost = 1): Promise<T> {
+    if (this.total + cost > this.limit) throw new ReadingCallBudgetError();
+    this.total += cost;
+    this.calls[step] += cost;
     return work();
   }
 }

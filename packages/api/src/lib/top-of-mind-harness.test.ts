@@ -96,4 +96,11 @@ describe('ReadingCallBudget', () => {
     await expect(budget.spend('retry', async () => 0)).rejects.toBeInstanceOf(ReadingCallBudgetError);
     expect(budget.total).toBe(TOP_OF_MIND_MAX_MODEL_CALLS);
   });
+  it('counts real calls: a review with the comparison is two', async () => {
+    const budget = new ReadingCallBudget();
+    for (let i = 0; i < TOP_OF_MIND_MAX_MODEL_CALLS - 1; i++) await budget.spend('candidate', async () => i);
+    await expect(budget.spend('review', async () => 0, 2)).rejects.toBeInstanceOf(ReadingCallBudgetError);
+    expect(await budget.spend('review', async () => 'one')).toBe('one');
+    expect(budget.calls.review).toBe(1);
+  });
 });

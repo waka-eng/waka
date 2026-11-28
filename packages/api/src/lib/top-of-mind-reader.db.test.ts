@@ -56,8 +56,10 @@ function recordedProvider(options: {
       reasons: input.candidates.length === 3 ? ['the shape line could be shorter'] : [] })) }));
   return { synthesizeTopOfMind, reviewTopOfMind, ...(options.judge === false ? {} : { judgeTopOfMindCandidates }) };
 }
-const refresh = (provider: ReturnType<typeof recordedProvider>) => refreshTopOfMindForProfile({ profileId, reason: 'manual' },
-  { db: t.db as never, modelProvider: provider as unknown as ModelProvider });
+const refresh = (provider: ReturnType<typeof recordedProvider>, options: { reason?: 'manual' | 'signals_changed'; now?: Date; harness?: boolean } = {}) =>
+  refreshTopOfMindForProfile({ profileId, reason: options.reason ?? 'manual' },
+    { db: t.db as never, modelProvider: provider as unknown as ModelProvider, now: options.now, harness: options.harness });
+const dayLater = () => new Date(Date.now() + 25 * 60 * 60 * 1000);
 const liveBodies = () => t.sql`SELECT e.body FROM top_of_mind_entries e JOIN top_of_minds a ON a.id=e.top_of_mind_id
   WHERE a.profile_id=${profileId} AND a.status='live' ORDER BY e.sort_order`;
 
@@ -117,7 +119,8 @@ it('keeps the current reading when a later reply is empty', async () => {
   await refresh(recordedProvider({ judge: false }));
   const empty = recordedProvider({ judge: false, reply: () => ({ entries: [] }) });
   expect((await refresh(empty)).reason).toBe('no_change');
-  expect(empty.synthesizeTopOfMind).toHaveBeenCalledTimes(2);
+  // Always emitting is for the first reading only: a standing reading stays, no retry.
+  expect(empty.synthesizeTopOfMind).toHaveBeenCalledTimes(1);
   expect((await liveBodies()).map(row => row.body)).toEqual([lead]);
 });
 
@@ -134,4 +137,51 @@ it('reaches a second save when three signals rest on one', async () => {
   const provider = recordedProvider({ judge: false, reply: input => ({ entries: [{ type: 'pattern', body: lead, citedSignalIds: input.signals.map(row => row.id) }] }) });
   expect((await refresh(provider)).entryCount).toBe(1);
   expect(provider.synthesizeTopOfMind.mock.calls[0]![0].signals.map(row => row.id)).toContain(photoSignal.id);
+});
+
+/* Code review, 2026-11-28: the harness rewrote a standing reading on every
+   refresh. Without new material it is only maintained, in one write. */
+it('maintains a standing reading in one write when nothing new arrived, and may keep it as is', async () => {
+  await refresh(recordedProvider());
+  const quiet = recordedProvider({ reply: input => input.maintain ? { noChange: true, entries: [] } : { entries: [] } });
+  const result = await refresh(quiet, { reason: 'signals_changed', now: dayLater() });
+  expect(result.reason).toBe('no_change');
+  expect(quiet.synthesizeTopOfMind).toHaveBeenCalledOnce();
+  expect(quiet.synthesizeTopOfMind.mock.calls[0]![0]).toMatchObject({ maintain: true });
+  expect(quiet.synthesizeTopOfMind.mock.calls[0]![0].angle).toBeUndefined();
+  expect(quiet.judgeTopOfMindCandidates).not.toHaveBeenCalled();
+  expect((await liveBodies()).map(row => row.body)).toEqual([lead]);
+});
+
+it('runs the full harness again once new material arrives', async () => {
+  await refresh(recordedProvider());
+  const [save] = await t.sql`INSERT INTO inspirations(profile_id,text,kind) VALUES (${profileId},'The bread came out better when I stopped weighing the flour.','note') RETURNING id`;
+  await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id) VALUES (${profileId},${profileId},${signalIds[0]},${save.id})`;
+  await current();
+  const fresh = recordedProvider();
+  await refresh(fresh, { reason: 'signals_changed', now: dayLater() });
+  expect(fresh.synthesizeTopOfMind.mock.calls.map(([call]) => call.angle).slice(0, 3)).toEqual(['cross_context', 'tension', 'change']);
+});
+
+it('writes once on a queue retry after a failed attempt', async () => {
+  const provider = recordedProvider();
+  expect((await refresh(provider, { harness: false })).entryCount).toBe(1);
+  expect(provider.synthesizeTopOfMind).toHaveBeenCalledOnce();
+  expect(provider.judgeTopOfMindCandidates).not.toHaveBeenCalled();
+});
+
+it('keeps the current reading verbatim when a new generation fails, even if it predates the new voice gates', async () => {
+  await refresh(recordedProvider({ judge: false }));
+  const older = 'Cooking by feel and a mended bowl — you trust the hand over the plan.';
+  await t.sql`UPDATE top_of_mind_entries SET body=${older} WHERE top_of_mind_id IN (SELECT id FROM top_of_minds WHERE profile_id=${profileId} AND status='live')`;
+  // As it was published then: its citations bound to these words.
+  await t.sql`UPDATE top_of_mind_entry_signals c SET entry_body_revision=e.body_revision FROM top_of_mind_entries e WHERE e.id=c.entry_id`;
+  const [before] = await t.sql`SELECT id, version FROM top_of_minds WHERE profile_id=${profileId} AND status='live'`;
+  const failing = recordedProvider({ judge: false, reply: () => ({ entries: [{ type: 'pattern', body: 'These saves suggest a slower kitchen.', citedSignalIds: signalIds }] }) });
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try { await expect(refresh(failing)).rejects.toThrow(/publication checks/); } finally { warn.mockRestore(); }
+  expect(await t.sql`SELECT id, version FROM top_of_minds WHERE profile_id=${profileId} AND status='live'`).toEqual([before]);
+  expect((await liveBodies()).map(row => row.body)).toEqual([older]);
+  // The writer was told the exact phrase to change on its one retry.
+  expect(failing.synthesizeTopOfMind.mock.calls[1]![0].revision!.reasons.join(' ')).toContain('"These saves suggest"');
 });

@@ -188,6 +188,8 @@ export interface TopOfMindRefreshDependencies {
   now?: Date;
   /** Evaluation only. The live novelty gate failed; no route/worker enables it. */
   experimentalNoveltyReview?: boolean;
+  /** false: write once, no candidate harness (a queue retry after a failed attempt). */
+  harness?: boolean;
   /** Worker claim fence, inside the final transaction after input validation. */
   beforeCommit?: (tx: Pick<WakaTx, "select">) => Promise<void>;
   onPublished?: (tx: WakaTx, publication: { profileId: string; result: BackgroundJobResult }) => Promise<void>;
@@ -521,6 +523,7 @@ async function selectSignals(
     focus,
     embeddingPolicy,
     row => [...new Set((evidenceBySignal.get(row.id) ?? []).flatMap(item => item.lineage?.originIds ?? []))],
+    row => opposing.has(row.id),
   );
 
   const finalList = keepContestedTogether(
@@ -669,6 +672,8 @@ export function chooseSelection<T>(
   recentFocus: T[] = [],
   embeddingPolicy?:EmbeddingIndexPolicy,
   originsOf?: (row: T) => readonly string[],
+  /** Rows that must keep their slot: a side of a standing contested pair. */
+  essential?: (row: T) => boolean,
 ): { signals: T[]; provisional: boolean } {
   const rules=embeddingCandidateRules(embeddingPolicy)?.reading;
   const max=rules?.maxSignals??TOP_OF_MIND_SIGNAL_LIMIT;
@@ -680,16 +685,22 @@ export function chooseSelection<T>(
      filled the cold-start floor, and a reading needs two different saves, so
      nothing was written while a second save sat unread. When the pick covers
      fewer than two saves and another standing signal would add one, it takes
-     the last slot (or a new one under the cap). Emerging signals widen only a
-     cold start, the same rule as the backfill above. */
+     the last non-essential slot, or a new one under the cap. A focus or a side
+     of a contested pair never gives way; with no such slot at the cap, the
+     pick stays as it is. Emerging signals widen only a cold start, the same
+     rule as the backfill above. */
   if(originsOf){
     const covered=new Set(selected.flatMap(row=>originsOf(row)));
     if(covered.size<2){
       const pool=[...active,...(primary.length<TOP_OF_MIND_MIN_SIGNALS?emerging:[])].filter(row=>!selected.includes(row));
       const widen=pool.find(row=>originsOf(row).some(id=>!covered.has(id)));
       if(widen){
-        if(selected.length>=max&&selected.length>0)selected[selected.length-1]=widen;
-        else selected.push(widen);
+        if(selected.length<max)selected.push(widen);
+        else{
+          const slot=selected.map((row,index)=>({row,index})).reverse()
+            .find(({row})=>!focus.includes(row)&&!(essential?.(row)??false));
+          if(slot)selected[slot.index]=widen;
+        }
       }
     }
   }
@@ -1168,11 +1179,23 @@ export async function refreshTopOfMindForProfile(
     const preferredLocale = normalizeSupportedLocale(profile?.preferredLocale);
     const selection = await selectSignals(tx, input.profileId, now, revision.embeddingPolicy, boundary?.createdAt);
     const quality = await loadReadingQualityContext(tx, input.profileId, preferredLocale, selection, liveBefore);
-    return { revision, preferredLocale, selection, liveBefore, quality };
+    /* NEW MATERIAL SINCE THE LAST VERSION (code review, 2026-11-28): a save,
+       new evidence on a selected signal, or a verdict that arrived after the
+       live version was written. Without one, a reading that stands is only
+       maintained, never rewritten from scratch. */
+    const [live] = liveBefore ? await tx.select({ createdAt: topOfMinds.createdAt }).from(topOfMinds)
+      .where(eq(topOfMinds.id, liveBefore.id)).limit(1) : [];
+    const since = live?.createdAt ?? null;
+    const [verdict] = since ? await tx.select({ id: feedback.id }).from(feedback)
+      .where(and(eq(feedback.profileId, input.profileId), sql`${feedback.createdAt} > ${since.toISOString()}::timestamptz`)).limit(1) : [];
+    const newMaterial = since === null || Boolean(verdict) ||
+      selection.signals.some(signal => signal.lastEvidenceAt !== null && signal.lastEvidenceAt > since) ||
+      [...(quality.materials?.values() ?? [])].some(save => save.createdAt > since);
+    return { revision, preferredLocale, selection, liveBefore, quality, newMaterial };
   }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
   if (!snapshot) return { status: 'nothing_to_synthesize', topOfMindId: null, version: 0,
     reason: null, entryCount: 0, droppedCitations: 0, lockViolations: 0 };
-  const { revision, preferredLocale, selection, liveBefore, quality } = snapshot;
+  const { revision, preferredLocale, selection, liveBefore, quality, newMaterial } = snapshot;
   const lockedBefore = (liveBefore?.entries ?? []).filter(
     (entry) => (entry.lockedAt !== null || entry.pinnedAt !== null) && entry.dismissedAt === null,
   );
@@ -1212,7 +1235,9 @@ export async function refreshTopOfMindForProfile(
   const entryKey = (entry: { type: string; body: string; belief?: string | null; prompt?: string | null; citedSignalIds: string[] }) =>
     JSON.stringify([entry.type, entry.body, entry.belief ?? null, entry.prompt ?? null, [...entry.citedSignalIds].sort()]);
   const priorCandidates = (liveBefore?.entries ?? []).filter(entry => !isHumanTouched(entry) &&
-    contestedCarryAllowed(entry, selection.contested) && readingQualityIssue(entry, quality) === null);
+    // Published text is judged by the rules it was written under: the newer
+    // voice gates apply to new text only, so they never empty a standing reading.
+    contestedCarryAllowed(entry, selection.contested) && readingQualityIssue(entry, quality, undefined, { style: false }) === null);
   let approvedPrevious = new Set(priorCandidates.map(entryKey));
   const keptWording = (entry: TopOfMindSynthesisEntry) => lockedBefore.some(kept => kept.type === entry.type && kept.body === entry.body);
   const humanBodies = new Set((liveBefore?.entries ?? []).filter(isHumanTouched).map(entry => entry.body));
@@ -1244,7 +1269,7 @@ export async function refreshTopOfMindForProfile(
      `reasons` are plain feedback for the writer's one retry. */
   const checkEntries = (entries: TopOfMindSynthesisEntry[], report?: typeof reportRejection) => {
     const reasons: string[] = [];
-    const note = (code: string) => { const line = readingFeedback(code, preferredLocale); if (!reasons.includes(line)) reasons.push(line); };
+    const note = (code: string, tokens?: string[]) => { const line = readingFeedback(code, preferredLocale, tokens); if (!reasons.includes(line)) reasons.push(line); };
     const validated = validateSynthesizedEntries(entries, selectedIds, contested, selectedStatements,
       (entryIndex, reason) => { note(reason); report?.('checks', reason, { entryIndex }); });
     const kept = validated.entries.filter((entry, entryIndex) => {
@@ -1253,7 +1278,7 @@ export async function refreshTopOfMindForProfile(
       // let a dismissed proposal or retyped human choice manufacture novelty.
       if (humanBodies.has(entry.body)) { note('human_choice'); report?.('checks', 'human_choice', { entryIndex }); return false; }
       return readingQualityIssue(entry, quality, detail => {
-        note(detail.reason);
+        note(detail.reason, detail.tokens);
         report?.('checks', detail.reason, { entryIndex, fields: detail.fields, distinctOrigins: detail.distinctOrigins });
       }) === null;
     });
@@ -1288,8 +1313,9 @@ export async function refreshTopOfMindForProfile(
        current reading stands (or, with none, nothing is written and the
        hunch keeps speaking). */
     if (!synthesis.rejectedEntries && synthesis.entries.length === 0 && lockedBefore.length === 0 && !modelSaidNoChange) {
-      emptyReply = true;
-      feedbackReasons = [readingFeedback('empty', preferredLocale)];
+      // Always emitting is for the FIRST reading. A standing reading stays.
+      if (liveVisible) modelSaidNoChange = true;
+      else { emptyReply = true; feedbackReasons = [readingFeedback('empty', preferredLocale)]; }
     }
     droppedCitations = validated.droppedCitations;
     if (droppedCitations > 0) {
@@ -1300,7 +1326,17 @@ export async function refreshTopOfMindForProfile(
     }
   };
 
+  /* THE CHEAP PATH (code review, 2026-11-28). Three candidates, a critique
+     and a revision rewrote a standing reading on every refresh, even when
+     nothing new had arrived. The full harness runs for a first reading, a
+     manual refresh, or new material since the live version; otherwise one
+     write may say nothing meaningfully changed (noChange) and keep the
+     reading. A queue retry after a failed attempt also takes the single
+     write, so a failing refresh never spends the whole budget again. */
+  const liveVisible = (liveBefore?.entries ?? []).some(entry => entry.dismissedAt === null);
+  const fullHarness = deps.harness !== false && (!liveVisible || input.reason === 'manual' || newMaterial);
   const synthesisInput: TopOfMindSynthesisInput | null = selected.length === 0 ? null : {
+    ...(fullHarness ? {} : { maintain: true }),
     recentFeedback: await loadRecentFeedback(db, input.profileId),
     provisional,
     profileId: input.profileId,
@@ -1328,7 +1364,7 @@ export async function refreshTopOfMindForProfile(
     })),
     currentEntries: (liveBefore?.entries ?? [])
       .filter((entry) => entry.dismissedAt === null && !entry.supportChanged &&
-        (isHumanTouched(entry) || readingQualityIssue(entry, quality) === null))
+        (isHumanTouched(entry) || readingQualityIssue(entry, quality, undefined, { style: false }) === null))
       .map((entry) => ({
         type: entry.type,
         body: entry.body,
@@ -1338,7 +1374,8 @@ export async function refreshTopOfMindForProfile(
 
   if (synthesisInput) {
     try {
-      const written = await writeReading({ provider, input: synthesisInput, budget, savesFor,
+      const written = await writeReading({ provider: fullHarness ? provider
+        : { synthesizeTopOfMind: request => provider.synthesizeTopOfMind(request) }, input: synthesisInput, budget, savesFor,
         check: result => {
           const outcome = checkEntries(result.entries);
           return { lead: outcome.kept.find(entry => !keptWording(entry)) ?? null, reasons: outcome.reasons };
@@ -1356,7 +1393,8 @@ export async function refreshTopOfMindForProfile(
   // Review the fallback as well as the proposal: noChange cannot grandfather
   // a wrong-language or unsupported legacy reading into the new version.
   const counted = { reviewTopOfMind: (review: Parameters<ModelProvider['reviewTopOfMind']>[0]) =>
-    budget.spend('review', () => provider.reviewTopOfMind(review)) };
+    // A review with the experimental comparison is two real calls.
+    budget.spend('review', () => provider.reviewTopOfMind(review), review.comparison ? 2 : 1) };
   const review = async () => {
     const machineEntries = generated.filter(entry => !keptWording(entry));
     try {

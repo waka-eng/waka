@@ -242,6 +242,11 @@ export interface TopOfMindSynthesisInput {
    * written from. Absent on legacy callers, which then read statements only.
    */
   saves?: Array<{ id: string; savedAt: Date; signalIds: string[]; material: string }>;
+  /**
+   * Nothing new since the live reading was written: one write that may say
+   * nothing meaningfully changed (`noChange`) and keep the reading.
+   */
+  maintain?: boolean;
   /** Harness only: the angle one candidate looks from first. */
   angle?: TopOfMindCandidateAngle;
   /**

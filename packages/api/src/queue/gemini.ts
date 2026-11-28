@@ -1166,6 +1166,12 @@ function buildTopOfMindSynthesisPrompt(input: TopOfMindSynthesisInput): string {
       : "The artifact does not exist yet. Write it for the first time.",
   );
 
+  if (!input.group && input.maintain) {
+    /* THE CHEAP PATH: nothing new arrived since this reading was written.
+       Rewording a reading that still holds is churn, not insight. */
+    sections.push('Nothing new has arrived since the reading as it stands was written. If it still says what these saves say, set noChange to true and return its entries unchanged. Change it only for a changed or removed signal, a verdict, a lost source, or the language.');
+  }
+
   if (!input.group && input.angle) {
     /* Three candidates are written per refresh, each from a different first
        angle, so the judge chooses between genuinely different readings
@@ -1234,7 +1240,7 @@ export function buildTopOfMindSynthesisRequest(
   input: TopOfMindSynthesisInput,
 ): GenerateContentRequest {
   const schema = structuredClone(topOfMindSynthesisResponseSchema);
-  if (input.group) {
+  if (input.group || input.maintain) {
     schema.properties = { noChange: { type: "BOOLEAN", description: "True when the current artifact still holds." }, ...schema.properties };
     delete schema.properties.entries!.minItems;
   }

@@ -684,7 +684,9 @@ material to derive a connection; human-kept wording remains available.
 evidence origins. When its pick would rest on fewer than two different saves
 (three signals drawn from one save filling the cold-start floor, observed
 2026-11) and another standing signal would add a second save, that signal
-takes the last slot, or a new one under the cap. Emerging signals widen only a
+takes the last ordinary slot, or a new one under the cap. A recent focus and
+a side of a standing contested pair never give way; with no ordinary slot at
+the cap the pick stays as it is. Emerging signals widen only a
 cold start, the same rule as the backfill. Without this, the pick could make a
 reading impossible while a second save sat unread.
 
@@ -771,6 +773,16 @@ the model to return `entries=[]` when unsure. The current reading is shown as
 context, not a default. Whether the board moved is decided by code comparing
 what was written (`isUnchanged`), never by the model.
 
+**When the harness runs.** The full harness below runs for a first reading,
+a manual refresh, or new material since the live version was written (a save,
+new evidence on a selected signal, or a verdict newer than it). Otherwise the
+refresh only maintains the reading: one write (`maintain`) that may answer
+`noChange` and keep the reading as it is, then the usual review. Always
+emitting something is for the first reading only; a later empty reply keeps
+the current reading without a retry. A queue retry after a failed attempt
+(`lastError` set) also takes the single write, so a failing refresh never
+spends the whole call budget again on every attempt.
+
 **The harness** (`packages/api/src/lib/top-of-mind-harness.ts`, `writeReading`):
 
 1. `TOP_OF_MIND_CANDIDATES` (3) candidates from the synthesize route (the
@@ -850,18 +862,28 @@ person's own vocabulary back to them.
 
 Publication first checks the English/Korean script of each generated body and
 optional field, current distinct original support, copying and dashes. Copying
-(`copiesSource`) allows one quoted span of at most `READING_QUOTE_MAX_WORDS`
-(8) words; it rejects a second quote, a longer one, or an entry that is mostly
-one source sentence (a single shared run longer than `READING_COPY_MAX_SHARE`
-(0.6) of the entry's normalised length). The rule it replaced rejected any 24
+(`copiesSource`) allows one quoted span of the person's own words (a quote
+found in a save) of at most `READING_QUOTE_MAX_WORDS` (8) words; a second
+such quote, or a longer one, is a copy. Other quoted text, such as a title the
+saves do not contain, is not limited. The allowed quote never counts toward
+copying: a field is a copy when one run shared with a single source is more
+than `READING_COPY_MAX_SHARE` (0.6) of what it says outside that quote, so a
+short prompt that is mostly the allowed quote passes. The rule it replaced rejected any 24
 shared normalised letters, about five words, so the person could never be
 quoted. A dash used as punctuation (em dash, en dash, a spaced hyphen) rejects
-the field; hyphenated words are fine. Two more voice gates send an entry back
+the field; hyphenated words, numeric ranges (8–10) and quoted words are fine. Two more voice gates send an entry back
 for the one retry: a stock phrase (`usesStockPhrase`: "these saves suggest",
 "taking shape", "is moving from X to Y" and a few kin), and, for Korean
-readings, a formal 니다 ending or one of the banned words 영감, 시그널, 신호,
-노트, 간직, 리뷰, 당신, 메모리 (`breaksKoreanStyle`, the founder's Korean copy
-rule). The Korean closing check in the prompt states the same rule. A
+readings, a sentence-final formal ending (a syllable with the ㅂ final before
+니다: 습니다, 입니다, 됩니다, 갑니다; never a verb like 다니다) or one of the
+banned words 영감, 시그널, 신호, 노트, 간직, 리뷰, 당신, 메모리 as a whole word,
+alone or with a particle (노트를, 당신은; never 노트북, 신호등 or 코드리뷰)
+(`koreanStyleViolations`, the founder's Korean copy rule). Text inside quotation
+marks is the person's own and is not judged by these gates. The retry's
+feedback names the exact offending token. The Korean closing check in the
+prompt states the same rule. These voice gates judge newly written text only:
+carried entries are checked by the rules they were published under, so a
+standing reading is replaced when a new one passes, never emptied by them. A
 separate model review then checks the actual language and meaning of new and
 carried machine entries together. French/Spanish in English mode, mostly-English
 Korean, unsupported motives or habits, unilateral conclusions from contradictory
@@ -921,7 +943,8 @@ without claiming the artifact has been published. Neither
 source text nor generated wording is included in these diagnostics.
 
 The review is one call per write (two with the retry), counted in the
-refresh's model-call budget and the existing job budget/retries. It reviews at most
+refresh's model-call budget (a review with the experimental comparison
+counts as two real calls) and the existing job budget/retries. It reviews at most
 14 entries (seven proposed, seven carried), four originals per entry and 1,600
 characters per original, deduplicating originals across entries. The source
 window takes turns across cited signals before filling with extra witnesses of
@@ -960,7 +983,9 @@ gates. It reads each save through `renderSaveMaterial`, so an image, link or
 recording saved without typed words counts: a save is read when its rendering
 carries anything, and one still being read is skipped until it is ready. An
 attachment's enrichment finishing `ready` asks for the hunch the capture could
-not (keyed by the save, app saves only, while no reading is live).
+not: only for an app save with no typed words, while no reading is live, under
+its own key (`generate_hunch:…:enriched:…`), and never again once that job
+exists, so a second attachment or a re-read never re-runs a finished hunch.
 
 ### 4. What code enforces after the model answers
 

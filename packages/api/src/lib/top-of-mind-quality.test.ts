@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { breaksKoreanStyle, copiesSource, readingFeedback, readingMatchesLocale, readingQualityIssue, reviewReadingEntries, usesDash, usesStockPhrase, type TopOfMindQualityContext } from './top-of-mind-quality.js';
+import { breaksKoreanStyle, copiesSource, koreanStyleViolations, readingFeedback, readingMatchesLocale, readingQualityIssue, reviewReadingEntries, usesDash, usesStockPhrase, type TopOfMindQualityContext } from './top-of-mind-quality.js';
 import { approveReadingReview } from '../../test/helpers/top-of-mind-review.js';
 import { applyTopOfMindComparison, buildTopOfMindComparisonRequest, buildTopOfMindReviewRequest, buildTopOfMindSynthesisRequest, parseTopOfMindReview } from '../queue/gemini.js';
 import type { TopOfMindSynthesisInput } from './model-provider.js';
@@ -316,6 +316,45 @@ describe('quotation detection', () => {
     expect(readingQualityIssue({ ...entry, body: '작은 길찾기 선택이 경험 전체를 바꾼다는 걸 계속 보고 있어요.' }, ko)).toBeNull();
     expect(readingQualityIssue({ ...entry, body: 'You keep the notes you would never show anyone, and the memos too.' }, context)).toBeNull();
     expect(readingFeedback('korean_style', 'ko-KR')).toContain('니다');
+  });
+  /* Code review, 2026-11-28: whole words with particles, not substrings;
+     the person's quoted words are never judged; 다니다 is a verb. */
+  it('matches banned Korean words as whole words and formal endings only at sentence end', () => {
+    for (const fine of ['새 노트북으로 작업을 옮겨가요.', '신호등 앞에서 멈추는 순간을 모아요.', '코드리뷰가 끝난 밤을 기억해요.',
+      '"감사합니다"라는 말을 자주 붙잡아 두어요.', '회사 다니다 보면 그런 날이 와요.', '회사를 다니다']) {
+      expect(koreanStyleViolations(fine), fine).toEqual([]);
+    }
+    expect(koreanStyleViolations('노트를 다시 펼쳐요. 당신은 늘 그래요.')).toEqual(['노트를', '당신은']);
+    expect(koreanStyleViolations('관심이 길찾기로 옮겨갑니다. 그래서 됩니다')).toEqual(['옮겨갑니다', '됩니다']);
+    expect(koreanStyleViolations('작은 선택이 많습니다!')).toEqual(['많습니다']);
+  });
+  it('names the exact offending token in the retry feedback, and never logs it', () => {
+    const ko = { ...context, locale: 'ko-KR' as const };
+    const rejected = vi.fn();
+    expect(readingQualityIssue({ ...entry, body: '작은 길찾기 선택이 경험 전체를 바꾸는 걸 보고 있습니다.' }, ko, rejected)).toBe('korean_style');
+    const detail = rejected.mock.calls[0]![0];
+    expect(detail.tokens).toEqual(['있습니다']);
+    expect(readingFeedback(detail.reason, 'ko-KR', detail.tokens)).toContain('Change exactly: "있습니다"');
+    expect(readingFeedback('stock_phrase', 'en-US', ['taking shape'])).toContain('"taking shape"');
+  });
+  it('ignores dashes inside quotes and numeric ranges', () => {
+    expect(usesDash('You keep "now — or never" close.')).toBe(false);
+    expect(usesDash('You save 8–10 things a week, always at night.')).toBe(false);
+    expect(usesDash('You save 8 – 10 things a week.')).toBe(false);
+    expect(usesDash('You save at night — always.')).toBe(true);
+    expect(usesStockPhrase('You saved "taking shape" as a title.')).toBe(false);
+  });
+  it('lets a short prompt carry the allowed quote, and a title beside it', () => {
+    const source = 'I like cities at 6am, before they decide what they are.';
+    expect(copiesSource('What happens "before they decide what they are"?', [source])).toBe(false);
+    expect(copiesSource('You keep "before they decide what they are" beside a book called "The Quiet Hour".', [source])).toBe(false);
+    expect(copiesSource('"before they decide" and "cities at 6am" together.', [source])).toBe(true);
+  });
+  it('judges carried text by the rules it was written under', () => {
+    const old = { ...entry, body: 'Small navigation choices — they shape the whole experience for you.' };
+    expect(readingQualityIssue(old, context)).toBe('dash');
+    expect(readingQualityIssue(old, context, undefined, { style: false })).toBeNull();
+    expect(readingQualityIssue({ ...entry, body: '작은 길찾기 선택이 경험 전체를 바꾸는 걸 보고 있습니다.' }, { ...context, locale: 'ko-KR' }, undefined, { style: false })).toBeNull();
   });
   it('turns rejection codes into plain instructions, never wording or source text', () => {
     for (const code of ['korean_style', 'stock_phrase', 'single_source', 'copied_source', 'dash', 'grounding', 'generic', 'synthesis', 'language', 'empty', 'unknown_code']) {
