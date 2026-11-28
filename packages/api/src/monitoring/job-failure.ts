@@ -17,6 +17,7 @@ const jobLabels = {
   index_embedding: 'Index an embedding',
   generate_hunch: 'Write a hunch from the first saves',
   match_introductions: 'Look for an introduction between two consenting people',
+  react_to_save: 'Say one line back to a save',
 } satisfies Record<BackgroundJobType, string>;
 
 const reasons = {

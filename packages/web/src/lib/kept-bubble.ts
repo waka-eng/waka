@@ -15,6 +15,14 @@ export const LINE_STAY_MS = 4_000;
 export const KEPT_STAY_MS = 20_000;
 export const KEPT_WORDS_CAP_MS = 30_000;
 
+/* ═══ HOW LONG "SAVED" WAITS FOR ITS REACTION (founder, 2026-11-28) ═══
+   The save itself asked for one line back. The bubble looks for it every
+   400ms for three seconds after the save lands: long enough for one fast
+   model call, short enough that "Saved" never reads as a spinner. Past that
+   it stays "Saved"; a late line is still kept for a chat opened on it. */
+export const REACTION_POLL_MS = 400;
+export const REACTION_WAIT_MS = 3_000;
+
 /** Milliseconds left for the bubble, from when it began saying what it says. */
 export function bubbleStayMs(input: { kept: boolean; waitingForWords: boolean; elapsedMs: number }): number {
   if (!input.kept) return LINE_STAY_MS;

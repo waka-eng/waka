@@ -319,22 +319,17 @@ export async function restoreInspiration(id: string, options: ProfileScoped = {}
   await requestVoid(apiPath(`/inspirations/deleted/${encodeURIComponent(id)}/restore${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "POST", undefined, "Failed to bring this back");
 }
 
-/** The question asked right after a save, before any answer exists. */
-const AFTER_SAVE_REFLECTION_ID = "00000000-0000-0000-0000-000000000000";
-export type SaveQuestion = { phase: "idle" | "processing" | "failed" } | { phase: "ready"; question: string };
-
-/** Asks the creature's question about this save (founder, 2026-11-26: it should
-    "very clearly react to the content i saved, not generically"). Idempotent:
-    a second ask returns the job already running or its answer. */
-export async function askSaveQuestion(id: string, options: ProfileScoped = {}): Promise<SaveQuestion> {
-  return postJson<SaveQuestion>(apiPath(`/inspirations/${encodeURIComponent(id)}/reflection-question${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`),
-    { afterReflectionId: AFTER_SAVE_REFLECTION_ID }, "Failed to ask about this save");
+/** The creature's one line back to a save (founder, 2026-11-28). The save
+    itself asked for it; this only looks. `none` means none is coming. */
+export type SaveReaction = { phase: "processing" | "none" } | { phase: "ready"; line: string; connectsTo: string[] };
+export async function fetchSaveReaction(id: string, options: ProfileScoped = {}, signal?: AbortSignal): Promise<SaveReaction> {
+  return getJson<SaveReaction>(apiPath(`/inspirations/${encodeURIComponent(id)}/reaction${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read the reaction", signal);
 }
 
-export async function readSaveQuestion(id: string, options: ProfileScoped = {}): Promise<SaveQuestion> {
-  const query = new URLSearchParams({ afterReflectionId: AFTER_SAVE_REFLECTION_ID, ...(options.profile ? { profile: options.profile } : {}) });
-  return getJson<SaveQuestion>(apiPath(`/inspirations/${encodeURIComponent(id)}/reflection-question/status?${query}`), "Failed to read the question");
-}
+/* The after-save question (askSaveQuestion, 2026-11-26) went when the
+   reaction above took its place (2026-11-28): a survey, not a reaction.
+   The API's reflection-question route stays for the follow-ups after an
+   answer. */
 
 /** Off the shelf for good, before the thirty days are up. */
 export async function forgetDeletedInspiration(id: string, options: ProfileScoped = {}): Promise<void> {

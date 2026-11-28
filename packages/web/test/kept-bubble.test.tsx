@@ -20,7 +20,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, pressHomeBar, type MountedWorld } from './helpers/render-home';
 import { bubbleStayMs, KEPT_STAY_MS, KEPT_WORDS_CAP_MS, LINE_STAY_MS } from '../src/lib/kept-bubble';
-import { ApiError } from '../src/lib/api';
+import { ApiError, fetchSaveReaction } from '../src/lib/api';
+import { prepareConversationOpening } from '../src/lib/api/conversations';
 import { IDBFactory } from 'fake-indexeddb';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [{ id: 'kept', text: 'Something I kept', daysAgo: 1 }] }));
@@ -31,9 +32,8 @@ vi.mock('../src/lib/api', async original => ({
     visibility: 'private', attachments: [], reflections: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() })),
   fetchInspirationSaveRequest: vi.fn(async () => { const { ApiError: E } = await import('../src/lib/api/http'); throw new E({ status: 404, code: 'save_not_found', message: 'Not saved yet' }); }),
   fetchPrinciples: vi.fn(async () => []),
-  /* The server's question about this save: running first, then ready. */
-  askSaveQuestion: vi.fn(async () => ({ phase: 'processing' })),
-  readSaveQuestion: vi.fn(async () => ({ phase: 'ready', question: 'What made gluing the chair yourself matter?' })),
+  /* The creature's line back to this save: still being written, then ready. */
+  fetchSaveReaction: vi.fn(),
   fetchTheWeather: vi.fn(async () => ({ told: null, antechamber: [], days: [] })),
 }));
 vi.mock('../src/lib/auth-context', async original => {
@@ -44,11 +44,17 @@ vi.mock('../src/lib/auth-context', async original => {
 vi.mock('../src/lib/api/principles', async original => ({ ...await original<typeof import('../src/lib/api/principles')>(),
   fetchPrincipleRead: vi.fn(async () => ({ principles: [], status: { phase: 'ready', eligible: false } })) }));
 vi.mock('../src/lib/api/conversations', async original => ({ ...await original<typeof import('../src/lib/api/conversations')>(),
+  prepareConversationOpening: vi.fn(),
   listConversations: vi.fn(async (profileId: string) => ({ profileId, conversations: [], generationEnabled: false })) }));
 
 void ApiError;
 let world: MountedWorld | undefined;
 beforeAll(() => { installCanvasStub(); setViewport(390, 844); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
+const REACTION = 'Glued the chair yourself. What was it like?';
+beforeEach(() => {
+  vi.mocked(fetchSaveReaction).mockReset();
+  vi.mocked(fetchSaveReaction).mockResolvedValueOnce({ phase: 'processing' }).mockResolvedValue({ phase: 'ready', line: REACTION, connectsTo: [] });
+});
 beforeEach(() => { vi.stubGlobal('indexedDB', new IDBFactory()); localStorage.clear(); sessionStorage.clear(); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
 afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 async function settle(ms = 100, turns = 8) { for (let turn = 0; turn < turns; turn += 1) { await world!.step(4); await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); } }
@@ -66,34 +72,76 @@ describe('how long the bubble stays', () => {
   });
 });
 
-/* IT ASKS ABOUT WHAT WAS SAVED (founder, 2026-11-26: "this should very
-   clearly react to the content i saved, not generically do this"): "Saved"
-   at once, then the server's question about this save; no See all. */
-it('answers a save with a question about it that stays long enough to be taken, then lets it go', async () => {
-  world = await mountWorld(FACTS); await settle();
-  await pressHomeBar(world.container, 'Save an inspiration'); await settle();
-  const field = world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')!;
+async function saveWords(words: string) {
+  await pressHomeBar(world!.container, 'Save an inspiration'); await settle();
+  const field = world!.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')!;
   await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'Glued the chair myself.');
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, words);
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
   await settle();
   await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-dock-save')!.click());
+}
+
+/* IT REACTS TO WHAT WAS SAVED (founder, 2026-11-28: "when I save something
+   this is so generic I think it should have like a reaction to what I saved
+   and prompt me to chat about it"): "Saved" at once, then the creature's
+   line back about this save in its place, with the chat under it. */
+it('answers a save with its reaction, which stays long enough to be taken, then lets it go', async () => {
+  world = await mountWorld(FACTS); await settle();
+  await saveWords('Glued the chair myself.');
   await settle(50, 6);
   expect(bubble(), 'the save was not said at once').toContain('Saved');
-  await settle(500, 6); // three seconds on: the question lands
-  expect(bubble(), 'the save did not ask about itself').toBe('Saved. What made gluing the chair yourself matter?');
+  await settle(400, 6); // two seconds on: the line lands
+  expect(bubble(), 'the save got no reaction').toBe(REACTION);
+  expect(world.container.querySelector('.jar-char-bubble-reaction')?.textContent, 'the line came in without its light').toBe(REACTION);
   const acts = world.container.querySelector('.jar-char-bubble-acts')?.textContent ?? '';
-  expect(acts, 'the question has no chat under it').toContain('Chat about this');
+  expect(acts, 'the reaction has no chat under it').toContain('Chat about this');
   expect(acts, 'See all came back').not.toContain('See all');
   await settle(500, 4); // five seconds on
-  expect(bubble(), 'the question went with the whispers, at four seconds').toContain('Saved');
-  await settle(500, 24); // seventeen seconds on
-  expect(bubble(), 'the question went before twenty seconds').toContain('Saved');
-  await settle(500, 8); // twenty one seconds on
-  /* Anchored: what stands after it may be the day one ask (2026-11-27),
-     "Saved things in other apps?", which is not the kept bubble. */
-  expect(bubble(), 'the question never left').not.toMatch(/^Saved(\.|$)/);
+  expect(bubble(), 'the reaction went with the whispers, at four seconds').toBe(REACTION);
+  await settle(500, 34); // twenty one seconds on
+  expect(bubble(), 'the reaction never left').not.toBe(REACTION);
+});
+
+/* No line, a failed read, or a line that only lands after the wait: "Saved"
+   stays, and nothing generic stands in for the reaction. */
+it.each([
+  ['none is coming', () => vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'none' })],
+  ['the read fails', () => vi.mocked(fetchSaveReaction).mockReset().mockRejectedValue(new Error('offline'))],
+  ['it is still being written after three seconds', () => vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'processing' })],
+])('stays "Saved" when %s', async (_name, arrange) => {
+  arrange();
+  world = await mountWorld(FACTS); await settle();
+  await saveWords('Glued the chair myself.');
+  await settle(400, 14); // five and a half seconds on
+  expect(bubble()).toBe('Saved');
+  expect(world.container.querySelector('.jar-char-bubble-acts')?.textContent ?? '').toContain('Chat about this');
+  /* It stops looking once the three seconds are up. */
+  const looked = vi.mocked(fetchSaveReaction).mock.calls.length;
+  expect(looked).toBeLessThanOrEqual(9);
+  await settle(400, 6);
+  expect(vi.mocked(fetchSaveReaction).mock.calls.length).toBe(looked);
+});
+
+/* Chat about this opens on the reaction: the creature's first turn is the
+   line it said, bound to the save it said it about. */
+it('opens the chat with the reaction as its first message, bound to the save', async () => {
+  vi.mocked(prepareConversationOpening).mockResolvedValue({ available: true, provenance: 'application', quote: 'Glued the chair myself.', ask: REACTION, sources: [],
+    binding: { version: 1, locale: 'en-US', kind: 'source', source: { kind: 'inspiration', id: 'new-save', hash: 'synthetic-current-proof' }, why: false, supports: [], reaction: true, hash: '1'.repeat(64) } });
+  world = await mountWorld(FACTS); await settle();
+  await saveWords('Glued the chair myself.');
+  await settle(400, 6);
+  expect(bubble()).toBe(REACTION);
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act[data-invites="chat"]')!.click());
+  for (let i = 0; i < 20 && !world.container.querySelector('.chat-message--shared'); i++) await settle();
+  expect(vi.mocked(prepareConversationOpening).mock.calls[0]?.[1], 'the chat was not bound to the save and its reaction')
+    .toEqual({ locale: 'en-US', text: 'Glued the chair myself.', source: { kind: 'inspiration', id: 'new-save', reaction: true } });
+  const turns = [...world.container.querySelectorAll('.chat-message')];
+  expect(turns[0]?.getAttribute('data-role')).toBe('assistant');
+  expect(turns[0]?.textContent).toContain('Glued the chair myself.');
+  expect(turns[1]?.getAttribute('data-role')).toBe('assistant');
+  expect(turns[1]?.textContent, 'the chat did not open on the reaction').toContain(REACTION);
 });
 
 /* Code review, 2026-11-08: a second save while "Saved" stood said the same
@@ -101,6 +149,8 @@ it('answers a save with a question about it that stays long enough to be taken, 
 it('gives a second save its own stay, though it says the same word', async () => {
   /* The stay is measured with Date.now; the timers here are fake, so the
      clock is moved with them or every elapsed time would read as zero. */
+  /* Plain "Saved" both times: this case is about the stay, not the line. */
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'none' });
   world = await mountWorld(FACTS); await settle();
   /* After the mount, which installs the world's own clock on Date.now. */
   const start = Date.now();

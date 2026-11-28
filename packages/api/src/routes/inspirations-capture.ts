@@ -34,7 +34,7 @@ import type { AuthenticatedSession } from "../lib/session.js";
 import { standingKey } from "../lib/mcp-reads.js";
 import { validationDetails } from "../lib/validation.js";
 import { requestSignalDerivation } from "../lib/inspiration-derivation-requests.js";
-import { enqueueEnrichAttachment, enqueueHunchAfterSave, wakeCommittedBackgroundJobs } from "../lib/queue.js";
+import { enqueueEnrichAttachment, enqueueHunchAfterSave, enqueueSaveReaction, wakeCommittedBackgroundJobs } from "../lib/queue.js";
 import { assertAttachmentKeysUnused, prepareInspirationAttachments, InspirationAttachmentError, type AttachmentHead } from '../lib/inspiration-attachments.js';
 import { attachmentSelection, serializeAttachment } from './attachments.js';
 import { inspirationSaveFailure, parseInspirationSaveRequestId, runInspirationSave } from '../lib/inspiration-save-requests.js';
@@ -273,6 +273,9 @@ export function registerCaptureRoutes(
         /* Before any reading exists, a save with words asks for a hunch
            (insight goal, phase 3); an agent's own observation does not. */
         if (parsed.data.text && source === "app") await enqueueHunchAfterSave(target.profileId, inserted.id, tx);
+        /* And the creature says one line back about it (founder,
+           2026-11-28), in the same commit so the worker can start at once. */
+        if (parsed.data.text.trim() && source === "app") await enqueueSaveReaction(target.profileId, inserted.id, tx);
         const saved={inspirationId:inserted.id,reflectionId:null,processing:processing.receipt};
         return {...saved,response:origin?await readSavedInspiration(tx,target.profileId,saved):{inspiration:{...serializeInspirationDetail(inserted,{attachments:insertedAttachments.map(serializeAttachment),reflections:insertedReflections}),conversationOrigin:null},processing:processing.receipt}};
       }, (tx, saved) => readSavedInspiration(tx, target.profileId, saved));

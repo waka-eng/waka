@@ -570,6 +570,20 @@ export interface HunchResult {
   inspirationIds: string[];
 }
 
+/** One line back to what was just saved (founder, 2026-11-28). */
+export interface SaveReactionInput {
+  preferredLocale: SupportedLocale;
+  /** The save, rendered as plain labelled material (`renderSaveMaterial`). */
+  save: { id: string; savedOn: string; material: string };
+  /** The person's saves before it, newest first, at most eight short excerpts. */
+  recent: Array<{ id: string; savedOn: string; excerpt: string }>;
+}
+export interface SaveReactionResult {
+  line: string;
+  /** Ids from `recent` the line notices a connection with; empty when it speaks of the save alone. */
+  connectsTo: string[];
+}
+
 export interface ReviewQuestionInput {
   preferredLocale:SupportedLocale;
   contextChanged?:boolean;
@@ -614,6 +628,8 @@ export interface ModelProvider {
   askReflectionQuestion(input: ReflectionQuestionInput): Promise<ReflectionQuestionResult>;
   /** Optional so a provider without it simply writes no hunch. */
   writeHunch?(input: HunchInput): Promise<HunchResult>;
+  /** Optional so a provider without it leaves the bubble at "Saved". */
+  reactToSave?(input: SaveReactionInput): Promise<SaveReactionResult>;
   askReviewQuestion(input:ReviewQuestionInput):Promise<ReviewQuestionResult>;
   deriveReviewAnswer(input:ReviewAnswerDerivationInput):Promise<ReviewAnswerDerivationResult>;
   extractSignalCandidates(

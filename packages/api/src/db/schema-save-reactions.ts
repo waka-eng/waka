@@ -1,0 +1,29 @@
+import { foreignKey, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { inspirations } from './schema-inspirations';
+
+/**
+ * WHAT THE CREATURE SAID BACK TO A SAVE (founder, 2026-11-28: "when I save
+ * something this is so generic I think it should have like a reaction to what
+ * I saved and prompt me to chat about it"). One short line per save, in the
+ * creature's voice, about that save's own things, and optionally the recent
+ * saves it noticed a connection with (`connectsTo`). Kept on the save so a
+ * chat can open on it and a reopened chat still shows it.
+ *
+ * Rows go with the save (cascade), and a trigger deletes a line when its
+ * save's words change or it leaves memory, or when a save it connected to is
+ * deleted, edited or excluded: a reaction quotes what it rests on.
+ */
+export const saveReactions = pgTable('save_reactions', {
+  profileId: uuid('profile_id').notNull(),
+  inspirationId: uuid('inspiration_id').notNull(),
+  line: text('line').notNull(),
+  connectsTo: uuid('connects_to').array().notNull().default([]),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.profileId, table.inspirationId], name: 'save_reactions_pkey' }),
+  inspirationFk: foreignKey({
+    columns: [table.profileId, table.inspirationId],
+    foreignColumns: [inspirations.profileId, inspirations.id],
+    name: 'save_reactions_inspiration_fk',
+  }).onDelete('cascade'),
+}));

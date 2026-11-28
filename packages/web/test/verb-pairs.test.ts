@@ -99,7 +99,6 @@ const REGISTER: Record<string, string> = {
   answerIntroduction: "RULED: an answer to one match is final and private; Not now is never shown to the other side, and Introduce us completes only if they also say yes. Turn off introductions withdraws any yes still open",
   markIntroductionSeen: "RULED: Done only stops showing an introduction both people already agreed to; nothing is deleted or shared by it",
   answerHunch: "RULED: answers the creature's guess from the first saves; Yes is the same 'true' a person files on a signal (retracted on the signal's own card), and Not quite writes the person's words, which the next hunch honours and the next reading replaces",
-  askSaveQuestion: "RULED: asks the creature's question about a fresh save; idempotent and read-only for the person, it writes only a generated question onto its own job, which the next answer or edit supersedes",
   revokeProfileKey: "RULED: revocation is permanent; create a new key for the same profile to reconnect",
   revokeSession: "RULED: disconnect ends a credential without deleting memory; reconnect requires fresh consent through the login instructions in Settings",
   // the archive

@@ -188,6 +188,7 @@ import {
 import { isSupportedLocale } from "./locales.js";
 import { loadReflectionQuestionContext } from './reflection-question-context.js';
 import { hasLiveReading, writeHunchForProfile } from './hunches.js';
+import { writeSaveReaction } from './save-reactions.js';
 import { introductionsAvailable, matchIntroductionsForProfile, type FollowUp } from './introductions.js';
 import { loadReviewQuestionContext } from './review-dialogue-context.js';
 import { reconcilePrinciplesAfterSignalLoss, refreshPrinciplesForProfile } from "./principle-generation.js";
@@ -381,7 +382,8 @@ async function enqueueKeyedJob(input: {
     | "generate_conversation_reply"
     | "derive_review_answer"
     | "generate_hunch"
-    | "match_introductions";
+    | "match_introductions"
+    | "react_to_save";
   payload:
     | EnrichAttachmentPayload
     | DeriveSignalsPayload
@@ -395,10 +397,13 @@ async function enqueueKeyedJob(input: {
     | {conversationId:string;replyRequestId:string}
     | {answerId:string;sessionId:string;signalIds?:string[]}
     | GenerateHunchPayload
+    | { inspirationId: string }
     | { reason: string };
   idempotencyKey: string;
   /** Not before this moment (default now). Used for an introduction's quiet lapse. */
   runAfter?: Date;
+  /** One try only where a late or repeated answer is worth less than its cost. */
+  maxAttempts?: number;
 }, transaction?: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> {
   const rows = await (transaction ?? getDb()).execute(sql<{ id: string }>`
     INSERT INTO background_jobs (profile_id, type, payload, max_attempts, idempotency_key, run_after)
@@ -406,7 +411,7 @@ async function enqueueKeyedJob(input: {
       ${input.profileId}::uuid,
       ${input.type}::background_job_type,
       ${JSON.stringify(input.payload)}::jsonb,
-      ${DEFAULT_MAX_ATTEMPTS},
+      ${input.maxAttempts ?? DEFAULT_MAX_ATTEMPTS},
       ${input.idempotencyKey},
       coalesce(${input.runAfter?.toISOString() ?? null}::timestamptz, now())
     )
@@ -721,6 +726,15 @@ export async function enqueueHunchAfterEnrichment(profileId: string, inspiration
   if (shouldAutoDrainBackgroundJobs()) scheduleBackgroundJobDrain();
   else await wakeBackgroundWorker();
   return { jobId: job.id, requestVersion: job.requestVersion, created: true };
+}
+
+/** One line back to a save with words (founder, 2026-11-28). A single
+ * attempt: the bubble waits about three seconds, so a retry minutes later
+ * would spend a second call on a line nobody is waiting for. */
+export async function enqueueSaveReaction(profileId: string, inspirationId: string,
+  transaction: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> {
+  return enqueueKeyedJob({ profileId, type: "react_to_save", payload: { inspirationId },
+    idempotencyKey: `react_to_save:${profileId}:${inspirationId}`, maxAttempts: 1 }, transaction);
 }
 
 /** A new hunch that must honour the Not quite on `hunchId`. */
@@ -1287,6 +1301,14 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
         beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
       return;
     }
+    case "react_to_save": {
+      const save = readString(job.payload, "inspirationId");
+      if (!save) return dropPoisonPayload(job);
+      const provider = await getDefaultModelProvider();
+      await writeSaveReaction(getDb(), provider, { profileId: job.profileId, inspirationId: save,
+        beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
+      return;
+    }
     case "match_introductions": {
       /* No model call: principle statements compared by word overlap. The
          flag is read again here, so a job queued before it was turned off
@@ -1797,6 +1819,7 @@ function rankedRunnableJobs(nowIso: string,overdueBeforeIso?:string) {
       candidate.id,
       candidate.profile_id,
       (candidate.status = 'running'::background_job_status) AS reclaimed,
+      (candidate.type = 'react_to_save'::background_job_type) AS waited_on,
       turn.last_started,
       candidate.run_after,
       candidate.created_at
@@ -1811,9 +1834,15 @@ function rankedRunnableJobs(nowIso: string,overdueBeforeIso?:string) {
   `;
 }
 
-/** The same order the claim takes rows in: longest-unserved kind first
-    (never-served first of all), then oldest due, then oldest made. */
-const RUNNABLE_JOB_ORDER = sql`ORDER BY fair.last_started ASC NULLS FIRST, fair.run_after ASC, fair.created_at ASC`;
+/** The same order the claim takes rows in: a job someone is watching for
+    first, then longest-unserved kind (never-served first of all), then
+    oldest due, then oldest made.
+
+    WATCHED FOR: a save's reaction (founder, 2026-11-28). The bubble looks
+    for it for three seconds, so it cannot wait behind the derivation the
+    same save asked for. One single-attempt job per save with words, so it
+    cannot starve the kinds behind it. */
+const RUNNABLE_JOB_ORDER = sql`ORDER BY fair.waited_on DESC, fair.last_started ASC NULLS FIRST, fair.run_after ASC, fair.created_at ASC`;
 
 /**
  * Read the head of the queue and whose account owns it, taking nothing.

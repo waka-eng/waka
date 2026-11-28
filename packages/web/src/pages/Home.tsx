@@ -107,7 +107,7 @@ import type { ApiSignalReviewEvidence } from '../lib/api/signals';
 import { InspirationAttachments } from '../components/InspirationAttachments';
 import type { InspirationDraftMedia } from '../lib/inspiration-draft-store';
 import type { CreateInspirationRequest } from '../lib/api';
-import { askSaveQuestion, readSaveQuestion, fetchWeeklyLine, type ApiWeeklyLine } from '../lib/api';
+import { fetchSaveReaction, fetchWeeklyLine, type ApiWeeklyLine } from '../lib/api';
 import { WeeklyCard } from '../components/WeeklyCard';
 import { IntroductionBubble, IntroductionScene } from '../components/IntroductionVisit';
 import { useIntroductions } from '../lib/introductions';
@@ -136,7 +136,7 @@ import { deleteAccount } from "../lib/api/auth";
 import { canKeep, KEEP_FILE_LIMIT, whyNotKept, type KeepReadiness } from "../lib/keep-ready";
 import { dictationAvailable, useDictation } from "../lib/use-dictation";
 import { useImageWords } from "../lib/use-image-words";
-import { bubbleStayMs } from "../lib/kept-bubble";
+import { bubbleStayMs, REACTION_POLL_MS, REACTION_WAIT_MS } from "../lib/kept-bubble";
 import { PrinciplesOverlay, PrinciplesAsterisk } from "../components/PrinciplesOverlay";
 import { useOpenClaimsLink } from "../lib/open-claims-link";
 import { InspirationReviewCard } from "../components/InspirationReviewCard";
@@ -6228,30 +6228,38 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const id = window.setTimeout(() => { lineSince.current = { said: '', at: 0 }; replyLineRef.current = ''; setCharSay(""); }, stay);
     return () => window.clearTimeout(id);
   }, [charSay, companionPrompt, keptWaiting, keptSaves, replyBeat]);
-  /* ═══ IT ASKS ABOUT WHAT YOU SAVED (founder, 2026-11-26: "this should
-     very clearly react to the content i saved, not generically do this") ═══
-     "Saved" stands at once; the server writes one question naming something
-     in this save, and it takes the bubble's line when it lands. Asked only
-     while that bubble is up, and only for a save with words. */
-  const [saveQuestion, setSaveQuestion] = useState<{ id: string; question: string } | null>(null);
-  const askAbout = charSay === say('worldBubbleKept') && !standingAsAgent && !offline && visibleInspiration?.text.trim() ? visibleInspiration.id : null;
+  /* ═══ IT REACTS TO WHAT YOU SAVED (founder, 2026-11-28: "when I save
+     something this is so generic I think it should have like a reaction to
+     what I saved and prompt me to chat about it") ═══
+     "Saved" stands at once. The save itself asked the server for one line
+     back about it (`save-reactions.ts`); the bubble looks for that line for
+     three seconds and, when it lands, says it instead of "Saved". When none
+     lands, or the line failed its checks, "Saved" stays: nothing generic
+     stands in. It replaces the after-save question (2026-11-26), which was
+     a survey ("What made X matter?") rather than a reaction. Only while
+     that bubble is up, and only for a save with words. */
+  /* Keyed on the save's beat as well as its id, so each "Saved" waits for
+     its own line and never shows the one before it. */
+  const [saveReaction, setSaveReaction] = useState<{ id: string; beat: number; line: string } | null>(null);
+  const reactTo = charSay === say('worldBubbleKept') && !standingAsAgent && !offline && visibleInspiration?.text.trim() ? visibleInspiration.id : null;
   useEffect(() => {
-    if (!askAbout) return undefined;
+    if (!reactTo) return undefined;
     let live = true;
     const profile = memoryScope?.profileId ? { profile: memoryScope.profileId } : {};
+    const beat = keptSaves;
     void (async () => {
       try {
-        let answer = await askSaveQuestion(askAbout, profile);
-        for (let tries = 0; live && answer.phase === 'processing' && tries < 12; tries += 1) {
-          await new Promise(resolve => window.setTimeout(resolve, 1500));
-          if (live) answer = await readSaveQuestion(askAbout, profile);
+        let answer = await fetchSaveReaction(reactTo, profile);
+        for (let looks = 1; live && answer.phase === 'processing' && looks * REACTION_POLL_MS <= REACTION_WAIT_MS; looks += 1) {
+          await new Promise(resolve => window.setTimeout(resolve, REACTION_POLL_MS));
+          if (live) answer = await fetchSaveReaction(reactTo, profile);
         }
-        if (live && answer.phase === 'ready') setSaveQuestion({ id: askAbout, question: answer.question });
+        if (live && answer.phase === 'ready') setSaveReaction({ id: reactTo, beat, line: answer.line });
       } catch { /* the bubble keeps "Saved"; nothing generic stands in */ }
     })();
     return () => { live = false; };
-  }, [askAbout, memoryScope?.profileId]);
-  const keptQuestion = saveQuestion && saveQuestion.id === visibleInspiration?.id ? saveQuestion.question : null;
+  }, [reactTo, keptSaves, memoryScope?.profileId]);
+  const keptReaction = saveReaction && saveReaction.id === visibleInspiration?.id && saveReaction.beat === keptSaves ? saveReaction.line : null;
   /** What a chat about the save opens with: the note, and the words read. */
   const keptSubject = (kept: { id: string; text: string }) => {
     const read = keptWords?.status === 'ready' && kept.id === visibleInspiration?.id ? keptWords.text?.trim() : '';
@@ -10183,7 +10191,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                      prompt the user to chat more about it, not save it, end."
                      So a save with words is answered with a question, and
                      the act under it is the chat about it. */
-                  charSay === say('worldBubbleKept') && keptQuestion ? `${say('worldBubbleKept')}. ${keptQuestion}` : companionLine}</span>}
+                  charSay === say('worldBubbleKept') && keptReaction ? <span key={keptReaction} className="jar-char-bubble-reaction">{keptReaction}</span> : companionLine}</span>}
                 {/* ═══ CHAT WHEN THERE IS SOMETHING, SAVE WHEN THERE IS NOT ══
                     Founder, of "Quiet lately — Let's talk about it":
                     "determine when it's appropriate to say 'lets chat about
@@ -10208,7 +10216,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
                   <span className="jar-char-bubble-acts">
                     {visibleInspiration && keptSubject(visibleInspiration).text ? <button type="button" className="jar-char-bubble-act" data-invites="chat"
                       disabled={talking}
-                      onClick={() => { const kept = keptSubject(visibleInspiration); chatOn({ quote: kept.text, inspirationId: kept.id || undefined,selection:{locale,text:kept.text,source:{kind:'inspiration',id:kept.id,...(keptWords?.status==='ready'&&keptWords.text?.trim()&&keptImageId?{imageId:keptImageId}:{})}} }); }}>
+                      onClick={() => {
+                        const kept = keptSubject(visibleInspiration), words = keptWords?.status==='ready'&&keptWords.text?.trim()&&keptImageId;
+                        /* The reaction the bubble said is WAKA's first turn in
+                           the chat, bound to the save it was about; a save
+                           shown with its picture's words opens on those. */
+                        if (keptReaction && !words) { chatOn({ ask: keptReaction, quote: kept.text, inspirationId: kept.id || undefined, selection:{locale,text:kept.text,source:{kind:'inspiration',id:kept.id,reaction:true}} }); return; }
+                        chatOn({ quote: kept.text, inspirationId: kept.id || undefined,selection:{locale,text:kept.text,source:{kind:'inspiration',id:kept.id,...(words?{imageId:keptImageId}:{})}} }); }}>
                       {say(talking ? 'worldTalkOpening' : 'worldTalkAboutThis')}
                     </button> : null}
                     {/* NO SEE ALL (founder, 2026-11-26: "see all also doesnt

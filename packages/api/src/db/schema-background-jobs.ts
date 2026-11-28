@@ -57,6 +57,7 @@ export const backgroundJobTypeValues = [
   "index_embedding",
   "generate_hunch",
   "match_introductions",
+  "react_to_save",
 ] as const;
 export type BackgroundJobType = (typeof backgroundJobTypeValues)[number];
 export const backgroundJobTypeEnum = pgEnum("background_job_type", backgroundJobTypeValues);

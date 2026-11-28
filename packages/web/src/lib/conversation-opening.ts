@@ -1,9 +1,9 @@
 export type OpeningSourceKind='principle'|'top_of_mind_entry'|'inspiration';
 export interface OpeningReference{kind:OpeningSourceKind;id:string;hash:string}
 export type ConversationOpening={version:1;locale:'en-US'|'ko-KR';hash:string}&(
-  {kind:'source';source:OpeningReference;why:boolean;supports:OpeningReference[];question?:'worldInspirationReviewQuestion';imageId?:string}|
+  {kind:'source';source:OpeningReference;why:boolean;supports:OpeningReference[];question?:'worldInspirationReviewQuestion';imageId?:string;reaction?:true}|
   {kind:'prompt';key:string}|{kind:'activity';asOf:string;day:number;backing:'inspirations'|'suppressions'|'top_of_minds'|'consultations'});
-export interface OpeningSelection{locale:'en-US'|'ko-KR';text:string;source?:{kind:OpeningSourceKind;id:string;why?:boolean;question?:'worldInspirationReviewQuestion';imageId?:string;supportIds?:string[]}}
+export interface OpeningSelection{locale:'en-US'|'ko-KR';text:string;source?:{kind:OpeningSourceKind;id:string;why?:boolean;question?:'worldInspirationReviewQuestion';imageId?:string;reaction?:true;supportIds?:string[]}}
 export interface ConversationOpeningView{binding?:ConversationOpening;available:boolean;provenance:'application';ask?:string;quote?:string;photoId?:string;wordless?:boolean;sources?:Array<{id:string;preview:string;photoId?:string|null;wordless?:boolean}>}
 const uuid=(value:unknown)=>typeof value==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);
 const plain=(value:unknown):value is Record<string,unknown>=>Boolean(value)&&typeof value==='object'&&!Array.isArray(value);
@@ -13,7 +13,7 @@ const reference=(value:unknown)=>plain(value)&&keys(value,['kind','id','hash'])&
 export function isConversationOpening(value:unknown):value is ConversationOpening{
   if(!plain(value)||value.version!==1||!['en-US','ko-KR'].includes(value.locale as string)||typeof value.hash!=='string'||!/^[a-f0-9]{64}$/.test(value.hash))return false;
   const base=['version','locale','hash','kind'];
-  if(value.kind==='source')return keys(value,[...base,'source','why','supports','question','imageId'])&&reference(value.source)&&typeof value.why==='boolean'&&Array.isArray(value.supports)&&value.supports.length<=3&&value.supports.every(reference)&&(value.question===undefined||value.question==='worldInspirationReviewQuestion')&&(value.imageId===undefined||uuid(value.imageId));
+  if(value.kind==='source')return keys(value,[...base,'source','why','supports','question','imageId','reaction'])&&reference(value.source)&&typeof value.why==='boolean'&&Array.isArray(value.supports)&&value.supports.length<=3&&value.supports.every(reference)&&(value.question===undefined||value.question==='worldInspirationReviewQuestion')&&(value.imageId===undefined||uuid(value.imageId))&&(value.reaction===undefined||value.reaction===true);
   if(value.kind==='prompt')return keys(value,[...base,'key'])&&typeof value.key==='string'&&/^[A-Za-z]{1,80}$/.test(value.key);
   return value.kind==='activity'&&keys(value,[...base,'asOf','day','backing'])&&typeof value.asOf==='string'&&Number.isFinite(Date.parse(value.asOf))&&Number.isInteger(value.day)&&Number(value.day)>=0&&Number(value.day)<=13&&['inspirations','suppressions','top_of_minds','consultations'].includes(value.backing as string);
 }
@@ -24,7 +24,7 @@ export function isOpeningView(value:unknown):value is ConversationOpeningView{
 /** Only a digest of companion copy is a persistent journal key. Source keys
  * intentionally survive source edits, so the existing draft can be recovered. */
 export async function openingJournal(selection:OpeningSelection){
-  if(selection.source)return `new:opening:${selection.locale}:${selection.source.kind}:${selection.source.id}:${selection.source.why===true}:${selection.source.question??''}:${selection.source.imageId??''}`;
+  if(selection.source)return `new:opening:${selection.locale}:${selection.source.kind}:${selection.source.id}:${selection.source.why===true}:${selection.source.question??''}:${selection.source.imageId??''}${selection.source.reaction?':reaction':''}`;
   const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([selection.locale,selection.text])));
   return 'new:opening:'+Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
 }
