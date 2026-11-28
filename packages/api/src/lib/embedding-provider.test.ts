@@ -2,7 +2,8 @@
  * configuration and `global.fetch` is a no-network tripwire. Actual native
  * constructors/profile selection and unchanged storage geometry are executed. */
 import {afterEach,expect,it,vi} from 'vitest';
-import {createEmbeddingClient,configuredEmbeddingClient,readableEmbeddingSpace,embeddingInSpace} from './embedding-provider.js';
+import {createEmbeddingClient,configuredEmbeddingClient,readableEmbeddingSpace,embeddingInSpace,holdUntilEmbeddingSpaceReadable,EMBEDDING_SPACE_RECHECK_MS} from './embedding-provider.js';
+import {BackgroundJobHeldError} from './background-job-hold.js';
 import {GEMINI_EMBEDDING_MODEL} from './inspiration-embeddings.js';
 import {EMBEDDING_2_SPACE} from './embedding-2-space.js';
 import {nativeEmbeddingPolicy,EMBEDDING_2_CANDIDATE_POLICY,PROVISIONAL_EMBEDDING_2_POLICY} from './embedding-policy.js';
@@ -22,6 +23,15 @@ it('holds absent, native, and unreviewed controls even with both keys configured
  expect(createEmbeddingClient(undefined,{...nativeEmbeddingPolicy(ready.profileId),buildingSpace:EMBEDDING_2_SPACE.id},'building').model).toBe(EMBEDDING_2_SPACE.id);
  expect(()=>createEmbeddingClient(undefined,{...ready,buildingSpace:GEMINI_EMBEDDING_MODEL},'building')).toThrow('invalid_configuration');
  expect(network).not.toHaveBeenCalled();
+});
+it('holds queue work, rather than refusing it, exactly where the factory would refuse a readable space',()=>{
+ const now=Date.now();
+ for(const policy of [undefined,nativeEmbeddingPolicy(ready.profileId),{...ready,activeThresholdPolicy:PROVISIONAL_EMBEDDING_2_POLICY},{...nativeEmbeddingPolicy(ready.profileId),buildingSpace:EMBEDDING_2_SPACE.id}]){
+  let held:unknown;try{holdUntilEmbeddingSpaceReadable(policy);}catch(error){held=error;}
+  expect(held).toBeInstanceOf(BackgroundJobHeldError);expect(held).toMatchObject({reason:'support'});
+  expect((held as BackgroundJobHeldError).heldUntil.getTime()).toBeGreaterThanOrEqual(now+EMBEDDING_SPACE_RECHECK_MS);
+ }
+ expect(()=>holdUntilEmbeddingSpaceReadable(ready)).not.toThrow();
 });
 it('checks dimensions and nondegenerate finite geometry without normalizing stored values',()=>{
  const space=readableEmbeddingSpace(ready)!,values=[2,...Array<number>(767).fill(0)],copy=values.slice();

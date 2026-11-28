@@ -6,6 +6,7 @@ import {
 import {cosineSimilarity} from '../scoring/vector.js';
 import {EMBEDDING_2_SPACE,hashEmbedding2Input} from './embedding-2-space.js';
 import {embeddingPolicyValidated,type EmbeddingIndexPolicy} from './embedding-policy.js';
+import {BackgroundJobHeldError} from './background-job-hold.js';
 
 export type EmbeddingSpace = {readonly model: string; readonly dimensions: number};
 const model2Space = Object.freeze({model: EMBEDDING_2_SPACE.id, dimensions: EMBEDDING_2_SPACE.dimensions});
@@ -20,6 +21,19 @@ export class EmbeddingProviderUnavailableError extends Error {
 /** A historical or unprepared policy grants no semantic access. */
 export function readableEmbeddingSpace(policy?:EmbeddingIndexPolicy): EmbeddingSpace|null {
   return policy && embeddingPolicyValidated(policy.activeSpace,policy.activeThresholdPolicy) ? model2Space : null;
+}
+
+/** Nothing wakes held work when a space becomes readable (enrollment and
+ * cutover touch no queue), so the hold itself is the re-check. */
+export const EMBEDDING_SPACE_RECHECK_MS = 60 * 60_000;
+
+/** Queue work that will need the policy-bound client waits here, before any
+ * paid call, instead of reaching the factory's refusal after it. A retry
+ * cannot make a space readable; only enrollment or cutover can. */
+export function holdUntilEmbeddingSpaceReadable(policy?:EmbeddingIndexPolicy): void {
+  if (!readableEmbeddingSpace(policy)) {
+    throw new BackgroundJobHeldError(new Date(Date.now() + EMBEDDING_SPACE_RECHECK_MS), 'Semantic work waits for a readable embedding space', 'support');
+  }
 }
 
 export function embeddingInputHash(space:EmbeddingSpace|string,input:string,task:EmbeddingTaskType='RETRIEVAL_DOCUMENT'){

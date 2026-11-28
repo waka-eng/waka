@@ -1,6 +1,6 @@
 import {embedDiscoveryCandidates,commitDiscoveryEmbeddings} from './embedding-discovery.js';
 import {EMBEDDING_2_SPACE} from './embedding-2-space.js';
-import {createEmbeddingClient,embeddingSpaceForClient} from './embedding-provider.js';
+import {createEmbeddingClient,embeddingSpaceForClient,holdUntilEmbeddingSpaceReadable} from './embedding-provider.js';
 import {and,asc,eq,inArray,sql} from 'drizzle-orm';
 import {backgroundJobs,profiles,reviewAnswerProcessing,reviewSignalSupport,signalReviewEvidence,signals,type BackgroundJob,type BackgroundJobResult} from '../db/index.js';
 import {getDb} from './db.js';
@@ -93,6 +93,8 @@ export async function deriveSignalsForReviewAnswer(input:{profileId:string;sessi
   if(prior?.derivedAt&&prior.materialHash===material.hash&&deps.job&&prior.derivationJobId===deps.job.id&&prior.derivationRequestVersion===deps.job.requestVersion){
     await db.transaction(tx=>guard(tx,material!,generation!));return {status:'replayed' as const};
   }
+  // Discovery needs a readable space; wait before the metered support call.
+  if(!deps.embeddingClient)holdUntilEmbeddingSpaceReadable(generation.embeddingPolicy);
   const provider=deps.modelProvider??await getDefaultModelProvider();
   let metered=false;
   const beforeModel=async()=>{if(!metered&&deps.job){await reserveReviewModelRun(deps.job);metered=true;}};

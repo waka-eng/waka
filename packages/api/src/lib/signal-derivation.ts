@@ -1,7 +1,7 @@
 import {embedDiscoveryCandidates,commitDiscoveryEmbeddings} from './embedding-discovery.js';
 import {EMBEDDING_2_SPACE} from './embedding-2-space.js';
 import {embeddingPolicySql,parseEmbeddingPolicy,embeddingRetrievalMinimum,embeddingCandidateRules,type EmbeddingIndexPolicy} from "./embedding-policy.js";
-import {createEmbeddingClient,embeddingInSpace,embeddingSpaceForClient,embeddingInputHash} from './embedding-provider.js';
+import {createEmbeddingClient,embeddingInSpace,embeddingSpaceForClient,embeddingInputHash,holdUntilEmbeddingSpaceReadable} from './embedding-provider.js';
 /**
  * Layer 2 — turning one inspiration into evidence for the profile's signals.
  *
@@ -208,6 +208,14 @@ export async function deriveSignalsForInspiration(
       await wakeCommittedBackgroundJobs();
       return emptyResult("no_candidates");
     }
+  }
+  // Discovery embeds through the policy-bound client. Without a readable
+  // space it cannot finish, so wait before the paid support review rather
+  // than spend it and fail. Support-only work never embeds.
+  if (!input.supportOnly && !deps.embeddingClient) {
+    const [owner] = await db.select({ embeddingPolicy: embeddingPolicySql(profileId) }).from(profiles)
+      .where(eq(profiles.id, profileId)).limit(1);
+    holdUntilEmbeddingSpaceReadable(parseEmbeddingPolicy(profileId, owner?.embeddingPolicy));
   }
   const provider = deps.modelProvider ?? (await getDefaultModelProvider());
   // Planning large-source coverage reads the source too; a source deleted

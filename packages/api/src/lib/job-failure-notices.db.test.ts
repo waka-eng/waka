@@ -50,6 +50,15 @@ it('scopes dispatch to the configured relay and only marks the exact failed row 
   expect((await t.sql`SELECT terminal_notice_sent_for=updated_at AS confirmed FROM background_jobs WHERE id=${id}`)[0].confirmed).toBe(true);
 });
 
+it.each(['embedding_compatibility_held', 'embedding_invalid_configuration'])('names an embedding space refusal (%s) in the closed notice', async (lastError) => {
+  const id = await fixture();
+  await t.sql`UPDATE background_jobs SET last_error=${lastError} WHERE id=${id}`;
+  const notify = vi.fn(async () => {});
+  await deliverTerminalJobNotices(t.db, id, notify);
+  expect(notify).toHaveBeenCalledExactlyOnceWith(arn, expect.objectContaining({ diagnostic: 'embedding_space_unavailable', disposition: 'permanent' }));
+  expect(readJobFailureNotice((notify.mock.calls[0] as unknown[])[1])).not.toBeNull();
+});
+
 it('a superseding failure cannot be acknowledged by an in-flight earlier delivery', async () => {
   const id = await fixture();
   const newer = vi.fn(async () => {

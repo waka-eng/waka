@@ -1,7 +1,7 @@
 import {EMBEDDING_2_SPACE} from './embedding-2-space.js';
 import {embeddingPolicySql,parseEmbeddingPolicy,embeddingPolicyMatchesSql,embeddingPolicyIdentity,type EmbeddingIndexPolicy} from './embedding-policy.js';
 import {settleEmbeddingIndexWork,EmbeddingIndexError} from './embedding-index-coordination.js';
-import {createEmbeddingClient,embeddingInSpace,embeddingSpaceForClient,embeddingInputHash,readableEmbeddingSpace} from './embedding-provider.js';
+import {createEmbeddingClient,embeddingInSpace,embeddingSpaceForClient,embeddingInputHash,readableEmbeddingSpace,holdUntilEmbeddingSpaceReadable} from './embedding-provider.js';
 /**
  * A signal's vector — the only four things that ever happen to one.
  *
@@ -128,6 +128,7 @@ export async function reembedSignalStatement(
   if (!initial) return;
   const policy=parseEmbeddingPolicy(input.profileId,initial.embeddingPolicy);
   if(deps.embeddingPolicy&&embeddingPolicyIdentity(deps.embeddingPolicy)!==embeddingPolicyIdentity(policy))throw new EmbeddingIndexError('stale');
+  if(!deps.embeddingClient)holdUntilEmbeddingSpaceReadable(policy);
   const client=deps.embeddingClient??createEmbeddingClient(undefined,policy),space=embeddingSpaceForClient(client);
   if (initial.statement !== input.statement) throw new Error("Signal statement changed; retry current wording");
   if(client.model===EMBEDDING_2_SPACE.id){const {indexEmbeddingSource}=await import('./embedding-indexer.js');await indexEmbeddingSource(db,{profileId:input.profileId,sourceKind:'signal',sourceId:input.signalId,space:client.model},{client,expectedPolicy:policy,beforeCommit:deps.beforeCommit});return;}

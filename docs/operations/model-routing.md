@@ -112,7 +112,15 @@ without recounting the approved monitoring cost envelope.
   Embedding 001 rows remain subject to ordinary retention and erasure.
   Runtime never selects that space. Missing or unsupported Embedding2
   coverage leaves lexical chat available and holds work that needs
-  semantic comparisons. Production existing profiles need independently
+  semantic comparisons. Capture derivation, review-answer derivation and
+  statement re-embeds check the profile's space before any model call and
+  return to pending with their attempt handed back; a save shows waiting,
+  not failed. Enrollment and activation send no wake, so held work
+  re-checks hourly and proceeds on the first check after activation.
+  Support-only review needs no space and is not held. A factory refusal
+  that still surfaces is recorded as `embedding_compatibility_held`
+  (bounded retry) or `embedding_invalid_configuration` (permanent), never
+  as an ambiguous failure. Production existing profiles need independently
   verified coverage and an atomic activation; new enrollment alone does
   not prove it.
 

@@ -28,6 +28,7 @@ const reasons = {
 
 const diagnosticLabels = {
   embedding_unresolved: 'An embedding request has an unresolved outcome.',
+  embedding_space_unavailable: 'The profile has no readable embedding space.',
   provider_credit_refused: 'The provider refused the request for billing or credit reasons.',
   model_configuration: 'The configured model or its credentials need attention.',
   database_lock: 'The database could not acquire a lock or detected a deadlock.',

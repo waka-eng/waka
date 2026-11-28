@@ -5,6 +5,7 @@
 import {randomUUID} from 'node:crypto';
 import {sql} from 'drizzle-orm';
 import {EmbeddingIndexNeedsRetry} from './embedding-indexer.js';
+import {EmbeddingProviderUnavailableError} from './embedding-provider.js';
 import {OpenRouterHttpError} from './openrouter-http.js';
 import {ModelConfigurationError} from './model-routing.js';
 import * as notices from './job-failure-notices.js';
@@ -122,6 +123,8 @@ it.each([
   [new OpenRouterHttpError('synthetic credentials detail', 401), 'permanent', 'provider_http_401', 0],
   [new OpenRouterHttpError('synthetic credit detail', 402, true), 'permanent', 'provider_credit_refused', 0],
   [new EmbeddingIndexNeedsRetry('commit_unconfirmed'), 'ambiguous', 'embedding_commit_unconfirmed', 0],
+  [new EmbeddingProviderUnavailableError('invalid_configuration'), 'permanent', 'embedding_invalid_configuration', 0],
+  [new EmbeddingProviderUnavailableError('compatibility_held'), 'exhausted', 'embedding_compatibility_held', 2],
   [Object.assign(new Error('synthetic timeout detail'), { code: 'ETIMEDOUT' }), 'ambiguous', '{"category":"transport","code":"ETIMEDOUT"}', 0],
   [new Error('Synthetic write acknowledgement lost', {cause: {code:'08006'}}), 'ambiguous', '{"category":"database","code":"08006"}', 0],
   [new Error('Synthetic opaque cause'), 'ambiguous', '{"category":"unexpected"}', 0],
@@ -143,6 +146,14 @@ it.each([
     expect((await t.sql`SELECT status,last_error,payload->>'failureDisposition' AS disposition
       FROM background_jobs WHERE id=${job.id}`)[0]).toEqual({ status: 'failed', last_error: diagnostic, disposition });
   } finally { notice.mockRestore(); }
+});
+
+it('retries a late embedding space refusal as a named bounded failure, never an ambiguous one', async () => {
+  const job = await fixture(0, 3);
+  const result = await drainBackgroundJobs({now,limit:1,processor:async () => { throw new EmbeddingProviderUnavailableError('compatibility_held'); }});
+  expect(result).toMatchObject({failed:0,retried:1});
+  expect((await t.sql`SELECT status,last_error,payload->>'failureDisposition' AS disposition
+    FROM background_jobs WHERE id=${job.id}`)[0]).toEqual({ status: 'pending', last_error: 'embedding_compatibility_held', disposition: 'retryable' });
 });
 
 it('defers real lock conflicts without spending processing attempts or leaking bound values', async () => {

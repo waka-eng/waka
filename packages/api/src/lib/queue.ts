@@ -1,4 +1,5 @@
 import {indexEmbeddingSource,EmbeddingIndexNeedsRetry} from './embedding-indexer.js';
+import {EmbeddingProviderUnavailableError} from './embedding-provider.js';
 import {EMBEDDING_2_SPACE} from './embedding-2-space.js';
 /**
  * Postgres is the queue.
@@ -2260,6 +2261,7 @@ function isRetryableProviderResponse(error: unknown): boolean {
 function jobFailureDiagnostic(error: unknown): string {
   if (error instanceof MalformedModelOutputError) return 'malformed_model_output';
   if (error instanceof EmbeddingIndexNeedsRetry) return `embedding_${error.code}`;
+  if (error instanceof EmbeddingProviderUnavailableError) return `embedding_${error.code}`;
   if (error instanceof BackgroundJobHeldError) return 'recovered_work_held';
   if (error instanceof OpenRouterHttpError && error.creditRefused) return 'provider_credit_refused';
   if (error instanceof OpenRouterHttpError || error instanceof OpenAiHttpError) {
@@ -2284,6 +2286,9 @@ function failureDisposition(error: unknown, budgetSpent: boolean): 'retryable' |
   }
   if (error instanceof ModelConfigurationError || (error instanceof OpenRouterHttpError && error.creditRefused)) return 'permanent';
   const bounded = budgetSpent ? 'exhausted' : 'retryable';
+  // Refused by the client factory, before any embedding request exists.
+  // Work that checks first is held instead; this names a late refusal.
+  if (error instanceof EmbeddingProviderUnavailableError) return error.code === 'invalid_configuration' ? 'permanent' : bounded;
   if (error instanceof OpenAiHttpError || error instanceof OpenRouterHttpError) {
     if (isRetryableProviderResponse(error)) return bounded;
     if (error.status >= 400 && error.status < 500 && ![408, 409, 429].includes(error.status)) return 'permanent';
