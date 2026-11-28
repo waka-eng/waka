@@ -32,7 +32,10 @@ const cases:Array<[string,(p:ModelProvider)=>Promise<unknown>,unknown,string?,nu
   ['support',p=>p.assessSignalSupport({sources:[{id:'a',kind:'inspiration',text:source.text}],claims:[{signalId:'s',statement:source.text}]}),{assessments:[{signalId:'s',verdict:'supported',sourceIds:['a']}]}],
   ['matching',p=>p.judgeSignalMatch({...locale,candidateStatement:source.text,existingStatement:source.text}),{relation:'independent'}],
   ['synthesis',p=>p.synthesizeTopOfMind({...profile,signals:[],lockedEntries:[],currentEntries:[],recentFeedback:[],provisional:true}),{entries:[],noChange:true},'gpt-6.1-sol'],
-  ['publication review',p=>p.reviewTopOfMind({...locale,entries:[],inspirations:[]}),{entries:[]},undefined,2400],
+  // The reviewer and the reading judge run on the strong model, at low effort (2026-11-28).
+  ['publication review',p=>p.reviewTopOfMind({...locale,entries:[],inspirations:[]}),{entries:[]},'gpt-6.1-sol',2400],
+  ['reading judge',p=>p.judgeTopOfMindCandidates!({...locale,candidates:[{body:'A reading.',saveIds:['a']}],saves:[{id:'a',material:'saved 2026-11-01 · note'}]}),
+    {candidates:[{index:0,specific:4,surprising:3,connective:3,tension:2,evidenced:4,confident:4,inventsFacts:false,reasons:[]}]},'gpt-6.1-sol',1600],
   ['principles',p=>p.distillPrinciples({...profile,signals:[],currentPrinciples:[],currentEntries:[]}),{candidates:[]}],
   ['grounding',p=>p.assessPrincipleGrounding({...locale,signals:[],candidates:[]}),{assessments:[]},undefined,512],
   ['principle matching',p=>p.judgePrincipleRelation({...locale,candidateStatement:source.text,existingPrinciples:[{id:'p',statement:source.text}]}),{relations:[{principleId:'p',relation:'independent'}]},undefined,1600],
@@ -43,7 +46,7 @@ describe('all native task paths retain real output contracts',()=>{
     fetchMock.mockResolvedValueOnce(response(payload,model));await invoke(createOpenAiModelProvider());
     expect(fetchMock).toHaveBeenCalledOnce();const [url,init]=fetchMock.mock.calls[0];
     expect(url).toBe('https://api.openai.com/v1/responses');expect(init.headers.Authorization).toBe('Bearer SYNTHETIC_OPENAI_KEY');
-    const body=JSON.parse(init.body);expect(body).toMatchObject({model,store:false,stream:false,max_output_tokens:cap,reasoning:{effort:model.endsWith('sol')?'medium':'low'}});
+    const body=JSON.parse(init.body);expect(body).toMatchObject({model,store:false,stream:false,max_output_tokens:cap,reasoning:{effort:_name==='synthesis'?'medium':'low'}});
     for(const key of ['temperature','top_p','tools','previous_response_id','conversation','metadata'])expect(body).not.toHaveProperty(key);
     const logs=write.mock.calls.map(x=>String(x[0])).filter(x=>x.startsWith('{')).map(x=>JSON.parse(x));
     const usage=logs.find(x=>x.event==='model_usage');expect(usage).toMatchObject({Provider:'openai',UnpricedRequests:1,costStatus:'unknown',inputTokens:25,outputTokens:8,reasoningTokens:3,cachedInputTokens:4});

@@ -9,7 +9,9 @@
  * is written once and cannot drift between providers; what changes per road
  * is transport and model id, nothing else.
  *
- * Model selection: Terra for Top of Mind synthesis/review; DeepSeek V4.1 Flash 1017
+ * Model selection: the synthesize model (Terra by default) for Top of Mind
+ * synthesis, and for its review and judge unless WAKA_MODEL_TOP_OF_MIND_REVIEW
+ * says otherwise; DeepSeek V4.1 Flash 1017
  * for the other text tasks. Overridable per task by env so an eval can move
  * one task without moving the rest:
  *
@@ -51,6 +53,8 @@ import {
   parseTopOfMindReview,
   buildTopOfMindComparisonRequest,
   applyTopOfMindComparison,
+  buildTopOfMindJudgeRequest,
+  parseTopOfMindJudge,
 } from "../queue/gemini.js";
 import {
   DeclarationNotConsideredError,
@@ -105,8 +109,13 @@ function modelFor(envName: string, fallback = OPENROUTER_GENERATION_MODEL): stri
   return fromEnv && fromEnv.length > 0 ? fromEnv : fallback;
 }
 
+/* The reviewer and the reading judge run on the strongest configured reading
+   model (insight goal, 2026-11-28): a cheaper model deciding what a stronger
+   one may publish was the bottleneck. An explicit review setting still wins. */
+const strongReadingModel = () => modelFor('WAKA_MODEL_SYNTHESIZE', OPENROUTER_TOP_OF_MIND_MODEL);
+
 function topOfMindRequest(request: GeminiShapedRequest, envName: string, schemaName: string, effort: 'low' | 'medium' = 'medium'): OpenRouterChatRequest {
-  const model = modelFor(envName, OPENROUTER_TOP_OF_MIND_MODEL);
+  const model = modelFor(envName, envName === 'WAKA_MODEL_TOP_OF_MIND_REVIEW' ? strongReadingModel() : OPENROUTER_TOP_OF_MIND_MODEL);
   const capabilities=gptCapabilities(model,effort==='medium');
   const chat = toChatRequest(request, model, schemaName, capabilities?.strictSchema??false);
   if (capabilities) {
@@ -137,6 +146,12 @@ export function createOpenRouterModelProvider(): ModelProvider {
       if (!input.comparison) return reviewed;
       const compared = await ask(() => buildTopOfMindComparisonRequest(input, reviewed), 'top-of-mind comparison', 'WAKA_MODEL_JUDGE', 'top_of_mind_comparison');
       return applyTopOfMindComparison(input, reviewed, compared);
+    },
+    async judgeTopOfMindCandidates(input) {
+      const payload = await callOpenRouter(topOfMindRequest(buildTopOfMindJudgeRequest(input),
+        'WAKA_MODEL_TOP_OF_MIND_REVIEW', 'top_of_mind_judge', 'low'), 'top-of-mind judge');
+      if (payload === null || payload === MODEL_DECLINED) throw new ModelDidNotAnswerError('top-of-mind judge');
+      return parseTopOfMindJudge(payload, input);
     },
     async answerConversation(input){
       const request=toChatRequest(buildConversationReplyRequest(input),modelFor('WAKA_MODEL_CHAT'),'conversation_reply');

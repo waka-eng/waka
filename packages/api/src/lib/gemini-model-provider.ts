@@ -23,6 +23,7 @@ import {
   routeDeclaration,
   synthesizeTopOfMind,
   reviewTopOfMind,
+  judgeTopOfMindCandidates,
 } from "../queue/gemini.js";
 import type { ModelProvider } from "./model-provider.js";
 
@@ -40,6 +41,7 @@ export function createGeminiModelProvider(): ModelProvider {
     judgeSignalMatch,
     synthesizeTopOfMind,
     reviewTopOfMind,
+    judgeTopOfMindCandidates,
     distillPrinciples,
     assessPrincipleGrounding,
     judgePrincipleRelation,
