@@ -27,6 +27,8 @@
  * pointer being taken away all let go without a spring.
  */
 
+import { prefersStillness } from "./motion";
+
 export const PEBBLES = [
   ".waka-home-bar-door",
   ".waka-home-bar-chat",
@@ -74,12 +76,16 @@ function press(pebble: HTMLElement, x: string, y: string) {
   pebble.style.setProperty("--press-y", y);
   pebble.dataset.pressed = "";
   delete pebble.dataset.sprung;
+  delete pebble.dataset.bloomed;
   pebble.dataset.bloom = flip(pebble.dataset.bloom);
 }
 
 function release(pebble: HTMLElement) {
   if (!("pressed" in pebble.dataset)) return;
   delete pebble.dataset.pressed;
+  if ("bloomed" in pebble.dataset) { delete pebble.dataset.bloomed; delete pebble.dataset.bloom; }
+  /* nothing springs under reduced motion */
+  if (prefersStillness()) return;
   const next = flip(lastSpring.get(pebble));
   lastSpring.set(pebble, next);
   pebble.dataset.sprung = next;
@@ -101,6 +107,7 @@ export function installPebbles(root: Document = document): () => void {
     if (held.shown) {
       delete held.pebble.dataset.pressed;
       delete held.pebble.dataset.bloom;
+      delete held.pebble.dataset.bloomed;
     }
     held = null;
   };
@@ -136,7 +143,23 @@ export function installPebbles(root: Document = document): () => void {
     const target = event.target;
     if (target === root || target === view || (target instanceof Node && target.contains(held.pebble))) drop();
   };
-  const away = () => drop();
+  /* Capture sees every element's blur too; only the WINDOW losing focus
+     takes the press away (code review, 2026-11-29). */
+  const away = (event: Event) => { if (event.target === view || !(event.target instanceof Node)) drop(); };
+  /* The light and the spring are attributes only while they play: once
+     each has ended it comes off, so the control has its own background
+     and animation back. */
+  const ended = (event: AnimationEvent) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement) || !("pebble" in target.dataset)) return;
+    const name = event.animationName;
+    if (/^waka-pebble-(?:bloom|glow)/.test(name)) {
+      /* still held: it comes off on the release instead */
+      if ("pressed" in target.dataset) target.dataset.bloomed = "";
+      else delete target.dataset.bloom;
+    }
+    if (/^waka-pebble-spring/.test(name)) delete target.dataset.sprung;
+  };
   const hidden = () => { if (root.visibilityState === "hidden") drop(); };
   const key = (event: KeyboardEvent) => {
     if (event.repeat || (event.key !== "Enter" && event.key !== " ")) return;
@@ -153,6 +176,7 @@ export function installPebbles(root: Document = document): () => void {
     [root, "lostpointercapture", lost as EventListener],
     [root, "scroll", scroll],
     [root, "keydown", key as EventListener],
+    [root, "animationend", ended as EventListener],
     [root, "visibilitychange", hidden],
     [view, "blur", away],
   ];

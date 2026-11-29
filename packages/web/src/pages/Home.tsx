@@ -1193,27 +1193,68 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     /* the longest part of it is the glow under the tail (`jar-bubble-bridge`) */
     breathTimer.current = window.setTimeout(() => { breathTimer.current = null; setBreathing(''); }, DUR.bridge + 120);
   }, []);
-  /** The bubbles showing now, made inert (or live again) while they go. */
-  const stillBubbles = (inert: boolean) => {
-    for (const bubble of document.querySelectorAll<HTMLElement>('.jar .jar-char-bubble')) {
-      if (inert) bubble.setAttribute('inert', ''); else bubble.removeAttribute('inert');
+  /* STILL WHILE IT GOES: every bubble showing, and any that mounts during
+     the dissolve, is made inert; only the ones this dissolve marked are made
+     live again. A focused act that would go inert hands its focus to the
+     creature, which is what was pressed. */
+  const stilled = useRef<Set<HTMLElement>>(new Set());
+  const stillWatch = useRef<MutationObserver | null>(null);
+  const stillBubbles = useCallback((on: boolean) => {
+    if (!on) {
+      stillWatch.current?.disconnect();
+      stillWatch.current = null;
+      for (const bubble of stilled.current) bubble.removeAttribute('inert');
+      stilled.current.clear();
+      return;
     }
-  };
+    const jar = document.querySelector<HTMLElement>('.jar');
+    if (!jar) return;
+    const mark = (bubble: HTMLElement) => {
+      if (bubble.hasAttribute('inert')) return;
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && bubble.contains(focused)) jar.querySelector<HTMLElement>('.jar-char-press')?.focus({ preventScroll: true });
+      bubble.setAttribute('inert', '');
+      stilled.current.add(bubble);
+    };
+    jar.querySelectorAll<HTMLElement>('.jar-char-bubble').forEach(mark);
+    if (typeof MutationObserver === 'function') {
+      stillWatch.current?.disconnect();
+      stillWatch.current = new MutationObserver(() => jar.querySelectorAll<HTMLElement>('.jar-char-bubble').forEach(mark));
+      stillWatch.current.observe(jar, { childList: true, subtree: true });
+    }
+  }, []);
+  /* A press on anything but the creature (the bar, a corner, a door) during
+     the dissolve takes the bubble somewhere else: the line it was about to
+     say is dropped. */
+  const pressAway = useRef<((event: Event) => void) | null>(null);
   useEffect(() => () => {
     if (litTimer.current !== null) window.clearTimeout(litTimer.current);
     if (graceTimer.current !== null) window.clearTimeout(graceTimer.current);
     if (dissolveTimer.current !== null) window.clearTimeout(dissolveTimer.current);
     if (breathTimer.current !== null) window.clearTimeout(breathTimer.current);
+    if (pressAway.current) {
+      document.removeEventListener('pointerdown', pressAway.current, true);
+      document.removeEventListener('keydown', pressAway.current, true);
+    }
+    stillWatch.current?.disconnect();
   }, []);
   /* A dissolve is the tap's, on this view: leaving it, or a review taking
      the bubble, cancels the line it was about to say. */
+  const endDissolve = useCallback(() => {
+    if (pressAway.current) {
+      document.removeEventListener('pointerdown', pressAway.current, true);
+      document.removeEventListener('keydown', pressAway.current, true);
+      pressAway.current = null;
+    }
+    stillBubbles(false);
+  }, [stillBubbles]);
   const cancelDissolve = useCallback(() => {
     if (dissolveTimer.current === null) return;
     window.clearTimeout(dissolveTimer.current);
     dissolveTimer.current = null;
-    stillBubbles(false);
+    endDissolve();
     setDissolving(false);
-  }, []);
+  }, [endDissolve]);
   /** The loop's own fallback line, reachable from a press. Assigned inside
       the frame effect, where it is written. */
   const sayLineRef = useRef<(() => string) | null>(null);
@@ -2182,7 +2223,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     promptChoiceRef.current = { scope: promptScope, kind: next };
     const speak = () => {
       dissolveTimer.current = null;
-      stillBubbles(false);
+      endDissolve();
       setDissolving(false);
       /* A tap moves past the week's offer; it was made once this week. It
          goes here, after its own dissolve, not before it. */
@@ -2206,11 +2247,21 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     /* Nothing showing, nothing to dissolve: the next line wells up now. */
     const showing = document.querySelector('.jar .jar-char-bubble .jar-char-bubble-body') !== null;
     if (!canBreathe || !showing) { speak(); return; }
+    endDissolve();
     stillBubbles(true);
+    const away = (event: Event) => {
+      if (event instanceof KeyboardEvent && event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Escape') return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest('.jar-char-press, .jar-char-lines')) return;
+      cancelDissolveRef.current();
+    };
+    pressAway.current = away;
+    document.addEventListener('pointerdown', away, true);
+    document.addEventListener('keydown', away, true);
     setDissolving(true);
     dissolveTimer.current = window.setTimeout(speak, DUR.dissolve);
-  }, [atNowView, reviewing, promptLines, reviewRetry, loadClaims, promptScope, setCharSay, breathe]);
-  useEffect(() => { cancelDissolve(); }, [atNowView, reviewing, promptScope, cancelDissolve]);
+  }, [atNowView, reviewing, promptLines, reviewRetry, loadClaims, promptScope, setCharSay, breathe, endDissolve, stillBubbles]);
+  const cancelDissolveRef = useRef(cancelDissolve); cancelDissolveRef.current = cancelDissolve;
   useEffect(() => {
     if (atNowView && !reviewing && promptChoice.scope === promptScope) return;
     speechEpoch += 1;
@@ -7862,14 +7913,20 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const [answerFailed, setAnswerFailed] = useState(false);
   /* Yes / Not really: the same verdict the review sends, then the claim
      leaves the queue — no page, no sheet. A failure keeps it and says so. */
+  /* ANYTHING THAT TAKES THE BUBBLE AWAY cancels the line it was about to
+     say: leaving the view, a review, the scope, a chat or a note opening,
+     the panel, a hunch or an ask arriving, an overlay. */
+  useEffect(() => { cancelDissolve(); }, [atNowView, reviewing, promptScope, mouthOpen, panelOpen, savedNoteOpen, seek,
+    viewNavigation.view, hunch, harvestWhy, thingShare, cancelDissolve]);
   const answerTentative = async (claim: ApiClaim, value: 'true' | 'not_true') => {
     if (answering) return;
     setAnswering(true); setAnswerFailed(false);
-    breathe();
     try {
       const sent = sayVerdict(claim.id, value, undefined, claim.contested, claim.statementRevision);
       const ok = sent ? await sent : false;
-      if (ok) setClaimQueue(queue => queue.filter(row => row.id !== claim.id));
+      /* The breath is for what comes NEXT, once the verdict is in and the
+         next bubble mounts; a failure keeps the same bubble, still. */
+      if (ok) { breathe(); setClaimQueue(queue => queue.filter(row => row.id !== claim.id)); }
       else setAnswerFailed(true);
     } catch { setAnswerFailed(true); }
     finally { setAnswering(false); }

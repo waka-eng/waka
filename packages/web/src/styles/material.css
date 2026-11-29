@@ -25,13 +25,14 @@
   --mat-night: color-mix(in srgb, var(--moon-ground) 96%, var(--moon-warm));
 
   /* A RAISED PEBBLE: the bar's pill, the Chat circle, anything held up. */
-  --mat-raised:
+  --mat-raised-light:
     radial-gradient(130% 160% at 50% -20%,
       color-mix(in srgb, var(--mat-warm) 10%, transparent),
       color-mix(in srgb, var(--mat-warm) 5.5%, transparent) 30%,
       color-mix(in srgb, var(--mat-warm) 3.5%, transparent) 55%,
-      color-mix(in srgb, var(--mat-warm) 2.5%, transparent)),
-    color-mix(in srgb, var(--mat-night) 86%, transparent);
+      color-mix(in srgb, var(--mat-warm) 2.5%, transparent));
+  --mat-raised-ground: color-mix(in srgb, var(--mat-night) 86%, transparent);
+  --mat-raised: var(--mat-raised-light), var(--mat-raised-ground);
   --mat-raised-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--mat-warm) 13%, transparent),
     inset 0 -10px 20px color-mix(in srgb, black 18%, transparent),
@@ -130,22 +131,22 @@
     inset 0 -8px 16px color-mix(in srgb, color-mix(in srgb, var(--jar-live) 55%, var(--jar-deep)) 10%, transparent);
   transform-origin: 50% calc(100% + 18px);
   /* What arrives on its own (a reading from the server, an offer, a return
-     from an overlay) only clears into view; nothing moves that the person
-     did not move. */
-  animation: jar-bubble-clear var(--dur-fade) var(--ease-settle) backwards;
+     from an overlay) only fades in, briefly: no blur, no scale. Nothing
+     moves that the person did not move; the focus-in is a breath's. */
+  animation: jar-bubble-arrive 240ms var(--ease-settle) backwards;
 }
 /* What the person caused (a tap on the creature, an answer) wells up from
    the tail, whichever bubble shows next: Home sets `.jar--breath-a` / `-b`
    on the world for that one arrival and takes it off when it has played.
-   `jar-bubble-clear` stays first in every list, so taking the breath off
+   `jar-bubble-arrive` stays first in every list, so taking the breath off
    (or putting the dissolve on) never restarts the soft fade. */
-.jar--breath-a .jar-char-bubble > .jar-char-bubble-body { animation: jar-bubble-clear var(--dur-fade) var(--ease-settle) backwards, jar-bubble-well var(--dur-well) var(--ease-float) backwards, jar-bubble-wake 300ms var(--ease-settle) backwards; }
-.jar--breath-b .jar-char-bubble > .jar-char-bubble-body { animation: jar-bubble-clear var(--dur-fade) var(--ease-settle) backwards, jar-bubble-well-b var(--dur-well) var(--ease-float) backwards, jar-bubble-wake-b 300ms var(--ease-settle) backwards; }
+.jar--breath-a .jar-char-bubble > .jar-char-bubble-body { animation: jar-bubble-arrive 240ms var(--ease-settle) backwards, jar-bubble-well var(--dur-well) var(--ease-float) backwards, jar-bubble-wake 300ms var(--ease-settle) backwards; }
+.jar--breath-b .jar-char-bubble > .jar-char-bubble-body { animation: jar-bubble-arrive 240ms var(--ease-settle) backwards, jar-bubble-well-b var(--dur-well) var(--ease-float) backwards, jar-bubble-wake-b 300ms var(--ease-settle) backwards; }
 /* Principles is arrived at by the person's own walk: its bubble wells up,
    and only after the creature has landed (founder, 2026-11-26: the motion
    first, then the bubble). While the crossing runs it holds no animation,
    so the page's own `opacity: 0` keeps it unseen. */
-.waka-ground-bubble.jar-char-bubble-body { animation: jar-bubble-clear var(--dur-fade) var(--ease-settle) backwards, jar-bubble-well var(--dur-well) var(--ease-float) backwards, jar-bubble-wake 300ms var(--ease-settle) backwards; }
+.waka-ground-bubble.jar-char-bubble-body { animation: jar-bubble-arrive 240ms var(--ease-settle) backwards, jar-bubble-well var(--dur-well) var(--ease-float) backwards, jar-bubble-wake 300ms var(--ease-settle) backwards; }
 .waka-page--crossing .waka-ground-bubble.jar-char-bubble-body,
 .waka-page--crossing .waka-ground-bubble > .jar-char-bubble-acts { animation: none; }
 /* The highlight, where the grain was: light caught near the top. */
@@ -217,10 +218,12 @@
 .jar--breath-a .jar-char-bubble:has(.jar-char-bubble-body)::after { animation: jar-bubble-bridge var(--dur-bridge) var(--ease-settle) backwards; }
 .jar--breath-b .jar-char-bubble:has(.jar-char-bubble-body)::after { animation: jar-bubble-bridge-b var(--dur-bridge) var(--ease-settle) backwards; }
 /* A tap: whatever it was saying dissolves back down into the creature.
-   Home makes those bubbles inert for the length of it. */
+   Home makes those bubbles inert for the length of it (and any that mounts
+   meanwhile); no press reaches them either way. */
+.jar--dissolving .jar-char-bubble { pointer-events: none; }
 .jar--dissolving .jar-char-bubble > .jar-char-bubble-body {
   pointer-events: none;
-  animation: jar-bubble-clear var(--dur-fade) var(--ease-settle) backwards, jar-bubble-sink var(--dur-dissolve) var(--ease-settle) both, jar-bubble-fade var(--dur-dissolve) var(--ease-settle) both;
+  animation: jar-bubble-arrive 240ms var(--ease-settle) backwards, jar-bubble-sink var(--dur-dissolve) var(--ease-settle) both, jar-bubble-fade var(--dur-dissolve) var(--ease-settle) both;
 }
 .jar--dissolving .jar-char-bubble::after { animation: jar-bubble-bridge-out var(--dur-dissolve) var(--ease-settle) both; }
 @keyframes jar-bubble-well { from { transform: translateY(16px) scale(0.5); } to { transform: none; } }
@@ -228,7 +231,7 @@
 @keyframes jar-bubble-wake { from { opacity: 0; filter: blur(6px); } to { opacity: 1; filter: none; } }
 @keyframes jar-bubble-wake-b { from { opacity: 0; filter: blur(6px); } to { opacity: 1; filter: none; } }
 @keyframes jar-bubble-focus-b { from { opacity: 0; filter: blur(5px); } to { opacity: 1; filter: none; } }
-@keyframes jar-bubble-clear { from { opacity: 0; filter: blur(6px); } to { opacity: 1; filter: none; } }
+@keyframes jar-bubble-arrive { from { opacity: 0; } to { opacity: 1; } }
 @keyframes jar-bubble-focus { from { opacity: 0; filter: blur(5px); } to { opacity: 1; filter: none; } }
 @keyframes jar-bubble-sink { to { transform: translateY(34px) scale(0.3); } }
 @keyframes jar-bubble-fade { to { opacity: 0; filter: blur(8px); } }
@@ -309,7 +312,7 @@
     color-mix(in srgb, color-mix(in srgb, var(--mat-warm) 70%, white) calc(40% * var(--bloom-a)), transparent),
     color-mix(in srgb, var(--mat-warm) calc(24% * var(--bloom-a)), transparent) 30%,
     color-mix(in srgb, var(--mat-warm) calc(12% * var(--bloom-a)), transparent) 55%,
-    transparent);
+    transparent), var(--pebble-under, none);
   background-repeat: no-repeat;
 }
 [data-pebble="ink"][data-bloom]:not(:disabled):is(#pebble-weight, *) {
@@ -317,7 +320,7 @@
     color-mix(in srgb, white calc(95% * var(--bloom-a)), transparent),
     color-mix(in srgb, color-mix(in srgb, var(--jar-live) 50%, white) calc(70% * var(--bloom-a)), transparent) 25%,
     color-mix(in srgb, var(--jar-live) calc(45% * var(--bloom-a)), transparent) 50%,
-    transparent);
+    transparent), var(--pebble-under, none);
   background-repeat: no-repeat;
 }
 /* The bloom on the press; the spring on the release. Each pair of names
@@ -328,6 +331,8 @@
 [data-pebble][data-bloom="a"][data-sprung="b"]:is(#pebble-weight, *) { animation: waka-pebble-bloom-a var(--dur-bloom) var(--ease-settle) backwards, waka-pebble-spring-b var(--dur-spring) var(--ease-squish) backwards; }
 [data-pebble][data-bloom="b"][data-sprung="a"]:is(#pebble-weight, *) { animation: waka-pebble-bloom-b var(--dur-bloom) var(--ease-settle) backwards, waka-pebble-spring-a var(--dur-spring) var(--ease-squish) backwards; }
 [data-pebble][data-bloom="b"][data-sprung="b"]:is(#pebble-weight, *) { animation: waka-pebble-bloom-b var(--dur-bloom) var(--ease-settle) backwards, waka-pebble-spring-b var(--dur-spring) var(--ease-squish) backwards; }
+[data-pebble][data-sprung="a"]:not([data-bloom]):is(#pebble-weight, *) { animation: waka-pebble-spring-a var(--dur-spring) var(--ease-squish) backwards; }
+[data-pebble][data-sprung="b"]:not([data-bloom]):is(#pebble-weight, *) { animation: waka-pebble-spring-b var(--dur-spring) var(--ease-squish) backwards; }
 @keyframes waka-pebble-spring-a { from { scale: 0.96; } to { scale: 1; } }
 @keyframes waka-pebble-spring-b { from { scale: 0.96; } to { scale: 1; } }
 @keyframes waka-pebble-bloom-a { 0% { --bloom-a: 0; --bloom-r: 15px; } 28% { --bloom-a: 1; --bloom-r: 51px; } 100% { --bloom-a: 0; --bloom-r: 78px; } }
@@ -435,8 +440,11 @@
 
 /* The action sheet and the week's card: the same rise and material. */
 .waka-action-sheet-card { animation: waka-sheet-rise var(--dur-glide) var(--ease-float) backwards, waka-sheet-clear 320ms var(--ease-settle) backwards; }
-.waka-action-sheet-group,
-.waka-action-sheet-cancel { isolation: isolate; border-radius: var(--r-field); background: var(--mat-raised); box-shadow: var(--mat-raised-shadow); }
+/* `:is(#material-weight, *)` lends an id's weight (as the pebbles' does),
+   so the material outranks `.waka-action-sheet button { background: none }`
+   on Cancel, which is a button as well as a surface. */
+.waka-action-sheet-group:is(#material-weight, *),
+.waka-action-sheet-cancel:is(#material-weight, *) { --pebble-under: var(--mat-raised-light); isolation: isolate; border-radius: var(--r-field); background: var(--mat-raised); box-shadow: var(--mat-raised-shadow); }
 .waka-action-sheet button:not(.waka-action-sheet-scrim) { background: none; }
 .waka-action-sheet-group > button + button,
 .waka-action-sheet .waka-action-sheet-group > button + button { border-top: 0; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--mat-warm) 6%, transparent); }

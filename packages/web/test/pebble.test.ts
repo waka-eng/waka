@@ -96,6 +96,46 @@ describe("the pebble", () => {
     expect("pressed" in tab.dataset).toBe(false);
   });
 
+  it("an element's blur does not take the press away; the window's does", () => {
+    document.body.innerHTML = `<input class="field"><button class="waka-tab">All</button>`;
+    const field = document.querySelector("input")!;
+    const tab = document.querySelector("button")!;
+    pointer("pointerdown", tab);
+    vi.advanceTimersByTime(60);
+    field.dispatchEvent(new FocusEvent("blur"));
+    expect("pressed" in tab.dataset).toBe(true);
+    window.dispatchEvent(new Event("blur"));
+    expect("pressed" in tab.dataset).toBe(false);
+  });
+
+  it("takes its light and spring off once they have played, so the control has its own back", () => {
+    document.body.innerHTML = `<button class="waka-tab">All</button>`;
+    const tab = document.querySelector("button")!;
+    const ended = (animationName: string) => {
+      const event = new Event("animationend", { bubbles: true });
+      Object.assign(event, { animationName });
+      tab.dispatchEvent(event);
+    };
+    pointer("pointerdown", tab);
+    pointer("pointerup", tab);
+    expect(tab.dataset.bloom).toBe("a");
+    expect(tab.dataset.sprung).toBe("a");
+    ended("waka-pebble-spring-a");
+    expect(tab.dataset.sprung).toBeUndefined();
+    ended("waka-pebble-bloom-a");
+    expect(tab.dataset.bloom).toBeUndefined();
+    /* held past its bloom: it comes off on the release */
+    pointer("pointerdown", tab);
+    vi.advanceTimersByTime(60);
+    /* the light was off, so this press starts it afresh */
+    expect(tab.dataset.bloom).toBe("a");
+    ended("waka-pebble-bloom-a");
+    expect(tab.dataset.bloom).toBe("a");
+    pointer("pointerup", tab);
+    expect(tab.dataset.bloom).toBeUndefined();
+    expect(tab.dataset.sprung).toBe("b");
+  });
+
   it("a new press drops one that was never let go", () => {
     document.body.innerHTML = `<button class="waka-tab">A</button><button class="waka-tab">B</button>`;
     const [a, b] = [...document.querySelectorAll("button")];
