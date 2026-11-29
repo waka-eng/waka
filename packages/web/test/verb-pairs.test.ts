@@ -98,6 +98,7 @@ const REGISTER: Record<string, string> = {
   setIntroductionConsent: "RULED: the switch is its own way back; Introduce us and Turn on are undone by Turn off introductions (in the bubble after a no, and in Settings), and turning off withdraws every open match silently",
   answerIntroduction: "RULED: an answer to one match is final and private; Not now is never shown to the other side, and Introduce us completes only if they also say yes. Turn off introductions withdraws any yes still open",
   markIntroductionSeen: "RULED: Done only stops showing an introduction both people already agreed to; nothing is deleted or shared by it",
+  markReactionSaid: "RULED: records that the creature said a save's reaction, so it is said once (founder, 2026-11-28); nothing the person wrote changes, and the reaction itself stays bound to its chat",
   answerHunch: "RULED: answers the creature's guess from the first saves; Yes is the same 'true' a person files on a signal (retracted on the signal's own card), and Not quite writes the person's words, which the next hunch honours and the next reading replaces",
   revokeProfileKey: "RULED: revocation is permanent; create a new key for the same profile to reconnect",
   revokeSession: "RULED: disconnect ends a credential without deleting memory; reconnect requires fresh consent through the login instructions in Settings",

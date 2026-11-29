@@ -5,10 +5,12 @@ CREATE TABLE "save_reactions" (
 	"line" text NOT NULL,
 	"connects_to" uuid[] DEFAULT '{}' NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"shown_at" timestamp with time zone,
 	CONSTRAINT "save_reactions_pkey" PRIMARY KEY("profile_id","inspiration_id")
 );
 --> statement-breakpoint
 ALTER TABLE "save_reactions" ADD CONSTRAINT "save_reactions_inspiration_fk" FOREIGN KEY ("profile_id","inspiration_id") REFERENCES "public"."inspirations"("profile_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "save_reactions_unseen_idx" ON "save_reactions" USING btree ("profile_id","created_at" DESC NULLS LAST) WHERE "save_reactions"."shown_at" IS NULL;--> statement-breakpoint
 ALTER TABLE "save_reactions" ADD CONSTRAINT "save_reactions_line_length_check" CHECK (char_length("line") BETWEEN 1 AND 160);--> statement-breakpoint
 ALTER TABLE "save_reactions" ADD CONSTRAINT "save_reactions_connects_check" CHECK (cardinality("connects_to") <= 3 AND NOT ("inspiration_id" = ANY("connects_to")));--> statement-breakpoint
 -- A reaction quotes what it rests on: when its own save's words or question

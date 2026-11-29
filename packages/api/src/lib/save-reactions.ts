@@ -21,7 +21,7 @@
  * most ~2.4k characters of the save plus eight 160-character excerpts; the
  * output is capped at 200 tokens.
  */
-import { and, desc, eq, inArray, isNull, lt, ne, or, asc } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, lt, ne, or, asc, sql } from 'drizzle-orm';
 import { attachments, inspirations, profiles, reflections, saveReactions } from '../db/index.js';
 import type { getDb } from './db.js';
 import { isSupportedLocale } from './locales.js';
@@ -130,4 +130,31 @@ export async function readSaveReaction(db: Reader, profileId: string, inspiratio
   const [row] = await db.select({ line: saveReactions.line, connectsTo: saveReactions.connectsTo }).from(saveReactions)
     .where(and(eq(saveReactions.profileId, profileId), eq(saveReactions.inspirationId, inspirationId))).limit(1);
   return row ?? null;
+}
+
+/**
+ * ═══ A LINE THAT LANDED AFTER THEY MOVED ON (founder, 2026-11-28) ═══════
+ * Said once, the next time they are home, with "Chat about this": only the
+ * newest one not yet said, and only while its save is still in memory.
+ */
+export async function readUnsaidReaction(db: Reader, profileId: string) {
+  const [row] = await db.select({ inspirationId: saveReactions.inspirationId, line: saveReactions.line, text: inspirations.text })
+    .from(saveReactions)
+    .innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
+    .where(and(eq(saveReactions.profileId, profileId), isNull(saveReactions.shownAt), isNull(inspirations.memoryExcludedAt)))
+    .orderBy(desc(saveReactions.createdAt), desc(saveReactions.inspirationId)).limit(1);
+  return row ?? null;
+}
+
+/** It has been said: this line, and every older one not yet said, which is
+    never said now that a newer one stood in its place. */
+export async function markReactionSaid(db: Pick<Db, 'execute'>, profileId: string, inspirationId: string): Promise<boolean> {
+  const rows = await db.execute(sql`
+    UPDATE save_reactions AS r SET shown_at = now()
+    FROM save_reactions AS said
+    WHERE said.profile_id = ${profileId}::uuid AND said.inspiration_id = ${inspirationId}::uuid
+      AND r.profile_id = said.profile_id AND r.shown_at IS NULL
+      AND (r.inspiration_id = said.inspiration_id OR r.created_at <= said.created_at)
+    RETURNING r.inspiration_id`);
+  return (rows as unknown as unknown[]).length > 0;
 }

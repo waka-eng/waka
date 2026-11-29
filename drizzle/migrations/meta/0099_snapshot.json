@@ -1,5 +1,5 @@
 {
-  "id": "b6ae4b06-e756-409d-aebb-b584a3cc314a",
+  "id": "372db9ce-ce96-4d93-a44d-fe39cfd9c7a4",
   "prevId": "1b076105-0c4c-4e9c-9bf2-5a8dec08673f",
   "version": "7",
   "dialect": "postgresql",
@@ -9937,9 +9937,38 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "shown_at": {
+          "name": "shown_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "save_reactions_unseen_idx": {
+          "name": "save_reactions_unseen_idx",
+          "columns": [
+            {
+              "expression": "profile_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"save_reactions\".\"shown_at\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "save_reactions_inspiration_fk": {
           "name": "save_reactions_inspiration_fk",

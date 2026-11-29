@@ -326,6 +326,17 @@ export async function fetchSaveReaction(id: string, options: ProfileScoped = {},
   return getJson<SaveReaction>(apiPath(`/inspirations/${encodeURIComponent(id)}/reaction${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read the reaction", signal);
 }
 
+/** A line that landed after the person moved on: the newest not yet said
+    (founder, 2026-11-28). `text` is the save's own words, maybe empty. */
+export type UnsaidReaction = { inspirationId: string; line: string; text: string };
+export async function fetchUnsaidReaction(options: ProfileScoped = {}, signal?: AbortSignal): Promise<UnsaidReaction | null> {
+  return (await getJson<{ reaction: UnsaidReaction | null }>(apiPath(`/inspirations/reactions/unsaid${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read the reaction", signal)).reaction;
+}
+/** The creature has said this line (and so never says it, or an older one, again). */
+export async function markReactionSaid(id: string, options: ProfileScoped = {}): Promise<void> {
+  await postJson(apiPath(`/inspirations/${encodeURIComponent(id)}/reaction/said${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), {}, "Failed to mark the reaction said");
+}
+
 /* The after-save question (askSaveQuestion, 2026-11-26) went when the
    reaction above took its place (2026-11-28): a survey, not a reaction.
    The API's reflection-question route stays for the follow-ups after an

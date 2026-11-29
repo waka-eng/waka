@@ -13,11 +13,36 @@ import type { Hono } from "hono";
 import { backgroundJobs, inspirations } from "../db/index.js";
 import type { getDb } from "../lib/db.js";
 import type { AuthEnv } from "../lib/middleware.js";
-import { readSaveReaction } from "../lib/save-reactions.js";
+import { markReactionSaid, readSaveReaction, readUnsaidReaction } from "../lib/save-reactions.js";
 import { resolveTargetProfile } from "./inspirations-tenancy.js";
 import { profileQuerySchema, uuidSchema } from "./inspirations-validation.js";
 
 export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeof getDb): void {
+  /* A LINE THAT LANDED AFTER THEY MOVED ON (founder, 2026-11-28): home
+     asks for the newest one not yet said, says it once, and marks it. */
+  routes.get("/reactions/unsaid", async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    const query = profileQuerySchema.safeParse(c.req.query());
+    if (!query.success) return c.json({ error: "Invalid query" }, 400);
+    const db = getDatabase();
+    const target = await resolveTargetProfile(db, c.get("session"), query.data.profile, "write");
+    if (!target.ok) return c.json(target.body, target.status);
+    const row = await readUnsaidReaction(db, target.profileId);
+    return c.json({ reaction: row ? { inspirationId: row.inspirationId, line: row.line, text: row.text } : null }, 200);
+  });
+
+  routes.post("/:id/reaction/said", async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    const idCheck = uuidSchema.safeParse(c.req.param("id"));
+    if (!idCheck.success) return c.json({ error: "Invalid inspiration id" }, 400);
+    const query = profileQuerySchema.safeParse(c.req.query());
+    if (!query.success) return c.json({ error: "Invalid query" }, 400);
+    const db = getDatabase();
+    const target = await resolveTargetProfile(db, c.get("session"), query.data.profile, "write");
+    if (!target.ok) return c.json(target.body, target.status);
+    return c.json({ said: await markReactionSaid(db, target.profileId, idCheck.data.toLowerCase()) }, 200);
+  });
+
   routes.get("/:id/reaction", async (c) => {
     c.header('Cache-Control', 'private, no-store');
     const idCheck = uuidSchema.safeParse(c.req.param("id"));

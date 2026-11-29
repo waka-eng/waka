@@ -277,6 +277,45 @@ describe('a screenshot or a link saved without words', () => {
   });
 });
 
+describe('a line that landed after they moved on (founder, 2026-11-28)', () => {
+  const unsaid = async (p: Awaited<ReturnType<typeof person>>) =>
+    ((await (await p.app.request('/api/inspirations/reactions/unsaid')).json()) as { reaction: { inspirationId: string; line: string; text: string } | null }).reaction;
+  const said = async (p: Awaited<ReturnType<typeof person>>, id: string) => p.app.request(`/api/inspirations/${id}/reaction/said`, { method: 'POST' });
+  async function reacted(p: Awaited<ReturnType<typeof person>>, text: string, line: string, at: string) {
+    const id = await save(p.profileId, text, at);
+    await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,created_at) VALUES (${p.profileId},${id},${line},${at}::timestamptz)`;
+    return id;
+  }
+
+  it('offers only the newest line not yet said, once, and never the older ones after it', async () => {
+    const p = await person();
+    await reacted(p, 'A studio with one chair.', 'One chair. Small on purpose?', '2026-11-27T10:00:00Z');
+    const newer = await reacted(p, 'A garden of herbs on a fire escape.', 'Herbs on a fire escape. Which ones?', '2026-11-28T10:00:00Z');
+    expect(await unsaid(p)).toEqual({ inspirationId: newer, line: 'Herbs on a fire escape. Which ones?', text: 'A garden of herbs on a fire escape.' });
+    expect((await said(p, newer)).status).toBe(200);
+    expect(await unsaid(p), 'an older line came back after the newest was said').toBeNull();
+    expect(await unsaid(p), 'a said line repeated').toBeNull();
+  });
+
+  it('never offers a line the bubble already said, or one whose save left memory', async () => {
+    const p = await person();
+    const kept = await reacted(p, 'A studio with one chair.', 'One chair. Small on purpose?', '2026-11-28T10:00:00Z');
+    await said(p, kept);
+    expect(await unsaid(p)).toBeNull();
+    const excluded = await reacted(p, 'A garden of herbs.', 'Herbs. Which ones?', '2026-11-28T11:00:00Z');
+    await t.sql`UPDATE inspirations SET memory_excluded_at=now() WHERE id=${excluded}`;
+    expect(await unsaid(p)).toBeNull();
+  });
+
+  it('keeps each person\'s lines their own', async () => {
+    const p = await person(), q = await person();
+    const theirs = await reacted(q, 'A studio with one chair.', 'One chair. Small on purpose?', '2026-11-28T10:00:00Z');
+    expect(await unsaid(p)).toBeNull();
+    expect(await (await said(p, theirs)).json()).toEqual({ said: false });
+    expect(await unsaid(q)).toMatchObject({ inspirationId: theirs });
+  });
+});
+
 describe('the gate, in Korean', () => {
   const ground = '혼자 쓰는 작업실에 의자 하나만 두었어요.';
   it('keeps a plain 해요 line that reuses the save\'s words', () => {

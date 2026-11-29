@@ -20,7 +20,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, pressHomeBar, type MountedWorld } from './helpers/render-home';
 import { bubbleStayMs, KEPT_STAY_MS, KEPT_WORDS_CAP_MS, LINE_STAY_MS } from '../src/lib/kept-bubble';
-import { ApiError, fetchSaveReaction } from '../src/lib/api';
+import { ApiError, fetchSaveReaction, fetchUnsaidReaction, markReactionSaid } from '../src/lib/api';
 import { prepareConversationOpening } from '../src/lib/api/conversations';
 import { IDBFactory } from 'fake-indexeddb';
 
@@ -40,6 +40,8 @@ vi.mock('../src/lib/api', async original => ({
   fetchPrinciples: vi.fn(async () => []),
   /* The creature's line back to this save: still being written, then ready. */
   fetchSaveReaction: vi.fn(),
+  fetchUnsaidReaction: vi.fn(async () => null),
+  markReactionSaid: vi.fn(async () => {}),
   fetchTheWeather: vi.fn(async () => ({ told: null, antechamber: [], days: [] })),
 }));
 vi.mock('../src/lib/auth-context', async original => {
@@ -59,6 +61,8 @@ beforeAll(() => { installCanvasStub(); setViewport(390, 844); (globalThis as { I
 const REACTION = 'Glued the chair yourself. What was it like?';
 beforeEach(() => {
   vi.mocked(fetchSaveReaction).mockReset();
+  vi.mocked(fetchUnsaidReaction).mockReset().mockResolvedValue(null);
+  vi.mocked(markReactionSaid).mockReset().mockResolvedValue();
   vi.mocked(fetchSaveReaction).mockResolvedValueOnce({ phase: 'processing' }).mockResolvedValue({ phase: 'ready', line: REACTION, connectsTo: [] });
 });
 beforeEach(() => { vi.stubGlobal('indexedDB', new IDBFactory()); localStorage.clear(); sessionStorage.clear(); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
@@ -101,6 +105,7 @@ it('answers a save with its reaction, which stays long enough to be taken, then 
   await settle(400, 6); // two seconds on: the line lands
   expect(bubble(), 'the save got no reaction').toBe(REACTION);
   expect(world.container.querySelector('.jar-char-bubble-reaction')?.textContent, 'the line came in without its light').toBe(REACTION);
+  expect(vi.mocked(markReactionSaid).mock.calls.map(call => call[0]), 'said in time, it would be said again on the next visit').toEqual(['new-save']);
   const acts = world.container.querySelector('.jar-char-bubble-acts')?.textContent ?? '';
   expect(acts, 'the reaction has no chat under it').toContain('Chat about this');
   expect(acts, 'See all came back').not.toContain('See all');
@@ -193,6 +198,41 @@ it('opens the chat about a screenshot on its reaction, bound to the save', async
   for (let i = 0; i < 20 && !world.container.querySelector('.chat-message'); i++) await settle();
   expect(vi.mocked(prepareConversationOpening).mock.lastCall?.[1]).toEqual({ locale: 'en-US', text: '', source: { kind: 'inspiration', id: 'new-save', reaction: true } });
   expect(world.container.textContent, 'the chat did not open on the reaction').toContain(SHOT_REACTION);
+});
+
+/* A LINE THAT LANDED AFTER THEY MOVED ON (founder, 2026-11-28): said once,
+   the next time they are home, as the same bubble with "Chat about this". */
+const LATE = { inspirationId: '55555555-5555-4555-8555-555555555555', line: 'Herbs on a fire escape. Which ones?', text: 'A garden of herbs on a fire escape.' };
+it('says a reaction that landed after they left, once, on the next visit home, and marks it said', async () => {
+  vi.mocked(fetchUnsaidReaction).mockResolvedValueOnce(LATE).mockResolvedValue(null);
+  world = await mountWorld(FACTS); await settle();
+  expect(bubble(), 'the late line was not said on the visit home').toBe(LATE.line);
+  expect(world.container.querySelector('.jar-char-bubble-acts')?.textContent ?? '').toContain('Chat about this');
+  expect(vi.mocked(markReactionSaid).mock.calls.map(call => call[0]), 'it was not marked said').toEqual([LATE.inspirationId]);
+  expect(vi.mocked(fetchSaveReaction), 'it asked again for a line it already had').not.toHaveBeenCalled();
+  await settle(500, 44); // twenty two seconds on: it passed, like every line said over the bubble
+  expect(bubble()).not.toBe(LATE.line);
+  expect(vi.mocked(fetchUnsaidReaction), 'it asked more than once in one visit').toHaveBeenCalledTimes(1);
+});
+
+it('does not say it again on a later visit, once it has been said', async () => {
+  vi.mocked(fetchUnsaidReaction).mockResolvedValueOnce(LATE).mockResolvedValue(null);
+  world = await mountWorld(FACTS); await settle();
+  expect(bubble()).toBe(LATE.line);
+  world.unmount();
+  world = await mountWorld(FACTS); await settle();
+  expect(bubble(), 'a said line came back').not.toBe(LATE.line);
+});
+
+it('opens the chat on the late line, bound to its save', async () => {
+  vi.mocked(fetchUnsaidReaction).mockResolvedValueOnce(LATE).mockResolvedValue(null);
+  vi.mocked(prepareConversationOpening).mockClear().mockResolvedValue({ available: true, provenance: 'application', quote: LATE.text, ask: LATE.line, sources: [],
+    binding: { version: 1, locale: 'en-US', kind: 'source', source: { kind: 'inspiration', id: LATE.inspirationId, hash: 'synthetic-current-proof' }, why: false, supports: [], reaction: true, hash: '1'.repeat(64) } });
+  world = await mountWorld(FACTS); await settle();
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act[data-invites="chat"]')!.click());
+  for (let i = 0; i < 20 && !world.container.querySelector('.chat-message'); i++) await settle();
+  expect(vi.mocked(prepareConversationOpening).mock.lastCall?.[1]).toEqual({ locale: 'en-US', text: LATE.text, source: { kind: 'inspiration', id: LATE.inspirationId, reaction: true } });
+  expect(world.container.textContent).toContain(LATE.line);
 });
 
 /* Code review, 2026-11-08: a second save while "Saved" stood said the same

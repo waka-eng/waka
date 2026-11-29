@@ -1,4 +1,5 @@
-import { foreignKey, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { foreignKey, index, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { inspirations } from './schema-inspirations';
 
 /**
@@ -19,7 +20,12 @@ export const saveReactions = pgTable('save_reactions', {
   line: text('line').notNull(),
   connectsTo: uuid('connects_to').array().notNull().default([]),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  /** When the creature said it. A line that landed after the person moved
+      on is said once on their next visit home, then never again (founder,
+      2026-11-28). Null: not said yet. */
+  shownAt: timestamp('shown_at', { withTimezone: true }),
 }, (table) => ({
+  unseenIdx: index('save_reactions_unseen_idx').on(table.profileId, table.createdAt.desc()).where(sql`${table.shownAt} IS NULL`),
   pk: primaryKey({ columns: [table.profileId, table.inspirationId], name: 'save_reactions_pkey' }),
   inspirationFk: foreignKey({
     columns: [table.profileId, table.inspirationId],

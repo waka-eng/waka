@@ -107,7 +107,7 @@ import type { ApiSignalReviewEvidence } from '../lib/api/signals';
 import { InspirationAttachments } from '../components/InspirationAttachments';
 import type { InspirationDraftMedia } from '../lib/inspiration-draft-store';
 import type { CreateInspirationRequest } from '../lib/api';
-import { fetchSaveReaction, fetchWeeklyLine, type ApiWeeklyLine } from '../lib/api';
+import { fetchSaveReaction, fetchUnsaidReaction, markReactionSaid, fetchWeeklyLine, type ApiWeeklyLine } from '../lib/api';
 import { WeeklyCard } from '../components/WeeklyCard';
 import { IntroductionBubble, IntroductionScene } from '../components/IntroductionVisit';
 import { useIntroductions } from '../lib/introductions';
@@ -6123,7 +6123,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     barSavedTimer.current = window.setTimeout(() => { barSavedTimer.current = null; setBarSaved(false); }, BAR_SAVED_MS);
   }, []);
   useEffect(() => () => { if (barSavedTimer.current !== null) window.clearTimeout(barSavedTimer.current); }, []);
-  const [recentInspiration,setRecentInspiration]=useState<{owner:string;id:string;text:string;/** The person's own words; `text` may be a label such as Photo. */own:string;attachments:InspirationDetail['attachments']}|null>(null);
+  const [recentInspiration,setRecentInspiration]=useState<{owner:string;id:string;text:string;/** The person's own words; `text` may be a label such as Photo. */own:string;attachments:InspirationDetail['attachments'];/** A line said on a later visit home, not a save just made. */late?:boolean}|null>(null);
   /**
    * FROM KEEPING A THING TO TALKING ABOUT IT.
    *
@@ -6213,6 +6213,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      save while "Kept" stood said the same word, so its stay was measured
      from the first save and it left early. */
   const [keptSaves, setKeptSaves] = useState(0);
+  const keptBeatRef = useRef(keptSaves); keptBeatRef.current = keptSaves;
   /** Bumped by each review reply, so a second identical reply gets its own stay. */
   const [replyBeat, setReplyBeat] = useState(0);
   /** The reply as it was said, so a later locale change cannot unmark it. */
@@ -6250,7 +6251,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      its own line and never shows the one before it. */
   const [saveReaction, setSaveReaction] = useState<{ id: string; beat: number; line: string | null; done: boolean } | null>(null);
   const keptMedia = Boolean(visibleInspiration && !visibleInspiration.own.trim() && visibleInspiration.attachments.some(item => item.type === 'image' || item.type === 'link'));
-  const reactTo = charSay === say('worldBubbleKept') && !standingAsAgent && !offline && visibleInspiration && (visibleInspiration.own.trim() || keptMedia) ? visibleInspiration.id : null;
+  const reactTo = charSay === say('worldBubbleKept') && !standingAsAgent && !offline && visibleInspiration && !visibleInspiration.late && (visibleInspiration.own.trim() || keptMedia) ? visibleInspiration.id : null;
   useEffect(() => {
     if (!reactTo) return undefined;
     let live = true;
@@ -6279,6 +6280,42 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const keptReaction = ownReaction?.line ?? null;
   /** Still looking for a picture's line: the bubble holds on "Saved". */
   const reactionPending = keptMedia && Boolean(reactTo) && !ownReaction?.done;
+  /* ONCE SAID, NEVER AGAIN. A reaction the bubble said is marked on the
+     server, so it is not said a second time on the next visit home. */
+  const saidReactions = useRef(new Set<string>());
+  const saidId = keptReaction && charSay === say('worldBubbleKept') ? visibleInspiration?.id ?? null : null;
+  useEffect(() => {
+    if (!saidId || saidReactions.current.has(saidId)) return;
+    saidReactions.current.add(saidId);
+    void markReactionSaid(saidId, memoryScope?.profileId ? { profile: memoryScope.profileId } : {}).catch(() => { saidReactions.current.delete(saidId); });
+  }, [saidId, memoryScope?.profileId]);
+  /* ═══ A LINE THAT LANDED AFTER THEY MOVED ON (founder, 2026-11-28) ═════
+     A save's reaction can land after the bubble has gone (a slow read, a
+     person who left at once). The next time they are home and the creature
+     is free, it says the newest such line ONCE, as the same bubble with the
+     same "Chat about this". It waits while something is being answered (a
+     hunch or a reading being corrected, a review, a note open) and, like
+     every line said over the bubble, it passes: the hunch, the review
+     question or the reading stand again after it. Asked once per visit. */
+  const lateAsked = useRef(false);
+  const lateFree = atNowView && atWall.kind === 'self' && !standingAsAgent && !offline && Boolean(storageScope && memoryScope?.profileId === storageScope.profileId)
+    && !charSay && !mouthOpen && !turning && !reviewing && !hunchStep && !notQuite;
+  useEffect(() => { if (!atNowView) lateAsked.current = false; }, [atNowView]);
+  useEffect(() => {
+    if (!lateFree || lateAsked.current || !memoryScope) return undefined;
+    lateAsked.current = true;
+    let live = true;
+    const owner = `${memoryScope.accountId}:${memoryScope.profileId}`;
+    void fetchUnsaidReaction({ profile: memoryScope.profileId }).then(late => {
+      if (!live || !late) return;
+      setRecentInspiration({ owner, id: late.inspirationId, text: late.text, own: late.text, attachments: [], late: true });
+      const beat = keptBeatRef.current + 1;
+      setKeptSaves(beat);
+      setSaveReaction({ id: late.inspirationId, beat, line: late.line, done: true });
+      setCharSay(say('worldBubbleKept'));
+    }).catch(() => { /* nothing to say; the next visit asks again */ lateAsked.current = false; });
+    return () => { live = false; };
+  }, [lateFree, memoryScope?.accountId, memoryScope?.profileId]);
   /** What a chat about the save opens with: the note, and the words read. */
   const keptSubject = (kept: { id: string; text: string }) => {
     const read = keptWords?.status === 'ready' && kept.id === visibleInspiration?.id ? keptWords.text?.trim() : '';
