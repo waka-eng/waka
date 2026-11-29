@@ -12,11 +12,12 @@
  * `helpers/canvas-stub` and `helpers/render-home` replace
  * canvas/viewport/clock/randomness. Real Home and simulation run.
  */
+import { act } from 'react';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { apiMockFrom, dataMockFrom, mountWorld, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import type { SimApi } from '../src/canvas/simulation';
-import { FLOURISH_MS } from '../src/character/flourish';
+import { FLOURISH_MS, FLOURISH_SETTLE_MS } from '../src/character/flourish';
 
 const facts = vi.hoisted(() => ({ inspirations: [{ id: 'kept', text: 'A quiet morning', daysAgo: 1 }] }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(facts) }));
@@ -50,4 +51,30 @@ it('reads where the body is drawn during a move, and where it rests after', asyn
   const after = simulation().creatureAt()!;
   expect(Math.abs(after.y - rest.y)).toBeLessThan(2);
   expect(Math.abs(after.x - rest.x)).toBeLessThan(6);
+});
+
+it('lands a tap\'s move before the walk into Principles, and the walk home targets where it rests', async () => {
+  world = await mountWorld(facts);
+  await world.step(120);
+  const rest = simulation().creatureAt()!;
+  vi.spyOn(Math, 'random').mockReturnValue(0);
+  simulation().flourish();
+  await world.step(Math.round((FLOURISH_MS.hop * 0.4) / 16.7));
+  /* mid-leap, the walk home's target is still where the body stands at rest */
+  const resting = simulation().creatureAt({ resting: true })!;
+  expect(Math.abs(resting.y - rest.y)).toBeLessThan(2);
+  expect(simulation().creatureAt()!.y).toBeLessThan(rest.y - rest.size * 0.15);
+  /* → from Now: the page does not open on a body in the air */
+  await act(async () => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })); });
+  expect(world.container.querySelector('.waka-page--timeless')).toBeNull();
+  await world.step(Math.ceil(FLOURISH_SETTLE_MS / 16.7) + 2);
+  expect(world.container.querySelector('.waka-page--timeless')).not.toBeNull();
+});
+
+it('settles at once when nothing is moving', async () => {
+  world = await mountWorld(facts);
+  await world.step(60);
+  const done = vi.fn();
+  simulation().settleMoves(done);
+  expect(done).toHaveBeenCalledTimes(1);
 });

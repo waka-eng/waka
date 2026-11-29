@@ -219,17 +219,52 @@ describe("Companion, tapped", () => {
     expect(holder(page).style.transform).toBe("");
   });
 
-  it("still tells whoever waits on it when it goes away mid-landing", () => {
+  it("still tells whoever waits on it when it goes away mid-landing, after the commit, never through the dying one", async () => {
+    const handle = { current: null as CompanionHandle | null };
+    const page = mount(<Companion size={96} handle={handle} />);
+    tap(page);
+    runTo(clock + 150);
+    let seen: CompanionHandle | null | "untold" = "untold";
+    const done = vi.fn(() => { seen = handle.current; });
+    handle.current!.settle(done);
+    act(() => root!.unmount());
+    root = null;
+    expect(done).not.toHaveBeenCalled();
+    await Promise.resolve();
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(seen).toBeNull();
+  });
+
+  it("answers a landing cut short by a replacement with the replacement in place", async () => {
+    const handle = { current: null as CompanionHandle | null };
+    const page = mount(<div><Companion key="first" size={96} handle={handle} /></div>);
+    tap(page);
+    runTo(clock + 150);
+    const first = handle.current;
+    let seen: CompanionHandle | null = null;
+    const done = vi.fn(() => { seen = handle.current; });
+    first!.settle(done);
+    act(() => root!.render(<div><Companion key="second" size={88} handle={handle} /></div>));
+    await Promise.resolve();
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(seen).not.toBeNull();
+    expect(seen).not.toBe(first);
+  });
+
+  it("tells a waiting walk it landed when a reduced-motion press finds the landing already over", () => {
     const handle = { current: null as CompanionHandle | null };
     const page = mount(<Companion size={96} handle={handle} />);
     tap(page);
     runTo(clock + 150);
     const done = vi.fn();
     handle.current!.settle(done);
-    expect(page).toBeTruthy();
-    act(() => root!.unmount());
-    root = null;
+    /* the landing ends with no frame run to notice it, then a press under
+       reduced motion cancels the loop: the walk must still hear */
+    clock += FLOURISH_SETTLE_MS + 50;
+    frames = [];
+    setReduce(true);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    tap(page);
     expect(done).toHaveBeenCalledTimes(1);
-    expect(handle.current).toBeNull();
   });
 });

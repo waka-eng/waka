@@ -125,21 +125,33 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
        2026-11-27: "why does the character become smaller and bigger and
        then move? ... don't do that"). */
     const fromHome = (walking && walk?.going === "in") || Boolean(heldAtRef.current);
+    /* Where the body was when the walk was asked for: the fallback if the
+       creature that was asked to land is replaced before it answers. */
+    const asked = pageCreature();
     const leave = () => {
-      const from = fromHome ? crossing.home : pageCreature();
+      const from = fromHome ? crossing.home : pageCreature() ?? asked;
       if (!crossing.home || !from) { onCrossed?.(); return; }
       setWalk({ ...crossing, from });
       setWalking(true);
     };
-    if (fromHome) { leave(); return; }
-    /* MID-MOVE, IT LANDS FIRST. A press may have the page's creature in the
-       middle of a move (`Companion`); the walking body is drawn at rest, so
-       the page's eases to rest (a quarter second at most, at once when it is
-       already still) and the walk starts from exactly there. No jump. */
-    let gone = false;
+    /* MID-MOVE, IT LANDS FIRST, ON EVERY PATH. A press may have the page's
+       creature in the middle of a move (`Companion`); the walking body is
+       drawn at rest, so the page's eases to rest (a quarter second at most,
+       at once when it is already still) and the walk starts from there. The
+       waiting ground's creature, held where home had it, lands too. */
+    let pending = true;
     const page = creature.current;
-    if (page) page.settle(() => { if (!gone) leave(); }); else leave();
-    return () => { gone = true; };
+    const landed = () => { if (!pending) return; pending = false; leave(); };
+    if (page) page.settle(landed); else landed();
+    return () => {
+      if (!pending) return;
+      /* TURNED ROUND (or gone) BEFORE IT LANDED. No walk began, so the
+         creature never left the page: the crossing is over as it stands, and
+         Home's crossing state is let go rather than left waiting on a walk
+         that will not come (it gates the back gesture). */
+      pending = false;
+      onCrossed?.();
+    };
     /* once, when the walk out is asked for */
   }, [crossing?.going]);
 

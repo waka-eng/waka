@@ -94,7 +94,7 @@ import { onViewportSettle, renderScale } from "./scale";
 import { VIGNETTE, mix, rgbCss } from "./sprites";
 import type { Measured } from "./measured";
 import { ANTICIPATE_MS, ANTICIPATE_SQ, HOP_MS, hopLift } from "../character/hop";
-import { FlourishPlayer } from "../character/flourish";
+import { FLOURISH_SETTLE_MS, FlourishPlayer } from "../character/flourish";
 import { BODY_TIERS, EYE_INK, EYE_LON, EYE_R, EYE_SHUT, FLARE_REACH, FLARE_SECONDS, FLARE_SPREAD, FACE_R, GAZE_LAT, GLASS_MAGNIFY, NUB_DIM, NUB_LIT, NUB_LON, NUB_R_DIM, NUB_R_LIT, NUB_X, NUB_Y, THINK_EYE_X, THINK_EYE_Y, THINK_SQUINT, bodyPath, drawGlasses, glassLenses } from "../character/raster";
 import { agentBeing, OWNER_BEING, unit, type Being } from "../character/body";
 import { hasDial, hasSky, spaceKey, type Space } from "../space-kinds";
@@ -738,7 +738,13 @@ export interface SimApi {
    * takes over from the world (founder, 2026-10-15: "character should stay
    * in place and animate across the two transitions").
    */
-  creatureAt: () => { x: number; y: number; size: number } | null;
+  creatureAt: (options?: { resting?: boolean }) => { x: number; y: number; size: number } | null;
+  /**
+   * Brings a tap's move to rest (eased, `FLOURISH_SETTLE_MS` at most) and
+   * then calls `done`; at once when the body is already still. A walk that
+   * starts from the body waits on this, so it starts from a body at rest.
+   */
+  settleMoves: (done?: () => void) => void;
   /**
    * Where the reading panel should sit beside the focused orb — and, only if
    * the orb would otherwise be off-screen or behind the panel, a camera nudge
@@ -1947,6 +1953,8 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       /* THE LINE'S MOVES (`character/flourish.ts`), layered so a tap in the
          middle of one carries on from where the body is, never from rest. */
       flourishes: new FlourishPlayer(),
+      /** Waiting on the moves to land (`settleMoves`). */
+      landed: [] as Array<() => void>,
       /* STEPPING ASIDE: `aside` is where it wants to be (0 or a raise in
          px, negative is up), `asideNow` where it is, eased. */
       aside: 0,
@@ -4933,6 +4941,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       const movesAt = performance.now();
       if (view.reduced) companion.flourishes.settle(movesAt, companion.size);
       if (companion.flourishes.active(movesAt)) easing = true;
+      else if (companion.landed.length) companion.landed.splice(0).forEach((done) => done());
       if (companion.asideNow !== companion.aside) {
         companion.asideNow = view.reduced || Math.abs(companion.asideNow - companion.aside) < 0.4
           ? companion.aside
@@ -5884,6 +5893,24 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
 
     const api: SimApi = {
       flourish,
+      settleMoves: (done) => {
+        const movesAt = performance.now();
+        if (!companion.flourishes.active(movesAt)) { done?.(); return; }
+        companion.flourishes.settle(movesAt, companion.size);
+        if (done) {
+          /* Once, from whichever comes first: the frame it lands on, or a
+             backstop for a loop that is not running frames (a hidden tab). */
+          let told = false;
+          const once = () => { if (!told) { told = true; done(); } };
+          companion.landed.push(once);
+          window.setTimeout(() => {
+            const at = companion.landed.indexOf(once);
+            if (at >= 0) companion.landed.splice(at, 1);
+            once();
+          }, FLOURISH_SETTLE_MS + 120);
+        }
+        wake();
+      },
       navigationState: () => ({ wall: curWall(), section: cam.y < view.layout.minCam * 0.5 ? 'sky' : cam.y > view.layout.maxCam * 0.5 ? 'field' : 'top', moving: trip.active || cam.aiming }),
       setCovered: value => {
         if (covered === value) return;
@@ -5940,12 +5967,14 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
        * the body can already do — how hard it flares, where it looks, and how
        * long it holds. Nothing new is drawn; what differs is the gesture.
        */
-      creatureAt: () => {
+      creatureAt: (options) => {
         const box = canvas.getBoundingClientRect();
         if (!box.width) return null;
         /* WHERE IT IS DRAWN, MID-MOVE INCLUDED: a walk into Principles that
-           starts during a tap's move starts from the body, not from under it. */
-        const move = companion.flourishes.pose(performance.now(), companion.size);
+           starts during a tap's move starts from the body, not from under it.
+           `resting` asks where it will stand once any move has landed: the
+           walk home lands there, after the move is long over. */
+        const move = options?.resting ? null : companion.flourishes.pose(performance.now(), companion.size);
         return {
           x: box.left + view.w / 2 + companion.off + (move?.dx ?? 0),
           y: box.top + companion.y + companion.lift + companion.asideNow - cam.y + (move?.lift ?? 0),
@@ -6659,6 +6688,10 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
     wake();
 
     return () => {
+      /* Whoever waited on a landing is told, once this teardown is done: a
+         rebuilt world must not strand the walk that was waiting on it. */
+      const landed = companion.landed.splice(0);
+      if (landed.length) queueMicrotask(() => landed.forEach((done) => done()));
       /* A LOOP THAT HAS GONE IS NOT ASKED ANYTHING. Left in place, a fetch
          settling between this teardown and the next build — or after the
          page itself unmounted — read a dead loop's rest and wall. */

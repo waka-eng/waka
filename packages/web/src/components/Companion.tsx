@@ -75,10 +75,18 @@ export interface CompanionHandle {
   settle: (done: () => void) => void;
 }
 
+/** A ref whose first value is made once, on the first render, not built
+    again (and thrown away) on every render after. */
+function useLazyRef<T>(init: () => T): MutableRefObject<T> {
+  const ref = useRef<T | null>(null);
+  if (ref.current === null) ref.current = init();
+  return ref as MutableRefObject<T>;
+}
+
 /** Whether reduced motion is asked for, kept current by the media query's
     own change event rather than asked again every frame. */
 function useStillness(onChange: (still: boolean) => void): MutableRefObject<boolean> {
-  const still = useRef(prefersStillness());
+  const still = useLazyRef(prefersStillness);
   const told = useRef(onChange);
   told.current = onChange;
   useEffect(() => {
@@ -182,14 +190,24 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, pixel 
   /* ONE FRAME LOOP FOR THE LIGHT AND THE MOVE, so a press schedules one frame
      a tick however many things it set going. */
   const timer = useRef<{ frame: number; hold: number }>({ frame: 0, hold: 0 });
-  const live = useRef<{ flareAt: number | null; moves: FlourishPlayer; settled: Array<() => void> }>({ flareAt: null, moves: new FlourishPlayer(), settled: [] });
+  const live = useLazyRef<{ flareAt: number | null; moves: FlourishPlayer; settled: Array<() => void> }>(() => ({ flareAt: null, moves: new FlourishPlayer(), settled: [] }));
+  /** Whoever was waiting on a landing hears back: now, or (`later`) once
+      the commit that is removing this creature has finished, so what they
+      read next is the creature that replaced it, if one did. */
+  const tellLanded = useCallback((later = false) => {
+    const waiting = live.current.settled.splice(0);
+    if (!waiting.length) return;
+    const tell = () => waiting.forEach((done) => done());
+    if (later) queueMicrotask(tell); else tell();
+  }, [live]);
   /** The element that holds the body and its light: what a move moves. */
   const holder = useRef<HTMLSpanElement>(null);
   useEffect(() => () => {
     cancelAnimationFrame(timer.current.frame); window.clearTimeout(timer.current.hold);
-    /* Gone before it landed: whoever was waiting on it still hears back. */
-    live.current.settled.splice(0).forEach((done) => done());
-  }, []);
+    /* Gone before it landed: whoever was waiting on it still hears back,
+       after this commit, never through this dying creature. */
+    tellLanded(true);
+  }, [tellLanded]);
   const sized = useRef(size);
   sized.current = size;
   const tick = useCallback((now: number) => {
@@ -207,7 +225,7 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, pixel 
     const node = holder.current;
     if (node) node.style.transform = pose ? poseTransform(pose) : "";
     if (pose) going = true;
-    else if (state.settled.length) state.settled.splice(0).forEach((done) => done());
+    else tellLanded();
     if (going) timer.current.frame = requestAnimationFrame(tick);
   }, []);
   const run = useCallback(() => {
@@ -253,8 +271,10 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, pixel 
     if (still.current || typeof requestAnimationFrame !== "function") {
       live.current.flareAt = null;
       timer.current.hold = window.setTimeout(() => setFlare(0), span);
-      /* a move already in flight still eases home under its own frames */
+      /* a move already in flight still eases home under its own frames, and
+         whoever waits on its landing is told when it lands, or now if it has */
       if (typeof requestAnimationFrame === "function" && live.current.moves.active(performance.now())) run();
+      else tellLanded();
       return;
     }
     live.current.flareAt = performance.now();
