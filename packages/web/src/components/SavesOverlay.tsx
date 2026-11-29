@@ -46,7 +46,7 @@ import { DialogSurface } from "./DialogSurface";
 import { NotePage } from "./NotePage";
 import { SurfaceHeader, useNativeBack, type BackKind } from "./SurfaceHeader";
 import { leadPicture, onlyAttachments, SavedPhoto } from "./SavedPhoto";
-import { prefersStillness } from "../lib/motion";
+import { DUR, prefersStillness } from "../lib/motion";
 import { AttachmentPreview } from "./AttachmentPreview";
 import { InspirationAttachments } from "./InspirationAttachments";
 import { SavedImageWords } from "./ImageWords";
@@ -99,7 +99,12 @@ const UNDO_MS = 6000;
 const DOWNLOAD_SAID_MS = 5000;
 
 /** How long a sheet takes to drop back down; `claims.css` `waka-sheet-down` matches. */
-const SHEET_DROP_MS = 220;
+/* The drop is `material.css`'s `waka-sheet-drop`, `--dur-close` long; the
+   sheet leaves when it ends, and this is only the fallback if no end comes
+   (a tab in the background, an engine that skips it). */
+const SHEET_DROP_MS = DUR.close + 120;
+/* Likewise the rise (`waka-sheet-rise`, `--dur-glide`). */
+const SHEET_RISE_MS = DUR.glide + 120;
 /** How far the sheet's grabber is dragged down before it closes. */
 const SHEET_DRAG_CLOSE_PX = 80;
 
@@ -208,7 +213,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
 }): JSX.Element {
   const say = useCallback((key: Parameters<typeof t>[1]) => t(locale, key), [locale]);
   /* A SHEET GOES BACK DOWN THE WAY IT CAME UP: its "<" and Escape drop it
-     (`waka-sheet-down`, `SHEET_DROP_MS`) and only then leave. Under reduced
+     (`waka-sheet-drop`, ending on its `animationend`) and only then leave. Under reduced
      motion, or with no layout to animate, it leaves at once. */
   const sheetPage = useRef<HTMLDivElement>(null);
   /* The drop's timer is cleared if the sheet goes some other way first, and
@@ -223,8 +228,14 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
   const sheetRisen = useRef(false);
   useEffect(() => {
     if (!sheet || sheetRisen.current) return undefined;
-    const id = window.setTimeout(() => { sheetRisen.current = true; }, 400);
-    return () => window.clearTimeout(id);
+    /* Risen when its rise has ENDED, not before: marking it early took the
+       animation off mid-float (code review, 2026-11-29). */
+    const node = sheetPage.current;
+    const done = () => { sheetRisen.current = true; };
+    const ended = (event: AnimationEvent) => { if (event.target === node && event.animationName === "waka-sheet-rise") done(); };
+    node?.addEventListener("animationend", ended);
+    const id = window.setTimeout(done, SHEET_RISE_MS);
+    return () => { window.clearTimeout(id); node?.removeEventListener("animationend", ended); };
   }, [sheet]);
   const dragMoved = useRef(false);
   useEffect(() => () => window.clearTimeout(dropTimer.current), []);
@@ -233,7 +244,18 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
     if (!sheet || !node || prefersStillness() || typeof node.getAnimations !== "function") { onBackNow.current(); return; }
     if (node.dataset.leaving) return;
     node.dataset.leaving = "1";
-    dropTimer.current = window.setTimeout(() => onBackNow.current(), SHEET_DROP_MS);
+    /* Leaves when the drop has ended, so it never vanishes mid-fall. */
+    let gone = false;
+    const leave = () => {
+      if (gone) return;
+      gone = true;
+      window.clearTimeout(dropTimer.current);
+      node.removeEventListener("animationend", ended);
+      onBackNow.current();
+    };
+    const ended = (event: AnimationEvent) => { if (event.target === node && event.animationName === "waka-sheet-drop") leave(); };
+    node.addEventListener("animationend", ended);
+    dropTimer.current = window.setTimeout(leave, SHEET_DROP_MS);
   }, [sheet]);
   /* THE ARCHIVE'S RECORDER, OWNED BY THE CALLER (L12), read from the
      provider `Home` mounts around its world (`ArchiveRecorderProvider`). It

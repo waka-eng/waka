@@ -48,7 +48,10 @@ it("reads as one sentence to a screen reader and to textContent", () => {
 });
 
 it("is staggered by the motion tokens and still under reduced motion", () => {
-  expect(MATERIAL).toMatch(/\.jar-bubble-ph \{\s*animation: jar-bubble-focus var\(--dur-focus\) var\(--ease-settle\) both;\s*animation-delay: calc\(180ms \+ var\(--ph, 0\) \* var\(--dur-stagger\)\);/);
+  /* only for what the person caused: a breath (a tap, an answer) or the
+     walk to Principles */
+  expect(MATERIAL).toMatch(/\.jar-char-bubble--breath-a \.jar-bubble-ph,\s*\.waka-ground-bubble \.jar-bubble-ph \{\s*animation: jar-bubble-focus var\(--dur-focus\) var\(--ease-settle\) backwards;\s*animation-delay: calc\(180ms \+ var\(--ph, 0\) \* var\(--dur-stagger\)\);/);
+  expect(MATERIAL).not.toMatch(/(?<![-\w])\.jar-char-bubble-body \.jar-bubble-ph \{/);
   const reduced = MATERIAL.slice(MATERIAL.indexOf("@media (prefers-reduced-motion: reduce)"));
   expect(reduced).toMatch(/\.jar-char-bubble-body \.jar-bubble-ph,[\s\S]*?\{ animation: none; \}/);
 });

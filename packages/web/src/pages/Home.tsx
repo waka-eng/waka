@@ -1170,10 +1170,13 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* ═══ THE BUBBLE IS A BREATH (design "WAKA dreamy pass", a) ═══════════
      A tap on the creature lets what it was saying dissolve back into it
      (`--dur-dissolve`), and only then does the next line well up from the
-     tail. `breath` keys the bubble's body, so each line is a new arrival
-     and the stylesheet's well-up runs once for it. Where nothing can
+     tail. `breath` counts what the person caused (a tap, an answer); its
+     parity names the bubble's well-up (`--breath-a` / `-b`), so each one
+     restarts it without remounting what is inside (a read's long press, the
+     focus). What arrives on its own only clears into view. Where nothing can
      animate (reduced motion, or an engine without animations) nothing
-     waits: the line changes at once, as before. */
+     waits: the line changes at once, as before. While it dissolves its acts
+     take no press. */
   const [dissolving, setDissolving] = useState(false);
   const [breath, setBreath] = useState(0);
   const dissolveTimer = useRef<number | null>(null);
@@ -1181,6 +1184,14 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     if (litTimer.current !== null) window.clearTimeout(litTimer.current);
     if (graceTimer.current !== null) window.clearTimeout(graceTimer.current);
     if (dissolveTimer.current !== null) window.clearTimeout(dissolveTimer.current);
+  }, []);
+  /* A dissolve is the tap's, on this view: leaving it, or a review taking
+     the bubble, cancels the line it was about to say. */
+  const cancelDissolve = useCallback(() => {
+    if (dissolveTimer.current === null) return;
+    window.clearTimeout(dissolveTimer.current);
+    dissolveTimer.current = null;
+    setDissolving(false);
   }, []);
   /** The loop's own fallback line, reachable from a press. Assigned inside
       the frame effect, where it is written. */
@@ -2116,6 +2127,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const current = hunchRef.current;
     if (!current || !hunchProfile) return;
     setHunchStep({ phase: 'thanks', old: current.body });
+    /* the person answered: what it says back wells up (`breath`) */
+    setBreath(n => n + 1);
     void answerHunch(current.id, { answer: 'yes' }, { profile: hunchProfile }).catch(() => setHunchStep(null));
     for (let at = 4_000; at <= 60_000; at += 4_000) window.setTimeout(() => {
       readingNeedsLatestRef.current = true; verifyReadingRef.current(true);
@@ -2171,6 +2184,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     setDissolving(true);
     dissolveTimer.current = window.setTimeout(speak, DUR.dissolve);
   }, [atNowView, reviewing, promptLines, reviewRetry, loadClaims, promptScope, setCharSay]);
+  useEffect(() => { cancelDissolve(); }, [atNowView, reviewing, promptScope, cancelDissolve]);
   useEffect(() => {
     if (atNowView && !reviewing && promptChoice.scope === promptScope) return;
     speechEpoch += 1;
@@ -7825,6 +7839,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const answerTentative = async (claim: ApiClaim, value: 'true' | 'not_true') => {
     if (answering) return;
     setAnswering(true); setAnswerFailed(false);
+    setBreath(n => n + 1);
     try {
       const sent = sayVerdict(claim.id, value, undefined, claim.contested, claim.statementRevision);
       const ok = sent ? await sent : false;
@@ -9949,14 +9964,15 @@ const RETRY_READ_LIMIT_MS = 20_000;
                    anything. Everything else the creature says arrives
                    through `charSay`, which is always the lighter weight. */
                 <div
-                  className={`jar-char-bubble${(lead && !standingAsAgent) || agentSays ? ' jar-char-bubble--reading' : ''}${dissolving ? ' jar-char-bubble--dissolving' : ''}`}
+                  className={`jar-char-bubble${(lead && !standingAsAgent) || agentSays ? ' jar-char-bubble--reading' : ''}${dissolving ? ' jar-char-bubble--dissolving' : breath ? ` jar-char-bubble--breath-${breath % 2 ? 'a' : 'b'}` : ''}`}
+                  {...(dissolving ? { inert: '' } : {})}
                   data-invites={standingAsAgent || agentSays ? undefined : lead ? 'chat' : hunch || importRun || askToImport ? undefined : 'save'}
                   data-jar-chrome="1"
                   /* Both states of this bubble are pressable — a reading and
                      the empty line — so the flag is unconditional. */
                   data-jar-interactive="1"
                 >
-                  <span key={breath} className="jar-char-bubble-body">
+                  <span className="jar-char-bubble-body">
                     {(
                       /* THE READING IS A DOOR; THE EMPTY LINE IS NOT.
                          Founder: "the speech bubble should show its top of

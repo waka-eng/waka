@@ -39,6 +39,22 @@ describe("no grain on the interface", () => {
   });
 });
 
+describe("an entrance leaves nothing behind", () => {
+  it("no entrance holds a filter or a transform once it has played", () => {
+    /* a held filter or translate traps fixed children (the composer's leave
+       prompt and its draft menu) and makes a stacking context */
+    for (const m of MATERIAL.matchAll(/@keyframes\s+([\w-]+)\s*\{([\s\S]*?\})\s*\}/g)) {
+      const end = m[2]!.match(/(?:to|100%)\s*\{([^}]*)\}/)?.[1] ?? "";
+      expect(end, m[1]).not.toMatch(/blur\(0\)|translate:\s*0 0/);
+    }
+    for (const m of MATERIAL.matchAll(/animation:\s*([^;]+);/g)) {
+      for (const part of m[1]!.split(",")) {
+        if (/(?:^|\s)(?:jar-bubble-(?:well|clear|focus)|waka-sheet-(?:rise|clear)|waka-soft-in|waka-modal-focus)(?:-b)?\s/.test(part)) expect(part, part).not.toMatch(/\bboth\b|\bforwards\b/);
+      }
+    }
+  });
+});
+
 describe("the material", () => {
   it("is worn by the bar, the sheets, the held cards and the bubble", () => {
     expect(rule(".waka-home-bar-pill,\n.waka-home-bar-chat")).toContain("background: var(--mat-raised)");
@@ -64,6 +80,13 @@ describe("the material", () => {
       expect(body).toContain("circle closest-side");
       expect(body).toMatch(/transparent min\(100%, /);
     }
-    expect(MATERIAL).toMatch(/\.waka-over:has\(\.waka-companion\),\s*\.chat-scroll:has\(\.waka-companion\)\s*\{[^}]*mask-image:/);
+    /* only the scrolling lists, only their top edge: never a header, the
+       note bar or a share control */
+    const masked = [...MATERIAL.matchAll(/([^{}]+)\{[^}]*mask-image:([^;]+);/g)];
+    expect(masked.length).toBeGreaterThan(0);
+    for (const [, selector, value] of masked) {
+      expect(selector!.trim()).toMatch(/^(\.waka-page--timeless > \.waka-over:has\(\.waka-ground-being\)|\.chat-scroll:has\(> \* \.chat-opening-beings\)),?/m);
+      expect(value).toBe(" linear-gradient(to bottom, transparent 0, black 48px)");
+    }
   });
 });

@@ -6,7 +6,8 @@
  * in `PEBBLES` marks it `data-pressed` (it squishes 4% and comes up in
  * light), records where the finger is (`--press-x`, `--press-y`) so the
  * glow blooms there, and on release marks it `data-sprung` so it springs
- * back a touch past and settles. The two values alternate so a second press
+ * back a touch past and settles. A finger that moves past 8px, or a scroll,
+ * was not a press: it lets go with no spring. The two values alternate so a second press
  * restarts the motion. A keyboard press (Enter or Space) blooms from the
  * middle. Every motion here answers the person's own press and stops.
  *
@@ -58,20 +59,56 @@ function release(pebble: HTMLElement) {
   pebble.dataset.sprung = next;
 }
 
+/** How far a finger may travel and still be pressing, not scrolling. */
+const SLOP = 8;
+/** How long a still finger rests before the pebble answers it. */
+const HOLD_MS = 60;
+
 /** Installs the one listener. Returns its removal, for tests. */
 export function installPebbles(root: Document = document): () => void {
-  let held: HTMLElement | null = null;
+  /* ONE PRESS AT A TIME, AND ONLY A PRESS (code review, 2026-11-29): the
+     primary pointer only, tracked by its id; it answers after a short still
+     hold, or on a quick tap's release, and a finger that travels past the
+     slop or starts a scroll was never pressing anything. */
+  let held: { pebble: HTMLElement; id: number; x: number; y: number; at: [string, string]; timer: number; shown: boolean } | null = null;
+  const show = () => {
+    if (!held || held.shown) return;
+    held.shown = true;
+    press(held.pebble, held.at[0], held.at[1]);
+  };
+  const drop = () => {
+    if (!held) return;
+    window.clearTimeout(held.timer);
+    if (held.shown) {
+      /* a press that turned into a scroll lets go without a spring */
+      delete held.pebble.dataset.pressed;
+      delete held.pebble.dataset.bloom;
+    }
+    held = null;
+  };
   const down = (event: PointerEvent) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || event.isPrimary === false || held) return;
     const pebble = pebbleAt(event.target);
     if (!pebble) return;
     const box = pebble.getBoundingClientRect();
     const x = box.width ? `${(((event.clientX - box.left) / box.width) * 100).toFixed(1)}%` : "50%";
     const y = box.height ? `${(((event.clientY - box.top) / box.height) * 100).toFixed(1)}%` : "50%";
-    held = pebble;
-    press(pebble, x, y);
+    held = { pebble, id: event.pointerId, x: event.clientX, y: event.clientY, at: [x, y], timer: 0, shown: false };
+    held.timer = window.setTimeout(show, HOLD_MS);
   };
-  const up = () => { if (held) release(held); held = null; };
+  const move = (event: PointerEvent) => {
+    if (!held || event.pointerId !== held.id) return;
+    if (Math.hypot(event.clientX - held.x, event.clientY - held.y) > SLOP) drop();
+  };
+  const up = (event: PointerEvent) => {
+    if (!held || event.pointerId !== held.id) return;
+    window.clearTimeout(held.timer);
+    show();
+    release(held.pebble);
+    held = null;
+  };
+  const cancel = (event: PointerEvent) => { if (held && event.pointerId === held.id) drop(); };
+  const scroll = () => drop();
   const key = (event: KeyboardEvent) => {
     if (event.repeat || (event.key !== "Enter" && event.key !== " ")) return;
     const pebble = pebbleAt(event.target);
@@ -79,14 +116,11 @@ export function installPebbles(root: Document = document): () => void {
     press(pebble, "50%", "50%");
     window.setTimeout(() => release(pebble), 90);
   };
-  root.addEventListener("pointerdown", down, true);
-  root.addEventListener("pointerup", up, true);
-  root.addEventListener("pointercancel", up, true);
-  root.addEventListener("keydown", key, true);
-  return () => {
-    root.removeEventListener("pointerdown", down, true);
-    root.removeEventListener("pointerup", up, true);
-    root.removeEventListener("pointercancel", up, true);
-    root.removeEventListener("keydown", key, true);
-  };
+  const listeners: Array<[string, EventListener]> = [
+    ["pointerdown", down as EventListener], ["pointermove", move as EventListener],
+    ["pointerup", up as EventListener], ["pointercancel", cancel as EventListener],
+    ["scroll", scroll], ["keydown", key as EventListener],
+  ];
+  for (const [type, fn] of listeners) root.addEventListener(type, fn, { capture: true, passive: true });
+  return () => { drop(); for (const [type, fn] of listeners) root.removeEventListener(type, fn, { capture: true }); };
 }
