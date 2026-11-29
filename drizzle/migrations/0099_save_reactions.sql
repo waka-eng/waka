@@ -29,3 +29,27 @@ CREATE TRIGGER "inspirations_forget_save_reactions_on_edit" AFTER UPDATE OF "tex
   FOR EACH ROW WHEN (OLD."text" IS DISTINCT FROM NEW."text" OR OLD."prompt" IS DISTINCT FROM NEW."prompt"
     OR (OLD."memory_excluded_at" IS NULL AND NEW."memory_excluded_at" IS NOT NULL))
   EXECUTE FUNCTION "forget_save_reactions_citing_inspiration"();
+--> statement-breakpoint
+-- And the line goes when what it saw changes: what was read off one of the
+-- save's attachments (its words fixed, a transcript corrected, a re-read),
+-- an attachment removed, or one of its answers edited or removed.
+CREATE OR REPLACE FUNCTION "forget_save_reactions_on_material"() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF OLD."inspiration_id" IS NOT NULL THEN
+    DELETE FROM "save_reactions" WHERE "profile_id" = OLD."profile_id" AND "inspiration_id" = OLD."inspiration_id";
+  END IF;
+  RETURN NULL;
+END;
+$$;--> statement-breakpoint
+CREATE TRIGGER "attachments_forget_save_reactions_on_delete" AFTER DELETE ON "attachments"
+  FOR EACH ROW EXECUTE FUNCTION "forget_save_reactions_on_material"();--> statement-breakpoint
+CREATE TRIGGER "attachments_forget_save_reactions_on_read" AFTER UPDATE OF "enrichment_text", "enrichment_status", "transcript_correction", "transcript_revision", "title" ON "attachments"
+  FOR EACH ROW WHEN (OLD."enrichment_text" IS DISTINCT FROM NEW."enrichment_text" OR OLD."enrichment_status" IS DISTINCT FROM NEW."enrichment_status"
+    OR OLD."transcript_correction" IS DISTINCT FROM NEW."transcript_correction" OR OLD."transcript_revision" IS DISTINCT FROM NEW."transcript_revision"
+    OR OLD."title" IS DISTINCT FROM NEW."title")
+  EXECUTE FUNCTION "forget_save_reactions_on_material"();--> statement-breakpoint
+CREATE TRIGGER "reflections_forget_save_reactions_on_delete" AFTER DELETE ON "reflections"
+  FOR EACH ROW EXECUTE FUNCTION "forget_save_reactions_on_material"();--> statement-breakpoint
+CREATE TRIGGER "reflections_forget_save_reactions_on_edit" AFTER UPDATE OF "question", "answer", "skipped" ON "reflections"
+  FOR EACH ROW WHEN (OLD."question" IS DISTINCT FROM NEW."question" OR OLD."answer" IS DISTINCT FROM NEW."answer" OR OLD."skipped" IS DISTINCT FROM NEW."skipped")
+  EXECUTE FUNCTION "forget_save_reactions_on_material"();

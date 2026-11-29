@@ -6240,17 +6240,18 @@ const RETRY_READ_LIMIT_MS = 20_000;
      a survey ("What made X matter?") rather than a reaction. Only while
      that bubble is up.
 
-     A SCREENSHOT OR A LINK SAVED WITHOUT WORDS (coordinator, 2026-11-28:
-     most saves are screenshots) has nothing to react to until the server
-     has read it, so its line is asked for when that read lands. The bubble
-     stays "Saved" and keeps looking, gently slower, for up to fifteen
-     seconds (`reactionLooks`), and says the reaction instead of the
-     picture's raw words. Only when no line came does it fall back to the
-     words it read, as before. */
+     A SAVE WITH A PICTURE, A LINK OR A RECORDING (coordinator, 2026-11-28:
+     most saves are screenshots), captioned or not, is answered once the
+     server has read it, so the line sees it. The bubble stays "Saved" and
+     keeps looking, gently slower, for up to fifteen seconds
+     (`reactionLooks`), and says the reaction instead of the picture's raw
+     words. The server says "pending" while a line may still come and
+     "none" once none will; at "none" it stops at once and falls back to
+     the words it read, as before. */
   /* Keyed on the save's beat as well as its id, so each "Saved" waits for
      its own line and never shows the one before it. */
   const [saveReaction, setSaveReaction] = useState<{ id: string; beat: number; line: string | null; done: boolean } | null>(null);
-  const keptMedia = Boolean(visibleInspiration && !visibleInspiration.own.trim() && visibleInspiration.attachments.some(item => item.type === 'image' || item.type === 'link'));
+  const keptMedia = Boolean(visibleInspiration && visibleInspiration.attachments.some(item => item.type === 'image' || item.type === 'link' || item.type === 'audio'));
   const reactTo = charSay === say('worldBubbleKept') && !standingAsAgent && !offline && visibleInspiration && !visibleInspiration.late && (visibleInspiration.own.trim() || keptMedia) ? visibleInspiration.id : null;
   useEffect(() => {
     if (!reactTo) return undefined;
@@ -6262,11 +6263,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
       let line: string | null = null;
       try {
         let answer = await fetchSaveReaction(reactTo, profile);
-        /* A save with words asked at save time, so "none" is final; a
-           picture's line is not asked until it has been read. */
-        const waiting = () => answer.phase === 'processing' || keptMedia && answer.phase === 'none';
         for (const wait of waits) {
-          if (!live || !waiting()) break;
+          if (!live || answer.phase !== 'pending') break;
           await new Promise(resolve => window.setTimeout(resolve, wait));
           if (live) answer = await fetchSaveReaction(reactTo, profile);
         }
@@ -6297,23 +6295,27 @@ const RETRY_READ_LIMIT_MS = 20_000;
      hunch or a reading being corrected, a review, a note open) and, like
      every line said over the bubble, it passes: the hunch, the review
      question or the reading stand again after it. Asked once per visit. */
+  /* Asked this visit: set only once an answer was used (a line said, or
+     none waiting), so a check cut short by something else taking the
+     bubble is asked again while the visit lasts. */
   const lateAsked = useRef(false);
   const lateFree = atNowView && atWall.kind === 'self' && !standingAsAgent && !offline && Boolean(storageScope && memoryScope?.profileId === storageScope.profileId)
     && !charSay && !mouthOpen && !turning && !reviewing && !hunchStep && !notQuite;
   useEffect(() => { if (!atNowView) lateAsked.current = false; }, [atNowView]);
   useEffect(() => {
     if (!lateFree || lateAsked.current || !memoryScope) return undefined;
-    lateAsked.current = true;
     let live = true;
     const owner = `${memoryScope.accountId}:${memoryScope.profileId}`;
     void fetchUnsaidReaction({ profile: memoryScope.profileId }).then(late => {
-      if (!live || !late) return;
+      if (!live) return;
+      lateAsked.current = true;
+      if (!late) return;
       setRecentInspiration({ owner, id: late.inspirationId, text: late.text, own: late.text, attachments: [], late: true });
       const beat = keptBeatRef.current + 1;
       setKeptSaves(beat);
       setSaveReaction({ id: late.inspirationId, beat, line: late.line, done: true });
       setCharSay(say('worldBubbleKept'));
-    }).catch(() => { /* nothing to say; the next visit asks again */ lateAsked.current = false; });
+    }).catch(() => { /* nothing to say; the next visit asks again */ });
     return () => { live = false; };
   }, [lateFree, memoryScope?.accountId, memoryScope?.profileId]);
   /** What a chat about the save opens with: the note, and the words read. */

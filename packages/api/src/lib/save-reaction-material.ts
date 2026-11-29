@@ -8,8 +8,9 @@
  *   saveGround   the save's own words and what was read off it (an image's
  *                words and scene, a link's title and page): what the line's
  *                nouns must come from (`gateSaveReaction`).
- *   saveVoice    the WRITTEN words only, without a machine's description of
- *                a picture: what decides the line's language.
+ *   saveVoice    the person's OWN words only (their caption and answers),
+ *                never the words in a screenshot or on a page, which are
+ *                someone else's: what decides the line's language.
  *   saveExcerpt  a short excerpt of an earlier save, for noticing a
  *                connection.
  */
@@ -38,8 +39,7 @@ export function saveGround(save: Parts): string {
 }
 
 export function saveVoice(save: Parts): string {
-  return [save.text, ...save.reflections.map(row => row.answer), ...save.attachments.flatMap(row => readOff(row, false))]
-    .filter(value => value.trim()).join('\n');
+  return [save.text, ...save.reflections.map(row => row.answer)].filter(value => value.trim()).join('\n');
 }
 
 export function saveExcerpt(save: Parts, max = 160): string {

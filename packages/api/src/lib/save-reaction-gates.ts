@@ -12,9 +12,11 @@
  *   - Grounded connections: `connectsTo` may name only the person's recent
  *     saves that were offered. One unknown id and the whole line is refused.
  *   - Counts and months are computed, not trusted: "the third" must equal
- *     this save plus the saves it cites; "since October" must be the month
- *     a cited save was made. A sentence whose count or month is wrong is
- *     DROPPED (the rest of the line may stand); "another" or "again" with
+ *     this save plus the saves it cites. A month is never said: no profile
+ *     carries a time zone, so "since October" cannot be checked against the
+ *     person's own calendar (a save near midnight UTC is in another month
+ *     for them). A sentence whose count is wrong, or that names a month the
+ *     save itself does not, is DROPPED (the rest of the line may stand); "another" or "again" with
  *     nothing cited is dropped the same way.
  *   - Its own nouns: the line must reuse at least one word from the save.
  *   - Its language: a Korean save gets a Korean line, an English one English.
@@ -23,9 +25,10 @@
 export interface SaveReactionGateContext {
   /** The save's own words and what was read off it (`saveGround`). */
   ground: string;
-  /** Written words only (no picture description), for the language check;
-      defaults to `ground`. */
+  /** The person's own words only (caption, answers), for the language
+      check; defaults to `ground`. Empty: the preferred language decides. */
   voice?: string;
+  preferredLocale?: 'en-US' | 'ko-KR';
   /** The recent saves offered to the model, with the day each was saved. */
   recent: Array<{ id: string; savedOn: string }>;
 }
@@ -127,14 +130,13 @@ export function gateSaveReaction(result: { line: string; connectsTo: string[] },
   const cited = [...new Set(result.connectsTo.map(id => id.toLowerCase()))];
   if (cited.some(id => !offered.has(id))) return null;
   const total = cited.length + 1;
-  const citedMonths = new Set(cited.map(id => Number(offered.get(id)!.slice(5, 7))));
 
   /* Drop a sentence whose count, month or "again" the saves do not back,
      unless the same word is the save's own (a film called "The Third Man"). */
   const kept = sentences(line).filter(sentence => {
     if (countsIn(sentence).some(({ token, n, strict }) => !groundLower.includes(token.toLowerCase())
       && !(n === total || !strict && cited.length > 0 && n === cited.length))) return false;
-    if (monthsIn(sentence).some(({ token, month }) => !groundLower.includes(token.toLowerCase()) && !citedMonths.has(month))) return false;
+    if (monthsIn(sentence).some(({ token }) => !groundLower.includes(token.toLowerCase()))) return false;
     if (!cited.length && RECURS.test(sentence) && !RECURS.test(context.ground)) return false;
     return true;
   });
@@ -143,12 +145,16 @@ export function gateSaveReaction(result: { line: string; connectsTo: string[] },
 
   const korean = hangulShare(line) > 0.3;
   if (line.length > (korean ? SAVE_REACTION_MAX_KO : SAVE_REACTION_MAX_EN)) return null;
-  /* A screenshot with no words in it has no language of its own: the
-     preferred language decides, as the prompt says. */
+  /* THE PERSON'S LANGUAGE, NOT THE PICTURE'S: the words in a screenshot
+     or on a page are someone else's, so a Korean speaker saving an English
+     post is answered in Korean. Their own words decide when there are
+     enough of them to tell; otherwise their preferred language does. */
   const voice = context.voice ?? context.ground;
-  const saveShare = hangulShare(voice);
-  if (saveShare > 0.5 && !korean) return null;
-  if (saveShare < 0.05 && (voice.match(LATIN)?.length ?? 0) >= 12 && korean) return null;
+  const saveShare = hangulShare(voice), letters = (voice.match(HANGUL)?.length ?? 0) + (voice.match(LATIN)?.length ?? 0);
+  if (letters >= 6) {
+    if (saveShare > 0.5 && !korean) return null;
+    if (saveShare < 0.05 && korean) return null;
+  } else if (context.preferredLocale && korean !== (context.preferredLocale === 'ko-KR')) return null;
   if (!sharesANoun(line, context.ground)) return null;
   return { line, connectsTo: cited };
 }

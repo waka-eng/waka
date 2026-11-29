@@ -21,8 +21,8 @@
  * most ~2.4k characters of the save plus eight 160-character excerpts; the
  * output is capped at 200 tokens.
  */
-import { and, desc, eq, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
-import { inspirations, profiles, saveReactions } from '../db/index.js';
+import { and, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { attachments, inspirations, profiles, reflections, saveReactions } from '../db/index.js';
 import type { getDb } from './db.js';
 import { isSupportedLocale } from './locales.js';
 import type { ModelProvider, SaveReactionInput } from './model-provider.js';
@@ -72,6 +72,10 @@ export async function loadSaveReactionInput(db: Reader, profileId: string, inspi
   return { input, ground, voice: saveVoice(save), text: save.text };
 }
 
+/** Everything about the save itself a line rests on. */
+const materialFingerprint = (loaded: NonNullable<Awaited<ReturnType<typeof loadSaveReactionInput>>>) =>
+  JSON.stringify([loaded.input.save.material, loaded.ground, loaded.voice, loaded.text]);
+
 export type SaveReactionOutcome = 'written' | 'skipped' | 'refused' | 'failed';
 
 /**
@@ -93,15 +97,24 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
     console.warn('[save-reaction] no line; the bubble keeps "Saved"', { reason: error instanceof Error ? error.name : 'unknown' });
     return 'failed';
   }
-  const gated = gateSaveReaction(result, { ground: loaded.ground, voice: loaded.voice, recent: loaded.input.recent });
+  const gated = gateSaveReaction(result, { ground: loaded.ground, voice: loaded.voice, preferredLocale: loaded.input.preferredLocale, recent: loaded.input.recent });
   if (!gated) return 'refused';
   return db.transaction(async (tx) => {
     await input.beforeCommit?.(tx);
-    /* The words it reacted to are still the save's, and what it cites is
-       still there and in memory; otherwise the line is about something gone. */
-    const [still] = await tx.select({ text: inspirations.text }).from(inspirations)
+    /* The save it reacted to is still the save: its words, question,
+       answers and what was read off it (a fingerprint of the whole
+       material, read under share locks so an edit cannot slip between the
+       check and the write), and what it cites is still there and in memory.
+       Otherwise the line is about something gone. */
+    const [still] = await tx.select({ id: inspirations.id }).from(inspirations)
       .where(and(eq(inspirations.profileId, input.profileId), eq(inspirations.id, input.inspirationId), isNull(inspirations.memoryExcludedAt))).for('share');
-    if (!still || still.text !== loaded.text) return 'skipped';
+    if (!still) return 'skipped';
+    await tx.select({ id: attachments.id }).from(attachments)
+      .where(and(eq(attachments.profileId, input.profileId), eq(attachments.inspirationId, input.inspirationId))).for('share');
+    await tx.select({ id: reflections.id }).from(reflections)
+      .where(and(eq(reflections.profileId, input.profileId), eq(reflections.inspirationId, input.inspirationId))).for('share');
+    const now = await loadSaveReactionInput(tx, input.profileId, input.inspirationId);
+    if (!now || materialFingerprint(now) !== materialFingerprint(loaded)) return 'skipped';
     if (gated.connectsTo.length) {
       const cited = await tx.select({ id: inspirations.id }).from(inspirations)
         .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, gated.connectsTo), isNull(inspirations.memoryExcludedAt))).for('share');
@@ -124,11 +137,16 @@ export async function readSaveReaction(db: Reader, profileId: string, inspiratio
  * Said once, the next time they are home, with "Chat about this": only the
  * newest one not yet said, and only while its save is still in memory.
  */
-export async function readUnsaidReaction(db: Reader, profileId: string) {
+/** A late line is offered only for a save from about the last day: a day
+    on, "said back to what you just saved" is no longer what it would be. */
+export const LATE_LINE_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+export async function readUnsaidReaction(db: Reader, profileId: string, now = new Date()) {
   const [row] = await db.select({ inspirationId: saveReactions.inspirationId, line: saveReactions.line, text: inspirations.text })
     .from(saveReactions)
     .innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
-    .where(and(eq(saveReactions.profileId, profileId), isNull(saveReactions.shownAt), isNull(inspirations.memoryExcludedAt)))
+    .where(and(eq(saveReactions.profileId, profileId), isNull(saveReactions.shownAt), isNull(inspirations.memoryExcludedAt),
+      gt(inspirations.createdAt, new Date(now.getTime() - LATE_LINE_WINDOW_MS))))
     .orderBy(desc(saveReactions.createdAt), desc(saveReactions.inspirationId)).limit(1);
   return row ?? null;
 }

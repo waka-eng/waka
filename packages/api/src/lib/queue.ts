@@ -728,31 +728,37 @@ export async function enqueueHunchAfterEnrichment(profileId: string, inspiration
   return { jobId: job.id, requestVersion: job.requestVersion, created: true };
 }
 
-/** One line back to a save with words (founder, 2026-11-28). A single
- * attempt: the bubble waits about three seconds, so a retry minutes later
- * would spend a second call on a line nobody is waiting for. */
+/** The one job a save's reaction is, by save. */
+export function saveReactionJobKey(profileId: string, inspirationId: string): string {
+  return `react_to_save:${profileId}:${inspirationId}`;
+}
+
+/** One line back to a save (founder, 2026-11-28). A single attempt: the
+ * bubble waits seconds, so a retry minutes later would spend a second call
+ * on a line nobody is waiting for. */
 export async function enqueueSaveReaction(profileId: string, inspirationId: string,
   transaction: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> {
   return enqueueKeyedJob({ profileId, type: "react_to_save", payload: { inspirationId },
-    idempotencyKey: `react_to_save:${profileId}:${inspirationId}`, maxAttempts: 1 }, transaction);
+    idempotencyKey: saveReactionJobKey(profileId, inspirationId), maxAttempts: 1 }, transaction);
 }
 
-/** A save with no words of its own (a screenshot, a link) gets its line once
- * what was read off it has landed: called inside the enrichment commit, it
- * enqueues only when the save is the person's own, has no words, has no
- * reaction yet, nothing of it is still being read, and something was read.
- * A save with words already asked at save time. */
+/** A save with an attachment (a screenshot, a link, a recording, with or
+ * without a caption) gets its line once what was read off it has landed:
+ * the line should see the picture, not only the caption. Called inside the
+ * enrichment commit, it enqueues only when the save is the person's own,
+ * has no reaction yet, nothing of it is still being read, and there is
+ * something to react to (their words, or something read). */
 export async function enqueueSaveReactionAfterRead(profileId: string, inspirationId: string,
   transaction: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult | null> {
   const rows = await transaction.execute(sql`
     SELECT 1 FROM inspirations i
     WHERE i.profile_id = ${profileId}::uuid AND i.id = ${inspirationId}::uuid
-      AND i.source = 'app' AND i.memory_excluded_at IS NULL AND btrim(i.text) = ''
+      AND i.source = 'app' AND i.memory_excluded_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM save_reactions r WHERE r.profile_id = i.profile_id AND r.inspiration_id = i.id)
       AND NOT EXISTS (SELECT 1 FROM attachments a WHERE a.profile_id = i.profile_id AND a.inspiration_id = i.id
         AND a.enrichment_status = 'pending'::attachment_enrichment_status)
-      AND EXISTS (SELECT 1 FROM attachments a WHERE a.profile_id = i.profile_id AND a.inspiration_id = i.id
-        AND a.type IN ('image', 'link') AND (a.enrichment_status = 'ready'::attachment_enrichment_status OR nullif(btrim(coalesce(a.title, '')), '') IS NOT NULL))`);
+      AND (btrim(i.text) <> '' OR EXISTS (SELECT 1 FROM attachments a WHERE a.profile_id = i.profile_id AND a.inspiration_id = i.id
+        AND a.type IN ('image', 'link', 'audio') AND (a.enrichment_status = 'ready'::attachment_enrichment_status OR nullif(btrim(coalesce(a.title, '')), '') IS NOT NULL)))`);
   if (!(rows as unknown as unknown[]).length) return null;
   return enqueueSaveReaction(profileId, inspirationId, transaction);
 }
@@ -805,10 +811,9 @@ const drainIntroductionFollowUpsLogged = () => drainIntroductionFollowUps().catc
   return 0;
 });
 
-/** The question asked right after a save, before any answer exists: its
- * `afterReflectionId` (founder, 2026-11-26: the creature should "very
- * clearly react to the content i saved, not generically"). */
-export const AFTER_SAVE_REFLECTION_ID = "00000000-0000-0000-0000-000000000000";
+/* The after-save question (AFTER_SAVE_REFLECTION_ID, 2026-11-26) went when
+   the save reaction took its place (2026-11-28); nothing asks it. A
+   follow-up is asked only after a saved answer. */
 
 /** One generated follow-up per saved answer, even across repeated opens. */
 export function reflectionQuestionJobKey(profileId: string, inspirationId: string, afterReflectionId: string): string {
@@ -1324,6 +1329,9 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
     case "react_to_save": {
       const save = readString(job.payload, "inspirationId");
       if (!save) return dropPoisonPayload(job);
+      /* Nobody waits for a line this late (a backlog after an outage):
+         settled without a model call. */
+      if (Date.now() - coerceDate(job.createdAt).getTime() > SAVE_REACTION_STALE_MS) return;
       const provider = await getDefaultModelProvider();
       await writeSaveReaction(getDb(), provider, { profileId: job.profileId, inspirationId: save,
         beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
@@ -1344,7 +1352,7 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       if (!payload) return dropPoisonPayload(job);
       const db = getDb();
       const context = await loadReflectionQuestionContext(db, job.profileId, payload.inspirationId);
-      if (!context || (context.latestId ?? AFTER_SAVE_REFLECTION_ID) !== payload.afterReflectionId) return dropPoisonPayload(job);
+      if (!context || !context.latestId || context.latestId !== payload.afterReflectionId) return dropPoisonPayload(job);
       await db.transaction(tx=>assertBackgroundJobOwnership(tx,job,true));
       const savedHash=readString(job.payload,'contextHash'),savedQuestion=readString(job.payload,'question');
       if(savedHash===context.hash&&savedQuestion){
@@ -1839,7 +1847,8 @@ function rankedRunnableJobs(nowIso: string,overdueBeforeIso?:string) {
       candidate.id,
       candidate.profile_id,
       (candidate.status = 'running'::background_job_status) AS reclaimed,
-      (candidate.type = 'react_to_save'::background_job_type) AS waited_on,
+      (candidate.type = 'react_to_save'::background_job_type
+        AND candidate.created_at > ${nowIso}::timestamptz - (${SAVE_REACTION_FRESH_SECONDS} || ' seconds')::interval) AS waited_on,
       turn.last_started,
       candidate.run_after,
       candidate.created_at
@@ -1854,7 +1863,13 @@ function rankedRunnableJobs(nowIso: string,overdueBeforeIso?:string) {
   `;
 }
 
-/** The same order the claim takes rows in: a job someone is watching for
+/** A save's reaction jumps the queue only while someone may be watching for
+    it; after that it takes its turn like any other job. */
+const SAVE_REACTION_FRESH_SECONDS = 60;
+/** Past this, a reaction job is settled without a call: nobody is waiting. */
+export const SAVE_REACTION_STALE_MS = 10 * 60 * 1000;
+
+/** The same order the claim takes rows in: a fresh job someone is watching for
     first, then longest-unserved kind (never-served first of all), then
     oldest due, then oldest made.
 

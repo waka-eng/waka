@@ -321,7 +321,9 @@ export async function restoreInspiration(id: string, options: ProfileScoped = {}
 
 /** The creature's one line back to a save (founder, 2026-11-28). The save
     itself asked for it; this only looks. `none` means none is coming. */
-export type SaveReaction = { phase: "processing" | "none" } | { phase: "ready"; line: string; connectsTo: string[] };
+/** `pending`: a line may still come. `none`: none will (its job ended
+    without one, or there was nothing to ask from). */
+export type SaveReaction = { phase: "pending" | "none" } | { phase: "ready"; line: string; connectsTo: string[] };
 export async function fetchSaveReaction(id: string, options: ProfileScoped = {}, signal?: AbortSignal): Promise<SaveReaction> {
   return getJson<SaveReaction>(apiPath(`/inspirations/${encodeURIComponent(id)}/reaction${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read the reaction", signal);
 }

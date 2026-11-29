@@ -30,8 +30,8 @@ vi.mock('../src/lib/api', async original => ({
   ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
   /* "SCREENSHOT" stands in for a picture saved with no words of its own:
      the server answers with an empty text and the image, its words read. */
-  createInspiration: vi.fn(async (input: { text: string }) => ({ id: 'new-save', profileId: 'profile-viewer', text: input.text === 'SCREENSHOT' ? '' : input.text, kind: 'note', source: 'app',
-    visibility: 'private', attachments: input.text === 'SCREENSHOT' ? [{ id: '66666666-6666-4666-8666-666666666666', inspirationId: 'new-save', type: 'image', url: '/api/attachments/shot', name: 'shot.png',
+  createInspiration: vi.fn(async (input: { text: string }) => ({ id: 'new-save', profileId: 'profile-viewer', text: input.text === 'SCREENSHOT' ? '' : input.text.replace(/^SCREENSHOT /, ''), kind: 'note', source: 'app',
+    visibility: 'private', attachments: input.text.startsWith('SCREENSHOT') ? [{ id: '66666666-6666-4666-8666-666666666666', inspirationId: 'new-save', type: 'image', url: '/api/attachments/shot', name: 'shot.png',
       contentType: 'image/png', size: 4, createdAt: new Date().toISOString(), enrichment: { status: 'ready', kind: 'image_description', text: 'Words: Rent a studio with one chair.\nImage: A post.', errorReason: null,
         updatedAt: new Date().toISOString(), link: null, image: { width: 10, height: 10 },
         words: { status: 'ready', text: 'Rent a studio with one chair.', read: 'Rent a studio with one chair.', correction: null, revision: '1' } } }] : [],
@@ -63,7 +63,7 @@ beforeEach(() => {
   vi.mocked(fetchSaveReaction).mockReset();
   vi.mocked(fetchUnsaidReaction).mockReset().mockResolvedValue(null);
   vi.mocked(markReactionSaid).mockReset().mockResolvedValue();
-  vi.mocked(fetchSaveReaction).mockResolvedValueOnce({ phase: 'processing' }).mockResolvedValue({ phase: 'ready', line: REACTION, connectsTo: [] });
+  vi.mocked(fetchSaveReaction).mockResolvedValueOnce({ phase: 'pending' }).mockResolvedValue({ phase: 'ready', line: REACTION, connectsTo: [] });
 });
 beforeEach(() => { vi.stubGlobal('indexedDB', new IDBFactory()); localStorage.clear(); sessionStorage.clear(); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
 afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -120,7 +120,7 @@ it('answers a save with its reaction, which stays long enough to be taken, then 
 it.each([
   ['none is coming', () => vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'none' })],
   ['the read fails', () => vi.mocked(fetchSaveReaction).mockReset().mockRejectedValue(new Error('offline'))],
-  ['it is still being written after three seconds', () => vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'processing' })],
+  ['it is still being written after three seconds', () => vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'pending' })],
 ])('stays "Saved" when %s', async (_name, arrange) => {
   arrange();
   world = await mountWorld(FACTS); await settle();
@@ -162,8 +162,8 @@ it('opens the chat with the reaction as its first message, bound to the save', a
 const SHOT_REACTION = 'A studio with one chair. Wanting to work alone?';
 it('holds a screenshot on "Saved" while its line is coming, then says the reaction, not its raw words', async () => {
   vi.mocked(fetchSaveReaction).mockReset()
-    .mockResolvedValueOnce({ phase: 'none' }).mockResolvedValueOnce({ phase: 'none' }).mockResolvedValueOnce({ phase: 'none' })
-    .mockResolvedValueOnce({ phase: 'processing' }).mockResolvedValue({ phase: 'ready', line: SHOT_REACTION, connectsTo: [] });
+    .mockResolvedValueOnce({ phase: 'pending' }).mockResolvedValueOnce({ phase: 'pending' }).mockResolvedValueOnce({ phase: 'pending' })
+    .mockResolvedValueOnce({ phase: 'pending' }).mockResolvedValue({ phase: 'ready', line: SHOT_REACTION, connectsTo: [] });
   world = await mountWorld(FACTS); await settle();
   await saveWords('SCREENSHOT');
   await settle(400, 6); // more than three seconds on: a worded save would have stopped looking
@@ -173,8 +173,19 @@ it('holds a screenshot on "Saved" while its line is coming, then says the reacti
   expect(world.container.querySelector('.jar-char-bubble-acts')?.textContent ?? '').toContain('Chat about this');
 });
 
+/* "none" means none is coming (its job ended without a line): the words it
+   read stand at once, not after the whole wait (code review, 2026-11-28). */
+it('shows a screenshot\'s words as soon as the server says no line is coming', async () => {
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValueOnce({ phase: 'pending' }).mockResolvedValue({ phase: 'none' });
+  world = await mountWorld(FACTS); await settle();
+  await saveWords('SCREENSHOT');
+  await settle(400, 4); // under two seconds on
+  expect(bubble(), 'it kept waiting after "none"').toContain('Rent a studio with one chair.');
+  expect(vi.mocked(fetchSaveReaction)).toHaveBeenCalledTimes(2);
+});
+
 it('falls back to the screenshot\'s words only when no line came in fifteen seconds', async () => {
-  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'none' });
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'pending' });
   world = await mountWorld(FACTS); await settle();
   await saveWords('SCREENSHOT');
   await settle(500, 12); // six seconds on: still looking
@@ -184,6 +195,18 @@ it('falls back to the screenshot\'s words only when no line came in fifteen seco
   const looked = vi.mocked(fetchSaveReaction).mock.calls.length;
   await settle(500, 6);
   expect(vi.mocked(fetchSaveReaction).mock.calls.length, 'it kept looking past fifteen seconds').toBe(looked);
+});
+
+/* A CAPTIONED screenshot is answered after the read too, so the bubble
+   waits for it the same way (code review, 2026-11-28). */
+it('waits for a captioned screenshot\'s line as long as for a bare one', async () => {
+  vi.mocked(fetchSaveReaction).mockReset()
+    .mockResolvedValueOnce({ phase: 'pending' }).mockResolvedValueOnce({ phase: 'pending' }).mockResolvedValueOnce({ phase: 'pending' })
+    .mockResolvedValueOnce({ phase: 'pending' }).mockResolvedValueOnce({ phase: 'pending' }).mockResolvedValue({ phase: 'ready', line: SHOT_REACTION, connectsTo: [] });
+  world = await mountWorld(FACTS); await settle();
+  await saveWords('SCREENSHOT my next room');
+  await settle(500, 16); // eight seconds on: a caption alone would have stopped at three
+  expect(bubble()).toBe(SHOT_REACTION);
 });
 
 it('opens the chat about a screenshot on its reaction, bound to the save', async () => {
