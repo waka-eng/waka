@@ -3,7 +3,7 @@
  * WHAT THIS MOCKS, AND WHY: the model provider, with recorded replies. No
  * live model is called; the harness's choices are pure given those replies. */
 import { describe, expect, it, vi } from 'vitest';
-import { ReadingCallBudget, ReadingCallBudgetError, TOP_OF_MIND_CANDIDATES, TOP_OF_MIND_MAX_MODEL_CALLS, writeReading } from './top-of-mind-harness.js';
+import { ReadingCallBudget, ReadingCallBudgetError, TOP_OF_MIND_MAX_MODEL_CALLS, writeReading } from './top-of-mind-harness.js';
 import type { TopOfMindJudgeInput, TopOfMindJudgeResult, TopOfMindSynthesisInput, TopOfMindSynthesisResult } from './model-provider.js';
 
 const input: TopOfMindSynthesisInput = { profileId: 'p', preferredLocale: 'en-US', provisional: false,
@@ -25,46 +25,95 @@ function provider(judge: (input: TopOfMindJudgeInput) => TopOfMindJudgeResult) {
 }
 
 describe('writeReading', () => {
-  it('writes three angled candidates, prefers the cross-context pairing even when it scores lower, revises it with its critique, and keeps the revision', async () => {
-    const fake = provider(request => request.candidates.length === 3
-      ? { candidates: [verdict(0, 2, ['the second sentence only restates the photo']), verdict(1, 4), verdict(2, 3)] }
-      : { candidates: [verdict(0, 4), verdict(1, 5)] });
+  it('chooses a higher-scoring tension over an inferior cross-context draft', async () => {
+    const fake = provider(request => ({
+      candidates: request.candidates.map((row, index) => verdict(index, row.body.includes('tension') ? 4 : 2)),
+    }));
     const budget = new ReadingCallBudget();
-    const written = await writeReading({ provider: fake, input, check: pass, savesFor, budget });
-    expect(fake.synthesizeTopOfMind.mock.calls.slice(0, TOP_OF_MIND_CANDIDATES).map(([call]) => call.angle)).toEqual(['cross_context', 'tension', 'change']);
-    const revision = fake.synthesizeTopOfMind.mock.calls[3]![0].revision!;
-    expect(revision.draft.map(row => row.body)).toEqual(['Draft from cross_context.']);
-    expect(revision.reasons).toEqual(['the second sentence only restates the photo']);
-    // The judge reads the material behind the leads, not just their words.
-    expect(fake.judgeTopOfMindCandidates.mock.calls[0]![0].saves.map(row => row.id)).toEqual(['s1', 's2']);
-    expect(written).toMatchObject({ chosen: 'revision', candidates: 3, viable: 3, score: 30 });
-    expect(written.result.entries[0]!.body).toBe('Revised reading.');
-    expect(budget.calls).toEqual({ candidate: 3, critique: 1, revise: 1, select: 1, review: 0, retry: 0 });
-  });
-
-  it('keeps the original when its revision scores lower, and never prefers a cross-context draft that invents a fact', async () => {
-    const fake = provider(request => request.candidates.length === 3
-      ? { candidates: [verdict(0, 5, [], true), verdict(1, 3, ['too long']), verdict(2, 2)] }
-      : { candidates: [verdict(0, 4), verdict(1, 3)] });
-    const written = await writeReading({ provider: fake, input, check: pass, savesFor, budget: new ReadingCallBudget() });
-    expect(written.chosen).toBe('candidate');
+    const written = await writeReading({ provider: fake, input, check: pass, savesFor, budget, priorReadingVisible: false, publicationReserve: 3 });
     expect(written.result.entries[0]!.body).toBe('Draft from tension.');
+    expect(fake.synthesizeTopOfMind.mock.calls.map(([call]) => call.angle)).toEqual(['cross_context', 'tension']);
+    expect(fake.judgeTopOfMindCandidates.mock.calls[0]![0].saves.map(row => row.id)).toEqual(['s1', 's2']);
+    expect(written).toMatchObject({ chosen: 'candidate', candidates: 2, viable: 2, score: 24 });
+    expect(budget.total).toBe(3);
   });
 
-  it('skips the revision when the critique finds nothing to fix', async () => {
-    const fake = provider(() => ({ candidates: [verdict(0, 5), verdict(1, 3), verdict(2, 3)] }));
+  it('breaks an equal-score tie in favor of cross-context diversity regardless of verdict order', async () => {
+    const fake = provider(request => ({ candidates: request.candidates.map((_, index) => verdict(index, 4)).reverse() }));
+    const written = await writeReading({ provider: fake, input, check: pass, savesFor, budget: new ReadingCallBudget(), priorReadingVisible: false, publicationReserve: 3 });
+    expect(written.result.entries[0]!.body).toBe('Draft from cross_context.');
+    expect(fake.synthesizeTopOfMind).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([3, 4, 5])('revises a fixable lead and switches only for a better revision, score %s', async revisionScore => {
+    const fake = provider(request => request.candidates.some(row => row.body === 'Revised reading.')
+      ? { candidates: [verdict(0, 4), verdict(1, revisionScore)] }
+      : { candidates: request.candidates.map((_, index) => index === 0 ? verdict(0, 4, ['shorten the second sentence']) : verdict(index, 3)) });
     const budget = new ReadingCallBudget();
-    const written = await writeReading({ provider: fake, input, check: pass, savesFor, budget });
-    expect(written).toMatchObject({ chosen: 'candidate', score: 30 });
-    expect(budget.total).toBe(4);
+    const result = await writeReading({ provider: fake, input, check: pass, savesFor, budget, priorReadingVisible: false, publicationReserve: 3 });
+    expect(fake.synthesizeTopOfMind.mock.calls[2]![0].revision).toEqual({
+      draft: [entry('Draft from cross_context.')], reasons: ['shorten the second sentence'],
+    });
+    expect(result.chosen).toBe(revisionScore > 4 ? 'revision' : 'candidate');
+    expect(budget.calls).toEqual({ candidate: 2, critique: 1, revise: 1, select: 1, review: 0, retry: 0 });
+  });
+
+  it('drops a fact-flagged draft even when its other scores are stronger', async () => {
+    const fake = provider(request => ({
+      candidates: request.candidates.map((_, index) => index === 0 ? verdict(index, 5, [], true) : verdict(index, 2)),
+    }));
+    const result = await writeReading({ provider: fake, input, check: pass, savesFor, budget: new ReadingCallBudget(), priorReadingVisible: false, publicationReserve: 3 });
+    expect(result.result.entries[0]?.body).toBe('Draft from tension.');
+    expect(result.score).toBe(12);
+  });
+
+  it('abstains when all viable leads invent facts', async () => {
+    const fake = provider(request => ({ candidates: request.candidates.map((_, index) => verdict(index, 5, [], true)) }));
+    const result = await writeReading({ provider: fake, input, check: pass, savesFor, budget: new ReadingCallBudget(), priorReadingVisible: false, publicationReserve: 3 });
+    expect(result).toMatchObject({ chosen: 'abstained', score: null });
+    expect(fake.synthesizeTopOfMind).toHaveBeenCalledTimes(2);
+    expect(fake.judgeTopOfMindCandidates).toHaveBeenCalledOnce();
+  });
+
+  it('falls back to another grounded candidate when both compared leads are disqualified', async () => {
+    const fake = provider(request => request.candidates.some(row => row.body === 'Revised reading.')
+      ? { candidates: [verdict(0, 5, [], true), verdict(1, 5, [], true)] }
+      : { candidates: request.candidates.map((_, index) => index === 0 ? verdict(0, 4, ['repair the lead']) : verdict(index, 3)) });
+    const result = await writeReading({ provider: fake, input, check: pass, savesFor, budget: new ReadingCallBudget(), priorReadingVisible: false, publicationReserve: 3 });
+    expect(result.result.entries[0]?.body).toBe('Draft from tension.');
+    expect(result.chosen).toBe('candidate');
+  });
+
+  it('judges equivalent leads only once and does not compare a revision with the same wording and sources', async () => {
+    const fake = provider(request => ({
+      candidates: request.candidates.map((_, index) => verdict(index, 4, ['improve the lead'])),
+    }));
+    const identical = entry('고친  그릇과 손맛을 함께 남겼어요.');
+    fake.synthesizeTopOfMind.mockImplementation(async request => ({ entries: [request.revision
+      ? { ...identical, body: identical.body.replace('  ', ' ').normalize('NFD'), citedSignalIds: ['b', 'a'] }
+      : identical] }));
+    const result = await writeReading({ provider: fake, input: { ...input, preferredLocale: 'ko-KR' }, check: pass,
+      savesFor: row => row.citedSignalIds.map(id => id === 'a' ? 's1' : 's2'), budget: new ReadingCallBudget(), priorReadingVisible: false, publicationReserve: 3 });
+    expect(fake.judgeTopOfMindCandidates).toHaveBeenCalledOnce();
+    expect(fake.judgeTopOfMindCandidates.mock.calls[0]![0].candidates).toHaveLength(1);
+    expect(result).toMatchObject({ chosen: 'candidate', candidates: 2, viable: 1 });
+    expect(fake.synthesizeTopOfMind).toHaveBeenCalledTimes(3);
+  });
+
+  it('reserves both comparison reviews and the repair write before optional revision', async () => {
+    const fake = provider(request => ({ candidates: request.candidates.map((_, index) => verdict(index, 4, ['a concrete fix'])) }));
+    const budget = new ReadingCallBudget();
+    await writeReading({ provider: fake, input, check: pass, savesFor, budget, priorReadingVisible: true, publicationReserve: 5 });
+    expect(budget.remaining()).toBe(5);
+    expect(budget.calls).toMatchObject({ candidate: 2, critique: 1, revise: 0, select: 0 });
   });
 
   it('only judges candidates that passed the checks, and hands back a rejected draft when none did', async () => {
     const fake = provider(() => ({ candidates: [verdict(0, 3)] }));
     const onlyTension = (result: TopOfMindSynthesisResult) => ({ lead: result.entries[0]!.body.includes('tension') ? result.entries[0]! : null, reasons: [] });
-    await writeReading({ provider: fake, input, check: onlyTension, savesFor, budget: new ReadingCallBudget() });
+    await writeReading({ provider: fake, input, check: onlyTension, savesFor, budget: new ReadingCallBudget(), priorReadingVisible: false, publicationReserve: 3 });
     expect(fake.judgeTopOfMindCandidates.mock.calls[0]![0].candidates.map(row => row.body)).toEqual(['Draft from tension.']);
-    const none = await writeReading({ provider: fake, input, check: () => ({ lead: null, reasons: ['x'] }), savesFor, budget: new ReadingCallBudget() });
+    const none = await writeReading({ provider: fake, input, check: () => ({ lead: null, reasons: ['x'] }), savesFor, budget: new ReadingCallBudget(), priorReadingVisible: false, publicationReserve: 3 });
     expect(none).toMatchObject({ viable: 0, chosen: 'candidate' });
   });
 
@@ -73,8 +122,8 @@ describe('writeReading', () => {
     fake.synthesizeTopOfMind.mockRejectedValueOnce(new Error('one candidate failed'));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      const written = await writeReading({ provider: fake, input, check: pass, savesFor, budget: new ReadingCallBudget() });
-      expect(written).toMatchObject({ chosen: 'candidate', candidates: 2, score: null });
+      const written = await writeReading({ provider: fake, input, check: pass, savesFor, budget: new ReadingCallBudget(), priorReadingVisible: false, publicationReserve: 3 });
+      expect(written).toMatchObject({ chosen: 'candidate', candidates: 1, score: null });
       expect(JSON.stringify(warn.mock.calls)).not.toContain('judge down');
     } finally { warn.mockRestore(); }
   });
@@ -82,7 +131,7 @@ describe('writeReading', () => {
   it('writes one candidate when the provider has no judge (the recorded clients)', async () => {
     const synthesizeTopOfMind = vi.fn(async () => ({ entries: [entry('Only one.')] }));
     const budget = new ReadingCallBudget();
-    const written = await writeReading({ provider: { synthesizeTopOfMind }, input, check: pass, savesFor, budget });
+    const written = await writeReading({ provider: { synthesizeTopOfMind }, input, check: pass, savesFor, budget, priorReadingVisible: false, publicationReserve: 3 });
     expect(written).toMatchObject({ chosen: 'single', candidates: 1 });
     expect(synthesizeTopOfMind).toHaveBeenCalledOnce();
     expect(synthesizeTopOfMind.mock.calls[0]).toEqual([input]);
