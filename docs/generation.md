@@ -785,26 +785,28 @@ a failed pending row raises the request version and gets the full harness.
 
 **The harness** (`packages/api/src/lib/top-of-mind-harness.ts`, `writeReading`):
 
-1. `TOP_OF_MIND_CANDIDATES` (3) candidates from the synthesize route (the
-   strongest configured model), each told to look first from a different
-   angle: a cross-context pairing (saves from different parts of a life, or
-   months apart, sharing an unspoken pattern), the tension, the change. Angled candidates run at
-   temperature 0.6 where the model takes one; every other synthesis call
-   stays at 0. One failed candidate does not fail the pass.
-2. Each candidate goes through the deterministic gates (citations, contested
-   pairs, dismissed wording, language, two distinct saves, copying, dashes).
-   A candidate whose first machine entry fails them is not judged.
-3. **Critique:** one `judgeTopOfMindCandidates` call scores every viable lead
-   from 1 to 5 on the six criteria, flags invented facts (scored 0), and says
-   concretely what each gets wrong. It reads the leads and the rendered saves
-   behind them. **The cross-context candidate is preferred** whenever it
-   passed the gates and the judge finds no invented fact, even when another
-   scored higher: the live eval's missed truths were exactly those pairings.
-4. **Revise:** the best candidate is rewritten once with its critique (and any
-   gate reasons) fenced into the prompt. Skipped when the critique names
-   nothing to fix.
-5. **Select:** one judge call scores the best candidate against its revision;
-   a tie goes to the revision.
+1. `TOP_OF_MIND_CANDIDATES` (2) drafts use the synthesize route. One looks
+   for a connection across contexts. The second looks for tension on a first
+   reading or for change when a prior reading is visible. The change draft
+   gets the same new saves and prior entries as the cross-context draft.
+   Angled drafts use temperature 0.6 where supported. Other synthesis stays
+   at 0. One failed draft leaves the other eligible.
+2. The deterministic gates check citations, contested pairs, dismissed
+   wording, language, two distinct saves, copying and dashes. Only the first
+   surviving machine entry of each draft is offered to the judge. Equivalent
+   lead wording and evidence are judged once.
+3. One `judgeTopOfMindCandidates` call scores viable leads on six criteria,
+   using the rendered saves behind them. A fact flag excludes the lead from
+   selection. Among unflagged leads the highest total wins, with cross-context
+   first on an exact tie.
+4. The writer can revise a lead once when there is concrete feedback and two
+   optional calls fit after the publication reserve. A revision with an
+   equivalent judge-visible lead and evidence keeps the original without
+   another choice call.
+5. When the lead genuinely differs, the judge chooses between the original
+   and the revision. A tie keeps the original. If both are flagged, an
+   earlier unflagged alternative can still go through publication review.
+   With no eligible lead, the refresh abstains and can use its one repair.
 
 A judge outage costs the revision, not the reading: the first viable
 candidate goes on. A provider without a judge (the recorded clients most tests
@@ -818,25 +820,34 @@ the cited saves point toward it. Its last line, which used to be "Be
 conservative when uncertain", is now conservative about facts only. It also
 returns one short `problem` sentence when a check fails.
 
-**One retry, with the reasons.** When every machine entry is rejected (by the
-gates or by the reviewer), or the reply is empty, the writer is called once
+**One retry, with the reasons.** When every machine entry is rejected by the
+gates, judge or reviewer, or the first reply is empty, the writer is called once
 more with the rejected draft and the reasons fenced in: the gates' plain
 instructions (`readingFeedback`, built only from controlled codes) and the
 reviewer's `problem` sentences. Its answer goes through every gate and a
-second review. Before 2026-11-28 a rejection failed the job and the queue
+second review. A flagged machine claim cannot re-enter as a secondary entry or
+an equivalent repair. The earlier reading is still reviewed against current
+support. If the repair leaves the same fallback alone, its review is reused
+within that material snapshot. Human-kept wording remains protected.
+Before 2026-11-28 a rejection
+failed the job and the queue
 retried with the same input and no reasons, which mostly wrote the same
 rejected reading. Still rejected, the job fails through the queue's bounded
 retries as before. Still empty, the current reading stands (`no_change`), and
 with no reading yet nothing is written at all.
 
-**The model-call budget.** `TOP_OF_MIND_MAX_MODEL_CALLS` (9) per refresh: three
-candidates, the critique, the revision, the choice, the review, and the retry
-(one write and its review). `ReadingCallBudget` counts every call and refuses
-the tenth. The ordinary path spends 7 (5 when the critique finds nothing to
-fix or there is no revision to choose between). The pre-commit assessment log
-records the total and the count per step, which path was chosen, how many
-candidates were viable and the winning score, never wording, reasons or
-source text.
+**The model-call budget.** One refresh can make at most
+`TOP_OF_MIND_MAX_MODEL_CALLS` (8) calls. Ordinary refreshes reserve three calls
+before drafting for publication review, one repair write and review of the
+repair. With the experimental comparison and prior machine entries, five calls
+are reserved because each review may require a second call. That leaves the
+two drafts and their critique, with the optional revision and choice skipped.
+A successful new reading with no revision uses four calls, down from five
+before the third draft was removed. A completed distinct revision adds
+two calls. Maintaining a current reading without material changes can still
+use one write and one review. Failed calls count toward the same cap. The
+pre-commit assessment log records counts by step, the chosen path, viable
+leads and the winning score. It contains no wording, reasons or source text.
 
 Routing: the synthesize route writes candidates, the revision and the retry
 (Sol, medium effort, in the reviewed profile); the reviewer and the judge run
@@ -1653,8 +1664,8 @@ The authoritative values. Machine-checked against code — see
 | Constant | Value | One line |
 |---|---|---|
 | `MAX_TOP_OF_MIND_JUDGE_CANDIDATES` | 4 | Most lead entries one reading-judge call scores |
-| `TOP_OF_MIND_CANDIDATES` | 3 | Angled candidate readings written before the judge chooses |
-| `TOP_OF_MIND_MAX_MODEL_CALLS` | 9 | Every model call one refresh may make, counted and logged |
+| `TOP_OF_MIND_CANDIDATES` | 2 | Angled candidate readings written before the judge chooses |
+| `TOP_OF_MIND_MAX_MODEL_CALLS` | 8 | Every model call one refresh may make, counted and logged |
 | `READING_QUOTE_MAX_WORDS` | 8 | One quoted span of the person's words per entry, at most this long |
 | `READING_QUOTE_MIN_WORDS` | 3 | Quotes shorter than this do not count toward the one-quote limit |
 | `READING_COPY_MIN_OWN_CHARS` | 12 | With the quote removed, less own text than this is not measured |

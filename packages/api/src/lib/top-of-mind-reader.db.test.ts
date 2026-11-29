@@ -46,45 +46,146 @@ const scores = (n: number) => ({ specific: n, surprising: n, connective: n, tens
 function recordedProvider(options: {
   reply?: (input: TopOfMindSynthesisInput) => TopOfMindSynthesisResult;
   review?: (input: TopOfMindReviewInput) => Promise<TopOfMindReviewResult>;
-  judge?: boolean;
+  judge?: false | ((input: TopOfMindJudgeInput) => TopOfMindJudgeResult);
 } = {}) {
   const synthesizeTopOfMind = vi.fn(async (input: TopOfMindSynthesisInput) => (options.reply ?? (() => ({ entries: [{ type: 'pattern' as const, body: lead, citedSignalIds: signalIds }] })))(input));
   const reviewTopOfMind = vi.fn(options.review ?? (input => approveReadingReview(input)));
-  const judgeTopOfMindCandidates = vi.fn(async (input: TopOfMindJudgeInput): Promise<TopOfMindJudgeResult> => ({
+  const judgeTopOfMindCandidates = vi.fn(async (input: TopOfMindJudgeInput): Promise<TopOfMindJudgeResult> => (options.judge || ((input: TopOfMindJudgeInput) => ({
     candidates: input.candidates.map((_, index) => ({ index, scores: scores(index === input.candidates.length - 1 ? 5 : 3), inventsFacts: false,
-      reasons: input.candidates.length === 3 ? ['the shape line could be shorter'] : [] })) }));
+      reasons: input.candidates.length === 3 ? ['the shape line could be shorter'] : [] })) })))(input));
   return { synthesizeTopOfMind, reviewTopOfMind, ...(options.judge === false ? {} : { judgeTopOfMindCandidates }) };
 }
-const refresh = (provider: ReturnType<typeof recordedProvider>, options: { reason?: 'manual' | 'signals_changed'; now?: Date; harness?: boolean } = {}) =>
+const refresh = (provider: ReturnType<typeof recordedProvider>, options: {
+  reason?: 'manual' | 'signals_changed'; now?: Date; harness?: boolean; comparison?: boolean;
+} = {}) =>
   refreshTopOfMindForProfile({ profileId, reason: options.reason ?? 'manual' },
-    { db: t.db as never, modelProvider: provider as unknown as ModelProvider, now: options.now, harness: options.harness });
+    { db: t.db as never, modelProvider: provider as unknown as ModelProvider, now: options.now, harness: options.harness,
+      experimentalNoveltyReview: options.comparison });
 const dayLater = () => new Date(Date.now() + 25 * 60 * 60 * 1000);
 const liveBodies = () => t.sql`SELECT e.body FROM top_of_mind_entries e JOIN top_of_minds a ON a.id=e.top_of_mind_id
   WHERE a.profile_id=${profileId} AND a.status='live' ORDER BY e.sort_order`;
+const reading = (body: string, type: 'pattern' | 'tension' = 'pattern') => ({ type, body, citedSignalIds: signalIds });
+const invented = 'A cooking class and a repaired bowl taught you to work without instructions.';
 
 it('writes from the saves themselves, including a photo with no typed words, within the call budget', async () => {
   const provider = recordedProvider();
   const info = vi.spyOn(console, 'info').mockImplementation(() => {});
   try {
-    expect((await refresh(provider)).entryCount).toBe(1);
+    expect((await refresh(provider, { reason: 'signals_changed' })).entryCount).toBe(1);
     const first = provider.synthesizeTopOfMind.mock.calls[0]![0];
     expect(first.saves!.map(save => save.id)).toEqual([saveIds[1], saveIds[0]]);
     expect(first.saves![0]!.material).toContain('saved 2026-11-05 · image');
     expect(first.saves![0]!.material).toContain('image words: nothing is finished');
     expect(first.saves![1]!.material).toContain('their words: My grandmother never measured anything');
-    // Three angled candidates, the critique, one revision, the choice, the review.
-    expect(provider.synthesizeTopOfMind.mock.calls.map(([call]) => call.angle ?? (call.revision ? 'revision' : 'plain'))).toEqual(['cross_context', 'tension', 'change', 'revision']);
-    expect(provider.judgeTopOfMindCandidates).toHaveBeenCalledTimes(2);
+    // Two angled drafts share the same lead. Judge it once and review it for publication.
+    expect(provider.synthesizeTopOfMind.mock.calls.map(([call]) => call.angle)).toEqual(['cross_context', 'tension']);
+    expect(provider.judgeTopOfMindCandidates).toHaveBeenCalledOnce();
+    expect(provider.judgeTopOfMindCandidates!.mock.calls[0]![0].candidates).toHaveLength(1);
     expect(provider.reviewTopOfMind).toHaveBeenCalledTimes(1);
     // The reviewer reads the same rendering, image words included.
     expect(provider.reviewTopOfMind.mock.calls[0]![0].inspirations.find(row => row.id === saveIds[1])!.text).toContain('image shows: a cracked bowl mended with gold');
     const assessment = info.mock.calls.find(call => call[0] === '[top-of-mind] publication assessment')!;
     const logged = JSON.parse(assessment[1] as string);
-    expect(logged.modelCalls).toEqual({ total: 7, limit: TOP_OF_MIND_MAX_MODEL_CALLS, candidate: 3, critique: 1, revise: 1, select: 1, review: 1, retry: 0 });
-    expect(logged.harness).toMatchObject({ chosen: 'revision', candidates: 3, viable: 3 });
+    expect(logged.modelCalls).toEqual({ total: 4, limit: TOP_OF_MIND_MAX_MODEL_CALLS, candidate: 2, critique: 1, revise: 0, select: 0, review: 1, retry: 0 });
+    expect(logged.harness).toMatchObject({ chosen: 'candidate', candidates: 2, viable: 1 });
     expect(JSON.stringify(info.mock.calls)).not.toContain('grandmother');
   } finally { info.mockRestore(); }
   expect((await liveBodies()).map(row => row.body)).toEqual([lead]);
+});
+
+it.each([
+  { locale: 'en-US', invalid: invented, selected: lead },
+  { locale: 'ko-KR', invalid: '요리 수업을 듣고 깨진 그릇을 손보면서 설명서 없이 하는 법을 배웠어요.',
+    selected: '할머니는 냄새로 간을 맞추고 금으로 이은 그릇엔 금이 남아 있어요. 손이 아는 만큼 먼저 해 봐요.' },
+])('drops a flagged lead repeated as a secondary entry before $locale publication', async ({ locale, invalid, selected }) => {
+  await t.sql`UPDATE profiles SET preferred_locale=${locale} WHERE id=${profileId}`;
+  const provider = recordedProvider({
+    reply: input => ({ entries: input.angle === 'cross_context' ? [reading(invalid)] : [reading(selected), reading(invalid, 'tension')] }),
+    judge: input => ({ candidates: input.candidates.map((candidate, index) => ({ index,
+      scores: scores(candidate.body === invalid ? 5 : 3), inventsFacts: candidate.body === invalid, reasons: [] })) }),
+  });
+  expect((await refresh(provider, { reason: 'signals_changed' })).entryCount).toBe(1);
+  expect(provider.reviewTopOfMind.mock.calls.map(([input]) => input.entries.map(entry => entry.body))).toEqual([[selected]]);
+  expect(await liveBodies()).toEqual([{ body: selected }]);
+  const citations = await t.sql`SELECT c.signal_id FROM top_of_mind_entry_signals c JOIN top_of_mind_entries e ON e.id=c.entry_id
+    JOIN top_of_minds a ON a.id=e.top_of_mind_id WHERE a.profile_id=${profileId} AND a.status='live'`;
+  expect(citations.map(row => row.signal_id).sort()).toEqual([...signalIds].sort());
+});
+
+it('abstains from all fact-flagged leads and keeps the current reading and a human lock on a repeated repair', async () => {
+  const human = 'The crack is part of this bowl for me.';
+  await refresh(recordedProvider({ judge: false, reply: () => ({ entries: [reading(lead), reading(human, 'tension')] }) }));
+  const older = 'Cooking by feel and a mended bowl — you trust the hand over the plan.';
+  await t.sql`UPDATE top_of_mind_entries SET locked_at=now() WHERE body=${human}`;
+  await t.sql`UPDATE top_of_mind_entries SET body=${older} WHERE body=${lead}`;
+  await t.sql`UPDATE top_of_mind_entry_signals c SET entry_body_revision=e.body_revision FROM top_of_mind_entries e WHERE e.id=c.entry_id`;
+  const [before] = await t.sql`SELECT id, version FROM top_of_minds WHERE profile_id=${profileId} AND status='live'`;
+  const otherFalse = 'You fixed a bowl in a pottery class and brought it to the cooking lesson.';
+  const provider = recordedProvider({
+    reply: input => ({ entries: [reading(input.angle === 'change' ? otherFalse : invented)] }),
+    judge: input => ({ candidates: input.candidates.map((_, index) => ({ index, scores: scores(5), inventsFacts: true, reasons: [] })) }),
+  });
+  await expect(refresh(provider)).rejects.toThrow(/publication checks/);
+  expect(provider.synthesizeTopOfMind).toHaveBeenCalledTimes(3);
+  expect(provider.synthesizeTopOfMind.mock.calls[2]![0].revision!.reasons).toEqual([expect.stringContaining('Remove every event')]);
+  expect(provider.judgeTopOfMindCandidates).toHaveBeenCalledOnce();
+  expect(provider.reviewTopOfMind.mock.calls.map(([request]) => request.entries.map(entry => entry.body))).toEqual([[older]]);
+  expect(await t.sql`SELECT id, version FROM top_of_minds WHERE profile_id=${profileId} AND status='live'`).toEqual([before]);
+  expect(await liveBodies()).toEqual([{ body: older }, { body: human }]);
+});
+
+it('reserves both comparative passes and publishes only the repaired draft after review', async () => {
+  await refresh(recordedProvider({ judge: false }));
+  const replacement = 'The repaired bowl and the unmeasured meal let the hands decide what the instructions leave open.';
+  const badRevision = 'You brought a bowl you repaired into a cooking lesson and decided against a written recipe.';
+  const provider = recordedProvider({
+    reply: input => ({ entries: [reading(input.revision
+      ? input.revision.reasons.includes('Recheck the most specific detail.') ? badRevision : replacement
+      : input.angle === 'cross_context' ? invented : 'The cooking notebook and repair kit have become a way to test things by hand.')] }),
+    judge: input => ({ candidates: input.candidates.map((candidate, index) => ({ index,
+      scores: scores(candidate.body === badRevision ? 5 : index === 0 ? 4 : 3),
+      inventsFacts: false, reasons: ['Recheck the most specific detail.'] })) }),
+    review: async input => {
+      const verdict = await approveReadingReview(input);
+      for (const entry of verdict.entries) {
+        if ([invented, badRevision].includes(input.entries[entry.index]?.body ?? '')) {
+          entry.grounded = false;
+          entry.problem = 'The saves do not mention a cooking class.';
+        }
+      }
+      return verdict;
+    },
+  });
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+  try {
+    expect((await refresh(provider, { comparison: true })).entryCount).toBe(1);
+    expect(provider.synthesizeTopOfMind.mock.calls.map(([call]) => call.angle ?? (call.revision ? 'repair' : 'plain')))
+      .toEqual(['cross_context', 'change', 'repair']);
+    expect(provider.synthesizeTopOfMind.mock.calls[2]![0].revision?.reasons).toEqual([
+      expect.stringContaining('Remove every event'), 'The saves do not mention a cooking class.',
+    ]);
+    expect(provider.judgeTopOfMindCandidates).toHaveBeenCalledOnce();
+    expect(provider.reviewTopOfMind.mock.calls.map(([request]) => request.comparison?.proposedCount)).toEqual([1, 1]);
+    const assessment = info.mock.calls.find(call => call[0] === '[top-of-mind] publication assessment')!;
+    expect(JSON.parse(assessment[1] as string).modelCalls).toEqual({
+      total: 8, limit: TOP_OF_MIND_MAX_MODEL_CALLS, candidate: 2, critique: 1, revise: 0, select: 0, review: 4, retry: 1,
+    });
+    expect(await liveBodies()).toEqual([{ body: replacement }]);
+  } finally { info.mockRestore(); }
+});
+
+it('counts failed default drafts and one repair without paying for a judge or publishing', async () => {
+  const provider = recordedProvider({ reply: () => ({ entries: [reading('These saves suggest a slower kitchen.')] }) });
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+  try {
+    await expect(refresh(provider, { reason: 'signals_changed' })).rejects.toThrow(/publication checks/);
+    expect(provider.synthesizeTopOfMind).toHaveBeenCalledTimes(3);
+    expect(provider.judgeTopOfMindCandidates).not.toHaveBeenCalled();
+    expect(provider.reviewTopOfMind).not.toHaveBeenCalled();
+    const assessment = info.mock.calls.find(call => call[0] === '[top-of-mind] publication assessment')!;
+    expect(JSON.parse(assessment[1] as string).modelCalls).toMatchObject({ total: 3, candidate: 2, retry: 1 });
+    expect(await liveBodies()).toEqual([]);
+  } finally { info.mockRestore(); }
 });
 
 it('retries once with the reviewer\'s reasons, then publishes what passes', async () => {
@@ -158,7 +259,11 @@ it('runs the full harness again once new material arrives', async () => {
   await current();
   const fresh = recordedProvider();
   await refresh(fresh, { reason: 'signals_changed', now: dayLater() });
-  expect(fresh.synthesizeTopOfMind.mock.calls.map(([call]) => call.angle).slice(0, 3)).toEqual(['cross_context', 'tension', 'change']);
+  expect(fresh.synthesizeTopOfMind.mock.calls.map(([call]) => call.angle)).toEqual(['cross_context', 'change']);
+  for (const [request] of fresh.synthesizeTopOfMind.mock.calls) {
+    expect(request.saves?.map(row => row.id)).toContain(save.id);
+    expect(request.currentEntries?.map(row => row.body)).toContain(lead);
+  }
 });
 
 it('writes once on a queue retry after a failed attempt', async () => {
