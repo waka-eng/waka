@@ -639,7 +639,9 @@ describe("principles in the person's own nouns", () => {
       : rule('Stay true to yourself and make space for reflection.')(input));
     expect(distillPrinciples).toHaveBeenCalledTimes(2);
     const repair = distillPrinciples.mock.calls[1]![0].repair!;
-    expect(repair).toEqual([expect.stringMatching(/^Candidate 1: It is advice that fits anyone\..*Change exactly: "Stay true to yourself"\..*It said: "Stay true to yourself and make space for reflection\."$/)]);
+    // The candidate by number and its own offending words; never its statement or a save.
+    expect(repair).toEqual([expect.stringMatching(/^Candidate 1: It is advice that fits anyone\..*Change exactly: "Stay true to yourself"\.$/)]);
+    expect(repair.join('\n')).not.toContain('reflection');
     expect(result).toMatchObject({ minted: 1, dropped: 1 });
     // Why it surfaced: counts and ids only, never wording.
     const row = JSON.parse(logged);

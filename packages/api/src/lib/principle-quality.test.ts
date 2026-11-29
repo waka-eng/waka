@@ -2,7 +2,9 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): nothing. The gates are pure. */
 import { describe, expect, it } from 'vitest';
-import { principleRepairNote, principleVoiceIssue } from './principle-quality.js';
+import { hangulStem, principleGateTexts, principleRepairInput, principleRepairNote, principleVoiceIssue, properNouns } from './principle-quality.js';
+import { PRINCIPLE_DISTILL_CONTEXT_MAX, PRINCIPLE_INPUT_LIMITS, PRINCIPLE_SAVE_LIMITS, renderPrincipleDistillContext } from './principle-input.js';
+import type { DistillPrinciplesInput } from './model-provider.js';
 import { usesDash } from './top-of-mind-quality.js';
 
 const saves = ['I take the stairs at work so I can think.', 'The walk to the station is the only time my head is quiet.'];
@@ -40,6 +42,44 @@ describe('principleVoiceIssue', () => {
   });
 });
 
+describe('their nouns, in Korean and without names', () => {
+  it('meets a Korean noun across its particles, and may leave a conjugated act apart', () => {
+    expect(hangulStem('책은')).toBe('책');
+    expect(hangulStem('집에서는')).toBe('집');
+    expect(principleVoiceIssue('결정하기 전에 책을 먼저 펴 보기.', ['책은 늘 가방에 있어요.'], 'ko-KR')).toBeNull();
+    expect(principleVoiceIssue('바쁜 날일수록 집으로 먼저 돌아가기.', ['집에서 쉬는 저녁이 좋아요.'], 'ko-KR')).toBeNull();
+    expect(principleVoiceIssue('결정은 천천히 내리기.', ['집에서 쉬는 저녁이 좋아요.'], 'ko-KR')).toEqual({ reason: 'names_nothing' });
+  });
+
+  it('counts only ordinary words: a proper noun in a save is not one of their nouns', () => {
+    const olle = ['Walked the Jeju Olle trail alone in March.'];
+    expect([...properNouns(olle)].sort()).toEqual(['jeju', 'march', 'olle']);
+    expect(principleVoiceIssue('Walk a long trail alone before a big choice.', olle, 'en-US')).toBeNull();
+    expect(principleVoiceIssue('Go back to Jeju before a big choice.', olle, 'en-US')).toEqual({ reason: 'names_nothing' });
+    // Saves that offer only names give the gate nothing to ask for.
+    expect(principleVoiceIssue('Go somewhere quiet before a big choice.', ['Jeju Olle'], 'en-US')).toBeNull();
+    // A word written in lower case anywhere is an ordinary word.
+    expect(properNouns(['Trail notes.', 'The Trail at dawn.', 'a trail']).has('trail')).toBe(false);
+  });
+
+  it('reads what the writer was shown: a link title yes, a hostname or file name no', () => {
+    const texts = principleGateTexts({ id: 's', createdAt: new Date('2026-11-01'), kind: 'link', text: '', prompt: null, reflections: [],
+      attachments: [
+        { type: 'link', text: null, title: 'How to mend a ceramic bowl', hostname: 'pottery.example', name: null },
+        { type: 'file', text: null, title: null, hostname: null, name: 'kintsugi-notes.pdf' },
+      ] });
+    expect(texts).toEqual(['How to mend a ceramic bowl']);
+    expect(principleVoiceIssue('Mend the bowl before buying a new one.', texts, 'en-US')).toBeNull();
+    expect(principleVoiceIssue('Visit pottery sites before buying.', texts, 'en-US')).toEqual({ reason: 'names_nothing' });
+  });
+
+  it('refuses the Korean self-help tells', () => {
+    for (const statement of ['나 자신에게 솔직한 계단 오르기.', '진정한 나를 찾아 계단 오르기.', '성장을 받아들이며 계단 오르기.', '있는 그대로의 나로 계단 오르기.', '과정을 믿고 계단 오르기.']) {
+      expect(principleVoiceIssue(statement, ['계단을 오르며 생각해요.'], 'ko-KR')?.reason, statement).toBe('stock_phrase');
+    }
+  });
+});
+
 describe('principleRepairNote', () => {
   it('says what to change in plain words, with no dash, quoting only the candidate', () => {
     const notes = [
@@ -51,5 +91,29 @@ describe('principleRepairNote', () => {
     expect(notes[0]).toMatch(/^Candidate 1: It names nothing from their saves/);
     expect(notes[1]).toContain('Change exactly: "Stay true to yourself".');
     for (const note of notes) expect(usesDash(note)).toBe(false);
+  });
+
+  it('keeps the whole repair context within the ceiling, and asks nothing when no note fits', () => {
+    const base = (characters: number): DistillPrinciplesInput => ({ profileId: 'p', preferredLocale: 'en-US', currentPrinciples: [], currentEntries: [],
+      signals: [{ id: 's1', statement: 'x'.repeat(characters), evidenceCount: 3, firstEvidenceAt: null, lastEvidenceAt: null, tomAppearances: 1 }] });
+    const refused = [0, 1, 2].map(index => ({ index, issue: { reason: 'stock_phrase' as const, tokens: ['trust the process'] } }));
+    // Signals and saves at their own full budgets: the notes still fit.
+    const full = base(PRINCIPLE_INPUT_LIMITS.characters - 400);
+    const pad = (input: DistillPrinciplesInput, room: number) => {
+      input.saves = [{ signalIds: ['s1'], material: '' }];
+      input.saves[0]!.material = 'y'.repeat(room - renderPrincipleDistillContext(input).length);
+    };
+    pad(full, PRINCIPLE_DISTILL_CONTEXT_MAX - PRINCIPLE_SAVE_LIMITS.repairCharacters);
+    expect(renderPrincipleDistillContext(full).length).toBe(PRINCIPLE_DISTILL_CONTEXT_MAX - PRINCIPLE_SAVE_LIMITS.repairCharacters);
+    const repaired = principleRepairInput(full, refused)!;
+    expect(repaired.repair).toHaveLength(3);
+    expect(renderPrincipleDistillContext(repaired).length).toBeLessThanOrEqual(PRINCIPLE_DISTILL_CONTEXT_MAX);
+    // At the ceiling already: no repair, never an oversized request.
+    const atMax = base(10);
+    pad(atMax, PRINCIPLE_DISTILL_CONTEXT_MAX - 40);
+    expect(renderPrincipleDistillContext(atMax).length).toBe(PRINCIPLE_DISTILL_CONTEXT_MAX - 40);
+    expect(principleRepairInput(atMax, refused)).toBeNull();
+    // Each note names the candidate by number and carries no statement.
+    expect(repaired.repair![0]).toBe('Candidate 1: It is advice that fits anyone. Drop the stock phrase and say the particular choice their saves show. Change exactly: "trust the process".');
   });
 });

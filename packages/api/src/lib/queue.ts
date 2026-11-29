@@ -695,6 +695,9 @@ export async function enqueueTopOfMindRefresh(
 /** What a hunch job was asked after: a save, or a Not quite on a hunch. */
 export type GenerateHunchPayload = { inspirationId: string } | { afterHunchId: string };
 
+/** How long a hunch job that yields to a newer save's job waits before it checks again. */
+const HUNCH_WAIT_MS = 30_000;
+
 /** A hunch after a save, while the profile has no reading yet (insight goal,
  * phase 3). Keyed by the save, so a retried capture asks once. */
 export async function enqueueHunchAfterSave(profileId: string, inspirationId: string,
@@ -1352,8 +1355,11 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       const save = readString(job.payload, "inspirationId"), after = readString(job.payload, "afterHunchId");
       if (!save && !after) return dropPoisonPayload(job);
       const provider = await getDefaultModelProvider();
-      await writeHunchForProfile(getDb(), provider, { profileId: job.profileId, ...(save ? { newestId: save, askedAt: coerceDate(job.createdAt) } : {}),
+      const outcome = await writeHunchForProfile(getDb(), provider, { profileId: job.profileId, ...(save ? { newestId: save } : {}),
         beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
+      /* A newer save's hunch job is still to run: check again after it, so
+         this one writes if that one fails for good. A hold returns the attempt. */
+      if (outcome === 'waiting') throw new BackgroundJobHeldError(new Date(Date.now() + HUNCH_WAIT_MS), 'A newer save writes the hunch first');
       return;
     }
     case "react_to_save": {

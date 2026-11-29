@@ -1163,11 +1163,15 @@ attachment's enrichment finishing `ready` asks for the hunch the capture could
 not: only for an app save with no typed words, while no reading is live, under
 its own key (`generate_hunch:…:enriched:…`), inserted only (a conflict
 does nothing), so a concurrent or later enrichment never resets or re-runs it.
-A save's job is dropped as overtaken only when the newer save's own hunch job
-will read everything (it is still pending or running, or it ran after this
-job was asked). A newer save that asks for nothing (an agent's save, a save
-whose job failed for good, a photo read before its job could see the older
-save) no longer silences the hunch until the person's next app save.
+One job writes per burst of saves: of the saves that asked for a hunch, the
+newest one's job writes. An older job yields while a newer save's hunch job
+is pending or running (it is held and checks again 30 seconds later, its
+attempt returned), and is done once such a job has run with a hunch written
+since it was asked. A save that asked for nothing (an agent's save) never
+counts, and a newer job that failed for good, or ran and wrote nothing,
+leaves the older job to write, so the hunch is never silenced by one failed
+job. The write holds a per-profile advisory lock, so two writers can never
+leave two pending hunches.
 
 ### 4. What code enforces after the model answers
 
@@ -1762,16 +1766,26 @@ whole). A save a first review already reads as an excerpt is not shown twice.
 The instruction asks for at least one ordinary concrete thing from the cited
 saves, while the context test still bars proper nouns, amounts and dates.
 Then a deterministic gate in the reader's style (`principle-quality.ts`): a
-candidate that clears the structural checks must reuse at least one concrete
-word from the saves shown behind its cited signals (`reusesConcreteSourceWord`,
-silent across scripts and when nothing concrete was shown), and must carry no
-dash, none of the reading's stock phrases nor the self-help tells ("stay true
-to yourself", "trust the process", "embrace growth"), and for Korean no
-formal 니다 ending or retired word. When the gates refuse every otherwise sound
-candidate, ONE repair call (`distill:repair`, cached and fenced like every
-step, in its own 900-character note budget) carries the reasons from
-controlled codes with each refused statement and its own offending words;
-what still fails is dropped. No other model call is added. A pre-grounding
+candidate that clears the structural checks must reuse at least one ordinary
+concrete word from what the writer was shown of the saves behind its cited
+signals (their words, the question answered, reflections, attachment
+readings and link titles; never a hostname or file name). Proper nouns do
+not count, since principles stay free of them: in "Jeju Olle trail" only the
+trail does, and saves that offer only names leave nothing to ask for. Korean
+words meet across particles (책은 and 책을, 집으로 and 집에서); a conjugated act
+may stay apart. The gate is silent across scripts. A candidate must also
+carry no dash, none of the reading's stock phrases nor the self-help tells in
+English ("stay true to yourself", "trust the process") or Korean (나 자신에게,
+진정한 나, 과정을 믿), and for Korean no formal 니다 ending or retired word.
+When the gates refuse every otherwise sound candidate, ONE repair call
+(`distill:repair`, cached and fenced like every step) carries the reasons:
+each refused candidate by its number, a controlled instruction and only its
+own offending words, never its statement or any save. The whole repair
+context stays within the provider ceiling (the saves' budget leaves room for
+it); when not even one note fits, no repair is asked. What still fails is
+dropped. The repair sits outside the four-calls-per-pass cap, so a repairing
+pass can ground and compare as much as any other, and inside the hourly
+account budget. No other model call is added. A pre-grounding
 log line (`[principles] distillation assessment`) records why a Principle
 surfaced: the mode, signals, saves and excerpts shown, candidates proposed,
 refusals by gate, whether the repair ran, and for each candidate still

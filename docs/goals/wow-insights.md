@@ -245,13 +245,15 @@ Result (2026-11-28, `insight/hunch-principles`, not yet measured live):
   nothing to show writes no version). One more path silenced it: a save's job was
   dropped whenever a newer save existed, even one that never asks (an agent's save, a
   save whose job failed for good, a photo read before its job could see the older
-  save). A job is now dropped only when the newer save's own hunch job will read
-  everything (`hunches.db.test.ts`).
+  save). Now one job writes per burst: the newest save that asked writes, older jobs
+  wait for it and write themselves if it fails for good, and a per-profile lock keeps
+  one pending hunch (`hunches.db.test.ts`, `hunch-burst.db.test.ts`).
 - Principles read the saves through `renderSaveMaterial`, and a deterministic gate
-  (`principle-quality.ts`) holds each to the person's own nouns: it reuses a concrete
-  word from the saves behind its signals and carries no dash, stock or self-help
-  phrase, or Korean style break. One repair call when every sound candidate is
-  refused, nothing more. See `docs/generation.md`, Layer 4.
+  (`principle-quality.ts`) holds each to the person's own nouns: it reuses an ordinary
+  (not proper) concrete word from what it was shown of the saves behind its signals,
+  Korean words meeting across particles, and carries no dash, English or Korean stock
+  or self-help phrase, or Korean style break. One repair call when every sound
+  candidate is refused, outside the per-pass cap and inside the hourly budget. See `docs/generation.md`, Layer 4.
 - Not done here: principles are not yet in the eval or scored by the judge (the
   judge has no principle path yet); the live numbers for both halves are still to
   be taken.

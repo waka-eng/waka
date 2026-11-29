@@ -15,7 +15,11 @@ export function principleWork(options:PrincipleWorkOptions){
   const {db,profileId,billingProfileId,inputHash,revision,jobId}=options;
   let calls=0;
   let completed:Map<string,unknown>|null=null;
-  return {async run<T>(stepKey:string,operation:()=>Promise<T>,validate:(value:unknown)=>T):Promise<T>{
+  /* `outsidePassCap`: the one distillation repair (insight goal, phase 5).
+     It never uses up one of a pass's four calls, so a repairing pass can still
+     ground and compare as much as any other; the hourly account budget
+     below still counts it. */
+  return {async run<T>(stepKey:string,operation:()=>Promise<T>,validate:(value:unknown)=>T,runOptions:{outsidePassCap?:boolean}={}):Promise<T>{
     const key=and(eq(principleGenerationSteps.profileId,profileId),eq(principleGenerationSteps.inputHash,inputHash),eq(principleGenerationSteps.stepKey,stepKey),eq(principleGenerationSteps.kind,'model'));
     if(!completed){
       const rows=await db.select({key:principleGenerationSteps.stepKey,response:principleGenerationSteps.response}).from(principleGenerationSteps)
@@ -23,7 +27,7 @@ export function principleWork(options:PrincipleWorkOptions){
       completed=new Map(rows.map(row=>[row.key,row.response]));
     }
     if(completed.has(stepKey))return validate(completed.get(stepKey));
-    if(calls>=PRINCIPLE_WORK_LIMITS.callsPerPass)throw new BackgroundJobHeldError(new Date(Date.now()+1000),'Principle comparisons continue in the next pass');
+    if(!runOptions.outsidePassCap&&calls>=PRINCIPLE_WORK_LIMITS.callsPerPass)throw new BackgroundJobHeldError(new Date(Date.now()+1000),'Principle comparisons continue in the next pass');
     const reservation=await db.transaction(async tx=>{
       const owners=await tx.select({id:profiles.id,accountId:profiles.accountId,groupId:profiles.groupId}).from(profiles).where(inArray(profiles.id,[profileId,billingProfileId])).orderBy(asc(profiles.id)).for('key share',{noWait:true});
       const target=owners.find(row=>row.id===profileId),payer=owners.find(row=>row.id===billingProfileId);
@@ -51,7 +55,7 @@ export function principleWork(options:PrincipleWorkOptions){
       return {id:row!.id};
     });
     if('cached' in reservation){completed.set(stepKey,reservation.cached);return validate(reservation.cached);}
-    calls++;
+    if(!runOptions.outsidePassCap)calls++;
     try{
       const result=validate(await operation());
       if(JSON.stringify(result).length>PRINCIPLE_WORK_LIMITS.responseCharacters)throw new Error('Principle result exceeds checkpoint budget');

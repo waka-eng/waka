@@ -40,9 +40,9 @@ import { selectIndependentEvidence } from './signal-lifecycle.js';
 import {loadSignalEvidence} from './review-evidence.js';
 import { loadOwnedReadingOriginals, READING_ORIGINAL_LIMIT } from './reading-originals.js';
 import { readingSourceFingerprint } from './top-of-mind-quality.js';
-import {FIRST_PRINCIPLE_EXCERPT_LIMITS,PRINCIPLE_COMPARISON_LIMITS,PRINCIPLE_GROUNDING_LIMITS,PRINCIPLE_INPUT_LIMITS,PRINCIPLE_SAVE_LIMITS,selectPrincipleInput,renderPrincipleDistillContext,renderPrincipleGroundingContext} from './principle-input.js';
-import { principleRepairNote, principleVoiceIssue, type PrincipleVoiceIssue } from './principle-quality.js';
-import { hasSaveMaterial, loadSaveMaterials, renderSaveMaterial, saveSourceTexts } from './save-material.js';
+import {FIRST_PRINCIPLE_EXCERPT_LIMITS,PRINCIPLE_COMPARISON_LIMITS,PRINCIPLE_DISTILL_CONTEXT_MAX,PRINCIPLE_GROUNDING_LIMITS,PRINCIPLE_INPUT_LIMITS,PRINCIPLE_SAVE_LIMITS,selectPrincipleInput,renderPrincipleDistillContext,renderPrincipleGroundingContext} from './principle-input.js';
+import { principleGateTexts, principleRepairInput, principleVoiceIssue, type PrincipleVoiceIssue } from './principle-quality.js';
+import { hasSaveMaterial, loadSaveMaterials, renderSaveMaterial } from './save-material.js';
 import {parseDistilledPrinciples,parsePrincipleRelation,parsePrincipleGrounding,principleDistillInstruction,principleGroundingInstruction,PRINCIPLE_RELATION_JUDGE_SYSTEM_INSTRUCTION,PRINCIPLE_GROUNDING_SYSTEM_INSTRUCTION} from '../queue/gemini.js';
 import {principleMaterialKey} from './principle-material-key.js';
 import {principleWork} from './principle-work.js';
@@ -448,7 +448,8 @@ async function addDistillSaves(
   const linked = new Map<string, string[]>();
   for (const offset of [0, 1]) {
     for (const signal of input.signals) {
-      const ids = evidence.get(signal.id)?.originalIds ?? firstById.get(signal.id)?.origins.map(origin => origin.id) ?? [];
+      const direct = evidence.get(signal.id)?.originalIds ?? [];
+      const ids = direct.length ? direct : firstById.get(signal.id)?.origins.map(origin => origin.id) ?? [];
       const id = ids[offset];
       if (!id || excerpted.has(id) || (!linked.has(id) && linked.size === PRINCIPLE_SAVE_LIMITS.saves)) continue;
       linked.set(id, [...new Set([...(linked.get(id) ?? []), signal.id])]);
@@ -460,7 +461,9 @@ async function addDistillSaves(
     if (current?.revision !== revision.revision) throw new Error('Generation inputs changed; retry current inputs');
     return loadSaveMaterials(tx, revision.profileId, [...linked.keys()]);
   }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
-  const budget = renderPrincipleDistillContext(input).length + PRINCIPLE_SAVE_LIMITS.promptCharacters;
+  // Their own budget, and never into the room the one repair's notes need.
+  const budget = Math.min(renderPrincipleDistillContext(input).length + PRINCIPLE_SAVE_LIMITS.promptCharacters,
+    PRINCIPLE_DISTILL_CONTEXT_MAX - PRINCIPLE_SAVE_LIMITS.repairCharacters);
   const saves: NonNullable<DistillPrinciplesInput['saves']> = [];
   for (const [id, signalIds] of linked) {
     const material = materials.get(id);
@@ -468,7 +471,7 @@ async function addDistillSaves(
     saves.push({ signalIds, material: renderSaveMaterial(material, PRINCIPLE_SAVE_LIMITS.saveCharacters) });
     // Whole saves only: one that does not fit is left out, never cut further.
     if (renderPrincipleDistillContext({ ...input, saves }).length > budget) { saves.pop(); continue; }
-    for (const signalId of signalIds) note(signalId, id, saveSourceTexts(material));
+    for (const signalId of signalIds) note(signalId, id, principleGateTexts(material));
   }
   if (saves.length) input.saves = saves;
   return shown;
@@ -622,8 +625,8 @@ export async function refreshPrinciplesForProfile(
      saves shown behind its cited signals and pass the reader's voice gates.
      Returns what those gates refused. */
   const screen=(candidates:PrincipleCandidate[])=>{
-    const refused:Array<{candidate:PrincipleCandidate;issue:PrincipleVoiceIssue}>=[];
-    for (const candidate of candidates.slice(0, PRINCIPLE_MAX_CANDIDATES_PER_RUN)) {
+    const refused:Array<{index:number;issue:PrincipleVoiceIssue}>=[];
+    for (const [index,candidate] of candidates.slice(0, PRINCIPLE_MAX_CANDIDATES_PER_RUN).entries()) {
       const statement = candidate.statement.trim();
       const cited = [...new Set(candidate.citedSignalIds)];
 
@@ -656,7 +659,7 @@ export async function refreshPrinciplesForProfile(
       }
       const issue=principleVoiceIssue(statement,cited.flatMap(id=>shownSaves.get(id)?.texts??[]),preferredLocale);
       if (issue) {
-        refused.push({candidate,issue});
+        refused.push({index,issue});
         result.dropped += 1;
         continue;
       }
@@ -668,19 +671,16 @@ export async function refreshPrinciplesForProfile(
   };
   const refused=screen(distilled.candidates);
   /* ONE REPAIR, only when the voice gates refused everything that was
-     otherwise sound: the reasons (controlled codes, each refused statement
-     and its own offending words) go back once; what still fails is dropped.
-     The only model call this phase adds. */
+     otherwise sound: the reasons (controlled codes, the candidate's number
+     and its own offending words, never source text) go back once; what
+     still fails is dropped. The only model call this phase adds. It sits
+     outside the per-pass call cap, so it never takes a grounding or
+     comparison call from the pass, and inside the hourly account budget.
+     When not even one note fits the context ceiling, no repair is asked. */
   let repairRefused:typeof refused|null=null;
-  if(!valid.length&&refused.length){
-    const notes:string[]=[];
-    for(const [index,{candidate,issue}] of refused.entries()){
-      const line=`${principleRepairNote(index,issue)} It said: "${candidate.statement.trim().slice(0,PRINCIPLE_MAX_STATEMENT_LENGTH)}"`;
-      if([...notes,line].join('\n').length>PRINCIPLE_SAVE_LIMITS.repairCharacters)break;
-      notes.push(line);
-    }
-    const repairInput:DistillPrinciplesInput={...distillInput,repair:notes};
-    const repaired=await work.run('distill:repair',()=>provider.distillPrinciples(repairInput),distill(repairInput));
+  const repairInput=!valid.length&&refused.length?principleRepairInput(distillInput,refused):null;
+  if(repairInput){
+    const repaired=await work.run('distill:repair',()=>provider.distillPrinciples(repairInput),distill(repairInput),{outsidePassCap:true});
     repairRefused=screen(repaired.candidates);
   }
   const voiceCounts=(rows:typeof refused)=>rows.reduce<Record<string,number>>((counts,{issue})=>({...counts,[issue.reason]:(counts[issue.reason]??0)+1}),{});
