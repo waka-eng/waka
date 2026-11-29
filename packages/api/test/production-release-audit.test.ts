@@ -31,7 +31,7 @@ function fixture(){
 }
 it('accepts stage-scoped runtime and durable event wiring without returning credential values',async()=>{
  const {auditProductionRelease}=await load(),f=fixture(),r=auditProductionRelease(f);
- expect(r.passed).toBe(true);expect(Object.keys(r.checks)).toHaveLength(57);expect(r.checks.proxyHopsBehindPrivateOrigin).toBe(true);expect(r.checks.apiNewHumanEnrollmentEnabled).toBe(true);expect(r.checks).not.toHaveProperty('apiNewHumanEnrollmentOff');expect(JSON.stringify(r)).not.toMatch(/PRIVATE_DB|PRIVATE_KEY/);
+ expect(r.passed).toBe(true);expect(Object.keys(r.checks)).toHaveLength(57);expect(r.checks.proxyHopsUnset).toBe(true);expect(r.checks.apiNewHumanEnrollmentEnabled).toBe(true);expect(r.checks).not.toHaveProperty('apiNewHumanEnrollmentOff');expect(JSON.stringify(r)).not.toMatch(/PRIVATE_DB|PRIVATE_KEY/);
  expect(r.checks.sendPolicyScoped).toBe(true);expect(r.checks.cleanupIamIsolated).toBe(true);
  expect(r.actualLatePutExercise).toBe(false);expect(r.externalAlertDeliveryVerified).toBe(false);
 });
@@ -113,15 +113,12 @@ it('requires production signup closed and human secrets absent in API/worker/pri
  const f=fixture();Object.assign(f.consumerEnv,{WAKA_TURNSTILE_SECRET:'SYNTHETIC_PRIVATE_HUMAN_KEY'});const r=auditProductionRelease(f);expect(r.checks.cleanupNoSignupSecrets).toBe(false);expect(r.checks.cleanupIsolated).toBe(false);expect(r.passed).toBe(false);
 });
 
-it('refuses a proxy hop count on a stage whose API Function URL is public, and accepts it behind AWS_IAM',async()=>{
+it('refuses any proxy hop count in production until the API origin is private',async()=>{
  const {auditProductionRelease}=await load();
- for(const [authType,passes] of [['NONE',false],['AWS_IAM',true],[undefined,false]] as const){
+ for(const hops of ['0','1']){
   const f=fixture(),read=f.read;
-  const report=auditProductionRelease({...f,read:(args:string[])=>{
-   if(args[1]==='get-function-url-config'){if(authType===undefined)throw Error('no url read');return {AuthType:authType};}
-   const row=read(args);if(args.at(-1)!==f.outputs.apiFunctionName||!('Environment' in row))return row;
-   return {...row,Environment:{Variables:{...row.Environment!.Variables,WAKA_TRUSTED_PROXY_HOPS:'1'}}};}});
-  expect(report.checks.proxyHopsBehindPrivateOrigin).toBe(passes);
-  if(!passes)expect(report.passed).toBe(false);
+  const report=auditProductionRelease({...f,read:(args:string[])=>{const row=read(args);if(args.at(-1)!==f.outputs.apiFunctionName||!('Environment' in row))return row;
+   return {...row,Environment:{Variables:{...row.Environment!.Variables,WAKA_TRUSTED_PROXY_HOPS:hops}}};}});
+  expect(report.checks.proxyHopsUnset).toBe(false);expect(report.passed).toBe(false);
  }
 });

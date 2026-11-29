@@ -930,5 +930,6 @@
   "settingsPasskeyHere": "Passkey on one device",
   "settingsPasskeyRemove": "Remove",
   "settingsPasskeyLast": "This passkey is the only way into this account, so it stays.",
-  "settingsPasskeyFailed": "Couldn’t remove the passkey. Try again."
+  "settingsPasskeyFailed": "Couldn’t remove the passkey. Try again.",
+  "firstVisitKeepWait": "Too many tries for now. Try again later."
 }

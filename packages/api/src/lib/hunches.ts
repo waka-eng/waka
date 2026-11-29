@@ -10,6 +10,7 @@
  * Only while there is no live reading: once one exists, the reading is what
  * the creature says, and no more hunches are written.
  */
+import { profileIsGuest } from './first-visit.js';
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { hunches, inspirations, profiles, signalEvidence, signals, topOfMindEntries, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
@@ -114,6 +115,8 @@ export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider,
   profileId: string; beforeCommit?: (tx: Tx) => Promise<void>;
 }): Promise<'written' | 'skipped'> {
   if (!provider.writeHunch) return 'skipped';
+  /* the backstop: a job queued for a first visit (by any path) writes nothing */
+  if (await profileIsGuest(db, input.profileId)) return 'skipped';
   // Taken first, before anything this run reads: every later answer is after it.
   const mark = await answerMark(db, input.profileId);
   if (await hasLiveReading(db, input.profileId)) return 'skipped';

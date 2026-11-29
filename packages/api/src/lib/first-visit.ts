@@ -302,3 +302,23 @@ export async function guestAllowance(tx: Pick<Db, 'execute'>, profileId: string)
   if (!row || row.saves >= limits.savesPerGuest) throw new GuestSaveLimitError();
   return { reaction: row.reactions < limits.reactionsPerGuest };
 }
+
+/** Whether a profile belongs to a first visit not yet kept. Hunches and
+    other insight work never run for one: a guest saves, hears the line
+    back, and keeps; nothing else of the product spends on it. */
+export async function profileIsGuest(db: Pick<Db, 'select'>, profileId: string): Promise<boolean> {
+  const [row] = await db.select({ guestExpiresAt: accounts.guestExpiresAt }).from(profiles)
+    .innerJoin(accounts, eq(accounts.id, profiles.accountId)).where(eq(profiles.id, profileId)).limit(1);
+  return row?.guestExpiresAt != null;
+}
+
+/** Keep-by-password "taken" answers one guest may hear an hour. */
+export const GUEST_TAKEN_PER_HOUR = 5;
+/** Whether this guest has heard "taken" too often this hour; locked per
+    guest so two racing asks cannot both slip under. */
+export async function guestTakenRefused(tx: Pick<Db, 'execute'>, accountId: string): Promise<boolean> {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('waka.first-visit.taken:' || ${accountId}::text, 0))`);
+  const [row] = await tx.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM guest_keep_refusals
+    WHERE account_id = ${accountId}::uuid AND created_at > clock_timestamp() - interval '1 hour'`);
+  return (row?.n ?? 0) >= GUEST_TAKEN_PER_HOUR;
+}

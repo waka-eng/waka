@@ -16,7 +16,7 @@ const bytea = customType<{ data: Uint8Array<ArrayBuffer>; driverData: Buffer }>(
  * "It requires them to create an account even before they know what
  * they're getting themselves into." So a visitor saves first, as a guest
  * (`accounts.guest_expires_at`), and keeps what they made last, with a
- * passkey, Google or a password. These three tables hold
+ * passkey, Google or a password. These four tables hold
  * only what that needs, and nothing a dump could replay:
  *
  *   guest_starts         one row per guest made, to count guests per
@@ -25,6 +25,7 @@ const bytea = customType<{ data: Uint8Array<ArrayBuffer>; driverData: Buffer }>(
  *                        address; null when the proxy topology is not
  *                        declared (`resolveLoginSource`). No account FK:
  *                        erasing a guest must not hand its slot back.
+ *   guest_keep_refusals  a guest told an address is taken (five an hour).
  *   account_passkeys     a WebAuthn credential that signs in to one
  *                        account. The public key only; the private key
  *                        never leaves the person's device.
@@ -79,4 +80,18 @@ export const webauthnChallenges = pgTable('webauthn_challenges', {
   check('webauthn_challenges_shape', sql`${t.purpose} IN ('register','sign_in')
     AND (${t.purpose} = 'sign_in') = (${t.sessionId} IS NULL)
     AND ${t.challengeHash} ~ '^[0-9a-f]{64}$' AND ${t.expiresAt} > ${t.createdAt}`),
+]);
+
+/**
+ * A GUEST ASKING TO KEEP INTO AN ADDRESS THAT IS TAKEN. Keep by password says
+ * so, as `/signup` does; these rows cap how often one guest may hear it (five
+ * an hour), so a guest cannot sweep addresses. Keyed by the guest's own
+ * account and erased with it: it can never hold anyone else back.
+ */
+export const guestKeepRefusals = pgTable('guest_keep_refusals', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  accountId: uuid('account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('guest_keep_refusals_account_idx').on(t.accountId, t.createdAt),
 ]);

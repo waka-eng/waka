@@ -233,7 +233,7 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
   const failedKeep = (reason: unknown) => {
     const code = reason instanceof ApiError ? reason.code : undefined;
     setSheetError(say(code === 'email_taken' ? 'firstVisitEmailTaken' : code === 'guest_gone' ? 'firstVisitGone'
-      : code === 'keep_wait' ? 'profilePasswordWait' : reason instanceof ApiError && reason.status === 0 ? 'loginNetworkError'
+      : code === 'keep_wait' ? 'firstVisitKeepWait' : reason instanceof ApiError && reason.status === 0 ? 'loginNetworkError'
         : reason instanceof ApiError && reason.status === 400 ? 'loginEmailCheck' : 'firstVisitPasskeyFailed'));
   };
   const withPasskey = async (keeping: boolean) => {

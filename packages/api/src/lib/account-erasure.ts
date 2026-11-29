@@ -53,16 +53,13 @@ import {
   backgroundJobs,
   deletedInspirations,
   attachments,
-  groupMembers,
-  groupMembershipEvents,
-  groupTopOfMindAffirmations,
-  groupTopOfMindProposals,
   profiles,
   topOfMindEntries,
   topOfMindEntrySignals,
   topOfMinds,
 } from "../db/index.js";
 import { getDb } from "./db.js";
+import { leaveEveryGroup } from "./group-departure.js";
 
 type WakaDb = ReturnType<typeof getDb>;
 
@@ -170,105 +167,11 @@ export async function eraseAccount(
     const profileIds = currentProfiles.map(row => row.id);
     const pendingKeys = (await readAttachmentKeys(tx, profileIds)).filter(key => !deletedKeys.has(key));
     if (pendingKeys.length) return pendingKeys;
-    if (profileIds.length > 0) {
-      /* THE DOOR IS MARKED BEFORE THE SEAT GOES. Erasing is leaving every
-         room at once; the ledger records it the way `leaveGroup` would, and
-         the profile delete below then sets the mark's name null — the room
-         keeps "someone left", which is exactly what erasure leaves behind. */
-      const seats = await tx
-        .select({ groupId: groupMembers.groupId, profileId: groupMembers.profileId })
-        .from(groupMembers)
-        .where(inArray(groupMembers.profileId, profileIds));
-      if (seats.length > 0) {
-        await tx.insert(groupMembershipEvents).values(
-          seats.map((seat) => ({
-            groupId: seat.groupId,
-            profileId: seat.profileId,
-            kind: "left" as const,
-          })),
-        );
-      }
-
-      /* LIVE HANDS ARE WITHDRAWN; SETTLED ONES ARE HISTORY. An open
-         proposal is an unanswered ask — it leaves with the asker. A stance
-         on someone else's open proposal is a live vote — it goes the way a
-         removed member's does (the 0a rule). Everything already settled
-         stays, and the profile cascade turns its names into departed marks. */
-      const openProposalIds = tx
-        .select({ id: groupTopOfMindProposals.id })
-        .from(groupTopOfMindProposals)
-        .where(eq(groupTopOfMindProposals.status, "open"));
-      await tx
-        .delete(groupTopOfMindAffirmations)
-        .where(
-          and(
-            inArray(groupTopOfMindAffirmations.profileId, profileIds),
-            inArray(groupTopOfMindAffirmations.proposalId, openProposalIds),
-          ),
-        );
-      await tx
-        .delete(groupTopOfMindProposals)
-        .where(
-          and(
-            inArray(groupTopOfMindProposals.proposedByProfileId, profileIds),
-            eq(groupTopOfMindProposals.status, "open"),
-          ),
-        );
-    }
-
-    /**
-     * NO ROOM IS LEFT WITHOUT AN OWNER.
-     *
-     * Erasing an account deletes its profiles, which cascades away their
-     * `group_members` rows — and if one of those carried `role: 'owner'`, the
-     * room is left with members and nobody able to rename it, remove anyone,
-     * or close it. Leaving a room always handed the seat on
-     * (`promoteSuccessorOwner`, which lived in `routes/groups-membership.ts`
-     * until the rooms came out on 2026-10-15); deleting an account is leaving
-     * every room at once and owes the same courtesy.
-     *
-     * THIS STAYS, EVEN THOUGH NOBODY CAN REACH A ROOM ANY MORE. Founder:
-     * "방 없애" — the doors are gone and the writers with them, but the five
-     * tables are KEPT and so are their rows: real `group_members` with
-     * `role = 'owner'` are still in the database, and the heir hand-off is
-     * still the difference between a surviving room and an unadministrable
-     * one. Erasure has to keep working over these tables for exactly as long
-     * as they exist, which is the whole reason no migration was written.
-     *
-     * This is the second half of the fix for the cascade that used to take the
-     * whole room: `groups.created_by_profile_id` is now `ON DELETE SET NULL`
-     * (migration 0004), so the room survives its creator — and this makes sure
-     * it survives as something its remaining members can still administer,
-     * rather than a room frozen at whatever it was.
-     *
-     * Longest-standing member first, the same rule `promoteSuccessorOwner`
-     * uses, so the outcome does not depend on which way you left.
-     */
-    if (profileIds.length > 0) {
-      const owned = await tx
-        .select({ groupId: groupMembers.groupId })
-        .from(groupMembers)
-        .where(
-          and(inArray(groupMembers.profileId, profileIds), eq(groupMembers.role, "owner")),
-        );
-
-      const leaving = new Set(profileIds);
-      for (const groupId of new Set(owned.map((row) => row.groupId))) {
-        const roll = await tx
-          .select({ id: groupMembers.id, profileId: groupMembers.profileId })
-          .from(groupMembers)
-          .where(eq(groupMembers.groupId, groupId))
-          .orderBy(asc(groupMembers.createdAt), asc(groupMembers.id));
-        /* everyone except the profiles about to disappear with this account */
-        const heir = roll.find((row) => !leaving.has(row.profileId));
-        if (heir) {
-          await tx
-            .update(groupMembers)
-            .set({ role: "owner" })
-            .where(eq(groupMembers.id, heir.id));
-        }
-      }
-    }
+    /* LEAVING EVERY GROUP AT ONCE (`group-departure.ts`, shared with the
+       re-proof of an unproven credential): the door is marked before the
+       seat goes, live hands are withdrawn, settled ones stay as the group's
+       history, and no group is left without an owner. */
+    await leaveEveryGroup(tx, profileIds);
 
     /* THE CITATIONS LEAVE BEFORE THE CASCADE RUNS. `entry_signals` points
        three ways with mixed actions — entry CASCADE, signal SET NULL, owner

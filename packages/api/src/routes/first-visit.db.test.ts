@@ -29,7 +29,8 @@ import { eraseAccount } from '../lib/account-erasure.js';
 import { sweepExpiredGuests } from '../lib/first-visit.js';
 import { issueSignInChallenge, usedChallengeExpiry } from '../lib/passkeys.js';
 import { setDefaultModelProviderForTests, type ModelProvider } from '../lib/model-provider.js';
-import { drainBackgroundJobs } from '../lib/queue.js';
+import { drainBackgroundJobs, enqueueHunchAfterEnrichment, enqueueProfileHunch } from '../lib/queue.js';
+import { writeHunchForProfile } from '../lib/hunches.js';
 
 const WEB = 'http://localhost:3010';
 let t: TestDatabase;
@@ -163,6 +164,18 @@ describe('a first visit', () => {
     expect(bearer.status).toBe(403);
   });
 
+  it('never gets a hunch, by any path: not after a save, not after a picture is read, not from a queued job', async () => {
+    const { browser, profile } = await guest();
+    const [save] = await t.sql`INSERT INTO inspirations(profile_id, text) VALUES (${profile.id}, '') RETURNING id`;
+    expect(await enqueueHunchAfterEnrichment(profile.id, save.id)).toBeNull();
+    expect(await enqueueProfileHunch(profile.id)).toBeNull();
+    expect((await saveWords(browser, 'Words that would ask for a hunch.')).status).toBe(201);
+    expect(await t.sql`SELECT id FROM background_jobs WHERE type = 'generate_hunch'`).toHaveLength(0);
+    const writeHunch = vi.fn();
+    expect(await writeHunchForProfile(state.db, { writeHunch } as never, { profileId: profile.id })).toBe('skipped');
+    expect(writeHunch).not.toHaveBeenCalled();
+  });
+
   it('saves a few things, each asking for its line back once, and no more than its limits', async () => {
     vi.stubEnv('WAKA_GUEST_SAVES', '3');
     vi.stubEnv('WAKA_GUEST_REACTIONS', '2');
@@ -257,14 +270,18 @@ describe('keeping it', () => {
     expect((await browser.post('/api/auth/keep/password', { email: 'someone@waka.invalid', password: 'synthetic-password' })).status).toBe(400);
   });
 
-  it('matches /signup: a taken address is said so, never throttled, and the keep recognises this browser like signup', async () => {
+  it('matches /signup: a taken address is said so, five times an hour per guest, never from the shared login budget', async () => {
     const taken: string[] = [];
-    for (let i = 0; i < 12; i += 1) { const email = `${randomUUID()}@example.test`; taken.push(email); await t.sql`INSERT INTO accounts(email) VALUES (${email})`; }
+    for (let i = 0; i < 6; i += 1) { const email = `${randomUUID()}@example.test`; taken.push(email); await t.sql`INSERT INTO accounts(email) VALUES (${email})`; }
     const { browser } = await guest();
-    for (const email of taken) expect((await keepByPassword(browser, email)).status).toBe(409);
+    for (const email of taken.slice(0, 5)) expect((await keepByPassword(browser, email)).status).toBe(409);
+    const held = await keepByPassword(browser, taken[5]!);
+    expect(held.status).toBe(429);
+    expect(await held.json()).toMatchObject({ code: 'keep_wait' });
+    /* its own count, nobody else's: the login budgets are untouched, and another guest keeps */
     expect(await t.sql`SELECT count(*)::int AS n FROM login_failures`).toEqual([{ n: 0 }]);
-    const email = `${randomUUID()}@example.test`;
-    const kept = await keepByPassword(browser, email);
+    const other = await guest(new Browser());
+    const kept = await keepByPassword(other.browser, `${randomUUID()}@example.test`);
     expect(kept.status).toBe(200);
     expect(kept.headers.getSetCookie().some((cookie) => cookie.startsWith('waka_login_device='))).toBe(true);
   });

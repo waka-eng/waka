@@ -1,3 +1,4 @@
+import { profileIsGuest } from "./first-visit.js";
 import {indexEmbeddingSource,EmbeddingIndexNeedsRetry} from './embedding-indexer.js';
 import {readEmbeddingIndexPolicy} from './embedding-index-coordination.js';
 import {EMBEDDING_2_SPACE} from './embedding-2-space.js';
@@ -757,6 +758,8 @@ export function hunchJobKey(profileId: string): string {
  */
 export async function enqueueProfileHunch(profileId: string,
   transaction?: Pick<ReturnType<typeof getDb>, "execute" | "select">, options: { immediate?: boolean } = {}): Promise<EnqueueResult | null> {
+  /* never for a first visit not yet kept (`lib/first-visit.ts`) */
+  if (await profileIsGuest(transaction ?? getDb(), profileId)) return null;
   if (await hasLiveReading(transaction ?? getDb(), profileId)) return null;
   return upsertProfileHunch(profileId, transaction, options);
 }
@@ -784,6 +787,8 @@ export async function enqueueHunchAfterSave(profileId: string,
  */
 export async function enqueueHunchAfterEnrichment(profileId: string, inspirationId: string): Promise<EnqueueResult | null> {
   const db = getDb();
+  /* never for a first visit not yet kept: an image-only save reaches here */
+  if (await profileIsGuest(db, profileId)) return null;
   if (await hasLiveReading(db, profileId)) return null;
   if (!(await hunchWindowIds(db, profileId)).includes(inspirationId)) return null;
   return upsertProfileHunch(profileId);
