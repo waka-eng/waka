@@ -15,6 +15,7 @@ import { formatMessage, t, type SupportedLocale } from "../lib/locales";
 import { principleReviewMessage } from "../lib/principle-review-message";
 import { readProfileText, writeProfileText } from "../lib/profile-storage";
 import { numWords } from "../lib/words";
+import { BreathWords } from "./BreathWords";
 
 /** Maximum number of patterns shown on the card. Eligibility comes from the server. */
 const GROUND_SEATS = 3;
@@ -141,7 +142,7 @@ export function PrinciplesGround({ creature, locale, profileId, whose = "own", h
             wears `.jar-char-bubble-body` — the same fill, grain, light and
             tail — and ends in the same foot row. */}
         <div className="jar-char-bubble-body waka-ground-bubble">
-          <span className="jar-char-bubble-reading" role="status">{line}</span>
+          <span className="jar-char-bubble-reading" role="status"><BreathWords text={line} /></span>
           {!agent && !readingLine && count < GROUND_SEATS && onNewSave ? (
             <span className="jar-char-bubble-acts">
               <button type="button" className="jar-char-bubble-act" onClick={onNewSave}>

@@ -14,6 +14,7 @@ import { createFeedback, fetchPrinciples, type ApiPrinciple } from "../lib/api";
 import { formatMessage, t, type SupportedLocale } from "../lib/locales";
 import { monthTag } from "../lib/words";
 import { useOptionalAuth } from "../lib/auth-context";
+import { BreathWords } from "./BreathWords";
 
 type Phase = "loading" | "ready" | "failed";
 
@@ -331,7 +332,7 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
           {arriving ? (
             <div className="waka-ground-hero waka-ground-hero--ready waka-held-first-hero" style={{ ["--charge" as string]: 1 }}>
               <div className="jar-char-bubble-body waka-ground-bubble waka-held-first">
-                <span className="jar-char-bubble-reading" role="status">{say(agent ? "worldPrinciplesFirstAgent" : "worldPrinciplesFirst")}</span>
+                <span className="jar-char-bubble-reading" role="status"><BreathWords text={say(agent ? "worldPrinciplesFirstAgent" : "worldPrinciplesFirst")} /></span>
               </div>
               <span className="waka-ground-being" data-crossing-target="96" style={{ ["--being" as string]: "98px" }}><Companion size={96} handle={creature} /></span>
             </div>

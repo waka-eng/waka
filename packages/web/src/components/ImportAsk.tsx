@@ -17,6 +17,7 @@ import { FILE_ACCEPT } from '../lib/api/file-accept';
 import { PHOTO_ACCEPT } from '../lib/inspiration-photo';
 import type { ImportDoor } from '../lib/day-one-import';
 import { t, type SupportedLocale } from '../lib/locales';
+import { BreathWords } from './BreathWords';
 
 export function ImportAsk(props: {
   locale: SupportedLocale;
@@ -27,7 +28,7 @@ export function ImportAsk(props: {
   const say = (key: Parameters<typeof t>[1]) => t(props.locale, key);
   return (
     <>
-      <span className="jar-char-bubble-reading">{say('worldImportAsk')}</span>
+      <span className="jar-char-bubble-reading"><BreathWords text={say('worldImportAsk')} /></span>
       <span className="jar-char-bubble-acts">
         <button type="button" className="jar-char-bubble-act" onClick={() => props.onOpen('photos')}>{say('worldImportPhotos')}</button>
         <button type="button" className="jar-char-bubble-act" onClick={() => props.onOpen('files')}>{say('worldImportFiles')}</button>

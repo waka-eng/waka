@@ -100,7 +100,8 @@ import { PrincipleShare } from '../components/PrincipleShare';
 import { SHARED_KEY, SHARED_MAX_AGE_MS, sharedText, type SharedPayload } from '../components/ShareArrival';
 import { ShareSheet, inspirationShareTarget, type ShareTarget } from '../components/ShareSheet';
 import { type CreatureSpot } from '../components/CrossingCompanion';
-import { prefersStillness } from '../lib/motion';
+import { DUR, prefersStillness } from '../lib/motion';
+import { BreathWords } from '../components/BreathWords';
 import { toolName } from '../lib/tool-name';
 import { ReviewEvidence } from '../components/ReviewEvidence';
 import type { ApiSignalReviewEvidence } from '../lib/api/signals';
@@ -1166,9 +1167,20 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      holds itself to clearing its press timers, and that has to mean all of
      them or the rule is decoration. */
   const graceTimer = useRef<number | null>(null);
+  /* ═══ THE BUBBLE IS A BREATH (design "WAKA dreamy pass", a) ═══════════
+     A tap on the creature lets what it was saying dissolve back into it
+     (`--dur-dissolve`), and only then does the next line well up from the
+     tail. `breath` keys the bubble's body, so each line is a new arrival
+     and the stylesheet's well-up runs once for it. Where nothing can
+     animate (reduced motion, or an engine without animations) nothing
+     waits: the line changes at once, as before. */
+  const [dissolving, setDissolving] = useState(false);
+  const [breath, setBreath] = useState(0);
+  const dissolveTimer = useRef<number | null>(null);
   useEffect(() => () => {
     if (litTimer.current !== null) window.clearTimeout(litTimer.current);
     if (graceTimer.current !== null) window.clearTimeout(graceTimer.current);
+    if (dissolveTimer.current !== null) window.clearTimeout(dissolveTimer.current);
   }, []);
   /** The loop's own fallback line, reachable from a press. Assigned inside
       the frame effect, where it is written. */
@@ -2136,18 +2148,28 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const current = promptChoiceRef.current.scope === promptScope ? promptChoiceRef.current.kind : 'reading';
     const next = to && promptLines.includes(to) ? to : promptLines[(promptLines.indexOf(current) + 1) % promptLines.length]!;
     promptChoiceRef.current = { scope: promptScope, kind: next };
-    setPromptChoice(promptChoiceRef.current);
-    speechEpoch += 1;
-    speechSealed.current = false;
-    if (graceTimer.current !== null) { window.clearTimeout(graceTimer.current); graceTimer.current = null; }
-    setCharSay('');
+    const speak = () => {
+      dissolveTimer.current = null;
+      setDissolving(false);
+      setBreath(n => n + 1);
+      setPromptChoice(promptChoiceRef.current);
+      speechEpoch += 1;
+      speechSealed.current = false;
+      if (graceTimer.current !== null) { window.clearTimeout(graceTimer.current); graceTimer.current = null; }
+      setCharSay('');
+      if (next === 'activity' && sayLineRef.current) sayTheWeatherRef.current(sayLineRef.current);
+    };
     setLit(true);
     setBarBeckon(n => n + 1);
     simApiRef.current?.flourish();
     feel('light');
     if (litTimer.current !== null) window.clearTimeout(litTimer.current);
     litTimer.current = window.setTimeout(() => setLit(false), LIT_MS);
-    if (next === 'activity' && sayLineRef.current) sayTheWeatherRef.current(sayLineRef.current);
+    if (dissolveTimer.current !== null) window.clearTimeout(dissolveTimer.current);
+    const canBreathe = !prefersStillness() && typeof Element !== 'undefined' && typeof Element.prototype.animate === 'function';
+    if (!canBreathe) { speak(); return; }
+    setDissolving(true);
+    dissolveTimer.current = window.setTimeout(speak, DUR.dissolve);
   }, [atNowView, reviewing, promptLines, reviewRetry, loadClaims, promptScope, setCharSay]);
   useEffect(() => {
     if (atNowView && !reviewing && promptChoice.scope === promptScope) return;
@@ -9825,7 +9847,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
             /* THE WEEK, OFFERED IN THE READING'S PLACE, once. */
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body">
-                <span className="jar-char-bubble-reading" role="status">{say('worldWeekOffer')}</span>
+                <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldWeekOffer')} /></span>
                 <span className="jar-char-bubble-acts">
                   <button type="button" className="jar-char-bubble-act" onClick={() => { setWeekCard(weekOffer); setWeekOffer(null); }}>{say('worldWeekSeeIt')}</button>
                 </span>
@@ -9927,14 +9949,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
                    anything. Everything else the creature says arrives
                    through `charSay`, which is always the lighter weight. */
                 <div
-                  className={`jar-char-bubble${(lead && !standingAsAgent) || agentSays ? ' jar-char-bubble--reading' : ''}`}
+                  className={`jar-char-bubble${(lead && !standingAsAgent) || agentSays ? ' jar-char-bubble--reading' : ''}${dissolving ? ' jar-char-bubble--dissolving' : ''}`}
                   data-invites={standingAsAgent || agentSays ? undefined : lead ? 'chat' : hunch || importRun || askToImport ? undefined : 'save'}
                   data-jar-chrome="1"
                   /* Both states of this bubble are pressable — a reading and
                      the empty line — so the flag is unconditional. */
                   data-jar-interactive="1"
                 >
-                  <span className="jar-char-bubble-body">
+                  <span key={breath} className="jar-char-bubble-body">
                     {(
                       /* THE READING IS A DOOR; THE EMPTY LINE IS NOT.
                          Founder: "the speech bubble should show its top of
@@ -10043,10 +10065,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
                            old line stands struck through while it rethinks
                            and the new reading takes its place when it lands. */
                         notQuite.phase === 'asking'
-                          ? <span className="jar-char-bubble-reading" role="status">{say('worldReadingCloser')}</span>
+                          ? <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldReadingCloser')} /></span>
                           : <>
                             <span className="waka-reading-old">{notQuite.old}</span>
-                            <span className="jar-char-bubble-reading" role="status">{say(notQuite.phase === 'slow' ? 'worldReadingRethinkSlow' : 'worldReadingRethinking')}</span>
+                            <span className="jar-char-bubble-reading" role="status"><BreathWords text={say(notQuite.phase === 'slow' ? 'worldReadingRethinkSlow' : 'worldReadingRethinking')} /></span>
                           </>
                       ) : lead && !standingAsAgent ? (
                         <>
@@ -10135,14 +10157,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
                           /* ═══ A HUNCH (insight goal, phase 3) ═══ See
                              `pollHunch`: asked, then answered in place. */
                           hunchStep?.phase === 'asking'
-                            ? <span className="jar-char-bubble-reading" role="status">{say('worldReadingCloser')}</span>
+                            ? <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldReadingCloser')} /></span>
                             : hunchStep?.phase === 'thinking' ? <>
                               <span className="waka-reading-old">{hunchStep.old}</span>
-                              <span className="jar-char-bubble-reading" role="status">{say('worldReadingRethinking')}</span>
+                              <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldReadingRethinking')} /></span>
                             </> : hunchStep?.phase === 'thanks'
-                              ? <span className="jar-char-bubble-reading" role="status">{say('worldHunchThanks')}</span>
+                              ? <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldHunchThanks')} /></span>
                               : <>
-                                <span className="jar-char-bubble-reading">{hunch.body}</span>
+                                <span className="jar-char-bubble-reading"><BreathWords text={hunch.body} /></span>
                                 <span className="jar-char-bubble-acts">
                                   <button type="button" className="jar-char-bubble-act" onClick={answerHunchYes}>{say('worldBubbleYes')}</button>
                                   <button type="button" className="jar-char-bubble-act"
@@ -10161,7 +10183,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                             {/* STRIPPED: the "I might be noticing" eyebrow;
                                 Yes / Not really already make it a question.
                                 Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience". */}
-                            <span className="jar-char-bubble-reading">{tentativeClaim.statement}</span>
+                            <span className="jar-char-bubble-reading"><BreathWords text={tentativeClaim.statement} /></span>
                             <span className="jar-char-bubble-acts">
                               <button type="button" className="jar-char-bubble-act" disabled={answering}
                                 onClick={() => { void answerTentative(tentativeClaim, 'true'); }}>{say('worldBubbleYes')}</button>
@@ -10178,7 +10200,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                           <ImportAsk locale={locale} onOpen={door => (door === 'photos' ? importPhotosRef : importFilesRef).current?.click()}
                             onNotNow={() => answerImport('not_now')} />
                         ) : <>
-                          <span className="jar-char-bubble-reading">{restingWord}</span>
+                          <span className="jar-char-bubble-reading"><BreathWords text={restingWord} /></span>
                           {/* NEVER ON THE AGENT. Founder, 2026-10-15: "you
                               cannot add inspiration for the agent mode. only
                               your agent can add inspiration. remove that as
@@ -10205,7 +10227,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'principles' ? (
             <div className="jar-char-bubble" data-invites="star" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body">
-                <span className="jar-char-bubble-reading" role="status">{say('worldCompanionPrinciplesPrompt')}</span>
+                <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldCompanionPrinciplesPrompt')} /></span>
                 <span className="jar-char-bubble-acts">
                   <button type="button" className="jar-char-bubble-act" onClick={toPrinciples}>{say('worldBubbleSeeAll')}</button>
                 </span>
@@ -10215,7 +10237,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           {offeredShare && !standingAsAgent && memoryScope?.profileId === storageScope?.profileId && !mouthOpen && !turning ? (
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body">
-                <span className="jar-char-bubble-reading" role="status">{say('worldShareArrived')}</span>
+                <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldShareArrived')} /></span>
                 <span className="jar-char-bubble-of">“{offeredShare.preview}”</span>
                 <span className="jar-char-bubble-acts">
                   <button type="button" className="jar-char-bubble-act" onClick={takeOfferedShare}>{say('worldShareAddNote')}</button>
