@@ -72,6 +72,13 @@ export const topOfMinds = pgTable(
     replacedAt: timestamp("replaced_at", { withTimezone: true }),
 
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /**
+     * WHEN THE MATERIAL WAS READ (migration 0098, 2026-11-28): the start of
+     * the snapshot this version was written from, which precedes its commit
+     * by however long the model calls took. A later refresh counts material
+     * newer than this as new. NULL on versions written before the column.
+     */
+    materialAsOf: timestamp("material_as_of", { withTimezone: true }),
   },
   (table) => ({
     ownerExclusive: check(

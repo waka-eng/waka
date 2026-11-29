@@ -316,7 +316,11 @@ it('requires two sources per entry, not merely somewhere in the model context', 
   reply = async () => ({ entries: [{ ...proposed().entries[0]!, citedSignalIds: [signalIds[0]!] }] });
   const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
   try {
-    await expect(refresh()).rejects.toThrow(/publication checks: checks_single_source=1/);
+    // The writer is told why once, then the same gate rejects the same answer
+    // again (2026-11-28): one retry with reasons, never a silent publication.
+    await expect(refresh()).rejects.toThrow(/publication checks: checks_single_source=2/);
+    expect(synthesize).toHaveBeenCalledTimes(2);
+    expect(synthesize.mock.calls[1]![0].revision?.reasons).toEqual([expect.stringContaining('at least two different saves')]);
     const event = log.mock.calls.find(call => call[0] === '[top-of-mind] publication rejected');
     expect(JSON.parse(event![1] as string)).toEqual({ profileId, locale: 'en-US', stage: 'checks',
       reason: 'single_source', count: 1, entryIndex: 0, fields: [], distinctOrigins: 1 });

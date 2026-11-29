@@ -42,3 +42,11 @@ it('counts ambiguous failures without assuming zero charges, even with a broken 
   expect(JSON.parse(write.mock.calls[0][0] as string)).toMatchObject({outcome:'unknown',UnpricedRequests:1});
   write.mockImplementation(()=>{throw new Error('Broken log');});expect(()=>recordModelUsage('openrouter','conversation reply',null,50,'unknown')).not.toThrow();
 });
+
+it('attributes reading-judge tokens without adding a billing estimate or metric dimension', () => {
+  const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+  recordModelUsage('openai', 'top-of-mind judge', { usage: { input_tokens: 120, output_tokens: 24 } }, 10, 'received');
+  const usage = JSON.parse(String(write.mock.calls[0][0]));
+  expect(usage).toMatchObject({ operation: 'top_of_mind_judge', inputTokens: 120, outputTokens: 24, costStatus: 'unknown' });
+  expect(usage).not.toHaveProperty('_aws');
+});

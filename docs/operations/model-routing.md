@@ -4,7 +4,7 @@ The single reviewed task/provider profile is [model-profile.json](../../infra/mo
 SST uses it for explicit `development`, `dev` and `production` stages; other
 stages retain their existing selection. A source candidate is not a live rollout.
 Its native provider is OpenAI Responses: Terra-low for text and supported vision,
-Sol-medium for reading drafts, Terra-low for mandatory publication review.
+Sol-medium writes Top of Mind drafts. Sol-low ranks candidates and checks that publication is supported by the cited saves.
 The existing prompt builders and application parsers are shared. No tool use,
 streaming, Pro mode, server-side conversation history or automatic paid fallback
 is added. Existing completion caps, human locks, ownership, citations, currentness,
