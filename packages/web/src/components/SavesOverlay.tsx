@@ -46,7 +46,7 @@ import { DialogSurface } from "./DialogSurface";
 import { NotePage } from "./NotePage";
 import { SurfaceHeader, useNativeBack, type BackKind } from "./SurfaceHeader";
 import { leadPicture, onlyAttachments, SavedPhoto } from "./SavedPhoto";
-import { prefersStillness } from "../lib/motion";
+import { DUR, prefersStillness, scriptEasing } from "../lib/motion";
 import { AttachmentPreview } from "./AttachmentPreview";
 import { InspirationAttachments } from "./InspirationAttachments";
 import { SavedImageWords } from "./ImageWords";
@@ -99,7 +99,34 @@ const UNDO_MS = 6000;
 const DOWNLOAD_SAID_MS = 5000;
 
 /** How long a sheet takes to drop back down; `claims.css` `waka-sheet-down` matches. */
-const SHEET_DROP_MS = 220;
+/* The drop is `material.css`'s `waka-sheet-drop`, `--dur-close` long; the
+   sheet leaves when it ends, and this is only the fallback if no end comes
+   (a tab in the background, an engine that skips it). */
+const SHEET_DROP_MS = DUR.close + 120;
+/* Likewise the rise (`waka-sheet-rise`, `--dur-glide`). */
+const SHEET_RISE_MS = DUR.glide + 120;
+/* And the reduced-motion fade it leaves on instead (`--dur-fade`). */
+const SHEET_FADE_MS = DUR.fade + 120;
+
+/** Where the sheet is right now, mid-rise or at rest, held inline so taking
+    its animation off does not move it. Returns the offset in px. */
+function heldAt(node: HTMLElement): number {
+  const now = typeof getComputedStyle === "function" ? getComputedStyle(node).translate : "";
+  const raw = now && now !== "none" ? now.split(/\s+/)[1] ?? "0" : "0";
+  /* `translate` keeps a percentage as a percentage (the rise starts 30%
+     below), and a percentage of `translate` is of the sheet's own height. */
+  const y = raw.endsWith("%") ? (Number.parseFloat(raw) || 0) / 100 * node.offsetHeight : Number.parseFloat(raw) || 0;
+  node.style.translate = y ? `0 ${y}px` : "";
+  return y;
+}
+
+/** Back to its mark from wherever it was let go, on the float. */
+function settleBack(node: HTMLElement) {
+  const from = node.style.translate;
+  node.style.translate = "";
+  if (!from || prefersStillness() || typeof node.animate !== "function") return;
+  node.animate([{ translate: from }, { translate: "0 0" }], { duration: DUR.close, easing: scriptEasing("float") });
+}
 /** How far the sheet's grabber is dragged down before it closes. */
 const SHEET_DRAG_CLOSE_PX = 80;
 
@@ -208,7 +235,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
 }): JSX.Element {
   const say = useCallback((key: Parameters<typeof t>[1]) => t(locale, key), [locale]);
   /* A SHEET GOES BACK DOWN THE WAY IT CAME UP: its "<" and Escape drop it
-     (`waka-sheet-down`, `SHEET_DROP_MS`) and only then leave. Under reduced
+     (`waka-sheet-drop`, ending on its `animationend`) and only then leave. Under reduced
      motion, or with no layout to animate, it leaves at once. */
   const sheetPage = useRef<HTMLDivElement>(null);
   /* The drop's timer is cleared if the sheet goes some other way first, and
@@ -220,20 +247,45 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
   /* IT RISES ONCE (founder, 2026-11-27: coming back from an inspiration, the
      list "animate[d] again bottom to top ... super motion sickness"). After
      its first rise the sheet comes back in place. */
-  const sheetRisen = useRef(false);
+  /* One piece of state, read by the guard below and by the class: risen
+     when its rise has ENDED, not before (marking it early took the float
+     off mid-way; code review, 2026-11-29). */
+  const [risen, setRisen] = useState(false);
+  const markRisen = useCallback(() => setRisen(true), []);
   useEffect(() => {
-    if (!sheet || sheetRisen.current) return undefined;
-    const id = window.setTimeout(() => { sheetRisen.current = true; }, 400);
-    return () => window.clearTimeout(id);
-  }, [sheet]);
+    if (!sheet || risen) return undefined;
+    const node = sheetPage.current;
+    const ended = (event: AnimationEvent) => { if (event.target === node && event.animationName === "waka-sheet-rise") markRisen(); };
+    node?.addEventListener("animationend", ended);
+    const id = window.setTimeout(markRisen, SHEET_RISE_MS);
+    return () => { window.clearTimeout(id); node?.removeEventListener("animationend", ended); };
+  }, [sheet, risen, markRisen]);
+  /* Where the sheet was when the grabber was taken: mid-rise it is still
+     below its mark, and the drag starts from there rather than jumping. */
+  const dragBase = useRef(0);
   const dragMoved = useRef(false);
   useEffect(() => () => window.clearTimeout(dropTimer.current), []);
   const backOut = useCallback(() => {
     const node = sheetPage.current;
-    if (!sheet || !node || prefersStillness() || typeof node.getAnimations !== "function") { onBackNow.current(); return; }
+    if (!sheet || !node || typeof node.getAnimations !== "function") { onBackNow.current(); return; }
     if (node.dataset.leaving) return;
     node.dataset.leaving = "1";
-    dropTimer.current = window.setTimeout(() => onBackNow.current(), SHEET_DROP_MS);
+    /* Under reduced motion it does not fall: it fades where it stands
+       (`waka-soft-out`, `--dur-fade`), and leaves when that ends. */
+    const still = prefersStillness();
+    const outName = still ? "waka-soft-out" : "waka-sheet-drop";
+    /* Leaves when the drop has ended, so it never vanishes mid-fall. */
+    let gone = false;
+    const leave = () => {
+      if (gone) return;
+      gone = true;
+      window.clearTimeout(dropTimer.current);
+      node.removeEventListener("animationend", ended);
+      onBackNow.current();
+    };
+    const ended = (event: AnimationEvent) => { if (event.target === node && event.animationName === outName) leave(); };
+    node.addEventListener("animationend", ended);
+    dropTimer.current = window.setTimeout(leave, still ? SHEET_FADE_MS : SHEET_DROP_MS);
   }, [sheet]);
   /* THE ARCHIVE'S RECORDER, OWNED BY THE CALLER (L12), read from the
      provider `Home` mounts around its world (`ArchiveRecorderProvider`). It
@@ -1305,27 +1357,37 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
     <>
       {/* THE DIM ABOVE A SHEET CLOSES IT (iOS sheets; audit, 2026-11-26). */}
       {sheet && !open ? <button type="button" className="waka-sheet-scrim" tabIndex={-1} aria-hidden="true" onClick={backOut} /> : null}
-    <div ref={sheetPage} className={`waka-page${open ? " waka-page--note" : sheet ? ` waka-page--sheet${sheetRisen.current ? " waka-page--sheet-risen" : ""}` : ""}`}>
+    <div ref={sheetPage} className={`waka-page${open ? " waka-page--note" : sheet ? ` waka-page--sheet${risen ? " waka-page--sheet-risen" : ""}` : ""}`}>
       {/* THE GRABBER IS THE WAY DOWN (founder, 2026-11-26: "to pull the
           sheet down, let user use the - button. remove the x"). A tap closes
           it; a drag past `SHEET_DRAG_CLOSE_PX` sends it down from where the
           finger left it, and short of that it settles. Escape still closes. */}
       {sheet && !open ? <button type="button" className="waka-sheet-grab" aria-label={say("worldClose")}
         onClick={() => { if (dragMoved.current) { dragMoved.current = false; return; } backOut(); }}
-        onPointerDown={e => { dragFrom.current = e.clientY; dragMoved.current = false; e.currentTarget.setPointerCapture?.(e.pointerId); if (sheetPage.current) sheetPage.current.dataset.dragging = "1"; }}
+        onPointerDown={e => {
+          dragFrom.current = e.clientY; dragMoved.current = false; e.currentTarget.setPointerCapture?.(e.pointerId);
+          /* TAKEN MID-RISE, IT STAYS WHERE IT IS: the rise's own position
+             is held inline before the rise is taken off, so there is no
+             one-frame jump, and the drag carries on from there. */
+          dragBase.current = sheetPage.current ? heldAt(sheetPage.current) : 0;
+          /* Only the RISE comes off (`data-held`, which the stylesheet
+             answers with the clear alone): the sheet's fade and blur carry on
+             to their own end. It does not rise again after this. */
+          if (sheetPage.current) { sheetPage.current.dataset.held = "1"; sheetPage.current.dataset.dragging = "1"; }
+        }}
         onPointerMove={e => {
           if (dragFrom.current === null || !sheetPage.current) return;
           if (Math.abs(e.clientY - dragFrom.current) > 4) dragMoved.current = true;
-          sheetPage.current.style.translate = `0 ${Math.max(0, e.clientY - dragFrom.current)}px`;
+          sheetPage.current.style.translate = `0 ${Math.max(0, dragBase.current + e.clientY - dragFrom.current)}px`;
         }}
         onPointerUp={e => {
           const node = sheetPage.current; const from = dragFrom.current; dragFrom.current = null;
           if (!node || from === null) return;
           delete node.dataset.dragging;
           if (e.clientY - from > SHEET_DRAG_CLOSE_PX) { backOut(); return; }
-          node.style.translate = "";
+          settleBack(node);
         }}
-        onPointerCancel={() => { dragFrom.current = null; if (sheetPage.current) { delete sheetPage.current.dataset.dragging; sheetPage.current.style.translate = ""; } }} /> : null}
+        onPointerCancel={() => { dragFrom.current = null; if (sheetPage.current) { delete sheetPage.current.dataset.dragging; settleBack(sheetPage.current); } }} /> : null}
       <DialogSurface
         {...listScroll}
         /* ═══ AN OPEN NOTE IS A PAGE, NOT A COLUMN IN THE ARCHIVE ════════

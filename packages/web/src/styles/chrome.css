@@ -318,7 +318,7 @@ select {
   font-family: inherit;
   font-size: var(--t-input);
   outline: none;
-  transition: border-color 0.2s ease;
+  transition: border-color 0.2s var(--ease-settle);
 }
 .field-input::placeholder,
 input::placeholder,
@@ -428,9 +428,9 @@ button[type="submit"]:not([class]) {
      shared rule in claims.css, "A WORD THAT CAN BE PRESSED"). */
   text-decoration: none;
   transition:
-    color 0.2s ease,
-    opacity 0.2s ease,
-    text-shadow 0.2s ease;
+    color 0.2s var(--ease-settle),
+    opacity 0.2s var(--ease-settle),
+    text-shadow 0.2s var(--ease-settle);
 }
 .btn-primary:disabled,
 button:disabled {
@@ -440,7 +440,7 @@ button:disabled {
 a {
   color: var(--w-muted);
   text-decoration: none;
-  transition: color 0.2s ease;
+  transition: color 0.2s var(--ease-settle);
 }.login-link:hover,
 a:hover,
 .login-link:focus-visible,
@@ -542,7 +542,7 @@ a:focus-visible {
   background: color-mix(in srgb, var(--moon-warm) 6%, transparent);
   color: var(--w-ink);
   border: 1px solid var(--w-edge);
-  transition: border-color 0.2s ease;
+  transition: border-color 0.2s var(--ease-settle);
 }
 /* it still has to answer the hand, and it cannot do it the way everything
    else does: `global.css` wanted to invert it to ink on hover, which is the
@@ -901,21 +901,9 @@ a:focus-visible {
    The two that keep it have no canvas behind them: the door and the public
    page are the only surfaces in this product that are genuinely flat, and
    the tile is the one thing stopping them looking like a different app. */
-.login-shell::after,
-.waka-public::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 3;
-  pointer-events: none;
-  mix-blend-mode: overlay;
-  opacity: 0.09;
-  background-image: url("data:image/svg+xml;utf8,\
-<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'>\
-<filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/></filter>\
-<rect width='140' height='140' filter='url(%23n)' opacity='0.55'/></svg>");
-  background-repeat: repeat;
-}
+/* The film grain this page wore over its ground is gone with the rest of
+   the interface's grain (founder, 2026-11-28: "bubbly but not like noisy
+   gradient styles"). The world's canvas keeps its own. */
 
 /* THE RHYTHM. The world breathes between its three sections; this page had
    form-density — every label 22px under the last. Sections now separate by a
@@ -1281,7 +1269,7 @@ body .login-card .btn-doorway {
   /* a pill says it can be pressed by being one; no line under its word
      (founder, 2026-11-27: "dont underline the buttons") */
   text-decoration: none;
-  transition: opacity 0.18s ease;
+  transition: opacity 0.18s var(--ease-settle);
 }
 /* THE PAIR STANDS AT ONE HEIGHT (polish pass, founder 2026-11-27: "make it
    look 'polished' for all buttons"). Sign in is 48 tall; Continue with
@@ -1801,7 +1789,7 @@ button.jar-tile-face,
    the canvas wraps — at spaces only, so Korean keeps its words whole
    (`keep-all`), and inside a word only when one word is wider than the
    line (`anywhere`) — and no scrollbar, at rest or while typing. */
-.jar-thing-share .jar-share-inline { position:absolute; box-sizing:border-box; min-height:0; margin:0; border:0; resize:none; overflow:hidden; background:transparent; color:transparent; caret-color:transparent; cursor:text; text-wrap:wrap; word-break:keep-all; overflow-wrap:anywhere; hyphens:none; transition:background-color .18s ease, color .18s ease; }
+.jar-thing-share .jar-share-inline { position:absolute; box-sizing:border-box; min-height:0; margin:0; border:0; resize:none; overflow:hidden; background:transparent; color:transparent; caret-color:transparent; cursor:text; text-wrap:wrap; word-break:keep-all; overflow-wrap:anywhere; hyphens:none; transition:background-color .18s var(--ease-settle), color .18s var(--ease-settle); }
 /* While typing the field grows to its words (`--share-grow`, set by the
    sheet) down to the card's foot, so no line and no caret is hidden; only
    past the foot does it scroll. */
@@ -1838,7 +1826,7 @@ button.jar-tile-face,
 /* THE FOUR LOOKS, as small cards at the card's own proportions. */
 .jar-share-looks { display:flex; gap:var(--sp-12); justify-content:center; align-items:flex-end; margin-block:var(--sp-4); }
 .jar-thing-share .jar-share-look,
-.jar-principle-share .jar-share-look { display:grid; place-items:center; min-width:var(--sp-44); min-height:var(--sp-44); padding:var(--sp-4); border:1px solid transparent; border-radius:var(--sp-8); opacity:.55; transition:opacity .2s ease, border-color .2s ease; }
+.jar-principle-share .jar-share-look { display:grid; place-items:center; min-width:var(--sp-44); min-height:var(--sp-44); padding:var(--sp-4); border:1px solid transparent; border-radius:var(--sp-8); opacity:.55; transition:opacity .2s var(--ease-settle), border-color .2s var(--ease-settle); }
 .jar-share-look:hover,.jar-share-look:focus-visible { opacity:.85; }
 .jar-share-look[aria-pressed="true"] { opacity:1; border-color:var(--w-edge); }
 .jar-share-swatch { display:flex; flex-direction:column; justify-content:center; gap:var(--sp-4); box-sizing:border-box; width:28px; padding:0 var(--sp-6); border-radius:var(--sp-4); border:1px solid var(--w-edge); }
@@ -1942,12 +1930,12 @@ button.jar-tile-face,
   content:""; position:absolute; inset:calc(-1 * var(--sp-12)) calc(-1 * var(--sp-18));
   z-index:-1; pointer-events:none; border-radius:50%; opacity:.2;
   background:radial-gradient(ellipse,color-mix(in srgb,var(--w-warm) 30%,transparent),transparent 70%);
-  transition:opacity 180ms ease,transform 180ms ease;
+  transition:opacity 180ms var(--ease-settle),transform 180ms var(--ease-settle);
 }
 .jar-mouth-rest:not(.jar-mouth-rest--said):hover::before,.jar-mouth-rest:not(.jar-mouth-rest--said):focus-visible::before,
 .jar .jar-capture-shortcut:hover::before,.jar .jar-capture-shortcut:focus-visible::before { opacity:.75; transform:scale(1.04); }
 .jar-mouth-rest:not(.jar-mouth-rest--said):hover,.jar .jar-capture-shortcut:hover { background:linear-gradient(110deg,var(--w-warm),var(--w-ink) 65%,var(--w-warm)); }
-.jar-spark-core,.jar-spark-rays { transform-box:view-box; transform-origin:center; transition:opacity 180ms ease,transform 180ms ease; }
+.jar-spark-core,.jar-spark-rays { transform-box:view-box; transform-origin:center; transition:opacity 180ms var(--ease-settle),transform 180ms var(--ease-settle); }
 .jar-spark-rays { opacity:.6; }
 .jar-mouth-rest:not(.jar-mouth-rest--said):hover .jar-spark-rays,.jar-mouth-rest:not(.jar-mouth-rest--said):focus-visible .jar-spark-rays,.jar-mouth-rest:not(.jar-mouth-rest--said):active .jar-spark-rays,
 .jar .jar-capture-shortcut:hover .jar-spark-rays,.jar .jar-capture-shortcut:focus-visible .jar-spark-rays,.jar .jar-capture-shortcut:active .jar-spark-rays { opacity:1; transform:scale(1.12); }

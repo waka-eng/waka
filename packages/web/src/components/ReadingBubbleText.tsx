@@ -2,6 +2,7 @@ import { lazy, Suspense, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DialogSurface } from './DialogSurface';
 import { SurfaceHeader } from './SurfaceHeader';
+import { BreathWords } from './BreathWords';
 import { t, type SupportedLocale } from '../lib/locales';
 
 import type { ReadingDetailActions } from './ReadingDetails';
@@ -58,7 +59,7 @@ export function ReadingBubbleText({ text, locale, onShare, onChat, chatDisabled,
           reaches its end too (code review, 2026-11-13). */}
       <span ref={words} className="jar-char-bubble-reading" tabIndex={0} role="region" aria-label={say('worldNowTitle')}
         onContextMenu={onShare || edit || onNotQuite ? event => { event.preventDefault(); setMore(true); } : undefined}
-        onPointerDown={onShare || edit || onNotQuite ? hold : undefined} onPointerUp={letGo} onPointerLeave={letGo} onPointerCancel={letGo}>{text}</span>
+        onPointerDown={onShare || edit || onNotQuite ? hold : undefined} onPointerUp={letGo} onPointerLeave={letGo} onPointerCancel={letGo}><BreathWords text={text} /></span>
     </span>
     {hasWhy || onChat || onShare || edit || onNotQuite ? <span className="jar-char-bubble-acts">
       {hasWhy && onWhy ? <button type="button" className="jar-char-bubble-act" onClick={onWhy}>{whyLabel ?? say('worldReadingWhy')}</button> : null}

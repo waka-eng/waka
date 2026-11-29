@@ -100,7 +100,8 @@ import { PrincipleShare } from '../components/PrincipleShare';
 import { SHARED_KEY, SHARED_MAX_AGE_MS, sharedText, type SharedPayload } from '../components/ShareArrival';
 import { ShareSheet, inspirationShareTarget, type ShareTarget } from '../components/ShareSheet';
 import { type CreatureSpot } from '../components/CrossingCompanion';
-import { prefersStillness } from '../lib/motion';
+import { DUR, prefersStillness } from '../lib/motion';
+import { BreathWords } from '../components/BreathWords';
 import { toolName } from '../lib/tool-name';
 import { ReviewEvidence } from '../components/ReviewEvidence';
 import type { ApiSignalReviewEvidence } from '../lib/api/signals';
@@ -1166,10 +1167,107 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      holds itself to clearing its press timers, and that has to mean all of
      them or the rule is decoration. */
   const graceTimer = useRef<number | null>(null);
+  /* ═══ THE BUBBLE IS A BREATH (design "WAKA dreamy pass", a) ═══════════
+     A tap on the creature lets whatever bubble is showing (the reading, a
+     line, the review's, the week's offer) dissolve back into it
+     (`--dur-dissolve`, `.jar--dissolving`), and only then does the next
+     line well up from the tail (`.jar--breath-a` / `-b`), whichever line it
+     is. The breath is ONLY for what the person caused (a tap, an answer) and
+     only for that one arrival: it comes off when its motion ends, so a line
+     that arrives on its own later (the return to the reading, an overlay
+     closing, a reading from the server) only clears into view. The two
+     names let a quick second tap restart it without remounting anything.
+     While a bubble dissolves it is inert. Where nothing can animate (reduced
+     motion, or an engine without animations) nothing waits. */
+  const [dissolving, setDissolving] = useState(false);
+  const [breathing, setBreathing] = useState<'' | 'a' | 'b'>('');
+  const breathCount = useRef(0);
+  const breathTimer = useRef<number | null>(null);
+  const dissolveTimer = useRef<number | null>(null);
+  /** The well-up, for what the person just caused. */
+  const breathe = useCallback(() => {
+    breathCount.current += 1;
+    setBreathing(breathCount.current % 2 ? 'a' : 'b');
+    if (breathTimer.current !== null) window.clearTimeout(breathTimer.current);
+    /* the longest part of it is the glow under the tail (`jar-bubble-bridge`);
+       under reduced motion it is only the soft fade in */
+    breathTimer.current = window.setTimeout(() => { breathTimer.current = null; setBreathing(''); },
+      (prefersStillness() ? DUR.fade : DUR.bridge) + 120);
+  }, []);
+  /** The line a tap is dissolving toward, until it is said. */
+  const pendingLine = useRef<CompanionPrompt | null>(null);
+  /* STILL WHILE IT GOES: every bubble showing, and any that mounts during
+     the dissolve, is made inert; only the ones this dissolve marked are made
+     live again. A focused act that would go inert hands its focus to the
+     creature, which is what was pressed. */
+  const stilled = useRef<Set<HTMLElement>>(new Set());
+  const stillWatch = useRef<MutationObserver | null>(null);
+  const stillBubbles = useCallback((on: boolean) => {
+    if (!on) {
+      stillWatch.current?.disconnect();
+      stillWatch.current = null;
+      for (const bubble of stilled.current) bubble.removeAttribute('inert');
+      stilled.current.clear();
+      return;
+    }
+    const jar = document.querySelector<HTMLElement>('.jar');
+    if (!jar) return;
+    const mark = (bubble: HTMLElement) => {
+      if (bubble.hasAttribute('inert')) return;
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && bubble.contains(focused)) {
+        /* to the creature that was pressed; where its press is not drawn,
+           to the world it stands in, never to <body> */
+        const creature = jar.querySelector<HTMLElement>('.jar-char-press');
+        if (creature) creature.focus({ preventScroll: true });
+        else {
+          if (!jar.hasAttribute('tabindex')) jar.setAttribute('tabindex', '-1');
+          jar.focus({ preventScroll: true });
+        }
+      }
+      bubble.setAttribute('inert', '');
+      stilled.current.add(bubble);
+    };
+    jar.querySelectorAll<HTMLElement>('.jar-char-bubble').forEach(mark);
+    if (typeof MutationObserver === 'function') {
+      stillWatch.current?.disconnect();
+      stillWatch.current = new MutationObserver(() => jar.querySelectorAll<HTMLElement>('.jar-char-bubble').forEach(mark));
+      stillWatch.current.observe(jar, { childList: true, subtree: true });
+    }
+  }, []);
+  /* A press on anything but the creature (the bar, a corner, a door) during
+     the dissolve takes the bubble somewhere else: the line it was about to
+     say is dropped. */
+  const pressAway = useRef<((event: Event) => void) | null>(null);
   useEffect(() => () => {
     if (litTimer.current !== null) window.clearTimeout(litTimer.current);
     if (graceTimer.current !== null) window.clearTimeout(graceTimer.current);
+    if (dissolveTimer.current !== null) window.clearTimeout(dissolveTimer.current);
+    if (breathTimer.current !== null) window.clearTimeout(breathTimer.current);
+    if (pressAway.current) {
+      document.removeEventListener('pointerdown', pressAway.current, true);
+      document.removeEventListener('keydown', pressAway.current, true);
+    }
+    stillWatch.current?.disconnect();
   }, []);
+  /* A dissolve is the tap's, on this view: leaving it, or a review taking
+     the bubble, cancels the line it was about to say. */
+  const endDissolve = useCallback(() => {
+    if (pressAway.current) {
+      document.removeEventListener('pointerdown', pressAway.current, true);
+      document.removeEventListener('keydown', pressAway.current, true);
+      pressAway.current = null;
+    }
+    stillBubbles(false);
+  }, [stillBubbles]);
+  const cancelDissolve = useCallback(() => {
+    if (dissolveTimer.current === null) return;
+    window.clearTimeout(dissolveTimer.current);
+    dissolveTimer.current = null;
+    pendingLine.current = null;
+    endDissolve();
+    setDissolving(false);
+  }, [endDissolve]);
   /** The loop's own fallback line, reachable from a press. Assigned inside
       the frame effect, where it is written. */
   const sayLineRef = useRef<(() => string) | null>(null);
@@ -2104,12 +2202,14 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const current = hunchRef.current;
     if (!current || !hunchProfile) return;
     setHunchStep({ phase: 'thanks', old: current.body });
+    /* the person answered: what it says back wells up */
+    breathe();
     void answerHunch(current.id, { answer: 'yes' }, { profile: hunchProfile }).catch(() => setHunchStep(null));
     for (let at = 4_000; at <= 60_000; at += 4_000) window.setTimeout(() => {
       readingNeedsLatestRef.current = true; verifyReadingRef.current(true);
     }, at);
     window.setTimeout(() => { if (hunchRef.current?.id === current.id) { setHunch(null); setHunchStep(null); } }, 62_000);
-  }, [hunchProfile]);
+  }, [hunchProfile, breathe]);
   const sendHunchCorrection = useCallback((text: string) => {
     const current = hunchRef.current;
     if (!current || !hunchProfile) return;
@@ -2130,25 +2230,68 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /** The next line, or the one a dot names. */
   const creatureSpeaks = useCallback((to?: CompanionPrompt) => {
     if (!atNowView || reviewing) return;
-    /* A tap moves past the week's offer; it was made once this week. */
-    setWeekOffer(null);
     if (reviewRetry) loadClaims();
-    const current = promptChoiceRef.current.scope === promptScope ? promptChoiceRef.current.kind : 'reading';
+    /* FROM THE LINE IT IS ABOUT TO SAY, if a tap is still dissolving: a
+       second tap goes one further, it does not repeat the first. */
+    const said = promptChoiceRef.current.scope === promptScope ? promptChoiceRef.current.kind : 'reading';
+    const current = pendingLine.current ?? said;
     const next = to && promptLines.includes(to) ? to : promptLines[(promptLines.indexOf(current) + 1) % promptLines.length]!;
-    promptChoiceRef.current = { scope: promptScope, kind: next };
-    setPromptChoice(promptChoiceRef.current);
-    speechEpoch += 1;
-    speechSealed.current = false;
-    if (graceTimer.current !== null) { window.clearTimeout(graceTimer.current); graceTimer.current = null; }
-    setCharSay('');
+    pendingLine.current = next;
+    /* THE CAPTURED LINE, NOT THE REF AT FIRE TIME. The ref is written back
+       to the line on screen at every render, so reading it 480ms later said
+       the same line again (code review, 2026-11-29). */
+    const speak = () => {
+      const kind = pendingLine.current ?? next;
+      pendingLine.current = null;
+      dissolveTimer.current = null;
+      endDissolve();
+      setDissolving(false);
+      /* A tap moves past the week's offer; it was made once this week. It
+         goes here, after its own dissolve, not before it. */
+      setWeekOffer(null);
+      breathe();
+      const chosen = { scope: promptScope, kind };
+      promptChoiceRef.current = chosen;
+      setPromptChoice(chosen);
+      speechEpoch += 1;
+      speechSealed.current = false;
+      if (graceTimer.current !== null) { window.clearTimeout(graceTimer.current); graceTimer.current = null; }
+      setCharSay('');
+      if (kind === 'activity' && sayLineRef.current) sayTheWeatherRef.current(sayLineRef.current);
+    };
     setLit(true);
     setBarBeckon(n => n + 1);
     simApiRef.current?.flourish();
     feel('light');
     if (litTimer.current !== null) window.clearTimeout(litTimer.current);
     litTimer.current = window.setTimeout(() => setLit(false), LIT_MS);
-    if (next === 'activity' && sayLineRef.current) sayTheWeatherRef.current(sayLineRef.current);
-  }, [atNowView, reviewing, promptLines, reviewRetry, loadClaims, promptScope, setCharSay]);
+    /* Already dissolving: the line it lands on is the newest one, on the
+       same dissolve, with no pop back. */
+    if (dissolveTimer.current !== null) return;
+    /* Under reduced motion it still goes and comes as a soft fade (the
+       stylesheet's `waka-soft-out` / `-in`), only shorter. */
+    const still = prefersStillness();
+    const canBreathe = typeof Element !== 'undefined' && typeof Element.prototype.animate === 'function';
+    /* Nothing showing, nothing to dissolve: the next line wells up now. */
+    const showing = document.querySelector('.jar .jar-char-bubble .jar-char-bubble-body') !== null;
+    if (!canBreathe || !showing) { speak(); return; }
+    endDissolve();
+    stillBubbles(true);
+    const away = (event: Event) => {
+      if (event instanceof KeyboardEvent && event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Escape') return;
+      const target = event.target instanceof Element ? event.target : null;
+      /* the creature itself (its press, its dots, the world it stands in)
+         is another tap, not a way out */
+      if (target?.closest('.jar-char-press, .jar-char-lines, .jar-canvas')) return;
+      cancelDissolveRef.current();
+    };
+    pressAway.current = away;
+    document.addEventListener('pointerdown', away, true);
+    document.addEventListener('keydown', away, true);
+    setDissolving(true);
+    dissolveTimer.current = window.setTimeout(speak, still ? DUR.fade : DUR.dissolve);
+  }, [atNowView, reviewing, promptLines, reviewRetry, loadClaims, promptScope, setCharSay, breathe, endDissolve, stillBubbles]);
+  const cancelDissolveRef = useRef(cancelDissolve); cancelDissolveRef.current = cancelDissolve;
   useEffect(() => {
     if (atNowView && !reviewing && promptChoice.scope === promptScope) return;
     speechEpoch += 1;
@@ -7800,13 +7943,20 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const [answerFailed, setAnswerFailed] = useState(false);
   /* Yes / Not really: the same verdict the review sends, then the claim
      leaves the queue — no page, no sheet. A failure keeps it and says so. */
+  /* ANYTHING THAT TAKES THE BUBBLE AWAY cancels the line it was about to
+     say: leaving the view, a review, the scope, a chat or a note opening,
+     the panel, a hunch or an ask arriving, an overlay. */
+  useEffect(() => { cancelDissolve(); }, [atNowView, reviewing, promptScope, mouthOpen, panelOpen, savedNoteOpen, seek,
+    viewNavigation.view, hunch, harvestWhy, thingShare, cancelDissolve]);
   const answerTentative = async (claim: ApiClaim, value: 'true' | 'not_true') => {
     if (answering) return;
     setAnswering(true); setAnswerFailed(false);
     try {
       const sent = sayVerdict(claim.id, value, undefined, claim.contested, claim.statementRevision);
       const ok = sent ? await sent : false;
-      if (ok) setClaimQueue(queue => queue.filter(row => row.id !== claim.id));
+      /* The breath is for what comes NEXT, once the verdict is in and the
+         next bubble mounts; a failure keeps the same bubble, still. */
+      if (ok) { breathe(); setClaimQueue(queue => queue.filter(row => row.id !== claim.id)); }
       else setAnswerFailed(true);
     } catch { setAnswerFailed(true); }
     finally { setAnswering(false); }
@@ -7982,7 +8132,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       /* THE SAME THREE, so the DOM chrome and the canvas step aside
          together. They were two different conditions and the chat sat in
          the gap between them. */
-      className={`jar${backgroundHidden ? " jar--aside" : ""}${harvestWhy && !mouthOpen ? " jar--agent-asking" : ""}`}
+      className={`jar${backgroundHidden ? " jar--aside" : ""}${harvestWhy && !mouthOpen ? " jar--agent-asking" : ""}${dissolving ? " jar--dissolving" : breathing ? ` jar--breath-${breathing}` : ""}`}
       aria-label="WAKA"
     >
       {/* the world's early face, until the first real frame: the same ground,
@@ -9825,7 +9975,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
             /* THE WEEK, OFFERED IN THE READING'S PLACE, once. */
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body">
-                <span className="jar-char-bubble-reading" role="status">{say('worldWeekOffer')}</span>
+                <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldWeekOffer')} /></span>
                 <span className="jar-char-bubble-acts">
                   <button type="button" className="jar-char-bubble-act" onClick={() => { setWeekCard(weekOffer); setWeekOffer(null); }}>{say('worldWeekSeeIt')}</button>
                 </span>
@@ -10043,10 +10193,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
                            old line stands struck through while it rethinks
                            and the new reading takes its place when it lands. */
                         notQuite.phase === 'asking'
-                          ? <span className="jar-char-bubble-reading" role="status">{say('worldReadingCloser')}</span>
+                          ? <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldReadingCloser')} /></span>
                           : <>
                             <span className="waka-reading-old">{notQuite.old}</span>
-                            <span className="jar-char-bubble-reading" role="status">{say(notQuite.phase === 'slow' ? 'worldReadingRethinkSlow' : 'worldReadingRethinking')}</span>
+                            <span className="jar-char-bubble-reading" role="status"><BreathWords text={say(notQuite.phase === 'slow' ? 'worldReadingRethinkSlow' : 'worldReadingRethinking')} /></span>
                           </>
                       ) : lead && !standingAsAgent ? (
                         <>
@@ -10135,14 +10285,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
                           /* ═══ A HUNCH (insight goal, phase 3) ═══ See
                              `pollHunch`: asked, then answered in place. */
                           hunchStep?.phase === 'asking'
-                            ? <span className="jar-char-bubble-reading" role="status">{say('worldReadingCloser')}</span>
+                            ? <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldReadingCloser')} /></span>
                             : hunchStep?.phase === 'thinking' ? <>
                               <span className="waka-reading-old">{hunchStep.old}</span>
-                              <span className="jar-char-bubble-reading" role="status">{say('worldReadingRethinking')}</span>
+                              <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldReadingRethinking')} /></span>
                             </> : hunchStep?.phase === 'thanks'
-                              ? <span className="jar-char-bubble-reading" role="status">{say('worldHunchThanks')}</span>
+                              ? <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldHunchThanks')} /></span>
                               : <>
-                                <span className="jar-char-bubble-reading">{hunch.body}</span>
+                                <span className="jar-char-bubble-reading"><BreathWords text={hunch.body} /></span>
                                 <span className="jar-char-bubble-acts">
                                   <button type="button" className="jar-char-bubble-act" onClick={answerHunchYes}>{say('worldBubbleYes')}</button>
                                   <button type="button" className="jar-char-bubble-act"
@@ -10161,7 +10311,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                             {/* STRIPPED: the "I might be noticing" eyebrow;
                                 Yes / Not really already make it a question.
                                 Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience". */}
-                            <span className="jar-char-bubble-reading">{tentativeClaim.statement}</span>
+                            <span className="jar-char-bubble-reading"><BreathWords text={tentativeClaim.statement} /></span>
                             <span className="jar-char-bubble-acts">
                               <button type="button" className="jar-char-bubble-act" disabled={answering}
                                 onClick={() => { void answerTentative(tentativeClaim, 'true'); }}>{say('worldBubbleYes')}</button>
@@ -10178,7 +10328,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                           <ImportAsk locale={locale} onOpen={door => (door === 'photos' ? importPhotosRef : importFilesRef).current?.click()}
                             onNotNow={() => answerImport('not_now')} />
                         ) : <>
-                          <span className="jar-char-bubble-reading">{restingWord}</span>
+                          <span className="jar-char-bubble-reading"><BreathWords text={restingWord} /></span>
                           {/* NEVER ON THE AGENT. Founder, 2026-10-15: "you
                               cannot add inspiration for the agent mode. only
                               your agent can add inspiration. remove that as
@@ -10205,7 +10355,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'principles' ? (
             <div className="jar-char-bubble" data-invites="star" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body">
-                <span className="jar-char-bubble-reading" role="status">{say('worldCompanionPrinciplesPrompt')}</span>
+                <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldCompanionPrinciplesPrompt')} /></span>
                 <span className="jar-char-bubble-acts">
                   <button type="button" className="jar-char-bubble-act" onClick={toPrinciples}>{say('worldBubbleSeeAll')}</button>
                 </span>
@@ -10215,7 +10365,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           {offeredShare && !standingAsAgent && memoryScope?.profileId === storageScope?.profileId && !mouthOpen && !turning ? (
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body">
-                <span className="jar-char-bubble-reading" role="status">{say('worldShareArrived')}</span>
+                <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldShareArrived')} /></span>
                 <span className="jar-char-bubble-of">“{offeredShare.preview}”</span>
                 <span className="jar-char-bubble-acts">
                   <button type="button" className="jar-char-bubble-act" onClick={takeOfferedShare}>{say('worldShareAddNote')}</button>

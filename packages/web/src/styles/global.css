@@ -128,8 +128,8 @@
    * animation. The `--duration-*` triad covers hover (160ms), card
    * transitions (800ms) and the page-wash (1400ms) found in the source.
    * -------------------------------------------------------------------*/
-  --ease-organic: cubic-bezier(0.2, 0.7, 0.2, 1);
-  --ease-standard: ease;
+  --ease-organic: var(--ease-float);
+  --ease-standard: var(--ease-settle);
   --duration-fast: 160ms;
   --duration-base: 600ms;
   --duration-slow: 800ms;
@@ -479,8 +479,8 @@ body {
   padding: var(--sp-8);
   border: 1px dashed transparent;
   transition:
-    border-color 200ms ease,
-    background 400ms ease;
+    border-color 200ms var(--ease-settle),
+    background 400ms var(--ease-settle);
 }
 
 
@@ -1085,7 +1085,9 @@ textarea {
   *::before,
   *::after {
     scroll-behavior: auto !important;
-    animation-duration: 1ms !important;
+    /* 1ms unless the element itself asked for a soft fade (`motion.css`,
+       `--reduced-fade`, which does not inherit). */
+    animation-duration: var(--reduced-fade, 1ms) !important;
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
   }

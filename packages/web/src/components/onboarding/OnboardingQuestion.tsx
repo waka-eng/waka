@@ -36,7 +36,7 @@ import { ONBOARDING_QUESTIONS } from "../../lib/onboarding-progress";
 import { Dots, Glyph } from "./Creature";
 import { CreatureSlot, useCreatureStage } from "./CreatureStage";
 import { SayBubble } from "./SayBubble";
-import { prefersStillness } from "../../lib/motion";
+import { prefersStillness, scriptEasing } from "../../lib/motion";
 
 /* STRIPPED: each question's softer second line ("Write it, snap it, or say
    it."); the choices beneath show the ways. Founder, 2026-11-12:
@@ -75,7 +75,7 @@ function flyInto(from: HTMLElement | null, to: { x: number; y: number }): void {
   const flight = ghost.animate([
     { transform: "translate(0, 0) scale(1)", opacity: 1 },
     { transform: `translate(${dx}px, ${dy}px) scale(0.08)`, opacity: 0 },
-  ], { duration: RECEIVE_MS, easing: "cubic-bezier(0.5, 0, 0.75, 0)", fill: "forwards" });
+  ], { duration: RECEIVE_MS, easing: scriptEasing("settle"), fill: "forwards" });
   flight.onfinish = () => ghost.remove();
   flight.oncancel = () => ghost.remove();
 }

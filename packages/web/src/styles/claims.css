@@ -352,7 +352,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   text-transform: none;
   white-space: nowrap;
   cursor: pointer;
-  transition: color 0.2s ease;
+  transition: color 0.2s var(--ease-settle);
 }
 
 .waka-dock-item:hover {
@@ -446,7 +446,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   font-family: var(--waka-face);
   font-size: var(--t-meta);
   cursor: pointer;
-  transition: color 0.2s ease;
+  transition: color 0.2s var(--ease-settle);
 }
 
 /* ═══ BASE FIRST, MODIFIERS AFTER — AND HERE THAT IS LOAD-BEARING ════════
@@ -477,7 +477,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 .waka-dock-tool--live {
   color: var(--ink);
   background: radial-gradient(closest-side, color-mix(in srgb, var(--jar-live, var(--moon-warm)) 34%, transparent), transparent);
-  animation: waka-live-breathe 1.8s ease-in-out infinite;
+  animation: waka-live-breathe 1.8s var(--ease-settle) infinite;
 }
 
 @keyframes waka-live-breathe {
@@ -1491,10 +1491,10 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    stands and fades out the same way; the 28px rise is gone. The out keeps
    its 180ms, which `leaveAsModal` holds the close for. */
 [data-motion="modal"] {
-  animation: waka-modal-in 180ms ease-out both;
+  animation: waka-modal-in 180ms var(--ease-settle) both;
 }
 [data-motion="modal"][data-leaving] {
-  animation: waka-modal-out 180ms ease-in both;
+  animation: waka-modal-out 180ms var(--ease-settle) both;
   pointer-events: none;
 }
 @keyframes waka-modal-in {
@@ -2228,15 +2228,19 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    2026-11-28). The home press is 44px wide, set 20px in from the window's
    left edge (or its safe-area line), so the lane is 20 to 64. The column
    starts at the page's 16px phone gutter or, on a wide window, where the
-   650px measure centres. At 390 this padding is 54, putting the words at
-   70, 6px past the press; at 1280 the column starts at 315 and the padding
-   stays 24. The left padding is whatever keeps the words 6px past the
-   press, never under the usual 24px; the right keeps the usual 24px, as
-   nothing sits there (code review, 2026-11-28). */
+   650px measure centres. At 390 this padding is 60, putting the cards'
+   edge at 76, 12px past the press; at 1280 the column starts at 315 and the
+   padding stays 24. The left padding is whatever keeps the cards 12px past
+   the press, never under the usual 24px; the right keeps the usual 24px, as
+   nothing sits there (code review, 2026-11-28). 6px became 12 when the
+   cards became held light with a soft shadow (founder, 2026-11-28: the
+   star "sits on the seam" between the first two cards): the star is fixed
+   at the window's middle, so as the list scrolls it passes every seam, and
+   only the lane beside the cards keeps it off them. */
 /* Two classes on the page, so it outranks the phone's one-gutter rule
    (`.waka-over:not(.waka-over--note)`, later in this layer). */
 .waka-page.waka-page--timeless .waka-over {
-  padding-inline: max(var(--sp-24), calc(max(var(--sp-20), env(safe-area-inset-left, 0px)) + var(--waka-corner) + var(--sp-6) - max(var(--sp-16), (100vw - 650px) / 2))) var(--sp-24);
+  padding-inline: max(var(--sp-24), calc(max(var(--sp-20), env(safe-area-inset-left, 0px)) + var(--waka-corner) + var(--sp-12) - max(var(--sp-16), (100vw - 650px) / 2))) var(--sp-24);
 }
 
 /* ═══ THE GROUND, BEFORE THE FIRST PRINCIPLE ═════════════════════════════
@@ -2323,7 +2327,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 }
 
 .waka-ground-hero--stirring .waka-ground-being {
-  animation: waka-ground-breathe 3.6s ease-in-out infinite;
+  animation: waka-ground-breathe 3.6s var(--ease-settle) infinite;
 }
 
 .waka-ground-hero--ready .waka-ground-being {
@@ -2368,7 +2372,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
      spent by the nearest side — brightest in the middle, nothing at any
      edge — so nothing marks where it ends. */
   background: radial-gradient(closest-side, color-mix(in srgb, var(--jar-live) 9%, transparent), transparent);
-  transition: background 0.8s ease;
+  transition: background 0.8s var(--ease-settle);
 }
 
 .waka-ground-card--full {
@@ -2433,7 +2437,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
      is over before the eye has found it — measured in a browser, the first
      version was indistinguishable from its neighbours half a second in. The
      warmth holds for long enough to be found, then becomes one of the rest. */
-  animation: waka-ground-arrive 2.8s ease-in-out both;
+  animation: waka-ground-arrive 2.8s var(--ease-settle) both;
 }
 
 @keyframes waka-ground-arrive {
@@ -2448,7 +2452,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 }
 
 .waka-held-card--arriving {
-  animation: waka-held-arrive 1.8s ease-out both;
+  animation: waka-held-arrive 1.8s var(--ease-settle) both;
 }
 
 @keyframes waka-held-arrive {
@@ -3805,7 +3809,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   font-family: var(--waka-face);
   cursor: pointer;
   text-align: left;
-  transition: color 0.2s ease;
+  transition: color 0.2s var(--ease-settle);
 }
 
 .waka-over-unfocus:hover,
@@ -3903,7 +3907,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   -webkit-user-select: none;
   cursor: grab;
   will-change: transform;
-  transition: transform 0.24s ease, opacity 0.24s ease;
+  transition: transform 0.24s var(--ease-settle), opacity 0.24s var(--ease-settle);
 }
 
 .jar-pick-slip:focus-visible {
@@ -4055,7 +4059,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   font-family: var(--waka-face);
   font-size: var(--t-ui);
   cursor: pointer;
-  transition: color 0.2s ease;
+  transition: color 0.2s var(--ease-settle);
 }
 
 .jar-pick-act:hover,
@@ -4070,7 +4074,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 }
 
 .jar-pick-act svg {
-  transition: transform 0.2s ease;
+  transition: transform 0.2s var(--ease-settle);
 }
 
 .jar-pick-act--keep:hover svg { transform: translateX(2px); }
@@ -4135,7 +4139,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   font-family: var(--waka-face);
   font-size: var(--t-meta);
   cursor: pointer;
-  transition: color 0.2s ease;
+  transition: color 0.2s var(--ease-settle);
 }
 
 .jar-pick-from:hover,
@@ -4222,7 +4226,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   font-family: var(--waka-face);
   text-align: left;
   cursor: pointer;
-  transition: background 0.2s ease, color 0.2s ease;
+  transition: background 0.2s var(--ease-settle), color 0.2s var(--ease-settle);
 }
 
 .jar-harvest-row:hover,
@@ -4243,7 +4247,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 
 .jar-harvest-row svg {
   flex: none;
-  transition: transform 0.2s ease;
+  transition: transform 0.2s var(--ease-settle);
 }
 
 .jar-harvest-row:hover svg {
@@ -4746,7 +4750,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
     transparent 68%
   );
   opacity: 0;
-  transition: opacity 0.9s ease-out;
+  transition: opacity 0.9s var(--ease-settle);
 }
 
 /* WHILE IT IS ANSWERING YOU. Founder: "clicking on the character should
@@ -4755,7 +4759,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    raise went; see `LIT_MS` in `Home.tsx` for why it outlasts the press. */
 .jar-char-press--lit {
   opacity: 1;
-  transition: opacity 0.14s ease-out;
+  transition: opacity 0.14s var(--ease-settle);
 }
 
 /* The lines a tap steps through, as dots under the creature. */
@@ -4772,7 +4776,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 .jar-char-line {
   width: 6px; height: 6px; border-radius: 50%;
   background: color-mix(in srgb, var(--jar-live) 28%, transparent);
-  transition: background-color 0.3s ease-out, box-shadow 0.3s ease-out;
+  transition: background-color 0.3s var(--ease-settle), box-shadow 0.3s var(--ease-settle);
 }
 .jar-char-line-go:hover .jar-char-line, .jar-char-line-go:focus-visible .jar-char-line { background: color-mix(in srgb, var(--jar-live) 60%, transparent); }
 .jar-char-line--on {
@@ -4806,12 +4810,12 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 .jar--agent-asking .jar-char-bubble {
   opacity: 0;
   visibility: hidden;
-  transition: opacity 0.3s ease, visibility 0s linear 0.3s;
+  transition: opacity 0.3s var(--ease-settle), visibility 0s var(--ease-settle) 0.3s;
 }
 
 /* and comes back the same way when the question is answered */
 .jar:not(.jar--agent-asking) .jar-char-bubble {
-  transition: opacity 0.3s ease;
+  transition: opacity 0.3s var(--ease-settle);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -4925,7 +4929,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 160ms ease;
+  transition: background-color 160ms var(--ease-settle);
 }
 
 .jar-char-bubble-act:first-child { border-bottom-left-radius: 20px; }
@@ -5146,9 +5150,11 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background-image: var(--jar-grain, none);
-  background-size: var(--jar-grain-size, 128px);
-  background-repeat: repeat;
+  /* NO GRAIN ON AN INTERFACE SURFACE (founder, 2026-11-28: "the grainy
+     feel looked a bit weird ... do more like bubbly but not like noisy
+     gradient styles"). The tile stays the creature's and the world's; the
+     bubble's light is `material.css`'s. */
+  background-image: none;
   opacity: var(--grain-strength);
   pointer-events: none;
 }
@@ -6936,7 +6942,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   font-size: var(--t-meta);
   white-space: nowrap;
   width: max-content;
-  animation: waka-undo-in 220ms ease-out;
+  animation: waka-undo-in 220ms var(--ease-settle);
 }
 
 @keyframes waka-undo-in {
@@ -6972,7 +6978,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    two of the same body on one screen would be two creatures. */
 /* WHAT IT SAYS COMES AFTER THE MOVE (founder, 2026-11-26: "make character
    do motion first, and then text bubble appears when motion is done"). */
-.waka-ground-bubble, .waka-held-first { transition: opacity 260ms ease-out; }
+.waka-ground-bubble, .waka-held-first { transition: opacity 260ms var(--ease-settle); }
 .waka-page--crossing .waka-ground-bubble, .waka-page--crossing .waka-held-first { opacity: 0; transition: none; }
 .waka-page--crossing [data-crossing-target] {
   visibility: hidden;
@@ -6988,7 +6994,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 
 .waka-page--crossing-in .waka-over {
   opacity: 0;
-  animation: waka-cross-reveal 460ms ease-out 1240ms forwards;
+  animation: waka-cross-reveal 460ms var(--ease-settle) 1240ms forwards;
 }
 
 /* THE CARDS WAIT FOR THE CREATURE TO PASS THEM. The walk ends where the home
@@ -7005,7 +7011,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  animation: waka-cross-cards-in 320ms ease-out 1980ms forwards;
+  animation: waka-cross-cards-in 320ms var(--ease-settle) 1980ms forwards;
 }
 
 /* The press comes back WITH THE REVEAL'S END, not the walk's (review): the
@@ -7021,7 +7027,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 
 /* Out: the contents go first, so the walk home is the creature and the sky. */
 .waka-page--crossing-out .waka-over {
-  animation: waka-cross-hide 220ms ease-in forwards;
+  animation: waka-cross-hide 220ms var(--ease-settle) forwards;
 }
 
 @keyframes waka-cross-reveal {
@@ -7503,7 +7509,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    settles. Light only, never a fill, so the buttons stay unfilled. */
 .waka-home-bar-beckon {
   position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  animation: waka-home-bar-beckon 1.6s ease-out both;
+  animation: waka-home-bar-beckon 1.6s var(--ease-settle) both;
 }
 @keyframes waka-home-bar-beckon {
   0% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 0%, transparent), 0 0 0 0 color-mix(in srgb, var(--ink) 0%, transparent); }
@@ -7550,7 +7556,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 .waka-home-bar-saved {
   position: absolute; left: 0; right: 0; bottom: calc(100% + var(--sp-12));
   margin: 0; text-align: center; color: var(--ink); font-family: var(--waka-face); font-size: var(--t-ui);
-  animation: waka-home-bar-rise 1.8s ease-out both;
+  animation: waka-home-bar-rise 1.8s var(--ease-settle) both;
 }
 @keyframes waka-home-bar-rise {
   0% { opacity: 0; transform: translateY(6px); }
@@ -7596,7 +7602,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   width: var(--sp-8); height: var(--sp-8); margin: calc(var(--sp-8) / -2) 0 0 calc(var(--sp-8) / -2);
   border-radius: 50%; background: var(--w-warm);
   box-shadow: 0 0 14px 4px color-mix(in srgb, var(--w-warm) 55%, transparent);
-  animation: waka-import-rise 1.1s cubic-bezier(0.45, 0, 0.2, 1) both;
+  animation: waka-import-rise 1.1s var(--ease-float) both;
 }
 @keyframes waka-import-rise {
   0% { opacity: 0; transform: translate(var(--from-x, 0px), calc(var(--jar-vh, 100vh) - var(--jar-char-mid, 50vh) - var(--sp-28) - var(--sp-32))) scale(1.4); }
@@ -7747,11 +7753,11 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    A raised card over a dimmed page: the question, then Discard (dim) and
    Save as draft (full ink) as words at its foot, never filled. */
 .waka-note-ask { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: var(--sp-16); }
-.waka-note-ask-scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--jar-deep) 62%, transparent); animation: waka-note-ask-in 160ms ease-out both; }
+.waka-note-ask-scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--jar-deep) 62%, transparent); animation: waka-note-ask-in 160ms var(--ease-settle) both; }
 .waka-note-ask-card:focus { outline: none; }
 .waka-note-ask-card {
   position: relative; box-sizing: border-box; width: min(100%, 22rem); padding: var(--sp-24) var(--sp-24) var(--sp-12);
-  border-radius: var(--sp-24); background: var(--waka-raised); animation: waka-note-ask-in 160ms ease-out both;
+  border-radius: var(--sp-24); background: var(--waka-raised); animation: waka-note-ask-in 160ms var(--ease-settle) both;
 }
 @keyframes waka-note-ask-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .waka-note-ask-scrim, .waka-note-ask-card { animation: none; } }
@@ -7937,7 +7943,7 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
 .waka-listening-light {
   position: absolute; inset: 0; border-radius: 50%;
   background: radial-gradient(circle, color-mix(in srgb, var(--jar-live, var(--moon-warm)) 26%, transparent) 0%, transparent 68%);
-  animation: waka-listening-breathe 2.4s ease-in-out infinite;
+  animation: waka-listening-breathe 2.4s var(--ease-settle) infinite;
 }
 @keyframes waka-listening-breathe {
   0%, 100% { opacity: 0.55; transform: scale(0.92); }
@@ -7961,10 +7967,10 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .waka-listening-earlier { color: color-mix(in srgb, var(--ink) 52%, transparent); }
-.waka-listening-recent { color: color-mix(in srgb, var(--ink) 88%, transparent); transition: color 600ms ease; }
+.waka-listening-recent { color: color-mix(in srgb, var(--ink) 88%, transparent); transition: color 600ms var(--ease-settle); }
 .waka-listening-arriving {
   color: color-mix(in srgb, var(--ink) 62%, transparent);
-  animation: waka-listening-arrive 420ms ease-out both;
+  animation: waka-listening-arrive 420ms var(--ease-settle) both;
 }
 @keyframes waka-listening-arrive { from { opacity: 0.35; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
@@ -8065,7 +8071,7 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
   display: flex; flex-direction: column; align-items: center; gap: var(--sp-16);
   padding: 0 var(--sp-24) calc(var(--sp-24) + env(safe-area-inset-bottom));
   border-radius: var(--sp-28) var(--sp-28) 0 0; background: var(--waka-raised);
-  animation: waka-sheet-up 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: waka-sheet-up 320ms var(--ease-float) both;
 }
 .waka-week-grab { display: flex; justify-content: center; align-items: center; width: 100%; height: var(--sp-28); padding: 0; border: 0; background: none; cursor: pointer; }
 .waka-week-grab::before { content: ""; width: var(--sp-32); height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 35%, transparent); }
@@ -8102,7 +8108,7 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
 .waka-action-sheet-scrim { position: absolute; inset: 0; border: 0; padding: 0; background: color-mix(in srgb, var(--bg) 55%, transparent); cursor: default; }
 .waka-action-sheet-card {
   position: relative; width: min(100% - 2 * var(--sp-8), 420px); display: flex; flex-direction: column; gap: var(--sp-8);
-  margin-bottom: calc(var(--sp-8) + env(safe-area-inset-bottom)); animation: waka-sheet-up 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  margin-bottom: calc(var(--sp-8) + env(safe-area-inset-bottom)); animation: waka-sheet-up 260ms var(--ease-float) both;
 }
 .waka-action-sheet-group { display: flex; flex-direction: column; border-radius: var(--sp-14); overflow: hidden; background: var(--waka-raised); }
 .waka-action-sheet-group > button + button { border-top: 1px solid var(--line); }
@@ -8124,7 +8130,7 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
     display: flex; flex-direction: column; padding: 0; border-radius: var(--sp-14); overflow: hidden;
     background: var(--waka-raised);
     box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--bg) 55%, transparent);
-    animation: waka-sheet-up 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation: waka-sheet-up 260ms var(--ease-float) both;
   }
   .jar-note-actions > .jar-draft-menu > .waka-add-row {
     min-height: 56px; justify-content: center; font-size: var(--t-input);
@@ -8141,17 +8147,17 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
 .waka-reveal {
   position: fixed; inset: 0; z-index: 70; display: flex; align-items: flex-start; justify-content: center;
   background: color-mix(in srgb, var(--bg) 72%, transparent);
-  animation: waka-reveal-in 400ms ease-out both;
+  animation: waka-reveal-in 400ms var(--ease-settle) both;
 }
 @keyframes waka-reveal-in { from { opacity: 0; } }
 /* Once the words have formed, the sky behind them settles a step darker. */
-.waka-reveal--formed { background: color-mix(in srgb, var(--bg) 82%, transparent); transition: background-color 600ms ease-out; }
+.waka-reveal--formed { background: color-mix(in srgb, var(--bg) 82%, transparent); transition: background-color 600ms var(--ease-settle); }
 .waka-reveal-mote {
   position: absolute; left: 50%; top: 58%; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   padding: var(--sp-4) var(--sp-12); border-radius: var(--r-pill); font-size: var(--t-meta);
   color: color-mix(in srgb, var(--ink) 90%, transparent); background: color-mix(in srgb, var(--moon-warm, var(--ink)) 10%, transparent);
   box-shadow: 0 0 18px color-mix(in srgb, var(--moon-warm, var(--ink)) 35%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--moon-warm, var(--ink)) 22%, transparent);
-  animation: waka-reveal-drift 1.9s cubic-bezier(0.4, 0, 0.2, 1) both;
+  animation: waka-reveal-drift 1.9s var(--ease-float) both;
 }
 @keyframes waka-reveal-drift {
   0% { opacity: 0; transform: translate(calc(-50% + var(--from-x)), var(--from-y)) scale(1); }
@@ -8161,7 +8167,7 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
 .waka-reveal-words {
   margin-top: calc(var(--sp-48) * 3 + env(safe-area-inset-top)); width: min(100% - 2 * var(--sp-36), 30rem);
   display: flex; flex-direction: column; align-items: center; gap: var(--sp-16); text-align: center;
-  animation: waka-reveal-form 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: waka-reveal-form 900ms var(--ease-float) both;
 }
 @keyframes waka-reveal-form { from { opacity: 0; transform: translateY(8px); filter: blur(4px); } }
 .waka-reveal-label, .waka-reveal-from { font-size: var(--t-ui); color: var(--muted); }
@@ -8514,9 +8520,9 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   background: var(--waka-raised);
   box-shadow: 0 -12px 48px color-mix(in srgb, var(--bg) 70%, transparent);
   min-height: 0;
-  animation: waka-sheet-up 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: waka-sheet-up 320ms var(--ease-float) both;
 }
-.waka-page.waka-page--sheet[data-leaving] { animation: waka-sheet-down 220ms ease-in both; pointer-events: none; }
+.waka-page.waka-page--sheet[data-leaving] { animation: waka-sheet-down 220ms var(--ease-settle) both; pointer-events: none; }
 .waka-page.waka-page--sheet[data-dragging] { animation: none; }
 /* ═══ THE SHEET BELONGS TO THE SKY (founder, 2026-11-27: "this pull-up is
    ugly and doesn't fit the rest of the aesthetics ... the card is just so
@@ -8544,7 +8550,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 .waka-page--sheet .waka-list-rows { display: flex; flex-direction: column; gap: var(--sp-2); }
 .waka-page--sheet .waka-list-row {
   margin-inline: calc(-1 * var(--sp-12)); padding: var(--sp-12); width: calc(100% + 2 * var(--sp-12));
-  border-radius: var(--sp-14); transition: background-color 160ms ease-out;
+  border-radius: var(--sp-14); transition: background-color 160ms var(--ease-settle);
 }
 .waka-page--sheet .waka-list-row:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .waka-page--sheet .waka-list-lead {
@@ -8624,12 +8630,12 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 }
 .waka-principles-mark svg {
   position: relative; display: block; width: 30px; height: 30px;
-  animation: waka-spark-glint 3.6s ease-in-out infinite;
+  animation: waka-spark-glint 3.6s var(--ease-settle) infinite;
 }
 .waka-principles-mark::before {
   content: ""; position: absolute; inset: 0; border-radius: 50%; opacity: 0; will-change: opacity;
   background: radial-gradient(circle closest-side, color-mix(in srgb, var(--jar-live) 50%, transparent), transparent);
-  animation: waka-spark-glow 3.6s ease-in-out infinite;
+  animation: waka-spark-glow 3.6s var(--ease-settle) infinite;
 }
 /* Always shown, brighter at rest (founder, 2026-11-19: "yes always shown"):
    the star rests softly in its halo and every few seconds twinkles: a
@@ -8651,7 +8657,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 }
 /* A line about principles: the asterisk flares, twice, then rests. */
 .waka-principles-spark-beckon svg { animation: none; opacity: 1; }
-.waka-principles-spark-beckon .waka-principles-mark::before { animation: waka-spark-beckon 1.6s ease-out both; }
+.waka-principles-spark-beckon .waka-principles-mark::before { animation: waka-spark-beckon 1.6s var(--ease-settle) both; }
 @keyframes waka-spark-beckon {
   0%, 100% { opacity: 0.35; }
   20% { opacity: 1; }
@@ -8848,8 +8854,8 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   border-radius: 50%;
   background: radial-gradient(closest-side, color-mix(in srgb, var(--waka-intro-cool) 30%, transparent), transparent);
   pointer-events: none;
-  animation: waka-intro-wait 1.4s ease-out both;
-  transition: transform 1.6s ease-in, opacity 1.6s ease-in;
+  animation: waka-intro-wait 1.4s var(--ease-settle) both;
+  transition: transform 1.6s var(--ease-settle), opacity 1.6s var(--ease-settle);
 }
 .waka-intro-edge--leaving { transform: translate(120%, -50%); opacity: 0; }
 @keyframes waka-intro-wait { from { opacity: 0; } to { opacity: 1; } }
@@ -8861,7 +8867,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 .waka-intro-guest {
   position: absolute; top: var(--jar-char-mid, 50%); left: var(--intro-guest-x);
   transform: translate(-50%, -50%);
-  animation: waka-intro-arrive 1.2s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: waka-intro-arrive 1.2s var(--ease-float) both;
 }
 @keyframes waka-intro-arrive {
   from { opacity: 0; translate: calc(var(--intro-guest) * 0.5) 0; }
@@ -8879,11 +8885,11 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   background: linear-gradient(90deg, color-mix(in srgb, var(--moon-warm) 72%, transparent), color-mix(in srgb, var(--waka-intro-cool) 72%, transparent));
   filter: blur(6px);
   opacity: 0.85;
-  animation: waka-intro-wait 1.2s ease-out 0.7s both;
+  animation: waka-intro-wait 1.2s var(--ease-settle) 0.7s both;
 }
 @media (prefers-reduced-motion: reduce) {
   .waka-intro-edge, .waka-intro-guest, .waka-intro-bridge { animation: none; }
-  .waka-intro-edge { transition: opacity 0.6s linear; }
+  .waka-intro-edge { transition: opacity 0.6s var(--ease-settle); }
   .waka-intro-edge--leaving { transform: translate(50%, -50%); }
 }
 }

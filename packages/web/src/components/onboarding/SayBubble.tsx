@@ -19,7 +19,7 @@
  * simply is the new size.
  */
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { prefersStillness } from "../../lib/motion";
+import { prefersStillness, scriptEasing } from "../../lib/motion";
 
 /** How long the bubble takes to change size. */
 const RESIZE_MS = 300;
@@ -43,7 +43,7 @@ export function SayBubble({ say, children, className = "", label }: {
     if (!before || before.say === say || !before.width || !now.width || prefersStillness() || typeof node.animate !== "function") return;
     node.animate(
       [{ width: `${before.width}px`, height: `${before.height}px` }, { width: `${now.width}px`, height: `${now.height}px` }],
-      { duration: RESIZE_MS, easing: "cubic-bezier(0.3, 0, 0.2, 1)" },
+      { duration: RESIZE_MS, easing: scriptEasing("settle") },
     );
   }, [say]);
   return (
