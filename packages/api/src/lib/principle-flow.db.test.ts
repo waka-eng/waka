@@ -642,7 +642,8 @@ describe("principles in the person's own nouns", () => {
     // The candidate by number and its own offending words; never its statement or a save.
     expect(repair).toEqual([expect.stringMatching(/^Candidate 1: It is advice that fits anyone\..*Change exactly: "Stay true to yourself"\.$/)]);
     expect(repair.join('\n')).not.toContain('reflection');
-    expect(result).toMatchObject({ minted: 1, dropped: 1 });
+    // Its one slot was repaired into a principle: nothing dropped.
+    expect(result).toMatchObject({ minted: 1, dropped: 0 });
     // The repair's receipt is keyed by its notes and the gate version, never reused for another refusal.
     const steps = (await t.sql`SELECT step_key FROM principle_generation_steps WHERE profile_id=${profileId} AND kind='model'`).map(row => row.step_key as string);
     expect(steps.filter(key => key.startsWith('distill:repair:'))).toEqual([expect.stringMatching(/^distill:repair:[0-9a-f]{32}$/)]);

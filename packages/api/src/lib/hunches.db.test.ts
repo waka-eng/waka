@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
-import { HUNCH_RECHECK_MAX_MS, loadHunchInput, readCurrentHunch, writeHunchForProfile } from './hunches.js';
+import { HUNCH_RECHECK_MAX_MS, HUNCH_RECHECK_MIN_MS, loadHunchInput, readCurrentHunch, writeHunchForProfile } from './hunches.js';
 import { createHunchRoutes } from '../routes/hunches.js';
 import type { AuthEnv } from './middleware.js';
 import type { HunchInput } from './model-provider.js';
@@ -70,16 +70,13 @@ describe('writing a hunch', () => {
     const mine = await save(p.profileId, 'Walked home the long way to hear the river.', null, new Date(Date.now() - 60_000));
     const agents = await save(p.profileId, 'An agent noticed the river walk again.', null, new Date(Date.now() - 30_000));
     const write = () => writeHunchForProfile(t.db as never, writer('You take the long way for the river. Am I close?', i => [i.saves[1]!.id]),
-      { profileId: p.profileId, newestId: mine });
+      { profileId: p.profileId, newestId: mine, staleLockSeconds: 15 * 60 });
     expect(await write(), 'a newer save that asked for nothing').toBe('written');
     await askedFor(p.profileId, agents, 'failed');
     expect(await write(), 'its job failed for good').toBe('written');
     await t.sql`DELETE FROM background_jobs`;
-    await askedFor(p.profileId, agents, 'succeeded', new Date(Date.now() + 60_000));
-    expect(await write(), 'its job ran and no hunch was written since it was asked').toBe('written');
-    await t.sql`DELETE FROM background_jobs`;
-    await askedFor(p.profileId, agents, 'succeeded', new Date(Date.now() - 60_000));
-    expect(await write(), 'its job ran and a hunch was written since').toBe('skipped');
+    await askedFor(p.profileId, agents, 'succeeded');
+    expect(await write(), 'its job ran: the newer save had its turn').toBe('skipped');
     await t.sql`DELETE FROM background_jobs`;
     await askedFor(p.profileId, agents, 'pending');
     expect(await write(), 'its job is pending').toBe('waiting');
@@ -94,7 +91,7 @@ describe('writing a hunch', () => {
     await askedFor(p.profileId, mine, 'pending');
     expect(await writeHunchForProfile(t.db as never, writer('Newest first. Am I close?'), { profileId: p.profileId, newestId: agents })).toBe('written');
     expect((await t.sql`SELECT status FROM hunches WHERE profile_id=${p.profileId} ORDER BY created_at`).map(row => row.status))
-      .toEqual(['replaced', 'replaced', 'replaced', 'replaced', 'pending']);
+      .toEqual(['replaced', 'replaced', 'replaced', 'pending']);
   });
 
   it("wakes at the newer job's due time, at most five minutes out, and gives up waiting after an hour", async () => {
@@ -111,6 +108,10 @@ describe('writing a hunch', () => {
     await t.sql`UPDATE background_jobs SET run_after = now() + interval '1 day'`;
     expect(await writeHunchForProfile(t.db as never, provider, { profileId: p.profileId, newestId: mine, askedAt: new Date(), onWaiting: at => { wakeAt = at; } })).toBe('waiting');
     expect(wakeAt!.getTime() - Date.now()).toBeLessThanOrEqual(HUNCH_RECHECK_MAX_MS);
+    // Due now: never sooner than the floor.
+    await t.sql`UPDATE background_jobs SET run_after = now()`;
+    expect(await writeHunchForProfile(t.db as never, provider, { profileId: p.profileId, newestId: mine, askedAt: new Date(), onWaiting: at => { wakeAt = at; } })).toBe('waiting');
+    expect(wakeAt!.getTime() - Date.now()).toBeGreaterThanOrEqual(HUNCH_RECHECK_MIN_MS - 1_000);
     expect(await writeHunchForProfile(t.db as never, provider, { profileId: p.profileId, newestId: mine, askedAt: new Date(Date.now() - 2 * 60 * 60 * 1000) }),
       'an hour of waiting settles it').toBe('skipped');
     expect(provider.writeHunch).not.toHaveBeenCalled();
@@ -129,20 +130,35 @@ describe('writing a hunch', () => {
     expect(kept).toBeTruthy();
   });
 
-  /* A job that went stale during its model call (a newer hunch landed
-     meanwhile) asks again under the lock and never replaces it. */
-  it('never lets a stale job replace a hunch written while it was thinking', async () => {
+  /* THE HUNCH FOR A BURST BELONGS TO ITS NEWEST SAVE (round 3). The older
+     save's model call started before the newer save arrived: its hunch from
+     the older material never lands; the newer save's is the one written. */
+  it("writes the newest save's hunch when an older job was already thinking", async () => {
     const p = await person();
     const older = await save(p.profileId, 'Took the stairs to think.', null, new Date(Date.now() - 60_000));
-    const askedAt = new Date(Date.now() - 50_000);
-    const interleaved = { writeHunch: vi.fn(async (input: HunchInput) => {
-      // The newer save's job writes first, while this one waits on the model.
-      await writeHunchForProfile(t.db as never, writer('The newer guess. Am I close?'), { profileId: p.profileId });
-      return { hunch: 'The stale guess. Am I close?', inspirationIds: [input.saves[0]!.id] };
+    let newer = '';
+    const thinking = { writeHunch: vi.fn(async (input: HunchInput) => {
+      newer = await save(p.profileId, 'Walked to the station in the quiet.');
+      await askedFor(p.profileId, newer, 'pending');
+      return { hunch: 'The older guess. Am I close?', inspirationIds: [input.saves[0]!.id] };
     }) };
-    expect(await writeHunchForProfile(t.db as never, interleaved, { profileId: p.profileId, newestId: older, askedAt })).toBe('skipped');
-    expect((await t.sql`SELECT body FROM hunches WHERE profile_id=${p.profileId} AND status='pending'`).map(row => row.body))
-      .toEqual(['The newer guess. Am I close?']);
+    expect(await writeHunchForProfile(t.db as never, thinking, { profileId: p.profileId, newestId: older, askedAt: new Date(), staleLockSeconds: 900 })).toBe('skipped');
+    expect(await writeHunchForProfile(t.db as never, writer('The newest guess. Am I close?'), { profileId: p.profileId, newestId: newer, staleLockSeconds: 900 })).toBe('written');
+    expect((await t.sql`SELECT body FROM hunches WHERE profile_id=${p.profileId}`).map(row => row.body)).toEqual(['The newest guess. Am I close?']);
+  });
+
+  it('still gives the newest save its hunch after a backlog of more than an hour', async () => {
+    const p = await person();
+    const hoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    const older = await save(p.profileId, 'Took the stairs to think.', null, new Date(hoursAgo.getTime() - 60_000));
+    const newer = await save(p.profileId, 'Walked to the station in the quiet.', null, hoursAgo);
+    await askedFor(p.profileId, older, 'pending', hoursAgo);
+    await askedFor(p.profileId, newer, 'pending', hoursAgo);
+    const stale = writer('The older guess. Am I close?');
+    expect(await writeHunchForProfile(t.db as never, stale, { profileId: p.profileId, newestId: older, askedAt: hoursAgo, staleLockSeconds: 900 })).toBe('skipped');
+    expect(stale.writeHunch).not.toHaveBeenCalled();
+    expect(await writeHunchForProfile(t.db as never, writer('The newest guess. Am I close?'), { profileId: p.profileId, newestId: newer, askedAt: hoursAgo, staleLockSeconds: 900 })).toBe('written');
+    expect((await t.sql`SELECT body FROM hunches WHERE profile_id=${p.profileId}`).map(row => row.body)).toEqual(['The newest guess. Am I close?']);
   });
 
   it('never leaves two pending hunches when two writers commit at once', async () => {

@@ -624,9 +624,9 @@ export async function refreshPrinciplesForProfile(
      clears the structural checks must also reuse a concrete word from the
      saves shown behind its cited signals and pass the reader's voice gates.
      Returns what those gates refused. */
-  /* A candidate dropped by the first pass and again by the repair counts once. */
-  const droppedKeys=new Set<string>();
-  const candidateKey=(row:PrincipleCandidate)=>JSON.stringify([row.statement.trim().normalize('NFC'),[...new Set(row.citedSignalIds)].sort()]);
+  /* Candidates are counted by slot: the first pass's candidate i and the
+     repair's candidate i are one candidate, dropped at most once. */
+  const droppedSlots=new Set<number>(),validSlots=new Set<number>();
   const screen=(candidates:PrincipleCandidate[])=>{
     const refused:Array<{index:number;issue:PrincipleVoiceIssue}>=[];
     for (const [index,candidate] of candidates.slice(0, PRINCIPLE_MAX_CANDIDATES_PER_RUN).entries()) {
@@ -657,17 +657,18 @@ export async function refreshPrinciplesForProfile(
         cited.some(id=>!activeIds.has(id)) ||
         (!ordinaryCandidate && !assigned)
       ) {
-        droppedKeys.add(candidateKey(candidate));
+        droppedSlots.add(index);
         continue;
       }
       const issue=principleVoiceIssue(statement,cited.flatMap(id=>shownSaves.get(id)?.texts??[]),preferredLocale);
       if (issue) {
         refused.push({index,issue});
-        droppedKeys.add(candidateKey(candidate));
+        droppedSlots.add(index);
         continue;
       }
       const accepted={ ...candidate, statement, citedSignalIds: cited };
       valid.push(accepted);
+      validSlots.add(index);
       if(assigned){firstCandidate=accepted;firstOriginals=assigned;firstDirect=direct;}
     }
     return refused;
@@ -688,8 +689,7 @@ export async function refreshPrinciplesForProfile(
     const repaired=await work.run(`distill:repair:${repairKey}`,()=>provider.distillPrinciples(repairInput),distill(repairInput),{outsidePassCap:true});
     repairRefused=screen(repaired.candidates);
   }
-  const validKeys=new Set(valid.map(candidateKey));
-  result.dropped+=[...droppedKeys].filter(key=>!validKeys.has(key)).length;
+  result.dropped+=[...droppedSlots].filter(slot=>!validSlots.has(slot)).length;
   const voiceCounts=(rows:typeof refused)=>rows.reduce<Record<string,number>>((counts,{issue})=>({...counts,[issue.reason]:(counts[issue.reason]??0)+1}),{});
   if(valid.length){
     const citedIds=new Set(valid.flatMap(row=>row.citedSignalIds));

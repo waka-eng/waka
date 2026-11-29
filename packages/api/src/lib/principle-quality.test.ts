@@ -63,6 +63,11 @@ describe('their nouns, in Korean and without names', () => {
     expect(properNouns(['# Packing For Jeju', '- Ferry tickets for Jeju', 'Notes On The Olle Route And Weather'])).toEqual(new Set());
     expect(properNouns(['We walked a while… Ferries were late.'])).toEqual(new Set());
     expect(principleVoiceIssue('Book the ferry to Jeju early.', [{ text: 'Ferry To Jeju', title: true }], 'en-US')).toBeNull();
+    // A short answer is prose: its capitals may be names.
+    expect(properNouns(['With Minji'])).toContain('minji');
+    // A run of capitals is a name, even opening a sentence.
+    expect([...properNouns(['Jeju Olle changed me.'])].sort()).toEqual(['jeju', 'olle']);
+    expect(principleVoiceIssue('Walk Jeju before deciding.', ['Jeju Olle changed me.'], 'en-US')).toEqual({ reason: 'names_nothing' });
     // A word written in lower case anywhere is an ordinary word.
     expect(properNouns(['Trail notes.', 'The Trail at dawn.', 'a trail']).has('trail')).toBe(false);
   });

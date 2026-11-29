@@ -1354,7 +1354,7 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       const provider = await getDefaultModelProvider();
       let wakeAt = new Date(Date.now() + HUNCH_RECHECK_MAX_MS);
       const outcome = await writeHunchForProfile(getDb(), provider, { profileId: job.profileId,
-        ...(save ? { newestId: save, askedAt: coerceDate(job.createdAt), onWaiting: (at: Date) => { wakeAt = at; } } : {}),
+        ...(save ? { newestId: save, askedAt: coerceDate(job.createdAt), staleLockSeconds: STALE_LOCK_SECONDS, onWaiting: (at: Date) => { wakeAt = at; } } : {}),
         beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
       /* A newer save's hunch job is still to run: look again when it is due,
          so this one writes if that one fails for good. A hold returns the

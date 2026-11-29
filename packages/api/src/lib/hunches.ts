@@ -66,54 +66,51 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string):
   };
 }
 
-/** How long an older save's job may wait on newer ones before it settles
- * without writing, and how far back the scan for newer jobs reaches. */
+/** How long an older save's job may wait on newer ones before it settles without writing. */
 export const HUNCH_WAIT_LIMIT_MS = 60 * 60 * 1000;
-/** The longest single wait before an older job looks again. */
+/** The shortest and the longest single wait before an older job looks again. */
+export const HUNCH_RECHECK_MIN_MS = 30 * 1000;
 export const HUNCH_RECHECK_MAX_MS = 5 * 60 * 1000;
-/** A running job whose lock is older than this is a dead lease (the queue's `STALE_LOCK_SECONDS`). */
-const HUNCH_STALE_LOCK_SECONDS = 15 * 60;
 
 type Turn = { turn: 'write' | 'superseded' | 'gone' } | { turn: 'waiting'; wakeAt: Date };
 
 /**
- * ONE WRITER PER BURST (code review, 2026-11-28). Of the saves that asked
- * for a hunch, the newest one's job writes. An older job ('mine'):
- *   - is 'gone' when its own save was deleted or excluded: settled, no call;
- *   - is 'superseded' once any hunch was written after it was asked
- *     (`askedAt`), or a newer save's job ran with a hunch written since;
- *   - is 'waiting' while a newer save's job is pending, or running on a
- *     live lease (a dead lease never blocks), woken at that job's due time
- *     and never later than five minutes;
- *   - else writes. A save that asked for nothing (an agent's save) never
+ * THE HUNCH FOR A BURST BELONGS TO ITS NEWEST SAVE (code review, round 3,
+ * 2026-11-29). For the job of save 'mine', look only at hunch jobs of
+ * NEWER saves of this profile (any age: a backlog never lets an older job
+ * win), and never at hunches older saves wrote:
+ *   - 'gone': mine was deleted or excluded; settle with no model call;
+ *   - 'superseded': a newer save's job has run; its turn is taken;
+ *   - 'waiting': a newer save's job is pending, or running on a live lease
+ *     (a lock older than `staleLockSeconds` is a dead lease and never
+ *     blocks); woken when that job is due, between 30 seconds and five
+ *     minutes out;
+ *   - else 'write'. A save that asked for nothing (an agent's save) never
  *     counts, and a newer job that failed for good leaves this one to write.
- * Only jobs of the last hour are read, so the scan stays bounded.
  */
-async function supersession(db: Pick<Db, 'execute'>, profileId: string, inspirationId: string, askedAt?: Date): Promise<Turn> {
-  const asked = askedAt ? sql`${askedAt.toISOString()}::timestamptz` : sql`NULL::timestamptz`;
+async function supersession(db: Pick<Db, 'execute'>, profileId: string, inspirationId: string, staleLockSeconds?: number): Promise<Turn> {
+  const live = staleLockSeconds === undefined ? sql`TRUE`
+    : sql`j.locked_at >= now() - (${staleLockSeconds} || ' seconds')::interval`;
   const rows = await db.execute(sql`
     WITH mine AS (SELECT id, created_at FROM inspirations
       WHERE profile_id = ${profileId}::uuid AND id = ${inspirationId}::uuid AND memory_excluded_at IS NULL),
-    newer AS (SELECT j.status::text AS status, j.created_at, j.run_after, j.locked_at FROM background_jobs j
+    newer AS (SELECT j.status::text AS status, j.run_after, (j.status = 'pending' OR (j.status = 'running' AND ${live})) AS live
+      FROM background_jobs j
       JOIN inspirations later ON later.profile_id = j.profile_id AND later.id::text = j.payload->>'inspirationId'
       CROSS JOIN mine
       WHERE j.profile_id = ${profileId}::uuid AND j.type = 'generate_hunch'
-        AND j.created_at >= now() - (${HUNCH_WAIT_LIMIT_MS / 1000} || ' seconds')::interval
+        AND j.status IN ('pending', 'running', 'succeeded')
         AND later.memory_excluded_at IS NULL
         AND (later.created_at, later.id) > (mine.created_at, mine.id))
     SELECT EXISTS (SELECT 1 FROM mine) AS present,
-      (EXISTS (SELECT 1 FROM hunches h WHERE h.profile_id = ${profileId}::uuid AND ${asked} IS NOT NULL AND h.created_at >= ${asked})
-        OR EXISTS (SELECT 1 FROM newer n WHERE n.status = 'succeeded'
-          AND EXISTS (SELECT 1 FROM hunches h WHERE h.profile_id = ${profileId}::uuid AND h.created_at >= n.created_at))) AS wrote,
-      (SELECT min(CASE WHEN n.status = 'pending' THEN n.run_after ELSE now() + interval '30 seconds' END) FROM newer n
-        WHERE n.status = 'pending' OR (n.status = 'running'
-          AND n.locked_at >= now() - (${HUNCH_STALE_LOCK_SECONDS} || ' seconds')::interval)) AS "wakeAt"`);
-  const [row] = rows as unknown as Array<{ present: boolean; wrote: boolean; wakeAt: Date | string | null }>;
+      EXISTS (SELECT 1 FROM newer WHERE status = 'succeeded') AS ran,
+      (SELECT min(CASE WHEN status = 'pending' THEN run_after ELSE now() END) FROM newer WHERE live) AS "wakeAt"`);
+  const [row] = rows as unknown as Array<{ present: boolean; ran: boolean; wakeAt: Date | string | null }>;
   if (!row?.present) return { turn: 'gone' };
-  if (row.wrote) return { turn: 'superseded' };
+  if (row.ran) return { turn: 'superseded' };
   if (row.wakeAt !== null && row.wakeAt !== undefined) {
     const now = Date.now();
-    const due = Math.min(Math.max(new Date(row.wakeAt).getTime(), now + 5_000), now + HUNCH_RECHECK_MAX_MS);
+    const due = Math.min(Math.max(new Date(row.wakeAt).getTime(), now + HUNCH_RECHECK_MIN_MS), now + HUNCH_RECHECK_MAX_MS);
     return { turn: 'waiting', wakeAt: new Date(due) };
   }
   return { turn: 'write' };
@@ -121,18 +118,21 @@ async function supersession(db: Pick<Db, 'execute'>, profileId: string, inspirat
 
 /**
  * Writes one hunch, or nothing. A save's job (`newestId`, asked at
- * `askedAt`) yields to a newer save's job (`supersession`): 'waiting' hands
+ * `askedAt`) yields to newer saves' jobs (`supersession`): 'waiting' hands
  * `onWaiting` the time to look again, and after an hour of waiting the job
  * settles without writing. The commit holds the profile's hunch lock and
- * asks again, so a job that went stale during its model call never replaces
- * a newer hunch, and two writers can never leave two pending hunches.
+ * asks again: if a newer save's job is live or has run, it writes nothing,
+ * so a hunch from older material never lands over the newest save's turn,
+ * and two writers can never leave two pending hunches. `staleLockSeconds`
+ * is the queue's dead-lease window.
  */
 export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider, 'writeHunch'>, input: {
-  profileId: string; newestId?: string; askedAt?: Date; onWaiting?: (wakeAt: Date) => void; beforeCommit?: (tx: Tx) => Promise<void>;
+  profileId: string; newestId?: string; askedAt?: Date; staleLockSeconds?: number;
+  onWaiting?: (wakeAt: Date) => void; beforeCommit?: (tx: Tx) => Promise<void>;
 }): Promise<'written' | 'skipped' | 'waiting'> {
   if (!provider.writeHunch || await hasLiveReading(db, input.profileId)) return 'skipped';
   if (input.newestId) {
-    const turn = await supersession(db, input.profileId, input.newestId, input.askedAt);
+    const turn = await supersession(db, input.profileId, input.newestId, input.staleLockSeconds);
     if (turn.turn === 'waiting') {
       if (input.askedAt && Date.now() - input.askedAt.getTime() > HUNCH_WAIT_LIMIT_MS) return 'skipped';
       input.onWaiting?.(turn.wakeAt);
@@ -147,11 +147,8 @@ export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider,
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`waka.hunch:${input.profileId}`}, 0))`);
     await input.beforeCommit?.(tx);
     if (await hasLiveReading(tx, input.profileId)) return 'skipped';
-    // Asked again under the lock: a newer hunch landed during the model call.
-    if (input.newestId) {
-      const turn = await supersession(tx, input.profileId, input.newestId, input.askedAt);
-      if (turn.turn === 'superseded' || turn.turn === 'gone') return 'skipped';
-    }
+    // Asked again under the lock: a newer save asked while this one was thinking.
+    if (input.newestId && (await supersession(tx, input.profileId, input.newestId, input.staleLockSeconds)).turn !== 'write') return 'skipped';
     const cited = await tx.select({ id: inspirations.id }).from(inspirations)
       .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, result.inspirationIds), isNull(inspirations.memoryExcludedAt)));
     if (cited.length !== result.inspirationIds.length) return 'skipped';
