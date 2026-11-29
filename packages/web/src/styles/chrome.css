@@ -765,10 +765,9 @@ a:focus-visible {
   line-height: 1.6;
   letter-spacing: 0;
 }
-.login-card:lang(ko) {
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-}
+/* `.login-card:lang(ko) { word-break: keep-all }` stood here. Korean keeps
+   its words whole on every surface now, inherited from `body` in
+   `global.css`, so the door no longer says it for itself. */
 .login-card:lang(ko) .btn-google span {
   text-transform: none;
 }

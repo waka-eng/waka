@@ -189,6 +189,17 @@ body {
 }
 
 body {
+  /* KOREAN BREAKS BETWEEN WORDS, NEVER INSIDE ONE — ON EVERY SURFACE
+     (craft audit, 2026-11-29). The rule was written twice, on the door
+     (`.login-card:lang(ko)`) and on onboarding (`.onb`), and nowhere else,
+     so the saves sheet, chats, Principles and every saved sentence still cut
+     Korean mid-word: "앞 / 으로", "준 / 다." at 390. It is inherited from
+     here now, for every locale, because a saved note is Korean whatever
+     language the interface is in. `keep-all` changes nothing for Latin
+     text; `break-word` still breaks a single word wider than its line, and
+     unlike `anywhere` it does not shrink any box's minimum width. */
+  word-break: keep-all;
+  overflow-wrap: break-word;
   min-height: 100vh;
   position: relative;
   overflow-x: hidden;
