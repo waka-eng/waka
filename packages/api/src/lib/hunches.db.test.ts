@@ -57,11 +57,38 @@ describe('writing a hunch', () => {
   it('writes nothing once a reading is live', async () => {
     const p = await person();
     const id = await save(p.profileId, 'A thing.');
-    await t.sql`INSERT INTO top_of_minds(profile_id,version,status,reason) VALUES (${p.profileId},1,'live','initial')`;
+    const [reading] = await t.sql`INSERT INTO top_of_minds(profile_id,version,status,reason) VALUES (${p.profileId},1,'live','initial') RETURNING id`;
+    await t.sql`INSERT INTO top_of_mind_entries(top_of_mind_id,type,body) VALUES (${reading!.id},'pattern','A reading that says something.')`;
     const provider = writer('Never. Am I close?');
     expect(await writeHunchForProfile(t.db as never, provider, { profileId: p.profileId, newestId: id })).toBe('skipped');
     expect(provider.writeHunch).not.toHaveBeenCalled();
     expect(await readCurrentHunch(t.db as never, p.profileId)).toBeNull();
+  });
+
+  /* An empty live reading said nothing and switched the hunch off for good
+     (2026-11-28). A reading counts only while it shows an entry. */
+  it('keeps writing while the live reading shows nothing: no entries, or only dismissed ones', async () => {
+    const p = await person();
+    const id = await save(p.profileId, 'A thing.');
+    const [reading] = await t.sql`INSERT INTO top_of_minds(profile_id,version,status,reason) VALUES (${p.profileId},1,'live','initial') RETURNING id`;
+    expect(await writeHunchForProfile(t.db as never, writer('About a thing. Am I close?'), { profileId: p.profileId, newestId: id })).toBe('written');
+    await t.sql`INSERT INTO top_of_mind_entries(top_of_mind_id,type,body,dismissed_at) VALUES (${reading!.id},'pattern','Dismissed words.',now())`;
+    expect(await readCurrentHunch(t.db as never, p.profileId)).toMatchObject({ body: 'About a thing. Am I close?' });
+  });
+
+  it('reads an image, link or recording saved without typed words', async () => {
+    const p = await person();
+    const photo = await save(p.profileId, '');
+    await t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,enrichment_status,enrichment_kind,enrichment_text)
+      VALUES (${p.profileId},${photo},'image','https://example.test/a.jpg','ready','image_description','Words: before they decide what they are\nImage: a city street at dawn')`;
+    const pending = await save(p.profileId, '');
+    await t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,enrichment_status)
+      VALUES (${p.profileId},${pending},'image','https://example.test/b.jpg','pending')`;
+    const input = await loadHunchInput(t.db as never, p.profileId);
+    // The photo still being read is skipped until its reading is ready.
+    expect(input?.saves.map(row => row.id)).toEqual([photo]);
+    expect(input?.saves[0]?.material).toContain('image words: before they decide what they are');
+    expect(input?.saves[0]?.material).toContain('image shows: a city street at dawn');
   });
 
   it('forgets a hunch when a save it cites is deleted or its words change', async () => {

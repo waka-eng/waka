@@ -236,6 +236,9 @@ describe("nothing visible loses its press", () => {
                press in them. */
             ".jar-char-lines",
             ".waka-home-bar-beckon",
+            /* Day one import (2026-11-27): the lights rising from the bar into
+               the creature are aria-hidden paint, one span each. */
+            ".waka-import-lights",
             ".jar-atmos",
             ".jar-topbar",
             ".jar-offline",
@@ -268,6 +271,11 @@ describe("nothing visible loses its press", () => {
                2026-11), revived in `MUST_TAKE_A_PRESS` above; the aura
                around it still takes none. */
             ".waka-companion",
+            /* Introductions on home: their light at the edge, and the guest
+               with the light between you. Nothing in either takes a press;
+               the acts are in the bubble. */
+            ".waka-intro-edge",
+            ".waka-intro-scene",
             /* THE TAG ON A CLAIM SLIP (2026-10-15): one word, `aria-hidden`,
                on the slip's edge while it is dragged or leaving. The press
                under it is the drag itself; the named buttons under the slip
@@ -295,6 +303,13 @@ describe("nothing visible loses its press", () => {
                it, so as a hit target it swallowed that card's presses. The
                pull home is the page's, not the creature's. */
             ".waka-ground-being",
+            /* THE PRINCIPLES ASTERISK AND ITS FLARE (code review,
+               2026-11-27): `aria-hidden` light inside the press, whose glow
+               box reaches past it so the glow can fade. The box takes no
+               presses so the press stays exactly the 44px button, which
+               holds all of the asterisk's ink. */
+            ".waka-principles-mark",
+            ".waka-principles-spark-beckon",
           ].includes(selector),
       );
     expect(

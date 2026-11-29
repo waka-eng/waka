@@ -3,8 +3,10 @@
 The default hosted OpenAI task profile is [model-profile.json](../../infra/model-profile.json).
 SST uses it for explicit `development`, `dev` and `production` stages; other
 stages retain their existing selection. A source candidate is not a live rollout.
-It uses OpenAI Responses with Terra-low for text and supported vision,
-Sol-medium for reading drafts, Terra-low for mandatory publication review.
+Its native provider is OpenAI Responses: Terra-low for text and supported vision,
+Sol-medium for reading drafts and the hunch, and Sol-low for mandatory
+publication review and the judge that ranks and critiques reading drafts.
+Direct Claude uses the single-candidate reading path with mandatory review.
 The existing prompt builders and application parsers are shared. No tool use,
 streaming, Pro mode, server-side conversation history or automatic paid fallback
 is added. Existing completion caps, human locks, ownership, citations, currentness,
@@ -51,21 +53,17 @@ use synthetic keys and fake children. Running it still requires an authorized
 same-stage setup; this change performs no secret write. Preserve DB/auth/provider
 credentials and never reuse local S3-only credentials for deployment.
 
-Fresh-human enrollment now has one stage-neutral name,
-`WAKA_ENROLL_NEW_EMPTY_HUMAN_EMBEDDING_2`. Enabled enrollment requires exact
-`WAKA_STAGE` and trusted `SST_RESOURCE_App` name/stage agreement for one of the
-three supported stages. SST sets API dev/development to `1`, production to literal
-`0`, and omits it from workers and PrincipleRefresh. There is no legacy flag alias,
-missing-control flip, existing-profile migration or paid call in the helper.
-The old name is ignored/off if only that name is supplied. Deployment of the new
-API supplies the new name atomically; the preserved owner local launcher and
-loaded backend were not updated or restarted. A future local source update must
-review its launcher separately before expecting new-human model2 enrollment.
+The signup API enrolls each newly created, empty human profile when
+`WAKA_ENROLL_NEW_EMPTY_HUMAN_EMBEDDING_2=1` and `WAKA_STAGE` matches the
+trusted `SST_RESOURCE_App` name and stage. Workers do not create enrollment
+rows. Existing profiles require verified coverage and an atomic cutover.
 
-Production model2 policy/cutover/default enablement remains held. The exact
-compiled `embedding2.dev-candidates.v1` is an explicitly limited dev policy,
-not independent calibration or evidence of broad production quality. See the
-[production readiness gates](production-readiness.md).
+Development deploys from `dev`, and production deploys from `main`. Both
+deployed signup APIs enable enrollment. The production setting of `0` in
+the **dev branch** is specific to that checkout. For a production incident,
+check the deployed API flag and count profiles whose active space and threshold
+policy match the compiled Embedding2 policy (`embedding2.dev-candidates.v1`).
+A signup flag describes new profiles only.
 
 ## OpenAI Responses contract and privacy
 
@@ -107,22 +105,23 @@ without recounting the approved monitoring cost envelope.
   `google/gemini-embedding-2`. It preserves the exact input format and 768
   finite nonzero raw dimensions. It keeps its own namespace. Historical
   Embedding 001 rows remain subject to ordinary retention and erasure.
-  Runtime never selects that space. Missing or unsupported Embedding2
-  coverage leaves lexical chat available and holds work that needs
-  semantic comparisons. Production existing profiles need independently
-  verified coverage and an atomic activation; new enrollment alone does
-  not prove it.
+  Lexical chat remains available when a profile lacks the approved Embedding2
+  policy. Saves and review answers that need semantic comparisons keep their
+  original queue request and retry budget while they wait. After enrollment,
+  the next ordinary worker run can resume them. Activating an existing
+  production profile requires independently verified coverage.
 
 ## Dev acceptance and rollback
 
 The existing exact-SHA CI guard and serialized, no-auto-unlock dev deployment
-remain. The official migration/schema gates are retained; this change adds no
-SQL migration. The existing read-only dev audit privately compares all task/profile,
+remain. Provider switching requires no schema changes. The existing read-only
+dev audit privately compares all task/profile,
 key, stage/SST identity, function ARN, DB target and API-worker pointer bindings
 for all three model runtimes. Production release audit now compares the same
 canonical task/provider profile, credential, exact account/function/SST identity
-and stores for API, BackgroundWorker and PrincipleRefresh, requiring production
-new-human enrollment OFF. It preserves all cleanup no-model-key/queue/IAM gates.
+and stores for API, BackgroundWorker and PrincipleRefresh. The production audit on
+`main` requires the signup API flag to be `1` and the flag to be absent from
+the two workers. The separate cleanup-role checks still apply.
 Both audits emit booleans and safe resource names only.
 Runtime metadata acceptance does not establish live model quality or entitlement.
 

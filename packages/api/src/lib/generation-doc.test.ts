@@ -33,6 +33,8 @@ import * as openrouterHttp from "./openrouter-http.js";
 import * as derivation from "./signal-derivation.js";
 import * as derivationThresholds from "./signal-derivation-thresholds.js";
 import * as synthesis from "./top-of-mind-synthesis.js";
+import * as harness from "./top-of-mind-harness.js";
+import * as quality from "./top-of-mind-quality.js";
 import * as gemini from "../queue/gemini.js";
 import * as signalRoutes from '../routes/signals.js';
 
@@ -67,6 +69,10 @@ const MODULES: Record<string, Record<string, unknown>> = {
   // rather than at a copy that could agree with the doc for as long as it
   // liked while the pass drifted away from both.
   "top-of-mind-synthesis.ts": synthesis,
+  // The reading harness bounds how many calls a refresh spends, and the
+  // quality gates decide what may be quoted: tuning like any other.
+  "top-of-mind-harness.ts": harness,
+  "top-of-mind-quality.ts": quality,
   "gemini.ts": gemini,
   "inspiration-embeddings.ts": embeddings,
   // What the pipeline is allowed to spend is tuning like any other: the

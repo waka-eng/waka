@@ -1,5 +1,5 @@
 /* The personal list shows the statement. Opening it reveals the supporting evidence. */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { DialogSurface } from "./DialogSurface";
 import { useNativeBack } from "./SurfaceHeader";
@@ -219,10 +219,12 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
       {/* THE STAR CAME BACK (founder, 2026-11-26, after trying the "<":
           "remove < and bring back the star"). Home's star at the right walks
           here; this one at the left walks home. */}
+      {/* THE SAME STAR ON THE LEFT walks home, as home's at the right walks
+          here. */}
       {walking ? null : <button type="button" className="waka-principles-spark waka-principles-spark--home"
         aria-label={say("worldBackHome")} title={say("worldBackHome")} data-jar-interactive="1" onClick={onClose}
         onKeyDown={event => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); onClose(); } }}>
-        <PrinciplesSpark />
+        <PrinciplesAsterisk />
       </button>}
       <DialogSurface
         className="waka-over"
@@ -342,13 +344,34 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
   );
 }
 
-/** The four-point spark both Principles doors wear: home's at the right
-    walks to Principles, Principles' at the left walks home. */
-export function PrinciplesSpark(): JSX.Element {
+/* ═══ THE PRINCIPLES STAR (founder, 2026-11-28, choosing "8. Star with
+   sparkles" of eight, then "i like star without the dots"; the cut
+   asterisk before it was "so ugly and cut off") ═══ A plump five-point star
+   with round, soft tips, the same body and ivory light as the creature.
+   Whole, set in from the edge where the spark sat; Principles wears the
+   same star on its left to walk home (founder, 2026-11-19: "there should be
+   the same star on the left to go back"). */
+const STAR_POINTS = "12.00,5.30 14.35,9.66 19.23,10.55 15.80,14.14 16.47,19.05 12.00,16.90 7.53,19.05 8.20,14.14 4.77,10.55 9.65,9.66";
+
+/** The star both Principles doors wear. The span around it holds the
+    glow, a pre-blurred light whose opacity alone animates. */
+export function PrinciplesAsterisk(): JSX.Element {
+  const fill = `waka-star-${useId().replace(/:/g, "")}`;
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d="M12 1.5 13.6 10.4 22.5 12 13.6 13.6 12 22.5 10.4 13.6 1.5 12 10.4 10.4Z" fill="currentColor" />
-    </svg>
+    <span className="waka-principles-mark">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <defs>
+          <radialGradient id={fill} gradientUnits="userSpaceOnUse" cx="12" cy="10.6" r="9">
+            <stop offset="0" stopColor="#fffdf8" />
+            <stop offset="0.6" stopColor="#f2e9d9" />
+            <stop offset="1" stopColor="#c9bfad" />
+          </radialGradient>
+        </defs>
+        <g>
+          <polygon points={STAR_POINTS} fill={`url(#${fill})`} stroke={`url(#${fill})`} strokeWidth="4.4" strokeLinejoin="round" />
+        </g>
+      </svg>
+    </span>
   );
 }
 

@@ -109,6 +109,8 @@ import type { InspirationDraftMedia } from '../lib/inspiration-draft-store';
 import type { CreateInspirationRequest } from '../lib/api';
 import { askSaveQuestion, readSaveQuestion, fetchWeeklyLine, type ApiWeeklyLine } from '../lib/api';
 import { WeeklyCard } from '../components/WeeklyCard';
+import { IntroductionBubble, IntroductionScene } from '../components/IntroductionVisit';
+import { useIntroductions } from '../lib/introductions';
 import { answerHunch, fetchHunch, type ApiHunch } from '../lib/api';
 import { feel } from '../lib/haptics';
 import { createInspiration, declineHarvest, keepHarvest, listClaims, listHarvest, updateInspiration, type ApiClaim, type ApiHarvestCandidate, type HarvestReason } from '../lib/api';
@@ -135,7 +137,7 @@ import { canKeep, KEEP_FILE_LIMIT, whyNotKept, type KeepReadiness } from "../lib
 import { dictationAvailable, useDictation } from "../lib/use-dictation";
 import { useImageWords } from "../lib/use-image-words";
 import { bubbleStayMs } from "../lib/kept-bubble";
-import { PrinciplesOverlay, PrinciplesSpark } from "../components/PrinciplesOverlay";
+import { PrinciplesOverlay, PrinciplesAsterisk } from "../components/PrinciplesOverlay";
 import { useOpenClaimsLink } from "../lib/open-claims-link";
 import { InspirationReviewCard } from "../components/InspirationReviewCard";
 import { listInspirationReviews } from "../lib/api";
@@ -239,7 +241,10 @@ import {
   type ApiPrinciple,
   fetchTheWeather,
   ApiError,
+  type ApiInspiration,
 } from "../lib/api";
+import { FEW_SAVES, bringInImports, importAnswered, rememberImportAnswer, type ImportDoor } from "../lib/day-one-import";
+import { ImportAsk, ImportPickers } from "../components/ImportAsk";
 import { LoadingHome } from "../components/LoadingHome";
 import { ReadingPausedNotice } from "../components/ReadingPausedNotice";
 import { useReadingPaused } from "../lib/use-reading-paused";
@@ -318,6 +323,14 @@ const PROMPT_RETURN_MS = 6000;
 const BAR_SAVED_MS = 1800;
 /** How far the creature is pulled right, in CSS px, before the pull is the walk to Principles. */
 const CREATURE_PULL = 56;
+/** How long a brought-in save's light takes to rise from the bar into the
+    creature; `.waka-import-light`'s animation is the same length. */
+const IMPORT_FLIGHT_MS = 1100;
+/** How long "Reading them now…" waits for the hunch or the reading before the
+    bubble goes back to its own line (the hunch poll asks for 30 seconds). */
+const IMPORT_READING_MS = 45_000;
+/** How long the line saying what did not come in stands above the bar. */
+const IMPORT_NOTICE_MS = 10_000;
 
 /* HOW LONG A PAUSE IN TYPING COUNTS AS FINISHING A NAME. Long enough that
    a normal hesitation mid-word does not write, short enough that closing
@@ -2048,13 +2061,16 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const [hunchStep, setHunchStep] = useState<null | { phase: 'asking' | 'thinking' | 'thanks'; old: string }>(null);
   const hunchProfile = !standingAsAgent && !offline && storageScope ? storageScope.profileId : null;
   const hunchPolls = useRef(0);
+  /** The first ask for a hunch has answered (or failed): until then the day
+      one ask does not stand in a place a hunch may be about to take. */
+  const [hunchAsked, setHunchAsked] = useState(false);
   /** Asks for the hunch now and every 2.5s until one other than `notId` is there (or a reading is). */
   const pollHunch = useCallback((notId: string | null, tries = 12) => {
     if (!hunchProfile) return;
     const run = ++hunchPolls.current;
     const ask = (left: number) => {
       if (run !== hunchPolls.current) return;
-      void fetchHunch({ profile: hunchProfile }).then(next => {
+      void fetchHunch({ profile: hunchProfile }).finally(() => setHunchAsked(true)).then(next => {
         if (run !== hunchPolls.current) return;
         if (next && next.id !== notId) { setHunch(next); setHunchStep(null); return; }
         if (!next && notId === null) setHunch(null);
@@ -2071,7 +2087,11 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      and the hunch never showed until the next save or a reload). */
   const countSeen = useRef<number | null>(null);
   useEffect(() => {
-    if (!hunchProfile || lead || savedCount === null || savedCount === 0) return;
+    if (!hunchProfile || lead || savedCount === null) return;
+    /* NONE IS A COUNT TOO (final review, 2026-11-27): an account that starts
+       empty must see its first save as growth, or the first save asks for the
+       hunch once, finds the job not done yet, and stops asking. */
+    if (savedCount === 0) { countSeen.current = 0; return; }
     const grew = countSeen.current !== null && savedCount > countSeen.current;
     countSeen.current = savedCount;
     pollHunch(hunchRef.current?.id ?? null, grew || hunchRef.current ? 12 : 1);
@@ -2098,6 +2118,15 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       .then(() => pollHunch(current.id, 24))
       .catch(() => setHunchStep(null));
   }, [hunchProfile, pollHunch]);
+  /* ═══ INTRODUCTIONS (design "Agent introductions", approved 2026-11-27) ═══
+     Two consenting people whose principles overlap. Only on your own home,
+     never on an agent's wall and never offline; the server decides what may
+     be shown (`lib/introductions.ts`), and it says it in the reading's place.
+     Introductions belong to the SESSION's own human profile: on any other
+     profile's view the hook does not run and nothing is drawn. */
+  const introSession = useOptionalAuth()?.profile;
+  const intro = useIntroductions(atWall.kind === 'self' && hunchProfile && introSession?.type === 'human'
+    && introSession.id === hunchProfile ? hunchProfile : null);
   /** The next line, or the one a dot names. */
   const creatureSpeaks = useCallback((to?: CompanionPrompt) => {
     if (!atNowView || reviewing) return;
@@ -2538,7 +2567,10 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   }, [savesOpenNow]);
   const settingsCard = auth ? {
     /* Trash opens the Inspirations page on its deleted view. */
-    onOpenTrash: () => { listViews.inspirations.onShelf = true; trashFromSettings.current = true; openOverHome('saves'); },
+    /* TRASH RISES AS THE SHEET (founder, 2026-11-27: "should open
+       inspirations in bottom up sheet style like when opening regular
+       inspirations"): the same sheet the bar's count opens, on its deleted view. */
+    onOpenTrash: () => { listViews.inspirations.onShelf = true; trashFromSettings.current = true; setSavesFocus(null); if (!savesOpenNow) setSavesAsSheet(true); openOverHome('saves'); },
     name: settingsWrites.name,
     nameBusy: settingsWrites.nameBusy,
     localeBusy: settingsWrites.localeBusy,
@@ -3361,6 +3393,17 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const later = window.setTimeout(look, 350);
     return () => { cancelAnimationFrame(frame); window.clearTimeout(later); };
   }, [barBeckon]);
+  /* THE BECKON ENDS ON ITS OWN (code review, 2026-11-27). Whether it shows
+     was only re-checked on a render, so with nothing else rendering the
+     flare's wrapper stayed mounted: the asterisk held full light and never
+     glinted again, and under reduced motion its glow stayed lit. Once the
+     1.7s window closes, a render lets the light return to rest. */
+  useEffect(() => {
+    if (!beckonLit.n || !beckonLit.at) return undefined;
+    const n = beckonLit.n;
+    const timer = window.setTimeout(() => setBeckonLit(b => (b.n === n ? { ...b, at: 0 } : b)), Math.max(0, 1700 - (Date.now() - beckonLit.at)));
+    return () => window.clearTimeout(timer);
+  }, [beckonLit.n, beckonLit.at]);
   const creatureSpeaksRef = useRef(creatureSpeaks);
   creatureSpeaksRef.current = creatureSpeaks;
 
@@ -4982,6 +5025,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* (Where the share may be offered: your own wall, not an agent's, and not
      while home is still opening onto an agent's wall from its address.) */
   const [offeredShare, setOfferedShare] = useState<{ text: string; link: boolean; preview: string; fromBookmarklet: boolean } | null>(null);
+  /** THE READING'S PLACE IS FREE: nothing else is speaking and the creature is
+      on its reading line. An introduction, the week's offer and the reading
+      take it in that order, each derived from this one rule. */
+  const readingPlaceFree = !(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'reading';
+  const introSays = Boolean(intro.stage) && readingPlaceFree;
   useEffect(() => {
     if (phase !== 'ready' || !memoryScope || !composerDraft.ready) return;
     /* ONLY ON YOUR OWN WALL. An agent's wall has no save doors, and a note
@@ -5348,6 +5396,104 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const screenshotIntoNewNote = (files: File[]) => {
     freshNoteFromHome(); startNewInspiration(); void addInspirationFiles(files);
   };
+
+  /* ═══ BRING THEM IN ON DAY ONE (founder, 2026-11-27, flow A) ═══════════
+     A new person (fewer than `FEW_SAVES`) is asked once, in the bubble, for
+     what they already saved elsewhere: Photos, Files, Not now. Any answer is
+     remembered per profile; after it the bar's photo button is the door.
+     Each picked item becomes its own save (`bringInImports`), and as each
+     lands a light rises from the bar into the creature and the save is born
+     on the field, which is what grows its glow (`born` flares it, and the
+     aura's reach is `savingLight` over your saves). Then the usual reading:
+     the hunch poll above already asks again when the count grows.
+     STATES RENDER, NUMERALS NEVER: the bubble says "Bringing them in…" and
+     then "Reading them now…", never how many. */
+  const [importAnsweredHere, setImportAnsweredHere] = useState(() => importAnswered(storageScope));
+  const [importRun, setImportRun] = useState<null | 'bringing' | 'reading'>(null);
+  /* WHAT DID NOT COME IN, said above the bar rather than in the bubble, so a
+     hunch or a reading landing in the bubble does not take it away (code
+     review, 2026-11-27). It stands for `IMPORT_NOTICE_MS`, or until pressed. */
+  const [importNotice, setImportNotice] = useState<MessageKey[] | null>(null);
+  const [importLights, setImportLights] = useState<Array<{ id: string; x: number }>>([]);
+  const importTimers = useRef<number[]>([]);
+  const importAbort = useRef<AbortController | null>(null);
+  /* THE PICKERS LIVE HERE, NOT IN THE BUBBLE (code review, 2026-11-27). The
+     system picker can stay open for a long time, and the bubble's ask may go
+     while it is open (a hunch lands, the connection drops); an input that
+     unmounted with it would drop the pick on the floor. Here, a pick always
+     lands. */
+  const importPhotosRef = useRef<HTMLInputElement>(null);
+  const importFilesRef = useRef<HTMLInputElement>(null);
+  useEffect(() => () => { importAbort.current?.abort(); importTimers.current.forEach(id => window.clearTimeout(id)); }, []);
+  const askToImport = !importAnsweredHere && !importRun && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent &&
+    !offline && Boolean(storageScope) && savedCount !== null && savedCount < FEW_SAVES &&
+    /* A READING OR A HUNCH IS ALREADY WHAT THE BUBBLE IS FOR: the ask waits
+       behind them, since the reading is the product and the ask only hurries
+       it. With saves to guess from, it also waits for the first ask for a
+       hunch to answer, so it never stands for a moment and is then replaced. */
+    !lead && !hunch && (savedCount === 0 || hunchAsked) &&
+    /* NOR OVER A QUESTION ALREADY ASKED: a pattern still forming is asked in
+       the bubble ("Yes" / "Not really"), and it is never hidden (final review,
+       2026-11-27). */
+    !claimQueue.some(claim => claim.status === 'emerging');
+  /* THE SAME LANDING A SAVE FROM THE NOTEPAD GETS (`onResolved` above):
+     known to the details, born on the field, counted, its processing tracked. */
+  const landImported = (made: ApiInspiration) => {
+    if (made.profileId !== storageScope?.profileId) return;
+    const detail = toInspirationDetail(made);
+    sourceListMutationRef.current += 1;
+    detailsRef.current.set(made.id, detail);
+    const known = inspirationsRef.current?.some(item => item.id === made.id) || bornIdsRef.current.has(made.id);
+    if (!known) birthInspiration(made.id, detail.preview, Date.parse(made.createdAt), made.id);
+    setInspirations(previous => previous?.some(item => item.id === made.id) ? previous : [...(previous ?? []), detail]);
+    if (made.processing) sourceProcessing.track(made.id, made.processing);
+  };
+  /* ANSWERED ON NOT NOW, OR WHEN AN IMPORT ACTUALLY STARTS: opening the
+     picker and closing it empty is not an answer, so the ask stays. */
+  const answerImport = (answer: ImportDoor | 'not_now') => { rememberImportAnswer(storageScope, answer); setImportAnsweredHere(true); };
+  const startImport = (files: File[], door: ImportDoor) => {
+    if (!storageScope || importAbort.current) return;
+    answerImport(door);
+    const controller = new AbortController(); importAbort.current = controller;
+    setImportRun('bringing'); setImportNotice(null);
+    const flights: Promise<void>[] = [];
+    void bringInImports({ files, door, profileId: storageScope.profileId, signal: controller.signal, onLanded: made => {
+      /* THE LIGHT EXPLAINS THE SAVE: it rises from the bar, where saving
+         happens, into the creature, and the save is born as it arrives. With
+         less motion asked for there is no flight, only the arrival. */
+      if (prefersStillness()) { landImported(made); return; }
+      const light = { id: made.id, x: Math.round((Math.random() - 0.5) * 160) };
+      setImportLights(lights => [...lights, light]);
+      flights.push(new Promise(done => {
+        importTimers.current.push(window.setTimeout(() => {
+          if (controller.signal.aborted) return done();
+          landImported(made); setImportLights(lights => lights.filter(item => item.id !== light.id)); done();
+        }, IMPORT_FLIGHT_MS));
+      }));
+    } }).then(async ({ landed, leftOut, capacity }) => {
+      await Promise.all(flights);
+      if (controller.signal.aborted) return;
+      importAbort.current = null;
+      /* NOTHING LANDED: no reading is coming from this, so the bubble goes
+         straight back to what it says and does not claim to be reading. */
+      setImportRun(landed ? 'reading' : null);
+      /* AND ASK FOR THE HUNCH THE WAY A SAVE DOES, with its retries, however
+         the count's own watcher saw these land. */
+      if (landed && !lead) pollHunch(hunchRef.current?.id ?? null);
+      if (landed) importTimers.current.push(window.setTimeout(() => setImportRun(run => run === 'reading' ? null : run), IMPORT_READING_MS));
+      if (leftOut) {
+        /* SAID PLAINLY, WITH A DOOR THAT WORKS. Photos can go again through
+           the bar's photo button; the bar has no file door, so files are only
+           said not to have come in. An hourly budget that ran out is "try
+           again later", whichever door. */
+        const next: MessageKey | null = capacity ? 'worldImportTryLater' : door === 'photos' ? 'worldImportTryPhotoButton' : null;
+        setImportNotice([landed ? 'worldImportFewLeftOut' : 'worldImportNoneCameIn', ...(next ? [next] : [])]);
+        importTimers.current.push(window.setTimeout(() => setImportNotice(null), IMPORT_NOTICE_MS));
+      }
+    });
+  };
+  /* The reading or the hunch arriving is what the bubble was waiting for. */
+  useEffect(() => { if ((lead || hunch) && importRun === 'reading') setImportRun(null); }, [lead, hunch, importRun]);
   const mouthWasOpen = useRef(mouthOpen);
   useEffect(() => {
     if (mouthWasOpen.current && !mouthOpen) freshUnderway.current = false;
@@ -7610,8 +7756,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
      Reached any other way (Past inspirations on the notepad) it is a page. */
   const [savesAsSheet, setSavesAsSheet] = useState(false);
   const savesOpen = viewNavigation.view?.open === 'saves';
-  useEffect(() => { if (!savesOpen) setSavesAsSheet(false); }, [savesOpen]);
+  /* A READING'S SAVES ARE A LOOK, NOT A FILTER THAT STAYS (founder,
+     2026-11-27: opened from "9 inspirations" it still said "From 2
+     inspirations"). Closing the sheet ends the look, however it reopens. */
+  useEffect(() => { if (!savesOpen) { setSavesAsSheet(false); setSavesFocus(null); } }, [savesOpen]);
   const openSheet = useCallback(() => { setSavesAsSheet(true); openOverHome('saves'); feel('light'); }, [openOverHome]);
+  /* The bar's count always opens every save, whatever look was left set. */
+  const openAllSaves = useCallback(() => { setSavesFocus(null); openSheet(); }, [openSheet]);
+
   /* ONCE A WEEK, FROM SUNDAY (local time). The week is named by its Sunday;
      the offer is remembered per profile, so it is made once, and only when
      the server has something true to say (`fetchWeeklyLine` is null else). */
@@ -9497,25 +9649,35 @@ const RETRY_READ_LIMIT_MS = 20_000;
               </span>
             </div>
           ) : null}
-          {/* ═══ A SPARK AT THE RIGHT EDGE, LEVEL WITH THE CREATURE (founder,
-              2026-11-12, choosing "A spark" of six) ═══ Principles lie to the
-              right, and nothing on home said so. One four-point spark
-              rests dim at the edge and glints every few seconds; a press
-              walks there, the same walk the creature's drag takes. Light
-              only, no arrow and no word. Always there on your own home
-              (founder, 2026-11-19: "yes always shown"); with no principle
-              yet, the walk ends on the page that says how they come. The
-              founder kept this spark over an asterisk with a name under it
-              (2026-11-20: "I like the old star design, I don't want to say
-              principles there"). */}
-          {homeChromeShown && atWall.kind === 'self' && !offline ? (
+          {/* ═══ WAKA'S ASTERISK AT THE RIGHT, LEVEL WITH THE CREATURE
+              (founder, 2026-11-28: whole and soft, the cut one was "so ugly
+              and cut off"; a four-point spark from 2026-11-12) ═══
+              Principles lie to the right, said with light alone: no arrow
+              and no word (2026-11-20: "I don't want to say principles there").
+              A press walks there, the same walk the creature's drag takes.
+              Always there on your own home (founder, 2026-11-19: "yes always
+              shown"); with no principle yet, the walk ends on the page that
+              says how they come. */}
+          {introSays && homeChromeShown && atNowView && !backgroundHidden ? (
+            <IntroductionScene intro={intro} locale={locale} size={simApiRef.current?.creatureAt()?.size ?? 110} />
+          ) : null}
+          {homeChromeShown && atWall.kind === 'self' && !offline && !(introSays && intro.stage === 'introduced') ? (
             <button type="button" className="waka-principles-spark" aria-label={say('worldPrinciplesShortcut')} title={say('worldPrinciplesShortcut')}
               data-jar-chrome="1" data-jar-interactive="1" onClick={toPrinciples}>
-              {/* A line about principles makes the star swell and flare. */}
+              {/* A line about principles makes the asterisk flare. */}
               {beckonLit.to === 'star' && beckonLit.n && Date.now() - beckonLit.at < 1700
-                ? <span key={beckonLit.n} className="waka-principles-spark-beckon"><PrinciplesSpark /></span>
-                : <PrinciplesSpark />}
+                ? <span key={beckonLit.n} className="waka-principles-spark-beckon"><PrinciplesAsterisk /></span>
+                : <PrinciplesAsterisk />}
             </button>
+          ) : null}
+          {/* ═══ WHAT WAS BROUGHT IN RISES INTO THE CREATURE (day one
+              import) ═══ One light per save as it lands, from the bar up to
+              the creature's middle (`--jar-char-mid`, the press target's own
+              anchor), each from a little left or right of the bar's middle. */}
+          {importLights.length ? (
+            <div className="waka-import-lights" aria-hidden="true">
+              {importLights.map(light => <span key={light.id} className="waka-import-light" style={{ ['--from-x' as string]: `${light.x}px` }} />)}
+            </div>
           ) : null}
           {/* Taps change the invitation on this profile; dragging right
               still opens Principles. The release click after a drag is ignored. */}
@@ -9577,7 +9739,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
               </span>
             );
           })() : null}
-          {weekOffer && !(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'reading' ? (
+          {introSays ? <IntroductionBubble intro={intro} locale={locale} /> : null}
+          {!introSays && weekOffer && readingPlaceFree ? (
             /* THE WEEK, OFFERED IN THE READING'S PLACE, once. */
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body">
@@ -9588,7 +9751,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               </span>
             </div>
           ) : null}
-          {!weekOffer && !(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'reading' ? (
+          {!introSays && !weekOffer && readingPlaceFree ? (
             <>
               {/* NOT ON AN AGENT'S WALL. Founder, pressing the creature over
                   there and being offered "Feeling inspired? Save one.":
@@ -9684,7 +9847,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                    through `charSay`, which is always the lighter weight. */
                 <div
                   className={`jar-char-bubble${(lead && !standingAsAgent) || agentSays ? ' jar-char-bubble--reading' : ''}`}
-                  data-invites={standingAsAgent || agentSays ? undefined : lead ? 'chat' : hunch ? undefined : 'save'}
+                  data-invites={standingAsAgent || agentSays ? undefined : lead ? 'chat' : hunch || importRun || askToImport ? undefined : 'save'}
                   data-jar-chrome="1"
                   /* Both states of this bubble are pressable — a reading and
                      the empty line — so the flag is unconditional. */
@@ -9882,7 +10045,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
                            is the notepad. The offer ("Feeling inspired?
                            Save it.") and this line are the two that name
                            it, and they go to the same place. */
-                        hunch && !standingAsAgent ? (
+                        importRun && !standingAsAgent ? (
+                          /* ═══ BRINGING THEM IN, THEN READING THEM (day one
+                             import) ═══ A state, never a count. */
+                          <span className="jar-char-bubble-reading" role="status">
+                            {say(importRun === 'bringing' ? 'worldImportBringing' : 'worldImportReading')}</span>
+                        ) : hunch && !standingAsAgent ? (
                           /* ═══ A HUNCH (insight goal, phase 3) ═══ See
                              `pollHunch`: asked, then answered in place. */
                           hunchStep?.phase === 'asking'
@@ -9921,6 +10089,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
                             </span>
                             {answerFailed ? <span className="jar-char-bubble-of" role="alert">{say('worldReviewAnswerFailed')}</span> : null}
                           </>
+                        ) : askToImport ? (
+                          /* ═══ THE ONE TIME ASK (day one import) ═══ After
+                             the hunch and the forming pattern, which it never
+                             stands in front of (`askToImport`); asked once,
+                             and any answer gives the bubble back. */
+                          <ImportAsk locale={locale} onOpen={door => (door === 'photos' ? importPhotosRef : importFilesRef).current?.click()}
+                            onNotNow={() => answerImport('not_now')} />
                         ) : <>
                           <span className="jar-char-bubble-reading">{restingWord}</span>
                           {/* NEVER ON THE AGENT. Founder, 2026-10-15: "you
@@ -11666,6 +11841,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
                is dim for the same reason (code review, 2026-11-08). */
             canSay: composerDraft.available && (dictationAvailable() || Boolean(supportedRecordingType())),
             photoDisabled: !composerDraft.available,
+            /* While the creature asks for photos, the bar's photo button is
+               lit: it is the same door once the ask is answered. */
+            photoLit: askToImport,
           }}
           onChat={() => openTalk(null)}
           /* Fresh only: a bar mounted again later (back from Principles)
@@ -11675,6 +11853,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
             : hunchStep?.phase === 'asking' ? { placeholder: say('worldReadingCloser'), onSend: sendHunchCorrection, onCancel: () => setHunchStep(null) }
             : undefined}
           saved={barSaved}
+          notice={importNotice ? { text: importNotice.map(key => say(key)).join(' '), onDismiss: () => setImportNotice(null) } : undefined}
           /* ON AN AGENT'S WALL THE PULL OPENS ITS ARCHIVE. The sheet reads
              your own field, so it is yours alone; the agent's saves are its
              archive's, which leads with the same search. With the Actions
@@ -11683,9 +11862,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
              inspirations caret clickable if at least 1 exists. dont show it
              if 0"), and none while the count is still unknown, so it never
              flashes in and out. */
-          pull={savesOpen ? undefined : standingAsAgent ? { onOpen: openSheet }
+          pull={savesOpen ? undefined : standingAsAgent ? { onOpen: openAllSaves }
             : !inspirations || inspirations.length + fieldBeyond === 0 ? undefined : {
-              onOpen: openSheet,
+              onOpen: openAllSaves,
               /* "{n} KEPT ⌃" (founder: "should be x kept"). The same count
                  the field keeps true through every keep and removal
                  (`fieldBeyond`); unknown until the field's first page. */
@@ -11693,6 +11872,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
             }}
         />
       ) : null}
+      {/* THE DAY ONE ASK'S TWO PICKERS, mounted with the page rather than
+          the bubble (see `importPhotosRef`). */}
+      {storageScope ? <ImportPickers photos={importPhotosRef} files={importFilesRef} onPick={startImport} /> : null}
       {phase==='ready'?<Menu locale={locale} items={[]} current={menu.current} reopenSettings={reopenSettings}
         /* NO ACTIONS MENU (2026-11-08). Founder: "i hate this. better
            position these 4 actions in current experience." Search is the

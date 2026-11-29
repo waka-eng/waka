@@ -1,5 +1,7 @@
 import {indexEmbeddingSource,EmbeddingIndexNeedsRetry} from './embedding-indexer.js';
 import {EMBEDDING_2_SPACE} from './embedding-2-space.js';
+import {EmbeddingPolicyWait,embeddingPolicyWaitBlocked} from './embedding-policy-wait.js';
+import {EmbeddingProviderUnavailableError} from './embedding-provider.js';
 /**
  * Postgres is the queue.
  *
@@ -187,6 +189,7 @@ import {
 import { isSupportedLocale } from "./locales.js";
 import { loadReflectionQuestionContext } from './reflection-question-context.js';
 import { hasLiveReading, writeHunchForProfile } from './hunches.js';
+import { introductionsAvailable, matchIntroductionsForProfile, type FollowUp } from './introductions.js';
 import { loadReviewQuestionContext } from './review-dialogue-context.js';
 import { reconcilePrinciplesAfterSignalLoss, refreshPrinciplesForProfile } from "./principle-generation.js";
 import { tendSignalGarden } from "./signal-gardener.js";
@@ -331,6 +334,7 @@ export interface BackgroundJobStore {
   /** Put a claimed job back to sleep until `until` — a hold, not a failure:
       the claim's attempt is handed back and no error is recorded. */
   holdJob(job: BackgroundJob, until: Date, reason?: 'support' | 'cadence'): Promise<void>;
+  holdForEmbeddingPolicy?(job: ClaimedBackgroundJob, retainClaimMeter: boolean): Promise<void>;
 }
 
 // ---------------------------------------------------------------------------
@@ -377,7 +381,8 @@ async function enqueueKeyedJob(input: {
     | "generate_review_question"
     | "generate_conversation_reply"
     | "derive_review_answer"
-    | "generate_hunch";
+    | "generate_hunch"
+    | "match_introductions";
   payload:
     | EnrichAttachmentPayload
     | DeriveSignalsPayload
@@ -390,17 +395,21 @@ async function enqueueKeyedJob(input: {
     | GenerateReviewQuestionPayload
     | {conversationId:string;replyRequestId:string}
     | {answerId:string;sessionId:string;signalIds?:string[]}
-    | GenerateHunchPayload;
+    | GenerateHunchPayload
+    | { reason: string };
   idempotencyKey: string;
+  /** Not before this moment (default now). Used for an introduction's quiet lapse. */
+  runAfter?: Date;
 }, transaction?: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> {
   const rows = await (transaction ?? getDb()).execute(sql<{ id: string }>`
-    INSERT INTO background_jobs (profile_id, type, payload, max_attempts, idempotency_key)
+    INSERT INTO background_jobs (profile_id, type, payload, max_attempts, idempotency_key, run_after)
     VALUES (
       ${input.profileId}::uuid,
       ${input.type}::background_job_type,
       ${JSON.stringify(input.payload)}::jsonb,
       ${DEFAULT_MAX_ATTEMPTS},
-      ${input.idempotencyKey}
+      ${input.idempotencyKey},
+      coalesce(${input.runAfter?.toISOString() ?? null}::timestamptz, now())
     )
     ON CONFLICT (idempotency_key)
     WHERE idempotency_key IS NOT NULL
@@ -415,7 +424,7 @@ async function enqueueKeyedJob(input: {
         ELSE background_jobs.payload
       END,
       attempts = CASE WHEN ${TERMINAL_JOB_STATUS} THEN 0 ELSE background_jobs.attempts END,
-      run_after = CASE WHEN ${TERMINAL_JOB_STATUS} THEN now() ELSE background_jobs.run_after END,
+      run_after = CASE WHEN ${TERMINAL_JOB_STATUS} THEN EXCLUDED.run_after ELSE background_jobs.run_after END,
       locked_at = CASE WHEN ${TERMINAL_JOB_STATUS} THEN NULL ELSE background_jobs.locked_at END,
       last_error = CASE WHEN ${TERMINAL_JOB_STATUS} THEN NULL ELSE background_jobs.last_error END,
       rerun_requested = CASE
@@ -685,10 +694,34 @@ export type GenerateHunchPayload = { inspirationId: string } | { afterHunchId: s
 /** A hunch after a save, while the profile has no reading yet (insight goal,
  * phase 3). Keyed by the save, so a retried capture asks once. */
 export async function enqueueHunchAfterSave(profileId: string, inspirationId: string,
-  transaction: Pick<ReturnType<typeof getDb>, "execute" | "select">): Promise<EnqueueResult | null> {
-  if (await hasLiveReading(transaction, profileId)) return null;
+  transaction?: Pick<ReturnType<typeof getDb>, "execute" | "select">): Promise<EnqueueResult | null> {
+  if (await hasLiveReading(transaction ?? getDb(), profileId)) return null;
   return enqueueKeyedJob({ profileId, type: "generate_hunch", payload: { inspirationId },
     idempotencyKey: `generate_hunch:${profileId}:save:${inspirationId}` }, transaction);
+}
+
+/** A hunch for a save that had no typed words, once its attachment reading
+ * is ready. Asked at most once per save: a distinct key, and never a reset of
+ * a job that already ran (a second attachment, or a re-read, asks nothing). */
+export async function enqueueHunchAfterEnrichment(profileId: string, inspirationId: string): Promise<EnqueueResult | null> {
+  const db = getDb();
+  if (await hasLiveReading(db, profileId)) return null;
+  const idempotencyKey = `generate_hunch:${profileId}:enriched:${inspirationId}`;
+  /* INSERT ONLY (code review, 2026-11-28): a concurrent second enrichment
+     must not reset or re-run the job, so a conflict does nothing at all,
+     unlike the keyed upsert other work uses. */
+  const rows = await db.execute(sql`
+    INSERT INTO background_jobs (profile_id, type, payload, max_attempts, idempotency_key, run_after)
+    VALUES (${profileId}::uuid, 'generate_hunch'::background_job_type, ${JSON.stringify({ inspirationId })}::jsonb,
+      ${DEFAULT_MAX_ATTEMPTS}, ${idempotencyKey}, now())
+    ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
+    RETURNING id, request_version::text AS "requestVersion"
+  `);
+  const [job] = rows as unknown as Array<{ id: string; requestVersion: string }>;
+  if (!job) return null;
+  if (shouldAutoDrainBackgroundJobs()) scheduleBackgroundJobDrain();
+  else await wakeBackgroundWorker();
+  return { jobId: job.id, requestVersion: job.requestVersion, created: true };
 }
 
 /** A new hunch that must honour the Not quite on `hunchId`. */
@@ -697,6 +730,47 @@ export async function enqueueHunchAfterCorrection(profileId: string, hunchId: st
   return enqueueKeyedJob({ profileId, type: "generate_hunch", payload: { afterHunchId: hunchId },
     idempotencyKey: `generate_hunch:${profileId}:after:${hunchId}` }, transaction);
 }
+
+/** A match pass for a person who is free now, or will be at `runAfter` (an
+ * ask or a waiting yes lapsing quietly). Only where `WAKA_INTRODUCTIONS=1`;
+ * otherwise nothing is enqueued. Keyed per person and reason, so a burst
+ * asks once and a delayed lapse is never absorbed by an immediate pass. */
+export async function enqueueIntroductionMatch(followUp: FollowUp,
+  transaction?: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult | null> {
+  if (!introductionsAvailable()) return null;
+  const { profileId, key, runAfter } = followUp;
+  return enqueueKeyedJob({ profileId, type: "match_introductions", payload: { reason: key },
+    idempotencyKey: `match_introductions:${profileId}:${key}`, ...(runAfter ? { runAfter } : {}) }, transaction);
+}
+
+/**
+ * Turn the marks migration 0097's principle triggers leave (a principle
+ * withdrawn, or one becoming held for a consenting person) into ordinary
+ * match passes, through the one enqueue path. Bounded and skip-locked, so
+ * two drains never take the same mark. The marks are taken and the jobs
+ * written in ONE transaction, so a failure leaves every mark in place for the
+ * next drain. Called by the worker once per drain and once after principle
+ * work; a cheap EXISTS outside any transaction makes the common case (no
+ * marks) one indexed read.
+ */
+export async function drainIntroductionFollowUps(db: ReturnType<typeof getDb> = getDb()): Promise<number> {
+  if (!introductionsAvailable()) return 0;
+  const [marked] = (await db.execute(sql`SELECT EXISTS (SELECT 1 FROM introduction_followups) AS "any"`)) as unknown as Array<{ any: boolean }>;
+  if (!marked?.any) return 0;
+  return db.transaction(async (tx) => {
+    const rows = (await tx.execute(sql`
+      DELETE FROM introduction_followups WHERE profile_id IN (
+        SELECT profile_id FROM introduction_followups ORDER BY created_at LIMIT 100 FOR UPDATE SKIP LOCKED)
+      RETURNING profile_id AS "profileId"`)) as unknown as Array<{ profileId: string }>;
+    for (const row of rows) await enqueueIntroductionMatch({ profileId: row.profileId, key: "followup" }, tx);
+    return rows.length;
+  });
+}
+/** The drain as the worker calls it: a failure is logged, and the marks stay. */
+const drainIntroductionFollowUpsLogged = () => drainIntroductionFollowUps().catch((error: unknown) => {
+  console.error("[introductions] follow-up drain failed; marks kept for the next drain", safeErrorDiagnostic(error));
+  return 0;
+});
 
 /** The question asked right after a save, before any answer exists: its
  * `afterReflectionId` (founder, 2026-11-26: the creature should "very
@@ -906,6 +980,11 @@ export async function drainBackgroundJobs(
     deferred: 0,
   };
 
+  /* Introductions' marks become jobs here, so every principle path (routes,
+     reconciles, generation) reaches the queue without each remembering to.
+     A real drain only; flag off, it reads nothing. */
+  if (!options.store) await drainIntroductionFollowUpsLogged();
+
   let deferrals = 0;
   let processed = 0;
   const stopForDeadline = () => {
@@ -994,6 +1073,11 @@ export async function drainBackgroundJobs(
       if (await store.markSucceeded(job, completion ?? null)) result.succeeded += 1;
     } catch (err) {
       const recovered = job.terminalRecoveryVersion === job.requestVersion.toString();
+      if (err instanceof EmbeddingPolicyWait && store.holdForEmbeddingPolicy) {
+        await store.holdForEmbeddingPolicy(job, err.retainClaimMeter);
+        result.held += 1;
+        continue;
+      }
       if (err instanceof BackgroundJobHeldError && !(recovered && processorEntered)) {
         if (err.reason === 'support') await store.holdJob(job, err.heldUntil, 'support');
         else await store.holdJob(job, err.heldUntil);
@@ -1204,6 +1288,16 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
         beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
       return;
     }
+    case "match_introductions": {
+      /* No model call: principle statements compared by word overlap. The
+         flag is read again here, so a job queued before it was turned off
+         does nothing. */
+      await matchIntroductionsForProfile(getDb(), job.profileId, {
+        beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true),
+        onMatched: async (tx, followUps) => { for (const followUp of followUps) await enqueueIntroductionMatch(followUp, tx); },
+      });
+      return;
+    }
     case "generate_reflection_question": {
       const payload = parseGenerateReflectionQuestionPayload(job.payload);
       if (!payload) return dropPoisonPayload(job);
@@ -1254,6 +1348,11 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       await refreshPrinciplesForProfile({ profileId }, {jobId:job.id,billingProfileId:job.profileId,
         expectedMaterialKey:job.idempotencyKey?.startsWith(`refresh_principles:${profileId}:`)?job.idempotencyKey.slice(`refresh_principles:${profileId}:`.length):undefined,
         beforeProgress:tx=>assertBackgroundJobOwnership(tx,job,true),beforeCommit:tx=>assertBackgroundJobOwnership(tx,job,true)});
+      /* Introductions: a principle that became held (or was withdrawn) here
+         marked its consenting owner (migration 0097's trigger); turn marks
+         into match passes now rather than at the next drain. Flag-gated, no
+         model call, and it never fails the principle work it follows. */
+      await drainIntroductionFollowUpsLogged();
       return;
     }
     case "enrich_attachment": {
@@ -1279,6 +1378,17 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
         throw new Error(
           `Attachment enrichment failed for ${payload.attachmentId}: ${enrichment.reason}`,
         );
+      }
+
+      /* A SAVE WITHOUT TYPED WORDS STILL COUNTS (2026-11-28). An image, link
+         or recording saved alone asked for no hunch, because at capture there
+         was nothing to read yet. Once its reading is ready, it asks, keyed by
+         the save as the capture would have been, while no reading is live. */
+      if (enrichment.status === 'ready') {
+        const [owner] = await getDb().select({ source: inspirations.source, text: inspirations.text }).from(inspirations)
+          .where(and(eq(inspirations.id, payload.inspirationId), eq(inspirations.profileId, job.profileId))).limit(1);
+        // Only a save with no typed words: a typed save already asked at capture.
+        if (owner?.source === 'app' && !owner.text.trim()) await enqueueHunchAfterEnrichment(job.profileId, payload.inspirationId);
       }
 
       // The enrichment writer already committed scope-correct derivation
@@ -1331,6 +1441,12 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
         reason: payload.reason,
       }, { beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job),
         onPublished: onReadingPublished,
+        /* A retry after a failed attempt writes once: the candidate harness
+           already spent its calls on THIS request (code review, 2026-11-28).
+           Keyed by request version, so a new save or signal coalesced onto a
+           failed pending row (which keeps its last_error) gets the full
+           harness again: a new request never rides a cheap retry. */
+        harness: await claimReadingHarness(job),
       });
       console.log("[background-jobs] refreshed top of mind", {
         jobId: job.id,
@@ -1350,10 +1466,12 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
     case "index_embedding": {
       const payload=job.payload;
       if(!payload||typeof payload!=='object'||Array.isArray(payload))return dropPoisonPayload(job);
-      const row=payload as Record<string,unknown>;
+      // Wakes travel on the queue row for cancellation; they are not source input.
+      const {pendingWake,leaseWake,...row}=payload as Record<string,unknown>;
       if(Object.keys(row).sort().join('|')!=='sourceId|sourceKind|space'||!['inspiration','signal'].includes(String(row.sourceKind))||typeof row.sourceId!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(row.sourceId)||row.space!==EMBEDDING_2_SPACE.id)return dropPoisonPayload(job);
       const db=getDb();
-      await indexEmbeddingSource(db,{profileId:job.profileId,sourceKind:row.sourceKind as 'inspiration'|'signal',sourceId:row.sourceId,space:row.space},{beforeCommit:tx=>assertBackgroundJobOwnership(tx,job,true)});
+      const indexed=await indexEmbeddingSource(db,{profileId:job.profileId,sourceKind:row.sourceKind as 'inspiration'|'signal',sourceId:row.sourceId,space:row.space},{beforeCommit:tx=>assertBackgroundJobOwnership(tx,job,true)});
+      if(indexed.status==='inactive')throw new EmbeddingPolicyWait();
       // A public source has two scoped cells. One bounded call per claim;
       // remaining current work earns a normal metered rerun, not a loop here.
       await db.transaction(async tx=>{
@@ -1501,6 +1619,18 @@ function parseAssessSignalSupportPayload(payload: unknown): AssessSignalSupportP
   return current;
 }
 
+/** True when this request version has not yet run the candidate harness;
+ * records that it now has. A retry of the same version after a failure
+ * (last_error set) writes once instead. */
+export async function claimReadingHarness(job: Pick<ClaimedBackgroundJob, "id" | "requestVersion" | "lastError" | "payload">): Promise<boolean> {
+  const version = job.requestVersion.toString();
+  if (job.lastError != null && readString(job.payload, 'harnessRequestVersion') === version) return false;
+  await getDb().execute(sql`UPDATE background_jobs
+    SET payload = payload || jsonb_build_object('harnessRequestVersion', ${version}::text)
+    WHERE id = ${job.id}::uuid AND request_version = ${version}::bigint`);
+  return true;
+}
+
 function parseRefreshTopOfMindPayload(payload: unknown): RefreshTopOfMindPayload | null {
   const reason = readString(payload, "reason");
   if (reason !== "signals_changed" && reason !== "manual") return null;
@@ -1574,6 +1704,7 @@ function runnableBackgroundJobPredicate(nowIso: string,overdueBeforeIso?:string,
     -- worker must leave it queued, not claim it and spend unsupported retries.
     -- Peek and claim share this predicate, including stale-lease reclamation.
     AND ${row}.type::text IN (${sql.join(backgroundJobTypeValues.map((type) => sql`${type}`), sql`, `)})
+    AND NOT ${embeddingPolicyWaitBlocked(alias)}
     ${process.env.AWS_LAMBDA_FUNCTION_NAME ? sql`AND ${signalDerivationSlotAvailable(sql`${nowIso}::timestamptz`,alias)}` : sql``}
     ${overdueBeforeIso?sql`AND ${backgroundJobDueTime(alias)}<=${overdueBeforeIso}::timestamptz`:sql``}
   `;
@@ -1795,6 +1926,7 @@ async function deferAccountBacklogForBudget(
         AND profile.account_id = ${input.accountId}::uuid
         AND job.status = 'pending'::background_job_status
         AND job.run_after <= ${input.now.toISOString()}::timestamptz
+        AND NOT ${embeddingPolicyWaitBlocked('job')}
         -- retired room work is settled at the head, never pushed back
         AND NOT ${retiredGroupWork(sql`job`)}
       RETURNING job.id
@@ -1847,6 +1979,7 @@ async function claimNextBackgroundJob(now = new Date(), overdueBefore?: Date, ca
     UPDATE background_jobs AS job
     SET
       status = 'running'::background_job_status,
+      payload = CASE WHEN jsonb_typeof(job.payload) = 'object' THEN job.payload - 'embeddingPolicyWaitVersion' ELSE job.payload END,
       attempts = job.attempts + 1,
       rerun_requested = false,
       result = NULL,
@@ -1987,6 +2120,28 @@ async function holdBackgroundJob(job: BackgroundJob, until: Date, reason: 'suppo
   `);
 }
 
+/** Hand the fenced attempt back. Keep any earlier runs and also this run
+ * if a save already assessed support. Review model spends are metered
+ * separately at dispatch and are never deleted by this transition. */
+async function holdForEmbeddingPolicy(job: ClaimedBackgroundJob, retainClaimMeter: boolean): Promise<void> {
+  const lockedAt = coerceNullableDate(job.lockedAt)?.toISOString() ?? null;
+  await getDb().execute(sql`
+    WITH held AS (
+      UPDATE background_jobs SET status = 'pending', locked_at = NULL, started_at = NULL,
+        attempts = attempts - 1, rerun_requested = false, updated_at = now(),
+        payload = payload || jsonb_build_object('embeddingPolicyWaitVersion', ${job.requestVersion.toString()}::text)
+      WHERE id = ${job.id}::uuid AND profile_id = ${job.profileId}::uuid AND status = 'running'
+        AND locked_at = ${lockedAt}::timestamptz AND attempts = ${job.attempts}
+        AND request_version >= ${job.requestVersion.toString()}::bigint
+      RETURNING id
+    )
+    DELETE FROM background_job_runs run WHERE run.job_id IN (SELECT id FROM held)
+      AND NOT ${retainClaimMeter}
+      AND run.request_version = ${job.requestVersion.toString()}::bigint
+      AND run.attempt = ${job.attempts} AND run.started_at = ${lockedAt}::timestamptz
+  `);
+}
+
 async function markJobFailedOrPending(
   job: BackgroundJob,
   err: unknown,
@@ -2075,6 +2230,7 @@ export async function hasNearTermBackgroundJobRetry(
         AS hint(id uuid, profile_id uuid, attempts integer, updated_at timestamptz, run_after timestamptz)
         ON job.id=hint.id AND job.profile_id=hint.profile_id
       WHERE job.status='pending' AND job.locked_at IS NULL AND job.last_error IS NOT NULL
+        AND NOT ${embeddingPolicyWaitBlocked('job')}
         AND job.attempts=hint.attempts AND job.attempts<job.max_attempts
         AND (job.attempts>0 OR job.payload->'lockDeferral'->>'requestVersion'=job.request_version::text)
         AND job.updated_at=hint.updated_at AND job.run_after=hint.run_after
@@ -2110,6 +2266,7 @@ export async function hasNearTermRequestedReading(wakes:BackgroundJobWakeReferen
     SELECT 1 FROM background_jobs job JOIN jsonb_to_recordset(${hints}::jsonb)
       AS hint(id uuid,profile_id uuid,request_version bigint) ON job.id=hint.id AND job.profile_id=hint.profile_id
     WHERE job.type::text='refresh_top_of_mind' AND job.status='pending' AND job.locked_at IS NULL
+      AND NOT ${embeddingPolicyWaitBlocked('job')}
       AND job.attempts<job.max_attempts AND job.request_version>=hint.request_version AND job.completed_version<job.request_version
       AND job.run_after<=${new Date(now.getTime()+120000).toISOString()}::timestamptz
   ) AS pending`);
@@ -2124,6 +2281,7 @@ export async function hasNearTermRequestedReading(wakes:BackgroundJobWakeReferen
  * process-wide singleton.
  */
 export const postgresBackgroundJobStore: BackgroundJobStore = {
+  holdForEmbeddingPolicy,
   headOfQueue: readBackgroundJobQueueHead,
   claimNext: claimNextBackgroundJob,
   usageForAccount: readAccountModelUsage,
@@ -2192,6 +2350,7 @@ function isRetryableProviderResponse(error: unknown): boolean {
 
 /** Persist decision-relevant categories and HTTP status, never messages. */
 function jobFailureDiagnostic(error: unknown): string {
+  if (error instanceof EmbeddingProviderUnavailableError && error.code === 'invalid_configuration') return 'model_configuration';
   if (error instanceof MalformedModelOutputError) return 'malformed_model_output';
   if (error instanceof EmbeddingIndexNeedsRetry) return `embedding_${error.code}`;
   if (error instanceof BackgroundJobHeldError) return 'recovered_work_held';
@@ -2208,6 +2367,7 @@ function jobFailureDiagnostic(error: unknown): string {
 }
 
 function failureDisposition(error: unknown, budgetSpent: boolean): 'retryable' | 'exhausted' | 'permanent' | 'ambiguous' {
+  if (error instanceof EmbeddingProviderUnavailableError && error.code === 'invalid_configuration') return 'permanent';
   if (error instanceof EmbeddingIndexNeedsRetry) {
     if (error.code === 'publication_pending') {
       const state = databaseSqlState(error);

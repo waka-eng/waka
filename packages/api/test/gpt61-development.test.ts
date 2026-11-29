@@ -52,7 +52,8 @@ it('executes the actual environment initializer for production and dev without l
  }
  expect(source.match(/OPENAI_API_KEY:/g)).toHaveLength(1);
  expect(source.match(/\.\.\.runtimeEnvironment/g)).toHaveLength(2);expect(source.match(/environment: runtimeEnvironment/g)).toHaveLength(1);
- for(const task of Object.keys(TEXT_TASK_ENV) as Array<keyof typeof TEXT_TASK_ENV>){const config=nativeGptTask(task);expect(config.model).toBe(task==='synthesize'?'gpt-6.1-sol':'gpt-6.1-terra');expect(config.effort).toBe(task==='synthesize'?'medium':'low');}
+ for(const task of Object.keys(TEXT_TASK_ENV) as Array<keyof typeof TEXT_TASK_ENV>){const config=nativeGptTask(task);// The reading's writer, reviewer and judge use Sol; only the writer reasons at medium (2026-11-28).
+  expect(config.model).toBe(task==='synthesize'||task==='review'?'gpt-6.1-sol':'gpt-6.1-terra');expect(config.effort).toBe(task==='synthesize'?'medium':'low');}
 });
 it('sends the same secret through stdin for exact supported stages and keeps child diagnostics private',async()=>{
  const {setOpenAiSecret,setAnthropicSecret}=await import(/* @vite-ignore */resolve(root,'scripts/set-generation-secret.mjs'));

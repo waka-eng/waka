@@ -7,6 +7,7 @@ import { STALE_LOCK_SECONDS } from './queue.js';
 import { ENRICHMENT_RETRY_WINDOW_MS, MAX_ENRICHMENT_RETRIES } from './attachment-analysis-retry.js';
 import { EMBEDDING_2_SPACE } from './embedding-2-space.js';
 import { effectiveAttachmentStatus } from './attachment-material.js';
+import { embeddingPolicyWaitBlocked } from './embedding-policy-wait.js';
 
 type Database = ReturnType<typeof getDb>;
 type Reader = Pick<Database, 'select' | 'execute'>;
@@ -29,10 +30,13 @@ export interface InspirationProcessingStatus {
 }
 
 const leaseExpired = (lockedAt: Date | null, now: Date) => !lockedAt || lockedAt.getTime() < now.getTime() - STALE_LOCK_SECONDS * 1000;
-function jobState(job: typeof backgroundJobs.$inferSelect | undefined, now: Date): { phase: Phase; runAfter: string | null } {
+const jobProjection = { job: backgroundJobs, embeddingPolicyWaiting: embeddingPolicyWaitBlocked('background_jobs') };
+function jobState(row: { job: typeof backgroundJobs.$inferSelect; embeddingPolicyWaiting: boolean } | undefined, now: Date): { phase: Phase; runAfter: string | null } {
+  const job = row?.job;
   if (!job || job.status === 'succeeded') return { phase: 'unknown', runAfter: null };
   if (job.status === 'failed' || (job.status === 'running' && leaseExpired(job.lockedAt, now) && job.attempts >= job.maxAttempts)) return { phase: 'failed', runAfter: null };
   if (job.status === 'running' && !leaseExpired(job.lockedAt, now)) return { phase: 'processing', runAfter: null };
+  if (row.embeddingPolicyWaiting) return { phase: 'waiting', runAfter: null };
   return { phase: job.runAfter > now ? 'waiting' : 'queued', runAfter: job.runAfter > now ? job.runAfter.toISOString() : null };
 }
 
@@ -101,7 +105,7 @@ export async function readInspirationProcessingStatus(db: Reader, input: {
     return state;
   }
   if (!current) {
-    const [active] = await db.select().from(backgroundJobs).where(and(eq(backgroundJobs.profileId, input.profileId),
+    const [active] = await db.select(jobProjection).from(backgroundJobs).where(and(eq(backgroundJobs.profileId, input.profileId),
       eq(backgroundJobs.type, 'derive_signals'), eq(backgroundJobs.idempotencyKey, `derive_signals:${input.inspirationId}`))).limit(1);
     Object.assign(state, jobState(active, now));
     state.stage = 'derivation';
@@ -118,9 +122,9 @@ export async function readInspirationProcessingStatus(db: Reader, input: {
   state.stage = current.derivedAt ? 'reading' : 'derivation';
   const jobId = current.derivedAt ? current.readingJobId : current.derivationJobId;
   const required = current.derivedAt ? current.readingRequestVersion : current.derivationRequestVersion;
-  const [job] = jobId ? await db.select().from(backgroundJobs).where(and(eq(backgroundJobs.id, jobId),
+  const [job] = jobId ? await db.select(jobProjection).from(backgroundJobs).where(and(eq(backgroundJobs.id, jobId),
     eq(backgroundJobs.profileId, input.profileId), eq(backgroundJobs.type, current.derivedAt ? 'refresh_top_of_mind' : 'derive_signals'))).limit(1) : [];
-  if (job && required !== null && job.requestVersion >= required) Object.assign(state, jobState(job, now));
+  if (job && required !== null && job.job.requestVersion >= required) Object.assign(state, jobState(job, now));
   state.canRetry = !source.embeddingHeld && (state.phase === 'failed' || state.phase === 'unknown');
   return state;
 }

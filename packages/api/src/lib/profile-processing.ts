@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import { getDb } from './db.js';
 import { effectiveAttachmentStatus } from './attachment-material.js';
 import { STALE_LOCK_SECONDS } from './queue.js';
+import { embeddingPolicyWaitBlocked } from './embedding-policy-wait.js';
 
 /** One bounded, metadata-only read for this profile's current material. No
  * archived revision, foreign source, provider error or memory text escapes. */
@@ -23,7 +24,8 @@ export async function loadProfileProcessing(db: ReturnType<typeof getDb>, profil
           WHEN j.status::text='pending' AND j.attempts>=j.max_attempts THEN 'failed'
           WHEN j.id IS NULL OR j.status::text='succeeded' THEN 'unknown'
           WHEN j.status::text='running' AND j.locked_at>=now()-${STALE_LOCK_SECONDS}*interval '1 second' THEN 'processing'
-          WHEN j.run_after>now() THEN 'waiting' ELSE 'queued' END AS phase, j.run_after
+          WHEN ${embeddingPolicyWaitBlocked('j')} OR j.run_after>now() THEN 'waiting' ELSE 'queued' END AS phase,
+        CASE WHEN ${embeddingPolicyWaitBlocked('j')} THEN NULL ELSE j.run_after END AS run_after
       FROM latest p LEFT JOIN background_jobs j ON j.profile_id=p.profile_id
         AND j.id=CASE WHEN p.derived_at IS NULL THEN p.derivation_job_id ELSE p.reading_job_id END
         AND j.type::text=CASE WHEN p.derived_at IS NULL THEN 'derive_signals' ELSE 'refresh_top_of_mind' END
