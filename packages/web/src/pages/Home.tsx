@@ -2369,6 +2369,11 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* The walk home is still the page's creature until it arrives. The
      background canvas is visible again and can resume during that walk. */
   asideRef.current = canvasCovered || walkingHome;
+  /* The walk in takes the body this frame; the world lets its glow go down
+     the settle curve rather than switching it off (`SimApi.settleOut`).
+     Before paint, so no frame shows the creature with no light at all. */
+  const walkingIn = principlesCrossing?.going === 'in';
+  useLayoutEffect(() => { if (walkingIn) simApiRef.current?.settleOut(); }, [walkingIn]);
   useEffect(() => { if (!mouthOpen && recording.phase !== 'idle') void recording.stop(); }, [mouthOpen, recording.phase, recording.stop]);
   const [newInspirationRequested, setNewInspirationRequested] = useState(false);
   /** The one honest line: it did not keep. Never a modal, never a silence. */
@@ -12272,7 +12277,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         /* Home, the world takes the creature back in the rest pose the walk
            ended on and lets its idle come back (`SimApi.settleIn`), rather
            than snapping it to mid-bob, dimmer and glowing in one frame. */
-        onCrossed={(crossed) => { if (crossed === principlesCrossing && crossed.going === 'out') simApiRef.current?.settleIn(); setPrinciplesCrossing((current) => (current === crossed ? null : current)); }}/>:null}
+        onCrossed={(crossed) => { if (crossed && crossed === principlesCrossing && crossed.going === 'out') simApiRef.current?.settleIn(); setPrinciplesCrossing((current) => (current === crossed ? null : current)); }}/>:null}
       {/* Chats, their drafts, and their memory all belong to the profile in the address. */}
       {conversationScope&&conversationProfile&&viewNavigation.view?.open==='conversations'?<ConversationsOverlay
         key={`${conversationScope.accountId}:${conversationScope.profileId}:talks`}

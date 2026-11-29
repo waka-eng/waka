@@ -754,6 +754,12 @@ export interface SimApi {
    */
   settleIn: () => void;
   /**
+   * A walk into Principles has just taken the body (the walk draws it now).
+   * The world goes on painting its glow alone, fading over `SETTLE_IN_MS`,
+   * so the light goes down the curve `settleIn` brings it back up.
+   */
+  settleOut: () => void;
+  /**
    * Where the reading panel should sit beside the focused orb — and, only if
    * the orb would otherwise be off-screen or behind the panel, a camera nudge
    * that brings it back into view NEXT TO it. A panel is not an event: most
@@ -1966,6 +1972,9 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       /* HANDED BACK (`SimApi.settleIn`): when the walk home gave the creature
          back at rest; 0 once its idle is fully its own again. */
       settleAt: 0,
+      /* TAKEN AWAY (`SimApi.settleOut`): when a walk took the body, so the
+         glow it leaves behind can fade; 0 once it has. */
+      leaveAt: 0,
       /* STEPPING ASIDE: `aside` is where it wants to be (0 or a raise in
          px, negative is up), `asideNow` where it is, eased. */
       aside: 0,
@@ -4191,6 +4200,42 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
          `.jar--aside` simply does not paint the bubble. Its ground, its
          vignette and its dust keep drawing, which is the whole point: they
          are what the page is standing on now. */
+      /* the aura: layered pastel blooms at different radii, drifting on
+         slow independent orbits. Additive, so it reads as emitted light.
+         `strength` scales it as a whole: 1 at home, rising after the walk
+         home hands the creature back and falling as a walk takes it away. */
+      const paintAura = (x: number, y: number, strength: number) => {
+        ctx!.globalCompositeOperation = "lighter";
+        const auraR = companion.size * lerp(1.25, 2.1, lit) * (1 + companion.flare * FLARE_SPREAD);
+        for (let i = 0; i < 4; i++) {
+          const ph = t * (0.16 + i * 0.05) + i * 1.9;
+          const off = view.reduced ? 0 : companion.size * 0.08;
+          const rr = auraR * (0.72 + i * 0.11);
+          /* multiply on paper tints rather than emits, so it needs more of the
+             halo to carry the same reading of "inspired" */
+          ctx!.globalAlpha = lerp(0.1, 0.55, lit) * (0.55 - i * 0.08) * strength;
+          ctx!.drawImage(
+            wear.aura[i],
+            x + Math.cos(ph) * off - rr,
+            y + Math.sin(ph) * off - rr,
+            rr * 2,
+            rr * 2,
+          );
+        }
+      };
+      /* ═══ AND THE LIGHT GOES WITH IT, NOT OFF ═══════════════════════════
+         A walk into Principles takes the body at once (the walk draws it from
+         here on), but the body is all it draws: the glow used to vanish in
+         that same frame. So for `SETTLE_IN_MS` after `SimApi.settleOut` the
+         world keeps painting the glow alone, where the creature stands, and
+         lets it go down the settle curve the walk home brings it back up. */
+      const leaving = companion.leaveAt > 0 ? settleIn(performance.now() - companion.leaveAt) : 1;
+      if (leaving >= 1) companion.leaveAt = 0;
+      if (asideRef.current && leaving < 1 && companion.y - cam.y > -companion.size * 2 && companion.y - cam.y < view.h + companion.size * 2) {
+        paintAura(cam.x + view.w / 2 + companion.off, companion.y + companion.lift + companion.asideNow, 1 - leaving);
+        ctx!.globalCompositeOperation = "source-over";
+        ctx!.globalAlpha = 1;
+      }
       if (!asideRef.current && companion.y - cam.y > -companion.size * 2 && companion.y - cam.y < view.h + companion.size * 2) {
         /* the bob rides its own integrated phase: while the companion leads
            it quickens toward a walk, and at rest it is the hover it was */
@@ -4308,22 +4353,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
            here rather than in a document because the next person to put
            the two screenshots side by side will reach for exactly this
            number. */
-        const auraR = companion.size * lerp(1.25, 2.1, lit) * (1 + companion.flare * FLARE_SPREAD);
-        for (let i = 0; i < 4; i++) {
-          const ph = t * (0.16 + i * 0.05) + i * 1.9;
-          const off = view.reduced ? 0 : companion.size * 0.08;
-          const rr = auraR * (0.72 + i * 0.11);
-          /* multiply on paper tints rather than emits, so it needs more of the
-             halo to carry the same reading of "inspired" */
-          ctx!.globalAlpha = lerp(0.1, 0.55, lit) * (0.55 - i * 0.08) * settle;
-          ctx!.drawImage(
-            wear.aura[i],
-            charSX + Math.cos(ph) * off - rr,
-            cyC + Math.sin(ph) * off - rr,
-            rr * 2,
-            rr * 2,
-          );
-        }
+        paintAura(charSX, cyC, settle);
 
         /* one mote on its way to the sky: the message, made of light */
         if (!view.reduced) {
@@ -5190,7 +5220,8 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
 
       // Route restoration and profile travel still need to reach their rest
       // edge under an open page. Ambient drift does not need another frame.
-      if (covered && resting() && gesture.snapAt <= 0) {
+      /* A glow still fading after a walk took the body needs its frames. */
+      if (covered && resting() && gesture.snapAt <= 0 && companion.leaveAt <= 0) {
         clock.running = false;
         cancelAnimationFrame(clock.raf);
         return;
@@ -6017,6 +6048,13 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       settleIn: () => {
         if (view.reduced) return;
         companion.settleAt = performance.now();
+        companion.leaveAt = 0;
+        wake();
+      },
+      settleOut: () => {
+        if (view.reduced) return;
+        companion.leaveAt = performance.now();
+        companion.settleAt = 0;
         wake();
       },
       stepAside: (on: boolean) => {

@@ -165,7 +165,9 @@ it("is let go by Home only while it is still the crossing Home holds", () => {
   /* Home's own handler, read as written: the harness above is only true to
      Home if Home compares the crossing it is handed with the one it holds. */
   const home = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../src/pages/Home.tsx"), "utf8");
-  expect(home).toContain("onCrossed={(crossed) => setPrinciplesCrossing((current) => (current === crossed ? null : current))}");
+  /* (It also asks the world to settle in when the walk let go is the walk
+     home it holds: `crossing-settle.test.ts`.) */
+  expect(home).toMatch(/onCrossed=\{\(crossed\) => \{[^}]*setPrinciplesCrossing\(\(current\) => \(current === crossed \? null : current\)\); \}\}/);
 });
 
 /** A 2D context that draws nothing, so a walk runs its frames. */

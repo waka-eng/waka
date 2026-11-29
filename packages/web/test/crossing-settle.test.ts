@@ -80,6 +80,9 @@ describe("the walk's last frame is the world's rest pose", () => {
     expect(crossing).toMatch(/new FlourishPlayer\(\)/);
     expect(crossing).toMatch(/moves\.play\(start \+ arriveAt\)/);
     expect(crossing).toMatch(/moves\.pose\(start \+ t, size\)/);
+    /* drawn the world's way: about the body's centre, squash included */
+    expect(crossing).toMatch(/\$\{poseTransform\(pose\)\} scale\(\$\{at\.size \/ size\}\)/);
+    expect(crossing).not.toMatch(/pose\?\.sq/);
     /* the walk ends at `moveEnd`, where the player is already at rest */
     const player = new FlourishPlayer(() => 0.5);
     const kind = player.play(1000);
@@ -131,7 +134,8 @@ describe("the world takes the creature back at rest and lets its idle return", (
     /* the lean */
     expect(sim).toMatch(/thinkLean\) \* settle;/);
     /* the aura and what comes off it */
-    expect(sim).toMatch(/lerp\(0\.1, 0\.55, lit\) \* \(0\.55 - i \* 0\.08\) \* settle/);
+    expect(sim).toMatch(/lerp\(0\.1, 0\.55, lit\) \* \(0\.55 - i \* 0\.08\) \* strength/);
+    expect(sim).toMatch(/paintAura\(charSX, cyC, settle\)/);
     expect(sim).toMatch(/upA\[i\] \* 0\.5 \* settle/);
     /* its own light: fully lit, the way the walk drew it, down to its tier */
     expect(sim).toMatch(/const shownLit = lerp\(1, bodyLit, settle\)/);
@@ -145,7 +149,8 @@ describe("the world takes the creature back at rest and lets its idle return", (
 
   it("is asked for when the walk home ends, and only then", () => {
     const home = read("pages/Home.tsx");
-    expect(home).toMatch(/if \(principlesCrossing\?\.going === 'out'\) simApiRef\.current\?\.settleIn\(\); setPrinciplesCrossing\(null\);/);
+    /* only for the walk being let go (by name), and only the walk home */
+    expect(home).toMatch(/onCrossed=\{\(crossed\) => \{ if \(crossed && crossed === principlesCrossing && crossed\.going === 'out'\) simApiRef\.current\?\.settleIn\(\);/);
   });
 });
 
@@ -158,5 +163,31 @@ describe("the page takes the creature over at rest too", () => {
     expect(css).toMatch(new RegExp(`\\.waka-page--crossed \\[data-crossing-target\\] \\.waka-companion \\{\\s*animation: waka-cross-light-in ${SETTLE_IN_MS}ms`));
     const overlay = read("components/PrinciplesOverlay.tsx");
     expect(overlay).toMatch(/!walking && walk\?\.going === "in" \? " waka-page--crossed"/);
+  });
+});
+
+/* The start of each walk is the end of another drawing: the glow it wore
+   must go down the same curve, never switch off in the frame the body goes. */
+describe("the glow fades as a walk takes the body, both ways", () => {
+  it("into Principles: the world keeps painting the glow alone and lets it go over the settle", () => {
+    const sim = read("canvas/simulation.ts");
+    expect(sim).toMatch(/settleOut: \(\) => \{\s*if \(view\.reduced\) return;\s*companion\.leaveAt = performance\.now\(\);/);
+    expect(sim).toMatch(/const leaving = companion\.leaveAt > 0 \? settleIn\(performance\.now\(\) - companion\.leaveAt\) : 1;/);
+    /* drawn only while the body is aside, at the spot the walk draws it */
+    expect(sim).toMatch(/if \(asideRef\.current && leaving < 1 [^{]*\{\s*paintAura\([^;]*companion\.y \+ companion\.lift \+ companion\.asideNow, 1 - leaving\)/);
+    /* one aura drawing for both, and a covered world keeps its frames until the glow is gone */
+    expect(sim.match(/wear\.aura\[i\]/g)?.length).toBe(1);
+    expect(sim).toMatch(/paintAura\(charSX, cyC, settle\)/);
+    expect(sim).toMatch(/covered && resting\(\) && gesture\.snapAt <= 0 && companion\.leaveAt <= 0/);
+    const home = read("pages/Home.tsx");
+    expect(home).toMatch(/const walkingIn = principlesCrossing\?\.going === 'in';\s*useLayoutEffect\(\(\) => \{ if \(walkingIn\) simApiRef\.current\?\.settleOut\(\); \}, \[walkingIn\]\);/);
+  });
+
+  it("home from Principles: the page creature's body is hidden but its glow fades over the settle", () => {
+    const css = read("styles/claims.css");
+    expect(css).toMatch(/\.waka-page--crossing-out \[data-crossing-target\] \{\s*visibility: visible;/);
+    expect(css).toMatch(/\.waka-page--crossing-out \[data-crossing-target\] \.waka-companion-body \{\s*visibility: hidden;/);
+    expect(css).toMatch(new RegExp(`\\.waka-page--crossing-out \\[data-crossing-target\\] \\.waka-companion \\{\\s*animation: waka-cross-light-out ${SETTLE_IN_MS}ms`));
+    expect(css).toMatch(/@keyframes waka-cross-light-out \{\s*to \{ --waka-companion-reach: 0; \}/);
   });
 });

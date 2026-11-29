@@ -7009,8 +7009,26 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 @keyframes waka-cross-light-in {
   from { --waka-companion-reach: 0; }
 }
+
+/* AND IT GOES DOWN, rather than switching off, when the walk home takes the
+   body. The walk draws the body from its first frame, so only the body is
+   hidden here; the glow stays where it was and fades along the same curve
+   over the same 360ms (the page's contents fade with it, faster). */
+.waka-page--crossing-out [data-crossing-target] {
+  visibility: visible;
+}
+.waka-page--crossing-out [data-crossing-target] .waka-companion-body {
+  visibility: hidden;
+}
+.waka-page--crossing-out [data-crossing-target] .waka-companion {
+  animation: waka-cross-light-out 360ms ease-in-out forwards;
+}
+@keyframes waka-cross-light-out {
+  to { --waka-companion-reach: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .waka-page--crossed [data-crossing-target] .waka-companion { animation: none; }
+  .waka-page--crossed [data-crossing-target] .waka-companion,
+  .waka-page--crossing-out [data-crossing-target] .waka-companion { animation: none; }
 }
 
 /* In: what the page holds arrives as the creature reaches it — after the
