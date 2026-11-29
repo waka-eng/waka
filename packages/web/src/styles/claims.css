@@ -7006,7 +7006,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   initial-value: 1;
 }
 .waka-page--crossed [data-crossing-target] .waka-companion {
-  animation: waka-cross-light-in 360ms ease-in-out;
+  animation: waka-cross-light-in 360ms var(--ease-settle);
 }
 @keyframes waka-cross-light-in {
   from { --waka-companion-reach: 0; }
@@ -7030,7 +7030,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   pointer-events: none;
 }
 .waka-page--crossing-out [data-crossing-target] .waka-companion {
-  animation: waka-cross-light-out 360ms ease-in-out forwards;
+  animation: waka-cross-light-out 360ms var(--ease-settle) forwards;
 }
 @keyframes waka-cross-light-out {
   to { --waka-companion-reach: 0; }
@@ -7043,7 +7043,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 @supports not (transition-behavior: allow-discrete) {
   .waka-page--crossed [data-crossing-target] .waka-companion { animation: none; }
   .waka-page--crossing-out [data-crossing-target] .waka-companion {
-    animation: waka-cross-light-out-fade 360ms ease-in-out forwards;
+    animation: waka-cross-light-out-fade 360ms var(--ease-settle) forwards;
   }
 }
 @keyframes waka-cross-light-out-fade {
