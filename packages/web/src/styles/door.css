@@ -25,13 +25,9 @@
    (`layers.css`, "PRECEDENCE, DECIDED HERE").
 
    THE MOTION CURVES are the shared tokens from the dreamy pass (board e, "One
-   motion language"), written here under the same names and values so the two
-   merge into one declaration rather than two that drift. */
+   motion language"): `motion.css` declares them once on `:root` and this sheet
+   reads them, so there is nothing here to drift. */
 body .login-shell.waka-door {
-  --ease-float: linear(0, 0.164 4.167%, 0.31 8.333%, 0.44 12.5%, 0.554 16.667%, 0.654 20.833%, 0.74 25%, 0.813 29.167%, 0.874 33.333%, 0.924 37.5%, 0.965 41.667%, 0.996 45.833%, 1.019 50%, 1.035 54.167%, 1.044 58.333%, 1.048 62.5%, 1.048 66.667%, 1.044 70.833%, 1.038 75%, 1.03 79.167%, 1.022 83.333%, 1.014 87.5%, 1.007 91.667%, 1.002 95.833%, 1);
-  --ease-glide: linear(0, -0.017 3.571%, -0.03 7.143%, -0.035 10.714%, -0.031 14.286%, -0.02 17.857%, -0.003 21.429%, 0.152 25%, 0.313 28.571%, 0.455 32.143%, 0.578 35.714%, 0.683 39.286%, 0.772 42.857%, 0.846 46.429%, 0.906 50%, 0.954 53.571%, 0.991 57.143%, 1.017 60.714%, 1.035 64.286%, 1.045 67.857%, 1.049 71.429%, 1.047 75%, 1.042 78.571%, 1.034 82.143%, 1.025 85.714%, 1.016 89.286%, 1.008 92.857%, 1.002 96.429%, 1);
-  --ease-settle: linear(0, 0.02 8.333%, 0.074 16.667%, 0.156 25%, 0.259 33.333%, 0.376 41.667%, 0.5 50%, 0.624 58.333%, 0.741 66.667%, 0.844 75%, 0.926 83.333%, 0.98 91.667%, 1);
-  --ease-squish: linear(0, 0.06 4.167%, 0.153 8.333%, 0.272 12.5%, 0.411 16.667%, 0.56 20.833%, 0.713 25%, 0.862 29.167%, 1 33.333%, 1.122 37.5%, 1.223 41.667%, 1.301 45.833%, 1.354 50%, 1.381 54.167%, 1.385 58.333%, 1.368 62.5%, 1.333 66.667%, 1.286 70.833%, 1.231 75%, 1.173 79.167%, 1.118 83.333%, 1.069 87.5%, 1.032 91.667%, 1.008 95.833%, 1);
   /* TWO QUIET INKS, BOTH READABLE (code review, 2026-11-29). The board's
      0.45 measured about 4:1 on this ground; 0.58 is about 5.3:1 and 0.66
      about 6.4:1 against #0b1120, so every line of text here clears 4.5:1. */
@@ -510,7 +506,7 @@ body .login-shell.waka-door .login-card .waka-legal-links a:focus-visible {
   body .login-shell.waka-door[data-focus] > .waka-door-bloom { transform: translateX(-50%); }
   body .login-shell.waka-door .login-card .btn-doorway:active:not(:disabled),
   body .login-shell.waka-door .login-card .btn-google:active:not(:disabled) { transform: none; }
-  body .login-shell.waka-door[data-switched] .waka-door-arrive { animation: waka-door-fade 300ms ease both; }
+  body .login-shell.waka-door[data-switched] .waka-door-arrive { animation: waka-door-fade 300ms var(--ease-settle) both; }
   @keyframes waka-door-fade { from { opacity: 0; } to { opacity: 1; } }
 }
 }
