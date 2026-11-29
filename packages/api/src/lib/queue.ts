@@ -130,7 +130,7 @@ import {EmbeddingProviderUnavailableError} from './embedding-provider.js';
  * Splitting the guard from the claim is the one move that must not be made.
  */
 
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import {AsyncLocalStorage} from 'node:async_hooks';
 
 import {
@@ -362,11 +362,23 @@ export interface BackgroundJobStore {
  */
 const TERMINAL_JOB_STATUS = sql`background_jobs.status IN ('succeeded'::background_job_status, 'failed'::background_job_status)`;
 const RUNNING_JOB_STATUS = sql`background_jobs.status = 'running'::background_job_status`;
-/** When a flagged run may start, if its ask chose a window (`rerunAfterMs`).
- * Only the hunch job asks for one; every other type is untouched. */
-export const RERUN_AFTER = sql`CASE WHEN type = 'generate_hunch'::background_job_type AND jsonb_typeof(payload) = 'object'
+/**
+ * THE CHOSEN RERUN TIME, ONE HELPER FOR EVERY PATH (code review, 2026-11-29).
+ * Only the hunch job's asks choose one (`rerunAfterMs` stores
+ * `payload.rerunAfter`); every other type is untouched. Every path that
+ * clears `rerun_requested` (a settle on success or failure, a lock deferral,
+ * a hold, an embedding policy hold, an abandoned lease, a claim) clears the
+ * stored time with it, and every path that turns a flag into a pending run
+ * starts it no sooner than that time, so a flagged rerun never fires back to
+ * back and a stale time never outlives its flag.
+ */
+const RERUN_AFTER = sql`CASE WHEN type = 'generate_hunch'::background_job_type AND jsonb_typeof(payload) = 'object'
   THEN (payload->>'rerunAfter')::timestamptz END`;
-/** The payload with the chosen rerun time cleared, once a settle applied it. */
+/** When a flagged rerun may start: `base`, or the chosen time if later. */
+export function rerunRunAfter(base: SQL): SQL {
+  return sql`GREATEST(${base}, coalesce(${RERUN_AFTER}, ${base}))`;
+}
+/** The payload with the chosen rerun time cleared. */
 export const WITHOUT_RERUN_AFTER = sql`CASE WHEN type = 'generate_hunch'::background_job_type AND jsonb_typeof(payload) = 'object'
   THEN payload - 'rerunAfter' ELSE payload END`;
 
@@ -745,6 +757,11 @@ export function hunchJobKey(profileId: string): string {
 export async function enqueueProfileHunch(profileId: string,
   transaction?: Pick<ReturnType<typeof getDb>, "execute" | "select">, options: { immediate?: boolean } = {}): Promise<EnqueueResult | null> {
   if (await hasLiveReading(transaction ?? getDb(), profileId)) return null;
+  return upsertProfileHunch(profileId, transaction, options);
+}
+
+function upsertProfileHunch(profileId: string, transaction?: Pick<ReturnType<typeof getDb>, "execute">,
+  options: { immediate?: boolean } = {}): Promise<EnqueueResult> {
   return enqueueKeyedJob({ profileId, type: "generate_hunch", payload: { burst: true }, idempotencyKey: hunchJobKey(profileId),
     runAfter: new Date(Date.now() + (options.immediate ? 0 : HUNCH_BURST_MS)), rerunAfterMs: HUNCH_BURST_MS,
     ...(options.immediate ? { pullEarlier: true } : {}) }, transaction);
@@ -765,8 +782,10 @@ export async function enqueueHunchAfterSave(profileId: string,
  * old one asks nothing.
  */
 export async function enqueueHunchAfterEnrichment(profileId: string, inspirationId: string): Promise<EnqueueResult | null> {
-  if (!(await hunchWindowIds(getDb(), profileId)).includes(inspirationId)) return null;
-  return enqueueProfileHunch(profileId);
+  const db = getDb();
+  if (await hasLiveReading(db, profileId)) return null;
+  if (!(await hunchWindowIds(db, profileId)).includes(inspirationId)) return null;
+  return upsertProfileHunch(profileId);
 }
 
 /** The one job a save's reaction is, by save. */
@@ -1891,10 +1910,11 @@ export async function settleAbandonedExhaustedLeases(database:Pick<ReturnType<ty
     UPDATE background_jobs AS job
     SET status=CASE WHEN job.rerun_requested THEN 'pending'::background_job_status ELSE 'failed'::background_job_status END,
         locked_at=CASE WHEN job.rerun_requested THEN NULL ELSE job.locked_at END,
-        run_after=CASE WHEN job.rerun_requested THEN ${nowIso}::timestamptz ELSE job.run_after END,
+        run_after=CASE WHEN job.rerun_requested THEN ${rerunRunAfter(sql`${nowIso}::timestamptz`)} ELSE job.run_after END,
         attempts=CASE WHEN job.rerun_requested THEN 0 ELSE job.attempts END,
         last_error=CASE WHEN job.rerun_requested THEN NULL
           ELSE 'abandoned_lease: the final attempt''s worker never finished it' END,
+        payload=${WITHOUT_RERUN_AFTER},
         rerun_requested=false,
         result=NULL,
         updated_at=${nowIso}::timestamptz
@@ -2120,7 +2140,8 @@ async function claimNextBackgroundJob(now = new Date(), overdueBefore?: Date, ca
     UPDATE background_jobs AS job
     SET
       status = 'running'::background_job_status,
-      payload = CASE WHEN jsonb_typeof(job.payload) = 'object' THEN job.payload - 'embeddingPolicyWaitVersion' ELSE job.payload END,
+      -- A claimed run reads everything: a flag and its stored time both go.
+      payload = CASE WHEN jsonb_typeof(job.payload) = 'object' THEN ${WITHOUT_RERUN_AFTER} - 'embeddingPolicyWaitVersion' ELSE job.payload END,
       attempts = job.attempts + 1,
       rerun_requested = false,
       result = NULL,
@@ -2217,7 +2238,7 @@ async function markJobSucceeded(job: BackgroundJob, completion: BackgroundJobRes
         rerun_requested = false,
         attempts = CASE WHEN rerun_requested THEN 0 ELSE attempts END,
         -- A flagged run waits for the window its ask chose (\`rerunAfter\`).
-        run_after = CASE WHEN rerun_requested THEN GREATEST(now(), coalesce(${RERUN_AFTER}, now())) ELSE run_after END,
+        run_after = CASE WHEN rerun_requested THEN ${rerunRunAfter(sql`now()`)} ELSE run_after END,
         payload = ${WITHOUT_RERUN_AFTER},
         locked_at = NULL,
         last_error = NULL,
@@ -2248,7 +2269,7 @@ async function holdBackgroundJob(job: BackgroundJob, until: Date, reason: 'suppo
         -- A flagged rerun keeps the window its ask chose, never sooner.
         run_after = GREATEST(CASE WHEN ${reason} = 'cadence' AND payload->>'reason' = 'manual' THEN now()
           WHEN ${reason} = 'support' AND rerun_requested THEN LEAST(${until.toISOString()}::timestamptz, now() + interval '5 seconds')
-          ELSE ${until.toISOString()}::timestamptz END, CASE WHEN rerun_requested THEN ${RERUN_AFTER} END),
+          ELSE ${until.toISOString()}::timestamptz END, CASE WHEN rerun_requested THEN ${rerunRunAfter(sql`now()`)} END),
         payload = ${WITHOUT_RERUN_AFTER},
         result = NULL,
         rerun_requested = false,
@@ -2274,7 +2295,7 @@ async function holdForEmbeddingPolicy(job: ClaimedBackgroundJob, retainClaimMete
     WITH held AS (
       UPDATE background_jobs SET status = 'pending', locked_at = NULL, started_at = NULL,
         attempts = attempts - 1, rerun_requested = false, updated_at = now(),
-        payload = payload || jsonb_build_object('embeddingPolicyWaitVersion', ${job.requestVersion.toString()}::text)
+        payload = ${WITHOUT_RERUN_AFTER} || jsonb_build_object('embeddingPolicyWaitVersion', ${job.requestVersion.toString()}::text)
       WHERE id = ${job.id}::uuid AND profile_id = ${job.profileId}::uuid AND status = 'running'
         AND locked_at = ${lockedAt}::timestamptz AND attempts = ${job.attempts}
         AND request_version >= ${job.requestVersion.toString()}::bigint
@@ -2305,15 +2326,15 @@ async function markJobFailedOrPending(
     UPDATE background_jobs
     SET status = CASE WHEN rerun_requested THEN 'pending'::background_job_status ELSE ${status}::background_job_status END,
         locked_at = CASE WHEN rerun_requested THEN NULL ELSE ${lockedAt}::timestamptz END,
-        run_after = CASE WHEN rerun_requested THEN GREATEST(${now.toISOString()}::timestamptz, coalesce(${RERUN_AFTER}, ${now.toISOString()}::timestamptz)) ELSE ${runAfter}::timestamptz END,
+        run_after = CASE WHEN rerun_requested THEN ${rerunRunAfter(sql`${now.toISOString()}::timestamptz`)} ELSE ${runAfter}::timestamptz END,
         last_error = CASE WHEN rerun_requested THEN NULL ELSE ${diagnostic} END,
         attempts = CASE WHEN rerun_requested THEN 0 WHEN ${Boolean(lockDeferral)} THEN attempts - 1 ELSE attempts END,
         -- Return the retry attempt while keeping the job run in the model
         -- budget ledger. A lock can occur after a provider call.
+        -- A stored rerun time goes with every settle, flagged or not.
         payload = CASE WHEN jsonb_typeof(payload) <> 'object' THEN payload
-          WHEN rerun_requested AND type = 'generate_hunch'::background_job_type THEN payload - 'failureDisposition' - 'rerunAfter'
-          WHEN rerun_requested THEN payload - 'failureDisposition'
-          ELSE payload || jsonb_build_object('failureDisposition', ${disposition}::text)
+          WHEN rerun_requested THEN ${WITHOUT_RERUN_AFTER} - 'failureDisposition'
+          ELSE ${WITHOUT_RERUN_AFTER} || jsonb_build_object('failureDisposition', ${disposition}::text)
             || CASE WHEN ${Boolean(lockDeferral?.runAfter)}
               AND request_version = ${job.requestVersion.toString()}::bigint
               THEN jsonb_build_object('lockDeferral', ${JSON.stringify(lockDeferral?.checkpoint ?? null)}::jsonb)

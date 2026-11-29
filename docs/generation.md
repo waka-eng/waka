@@ -1170,16 +1170,19 @@ polls. A pending job keeps its time: a burst's later asks join it, its wake
 is armed once, and no save pulls it earlier than a retry backoff or a budget
 deferral (only a Not quite moves it sooner). A running job is flagged to run
 once more, a window after the first ask that landed mid-run (the settle reads
-`payload.rerunAfter`, honoured and cleared on every settle, hold and lock
-deferral of a hunch job and ignored for every other type), so a steady
+`payload.rerunAfter`, through one helper: every path that clears the flag
+(a settle on success or failure, a lock deferral, a hold, an embedding
+policy hold, an abandoned lease, a claim) clears the time with it, and every
+path that turns the flag into a pending run starts it no sooner; other job
+types are untouched), so a steady
 stream gets one run per window and never runs back to back. When it runs it reads the profile's newest saves, so the
 hunch is for the newest save. A failed run is retried by the queue's
 ordinary policy, and after it fails for good the next ask starts it again.
-An agent's save asks for nothing. The run records the profile's answer
-version (the count of answered hunches and the latest answer's own commit
-stamp) when it loads its saves, and its commit, under the per-profile hunch
-lock that the answer route also takes, writes nothing if that changed: a
-Yes or Not quite given meanwhile is never written over. The lock also keeps
+An agent's save asks for nothing. The run records which hunches were
+answered when it loads its saves, and its commit, under the per-profile
+hunch lock that the answer route also takes, writes nothing if a new answer
+appeared: a Yes or Not quite given meanwhile is never written over. A hunch
+the forget trigger deletes with its save is no answer and never stops it. The lock also keeps
 two overlapping writers (a reclaimed lease) to one pending hunch. Per-save hunch jobs queued before round 4 make
 no call when claimed: they ask the profile's job and settle.
 
@@ -1802,8 +1805,10 @@ own offending words, never its statement or any save. The repair's receipt
 is keyed by its notes and the gate's version (`PRINCIPLE_GATE_VERSION`, also
 in the work fingerprint), so a cached repair answers only the same refusal,
 and the log line reports `refusedFirstPass`, `repairNotes` and
-`refusedAfterRepair` separately. `dropped` is the candidates considered in
-either pass less those kept. The whole repair
+`refusedAfterRepair` separately. `dropped` counts what failed the structural
+checks in either pass, the first pass's refusals not sent to the repair, and
+the repair's outputs the gates refused: a refusal sent to the repair was
+rewritten, not dropped twice. The whole repair
 context stays within the provider ceiling (the saves' budget leaves room for
 it); when not even one note fits, no repair is asked. What still fails is
 dropped. The repair sits outside the four-calls-per-pass cap, so a repairing

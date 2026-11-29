@@ -625,6 +625,7 @@ export async function refreshPrinciplesForProfile(
      saves shown behind its cited signals and pass the reader's voice gates.
      Returns what those gates refused. */
   const screen=(candidates:PrincipleCandidate[])=>{
+    let unsound=0;
     const refused:Array<{index:number;issue:PrincipleVoiceIssue}>=[];
     for (const [index,candidate] of candidates.slice(0, PRINCIPLE_MAX_CANDIDATES_PER_RUN).entries()) {
       const statement = candidate.statement.trim();
@@ -654,6 +655,7 @@ export async function refreshPrinciplesForProfile(
         cited.some(id=>!activeIds.has(id)) ||
         (!ordinaryCandidate && !assigned)
       ) {
+        unsound += 1;
         continue;
       }
       const issue=principleVoiceIssue(statement,cited.flatMap(id=>shownSaves.get(id)?.texts??[]),preferredLocale);
@@ -665,10 +667,9 @@ export async function refreshPrinciplesForProfile(
       valid.push(accepted);
       if(assigned){firstCandidate=accepted;firstOriginals=assigned;firstDirect=direct;}
     }
-    return {refused};
+    return {refused,unsound};
   };
-  const {refused}=screen(distilled.candidates);
-  let considered=Math.min(distilled.candidates.length,PRINCIPLE_MAX_CANDIDATES_PER_RUN);
+  const {refused,unsound}=screen(distilled.candidates);
   /* ONE REPAIR, only when the voice gates refused everything that was
      otherwise sound: the reasons (controlled codes, the candidate's number
      and its own offending words, never source text) go back once; what
@@ -676,18 +677,20 @@ export async function refreshPrinciplesForProfile(
      outside the per-pass call cap, so it never takes a grounding or
      comparison call from the pass, and inside the hourly account budget.
      When not even one note fits the context ceiling, no repair is asked. */
-  let repairRefused:typeof refused|null=null;
+  let repairRefused:typeof refused|null=null,repairUnsound=0;
   const repairInput=!valid.length&&refused.length?principleRepairInput(distillInput,refused):null;
   if(repairInput){
     // Keyed by the notes and the gate's version, so a cached repair answers only the same refusal.
     const repairKey=createHash('sha256').update(JSON.stringify([PRINCIPLE_GATE_VERSION,repairInput.repair])).digest('hex').slice(0,32);
     const repaired=await work.run(`distill:repair:${repairKey}`,()=>provider.distillPrinciples(repairInput),distill(repairInput),{outsidePassCap:true});
-    ({refused:repairRefused}=screen(repaired.candidates));
-    considered+=Math.min(repaired.candidates.length,PRINCIPLE_MAX_CANDIDATES_PER_RUN);
+    ({refused:repairRefused,unsound:repairUnsound}=screen(repaired.candidates));
   }
-  // Dropped: every candidate considered in either pass, less those kept.
+  /* Dropped: what failed the structural checks in either pass, the first
+     pass's refusals that were not sent to the repair (no repair ran, or no
+     room for their note), and the repair's outputs the gates refused. A
+     refusal sent to the repair was rewritten, not dropped twice. */
   const repairedCount=repairInput?.repair?.length??0;
-  result.dropped+=considered-valid.length;
+  result.dropped+=unsound+repairUnsound+(refused.length-repairedCount)+(repairRefused?.length??0);
   const voiceCounts=(rows:typeof refused)=>rows.reduce<Record<string,number>>((counts,{issue})=>({...counts,[issue.reason]:(counts[issue.reason]??0)+1}),{});
   if(valid.length){
     const citedIds=new Set(valid.flatMap(row=>row.citedSignalIds));

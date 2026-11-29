@@ -62,12 +62,13 @@ export async function lockProfileHunches(tx: Pick<Db, 'execute'>, profileId: str
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`waka.hunch:${profileId}`}, 0))`);
 }
 
-/** Changes whenever a hunch is answered or forgotten: the count of answered
- * hunches and the latest answer's own commit stamp. */
-async function answerVersion(db: Pick<Db, 'execute'>, profileId: string): Promise<string> {
-  const [row] = await db.execute(sql`SELECT count(*)::text || ':' || coalesce(max(updated_at)::text, '') AS version
-    FROM hunches WHERE profile_id = ${profileId}::uuid AND status IN ('affirmed', 'declined')`) as unknown as Array<{ version: string }>;
-  return row?.version ?? '';
+/** The hunches answered so far (Yes or Not quite). Only an answer adds one;
+ * a hunch the forget trigger deletes with its save only leaves the set, which
+ * is never read as an answer. */
+async function answeredHunches(db: Pick<Db, 'execute'>, profileId: string): Promise<Set<string>> {
+  const rows = await db.execute(sql`SELECT id::text FROM hunches
+    WHERE profile_id = ${profileId}::uuid AND status IN ('affirmed', 'declined')`) as unknown as Array<{ id: string }>;
+  return new Set(rows.map(row => row.id));
 }
 
 /** What a hunch is written from: the newest saves (typed or not), and what was declined. */
@@ -105,7 +106,7 @@ export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider,
   profileId: string; beforeCommit?: (tx: Tx) => Promise<void>;
 }): Promise<'written' | 'skipped'> {
   if (!provider.writeHunch || await hasLiveReading(db, input.profileId)) return 'skipped';
-  const answered = await answerVersion(db, input.profileId);
+  const answered = await answeredHunches(db, input.profileId);
   const material = await loadHunchInput(db, input.profileId);
   if (!material) return 'skipped';
   const result = await provider.writeHunch(material);
@@ -116,7 +117,7 @@ export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider,
     /* Answered while this run was thinking: a Yes asked for the reading, a
        Not quite asked for its own run, which reads the correction. The
        answer commits under the same lock, so this read cannot miss it. */
-    if (await answerVersion(tx, input.profileId) !== answered) return 'skipped';
+    if ([...await answeredHunches(tx, input.profileId)].some(id => !answered.has(id))) return 'skipped';
     const cited = await tx.select({ id: inspirations.id }).from(inspirations)
       .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, result.inspirationIds), isNull(inspirations.memoryExcludedAt)));
     if (cited.length !== result.inspirationIds.length) return 'skipped';

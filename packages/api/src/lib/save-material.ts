@@ -108,6 +108,21 @@ const clipTo = (value: string, max: number) => value.length <= max ? value : `${
  */
 export function renderSaveMaterial(save: SaveMaterial, budget: number): string {
   const header = `saved ${save.createdAt.toISOString().slice(0, 10)} · ${save.kind ?? 'note'}`;
+  const lines = [header];
+  let remaining = budget - header.length;
+  for (const part of saveMaterialParts(save)) {
+    const space = Math.min(Math.floor(budget * part.share), remaining - part.label.length - 3);
+    if (space < 12) continue;
+    const line = `${part.label}: ${clipTo(part.text, space)}`;
+    lines.push(line);
+    remaining -= line.length + 1;
+  }
+  return clipTo(lines.join('\n'), budget);
+}
+
+/** The labelled parts a rendering of one save is made of, in order: the one
+ * predicate both `renderSaveMaterial` and `hasSaveMaterial` read. */
+function saveMaterialParts(save: SaveMaterial): Array<{ label: string; text: string; share: number }> {
   const parts: Array<{ label: string; text: string; share: number }> = [];
   const add = (label: string, text: string | null | undefined, share: number) => {
     const value = text ? oneLine(text) : '';
@@ -130,30 +145,10 @@ export function renderSaveMaterial(save: SaveMaterial, budget: number): string {
       add('file', [row.name, row.text].filter(Boolean).join(': '), 0.3);
     }
   }
-  const lines = [header];
-  let remaining = budget - header.length;
-  for (const part of parts) {
-    const space = Math.min(Math.floor(budget * part.share), remaining - part.label.length - 3);
-    if (space < 12) continue;
-    const line = `${part.label}: ${clipTo(part.text, space)}`;
-    lines.push(line);
-    remaining -= line.length + 1;
-  }
-  return clipTo(lines.join('\n'), budget);
+  return parts;
 }
 
-/** True when a rendering would carry something besides its date line: the
- * same parts `renderSaveMaterial` writes, checked without rendering. */
+/** True when a rendering carries something besides its date line. */
 export function hasSaveMaterial(save: SaveMaterial): boolean {
-  const some = (value: string | null | undefined) => Boolean(value && oneLine(value));
-  if (some(save.prompt) || some(save.text) || save.reflections.some(row => some(row.answer))) return true;
-  return save.attachments.some(row => {
-    if (row.type === 'image') {
-      const { words, scene } = row.text ? splitImageReading(row.text) : { words: null, scene: null };
-      return some(words) || some(scene);
-    }
-    if (row.type === 'link') return some(row.title) || some(row.hostname) || some(row.text);
-    if (row.type === 'audio') return some(row.text);
-    return some(row.name) || some(row.text);
-  });
+  return saveMaterialParts(save).length > 0;
 }

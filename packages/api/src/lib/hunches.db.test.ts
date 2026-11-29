@@ -72,6 +72,23 @@ describe('writing a hunch', () => {
     expect(await writeHunchForProfile(t.db as never, writer('About the river. Am I close?'), { profileId: p.profileId })).toBe('written');
   });
 
+  /* Only an answer stops the write: a hunch the forget trigger deletes with
+     its save while the run is thinking is no answer. */
+  it('still writes when an answered hunch is forgotten while the run thinks', async () => {
+    const p = await person();
+    const old = await save(p.profileId, 'An old thing.', null, new Date(Date.now() - 60_000));
+    await save(p.profileId, 'A newer thing.');
+    await writeHunchForProfile(t.db as never, writer('About the old thing. Am I close?', i => [i.saves[1]!.id]), { profileId: p.profileId });
+    await t.sql`UPDATE hunches SET status='declined', correction='It is about the newer thing.' WHERE profile_id=${p.profileId}`;
+    const forgetting = { writeHunch: vi.fn(async (input: HunchInput) => {
+      await t.sql`DELETE FROM inspirations WHERE id=${old}`;
+      return { hunch: 'About the newer thing. Am I close?', inspirationIds: [input.saves[0]!.id] };
+    }) };
+    expect(await t.sql`SELECT id FROM hunches WHERE profile_id=${p.profileId} AND status='declined'`).toHaveLength(1);
+    expect(await writeHunchForProfile(t.db as never, forgetting, { profileId: p.profileId })).toBe('written');
+    expect(await t.sql`SELECT id FROM hunches WHERE profile_id=${p.profileId} AND status='declined'`, 'forgotten with its save').toHaveLength(0);
+  });
+
   it('never leaves two pending hunches when two writers commit at once', async () => {
     const p = await person();
     await save(p.profileId, 'A thing worth a guess.');
