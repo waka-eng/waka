@@ -4,7 +4,7 @@
  * friend would see (the eval's missed truths), among ordinary same-context
  * saves. Pure functions; no database, no model. */
 import { describe, expect, it } from 'vitest';
-import { citeDistantGroups, describeGap, ownWords, selectDistantGroups, stemToken, type DistantSave } from './distant-pairs.js';
+import { citeDistantGroups, describeGap, ownWords, selectDistantGroups, stemToken, whereSaves, withoutAddresses, type DistantSave } from './distant-pairs.js';
 import { describeSignalSpan, reserveSpanSaves } from './top-of-mind-synthesis.js';
 import { personas } from '../../test/fixtures/wow-personas/index.js';
 import { personaDistantSaves, truthsSurfaced } from '../../test/fixtures/wow-personas/distant.js';
@@ -212,6 +212,27 @@ describe('no information is not distance', () => {
     expect(selectDistantGroups([bare('a', '2026-05-01'), bare('b', '2026-05-02')])).toEqual([]);
     // Three weeks or more apart, the same words may meet across time.
     expect(selectDistantGroups([bare('a', '2026-05-01'), bare('b', '2026-06-01')]).length).toBeGreaterThan(0);
+  });
+});
+
+describe('addresses are not words', () => {
+  it('a shared URL or email never pairs saves, and its "?" is never a question', () => {
+    const rows = [
+      save('2026-01-05', 'work', 'sig-a', 'Read later: https://example.com/watch-what-happens?ref=letter, from team@example.com'),
+      save('2026-07-05', 'home', 'sig-b', 'Mum sent https://example.com/watch-what-happens?ref=letter again, cc team@example.com'),
+    ];
+    const groups = selectDistantGroups(rows);
+    expect(groups.some(group => /watch|example|ref|team|question/u.test(group.reason))).toBe(false);
+    expect(withoutAddresses('see www.waka.app/x?y and me@a.co.kr.')).not.toMatch(/waka|a\.co|\?/u);
+  });
+});
+
+describe('a reason counts saves', () => {
+  it('names each category by how many saves sit there', () => {
+    expect(whereSaves(['work', 'work', 'family'], 1)).toBe('in two work saves and a family save');
+    expect(whereSaves(['work', 'family', null], 1)).toBe('in a work save, a family save and another save');
+    expect(whereSaves(['work', null, null], 1)).toBe('in three saves behind different patterns');
+    expect(whereSaves([null, null], 0.2)).toBe('in two saves on one theme');
   });
 });
 

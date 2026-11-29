@@ -8,6 +8,7 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { approveReadingReview } from '../../test/helpers/top-of-mind-review.js';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import { buildTopOfMindJudgeRequest, buildTopOfMindSynthesisRequest } from '../queue/gemini.js';
+import { selectDistantGroups } from './distant-pairs.js';
 import { refreshTopOfMindForProfile, TOP_OF_MIND_SAVE_CHARS, TOP_OF_MIND_SAVE_LIMIT } from './top-of-mind-synthesis.js';
 import { readingLeadKey, TOP_OF_MIND_MAX_MODEL_CALLS } from './top-of-mind-harness.js';
 import type { ModelProvider, TopOfMindJudgeInput, TopOfMindJudgeResult, TopOfMindSynthesisInput } from './model-provider.js';
@@ -80,7 +81,9 @@ it('puts the far-apart rubric and dinner saves side by side for the writer, pull
     expect((await refresh(provider)).entryCount).toBe(1);
     const first = provider.synthesizeTopOfMind.mock.calls[0]![0];
     const group = first.distantGroups!.find(row => row.saveIds.includes(saves.rubric!) && row.saveIds.includes(saves.home!))!;
-    expect(group.reason).toMatch(/^same phrase "show,? don't tell" in saves behind different patterns, 4 months apart$/u);
+    expect(group.reason).toMatch(/^same phrase "show,? don't tell" in two saves behind different patterns, 4 months apart$/u);
+    // A pulled forming interest is citation-only: it never makes the reading provisional.
+    expect(first.provisional).toBe(false);
     expect(group.signalIds.sort()).toEqual([signals.teach, signals.family].sort());
     // The dinner save's only signal was outside the selection; the group pulled it in.
     expect(first.signals.map(row => row.id)).toContain(signals.family);
@@ -105,7 +108,8 @@ it('puts the far-apart rubric and dinner saves side by side for the writer, pull
     expect(family.citedForGroups!.length).toBeGreaterThanOrEqual(1);
     const familyGroups = family.citedForGroups!.map(index => first.distantGroups![index - 1]!);
     for (const id of family.inspirationIds!) expect(familyGroups.some(row => row.saveIds.includes(id))).toBe(true);
-    expect(across).toContain(`id: ${signals.family}\nsaves behind it: ${family.inspirationIds!.join(', ')}\ncited only with group`);
+    // It renders its real status line, then that it is cited only with its group.
+    expect(across).toMatch(new RegExp(`id: ${signals.family}\\nsaves behind it: ${family.inspirationIds!.join(', ')}\\nstatus: emerging\\n[^\\n]+\\ncited only with group \\d`, 'u'));
     // The judge reads the groups and every save in them.
     const judged = provider.judgeTopOfMindCandidates.mock.calls[0]![0];
     expect(judged.groups!.some(row => row.saveIds.includes(saves.home!))).toBe(true);
@@ -132,6 +136,8 @@ it('asks the change lead what moved once a reading stands, and sends neither gro
     const again = recordedProvider();
     await refresh(again);
     const change = again.synthesizeTopOfMind.mock.calls.find(([call]) => call.angle === 'change')![0];
+    // The live reading cites the pulled signal and is checked on its full evidence, so it is still carried.
+    expect(change.currentEntries.some(entry => entry.citedSignalIds.includes(signals.family!))).toBe(true);
     expect(buildTopOfMindSynthesisRequest(change).contents[0]!.parts[0]!.text!).toContain('look first for what moved');
     expect(change.signals.find(row => row.id === signals.teach)!.span!.early).toEqual({ saveId: saves.rubric });
     // Nothing new, not manual: maintained in one write, without groups or spans.
@@ -171,19 +177,6 @@ it('leaves the refresh exactly #550\'s when no distant group is offered: writer 
   await addSignal('one', 'Attention to cooking by feel.', ['a'], 'emerging');
   await addSignal('two', 'Attention to mended objects.', ['b', 'c'], 'emerging');
   await current();
-  const readOnce = async (distantGroups: boolean) => {
-    const provider = recordedProvider();
-    provider.synthesizeTopOfMind.mockImplementation(async (input: TopOfMindSynthesisInput) => ({ entries: [{ type: 'pattern' as const,
-      body: input.angle === 'tension' ? 'Smell and gold seams: you keep what is made by feel.' : 'A bowl and a kitchen, both trusted to the hand.',
-      citedSignalIds: [signals.one!, signals.two!] }] }));
-    const quiet = vi.spyOn(console, 'info').mockImplementation(() => {});
-    try {
-      await refreshTopOfMindForProfile({ profileId, reason: 'manual' }, { db: t.db as never, modelProvider: provider as unknown as ModelProvider, now, distantGroups });
-    } finally { quiet.mockRestore(); }
-    // Undo the version so both runs read the same state.
-    await t.sql`DELETE FROM top_of_minds WHERE profile_id=${profileId}`;
-    return { writes: provider.synthesizeTopOfMind.mock.calls.map(([call]) => call), judged: provider.judgeTopOfMindCandidates.mock.calls.map(([call]) => call) };
-  };
   const off = await readOnce(false);
   const on = await readOnce(true);
   expect(on.writes[0]!.distantGroups).toBeUndefined();
@@ -195,6 +188,50 @@ it('leaves the refresh exactly #550\'s when no distant group is offered: writer 
   expect(keys(on.judged)).toEqual(keys(off.judged));
   expect(on.judged.length).toBeGreaterThan(0);
   expect(on.writes.every(call => call.signals.every(row => row.span === undefined && row.citedForGroups === undefined))).toBe(true);
+});
+
+/** One refresh with distant groups on or off, its version undone after, so two runs read the same state. */
+async function readOnce(distantGroups: boolean) {
+    const provider = recordedProvider();
+    provider.synthesizeTopOfMind.mockImplementation(async (input: TopOfMindSynthesisInput) => ({ entries: [{ type: 'pattern' as const,
+      body: input.angle === 'tension' ? 'Smell and gold seams: you keep what is made by feel.' : 'A bowl and a kitchen, both trusted to the hand.',
+      citedSignalIds: [signals.one!, signals.two!] }] }));
+    const quiet = vi.spyOn(console, 'info').mockImplementation(() => {});
+    try {
+      await refreshTopOfMindForProfile({ profileId, reason: 'manual' }, { db: t.db as never, modelProvider: provider as unknown as ModelProvider, now, distantGroups });
+    } finally { quiet.mockRestore(); }
+    // Undo the version so both runs read the same state.
+    await t.sql`DELETE FROM top_of_minds WHERE profile_id=${profileId}`;
+    return { writes: provider.synthesizeTopOfMind.mock.calls.map(([call]) => call), judged: provider.judgeTopOfMindCandidates.mock.calls.map(([call]) => call) };
+}
+
+it('leaves the refresh exactly #550\'s when groups are found but none can be offered', async () => {
+  // One line kept twice, months apart: the selector pairs them, but a
+  // re-saved copy is one material, so the group is never offered.
+  await t.truncateAll();
+  const [account] = await t.sql`INSERT INTO accounts(email) VALUES ('twice@example.test') RETURNING id`;
+  const [profile] = await t.sql`INSERT INTO profiles(account_id,type,name,preferred_locale) VALUES (${account.id},'human','Twice','en-US') RETURNING id`;
+  profileId = profile.id as string;
+  for (const key of Object.keys(saves)) delete saves[key];
+  const line = 'Leave the campsite better than you found it.';
+  await addSave('a', '2026-03-01', line);
+  await addSave('b', '2026-09-01', line);
+  await addSave('c', '2026-09-03', 'Ferries depart pier nine hourly.');
+  await addSignal('one', 'Attention to leaving places better.', ['a'], 'emerging');
+  await addSignal('two', 'Attention to small duties.', ['b', 'c'], 'emerging');
+  await current();
+  const found = selectDistantGroups([
+    { id: 'a', createdAt: new Date('2026-03-01T09:00:00Z'), category: null, texts: [line], signalIds: [signals.one!] },
+    { id: 'b', createdAt: new Date('2026-09-01T09:00:00Z'), category: null, texts: [line], signalIds: [signals.two!] },
+  ]);
+  expect(found.length).toBeGreaterThan(0);
+  const off = await readOnce(false);
+  const on = await readOnce(true);
+  expect(on.writes[0]!.distantGroups).toBeUndefined();
+  expect(on.writes).toEqual(off.writes);
+  expect(on.judged).toEqual(off.judged);
+  expect(on.writes.map(buildTopOfMindSynthesisRequest)).toEqual(off.writes.map(buildTopOfMindSynthesisRequest));
+  expect(on.judged.map(buildTopOfMindJudgeRequest)).toEqual(off.judged.map(buildTopOfMindJudgeRequest));
 });
 
 it('keeps the writer within the save budget when the archive is large, making room for the distant saves', async () => {

@@ -78,6 +78,20 @@ export interface WrittenReading {
   rejectedLeadKeys: ReadonlySet<string>;
 }
 
+/** Whether the two complementary drafts are written: a judge to choose
+ * between them, and room for both plus their critique after the publication
+ * reserve. Otherwise one draft is written. */
+export function readingDraftsRun(options: { hasJudge: boolean; budget: ReadingCallBudget; publicationReserve: number }): boolean {
+  return options.hasJudge && options.budget.remaining() - options.publicationReserve >= TOP_OF_MIND_CANDIDATES + 1;
+}
+
+/** Whether the change draft is written: two drafts run and a prior reading
+ * is visible to change from (on a first reading the second draft looks for
+ * tension). The refresh asks this before building the change draft's input. */
+export function changeAngleRuns(options: { hasJudge: boolean; budget: ReadingCallBudget; publicationReserve: number; priorReadingVisible: boolean }): boolean {
+  return options.priorReadingVisible && readingDraftsRun(options);
+}
+
 function judgeCandidate(entry: TopOfMindSynthesisEntry, savesFor: WriteReadingOptions['savesFor']): TopOfMindJudgeInput['candidates'][number] {
   return { body: entry.body, belief: entry.belief ?? null, prompt: entry.prompt ?? null, saveIds: savesFor(entry) };
 }
@@ -103,14 +117,15 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
   const discretionary = () => budget.remaining() - publicationReserve;
   const rejectedLeadKeys = new Set<string>();
   if (discretionary() < 1) throw new ReadingCallBudgetError();
-  if (!judge || discretionary() < TOP_OF_MIND_CANDIDATES + 1) {
+  if (!judge || !readingDraftsRun({ hasJudge: true, budget, publicationReserve })) {
     const result = await budget.spend('candidate', () => provider.synthesizeTopOfMind(input));
     return { result, chosen: 'single', candidates: 1, viable: check(result).lead ? 1 : 0, score: null, rejectedLeadKeys };
   }
 
   // Keep the across-context search. A prior reading gives the change angle
   // a visible baseline; on the first reading, look for tension instead.
-  const angles: TopOfMindCandidateAngle[] = ['cross_context', priorReadingVisible ? 'change' : 'tension'];
+  const angles: TopOfMindCandidateAngle[] = ['cross_context',
+    changeAngleRuns({ hasJudge: true, budget, publicationReserve, priorReadingVisible }) ? 'change' : 'tension'];
   const settled = await Promise.allSettled(angles.slice(0, TOP_OF_MIND_CANDIDATES)
     .map(angle => budget.spend('candidate', () => provider.synthesizeTopOfMind({ ...input, angle }))));
   const written = settled.flatMap(row => row.status === 'fulfilled' ? [row.value] : []);

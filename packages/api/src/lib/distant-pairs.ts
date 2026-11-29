@@ -192,8 +192,17 @@ const HOOK_WEIGHT: Record<DistantHookKind, number> = { phrase: 3, person: 1.8, w
 /** Words a person kept in a screenshot but did not write count, more weakly. */
 export const SEEN_WORDS_WEIGHT = 0.6;
 
+/* Addresses are not words: a URL or an email address is removed before
+   mining, so its path never makes a phrase and its "?" never a question. */
+const ADDRESS = /\b(?:https?:\/\/|www\.)\S+|\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b|\b[\w-]+(?:\.[\w-]+)*\.(?:com|org|net|io|co|kr|app|dev|edu|gov)(?:\/\S*)?/giu;
+export function withoutAddresses(text: string): string {
+  return text.replace(ADDRESS, ' ');
+}
+
 /** Every hook one save offers, keyed so two saves sharing a key share the hook. */
-function hooksOf(own: readonly string[], seen: readonly string[] = []): { hooks: Map<string, Hook>; content: Set<string>; lower: Set<string> } {
+function hooksOf(rawOwn: readonly string[], rawSeen: readonly string[] = []): { hooks: Map<string, Hook>; content: Set<string>; lower: Set<string> } {
+  const own = rawOwn.map(withoutAddresses);
+  const seen = rawSeen.map(withoutAddresses);
   const hooks = new Map<string, Hook>();
   const content = new Set<string>();
   // Words this save writes in lower case, to tell a name from a common noun.
@@ -315,11 +324,32 @@ function describe(hook: Hook, members: Prepared[], days: number, context: number
       : hook.kind === 'word' ? `the same word "${hook.value}"`
         : hook.kind === 'action' ? `the same act "${hook.value}"`
           : hook.value;
-  const categories = [...new Set(members.map(row => row.save.category?.trim()).filter((row): row is string => Boolean(row)))];
-  const places = categories.slice(0, 3).map(row => `a ${row} save`);
-  const where = places.length >= 2 ? `in ${places.slice(0, -1).join(', ')} and ${places[places.length - 1]}`
-    : context >= DISTANT_MIN_CONTEXT ? 'in saves behind different patterns' : 'in saves on one theme';
-  return `${what} ${where}, ${describeGap(days)}`;
+  return `${what} ${whereSaves(members.map(row => row.save.category), context)}, ${describeGap(days)}`;
+}
+
+const COUNT_WORDS = ['no', 'a', 'two', 'three', 'four', 'five', 'six'];
+
+/**
+ * Where a group's saves sit, counted by save: "in two work saves and a
+ * family save". Saves without a category are counted plainly ("and another
+ * save"); with fewer than two categories the count stands alone ("in three
+ * saves behind different patterns").
+ */
+export function whereSaves(categories: ReadonlyArray<string | null>, context: number): string {
+  const counts = new Map<string, number>();
+  let plain = 0;
+  for (const raw of categories) {
+    const category = raw?.trim();
+    if (category) counts.set(category, (counts.get(category) ?? 0) + 1); else plain++;
+  }
+  const count = (n: number) => COUNT_WORDS[n] ?? String(n);
+  const total = categories.length;
+  if (counts.size < 2) {
+    return `in ${count(total)} saves ${context >= DISTANT_MIN_CONTEXT ? 'behind different patterns' : 'on one theme'}`;
+  }
+  const parts = [...counts].map(([category, n]) => `${count(n)} ${category} save${n === 1 ? '' : 's'}`);
+  if (plain) parts.push(plain === 1 ? 'another save' : `${count(plain)} other saves`);
+  return `in ${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 }
 
 /**
@@ -533,6 +563,8 @@ export interface CiteOptions {
   maxExtra: number;
   /** Writer's saves reserved for the offered groups, at most. */
   maxSaves: number;
+  /** Groups offered, at most: applied as groups are cited, after citing. */
+  maxGroups?: number;
   /** Two saves with the same print are one material read once: a group
    * whose save repeats another offered save's material is not offered. */
   printOf?: (saveId: string) => string;
@@ -555,6 +587,7 @@ export function citeDistantGroups(groups: readonly DistantGroup[],
   const prints = new Map<string, string>();
   const out: CitedDistantGroup[] = [];
   for (const group of groups) {
+    if (options.maxGroups !== undefined && out.length >= options.maxGroups) break;
     const signalIds: string[] = [];
     const extra: string[] = [];
     let covered = true;

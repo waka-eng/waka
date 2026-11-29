@@ -762,7 +762,9 @@ them on purpose, deterministically and with no model call:
   profile's embedding space is readable. Vectors only rank distance; nothing
   a vector says reaches the writer. Full material is read only for the
   offered groups' saves the selection had not already read.
-- **Only the person's own words.** Hooks are mined from what they typed,
+- **Only the person's own words.** URLs and email addresses are removed
+  first (a link's path is not a phrase, its "?" is not a question). Hooks
+  are mined from what they typed,
   their reflection answers and the transcript of their own voice. The
   transcribed "Words:" line of a screenshot or photo counts at
   `SEEN_WORDS_WEIGHT` (0.6): kept, not written. Never the app's onboarding
@@ -798,9 +800,11 @@ them on purpose, deterministically and with no model call:
   more apart. Score: hook weight (phrase highest, register lowest) × rarity
   × context × time; a third save holding the same hook and far from both
   grows the pair into a triad.
-- **Choice.** The top `DISTANT_GROUP_LIMIT` (6), one per hook, a save in at
-  most two groups, each with a plain reason ("same phrase "show, don't tell"
-  in a classroom save and a family save, 4 months apart").
+- **Choice.** Up to `DISTANT_CANDIDATE_LIMIT` (12) candidates, one per
+  hook, a save in at most two, each with a plain reason that counts saves
+  ("same phrase "show, don't tell" in two classroom saves and a family save,
+  4 months apart"). At most `DISTANT_GROUP_LIMIT` (6) are offered, capped
+  after citing.
 - **Citations stay valid.** Every save in a group must be covered by a
   selected signal, or by a standing signal outside the selection that may be
   pulled in (undisputed, uncontested, active or emerging with two pieces of
@@ -808,13 +812,18 @@ them on purpose, deterministically and with no model call:
   would lose a save is dropped whole, because its reason and distances were
   measured on all of its saves; nothing is cited through a loosely "nearest"
   signal, because the reviewer reads only the cited signals' saves. A group
-  whose save repeats another offered save's material is not offered. Only
-  the offered groups pull signals, and a pulled signal is citation-only: it
-  stands only on the group saves it covers, takes no turn in choosing the
-  writer's saves, is shown in a compact "cited only with group N" form, and
-  an entry citing it without every signal of that group is rejected
-  (`pulled_alone`, with plain feedback for the one repair). A pulled forming
-  interest makes the reading provisional.
+  whose save repeats another offered save's material is not offered. The
+  order is fixed: find, cite, cap, reserve the offered saves, and only then
+  pull the signals the offered groups need. If an offered save would not be
+  read, nothing is offered and the refresh runs on exactly #550's state (no
+  pulled signal in the selection, the material, the flags or the prompt).
+  A pulled signal is citation-only: for new entries it stands only on the
+  group saves it covers, while live and carried entries are still checked
+  against its full evidence; it takes no turn in choosing the writer's
+  saves; it renders its real status line plus "cited only with group N,
+  never alone"; it never touches the provisional flag; and an entry citing
+  it without every signal of that group is rejected (`pulled_alone`, with
+  plain feedback for the one repair).
 - **Budget.** The offered groups' saves are reserved first within the same
   `TOP_OF_MIND_SAVE_LIMIT` (24), at most `DISTANT_SAVE_LIMIT` (10) of them;
   lower-priority saves make room. In the prompt each group's saves are shown
@@ -835,8 +844,9 @@ against the same refresh with distant groups switched off
 (`distantGroups: false`).
 
 **Across time.** Only beside offered groups, and only when #550's change
-lead will actually be written (a reading is visible, the full harness runs
-and its two drafts fit the budget): never on a first reading, the single
+lead will actually be written (`changeAngleRuns` in the harness, the one
+rule both the harness and the refresh ask: a reading is visible, the full
+harness runs and its two drafts fit the budget): never on a first reading, the single
 call path or the maintain path. Then a signal whose earliest and latest save
 are `TIME_SPAN_MIN_DAYS` (60) or more apart names both, and they are read
 among the writer's saves (reserved after the groups', at most
@@ -1797,6 +1807,7 @@ The authoritative values. Machine-checked against code — see
 | `COMEBACK_MAX_RETURN_AGE_DAYS` | 14 | A return older than this is just history |
 | `TOP_OF_MIND_SAVE_LIMIT` | 24 | Supporting saves the reading writer reads per refresh |
 | `TOP_OF_MIND_SAVE_CHARS` | 400 | Characters of each save the writer reads, rendered by `renderSaveMaterial` |
+| `DISTANT_CANDIDATE_LIMIT` | 12 | Groups the selector may propose before citing; at most `DISTANT_GROUP_LIMIT` are offered |
 | `DISTANT_EXTRA_SIGNALS` | 3 | Standing signals distant groups may pull into the selection to cite a far save |
 | `DISTANT_SAVE_LIMIT` | 10 | Of the writer's 24 saves, at most this many are reserved for distant groups |
 | `TIME_SPAN_MIN_DAYS` | 60 | A signal whose saves span this long shows the writer its earliest and latest save |

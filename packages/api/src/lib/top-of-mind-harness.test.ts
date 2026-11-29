@@ -3,7 +3,7 @@
  * WHAT THIS MOCKS, AND WHY: the model provider, with recorded replies. No
  * live model is called; the harness's choices are pure given those replies. */
 import { describe, expect, it, vi } from 'vitest';
-import { ReadingCallBudget, ReadingCallBudgetError, TOP_OF_MIND_MAX_MODEL_CALLS, writeReading } from './top-of-mind-harness.js';
+import { changeAngleRuns, ReadingCallBudget, ReadingCallBudgetError, TOP_OF_MIND_MAX_MODEL_CALLS, writeReading } from './top-of-mind-harness.js';
 import type { TopOfMindJudgeInput, TopOfMindJudgeResult, TopOfMindSynthesisInput, TopOfMindSynthesisResult } from './model-provider.js';
 
 const input: TopOfMindSynthesisInput = { profileId: 'p', preferredLocale: 'en-US', provisional: false,
@@ -149,6 +149,13 @@ describe('ReadingCallBudget', () => {
     // An exact tie keeps the cross-context lead.
     expect(written.result.entries[0]!.body).toBe('Draft from cross_context.');
     expect(budget.total).toBe(3);
+  });
+
+  it('says when the change draft runs: two drafts fit after the reserve, and a reading is visible', () => {
+    expect(changeAngleRuns({ hasJudge: true, budget: new ReadingCallBudget(), publicationReserve: 3, priorReadingVisible: true })).toBe(true);
+    expect(changeAngleRuns({ hasJudge: true, budget: new ReadingCallBudget(), publicationReserve: 3, priorReadingVisible: false })).toBe(false);
+    expect(changeAngleRuns({ hasJudge: false, budget: new ReadingCallBudget(), publicationReserve: 3, priorReadingVisible: true })).toBe(false);
+    expect(changeAngleRuns({ hasJudge: true, budget: new ReadingCallBudget(), publicationReserve: 6, priorReadingVisible: true })).toBe(false);
   });
 
   it('bounds every refresh at the documented number of calls', async () => {
