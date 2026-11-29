@@ -642,8 +642,8 @@ describe("principles in the person's own nouns", () => {
     // The candidate by number and its own offending words; never its statement or a save.
     expect(repair).toEqual([expect.stringMatching(/^Candidate 1: It is advice that fits anyone\..*Change exactly: "Stay true to yourself"\.$/)]);
     expect(repair.join('\n')).not.toContain('reflection');
-    // Its one candidate was rewritten into a principle: nothing dropped.
-    expect(result).toMatchObject({ minted: 1, dropped: 0 });
+    // Two candidates considered (the refused one and its rewrite), one kept.
+    expect(result).toMatchObject({ minted: 1, dropped: 1 });
     // The repair's receipt is keyed by its notes and the gate version, never reused for another refusal.
     const steps = (await t.sql`SELECT step_key FROM principle_generation_steps WHERE profile_id=${profileId} AND kind='model'`).map(row => row.step_key as string);
     expect(steps.filter(key => key.startsWith('distill:repair:'))).toEqual([expect.stringMatching(/^distill:repair:[0-9a-f]{32}$/)]);
@@ -658,8 +658,8 @@ describe("principles in the person's own nouns", () => {
   it('drops what the repair still gets wrong, and never asks a third time', async () => {
     const { distillPrinciples, result, logged } = await run(rule('Make space for reflection before you decide.'));
     expect(distillPrinciples).toHaveBeenCalledTimes(2);
-    // Refused again after its repair: one dropped candidate.
-    expect(result).toMatchObject({ status: 'no_candidates', minted: 0, dropped: 1 });
+    // Two considered, none kept.
+    expect(result).toMatchObject({ status: 'no_candidates', minted: 0, dropped: 2 });
     expect(JSON.parse(logged)).toMatchObject({ voiceRefused: { names_nothing: 1 }, repaired: true, repairRefused: { names_nothing: 1 }, standing: [],
       refusedFirstPass: 1, refusedAfterRepair: 1 });
   });

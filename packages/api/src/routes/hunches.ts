@@ -15,7 +15,7 @@ import { z } from "zod";
 
 import { hunches } from "../db/index.js";
 import { getDb } from "../lib/db.js";
-import { readCurrentHunch, signalsBehind } from "../lib/hunches.js";
+import { lockProfileHunches, readCurrentHunch, signalsBehind } from "../lib/hunches.js";
 import { requireAuth, type AuthEnv } from "../lib/middleware.js";
 import { enqueueHunchAfterCorrection, enqueueTopOfMindRefresh, wakeCommittedBackgroundJobs } from "../lib/queue.js";
 import { createFeedbackForProfile } from "./feedback.js";
@@ -64,6 +64,8 @@ export function createHunchRoutes(deps: HunchRouteDependencies = {}): Hono<AuthE
     if (!scope.ok) return c.json(scope.body, scope.status);
     const profileId = scope.profileId;
     const settled = await db.transaction(async (tx) => {
+      // Never interleaved with a hunch being written (its commit re-reads answers under this lock).
+      await lockProfileHunches(tx, profileId);
       const [row] = await tx.update(hunches)
         .set(body.data.answer === "yes" ? { status: "affirmed", updatedAt: sql`now()` }
           : { status: "declined", correction: body.data.correction, updatedAt: sql`now()` })

@@ -178,6 +178,21 @@ describe('answering a hunch', () => {
     expect((await loadHunchInput(t.db as never, p.profileId))?.declined).toEqual([{ body: 'About leaving. Am I close?', correction: 'It is about room to grow.' }]);
   });
 
+  /* An answer commits under the hunch lock, so a run thinking meanwhile
+     sees it at its own commit and writes nothing over it. */
+  it('keeps a run that was thinking from writing over a Yes given meanwhile', async () => {
+    const p = await person(); const r = await routed(p);
+    await save(p.profileId, 'A thing.');
+    await writeHunchForProfile(t.db as never, writer('About a thing. Am I close?'), { profileId: p.profileId });
+    const open = (await r.current())!;
+    const answering = { writeHunch: vi.fn(async (input: HunchInput) => {
+      expect((await r.answer(open.id, { answer: 'yes' })).status).toBe(200);
+      return { hunch: 'A guess that missed the Yes. Am I close?', inspirationIds: [input.saves[0]!.id] };
+    }) };
+    expect(await writeHunchForProfile(t.db as never, answering, { profileId: p.profileId })).toBe('skipped');
+    expect(await t.sql`SELECT id FROM hunches WHERE profile_id=${p.profileId} AND status='pending'`).toHaveLength(0);
+  });
+
   it("refuses another person's hunch", async () => {
     const owner = await person(), stranger = await person();
     await save(owner.profileId, 'A thing.');

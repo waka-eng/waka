@@ -1161,23 +1161,26 @@ recording saved without typed words counts: a save is read when its rendering
 carries anything, and one still being read is skipped until it is ready. Every
 ask goes to the profile's ONE hunch job (`generate_hunch:<profile>`, rounds 4
 and 5, 2026-11-29), through the shared keyed enqueue: a typed app save at
-capture; an app save with no typed words once its attachment reading is
-`ready`, asked once per save (a settled marker row keyed by the save) and
-only while `loadHunchInput` would read it; and a Not quite, run at once (the
-person is waiting). A settled job starts a burst due `HUNCH_BURST_MS` (15
+capture; an app save with no typed words each time an attachment reading of
+it is `ready`, while the hunch would read that save (`hunchWindowIds`, the
+same window `loadHunchInput` reads; a re-read of a recent save may cost one
+extra run); and a Not quite, run at once (the person is waiting). A settled job starts a burst due `HUNCH_BURST_MS` (15
 seconds) from now with fresh attempts, inside the half minute the home screen
 polls. A pending job keeps its time: a burst's later asks join it, its wake
 is armed once, and no save pulls it earlier than a retry backoff or a budget
 deferral (only a Not quite moves it sooner). A running job is flagged to run
 once more, a window after the first ask that landed mid-run (the settle reads
-`payload.rerunAfter`), so a steady stream gets one run per window and never
-runs back to back. When it runs it reads the profile's newest saves, so the
+`payload.rerunAfter`, honoured and cleared on every settle, hold and lock
+deferral of a hunch job and ignored for every other type), so a steady
+stream gets one run per window and never runs back to back. When it runs it reads the profile's newest saves, so the
 hunch is for the newest save. A failed run is retried by the queue's
 ordinary policy, and after it fails for good the next ask starts it again.
-An agent's save asks for nothing. The commit writes nothing if a hunch was
-answered (Yes or Not quite) after the run loaded its saves, and holds a
-per-profile advisory lock, so even two overlapping writers (a reclaimed
-lease) leave one pending hunch. Per-save hunch jobs queued before round 4 make
+An agent's save asks for nothing. The run records the profile's answer
+version (the count of answered hunches and the latest answer's own commit
+stamp) when it loads its saves, and its commit, under the per-profile hunch
+lock that the answer route also takes, writes nothing if that changed: a
+Yes or Not quite given meanwhile is never written over. The lock also keeps
+two overlapping writers (a reclaimed lease) to one pending hunch. Per-save hunch jobs queued before round 4 make
 no call when claimed: they ask the profile's job and settle.
 
 ### 4. What code enforces after the model answers
@@ -1799,9 +1802,8 @@ own offending words, never its statement or any save. The repair's receipt
 is keyed by its notes and the gate's version (`PRINCIPLE_GATE_VERSION`, also
 in the work fingerprint), so a cached repair answers only the same refusal,
 and the log line reports `refusedFirstPass`, `repairNotes` and
-`refusedAfterRepair` separately. `dropped` counts what failed the structural
-checks in either pass, the first pass's refusals that got no repair note,
-and what the voice gates refused after the repair. The whole repair
+`refusedAfterRepair` separately. `dropped` is the candidates considered in
+either pass less those kept. The whole repair
 context stays within the provider ceiling (the saves' budget leaves room for
 it); when not even one note fits, no repair is asked. What still fails is
 dropped. The repair sits outside the four-calls-per-pass cap, so a repairing

@@ -142,7 +142,18 @@ export function renderSaveMaterial(save: SaveMaterial, budget: number): string {
   return clipTo(lines.join('\n'), budget);
 }
 
-/** True when a rendering carries something besides its date line. */
+/** True when a rendering would carry something besides its date line: the
+ * same parts `renderSaveMaterial` writes, checked without rendering. */
 export function hasSaveMaterial(save: SaveMaterial): boolean {
-  return renderSaveMaterial(save, 400).includes('\n');
+  const some = (value: string | null | undefined) => Boolean(value && oneLine(value));
+  if (some(save.prompt) || some(save.text) || save.reflections.some(row => some(row.answer))) return true;
+  return save.attachments.some(row => {
+    if (row.type === 'image') {
+      const { words, scene } = row.text ? splitImageReading(row.text) : { words: null, scene: null };
+      return some(words) || some(scene);
+    }
+    if (row.type === 'link') return some(row.title) || some(row.hostname) || some(row.text);
+    if (row.type === 'audio') return some(row.text);
+    return some(row.name) || some(row.text);
+  });
 }

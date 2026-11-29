@@ -32,18 +32,18 @@ async function photo(at: Date): Promise<string> {
 }
 const jobs = () => t.sql`SELECT status::text, idempotency_key FROM background_jobs WHERE type='generate_hunch' AND profile_id=${profileId}`;
 
-it("asks the profile's one hunch job once per save, never resetting a run, and nothing for a save the hunch no longer reads", async () => {
+it("joins the profile's one window for a save the hunch reads, and asks nothing for one it no longer reads", async () => {
   expect(await enqueueHunchAfterEnrichment(profileId, saveId)).not.toBeNull();
-  // A second read of the same save asks nothing, before or after the run.
-  expect(await enqueueHunchAfterEnrichment(profileId, saveId)).toBeNull();
-  await t.sql`UPDATE background_jobs SET status='succeeded' WHERE idempotency_key=${hunchJobKey(profileId)}`;
-  expect(await enqueueHunchAfterEnrichment(profileId, saveId)).toBeNull();
-  expect(await t.sql`SELECT status::text FROM background_jobs WHERE idempotency_key=${hunchJobKey(profileId)}`).toEqual([{ status: 'succeeded' }]);
+  // A second read of the same save joins the same pending run.
+  expect((await enqueueHunchAfterEnrichment(profileId, saveId))?.created).toBe(false);
+  expect(await t.sql`SELECT status::text, idempotency_key FROM background_jobs WHERE type='generate_hunch'`)
+    .toEqual([{ status: 'pending', idempotency_key: hunchJobKey(profileId) }]);
   // Twenty newer saves with material push an old photo out of what a hunch reads.
   const old = await photo(new Date(Date.now() - 48 * 60 * 60 * 1000));
   await t.sql`INSERT INTO inspirations(profile_id,text) SELECT ${profileId}::uuid, 'a newer save ' || n FROM generate_series(1, 20) n`;
+  await t.sql`UPDATE background_jobs SET status='succeeded' WHERE idempotency_key=${hunchJobKey(profileId)}`;
   expect(await enqueueHunchAfterEnrichment(profileId, old)).toBeNull();
-  expect(await t.sql`SELECT id FROM background_jobs WHERE idempotency_key LIKE ${`%:enriched:${old}`}`).toEqual([]);
+  expect(await t.sql`SELECT status::text FROM background_jobs WHERE type='generate_hunch'`).toEqual([{ status: 'succeeded' }]);
 });
 
 it('asks nothing once a reading shows something', async () => {

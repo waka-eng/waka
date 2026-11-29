@@ -37,6 +37,39 @@ export async function hasLiveReading(db: Pick<Db, 'select'>, profileId: string):
 /** How much of one save a hunch reads, rendered by `renderSaveMaterial`. */
 export const HUNCH_SAVE_CHARS = 500;
 
+/** The saves a hunch reads, newest first: of the newest `HUNCH_SAVES * 2`
+ * memory-included saves, the first `HUNCH_SAVES` with anything to read. One
+ * definition for the writer and for whether a read landing asks for a run. */
+async function hunchWindow(db: Pick<Db, 'select'>, profileId: string) {
+  const recent = await db.select({ id: inspirations.id, text: inspirations.text, prompt: inspirations.prompt }).from(inspirations)
+    .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt)))
+    .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(HUNCH_SAVES * 2);
+  const materials = await loadSaveMaterials(db, profileId, recent.map(row => row.id));
+  return recent.flatMap(row => {
+    const material = materials.get(row.id);
+    return material && hasSaveMaterial(material) ? [{ ...row, material }] : [];
+  }).slice(0, HUNCH_SAVES);
+}
+
+/** The ids of the saves a hunch reads now. */
+export async function hunchWindowIds(db: Pick<Db, 'select'>, profileId: string): Promise<string[]> {
+  return (await hunchWindow(db, profileId)).map(row => row.id);
+}
+
+/** Holds the profile's hunch lock for the transaction: the writer's commit
+ * and an answer to a hunch never interleave. */
+export async function lockProfileHunches(tx: Pick<Db, 'execute'>, profileId: string): Promise<void> {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`waka.hunch:${profileId}`}, 0))`);
+}
+
+/** Changes whenever a hunch is answered or forgotten: the count of answered
+ * hunches and the latest answer's own commit stamp. */
+async function answerVersion(db: Pick<Db, 'execute'>, profileId: string): Promise<string> {
+  const [row] = await db.execute(sql`SELECT count(*)::text || ':' || coalesce(max(updated_at)::text, '') AS version
+    FROM hunches WHERE profile_id = ${profileId}::uuid AND status IN ('affirmed', 'declined')`) as unknown as Array<{ version: string }>;
+  return row?.version ?? '';
+}
+
 /** What a hunch is written from: the newest saves (typed or not), and what was declined. */
 export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string): Promise<HunchInput | null> {
   const [profile] = await db.select({ preferredLocale: profiles.preferredLocale }).from(profiles).where(eq(profiles.id, profileId)).limit(1);
@@ -46,15 +79,8 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string):
      person whose first saves were photos heard nothing. A save counts when
      its rendering carries anything at all; one still being read is skipped
      until its reading is ready. */
-  const recent = await db.select({ id: inspirations.id, text: inspirations.text, prompt: inspirations.prompt }).from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt)))
-    .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(HUNCH_SAVES * 2);
-  const materials = await loadSaveMaterials(db, profileId, recent.map(row => row.id));
-  const saves = recent.flatMap(row => {
-    const material = materials.get(row.id);
-    return material && hasSaveMaterial(material)
-      ? [{ id: row.id, text: row.text, prompt: row.prompt, material: renderSaveMaterial(material, HUNCH_SAVE_CHARS) }] : [];
-  }).slice(0, HUNCH_SAVES);
+  const saves = (await hunchWindow(db, profileId)).map(row =>
+    ({ id: row.id, text: row.text, prompt: row.prompt, material: renderSaveMaterial(row.material, HUNCH_SAVE_CHARS) }));
   if (!saves.length) return null;
   const declined = await db.select({ body: hunches.body, correction: hunches.correction }).from(hunches)
     .where(and(eq(hunches.profileId, profileId), eq(hunches.status, 'declined')))
@@ -79,20 +105,18 @@ export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider,
   profileId: string; beforeCommit?: (tx: Tx) => Promise<void>;
 }): Promise<'written' | 'skipped'> {
   if (!provider.writeHunch || await hasLiveReading(db, input.profileId)) return 'skipped';
-  const [{ loadedAt }] = await db.execute(sql`SELECT clock_timestamp()::text AS "loadedAt"`) as unknown as Array<{ loadedAt: string }>;
+  const answered = await answerVersion(db, input.profileId);
   const material = await loadHunchInput(db, input.profileId);
   if (!material) return 'skipped';
   const result = await provider.writeHunch(material);
   return db.transaction(async (tx) => {
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`waka.hunch:${input.profileId}`}, 0))`);
+    await lockProfileHunches(tx, input.profileId);
     await input.beforeCommit?.(tx);
     if (await hasLiveReading(tx, input.profileId)) return 'skipped';
     /* Answered while this run was thinking: a Yes asked for the reading, a
-       Not quite asked for its own run, which reads the correction. */
-    const [answered] = await tx.select({ id: hunches.id }).from(hunches)
-      .where(and(eq(hunches.profileId, input.profileId), inArray(hunches.status, ['affirmed', 'declined']),
-        sql`${hunches.updatedAt} >= ${loadedAt}::timestamptz`)).limit(1);
-    if (answered) return 'skipped';
+       Not quite asked for its own run, which reads the correction. The
+       answer commits under the same lock, so this read cannot miss it. */
+    if (await answerVersion(tx, input.profileId) !== answered) return 'skipped';
     const cited = await tx.select({ id: inspirations.id }).from(inspirations)
       .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, result.inspirationIds), isNull(inspirations.memoryExcludedAt)));
     if (cited.length !== result.inspirationIds.length) return 'skipped';

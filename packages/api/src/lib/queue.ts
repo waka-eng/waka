@@ -187,7 +187,7 @@ import {
 } from "./signal-derivation.js";
 import { isSupportedLocale } from "./locales.js";
 import { loadReflectionQuestionContext } from './reflection-question-context.js';
-import { hasLiveReading, loadHunchInput, writeHunchForProfile } from './hunches.js';
+import { hasLiveReading, hunchWindowIds, writeHunchForProfile } from './hunches.js';
 import { writeSaveReaction } from './save-reactions.js';
 import { introductionsAvailable, matchIntroductionsForProfile, type FollowUp } from './introductions.js';
 import { loadReviewQuestionContext } from './review-dialogue-context.js';
@@ -362,8 +362,13 @@ export interface BackgroundJobStore {
  */
 const TERMINAL_JOB_STATUS = sql`background_jobs.status IN ('succeeded'::background_job_status, 'failed'::background_job_status)`;
 const RUNNING_JOB_STATUS = sql`background_jobs.status = 'running'::background_job_status`;
-/** When a flagged run may start, if its ask chose a window (`rerunAfterMs`). */
-const RERUN_AFTER = sql`CASE WHEN jsonb_typeof(payload) = 'object' THEN (payload->>'rerunAfter')::timestamptz END`;
+/** When a flagged run may start, if its ask chose a window (`rerunAfterMs`).
+ * Only the hunch job asks for one; every other type is untouched. */
+export const RERUN_AFTER = sql`CASE WHEN type = 'generate_hunch'::background_job_type AND jsonb_typeof(payload) = 'object'
+  THEN (payload->>'rerunAfter')::timestamptz END`;
+/** The payload with the chosen rerun time cleared, once a settle applied it. */
+export const WITHOUT_RERUN_AFTER = sql`CASE WHEN type = 'generate_hunch'::background_job_type AND jsonb_typeof(payload) = 'object'
+  THEN payload - 'rerunAfter' ELSE payload END`;
 
 /**
  * One enqueue path for every keyed job type, so the ON CONFLICT clause and
@@ -753,24 +758,14 @@ export async function enqueueHunchAfterSave(profileId: string,
 }
 
 /**
- * A hunch for a save that had no typed words, once its attachment reading is
- * ready: asked ONCE per save, and only while the hunch would read it (the
- * same window `loadHunchInput` reads). The once is a settled marker row keyed
- * by the save, inserted only, so a second or later read of the same save, or
- * a re-read of an old one, asks nothing and never resets a run.
+ * A hunch for a save that had no typed words, once an attachment reading is
+ * ready: it joins (or starts) the profile's window, but only while the hunch
+ * would read that save (`hunchWindowIds`, the window `loadHunchInput`
+ * reads). A re-read of a recent save may cost one extra run; a re-read of an
+ * old one asks nothing.
  */
 export async function enqueueHunchAfterEnrichment(profileId: string, inspirationId: string): Promise<EnqueueResult | null> {
-  const db = getDb();
-  if (await hasLiveReading(db, profileId)) return null;
-  const read = await loadHunchInput(db, profileId);
-  if (!read?.saves.some(save => save.id === inspirationId)) return null;
-  const marked = await db.execute(sql`
-    INSERT INTO background_jobs (profile_id, type, payload, status, idempotency_key, completed_version)
-    VALUES (${profileId}::uuid, 'generate_hunch'::background_job_type, ${JSON.stringify({ askedFor: inspirationId })}::jsonb,
-      'succeeded'::background_job_status, ${`generate_hunch:${profileId}:enriched:${inspirationId}`}, 1)
-    ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
-    RETURNING id`);
-  if (!(marked as unknown as unknown[]).length) return null;
+  if (!(await hunchWindowIds(getDb(), profileId)).includes(inspirationId)) return null;
   return enqueueProfileHunch(profileId);
 }
 
@@ -2223,7 +2218,7 @@ async function markJobSucceeded(job: BackgroundJob, completion: BackgroundJobRes
         attempts = CASE WHEN rerun_requested THEN 0 ELSE attempts END,
         -- A flagged run waits for the window its ask chose (\`rerunAfter\`).
         run_after = CASE WHEN rerun_requested THEN GREATEST(now(), coalesce(${RERUN_AFTER}, now())) ELSE run_after END,
-        payload = CASE WHEN jsonb_typeof(payload) = 'object' THEN payload - 'rerunAfter' ELSE payload END,
+        payload = ${WITHOUT_RERUN_AFTER},
         locked_at = NULL,
         last_error = NULL,
         updated_at = now()
@@ -2250,9 +2245,11 @@ async function holdBackgroundJob(job: BackgroundJob, until: Date, reason: 'suppo
         started_at = NULL,
         attempts = GREATEST(attempts - 1, 0),
         last_error = NULL,
-        run_after = CASE WHEN ${reason} = 'cadence' AND payload->>'reason' = 'manual' THEN now()
+        -- A flagged rerun keeps the window its ask chose, never sooner.
+        run_after = GREATEST(CASE WHEN ${reason} = 'cadence' AND payload->>'reason' = 'manual' THEN now()
           WHEN ${reason} = 'support' AND rerun_requested THEN LEAST(${until.toISOString()}::timestamptz, now() + interval '5 seconds')
-          ELSE ${until.toISOString()}::timestamptz END,
+          ELSE ${until.toISOString()}::timestamptz END, CASE WHEN rerun_requested THEN ${RERUN_AFTER} END),
+        payload = ${WITHOUT_RERUN_AFTER},
         result = NULL,
         rerun_requested = false,
         updated_at = now()
@@ -2314,7 +2311,8 @@ async function markJobFailedOrPending(
         -- Return the retry attempt while keeping the job run in the model
         -- budget ledger. A lock can occur after a provider call.
         payload = CASE WHEN jsonb_typeof(payload) <> 'object' THEN payload
-          WHEN rerun_requested THEN payload - 'failureDisposition' - 'rerunAfter'
+          WHEN rerun_requested AND type = 'generate_hunch'::background_job_type THEN payload - 'failureDisposition' - 'rerunAfter'
+          WHEN rerun_requested THEN payload - 'failureDisposition'
           ELSE payload || jsonb_build_object('failureDisposition', ${disposition}::text)
             || CASE WHEN ${Boolean(lockDeferral?.runAfter)}
               AND request_version = ${job.requestVersion.toString()}::bigint
