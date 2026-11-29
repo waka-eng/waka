@@ -81,10 +81,41 @@ it('dissolves what is showing, then the next line wells up under a breath that c
   expect(/jar--breath-[ab]/.test(jar().className)).toBe(false);
 });
 
-it('a press anywhere else during the dissolve drops the line', async () => {
+const said = () => world.container.querySelector('.jar-char-bubble:not(.jar-char-bubble--review) .jar-char-bubble-reading')?.textContent?.trim() ?? null;
+const litDot = () => [...world.container.querySelectorAll('.jar-char-line-go')].findIndex(dot => dot.getAttribute('aria-current') === 'true');
+
+it('a tap with a bubble showing says the NEXT line once the dissolve is done, and the dots move', async () => {
   world = await mountWorld(FACTS);
   await arrive();
-  const before = world.container.querySelector('.jar-char-bubble .jar-char-bubble-reading')?.textContent;
+  const before = said();
+  const dot = litDot();
+  expect(world.container.querySelectorAll('.jar-char-line-go').length, 'one line only: nothing to advance to').toBeGreaterThan(1);
+  await act(async () => { press().click(); });
+  /* still the old line while it dissolves */
+  expect(said()).toBe(before);
+  await wait(DUR.dissolve);
+  expect(said()).not.toBe(before);
+  expect(litDot()).toBe(dot + 1);
+});
+
+it('a second tap during the dissolve goes one further, on the same dissolve, with no pop back', async () => {
+  world = await mountWorld(FACTS);
+  await arrive();
+  const dot = litDot();
+  const count = world.container.querySelectorAll('.jar-char-line-go').length;
+  await act(async () => { press().click(); });
+  await wait(DUR.dissolve / 2);
+  await act(async () => { press().dispatchEvent(new Event('pointerdown', { bubbles: true })); press().click(); });
+  expect(jar().classList.contains('jar--dissolving'), 'the creature is not a way out').toBe(true);
+  await wait(DUR.dissolve / 2);
+  expect(jar().classList.contains('jar--dissolving')).toBe(false);
+  expect(litDot()).toBe((dot + 2) % count);
+});
+
+it('a press anywhere else during the dissolve drops the line, and the bubble stays as it was', async () => {
+  world = await mountWorld(FACTS);
+  await arrive();
+  const before = said();
   await act(async () => { press().click(); });
   expect(jar().classList.contains('jar--dissolving')).toBe(true);
   await act(async () => { document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })); });
@@ -92,7 +123,24 @@ it('a press anywhere else during the dissolve drops the line', async () => {
   expect(bubbles().some(bubble => bubble.hasAttribute('inert'))).toBe(false);
   await wait(DUR.dissolve + 50);
   expect(/jar--breath-[ab]/.test(jar().className)).toBe(false);
-  expect(world.container.querySelector('.jar-char-bubble .jar-char-bubble-reading')?.textContent).toBe(before);
+  /* dropped, not said: the line on screen is the one that was there */
+  expect(said()).toBe(before);
+});
+
+it('under reduced motion it still goes and comes, as a shorter soft fade', async () => {
+  const reduced = vi.spyOn(window, 'matchMedia').mockImplementation(((query: string) => ({ matches: query.includes('reduce'), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as typeof window.matchMedia);
+  try {
+    world = await mountWorld(FACTS);
+    await arrive();
+    const before = said();
+    await act(async () => { press().click(); });
+    expect(jar().classList.contains('jar--dissolving')).toBe(true);
+    await wait(DUR.fade);
+    expect(said()).not.toBe(before);
+    expect(/jar--breath-[ab]/.test(jar().className)).toBe(true);
+    await wait(DUR.fade + 200);
+    expect(/jar--breath-[ab]/.test(jar().className)).toBe(false);
+  } finally { reduced.mockRestore(); }
 });
 
 /* THE SHEET: risen when its rise ENDS (one piece of state), and under

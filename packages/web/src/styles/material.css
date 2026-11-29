@@ -400,7 +400,9 @@
   background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--mat-catch) 42%, transparent), transparent);
 }
 .waka-page.waka-page--sheet[data-leaving] { animation: waka-sheet-drop var(--dur-close) var(--ease-settle) both; }
-.waka-page.waka-page--sheet[data-dragging],
+/* Taken by the grabber: the rise stops where it was (the sheet holds that
+   place inline, `SavesOverlay`), the clear plays on to its end. */
+.waka-page.waka-page--sheet:is([data-held], [data-dragging]):not([data-leaving]) { animation: waka-sheet-clear 320ms var(--ease-settle) backwards; }
 .waka-page.waka-page--sheet.waka-page--sheet-risen:not([data-leaving]) { animation: none; }
 @keyframes waka-sheet-rise { from { translate: 0 30%; } to { translate: none; } }
 @keyframes waka-sheet-clear { from { opacity: 0; filter: blur(8px); } to { opacity: 1; filter: none; } }
@@ -592,7 +594,7 @@
   .waka-action-sheet-card { animation: waka-soft-in var(--dur-fade) var(--ease-settle) backwards; --reduced-fade: var(--dur-fade); }
   .waka-page.waka-page--sheet[data-leaving] { animation: waka-soft-out var(--dur-fade) var(--ease-settle) both; --reduced-fade: var(--dur-fade); }
   .waka-page.waka-page--sheet.waka-page--sheet-risen:not([data-leaving]),
-  .waka-page.waka-page--sheet[data-dragging] { animation: none; }
+  .waka-page.waka-page--sheet:is([data-held], [data-dragging]):not([data-leaving]) { animation: none; }
   .waka-page.waka-page--sheet .waka-list-row { animation: none; }
   [data-motion="modal"] { animation: waka-soft-in var(--dur-fade) var(--ease-settle) backwards; --reduced-fade: var(--dur-fade); }
   [data-motion="modal"][data-leaving] { animation: none; }

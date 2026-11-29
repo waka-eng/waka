@@ -1186,13 +1186,16 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const dissolveTimer = useRef<number | null>(null);
   /** The well-up, for what the person just caused. */
   const breathe = useCallback(() => {
-    if (prefersStillness()) return;
     breathCount.current += 1;
     setBreathing(breathCount.current % 2 ? 'a' : 'b');
     if (breathTimer.current !== null) window.clearTimeout(breathTimer.current);
-    /* the longest part of it is the glow under the tail (`jar-bubble-bridge`) */
-    breathTimer.current = window.setTimeout(() => { breathTimer.current = null; setBreathing(''); }, DUR.bridge + 120);
+    /* the longest part of it is the glow under the tail (`jar-bubble-bridge`);
+       under reduced motion it is only the soft fade in */
+    breathTimer.current = window.setTimeout(() => { breathTimer.current = null; setBreathing(''); },
+      (prefersStillness() ? DUR.fade : DUR.bridge) + 120);
   }, []);
+  /** The line a tap is dissolving toward, until it is said. */
+  const pendingLine = useRef<CompanionPrompt | null>(null);
   /* STILL WHILE IT GOES: every bubble showing, and any that mounts during
      the dissolve, is made inert; only the ones this dissolve marked are made
      live again. A focused act that would go inert hands its focus to the
@@ -1212,7 +1215,16 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const mark = (bubble: HTMLElement) => {
       if (bubble.hasAttribute('inert')) return;
       const focused = document.activeElement;
-      if (focused instanceof HTMLElement && bubble.contains(focused)) jar.querySelector<HTMLElement>('.jar-char-press')?.focus({ preventScroll: true });
+      if (focused instanceof HTMLElement && bubble.contains(focused)) {
+        /* to the creature that was pressed; where its press is not drawn,
+           to the world it stands in, never to <body> */
+        const creature = jar.querySelector<HTMLElement>('.jar-char-press');
+        if (creature) creature.focus({ preventScroll: true });
+        else {
+          if (!jar.hasAttribute('tabindex')) jar.setAttribute('tabindex', '-1');
+          jar.focus({ preventScroll: true });
+        }
+      }
       bubble.setAttribute('inert', '');
       stilled.current.add(bubble);
     };
@@ -1252,6 +1264,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     if (dissolveTimer.current === null) return;
     window.clearTimeout(dissolveTimer.current);
     dissolveTimer.current = null;
+    pendingLine.current = null;
     endDissolve();
     setDissolving(false);
   }, [endDissolve]);
@@ -2218,10 +2231,18 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const creatureSpeaks = useCallback((to?: CompanionPrompt) => {
     if (!atNowView || reviewing) return;
     if (reviewRetry) loadClaims();
-    const current = promptChoiceRef.current.scope === promptScope ? promptChoiceRef.current.kind : 'reading';
+    /* FROM THE LINE IT IS ABOUT TO SAY, if a tap is still dissolving: a
+       second tap goes one further, it does not repeat the first. */
+    const said = promptChoiceRef.current.scope === promptScope ? promptChoiceRef.current.kind : 'reading';
+    const current = pendingLine.current ?? said;
     const next = to && promptLines.includes(to) ? to : promptLines[(promptLines.indexOf(current) + 1) % promptLines.length]!;
-    promptChoiceRef.current = { scope: promptScope, kind: next };
+    pendingLine.current = next;
+    /* THE CAPTURED LINE, NOT THE REF AT FIRE TIME. The ref is written back
+       to the line on screen at every render, so reading it 480ms later said
+       the same line again (code review, 2026-11-29). */
     const speak = () => {
+      const kind = pendingLine.current ?? next;
+      pendingLine.current = null;
       dissolveTimer.current = null;
       endDissolve();
       setDissolving(false);
@@ -2229,12 +2250,14 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
          goes here, after its own dissolve, not before it. */
       setWeekOffer(null);
       breathe();
-      setPromptChoice(promptChoiceRef.current);
+      const chosen = { scope: promptScope, kind };
+      promptChoiceRef.current = chosen;
+      setPromptChoice(chosen);
       speechEpoch += 1;
       speechSealed.current = false;
       if (graceTimer.current !== null) { window.clearTimeout(graceTimer.current); graceTimer.current = null; }
       setCharSay('');
-      if (next === 'activity' && sayLineRef.current) sayTheWeatherRef.current(sayLineRef.current);
+      if (kind === 'activity' && sayLineRef.current) sayTheWeatherRef.current(sayLineRef.current);
     };
     setLit(true);
     setBarBeckon(n => n + 1);
@@ -2242,8 +2265,13 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     feel('light');
     if (litTimer.current !== null) window.clearTimeout(litTimer.current);
     litTimer.current = window.setTimeout(() => setLit(false), LIT_MS);
-    if (dissolveTimer.current !== null) window.clearTimeout(dissolveTimer.current);
-    const canBreathe = !prefersStillness() && typeof Element !== 'undefined' && typeof Element.prototype.animate === 'function';
+    /* Already dissolving: the line it lands on is the newest one, on the
+       same dissolve, with no pop back. */
+    if (dissolveTimer.current !== null) return;
+    /* Under reduced motion it still goes and comes as a soft fade (the
+       stylesheet's `waka-soft-out` / `-in`), only shorter. */
+    const still = prefersStillness();
+    const canBreathe = typeof Element !== 'undefined' && typeof Element.prototype.animate === 'function';
     /* Nothing showing, nothing to dissolve: the next line wells up now. */
     const showing = document.querySelector('.jar .jar-char-bubble .jar-char-bubble-body') !== null;
     if (!canBreathe || !showing) { speak(); return; }
@@ -2252,14 +2280,16 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const away = (event: Event) => {
       if (event instanceof KeyboardEvent && event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Escape') return;
       const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest('.jar-char-press, .jar-char-lines')) return;
+      /* the creature itself (its press, its dots, the world it stands in)
+         is another tap, not a way out */
+      if (target?.closest('.jar-char-press, .jar-char-lines, .jar-canvas')) return;
       cancelDissolveRef.current();
     };
     pressAway.current = away;
     document.addEventListener('pointerdown', away, true);
     document.addEventListener('keydown', away, true);
     setDissolving(true);
-    dissolveTimer.current = window.setTimeout(speak, DUR.dissolve);
+    dissolveTimer.current = window.setTimeout(speak, still ? DUR.fade : DUR.dissolve);
   }, [atNowView, reviewing, promptLines, reviewRetry, loadClaims, promptScope, setCharSay, breathe, endDissolve, stillBubbles]);
   const cancelDissolveRef = useRef(cancelDissolve); cancelDissolveRef.current = cancelDissolve;
   useEffect(() => {

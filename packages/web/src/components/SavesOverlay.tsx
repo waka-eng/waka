@@ -112,7 +112,10 @@ const SHEET_FADE_MS = DUR.fade + 120;
     its animation off does not move it. Returns the offset in px. */
 function heldAt(node: HTMLElement): number {
   const now = typeof getComputedStyle === "function" ? getComputedStyle(node).translate : "";
-  const y = now && now !== "none" ? Number.parseFloat(now.split(/\s+/)[1] ?? "0") || 0 : 0;
+  const raw = now && now !== "none" ? now.split(/\s+/)[1] ?? "0" : "0";
+  /* `translate` keeps a percentage as a percentage (the rise starts 30%
+     below), and a percentage of `translate` is of the sheet's own height. */
+  const y = raw.endsWith("%") ? (Number.parseFloat(raw) || 0) / 100 * node.offsetHeight : Number.parseFloat(raw) || 0;
   node.style.translate = y ? `0 ${y}px` : "";
   return y;
 }
@@ -1367,8 +1370,10 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
              is held inline before the rise is taken off, so there is no
              one-frame jump, and the drag carries on from there. */
           dragBase.current = sheetPage.current ? heldAt(sheetPage.current) : 0;
-          markRisen();
-          if (sheetPage.current) sheetPage.current.dataset.dragging = "1";
+          /* Only the RISE comes off (`data-held`, which the stylesheet
+             answers with the clear alone): the sheet's fade and blur carry on
+             to their own end. It does not rise again after this. */
+          if (sheetPage.current) { sheetPage.current.dataset.held = "1"; sheetPage.current.dataset.dragging = "1"; }
         }}
         onPointerMove={e => {
           if (dragFrom.current === null || !sheetPage.current) return;
