@@ -129,20 +129,53 @@ function namedWords(text: string): string[] {
   return out;
 }
 
-/** The parts of a name a line must never carry: each word of it, and for a
- * Korean name the given name (after a one or two syllable family name) and
- * every two syllable piece, since 김지수 is called 지수. */
-function nameParts(name: string): string[] {
+/* Names are read RAW: never particle stripped, since 하은, 지은 and 유나 end in
+   what would otherwise look like a particle. */
+const rawTokensOf = (text: string): string[] => normalize(text).toLowerCase().match(/[\p{L}\p{N}]+(?:'[\p{L}]+)*/gu) ?? [];
+
+/**
+ * The parts of a name nothing WAKA writes may carry: the whole name, each
+ * word of it (a Latin name's tokens, an email name split at its dots and
+ * dashes), and for a Korean name every two syllable piece, which covers the
+ * given name after a one syllable family name (김지수 is called 지수) and a
+ * two syllable family name (남궁). Latin parts under three letters are kept
+ * for equality only (see `themeTouchesName`).
+ */
+export function namePartsOf(names: readonly string[]): string[] {
   const parts = new Set<string>();
-  for (const token of tokensOf(name)) {
-    if (token.length >= 2) parts.add(token);
-    if (!hasHangul(token)) continue;
-    const syllables = [...token];
-    if (syllables.length === 3) parts.add(syllables.slice(1).join(""));
-    if (syllables.length === 4) parts.add(syllables.slice(2).join(""));
-    for (let i = 0; i + 2 <= syllables.length; i += 1) parts.add(syllables.slice(i, i + 2).join(""));
+  for (const name of names) {
+    const tokens = rawTokensOf(name);
+    const whole = tokens.join("");
+    if (whole.length >= 2) parts.add(whole);
+    for (const token of tokens) {
+      if (token.length >= 2) parts.add(token);
+      if (!hasHangul(token)) continue;
+      const syllables = [...token];
+      for (let i = 0; i + 2 <= syllables.length; i += 1) parts.add(syllables.slice(i, i + 2).join(""));
+    }
   }
   return [...parts];
+}
+
+/**
+ * THE STRUCTURAL NAME GUARD, run at the match on the theme itself: true when
+ * any word of the theme, in either language (as written and with particles
+ * off), equals or contains a part of either person's name. Such a theme is
+ * never named for them (김자연 never reads 자연과 계절; 김하루 never reads
+ * 하루를 보내는 방식의 자유).
+ */
+export function themeTouchesName(themeKey: string, nameParts: readonly string[]): boolean {
+  const theme = introductionTheme(themeKey);
+  if (!theme) return true;
+  const words = new Set([...rawTokensOf(theme.en), ...rawTokensOf(theme.ko), ...tokensOf(theme.en), ...tokensOf(theme.ko)]);
+  for (const word of words) {
+    for (const part of nameParts) {
+      if (word === part) return true;
+      const containable = hasHangul(part) ? [...part].length >= 2 : part.length >= 3;
+      if (containable && word.includes(part)) return true;
+    }
+  }
+  return false;
 }
 
 /** Spans the material puts in quotation marks. */
@@ -186,22 +219,26 @@ export interface MaterialIndex {
 export function indexMaterial(material: RawMaterial): MaterialIndex {
   const index: MaterialIndex = { tokens: new Set(), stems: new Set(), grams: new Set(), hangulGrams: new Set(), named: new Set(),
     nameTokens: new Set(), hangulNames: [], quoted: [] };
-  const structured = new Set(material.structured ?? []);
-  for (const text of [...material.texts, ...(material.structured ?? []), ...material.names]) {
-    if (typeof text !== "string" || !text) continue;
+  /* Prose (and names) is read for names; stored structure never is. Two
+     lists, never a membership test on values. */
+  const read = (text: string, prose: boolean) => {
+    if (typeof text !== "string" || !text) return;
     const tokens = tokensOf(text);
     for (const token of tokens) { index.tokens.add(token); index.stems.add(stem(token)); }
     for (const gram of contentGrams(tokens)) index.grams.add(gram);
     for (const gram of charGrams(hangulOf(tokens), HANGUL_RUN)) index.hangulGrams.add(gram);
-    if (!structured.has(text)) for (const word of namedWords(text)) index.named.add(word);
+    if (prose) for (const word of namedWords(text)) index.named.add(word);
     for (const span of quotedSpans(text)) {
       const spanTokens = tokensOf(span);
       if (spanTokens.some((token) => !COMMON.has(token))) index.quoted.push(spanTokens);
     }
-  }
+  };
+  for (const text of material.texts) read(text, true);
+  for (const text of material.names) read(text, true);
+  for (const text of material.structured ?? []) read(text, false);
+  for (const part of namePartsOf(material.names)) index.nameTokens.add(part);
   for (const name of material.names) {
-    for (const part of nameParts(name)) index.nameTokens.add(part);
-    const run = hangulOf(tokensOf(name));
+    const run = rawTokensOf(name).filter(hasHangul).join("");
     if (run.length >= 2) index.hangulNames.push(run);
   }
   return index;

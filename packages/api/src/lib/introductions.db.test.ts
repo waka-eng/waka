@@ -245,9 +245,64 @@ describe("matching on meaning only", () => {
     expect((await t.sql`SELECT profile_id FROM introduction_followups`).map((row) => row.profile_id)).toEqual([r.profileId]);
   });
 
-  it("the space, policy and minimum live in one place, equal to the code's", async () => {
-    const [row] = await t.sql`SELECT introduction_space() AS space, introduction_policy() AS policy, introduction_min_signals() AS min`;
-    expect(row).toEqual({ space: EMBEDDING_2_SPACE.id, policy: EMBEDDING_2_CANDIDATE_POLICY, min: MIN_SIGNALS });
+  it("the space, policy, minimum, prefix and size live in one place, equal to the code's", async () => {
+    const [row] = await t.sql`SELECT introduction_space() AS space, introduction_policy() AS policy, introduction_min_signals() AS min,
+      introduction_document_prefix() AS prefix, introduction_dimensions() AS dims`;
+    expect(row).toEqual({ space: EMBEDDING_2_SPACE.id, policy: EMBEDDING_2_CANDIDATE_POLICY, min: MIN_SIGNALS,
+      prefix: EMBEDDING_2_SPACE.documentPrefix, dims: EMBEDDING_2_SPACE.dimensions });
+    const [volatility] = await t.sql`SELECT provolatile AS v FROM pg_proc WHERE proname = 'introduction_vector_counts' AND pronamespace = current_schema()::regnamespace`;
+    expect(volatility!.v, "STABLE").toBe("s");
+  });
+
+  it("one statement activating many signals crosses the minimum once, counted right", async () => {
+    const p = await person("All at once");
+    await consent(p);
+    await enableFixtureEmbedding2(t, p.profileId);
+    for (const [n, key] of THEMES.entries()) {
+      const statement = `Batch ${n} of ${p.profileId.slice(0, 8)}`;
+      const [sig] = await t.sql`INSERT INTO signals(profile_id,statement) VALUES (${p.profileId},${statement}) RETURNING id`;
+      for (let i = 0; i < 3; i += 1) {
+        const [ins] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${p.profileId},${`Batch note ${n}.${i} ${p.profileId}`}) RETURNING id`;
+        await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id) VALUES (${p.profileId},${p.profileId},${sig!.id},${ins!.id})`;
+      }
+      await t.sql`INSERT INTO signal_embeddings(profile_id,signal_id,model,dimensions,input_hash,embedding)
+        VALUES (${p.profileId},${sig!.id},${EMBEDDING_2_SPACE.id},${DIM},${hashEmbedding2Input(statement, "RETRIEVAL_DOCUMENT")},${JSON.stringify(along(themeIndex(key), 0.05))}::jsonb)`;
+    }
+    expect(await t.sql`SELECT 1 FROM introduction_followups`, "emerging signals do not count").toHaveLength(0);
+    await t.sql`UPDATE signals SET status = 'active' WHERE profile_id = ${p.profileId}`;
+    expect((await t.sql`SELECT profile_id FROM introduction_followups`).map((row) => row.profile_id)).toEqual([p.profileId]);
+  });
+});
+
+describe("the structural name guard on the production path", () => {
+  for (const [name, theme] of [["김자연", "seasons"], ["김하루", "freedom"]] as const) {
+    it(`never names ${theme} for ${name}: the pair is light only`, async () => {
+      const a = await person(name), b = await person("Jun Park");
+      await meaning(a, [theme, theme, theme]); await meaning(b, [theme, theme, theme]);
+      await consent(a); await consent(b); await crowd(2, [theme, theme, theme, "food"]);
+      expect(await match(a)).toBe("matched");
+      expect((await rowFor(a))!.theme_key).toBeNull();
+      expect(logs.at(-1)).toMatchObject({ result: "matched", theme: false, guarded: 1 });
+    });
+  }
+});
+
+describe("locks", () => {
+  it("three people turning off at once, each closing two rows the others hold, never deadlock", async () => {
+    for (let round = 0; round < 3; round += 1) {
+      await t.truncateAll();
+      const people = [await person("One"), await person("Two"), await person("Three")];
+      for (const p of people) await consent(p);
+      const ids = people.map((p) => p.profileId);
+      for (const [x, y] of [[0, 1], [1, 2], [2, 0]] as const) {
+        const [lo, hi] = [ids[x]!, ids[y]!].sort();
+        await t.sql`INSERT INTO introductions(profile_a_id, profile_b_id, theme_key) VALUES (${lo}, ${hi}, 'music')`;
+      }
+      const offs = await Promise.allSettled(people.map((p) => routed(p).post("/consent", { enabled: false })));
+      expect(offs.map((o) => o.status === "fulfilled" ? o.value.status : String(o.reason))).toEqual([200, 200, 200]);
+      const rows = await t.sql`SELECT declined_a_at, declined_b_at, theme_key FROM introductions`;
+      expect(rows.every((row) => row.declined_a_at && row.declined_b_at && row.theme_key === null)).toBe(true);
+    }
   });
 });
 

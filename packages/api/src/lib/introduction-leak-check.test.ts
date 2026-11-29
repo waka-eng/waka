@@ -2,7 +2,7 @@
  * Pure: no database, no model. */
 import { describe, expect, it } from "vitest";
 
-import { checkIntroductionLine, checkThemeLine, indexMaterial, type RawMaterial } from "./introduction-leak-check.js";
+import { checkIntroductionLine, checkThemeLine, indexMaterial, namePartsOf, themeTouchesName, type RawMaterial } from "./introduction-leak-check.js";
 import { centroid, closeness, cosine, preparePerson, prepareThemes, sayableTheme, themeHolderCounts } from "./introduction-meaning.js";
 import { POOL_LIMIT, VECTORS_PER_PERSON } from "./introductions.js";
 import { DEFAULT_INTRODUCTIONS_K, INTRODUCTION_THEMES, introductionsK, writeIntroductionLine } from "./introduction-themes.js";
@@ -113,6 +113,29 @@ describe("the leak check still refuses real leaks", () => {
     expect(checkIntroductionLine(line("daily-rituals"), a)).toEqual({ ok: true });
     expect(checkIntroductionLine(line("daily-rituals"), a, b)).toEqual({ ok: false, reason: "ngram" });
     for (let i = 0; i < 20; i += 1) expect(checkIntroductionLine(line("daily-rituals"), a, b)).toEqual({ ok: false, reason: "ngram" });
+  });
+});
+
+describe("the structural name guard, run on the theme at the match", () => {
+  it("reads names raw: a given name that ends like a particle stays whole", () => {
+    for (const [name, given] of [["김하은", "하은"], ["김지은", "지은"], ["김유나", "유나"], ["김지수", "지수"]] as const) {
+      expect(namePartsOf([name]), name).toEqual(expect.arrayContaining([name, given]));
+    }
+    expect(namePartsOf(["남궁민수"])).toEqual(expect.arrayContaining(["남궁", "민수"]));
+    expect(namePartsOf(["Okja Kim", "okja.kim"])).toEqual(expect.arrayContaining(["okja", "kim", "okjakim"]));
+  });
+
+  it("refuses a theme any word of which carries a part of a name, in either language", () => {
+    expect(themeTouchesName("seasons", namePartsOf(["김자연"])), "자연과 계절").toBe(true);
+    expect(themeTouchesName("freedom", namePartsOf(["김하루"])), "하루를 보내는 방식의 자유").toBe(true);
+    expect(themeTouchesName("music", namePartsOf(["Music Lee"]))).toBe(true);
+    expect(themeTouchesName("reading", namePartsOf(["책순"])), "a two syllable piece, as written").toBe(false);
+    expect(themeTouchesName("seasons", namePartsOf(["Okja", "okja"]))).toBe(false);
+  });
+
+  it("lets every theme through for ordinary names", () => {
+    const parts = namePartsOf(["Yunji Chung", "Jun Park", "김지수", "이하은", "yunji.chung", "okja"]);
+    expect(INTRODUCTION_THEMES.filter((theme) => themeTouchesName(theme.key, parts)).map((theme) => theme.key)).toEqual([]);
   });
 });
 

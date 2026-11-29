@@ -122,14 +122,15 @@ export function closeness(a: PreparedPerson, b: PreparedPerson): number {
 /**
  * The one theme a pair's line may name: held by both, held by at least `k`
  * people in all, and of those the MOST widely held (the least identifying).
- * Ties go to the catalog order. Null: light only.
+ * Ties go to the catalog order. `allowed` refuses a theme outright (the
+ * structural name guard). Null: light only.
  */
 export function sayableTheme(a: PreparedPerson, b: PreparedPerson, order: readonly string[],
-  counts: ReadonlyMap<string, number>, k: number): string | null {
+  counts: ReadonlyMap<string, number>, k: number, allowed: (key: string) => boolean = () => true): string | null {
   let best: { key: string; count: number } | null = null;
   for (const key of order) {
     const count = counts.get(key) ?? 0;
-    if (count < k || !a.holds.has(key) || !b.holds.has(key)) continue;
+    if (count < k || !a.holds.has(key) || !b.holds.has(key) || !allowed(key)) continue;
     if (!best || count > best.count) best = { key, count };
   }
   return best?.key ?? null;

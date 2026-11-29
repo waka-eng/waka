@@ -76,20 +76,29 @@ ALTER TABLE "introductions" ADD CONSTRAINT "introductions_answer_check" CHECK ((
 CREATE OR REPLACE FUNCTION "introduction_space"() RETURNS text LANGUAGE sql IMMUTABLE AS $$ SELECT 'waka.embedding.gemini-2.text-retrieval.v1.768.raw'::text $$;--> statement-breakpoint
 CREATE OR REPLACE FUNCTION "introduction_policy"() RETURNS text LANGUAGE sql IMMUTABLE AS $$ SELECT 'embedding2.dev-candidates.v1'::text $$;--> statement-breakpoint
 CREATE OR REPLACE FUNCTION "introduction_min_signals"() RETURNS integer LANGUAGE sql IMMUTABLE AS $$ SELECT 3 $$;--> statement-breakpoint
+CREATE OR REPLACE FUNCTION "introduction_document_prefix"() RETURNS text LANGUAGE sql IMMUTABLE AS $$ SELECT 'title: none | text: '::text $$;--> statement-breakpoint
+CREATE OR REPLACE FUNCTION "introduction_dimensions"() RETURNS integer LANGUAGE sql IMMUTABLE AS $$ SELECT 768 $$;--> statement-breakpoint
 CREATE OR REPLACE FUNCTION "introduction_enrolled"(who uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
   SELECT EXISTS (SELECT 1 FROM "profile_embedding_indexes" e WHERE e."profile_id" = who
     AND e."active_space" = "introduction_space"() AND e."active_threshold_policy" = "introduction_policy"())
 $$;--> statement-breakpoint
--- A vector counts when it is in the space, of the space's size, and is the
--- vector of the statement as it now stands (its hash, computed here, so the
--- statement itself is never returned to anyone).
-CREATE OR REPLACE FUNCTION "introduction_vector_counts"(model text, dims integer, input_hash text, statement text, status text) RETURNS boolean LANGUAGE sql IMMUTABLE AS $$
-  SELECT model = "introduction_space"() AND dims = 768 AND status = 'active'
-    AND input_hash = encode(sha256(convert_to('title: none | text: ' || statement, 'UTF8')), 'hex')
+-- A vector counts when it is in the space, of the space's size, on an active
+-- signal, and is the vector of the statement as it now stands (its hash,
+-- computed here, so the statement itself is never returned to anyone).
+CREATE OR REPLACE FUNCTION "introduction_vector_counts"(model text, dims integer, input_hash text, statement text, status text) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT model = "introduction_space"() AND dims = "introduction_dimensions"() AND status = 'active'
+    AND input_hash = encode(sha256(convert_to("introduction_document_prefix"() || statement, 'UTF8')), 'hex')
 $$;--> statement-breakpoint
 CREATE OR REPLACE FUNCTION "introduction_meaning_count"(who uuid) RETURNS integer LANGUAGE sql STABLE AS $$
   SELECT count(*)::integer FROM "signal_embeddings" se JOIN "signals" s ON s."id" = se."signal_id" AND s."profile_id" = se."profile_id"
-   WHERE se."profile_id" = who AND "introduction_vector_counts"(se."model", se."dimensions", se."input_hash", s."statement", s."status"::text)
+   WHERE se."profile_id" = who AND se."model" = "introduction_space"()
+     AND "introduction_vector_counts"(se."model", se."dimensions", se."input_hash", s."statement", s."status"::text)
+$$;--> statement-breakpoint
+-- Whether one signal, read with the given statement and status, counts.
+CREATE OR REPLACE FUNCTION "introduction_signal_counted"(who uuid, signal uuid, statement text, status text) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT status = 'active' AND EXISTS (SELECT 1 FROM "signal_embeddings" se
+    WHERE se."profile_id" = who AND se."signal_id" = signal AND se."model" = "introduction_space"()
+      AND "introduction_vector_counts"(se."model", se."dimensions", se."input_hash", statement, status))
 $$;--> statement-breakpoint
 -- THE THEME IS WRITTEN ONCE. Both sides approve the exact line it renders,
 -- so it may never change under them: it is set at the match and only ever
@@ -136,6 +145,8 @@ CREATE TRIGGER "introduction_messages_only_when_open" BEFORE INSERT ON "introduc
 -- side's profile id to NULL, so nothing of them is kept.
 CREATE OR REPLACE FUNCTION "introductions_on_profile_erased"() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
+  -- Every row first, in id order, as every other path locks them.
+  PERFORM 1 FROM "introductions" WHERE "profile_a_id" = OLD."id" OR "profile_b_id" = OLD."id" ORDER BY "id" FOR UPDATE;
   DELETE FROM "introduction_messages" m USING "introductions" i
    WHERE m."introduction_id" = i."id" AND (i."profile_a_id" = OLD."id" OR i."profile_b_id" = OLD."id");
   UPDATE "introductions" SET
@@ -156,51 +167,123 @@ CREATE TRIGGER "profiles_erase_from_introductions" BEFORE DELETE ON "profiles"
   FOR EACH ROW EXECUTE FUNCTION "introductions_on_profile_erased"();--> statement-breakpoint
 -- A CONSENTING PERSON WHOSE MEANING JUST BECAME MATCHABLE is marked for a
 -- match pass, once, as the count of counted vectors CROSSES the minimum from
--- below (or their profile becomes enrolled with enough already), never on
--- every write. The application drains marks into ordinary queue jobs.
-CREATE OR REPLACE FUNCTION "introductions_mark_ready"() RETURNS trigger LANGUAGE plpgsql AS $$
+-- below, or as their profile becomes enrolled with enough already; never on
+-- every write. STATEMENT LEVEL, over transition tables, so a statement that
+-- changes many rows is counted once per person, correctly. The cheap check
+-- (a gain at all, for someone consenting) runs first; only then the count.
+-- `gained` NULL: newly enrolled, so nothing counted before.
+CREATE OR REPLACE FUNCTION "introduction_mark_if_crossed"(who uuid, gained integer) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE
-  owner uuid := NEW."profile_id";
-  counted_now integer;
-  counted_before integer;
-  delta integer := 0;
-  row_now boolean := false;
-  row_before boolean := false;
+  counted integer;
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM "introduction_consents" c WHERE c."profile_id" = owner AND c."enabled") THEN RETURN NULL; END IF;
-  IF NOT "introduction_enrolled"(owner) THEN RETURN NULL; END IF;
-  counted_now := "introduction_meaning_count"(owner);
-  IF counted_now < "introduction_min_signals"() THEN RETURN NULL; END IF;
-  IF TG_TABLE_NAME = 'profile_embedding_indexes' THEN
-    -- Newly enrolled: before this, nothing of theirs counted.
-    IF TG_OP = 'UPDATE' AND OLD."active_space" = "introduction_space"() AND OLD."active_threshold_policy" = "introduction_policy"() THEN RETURN NULL; END IF;
-    counted_before := 0;
-  ELSIF TG_TABLE_NAME = 'signals' THEN
-    SELECT bool_or("introduction_vector_counts"(se."model", se."dimensions", se."input_hash", NEW."statement", NEW."status"::text)),
-           bool_or("introduction_vector_counts"(se."model", se."dimensions", se."input_hash", OLD."statement", OLD."status"::text))
-      INTO row_now, row_before
-      FROM "signal_embeddings" se WHERE se."profile_id" = owner AND se."signal_id" = NEW."id";
-    delta := (CASE WHEN coalesce(row_now, false) THEN 1 ELSE 0 END) - (CASE WHEN coalesce(row_before, false) THEN 1 ELSE 0 END);
-    counted_before := counted_now - delta;
-  ELSE
-    SELECT "introduction_vector_counts"(NEW."model", NEW."dimensions", NEW."input_hash", s."statement", s."status"::text)
-      INTO row_now FROM "signals" s WHERE s."id" = NEW."signal_id" AND s."profile_id" = owner;
-    IF TG_OP = 'UPDATE' THEN
-      SELECT "introduction_vector_counts"(OLD."model", OLD."dimensions", OLD."input_hash", s."statement", s."status"::text)
-        INTO row_before FROM "signals" s WHERE s."id" = OLD."signal_id" AND s."profile_id" = owner;
-    END IF;
-    delta := (CASE WHEN coalesce(row_now, false) THEN 1 ELSE 0 END) - (CASE WHEN coalesce(row_before, false) THEN 1 ELSE 0 END);
-    counted_before := counted_now - delta;
+  IF gained IS NOT NULL AND gained <= 0 THEN RETURN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM "introduction_consents" c WHERE c."profile_id" = who AND c."enabled") THEN RETURN; END IF;
+  IF NOT "introduction_enrolled"(who) THEN RETURN; END IF;
+  counted := "introduction_meaning_count"(who);
+  IF counted >= "introduction_min_signals"() AND (gained IS NULL OR counted - gained < "introduction_min_signals"()) THEN
+    INSERT INTO "introduction_followups" ("profile_id") VALUES (who) ON CONFLICT ("profile_id") DO NOTHING;
   END IF;
-  IF counted_before < "introduction_min_signals"() THEN
-    INSERT INTO "introduction_followups" ("profile_id") VALUES (owner) ON CONFLICT ("profile_id") DO NOTHING;
+END;
+$$;--> statement-breakpoint
+CREATE OR REPLACE FUNCTION "introductions_ready_signals"() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE r record;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM new_rows n JOIN old_rows o ON o."id" = n."id"
+       JOIN "introduction_consents" c ON c."profile_id" = n."profile_id" AND c."enabled"
+      WHERE n."status" = 'active' AND (o."status" IS DISTINCT FROM n."status" OR o."statement" IS DISTINCT FROM n."statement")) THEN
+    RETURN NULL;
   END IF;
+  FOR r IN
+    SELECT n."profile_id" AS who,
+           sum(("introduction_signal_counted"(n."profile_id", n."id", n."statement", n."status"::text))::int
+             - ("introduction_signal_counted"(o."profile_id", o."id", o."statement", o."status"::text))::int)::int AS gained
+      FROM new_rows n JOIN old_rows o ON o."id" = n."id"
+      JOIN "introduction_consents" c ON c."profile_id" = n."profile_id" AND c."enabled"
+     WHERE o."status" IS DISTINCT FROM n."status" OR o."statement" IS DISTINCT FROM n."statement"
+     GROUP BY n."profile_id"
+  LOOP
+    PERFORM "introduction_mark_if_crossed"(r.who, r.gained);
+  END LOOP;
   RETURN NULL;
 END;
 $$;--> statement-breakpoint
-CREATE TRIGGER "signals_introductions_ready" AFTER UPDATE OF "status", "statement" ON "signals"
-  FOR EACH ROW EXECUTE FUNCTION "introductions_mark_ready"();--> statement-breakpoint
-CREATE TRIGGER "signal_embeddings_introductions_ready" AFTER INSERT OR UPDATE OF "embedding", "input_hash", "model", "dimensions" ON "signal_embeddings"
-  FOR EACH ROW EXECUTE FUNCTION "introductions_mark_ready"();--> statement-breakpoint
-CREATE TRIGGER "profile_embedding_indexes_introductions_ready" AFTER INSERT OR UPDATE OF "active_space", "active_threshold_policy" ON "profile_embedding_indexes"
-  FOR EACH ROW EXECUTE FUNCTION "introductions_mark_ready"();
+CREATE OR REPLACE FUNCTION "introductions_ready_vectors_inserted"() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE r record;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM new_rows n JOIN "introduction_consents" c ON c."profile_id" = n."profile_id" AND c."enabled"
+      WHERE n."model" = "introduction_space"()) THEN
+    RETURN NULL;
+  END IF;
+  FOR r IN
+    SELECT n."profile_id" AS who, count(*)::int AS gained
+      FROM new_rows n JOIN "signals" s ON s."id" = n."signal_id" AND s."profile_id" = n."profile_id"
+      JOIN "introduction_consents" c ON c."profile_id" = n."profile_id" AND c."enabled"
+     WHERE n."model" = "introduction_space"()
+       AND "introduction_vector_counts"(n."model", n."dimensions", n."input_hash", s."statement", s."status"::text)
+     GROUP BY n."profile_id"
+  LOOP
+    PERFORM "introduction_mark_if_crossed"(r.who, r.gained);
+  END LOOP;
+  RETURN NULL;
+END;
+$$;--> statement-breakpoint
+CREATE OR REPLACE FUNCTION "introductions_ready_vectors_updated"() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE r record;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM new_rows n JOIN old_rows o ON o."id" = n."id"
+       JOIN "introduction_consents" c ON c."profile_id" = n."profile_id" AND c."enabled"
+      WHERE n."model" = "introduction_space"()
+        AND (o."input_hash", o."model", o."dimensions") IS DISTINCT FROM (n."input_hash", n."model", n."dimensions")) THEN
+    RETURN NULL;
+  END IF;
+  FOR r IN
+    SELECT n."profile_id" AS who,
+           sum(("introduction_vector_counts"(n."model", n."dimensions", n."input_hash", s."statement", s."status"::text))::int
+             - ("introduction_vector_counts"(o."model", o."dimensions", o."input_hash", s."statement", s."status"::text))::int)::int AS gained
+      FROM new_rows n JOIN old_rows o ON o."id" = n."id"
+      JOIN "signals" s ON s."id" = n."signal_id" AND s."profile_id" = n."profile_id"
+      JOIN "introduction_consents" c ON c."profile_id" = n."profile_id" AND c."enabled"
+     GROUP BY n."profile_id"
+  LOOP
+    PERFORM "introduction_mark_if_crossed"(r.who, r.gained);
+  END LOOP;
+  RETURN NULL;
+END;
+$$;--> statement-breakpoint
+CREATE OR REPLACE FUNCTION "introductions_ready_enrolled"() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE r record;
+BEGIN
+  FOR r IN
+    SELECT n."profile_id" AS who FROM new_rows n
+     WHERE n."active_space" = "introduction_space"() AND n."active_threshold_policy" = "introduction_policy"()
+       AND NOT EXISTS (SELECT 1 FROM old_rows o WHERE o."profile_id" = n."profile_id"
+         AND o."active_space" = "introduction_space"() AND o."active_threshold_policy" = "introduction_policy"())
+  LOOP
+    PERFORM "introduction_mark_if_crossed"(r.who, NULL);
+  END LOOP;
+  RETURN NULL;
+END;
+$$;--> statement-breakpoint
+-- INSERT has no old rows: an empty set stands in for them.
+CREATE OR REPLACE FUNCTION "introductions_ready_enrolled_inserted"() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE r record;
+BEGIN
+  FOR r IN
+    SELECT n."profile_id" AS who FROM new_rows n
+     WHERE n."active_space" = "introduction_space"() AND n."active_threshold_policy" = "introduction_policy"()
+  LOOP
+    PERFORM "introduction_mark_if_crossed"(r.who, NULL);
+  END LOOP;
+  RETURN NULL;
+END;
+$$;--> statement-breakpoint
+CREATE TRIGGER "signals_introductions_ready" AFTER UPDATE ON "signals"
+  REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION "introductions_ready_signals"();--> statement-breakpoint
+CREATE TRIGGER "signal_embeddings_introductions_ready_insert" AFTER INSERT ON "signal_embeddings"
+  REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION "introductions_ready_vectors_inserted"();--> statement-breakpoint
+CREATE TRIGGER "signal_embeddings_introductions_ready_update" AFTER UPDATE ON "signal_embeddings"
+  REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION "introductions_ready_vectors_updated"();--> statement-breakpoint
+CREATE TRIGGER "profile_embedding_indexes_introductions_ready_insert" AFTER INSERT ON "profile_embedding_indexes"
+  REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION "introductions_ready_enrolled_inserted"();--> statement-breakpoint
+CREATE TRIGGER "profile_embedding_indexes_introductions_ready_update" AFTER UPDATE ON "profile_embedding_indexes"
+  REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION "introductions_ready_enrolled"();
