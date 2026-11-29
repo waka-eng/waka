@@ -82,6 +82,7 @@ const { createTestDatabase } = await import('../../packages/api/test/helpers/db.
 const { personas } = await import('../../packages/api/test/fixtures/wow-personas/index.js');
 const { createHeuristicReadingJudge, createStrongestReadingJudge } = await import('../../packages/api/src/lib/wow-judge.js');
 const { renderReadingReport, summarizeRuns } = await import('../../packages/api/src/lib/wow-report.js');
+const { TOP_OF_MIND_CANDIDATES } = await import('../../packages/api/src/lib/top-of-mind-harness.js');
 const { errorLine, runPersonaPipeline } = await import('./pipeline.js');
 const { createFakeEmbeddingClient, createFakeModelProvider } = await import('./fake-model.js');
 type ModelProvider = import('../../packages/api/src/lib/model-provider.js').ModelProvider;
@@ -108,7 +109,7 @@ function spendCall(kind: CallKind): void {
 }
 
 /** A Proxy, so an optional method the provider lacks stays absent: the
- * reading harness only runs its three candidates when
+ * reading harness only runs multiple candidates when
  * `judgeTopOfMindCandidates` exists. */
 function capped(provider: ModelProvider): ModelProvider {
   return new Proxy(provider, { get(target, key, receiver) {
@@ -166,9 +167,9 @@ if (live) {
   pipelineName = 'fake client (tools/eval/fake-model.ts), embeddings: hash';
 }
 judgeName = judge.name;
-const harnessPath = provider.judgeTopOfMindCandidates ? "3-candidate reading harness (candidate judge present)" : "single write (no candidate judge on this provider)";
+const harnessPath = provider.judgeTopOfMindCandidates ? `up to ${TOP_OF_MIND_CANDIDATES} candidates per reading refresh (candidate judge present)` : 'single write (no candidate judge on this provider)';
 pipelineName = `${pipelineName}; ${harnessPath}`;
-if (live && !provider.judgeTopOfMindCandidates) console.warn("[eval:wow] the configured provider has no candidate judge: live readings will not use the 3-candidate harness");
+if (live && !provider.judgeTopOfMindCandidates) console.warn('[eval:wow] the configured provider has no candidate judge: live readings use a single write');
 
 const database = await createTestDatabase();
 const scoped = new URL(databaseUrl.toString());
@@ -182,9 +183,10 @@ try {
     const result = await runPersonaPipeline(database, persona, { provider, embeddingClient: embedding.client, assessments });
     const readings: PersonaRun['readings'] = [];
     const unjudged: NonNullable<PersonaRun['unjudged']> = [];
-    for (const reading of result.readings) {
+    for (const input of result.readings) {
+      const { reading } = input;
       try {
-        const judgement = await judge.judge({ locale: persona.locale, saves: result.saves, reading, truths: persona.truths, phrases: persona.phrases });
+        const judgement = await judge.judge(input);
         readings.push({ reading, judgement });
       } catch (error) {
         // Written but not scored: kept, shown and counted, never a zero.

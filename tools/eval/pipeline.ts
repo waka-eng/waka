@@ -7,7 +7,7 @@
  * `deriveSignalsForInspiration` runs on it at that date. After the first three
  * saves the hunch writer runs (it only writes while no reading is live, which
  * is when a person would see one). After the last save one manual
- * `refreshTopOfMindForProfile` writes the reading, through the three-candidate
+ * `refreshTopOfMindForProfile` writes the reading, through the candidate
  * harness whenever the provider has `judgeTopOfMindCandidates`. Nothing here re-implements
  * selection, matching or publication: those are the code under test.
  *
@@ -21,7 +21,7 @@ import type { TestDatabase } from '../../packages/api/test/helpers/db.js';
 import type { Persona, PersonaSave } from '../../packages/api/test/fixtures/wow-personas/index.js';
 import { saveWords } from '../../packages/api/test/fixtures/wow-personas/index.js';
 import type { ModelProvider } from '../../packages/api/src/lib/model-provider.js';
-import type { JudgedReading, JudgedSave } from '../../packages/api/src/lib/wow-judge.js';
+import type { JudgedReading, JudgedSave, ReadingJudgeInput } from '../../packages/api/src/lib/wow-judge.js';
 import { deriveSignalsForInspiration } from '../../packages/api/src/lib/signal-derivation.js';
 import { refreshTopOfMindForProfile } from '../../packages/api/src/lib/top-of-mind-synthesis.js';
 import { readCurrentHunch, writeHunchForProfile } from '../../packages/api/src/lib/hunches.js';
@@ -29,14 +29,29 @@ import { readCurrentHunch, writeHunchForProfile } from '../../packages/api/src/l
 type EmbeddingClient = { readonly model: string; readonly dimensions?: number; embed(input: string): Promise<number[]> };
 
 export interface PipelineResult {
-  saves: JudgedSave[];
-  readings: JudgedReading[];
+  readings: ReadingJudgeInput[];
   notes: string[];
   signals: Array<{ statement: string; status: string; evidence: number }>;
 }
 
 /** How many saves the hunch is written after: onboarding's answers. */
 export const HUNCH_AFTER_SAVES = 3;
+
+export function buildPersonaJudgeInput(
+  persona: Pick<Persona, 'locale' | 'truths' | 'phrases'>,
+  reading: JudgedReading,
+  saves: JudgedSave[],
+): ReadingJudgeInput {
+  let phrases = persona.phrases;
+  if (reading.path === 'hunch') {
+    const availableWords = saves.map(save => save.words.normalize('NFKC').toLowerCase());
+    phrases = phrases.filter(phrase => {
+      const normalized = phrase.normalize('NFKC').toLowerCase();
+      return availableWords.some(words => words.includes(normalized));
+    });
+  }
+  return { locale: persona.locale, saves, reading, truths: persona.truths, phrases };
+}
 
 const INSPIRATION_KIND: Record<PersonaSave['kind'], string> = {
   note: 'note', onboarding: 'note', screenshot: 'image', link: 'link', voice: 'audio',
@@ -89,7 +104,7 @@ export async function runPersonaPipeline(t: TestDatabase, persona: Persona, deps
   const [profile] = await t.sql`
     INSERT INTO profiles (account_id, type, name, preferred_locale) VALUES (${account!.id}, 'human', ${persona.name}, ${persona.locale}) RETURNING id`;
   const profileId = profile!.id as string;
-  const readings: JudgedReading[] = [];
+  const readings: ReadingJudgeInput[] = [];
 
   for (const [index, save] of ordered.entries()) {
     const id = await insertSave(t, profileId, save);
@@ -106,7 +121,9 @@ export async function runPersonaPipeline(t: TestDatabase, persona: Persona, deps
       try {
         const outcome = await writeHunchForProfile(t.db as never, deps.provider, { profileId });
         const hunch = outcome === 'written' ? await readCurrentHunch(t.db as never, profileId) : null;
-        if (hunch) readings.push({ path: 'hunch', text: hunch.body, citedRefs: hunch.inspirationIds.map(ref => refById.get(ref) ?? '?') });
+        if (hunch) readings.push(buildPersonaJudgeInput(persona, {
+          path: 'hunch', text: hunch.body, citedRefs: hunch.inspirationIds.map(ref => refById.get(ref) ?? '?'),
+        }, saves.slice(0, index + 1)));
         else notes.push(`hunch after ${index + 1} saves: ${outcome}`);
       } catch (error) {
         notes.push(`hunch failed: ${errorLine(error)}`);
@@ -141,8 +158,8 @@ export async function runPersonaPipeline(t: TestDatabase, persona: Persona, deps
       JOIN signal_evidence ev ON ev.signal_id = es.signal_id
       WHERE es.entry_id = ${entry.id}`;
     const text = [entry.body as string, entry.belief as string | null].filter(Boolean).join(' ');
-    readings.push({ path: 'top_of_mind', entryType: entry.type as string, text,
-      citedRefs: [...new Set(cited.map(row => refById.get(row.inspiration_id as string) ?? '?'))].sort((a, b) => Number(a.slice(1)) - Number(b.slice(1))) });
+    readings.push(buildPersonaJudgeInput(persona, { path: 'top_of_mind', entryType: entry.type as string, text,
+      citedRefs: [...new Set(cited.map(row => refById.get(row.inspiration_id as string) ?? '?'))].sort((a, b) => Number(a.slice(1)) - Number(b.slice(1))) }, saves));
   }
 
   const signalRows = await t.sql`
@@ -150,5 +167,5 @@ export async function runPersonaPipeline(t: TestDatabase, persona: Persona, deps
     LEFT JOIN signal_evidence ev ON ev.signal_id = s.id
     WHERE s.profile_id = ${profileId} GROUP BY s.id ORDER BY count(ev.id) DESC, s.statement`;
   const signals = signalRows.map(row => ({ statement: row.statement as string, status: row.status as string, evidence: row.evidence as number }));
-  return { saves, readings, notes, signals };
+  return { readings, notes, signals };
 }

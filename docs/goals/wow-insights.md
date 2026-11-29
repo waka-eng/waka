@@ -83,7 +83,9 @@ so a lenient judge cannot argue past a dash.
 **Recall@truth.** Each persona carries 3 to 5 hidden truths: what a perceptive friend
 would notice across every save in order. Recall@truth is the share of a persona's truths
 that any of its readings reached; the report averages it over personas, so a persona with
-no reading counts as zero.
+no reading counts as zero. For a hunch, judging uses only the saves available when it was
+written and recurring phrases found in those saves. Full-timeline truths remain a
+retrospective recall measure. The hunch judge uses them only for truth hits.
 
 ## What exists
 
@@ -102,9 +104,9 @@ no reading counts as zero.
   written with their dates and enriched attachments, `deriveSignalsForInspiration` per
   save, `writeHunchForProfile` after the first three, one manual
   `refreshTopOfMindForProfile` after the last. Reports land in `work/wow-eval/`.
-  The refresh runs #548's reading harness whenever the provider has a candidate judge
-  (`judgeTopOfMindCandidates`): every production provider does, and so does the fake
-  client, so both modes exercise three candidates, critique, revision and choice. The
+  With a candidate judge (`judgeTopOfMindCandidates`) and room in the call budget, the
+  refresh can compare multiple candidates, critique them and optionally revise. The
+  runner reports the candidate ceiling from the current reading code. The
   report's pipeline notes record, per persona, which candidate was chosen, how many were
   viable, the judge's score and the refresh's model calls (counts only, from the
   refresh's own assessment line). The live call cap wraps the provider in a Proxy, so an

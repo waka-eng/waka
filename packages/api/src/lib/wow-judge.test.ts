@@ -8,6 +8,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
+import { buildPersonaJudgeInput } from '../../../../tools/eval/pipeline.js';
 import { goodReadings, horoscopeReadings as horoscopes } from '../../test/fixtures/specific-readings.js';
 import {
   buildReadingJudgePrompt, detectHardFails, distinctiveReuse, heuristicReadingJudgement, inventedSpecifics,
@@ -181,6 +182,27 @@ describe('the model judge’s reply', () => {
     expect(prompt.user).toContain('<<<reading>>>');
     expect(prompt.user).toContain('end-to-beginning');
     expect(prompt.system).toContain('question_instead_of_insight');
+  });
+
+  it('judges a hunch against its original saves and reserves later evidence for the final reading', () => {
+    const text = 'You are building a 14 foot Whitehall as a fresh start.';
+    const persona = { locale: 'en-US' as const, truths, phrases: ['ONE PLANK', 'from nothing'] };
+    const hunch = buildPersonaJudgeInput(persona, input(text, ['S1', 'S2'], 'hunch').reading, saves.slice(0, 3));
+    const final = buildPersonaJudgeInput(persona, input(text, ['S2', 'S4']).reading, saves);
+
+    const hunchPrompt = buildReadingJudgePrompt(hunch);
+    expect(hunchPrompt.user).toContain('available when the hunch was written, oldest first (3)');
+    expect(hunchPrompt.user).toContain('<<<save S3 2026-08-16 note>>>');
+    expect(hunchPrompt.user).not.toContain('<<<save S4');
+    expect(hunch.phrases).toEqual(['ONE PLANK']);
+    expect(hunchPrompt.user).toContain('Retrospective hidden truths (use only for truthHits');
+    expect(hunchPrompt.user).toContain('<<<truth end-to-beginning>>>');
+    expect(heuristicReadingJudgement(hunch).hardFails).toContainEqual(expect.objectContaining({ fail: 'factual_invention' }));
+    expect(heuristicReadingJudgement(hunch).truthHits).toContain('end-to-beginning');
+
+    expect(buildReadingJudgePrompt(final).user).toContain('<<<save S4 2026-09-06 note>>>');
+    expect(final.phrases).toEqual(persona.phrases);
+    expect(heuristicReadingJudgement(final).hardFails).not.toContainEqual(expect.objectContaining({ fail: 'factual_invention' }));
   });
 });
 

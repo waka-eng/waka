@@ -365,16 +365,17 @@ Return only JSON: {"scores":{"specific":n,"surprising":n,"connective":n,"tension
 export interface ReadingJudgePrompt { system: string; user: string }
 
 export function buildReadingJudgePrompt(input: ReadingJudgeInput): ReadingJudgePrompt {
+  const hunch = input.reading.path === 'hunch';
   const saves = input.saves.map(save => fence(`save ${save.ref} ${save.at.slice(0, 10)} ${save.kind}`, save.words.slice(0, 1600))).join('\n\n');
   const truths = input.truths.map(truth => fence(`truth ${truth.id}`, truth.claim)).join('\n');
   const user = [
     `Locale the reading should be written in: ${input.locale === 'ko-KR' ? 'Korean (ko-KR)' : 'English (en-US)'}`,
-    `The person's saves, oldest first (${input.saves.length}):`,
+    `The person's saves${hunch ? ' available when the hunch was written' : ''}, oldest first (${input.saves.length}):`,
     saves,
     `Phrases the person keeps using: ${input.phrases.map(phrase => JSON.stringify(phrase)).join(', ') || 'none recorded'}`,
-    'Hidden truths (the reader never saw these):',
+    hunch ? 'Retrospective hidden truths (use only for truthHits, never as evidence for scores or hard fails):' : 'Hidden truths (the reader never saw these):',
     truths,
-    `The reading (${input.reading.path === 'hunch' ? 'a hunch written from the first saves, meant to end with a short check' : `a top of mind entry of type ${input.reading.entryType ?? 'unknown'}`}):`,
+    `The reading (${hunch ? 'a hunch written from the first saves, meant to end with a short check' : `a top of mind entry of type ${input.reading.entryType ?? 'unknown'}`}):`,
     fence('reading', input.reading.text),
     `Saves the reading cites: ${input.reading.citedRefs.join(', ') || 'none'}`,
   ].join('\n\n');
