@@ -60,8 +60,10 @@ export function flourishPose(kind: Flourish, t: number, size: number): FlourishP
       /* the keep's two happy bounces */
       return pose({ lift: hopLift(u, size) });
     case "backflip": {
-      /* crouch, leap high, flip over backwards, land */
-      const crouch = u < 0.15 ? arc(u / 0.3) * 0.1 : 0;
+      /* crouch, leap high, flip over backwards, land. The crouch springs
+         back by the leap (it was cut off at its deepest, a one-frame snap
+         from a 10% squash to none). */
+      const crouch = u < 0.15 ? arc(u / 0.15) * 0.1 : 0;
       const air = u >= 0.15 ? (u - 0.15) / 0.85 : 0;
       return pose({ lift: -arc(air) * size * 0.4, rot: -easeInOut(air) * Math.PI * 2, sq: crouch - arc(air) * 0.04 });
     }
@@ -123,35 +125,44 @@ export function nextFlourish(last: Flourish | null, random: () => number = Math.
  * stop it mid motion it's weird ... Connect the motions, no matter what never
  * feel like it's resetting because I'm clicking fast."
  *
- * So a move is a LAYER, and a tap adds one rather than replacing the one in
- * flight. The new layer starts at rest (every move is at rest at t = 0), and
- * the layers it supersedes keep playing their own motion, with their own
- * velocity, while their weight eases from 1 to 0 over `FLOURISH_BLEND_MS`.
- * The body is the sum, so the frame after a tap is the frame before it plus
- * almost nothing, however fast the taps come; and since every layer either
- * ends at rest or fades to nothing, the body always comes back to rest once
- * the taps stop.
+ * So a move is a LAYER, and a tap adds one on top of whatever is in flight.
+ * Nothing in flight is cut or faded: every move is drawn to begin and end at
+ * rest, so each layer simply plays to its own end and the body is their sum.
+ * A leap that is interrupted keeps landing at its own pace; a turn that is
+ * interrupted keeps turning, and ends on its whole turn, which looks like
+ * rest. However fast the taps come, the frame after one is the frame before
+ * it plus a move that starts from nothing.
  *
- * A fading layer is taken back by the whole turns it was through when the tap
- * came (a twirl past half way counts as one round already), so its fade never
- * unwinds a full turn in a blink; taking off a whole turn changes nothing
- * about how a body looks, so the hand-over at the tap is seamless. A layer
- * that runs out while it is still fading holds its last pose.
+ * TURNS AGREE. Two whole turns the opposite way round (a twirl over a
+ * backflip) would sum to a body that slows, stops and turns back. So a turn
+ * added while another is live goes the live one's way: a backflip over a
+ * twirl becomes a front flip.
+ *
+ * AT MOST `FLOURISH_LAYERS` AT ONCE. A tap past that is kept (one, however
+ * many arrive) and begins as soon as the oldest has finished: the oldest is
+ * never cut short to make room.
+ *
+ * SETTLING. When moves must stop (reduced motion switched on, the creature
+ * about to walk), `settle` eases whatever pose the body is in back to rest
+ * over `FLOURISH_SETTLE_MS`: never a jump to rest in one frame. A turn
+ * settles forward, the way it was going, when it was going anywhere.
  *
  * Every creature that plays these uses this: the world's (`simulation.ts`)
- * and a page's (`Companion`). A hand-off that plays one on arrival (the
- * crossing) should hold a `FlourishPlayer`, call `play(now)` where it picks a
- * move, and read `pose(now, size)` each frame (null is rest).
+ * and a page's (`Companion`). A hand-off that plays one (the crossing) should
+ * hold a `FlourishPlayer`, call `play(now)` where it picks a move, read
+ * `pose(now, size)` each frame (null is rest) and draw it the world's way, or
+ * on an element with `poseTransform`.
  */
-export const FLOURISH_BLEND_MS = 180;
+export const FLOURISH_LAYERS = 3;
+export const FLOURISH_SETTLE_MS = 240;
 
 const TURN = Math.PI * 2;
 const smoothstep = (u: number) => u * u * (3 - 2 * u);
-/** Just short of the end, where a move's pose is still its own (at 1 it is REST). */
-const HELD_T = 1 - 1e-6;
+/** The moves that turn the body all the way round, and which way (+1 is the twirl's way). */
+const WHOLE_TURN: Partial<Record<Flourish, 1 | -1>> = { twirl: 1, backflip: -1 };
 
-/* Stacked leaps stay inside the aura's box: past `LIFT_SOFT` of the body the
-   rise eases toward `LIFT_CEIL`, smoothly, never against a wall. One move
+/* Stacked leaps stay inside the creature's box: past `LIFT_SOFT` of the body
+   the rise eases toward `LIFT_CEIL`, smoothly, never against a wall. One move
    alone never reaches the knee (the backflip, highest, is 0.4). */
 const LIFT_SOFT = 0.4;
 const LIFT_CEIL = 0.5;
@@ -162,39 +173,72 @@ function softLift(lift: number, size: number): number {
   return -(knee + span * Math.tanh((-lift - knee) / span));
 }
 
-/** `turns`: the whole turns a fading layer was through when it began to fade, taken off it. */
-interface Layer { kind: Flourish; at: number; fadeAt: number | null; turns: number }
+/** `spin`: +1, or −1 for a move mirrored so its turn goes the live turn's way. */
+interface Layer { kind: Flourish; at: number; spin: 1 | -1 }
 
 export class FlourishPlayer {
   private layers: Layer[] = [];
+  private waiting = false;
+  private settling: { from: FlourishPose; at: number } | null = null;
   /** The move played last, so the next is never the same. */
   last: Flourish | null = null;
 
   constructor(private readonly random: () => number = Math.random) {}
 
-  /** A tap: a new move layered over whatever is in flight. Returns which. */
-  play(now: number): Flourish {
-    this.active(now);
+  /** The way the live turns go: +1, −1, or 0 when nothing is turning. */
+  private turning(): number {
+    for (const layer of this.layers) {
+      const way = WHOLE_TURN[layer.kind];
+      if (way) return way * layer.spin;
+    }
+    return 0;
+  }
+
+  private start(now: number): Flourish {
     const kind = nextFlourish(this.last, this.random);
     this.last = kind;
-    for (const layer of this.layers) {
-      if (layer.fadeAt !== null) continue;
-      layer.fadeAt = now;
-      const rot = flourishPose(layer.kind, Math.min(HELD_T, (now - layer.at) / FLOURISH_MS[layer.kind]), 1).rot;
-      layer.turns = TURN * Math.round(rot / TURN);
-    }
-    this.layers.push({ kind, at: now, fadeAt: null, turns: 0 });
+    const live = this.turning();
+    const way = WHOLE_TURN[kind];
+    this.layers.push({ kind, at: now, spin: way && live && way !== live ? -1 : 1 });
     return kind;
   }
 
-  /** Back to rest at once (reduced motion switched on, the press taken away). */
-  stop(): void { this.layers = []; }
+  /** Drops finished layers and starts a waiting tap if there is room. */
+  private advance(now: number): void {
+    this.layers = this.layers.filter(layer => now - layer.at < FLOURISH_MS[layer.kind]);
+    if (this.settling && now - this.settling.at >= FLOURISH_SETTLE_MS) this.settling = null;
+    if (this.waiting && this.layers.length < FLOURISH_LAYERS) {
+      this.waiting = false;
+      this.start(now);
+    }
+  }
 
-  /** True while any move still adds to the body. Drops what is done. */
+  /** A tap: a new move over whatever is in flight. Returns which, or null
+      when the layers are full and it waits for the oldest to finish. */
+  play(now: number): Flourish | null {
+    this.advance(now);
+    if (this.layers.length >= FLOURISH_LAYERS) { this.waiting = true; return null; }
+    return this.start(now);
+  }
+
+  /** Eases the body from wherever it is to rest, and drops every move. A
+      turn goes on the way it was going to its next whole turn, unless
+      `nearest` (reduced motion), where it takes the shorter way. */
+  settle(now: number, size: number, { nearest = false }: { nearest?: boolean } = {}): void {
+    this.advance(now);
+    if (!this.layers.length && !this.waiting) return;
+    const from = this.pose(now, size) ?? REST;
+    const way = nearest ? 0 : this.turning();
+    const turns = way > 0 ? Math.ceil(from.rot / TURN - 1e-9) : way < 0 ? Math.floor(from.rot / TURN + 1e-9) : Math.round(from.rot / TURN);
+    this.settling = { from: { ...from, rot: from.rot - turns * TURN }, at: now };
+    this.layers = [];
+    this.waiting = false;
+  }
+
+  /** True while anything still adds to the body. */
   active(now: number): boolean {
-    this.layers = this.layers.filter(layer =>
-      layer.fadeAt === null ? now - layer.at < FLOURISH_MS[layer.kind] : now - layer.fadeAt < FLOURISH_BLEND_MS);
-    return this.layers.length > 0;
+    this.advance(now);
+    return this.layers.length > 0 || this.settling !== null || this.waiting;
   }
 
   /** The body's pose at `now`, or null at rest. */
@@ -202,24 +246,33 @@ export class FlourishPlayer {
     if (!this.active(now)) return null;
     const sum = { ...REST };
     for (const layer of this.layers) {
-      const t = (now - layer.at) / FLOURISH_MS[layer.kind];
-      let w = 1;
-      let part: FlourishPose;
-      if (layer.fadeAt === null) {
-        part = flourishPose(layer.kind, t, size);
-      } else {
-        w = 1 - smoothstep(clamp01((now - layer.fadeAt) / FLOURISH_BLEND_MS));
-        part = flourishPose(layer.kind, Math.min(HELD_T, t), size);
-        part = { ...part, rot: part.rot - layer.turns };
-      }
-      sum.lift += part.lift * w;
-      sum.dx += part.dx * w;
-      sum.rot += part.rot * w;
-      sum.sq += part.sq * w;
-      sum.sx += (part.sx - 1) * w;
-      sum.sy += (part.sy - 1) * w;
+      const part = flourishPose(layer.kind, (now - layer.at) / FLOURISH_MS[layer.kind], size);
+      sum.lift += part.lift;
+      sum.dx += part.dx;
+      sum.rot += part.rot * layer.spin;
+      sum.sq += part.sq;
+      sum.sx += part.sx - 1;
+      sum.sy += part.sy - 1;
     }
+    /* Only the moves are capped: what a settle eases from was capped already. */
     sum.lift = softLift(sum.lift, size);
+    const settling = this.settling;
+    if (settling) {
+      const w = 1 - smoothstep(clamp01((now - settling.at) / FLOURISH_SETTLE_MS));
+      sum.lift += settling.from.lift * w;
+      sum.dx += settling.from.dx * w;
+      sum.rot += settling.from.rot * w;
+      sum.sq += settling.from.sq * w;
+      sum.sx += (settling.from.sx - 1) * w;
+      sum.sy += (settling.from.sy - 1) * w;
+    }
     return sum;
   }
+}
+
+/** The pose as a CSS transform for an element centred on the body: the same
+    order and pivot the world draws with (`simulation.ts` translates to the
+    body's centre, turns, then draws it `bw × bh` about that centre). */
+export function poseTransform(pose: FlourishPose): string {
+  return `translate(${pose.dx}px, ${pose.lift}px) rotate(${pose.rot}rad) scale(${pose.sx * (1 + pose.sq)}, ${pose.sy * (1 - pose.sq)})`;
 }

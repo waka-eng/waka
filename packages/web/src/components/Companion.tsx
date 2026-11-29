@@ -44,39 +44,36 @@ import { formatMessage, normalizeSupportedLocale, readStoredLocale } from "../li
 import { onViewportSettle, renderScale } from "../canvas/scale";
 import { MACHINE_CELLS, pixelate, rampFromCss, rasterGrain } from "../canvas/palette";
 import { prefersStillness } from "../lib/motion";
-import { FlourishPlayer, type FlourishPose } from "../character/flourish";
+import { FlourishPlayer, poseTransform } from "../character/flourish";
 
 /**
  * ═══ A PRESS ALSO MOVES IT, AS A TAP DOES AT HOME ═══════════════════════
  *
  * The pose is the world's (`flourishPose`, played through the same
- * `FlourishPlayer`), written as a CSS transform on the body's own canvas, so
- * it never moves layout and the aura box it sits in (four bodies wide) has
- * room for the highest leap. Scale and squash pivot at the feet, as the
- * world's body stands on its ground; the turn pivots at the body's middle,
- * where the world's `ctx.rotate` turns it.
+ * `FlourishPlayer`), written by `poseTransform` on the element that holds
+ * the body AND its light (`.waka-companion`), because the world draws its
+ * aura where the moved body is, and so the press target travels with the
+ * body that is being pressed. A transform never moves layout. The pivot is
+ * the element's centre, which is the body's centre (the body is centred in
+ * its box), as the world translates to the body's centre, turns and scales
+ * there.
  *
  * Presses chain: one mid-move layers the next over it (see the player), so
  * tapping fast never snaps the body back, and it ends exactly at rest.
  */
-/** The transform for `pose` on a body `size` tall whose transform-origin is its feet. */
-function poseTransform(pose: FlourishPose, size: number): string {
-  const half = size / 2;
-  return `translate(${pose.dx}px, ${pose.lift}px) translateY(${-half}px) rotate(${pose.rot}rad) translateY(${half}px) scale(${pose.sx * (1 + pose.sq)}, ${pose.sy * (1 - pose.sq)})`;
-}
+
+/** Creatures on screen now, each with a way to bring its body to rest. */
+const settlers = new WeakMap<Element, (done: () => void) => void>();
 
 /**
- * Where a companion's body is at rest, whatever move it is in the middle of:
- * the crossing hand-off lands on this, so it must not land on a leap.
+ * Brings a page's creature to rest before something reads where it stands
+ * (the walk home from Principles starts where the body is): eased over
+ * `FLOURISH_SETTLE_MS` when it is mid-move, at once (synchronously) when it
+ * is already still or is not a creature this module drew.
  */
-export function restingRect(node: Element): DOMRect {
-  const body = node instanceof HTMLElement ? node : null;
-  if (!body) return node.getBoundingClientRect();
-  const was = body.style.transform;
-  body.style.transform = "";
-  const box = body.getBoundingClientRect();
-  body.style.transform = was;
-  return box;
+export function settleCreature(node: Element | null, done: () => void): void {
+  const settle = node ? settlers.get(node) : undefined;
+  if (settle) settle(done); else done();
 }
 
 
@@ -171,15 +168,12 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, pixel 
   /* ONE FRAME LOOP FOR THE LIGHT AND THE MOVE, so a press schedules one frame
      a tick however many things it set going. */
   const timer = useRef<{ frame: number; hold: number }>({ frame: 0, hold: 0 });
-  const live = useRef<{ flareAt: number | null; moves: FlourishPlayer }>({ flareAt: null, moves: new FlourishPlayer() });
+  const live = useRef<{ flareAt: number | null; moves: FlourishPlayer; settled: Array<() => void> }>({ flareAt: null, moves: new FlourishPlayer(), settled: [] });
+  /** The element that holds the body and its light: what a move moves. */
+  const holder = useRef<HTMLSpanElement>(null);
   useEffect(() => () => { cancelAnimationFrame(timer.current.frame); window.clearTimeout(timer.current.hold); }, []);
   const sized = useRef(size);
   sized.current = size;
-  /** Back to rest at once: no move, no transform. */
-  const settle = useCallback(() => {
-    live.current.moves.stop();
-    if (canvas.current) canvas.current.style.transform = "";
-  }, []);
   const tick = useCallback((now: number) => {
     const state = live.current;
     let going = false;
@@ -188,31 +182,55 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, pixel 
       setFlare(left);
       if (left > 0) going = true; else state.flareAt = null;
     }
+    /* Asked every frame: reduced motion switched on mid-move eases the body
+       to rest rather than finishing the move or dropping it. */
+    if (prefersStillness()) state.moves.settle(now, sized.current, { nearest: true });
     const pose = state.moves.pose(now, sized.current);
-    const node = canvas.current;
-    if (node) node.style.transform = pose ? poseTransform(pose, sized.current) : "";
+    const node = holder.current;
+    if (node) node.style.transform = pose ? poseTransform(pose) : "";
     if (pose) going = true;
+    else if (state.settled.length) state.settled.splice(0).forEach((done) => done());
     if (going) timer.current.frame = requestAnimationFrame(tick);
   }, []);
   const run = useCallback(() => {
     cancelAnimationFrame(timer.current.frame);
     timer.current.frame = requestAnimationFrame(tick);
   }, [tick]);
+  /** Eases any move to rest; `done` once the body is still. */
+  const settle = useCallback((done?: () => void) => {
+    const state = live.current;
+    const now = performance.now();
+    if (!state.moves.active(now) || typeof requestAnimationFrame !== "function") {
+      state.moves = new FlourishPlayer();
+      if (holder.current) holder.current.style.transform = "";
+      done?.();
+      return;
+    }
+    state.moves.settle(now, sized.current);
+    if (done) state.settled.push(done);
+    run();
+  }, [run]);
+  useEffect(() => {
+    const node = holder.current;
+    if (!node) return undefined;
+    settlers.set(node, settle);
+    return () => { settlers.delete(node); };
+  }, [settle]);
   const shine = useCallback(() => {
     cancelAnimationFrame(timer.current.frame); window.clearTimeout(timer.current.hold);
     setFlare(1);
     const span = FLARE_SECONDS * 1000;
-    const still = prefersStillness();
-    if (still || typeof requestAnimationFrame !== "function") {
+    if (prefersStillness() || typeof requestAnimationFrame !== "function") {
       live.current.flareAt = null;
-      settle();
       timer.current.hold = window.setTimeout(() => setFlare(0), span);
+      /* a move already in flight still eases home under its own frames */
+      if (typeof requestAnimationFrame === "function" && live.current.moves.active(performance.now())) run();
       return;
     }
     live.current.flareAt = performance.now();
     run();
-  }, [run, settle]);
-  /* A creature that stops taking presses stops any move a press began. */
+  }, [run]);
+  /* A creature that stops taking presses eases out of any move a press began. */
   useEffect(() => { if (!pressable) settle(); }, [pressable, settle]);
   /** A press: the light, and (motion allowed) a move other than the last. */
   const press = useCallback(() => {
@@ -290,8 +308,7 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, pixel 
     <canvas
       ref={canvas}
       className="waka-companion-body"
-      /* The feet: the bottom of the body, `pad` above the canvas's edge. */
-      style={{ width: box, height: box, ...(pressable ? { transformOrigin: `50% ${pad + size}px` } : {}) }}
+      style={{ width: box, height: box }}
       /* The world's canvas is unlabelled by a standing founder decision
          because it is a whole scene. This is one fixed illustration of one
          thing, so it can say what it is in a word, and does — unless it is
@@ -305,7 +322,7 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, pixel 
      name is the creature's own; what a press does is said as a description. */
   const hint = useId();
   return (
-    <span className="waka-companion" style={lightStyle} data-lit={flare > 0 ? "" : undefined}>
+    <span ref={holder} className="waka-companion" style={lightStyle} data-lit={flare > 0 ? "" : undefined}>
       {pressable ? (
         <button type="button" className="waka-companion-press" onClick={press}
           aria-label={label || "WAKA"} aria-describedby={hint}>

@@ -6,7 +6,7 @@ import { useNativeBack } from "./SurfaceHeader";
 import { ReadingPausedNotice } from "./ReadingPausedNotice";
 import { useReadingPaused } from "../lib/use-reading-paused";
 import { PrinciplesGround } from "./PrinciplesGround";
-import { Companion, restingRect } from "./Companion";
+import { Companion, settleCreature } from "./Companion";
 import { TimelessSky } from "./TimelessSky";
 import { CrossingCompanion, type CreatureSpot } from "./CrossingCompanion";
 import { readProfileText, writeProfileText } from "../lib/profile-storage";
@@ -29,11 +29,11 @@ function pageCreature(): CreatureSpot | null {
   if (!node) return null;
   const size = Number(node.dataset.crossingTarget) || 0;
   const canvas = node.querySelector("canvas") ?? node;
-  /* At rest, not mid-hop: a press may have the body in a move (`Companion`). */
-  const box = restingRect(canvas);
+  const box = canvas.getBoundingClientRect();
   if (!box.width || !size) return null;
   /* The canvas is the padded box, the same bleed on every side, so its
-     centre is the body's centre. */
+     centre is the body's centre: where it is DRAWN, a press's move included
+     (a transform moves the box's centre exactly where it moves the body's). */
   return { x: box.left + box.width / 2, y: box.top + box.height / 2, size };
 }
 
@@ -131,10 +131,21 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
        very spot and size: no shrink and grow before the walk (founder,
        2026-11-27: "why does the character become smaller and bigger and
        then move? ... don't do that"). */
-    const from = (walking && walk?.going === "in") || heldAtRef.current ? crossing.home : pageCreature();
-    if (!crossing.home || !from) { onCrossed?.(); return; }
-    setWalk({ ...crossing, from });
-    setWalking(true);
+    const fromHome = (walking && walk?.going === "in") || Boolean(heldAtRef.current);
+    const leave = () => {
+      const from = fromHome ? crossing.home : pageCreature();
+      if (!crossing.home || !from) { onCrossed?.(); return; }
+      setWalk({ ...crossing, from });
+      setWalking(true);
+    };
+    if (fromHome) { leave(); return; }
+    /* MID-MOVE, IT LANDS FIRST. A press may have the page's creature in the
+       middle of a move (`Companion`); the walking body is drawn at rest, so
+       the page's eases to rest (a quarter second at most, at once when it is
+       already still) and the walk starts from exactly there. No jump. */
+    let gone = false;
+    settleCreature(document.querySelector(".waka-page--timeless [data-crossing-target] .waka-companion"), () => { if (!gone) leave(); });
+    return () => { gone = true; };
     /* once, when the walk out is asked for */
   }, [crossing?.going]);
 

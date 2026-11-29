@@ -9,14 +9,13 @@
  * and `cancelAnimationFrame` so frames run on a stated clock, `performance.now`
  * as that clock, `window.matchMedia` for reduced motion, and `Math.random` so
  * which move plays can be stated. Nothing of ours is replaced.
- * What is asserted is the transform `Companion` writes on its body's canvas.
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { Companion, restingRect } from "../src/components/Companion";
-import { FLOURISH_MS } from "../src/character/flourish";
+import { Companion, settleCreature } from "../src/components/Companion";
+import { FLOURISH_MS, FLOURISH_SETTLE_MS } from "../src/character/flourish";
 import { FLARE_SECONDS } from "../src/character/raster";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -25,6 +24,7 @@ let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 let frames: FrameRequestCallback[] = [];
 let clock = 1000;
+let reduce = false;
 
 function mount(node: JSX.Element): HTMLDivElement {
   host = document.createElement("div");
@@ -32,13 +32,6 @@ function mount(node: JSX.Element): HTMLDivElement {
   root = createRoot(host);
   act(() => root!.render(node));
   return host;
-}
-
-function reducedMotion(on: boolean): void {
-  Object.defineProperty(window, "matchMedia", {
-    configurable: true,
-    value: (query: string) => ({ matches: on && query.includes("reduce"), media: query, addEventListener() {}, removeEventListener() {} }),
-  });
 }
 
 /** Runs the frame loop to `until` (ms on the mocked clock), a frame each 16ms. */
@@ -51,12 +44,23 @@ function runTo(until: number): void {
   }
 }
 
-const body = (page: HTMLElement) => page.querySelector<HTMLCanvasElement>("canvas")!;
+/** The element holding the body and its light: what a move moves. */
+const holder = (page: HTMLElement) => page.querySelector<HTMLElement>(".waka-companion")!;
+const tap = (page: HTMLElement) => act(() => { page.querySelector("button")!.click(); });
 const LONGEST = Math.max(...Object.values(FLOURISH_MS));
+const offset = (transform: string) => {
+  const m = /translate\(([-\d.e]+)px, ([-\d.e]+)px\)/.exec(transform);
+  return m ? { x: Number(m[1]), y: Number(m[2]) } : { x: 0, y: 0 };
+};
 
 beforeEach(() => {
   frames = [];
   clock = 1000;
+  reduce = false;
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    value: (query: string) => ({ matches: reduce && query.includes("reduce"), media: query, addEventListener() {}, removeEventListener() {} }),
+  });
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
   vi.stubGlobal("cancelAnimationFrame", () => { /* the loop re-requests what it needs */ });
   vi.spyOn(performance, "now").mockImplementation(() => clock);
@@ -72,29 +76,31 @@ afterEach(() => {
 });
 
 describe("Companion, tapped", () => {
-  it("plays a move on a tap, as a transform on its own body pivoting at its feet", () => {
-    reducedMotion(false);
+  it("moves its body, its light and its press target together, as one transform", () => {
     const page = mount(<Companion size={96} />);
-    expect(body(page).style.transform).toBe("");
-    act(() => { page.querySelector("button")!.click(); });
+    expect(holder(page).style.transform).toBe("");
+    tap(page);
     runTo(clock + 120);
-    expect(body(page).style.transform).toMatch(/translate\(.*rotate\(.*scale\(/);
-    /* the feet: the canvas's bleed above the bottom, never its centre */
-    expect(body(page).style.transformOrigin).toMatch(/^50% \d+px$/);
-    expect(parseFloat(body(page).style.transformOrigin.split(" ")[1]!)).toBeGreaterThan(96 / 2);
+    const moved = holder(page);
+    expect(moved.style.transform).toMatch(/^translate\(.*\) rotate\(.*\) scale\(.*\)$/);
+    /* the light is this element's own (`--waka-companion-reach`), and the
+       body and the button are inside it: all three travel with the move */
+    expect(moved.style.getPropertyValue("--waka-companion-reach")).not.toBe("");
+    expect(moved.contains(page.querySelector("canvas"))).toBe(true);
+    expect(moved.contains(page.querySelector("button"))).toBe(true);
+    expect(page.querySelector("canvas")!.style.transform).toBe("");
   });
 
   it("plays a different move on the next tap, even when chance would repeat it", () => {
-    reducedMotion(false);
     /* Chance always says "the first one": a repeat unless the last is excluded. */
     vi.spyOn(Math, "random").mockReturnValue(0);
     const page = mount(<Companion size={96} />);
     const seen: string[] = [];
     for (let i = 0; i < 3; i += 1) {
-      act(() => { page.querySelector("button")!.click(); });
+      tap(page);
       const began = clock;
       runTo(began + 160);
-      seen.push(body(page).style.transform);
+      seen.push(holder(page).style.transform);
       runTo(began + LONGEST + 100);
     }
     expect(seen[0]).not.toBe(seen[1]);
@@ -102,67 +108,89 @@ describe("Companion, tapped", () => {
   });
 
   it("comes back exactly to rest when the move is over, and stops asking for frames", () => {
-    reducedMotion(false);
     const page = mount(<Companion size={96} />);
-    act(() => { page.querySelector("button")!.click(); });
+    tap(page);
     runTo(clock + Math.max(LONGEST, FLARE_SECONDS * 1000) + 50);
-    expect(body(page).style.transform).toBe("");
+    expect(holder(page).style.transform).toBe("");
     expect(frames).toHaveLength(0);
   });
 
-  it("chains fast taps and still settles to rest once they stop", () => {
-    reducedMotion(false);
+  it("chains fast taps without a jump and still settles to rest once they stop", () => {
     const page = mount(<Companion size={96} />);
+    let prev = offset("");
+    let worst = 0;
     for (let i = 0; i < 10; i += 1) {
-      act(() => { page.querySelector("button")!.click(); });
-      runTo(clock + 50);
-      expect(body(page).style.transform).not.toBe("");
+      tap(page);
+      for (let f = 0; f < 3; f += 1) {
+        runTo(clock + 16);
+        const now = offset(holder(page).style.transform);
+        worst = Math.max(worst, Math.abs(now.x - prev.x), Math.abs(now.y - prev.y));
+        prev = now;
+      }
     }
-    runTo(clock + LONGEST + FLARE_SECONDS * 1000);
-    expect(body(page).style.transform).toBe("");
+    /* well under a body's leap (0.4 of 96px) in any one frame */
+    expect(worst).toBeLessThan(96 * 0.2);
+    runTo(clock + LONGEST * 3 + FLARE_SECONDS * 1000);
+    expect(holder(page).style.transform).toBe("");
   });
 
   it("only lights, never moves, under reduced motion", () => {
-    reducedMotion(true);
+    reduce = true;
     vi.useFakeTimers();
     const page = mount(<Companion size={96} />);
-    act(() => { page.querySelector("button")!.click(); });
-    expect(page.querySelector(".waka-companion")!.hasAttribute("data-lit")).toBe(true);
+    tap(page);
+    expect(holder(page).hasAttribute("data-lit")).toBe(true);
     expect(frames).toHaveLength(0);
     act(() => { vi.advanceTimersByTime(200); });
-    expect(body(page).style.transform).toBe("");
+    expect(holder(page).style.transform).toBe("");
+  });
+
+  it("eases to rest when reduced motion is switched on mid-move: no jump, no finishing the move", () => {
+    const page = mount(<Companion size={96} />);
+    tap(page);
+    runTo(clock + 200);
+    const before = offset(holder(page).style.transform);
+    reduce = true;
+    runTo(clock + 16);
+    const after = offset(holder(page).style.transform);
+    expect(Math.abs(after.y - before.y)).toBeLessThan(96 * 0.1);
+    runTo(clock + FLOURISH_SETTLE_MS);
+    expect(holder(page).style.transform).toBe("");
   });
 
   it("never moves when it takes no press", () => {
-    reducedMotion(false);
     const page = mount(<Companion size={96} pressable={false} />);
     expect(page.querySelector("button")).toBeNull();
-    act(() => { body(page).click(); });
+    act(() => { page.querySelector("canvas")!.click(); });
     runTo(clock + 200);
-    expect(body(page).style.transform).toBe("");
-    expect(body(page).style.transformOrigin).toBe("");
+    expect(holder(page).style.transform).toBe("");
   });
 
   it("a page's flareKey only lights it; a move is the tap's", () => {
-    reducedMotion(false);
     const page = mount(<Companion size={96} flareKey={0} />);
     act(() => root!.render(<Companion size={96} flareKey={1} />));
     runTo(clock + 120);
-    expect(page.querySelector(".waka-companion")!.hasAttribute("data-lit")).toBe(true);
-    expect(body(page).style.transform).toBe("");
+    expect(holder(page).hasAttribute("data-lit")).toBe(true);
+    expect(holder(page).style.transform).toBe("");
   });
 
-  it("is measured at rest mid-move, for the crossing to land on, and keeps the move", () => {
-    reducedMotion(false);
+  it("lands before the walk home reads where it stands: eased, then told", () => {
     const page = mount(<Companion size={96} />);
-    act(() => { page.querySelector("button")!.click(); });
-    runTo(clock + 120);
-    const canvas = body(page);
-    const moving = canvas.style.transform;
-    let seen = "unmeasured";
-    vi.spyOn(canvas, "getBoundingClientRect").mockImplementation(() => { seen = canvas.style.transform; return new DOMRect(0, 0, 10, 10); });
-    restingRect(canvas);
-    expect(seen).toBe("");
-    expect(canvas.style.transform).toBe(moving);
+    tap(page);
+    runTo(clock + 150);
+    expect(holder(page).style.transform).not.toBe("");
+    const done = vi.fn();
+    settleCreature(holder(page), done);
+    expect(done).not.toHaveBeenCalled();
+    runTo(clock + FLOURISH_SETTLE_MS + 32);
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(holder(page).style.transform).toBe("");
+    /* already still, or not a creature at all: at once */
+    const now = vi.fn();
+    settleCreature(holder(page), now);
+    expect(now).toHaveBeenCalledTimes(1);
+    const none = vi.fn();
+    settleCreature(null, none);
+    expect(none).toHaveBeenCalledTimes(1);
   });
 });

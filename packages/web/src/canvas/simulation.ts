@@ -4183,7 +4183,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
            that is delighted, not one that is bouncing on a spring. */
         const hopT = companion.hopAt > 0 ? clamp01((performance.now() - companion.hopAt) / HOP_MS) : 0;
         const hop = hopLift(hopT, companion.size);
-        const move = view.reduced ? null : companion.flourishes.pose(performance.now(), companion.size);
+        const move = companion.flourishes.pose(performance.now(), companion.size);
         const cyC = companion.y + bob + companion.lift + hop + (move?.lift ?? 0) + companion.asideNow;
         /* THE TRAVELER'S PLACE. The companion is screen-anchored — it is the
            one who travels, so the layout slides under it — and during a
@@ -4927,8 +4927,9 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         if (now - companion.hopAt >= HOP_MS) companion.hopAt = 0;
         else easing = true;
       }
-      if (view.reduced) companion.flourishes.stop();
-      else if (companion.flourishes.active(now)) easing = true;
+      /* Reduced motion switched on mid-move: eased to rest, never dropped in one frame. */
+      if (view.reduced) companion.flourishes.settle(now, companion.size, { nearest: true });
+      if (companion.flourishes.active(now)) easing = true;
       if (companion.asideNow !== companion.aside) {
         companion.asideNow = view.reduced || Math.abs(companion.asideNow - companion.aside) < 0.4
           ? companion.aside
