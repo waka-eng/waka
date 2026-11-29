@@ -4928,8 +4928,11 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         else easing = true;
       }
       /* Reduced motion switched on mid-move: eased to rest, never dropped in one frame. */
-      if (view.reduced) companion.flourishes.settle(now, companion.size, { nearest: true });
-      if (companion.flourishes.active(now)) easing = true;
+      /* On the clock every other call to the player reads (`performance.now()`),
+         never this frame's timestamp: one clock, so a move's end is one moment. */
+      const movesAt = performance.now();
+      if (view.reduced) companion.flourishes.settle(movesAt, companion.size);
+      if (companion.flourishes.active(movesAt)) easing = true;
       if (companion.asideNow !== companion.aside) {
         companion.asideNow = view.reduced || Math.abs(companion.asideNow - companion.aside) < 0.4
           ? companion.aside
@@ -5940,9 +5943,12 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       creatureAt: () => {
         const box = canvas.getBoundingClientRect();
         if (!box.width) return null;
+        /* WHERE IT IS DRAWN, MID-MOVE INCLUDED: a walk into Principles that
+           starts during a tap's move starts from the body, not from under it. */
+        const move = companion.flourishes.pose(performance.now(), companion.size);
         return {
-          x: box.left + view.w / 2 + companion.off,
-          y: box.top + companion.y + companion.lift + companion.asideNow - cam.y,
+          x: box.left + view.w / 2 + companion.off + (move?.dx ?? 0),
+          y: box.top + companion.y + companion.lift + companion.asideNow - cam.y + (move?.lift ?? 0),
           size: companion.size,
         };
       },

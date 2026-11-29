@@ -145,7 +145,9 @@ export function nextFlourish(last: Flourish | null, random: () => number = Math.
  * SETTLING. When moves must stop (reduced motion switched on, the creature
  * about to walk), `settle` eases whatever pose the body is in back to rest
  * over `FLOURISH_SETTLE_MS`: never a jump to rest in one frame. A turn
- * settles forward, the way it was going, when it was going anywhere.
+ * settles the short way to its nearest whole turn: a twirl just begun eases
+ * back its few degrees, one mostly done finishes forward, and no settle ever
+ * turns the body more than half way round.
  *
  * Every creature that plays these uses this: the world's (`simulation.ts`)
  * and a page's (`Companion`). A hand-off that plays one (the crossing) should
@@ -183,21 +185,26 @@ export class FlourishPlayer {
   /** The move played last, so the next is never the same. */
   last: Flourish | null = null;
 
-  constructor(private readonly random: () => number = Math.random) {}
+  /* Chance is asked at each pick, not captured here, so the one in force
+     then (a seeded one in a test) is the one used. */
+  constructor(private readonly random: () => number = () => Math.random()) {}
 
-  /** The way the live turns go: +1, −1, or 0 when nothing is turning. */
-  private turning(): number {
+  /** The way the live turns go: +1, −1, or 0 when nothing is turning. A
+      settle still easing a turn home counts: it turns too. */
+  private turning(now: number): number {
     for (const layer of this.layers) {
       const way = WHOLE_TURN[layer.kind];
       if (way) return way * layer.spin;
     }
+    const settling = this.settling;
+    if (settling && now - settling.at < FLOURISH_SETTLE_MS && Math.abs(settling.from.rot) > 1e-6) return -Math.sign(settling.from.rot);
     return 0;
   }
 
   private start(now: number): Flourish {
     const kind = nextFlourish(this.last, this.random);
     this.last = kind;
-    const live = this.turning();
+    const live = this.turning(now);
     const way = WHOLE_TURN[kind];
     this.layers.push({ kind, at: now, spin: way && live && way !== live ? -1 : 1 });
     return kind;
@@ -221,15 +228,14 @@ export class FlourishPlayer {
     return this.start(now);
   }
 
-  /** Eases the body from wherever it is to rest, and drops every move. A
-      turn goes on the way it was going to its next whole turn, unless
-      `nearest` (reduced motion), where it takes the shorter way. */
-  settle(now: number, size: number, { nearest = false }: { nearest?: boolean } = {}): void {
+  /** Eases the body from wherever it is to rest, and drops every move; a
+      turn takes the short way to its nearest whole turn. Idle, it does
+      nothing (the player, and which move it played last, are kept). */
+  settle(now: number, size: number): void {
     this.advance(now);
     if (!this.layers.length && !this.waiting) return;
     const from = this.pose(now, size) ?? REST;
-    const way = nearest ? 0 : this.turning();
-    const turns = way > 0 ? Math.ceil(from.rot / TURN - 1e-9) : way < 0 ? Math.floor(from.rot / TURN + 1e-9) : Math.round(from.rot / TURN);
+    const turns = Math.round(from.rot / TURN);
     this.settling = { from: { ...from, rot: from.rot - turns * TURN }, at: now };
     this.layers = [];
     this.waiting = false;

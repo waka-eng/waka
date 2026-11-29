@@ -6,7 +6,7 @@ import { useNativeBack } from "./SurfaceHeader";
 import { ReadingPausedNotice } from "./ReadingPausedNotice";
 import { useReadingPaused } from "../lib/use-reading-paused";
 import { PrinciplesGround } from "./PrinciplesGround";
-import { Companion, settleCreature } from "./Companion";
+import { Companion, type CompanionHandle } from "./Companion";
 import { TimelessSky } from "./TimelessSky";
 import { CrossingCompanion, type CreatureSpot } from "./CrossingCompanion";
 import { readProfileText, writeProfileText } from "../lib/profile-storage";
@@ -23,19 +23,6 @@ function heldSince(row: ApiPrinciple, locale: SupportedLocale): string | null {
   return Number.isNaN(when.getTime()) ? null : monthTag(when.getTime(), locale);
 }
 
-/** Where the page keeps its creature, measured off the element that holds it. */
-function pageCreature(): CreatureSpot | null {
-  const node = document.querySelector<HTMLElement>(".waka-page--timeless [data-crossing-target]");
-  if (!node) return null;
-  const size = Number(node.dataset.crossingTarget) || 0;
-  const canvas = node.querySelector("canvas") ?? node;
-  const box = canvas.getBoundingClientRect();
-  if (!box.width || !size) return null;
-  /* The canvas is the padded box, the same bleed on every side, so its
-     centre is the body's centre: where it is DRAWN, a press's move included
-     (a transform moves the box's centre exactly where it moves the body's). */
-  return { x: box.left + box.width / 2, y: box.top + box.height / 2, size };
-}
 
 /** How far a pull left on the page travels, in CSS px, before it is the walk home. */
 const PULL_HOME = 56;
@@ -104,6 +91,12 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
   const arrivalScope = profileId ? { accountId: "p", profileId } : null;
   const [phase, setPhase] = useState<Phase>("loading");
   const mounted = useRef(true);
+  /* THE PAGE'S CREATURE, ONE LOOKUP: whichever of its creatures is on screen
+     (the waiting ground's, the first principle's, the held page's) fills
+     this, and it answers both where its body is drawn and how to bring it to
+     rest (`CompanionHandle`). */
+  const creature = useRef<CompanionHandle | null>(null);
+  const pageCreature = useCallback((): CreatureSpot | null => creature.current?.spot() ?? null, []);
   const pull = useRef<{ id: number; x: number; y: number } | null>(null);
   /* LATCHED. The walk in is decided once, on arrival; the walk out arrives
      later, as a new prop on a page that is already up. The sky reads the
@@ -144,7 +137,8 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
        the page's eases to rest (a quarter second at most, at once when it is
        already still) and the walk starts from exactly there. No jump. */
     let gone = false;
-    settleCreature(document.querySelector(".waka-page--timeless [data-crossing-target] .waka-companion"), () => { if (!gone) leave(); });
+    const page = creature.current;
+    if (page) page.settle(() => { if (!gone) leave(); }); else leave();
     return () => { gone = true; };
     /* once, when the walk out is asked for */
   }, [crossing?.going]);
@@ -292,7 +286,7 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
           /* No chat act on an agent's ground: the chat would open with the
              agent's line posted as the owner's own first message. Home omits
              it too; this holds even when a caller does not. */
-          <PrinciplesGround locale={locale} profileId={profileId} whose={whose} heldAt={heldAt} principleStatus={readingPaused.principleStatus}
+          <PrinciplesGround creature={creature} locale={locale} profileId={profileId} whose={whose} heldAt={heldAt} principleStatus={readingPaused.principleStatus}
             onChat={agent ? undefined : onChat} onNewSave={agent ? undefined : onNewSave} newSaveLabel={newSaveLabel} />
         ) : (
           <>
@@ -307,7 +301,7 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
               <div className="jar-char-bubble-body waka-ground-bubble waka-held-first">
                 <span className="jar-char-bubble-reading" role="status">{say(agent ? "worldPrinciplesFirstAgent" : "worldPrinciplesFirst")}</span>
               </div>
-              <span className="waka-ground-being" data-crossing-target="96" style={{ ["--being" as string]: "98px" }}><Companion size={96} /></span>
+              <span className="waka-ground-being" data-crossing-target="96" style={{ ["--being" as string]: "98px" }}><Companion size={96} handle={creature} /></span>
             </div>
           ) : (
             /* THE CREATURE COMES WITH YOU, and stays above what it holds.
@@ -316,7 +310,7 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
                its bubble explaining what principles are; the page's title
                says it. Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience". */
             <div className="waka-ground-hero waka-ground-hero--ready waka-held-hero" style={{ ["--charge" as string]: 1 }}>
-              <span className="waka-ground-being" data-crossing-target="88" style={{ ["--being" as string]: "90px" }}><Companion size={88} /></span>
+              <span className="waka-ground-being" data-crossing-target="88" style={{ ["--being" as string]: "90px" }}><Companion size={88} handle={creature} /></span>
             </div>
           )}
           <ul className="waka-held">

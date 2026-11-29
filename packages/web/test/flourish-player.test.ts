@@ -182,7 +182,7 @@ describe("FlourishPlayer", () => {
       const player = new FlourishPlayer(forcing(["backflip"]));
       player.play(0);
       const out: FlourishPose[] = [player.pose(at, SIZE)!];
-      player.settle(at, SIZE, { nearest: true });
+      player.settle(at, SIZE);
       for (let now = at; now < at + FLOURISH_SETTLE_MS + 32; now += step) out.push(player.pose(now, SIZE) ?? REST);
       return { out, player };
     };
@@ -195,14 +195,63 @@ describe("FlourishPlayer", () => {
     expect(worstStep(frames(4).out)).toBeLessThan(worstStep(out) * 0.3);
   });
 
-  it("settles a turn forward, the way it was going, unless asked for the shorter way", () => {
-    const at = FLOURISH_MS.twirl * 0.3;
-    const forward = new FlourishPlayer(forcing(["twirl"]));
-    forward.play(0);
-    const r0 = forward.pose(at, SIZE)!.rot;
-    forward.settle(at, SIZE);
-    const r1 = forward.pose(at + 16, SIZE)!.rot;
-    expect(Math.atan2(Math.sin(r1 - r0), Math.cos(r1 - r0))).toBeGreaterThan(0);
+  it("settles a turn the short way to its nearest whole turn, never more than half way round", () => {
+    for (const kind of ["twirl", "backflip"] as const) {
+      for (const at of [0.05, 0.5, 0.95]) {
+        const player = new FlourishPlayer(forcing([kind]));
+        player.play(0);
+        const now = FLOURISH_MS[kind] * at;
+        const start = player.pose(now, SIZE)!.rot;
+        player.settle(now, SIZE);
+        /* follow the turn frame by frame, unwrapped, and add up how far it goes */
+        let travelled = 0;
+        let prev = start;
+        for (let t = now + 4; t <= now + FLOURISH_SETTLE_MS + 8; t += 4) {
+          const rot = player.pose(t, SIZE)?.rot ?? 0;
+          travelled += Math.atan2(Math.sin(rot - prev), Math.cos(rot - prev));
+          prev = rot;
+        }
+        expect(Math.abs(travelled)).toBeLessThanOrEqual(Math.PI + 1e-6);
+        /* and it lands on a whole turn: rest */
+        expect(Math.abs(Math.atan2(Math.sin(start + travelled), Math.cos(start + travelled)))).toBeLessThan(1e-6);
+      }
+    }
+    /* a twirl just begun eases back; one mostly done finishes forward */
+    const way = (at: number) => {
+      const player = new FlourishPlayer(forcing(["twirl"]));
+      player.play(0);
+      const now = FLOURISH_MS.twirl * at;
+      const r0 = player.pose(now, SIZE)!.rot;
+      player.settle(now, SIZE);
+      return Math.sign(Math.atan2(Math.sin(player.pose(now + 16, SIZE)!.rot - r0), Math.cos(player.pose(now + 16, SIZE)!.rot - r0)));
+    };
+    expect(way(0.05)).toBe(-1);
+    expect(way(0.95)).toBe(1);
+  });
+
+  it("starts a turn during a settle the way the settle is turning", () => {
+    /* a twirl most of the way round settles forward (+); a backflip begun
+       then would turn the other way, so it is mirrored to agree */
+    const player = new FlourishPlayer(forcing(["twirl", "backflip"]));
+    player.play(0);
+    const at = FLOURISH_MS.twirl * 0.9;
+    player.settle(at, SIZE);
+    expect(player.play(at + 8)).toBe("backflip");
+    let prev = player.pose(at + 8, SIZE)!.rot;
+    for (let t = at + 12; t < at + FLOURISH_SETTLE_MS; t += 4) {
+      const rot = player.pose(t, SIZE)!.rot;
+      expect(Math.atan2(Math.sin(rot - prev), Math.cos(rot - prev))).toBeGreaterThanOrEqual(-1e-9);
+      prev = rot;
+    }
+  });
+
+  it("does nothing when settled idle: the player keeps the move it played last", () => {
+    const player = new FlourishPlayer(forcing(["hop", "twirl"]));
+    player.play(0);
+    player.settle(FLOURISH_MS.hop + 10, SIZE);
+    expect(player.last).toBe("hop");
+    expect(player.active(FLOURISH_MS.hop + 10)).toBe(false);
+    expect(player.play(FLOURISH_MS.hop + 20)).toBe("twirl");
   });
 
   it("writes the pose the way the world draws it: moved, turned, then scaled about the body's centre", () => {
@@ -214,7 +263,9 @@ describe("FlourishPlayer", () => {
     const loop = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../src/canvas/simulation.ts"), "utf8");
     expect(loop).toContain("new FlourishPlayer()");
     expect(loop).toContain("companion.flourishes.play(performance.now())");
-    expect(loop).toContain("companion.flourishes.settle(now, companion.size, { nearest: true })");
+    expect(loop).toContain("companion.flourishes.settle(movesAt, companion.size)");
+    /* one clock: every call to the player reads performance.now(), never a frame's timestamp */
+    expect(loop).not.toMatch(/flourishes\.(?:play|pose|settle|active)\(now\b/);
     expect(loop).not.toMatch(/flourishAt|nextFlourish\(/);
   });
 });

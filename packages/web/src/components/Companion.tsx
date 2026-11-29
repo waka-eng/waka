@@ -36,14 +36,14 @@
  * tapping on the character in principle, it should also like move and react
  * even if the speech bubble is same every time."
  */
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type MutableRefObject } from "react";
 
 import { OWNER_BEING, type Being } from "../character/body";
 import { FLARE_REACH, FLARE_SECONDS, FLARE_SPREAD, GLASS_EASE_MS, REST_BLEED, coolRamp, restPose } from "../character/raster";
 import { formatMessage, normalizeSupportedLocale, readStoredLocale } from "../lib/locales";
 import { onViewportSettle, renderScale } from "../canvas/scale";
 import { MACHINE_CELLS, pixelate, rampFromCss, rasterGrain } from "../canvas/palette";
-import { prefersStillness } from "../lib/motion";
+import { onStillnessChange, prefersStillness } from "../lib/motion";
 import { FlourishPlayer, poseTransform } from "../character/flourish";
 
 /**
@@ -62,20 +62,31 @@ import { FlourishPlayer, poseTransform } from "../character/flourish";
  * tapping fast never snaps the body back, and it ends exactly at rest.
  */
 
-/** Creatures on screen now, each with a way to bring its body to rest. */
-const settlers = new WeakMap<Element, (done: () => void) => void>();
-
 /**
- * Brings a page's creature to rest before something reads where it stands
- * (the walk home from Principles starts where the body is): eased over
- * `FLOURISH_SETTLE_MS` when it is mid-move, at once (synchronously) when it
- * is already still or is not a creature this module drew.
+ * WHAT A PAGE CAN ASK OF ITS CREATURE, through the `handle` it passes in:
+ * where the body is drawn (`spot`, its centre in the viewport, a live move
+ * included, and its size), and to bring it to rest before something reads
+ * that (`settle`): eased over `FLOURISH_SETTLE_MS` when it is mid-move, at
+ * once (synchronously) when it is already still. `done` always runs, even
+ * if the creature goes away first.
  */
-export function settleCreature(node: Element | null, done: () => void): void {
-  const settle = node ? settlers.get(node) : undefined;
-  if (settle) settle(done); else done();
+export interface CompanionHandle {
+  spot: () => { x: number; y: number; size: number } | null;
+  settle: (done: () => void) => void;
 }
 
+/** Whether reduced motion is asked for, kept current by the media query's
+    own change event rather than asked again every frame. */
+function useStillness(onChange: (still: boolean) => void): MutableRefObject<boolean> {
+  const still = useRef(prefersStillness());
+  const told = useRef(onChange);
+  told.current = onChange;
+  useEffect(() => {
+    still.current = prefersStillness();
+    return onStillnessChange((on) => { still.current = on; told.current(on); });
+  }, []);
+  return still;
+}
 
 /**
  * 0..1, eased toward `on` over `GLASS_EASE_MS` (easeOutCubic) — the glasses
@@ -124,8 +135,11 @@ function useEased(on: boolean): number {
  * already a press target (a switcher row, a portrait in a list), so it never
  * steals the press the row is for.
  */
-export function Companion({ size = 72, being = OWNER_BEING, cool = false, pixel = false, label = "WAKA", eyes = "open", pressable = true, flareKey = 0, glasses = false, thinking = false }: {
+export function Companion({ size = 72, being = OWNER_BEING, cool = false, pixel = false, label = "WAKA", eyes = "open", pressable = true, flareKey = 0, glasses = false, thinking = false, handle }: {
   size?: number;
+  /** Filled while this creature is on screen: where its body is drawn, and
+      a way to bring it to rest (see `CompanionHandle`). */
+  handle?: MutableRefObject<CompanionHandle | null>;
   /** Change it to light the creature as a press would — for a page that
       answers something the person did elsewhere (an answer landing in it).
       0 never lights. */
@@ -171,7 +185,11 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, pixel 
   const live = useRef<{ flareAt: number | null; moves: FlourishPlayer; settled: Array<() => void> }>({ flareAt: null, moves: new FlourishPlayer(), settled: [] });
   /** The element that holds the body and its light: what a move moves. */
   const holder = useRef<HTMLSpanElement>(null);
-  useEffect(() => () => { cancelAnimationFrame(timer.current.frame); window.clearTimeout(timer.current.hold); }, []);
+  useEffect(() => () => {
+    cancelAnimationFrame(timer.current.frame); window.clearTimeout(timer.current.hold);
+    /* Gone before it landed: whoever was waiting on it still hears back. */
+    live.current.settled.splice(0).forEach((done) => done());
+  }, []);
   const sized = useRef(size);
   sized.current = size;
   const tick = useCallback((now: number) => {
@@ -182,9 +200,9 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, pixel 
       setFlare(left);
       if (left > 0) going = true; else state.flareAt = null;
     }
-    /* Asked every frame: reduced motion switched on mid-move eases the body
-       to rest rather than finishing the move or dropping it. */
-    if (prefersStillness()) state.moves.settle(now, sized.current, { nearest: true });
+    /* Reduced motion switched on mid-move eases the body to rest rather
+       than finishing the move or dropping it. */
+    if (still.current) state.moves.settle(now, sized.current);
     const pose = state.moves.pose(now, sized.current);
     const node = holder.current;
     if (node) node.style.transform = pose ? poseTransform(pose) : "";
@@ -196,12 +214,13 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, pixel 
     cancelAnimationFrame(timer.current.frame);
     timer.current.frame = requestAnimationFrame(tick);
   }, [tick]);
+  const still = useStillness((on) => { if (on && live.current.moves.active(performance.now())) run(); });
   /** Eases any move to rest; `done` once the body is still. */
   const settle = useCallback((done?: () => void) => {
     const state = live.current;
     const now = performance.now();
     if (!state.moves.active(now) || typeof requestAnimationFrame !== "function") {
-      state.moves = new FlourishPlayer();
+      /* idle: the player (and the move it played last) is kept */
       if (holder.current) holder.current.style.transform = "";
       done?.();
       return;
@@ -211,16 +230,27 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, pixel 
     run();
   }, [run]);
   useEffect(() => {
-    const node = holder.current;
-    if (!node) return undefined;
-    settlers.set(node, settle);
-    return () => { settlers.delete(node); };
-  }, [settle]);
+    if (!handle) return undefined;
+    const mine: CompanionHandle = {
+      spot: () => {
+        const box = canvas.current?.getBoundingClientRect();
+        if (!box?.width) return null;
+        /* The canvas is the padded box, the same bleed on every side, so its
+           centre is the body's centre: where it is DRAWN, a press's move
+           included (a transform moves the box's centre exactly where it
+           moves the body's). */
+        return { x: box.left + box.width / 2, y: box.top + box.height / 2, size: sized.current };
+      },
+      settle: (done) => settle(done),
+    };
+    handle.current = mine;
+    return () => { if (handle.current === mine) handle.current = null; };
+  }, [handle, settle]);
   const shine = useCallback(() => {
     cancelAnimationFrame(timer.current.frame); window.clearTimeout(timer.current.hold);
     setFlare(1);
     const span = FLARE_SECONDS * 1000;
-    if (prefersStillness() || typeof requestAnimationFrame !== "function") {
+    if (still.current || typeof requestAnimationFrame !== "function") {
       live.current.flareAt = null;
       timer.current.hold = window.setTimeout(() => setFlare(0), span);
       /* a move already in flight still eases home under its own frames */
@@ -229,16 +259,19 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, pixel 
     }
     live.current.flareAt = performance.now();
     run();
-  }, [run]);
+  }, [run, still]);
   /* A creature that stops taking presses eases out of any move a press began. */
   useEffect(() => { if (!pressable) settle(); }, [pressable, settle]);
   /** A press: the light, and (motion allowed) a move other than the last. */
   const press = useCallback(() => {
     shine();
-    if (prefersStillness() || typeof requestAnimationFrame !== "function") return;
+    if (still.current || typeof requestAnimationFrame !== "function") return;
+    /* Landing for someone (the walk home is waiting on it): a press only
+       lights it, so the walk is never held up by a new move. */
+    if (live.current.settled.length) return;
     live.current.moves.play(performance.now());
     run();
-  }, [shine, run]);
+  }, [shine, run, still]);
   useEffect(() => { if (flareKey) shine(); }, [flareKey, shine]);
   const wear = useEased(glasses);
   const ponder = useEased(thinking);

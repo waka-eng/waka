@@ -14,7 +14,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { Companion, settleCreature } from "../src/components/Companion";
+import { Companion, type CompanionHandle } from "../src/components/Companion";
 import { FLOURISH_MS, FLOURISH_SETTLE_MS } from "../src/character/flourish";
 import { FLARE_SECONDS } from "../src/character/raster";
 
@@ -25,6 +25,12 @@ let host: HTMLDivElement | null = null;
 let frames: FrameRequestCallback[] = [];
 let clock = 1000;
 let reduce = false;
+let listeners: Array<() => void> = [];
+/** The person switches reduced motion, and the media query says so. */
+function setReduce(on: boolean): void {
+  reduce = on;
+  act(() => { for (const changed of listeners) changed(); });
+}
 
 function mount(node: JSX.Element): HTMLDivElement {
   host = document.createElement("div");
@@ -57,9 +63,15 @@ beforeEach(() => {
   frames = [];
   clock = 1000;
   reduce = false;
+  listeners = [];
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
-    value: (query: string) => ({ matches: reduce && query.includes("reduce"), media: query, addEventListener() {}, removeEventListener() {} }),
+    value: (query: string) => ({
+      get matches() { return reduce && query.includes("reduce"); },
+      media: query,
+      addEventListener(_type: string, changed: () => void) { listeners.push(changed); },
+      removeEventListener(_type: string, changed: () => void) { listeners = listeners.filter((one) => one !== changed); },
+    }),
   });
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
   vi.stubGlobal("cancelAnimationFrame", () => { /* the loop re-requests what it needs */ });
@@ -150,7 +162,7 @@ describe("Companion, tapped", () => {
     tap(page);
     runTo(clock + 200);
     const before = offset(holder(page).style.transform);
-    reduce = true;
+    setReduce(true);
     runTo(clock + 16);
     const after = offset(holder(page).style.transform);
     expect(Math.abs(after.y - before.y)).toBeLessThan(96 * 0.1);
@@ -175,22 +187,49 @@ describe("Companion, tapped", () => {
   });
 
   it("lands before the walk home reads where it stands: eased, then told", () => {
-    const page = mount(<Companion size={96} />);
+    const handle = { current: null as CompanionHandle | null };
+    const page = mount(<Companion size={96} handle={handle} />);
+    expect(handle.current!.spot()).toBeNull(); // jsdom lays nothing out
     tap(page);
     runTo(clock + 150);
     expect(holder(page).style.transform).not.toBe("");
     const done = vi.fn();
-    settleCreature(holder(page), done);
+    handle.current!.settle(done);
     expect(done).not.toHaveBeenCalled();
     runTo(clock + FLOURISH_SETTLE_MS + 32);
     expect(done).toHaveBeenCalledTimes(1);
     expect(holder(page).style.transform).toBe("");
-    /* already still, or not a creature at all: at once */
+    /* already still: at once */
     const now = vi.fn();
-    settleCreature(holder(page), now);
+    handle.current!.settle(now);
     expect(now).toHaveBeenCalledTimes(1);
-    const none = vi.fn();
-    settleCreature(null, none);
-    expect(none).toHaveBeenCalledTimes(1);
+  });
+
+  it("only lights on a press while it is landing for the walk home, so the walk is never held up", () => {
+    const handle = { current: null as CompanionHandle | null };
+    const page = mount(<Companion size={96} handle={handle} />);
+    tap(page);
+    runTo(clock + 150);
+    const done = vi.fn();
+    handle.current!.settle(done);
+    for (let i = 0; i < 5; i += 1) { tap(page); runTo(clock + 16); }
+    expect(holder(page).hasAttribute("data-lit")).toBe(true);
+    runTo(clock + FLOURISH_SETTLE_MS);
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(holder(page).style.transform).toBe("");
+  });
+
+  it("still tells whoever waits on it when it goes away mid-landing", () => {
+    const handle = { current: null as CompanionHandle | null };
+    const page = mount(<Companion size={96} handle={handle} />);
+    tap(page);
+    runTo(clock + 150);
+    const done = vi.fn();
+    handle.current!.settle(done);
+    expect(page).toBeTruthy();
+    act(() => root!.unmount());
+    root = null;
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(handle.current).toBeNull();
   });
 });
