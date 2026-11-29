@@ -62,13 +62,21 @@ export async function lockProfileHunches(tx: Pick<Db, 'execute'>, profileId: str
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`waka.hunch:${profileId}`}, 0))`);
 }
 
-/** The hunches answered so far (Yes or Not quite). Only an answer adds one;
- * a hunch the forget trigger deletes with its save only leaves the set, which
- * is never read as an answer. */
-async function answeredHunches(db: Pick<Db, 'execute'>, profileId: string): Promise<Set<string>> {
-  const rows = await db.execute(sql`SELECT id::text FROM hunches
-    WHERE profile_id = ${profileId}::uuid AND status IN ('affirmed', 'declined')`) as unknown as Array<{ id: string }>;
-  return new Set(rows.map(row => row.id));
+/** The latest answer so far (Yes or Not quite): its stamp, written by the
+ * answer route under the hunch lock with the clock at that moment, so a later
+ * answer always stamps later. A hunch the forget trigger deletes with its
+ * save can only lower it, and is never read as a new answer. */
+async function answerMark(db: Pick<Db, 'execute'>, profileId: string): Promise<string | null> {
+  const [row] = await db.execute(sql`SELECT max(updated_at)::text AS mark FROM hunches
+    WHERE profile_id = ${profileId}::uuid AND status IN ('affirmed', 'declined')`) as unknown as Array<{ mark: string | null }>;
+  return row?.mark ?? null;
+}
+
+/** Whether a hunch was answered after `mark`: one EXISTS, read under the lock. */
+async function answeredSince(db: Pick<Db, 'execute'>, profileId: string, mark: string | null): Promise<boolean> {
+  const [row] = await db.execute(sql`SELECT EXISTS (SELECT 1 FROM hunches WHERE profile_id = ${profileId}::uuid
+    AND status IN ('affirmed', 'declined') AND updated_at > coalesce(${mark}::timestamptz, '-infinity'::timestamptz)) AS answered`) as unknown as Array<{ answered: boolean }>;
+  return Boolean(row?.answered);
 }
 
 /** What a hunch is written from: the newest saves (typed or not), and what was declined. */
@@ -105,8 +113,10 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string):
 export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider, 'writeHunch'>, input: {
   profileId: string; beforeCommit?: (tx: Tx) => Promise<void>;
 }): Promise<'written' | 'skipped'> {
-  if (!provider.writeHunch || await hasLiveReading(db, input.profileId)) return 'skipped';
-  const answered = await answeredHunches(db, input.profileId);
+  if (!provider.writeHunch) return 'skipped';
+  // Taken first, before anything this run reads: every later answer is after it.
+  const mark = await answerMark(db, input.profileId);
+  if (await hasLiveReading(db, input.profileId)) return 'skipped';
   const material = await loadHunchInput(db, input.profileId);
   if (!material) return 'skipped';
   const result = await provider.writeHunch(material);
@@ -114,10 +124,11 @@ export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider,
     await lockProfileHunches(tx, input.profileId);
     await input.beforeCommit?.(tx);
     if (await hasLiveReading(tx, input.profileId)) return 'skipped';
-    /* Answered while this run was thinking: a Yes asked for the reading, a
-       Not quite asked for its own run, which reads the correction. The
-       answer commits under the same lock, so this read cannot miss it. */
-    if ([...await answeredHunches(tx, input.profileId)].some(id => !answered.has(id))) return 'skipped';
+    /* Answered since this run started: a Yes asked for the reading (it is
+       coming, so no new guess), a Not quite asked for its own run, which
+       reads the correction. The answer commits under the same lock, so this
+       read cannot miss it. */
+    if (await answeredSince(tx, input.profileId, mark)) return 'skipped';
     const cited = await tx.select({ id: inspirations.id }).from(inspirations)
       .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, result.inspirationIds), isNull(inspirations.memoryExcludedAt)));
     if (cited.length !== result.inspirationIds.length) return 'skipped';

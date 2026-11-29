@@ -64,9 +64,9 @@ it('a hold keeps the window and clears it', async () => {
   await expectWindowKept();
 });
 
-it('an embedding policy hold clears it', async () => {
+it('an embedding policy hold keeps the window and clears it', async () => {
   await postgresBackgroundJobStore.holdForEmbeddingPolicy!(await flagged(), false);
-  expect((await row()).payload).not.toHaveProperty('rerunAfter');
+  await expectWindowKept();
 });
 
 it('an abandoned final lease keeps the window and clears it, from the sweep and from a lease wake', async () => {

@@ -664,6 +664,13 @@ describe("principles in the person's own nouns", () => {
       refusedFirstPass: 1, refusedAfterRepair: 1 });
   });
 
+  it('counts a refusal the repair returned nothing for as dropped', async () => {
+    const { distillPrinciples, result } = await run(async input => input.repair
+      ? { candidates: [] } : rule('Stay true to yourself and make space for reflection.')(input));
+    expect(distillPrinciples).toHaveBeenCalledTimes(2);
+    expect(result).toMatchObject({ status: 'no_candidates', minted: 0, dropped: 1 });
+  });
+
   it('spends no repair when one candidate already passes', async () => {
     const { distillPrinciples, result } = await run(async input => ({ candidates: [
       { statement: 'Live in the moment.', type: 'maxim' as const, citedSignalIds: input.signals.map(row => row.id) },

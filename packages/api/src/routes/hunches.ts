@@ -67,8 +67,9 @@ export function createHunchRoutes(deps: HunchRouteDependencies = {}): Hono<AuthE
       // Never interleaved with a hunch being written (its commit re-reads answers under this lock).
       await lockProfileHunches(tx, profileId);
       const [row] = await tx.update(hunches)
-        .set(body.data.answer === "yes" ? { status: "affirmed", updatedAt: sql`now()` }
-          : { status: "declined", correction: body.data.correction, updatedAt: sql`now()` })
+        // Stamped with the clock under the hunch lock: a run's answer mark is always earlier.
+        .set(body.data.answer === "yes" ? { status: "affirmed", updatedAt: sql`clock_timestamp()` }
+          : { status: "declined", correction: body.data.correction, updatedAt: sql`clock_timestamp()` })
         .where(and(eq(hunches.id, id.data), eq(hunches.profileId, profileId), eq(hunches.status, "pending")))
         .returning({ id: hunches.id, inspirationIds: hunches.inspirationIds });
       if (!row) return null;

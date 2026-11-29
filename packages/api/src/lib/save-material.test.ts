@@ -61,11 +61,13 @@ describe('splitImageReading', () => {
 /* One predicate (code review, 2026-11-29): whatever the rendering writes, the
    presence check counts, a reflection with a blank answer included. */
 describe('hasSaveMaterial and renderSaveMaterial agree', () => {
-  it('counts a reflection whose answer is only spaces, as the rendering writes it', () => {
+  it('neither counts a reflection whose answer is only spaces', () => {
     const save = { id: 's', createdAt: new Date('2026-11-01'), kind: 'note' as const, text: '', prompt: null,
       reflections: [{ question: 'Why the river?', answer: '   ' }], attachments: [] };
-    expect(renderSaveMaterial(save, 400)).toContain('their reflection');
-    expect(hasSaveMaterial(save)).toBe(true);
-    expect(hasSaveMaterial({ ...save, reflections: [] })).toBe(false);
+    expect(renderSaveMaterial(save, 400)).not.toContain('their reflection');
+    expect(hasSaveMaterial(save)).toBe(false);
+    const answered = { ...save, reflections: [{ question: 'Why the river?', answer: 'The sound.' }] };
+    expect(renderSaveMaterial(answered, 400)).toContain('their reflection: The sound.');
+    expect(hasSaveMaterial(answered)).toBe(true);
   });
 });

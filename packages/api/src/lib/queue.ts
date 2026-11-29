@@ -2295,6 +2295,7 @@ async function holdForEmbeddingPolicy(job: ClaimedBackgroundJob, retainClaimMete
     WITH held AS (
       UPDATE background_jobs SET status = 'pending', locked_at = NULL, started_at = NULL,
         attempts = attempts - 1, rerun_requested = false, updated_at = now(),
+        run_after = CASE WHEN rerun_requested THEN ${rerunRunAfter(sql`run_after`)} ELSE run_after END,
         payload = ${WITHOUT_RERUN_AFTER} || jsonb_build_object('embeddingPolicyWaitVersion', ${job.requestVersion.toString()}::text)
       WHERE id = ${job.id}::uuid AND profile_id = ${job.profileId}::uuid AND status = 'running'
         AND locked_at = ${lockedAt}::timestamptz AND attempts = ${job.attempts}

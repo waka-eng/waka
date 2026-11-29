@@ -130,7 +130,8 @@ function saveMaterialParts(save: SaveMaterial): Array<{ label: string; text: str
   };
   add('asked', save.prompt, 0.3);
   add('their words', save.text, 0.6);
-  for (const row of save.reflections) add('their reflection', `${oneLine(row.answer)} (answering: ${clipTo(oneLine(row.question), 80)})`, 0.4);
+  // A reflection is its answer: a blank one is not a part, whatever it asked.
+  for (const row of save.reflections) if (oneLine(row.answer)) add('their reflection', `${oneLine(row.answer)} (answering: ${clipTo(oneLine(row.question), 80)})`, 0.4);
   for (const row of save.attachments) {
     if (row.type === 'image') {
       const { words, scene } = row.text ? splitImageReading(row.text) : { words: null, scene: null };

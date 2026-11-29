@@ -677,20 +677,23 @@ export async function refreshPrinciplesForProfile(
      outside the per-pass call cap, so it never takes a grounding or
      comparison call from the pass, and inside the hourly account budget.
      When not even one note fits the context ceiling, no repair is asked. */
-  let repairRefused:typeof refused|null=null,repairUnsound=0;
+  let repairRefused:typeof refused|null=null,repairUnsound=0,repairOutputs=0;
   const repairInput=!valid.length&&refused.length?principleRepairInput(distillInput,refused):null;
   if(repairInput){
     // Keyed by the notes and the gate's version, so a cached repair answers only the same refusal.
     const repairKey=createHash('sha256').update(JSON.stringify([PRINCIPLE_GATE_VERSION,repairInput.repair])).digest('hex').slice(0,32);
     const repaired=await work.run(`distill:repair:${repairKey}`,()=>provider.distillPrinciples(repairInput),distill(repairInput),{outsidePassCap:true});
     ({refused:repairRefused,unsound:repairUnsound}=screen(repaired.candidates));
+    repairOutputs=repaired.candidates.length;
   }
   /* Dropped: what failed the structural checks in either pass, the first
      pass's refusals that were not sent to the repair (no repair ran, or no
-     room for their note), and the repair's outputs the gates refused. A
-     refusal sent to the repair was rewritten, not dropped twice. */
+     room for their note), the repair's outputs the gates refused, and the
+     refusals sent to the repair that it returned no candidate for. A
+     refusal the repair rewrote was not dropped twice. */
   const repairedCount=repairInput?.repair?.length??0;
-  result.dropped+=unsound+repairUnsound+(refused.length-repairedCount)+(repairRefused?.length??0);
+  result.dropped+=unsound+repairUnsound+(refused.length-repairedCount)+(repairRefused?.length??0)
+    +Math.max(0,repairedCount-Math.min(repairOutputs,PRINCIPLE_MAX_CANDIDATES_PER_RUN));
   const voiceCounts=(rows:typeof refused)=>rows.reduce<Record<string,number>>((counts,{issue})=>({...counts,[issue.reason]:(counts[issue.reason]??0)+1}),{});
   if(valid.length){
     const citedIds=new Set(valid.flatMap(row=>row.citedSignalIds));

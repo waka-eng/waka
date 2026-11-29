@@ -1178,11 +1178,13 @@ types are untouched), so a steady
 stream gets one run per window and never runs back to back. When it runs it reads the profile's newest saves, so the
 hunch is for the newest save. A failed run is retried by the queue's
 ordinary policy, and after it fails for good the next ask starts it again.
-An agent's save asks for nothing. The run records which hunches were
-answered when it loads its saves, and its commit, under the per-profile
-hunch lock that the answer route also takes, writes nothing if a new answer
-appeared: a Yes or Not quite given meanwhile is never written over. A hunch
-the forget trigger deletes with its save is no answer and never stops it. The lock also keeps
+An agent's save asks for nothing. Before anything else the run reads the
+profile's latest answer stamp (the answer route stamps a Yes or Not quite
+with the clock, under the per-profile hunch lock), and its commit, under the
+same lock, writes nothing if any hunch was answered after that stamp: a Not
+quite has its own run, which reads the correction, and after a Yes the
+reading is coming, so no new guess. A hunch the forget trigger deletes with
+its save is no answer and never stops it. The lock also keeps
 two overlapping writers (a reclaimed lease) to one pending hunch. Per-save hunch jobs queued before round 4 make
 no call when claimed: they ask the profile's job and settle.
 
@@ -1806,9 +1808,10 @@ is keyed by its notes and the gate's version (`PRINCIPLE_GATE_VERSION`, also
 in the work fingerprint), so a cached repair answers only the same refusal,
 and the log line reports `refusedFirstPass`, `repairNotes` and
 `refusedAfterRepair` separately. `dropped` counts what failed the structural
-checks in either pass, the first pass's refusals not sent to the repair, and
-the repair's outputs the gates refused: a refusal sent to the repair was
-rewritten, not dropped twice. The whole repair
+checks in either pass, the first pass's refusals not sent to the repair, the
+repair's outputs the gates refused, and the refusals sent to the repair that
+it returned no candidate for: a refusal the repair rewrote was not dropped
+twice. The whole repair
 context stays within the provider ceiling (the saves' budget leaves room for
 it); when not even one note fits, no repair is asked. What still fails is
 dropped. The repair sits outside the four-calls-per-pass cap, so a repairing
