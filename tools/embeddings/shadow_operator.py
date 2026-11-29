@@ -17,7 +17,7 @@ import subprocess
 import sys
 import types
 
-COMMON_SHA = "d95812a7970187ae1755ec57df46f85dd2ffaec780e4edec739e69d735eaabcb"
+COMMON_SHA = "0cdd79c4667ce44a36c5d39154d24f40166c925dc7bafbc9bcbecfa606d4c086"
 
 
 def _load_common():
@@ -47,15 +47,6 @@ MUTATING_MODES = ["D1_prepare", "D1", "R1_signal"]
 CHILD_STARTED = False
 
 
-def digest(value):
-    return hashlib.sha256(value).hexdigest()
-
-
-def aws(args):
-    # The shared bounded AWS reader (tests replace subprocess, not this seam).
-    return common.aws(args)
-
-
 def main():
     global CHILD_STARTED
     CHILD_STARTED = False
@@ -73,7 +64,7 @@ def main():
     for value in [args.approved_bundle_sha, args.approved_manifest_sha, args.approved_operator_sha]:
         if not re.fullmatch(r"[a-f0-9]{64}", value):
             raise Refusal("approval", "hash_required")
-    if digest(Path(__file__).read_bytes()) != args.approved_operator_sha:
+    if common.digest(Path(__file__).read_bytes()) != args.approved_operator_sha:
         raise Refusal("operator", "source_guard")
     # Read and verify the bundle once; only that private copy ever runs.
     with common.verified_bundle(args.bundle, args.approved_bundle_sha) as bundle:
@@ -109,9 +100,9 @@ def run_verified(args, bundle):
     node = subprocess.check_output(["node", "--version"], text=True, timeout=5).strip()
     if not re.fullmatch(r"v20\.\d+\.\d+", node):
         raise Refusal("node", "version_guard")
-    metadata = common.attest_worker(target, aws, digest, common.D1_PROJECTION if args.mode == "D1" else "")
+    metadata = common.attest_worker(target, common.D1_PROJECTION if args.mode == "D1" else "")
     uri = metadata["db"]
-    if digest(uri.encode()) != manifest.get("approvedDbSha256"):
+    if common.digest(uri.encode()) != manifest.get("approvedDbSha256"):
         raise Refusal("target", "independent_fingerprint")
     privacy = {"dataCollection": metadata.get("collection") or None, "requireZdr": metadata.get("zdr") or None}
     if privacy["dataCollection"] not in [None, "deny"] or privacy["requireZdr"] not in [None, "0", "1"]:
@@ -176,7 +167,7 @@ def run_verified(args, bundle):
             # One asynchronous wake uses only this freshly attested worker.
             wake["attempted"] = True
             try:
-                response = aws(["lambda", "invoke", "--region", "us-west-2",
+                response = common.aws(["lambda", "invoke", "--region", "us-west-2",
                     "--function-name", target["arn"], "--invocation-type", "Event",
                     "--payload", '{"mode":"enqueue"}', "--cli-binary-format", "raw-in-base64-out",
                     "--query", "{status:StatusCode}", "--output", "json", "/dev/null"])
@@ -207,8 +198,11 @@ def failure(phase, code):
 MODE = [None]
 if __name__ == "__main__":
     MODE[0] = next((sys.argv[i + 1] for i, v in enumerate(sys.argv[:-1]) if v == "--mode"), None)
+    common.install_interrupt_handlers()
     try:
         sys.exit(main())
+    except common.Interrupted:
+        print(json.dumps(failure("operator", "interrupted"))); sys.exit(1)
     except Refusal as error:
         print(json.dumps(failure(error.phase, error.code))); sys.exit(1)
     except subprocess.TimeoutExpired:

@@ -14,7 +14,7 @@ import subprocess
 import sys
 import types
 
-COMMON_SHA='d95812a7970187ae1755ec57df46f85dd2ffaec780e4edec739e69d735eaabcb'
+COMMON_SHA='0cdd79c4667ce44a36c5d39154d24f40166c925dc7bafbc9bcbecfa606d4c086'
 def _load_common():
     # Execute only the shared table/gate bytes this hashed wrapper pins.
     path=Path(__file__).with_name('operator_common.py')
@@ -37,11 +37,6 @@ ARN=TARGETS['development']['arn']
 EXPECTED_DB_SHA=TARGETS['development']['db']
 CHILD_STARTED=False
 
-def digest(raw):return hashlib.sha256(raw).hexdigest()
-
-def aws(args):
-    # The shared bounded AWS reader (tests replace this seam).
-    return common.aws(args)
 
 def main():
     global CHILD_STARTED
@@ -53,7 +48,7 @@ def main():
     a=p.parse_args()
     if not a.execute_reviewed:raise Refusal('explicit_execution_required')
     if any(not re.fullmatch(r'[a-f0-9]{64}',v) for v in [a.approved_bundle_sha,a.approved_manifest_sha,a.approved_operator_sha]):raise Refusal('approval_hash')
-    if digest(Path(__file__).read_bytes())!=a.approved_operator_sha:raise Refusal('source_guard')
+    if common.digest(Path(__file__).read_bytes())!=a.approved_operator_sha:raise Refusal('source_guard')
     # Read and verify the bundle once; only that private copy ever runs.
     with common.verified_bundle(a.bundle,a.approved_bundle_sha) as bundle:return run_verified(a,bundle)
 def run_verified(a,bundle):
@@ -73,7 +68,7 @@ def run_verified(a,bundle):
     if os.environ.get('AWS_REGION')!='us-east-1' or os.environ.get('AWS_DEFAULT_REGION')!='us-east-1':raise Refusal('native_region')
     node=subprocess.check_output(['node','--version'],text=True,timeout=3).strip()
     if not re.fullmatch(r'v20\.\d+\.\d+',node):raise Refusal('node_version')
-    runtime=common.attest_worker(t,aws,digest);uri=runtime['db']
+    runtime=common.attest_worker(t);uri=runtime['db']
     payload={'manifest':m,'manifestSha256':a.approved_manifest_sha,'invocationId':a.invocation,'dbUrl':uri,'attestation':common.attestation(t,regions=True)}
     env={k:v for k,v in os.environ.items() if k in ['PATH','LANG','LC_ALL','TZ','AWS_REGION','AWS_DEFAULT_REGION']};env['WAKA_BACKGROUND_JOB_AUTODRAIN']='0'
     if common.seconds_left(m['expiresAt'])<=1:raise Refusal('expiry')
@@ -111,7 +106,9 @@ def failure(code):
     if CHILD_STARTED:body.update(common.failure_after_spawn('C0'))
     return body
 if __name__=='__main__':
+    common.install_interrupt_handlers()
     try:sys.exit(main())
+    except common.Interrupted:print(json.dumps(failure('interrupted')));sys.exit(1)
     except Refusal as e:print(json.dumps(failure(e.code)));sys.exit(1)
     except subprocess.TimeoutExpired:print(json.dumps(failure('deadline')));sys.exit(1)
     except Exception:print(json.dumps(failure('operator_refused')));sys.exit(1)

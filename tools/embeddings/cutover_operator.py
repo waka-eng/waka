@@ -7,7 +7,7 @@ A fatal/nonzero/missing child receipt is UNKNOWN, never mutation replay.
 """
 import argparse, hashlib, json, os, re, subprocess, sys, types
 from pathlib import Path
-COMMON_SHA='d95812a7970187ae1755ec57df46f85dd2ffaec780e4edec739e69d735eaabcb'
+COMMON_SHA='0cdd79c4667ce44a36c5d39154d24f40166c925dc7bafbc9bcbecfa606d4c086'
 def _load_common():
     # Execute only the shared table/gate bytes this hashed wrapper pins.
     path=Path(__file__).with_name('operator_common.py')
@@ -28,10 +28,6 @@ ACCOUNT=TARGETS['development']['account']
 WORKER=TARGETS['development']['worker']
 ARN=TARGETS['development']['arn']
 EXPECTED_DB_SHA=TARGETS['development']['db']
-def digest(v):return hashlib.sha256(v).hexdigest()
-def aws(args):
-    # The shared bounded AWS reader (tests replace this seam).
-    return common.aws(args)
 def run_cutover_child(argv,*,input,env):
     # Own exactly this spawned child. Preserve actual exit on hard timeout;
     # no process group/backend kill and no retry/uncaught-error swallowing.
@@ -50,7 +46,7 @@ def receipt_acceptance(r,mode,operation_sha,bundle_sha,intent_sha):
     except Exception:raise Refusal('child_unknown')
     keys={'passed','mode','executionRegion','runtimeConfigurationRegion','bundleSha256','operationSha256','intentSha256','profiles','outcome','providerCalls','memoryTextMutations','currentCoverageProven','billingProven','activationReplayAuthorized','privateMetadataSha256','privateMetadataBytes','privateMetadataMode'}
     if not isinstance(v,dict) or set(v)!=keys or v['passed'] is not True or v['mode']!=mode or v['bundleSha256']!=bundle_sha or v['operationSha256']!=operation_sha or v['intentSha256']!=intent_sha or v['executionRegion']!='us-east-1' or v['runtimeConfigurationRegion']!='us-west-2':raise Refusal('child_unknown')
-    if v['outcome'] not in (['activated'] if mode=='C1' else ['after','before_or_in_flight','hold']) or type(v['profiles']) is not int or not 1<=v['profiles']<=32:raise Refusal('receipt')
+    if v['outcome'] not in (['activated'] if mode=='C1' else ['after','before_or_in_flight','moved_not_activated','hold']) or type(v['profiles']) is not int or not 1<=v['profiles']<=32:raise Refusal('receipt')
     if any(type(v[k]) is not int or v[k]!=0 for k in ['providerCalls','memoryTextMutations']) or any(v[k] is not False for k in ['currentCoverageProven','billingProven','activationReplayAuthorized']):raise Refusal('receipt')
     if not isinstance(v['privateMetadataSha256'],str) or not re.fullmatch(r'[a-f0-9]{64}',v['privateMetadataSha256']) or type(v['privateMetadataBytes']) is not int or not 0<v['privateMetadataBytes']<=16384 or v['privateMetadataMode']!='0600':raise Refusal('receipt')
     return v
@@ -65,7 +61,7 @@ def main():
     a=p.parse_args()
     if not a.execute_reviewed:raise Refusal('explicit_execution_required')
     if any(not re.fullmatch(r'[a-f0-9]{64}',v) for v in [a.approved_bundle_sha,a.approved_operation_sha,a.approved_operator_sha]):raise Refusal('approval_hash')
-    if digest(Path(__file__).read_bytes())!=a.approved_operator_sha:raise Refusal('source_guard')
+    if common.digest(Path(__file__).read_bytes())!=a.approved_operator_sha:raise Refusal('source_guard')
     # Read and verify the bundle once; only that private copy ever runs.
     with common.verified_bundle(a.bundle,a.approved_bundle_sha) as bundle:return run_verified(a,bundle)
 def run_verified(a,bundle):
@@ -91,7 +87,7 @@ def attested_run(a,operation,mode,bundle,t):
     try:check=json.loads(pre.stdout)
     except Exception:raise Refusal('schema_preflight')
     if pre.returncode or set(check)!={'passed','mode','operationSha256','intentSha256','operationKind'} or check.get('passed') is not True or check.get('mode')!='preflight' or check.get('operationSha256')!=a.approved_operation_sha or check.get('operationKind')!=mode or not re.fullmatch(r'[a-f0-9]{64}',check.get('intentSha256','')):raise Refusal('schema_preflight')
-    runtime=common.attest_worker(t,aws,digest);uri=runtime['db']
+    runtime=common.attest_worker(t);uri=runtime['db']
     confirmation=None
     if a.target=='production' and mode=='C1':
         # Separate typed confirmation, after attestation and before the child.
@@ -127,7 +123,9 @@ child_exit=None
 child_deadline=False
 MODE=['C1']
 if __name__=='__main__':
+    common.install_interrupt_handlers()
     try:sys.exit(main())
+    except common.Interrupted:code='interrupted'
     except Refusal as e:code=e.code
     except subprocess.TimeoutExpired:code='deadline'
     except Exception:code='operator_refused'

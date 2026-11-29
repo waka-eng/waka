@@ -27,12 +27,12 @@ class OperatorContract(unittest.TestCase):
             folder = Path(folder)
             bundle = folder / "bundle.mjs"; bundle.write_text("// fixed fake bundle")
             uri = "postgres" + "://synthetic:synthetic@ep-dev-pooler.us-east-1.aws.neon.tech/waka?sslmode=require"
-            manifest = {"version": "embedding2-shadow-v1", "approvedDbSha256": operator.digest(uri.encode()), "expiresAt": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()}
+            manifest = {"version": "embedding2-shadow-v1", "approvedDbSha256": operator.common.digest(uri.encode()), "expiresAt": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()}
             path = folder / "manifest.json"
             raw = json.dumps(manifest, separators=(",", ":")).encode(); path.write_bytes(raw); path.chmod(0o600)
             args = [str(source), "--execute-reviewed", "--bundle", str(bundle), "--manifest", str(path), "--mode", mode,
-                    "--invocation", str(uuid.uuid4()), "--approved-bundle-sha", operator.digest(bundle.read_bytes()),
-                    "--approved-manifest-sha", operator.digest(raw), "--approved-operator-sha", operator.digest(source.read_bytes())]
+                    "--invocation", str(uuid.uuid4()), "--approved-bundle-sha", operator.common.digest(bundle.read_bytes()),
+                    "--approved-manifest-sha", operator.common.digest(raw), "--approved-operator-sha", operator.common.digest(source.read_bytes())]
             child_inputs = []; wake_calls = []
 
             def run(command, **kwargs):
@@ -67,7 +67,7 @@ class OperatorContract(unittest.TestCase):
                 return type("Result", (), {"returncode": 0 if child_ok else 1, "stdout": json.dumps(receipt), "stderr": "PRIVATE_FAKE_BODY"})()
 
             output = io.StringIO()
-            with patch.object(operator.sys, "argv", args), patch.object(operator.subprocess, "run", side_effect=run), patch.object(operator.subprocess, "check_output", return_value="v20.20.2\n"), patch.dict(os.environ, {"AWS_REGION": "us-west-2", "AWS_DEFAULT_REGION": "us-west-2"}, clear=True), patch.dict(operator.TARGETS["development"], {"db": operator.digest(uri.encode())}), contextlib.redirect_stdout(output):
+            with patch.object(operator.sys, "argv", args), patch.object(operator.subprocess, "run", side_effect=run), patch.object(operator.subprocess, "check_output", return_value="v20.20.2\n"), patch.dict(os.environ, {"AWS_REGION": "us-west-2", "AWS_DEFAULT_REGION": "us-west-2"}, clear=True), patch.dict(operator.TARGETS["development"], {"db": operator.common.digest(uri.encode())}), contextlib.redirect_stdout(output):
                 if changed:
                     with self.assertRaises(operator.Refusal): operator.main()
                     self.assertEqual(child_inputs, [])
@@ -107,25 +107,25 @@ class ProductionTarget(unittest.TestCase):
     URI = "postgres" + "://synthetic:PRIVATE_SYNTHETIC_PASSWORD@ep-prod-pooler.us-east-1.aws.neon.tech/waka?sslmode=require"
     IDENTITY = "production:182498323408:waka-production-BackgroundWorkerFunction-bantheuk"
 
-    def call(self, mode="D0", extra=None, pin=True, identity=IDENTITY, manifest_change=None, runtime_change=None, answer=None, caps=True, target="production", child_ok=True, swap_bundle=False, renewed=1):
+    def call(self, mode="D0", extra=None, pin=True, identity=IDENTITY, manifest_change=None, runtime_change=None, answer=None, caps=True, target="production", child_ok=True, swap_bundle=False, renewed=1, child_interrupt=False):
         events = []; child_inputs = []; executed = []
         prod = operator.TARGETS["production"]
         with tempfile.TemporaryDirectory(prefix="waka-embedding-operator-fake-") as folder:
             folder = Path(folder)
             bundle = folder / "bundle.mjs"; bundle.write_text("// fixed fake bundle")
             manifest = {"version": "embedding2-shadow-v1", "profiles": [{"id": str(uuid.uuid4()), "epoch": "0"}],
-                        "approvedDbSha256": operator.digest(self.URI.encode()), "expiresAt": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
+                        "approvedDbSha256": operator.common.digest(self.URI.encode()), "expiresAt": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
                         "maxInventoryCells": 10, "maxCellsPerInvocation": 5, "maxRequests": 10, "maxFormattedInputBytes": 1000000, "operationalAllowanceUsd": 0.5}
             manifest.update(manifest_change or {})
             path = folder / "manifest.json"; raw = json.dumps(manifest, separators=(",", ":")).encode(); path.write_bytes(raw); path.chmod(0o600)
-            bundle_sha = operator.digest(bundle.read_bytes())
+            bundle_sha = operator.common.digest(bundle.read_bytes())
             args = [str(source), "--execute-reviewed", "--bundle", str(bundle), "--manifest", str(path), "--mode", mode,
                     "--invocation", str(uuid.uuid4()), "--approved-bundle-sha", bundle_sha,
-                    "--approved-manifest-sha", operator.digest(raw), "--approved-operator-sha", operator.digest(source.read_bytes()), "--target", target]
+                    "--approved-manifest-sha", operator.common.digest(raw), "--approved-operator-sha", operator.common.digest(source.read_bytes()), "--target", target]
             if identity is not None: args += ["--expect-identity", identity]
             if mode == "D1" and caps: args += ["--max-profiles", "1", "--max-cells", "5", "--max-spend-usd", "1", "--price-usd-per-million", "0.20"]
             args += extra or []
-            phrase = f"{mode} production {operator.digest(raw)[:12]}"
+            phrase = f"{mode} production {operator.common.digest(raw)[:12]}"
 
             def run(command, **kwargs):
                 events.append(command[0] + ":" + command[1])
@@ -140,6 +140,7 @@ class ProductionTarget(unittest.TestCase):
                     metadata.update(runtime_change or {})
                     if swap_bundle: bundle.write_text("// SWAPPED AFTER VERIFICATION")
                     return type("Result", (), {"returncode": 0, "stdout": json.dumps(metadata), "stderr": ""})()
+                if child_interrupt: raise operator.common.Interrupted()
                 executed.append(Path(command[1]).read_bytes())
                 self.assertNotEqual(command[1], str(bundle))
                 body = json.loads(kwargs["input"]); child_inputs.append(body)
@@ -149,7 +150,7 @@ class ProductionTarget(unittest.TestCase):
             out, err = io.StringIO(), io.StringIO()
             confirmation = patch.object(operator.common, "read_confirmation", side_effect=(lambda: phrase if answer is True else answer) if isinstance(answer, (bool, str)) else operator.Refusal("confirmation", "confirmation_required"))
             with patch.object(operator.sys, "argv", args), patch.object(operator.subprocess, "run", side_effect=run), patch.object(operator.subprocess, "check_output", return_value="v20.20.2\n"), \
-                 patch.dict(os.environ, {"AWS_REGION": "us-west-2", "AWS_DEFAULT_REGION": "us-west-2"}, clear=True), patch.dict(prod, {"db": operator.digest(self.URI.encode()) if pin else ""}), \
+                 patch.dict(os.environ, {"AWS_REGION": "us-west-2", "AWS_DEFAULT_REGION": "us-west-2"}, clear=True), patch.dict(prod, {"db": operator.common.digest(self.URI.encode()) if pin else ""}), \
                  confirmation as asked, contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 try: code = operator.main(); refusal = None
                 except operator.Refusal as error: code = None; refusal = error.code
@@ -169,7 +170,7 @@ class ProductionTarget(unittest.TestCase):
     def test_development_attestation_can_never_reach_a_production_pinned_database(self):
         # Manifest carries the production pin while the target is development.
         r = self.call(target="development", identity=None); self.assertEqual(r["refusal"], "pinned_fingerprint_guard"); self.assertEqual(r["events"], [])
-        with patch.dict(operator.TARGETS["development"], {"db": operator.digest(self.URI.encode())}):
+        with patch.dict(operator.TARGETS["development"], {"db": operator.common.digest(self.URI.encode())}):
             r = self.call(target="development", identity=None)  # dev pin == prod pin
         self.assertEqual(r["refusal"], "pin_collision"); self.assertEqual(r["events"], [])
 
@@ -239,7 +240,7 @@ class ProductionTarget(unittest.TestCase):
         r = self.call("D0", swap_bundle=True); self.assertEqual(r["code"], 0); self.assertEqual(r["executed"], [b"// fixed fake bundle"])
         with tempfile.TemporaryDirectory() as folder:
             original = Path(folder) / "b.mjs"; original.write_bytes(b"VERIFIED")
-            with operator.common.verified_bundle(str(original), operator.digest(b"VERIFIED")) as copy:
+            with operator.common.verified_bundle(str(original), operator.common.digest(b"VERIFIED")) as copy:
                 original.write_bytes(b"SWAPPED"); self.assertEqual(Path(copy).read_bytes(), b"VERIFIED")
                 self.assertEqual(oct(os.stat(copy).st_mode & 0o777), "0o400"); self.assertEqual(oct(os.stat(Path(copy).parent).st_mode & 0o777), "0o700")
             self.assertFalse(Path(copy).exists())
@@ -263,8 +264,8 @@ class ProductionTarget(unittest.TestCase):
     def test_one_shared_table_is_pinned_by_every_wrapper_and_bundled_for_the_children(self):
         import re
         here = source.parent
-        self.assertEqual(operator.common.TARGETS_SHA, operator.digest((here / "operator-targets.json").read_bytes()))
-        common_sha = operator.digest((here / "operator_common.py").read_bytes())
+        self.assertEqual(operator.common.TARGETS_SHA, operator.common.digest((here / "operator-targets.json").read_bytes()))
+        common_sha = operator.common.digest((here / "operator_common.py").read_bytes())
         table = json.loads((here / "operator-targets.json").read_text())
         self.assertEqual(table["development"], {"accountId": "182498323408", "stage": "development", "worker": "waka-development-BackgroundWorkerFunction-xxbrbmcx", "appName": "waka", "appStage": "development", "dbSha256": "6fabf56590aab323e5eacfd976ce05566cde21553297c2edaa3f08d7ea6bebda"})
         self.assertEqual({k: v for k, v in table["production"].items() if k != "dbSha256"}, {"accountId": "182498323408", "stage": "production", "worker": "waka-production-BackgroundWorkerFunction-bantheuk", "appName": "waka", "appStage": "production"})
@@ -287,24 +288,39 @@ class ProductionTarget(unittest.TestCase):
 
     def test_shared_attestation_refuses_each_mismatch_before_returning(self):
         c = operator.common; t = dict(c.TARGETS["production"])
+        def attest(target, read):
+            with patch.object(c, "aws", side_effect=read): return c.attest_worker(target)
         good = "postgres" + "://u:PRIVATE_P@ep-x-pooler.us-east-1.aws.neon.tech/db?sslmode=require"
         def reader(meta, account="182498323408"):
             return lambda args: {"account": account} if args[0] == "sts" else meta
         base = {"arn": t["arn"], "stage": "production", "app": json.dumps({"name": "waka", "stage": "production"}), "db": good}
-        t["db"] = operator.digest(good.encode())
+        t["db"] = operator.common.digest(good.encode())
         with patch.dict(c.TARGETS["production"], {"db": t["db"]}):
             t = c.TARGETS["production"]
-            self.assertEqual(c.attest_worker(t, reader(base), operator.digest)["db"], good)
+            self.assertEqual(attest(t, reader(base))["db"], good)
             cases = [(reader(base, "000000000000"), "account"), (reader({**base, "app": "{"}), "app"), (reader({**base, "stage": "development"}), "runtime"),
                      (reader({**base, "app": json.dumps({"name": "waka", "stage": "development"})}), "runtime"), (reader({**base, "arn": operator.ARN}), "runtime"),
                      (reader({**base, "db": good.replace("ep-x", "ep-y")}), "independent_fingerprint")]
             for read, code in cases:
-                with self.assertRaises(operator.Refusal) as caught: c.attest_worker(t, read, operator.digest)
+                with self.assertRaises(operator.Refusal) as caught: attest(t, read)
                 self.assertEqual(caught.exception.code, code)
             for bad in [good.replace("sslmode=require", "sslmode=disable"), good.replace("-pooler", ""), good.replace("us-east-1", "us-west-2"), good.replace("u:PRIVATE_P@", "")]:
-                with patch.dict(c.TARGETS["production"], {"db": operator.digest(bad.encode())}):
-                    with self.assertRaises(operator.Refusal) as caught: c.attest_worker(c.TARGETS["production"], reader({**base, "db": bad}), operator.digest)
+                with patch.dict(c.TARGETS["production"], {"db": operator.common.digest(bad.encode())}):
+                    with self.assertRaises(operator.Refusal) as caught: attest(c.TARGETS["production"], reader({**base, "db": bad}))
                     self.assertEqual(caught.exception.code, "topology")
+
+    def test_interrupt_after_spawn_prints_unknown_outcome_with_reconcile_recovery(self):
+        import signal
+        previous = {n: signal.getsignal(getattr(signal, n)) for n in ["SIGINT", "SIGTERM", "SIGHUP"]}
+        try:
+            operator.common.install_interrupt_handlers()
+            with self.assertRaises(operator.common.Interrupted): signal.raise_signal(signal.SIGTERM)
+        finally:
+            for n, h in previous.items(): signal.signal(getattr(signal, n), h)
+        with patch.object(operator, "MODE", ["D1"]):
+            with self.assertRaises(operator.common.Interrupted): self.call("D1", answer=True, child_interrupt=True)
+            body = operator.failure("operator", "interrupted")
+        self.assertTrue(body["childStarted"]); self.assertTrue(body["writeOrDispatchOutcomeMayBeUnknown"]); self.assertIn("reconcileManifestHash", body["recovery"])
 
     def test_shared_aws_reader_is_bounded_and_never_returns_stderr(self):
         calls = []

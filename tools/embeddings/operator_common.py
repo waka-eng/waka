@@ -250,15 +250,15 @@ WORKER_PROJECTION = "arn:FunctionArn,app:Environment.Variables.SST_RESOURCE_App,
 D1_PROJECTION = ",router:Environment.Variables.OPENROUTER_API_KEY,collection:Environment.Variables.WAKA_OPENROUTER_DATA_COLLECTION,zdr:Environment.Variables.WAKA_OPENROUTER_REQUIRE_ZDR"
 
 
-def attest_worker(t, aws_read, digest_fn, extra_projection=""):
+def attest_worker(t, extra_projection=""):
     """Attest account, the exact worker ARN, app/stage, the URI's pinned
     fingerprint (this target's and no other's) and Neon pooler/TLS topology,
     all before any SQL. Reads are explicitly us-west-2. Returns the worker
     metadata, whose `db` value stays in memory only."""
-    identity = aws_read(["sts", "get-caller-identity", "--region", "us-west-2", "--query", "{account:Account}", "--output", "json"])
+    identity = aws(["sts", "get-caller-identity", "--region", "us-west-2", "--query", "{account:Account}", "--output", "json"])
     if identity.get("account") != t["account"]:
         raise Refusal("target", "account")
-    metadata = aws_read(["lambda", "get-function-configuration", "--region", "us-west-2", "--function-name", t["worker"],
+    metadata = aws(["lambda", "get-function-configuration", "--region", "us-west-2", "--function-name", t["worker"],
                          "--query", "{" + WORKER_PROJECTION + extra_projection + "}", "--output", "json"])
     try:
         app = json.loads(metadata.get("app", ""))
@@ -267,7 +267,7 @@ def attest_worker(t, aws_read, digest_fn, extra_projection=""):
     if not isinstance(app, dict) or metadata.get("arn") != t["arn"] or metadata.get("stage") != t["stage"] or app.get("name") != t["appName"] or app.get("stage") != t["appStage"]:
         raise Refusal("target", "runtime")
     uri = metadata.get("db")
-    if not isinstance(uri, str) or not fingerprint_matches(t, digest_fn(uri.encode())):
+    if not isinstance(uri, str) or not fingerprint_matches(t, digest(uri.encode())):
         raise Refusal("target", "independent_fingerprint")
     u = urlparse(uri); q = parse_qs(u.query); tls = (q.get("sslmode") or q.get("ssl") or ["require"])[0]
     if u.scheme not in ["postgres", "postgresql"] or not u.username or not u.password or not u.hostname or not u.hostname.endswith(".neon.tech") or "us-east-1" not in u.hostname or "-pooler" not in u.hostname or tls in ["disable", "false"]:
@@ -280,3 +280,19 @@ def attestation(t, regions=False):
     if regions:
         a.update(executionRegion="us-east-1", runtimeConfigurationRegion="us-west-2")
     return a
+
+
+class Interrupted(BaseException):
+    """Ctrl-C, hangup or termination while the wrapper runs."""
+
+
+def install_interrupt_handlers():
+    # A closed shell or Ctrl-C must still print a closed receipt saying
+    # whether the child had started (outcome then UNKNOWN, never a rerun).
+    import signal
+
+    def handler(signum, frame):
+        raise Interrupted()
+    for name in ["SIGINT", "SIGTERM", "SIGHUP"]:
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), handler)

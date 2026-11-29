@@ -237,7 +237,7 @@ it('steps past stale and oversized cells, stops on the ledger budget and names e
  const client={model:EMBEDDING_2_SPACE.id,dimensions:768,embed:vi.fn(async()=>vec())};
  // Budget: one request allowed; the second reservation is refused before HTTP.
  const tight=make({maxRequests:1}),tightHash=embeddingShadowManifestHash(tight);await prepareEmbeddingShadowBuild(t.db,tight,tightHash);
- expect(await runEmbeddingShadowBatch(t.db,tight,tightHash,{client})).toMatchObject({completedCells:1,stoppedBecause:'budget',moreWork:true});expect(client.embed).toHaveBeenCalledTimes(1);
+ expect(await runEmbeddingShadowBatch(t.db,tight,tightHash,{client})).toMatchObject({completedCells:1,stoppedBecause:'ledger_exhausted',moreWork:true,noProgress:false});expect(client.embed).toHaveBeenCalledTimes(1);
  // Cell limit: one cell per invocation under a fresh manifest.
  const one=make({maxCellsPerInvocation:1}),oneHash=embeddingShadowManifestHash(one);
  expect(await runEmbeddingShadowBatch(t.db,one,oneHash,{client})).toMatchObject({completedCells:1,stoppedBecause:'cell_limit',moreWork:true});
@@ -252,4 +252,41 @@ it('steps past stale and oversized cells, stops on the ledger budget and names e
  const big=make({operationalAllowanceUsd:.8}),bigHash=embeddingShadowManifestHash(big),calls=client.embed.mock.calls.length;
  const r=await runEmbeddingShadowBatch(t.db,big,bigHash,{client});
  expect(r).toMatchObject({stoppedBecause:'none_left',moreWork:false,refusedUnderManifest:{input_too_large:1}});expect(client.embed).toHaveBeenCalledTimes(calls);
+});
+it('steps past a cell larger than the remaining byte ledger and keeps going with the rest',async()=>{
+ const[a]=await t.sql`INSERT INTO accounts(email) VALUES(${randomUUID()+'@example.test'}) RETURNING id`;
+ const[p]=await t.sql`INSERT INTO profiles(account_id,type,name) VALUES(${a.id},'human','Synthetic bytes profile') RETURNING id`;
+ await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${p.id},${'y'.repeat(3000)})`;await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${p.id},'Short synthetic.')`;
+ const m:EmbeddingShadowManifest={version:'embedding2-shadow-v1',accountId:a.id,profiles:[{id:p.id,epoch:'0'}],targetSpace:EMBEDDING_2_SPACE.id,approvedDbSha256:'a'.repeat(64),expiresAt:new Date(Date.now()+3600000).toISOString(),maxInventoryCells:10,maxCellsPerInvocation:10,maxRequests:10,maxFormattedInputBytes:1000,maxDurationMs:60000,operationalAllowanceUsd:.5},h=embeddingShadowManifestHash(m);
+ const client={model:EMBEDDING_2_SPACE.id,dimensions:768,embed:vi.fn(async()=>vec())};
+ await prepareEmbeddingShadowBuild(t.db,m,h);
+ const r=await runEmbeddingShadowBatch(t.db,m,h,{client});
+ expect(r).toMatchObject({completedCells:1,stoppedBecause:'none_left',moreWork:false,refusedUnderManifest:{exceeds_remaining_bytes:1}});expect(client.embed).toHaveBeenCalledTimes(1);
+ expect((await t.sql`SELECT count(*)::int AS n FROM embedding_index_attempts WHERE manifest_hash=${h}`)[0].n).toBe(1);
+});
+it('flags cells already refused under the manifest in the candidate query, without calling the indexer',async()=>{
+ const[a]=await t.sql`INSERT INTO accounts(email) VALUES(${randomUUID()+'@example.test'}) RETURNING id`;
+ const[p]=await t.sql`INSERT INTO profiles(account_id,type,name) VALUES(${a.id},'human','Synthetic flag profile') RETURNING id`;
+ await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${p.id},'Flag synthetic.')`;
+ const m:EmbeddingShadowManifest={version:'embedding2-shadow-v1',accountId:a.id,profiles:[{id:p.id,epoch:'0'}],targetSpace:EMBEDDING_2_SPACE.id,approvedDbSha256:'a'.repeat(64),expiresAt:new Date(Date.now()+3600000).toISOString(),maxInventoryCells:10,maxCellsPerInvocation:10,maxRequests:10,maxFormattedInputBytes:1000000,maxDurationMs:60000,operationalAllowanceUsd:.5},h=embeddingShadowManifestHash(m);
+ let fail=true;const client={model:EMBEDDING_2_SPACE.id,dimensions:768,embed:vi.fn(async()=>{if(fail){fail=false;throw new OpenRouterHttpError('synthetic',503);}return vec();})};
+ await prepareEmbeddingShadowBuild(t.db,m,h);await expect(runEmbeddingShadowBatch(t.db,m,h,{client})).rejects.toBeDefined();
+ const seen:string[]=[];const spy=new Proxy(t.db,{get(target,key,receiver){if(key==='execute')return async(q:SQL)=>{seen.push(dialect.sqlToQuery(q).sql);return target.execute(q);};return Reflect.get(target,key,receiver);}});
+ const r=await runEmbeddingShadowBatch(spy as typeof t.db,m,h,{client});
+ expect(client.embed).toHaveBeenCalledTimes(1);expect(r).toMatchObject({completedCells:0,stoppedBecause:'none_left',moreWork:false,refusedUnderManifest:{prior_attempt:1,total:1}});
+ // The indexer's own work read never ran for the flagged cell.
+ expect(seen.some(q=>q.includes('JOIN profiles p ON p.id=w.profile_id'))).toBe(false);expect(seen.some(q=>q.includes('AS refused_here'))).toBe(true);
+});
+it('reconcile reports moved_not_activated when ordinary activity advanced the profile, and C1 refuses that intent',async()=>{
+ const f=await fixture();const m=await manifest(f);
+ await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${f.profileId},'A new ordinary save.')`;
+ await t.sql`SELECT advance_generation_revisions(ARRAY[${f.profileId}::uuid])`;
+ expect(await reconcileEmbeddingCutover(t.db,readOperation(m))).toMatchObject({state:'moved_not_activated',activationReplayAuthorized:false});
+ await expect(activateEmbeddingIndex(t.db,m)).rejects.toMatchObject({code:'stale'});
+ expect(await reconcileEmbeddingCutover(t.db,readOperation(m))).toMatchObject({state:'moved_not_activated'});
+});
+it('reconcile keeps hold for a genuinely inconsistent state',async()=>{
+ const f=await fixture();const m=await manifest(f);
+ await t.sql`UPDATE profile_embedding_indexes SET building_space=NULL,building_threshold_policy=NULL WHERE profile_id=${f.profileId}`;
+ expect(await reconcileEmbeddingCutover(t.db,readOperation(m))).toMatchObject({state:'hold'});
 });

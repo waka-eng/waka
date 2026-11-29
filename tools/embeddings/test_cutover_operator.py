@@ -16,8 +16,8 @@ class OperatorTest(unittest.TestCase):
   from datetime import datetime,timedelta,timezone
   operation['expiresAt']=(datetime.now(timezone.utc)+timedelta(hours=1)).isoformat()
   file=p/'operation.json';file.write_text(json.dumps(operation,separators=(',',':')));file.chmod(0o600)
-  sha=op.digest(file.read_bytes());bs=op.digest(bundle.read_bytes())
-  args=['operator','--execute-reviewed','--bundle',str(bundle),'--operation',str(file),'--invocation','12345678-1234-4234-8234-123456789012','--approved-bundle-sha',bs,'--approved-operation-sha',sha,'--approved-operator-sha',op.digest(Path(op.__file__).read_bytes())]
+  sha=op.common.digest(file.read_bytes());bs=op.common.digest(bundle.read_bytes())
+  args=['operator','--execute-reviewed','--bundle',str(bundle),'--operation',str(file),'--invocation','12345678-1234-4234-8234-123456789012','--approved-bundle-sha',bs,'--approved-operation-sha',sha,'--approved-operator-sha',op.common.digest(Path(op.__file__).read_bytes())]
   pre={'passed':True,'mode':'preflight','operationSha256':sha,'intentSha256':'c'*64,'operationKind':mode}
   runtime={'arn':op.ARN,'app':json.dumps({'name':'waka','stage':'development'}),'stage':'development','db':URI}
   receipt={'passed':True,'mode':mode,'executionRegion':'us-east-1','runtimeConfigurationRegion':'us-west-2','bundleSha256':bs,'operationSha256':sha,'intentSha256':'c'*64,'profiles':1,'outcome':'activated' if mode=='C1' else 'before_or_in_flight','providerCalls':0,'memoryTextMutations':0,'currentCoverageProven':False,'billingProven':False,'activationReplayAuthorized':False,'privateMetadataSha256':'a'*64,'privateMetadataBytes':300,'privateMetadataMode':'0600'}
@@ -25,13 +25,13 @@ class OperatorTest(unittest.TestCase):
  def test_bad_source_before_any_tool(self):
   with tempfile.TemporaryDirectory() as d:
    args,*_=self.setup_call(d);args[-1]='0'*64
-   with patch.object(op.sys,'argv',args),patch.object(op.subprocess,'check_output') as tool,patch.object(op,'aws') as aws:
+   with patch.object(op.sys,'argv',args),patch.object(op.subprocess,'check_output') as tool,patch.object(op.common,'aws') as aws:
     with self.assertRaises(op.Refusal):op.main()
     tool.assert_not_called();aws.assert_not_called()
  def test_schema_failure_before_aws(self):
   with tempfile.TemporaryDirectory() as d:
    args,*_=self.setup_call(d)
-   with patch.object(op.sys,'argv',args),patch.dict(os.environ,{'AWS_REGION':'us-east-1','AWS_DEFAULT_REGION':'us-east-1'}),patch.object(op.subprocess,'check_output',return_value='v20.20.2'),patch.object(op.subprocess,'run',return_value=subprocess.CompletedProcess([],1,'{}','PRIVATE_ERROR')),patch.object(op,'aws') as aws:
+   with patch.object(op.sys,'argv',args),patch.dict(os.environ,{'AWS_REGION':'us-east-1','AWS_DEFAULT_REGION':'us-east-1'}),patch.object(op.subprocess,'check_output',return_value='v20.20.2'),patch.object(op.subprocess,'run',return_value=subprocess.CompletedProcess([],1,'{}','PRIVATE_ERROR')),patch.object(op.common,'aws') as aws:
     with self.assertRaises(op.Refusal) as r:op.main()
     self.assertEqual(r.exception.code,'schema_preflight');aws.assert_not_called()
  def test_native_region_refuses_without_tools(self):
@@ -43,13 +43,13 @@ class OperatorTest(unittest.TestCase):
  def test_independent_mismatch_refuses_before_sql_child(self):
   with tempfile.TemporaryDirectory() as d:
    args,pre,runtime,_=self.setup_call(d)
-   with patch.object(op.sys,'argv',args),patch.dict(os.environ,{'AWS_REGION':'us-east-1','AWS_DEFAULT_REGION':'us-east-1'}),patch.object(op.subprocess,'check_output',return_value='v20.20.2'),patch.object(op.subprocess,'run',return_value=subprocess.CompletedProcess([],0,json.dumps(pre),'')) as run,patch.object(op,'aws',side_effect=[{'account':op.ACCOUNT},runtime]):
+   with patch.object(op.sys,'argv',args),patch.dict(os.environ,{'AWS_REGION':'us-east-1','AWS_DEFAULT_REGION':'us-east-1'}),patch.object(op.subprocess,'check_output',return_value='v20.20.2'),patch.object(op.subprocess,'run',return_value=subprocess.CompletedProcess([],0,json.dumps(pre),'')) as run,patch.object(op.common,'aws',side_effect=[{'account':op.ACCOUNT},runtime]):
     with self.assertRaises(op.Refusal) as r:op.main()
     self.assertEqual(r.exception.code,'independent_fingerprint');self.assertEqual(run.call_count,1)
  def test_success_and_read_are_keyless_no_wake_and_have_six_second_child_cap(self):
   for mode in ['C1','C1_reconcile']:
    with self.subTest(mode=mode),tempfile.TemporaryDirectory() as d:
-    args,pre,runtime,receipt=self.setup_call(d,mode);real=op.digest;events=[]
+    args,pre,runtime,receipt=self.setup_call(d,mode);real=op.common.digest;events=[]
     def digest(b):return op.EXPECTED_DB_SHA if b==URI.encode() else real(b)
     def run(argv,**kw):
      events.append('preflight' if '--validate-operation' in argv else 'sql_child')
@@ -57,7 +57,7 @@ class OperatorTest(unittest.TestCase):
      self.assertEqual(kw['env']['WAKA_BACKGROUND_JOB_AUTODRAIN'],'0');self.assertFalse(any('KEY' in k or k in ['AWS_ACCESS_KEY_ID','AWS_SECRET_ACCESS_KEY'] for k in kw['env']));self.assertNotIn(URI,argv);self.assertEqual(json.loads(kw['input'])['attestation']['runtimeConfigurationRegion'],'us-west-2');return subprocess.CompletedProcess(argv,0,json.dumps(receipt),'PRIVATE_DISCARDED_STDERR')
     def aws(argv):
      self.assertIn('us-west-2',argv);events.append(argv[0]);self.assertNotIn('KEY',' '.join(argv));return {'account':op.ACCOUNT} if argv[0]=='sts' else runtime
-    with patch.object(op.sys,'argv',args),patch.dict(os.environ,{'AWS_REGION':'us-east-1','AWS_DEFAULT_REGION':'us-east-1','OPENROUTER_API_KEY':'PRIVATE_KEY'}),patch.object(op.subprocess,'check_output',return_value='v20.20.2'),patch.object(op.subprocess,'run',side_effect=run),patch.object(op,'run_cutover_child',side_effect=lambda argv,**kw:(run(argv,**kw),False)),patch.object(op,'aws',side_effect=aws),patch.object(op,'digest',side_effect=digest):
+    with patch.object(op.sys,'argv',args),patch.dict(os.environ,{'AWS_REGION':'us-east-1','AWS_DEFAULT_REGION':'us-east-1','OPENROUTER_API_KEY':'PRIVATE_KEY'}),patch.object(op.subprocess,'check_output',return_value='v20.20.2'),patch.object(op.subprocess,'run',side_effect=run),patch.object(op,'run_cutover_child',side_effect=lambda argv,**kw:(run(argv,**kw),False)),patch.object(op.common,'aws',side_effect=aws),patch.object(op.common,'digest',side_effect=digest):
      out=io.StringIO()
      with redirect_stdout(out):self.assertEqual(op.main(),0)
      self.assertEqual(events,['preflight','sts','lambda','sql_child']);self.assertNotIn('PRIVATE',out.getvalue());self.assertNotIn(URI,out.getvalue())
@@ -73,6 +73,11 @@ class OperatorTest(unittest.TestCase):
    for result in [subprocess.CompletedProcess([],1,json.dumps(r),'PRIVATE_FATAL'),subprocess.CompletedProcess([],0,'','PRIVATE_FATAL')]:
     with self.assertRaises(op.Refusal) as c:op.receipt_acceptance(result,'C1',pre['operationSha256'],r['bundleSha256'],pre['intentSha256'])
     self.assertEqual(c.exception.code,'child_unknown')
+ def test_reconcile_receipt_accepts_moved_not_activated(self):
+  with tempfile.TemporaryDirectory() as d:
+   _,pre,_,r=self.setup_call(d,'C1_reconcile')
+   for outcome in ['after','before_or_in_flight','moved_not_activated','hold']:
+    self.assertEqual(op.receipt_acceptance(subprocess.CompletedProcess([],0,json.dumps({**r,'outcome':outcome}),''),'C1_reconcile',pre['operationSha256'],r['bundleSha256'],pre['intentSha256'])['outcome'],outcome)
  def test_no_unknown_receipt_fields_or_false_billing_coverage_claims(self):
   with tempfile.TemporaryDirectory() as d:
    _,pre,_,r=self.setup_call(d)
@@ -90,8 +95,8 @@ class ProductionTarget(unittest.TestCase):
    intent={'version':'embedding-cutover-v1','mode':'covered','profiles':[{'id':'PRIVATE_PROFILE'}],'thresholdPolicy':'embedding2.dev-candidates.v1','approvedDbSha256':operation_sha or pinned,'expiresAt':(datetime.now(timezone.utc)+timedelta(hours=1)).isoformat()}
    operation=intent if mode=='C1' else {'version':'embedding-cutover-read-v1','intent':intent,'intentSha256':'c'*64,'approvedDbSha256':operation_sha or pinned,'expiresAt':intent['expiresAt'],'maxDurationMs':5000}
    file=p/'operation.json';file.write_text(json.dumps(operation,separators=(',',':')));file.chmod(0o600)
-   sha=op.digest(file.read_bytes());bs=op.digest(bundle.read_bytes())
-   args=['operator','--execute-reviewed','--bundle',str(bundle),'--operation',str(file),'--invocation','12345678-1234-4234-8234-123456789012','--approved-bundle-sha',bs,'--approved-operation-sha',sha,'--approved-operator-sha',op.digest(Path(op.__file__).read_bytes()),'--target',target]+([] if identity is None else ['--expect-identity',identity])
+   sha=op.common.digest(file.read_bytes());bs=op.common.digest(bundle.read_bytes())
+   args=['operator','--execute-reviewed','--bundle',str(bundle),'--operation',str(file),'--invocation','12345678-1234-4234-8234-123456789012','--approved-bundle-sha',bs,'--approved-operation-sha',sha,'--approved-operator-sha',op.common.digest(Path(op.__file__).read_bytes()),'--target',target]+([] if identity is None else ['--expect-identity',identity])
    pre={'passed':True,'mode':'preflight','operationSha256':sha,'intentSha256':'c'*64,'operationKind':mode}
    receipt={'passed':True,'mode':mode,'executionRegion':'us-east-1','runtimeConfigurationRegion':'us-west-2','bundleSha256':bs,'operationSha256':sha,'intentSha256':'c'*64,'profiles':1,'outcome':'activated' if mode=='C1' else 'after','providerCalls':0,'memoryTextMutations':0,'currentCoverageProven':False,'billingProven':False,'activationReplayAuthorized':False,'privateMetadataSha256':'a'*64,'privateMetadataBytes':300,'privateMetadataMode':'0600'}
    runtime={'arn':prod['arn'],'app':json.dumps({'name':'waka','stage':'production'}),'stage':'production','db':self.URI,**(runtime_change or {})};events=[];children=[]
@@ -103,7 +108,7 @@ class ProductionTarget(unittest.TestCase):
     return {'account':'182498323408'} if argv[0]=='sts' else runtime
    phrase=f'C1 production {sha[:12]}';err=io.StringIO()
    confirmation=patch.object(op.common,'read_confirmation',side_effect=(lambda:phrase if answer is True else answer) if isinstance(answer,(bool,str)) else op.Refusal('confirmation_required'))
-   with patch.object(op.sys,'argv',args),patch.dict(os.environ,{'AWS_REGION':'us-east-1','AWS_DEFAULT_REGION':'us-east-1'}),patch.object(op.subprocess,'check_output',return_value='v20.20.2'),patch.object(op.subprocess,'run',side_effect=run),patch.object(op,'run_cutover_child',side_effect=child),patch.object(op,'aws',side_effect=aws),confirmation as asked,patch.object(op.sys,'stderr',err):
+   with patch.object(op.sys,'argv',args),patch.dict(os.environ,{'AWS_REGION':'us-east-1','AWS_DEFAULT_REGION':'us-east-1'}),patch.object(op.subprocess,'check_output',return_value='v20.20.2'),patch.object(op.subprocess,'run',side_effect=run),patch.object(op,'run_cutover_child',side_effect=child),patch.object(op.common,'aws',side_effect=aws),confirmation as asked,patch.object(op.sys,'stderr',err):
     out=io.StringIO()
     with redirect_stdout(out):
      try:code,refusal=op.main(),None
@@ -136,10 +141,10 @@ class ProductionTarget(unittest.TestCase):
    p=Path(d);bundle=p/'bundle.mjs';bundle.write_text('offline only')
    intent={'version':'embedding-cutover-v1','approvedDbSha256':op.EXPECTED_DB_SHA,'expiresAt':(datetime.now(timezone.utc)+timedelta(hours=1)).isoformat()}
    file=p/'operation.json';file.write_text(json.dumps(intent,separators=(',',':')));file.chmod(0o600)
-   pre={'passed':True,'mode':'preflight','operationSha256':op.digest(file.read_bytes()),'intentSha256':'c'*64,'operationKind':'C1'}
-   args=['operator','--execute-reviewed','--bundle',str(bundle),'--operation',str(file),'--invocation','12345678-1234-4234-8234-123456789012','--approved-bundle-sha',op.digest(bundle.read_bytes()),'--approved-operation-sha',pre['operationSha256'],'--approved-operator-sha',op.digest(Path(op.__file__).read_bytes())]
-   runtime={'arn':op.ARN,'app':json.dumps({'name':'waka','stage':'development'}),'stage':'development','db':URI};real=op.digest
-   with patch.object(op.sys,'argv',args),patch.dict(os.environ,{'AWS_REGION':'us-east-1','AWS_DEFAULT_REGION':'us-east-1'}),patch.object(op.subprocess,'check_output',return_value='v20.20.2'),patch.object(op.subprocess,'run',return_value=subprocess.CompletedProcess([],0,json.dumps(pre),'')),patch.object(op,'run_cutover_child',return_value=(subprocess.CompletedProcess([],1,'','PRIVATE'),False)),patch.object(op,'aws',side_effect=[{'account':op.ACCOUNT},runtime]),patch.object(op,'digest',side_effect=lambda b:op.EXPECTED_DB_SHA if b==URI.encode() else real(b)):
+   pre={'passed':True,'mode':'preflight','operationSha256':op.common.digest(file.read_bytes()),'intentSha256':'c'*64,'operationKind':'C1'}
+   args=['operator','--execute-reviewed','--bundle',str(bundle),'--operation',str(file),'--invocation','12345678-1234-4234-8234-123456789012','--approved-bundle-sha',op.common.digest(bundle.read_bytes()),'--approved-operation-sha',pre['operationSha256'],'--approved-operator-sha',op.common.digest(Path(op.__file__).read_bytes())]
+   runtime={'arn':op.ARN,'app':json.dumps({'name':'waka','stage':'development'}),'stage':'development','db':URI};real=op.common.digest
+   with patch.object(op.sys,'argv',args),patch.dict(os.environ,{'AWS_REGION':'us-east-1','AWS_DEFAULT_REGION':'us-east-1'}),patch.object(op.subprocess,'check_output',return_value='v20.20.2'),patch.object(op.subprocess,'run',return_value=subprocess.CompletedProcess([],0,json.dumps(pre),'')),patch.object(op,'run_cutover_child',return_value=(subprocess.CompletedProcess([],1,'','PRIVATE'),False)),patch.object(op.common,'aws',side_effect=[{'account':op.ACCOUNT},runtime]),patch.object(op.common,'digest',side_effect=lambda b:op.EXPECTED_DB_SHA if b==URI.encode() else real(b)):
     with self.assertRaises(op.Refusal) as c:op.main()
     self.assertEqual(c.exception.code,'child_unknown');self.assertTrue(op.sql_may_have_started)
     self.assertIn('never rerun C1',op.common.failure_after_spawn(op.MODE[0])['recovery'])
