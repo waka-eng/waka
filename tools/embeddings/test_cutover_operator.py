@@ -111,7 +111,7 @@ class ProductionTarget(unittest.TestCase):
    for text in [out.getvalue(),err.getvalue()]:self.assertNotIn('PRIVATE',text)
    return {'code':code,'refusal':refusal,'events':events,'children':children,'asked':asked.call_count,'stderr':err.getvalue(),'sqlMayHaveStarted':op.sql_may_have_started}
  def test_unpinned_or_unidentified_production_refuses_before_any_tool(self):
-  self.assertEqual(op.TARGETS['production']['db'],'')
+  self.assertRegex(op.TARGETS['production']['db'],r'^(|[a-f0-9]{64})$')
   r=self.call(pin=False);self.assertEqual(r['refusal'],'production_unpinned');self.assertEqual(r['events'],[])
   for identity in [None,'',self.IDENTITY+'x','development:182498323408:waka-development-BackgroundWorkerFunction-xxbrbmcx']:
    r=self.call(identity=identity);self.assertEqual(r['refusal'],'production_identity');self.assertEqual(r['events'],[])
@@ -122,7 +122,7 @@ class ProductionTarget(unittest.TestCase):
   wrong=self.call(answer='C1 production');self.assertEqual(wrong['refusal'],'confirmation_refused');self.assertEqual(wrong['children'],[])
   ok=self.call(answer=True);self.assertEqual(ok['code'],0);self.assertEqual(ok['events'],['preflight','sts','lambda','sql_child'])
   self.assertIn('PRODUCTION C1',ok['stderr']);self.assertIn('Never rerun C1',ok['stderr'])
-  self.assertEqual(set(ok['children'][0]['confirmation']),{'phrase','confirmedAt','nonce'});self.assertEqual(ok['children'][0]['confirmation']['phrase'][:14],'C1 production ')
+  self.assertEqual(set(ok['children'][0]['confirmation']),{'phrase','invocationId','confirmedAt','nonce'});self.assertEqual(ok['children'][0]['confirmation']['invocationId'],'12345678-1234-4234-8234-123456789012');self.assertEqual(ok['children'][0]['confirmation']['phrase'][:14],'C1 production ')
   self.assertEqual(ok['children'][0]['attestation'],{'accountId':'182498323408','stage':'production','workerArn':op.TARGETS['production']['arn'],'appName':'waka','appStage':'production','executionRegion':'us-east-1','runtimeConfigurationRegion':'us-west-2'})
  def test_read_reconcile_is_not_a_mutation_and_never_asks(self):
   r=self.call('C1_reconcile');self.assertEqual(r['code'],0);self.assertEqual(r['asked'],0);self.assertNotIn('confirmation',r['children'][0])
@@ -149,4 +149,21 @@ class ProductionTarget(unittest.TestCase):
  def test_development_default_never_asks(self):
   with patch.object(op.common,'read_confirmation') as asked:
    t=OperatorTest('test_success_and_read_are_keyless_no_wake_and_have_six_second_child_cap');t.test_success_and_read_are_keyless_no_wake_and_have_six_second_child_cap();asked.assert_not_called()
+class DefiniteRefusal(unittest.TestCase):
+ SHA='e'*64
+ def receipt(self,**change):
+  v={'passed':False,'mode':'C1','phase':'sql','code':'stale','operationSha256':self.SHA,'sqlMayHaveStarted':True,'transactionTimeoutObserved':False,'outcome':'refused_before_commit','providerCalls':0,'memoryTextMutations':0,'activationReplayAuthorized':False};v.update(change);return json.dumps(v)
+ def test_accepts_only_closed_receipts_that_prove_nothing_committed(self):
+  f=op.common.definite_c1_refusal
+  self.assertEqual(f(1,False,self.receipt(),'C1',self.SHA)['outcome'],'refused_before_commit')
+  self.assertEqual(f(1,False,self.receipt(phase='target',code='identity',sqlMayHaveStarted=False,outcome='not_started'),'C1',self.SHA)['outcome'],'not_started')
+  for bad in [self.receipt(outcome='unknown'),self.receipt(transactionTimeoutObserved=True),self.receipt(code='operation_refused'),self.receipt(phase='private_report'),self.receipt(operationSha256='f'*64),
+              self.receipt(outcome='not_started'),self.receipt(phase='sql',sqlMayHaveStarted=False,outcome='not_started'),self.receipt(extra=1),self.receipt(mode='C1_reconcile'),'not json']:
+   self.assertIsNone(f(1,False,bad,'C1',self.SHA),bad)
+  self.assertIsNone(f(1,True,self.receipt(),'C1',self.SHA));self.assertIsNone(f(0,False,self.receipt(),'C1',self.SHA));self.assertIsNone(f(1,False,self.receipt(),'C1_reconcile',self.SHA))
+ def test_wrapper_reports_a_definite_refusal_as_not_activated(self):
+  t=ProductionTarget()
+  with patch.object(op.common,'definite_c1_refusal',return_value={'code':'stale','phase':'sql','sqlMayHaveStarted':True,'outcome':'refused_before_commit'}):
+   r=t.call(answer=True)
+  self.assertEqual(r['code'],1);self.assertFalse(r['sqlMayHaveStarted'])
 if __name__=='__main__':unittest.main()

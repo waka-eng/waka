@@ -10,7 +10,8 @@ import {createHash,randomUUID} from 'node:crypto';
 import {EMBEDDING_2_SPACE} from './embedding-2-space.js';
 let folder:string,bundle:string,sha:string;
 const root=resolve(process.cwd(),'../..'),env={PATH:process.env.PATH??'',LANG:'C.UTF-8'};
-beforeAll(async()=>{await mkdir('/tmp/waka-embedding-2-20261114',{recursive:true});folder=await mkdtemp('/tmp/waka-embedding-2-20261114/operator-cli-');const result=JSON.parse(execFileSync(process.execPath,[join(root,'tools/embeddings/build-shadow-operator.mjs'),folder],{cwd:root,env,encoding:'utf8'}));sha=result.bundleSha256;bundle=join(folder,'shadow-index-'+sha+'.mjs');});
+beforeAll(async()=>{await mkdir('/tmp/waka-embedding-2-20261114',{recursive:true});folder=await mkdtemp('/tmp/waka-embedding-2-20261114/operator-cli-');const result=JSON.parse(execFileSync(process.execPath,[join(root,'tools/embeddings/build-shadow-operator.mjs'),folder],{cwd:root,env,encoding:'utf8'}));sha=result.bundleSha256;bundle=join(folder,'shadow-index-'+sha+'.mjs');
+ expect(result.sourceHead).toMatch(/^[a-f0-9]{40}$/);expect(typeof result.sourceWorktreeDirty).toBe('boolean');expect(result.productionCapable).toBe(!result.sourceWorktreeDirty);});
 afterAll(async()=>{if(folder)await rm(folder,{recursive:true,force:true});});
 function run(args:string[],body?:unknown){const r=spawnSync(process.execPath,[bundle,...args],{input:body===undefined?'':JSON.stringify(body),env,encoding:'utf8',timeout:5000});expect(r.status).toBe(1);expect(r.stdout).not.toContain('PRIVATE_SYNTHETIC');return JSON.parse(r.stdout);}
 it('refuses absent/exact-wrong execution hashes before input or SQL',()=>{

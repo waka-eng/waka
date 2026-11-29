@@ -8,7 +8,6 @@ AWS returns its full configuration to the CLI; --query narrows CLI stdout.
 No claim of service-level field permissions, ZDR or a hard USD cap is made.
 """
 import argparse
-from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -20,7 +19,7 @@ import sys
 import types
 from urllib.parse import urlparse
 
-COMMON_SHA = "54d57136c95b323f8094fdab3473ad967adfac3e62823dd5a284018b7473b976"
+COMMON_SHA = "4269020a518d1aed6da63c82cc66578df0349118b6dec9e11548504c8cc7b9c8"
 
 
 def _load_common():
@@ -33,8 +32,10 @@ def _load_common():
         module = types.ModuleType("waka_embedding_operator_common"); module.__file__ = str(path)
         exec(compile(raw, str(path), "exec"), module.__dict__)
         return module
-    except Exception:
-        print(json.dumps({"passed": False, "phase": "operator", "code": "common_guard", "retryAuthorized": False})); sys.exit(1)
+    except Exception as error:
+        # A shared module that loaded but refused its own table stays visible.
+        code = error.code if type(error).__name__ == "Refusal" and getattr(error, "code", None) == "targets_guard" else "common_guard"
+        print(json.dumps({"passed": False, "phase": "operator", "code": code, "retryAuthorized": False})); sys.exit(1)
 
 
 common = _load_common()
@@ -87,9 +88,14 @@ def main():
             raise Refusal("approval", "hash_required")
     if digest(Path(__file__).read_bytes()) != args.approved_operator_sha:
         raise Refusal("operator", "source_guard")
+    # Read and verify the bundle once; only that private copy ever runs.
+    with common.verified_bundle(args.bundle, args.approved_bundle_sha) as bundle:
+        return run_verified(args, bundle)
+
+
+def run_verified(args, bundle):
+    global CHILD_STARTED
     manifest_path = Path(args.manifest)
-    if digest(Path(args.bundle).read_bytes()) != args.approved_bundle_sha:
-        raise Refusal("bundle", "source_guard")
     if stat.S_IMODE(manifest_path.stat().st_mode) != 0o600:
         raise Refusal("manifest", "private_file_required")
     raw_manifest = manifest_path.read_bytes().rstrip(b"\n")
@@ -97,7 +103,7 @@ def main():
         raise Refusal("manifest", "source_guard")
     manifest = json.loads(raw_manifest)
     try:
-        if datetime.fromisoformat(manifest["expiresAt"].replace("Z", "+00:00")) <= datetime.now(timezone.utc):
+        if common.seconds_left(manifest["expiresAt"]) <= 0:
             raise Refusal("manifest", "approval_expired")
     except Refusal:
         raise
@@ -175,7 +181,7 @@ def main():
                       f"Worst case for this manifest: {manifest['maxFormattedInputBytes']} bytes >= tokens at USD{caps['priceUsdPerMillion']}/M = USD{caps['worstCaseUsd']:.4f} (your cap USD{caps['maxSpendUsd']}). Not an invoice.",
                       common.DATA_NOTICE,
                       f"Worker OpenRouter privacy settings: data_collection={privacy['dataCollection'] or 'unset'}, require_zdr={privacy['requireZdr'] or 'unset'}."]
-        payload["confirmation"] = common.confirm(lines, args.mode, args.approved_manifest_sha)
+        payload["confirmation"] = common.confirm(lines, args.mode, args.approved_manifest_sha, args.invocation)
         if caps:
             payload["caps"] = {k: caps[k] for k in ["maxProfiles", "maxCells", "maxSpendUsd", "priceUsdPerMillion"]}
         # The human may have waited: the manifest must still be live.
@@ -183,9 +189,8 @@ def main():
             raise Refusal("manifest", "approval_expired")
     env = {k: v for k, v in os.environ.items() if k in ["PATH", "LANG", "LC_ALL", "TZ"]}
     env["WAKA_BACKGROUND_JOB_AUTODRAIN"] = "0"
-    with common.verified_bundle(args.bundle, args.approved_bundle_sha) as bundle:
-        CHILD_STARTED = True
-        result = subprocess.run(["node", bundle, "--execute", "--approved-sha", args.approved_bundle_sha], input=json.dumps(payload), capture_output=True, text=True, env=env, timeout=75)
+    CHILD_STARTED = True
+    result = subprocess.run(["node", bundle, "--execute", "--approved-sha", args.approved_bundle_sha], input=json.dumps(payload), capture_output=True, text=True, env=env, timeout=75)
     metadata.clear(); payload.clear(); uri = None
     if len(result.stdout.encode()) > 65536:
         raise Refusal("runner", "receipt_size")

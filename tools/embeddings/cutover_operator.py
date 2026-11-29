@@ -7,9 +7,8 @@ A fatal/nonzero/missing child receipt is UNKNOWN, never mutation replay.
 """
 import argparse, hashlib, json, os, re, stat, subprocess, sys, types
 from pathlib import Path
-from datetime import datetime,timezone
 from urllib.parse import urlparse,parse_qs
-COMMON_SHA='54d57136c95b323f8094fdab3473ad967adfac3e62823dd5a284018b7473b976'
+COMMON_SHA='4269020a518d1aed6da63c82cc66578df0349118b6dec9e11548504c8cc7b9c8'
 def _load_common():
     # Execute only the shared table/gate bytes this hashed wrapper pins.
     path=Path(__file__).with_name('operator_common.py')
@@ -18,8 +17,10 @@ def _load_common():
         if hashlib.sha256(raw).hexdigest()!=COMMON_SHA:raise ValueError()
         module=types.ModuleType('waka_embedding_operator_common');module.__file__=str(path)
         exec(compile(raw,str(path),'exec'),module.__dict__);return module
-    except Exception:
-        print(json.dumps({'passed':False,'code':'common_guard','sqlMayHaveStarted':False,'outcome':'not_started','activationReplayAuthorized':False}));sys.exit(1)
+    except Exception as error:
+        # A shared module that loaded but refused its own table stays visible.
+        code=error.code if type(error).__name__=='Refusal' and getattr(error,'code',None)=='targets_guard' else 'common_guard'
+        print(json.dumps({'passed':False,'code':code,'sqlMayHaveStarted':False,'outcome':'not_started','activationReplayAuthorized':False}));sys.exit(1)
 common=_load_common()
 Refusal=common.Refusal
 TARGETS=common.TARGETS
@@ -67,7 +68,10 @@ def main():
     a=p.parse_args()
     if not a.execute_reviewed:raise Refusal('explicit_execution_required')
     if any(not re.fullmatch(r'[a-f0-9]{64}',v) for v in [a.approved_bundle_sha,a.approved_operation_sha,a.approved_operator_sha]):raise Refusal('approval_hash')
-    if digest(Path(__file__).read_bytes())!=a.approved_operator_sha or digest(Path(a.bundle).read_bytes())!=a.approved_bundle_sha:raise Refusal('source_guard')
+    if digest(Path(__file__).read_bytes())!=a.approved_operator_sha:raise Refusal('source_guard')
+    # Read and verify the bundle once; only that private copy ever runs.
+    with common.verified_bundle(a.bundle,a.approved_bundle_sha) as bundle:return run_verified(a,bundle)
+def run_verified(a,bundle):
     op=Path(a.operation)
     if op.is_symlink() or not op.is_file() or stat.S_IMODE(op.stat().st_mode)!=0o600 or op.stat().st_size>32768:raise Refusal('operation_private')
     body=op.read_bytes()
@@ -79,7 +83,7 @@ def main():
     t=common.select_target(a.target,a.expect_identity)
     if mode is None or not common.fingerprint_matches(t,operation.get('approvedDbSha256')):raise Refusal('operation')
     try:
-        left=(datetime.fromisoformat(operation['expiresAt'].replace('Z','+00:00'))-datetime.now(timezone.utc)).total_seconds()
+        left=common.seconds_left(operation['expiresAt'])
         if not 0<left<=7200:raise ValueError()
     except Exception:raise Refusal('expiry')
     if not re.fullmatch(r'[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}',a.invocation):raise Refusal('invocation')
@@ -88,7 +92,7 @@ def main():
     if os.environ.get('AWS_REGION')!='us-east-1' or os.environ.get('AWS_DEFAULT_REGION')!='us-east-1':raise Refusal('native_region')
     node=subprocess.check_output(['node','--version'],text=True,timeout=3).strip()
     if not re.fullmatch(r'v20\.\d+\.\d+',node):raise Refusal('node_version')
-    with common.verified_bundle(a.bundle,a.approved_bundle_sha) as bundle:return attested_run(a,operation,mode,bundle,t)
+    return attested_run(a,operation,mode,bundle,t)
 def attested_run(a,operation,mode,bundle,t):
     global sql_may_have_started,child_exit,child_deadline
     pre=subprocess.run(['node',bundle,'--validate-operation','--approved-sha',a.approved_bundle_sha],input=json.dumps({'operation':operation}),capture_output=True,text=True,timeout=3)
@@ -113,8 +117,8 @@ def attested_run(a,operation,mode,bundle,t):
         confirmation=common.confirm([f"PRODUCTION C1. Attested {common.identity_string(t)}; DB fingerprint matches the reviewed production pin.",
                  f"Operation {a.approved_operation_sha[:12]}: atomically activates Embedding2 ({operation.get('thresholdPolicy')}) for {len(operation.get('profiles',[]))} profile(s) of one account, mode {operation.get('mode')}.",
                  "Zero provider calls. After activation, ordinary metered indexing/derivation resumes for these profiles.",
-                 "Never rerun C1 after an unknown outcome: reconcile with a C1_reconcile read operation instead."],'C1',a.approved_operation_sha)
-    if (datetime.fromisoformat(operation['expiresAt'].replace('Z','+00:00'))-datetime.now(timezone.utc)).total_seconds()<=6:raise Refusal('expiry')
+                 "Never rerun C1 after an unknown outcome: reconcile with a C1_reconcile read operation instead."],'C1',a.approved_operation_sha,a.invocation)
+    if common.seconds_left(operation['expiresAt'])<=6:raise Refusal('expiry')
     payload={'operation':operation,'operationSha256':a.approved_operation_sha,'invocationId':a.invocation,'dbUrl':uri,'attestation':{'accountId':t['account'],'stage':t['stage'],'workerArn':t['arn'],'appName':t['appName'],'appStage':t['appStage'],'executionRegion':'us-east-1','runtimeConfigurationRegion':'us-west-2'}}
     if confirmation:payload['confirmation']=confirmation
     env={k:v for k,v in os.environ.items() if k in ['PATH','LANG','LC_ALL','TZ','AWS_REGION','AWS_DEFAULT_REGION']};env['WAKA_BACKGROUND_JOB_AUTODRAIN']='0'
@@ -125,6 +129,11 @@ def attested_run(a,operation,mode,bundle,t):
     child_exit=r.returncode
     payload.clear();runtime.clear();uri=None
     if child_deadline:raise Refusal('deadline')
+    refused=common.definite_c1_refusal(r.returncode,child_deadline,r.stdout,mode,a.approved_operation_sha)
+    if refused:
+        # The child proved nothing committed; report its closed refusal, not UNKNOWN.
+        sql_may_have_started=False
+        print(json.dumps({'passed':False,'code':refused['code'],'phase':refused['phase'],'sqlMayHaveStarted':refused['sqlMayHaveStarted'],'childExit':child_exit,'childDeadlineReached':False,'outcome':refused['outcome'],'activationReplayAuthorized':False,'writeOrDispatchOutcomeMayBeUnknown':False,'recovery':common.RECOVERY['C1_not_activated']}));return 1
     receipt=receipt_acceptance(r,mode,a.approved_operation_sha,a.approved_bundle_sha,check['intentSha256'])
     receipt.update(childExit=child_exit,childDeadlineReached=child_deadline)
     print(json.dumps(receipt,separators=(',',':')));return 0

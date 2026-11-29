@@ -22,6 +22,7 @@ import {prepareEmbeddingShadowBuild,runEmbeddingShadowBatch,embeddingShadowManif
 import {EMBEDDING_2_SPACE} from '../../src/lib/embedding-2-space.js';
 import {EMBEDDING_2_CANDIDATE_POLICY} from '../../src/lib/embedding-policy.js';
 import {insertHumanProfile} from '../../src/lib/new-human-profile.js';
+import {OpenRouterHttpError} from '../../src/lib/openrouter-http.js';
 let t:TestDatabase;
 beforeAll(async()=>{
  const u=new URL(process.env.DB_CONNECTION_URL!);expect(['localhost','127.0.0.1']).toContain(u.hostname);
@@ -194,4 +195,37 @@ it('avoids reverse-order delete/type row waits with NOWAIT and never changes a f
   await expect(attempt).rejects.toBeDefined();await running;await p.raw.end();
   if(mode==='type')expect((await t.sql`SELECT active_epoch::text AS epoch FROM profile_embedding_indexes WHERE profile_id=${f.profileId}`)[0].epoch).toBe('0');
  }
+});
+it('pre-C1 recovery: a definite D1 http failure is skipped by its manifest, retried once by a fresh manifest, then C1 activates',async()=>{
+ const[a]=await t.sql`INSERT INTO accounts(email) VALUES(${randomUUID()+'@example.test'}) RETURNING id`;
+ const[p]=await t.sql`INSERT INTO profiles(account_id,type,name) VALUES(${a.id},'human','Synthetic recovery profile') RETURNING id,type`;
+ for(const words of ['First synthetic words.','Second synthetic words.'])await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${p.id},${words})`;
+ const make=(allowance:number):EmbeddingShadowManifest=>({version:'embedding2-shadow-v1',accountId:a.id,profiles:[{id:p.id,epoch:'0'}],targetSpace:EMBEDDING_2_SPACE.id,approvedDbSha256:'a'.repeat(64),expiresAt:new Date(Date.now()+3600000).toISOString(),maxInventoryCells:10,maxCellsPerInvocation:10,maxRequests:10,maxFormattedInputBytes:1000000,maxDurationMs:60000,operationalAllowanceUsd:allowance});
+ const first=make(.5),firstHash=embeddingShadowManifestHash(first);let fail=true;
+ const client={model:EMBEDDING_2_SPACE.id,dimensions:768,embed:vi.fn(async()=>{if(fail){fail=false;throw new OpenRouterHttpError('synthetic definite failure',400);}return vec();})};
+ await prepareEmbeddingShadowBuild(t.db,first,firstHash);
+ await expect(runEmbeddingShadowBatch(t.db,first,firstHash,{client})).rejects.toMatchObject({code:'provider_refused'});
+ expect((await t.sql`SELECT status,http_status FROM embedding_index_attempts WHERE manifest_hash=${firstHash}`).map(r=>[r.status,r.http_status])).toEqual([['http_failed',400]]);
+ // Same manifest: the definite failure is skipped, never re-dispatched; the other cell completes.
+ const again=await runEmbeddingShadowBatch(t.db,first,firstHash,{client});
+ expect(again).toMatchObject({completedCells:1,definiteFailedCellsSkipped:1});expect(client.embed).toHaveBeenCalledTimes(2);
+ expect((await runEmbeddingShadowBatch(t.db,first,firstHash,{client}))).toMatchObject({completedCells:0,definiteFailedCellsSkipped:1});expect(client.embed).toHaveBeenCalledTimes(2);
+ // Fresh, separately approved manifest: exactly one new attempt for the failed cell.
+ const second=make(.6),secondHash=embeddingShadowManifestHash(second);expect(secondHash).not.toBe(firstHash);
+ expect(await runEmbeddingShadowBatch(t.db,second,secondHash,{client})).toMatchObject({completedCells:1,definiteFailedCellsSkipped:0});expect(client.embed).toHaveBeenCalledTimes(3);
+ expect((await t.sql`SELECT count(*)::int AS n FROM embedding_index_attempts WHERE profile_id=${p.id} AND status IN ('reserved','received','unknown')`)[0].n).toBe(0);
+ const m=await manifest({accountId:a.id,profileId:p.id,type:'human',sourceId:'covered',client:client as never});
+ expect(await activateEmbeddingIndex(t.db,m)).toMatchObject({activated:true,coverage:{complete:true}});
+});
+it('never skips a cell whose attempt outcome is unknown',async()=>{
+ const[a]=await t.sql`INSERT INTO accounts(email) VALUES(${randomUUID()+'@example.test'}) RETURNING id`;
+ const[p]=await t.sql`INSERT INTO profiles(account_id,type,name) VALUES(${a.id},'human','Synthetic unknown profile') RETURNING id`;
+ await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${p.id},'Unknown synthetic words.')`;
+ const m:EmbeddingShadowManifest={version:'embedding2-shadow-v1',accountId:a.id,profiles:[{id:p.id,epoch:'0'}],targetSpace:EMBEDDING_2_SPACE.id,approvedDbSha256:'a'.repeat(64),expiresAt:new Date(Date.now()+3600000).toISOString(),maxInventoryCells:10,maxCellsPerInvocation:10,maxRequests:10,maxFormattedInputBytes:1000000,maxDurationMs:60000,operationalAllowanceUsd:.5},h=embeddingShadowManifestHash(m);
+ const client={model:EMBEDDING_2_SPACE.id,dimensions:768,embed:vi.fn(async()=>{throw new Error('synthetic lost transport');})};
+ await prepareEmbeddingShadowBuild(t.db,m,h);
+ await expect(runEmbeddingShadowBatch(t.db,m,h,{client})).rejects.toMatchObject({code:'outcome_unknown'});
+ await expect(runEmbeddingShadowBatch(t.db,m,h,{client})).rejects.toMatchObject({code:'outcome_unknown'});expect(client.embed).toHaveBeenCalledTimes(1);
+ const other={...m,operationalAllowanceUsd:.6},otherHash=embeddingShadowManifestHash(other);
+ await expect(runEmbeddingShadowBatch(t.db,other,otherHash,{client})).rejects.toMatchObject({code:'outcome_unknown'});expect(client.embed).toHaveBeenCalledTimes(1);
 });

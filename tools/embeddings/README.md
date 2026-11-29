@@ -88,10 +88,15 @@ DB URI SHA256 in the single table `operator-targets.json` (bundled by the Node
 children, loaded by the wrappers through hash-pinned `operator_common.py`;
 `sync_pins.py` updates the pins). Every target's manifest and URI must carry
 that target's own pin. Every production mutation asks for a typed
-per-manifest confirmation, and the hashed child re-verifies the resulting
-token; production D1 also needs operator caps (re-checked in the child),
+per-manifest confirmation. The resulting token is bound to that hash and
+invocation, expires after 120 s and is recorded in the child's once marker, so
+it authorizes one invocation; it proves the wrapper's confirmation flow ran,
+not that a person was present. Production children also refuse bundles built
+from a dirty tree; production D1 also needs operator caps (re-checked in the child),
 denied OpenRouter data collection, and prints the data/spend notice.
-Production `R1_signal` sends no worker wake. Wrappers execute a private copy
+Production `R1_signal` sends no worker wake, and it is not a pre-C1 recovery:
+a definite D1 failure is skipped by its manifest and retried once by a fresh
+manifest (see the runbook, step 7). Wrappers execute a private copy
 of the verified bundle bytes. See
 [the production runbook](../../docs/operations/production-embedding-cutover-runbook.md).
 Any other target or region still requires separate source/identity review.

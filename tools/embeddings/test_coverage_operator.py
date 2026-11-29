@@ -94,7 +94,7 @@ class ProductionTarget(unittest.TestCase):
      try:return {'code':op.main(),'refusal':None,'reads':reads.call_count,'children':children,'out':out.getvalue()}
      except op.Refusal as e:return {'code':None,'refusal':e.code,'reads':reads.call_count,'children':children,'out':out.getvalue()}
  def test_unpinned_production_refuses_before_aws(self):
-  self.assertEqual(op.TARGETS['production']['db'],'');r=self.call(pin=False);self.assertEqual(r['refusal'],'production_unpinned');self.assertEqual(r['reads'],0)
+  self.assertRegex(op.TARGETS['production']['db'],r'^(|[a-f0-9]{64})$');r=self.call(pin=False);self.assertEqual(r['refusal'],'production_unpinned');self.assertEqual(r['reads'],0)
  def test_production_requires_exact_typed_identity_before_aws(self):
   for identity in [None,'','production',self.IDENTITY.upper(),self.IDENTITY.replace('bantheuk','xxbrbmcx')]:
    r=self.call(identity=identity);self.assertEqual(r['refusal'],'production_identity');self.assertEqual(r['reads'],0)

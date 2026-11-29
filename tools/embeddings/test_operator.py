@@ -159,7 +159,7 @@ class ProductionTarget(unittest.TestCase):
             return {"code": code, "refusal": refusal, "events": events, "children": child_inputs, "executed": executed, "asked": asked.call_count, "stderr": err.getvalue(), "out": out.getvalue(), "failure": failure}
 
     def test_production_refuses_while_db_fingerprint_is_unpinned_before_any_tool(self):
-        self.assertEqual(operator.TARGETS["production"]["db"], "")
+        self.assertRegex(operator.TARGETS["production"]["db"], r"^(|[a-f0-9]{64})$")  # unpinned today, or a valid reviewed pin
         r = self.call(pin=False); self.assertEqual(r["refusal"], "production_unpinned"); self.assertEqual(r["events"], [])
 
     def test_production_refuses_without_exact_typed_identity_before_any_tool(self):
@@ -218,7 +218,7 @@ class ProductionTarget(unittest.TestCase):
                 ok = self.call(mode, answer=True); self.assertEqual(ok["code"], 0); self.assertEqual(len(ok["children"]), 1)
                 self.assertIn("PRODUCTION " + mode, ok["stderr"])
                 token = ok["children"][0]["confirmation"]
-                self.assertEqual(set(token), {"phrase", "confirmedAt", "nonce"}); self.assertTrue(token["phrase"].startswith(mode + " production "))
+                self.assertEqual(set(token), {"phrase", "invocationId", "confirmedAt", "nonce"}); self.assertEqual(token["invocationId"], ok["children"][0]["invocationId"]); self.assertTrue(token["phrase"].startswith(mode + " production "))
                 self.assertEqual("apiKey" in ok["children"][0], mode == "D1")
                 self.assertEqual("caps" in ok["children"][0], mode == "D1")
 
@@ -235,8 +235,8 @@ class ProductionTarget(unittest.TestCase):
 
     def test_executes_only_the_verified_private_copy(self):
         ok = self.call("D0"); self.assertEqual(ok["executed"], [b"// fixed fake bundle"])
-        # Swapped between the first check and spawn: re-verified, never run.
-        r = self.call("D0", swap_bundle=True); self.assertEqual(r["refusal"], "source_guard"); self.assertEqual(r["executed"], [])
+        # Read once at start: a later swap of the original path is never run.
+        r = self.call("D0", swap_bundle=True); self.assertEqual(r["code"], 0); self.assertEqual(r["executed"], [b"// fixed fake bundle"])
         with tempfile.TemporaryDirectory() as folder:
             original = Path(folder) / "b.mjs"; original.write_bytes(b"VERIFIED")
             with operator.common.verified_bundle(str(original), operator.digest(b"VERIFIED")) as copy:
@@ -273,6 +273,25 @@ class ProductionTarget(unittest.TestCase):
             self.assertEqual(re.search(r"COMMON_SHA ?= ?['\"]([a-f0-9]{64})['\"]", text).group(1), common_sha, name + ": run tools/embeddings/sync_pins.py")
             self.assertNotRegex(text, r"PRODUCTION_DB_SHA|[a-f0-9]{64}'\s*$", name)
         self.assertIn("from './operator-targets.json'", (here / "operator-targets.ts").read_text())
+
+    def test_pinned_production_entry_is_accepted_only_with_matching_identity(self):
+        with patch.dict(operator.TARGETS["production"], {"db": "b" * 64}):
+            self.assertIs(operator.common.select_target("production", self.IDENTITY), operator.TARGETS["production"])
+            for identity in [None, self.IDENTITY.upper(), self.IDENTITY.replace("182498323408", "000000000000")]:
+                with self.assertRaises(operator.Refusal) as caught: operator.common.select_target("production", identity)
+                self.assertEqual(caught.exception.code, "production_identity")
+
+    def test_pins_are_current(self):
+        r = operator.subprocess.run([sys.executable, str(source.parent / "sync_pins.py"), "--check"], capture_output=True, text=True, timeout=10)
+        self.assertEqual(r.returncode, 0, r.stdout); self.assertIn("pins current", r.stdout)
+
+    def test_tampered_target_table_is_reported_as_targets_guard(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for name in ["shadow_operator.py", "operator_common.py"]:
+                (Path(folder) / name).write_bytes((source.parent / name).read_bytes())
+            (Path(folder) / "operator-targets.json").write_text((source.parent / "operator-targets.json").read_text().replace("bantheuk", "tampered"))
+            r = operator.subprocess.run([sys.executable, str(Path(folder) / "shadow_operator.py")], capture_output=True, text=True, timeout=10)
+            self.assertEqual(r.returncode, 1); self.assertEqual(json.loads(r.stdout)["code"], "targets_guard")
 
     def test_tampered_shared_module_refuses_at_load(self):
         with tempfile.TemporaryDirectory() as folder:

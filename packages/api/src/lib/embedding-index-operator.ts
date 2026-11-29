@@ -81,7 +81,14 @@ export async function prepareEmbeddingShadowBuild(db:Db,value:unknown,approvedHa
 export async function runEmbeddingShadowBatch(db:Db,value:unknown,approvedHash:string,deps:Pick<IndexSourceDependencies,'client'>={}){
  const m=manifest(value,approvedHash);if(m.signalRecovery)throw new EmbeddingIndexError('identity');const started=performance.now(),deadlineAtMs=Date.now()+m.maxDurationMs;
  await db.transaction(async tx=>{const rows=await targets(tx,m);if(rows.some(p=>p.building!==m.targetSpace))throw new EmbeddingIndexError('identity');},{accessMode:'read only'});
- const cells=await db.execute<{profile_id:string;source_kind:'inspiration'|'signal';source_id:string;input_scope:'personal'|'public'|'statement'}>(sql`SELECT profile_id,source_kind,source_id,input_scope FROM embedding_index_work WHERE profile_id=ANY(${idsSql(m)}) AND space=${m.targetSpace} AND requested_version>completed_version ORDER BY requested_version,id LIMIT ${m.maxCellsPerInvocation}`);
+ // A cell whose current version already had a DEFINITE http failure under this
+ // manifest (and nothing reserved/received/unknown) can never be retried by
+ // this manifest. Skip it so the remaining cells progress; a fresh, separately
+ // approved manifest gets one new attempt. Unresolved cells are never skipped.
+ const failedHere=(w:string)=>sql`EXISTS(SELECT 1 FROM embedding_index_attempts a WHERE a.manifest_hash=${approvedHash} AND a.profile_id=${sql.raw(w)}.profile_id AND a.space=${sql.raw(w)}.space AND a.request_key LIKE 'index:'||${approvedHash}||':'||${sql.raw(w)}.id::text||':'||${sql.raw(w)}.requested_version::text||':%' AND a.status='http_failed')
+  AND NOT EXISTS(SELECT 1 FROM embedding_index_attempts a WHERE a.profile_id=${sql.raw(w)}.profile_id AND a.space=${sql.raw(w)}.space AND a.source_kind=${sql.raw(w)}.source_kind AND a.source_id=${sql.raw(w)}.source_id AND a.input_scope=${sql.raw(w)}.input_scope AND a.status IN ('reserved','received','unknown'))`;
+ const cells=await db.execute<{profile_id:string;source_kind:'inspiration'|'signal';source_id:string;input_scope:'personal'|'public'|'statement'}>(sql`SELECT profile_id,source_kind,source_id,input_scope FROM embedding_index_work w WHERE profile_id=ANY(${idsSql(m)}) AND space=${m.targetSpace} AND requested_version>completed_version AND NOT (${failedHere('w')}) ORDER BY requested_version,id LIMIT ${m.maxCellsPerInvocation}`);
+ const [skipped]=await db.execute<{cells:string}>(sql`SELECT count(*)::text AS cells FROM embedding_index_work w WHERE profile_id=ANY(${idsSql(m)}) AND space=${m.targetSpace} AND requested_version>completed_version AND ${failedHere('w')}`);
  let completed=0,generated=0;
  for(const cell of cells){
   // Reserve enough time for one bounded HTTP exchange plus SQL reconciliation.
@@ -91,7 +98,7 @@ export async function runEmbeddingShadowBatch(db:Db,value:unknown,approvedHash:s
   completed++;if(result.generated)generated++;
  }
  const [ledger]=await db.execute<{requests:string;bytes:string;unresolved:string}>(sql`SELECT count(*)::text AS requests,coalesce(sum(input_bytes),0)::text AS bytes,count(*) FILTER(WHERE status IN ('reserved','received','unknown'))::text AS unresolved FROM embedding_index_attempts WHERE manifest_hash=${approvedHash}`);
- return {mode:'D1' as const,completedCells:completed,generatedThisInvocation:generated,elapsedMs:Math.round(performance.now()-started),ledger,coverageProven:false,activeSpaceChanged:false,normalQueueBackfillJobs:0,referenceInputRateUsdPerMillion:0.20,operationalAllowanceIsBillingCap:false};
+ return {mode:'D1' as const,completedCells:completed,generatedThisInvocation:generated,definiteFailedCellsSkipped:Number(skipped?.cells??0),elapsedMs:Math.round(performance.now()-started),ledger,coverageProven:false,activeSpaceChanged:false,normalQueueBackfillJobs:0,referenceInputRateUsdPerMillion:0.20,operationalAllowanceIsBillingCap:false};
 }
 
 /** R1 is metadata-only explicit retry. Future ordinary queue dispatch remains

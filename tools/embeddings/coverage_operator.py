@@ -5,7 +5,6 @@ AWS service returns full configuration to CLI; --query narrows CLI stdout.
 Independent historical target fingerprint is checked before any SQL.
 """
 import argparse
-from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -17,7 +16,7 @@ import sys
 import types
 from urllib.parse import urlparse, parse_qs
 
-COMMON_SHA='54d57136c95b323f8094fdab3473ad967adfac3e62823dd5a284018b7473b976'
+COMMON_SHA='4269020a518d1aed6da63c82cc66578df0349118b6dec9e11548504c8cc7b9c8'
 def _load_common():
     # Execute only the shared table/gate bytes this hashed wrapper pins.
     path=Path(__file__).with_name('operator_common.py')
@@ -26,8 +25,10 @@ def _load_common():
         if hashlib.sha256(raw).hexdigest()!=COMMON_SHA:raise ValueError()
         module=types.ModuleType('waka_embedding_operator_common');module.__file__=str(path)
         exec(compile(raw,str(path),'exec'),module.__dict__);return module
-    except Exception:
-        print(json.dumps({'passed':False,'code':'common_guard','automaticRetryAuthorized':False}));sys.exit(1)
+    except Exception as error:
+        # A shared module that loaded but refused its own table stays visible.
+        code=error.code if type(error).__name__=='Refusal' and getattr(error,'code',None)=='targets_guard' else 'common_guard'
+        print(json.dumps({'passed':False,'code':code,'automaticRetryAuthorized':False}));sys.exit(1)
 common=_load_common()
 Refusal=common.Refusal
 TARGETS=common.TARGETS
@@ -56,7 +57,11 @@ def main():
     a=p.parse_args()
     if not a.execute_reviewed:raise Refusal('explicit_execution_required')
     if any(not re.fullmatch(r'[a-f0-9]{64}',v) for v in [a.approved_bundle_sha,a.approved_manifest_sha,a.approved_operator_sha]):raise Refusal('approval_hash')
-    if digest(Path(__file__).read_bytes())!=a.approved_operator_sha or digest(Path(a.bundle).read_bytes())!=a.approved_bundle_sha:raise Refusal('source_guard')
+    if digest(Path(__file__).read_bytes())!=a.approved_operator_sha:raise Refusal('source_guard')
+    # Read and verify the bundle once; only that private copy ever runs.
+    with common.verified_bundle(a.bundle,a.approved_bundle_sha) as bundle:return run_verified(a,bundle)
+def run_verified(a,bundle):
+    global CHILD_STARTED
     path=Path(a.manifest)
     if path.is_symlink() or not path.is_file() or stat.S_IMODE(path.stat().st_mode)!=0o600 or path.stat().st_size>16384:raise Refusal('manifest_private')
     body=path.read_bytes()
@@ -66,7 +71,7 @@ def main():
     t=common.select_target(a.target,a.expect_identity)
     if m.get('version')!='embedding-coverage-v1' or not common.fingerprint_matches(t,m.get('approvedDbSha256')):raise Refusal('manifest')
     try:
-        remaining=(datetime.fromisoformat(m['expiresAt'].replace('Z','+00:00'))-datetime.now(timezone.utc)).total_seconds()
+        remaining=common.seconds_left(m['expiresAt'])
         if not 0<remaining<=86400:raise ValueError()
     except Exception:raise Refusal('expiry')
     if not re.fullmatch(r'[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}',a.invocation):raise Refusal('invocation')
@@ -91,9 +96,8 @@ def main():
     payload={'manifest':m,'manifestSha256':a.approved_manifest_sha,'invocationId':a.invocation,'dbUrl':uri,'attestation':{'accountId':t['account'],'stage':t['stage'],'workerArn':t['arn'],'appName':t['appName'],'appStage':t['appStage'],'executionRegion':'us-east-1','runtimeConfigurationRegion':'us-west-2'}}
     env={k:v for k,v in os.environ.items() if k in ['PATH','LANG','LC_ALL','TZ','AWS_REGION','AWS_DEFAULT_REGION']};env['WAKA_BACKGROUND_JOB_AUTODRAIN']='0'
     if common.seconds_left(m['expiresAt'])<=1:raise Refusal('expiry')
-    with common.verified_bundle(a.bundle,a.approved_bundle_sha) as bundle:
-        CHILD_STARTED=True
-        r=subprocess.run(['node',bundle,'--execute-reviewed','--approved-sha',a.approved_bundle_sha],input=json.dumps(payload),capture_output=True,text=True,timeout=70,env=env)
+    CHILD_STARTED=True
+    r=subprocess.run(['node',bundle,'--execute-reviewed','--approved-sha',a.approved_bundle_sha],input=json.dumps(payload),capture_output=True,text=True,timeout=70,env=env)
     payload.clear();runtime.clear();uri=None
     if len(r.stdout.encode())>16384:raise Refusal('receipt_size')
     receipt=json.loads(r.stdout)

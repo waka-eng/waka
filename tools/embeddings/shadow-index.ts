@@ -12,7 +12,7 @@ import {embeddingShadowManifest,embeddingShadowManifestHash,readEmbeddingShadowI
 import {EmbeddingIndexError} from '../../packages/api/src/lib/embedding-index-coordination.js';
 import {EmbeddingIndexNeedsRetry} from '../../packages/api/src/lib/embedding-indexer.js';
 import {createEmbeddingOperatorUsage} from '../../packages/api/src/lib/embedding-operator-usage.js';
-import {OPERATOR_TARGETS,attestedTarget,fingerprintMatches,productionConfirmed,productionCapsSatisfied,PRODUCTION_MAX_MANIFEST_MS} from './operator-targets.js';
+import {OPERATOR_TARGETS,attestedTarget,fingerprintMatches,productionConfirmed,productionCapsSatisfied,productionBuildClean,PRODUCTION_MAX_MANIFEST_MS} from './operator-targets.js';
 const hash=(v:Uint8Array|string)=>createHash('sha256').update(v).digest('hex');
 const attestationSchema=(t:typeof OPERATOR_TARGETS[keyof typeof OPERATOR_TARGETS])=>z.object({accountId:z.literal(t.accountId),stage:z.literal(t.stage),workerArn:z.literal(t.workerArn),appName:z.literal(t.appName),appStage:z.literal(t.appStage)}).strict();
 const inputSchema=z.object({mode:z.enum(['D0','D1_prepare','D1','R1_signal']),invocationId:z.string().uuid(),manifest:embeddingShadowManifest,manifestSha256:z.string().regex(/^[a-f0-9]{64}$/),dbUrl:z.string().min(1).max(4096),apiKey:z.string().min(8).max(1000).optional(),privacy:z.object({dataCollection:z.enum(['deny']).nullable(),requireZdr:z.enum(['0','1']).nullable()}).strict(),attestation:z.union([attestationSchema(OPERATOR_TARGETS.development),attestationSchema(OPERATOR_TARGETS.production)]),confirmation:z.unknown().optional(),caps:z.unknown().optional()}).strict();
@@ -36,13 +36,14 @@ try{
  // a fresh typed-confirmation token per mutation, D1 caps and denied data
  // collection. A child run directly for production refuses.
  if(target.stage==='production'){
+  if(!productionBuildClean())throw new EmbeddingIndexError('identity');
   if(Date.parse(input.manifest.expiresAt)-Date.now()>PRODUCTION_MAX_MANIFEST_MS)throw new EmbeddingIndexError('identity');
-  if(input.mode!=='D0'&&!productionConfirmed(input.confirmation,input.mode,input.manifestSha256))throw new EmbeddingIndexError('identity');
+  if(input.mode!=='D0'&&!productionConfirmed(input.confirmation,input.mode,input.manifestSha256,input.invocationId))throw new EmbeddingIndexError('identity');
   if(input.mode==='D1'&&(!productionCapsSatisfied(input.caps,input.manifest)||input.privacy.dataCollection!=='deny'))throw new EmbeddingIndexError('identity');
   if(input.mode!=='D1'&&input.caps!==undefined||input.mode==='D0'&&input.confirmation!==undefined)throw new EmbeddingIndexError('identity');
  }else if(input.confirmation!==undefined||input.caps!==undefined)throw new EmbeddingIndexError('identity');
  if(input.mode==='D1'?!input.apiKey:input.apiKey!==undefined)throw new EmbeddingIndexError('identity');
- phase='once';const marker=await open('/tmp/waka-embedding-shadow-'+input.manifestSha256+'-'+input.invocationId+'.once','wx',0o600);await marker.writeFile(JSON.stringify({mode:input.mode,manifestSha256:input.manifestSha256,startedAt:new Date().toISOString()}));await marker.close();
+ phase='once';const marker=await open('/tmp/waka-embedding-shadow-'+input.manifestSha256+'-'+input.invocationId+'.once','wx',0o600);await marker.writeFile(JSON.stringify({mode:input.mode,manifestSha256:input.manifestSha256,startedAt:new Date().toISOString(),confirmationNonce:(input.confirmation as {nonce?:string}|undefined)?.nonce??null}));await marker.close();
  // Only the explicitly attested same-stage key/privacy may reach transport.
  delete process.env.OPENROUTER_API_KEY;delete process.env.GEMINI_API_KEY;delete process.env.SST_RESOURCE_GeminiApiKey;
  delete process.env.WAKA_OPENROUTER_DATA_COLLECTION;delete process.env.WAKA_OPENROUTER_REQUIRE_ZDR;

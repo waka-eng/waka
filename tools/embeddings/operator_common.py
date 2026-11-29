@@ -4,7 +4,8 @@ Each wrapper pins this file's SHA256 (COMMON_SHA) and executes only the bytes it
 verified. This file pins operator-targets.json (TARGETS_SHA), the one target
 table the Node children also bundle. Development is the default target;
 production needs the exact typed identity, a reviewed DB pin, and for every
-mutation a typed confirmation whose token the hashed child verifies again.
+mutation a typed confirmation whose single-use token the hashed child verifies
+again (see confirm() for what that token does and does not prove).
 """
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -35,6 +36,7 @@ RECOVERY = {
     "D1": "paid outcome may be unknown: do not rerun; run C0 with reconcileManifestHash and continue only if unresolvedAttempts.total is 0",
     "R1_signal": "do not rerun; run C0 and inspect the signal's work and attempts before any further recovery",
     "C1": "never rerun C1; run a C1_reconcile read operation for this intent",
+    "C1_not_activated": "nothing was activated (refused before COMMIT); refresh C0 and prepare a new C1 operation if still wanted",
 }
 
 
@@ -136,15 +138,19 @@ def read_confirmation():
     return sys.stdin.readline().rstrip("\n")
 
 
-def confirm(lines, mode, sha):
-    """stderr only (stdout stays the closed receipt). Returns the token the
-    hashed child re-verifies against the manifest hash and a time window."""
+def confirm(lines, mode, sha, invocation):
+    """stderr only (stdout stays the closed receipt). Returns a token bound to
+    this manifest/operation hash, this invocation and a 120 s window; the
+    hashed child re-verifies it and records its nonce in the once marker, so
+    one token authorizes at most one invocation. It proves the wrapper's
+    attested confirmation flow ran, not that a person was present: anyone
+    who can run the child can deliberately build one."""
     phrase = confirmation_phrase(mode, sha)
     sys.stderr.write("\n".join(lines) + f"\nTo proceed type exactly: {phrase}\n> ")
     sys.stderr.flush()
     if read_confirmation() != phrase:
         raise Refusal("confirmation", "confirmation_refused")
-    return {"phrase": phrase, "confirmedAt": datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"), "nonce": str(uuid.uuid4())}
+    return {"phrase": phrase, "invocationId": invocation, "confirmedAt": datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"), "nonce": str(uuid.uuid4())}
 
 
 @contextmanager
@@ -165,6 +171,32 @@ def verified_bundle(path, approved_sha):
         yield copy
     finally:
         shutil.rmtree(folder, ignore_errors=True)
+
+
+C1_REFUSAL_CODES = {"identity", "scope", "policy", "busy", "stale", "coverage", "unsupported_deadline", "deadline", "database", "byte_limit", "statement_limit",
+                    "foreign_manifest", "domain_limit", "source_limit", "ledger_limit", "read_bound", "database_read", "statement_timeout", "lock_timeout", "readonly_violation", "schema_mismatch"}
+
+
+def definite_c1_refusal(returncode, timed_out, stdout, mode, operation_sha):
+    """A validated child failure receipt that proves nothing committed: either
+    SQL never started, or a typed refusal was raised inside the transaction
+    callback, so COMMIT was never sent. Anything else stays unknown."""
+    if mode != "C1" or timed_out or returncode != 1 or len(stdout.encode()) > 16384:
+        return None
+    try:
+        v = json.loads(stdout)
+    except Exception:
+        return None
+    keys = {"passed", "mode", "phase", "code", "operationSha256", "sqlMayHaveStarted", "transactionTimeoutObserved", "outcome", "providerCalls", "memoryTextMutations", "activationReplayAuthorized"}
+    if not isinstance(v, dict) or set(v) != keys or v["passed"] is not False or v["mode"] != "C1" or v["operationSha256"] != operation_sha:
+        return None
+    if v["providerCalls"] != 0 or v["memoryTextMutations"] != 0 or v["activationReplayAuthorized"] is not False or v["transactionTimeoutObserved"] is not False or v["code"] not in C1_REFUSAL_CODES | {"operation_refused"}:
+        return None
+    if v["outcome"] == "not_started" and v["sqlMayHaveStarted"] is False and v["phase"] in ["approval", "input", "target", "once"]:
+        return v
+    if v["outcome"] == "refused_before_commit" and v["sqlMayHaveStarted"] is True and v["phase"] == "sql" and v["code"] in C1_REFUSAL_CODES:
+        return v
+    return None
 
 
 def failure_after_spawn(mode):
