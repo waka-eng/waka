@@ -107,12 +107,17 @@ body .login-shell.waka-door .login-card > :not(.waka-door-hero) {
 body .login-shell.waka-door .waka-door-hero > .waka-companion {
   grid-area: 1 / 1;
   margin: 0;
+  /* MEASURED TO THE BOX'S NEAREST SIDE, ITS WIDEST STOP HELD THERE (the
+     same law as `material.css`'s Companion): a press widens the light
+     (`--waka-companion-spread`), and drawn on the farthest corner it ran past
+     its own square box and was cut there, a straight edge through the
+     light. These are the same stops in closest-side units (x1.414). */
   background: radial-gradient(
-    circle at 50% 50%,
+    circle closest-side at 50% 50%,
     color-mix(in srgb, var(--moon-warm) calc(24% * var(--waka-companion-reach, 1)), transparent) 0%,
-    color-mix(in srgb, var(--moon-warm) calc(10% * var(--waka-companion-reach, 1)), transparent) calc(15% * var(--waka-companion-spread, 1)),
-    color-mix(in srgb, var(--moon-warm) 3%, transparent) calc(34% * var(--waka-companion-spread, 1)),
-    transparent calc(55% * var(--waka-companion-spread, 1))
+    color-mix(in srgb, var(--moon-warm) calc(10% * var(--waka-companion-reach, 1)), transparent) min(36%, calc(21.2% * var(--waka-companion-spread, 1))),
+    color-mix(in srgb, var(--moon-warm) 3%, transparent) min(66%, calc(48.1% * var(--waka-companion-spread, 1))),
+    transparent min(100%, calc(77.8% * var(--waka-companion-spread, 1)))
   );
   opacity: 0.88;
   transition: opacity 420ms var(--ease-settle), transform 420ms var(--ease-settle);

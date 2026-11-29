@@ -80,6 +80,10 @@ describe("the material", () => {
       expect(body).toContain("circle closest-side");
       expect(body).toMatch(/transparent min\(100%, /);
     }
+    /* the sign-in door draws its own creature light, under the same law */
+    const door = read("door.css");
+    const aura = door.slice(door.indexOf(".waka-door-hero > .waka-companion {"));
+    expect(aura.slice(0, aura.indexOf("}"))).toMatch(/circle closest-side[\s\S]*transparent min\(100%, /);
     /* only the scrolling lists, only their top edge: never a header, the
        note bar or a share control */
     const masked = [...MATERIAL.matchAll(/([^{}]+)\{[^}]*mask-image:([^;]+);/g)];
