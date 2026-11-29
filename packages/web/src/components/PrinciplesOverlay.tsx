@@ -6,7 +6,7 @@ import { useNativeBack } from "./SurfaceHeader";
 import { ReadingPausedNotice } from "./ReadingPausedNotice";
 import { useReadingPaused } from "../lib/use-reading-paused";
 import { PrinciplesGround } from "./PrinciplesGround";
-import { Companion } from "./Companion";
+import { Companion, restingRect } from "./Companion";
 import { TimelessSky } from "./TimelessSky";
 import { CrossingCompanion, type CreatureSpot } from "./CrossingCompanion";
 import { readProfileText, writeProfileText } from "../lib/profile-storage";
@@ -29,7 +29,8 @@ function pageCreature(): CreatureSpot | null {
   if (!node) return null;
   const size = Number(node.dataset.crossingTarget) || 0;
   const canvas = node.querySelector("canvas") ?? node;
-  const box = canvas.getBoundingClientRect();
+  /* At rest, not mid-hop: a press may have the body in a move (`Companion`). */
+  const box = restingRect(canvas);
   if (!box.width || !size) return null;
   /* The canvas is the padded box, the same bleed on every side, so its
      centre is the body's centre. */

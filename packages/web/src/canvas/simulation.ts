@@ -94,7 +94,7 @@ import { onViewportSettle, renderScale } from "./scale";
 import { VIGNETTE, mix, rgbCss } from "./sprites";
 import type { Measured } from "./measured";
 import { ANTICIPATE_MS, ANTICIPATE_SQ, HOP_MS, hopLift } from "../character/hop";
-import { FLOURISH_MS, flourishPose, nextFlourish, type Flourish } from "../character/flourish";
+import { FlourishPlayer } from "../character/flourish";
 import { BODY_TIERS, EYE_INK, EYE_LON, EYE_R, EYE_SHUT, FLARE_REACH, FLARE_SECONDS, FLARE_SPREAD, FACE_R, GAZE_LAT, GLASS_MAGNIFY, NUB_DIM, NUB_LIT, NUB_LON, NUB_R_DIM, NUB_R_LIT, NUB_X, NUB_Y, THINK_EYE_X, THINK_EYE_Y, THINK_SQUINT, bodyPath, drawGlasses, glassLenses } from "../character/raster";
 import { agentBeing, OWNER_BEING, unit, type Being } from "../character/body";
 import { hasDial, hasSky, spaceKey, type Space } from "../space-kinds";
@@ -1944,9 +1944,9 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
          bounce began, 0 at rest. */
       hopNext: false,
       hopAt: 0,
-      /* THE LINE'S MOVE (`character/flourish.ts`): which, and when it began. */
-      flourish: null as Flourish | null,
-      flourishAt: 0,
+      /* THE LINE'S MOVES (`character/flourish.ts`), layered so a tap in the
+         middle of one carries on from where the body is, never from rest. */
+      flourishes: new FlourishPlayer(),
       /* STEPPING ASIDE: `aside` is where it wants to be (0 or a raise in
          px, negative is up), `asideNow` where it is, eased. */
       aside: 0,
@@ -3840,8 +3840,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
        motion; the press's flare still answers there. */
     function flourish() {
       if (view.reduced) return;
-      companion.flourish = nextFlourish(companion.flourish);
-      companion.flourishAt = performance.now();
+      companion.flourishes.play(performance.now());
       wake();
     }
     pressFlareRef.current = pressFlare;
@@ -4184,9 +4183,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
            that is delighted, not one that is bouncing on a spring. */
         const hopT = companion.hopAt > 0 ? clamp01((performance.now() - companion.hopAt) / HOP_MS) : 0;
         const hop = hopLift(hopT, companion.size);
-        const move = companion.flourish && companion.flourishAt > 0
-          ? flourishPose(companion.flourish, (performance.now() - companion.flourishAt) / FLOURISH_MS[companion.flourish], companion.size)
-          : null;
+        const move = view.reduced ? null : companion.flourishes.pose(performance.now(), companion.size);
         const cyC = companion.y + bob + companion.lift + hop + (move?.lift ?? 0) + companion.asideNow;
         /* THE TRAVELER'S PLACE. The companion is screen-anchored — it is the
            one who travels, so the layout slides under it — and during a
@@ -4930,10 +4927,8 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         if (now - companion.hopAt >= HOP_MS) companion.hopAt = 0;
         else easing = true;
       }
-      if (companion.flourishAt > 0) {
-        if (!companion.flourish || now - companion.flourishAt >= FLOURISH_MS[companion.flourish]) companion.flourishAt = 0;
-        else easing = true;
-      }
+      if (view.reduced) companion.flourishes.stop();
+      else if (companion.flourishes.active(now)) easing = true;
       if (companion.asideNow !== companion.aside) {
         companion.asideNow = view.reduced || Math.abs(companion.asideNow - companion.aside) < 0.4
           ? companion.aside

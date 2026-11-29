@@ -28,9 +28,13 @@
  * to hold its own falloff, which is what the first attempt at this got wrong
  * (the glow was clipped by the scroller it sat in).
  *
- * IT DOES NOT MOVE. There is no loop here and inventing one would be motion
- * nobody asked for. The founder's law stands: nothing moves unless the user
- * moved it.
+ * IT DOES NOT MOVE ON ITS OWN. There is no idle loop here and inventing one
+ * would be motion nobody asked for. The founder's law stands: nothing moves
+ * unless the user moved it. A press is the user moving it, so a press plays
+ * one of the world's own moves (`character/flourish.ts`), never the one it
+ * played last, and then it is still again. Founder, 2026-11-28: "when
+ * tapping on the character in principle, it should also like move and react
+ * even if the speech bubble is same every time."
  */
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
@@ -40,6 +44,40 @@ import { formatMessage, normalizeSupportedLocale, readStoredLocale } from "../li
 import { onViewportSettle, renderScale } from "../canvas/scale";
 import { MACHINE_CELLS, pixelate, rampFromCss, rasterGrain } from "../canvas/palette";
 import { prefersStillness } from "../lib/motion";
+import { FlourishPlayer, type FlourishPose } from "../character/flourish";
+
+/**
+ * ═══ A PRESS ALSO MOVES IT, AS A TAP DOES AT HOME ═══════════════════════
+ *
+ * The pose is the world's (`flourishPose`, played through the same
+ * `FlourishPlayer`), written as a CSS transform on the body's own canvas, so
+ * it never moves layout and the aura box it sits in (four bodies wide) has
+ * room for the highest leap. Scale and squash pivot at the feet, as the
+ * world's body stands on its ground; the turn pivots at the body's middle,
+ * where the world's `ctx.rotate` turns it.
+ *
+ * Presses chain: one mid-move layers the next over it (see the player), so
+ * tapping fast never snaps the body back, and it ends exactly at rest.
+ */
+/** The transform for `pose` on a body `size` tall whose transform-origin is its feet. */
+function poseTransform(pose: FlourishPose, size: number): string {
+  const half = size / 2;
+  return `translate(${pose.dx}px, ${pose.lift}px) translateY(${-half}px) rotate(${pose.rot}rad) translateY(${half}px) scale(${pose.sx * (1 + pose.sq)}, ${pose.sy * (1 - pose.sq)})`;
+}
+
+/**
+ * Where a companion's body is at rest, whatever move it is in the middle of:
+ * the crossing hand-off lands on this, so it must not land on a leap.
+ */
+export function restingRect(node: Element): DOMRect {
+  const body = node instanceof HTMLElement ? node : null;
+  if (!body) return node.getBoundingClientRect();
+  const was = body.style.transform;
+  body.style.transform = "";
+  const box = body.getBoundingClientRect();
+  body.style.transform = was;
+  return box;
+}
 
 
 /**
@@ -130,25 +168,59 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, pixel 
   const locale = normalizeSupportedLocale(readStoredLocale());
   /** The flare, 1 at the press and 0 at rest. */
   const [flare, setFlare] = useState(0);
+  /* ONE FRAME LOOP FOR THE LIGHT AND THE MOVE, so a press schedules one frame
+     a tick however many things it set going. */
   const timer = useRef<{ frame: number; hold: number }>({ frame: 0, hold: 0 });
+  const live = useRef<{ flareAt: number | null; moves: FlourishPlayer }>({ flareAt: null, moves: new FlourishPlayer() });
   useEffect(() => () => { cancelAnimationFrame(timer.current.frame); window.clearTimeout(timer.current.hold); }, []);
+  const sized = useRef(size);
+  sized.current = size;
+  /** Back to rest at once: no move, no transform. */
+  const settle = useCallback(() => {
+    live.current.moves.stop();
+    if (canvas.current) canvas.current.style.transform = "";
+  }, []);
+  const tick = useCallback((now: number) => {
+    const state = live.current;
+    let going = false;
+    if (state.flareAt !== null) {
+      const left = Math.max(0, 1 - (now - state.flareAt) / (FLARE_SECONDS * 1000));
+      setFlare(left);
+      if (left > 0) going = true; else state.flareAt = null;
+    }
+    const pose = state.moves.pose(now, sized.current);
+    const node = canvas.current;
+    if (node) node.style.transform = pose ? poseTransform(pose, sized.current) : "";
+    if (pose) going = true;
+    if (going) timer.current.frame = requestAnimationFrame(tick);
+  }, []);
+  const run = useCallback(() => {
+    cancelAnimationFrame(timer.current.frame);
+    timer.current.frame = requestAnimationFrame(tick);
+  }, [tick]);
   const shine = useCallback(() => {
     cancelAnimationFrame(timer.current.frame); window.clearTimeout(timer.current.hold);
     setFlare(1);
     const span = FLARE_SECONDS * 1000;
     const still = prefersStillness();
     if (still || typeof requestAnimationFrame !== "function") {
+      live.current.flareAt = null;
+      settle();
       timer.current.hold = window.setTimeout(() => setFlare(0), span);
       return;
     }
-    const began = performance.now();
-    const step = (now: number) => {
-      const left = Math.max(0, 1 - (now - began) / span);
-      setFlare(left);
-      if (left > 0) timer.current.frame = requestAnimationFrame(step);
-    };
-    timer.current.frame = requestAnimationFrame(step);
-  }, []);
+    live.current.flareAt = performance.now();
+    run();
+  }, [run, settle]);
+  /* A creature that stops taking presses stops any move a press began. */
+  useEffect(() => { if (!pressable) settle(); }, [pressable, settle]);
+  /** A press: the light, and (motion allowed) a move other than the last. */
+  const press = useCallback(() => {
+    shine();
+    if (prefersStillness() || typeof requestAnimationFrame !== "function") return;
+    live.current.moves.play(performance.now());
+    run();
+  }, [shine, run]);
   useEffect(() => { if (flareKey) shine(); }, [flareKey, shine]);
   const wear = useEased(glasses);
   const ponder = useEased(thinking);
@@ -218,7 +290,8 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, pixel 
     <canvas
       ref={canvas}
       className="waka-companion-body"
-      style={{ width: box, height: box }}
+      /* The feet: the bottom of the body, `pad` above the canvas's edge. */
+      style={{ width: box, height: box, ...(pressable ? { transformOrigin: `50% ${pad + size}px` } : {}) }}
       /* The world's canvas is unlabelled by a standing founder decision
          because it is a whole scene. This is one fixed illustration of one
          thing, so it can say what it is in a word, and does — unless it is
@@ -234,7 +307,7 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, pixel 
   return (
     <span className="waka-companion" style={lightStyle} data-lit={flare > 0 ? "" : undefined}>
       {pressable ? (
-        <button type="button" className="waka-companion-press" onClick={shine}
+        <button type="button" className="waka-companion-press" onClick={press}
           aria-label={label || "WAKA"} aria-describedby={hint}>
           {body}
           <span id={hint} className="sr-only">{formatMessage(locale, "companionLightUp", { name: label || "WAKA" })}</span>
