@@ -261,7 +261,7 @@
 .jar-char-bubble-reading,
 .jar-char-bubble-body :is(p, h1) { line-height: 1.5; letter-spacing: -0.005em; text-wrap: balance; }
 :lang(ko) .jar-char-bubble-reading,
-:lang(ko) .jar-char-bubble-body :is(p, h1) { line-height: 1.6; letter-spacing: -0.01em; word-break: keep-all; }
+:lang(ko) .jar-char-bubble-body :is(p, h1) { line-height: 1.6; letter-spacing: -0.01em; }
 
 /* ═══ b. BUTTONS AS LIGHT PEBBLES ═══════════════════════════════════════
    A press: light comes up where the finger is, the pebble squishes 4%, and
@@ -513,7 +513,7 @@
   letter-spacing: -0.005em;
   text-shadow: var(--glow-ink);
 }
-:lang(ko) .waka-held-words { font-size: 16px; line-height: 1.6; letter-spacing: -0.01em; word-break: keep-all; }
+:lang(ko) .waka-held-words { font-size: 16px; line-height: 1.6; letter-spacing: -0.01em; }
 /* The cards arrive with the crossing's own reveal (`waka-cross-cards-in`,
    after the creature has passed them); a second entrance here would play
    it twice. The newly held one comes up in light once. */
@@ -568,7 +568,7 @@
    quieter ink; nothing is set thinner than 400 on the night. */
 .waka-surface-title:is(.waka-surface-title, #waka-surface-head) { color: var(--ink-label); letter-spacing: 0.01em; text-shadow: var(--glow-quiet); }
 .waka-list-lead { text-wrap: balance; }
-:lang(ko) .waka-list-lead { letter-spacing: -0.01em; word-break: keep-all; }
+:lang(ko) .waka-list-lead { letter-spacing: -0.01em; }
 
 /* ═══ REDUCED MOTION: SOFT FADES, NOTHING TRAVELS ═══════════════════════ */
 @media (prefers-reduced-motion: reduce) {
