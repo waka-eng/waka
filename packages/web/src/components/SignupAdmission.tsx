@@ -40,7 +40,7 @@ export function NativePasswordSignup({locale,children}:{locale:SupportedLocale;c
 }
 /** Only the explicit new-account surface loads the human widget. Returning
  * sign-in does not mount this component or depend on its readiness. */
-export function SignupAdmission({flow,locale,onReady}:{flow:'password'|'google';locale:SupportedLocale;onReady?:(ready:boolean)=>void}){
+export function SignupAdmission({flow,locale,onReady}:{flow:'password'|'google'|'guest';locale:SupportedLocale;onReady?:(ready:boolean)=>void}){
  const host=useRef<HTMLDivElement>(null),callback=useRef(onReady);callback.current=onReady;
  const [config,setConfig]=useState<SignupAdmissionConfiguration|null>(null),[state,setState]=useState<'loading'|'checking'|'required'|'verified'|'failed'>('loading'),[revision,setRevision]=useState(0);
  useEffect(()=>{

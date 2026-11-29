@@ -28,6 +28,10 @@
  * call sites, one covered by this hook. The preview closes on a press away
  * through its own scrim, which only closes it (it never answers for the
  * person), so it needs nothing from here.
+ * The first visit's sheet (`FirstVisit.tsx`, 2026-11-29) makes 9 modal
+ * call sites: its own scrim closes it on a press away, as the founder's
+ * ruling asks, without this hook; while the platform's passkey prompt is up
+ * it does not close, because that prompt is the way out.
  *
  * That is worse than an uncovered sheet, because the file holding the rule
  * was the one place anybody auditing dismissal would look, and it reported

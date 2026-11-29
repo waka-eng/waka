@@ -68,6 +68,12 @@ export function RequireAuth({ children, requireAdmin = false }: RequireAuthProps
     return <Navigate to="/login" replace state={owner ? { from, owner } : { from }} />;
   }
 
+  /* A FIRST VISIT NOT YET KEPT has no world to enter: its saves, the
+     creature's lines and the keep all live on the door (`FirstVisit`). */
+  if (account?.guest) {
+    return <Navigate to="/login" replace />;
+  }
+
   if (account && !account.onboardingCompletedAt && location.pathname !== "/onboarding") {
     const from = `${location.pathname}${location.search}${location.hash}`;
     return <Navigate to="/onboarding" replace state={{ from }} />;
