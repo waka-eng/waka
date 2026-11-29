@@ -874,8 +874,8 @@
   "introPreviewNote": "Your saves, readings and principles are never shown. They see this line and your creature, nothing else.",
   "introPreviewLightOnly": "Your saves, readings and principles are never shown. They see your creature and its light, nothing else.",
   "introSend": "Send",
-  "introSent": "Sent. If they say hello too, you will both see the line.",
-  "introSentLightOnly": "Sent. If they say hello too, you can start a chat.",
+  "introSent": "Sent. If they send too, you will both see the line.",
+  "introSentLightOnly": "Sent. If they send too, you can start a chat.",
   "introStartChat": "Start a chat",
   "introChatTitle": "Introduction",
   "introChatNote": "WAKA never shows your name or photo. You can tell them who you are if you want.",
@@ -885,5 +885,8 @@
   "introEndedTitle": "Nothing was shared.",
   "introEndedByYou": "This introduction is over.",
   "introEndedOff": "Introductions are off. You can turn them back on in Settings.",
-  "introEndedByThem": "This introduction ended."
+  "introEndedByThem": "This introduction ended.",
+  "introWaiting": "Said hello. If they say hello too, you can see what they’ll see.",
+  "introReady": "They said hello too.",
+  "introSeePreview": "See what they’ll see"
 }

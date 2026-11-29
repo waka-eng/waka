@@ -1,37 +1,64 @@
-/** The leak check and the shared line's inputs. Pure: no database, no model. */
+/** The leak check, the shared line's inputs and the matcher's arithmetic.
+ * Pure: no database, no model. */
 import { describe, expect, it } from "vitest";
 
-import { checkIntroductionLine, type RawMaterial } from "./introduction-leak-check.js";
-import { centroid, cosine, holdsTheme, sayableTheme, themeHolderCounts } from "./introduction-meaning.js";
+import { checkIntroductionLine, indexMaterial, type RawMaterial } from "./introduction-leak-check.js";
+import { centroid, closeness, cosine, preparePerson, prepareThemes, sayableTheme, themeHolderCounts } from "./introduction-meaning.js";
+import { POOL_LIMIT, VECTORS_PER_PERSON } from "./introductions.js";
 import { DEFAULT_INTRODUCTIONS_K, INTRODUCTION_THEMES, introductionsK, writeIntroductionLine } from "./introduction-themes.js";
 
 const material = (texts: string[], names: string[] = ["Yunji Chung"]): RawMaterial => ({ texts, names });
-const PLAIN = material(["Walked home the long way.", "I want to quit my job."]);
+const line = (key: string, locale: "en" | "ko" = "en") => writeIntroductionLine(key, locale)!;
 
-describe("the leak check", () => {
-  it("passes WAKA's own line against material that shares nothing with it", () => {
-    for (const theme of INTRODUCTION_THEMES) {
-      expect(checkIntroductionLine(writeIntroductionLine(theme.key, "en")!, PLAIN), theme.key).toEqual({ ok: true });
-      expect(checkIntroductionLine(writeIntroductionLine(theme.key, "ko")!, PLAIN), theme.key).toEqual({ ok: true });
-    }
+/* What people actually save: ordinary sentences, full of everyday words,
+   some of them the same words WAKA's themes use. */
+const ORDINARY = material([
+  "Walked home the long way to hear the river.",
+  "I want to quit my job and build something of my own.",
+  "Tea on the balcony before anything else, every morning.",
+  "Both of us were drawn to the old bookshop on the corner.",
+  "Learning to cook rice properly. Third try today was better.",
+  "My mum always said rest is part of the work.",
+  "Spent the whole weekend outdoors with the dog.",
+  "Honest conversations are rare and worth it.",
+  "Finished the chair I started in March! Making things by hand is the best.",
+  "Writing things down helps me sleep.",
+  "두 사람 모두 같은 음악을 좋아해서 놀랐다.",
+  "요즘 매일 아침 산책하는 습관이 생겼다.",
+  "책 읽는 시간이 하루 중 제일 좋아요.",
+  "엄마랑 요리를 했다. 음식은 마음이다.",
+]);
+
+describe("the leak check lets WAKA's lines through ordinary material", () => {
+  it("passes every theme's line, in both languages, against what people typically save", () => {
+    const failed = INTRODUCTION_THEMES.flatMap((theme) => (["en", "ko"] as const)
+      .map((locale) => ({ theme: theme.key, locale, verdict: checkIntroductionLine(line(theme.key, locale), ORDINARY) }))
+      .filter(({ verdict }) => !verdict.ok));
+    expect(failed).toEqual([]);
   });
 
-  it("refuses three words in a row from the material, in any case or spacing", () => {
-    const line = writeIntroductionLine("daily-rituals", "en")!;
-    expect(checkIntroductionLine(line, material(["My SMALL   daily rituals keep me sane."]))).toEqual({ ok: false, reason: "ngram" });
-    expect(checkIntroductionLine(line, material(["Small rituals, daily."]))).toEqual({ ok: true });
+  it("never compares WAKA's own frame: material saying \"you're both drawn to\" or \"두 사람 모두\" changes nothing", () => {
+    expect(checkIntroductionLine(line("music"), material(["You're both drawn to the sea, she wrote."]))).toEqual({ ok: true });
+    expect(checkIntroductionLine(line("music", "ko"), material(["두 사람 모두 마음이 가요"]))).toEqual({ ok: true });
+  });
+});
+
+describe("the leak check still refuses real leaks", () => {
+  it("refuses three content words in a row from the material, in any case or spacing", () => {
+    expect(checkIntroductionLine(line("daily-rituals"), material(["My SMALL   daily rituals keep me sane."]))).toEqual({ ok: false, reason: "ngram" });
+    expect(checkIntroductionLine(line("daily-rituals"), material(["Small rituals, daily."]))).toEqual({ ok: true });
   });
 
-  it("refuses six Hangul letters in a row, through particles and spacing", () => {
-    const line = writeIntroductionLine("daily-rituals", "ko")!;
-    expect(checkIntroductionLine(line, material(["요즘 매일의작은습관을 지키려고 해요"]))).toEqual({ ok: false, reason: "ngram" });
-    expect(checkIntroductionLine(line, material(["습관은 작게 시작해요"]))).toEqual({ ok: true });
+  it("takes Korean particles off before comparing, so the same words with other particles are still caught", () => {
+    expect(checkIntroductionLine(line("daily-rituals", "ko"), material(["나는 매일 작은 습관을 지킨다"]))).toEqual({ ok: false, reason: "ngram" });
+    expect(checkIntroductionLine(line("quiet-alone", "ko"), material(["혼자 보내는 조용한 시간이 필요해"]))).toEqual({ ok: false, reason: "ngram" });
+    expect(checkIntroductionLine(line("daily-rituals", "ko"), material(["습관은 작게 시작해요"]))).toEqual({ ok: true });
   });
 
-  it("refuses a name: a word of either person's name, a word the material writes as a name, or a name of its own", () => {
-    expect(checkIntroductionLine("You both like chung tea.", PLAIN)).toEqual({ ok: false, reason: "name" });
-    expect(checkIntroductionLine("You both think about okja.", material(["I visited Okja on Sunday."]))).toEqual({ ok: false, reason: "name" });
-    expect(checkIntroductionLine("You both think about Paris.", PLAIN)).toEqual({ ok: false, reason: "name" });
+  it("refuses a name: a word of either person's name, a word the material writes as a name, or a name of the line's own", () => {
+    expect(checkIntroductionLine("You're both drawn to chung tea.", ORDINARY)).toEqual({ ok: false, reason: "name" });
+    expect(checkIntroductionLine("You're both drawn to okja.", material(["I visited Okja on Sunday."]))).toEqual({ ok: false, reason: "name" });
+    expect(checkIntroductionLine("You're both drawn to Paris.", ORDINARY)).toEqual({ ok: false, reason: "name" });
     expect(checkIntroductionLine("두 사람 모두 윤지에 마음이 가요.", material([], ["윤지"]))).toEqual({ ok: false, reason: "name" });
   });
 
@@ -42,30 +69,30 @@ describe("the leak check", () => {
   });
 
   it("refuses any digit, and a number word the material uses", () => {
-    expect(checkIntroductionLine("You're both drawn to 3 things.", PLAIN)).toEqual({ ok: false, reason: "number" });
-    expect(checkIntroductionLine("You're both drawn to ２ things.", PLAIN)).toEqual({ ok: false, reason: "number" });
+    expect(checkIntroductionLine("You're both drawn to 3 things.", ORDINARY)).toEqual({ ok: false, reason: "number" });
+    expect(checkIntroductionLine("You're both drawn to ２ things.", ORDINARY)).toEqual({ ok: false, reason: "number" });
     expect(checkIntroductionLine("You're both drawn to seventeen things.", material(["seventeen years in Seoul"]))).toEqual({ ok: false, reason: "number" });
   });
 
   it("refuses any quotation mark, and any span the material quotes", () => {
-    expect(checkIntroductionLine("You're both drawn to \"quiet\".", PLAIN)).toEqual({ ok: false, reason: "quote" });
-    expect(checkIntroductionLine("You're both drawn to 'quiet'.", PLAIN)).toEqual({ ok: false, reason: "quote" });
-    expect(checkIntroductionLine("You're both drawn to quiet.", PLAIN), "an apostrophe in a word is not a quote").toEqual({ ok: true });
+    expect(checkIntroductionLine("You're both drawn to \"quiet\".", ORDINARY)).toEqual({ ok: false, reason: "quote" });
+    expect(checkIntroductionLine("You're both drawn to 'quiet'.", ORDINARY)).toEqual({ ok: false, reason: "quote" });
+    expect(checkIntroductionLine("You're both drawn to quiet.", ORDINARY), "an apostrophe in a word is not a quote").toEqual({ ok: true });
     expect(checkIntroductionLine("You're both drawn to slow light.", material(["she said “slow light” once"]))).toEqual({ ok: false, reason: "quote" });
   });
 
-  it("is deterministic: the same verdict every time", () => {
-    const input = material(["My small daily rituals."]);
-    const line = writeIntroductionLine("daily-rituals", "en")!;
-    const first = checkIntroductionLine(line, input);
-    for (let i = 0; i < 20; i += 1) expect(checkIntroductionLine(line, input)).toEqual(first);
+  it("checks against each person's material, indexed once, and is deterministic", () => {
+    const a = indexMaterial(ORDINARY), b = indexMaterial(material(["My small daily rituals."]));
+    expect(checkIntroductionLine(line("daily-rituals"), a)).toEqual({ ok: true });
+    expect(checkIntroductionLine(line("daily-rituals"), a, b)).toEqual({ ok: false, reason: "ngram" });
+    for (let i = 0; i < 20; i += 1) expect(checkIntroductionLine(line("daily-rituals"), a, b)).toEqual({ ok: false, reason: "ngram" });
   });
 });
 
 describe("the line's only input is a theme key", () => {
   it("writes a fixed sentence, plain, with no dash, and nothing for an unknown key", () => {
-    expect(writeIntroductionLine("daily-rituals", "en")).toBe("You're both drawn to small daily rituals.");
-    expect(writeIntroductionLine("daily-rituals", "ko")).toBe("두 사람 모두 매일의 작은 습관에 마음이 가요.");
+    expect(line("daily-rituals")).toBe("You're both drawn to small daily rituals.");
+    expect(line("daily-rituals", "ko")).toBe("두 사람 모두 매일의 작은 습관에 마음이 가요.");
     expect(writeIntroductionLine("anything a person wrote", "en")).toBeNull();
     for (const theme of INTRODUCTION_THEMES) {
       for (const text of [theme.en, theme.ko]) expect(text, theme.key).not.toMatch(/[—–]| - |당신|니다/u);
@@ -89,12 +116,30 @@ describe("meaning", () => {
   });
 
   it("names only a theme both hold and at least K people hold, the most widely held first", () => {
-    const themes = new Map([["x", e(0)], ["y", e(1)]]);
-    const pool = [{ profileId: "1", vectors: [e(0), e(1)] }, { profileId: "2", vectors: [e(0), e(1)] }, { profileId: "3", vectors: [e(0)] }];
-    const counts = themeHolderCounts(pool, themes);
+    const themes = prepareThemes(new Map([["x", e(0)], ["y", e(1)]]));
+    const people = [preparePerson("1", [e(0), e(1)], themes), preparePerson("2", [e(0), e(1)], themes), preparePerson("3", [e(0)], themes)];
+    const counts = themeHolderCounts(people);
     expect(counts.get("x")).toBe(3);
-    expect(sayableTheme([e(0), e(1)], [e(0), e(1)], themes, counts, 3)).toBe("x");
-    expect(sayableTheme([e(1)], [e(1)], themes, counts, 3), "y is held by two, below K").toBeNull();
-    expect(holdsTheme([e(2)], e(0))).toBe(false);
+    expect(sayableTheme(people[0]!, people[1]!, ["x", "y"], counts, 3)).toBe("x");
+    expect(sayableTheme(people[0]!, people[1]!, ["y"], counts, 3), "y is held by two, below K").toBeNull();
+    expect(closeness(people[0]!, people[1]!)).toBeCloseTo(1);
+  });
+
+  it("prepares a full pool (1000 people, as many vectors as a pass reads) and ranks it well under a second", () => {
+    const dims = 768;
+    let seed = 7;
+    const random = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648 - 0.5; };
+    const vec = () => Array.from({ length: dims }, random);
+    const themes = prepareThemes(new Map(INTRODUCTION_THEMES.map((theme) => [theme.key, vec()])));
+    expect(POOL_LIMIT).toBe(1000);
+    const raw = Array.from({ length: POOL_LIMIT }, () => Array.from({ length: VECTORS_PER_PERSON }, vec));
+    const started = performance.now();
+    const people = raw.map((vectors, i) => preparePerson(String(i), vectors, themes));
+    const counts = themeHolderCounts(people);
+    const ranked = people.slice(1).map((person) => closeness(people[0]!, person)).sort((x, y) => y - x);
+    sayableTheme(people[0]!, people[1]!, INTRODUCTION_THEMES.map((theme) => theme.key), counts, 20);
+    const ms = performance.now() - started;
+    expect(ranked).toHaveLength(999);
+    expect(ms, `a pass over 1000 people took ${Math.round(ms)}ms`).toBeLessThan(1000);
   });
 });

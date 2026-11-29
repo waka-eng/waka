@@ -10,6 +10,8 @@ import { apiPath, getJson, postJson } from "./http";
 
 export type ApiIntroduction =
   | { id: string; stage: "visit" }
+  | { id: string; stage: "waiting" }
+  | { id: string; stage: "ready" }
   | { id: string; stage: "sent" }
   | { id: string; stage: "shared"; line: string | null }
   | { id: string; stage: "ended"; by: "you" | "them"; off: boolean };
@@ -33,12 +35,19 @@ export async function setIntroductionConsent(enabled: boolean): Promise<void> {
   await postJson(apiPath("/introductions/consent"), { enabled }, "Failed to change introductions");
 }
 
-/** Exactly what the other person will see: the line, or null for light only. */
+/** Say hello on the light only visit. Nothing is revealed by it. */
+export async function sayIntroductionHello(id: string): Promise<ApiIntroduction> {
+  return postJson<ApiIntroduction>(path(id, "hello"), {}, "Failed to say hello");
+}
+
+/** Exactly what the other person will see: the line, or null for light only.
+ * Only once both have said hello. */
 export async function previewIntroduction(id: string): Promise<{ line: string | null }> {
   return getJson<{ line: string | null }>(path(id, "preview"), "Failed to load the preview");
 }
 
-/** Send (`yes`, approving the exact previewed line) or Not now (`no`, which ends it). */
+/** Send (`yes`, approving the exact previewed line) or Not now (`no`, which
+ * closes this side only; the other side is told nothing). */
 export async function answerIntroduction(id: string, answer: "yes" | "no", line: string | null = null): Promise<ApiIntroduction> {
   return postJson<ApiIntroduction>(path(id, "answer"), answer === "yes" ? { answer, line } : { answer }, "Failed to answer the introduction");
 }

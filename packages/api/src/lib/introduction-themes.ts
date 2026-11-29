@@ -69,13 +69,19 @@ export function writeIntroductionLine(themeKey: string, locale: LineLocale): str
   return locale === "ko" ? `두 사람 모두 ${theme.ko}에 마음이 가요.` : `You're both drawn to ${theme.en}.`;
 }
 
-/** The words the line itself is made of, which the leak check treats as
- * WAKA's own vocabulary rather than either person's. */
+/** The fixed sentence around a theme, in each locale: WAKA's frame, never
+ * compared with anyone's material (it says nothing about either person). */
+export const LINE_FRAMES: Readonly<Record<LineLocale, string>> = Object.freeze({
+  en: "You're both drawn to",
+  ko: "두 사람 모두 에 마음이 가요",
+});
+
+/** The words of every theme phrase: WAKA's own vocabulary, which the rare
+ * word rule never counts as either person's. */
 export function catalogVocabulary(): Set<string> {
   const words = new Set<string>();
   const add = (text: string) => { for (const word of text.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? []) words.add(word); };
   for (const theme of INTRODUCTION_THEMES) { add(theme.en); add(theme.ko); }
-  add("You're both drawn to"); add("두 사람 모두 마음이 가요");
   return words;
 }
 

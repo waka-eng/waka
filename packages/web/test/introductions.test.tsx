@@ -18,7 +18,7 @@ import { act } from 'react';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, VIEWER_ID, type MountedWorld } from './helpers/render-home';
-import { answerIntroduction, dismissIntroduction, endIntroduction, fetchIntroductionMessages, fetchIntroductions, previewIntroduction, sendIntroductionMessage, setIntroductionConsent, type ApiIntroductionState } from '../src/lib/api';
+import { answerIntroduction, dismissIntroduction, endIntroduction, fetchIntroductionMessages, fetchIntroductions, previewIntroduction, sayIntroductionHello, sendIntroductionMessage, setIntroductionConsent, type ApiIntroductionState } from '../src/lib/api';
 import { INTRODUCTIONS_CHANGED } from '../src/lib/introductions';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [
@@ -32,6 +32,7 @@ vi.mock('../src/lib/api', async (original) => ({ ...await original<typeof import
   fetchHunch: vi.fn(async () => null),
   fetchIntroductions: vi.fn(async () => STATE.now),
   setIntroductionConsent: vi.fn(async () => undefined),
+  sayIntroductionHello: vi.fn(async () => ({ id: 'i1', stage: 'waiting' })),
   previewIntroduction: vi.fn(async () => ({ line: LINE })),
   answerIntroduction: vi.fn(async () => ({ id: 'i1', stage: 'sent' })),
   endIntroduction: vi.fn(async () => ({ id: 'i1', stage: 'ended', by: 'you', off: false })),
@@ -51,7 +52,7 @@ let world: MountedWorld | undefined;
 beforeAll(() => { installCanvasStub(); setViewport(390, 844); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 beforeEach(() => {
   localStorage.clear();
-  for (const fn of [answerIntroduction, dismissIntroduction, endIntroduction, fetchIntroductionMessages, fetchIntroductions, previewIntroduction, sendIntroductionMessage, setIntroductionConsent]) vi.mocked(fn).mockClear();
+  for (const fn of [sayIntroductionHello, answerIntroduction, dismissIntroduction, endIntroduction, fetchIntroductionMessages, fetchIntroductions, previewIntroduction, sendIntroductionMessage, setIntroductionConsent]) vi.mocked(fn).mockClear();
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 });
 afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); });
@@ -102,10 +103,24 @@ it('the visit: their creature, the real one in lavender light, in one shared lig
   expect(world.container.querySelector('.waka-principles-spark'), 'the spark steps aside for the guest').toBeNull();
 });
 
-it('Say hello opens the preview of exactly what they will see; Send approves that exact line', async () => {
+it('Say hello on the visit reveals nothing: no preview is asked for and no line exists on this side', async () => {
   STATE.now = base({ introduction: { id: 'i1', stage: 'visit' } });
   world = await mountWorld(FACTS); await settle();
+  STATE.now = base({ introduction: { id: 'i1', stage: 'waiting' } });
   await press('Say hello');
+  expect(vi.mocked(sayIntroductionHello)).toHaveBeenCalledWith('i1');
+  expect(vi.mocked(previewIntroduction), 'a preview was asked for on one hello').not.toHaveBeenCalled();
+  expect(scene()!.textContent).toContain('Said hello. If they say hello too, you can see what they’ll see.');
+  expect(page()).not.toContain(LINE);
+  expect([...scene()!.querySelectorAll('.waka-intro-act')].map(b => b.textContent)).toEqual(['Not now']);
+});
+
+it('once both said hello, the preview shows exactly what they will see; Send approves that exact line', async () => {
+  STATE.now = base({ introduction: { id: 'i1', stage: 'ready' } });
+  world = await mountWorld(FACTS); await settle();
+  expect(scene()!.textContent).toContain('They said hello too.');
+  expect(page(), 'the line before the preview is opened').not.toContain(LINE);
+  await press('See what they’ll see');
   expect(vi.mocked(previewIntroduction)).toHaveBeenCalledWith('i1');
   const sheet = document.body.querySelector('.waka-intro-sheet');
   expect(sheet?.textContent).toContain('This is all they’ll see');
@@ -116,20 +131,20 @@ it('Say hello opens the preview of exactly what they will see; Send approves tha
   await press('Send');
   expect(vi.mocked(answerIntroduction)).toHaveBeenCalledWith('i1', 'yes', LINE);
   expect(document.body.querySelector('.waka-intro-sheet')).toBeNull();
-  expect(scene()!.textContent).toContain('Sent. If they say hello too, you will both see the line.');
-  expect(scene()!.textContent, 'the line is not shown on one yes').not.toContain(LINE);
+  expect(scene()!.textContent).toContain('Sent. If they send too, you will both see the line.');
+  expect(scene()!.textContent, 'the line is not shown on one approval').not.toContain(LINE);
 });
 
 it('light only: the preview says they see your creature and nothing else, and approves no line', async () => {
   vi.mocked(previewIntroduction).mockResolvedValueOnce({ line: null });
-  STATE.now = base({ introduction: { id: 'i1', stage: 'visit' } });
+  STATE.now = base({ introduction: { id: 'i1', stage: 'ready' } });
   world = await mountWorld(FACTS); await settle();
-  await press('Say hello');
+  await press('See what they’ll see');
   expect(document.body.querySelector('.waka-intro-sheet')?.textContent).toContain('They see your creature and its light, nothing else.');
   STATE.now = base({ introduction: { id: 'i1', stage: 'sent' } });
   await press('Send');
   expect(vi.mocked(answerIntroduction)).toHaveBeenCalledWith('i1', 'yes', null);
-  expect(scene()!.textContent).toContain('Sent. If they say hello too, you can start a chat.');
+  expect(scene()!.textContent).toContain('Sent. If they send too, you can start a chat.');
 });
 
 it('both said hello: the line between the creatures, then the anonymous chat', async () => {
@@ -171,7 +186,7 @@ it('End and turn off introductions: one press, and then "Nothing was shared."', 
   expect(scene()).toBeNull();
 });
 
-it('Not now on the visit ends it; the other side reads only that it ended', async () => {
+it('Not now on the visit closes it for you; an ended introduction reads only that it ended', async () => {
   STATE.now = base({ introduction: { id: 'i1', stage: 'visit' } });
   world = await mountWorld(FACTS); await settle();
   vi.mocked(answerIntroduction).mockResolvedValueOnce({ id: 'i1', stage: 'ended', by: 'you', off: false });
@@ -212,4 +227,24 @@ it('hears Settings turn introductions off, and drops what it was showing', async
   await act(async () => { window.dispatchEvent(new CustomEvent(INTRODUCTIONS_CHANGED, { detail: { enabled: false } })); });
   await settle();
   expect(scene()).toBeNull();
+});
+
+it('the chat draft belongs to one introduction and never carries into the next', async () => {
+  STATE.now = base({ introduction: { id: 'i1', stage: 'shared', line: null } });
+  world = await mountWorld(FACTS); await settle();
+  await press('Start a chat');
+  const type = async (text: string) => {
+    const input = document.body.querySelector<HTMLInputElement>('.waka-intro-chat input')!;
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      set.call(input, text); input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  };
+  await type('Half a thought for the first person');
+  expect(document.body.querySelector<HTMLInputElement>('.waka-intro-chat input')!.value).toBe('Half a thought for the first person');
+  world.unmount();
+  STATE.now = base({ introduction: { id: 'i2', stage: 'shared', line: null } });
+  world = await mountWorld(FACTS); await settle();
+  await press('Start a chat');
+  expect(document.body.querySelector<HTMLInputElement>('.waka-intro-chat input')!.value).toBe('');
 });

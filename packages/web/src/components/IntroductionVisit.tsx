@@ -9,12 +9,15 @@
  *      light (`Companion lavender`), and the two glow in one shared pool:
  *      warm from you, lavender from them. No words about what is shared.
  *      Say hello and Not now are plain pebbles under the pair.
- *   2. The preview. "This is all they'll see": the one line (WAKA's words)
- *      or, for light only, nothing but your creature. Send approves it.
- *   3. Sent. A quiet line until they say hello too.
- *   4. Shared. The line wells up in light between the two creatures; Start a
+ *   2. Said hello. Still light only, a quiet line until they say hello too.
+ *      Nothing about the line exists on this side yet.
+ *   3. Both said hello. "See what they'll see" raises the preview: "This is
+ *      all they'll see", the one line (WAKA's words) or, for light only,
+ *      nothing but your creature. Send approves exactly that.
+ *   4. Sent. A quiet line until they send too.
+ *   5. Shared. The line wells up in light between the two creatures; Start a
  *      chat opens the anonymous chat (`IntroductionChat`).
- *   5. Ended. "Nothing was shared."
+ *   6. Ended. "Nothing was shared."
  *
  * MOTION ONLY WHERE SOMETHING ARRIVED OR WAS PRESSED: the guest's glide and
  * the pool's bloom when the visit arrives, the sheet rising on Say hello, the
@@ -66,7 +69,7 @@ export function IntroductionBubble({ intro, locale }: { intro: Introductions; lo
 
 /** The stages drawn on home itself, around your creature. */
 export const introOnHome = (stage: Introductions["stage"]) =>
-  stage === "visit" || stage === "preview" || stage === "sent" || stage === "shared" || stage === "ended";
+  stage === "visit" || stage === "waiting" || stage === "ready" || stage === "preview" || stage === "sent" || stage === "shared" || stage === "ended";
 
 /** A line in light, its words coming up in three soft steps. */
 function LightLine({ line, className, well = false }: { line: string; className?: string; well?: boolean }): JSX.Element {
@@ -126,11 +129,13 @@ export function IntroductionScene({ intro, locale, size }: { intro: Introduction
         </div>
       ) : null}
       <div className="waka-intro-acts" data-jar-interactive="1">
-        {stage === "sent" ? (
-          <p className="waka-intro-quiet" role="status">{say(intro.sentLightOnly ? "introSentLightOnly" : "introSent")}</p>
+        {stage === "waiting" || stage === "ready" || stage === "sent" ? (
+          <p className="waka-intro-quiet" role="status">{say(stage === "waiting" ? "introWaiting" : stage === "ready" ? "introReady"
+            : intro.sentLightOnly ? "introSentLightOnly" : "introSent")}</p>
         ) : null}
         <span className="waka-intro-acts-row">
-          {stage === "visit" || stage === "preview" ? <>{pebble(say("introHello"), true, intro.sayHello)}{pebble(say("introNotNow"), false, intro.notNow)}</>
+          {stage === "visit" ? <>{pebble(say("introHello"), true, intro.sayHello)}{pebble(say("introNotNow"), false, intro.notNow)}</>
+            : stage === "ready" || stage === "preview" ? <>{pebble(say("introSeePreview"), true, intro.openPreview)}{pebble(say("introNotNow"), false, intro.notNow)}</>
             : stage === "shared" ? <>{pebble(say("introStartChat"), true, intro.startChat)}{pebble(say("introNotNow"), false, intro.notNow)}</>
               : pebble(say("introNotNow"), false, intro.notNow)}
         </span>
@@ -165,16 +170,22 @@ export function IntroductionPreview({ intro, locale }: { intro: Introductions; l
 /** The anonymous chat. WAKA never names either person; they may tell each other. */
 export function IntroductionChat({ intro, locale }: { intro: Introductions; locale: SupportedLocale }): JSX.Element | null {
   const say: Say = (key) => t(locale, key);
-  const [draft, setDraft] = useState("");
+  /* THE DRAFT BELONGS TO ONE INTRODUCTION: words half typed to one person
+     are never carried into a chat with someone else. */
+  const [draftOf, setDraftOf] = useState<{ id: string | null; text: string }>({ id: intro.id, text: "" });
+  const draft = draftOf.id === intro.id ? draftOf.text : "";
+  const setDraft = (text: string) => setDraftOf({ id: intro.id, text });
   const list = useRef<HTMLDivElement>(null);
   const count = intro.messages.length;
   useEffect(() => { const node = list.current; if (node) node.scrollTop = node.scrollHeight; }, [count]);
+  useEffect(() => { setDraftOf({ id: intro.id, text: "" }); }, [intro.id]);
   if (intro.stage !== "chat") return null;
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const text = draft.trim();
     if (!text) return;
-    void intro.sendMessage(text).then((sent) => { if (sent) setDraft(""); });
+    const sentFor = intro.id;
+    void intro.sendMessage(text).then((sent) => { if (sent) setDraftOf((now) => (now.id === sentFor ? { id: sentFor, text: "" } : now)); });
   };
   return (
     <DialogSurface className="waka-intro-chat" modal={false} focusFirst={false} escapeLeavesAsModal={false}

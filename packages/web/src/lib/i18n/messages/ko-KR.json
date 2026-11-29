@@ -874,8 +874,8 @@
   "introPreviewNote": "내 메모와 정리, 원칙은 절대 보이지 않아요. 상대는 이 한 줄과 내 WAKA만 봐요.",
   "introPreviewLightOnly": "내 메모와 정리, 원칙은 절대 보이지 않아요. 상대는 내 WAKA와 그 빛만 봐요.",
   "introSend": "보내기",
-  "introSent": "보냈어요. 상대도 인사하면 둘 다 이 한 줄을 보게 돼요.",
-  "introSentLightOnly": "보냈어요. 상대도 인사하면 대화를 시작할 수 있어요.",
+  "introSent": "보냈어요. 상대도 보내면 둘 다 이 한 줄을 보게 돼요.",
+  "introSentLightOnly": "보냈어요. 상대도 보내면 대화를 시작할 수 있어요.",
   "introStartChat": "대화 시작하기",
   "introChatTitle": "소개",
   "introChatNote": "WAKA는 내 이름이나 사진을 보여 주지 않아요. 원하면 내가 누구인지 직접 말해도 돼요.",
@@ -885,5 +885,8 @@
   "introEndedTitle": "아무것도 공유되지 않았어요.",
   "introEndedByYou": "이 소개는 끝났어요.",
   "introEndedOff": "소개를 껐어요. 설정에서 다시 켤 수 있어요.",
-  "introEndedByThem": "이 소개가 끝났어요."
+  "introEndedByThem": "이 소개가 끝났어요.",
+  "introWaiting": "인사했어요. 상대도 인사하면 상대에게 보일 내용을 볼 수 있어요.",
+  "introReady": "상대도 인사했어요.",
+  "introSeePreview": "상대에게 보일 내용 보기"
 }

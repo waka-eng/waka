@@ -22,11 +22,19 @@
  *     A database trigger refuses a message unless both sides said yes and
  *     the introduction is still open.
  *   - `introduction_theme_vectors`: WAKA's own theme phrases (never anyone's
- *     words) embedded in the matching space. Nothing personal.
+ *     words) embedded in the matching space, with the model that embedded
+ *     them. Nothing personal.
+ *   - `introduction_followups`: people to look at again (a consenting person
+ *     whose meaning just became matchable), written by migration 0100's
+ *     triggers and drained into ordinary queue jobs. Ids only.
  *
- * DELETION CASCADES. Deleting a profile deletes its introductions and their
- * messages; turning introductions off ends every open one and erases its
- * line and chat (`lib/introductions.ts`).
+ * A DECLINE LOOKS EXACTLY LIKE SILENCE. Not now before both approved marks
+ * only the decliner's side (`declined_x_at`); the other side's view does not
+ * change until the visit lapses at the window's end, which is also what
+ * silence does. Erasing an account is the same: before both approved it is a
+ * silent decline, after it is the ordinary "ended" (migration 0100's
+ * trigger), and the erased side's profile id becomes NULL, so nothing of the
+ * erased person is kept. A lapse (`lapsed_at`) erases the line.
  *
  * Humans only: a trigger in migration 0100 refuses agent and room profiles.
  */
@@ -56,24 +64,35 @@ export const introductions = pgTable("introductions", {
       values, so the two people never hold a shared token. */
   handleA: uuid("handle_a").notNull().defaultRandom(),
   handleB: uuid("handle_b").notNull().defaultRandom(),
-  profileAId: uuid("profile_a_id").notNull().references(() => profiles.id, { onDelete: "cascade" }),
-  profileBId: uuid("profile_b_id").notNull().references(() => profiles.id, { onDelete: "cascade" }),
+  /** Null once that person's account is erased (migration 0100's trigger
+      first ends or declines their side, so the other side sees no tell). */
+  profileAId: uuid("profile_a_id").references(() => profiles.id, { onDelete: "set null" }),
+  profileBId: uuid("profile_b_id").references(() => profiles.id, { onDelete: "set null" }),
   /** The one shared line, written from abstract themes only and leak checked.
       Null: light only (no theme was common enough, or the check refused it),
       and null again once the introduction ends. */
   line: text("line"),
   lineLocale: text("line_locale").$type<IntroductionLineLocale>(),
-  /** yes: approved the preview (Send). no: Not now. Null: not answered. */
+  /** Say hello on the light only visit. */
+  helloAAt: timestamp("hello_a_at", { withTimezone: true }),
+  helloBAt: timestamp("hello_b_at", { withTimezone: true }),
+  /** The moment both had said hello with neither declined: from here, and
+      only from here, either side may preview the line. */
+  bothHelloAt: timestamp("both_hello_at", { withTimezone: true }),
+  /** yes: approved the preview (Send). Null: not yet. */
   answerA: text("answer_a").$type<IntroductionAnswer>(),
   answerB: text("answer_b").$type<IntroductionAnswer>(),
   answeredAAt: timestamp("answered_a_at", { withTimezone: true }),
   answeredBAt: timestamp("answered_b_at", { withTimezone: true }),
-  /** Ended by a side (Not now, End, turning introductions off). Null while open. */
+  /** Not now before both approved: that side only, never shown to the other. */
+  declinedAAt: timestamp("declined_a_at", { withTimezone: true }),
+  declinedBAt: timestamp("declined_b_at", { withTimezone: true }),
+  /** Ended after both approved (End, turning off, an erased account). */
   endedAt: timestamp("ended_at", { withTimezone: true }),
   endedBy: text("ended_by").$type<IntroductionSide>(),
-  /** The ender also turned introductions off. Told only to the ender. */
-  endedOff: boolean("ended_off").notNull().default(false),
-  /** That side has read the ended state; it is not shown again. */
+  /** The visit's window closed before both approved: the line is erased. */
+  lapsedAt: timestamp("lapsed_at", { withTimezone: true }),
+  /** That side has read its ended state; it is not shown again. */
   dismissedAAt: timestamp("dismissed_a_at", { withTimezone: true }),
   dismissedBAt: timestamp("dismissed_b_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -85,7 +104,7 @@ export const introductions = pgTable("introductions", {
   profileBIdx: index("introductions_profile_b_idx").on(table.profileBId),
   orderedPair: check("introductions_ordered_pair_check", sql`${table.profileAId} < ${table.profileBId}`),
   answerCheck: check("introductions_answer_check",
-    sql`(${table.answerA} IS NULL OR ${table.answerA} IN ('yes', 'no')) AND (${table.answerB} IS NULL OR ${table.answerB} IN ('yes', 'no'))`),
+    sql`(${table.answerA} IS NULL OR ${table.answerA} = 'yes') AND (${table.answerB} IS NULL OR ${table.answerB} = 'yes')`),
   endedCheck: check("introductions_ended_check",
     sql`(${table.endedAt} IS NULL) = (${table.endedBy} IS NULL) AND (${table.endedBy} IS NULL OR ${table.endedBy} IN ('a', 'b'))`),
   lineCheck: check("introductions_line_check",
@@ -107,6 +126,8 @@ export const introductionMessages = pgTable("introduction_messages", {
 export const introductionThemeVectors = pgTable("introduction_theme_vectors", {
   themeKey: text("theme_key").notNull(),
   space: text("space").notNull(),
+  /** The model that embedded it; a vector from another model is embedded again. */
+  model: text("model").notNull(),
   /** SHA-256 of the exact phrase embedded; a reworded theme is embedded again. */
   inputHash: text("input_hash").notNull(),
   embedding: jsonb("embedding").$type<number[]>().notNull(),
@@ -114,3 +135,8 @@ export const introductionThemeVectors = pgTable("introduction_theme_vectors", {
 }, (table) => ({
   pk: primaryKey({ columns: [table.themeKey, table.space], name: "introduction_theme_vectors_pkey" }),
 }));
+
+export const introductionFollowups = pgTable("introduction_followups", {
+  profileId: uuid("profile_id").primaryKey().references(() => profiles.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

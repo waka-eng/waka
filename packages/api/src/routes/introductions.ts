@@ -4,9 +4,10 @@
  *
  *   GET  /api/introductions                    what this person may see now
  *   POST /api/introductions/consent            { enabled }   turn on / off
- *   GET  /api/introductions/:id/preview        exactly what the other side will see
- *   POST /api/introductions/:id/answer         { answer: "yes", line } (Send) | { answer: "no" } (Not now)
- *   POST /api/introductions/:id/end            { off? }   Not now later on, or End and turn off introductions
+ *   POST /api/introductions/:id/hello          Say hello on the light only visit
+ *   GET  /api/introductions/:id/preview        exactly what the other side will see (only once both said hello)
+ *   POST /api/introductions/:id/answer         { answer: "yes", line } (Send) | { answer: "no" } (Not now, silent)
+ *   POST /api/introductions/:id/end            { off? }   Not now on the line, or End and turn off introductions
  *   POST /api/introductions/:id/dismiss        the ended state was read
  *   GET  /api/introductions/:id/messages       the anonymous chat
  *   POST /api/introductions/:id/messages       { body }
@@ -31,6 +32,7 @@ import {
   MESSAGE_MAX_LENGTH,
   previewIntroduction,
   readIntroductionState,
+  sayHello,
   sendIntroductionMessage,
   setIntroductionConsent,
   type FollowUp,
@@ -90,6 +92,15 @@ export function createIntroductionRoutes(deps: IntroductionRouteDependencies = {
     return c.json({ enabled: body.enabled });
   });
 
+  routes.post("/:id/hello", async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const handle = handleOf(c);
+    if (!handle) return c.json({ error: "Invalid introduction" }, 400);
+    const outcome = await sayHello(getDatabase(), me(c), handle);
+    if (!outcome.ok) return outcome.status === 404 ? c.json(NOT_FOUND, 404) : c.json({ error: "That introduction is no longer open" }, 409);
+    return c.json(outcome.result);
+  });
+
   routes.get("/:id/preview", async (c) => {
     if (!available()) return c.json(NOT_AVAILABLE, 404);
     const handle = handleOf(c);
@@ -116,7 +127,7 @@ export function createIntroductionRoutes(deps: IntroductionRouteDependencies = {
     const body = await readBody(c, endSchema);
     if (!handle || !body) return c.json({ error: "Invalid introduction" }, 400);
     const outcome = await endIntroduction(getDatabase(), me(c), handle, Boolean(body.off));
-    if (!outcome.ok) return c.json(NOT_FOUND, 404);
+    if (!outcome.ok) return outcome.status === 404 ? c.json(NOT_FOUND, 404) : c.json({ error: "That introduction is no longer open" }, 409);
     await askForMatch(outcome.followUps);
     return c.json(outcome.result);
   });

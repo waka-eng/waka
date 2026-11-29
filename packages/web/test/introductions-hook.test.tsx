@@ -16,12 +16,13 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { answerIntroduction, fetchIntroductions, previewIntroduction, type ApiIntroductionState } from "../src/lib/api";
+import { answerIntroduction, fetchIntroductions, previewIntroduction, sayIntroductionHello, type ApiIntroductionState } from "../src/lib/api";
 import { useIntroductions, type Introductions } from "../src/lib/introductions";
 
 vi.mock("../src/lib/api", () => ({
   fetchIntroductions: vi.fn(),
   setIntroductionConsent: vi.fn(async () => undefined),
+  sayIntroductionHello: vi.fn(async () => ({ id: "i1", stage: "waiting" })),
   previewIntroduction: vi.fn(async () => ({ line: "You're both drawn to music." })),
   answerIntroduction: vi.fn(async () => ({ id: "i1", stage: "ended", by: "you", off: false })),
   endIntroduction: vi.fn(async () => ({ id: "i1", stage: "ended", by: "you", off: false })),
@@ -39,6 +40,7 @@ const mount = async (profileId: string | null) => { await act(async () => root.r
 const flush = async (ms = 0) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
 
 beforeEach(() => {
+  vi.mocked(previewIntroduction).mockClear();
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   vi.mocked(fetchIntroductions).mockReset();
@@ -46,11 +48,21 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); });
 
-it("keeps reading for a minute after Send, so their hello shows without a reload", async () => {
+it("says hello without asking for anything, previews only once both said hello, and keeps reading after Send", async () => {
   vi.mocked(fetchIntroductions).mockResolvedValue(state({ introduction: { id: "i1", stage: "visit" } }));
   await mount("p1"); await flush();
   expect(seen?.stage).toBe("visit");
+  vi.mocked(fetchIntroductions).mockResolvedValue(state({ introduction: { id: "i1", stage: "waiting" } }));
   await act(async () => seen!.sayHello()); await flush();
+  expect(vi.mocked(sayIntroductionHello)).toHaveBeenCalledWith("i1");
+  expect(seen?.stage).toBe("waiting");
+  await act(async () => seen!.openPreview()); await flush();
+  expect(vi.mocked(previewIntroduction), "a preview on one hello").not.toHaveBeenCalled();
+  expect(seen?.line).toBeNull();
+  vi.mocked(fetchIntroductions).mockResolvedValue(state({ introduction: { id: "i1", stage: "ready" } }));
+  await flush(5_000);
+  expect(seen?.stage).toBe("ready");
+  await act(async () => seen!.openPreview()); await flush();
   expect(vi.mocked(previewIntroduction)).toHaveBeenCalledWith("i1");
   expect(seen?.stage).toBe("preview");
   expect(seen?.line).toBe("You're both drawn to music.");
@@ -59,7 +71,7 @@ it("keeps reading for a minute after Send, so their hello shows without a reload
   await act(async () => seen!.send()); await flush();
   expect(vi.mocked(answerIntroduction)).toHaveBeenCalledWith("i1", "yes", "You're both drawn to music.");
   expect(seen?.stage).toBe("sent");
-  expect(seen?.line, "nothing of the line on one yes").toBeNull();
+  expect(seen?.line, "nothing of the line on one approval").toBeNull();
   vi.mocked(fetchIntroductions).mockResolvedValue(state({ introduction: { id: "i1", stage: "shared", line: "You're both drawn to music." } }));
   await flush(5_000);
   expect(seen?.stage).toBe("shared");

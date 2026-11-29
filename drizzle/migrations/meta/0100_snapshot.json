@@ -1,5 +1,5 @@
 {
-  "id": "271ae008-705a-47d0-a285-4c8b931b44d3",
+  "id": "d13c1507-086b-4662-a615-1649a7496ca4",
   "prevId": "372db9ce-ce96-4d93-a44d-fe39cfd9c7a4",
   "version": "7",
   "dialect": "postgresql",
@@ -10054,6 +10054,46 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.introduction_followups": {
+      "name": "introduction_followups",
+      "schema": "",
+      "columns": {
+        "profile_id": {
+          "name": "profile_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "introduction_followups_profile_id_profiles_id_fk": {
+          "name": "introduction_followups_profile_id_profiles_id_fk",
+          "tableFrom": "introduction_followups",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "profile_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.introduction_messages": {
       "name": "introduction_messages",
       "schema": "",
@@ -10160,6 +10200,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
         "input_hash": {
           "name": "input_hash",
           "type": "text",
@@ -10225,13 +10271,13 @@
           "name": "profile_a_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "profile_b_id": {
           "name": "profile_b_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "line": {
           "name": "line",
@@ -10242,6 +10288,24 @@
         "line_locale": {
           "name": "line_locale",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "hello_a_at": {
+          "name": "hello_a_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "hello_b_at": {
+          "name": "hello_b_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "both_hello_at": {
+          "name": "both_hello_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -10269,6 +10333,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "declined_a_at": {
+          "name": "declined_a_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "declined_b_at": {
+          "name": "declined_b_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "ended_at": {
           "name": "ended_at",
           "type": "timestamp with time zone",
@@ -10281,12 +10357,11 @@
           "primaryKey": false,
           "notNull": false
         },
-        "ended_off": {
-          "name": "ended_off",
-          "type": "boolean",
+        "lapsed_at": {
+          "name": "lapsed_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true,
-          "default": false
+          "notNull": false
         },
         "dismissed_a_at": {
           "name": "dismissed_a_at",
@@ -10394,7 +10469,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "introductions_profile_b_id_profiles_id_fk": {
@@ -10407,7 +10482,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -10421,7 +10496,7 @@
         },
         "introductions_answer_check": {
           "name": "introductions_answer_check",
-          "value": "(\"introductions\".\"answer_a\" IS NULL OR \"introductions\".\"answer_a\" IN ('yes', 'no')) AND (\"introductions\".\"answer_b\" IS NULL OR \"introductions\".\"answer_b\" IN ('yes', 'no'))"
+          "value": "(\"introductions\".\"answer_a\" IS NULL OR \"introductions\".\"answer_a\" = 'yes') AND (\"introductions\".\"answer_b\" IS NULL OR \"introductions\".\"answer_b\" = 'yes')"
         },
         "introductions_ended_check": {
           "name": "introductions_ended_check",

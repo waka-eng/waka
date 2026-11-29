@@ -11,14 +11,20 @@
  *   ask-consent  the first ask, once: introductions are off until turned on
  *   on / off     the line answering that switch
  *   visit        their creature visits; the two glow in one light; no words
+ *   waiting      this side said hello; still light only
+ *   ready        both said hello: "See what they'll see" opens the preview
  *   preview      "This is all they'll see": the line (or light only), Send
  *   sent         this side sent; waiting on theirs
  *   shared       both sent: the line between the creatures, Start a chat
  *   chat         the anonymous chat
  *   ended        "Nothing was shared."
  *
+ * NOTHING ONE SIDED: the line is fetched only once the server says both said
+ * hello (`ready`), and shown on home only once both approved (`shared`).
+ * Not now before that closes this side alone; the other side is told nothing.
+ *
  * A LOCAL VIEW NEVER HIDES THE SERVER. The preview and the chat open only
- * over the server's own visit and shared stages; when the server moves on
+ * over the server's own ready and shared stages; when the server moves on
  * (the other side ended it), they close with it.
  *
  * KEPT FRESH: read on arrival, every few seconds for a minute after every
@@ -35,13 +41,14 @@ import {
   fetchIntroductionMessages,
   fetchIntroductions,
   previewIntroduction,
+  sayIntroductionHello,
   sendIntroductionMessage,
   setIntroductionConsent,
   type ApiIntroductionMessage,
   type ApiIntroductionState,
 } from "./api";
 
-export type IntroductionStage = "ask-consent" | "on" | "off" | "visit" | "preview" | "sent" | "shared" | "chat" | "ended";
+export type IntroductionStage = "ask-consent" | "on" | "off" | "visit" | "waiting" | "ready" | "preview" | "sent" | "shared" | "chat" | "ended";
 
 /** Dispatched on `window` when introductions are turned on or off elsewhere (Settings). */
 export const INTRODUCTIONS_CHANGED = "waka:introductions-changed";
@@ -52,6 +59,8 @@ const CHAT_POLL_MS = 4_000;
 
 export interface Introductions {
   stage: IntroductionStage | null;
+  /** This person's own handle for the introduction on screen, or null. */
+  id: string | null;
   /** The approved line on shared and chat, the previewed one on preview; null for light only. */
   line: string | null;
   /** On ended: who ended it, and whether this person also turned introductions off. */
@@ -65,6 +74,7 @@ export interface Introductions {
   turnOn(): void;
   declineAsk(): void;
   sayHello(): void;
+  openPreview(): void;
   send(): void;
   notNow(): void;
   closePreview(): void;
@@ -136,9 +146,9 @@ export function useIntroductions(profileId: string | null): Introductions {
   const shown = server?.available ? server : null;
   const intro = shown?.introduction ?? null;
   const stage: IntroductionStage | null =
-    intro?.stage === "visit" ? (preview?.id === intro.id ? "preview" : "visit")
+    intro?.stage === "ready" ? (preview?.id === intro.id ? "preview" : "ready")
       : intro?.stage === "shared" ? (chatFor === intro.id ? "chat" : "shared")
-        : intro?.stage === "sent" || intro?.stage === "ended" ? intro.stage
+        : intro ? intro.stage
           : local ?? (shown?.offerConsent ? "ask-consent" : null);
 
   /* THE CHAT, READ WHILE IT IS OPEN. A 404 means it ended on the other
@@ -179,9 +189,16 @@ export function useIntroductions(profileId: string | null): Introductions {
     setServer((s) => s && { ...s, offerConsent: false, consent: { enabled: false, answered: true } });
   }), [run, fence]);
 
-  /** Say hello: the preview of exactly what they will see. Nothing is sent yet. */
+  /** Say hello on the light only visit. Nothing is revealed by it. */
   const sayHello = useCallback(() => {
     if (stage !== "visit" || !intro) return;
+    const id = intro.id;
+    run(async () => { const next = await sayIntroductionHello(id); fence(); land(next); pollAwhile(); });
+  }, [run, stage, intro, fence, land, pollAwhile]);
+
+  /** Both said hello: the preview of exactly what they will see. Nothing is sent yet. */
+  const openPreview = useCallback(() => {
+    if (stage !== "ready" || !intro) return;
     const id = intro.id;
     run(async () => { const { line } = await previewIntroduction(id); setPreview({ id, line }); });
   }, [run, stage, intro]);
@@ -192,11 +209,12 @@ export function useIntroductions(profileId: string | null): Introductions {
     run(async () => { const next = await answerIntroduction(id, "yes", line); fence(); setSentLightOnly(line === null); setPreview(null); land(next); pollAwhile(); });
   }, [run, stage, intro, preview, fence, land, pollAwhile]);
 
-  /** Not now: on the visit or the preview it answers no; later it ends it. Either way it is over for both. */
+  /** Not now: before both approved it answers no, which closes this side
+      only and tells the other side nothing; on the shared line it ends it. */
   const notNow = useCallback(() => {
     if (!intro || intro.stage === "ended") return;
     const id = intro.id;
-    const open = intro.stage === "visit";
+    const open = intro.stage !== "shared";
     run(async () => {
       const next = open ? await answerIntroduction(id, "no") : await endIntroduction(id, false);
       fence(); setPreview(null); setChatFor(null); setMessages([]); land(next);
@@ -243,11 +261,12 @@ export function useIntroductions(profileId: string | null): Introductions {
 
   return {
     stage,
+    id: intro?.id ?? null,
     line: stage === "preview" ? preview?.line ?? null : intro?.stage === "shared" ? intro.line : null,
     ended: intro?.stage === "ended" ? { by: intro.by, off: intro.off } : null,
     messages: stage === "chat" ? messages : [],
     sentLightOnly: stage === "sent" && sentLightOnly,
     busy, sendFailed,
-    turnOn, declineAsk, sayHello, send, notNow, closePreview, startChat, closeChat, sendMessage, endAndTurnOff, done,
+    turnOn, declineAsk, sayHello, openPreview, send, notNow, closePreview, startChat, closeChat, sendMessage, endAndTurnOff, done,
   };
 }
