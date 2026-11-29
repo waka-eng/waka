@@ -6,7 +6,7 @@ import postgres from 'postgres';
 import {drizzle} from 'drizzle-orm/postgres-js';
 import {embeddingCoverageManifest,readEmbeddingCoverage,EmbeddingCoverageRefused} from '../../packages/api/src/lib/embedding-index-coverage.js';
 import {publishCoverageMetadata} from './coverage-private-report.js';
-import {attestedTarget} from './operator-targets.js';
+import {attestedTarget,fingerprintMatches} from './operator-targets.js';
 const hash=(v:Uint8Array|string)=>createHash('sha256').update(v).digest('hex');
 const output=process.stdout.write.bind(process.stdout);
 let raw:ReturnType<typeof postgres>|undefined,phase='approval',sqlMayHaveStarted=false,timer:ReturnType<typeof setTimeout>|undefined,executionRegion:string|null=null,runtimeConfigurationRegion:string|null=null;
@@ -23,7 +23,7 @@ try{
  phase='target';const a=input.attestation,target=attestedTarget(a,['executionRegion','runtimeConfigurationRegion']);
  if(!target||a.executionRegion!=='us-east-1'||a.runtimeConfigurationRegion!=='us-west-2'||process.env.AWS_REGION!=='us-east-1'||process.env.AWS_DEFAULT_REGION!=='us-east-1')throw new EmbeddingCoverageRefused('identity');
  executionRegion='us-east-1';runtimeConfigurationRegion='us-west-2';
- if(m.approvedDbSha256!==target.dbSha256||typeof input.dbUrl!=='string'||Buffer.byteLength(input.dbUrl)>4096||hash(input.dbUrl)!==target.dbSha256)throw new EmbeddingCoverageRefused('identity');
+ if(!fingerprintMatches(target,m.approvedDbSha256)||typeof input.dbUrl!=='string'||Buffer.byteLength(input.dbUrl)>4096||!fingerprintMatches(target,hash(input.dbUrl)))throw new EmbeddingCoverageRefused('identity');
  const url=new URL(input.dbUrl),mode=url.searchParams.get('sslmode')??url.searchParams.get('ssl');
  if(!['postgres:','postgresql:'].includes(url.protocol)||!url.username||!url.password||!url.hostname.endsWith('.neon.tech')||!url.hostname.includes('-pooler')||!url.hostname.includes('us-east-1')||mode==='disable'||mode==='false')throw new EmbeddingCoverageRefused('identity');
  const base='/tmp/waka-embedding-coverage-'+input.manifestSha256+'-'+input.invocationId;

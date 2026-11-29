@@ -14,23 +14,29 @@ import re
 import stat
 import subprocess
 import sys
+import types
 from urllib.parse import urlparse, parse_qs
 
-ACCOUNT='182498323408'
-WORKER='waka-development-BackgroundWorkerFunction-xxbrbmcx'
-ARN=f'arn:aws:lambda:us-west-2:{ACCOUNT}:function:{WORKER}'
-EXPECTED_DB_SHA='6fabf56590aab323e5eacfd976ce05566cde21553297c2edaa3f08d7ea6bebda'
-# Reviewed production identity. Selected only by --target production plus the
-# exact typed --expect-identity. Its DB URI SHA256 must be pinned here by a
-# reviewed commit; while empty, every production invocation refuses.
-PRODUCTION_ACCOUNT='182498323408'
-PRODUCTION_WORKER='waka-production-BackgroundWorkerFunction-bantheuk'
-PRODUCTION_DB_SHA=''
-TARGETS={'development':{'account':ACCOUNT,'worker':WORKER,'arn':ARN,'stage':'development','db':EXPECTED_DB_SHA},
- 'production':{'account':PRODUCTION_ACCOUNT,'worker':PRODUCTION_WORKER,'arn':f'arn:aws:lambda:us-west-2:{PRODUCTION_ACCOUNT}:function:{PRODUCTION_WORKER}','stage':'production','db':PRODUCTION_DB_SHA}}
-
-class Refusal(Exception):
-    def __init__(self,code):self.code=code
+COMMON_SHA='54d57136c95b323f8094fdab3473ad967adfac3e62823dd5a284018b7473b976'
+def _load_common():
+    # Execute only the shared table/gate bytes this hashed wrapper pins.
+    path=Path(__file__).with_name('operator_common.py')
+    try:
+        raw=path.read_bytes()
+        if hashlib.sha256(raw).hexdigest()!=COMMON_SHA:raise ValueError()
+        module=types.ModuleType('waka_embedding_operator_common');module.__file__=str(path)
+        exec(compile(raw,str(path),'exec'),module.__dict__);return module
+    except Exception:
+        print(json.dumps({'passed':False,'code':'common_guard','automaticRetryAuthorized':False}));sys.exit(1)
+common=_load_common()
+Refusal=common.Refusal
+TARGETS=common.TARGETS
+# Historical development names, kept for callers/tests; values come from the table.
+ACCOUNT=TARGETS['development']['account']
+WORKER=TARGETS['development']['worker']
+ARN=TARGETS['development']['arn']
+EXPECTED_DB_SHA=TARGETS['development']['db']
+CHILD_STARTED=False
 
 def digest(raw):return hashlib.sha256(raw).hexdigest()
 
@@ -40,19 +46,9 @@ def aws(args):
     try:return json.loads(r.stdout)
     except Exception:raise Refusal('aws_json')
 
-def identity_string(t):return f"{t['stage']}:{t['account']}:{t['worker']}"
-def select_target(a):
-    # Development stays the default and needs nothing new. Production needs
-    # the exact typed identity and a reviewed source DB pin, before any tool.
-    if a.target not in TARGETS:raise Refusal('unknown_target')
-    t=TARGETS[a.target]
-    if a.target=='production':
-        if not re.fullmatch(r'[a-f0-9]{64}',t['db']):raise Refusal('production_unpinned')
-        if a.expect_identity!=identity_string(t):raise Refusal('production_identity')
-    elif a.expect_identity is not None and a.expect_identity!=identity_string(t):raise Refusal('target_identity')
-    return t
-
 def main():
+    global CHILD_STARTED
+    CHILD_STARTED=False
     p=argparse.ArgumentParser(description='Keyless C0 current embedding coverage, read only')
     p.add_argument('--execute-reviewed',action='store_true')
     for name in ['bundle','manifest','invocation','approved-bundle-sha','approved-manifest-sha','approved-operator-sha']:p.add_argument('--'+name,required=True)
@@ -67,8 +63,8 @@ def main():
     if digest(body)!=a.approved_manifest_sha:raise Refusal('manifest_hash')
     m=json.loads(body)
     if json.dumps(m,ensure_ascii=False,separators=(',',':')).encode()!=body:raise Refusal('canonical_json_required')
-    t=select_target(a)
-    if m.get('version')!='embedding-coverage-v1' or m.get('approvedDbSha256')!=t['db']:raise Refusal('manifest')
+    t=common.select_target(a.target,a.expect_identity)
+    if m.get('version')!='embedding-coverage-v1' or not common.fingerprint_matches(t,m.get('approvedDbSha256')):raise Refusal('manifest')
     try:
         remaining=(datetime.fromisoformat(m['expiresAt'].replace('Z','+00:00'))-datetime.now(timezone.utc)).total_seconds()
         if not 0<remaining<=86400:raise ValueError()
@@ -89,12 +85,15 @@ def main():
     except Exception:raise Refusal('app')
     if runtime.get('arn')!=t['arn'] or runtime.get('stage')!=t['stage'] or app.get('name')!='waka' or app.get('stage')!=t['stage']:raise Refusal('runtime')
     uri=runtime.get('db')
-    if not isinstance(uri,str) or digest(uri.encode())!=t['db']:raise Refusal('independent_fingerprint')
+    if not isinstance(uri,str) or not common.fingerprint_matches(t,digest(uri.encode())):raise Refusal('independent_fingerprint')
     parsed=urlparse(uri);params=parse_qs(parsed.query);tls=(params.get('sslmode') or params.get('ssl') or ['require'])[0]
     if parsed.scheme not in ['postgres','postgresql'] or not parsed.username or not parsed.password or not parsed.hostname or not parsed.hostname.endswith('.neon.tech') or 'us-east-1' not in parsed.hostname or '-pooler' not in parsed.hostname or tls in ['disable','false']:raise Refusal('topology')
-    payload={'manifest':m,'manifestSha256':a.approved_manifest_sha,'invocationId':a.invocation,'dbUrl':uri,'attestation':{'accountId':t['account'],'stage':t['stage'],'workerArn':t['arn'],'appName':'waka','appStage':t['stage'],'executionRegion':'us-east-1','runtimeConfigurationRegion':'us-west-2'}}
+    payload={'manifest':m,'manifestSha256':a.approved_manifest_sha,'invocationId':a.invocation,'dbUrl':uri,'attestation':{'accountId':t['account'],'stage':t['stage'],'workerArn':t['arn'],'appName':t['appName'],'appStage':t['appStage'],'executionRegion':'us-east-1','runtimeConfigurationRegion':'us-west-2'}}
     env={k:v for k,v in os.environ.items() if k in ['PATH','LANG','LC_ALL','TZ','AWS_REGION','AWS_DEFAULT_REGION']};env['WAKA_BACKGROUND_JOB_AUTODRAIN']='0'
-    r=subprocess.run(['node',a.bundle,'--execute-reviewed','--approved-sha',a.approved_bundle_sha],input=json.dumps(payload),capture_output=True,text=True,timeout=70,env=env)
+    if common.seconds_left(m['expiresAt'])<=1:raise Refusal('expiry')
+    with common.verified_bundle(a.bundle,a.approved_bundle_sha) as bundle:
+        CHILD_STARTED=True
+        r=subprocess.run(['node',bundle,'--execute-reviewed','--approved-sha',a.approved_bundle_sha],input=json.dumps(payload),capture_output=True,text=True,timeout=70,env=env)
     payload.clear();runtime.clear();uri=None
     if len(r.stdout.encode())>16384:raise Refusal('receipt_size')
     receipt=json.loads(r.stdout)
@@ -119,10 +118,15 @@ def main():
         if not re.fullmatch(r'[a-f0-9]{64}',receipt['privateMetadataSha256']) or type(receipt['privateMetadataBytes']) is not int or not 0<receipt['privateMetadataBytes']<=16384 or receipt['privateMetadataMode']!='0600' or receipt['automaticRetryAuthorized'] is not False:raise Refusal('private_report')
     else:
         if set(receipt)!={'passed','mode','executionRegion','runtimeConfigurationRegion','phase','code','sqlMayHaveStarted','memoryMutations','providerCalls','automaticRetryAuthorized'} or receipt['executionRegion'] not in [None,'us-east-1'] or receipt['runtimeConfigurationRegion'] not in [None,'us-west-2'] or (receipt['executionRegion'] is None)!=(receipt['runtimeConfigurationRegion'] is None) or receipt['phase'] not in ['approval','input','target','once','C0','private_report'] or receipt['code'] not in ['identity','scope','policy','foreign_manifest','domain_limit','source_limit','byte_limit','statement_limit','deadline','ledger_limit','read_bound','database_read','read_refused','statement_timeout','lock_timeout','readonly_violation','schema_mismatch','already_attempted'] or type(receipt['sqlMayHaveStarted']) is not bool or receipt['memoryMutations']!=0 or receipt['providerCalls']!=0 or receipt['automaticRetryAuthorized'] is not False:raise Refusal('failure_report')
+    if not receipt['passed'] or r.returncode:receipt={**receipt,**common.failure_after_spawn('C0')}
     print(json.dumps(receipt,separators=(',',':')));return r.returncode
 
+def failure(code):
+    body={'passed':False,'code':code,'automaticRetryAuthorized':False}
+    if CHILD_STARTED:body.update(common.failure_after_spawn('C0'))
+    return body
 if __name__=='__main__':
     try:sys.exit(main())
-    except Refusal as e:print(json.dumps({'passed':False,'code':e.code,'automaticRetryAuthorized':False}));sys.exit(1)
-    except subprocess.TimeoutExpired:print(json.dumps({'passed':False,'code':'deadline','automaticRetryAuthorized':False}));sys.exit(1)
-    except Exception:print(json.dumps({'passed':False,'code':'operator_refused','automaticRetryAuthorized':False}));sys.exit(1)
+    except Refusal as e:print(json.dumps(failure(e.code)));sys.exit(1)
+    except subprocess.TimeoutExpired:print(json.dumps(failure('deadline')));sys.exit(1)
+    except Exception:print(json.dumps(failure('operator_refused')));sys.exit(1)

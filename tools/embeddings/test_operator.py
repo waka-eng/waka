@@ -1,4 +1,6 @@
-"""Hermetic operator contract tests. All subprocess/AWS seams are fake."""
+"""Hermetic operator contract tests. All subprocess/AWS seams are fake.
+The development pin is patched to the synthetic URI hash (explicit seam, not
+target attestation); production pins are patched the same way per case."""
 import contextlib
 from datetime import datetime, timedelta, timezone
 import hashlib
@@ -8,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import sys
 import unittest
 from unittest.mock import patch
 import uuid
@@ -64,7 +67,7 @@ class OperatorContract(unittest.TestCase):
                 return type("Result", (), {"returncode": 0 if child_ok else 1, "stdout": json.dumps(receipt), "stderr": "PRIVATE_FAKE_BODY"})()
 
             output = io.StringIO()
-            with patch.object(operator.sys, "argv", args), patch.object(operator.subprocess, "run", side_effect=run), patch.object(operator.subprocess, "check_output", return_value="v20.20.2\n"), patch.dict(os.environ, {"AWS_REGION": "us-west-2", "AWS_DEFAULT_REGION": "us-west-2"}, clear=True), contextlib.redirect_stdout(output):
+            with patch.object(operator.sys, "argv", args), patch.object(operator.subprocess, "run", side_effect=run), patch.object(operator.subprocess, "check_output", return_value="v20.20.2\n"), patch.dict(os.environ, {"AWS_REGION": "us-west-2", "AWS_DEFAULT_REGION": "us-west-2"}, clear=True), patch.dict(operator.TARGETS["development"], {"db": operator.digest(uri.encode())}), contextlib.redirect_stdout(output):
                 if changed:
                     with self.assertRaises(operator.Refusal): operator.main()
                     self.assertEqual(child_inputs, [])
@@ -99,12 +102,13 @@ class OperatorContract(unittest.TestCase):
 
 class ProductionTarget(unittest.TestCase):
     """Production is explicit: exact typed identity, reviewed source pin,
-    operator caps for D1 and a typed confirmation per mutating invocation."""
+    operator caps for D1, a typed confirmation per mutating invocation whose
+    token reaches the hashed child, and no production worker wake."""
     URI = "postgres" + "://synthetic:PRIVATE_SYNTHETIC_PASSWORD@ep-prod-pooler.us-east-1.aws.neon.tech/waka?sslmode=require"
     IDENTITY = "production:182498323408:waka-production-BackgroundWorkerFunction-bantheuk"
 
-    def call(self, mode="D0", extra=None, pin=True, identity=IDENTITY, manifest_change=None, runtime_change=None, answer=None, caps=True):
-        events = []; child_inputs = []
+    def call(self, mode="D0", extra=None, pin=True, identity=IDENTITY, manifest_change=None, runtime_change=None, answer=None, caps=True, target="production", child_ok=True, swap_bundle=False, renewed=1):
+        events = []; child_inputs = []; executed = []
         prod = operator.TARGETS["production"]
         with tempfile.TemporaryDirectory(prefix="waka-embedding-operator-fake-") as folder:
             folder = Path(folder)
@@ -114,9 +118,10 @@ class ProductionTarget(unittest.TestCase):
                         "maxInventoryCells": 10, "maxCellsPerInvocation": 5, "maxRequests": 10, "maxFormattedInputBytes": 1000000, "operationalAllowanceUsd": 0.5}
             manifest.update(manifest_change or {})
             path = folder / "manifest.json"; raw = json.dumps(manifest, separators=(",", ":")).encode(); path.write_bytes(raw); path.chmod(0o600)
+            bundle_sha = operator.digest(bundle.read_bytes())
             args = [str(source), "--execute-reviewed", "--bundle", str(bundle), "--manifest", str(path), "--mode", mode,
-                    "--invocation", str(uuid.uuid4()), "--approved-bundle-sha", operator.digest(bundle.read_bytes()),
-                    "--approved-manifest-sha", operator.digest(raw), "--approved-operator-sha", operator.digest(source.read_bytes()), "--target", "production"]
+                    "--invocation", str(uuid.uuid4()), "--approved-bundle-sha", bundle_sha,
+                    "--approved-manifest-sha", operator.digest(raw), "--approved-operator-sha", operator.digest(source.read_bytes()), "--target", target]
             if identity is not None: args += ["--expect-identity", identity]
             if mode == "D1" and caps: args += ["--max-profiles", "1", "--max-cells", "5", "--max-spend-usd", "1", "--price-usd-per-million", "0.20"]
             args += extra or []
@@ -127,28 +132,31 @@ class ProductionTarget(unittest.TestCase):
                 if command[:2] == ["aws", "sts"]:
                     return type("Result", (), {"returncode": 0, "stdout": json.dumps({"account": "182498323408"}), "stderr": ""})()
                 if command[:3] == ["aws", "lambda", "invoke"]:
-                    self.assertEqual(command[command.index("--function-name") + 1], prod["arn"])
                     return type("Result", (), {"returncode": 0, "stdout": json.dumps({"status": 202}), "stderr": ""})()
                 if command[:3] == ["aws", "lambda", "get-function-configuration"]:
                     self.assertEqual(command[command.index("--function-name") + 1], "waka-production-BackgroundWorkerFunction-bantheuk")
                     metadata = {"arn": prod["arn"], "app": json.dumps({"name": "waka", "stage": "production"}), "stage": "production", "db": self.URI}
                     if mode == "D1": metadata.update({"router": "SYNTHETIC_ROUTER_DO_NOT_PRINT", "collection": "deny"})
                     metadata.update(runtime_change or {})
+                    if swap_bundle: bundle.write_text("// SWAPPED AFTER VERIFICATION")
                     return type("Result", (), {"returncode": 0, "stdout": json.dumps(metadata), "stderr": ""})()
+                executed.append(Path(command[1]).read_bytes())
+                self.assertNotEqual(command[1], str(bundle))
                 body = json.loads(kwargs["input"]); child_inputs.append(body)
-                receipt = {"passed": True, "bundleSha256": args[args.index("--approved-bundle-sha") + 1], "manifestSha256": args[args.index("--approved-manifest-sha") + 1], "mode": mode, "receipt": {"renewedCells": 1}}
-                return type("Result", (), {"returncode": 0, "stdout": json.dumps(receipt), "stderr": ""})()
+                receipt = {"passed": child_ok, "bundleSha256": bundle_sha, "manifestSha256": args[args.index("--approved-manifest-sha") + 1], "mode": mode, "receipt": {"renewedCells": renewed}}
+                return type("Result", (), {"returncode": 0 if child_ok else 1, "stdout": json.dumps(receipt), "stderr": ""})()
 
             out, err = io.StringIO(), io.StringIO()
-            confirmation = patch.object(operator, "read_confirmation", side_effect=(lambda: phrase if answer is True else answer) if isinstance(answer, (bool, str)) else operator.Refusal("confirmation", "confirmation_required"))
+            confirmation = patch.object(operator.common, "read_confirmation", side_effect=(lambda: phrase if answer is True else answer) if isinstance(answer, (bool, str)) else operator.Refusal("confirmation", "confirmation_required"))
             with patch.object(operator.sys, "argv", args), patch.object(operator.subprocess, "run", side_effect=run), patch.object(operator.subprocess, "check_output", return_value="v20.20.2\n"), \
                  patch.dict(os.environ, {"AWS_REGION": "us-west-2", "AWS_DEFAULT_REGION": "us-west-2"}, clear=True), patch.dict(prod, {"db": operator.digest(self.URI.encode()) if pin else ""}), \
                  confirmation as asked, contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 try: code = operator.main(); refusal = None
                 except operator.Refusal as error: code = None; refusal = error.code
-            for text in [out.getvalue(), err.getvalue()]:
+                failure = operator.failure("x", refusal) if refusal else None
+            for text in [out.getvalue(), err.getvalue(), json.dumps(failure)]:
                 self.assertNotIn("PRIVATE_SYNTHETIC_PASSWORD", text); self.assertNotIn("SYNTHETIC_ROUTER", text); self.assertNotIn(manifest["profiles"][0]["id"], text)
-            return {"code": code, "refusal": refusal, "events": events, "children": child_inputs, "asked": asked.call_count, "stderr": err.getvalue()}
+            return {"code": code, "refusal": refusal, "events": events, "children": child_inputs, "executed": executed, "asked": asked.call_count, "stderr": err.getvalue(), "out": out.getvalue(), "failure": failure}
 
     def test_production_refuses_while_db_fingerprint_is_unpinned_before_any_tool(self):
         self.assertEqual(operator.TARGETS["production"]["db"], "")
@@ -158,18 +166,26 @@ class ProductionTarget(unittest.TestCase):
         for identity in [None, "", "production", self.IDENTITY.replace("bantheuk", "other"), "development:182498323408:waka-development-BackgroundWorkerFunction-xxbrbmcx", self.IDENTITY + " "]:
             r = self.call(identity=identity); self.assertEqual(r["refusal"], "production_identity", identity); self.assertEqual(r["events"], [])
 
+    def test_development_attestation_can_never_reach_a_production_pinned_database(self):
+        # Manifest carries the production pin while the target is development.
+        r = self.call(target="development", identity=None); self.assertEqual(r["refusal"], "pinned_fingerprint_guard"); self.assertEqual(r["events"], [])
+        with patch.dict(operator.TARGETS["development"], {"db": operator.digest(self.URI.encode())}):
+            r = self.call(target="development", identity=None)  # dev pin == prod pin
+        self.assertEqual(r["refusal"], "pin_collision"); self.assertEqual(r["events"], [])
+
     def test_production_read_attests_production_worker_without_confirmation_or_key(self):
         r = self.call("D0")
         self.assertEqual(r["code"], 0); self.assertEqual(r["asked"], 0); self.assertEqual(len(r["children"]), 1)
         self.assertEqual(r["children"][0]["attestation"], {"accountId": "182498323408", "stage": "production", "workerArn": operator.TARGETS["production"]["arn"], "appName": "waka", "appStage": "production"})
-        self.assertNotIn("apiKey", r["children"][0])
+        for key in ["apiKey", "confirmation", "caps"]: self.assertNotIn(key, r["children"][0])
 
     def test_production_refuses_development_or_foreign_runtime_before_child(self):
         for change in [{"stage": "development"}, {"app": json.dumps({"name": "waka", "stage": "development"})}, {"arn": operator.ARN}, {"db": self.URI.replace("ep-prod", "ep-other")}]:
             r = self.call(runtime_change=change); self.assertIsNotNone(r["refusal"]); self.assertEqual(r["children"], [])
 
-    def test_production_manifest_must_carry_the_reviewed_pin(self):
+    def test_production_manifest_must_carry_the_reviewed_pin_and_short_expiry(self):
         r = self.call(manifest_change={"approvedDbSha256": "a" * 64}); self.assertEqual(r["refusal"], "pinned_fingerprint_guard"); self.assertEqual(r["events"], [])
+        r = self.call(manifest_change={"expiresAt": (datetime.now(timezone.utc) + timedelta(hours=7)).isoformat()}); self.assertEqual(r["refusal"], "production_expiry"); self.assertEqual(r["events"], [])
 
     def test_production_d1_requires_operator_caps_before_any_tool(self):
         r = self.call("D1", caps=False); self.assertEqual(r["refusal"], "production_caps_required"); self.assertEqual(r["events"], [])
@@ -188,43 +204,83 @@ class ProductionTarget(unittest.TestCase):
             r = self.call("D1", manifest_change=manifest_change, extra=extra)
             self.assertEqual(r["refusal"], expected, (manifest_change, extra)); self.assertEqual(r["events"], [])
 
-    def test_production_mutation_needs_typed_confirmation_before_child(self):
+    def test_production_d1_refuses_unless_provider_data_collection_is_denied(self):
+        for collection in [None, ""]:
+            r = self.call("D1", answer=True, runtime_change={"collection": collection})
+            self.assertEqual(r["refusal"], "production_data_collection_must_deny"); self.assertEqual(r["children"], []); self.assertEqual(r["asked"], 0)
+
+    def test_production_mutation_needs_typed_confirmation_and_passes_its_token(self):
         for mode in ["D1_prepare", "D1", "R1_signal"]:
             with self.subTest(mode=mode):
                 missing = self.call(mode); self.assertEqual(missing["refusal"], "confirmation_required"); self.assertEqual(missing["children"], []); self.assertEqual(missing["asked"], 1)
+                self.assertNotIn("childStarted", missing["failure"])
                 wrong = self.call(mode, answer="yes"); self.assertEqual(wrong["refusal"], "confirmation_refused"); self.assertEqual(wrong["children"], [])
                 ok = self.call(mode, answer=True); self.assertEqual(ok["code"], 0); self.assertEqual(len(ok["children"]), 1)
                 self.assertIn("PRODUCTION " + mode, ok["stderr"])
+                token = ok["children"][0]["confirmation"]
+                self.assertEqual(set(token), {"phrase", "confirmedAt", "nonce"}); self.assertTrue(token["phrase"].startswith(mode + " production "))
                 self.assertEqual("apiKey" in ok["children"][0], mode == "D1")
-                self.assertEqual(ok["events"].count("aws:lambda") == 2, mode == "R1_signal")
+                self.assertEqual("caps" in ok["children"][0], mode == "D1")
+
+    def test_production_signal_recovery_never_wakes_the_production_worker(self):
+        r = self.call("R1_signal", answer=True)
+        self.assertEqual(r["code"], 0); self.assertNotIn("aws:lambda-invoke", r["events"]); self.assertEqual(r["events"].count("aws:lambda"), 1)
+        wake = json.loads(r["out"])["workerWake"]; self.assertEqual(wake, {"attempted": False, "accepted": False, "deferredToNextWorkerEvent": True})
+        self.assertIn("NO worker wake in production", r["stderr"])
 
     def test_production_d1_prints_data_and_spend_notice_before_asking(self):
         r = self.call("D1", answer=True); notice = r["stderr"]
         for words in ["OpenRouter", "google/gemini-embedding-2", "saved text", "reflection", "transcripts", "signal statement", "USD0.2000", "your cap USD1.0", "data_collection=deny", "require_zdr=unset", "Not an invoice"]:
             self.assertIn(words, notice)
 
+    def test_executes_only_the_verified_private_copy(self):
+        ok = self.call("D0"); self.assertEqual(ok["executed"], [b"// fixed fake bundle"])
+        # Swapped between the first check and spawn: re-verified, never run.
+        r = self.call("D0", swap_bundle=True); self.assertEqual(r["refusal"], "source_guard"); self.assertEqual(r["executed"], [])
+        with tempfile.TemporaryDirectory() as folder:
+            original = Path(folder) / "b.mjs"; original.write_bytes(b"VERIFIED")
+            with operator.common.verified_bundle(str(original), operator.digest(b"VERIFIED")) as copy:
+                original.write_bytes(b"SWAPPED"); self.assertEqual(Path(copy).read_bytes(), b"VERIFIED")
+                self.assertEqual(oct(os.stat(copy).st_mode & 0o777), "0o400"); self.assertEqual(oct(os.stat(Path(copy).parent).st_mode & 0o777), "0o700")
+            self.assertFalse(Path(copy).exists())
+
+    def test_child_failure_after_spawn_reports_unknown_outcome_and_recovery(self):
+        for mode, words in [("D1", "do not rerun"), ("D0", "read only")]:
+            r = self.call(mode, answer=True, child_ok=False)
+            report = json.loads(r["out"]); self.assertTrue(report["writeOrDispatchOutcomeMayBeUnknown"]); self.assertTrue(report["childStarted"]); self.assertIn(words, report["recovery"])
+
     def test_real_confirmation_refuses_without_an_interactive_terminal(self):
         with patch.object(operator.sys, "stdin", io.StringIO("D1 production 000000000000\n")):
-            with self.assertRaises(operator.Refusal) as caught: operator.read_confirmation()
+            with self.assertRaises(operator.Refusal) as caught: operator.common.read_confirmation()
             self.assertEqual(caught.exception.code, "confirmation_required")
 
     def test_development_default_is_unchanged_and_never_asks(self):
-        with patch.object(operator, "read_confirmation") as asked:
+        with patch.object(operator.common, "read_confirmation") as asked:
             OperatorContract("test_paid_mode_only_forwards_attested_same_stage_key_in_stdin").run_case("D1")
             OperatorContract("test_d0_does_not_request_or_forward_provider_key").run_case("R1_signal")
             asked.assert_not_called()
 
-    def test_pins_match_every_wrapper_and_the_bundled_ts_targets(self):
+    def test_one_shared_table_is_pinned_by_every_wrapper_and_bundled_for_the_children(self):
         import re
-        here = source.parent; ts = (here / "operator-targets.ts").read_text()
-        prod_ts = re.search(r"production:\{([^}]*)\}", ts).group(1); dev_ts = re.search(r"development:\{([^}]*)\}", ts).group(1)
+        here = source.parent
+        self.assertEqual(operator.common.TARGETS_SHA, operator.digest((here / "operator-targets.json").read_bytes()))
+        common_sha = operator.digest((here / "operator_common.py").read_bytes())
+        table = json.loads((here / "operator-targets.json").read_text())
+        self.assertEqual(table["development"], {"accountId": "182498323408", "stage": "development", "worker": "waka-development-BackgroundWorkerFunction-xxbrbmcx", "appName": "waka", "appStage": "development", "dbSha256": "6fabf56590aab323e5eacfd976ce05566cde21553297c2edaa3f08d7ea6bebda"})
+        self.assertEqual({k: v for k, v in table["production"].items() if k != "dbSha256"}, {"accountId": "182498323408", "stage": "production", "worker": "waka-production-BackgroundWorkerFunction-bantheuk", "appName": "waka", "appStage": "production"})
         for name in ["shadow_operator.py", "coverage_operator.py", "cutover_operator.py"]:
             text = (here / name).read_text()
-            db = re.search(r"PRODUCTION_DB_SHA ?= ?['\"]([a-f0-9]*)['\"]", text).group(1)
-            worker = re.search(r"PRODUCTION_(?:FUNCTION|WORKER) ?= ?['\"]([^'\"]+)['\"]", text).group(1)
-            account = re.search(r"PRODUCTION_ACCOUNT ?= ?['\"](\d{12})['\"]", text).group(1)
-            self.assertIn(f"dbSha256:'{db}'", prod_ts, name); self.assertIn(f"function:{worker}'", prod_ts, name); self.assertIn(f"accountId:'{account}'", prod_ts, name)
-            self.assertIn("xxbrbmcx", dev_ts); self.assertIn("6fabf56590aab323e5eacfd976ce05566cde21553297c2edaa3f08d7ea6bebda", dev_ts)
+            self.assertEqual(re.search(r"COMMON_SHA ?= ?['\"]([a-f0-9]{64})['\"]", text).group(1), common_sha, name + ": run tools/embeddings/sync_pins.py")
+            self.assertNotRegex(text, r"PRODUCTION_DB_SHA|[a-f0-9]{64}'\s*$", name)
+        self.assertIn("from './operator-targets.json'", (here / "operator-targets.ts").read_text())
+
+    def test_tampered_shared_module_refuses_at_load(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for name in ["shadow_operator.py", "operator-targets.json"]:
+                (Path(folder) / name).write_bytes((source.parent / name).read_bytes())
+            (Path(folder) / "operator_common.py").write_text((source.parent / "operator_common.py").read_text() + "\n# tampered\n")
+            r = operator.subprocess.run([sys.executable, str(Path(folder) / "shadow_operator.py")], capture_output=True, text=True, timeout=10)
+            self.assertEqual(r.returncode, 1); self.assertEqual(json.loads(r.stdout)["code"], "common_guard")
 
 
 if __name__ == "__main__": unittest.main()

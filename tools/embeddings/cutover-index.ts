@@ -8,7 +8,7 @@ import {drizzle} from 'drizzle-orm/postgres-js';
 import {activateEmbeddingIndex,reconcileEmbeddingCutover,embeddingCutoverManifest,embeddingCutoverReadOperation,embeddingCutoverIntentHash,EmbeddingCutoverRefused} from '../../packages/api/src/lib/embedding-index-cutover.js';
 import {EmbeddingCoverageRefused} from '../../packages/api/src/lib/embedding-index-coverage.js';
 import {publishCoverageMetadata} from './coverage-private-report.js';
-import {attestedTarget,pinnedDbShas} from './operator-targets.js';
+import {attestedTarget,pinnedDbShas,fingerprintMatches,productionConfirmed} from './operator-targets.js';
 const hash=(v:Uint8Array|string)=>createHash('sha256').update(v).digest('hex');
 const output=process.stdout.write.bind(process.stdout);
 let raw:ReturnType<typeof postgres>|undefined,phase='approval',sqlMayHaveStarted=false,mode:'C1'|'C1_reconcile'|null=null,operationSha256:string|null=null;
@@ -27,7 +27,8 @@ try{
   output(JSON.stringify({passed:true,mode:'preflight',operationSha256:hash(JSON.stringify(operation)),intentSha256:embeddingCutoverIntentHash(intent),operationKind:operation.version==='embedding-cutover-v1'?'C1':'C1_reconcile'})+'\n');process.exit(0);
  }
 
- if(!input||Object.keys(input).sort().join()!==['attestation','dbUrl','invocationId','operation','operationSha256'].sort().join())throw new EmbeddingCutoverRefused('identity');
+ const keys=['attestation','dbUrl','invocationId','operation','operationSha256',...(input&&'confirmation' in input?['confirmation']:[])];
+ if(!input||Object.keys(input).sort().join()!==keys.sort().join())throw new EmbeddingCutoverRefused('identity');
  const operation=input.operation?.version==='embedding-cutover-v1'?embeddingCutoverManifest.parse(input.operation):embeddingCutoverReadOperation.parse(input.operation);
  mode=operation.version==='embedding-cutover-v1'?'C1':'C1_reconcile';operationSha256=hash(JSON.stringify(operation));
  const intent=operation.version==='embedding-cutover-v1'?operation:operation.intent,intentHash=embeddingCutoverIntentHash(intent);
@@ -37,7 +38,10 @@ try{
  // pinned in source); operation and URI must both carry that target's pin.
  phase='target';const target=attestedTarget(input.attestation,['executionRegion','runtimeConfigurationRegion']);
  if(!target||input.attestation.executionRegion!=='us-east-1'||input.attestation.runtimeConfigurationRegion!=='us-west-2'||process.env.AWS_REGION!=='us-east-1'||process.env.AWS_DEFAULT_REGION!=='us-east-1')throw new EmbeddingCutoverRefused('identity');
- if(operation.approvedDbSha256!==target.dbSha256||typeof input.dbUrl!=='string'||hash(input.dbUrl)!==target.dbSha256)throw new EmbeddingCutoverRefused('identity');
+ if(!fingerprintMatches(target,operation.approvedDbSha256)||typeof input.dbUrl!=='string'||!fingerprintMatches(target,hash(input.dbUrl)))throw new EmbeddingCutoverRefused('identity');
+ // Production C1 needs the fresh typed-confirmation token bound to this
+ // operation hash; a child run directly for production refuses. Reads take none.
+ if(target.stage==='production'&&mode==='C1'?!productionConfirmed(input.confirmation,'C1',operationSha256):input.confirmation!==undefined)throw new EmbeddingCutoverRefused('identity');
  const uri=new URL(input.dbUrl),tls=uri.searchParams.get('sslmode')??uri.searchParams.get('ssl');
  if(!['postgres:','postgresql:'].includes(uri.protocol)||!uri.username||!uri.password||!uri.hostname.endsWith('.neon.tech')||!uri.hostname.includes('us-east-1')||!uri.hostname.includes('-pooler')||['disable','false'].includes(tls??''))throw new EmbeddingCutoverRefused('identity');
  // Mutation identity is the entire immutable intent, regardless of invocation

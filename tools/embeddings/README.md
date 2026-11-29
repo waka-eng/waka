@@ -84,9 +84,15 @@ Development is the default target and is unchanged. Production is a second
 pinned identity, selected only with `--target production` plus the exact typed
 `--expect-identity production:182498323408:waka-production-BackgroundWorkerFunction-bantheuk`.
 It refuses (`production_unpinned`) until a reviewed commit pins the production
-DB URI SHA256 in every wrapper and in `operator-targets.ts`. Every production
-mutation asks for a typed per-manifest confirmation; production D1 also needs
-operator caps and prints the data/spend notice. See
+DB URI SHA256 in the single table `operator-targets.json` (bundled by the Node
+children, loaded by the wrappers through hash-pinned `operator_common.py`;
+`sync_pins.py` updates the pins). Every target's manifest and URI must carry
+that target's own pin. Every production mutation asks for a typed
+per-manifest confirmation, and the hashed child re-verifies the resulting
+token; production D1 also needs operator caps (re-checked in the child),
+denied OpenRouter data collection, and prints the data/spend notice.
+Production `R1_signal` sends no worker wake. Wrappers execute a private copy
+of the verified bundle bytes. See
 [the production runbook](../../docs/operations/production-embedding-cutover-runbook.md).
 Any other target or region still requires separate source/identity review.
 

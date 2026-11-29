@@ -2,7 +2,9 @@
  * the bundled reviewed target table plus an injected synthetic table that
  * stands in for a future reviewed production pin. No AWS/DB/provider. */
 import {expect,it} from 'vitest';
-import {OPERATOR_TARGETS,attestedTarget,pinnedDbShas,type OperatorTarget} from '../../../../tools/embeddings/operator-targets.js';
+import {randomUUID} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {OPERATOR_TARGETS,attestedTarget,pinnedDbShas,fingerprintMatches,productionConfirmed,productionCapsSatisfied,type OperatorTarget} from '../../../../tools/embeddings/operator-targets.js';
 const base=(t:OperatorTarget)=>({accountId:t.accountId,stage:t.stage,workerArn:t.workerArn,appName:t.appName,appStage:t.appStage});
 const regions={executionRegion:'us-east-1',runtimeConfigurationRegion:'us-west-2'};
 it('keeps the historical development identity exactly and leaves production unpinned',()=>{
@@ -16,4 +18,27 @@ it('matches a pinned production target only exactly and never a mixed identity',
  const prod=base(targets.production);
  expect(attestedTarget(prod,[],targets)).toBe(targets.production);expect(pinnedDbShas(targets)).toContain('b'.repeat(64));
  for(const bad of [{...prod,stage:'development'},{...prod,appStage:'development'},{...prod,workerArn:OPERATOR_TARGETS.development.workerArn},{...prod,accountId:'000000000000'},{...prod,extra:1},{...prod,...regions},null,[]])expect(attestedTarget(bad,[],targets)).toBeUndefined();
+});
+it('treats a fingerprint as valid only for its own target, never another pin',()=>{
+ const targets={...OPERATOR_TARGETS,production:{...OPERATOR_TARGETS.production,dbSha256:'b'.repeat(64)}};
+ expect(fingerprintMatches(targets.development,OPERATOR_TARGETS.development.dbSha256,targets)).toBe(true);
+ expect(fingerprintMatches(targets.development,'b'.repeat(64),targets)).toBe(false);
+ expect(fingerprintMatches(targets.production,OPERATOR_TARGETS.development.dbSha256,targets)).toBe(false);
+ const colliding={...targets,production:{...targets.production,dbSha256:OPERATOR_TARGETS.development.dbSha256}};
+ expect(attestedTarget(base(OPERATOR_TARGETS.development),[],colliding)).toBeUndefined();
+});
+it('accepts only a fresh confirmation token bound to this mode and manifest hash',()=>{
+ const sha='c'.repeat(64),now=Date.now(),good={phrase:'D1 production '+sha.slice(0,12),confirmedAt:new Date(now-1000).toISOString(),nonce:randomUUID()};
+ expect(productionConfirmed(good,'D1',sha,now)).toBe(true);
+ for(const bad of [undefined,{},{...good,phrase:'D1 production '+'d'.repeat(12)},{...good,phrase:'C1 production '+sha.slice(0,12)},{...good,confirmedAt:new Date(now-121000).toISOString()},{...good,confirmedAt:new Date(now+60000).toISOString()},{...good,nonce:'x'},{...good,extra:1}])expect(productionConfirmed(bad,'D1',sha,now)).toBe(false);
+});
+it('enforces production D1 caps and the reference price floor in the child',()=>{
+ const m={profiles:[1],maxCellsPerInvocation:5,maxFormattedInputBytes:1000000,operationalAllowanceUsd:.5},caps={maxProfiles:1,maxCells:5,maxSpendUsd:1,priceUsdPerMillion:.2};
+ expect(productionCapsSatisfied(caps,m)).toBe(true);
+ for(const bad of [undefined,{...caps,priceUsdPerMillion:.1},{...caps,maxSpendUsd:.1},{...caps,maxProfiles:33},{...caps,maxCells:4},{...caps,maxSpendUsd:11},{...caps,extra:1}])expect(productionCapsSatisfied(bad,m)).toBe(false);
+ expect(productionCapsSatisfied(caps,{...m,profiles:[1,2]})).toBe(false);expect(productionCapsSatisfied(caps,{...m,operationalAllowanceUsd:2})).toBe(false);
+});
+it('shares one JSON table with the Python wrappers',()=>{
+ const table=JSON.parse(readFileSync(new URL('../../../../tools/embeddings/operator-targets.json',import.meta.url),'utf8'));
+ expect(OPERATOR_TARGETS.production.workerArn).toBe(`arn:aws:lambda:us-west-2:${table.production.accountId}:function:${table.production.worker}`);expect(OPERATOR_TARGETS.production.dbSha256).toBe(table.production.dbSha256);
 });

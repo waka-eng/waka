@@ -81,7 +81,7 @@ class OperatorTest(unittest.TestCase):
 class ProductionTarget(unittest.TestCase):
  IDENTITY='production:182498323408:waka-production-BackgroundWorkerFunction-bantheuk'
  URI='postgresql://synthetic:PRIVATE_SENTINEL@ep-prod-pooler.us-east-1.aws.neon.tech/test?sslmode=require'
- def call(self,mode='C1',identity=IDENTITY,pin=True,answer=None,runtime_change=None,operation_sha=None):
+ def call(self,mode='C1',identity=IDENTITY,pin=True,answer=None,runtime_change=None,operation_sha=None,target='production'):
   import hashlib
   from datetime import datetime,timedelta,timezone
   prod=op.TARGETS['production'];pinned=hashlib.sha256(self.URI.encode()).hexdigest()
@@ -91,7 +91,7 @@ class ProductionTarget(unittest.TestCase):
    operation=intent if mode=='C1' else {'version':'embedding-cutover-read-v1','intent':intent,'intentSha256':'c'*64,'approvedDbSha256':operation_sha or pinned,'expiresAt':intent['expiresAt'],'maxDurationMs':5000}
    file=p/'operation.json';file.write_text(json.dumps(operation,separators=(',',':')));file.chmod(0o600)
    sha=op.digest(file.read_bytes());bs=op.digest(bundle.read_bytes())
-   args=['operator','--execute-reviewed','--bundle',str(bundle),'--operation',str(file),'--invocation','12345678-1234-4234-8234-123456789012','--approved-bundle-sha',bs,'--approved-operation-sha',sha,'--approved-operator-sha',op.digest(Path(op.__file__).read_bytes()),'--target','production']+([] if identity is None else ['--expect-identity',identity])
+   args=['operator','--execute-reviewed','--bundle',str(bundle),'--operation',str(file),'--invocation','12345678-1234-4234-8234-123456789012','--approved-bundle-sha',bs,'--approved-operation-sha',sha,'--approved-operator-sha',op.digest(Path(op.__file__).read_bytes()),'--target',target]+([] if identity is None else ['--expect-identity',identity])
    pre={'passed':True,'mode':'preflight','operationSha256':sha,'intentSha256':'c'*64,'operationKind':mode}
    receipt={'passed':True,'mode':mode,'executionRegion':'us-east-1','runtimeConfigurationRegion':'us-west-2','bundleSha256':bs,'operationSha256':sha,'intentSha256':'c'*64,'profiles':1,'outcome':'activated' if mode=='C1' else 'after','providerCalls':0,'memoryTextMutations':0,'currentCoverageProven':False,'billingProven':False,'activationReplayAuthorized':False,'privateMetadataSha256':'a'*64,'privateMetadataBytes':300,'privateMetadataMode':'0600'}
    runtime={'arn':prod['arn'],'app':json.dumps({'name':'waka','stage':'production'}),'stage':'production','db':self.URI,**(runtime_change or {})};events=[];children=[]
@@ -102,7 +102,7 @@ class ProductionTarget(unittest.TestCase):
     if argv[0]=='lambda':self.assertEqual(argv[argv.index('--function-name')+1],'waka-production-BackgroundWorkerFunction-bantheuk')
     return {'account':'182498323408'} if argv[0]=='sts' else runtime
    phrase=f'C1 production {sha[:12]}';err=io.StringIO()
-   confirmation=patch.object(op,'read_confirmation',side_effect=(lambda:phrase if answer is True else answer) if isinstance(answer,(bool,str)) else op.Refusal('confirmation_required'))
+   confirmation=patch.object(op.common,'read_confirmation',side_effect=(lambda:phrase if answer is True else answer) if isinstance(answer,(bool,str)) else op.Refusal('confirmation_required'))
    with patch.object(op.sys,'argv',args),patch.dict(os.environ,{'AWS_REGION':'us-east-1','AWS_DEFAULT_REGION':'us-east-1'}),patch.object(op.subprocess,'check_output',return_value='v20.20.2'),patch.object(op.subprocess,'run',side_effect=run),patch.object(op,'run_cutover_child',side_effect=child),patch.object(op,'aws',side_effect=aws),confirmation as asked,patch.object(op.sys,'stderr',err):
     out=io.StringIO()
     with redirect_stdout(out):
@@ -122,13 +122,31 @@ class ProductionTarget(unittest.TestCase):
   wrong=self.call(answer='C1 production');self.assertEqual(wrong['refusal'],'confirmation_refused');self.assertEqual(wrong['children'],[])
   ok=self.call(answer=True);self.assertEqual(ok['code'],0);self.assertEqual(ok['events'],['preflight','sts','lambda','sql_child'])
   self.assertIn('PRODUCTION C1',ok['stderr']);self.assertIn('Never rerun C1',ok['stderr'])
+  self.assertEqual(set(ok['children'][0]['confirmation']),{'phrase','confirmedAt','nonce'});self.assertEqual(ok['children'][0]['confirmation']['phrase'][:14],'C1 production ')
   self.assertEqual(ok['children'][0]['attestation'],{'accountId':'182498323408','stage':'production','workerArn':op.TARGETS['production']['arn'],'appName':'waka','appStage':'production','executionRegion':'us-east-1','runtimeConfigurationRegion':'us-west-2'})
  def test_read_reconcile_is_not_a_mutation_and_never_asks(self):
-  r=self.call('C1_reconcile');self.assertEqual(r['code'],0);self.assertEqual(r['asked'],0)
+  r=self.call('C1_reconcile');self.assertEqual(r['code'],0);self.assertEqual(r['asked'],0);self.assertNotIn('confirmation',r['children'][0])
+ def test_development_target_refuses_a_production_pinned_operation(self):
+  r=self.call(identity=None,target='development');self.assertEqual(r['refusal'],'operation');self.assertEqual(r['events'],[])
+ def test_unknown_child_outcome_prints_reconcile_recovery_never_rerun(self):
+  # Run the real entry point so the top-level failure shape is exercised.
+  import hashlib
+  from datetime import datetime,timedelta,timezone
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d);bundle=p/'bundle.mjs';bundle.write_text('offline only')
+   intent={'version':'embedding-cutover-v1','approvedDbSha256':op.EXPECTED_DB_SHA,'expiresAt':(datetime.now(timezone.utc)+timedelta(hours=1)).isoformat()}
+   file=p/'operation.json';file.write_text(json.dumps(intent,separators=(',',':')));file.chmod(0o600)
+   pre={'passed':True,'mode':'preflight','operationSha256':op.digest(file.read_bytes()),'intentSha256':'c'*64,'operationKind':'C1'}
+   args=['operator','--execute-reviewed','--bundle',str(bundle),'--operation',str(file),'--invocation','12345678-1234-4234-8234-123456789012','--approved-bundle-sha',op.digest(bundle.read_bytes()),'--approved-operation-sha',pre['operationSha256'],'--approved-operator-sha',op.digest(Path(op.__file__).read_bytes())]
+   runtime={'arn':op.ARN,'app':json.dumps({'name':'waka','stage':'development'}),'stage':'development','db':URI};real=op.digest
+   with patch.object(op.sys,'argv',args),patch.dict(os.environ,{'AWS_REGION':'us-east-1','AWS_DEFAULT_REGION':'us-east-1'}),patch.object(op.subprocess,'check_output',return_value='v20.20.2'),patch.object(op.subprocess,'run',return_value=subprocess.CompletedProcess([],0,json.dumps(pre),'')),patch.object(op,'run_cutover_child',return_value=(subprocess.CompletedProcess([],1,'','PRIVATE'),False)),patch.object(op,'aws',side_effect=[{'account':op.ACCOUNT},runtime]),patch.object(op,'digest',side_effect=lambda b:op.EXPECTED_DB_SHA if b==URI.encode() else real(b)):
+    with self.assertRaises(op.Refusal) as c:op.main()
+    self.assertEqual(c.exception.code,'child_unknown');self.assertTrue(op.sql_may_have_started)
+    self.assertIn('never rerun C1',op.common.failure_after_spawn(op.MODE[0])['recovery'])
  def test_production_refuses_development_runtime_or_other_db_before_child(self):
   for change in [{'stage':'development'},{'app':json.dumps({'name':'waka','stage':'development'})},{'arn':op.ARN},{'db':self.URI.replace('ep-prod','ep-other')}]:
    r=self.call(answer=True,runtime_change=change);self.assertIsNotNone(r['refusal']);self.assertEqual(r['children'],[]);self.assertEqual(r['asked'],0)
  def test_development_default_never_asks(self):
-  with patch.object(op,'read_confirmation') as asked:
+  with patch.object(op.common,'read_confirmation') as asked:
    t=OperatorTest('test_success_and_read_are_keyless_no_wake_and_have_six_second_child_cap');t.test_success_and_read_are_keyless_no_wake_and_have_six_second_child_cap();asked.assert_not_called()
 if __name__=='__main__':unittest.main()

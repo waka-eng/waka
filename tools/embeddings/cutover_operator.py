@@ -5,49 +5,35 @@ typed --expect-identity and, for C1, a typed per-operation confirmation.
 AWS returns full config to CLI memory; --query narrows stdout, not service IAM.
 A fatal/nonzero/missing child receipt is UNKNOWN, never mutation replay.
 """
-import argparse, hashlib, json, os, re, stat, subprocess, sys
+import argparse, hashlib, json, os, re, stat, subprocess, sys, types
 from pathlib import Path
 from datetime import datetime,timezone
 from urllib.parse import urlparse,parse_qs
-ACCOUNT='182498323408'
-WORKER='waka-development-BackgroundWorkerFunction-xxbrbmcx'
-ARN=f'arn:aws:lambda:us-west-2:{ACCOUNT}:function:{WORKER}'
-EXPECTED_DB_SHA='6fabf56590aab323e5eacfd976ce05566cde21553297c2edaa3f08d7ea6bebda'
-# Reviewed production identity. Selected only by --target production plus the
-# exact typed --expect-identity. Its DB URI SHA256 must be pinned here by a
-# reviewed commit; while empty, every production invocation refuses.
-PRODUCTION_ACCOUNT='182498323408'
-PRODUCTION_WORKER='waka-production-BackgroundWorkerFunction-bantheuk'
-PRODUCTION_DB_SHA=''
-TARGETS={'development':{'account':ACCOUNT,'worker':WORKER,'arn':ARN,'stage':'development','db':EXPECTED_DB_SHA},
- 'production':{'account':PRODUCTION_ACCOUNT,'worker':PRODUCTION_WORKER,'arn':f'arn:aws:lambda:us-west-2:{PRODUCTION_ACCOUNT}:function:{PRODUCTION_WORKER}','stage':'production','db':PRODUCTION_DB_SHA}}
-class Refusal(Exception):
-    def __init__(self,code):self.code=code
-
+COMMON_SHA='54d57136c95b323f8094fdab3473ad967adfac3e62823dd5a284018b7473b976'
+def _load_common():
+    # Execute only the shared table/gate bytes this hashed wrapper pins.
+    path=Path(__file__).with_name('operator_common.py')
+    try:
+        raw=path.read_bytes()
+        if hashlib.sha256(raw).hexdigest()!=COMMON_SHA:raise ValueError()
+        module=types.ModuleType('waka_embedding_operator_common');module.__file__=str(path)
+        exec(compile(raw,str(path),'exec'),module.__dict__);return module
+    except Exception:
+        print(json.dumps({'passed':False,'code':'common_guard','sqlMayHaveStarted':False,'outcome':'not_started','activationReplayAuthorized':False}));sys.exit(1)
+common=_load_common()
+Refusal=common.Refusal
+TARGETS=common.TARGETS
+# Historical development names, kept for callers/tests; values come from the table.
+ACCOUNT=TARGETS['development']['account']
+WORKER=TARGETS['development']['worker']
+ARN=TARGETS['development']['arn']
+EXPECTED_DB_SHA=TARGETS['development']['db']
 def digest(v):return hashlib.sha256(v).hexdigest()
 def aws(args):
     r=subprocess.run(['aws',*args,'--cli-connect-timeout','5','--cli-read-timeout','8'],capture_output=True,text=True,timeout=12,env={**os.environ,'AWS_MAX_ATTEMPTS':'1','AWS_PAGER':''})
     if r.returncode or len(r.stdout.encode())>65536:raise Refusal('aws_read_refused')
     try:return json.loads(r.stdout)
     except Exception:raise Refusal('aws_json')
-def identity_string(t):return f"{t['stage']}:{t['account']}:{t['worker']}"
-def select_target(a):
-    # Development stays the default and needs nothing new. Production needs
-    # the exact typed identity and a reviewed source DB pin, before any tool.
-    if a.target not in TARGETS:raise Refusal('unknown_target')
-    t=TARGETS[a.target]
-    if a.target=='production':
-        if not re.fullmatch(r'[a-f0-9]{64}',t['db']):raise Refusal('production_unpinned')
-        if a.expect_identity!=identity_string(t):raise Refusal('production_identity')
-    elif a.expect_identity is not None and a.expect_identity!=identity_string(t):raise Refusal('target_identity')
-    return t
-def read_confirmation():
-    if not sys.stdin.isatty():raise Refusal('confirmation_required')
-    return sys.stdin.readline().rstrip('\n')
-def confirm(lines,phrase):
-    # stderr only: stdout stays the single closed JSON receipt.
-    sys.stderr.write('\n'.join(lines)+f'\nTo proceed type exactly: {phrase}\n> ');sys.stderr.flush()
-    if read_confirmation()!=phrase:raise Refusal('confirmation_refused')
 def run_cutover_child(argv,*,input,env):
     # Own exactly this spawned child. Preserve actual exit on hard timeout;
     # no process group/backend kill and no retry/uncaught-error swallowing.
@@ -89,8 +75,9 @@ def main():
     operation=json.loads(body)
     if json.dumps(operation,ensure_ascii=False,separators=(',',':')).encode()!=body:raise Refusal('canonical_json_required')
     mode={'embedding-cutover-v1':'C1','embedding-cutover-read-v1':'C1_reconcile'}.get(operation.get('version'))
-    t=select_target(a)
-    if mode is None or operation.get('approvedDbSha256')!=t['db']:raise Refusal('operation')
+    MODE[0]=mode or 'C1'
+    t=common.select_target(a.target,a.expect_identity)
+    if mode is None or not common.fingerprint_matches(t,operation.get('approvedDbSha256')):raise Refusal('operation')
     try:
         left=(datetime.fromisoformat(operation['expiresAt'].replace('Z','+00:00'))-datetime.now(timezone.utc)).total_seconds()
         if not 0<left<=7200:raise ValueError()
@@ -101,7 +88,10 @@ def main():
     if os.environ.get('AWS_REGION')!='us-east-1' or os.environ.get('AWS_DEFAULT_REGION')!='us-east-1':raise Refusal('native_region')
     node=subprocess.check_output(['node','--version'],text=True,timeout=3).strip()
     if not re.fullmatch(r'v20\.\d+\.\d+',node):raise Refusal('node_version')
-    pre=subprocess.run(['node',a.bundle,'--validate-operation','--approved-sha',a.approved_bundle_sha],input=json.dumps({'operation':operation}),capture_output=True,text=True,timeout=3)
+    with common.verified_bundle(a.bundle,a.approved_bundle_sha) as bundle:return attested_run(a,operation,mode,bundle,t)
+def attested_run(a,operation,mode,bundle,t):
+    global sql_may_have_started,child_exit,child_deadline
+    pre=subprocess.run(['node',bundle,'--validate-operation','--approved-sha',a.approved_bundle_sha],input=json.dumps({'operation':operation}),capture_output=True,text=True,timeout=3)
     try:check=json.loads(pre.stdout)
     except Exception:raise Refusal('schema_preflight')
     if pre.returncode or set(check)!={'passed','mode','operationSha256','intentSha256','operationKind'} or check.get('passed') is not True or check.get('mode')!='preflight' or check.get('operationSha256')!=a.approved_operation_sha or check.get('operationKind')!=mode or not re.fullmatch(r'[a-f0-9]{64}',check.get('intentSha256','')):raise Refusal('schema_preflight')
@@ -113,23 +103,25 @@ def main():
     except Exception:raise Refusal('app')
     if runtime.get('arn')!=t['arn'] or runtime.get('stage')!=t['stage'] or app.get('name')!='waka' or app.get('stage')!=t['stage']:raise Refusal('runtime')
     uri=runtime.get('db')
-    if not isinstance(uri,str) or digest(uri.encode())!=t['db']:raise Refusal('independent_fingerprint')
+    if not isinstance(uri,str) or not common.fingerprint_matches(t,digest(uri.encode())):raise Refusal('independent_fingerprint')
     u=urlparse(uri);tls=(parse_qs(u.query).get('sslmode') or parse_qs(u.query).get('ssl') or ['require'])[0]
     if u.scheme not in ['postgres','postgresql'] or not u.username or not u.password or not u.hostname or not u.hostname.endswith('.neon.tech') or 'us-east-1' not in u.hostname or '-pooler' not in u.hostname or tls in ['disable','false']:raise Refusal('topology')
+    confirmation=None
     if a.target=='production' and mode=='C1':
         # Separate typed confirmation, after attestation and before the child.
         # The expiry re-check below still follows the human's answer.
-        confirm([f"PRODUCTION C1. Attested {identity_string(t)}; DB fingerprint matches the reviewed production pin.",
+        confirmation=common.confirm([f"PRODUCTION C1. Attested {common.identity_string(t)}; DB fingerprint matches the reviewed production pin.",
                  f"Operation {a.approved_operation_sha[:12]}: atomically activates Embedding2 ({operation.get('thresholdPolicy')}) for {len(operation.get('profiles',[]))} profile(s) of one account, mode {operation.get('mode')}.",
                  "Zero provider calls. After activation, ordinary metered indexing/derivation resumes for these profiles.",
-                 "Never rerun C1 after an unknown outcome: reconcile with a C1_reconcile read operation instead."],f"C1 production {a.approved_operation_sha[:12]}")
+                 "Never rerun C1 after an unknown outcome: reconcile with a C1_reconcile read operation instead."],'C1',a.approved_operation_sha)
     if (datetime.fromisoformat(operation['expiresAt'].replace('Z','+00:00'))-datetime.now(timezone.utc)).total_seconds()<=6:raise Refusal('expiry')
-    payload={'operation':operation,'operationSha256':a.approved_operation_sha,'invocationId':a.invocation,'dbUrl':uri,'attestation':{'accountId':t['account'],'stage':t['stage'],'workerArn':t['arn'],'appName':'waka','appStage':t['stage'],'executionRegion':'us-east-1','runtimeConfigurationRegion':'us-west-2'}}
+    payload={'operation':operation,'operationSha256':a.approved_operation_sha,'invocationId':a.invocation,'dbUrl':uri,'attestation':{'accountId':t['account'],'stage':t['stage'],'workerArn':t['arn'],'appName':t['appName'],'appStage':t['appStage'],'executionRegion':'us-east-1','runtimeConfigurationRegion':'us-west-2'}}
+    if confirmation:payload['confirmation']=confirmation
     env={k:v for k,v in os.environ.items() if k in ['PATH','LANG','LC_ALL','TZ','AWS_REGION','AWS_DEFAULT_REGION']};env['WAKA_BACKGROUND_JOB_AUTODRAIN']='0'
     # Hard dedicated-child boundary. A stalled JS process is killed by6s;
     # PG17's5s transaction deadline independently bounds SQL-held locks.
     sql_may_have_started=True
-    r,child_deadline=run_cutover_child(['node',a.bundle,'--execute-reviewed','--approved-sha',a.approved_bundle_sha],input=json.dumps(payload),env=env)
+    r,child_deadline=run_cutover_child(['node',bundle,'--execute-reviewed','--approved-sha',a.approved_bundle_sha],input=json.dumps(payload),env=env)
     child_exit=r.returncode
     payload.clear();runtime.clear();uri=None
     if child_deadline:raise Refusal('deadline')
@@ -140,9 +132,12 @@ def main():
 sql_may_have_started=False
 child_exit=None
 child_deadline=False
+MODE=['C1']
 if __name__=='__main__':
     try:sys.exit(main())
     except Refusal as e:code=e.code
     except subprocess.TimeoutExpired:code='deadline'
     except Exception:code='operator_refused'
-    print(json.dumps({'passed':False,'code':code,'sqlMayHaveStarted':sql_may_have_started,'childExit':child_exit,'childDeadlineReached':child_deadline,'outcome':'unknown' if sql_may_have_started else 'not_started','activationReplayAuthorized':False}));sys.exit(1)
+    body={'passed':False,'code':code,'sqlMayHaveStarted':sql_may_have_started,'childExit':child_exit,'childDeadlineReached':child_deadline,'outcome':'unknown' if sql_may_have_started else 'not_started','activationReplayAuthorized':False}
+    if sql_may_have_started:body.update(common.failure_after_spawn(MODE[0]))
+    print(json.dumps(body));sys.exit(1)

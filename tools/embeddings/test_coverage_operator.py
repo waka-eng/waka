@@ -109,4 +109,17 @@ class ProductionTarget(unittest.TestCase):
   r=self.call(target='development',identity=None);self.assertEqual(r['refusal'],'manifest')
   r=self.call(target='development',identity=self.IDENTITY);self.assertEqual(r['refusal'],'target_identity')
   r=self.call(target='staging');self.assertEqual(r['refusal'],'unknown_target')
+ def test_development_target_refuses_a_production_pinned_manifest(self):
+  r=self.call(target='development',identity=None);self.assertEqual(r['refusal'],'manifest');self.assertEqual(r['reads'],0)
+ def test_child_failure_after_spawn_reports_unknown_outcome_and_read_only_recovery(self):
+  real=op.subprocess.CompletedProcess
+  failed={'passed':False,'mode':'C0','executionRegion':'us-east-1','runtimeConfigurationRegion':'us-west-2','phase':'C0','code':'deadline','sqlMayHaveStarted':True,'memoryMutations':0,'providerCalls':0,'automaticRetryAuthorized':False}
+  with tempfile.TemporaryDirectory() as d,patch.dict(op.TARGETS['production'],{'db':hashlib.sha256(self.URI.encode()).hexdigest()}):
+   base=Tests();args,_,_=base.setup_call(d);path=Path(args[args.index('--manifest')+1]);m=json.loads(path.read_text());m['approvedDbSha256']=op.TARGETS['production']['db']
+   path.write_text(json.dumps(m,separators=(',',':')));args[args.index('--approved-manifest-sha')+1]=op.digest(path.read_bytes());args+=['--target','production','--expect-identity',self.IDENTITY]
+   runtime={'arn':op.TARGETS['production']['arn'],'stage':'production','app':'{"name":"waka","stage":"production"}','db':self.URI}
+   with patch.object(op.sys,'argv',args),patch.dict(os.environ,{'AWS_REGION':'us-east-1','AWS_DEFAULT_REGION':'us-east-1'}),patch.object(op.subprocess,'check_output',return_value='v20.20.2'),patch.object(op,'aws',side_effect=[{'account':'182498323408'},runtime]),patch.object(op.subprocess,'run',return_value=real([],1,json.dumps(failed),'')):
+    out=io.StringIO()
+    with redirect_stdout(out):self.assertEqual(op.main(),1)
+    v=json.loads(out.getvalue());self.assertTrue(v['writeOrDispatchOutcomeMayBeUnknown']);self.assertTrue(v['childStarted']);self.assertIn('read only',v['recovery'])
 if __name__=='__main__':unittest.main()
