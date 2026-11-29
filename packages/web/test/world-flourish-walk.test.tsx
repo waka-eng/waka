@@ -71,6 +71,30 @@ it('lands a tap\'s move before the walk into Principles, and the walk home targe
   expect(world.container.querySelector('.waka-page--timeless')).not.toBeNull();
 });
 
+it('tells a landing once: the frame it lands on clears the backstop, and so does teardown', async () => {
+  world = await mountWorld(facts);
+  await world.step(60);
+  simulation().flourish();
+  await world.step(6);
+  const landed = vi.fn();
+  simulation().settleMoves(landed);
+  expect(landed).not.toHaveBeenCalled();
+  await world.step(Math.ceil(FLOURISH_SETTLE_MS / 16.7) + 2);
+  expect(landed).toHaveBeenCalledTimes(1);
+  vi.advanceTimersByTime(FLOURISH_SETTLE_MS * 4);
+  expect(landed).toHaveBeenCalledTimes(1);
+
+  simulation().flourish();
+  await world.step(6);
+  const torn = vi.fn();
+  simulation().settleMoves(torn);
+  world.unmount();
+  await Promise.resolve();
+  expect(torn).toHaveBeenCalledTimes(1);
+  vi.advanceTimersByTime(FLOURISH_SETTLE_MS * 4);
+  expect(torn).toHaveBeenCalledTimes(1);
+});
+
 it('settles at once when nothing is moving', async () => {
   world = await mountWorld(facts);
   await world.step(60);

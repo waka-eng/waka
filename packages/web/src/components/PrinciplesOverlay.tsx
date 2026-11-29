@@ -62,8 +62,10 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
    * walks there. Absent when the page was reached from anywhere but Now.
    */
   crossing?: { going: "in" | "out"; home: CreatureSpot | null } | null;
-  /** The walk finished; on the way out, the page may go. */
-  onCrossed?: () => void;
+  /** The walk finished; on the way out, the page may go. Names the crossing
+      it finished, so Home lets go of that one and never of a newer crossing
+      (the opposite way) that replaced it meanwhile. */
+  onCrossed?: (crossed: { going: "in" | "out"; home: CreatureSpot | null } | null) => void;
 }): JSX.Element {
   const say = useCallback((key: Parameters<typeof t>[1]) => t(locale, key), [locale]);
   /* Android's back and iOS's edge swipe still close the page, now that no
@@ -103,6 +105,11 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
      same object for the whole stay, so finishing a walk never restarts it. */
   const [walk, setWalk] = useState(() => (crossing?.home ? { ...crossing, from: crossing.home } : null));
   const [walking, setWalking] = useState(walk !== null);
+  /** Which crossing the walk on screen is for: what its end lets go of. */
+  const walkFor = useRef(crossing);
+  /** A walk home was turned round before the creature left the page: the
+      crossing that turned it round needs no walk of its own. */
+  const stayed = useRef(false);
   /* THE WAITING GROUND KEEPS THE CREATURE WHERE HOME HAD IT (founder,
      2026-11-26). With principles to show, the list needs the room, so the
      creature still rises to its place above them. */
@@ -113,11 +120,20 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
     /* Turned round on the way home: walk back in from where the world's
        creature stands, as a new walk (review, 2026-10-15). */
     if (crossing?.going === "in" && walking && walk?.going === "out" && crossing.home) {
+      walkFor.current = crossing;
       setWalk({ ...crossing, from: crossing.home });
       setWalking(true);
       return;
     }
+    /* Turned round before it ever left: it is already where this crossing
+       would bring it, so this one is over as it stands. */
+    if (crossing?.going === "in" && !walking && stayed.current) {
+      stayed.current = false;
+      onCrossed?.(crossing);
+      return;
+    }
     if (crossing?.going !== "out") return;
+    stayed.current = false;
     /* Turned back mid-walk: the creature has not reached the page's spot
        yet, so it walks home from where the world left it. */
     /* Held where home had it (the waiting ground), it walks home from that
@@ -130,7 +146,8 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
     const asked = pageCreature();
     const leave = () => {
       const from = fromHome ? crossing.home : pageCreature() ?? asked;
-      if (!crossing.home || !from) { onCrossed?.(); return; }
+      if (!crossing.home || !from) { onCrossed?.(crossing); return; }
+      walkFor.current = crossing;
       setWalk({ ...crossing, from });
       setWalking(true);
     };
@@ -150,7 +167,10 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
          Home's crossing state is let go rather than left waiting on a walk
          that will not come (it gates the back gesture). */
       pending = false;
-      onCrossed?.();
+      stayed.current = true;
+      /* This crossing, by name: if Home has already put a newer one in its
+         place, that one is not let go. */
+      onCrossed?.(crossing);
     };
     /* once, when the walk out is asked for */
   }, [crossing?.going]);
@@ -213,7 +233,7 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
               if (page) setHeldAt({ dx: walk.from.x - page.x, dy: walk.from.y - page.y, scale: walk.from.size / page.size });
             }
             setWalking(false);
-            onCrossed?.();
+            onCrossed?.(walkFor.current);
           }}
         />
       ) : null}

@@ -1954,7 +1954,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
          middle of one carries on from where the body is, never from rest. */
       flourishes: new FlourishPlayer(),
       /** Waiting on the moves to land (`settleMoves`). */
-      landed: [] as Array<() => void>,
+      landed: [] as Array<{ tell: () => void; backstop: number }>,
       /* STEPPING ASIDE: `aside` is where it wants to be (0 or a raise in
          px, negative is up), `asideNow` where it is, eased. */
       aside: 0,
@@ -4941,7 +4941,10 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       const movesAt = performance.now();
       if (view.reduced) companion.flourishes.settle(movesAt, companion.size);
       if (companion.flourishes.active(movesAt)) easing = true;
-      else if (companion.landed.length) companion.landed.splice(0).forEach((done) => done());
+      else if (companion.landed.length) {
+        /* landed on a frame: the backstops are not needed */
+        for (const waiting of companion.landed.splice(0)) { window.clearTimeout(waiting.backstop); waiting.tell(); }
+      }
       if (companion.asideNow !== companion.aside) {
         companion.asideNow = view.reduced || Math.abs(companion.asideNow - companion.aside) < 0.4
           ? companion.aside
@@ -5900,14 +5903,13 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         if (done) {
           /* Once, from whichever comes first: the frame it lands on, or a
              backstop for a loop that is not running frames (a hidden tab). */
-          let told = false;
-          const once = () => { if (!told) { told = true; done(); } };
-          companion.landed.push(once);
-          window.setTimeout(() => {
-            const at = companion.landed.indexOf(once);
+          const waiting = { tell: done, backstop: 0 };
+          waiting.backstop = window.setTimeout(() => {
+            const at = companion.landed.indexOf(waiting);
             if (at >= 0) companion.landed.splice(at, 1);
-            once();
+            done();
           }, FLOURISH_SETTLE_MS + 120);
+          companion.landed.push(waiting);
         }
         wake();
       },
@@ -6691,7 +6693,8 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       /* Whoever waited on a landing is told, once this teardown is done: a
          rebuilt world must not strand the walk that was waiting on it. */
       const landed = companion.landed.splice(0);
-      if (landed.length) queueMicrotask(() => landed.forEach((done) => done()));
+      for (const waiting of landed) window.clearTimeout(waiting.backstop);
+      if (landed.length) queueMicrotask(() => landed.forEach((waiting) => waiting.tell()));
       /* A LOOP THAT HAS GONE IS NOT ASKED ANYTHING. Left in place, a fetch
          settling between this teardown and the next build — or after the
          page itself unmounted — read a dead loop's rest and wall. */

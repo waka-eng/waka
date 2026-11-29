@@ -17,7 +17,10 @@
  * (jsdom lays out nothing) while `getContext` records which canvases a walk
  * drew on. The page, the creature and the walk are real.
  */
-import { act } from "react";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -112,14 +115,57 @@ it("closed and reopened before it lands: no walk, and the crossing is let go at 
   await act(async () => root.render(page(null, crossed)));
   tap();
   runTo(clock + 150);
-  await act(async () => root.render(page({ going: "out", home: HOME }, crossed)));
+  const out = { going: "out" as const, home: HOME };
+  const back = { going: "in" as const, home: HOME };
+  await act(async () => root.render(page(out, crossed)));
   runTo(clock + FLOURISH_SETTLE_MS / 2);
-  await act(async () => root.render(page({ going: "in", home: HOME }, crossed)));
-  expect(crossed).toHaveBeenCalledTimes(1);
+  await act(async () => root.render(page(back, crossed)));
+  /* each crossing let go by name: the close, then the reopen it never needed */
+  expect(crossed.mock.calls).toEqual([[out], [back]]);
   runTo(clock + FLOURISH_SETTLE_MS * 2);
   expect(walksDrawn).toBe(0);
-  expect(crossed).toHaveBeenCalledTimes(1);
+  expect(crossed).toHaveBeenCalledTimes(2);
   expect(creature().style.transform).toBe("");
+});
+
+/* HOME'S SIDE OF IT, AS HOME DOES IT: one crossing held at a time, and a
+   finished one let go only if it is still the one held. */
+type Crossing = { going: "in" | "out"; home: typeof HOME };
+let setHeld: (next: Crossing | null) => void = () => undefined;
+let held: Crossing | null = null;
+function Home(): JSX.Element {
+  const [crossing, setCrossing] = useState<Crossing | null>(null);
+  setHeld = setCrossing;
+  held = crossing;
+  return <PrinciplesOverlay locale="en-US" profileId={PROFILE} title="Principles" onClose={() => {}} onOpen={() => {}}
+    crossing={crossing} onCrossed={(crossed) => setCrossing((current) => (current === crossed ? null : current))} />;
+}
+
+it("closed, reopened and closed again before it lands: the last close still walks home", async () => {
+  await act(async () => root.render(<Home />));
+  tap();
+  runTo(clock + 150);
+  await act(async () => setHeld({ going: "out", home: HOME }));
+  runTo(clock + 48);
+  const reopen = { going: "in" as const, home: HOME };
+  await act(async () => setHeld(reopen));
+  /* the first close is over as it stands; the reopen needs no walk either */
+  expect(held).toBeNull();
+  runTo(clock + 48);
+  const close = { going: "out" as const, home: HOME };
+  await act(async () => setHeld(close));
+  /* the reopen's release can never take this close with it */
+  expect(held).toBe(close);
+  runTo(clock + FLOURISH_SETTLE_MS + 32);
+  expect(walksDrawn).toBe(1);
+  expect(held).toBeNull();
+});
+
+it("is let go by Home only while it is still the crossing Home holds", () => {
+  /* Home's own handler, read as written: the harness above is only true to
+     Home if Home compares the crossing it is handed with the one it holds. */
+  const home = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../src/pages/Home.tsx"), "utf8");
+  expect(home).toContain("onCrossed={(crossed) => setPrinciplesCrossing((current) => (current === crossed ? null : current))}");
 });
 
 /** A 2D context that draws nothing, so a walk runs its frames. */
