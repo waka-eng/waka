@@ -11,7 +11,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import type { AuthEnv } from './middleware.js';
 import { setDefaultModelProviderForTests, type ModelProvider, type SaveReactionInput, type SaveReactionResult } from './model-provider.js';
-import { drainBackgroundJobs, enqueueSaveReaction } from './queue.js';
+import { drainBackgroundJobs, enqueueSaveReaction, settleReactionAfterFailedRead } from './queue.js';
 import { createInspirationsRoutes } from '../routes/inspirations.js';
 import { loadSaveReactionInput, writeSaveReaction } from './save-reactions.js';
 import { gateSaveReaction, lineIsKorean } from './save-reaction-gates.js';
@@ -658,6 +658,69 @@ describe('code review round 3', () => {
   });
 });
 
+describe('code review round 4', () => {
+  /* 1. A chat asked for on a line that is gone opens on the save alone. */
+  it('prepares a chat on the save alone when its line is gone, instead of refusing', async () => {
+    const p = await person();
+    const id = await save(p.profileId, 'A studio with one chair.', new Date().toISOString());
+    const binding = await prepareConversationOpening(t.db as never, p.profileId, { locale: 'en-US', text: 'A studio with one chair.', source: { kind: 'inspiration', id, reaction: true } });
+    expect(binding).toMatchObject({ kind: 'source', source: { kind: 'inspiration', id } });
+    expect(binding).not.toHaveProperty('reaction');
+    const view = await projectConversationOpening(t.db as never, p.profileId, binding);
+    expect(view).toMatchObject({ available: true, quote: 'A studio with one chair.' });
+    expect(view).not.toHaveProperty('ask');
+  });
+
+  /* 2. A cited save that changes during the model call voids the line. */
+  it('does not store a line whose cited save changed while it was being written', async () => {
+    const p = await person();
+    const a = await save(p.profileId, 'A studio with two chairs.', new Date(Date.now() - 3_600_000).toISOString());
+    const id = await save(p.profileId, 'A studio with one chair.', new Date().toISOString());
+    react.mockImplementation(async () => {
+      await t.sql`UPDATE inspirations SET text='A garden with two benches.' WHERE id=${a}`;
+      return { line: 'Another studio, one chair this time?', anchor: 'studio', connectsTo: [a] };
+    });
+    expect(await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: id })).toBe('skipped');
+    expect(await t.sql`SELECT 1 FROM save_reactions`).toHaveLength(0);
+  });
+
+  /* 3. A dropped connection claim takes its citations with it. */
+  it('cites nothing once the sentence that made the connection is dropped', () => {
+    const recent = [{ id: randomUUID(), savedOn: '2026-11-20' }];
+    expect(gateSaveReaction({ line: 'A window seat. That\'s the third.', anchor: 'window seat', connectsTo: [recent[0]!.id] }, { ground: 'Reading in the window seat.', recent }))
+      .toEqual({ line: 'A window seat.', connectsTo: [] });
+    expect(gateSaveReaction({ line: 'Another window seat. The second one.', anchor: 'window seat', connectsTo: [recent[0]!.id] }, { ground: 'Reading in the window seat.', recent }))
+      .toEqual({ line: 'Another window seat. The second one.', connectsTo: [recent[0]!.id] });
+  });
+
+  /* 4. A read still retrying keeps the wait; a read failed for good ends it. */
+  it('keeps waiting while a failed read will retry, and settles to none when it fails for good', async () => {
+    const p = await person();
+    const [row] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${p.profileId},'') RETURNING id`;
+    const [a] = await t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,s3_key,content_type,enrichment_status)
+      VALUES (${p.profileId},${row.id},'image','x',${`owned/${randomUUID()}.png`},'image/png','pending') RETURNING id`;
+    await enqueueSaveReaction(p.profileId, row.id as string, t.db as never, { waitingForRead: true });
+    const [read] = await t.sql`INSERT INTO background_jobs(profile_id,type,status,payload) VALUES (${p.profileId},'enrich_attachment','pending',
+      ${JSON.stringify({ attachmentId: a.id, inspirationId: row.id })}::jsonb) RETURNING id`;
+    await enrichAttachment(a.id as string, { db: t.db as never, readAttachment: async () => ({ result: { status: 'failed' as const, reason: 'timeout' } }) });
+    expect(await p.reaction(row.id as string), 'a read that will retry ended the wait').toEqual({ phase: 'pending' });
+    await t.sql`UPDATE background_jobs SET status='failed' WHERE id=${read.id}`;
+    await settleReactionAfterFailedRead({ profileId: p.profileId, payload: { attachmentId: a.id, inspirationId: row.id } });
+    await runReactions();
+    expect(react).not.toHaveBeenCalled();
+    expect(await p.reaction(row.id as string)).toEqual({ phase: 'none' });
+  });
+
+  /* 5. Deleting a save cancels its reaction. */
+  it('cancels the reaction job when the save is deleted', async () => {
+    const p = await person();
+    const id = await p.saveWords('A studio with one chair in it, rented by the hour.');
+    expect(await t.sql`SELECT 1 FROM background_jobs WHERE type='react_to_save'`).toHaveLength(1);
+    expect((await p.app.request(`/api/inspirations/${id}`, { method: 'DELETE' })).status).toBeLessThan(300);
+    expect(await t.sql`SELECT 1 FROM background_jobs WHERE type='react_to_save'`).toHaveLength(0);
+  });
+});
+
 describe('the gate, in Korean', () => {
   const ground = '혼자 쓰는 작업실에 의자 하나만 두었어요.';
   it('keeps a plain 해요 line that reuses the save\'s words', () => {
@@ -681,7 +744,7 @@ describe('a chat opened on the reaction', () => {
     const p = await person();
     const id = await save(p.profileId, 'A studio with one chair.', '2026-11-28T12:00:00Z');
     const selection = { locale: 'en-US' as const, text: 'A studio with one chair.', source: { kind: 'inspiration' as const, id, reaction: true as const } };
-    expect(await prepareConversationOpening(t.db as never, p.profileId, selection), 'a reaction that was never written').toBeNull();
+    expect(await prepareConversationOpening(t.db as never, p.profileId, selection), 'a reaction that was never written opens on the save alone').not.toHaveProperty('reaction');
     react.mockResolvedValue({ line: 'One chair. Small on purpose?', connectsTo: [] });
     await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: id });
     const binding = await prepareConversationOpening(t.db as never, p.profileId, selection);

@@ -96,7 +96,9 @@ export async function prepareConversationOpening(db:Reader,profileId:string,sele
     const supports=witnesses.map(ref);
     const question=selection.source.question,imageId=selection.source.imageId,wantsReaction=selection.source.reaction===true;
     if(wantsReaction&&(primary.kind!=='inspiration'||question||imageId))return null;
-    const line=wantsReaction?await storedReaction(db,profileId,primary.id):undefined;if(wantsReaction&&!line)return null;
+    /* A line gone since the bubble said it (its cited save deleted) opens
+       the chat on the save alone, never a refusal (code review round 4). */
+    const line=wantsReaction?await storedReaction(db,profileId,primary.id):undefined;
     return {version:1,locale:lang,kind:'source',source:ref(primary),why,supports,...(question?{question}:{}),...(imageId?{imageId}:{}),...(line?{reaction:reactionDigest(line)}:{}),hash:sourceHash(ref(primary),why,supports,question??null,imageId??null)};
   }
   const key=promptKeys.find(key=>catalogue(lang)[key]===selection.text);

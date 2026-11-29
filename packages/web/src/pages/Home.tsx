@@ -6258,6 +6258,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
     let live = true;
     const profile = memoryScope?.profileId ? { profile: memoryScope.profileId } : {};
     const beat = keptSaves, waits = reactionLooks(keptMedia);
+    /* A new save may have its line land after this look gives up: once the
+       bubble is free again, home asks for it, in this same visit. */
+    lateAsked.current = false;
     setSaveReaction({ id: reactTo, beat, line: null, done: false });
     void (async () => {
       let line: string | null = null;

@@ -238,6 +238,22 @@ it('says a reaction that landed after they left, once, on the next visit home, a
   expect(vi.mocked(fetchUnsaidReaction), 'it asked more than once in one visit').toHaveBeenCalledTimes(1);
 });
 
+/* A line that lands after the bubble stopped looking is said once the
+   bubble is free again, in the same visit (code review round 4). */
+it('offers a line that landed after the bubble gave up, later in the same visit', async () => {
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'pending' });
+  vi.mocked(fetchUnsaidReaction).mockReset().mockResolvedValue(null);
+  world = await mountWorld(FACTS); await settle();
+  expect(vi.mocked(fetchUnsaidReaction), 'home did not ask on arrival').toHaveBeenCalledTimes(1);
+  await saveWords('Glued the chair myself.');
+  await settle(400, 10); // four seconds on: the bubble stopped looking, still "Saved"
+  expect(bubble()).toBe('Saved');
+  vi.mocked(fetchUnsaidReaction).mockResolvedValueOnce({ inspirationId: 'new-save', line: REACTION, text: 'Glued the chair myself.' });
+  await settle(500, 40); // past the bubble's stay: free again, home asks once more
+  expect(vi.mocked(fetchUnsaidReaction)).toHaveBeenCalledTimes(2);
+  expect(bubble(), 'the late line was not offered in this visit').toBe(REACTION);
+});
+
 it('does not say it again on a later visit, once it has been said', async () => {
   vi.mocked(fetchUnsaidReaction).mockResolvedValueOnce(LATE).mockResolvedValue(null);
   world = await mountWorld(FACTS); await settle();

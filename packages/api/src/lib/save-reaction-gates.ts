@@ -206,6 +206,9 @@ export function gateSaveReaction(result: { line: string; anchor?: string; connec
   });
   line = kept.join(' ');
   if (line.length < 4) return null;
+  /* What it cites stays cited only while a kept sentence still says so (a
+     recurrence or a count); a dropped "the third" takes its citations too. */
+  const connected = cited.length > 0 && kept.some(sentence => RECURS.test(sentence) || countsIn(sentence).length > 0);
 
   const korean = lineIsKorean(line, anchor);
   if (line.length > (korean ? SAVE_REACTION_MAX_KO : SAVE_REACTION_MAX_EN)) return null;
@@ -221,5 +224,5 @@ export function gateSaveReaction(result: { line: string; anchor?: string; connec
   /* The anchor is in the line (a plural or a compound will do: "chairs",
      "one-chair"), or the line translates it into the person's language. */
   if (!lineUsesAnchor(line, anchor) && korean === (hangulShare(anchor) > 0.5)) return null;
-  return { line, connectsTo: cited };
+  return { line, connectsTo: connected ? cited : [] };
 }

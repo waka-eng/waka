@@ -26,7 +26,7 @@ import { attachments, inspirations, profiles, reflections, saveReactions } from 
 import type { getDb } from './db.js';
 import { isSupportedLocale } from './locales.js';
 import type { ModelProvider, SaveReactionInput } from './model-provider.js';
-import { loadSaveMaterials, renderSaveMaterial } from './save-material.js';
+import { loadSaveMaterials, renderSaveMaterial, type SaveMaterial } from './save-material.js';
 import { saveExcerpt, saveGround, saveVoice } from './save-reaction-material.js';
 import { gateSaveReaction } from './save-reaction-gates.js';
 
@@ -75,12 +75,17 @@ export async function loadSaveReactionInput(db: Reader, profileId: string, inspi
       return earlier && excerpt ? [{ id: row.id, savedOn: day(earlier.createdAt), excerpt }] : [];
     }),
   };
-  return { input, ground, voice: saveVoice(save), text: save.text };
+  return { input, ground, voice: saveVoice(save), text: save.text, materials };
 }
 
-/** Everything about the save itself a line rests on. */
-const materialFingerprint = (loaded: NonNullable<Awaited<ReturnType<typeof loadSaveReactionInput>>>) =>
-  JSON.stringify([loaded.input.save.material, loaded.ground, loaded.voice, loaded.text]);
+/** Everything a line rests on: the save's own material, and the excerpt of
+    each save it cites. */
+function fingerprint(materials: Map<string, SaveMaterial>, inspirationId: string, cited: readonly string[]): string | null {
+  const save = materials.get(inspirationId);
+  if (!save || cited.some(id => !materials.has(id))) return null;
+  return JSON.stringify([renderSaveMaterial(save, SAVE_REACTION_MATERIAL_CHARS), saveGround(save), saveVoice(save), save.text,
+    cited.map(id => saveExcerpt(materials.get(id)!))]);
+}
 
 export type SaveReactionOutcome = 'written' | 'skipped' | 'refused' | 'failed';
 
@@ -107,25 +112,22 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
   if (!gated) return 'refused';
   return db.transaction(async (tx) => {
     await input.beforeCommit?.(tx);
-    /* The save it reacted to is still the save: its words, question,
-       answers and what was read off it (a fingerprint of the whole
-       material, read under share locks so an edit cannot slip between the
-       check and the write), and what it cites is still there and in memory.
+    /* The save it reacted to is still the save (its words, question,
+       answers and what was read off it) and each save it cites still reads
+       the same and is in memory: a fingerprint of exactly that, read under
+       share locks so an edit cannot slip between the check and the write.
        Otherwise the line is about something gone. */
-    const [still] = await tx.select({ id: inspirations.id }).from(inspirations)
-      .where(and(eq(inspirations.profileId, input.profileId), eq(inspirations.id, input.inspirationId), isNull(inspirations.memoryExcludedAt))).for('share');
-    if (!still) return 'skipped';
+    const ids = [input.inspirationId, ...gated.connectsTo];
+    const held = await tx.select({ id: inspirations.id }).from(inspirations)
+      .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, ids), isNull(inspirations.memoryExcludedAt))).for('share');
+    if (held.length !== ids.length) return 'skipped';
     await tx.select({ id: attachments.id }).from(attachments)
-      .where(and(eq(attachments.profileId, input.profileId), eq(attachments.inspirationId, input.inspirationId))).for('share');
+      .where(and(eq(attachments.profileId, input.profileId), inArray(attachments.inspirationId, ids))).for('share');
     await tx.select({ id: reflections.id }).from(reflections)
-      .where(and(eq(reflections.profileId, input.profileId), eq(reflections.inspirationId, input.inspirationId))).for('share');
-    const now = await loadSaveReactionInput(tx, input.profileId, input.inspirationId);
-    if (!now || materialFingerprint(now) !== materialFingerprint(loaded)) return 'skipped';
-    if (gated.connectsTo.length) {
-      const cited = await tx.select({ id: inspirations.id }).from(inspirations)
-        .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, gated.connectsTo), isNull(inspirations.memoryExcludedAt))).for('share');
-      if (cited.length !== gated.connectsTo.length) return 'skipped';
-    }
+      .where(and(eq(reflections.profileId, input.profileId), inArray(reflections.inspirationId, ids))).for('share');
+    const before = fingerprint(loaded.materials, input.inspirationId, gated.connectsTo);
+    const now = fingerprint(await loadSaveMaterials(tx, input.profileId, ids), input.inspirationId, gated.connectsTo);
+    if (!before || before !== now) return 'skipped';
     /* Never replace a stored line: it may have been said, or bound to a chat. */
     const written = await tx.insert(saveReactions).values({ profileId: input.profileId, inspirationId: input.inspirationId, line: gated.line, connectsTo: gated.connectsTo })
       .onConflictDoNothing().returning({ id: saveReactions.inspirationId });

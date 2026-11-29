@@ -768,10 +768,28 @@ export async function enqueueSaveReactionAfterRead(profileId: string, inspiratio
       -- a save of the last day, still in memory: never a re-read of an old one
       AND EXISTS (SELECT 1 FROM inspirations i WHERE i.profile_id = j.profile_id AND i.id = ${inspirationId}::uuid
         AND i.memory_excluded_at IS NULL AND i.created_at > now() - (${SAVE_REACTION_READ_WAIT_MS / 1000} || ' seconds')::interval)
+      -- nothing still being read: pending, or failed with its read job still
+      -- to retry (a terminal failure wakes it from the drain)
       AND NOT EXISTS (SELECT 1 FROM attachments a WHERE a.profile_id = j.profile_id AND a.inspiration_id = ${inspirationId}::uuid
-        AND a.enrichment_status = 'pending'::attachment_enrichment_status)
+        AND (a.enrichment_status = 'pending'::attachment_enrichment_status
+          OR (a.enrichment_status = 'failed'::attachment_enrichment_status AND EXISTS (SELECT 1 FROM background_jobs b
+            WHERE b.profile_id = a.profile_id AND b.type = 'enrich_attachment'::background_job_type AND b.payload->>'attachmentId' = a.id::text
+              AND b.status IN ('pending'::background_job_status, 'running'::background_job_status)))))
     RETURNING j.id`);
   return (rows as unknown as unknown[]).length > 0;
+}
+
+/** A read that failed for good still ends the wait: the waiting reaction is
+ * woken to react on what is readable (or end with none), so the bubble's
+ * route reports "none" rather than "pending" forever. Never throws. */
+export async function settleReactionAfterFailedRead(job: Pick<BackgroundJob, "profileId" | "payload">): Promise<void> {
+  const inspirationId = readString(job.payload, "inspirationId");
+  if (!inspirationId) return;
+  try {
+    if (await enqueueSaveReactionAfterRead(job.profileId, inspirationId, getDb())) await wakeCommittedBackgroundJobs();
+  } catch (error) {
+    console.warn("[save-reaction] could not wake after a failed read", { reason: error instanceof Error ? error.name : "unknown" });
+  }
 }
 
 /** A new hunch that must honour the Not quite on `hunchId`. */
@@ -1151,6 +1169,7 @@ export async function drainBackgroundJobs(
         : job.attempts >= job.maxAttempts || malformedRetrySpent;
       const terminal = failureDisposition(err, budgetSpent) !== 'retryable';
       await store.markFailedOrPending(job, err, terminal, failedAt, lockDeferral);
+      if (terminal && job.type === "enrich_attachment" && !options.store) await settleReactionAfterFailedRead(job);
       if (terminal) result.failed += 1;
       else {
         if (lockDeferral) result.held += 1;
