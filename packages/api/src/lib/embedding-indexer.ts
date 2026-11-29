@@ -1,6 +1,6 @@
 /** One owned source/work version, one provider result, SQL-only publication.
  * Queue and capped operator share this path. No raw text/vector is logged. */
-import {sql} from 'drizzle-orm';
+import {sql,type SQL} from 'drizzle-orm';
 import type {PostgresJsDatabase} from 'drizzle-orm/postgres-js';
 import {EMBEDDING_2_SPACE} from './embedding-2-space.js';
 import {createEmbeddingClient,readableEmbeddingSpace,embeddingInSpace,embeddingInputHash,type EmbeddingSpace} from './embedding-provider.js';
@@ -23,6 +23,23 @@ export class EmbeddingIndexNeedsRetry extends Error{
 type Kind='inspiration'|'signal';type Scope='personal'|'public'|'statement';
 type Work={id:string;profile_id:string;source_kind:Kind;source_id:string;input_scope:Scope;space:string;requested_version:string;account_id:string;policy:unknown};
 type Source={input:string;eligible:boolean};
+/** The one request-key format for index dispatches: `index:<manifest|live>:
+ * <workId>:<workVersion>:<activeEpoch>:<n>`, n in 1..3. The JS and SQL forms
+ * below are the only two spellings and are tested to agree. */
+export function indexRequestKeyBase(scope:string,workId:string,version:string,epoch:bigint|string){return `index:${scope}:${workId}:${version}:${epoch}`;}
+export function indexRequestKeysSql(scope:string,workId:SQL,version:SQL,epoch:SQL){const base=sql`'index:'||${scope}||':'||${workId}::text||':'||${version}::text||':'||${epoch}::text`;return sql`(${base}||':1',${base}||':2',${base}||':3')`;}
+/** SQL form of the migration refusal below (`migration && prior.length` after
+ * the unresolved and committed branches): some attempt exists on this exact
+ * manifest key, every one of them is http_failed or stale, and nothing for the
+ * source is reserved/received/unknown under any manifest or live request.
+ * Uses the (account_id,request_key) unique index and the partial unresolved
+ * source index. */
+export function migrationPriorAttemptRefusedSql(manifestHash:string,c:{account:SQL;profile:SQL;space:SQL;kind:SQL;source:SQL;scope:SQL;workId:SQL;version:SQL;epoch:SQL}){
+ const keys=indexRequestKeysSql(manifestHash,c.workId,c.version,c.epoch);
+ return sql`(EXISTS(SELECT 1 FROM embedding_index_attempts a WHERE a.account_id=${c.account} AND a.request_key IN ${keys})
+  AND NOT EXISTS(SELECT 1 FROM embedding_index_attempts a WHERE a.account_id=${c.account} AND a.request_key IN ${keys} AND a.status NOT IN ('http_failed','stale'))
+  AND NOT EXISTS(SELECT 1 FROM embedding_index_attempts a WHERE a.account_id=${c.account} AND a.profile_id=${c.profile} AND a.space=${c.space} AND a.source_kind=${c.kind} AND a.source_id=${c.source} AND a.input_scope=${c.scope} AND a.dispatch_family='index' AND a.status IN ('reserved','received','unknown')))`;
+}
 export interface IndexSourceInput{profileId:string;sourceKind:Kind;sourceId:string;space:string;scope?:Scope}
 export interface IndexSourceDependencies{
  client?:GeminiEmbeddingClient;expectedPolicy?:EmbeddingIndexPolicy;
@@ -114,7 +131,7 @@ export async function indexEmbeddingSource(db:Db,input:IndexSourceInput,deps:Ind
  const dispatchGuard=()=>{if(deps.dispatchDeadline)assertEmbeddingDispatchDeadline(deps.dispatchDeadline);};
  const client=deps.client??createEmbeddingClient({timeoutMs:5000,exchangeTimeoutMs:10000,beforeDispatch:dispatchGuard},policy,migration&&policy.activeSpace!==work.space?'building':'active');
  if(client.model!==work.space||client.dimensions!==undefined&&client.dimensions!==768)throw new EmbeddingIndexError('identity');
- const base=`index:${migration?.manifestHash??'live'}:${work.id}:${work.requested_version}:${policy.activeEpoch}`;
+ const base=indexRequestKeyBase(migration?.manifestHash??'live',work.id,work.requested_version,policy.activeEpoch);
  const prior=await db.execute<{request_key:string;status:string;http_status:number|null;inflight_until:string;fresh:boolean;id:string}>(sql`SELECT request_key,status,http_status,id,(started_at+interval '30 seconds')::text AS inflight_until,started_at>clock_timestamp()-interval '30 seconds' AS fresh FROM embedding_index_attempts WHERE account_id=${work.account_id}::uuid AND (request_key IN (${base+':1'},${base+':2'},${base+':3'}) OR (profile_id=${work.profile_id}::uuid AND space=${work.space} AND source_kind=${work.source_kind} AND source_id=${work.source_id}::uuid AND input_scope=${work.input_scope} AND dispatch_family='index' AND status IN ('reserved','received','unknown'))) ORDER BY request_key`);
  const checkpoint = (attemptId:string,requestKey:string):LiveEmbeddingCheckpoint => ({
   workId:work.id,version:snapshot.version,epoch:policy.activeEpoch,accountId:work.account_id,profileId:work.profile_id,
@@ -176,7 +193,7 @@ export async function indexEmbeddingSource(db:Db,input:IndexSourceInput,deps:Ind
  }
  let values:number[];
  try{dispatchGuard();values=await client.embed(initial.input,'RETRIEVAL_DOCUMENT');if(!embeddingInSpace(values,768,space))throw new EmbeddingIndexNeedsRetry('provider_refused');}
- catch(error){if(error instanceof EmbeddingDispatchExpired){await db.execute(sql`UPDATE embedding_index_attempts SET status='stale',finished_at=clock_timestamp() WHERE id=${attempt.id}::uuid AND account_id=${work.account_id}::uuid`);throw new EmbeddingIndexError('budget',{cause:'deadline_closed'});}const status=error instanceof OpenRouterHttpError?error.status:null,responseFailure=error instanceof Embedding2ResponseError?error.code:undefined;await db.execute(sql`UPDATE embedding_index_work SET failure_code=${responseFailure?'response_'+responseFailure:status!==null?'provider_http_failure':'outcome_unknown'} WHERE id=${work.id}::uuid AND profile_id=${work.profile_id}::uuid AND requested_version=${work.requested_version}::bigint AND completed_version<requested_version`);await db.execute(sql`UPDATE embedding_index_attempts SET status=${status!==null?'http_failed':'unknown'},http_status=${status},finished_at=clock_timestamp() WHERE id=${attempt.id}::uuid AND account_id=${work.account_id}::uuid`);if(error instanceof OpenRouterHttpError && (error.status===429 || error.status>=500)){
+ catch(error){if(error instanceof EmbeddingDispatchExpired){await db.execute(sql`UPDATE embedding_index_attempts SET status='stale',finished_at=clock_timestamp() WHERE id=${attempt.id}::uuid AND account_id=${work.account_id}::uuid`);throw new EmbeddingIndexError('budget',{cause:deps.dispatchDeadline&&Date.now()>=deps.dispatchDeadline.expiresAtMs?'manifest_expired':'invocation_window_closed'});}const status=error instanceof OpenRouterHttpError?error.status:null,responseFailure=error instanceof Embedding2ResponseError?error.code:undefined;await db.execute(sql`UPDATE embedding_index_work SET failure_code=${responseFailure?'response_'+responseFailure:status!==null?'provider_http_failure':'outcome_unknown'} WHERE id=${work.id}::uuid AND profile_id=${work.profile_id}::uuid AND requested_version=${work.requested_version}::bigint AND completed_version<requested_version`);await db.execute(sql`UPDATE embedding_index_attempts SET status=${status!==null?'http_failed':'unknown'},http_status=${status},finished_at=clock_timestamp() WHERE id=${attempt.id}::uuid AND account_id=${work.account_id}::uuid`);if(error instanceof OpenRouterHttpError && (error.status===429 || error.status>=500)){
     throw new OpenRouterHttpError('Embedding provider transient HTTP failure',error.status,error.creditRefused);
   }throw new EmbeddingIndexNeedsRetry(responseFailure?'provider_refused':status===null?'outcome_unknown':'provider_refused',responseFailure);}
  // Checkpoint before taking publication's source/generation/queue locks.

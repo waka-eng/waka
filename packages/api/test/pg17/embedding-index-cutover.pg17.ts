@@ -18,7 +18,9 @@ import {PgDialect} from 'drizzle-orm/pg-core';
 import type {SQL} from 'drizzle-orm';
 import {createTestDatabase,type TestDatabase} from '../helpers/index.js';
 import {activateEmbeddingIndex,reconcileEmbeddingCutover,embeddingCutoverIntentHash,type EmbeddingCutoverManifest} from '../../src/lib/embedding-index-cutover.js';
-import {prepareEmbeddingShadowBuild,runEmbeddingShadowBatch,embeddingShadowManifestHash,type EmbeddingShadowManifest} from '../../src/lib/embedding-index-operator.js';
+import {prepareEmbeddingShadowBuild,runEmbeddingShadowBatch,embeddingShadowManifestHash,migrationCandidatesSql,type EmbeddingShadowManifest} from '../../src/lib/embedding-index-operator.js';
+import {indexEmbeddingSource,indexRequestKeyBase} from '../../src/lib/embedding-indexer.js';
+import {NATIVE_EMBEDDING_POLICY} from '../../src/lib/embedding-policy.js';
 import {EMBEDDING_2_SPACE} from '../../src/lib/embedding-2-space.js';
 import {EMBEDDING_2_CANDIDATE_POLICY} from '../../src/lib/embedding-policy.js';
 import {insertHumanProfile} from '../../src/lib/new-human-profile.js';
@@ -289,4 +291,48 @@ it('reconcile keeps hold for a genuinely inconsistent state',async()=>{
  const f=await fixture();const m=await manifest(f);
  await t.sql`UPDATE profile_embedding_indexes SET building_space=NULL,building_threshold_policy=NULL WHERE profile_id=${f.profileId}`;
  expect(await reconcileEmbeddingCutover(t.db,readOperation(m))).toMatchObject({state:'hold'});
+});
+it('the candidate flag and the indexer agree on every attempt state under the manifest key',async()=>{
+ const[a]=await t.sql`INSERT INTO accounts(email) VALUES(${randomUUID()+'@example.test'}) RETURNING id`;
+ const[p]=await t.sql`INSERT INTO profiles(account_id,type,name) VALUES(${a.id},'human','Synthetic agreement profile') RETURNING id`;
+ await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${p.id},'Agreement synthetic.')`;
+ const m:EmbeddingShadowManifest={version:'embedding2-shadow-v1',accountId:a.id,profiles:[{id:p.id,epoch:'0'}],targetSpace:EMBEDDING_2_SPACE.id,approvedDbSha256:'a'.repeat(64),expiresAt:new Date(Date.now()+3600000).toISOString(),maxInventoryCells:10,maxCellsPerInvocation:10,maxRequests:10,maxFormattedInputBytes:1000000,maxDurationMs:60000,operationalAllowanceUsd:.5},h=embeddingShadowManifestHash(m);
+ await prepareEmbeddingShadowBuild(t.db,m,h);
+ const[w]=await t.sql`SELECT id,requested_version::text AS v,source_kind,source_id,input_scope FROM embedding_index_work WHERE profile_id=${p.id}`;
+ const key=indexRequestKeyBase(h,w.id,w.v,0n)+':1';
+ const client={model:EMBEDDING_2_SPACE.id,dimensions:768,embed:vi.fn(async()=>vec())};
+ const insert=(status:string,extra='')=>t.sql`INSERT INTO embedding_index_attempts(account_id,profile_id,request_key,dispatch_family,purpose,manifest_hash,space,source_kind,source_id,input_scope,input_hash,input_bytes,status,finished_at,http_status)
+  VALUES(${a.id},${p.id},${key+extra},'index',${extra?'live':'migration'},${extra?null:h},${EMBEDDING_2_SPACE.id},${w.source_kind},${w.source_id},${w.input_scope},${'f'.repeat(64)},10,${status},now(),${status==='http_failed'?400:null})`;
+ const flag=async()=>(await t.db.execute<{refused_here:boolean}>(migrationCandidatesSql(m,h)))[0]!.refused_here;
+ const indexer=()=>indexEmbeddingSource(t.db,{profileId:p.id,sourceKind:w.source_kind,sourceId:w.source_id,space:EMBEDDING_2_SPACE.id,scope:w.input_scope},{client,migration:{manifestHash:h,maxRequests:10,maxInputBytes:1000000},expectedPolicy:{profileId:p.id,activeSpace:'gemini-embedding-001',activeEpoch:0n,activeThresholdPolicy:NATIVE_EMBEDDING_POLICY,buildingSpace:EMBEDDING_2_SPACE.id}}).then(r=>r.status==='refused_under_manifest'&&r.reason==='prior_attempt',()=>false);
+ for(const status of ['http_failed','stale','unknown','reserved']){
+  await t.sql`DELETE FROM embedding_index_attempts WHERE profile_id=${p.id}`;await insert(status);
+  if(status==='reserved')await t.sql`UPDATE embedding_index_attempts SET started_at=now()-interval '1 hour' WHERE profile_id=${p.id}`;
+  expect(await flag(),status).toBe(await indexer());expect(client.embed).not.toHaveBeenCalled();
+ }
+ expect(await (async()=>{await t.sql`DELETE FROM embedding_index_attempts WHERE profile_id=${p.id}`;await insert('http_failed');return flag();})()).toBe(true);
+});
+it('empty-mode intent: an ordinary write creating the control row reconciles as moved_not_activated',async()=>{
+ const f=await fixture(true);const m=await manifest(f);expect(m.profiles[0]!.controlPresent).toBe(false);
+ await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${f.profileId},'First ordinary save.')`;
+ const [c]=await t.sql`SELECT count(*)::int AS n FROM profile_embedding_indexes WHERE profile_id=${f.profileId}`;expect(c.n).toBe(1);
+ expect(await reconcileEmbeddingCutover(t.db,readOperation(m))).toMatchObject({state:'moved_not_activated'});
+});
+it('candidate query stays index-driven on a larger fixture',async()=>{
+ const[a]=await t.sql`INSERT INTO accounts(email) VALUES(${randomUUID()+'@example.test'}) RETURNING id`;
+ const[p]=await t.sql`INSERT INTO profiles(account_id,type,name) VALUES(${a.id},'human','Synthetic scale profile') RETURNING id`;
+ await t.sql`INSERT INTO inspirations(profile_id,text) SELECT ${p.id},'Scale synthetic '||g FROM generate_series(1,400) g`;
+ const m:EmbeddingShadowManifest={version:'embedding2-shadow-v1',accountId:a.id,profiles:[{id:p.id,epoch:'0'}],targetSpace:EMBEDDING_2_SPACE.id,approvedDbSha256:'a'.repeat(64),expiresAt:new Date(Date.now()+3600000).toISOString(),maxInventoryCells:1000,maxCellsPerInvocation:10,maxRequests:1000,maxFormattedInputBytes:1000000,maxDurationMs:60000,operationalAllowanceUsd:.5},h=embeddingShadowManifestHash(m);
+ await prepareEmbeddingShadowBuild(t.db,m,h);
+ // Unrelated ledger history across other accounts, as production would have.
+ const[o]=await t.sql`INSERT INTO accounts(email) VALUES(${randomUUID()+'@example.test'}) RETURNING id`;const[op]=await t.sql`INSERT INTO profiles(account_id,type,name) VALUES(${o.id},'human','Synthetic other') RETURNING id`;
+ await t.sql`INSERT INTO embedding_index_attempts(account_id,profile_id,request_key,dispatch_family,purpose,space,source_kind,source_id,input_scope,input_hash,input_bytes,status,finished_at)
+  SELECT ${o.id},${op.id},'index:live:'||gen_random_uuid()||':1:0:1','index','live',${EMBEDDING_2_SPACE.id},'inspiration',gen_random_uuid(),'personal',${'e'.repeat(64)},10,'committed',now() FROM generate_series(1,20000)`;
+ await t.sql`ANALYZE embedding_index_attempts`;await t.sql`ANALYZE embedding_index_work`;
+ const q=new PgDialect().sqlToQuery(migrationCandidatesSql(m,h));
+ const [row]=await t.sql.unsafe('EXPLAIN (FORMAT JSON) '+q.sql,q.params as never[]);
+ const nodes:{'Node Type':string;'Relation Name'?:string;'Index Name'?:string}[]=[];const walk=(n:any)=>{nodes.push(n);for(const c of n.Plans??[])walk(c);};walk((Object.values(row)[0] as any)[0].Plan);
+ expect(nodes.filter(n=>n['Relation Name']==='embedding_index_attempts'&&n['Node Type']==='Seq Scan')).toEqual([]);
+ expect(nodes.some(n=>n['Relation Name']==='embedding_index_attempts'&&/Index/.test(n['Node Type']))).toBe(true);
+ const started=performance.now();const rows=await t.db.execute(migrationCandidatesSql(m,h));expect(rows.length).toBe(400);expect(performance.now()-started).toBeLessThan(2000);
 });

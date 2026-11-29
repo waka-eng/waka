@@ -67,7 +67,7 @@ class OperatorContract(unittest.TestCase):
                 return type("Result", (), {"returncode": 0 if child_ok else 1, "stdout": json.dumps(receipt), "stderr": "PRIVATE_FAKE_BODY"})()
 
             output = io.StringIO()
-            with patch.object(operator.sys, "argv", args), patch.object(operator.subprocess, "run", side_effect=run), patch.object(operator.subprocess, "check_output", return_value="v20.20.2\n"), patch.dict(os.environ, {"AWS_REGION": "us-west-2", "AWS_DEFAULT_REGION": "us-west-2"}, clear=True), patch.dict(operator.TARGETS["development"], {"db": operator.common.digest(uri.encode())}), contextlib.redirect_stdout(output):
+            with patch.object(operator.sys, "argv", args), patch.object(operator.subprocess, "run", side_effect=run), patch.object(operator.common, "run_child", side_effect=lambda argv, **kw: (run(argv, **kw), {"signals": [], "abandoned": False, "deadlineReached": False, "killed": False})), patch.object(operator.common, "run_child", side_effect=lambda argv, **kw: (run(argv, **kw), {"signals": [], "abandoned": False, "deadlineReached": False, "killed": False})), patch.object(operator.subprocess, "check_output", return_value="v20.20.2\n"), patch.dict(os.environ, {"AWS_REGION": "us-west-2", "AWS_DEFAULT_REGION": "us-west-2"}, clear=True), patch.dict(operator.TARGETS["development"], {"db": operator.common.digest(uri.encode())}), contextlib.redirect_stdout(output):
                 if changed:
                     with self.assertRaises(operator.Refusal): operator.main()
                     self.assertEqual(child_inputs, [])
@@ -98,6 +98,62 @@ class OperatorContract(unittest.TestCase):
     def test_production_or_foreign_runtime_is_rejected_before_child(self):
         self.run_case(changed={"stage": "production"})
         self.run_case(changed={"arn": operator.ARN + "-foreign"})
+
+
+class OwnedChild(unittest.TestCase):
+    """Real local python children (no node, network or AWS): signal and
+    deadline behaviour of the shared owned-child runner."""
+    def setUp(self):
+        import signal
+        self.signal = signal
+        self.saved = {n: signal.getsignal(getattr(signal, n)) for n in ["SIGINT", "SIGTERM", "SIGHUP"]}
+        operator.common.install_interrupt_handlers(); operator.common.SIGNALS_SEEN.clear()
+        self.folder = tempfile.mkdtemp(prefix="waka-owned-child-")
+
+    def tearDown(self):
+        for n, h in self.saved.items(): self.signal.signal(getattr(self.signal, n), h)
+        pid = Path(self.folder, "pid")
+        if pid.exists():
+            try: os.kill(int(pid.read_text()), self.signal.SIGKILL)
+            except ProcessLookupError: pass
+        import shutil; shutil.rmtree(self.folder, ignore_errors=True)
+
+    def child(self, seconds):
+        code = f"import os,sys,time;open({str(Path(self.folder, 'pid'))!r},'w').write(str(os.getpid()));sys.stdin.read();time.sleep({seconds});print(os.getsid(0),end='')"
+        return [sys.executable, "-c", code]
+
+    def later(self, *signals):
+        import threading
+        def send():
+            for sig in signals:
+                os.kill(os.getpid(), sig); import time; time.sleep(0.05)
+        threading.Timer(0.2, send).start()
+
+    def test_sigterm_and_sighup_are_recorded_and_the_child_finishes_in_its_own_session(self):
+        self.later(self.signal.SIGTERM, self.signal.SIGHUP)
+        r, status = operator.common.run_child(self.child(0.8), input="x", env=dict(os.environ), deadline=10, hard_kill=False)
+        self.assertEqual(r.returncode, 0); self.assertNotEqual(int(r.stdout), os.getsid(0))
+        self.assertEqual(status["signals"], ["SIGTERM", "SIGHUP"]); self.assertFalse(status["killed"])
+
+    def test_first_ctrl_c_waits_second_abandons_without_killing(self):
+        self.later(self.signal.SIGINT, self.signal.SIGINT)
+        r, status = operator.common.run_child(self.child(3), input="x", env=dict(os.environ), deadline=10, hard_kill=False)
+        self.assertIsNone(r); self.assertTrue(status["abandoned"]); self.assertFalse(status["killed"])
+        os.kill(int(Path(self.folder, "pid").read_text()), 0)  # still alive: never killed
+
+    def test_hard_kill_child_is_killed_and_reaped_on_abandon_and_on_deadline(self):
+        self.later(self.signal.SIGINT, self.signal.SIGINT)
+        r, status = operator.common.run_child(self.child(5), input="x", env=dict(os.environ), deadline=10, hard_kill=True)
+        self.assertTrue(status["abandoned"]); self.assertTrue(status["killed"]); self.assertLess(r.returncode, 0)
+        r, status = operator.common.run_child(self.child(5), input="x", env=dict(os.environ), deadline=0.5, hard_kill=True)
+        self.assertTrue(status["deadlineReached"]); self.assertTrue(status["killed"]); self.assertLess(r.returncode, 0)
+
+    def test_deadline_without_hard_kill_leaves_the_child_running(self):
+        r, status = operator.common.run_child(self.child(3), input="x", env=dict(os.environ), deadline=0.5, hard_kill=False)
+        self.assertIsNone(r); self.assertTrue(status["deadlineReached"]); os.kill(int(Path(self.folder, "pid").read_text()), 0)
+
+    def test_signal_with_no_child_running_interrupts_at_once(self):
+        with self.assertRaises(operator.common.Interrupted): os.kill(os.getpid(), self.signal.SIGTERM); import time; time.sleep(0.2)
 
 
 class ProductionTarget(unittest.TestCase):
@@ -149,7 +205,7 @@ class ProductionTarget(unittest.TestCase):
 
             out, err = io.StringIO(), io.StringIO()
             confirmation = patch.object(operator.common, "read_confirmation", side_effect=(lambda: phrase if answer is True else answer) if isinstance(answer, (bool, str)) else operator.Refusal("confirmation", "confirmation_required"))
-            with patch.object(operator.sys, "argv", args), patch.object(operator.subprocess, "run", side_effect=run), patch.object(operator.subprocess, "check_output", return_value="v20.20.2\n"), \
+            with patch.object(operator.sys, "argv", args), patch.object(operator.subprocess, "run", side_effect=run), patch.object(operator.common, "run_child", side_effect=lambda argv, **kw: (run(argv, **kw), {"signals": [], "abandoned": False, "deadlineReached": False, "killed": False})), patch.object(operator.subprocess, "check_output", return_value="v20.20.2\n"), \
                  patch.dict(os.environ, {"AWS_REGION": "us-west-2", "AWS_DEFAULT_REGION": "us-west-2"}, clear=True), patch.dict(prod, {"db": operator.common.digest(self.URI.encode()) if pin else ""}), \
                  confirmation as asked, contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 try: code = operator.main(); refusal = None

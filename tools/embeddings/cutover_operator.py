@@ -7,7 +7,7 @@ A fatal/nonzero/missing child receipt is UNKNOWN, never mutation replay.
 """
 import argparse, hashlib, json, os, re, subprocess, sys, types
 from pathlib import Path
-COMMON_SHA='0cdd79c4667ce44a36c5d39154d24f40166c925dc7bafbc9bcbecfa606d4c086'
+COMMON_SHA='7e0004ec593688167860722dcc3fdea15c8ec8d9b2a93d5a5e29650c8ddfcfb7'
 def _load_common():
     # Execute only the shared table/gate bytes this hashed wrapper pins.
     path=Path(__file__).with_name('operator_common.py')
@@ -29,14 +29,13 @@ WORKER=TARGETS['development']['worker']
 ARN=TARGETS['development']['arn']
 EXPECTED_DB_SHA=TARGETS['development']['db']
 def run_cutover_child(argv,*,input,env):
-    # Own exactly this spawned child. Preserve actual exit on hard timeout;
-    # no process group/backend kill and no retry/uncaught-error swallowing.
-    child=subprocess.Popen(argv,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,env=env)
-    timed_out=False
-    try:stdout,stderr=child.communicate(input=input,timeout=6)
-    except subprocess.TimeoutExpired:
-        timed_out=True;child.kill();stdout,stderr=child.communicate()
-    return subprocess.CompletedProcess(argv,child.returncode,stdout,stderr),timed_out
+    # Own exactly this spawned child in its own session. Hard 6 s boundary:
+    # on the deadline OR an abandoning second Ctrl-C it is killed and reaped
+    # before the wrapper exits, so "well past 6 s" means it no longer runs.
+    # Other signals only get recorded; the child finishes first.
+    r,status=common.run_child(argv,input=input,env=env,deadline=6,hard_kill=True)
+    CHILD_STATUS.update(status)
+    return r,status['deadlineReached'] or status['abandoned']
 
 def receipt_acceptance(r,mode,operation_sha,bundle_sha,intent_sha):
     # Never pass through raw child stderr/stdout or unknown fields.
@@ -116,12 +115,14 @@ def attested_run(a,operation,mode,bundle,t):
         print(json.dumps({'passed':False,'code':refused['code'],'phase':refused['phase'],'sqlMayHaveStarted':refused['sqlMayHaveStarted'],'childExit':child_exit,'childDeadlineReached':False,'outcome':refused['outcome'],'activationReplayAuthorized':False,'writeOrDispatchOutcomeMayBeUnknown':False,'recovery':common.RECOVERY['C1_state_mismatch' if refused['code'] in ['stale','scope'] else 'C1_not_committed']}));return 1
     receipt=receipt_acceptance(r,mode,a.approved_operation_sha,a.approved_bundle_sha,check['intentSha256'])
     receipt.update(childExit=child_exit,childDeadlineReached=child_deadline)
+    if CHILD_STATUS.get('signals'):receipt.update(signalsDuringChild=CHILD_STATUS['signals'])
     print(json.dumps(receipt,separators=(',',':')));return 0
 
 sql_may_have_started=False
 child_exit=None
 child_deadline=False
 MODE=['C1']
+CHILD_STATUS={}
 if __name__=='__main__':
     common.install_interrupt_handlers()
     try:sys.exit(main())
@@ -130,5 +131,5 @@ if __name__=='__main__':
     except subprocess.TimeoutExpired:code='deadline'
     except Exception:code='operator_refused'
     body={'passed':False,'code':code,'sqlMayHaveStarted':sql_may_have_started,'childExit':child_exit,'childDeadlineReached':child_deadline,'outcome':'unknown' if sql_may_have_started else 'not_started','activationReplayAuthorized':False}
-    if sql_may_have_started:body.update(common.failure_after_spawn(MODE[0]))
+    if sql_may_have_started:body.update(common.failure_after_spawn(MODE[0]),childKilled=bool(CHILD_STATUS.get('killed')),childAbandoned=bool(CHILD_STATUS.get('abandoned')))
     print(json.dumps(body));sys.exit(1)

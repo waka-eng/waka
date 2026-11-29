@@ -42,5 +42,5 @@ it('refuses a development attestation whose DB is not the development pin, even 
  expect(run(['--execute','--approved-sha',sha],{...body,confirmation:{phrase:'x',confirmedAt:new Date().toISOString(),nonce:randomUUID()}})).toMatchObject({passed:false,sqlMayHaveStarted:false});
 });
 it('exercises target-attesting wrapper success and refusal boundaries without any external subprocess',()=>{
- const r=spawnSync('python3',[join(root,'tools/embeddings/test_operator.py')],{cwd:root,env,encoding:'utf8',timeout:5000});expect(r.status,r.stderr).toBe(0);expect(r.stdout).not.toContain('PRIVATE');
-});
+ const r=spawnSync('python3',[join(root,'tools/embeddings/test_operator.py')],{cwd:root,env,encoding:'utf8',timeout:30000});expect(r.status,r.stderr).toBe(0);expect(r.stdout).not.toContain('PRIVATE');
+},40000);

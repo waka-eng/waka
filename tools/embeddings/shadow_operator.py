@@ -17,7 +17,7 @@ import subprocess
 import sys
 import types
 
-COMMON_SHA = "0cdd79c4667ce44a36c5d39154d24f40166c925dc7bafbc9bcbecfa606d4c086"
+COMMON_SHA = "7e0004ec593688167860722dcc3fdea15c8ec8d9b2a93d5a5e29650c8ddfcfb7"
 
 
 def _load_common():
@@ -143,7 +143,10 @@ def run_verified(args, bundle):
     env = {k: v for k, v in os.environ.items() if k in ["PATH", "LANG", "LC_ALL", "TZ"]}
     env["WAKA_BACKGROUND_JOB_AUTODRAIN"] = "0"
     CHILD_STARTED = True
-    result = subprocess.run(["node", bundle, "--execute", "--approved-sha", args.approved_bundle_sha], input=json.dumps(payload), capture_output=True, text=True, env=env, timeout=75)
+    # Never killed: a paid request may be in flight. Its own window is <=60 s.
+    result, child = common.run_child(["node", bundle, "--execute", "--approved-sha", args.approved_bundle_sha], input=json.dumps(payload), env=env, deadline=75, hard_kill=False)
+    if result is None:
+        raise Refusal("runner", "abandoned_child_may_still_run" if child["abandoned"] else "child_deadline_child_may_still_run")
     metadata.clear(); payload.clear(); uri = None
     if len(result.stdout.encode()) > 65536:
         raise Refusal("runner", "receipt_size")
@@ -161,6 +164,9 @@ def run_verified(args, bundle):
             # The production worker wake drains every account's eligible
             # backlog; the operator never sends it. Ordinary events run it.
             wake["deferredToNextWorkerEvent"] = True
+        elif recovery["renewedCells"] == 1 and child["signals"]:
+            # Asked to stop while the child ran: confirmed metadata, no wake.
+            wake["skippedAfterSignal"] = True
         elif recovery["renewedCells"] == 1:
             # The child has committed metadata and terminated. Never import
             # the local app queue or dispatch a model inside the operator.
@@ -179,7 +185,7 @@ def run_verified(args, bundle):
     report = {"operatorIdentityVerified": True, "mode": args.mode,
               "bundleSha256": args.approved_bundle_sha, "childExit": result.returncode,
               "stderrPresent": bool(result.stderr), "receipt": receipt,
-              "workerWake": wake, "automaticRetryAuthorized": False}
+              "workerWake": wake, "signalsDuringChild": child["signals"], "automaticRetryAuthorized": False}
     if result.returncode != 0 or not receipt["passed"]:
         report.update(common.failure_after_spawn(args.mode))
     print(json.dumps(report))

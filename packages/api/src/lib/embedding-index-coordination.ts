@@ -97,7 +97,8 @@ export async function reserveEmbeddingIndexAttempt(db:Db,input:{accountId:string
  assertSpace(input.space);if(!['index','discovery'].includes(input.family))throw new EmbeddingIndexError('identity');if(!/^[a-f0-9]{64}$/.test(input.inputHash)||!Number.isSafeInteger(input.inputBytes)||input.inputBytes<0||!input.requestKey||input.requestKey.length>256||input.manifestHash&&!/^[a-f0-9]{64}$/.test(input.manifestHash))throw new EmbeddingIndexError('identity');
  if(input.kind==='review_answer'&&(input.family!=='discovery'||!checks?.prove||!checks.claim||input.scope!=='statement'||input.manifestHash||input.workId))throw new EmbeddingIndexError('identity');
  if(input.space===EMBEDDING_2_SPACE.id&&input.kind!=='review_answer'&&(!input.workId||typeof input.workVersion!=='bigint'||input.workVersion<=0n))throw new EmbeddingIndexError('identity');
- if(input.manifestHash&&(!Number.isSafeInteger(input.maxRequests)||input.maxRequests!<=0||!Number.isSafeInteger(input.maxInputBytes)||input.maxInputBytes!<input.inputBytes))throw new EmbeddingIndexError('budget',{cause:'cell_exceeds_remaining_bytes'});
+ if(input.manifestHash&&(!Number.isSafeInteger(input.maxRequests)||input.maxRequests!<=0||!Number.isSafeInteger(input.maxInputBytes)||input.maxInputBytes!<=0))throw new EmbeddingIndexError('budget',{cause:'ledger_config_invalid'});
+ if(input.manifestHash&&input.maxInputBytes!<input.inputBytes)throw new EmbeddingIndexError('budget',{cause:'cell_exceeds_remaining_bytes'});
  return db.transaction(async tx=>{
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${input.manifestHash?'waka.embedding-manifest:'+input.manifestHash:'waka.embedding-attempt:'+input.accountId+':'+input.requestKey},0))`);
   const [owner]=await tx.execute(sql`SELECT id FROM profiles WHERE id=${input.profileId}::uuid AND account_id=${input.accountId}::uuid`);if(!owner)throw new EmbeddingIndexError('identity');

@@ -283,16 +283,58 @@ def attestation(t, regions=False):
 
 
 class Interrupted(BaseException):
-    """Ctrl-C, hangup or termination while the wrapper runs."""
+    """A signal arrived while no child was running: nothing was started."""
+
+
+class Abandoned(BaseException):
+    """A second Ctrl-C while a child runs: stop waiting; outcome UNKNOWN."""
+
+
+SIGNALS_SEEN = []
+_CHILD_RUNNING = [False]
 
 
 def install_interrupt_handlers():
-    # A closed shell or Ctrl-C must still print a closed receipt saying
-    # whether the child had started (outcome then UNKNOWN, never a rerun).
+    """Before a child starts, Ctrl-C/hangup/termination exits at once (nothing
+    started). While a child runs, a signal is only recorded: the child runs in
+    its own session, never receives it, and finishes its bounded work. The
+    SECOND Ctrl-C abandons the wait (outcome UNKNOWN; the child is not killed
+    unless the caller owns a hard deadline, as C1 does)."""
     import signal
 
     def handler(signum, frame):
-        raise Interrupted()
+        name = signal.Signals(signum).name
+        if not _CHILD_RUNNING[0]:
+            raise Interrupted()
+        SIGNALS_SEEN.append(name)
+        if name == "SIGINT" and SIGNALS_SEEN.count("SIGINT") == 2:
+            raise Abandoned()
     for name in ["SIGINT", "SIGTERM", "SIGHUP"]:
         if hasattr(signal, name):
             signal.signal(getattr(signal, name), handler)
+
+
+def run_child(argv, *, input, env, deadline, hard_kill):
+    """Run one owned child in its own session (terminal signals never reach
+    it). Returns (CompletedProcess or None, status). Without hard_kill the
+    child is NEVER killed (it may hold a paid request in flight): on its
+    deadline or an abandon, None is returned and it is left to finish. With
+    hard_kill (C1's 6 s boundary) it is killed and reaped on the deadline or
+    an abandon, so it can never outlive the wrapper."""
+    status = {"deadlineReached": False, "abandoned": False, "killed": False, "signals": []}
+    start = len(SIGNALS_SEEN)
+    child = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env, start_new_session=True)
+    _CHILD_RUNNING[0] = True
+    try:
+        try:
+            stdout, stderr = child.communicate(input=input, timeout=deadline)
+        except (subprocess.TimeoutExpired, Abandoned) as stop:
+            status["deadlineReached" if isinstance(stop, subprocess.TimeoutExpired) else "abandoned"] = True
+            if not hard_kill:
+                return None, status
+            child.kill(); status["killed"] = True
+            stdout, stderr = child.communicate()
+        return subprocess.CompletedProcess(argv, child.returncode, stdout, stderr), status
+    finally:
+        _CHILD_RUNNING[0] = False
+        status["signals"] = SIGNALS_SEEN[start:]

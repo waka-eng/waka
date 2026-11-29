@@ -18,6 +18,10 @@ import unittest
 from unittest.mock import patch
 spec=importlib.util.spec_from_file_location('coverage_wrapper',Path(__file__).with_name('coverage_operator.py'))
 op=importlib.util.module_from_spec(spec);spec.loader.exec_module(op)
+def child_seam(side_effect=None,return_value=None):
+ # The owned-child runner is the seam; status mirrors a clean, signal-free run.
+ ok={'deadlineReached':False,'abandoned':False,'killed':False,'signals':[]}
+ return patch.object(op.common,'run_child',side_effect=lambda argv,**kw:((side_effect(argv,**kw) if side_effect else return_value),ok))
 URI='postgres://synthetic:PRIVATE_FAKE@ep-synthetic-pooler.us-east-1.aws.neon.tech/fixture?sslmode=require'
 
 class Tests(unittest.TestCase):
@@ -49,7 +53,7 @@ class Tests(unittest.TestCase):
    def digest(data):return op.EXPECTED_DB_SHA if data==URI.encode() else real(data)
    def child(argv,**kw):
     self.assertEqual(argv[0],'node');self.assertEqual(kw['env']['WAKA_BACKGROUND_JOB_AUTODRAIN'],'0');self.assertFalse(any('KEY' in k or (k.startswith('AWS_') and k not in ['AWS_REGION','AWS_DEFAULT_REGION']) for k in kw['env']));self.assertNotIn('apiKey',json.loads(kw['input']));self.assertEqual(kw['env']['AWS_REGION'],'us-east-1');self.assertEqual(json.loads(kw['input'])['attestation']['runtimeConfigurationRegion'],'us-west-2');return subprocess.CompletedProcess(argv,0,json.dumps(receipt),'PRIVATE_UNUSED_STDERR')
-   with patch.object(op.sys,'argv',args),patch.dict(os.environ,{'AWS_REGION':'us-east-1','AWS_DEFAULT_REGION':'us-east-1','OPENROUTER_API_KEY':'PRIVATE_FAKE'}),patch.object(op.subprocess,'check_output',return_value='v20.20.2'),patch.object(op.common,'aws',side_effect=[{'account':op.ACCOUNT},runtime]) as aws,patch.object(op.common,'digest',side_effect=digest),patch.object(op.subprocess,'run',side_effect=child) as run:
+   with patch.object(op.sys,'argv',args),patch.dict(os.environ,{'AWS_REGION':'us-east-1','AWS_DEFAULT_REGION':'us-east-1','OPENROUTER_API_KEY':'PRIVATE_FAKE'}),patch.object(op.subprocess,'check_output',return_value='v20.20.2'),patch.object(op.common,'aws',side_effect=[{'account':op.ACCOUNT},runtime]) as aws,patch.object(op.common,'digest',side_effect=digest),child_seam(side_effect=child) as run:
     out=io.StringIO()
     with redirect_stdout(out):self.assertEqual(op.main(),0)
     self.assertNotIn('PRIVATE',out.getvalue());self.assertNotIn(URI,out.getvalue());self.assertEqual(aws.call_count,2);self.assertEqual(run.call_count,1)
@@ -57,7 +61,7 @@ class Tests(unittest.TestCase):
  def test_rejects_unexpected_child_counts_and_does_not_print_raw_child(self):
   with tempfile.TemporaryDirectory() as d:
    args,runtime,receipt=self.setup_call(d);receipt['report']['counts']['sourceId']='PRIVATE_SOURCE';real=op.common.digest
-   with patch.object(op.sys,'argv',args),patch.dict(os.environ,{'AWS_REGION':'us-east-1','AWS_DEFAULT_REGION':'us-east-1'}),patch.object(op.subprocess,'check_output',return_value='v20.20.2'),patch.object(op.common,'aws',side_effect=[{'account':op.ACCOUNT},runtime]),patch.object(op.common,'digest',side_effect=lambda b:op.EXPECTED_DB_SHA if b==URI.encode() else real(b)),patch.object(op.subprocess,'run',return_value=subprocess.CompletedProcess([],0,json.dumps(receipt),'')):
+   with patch.object(op.sys,'argv',args),patch.dict(os.environ,{'AWS_REGION':'us-east-1','AWS_DEFAULT_REGION':'us-east-1'}),patch.object(op.subprocess,'check_output',return_value='v20.20.2'),patch.object(op.common,'aws',side_effect=[{'account':op.ACCOUNT},runtime]),patch.object(op.common,'digest',side_effect=lambda b:op.EXPECTED_DB_SHA if b==URI.encode() else real(b)),child_seam(return_value=subprocess.CompletedProcess([],0,json.dumps(receipt),'')):
     out=io.StringIO()
     with redirect_stdout(out),self.assertRaises(op.Refusal):op.main()
     self.assertEqual(out.getvalue(),'')
@@ -88,7 +92,7 @@ class ProductionTarget(unittest.TestCase):
    def aws(argv):
     if argv[0]=='lambda':self.assertEqual(argv[argv.index('--function-name')+1],'waka-production-BackgroundWorkerFunction-bantheuk')
     return {'account':'182498323408'} if argv[0]=='sts' else runtime
-   with patch.object(op.sys,'argv',args),patch.dict(os.environ,{'AWS_REGION':'us-east-1','AWS_DEFAULT_REGION':'us-east-1'}),patch.object(op.subprocess,'check_output',return_value='v20.20.2'),patch.object(op.common,'aws',side_effect=aws) as reads,patch.object(op.subprocess,'run',side_effect=child):
+   with patch.object(op.sys,'argv',args),patch.dict(os.environ,{'AWS_REGION':'us-east-1','AWS_DEFAULT_REGION':'us-east-1'}),patch.object(op.subprocess,'check_output',return_value='v20.20.2'),patch.object(op.common,'aws',side_effect=aws) as reads,child_seam(side_effect=child):
     out=io.StringIO()
     with redirect_stdout(out):
      try:return {'code':op.main(),'refusal':None,'reads':reads.call_count,'children':children,'out':out.getvalue()}
@@ -118,7 +122,7 @@ class ProductionTarget(unittest.TestCase):
    base=Tests();args,_,_=base.setup_call(d);path=Path(args[args.index('--manifest')+1]);m=json.loads(path.read_text());m['approvedDbSha256']=op.TARGETS['production']['db']
    path.write_text(json.dumps(m,separators=(',',':')));args[args.index('--approved-manifest-sha')+1]=op.common.digest(path.read_bytes());args+=['--target','production','--expect-identity',self.IDENTITY]
    runtime={'arn':op.TARGETS['production']['arn'],'stage':'production','app':'{"name":"waka","stage":"production"}','db':self.URI}
-   with patch.object(op.sys,'argv',args),patch.dict(os.environ,{'AWS_REGION':'us-east-1','AWS_DEFAULT_REGION':'us-east-1'}),patch.object(op.subprocess,'check_output',return_value='v20.20.2'),patch.object(op.common,'aws',side_effect=[{'account':'182498323408'},runtime]),patch.object(op.subprocess,'run',return_value=real([],1,json.dumps(failed),'')):
+   with patch.object(op.sys,'argv',args),patch.dict(os.environ,{'AWS_REGION':'us-east-1','AWS_DEFAULT_REGION':'us-east-1'}),patch.object(op.subprocess,'check_output',return_value='v20.20.2'),patch.object(op.common,'aws',side_effect=[{'account':'182498323408'},runtime]),child_seam(return_value=real([],1,json.dumps(failed),'')):
     out=io.StringIO()
     with redirect_stdout(out):self.assertEqual(op.main(),1)
     v=json.loads(out.getvalue());self.assertTrue(v['writeOrDispatchOutcomeMayBeUnknown']);self.assertTrue(v['childStarted']);self.assertIn('read only',v['recovery'])

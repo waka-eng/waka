@@ -14,7 +14,7 @@ import subprocess
 import sys
 import types
 
-COMMON_SHA='0cdd79c4667ce44a36c5d39154d24f40166c925dc7bafbc9bcbecfa606d4c086'
+COMMON_SHA='7e0004ec593688167860722dcc3fdea15c8ec8d9b2a93d5a5e29650c8ddfcfb7'
 def _load_common():
     # Execute only the shared table/gate bytes this hashed wrapper pins.
     path=Path(__file__).with_name('operator_common.py')
@@ -73,7 +73,9 @@ def run_verified(a,bundle):
     env={k:v for k,v in os.environ.items() if k in ['PATH','LANG','LC_ALL','TZ','AWS_REGION','AWS_DEFAULT_REGION']};env['WAKA_BACKGROUND_JOB_AUTODRAIN']='0'
     if common.seconds_left(m['expiresAt'])<=1:raise Refusal('expiry')
     CHILD_STARTED=True
-    r=subprocess.run(['node',bundle,'--execute-reviewed','--approved-sha',a.approved_bundle_sha],input=json.dumps(payload),capture_output=True,text=True,timeout=70,env=env)
+    # Read only, but still never killed: it ends on its own <=60 s budget.
+    r,child=common.run_child(['node',bundle,'--execute-reviewed','--approved-sha',a.approved_bundle_sha],input=json.dumps(payload),env=env,deadline=70,hard_kill=False)
+    if r is None:raise Refusal('abandoned_child_may_still_run' if child['abandoned'] else 'child_deadline_child_may_still_run')
     payload.clear();runtime.clear();uri=None
     if len(r.stdout.encode())>16384:raise Refusal('receipt_size')
     receipt=json.loads(r.stdout)
@@ -99,6 +101,7 @@ def run_verified(a,bundle):
     else:
         if set(receipt)!={'passed','mode','executionRegion','runtimeConfigurationRegion','phase','code','sqlMayHaveStarted','memoryMutations','providerCalls','automaticRetryAuthorized'} or receipt['executionRegion'] not in [None,'us-east-1'] or receipt['runtimeConfigurationRegion'] not in [None,'us-west-2'] or (receipt['executionRegion'] is None)!=(receipt['runtimeConfigurationRegion'] is None) or receipt['phase'] not in ['approval','input','target','once','C0','private_report'] or receipt['code'] not in ['identity','scope','policy','foreign_manifest','domain_limit','source_limit','byte_limit','statement_limit','deadline','ledger_limit','read_bound','database_read','read_refused','statement_timeout','lock_timeout','readonly_violation','schema_mismatch','already_attempted'] or type(receipt['sqlMayHaveStarted']) is not bool or receipt['memoryMutations']!=0 or receipt['providerCalls']!=0 or receipt['automaticRetryAuthorized'] is not False:raise Refusal('failure_report')
     if not receipt['passed'] or r.returncode:receipt={**receipt,**common.failure_after_spawn('C0')}
+    if child['signals']:receipt={**receipt,'signalsDuringChild':child['signals']}
     print(json.dumps(receipt,separators=(',',':')));return r.returncode
 
 def failure(code):
