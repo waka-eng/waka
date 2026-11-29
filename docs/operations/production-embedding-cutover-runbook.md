@@ -280,11 +280,28 @@ invocation, lasts 120 s, and is recorded in the child's once marker. It proves
 the wrapper's confirmation flow ran, not that a person was present. Each
 invocation embeds at most `maxCellsPerInvocation` cells within about a minute.
 
-Success: `"passed":true`, `"mode":"D1","completedCells":N,"definiteFailedCellsSkipped":K,"ledger":{…,"unresolved":"0"}`.
+Success: `"passed":true` and a receipt like
+`"mode":"D1","completedCells":N,"stoppedBecause":"…","moreWork":true|false,"refusedUnderManifest":{"prior_attempt":A,"committed_without_current_vector":B,"input_too_large":C,"total":…},"ledger":{…,"unresolved":"0"}`.
+D1 always says why it stopped:
 
-Only after a **successful** invocation with `unresolved` `"0"`, repeat 6b with
-a new UUID (and a new confirmation) until `completedCells` is 0. The ledger
-caps hold across all of them.
+| `stoppedBecause` | Meaning | Next |
+| --- | --- | --- |
+| `cell_limit` or `time_guard` | This invocation's cell or time budget is used up; more cells remain | Repeat 6b with a new UUID |
+| `none_left` (`moreWork:false`) | No cell remains that **this manifest** can still index | If `refusedUnderManifest.prior_attempt` or `committed_without_current_vector` > 0: step 7. Otherwise go to C0 (step 8) |
+| `budget` | The manifest's request/byte ledger is exhausted, or its dispatch window closed, so a reservation was refused before any request was sent | New manifest for the remaining cells (step 7 sizing), separately approved |
+| `expiry` | The manifest expired mid-run | New manifest, separately approved |
+| `inventory_limit` | More pending cells exist than `maxInventoryCells` | New manifest with a larger, reviewed `maxInventoryCells` |
+
+`refusedUnderManifest` counts cells this manifest stepped past without a
+request: `prior_attempt` (an earlier attempt under this manifest ended
+definitely, as `http_failed` or `stale`), `committed_without_current_vector`
+(a committed attempt whose vector is no longer current) and `input_too_large`
+(the source exceeds 48,000 bytes; a new manifest does not help, so that
+profile needs review before it can be cut over).
+
+Only after a **successful** invocation with `unresolved` `"0"` and
+`stoppedBecause` `cell_limit` or `time_guard`, repeat 6b with a new UUID (and a
+new confirmation). The ledger caps hold across all of them.
 
 After **any** other D1 output (failure after `childStarted`, a timeout, a
 nonzero `unresolved`, `once`/`already_attempted`), do not run D1 again yet.
@@ -292,20 +309,21 @@ Copy `SHADOW_MANIFEST_SHA` to the east shell and run C0 (step 8) with
 `reconcileManifestHash` set to it:
 
 - `unresolvedAttempts.total` is 0: every attempt so far ended definitely
-  (committed or HTTP failed). Continue 6b on the same manifest with a new UUID.
-  Cells whose attempt failed definitely are skipped by this manifest
-  (`definiteFailedCellsSkipped`) and handled in step 7.
+  (committed, HTTP failed or stale). Continue 6b on the same manifest with a
+  new UUID. Cells this manifest can no longer index are stepped past
+  (`refusedUnderManifest`) and handled in step 7.
 - `unresolvedAttempts.total` > 0: an attempt is reserved, received or unknown.
   Stop. That cell needs a separate reviewed recovery; nothing in this runbook
   replays it.
 
-## 7. Retry definite D1 failures with a fresh manifest (west shell)
+## 7. Retry stepped-past cells with a fresh manifest (west shell)
 
 A definite HTTP failure (for example a 429, 5xx or 400 from OpenRouter) is
-recorded as `http_failed`. The manifest that saw it never sends that cell
-again. When D1 on `shadow.json` reports `completedCells` 0 and
-`definiteFailedCellsSkipped` K > 0, and the C0 reconcile shows
-`unresolvedAttempts.total` 0:
+recorded as `http_failed`; an attempt whose dispatch window closed before
+sending is `stale`. The manifest that saw either never sends that cell again.
+When D1 on `shadow.json` reports `stoppedBecause` `none_left` with
+K = `prior_attempt` + `committed_without_current_vector` > 0, and the C0
+reconcile shows `unresolvedAttempts.total` 0:
 
 1. Write `shadow-retry-1.json.draft`: same account and profiles, new
    `expiresAt`, caps sized for only K cells (for example
@@ -386,7 +404,8 @@ operation hash.
 | C1 output | Meaning | Next |
 | --- | --- | --- |
 | `"passed":true,"outcome":"activated"` | Activated | Step 10 (verify) |
-| `"outcome":"not_started"` or `"refused_before_commit"`, with `"writeOrDispatchOutcomeMayBeUnknown":false` | The child proved nothing committed (SQL never started, or a typed refusal such as `stale`, `coverage`, `busy`, `scope` inside the transaction, so COMMIT was never sent) | Fix the cause. For `stale`/`coverage`: steps 6 to 8 as needed, then a **new** `c1.json` (new hash) |
+| `"outcome":"refused_before_commit"` with `"code":"stale"` or `"scope"` | **This** invocation committed nothing, but the live state no longer matches the intent. That can mean an earlier run already activated it | Reconcile first (below). Only if it reads `before_or_in_flight` and nothing else can still be running: steps 6 to 8 as needed, then a **new** `c1.json` |
+| `"outcome":"not_started"`, or `"refused_before_commit"` with any other code (`coverage`, `busy`, `policy`, a limit), with `"writeOrDispatchOutcomeMayBeUnknown":false` | This invocation committed nothing (SQL never started, or a typed refusal inside the transaction, so COMMIT was never sent) | Fix the cause (for `coverage`: steps 6 to 8), then a **new** `c1.json` (new hash) |
 | Anything else: `"outcome":"unknown"`, `child_unknown`, `deadline`, a timeout, a missing receipt | The commit may or may not have happened | **Never run C1 again.** Reconcile (below) |
 
 **Reconcile** with `c1-read.json.draft`:
@@ -478,7 +497,9 @@ this runbook too.
 | `pin_collision`, `pinned_fingerprint_guard`, `manifest`, `operation` | Manifest carries another target's fingerprint | Fix the manifest |
 | `production_expiry`, `expiry`, `approval_expired` (before the child) | Manifest too long or expired | New manifest |
 | `native_region` / `native_region_guard` | Wrong shell | West shell for D0/D1, east shell for C0/C1 |
-| `account`, `runtime`, `identity_guard`, `independent_fingerprint`, `topology` | AWS session or worker is not the reviewed production target | Stop. Check the account, role and worker; never substitute values |
+| `account`, `app`, `runtime`, `independent_fingerprint`, `topology` | AWS session, worker or DB is not the reviewed production target | Stop. Check the account, role and worker; never substitute values |
+| `AccessDenied…`, `ExpiredToken`, `ThrottlingException`, `aws_read_refused`, `aws_json` | An AWS read failed (nothing was started) | Fix credentials/permissions; run the same command again |
+| `manifest_private`, `manifest_hash`, `operation_private`, `operation_hash`, `canonical_json_required` | The file is not 0600, not the approved hash, or not canonical | Re-run `canon <name>` and use the hash it prints |
 | `production_data_collection_must_deny` | Worker does not deny OpenRouter data collection | Stop; reviewed config change first |
 | `confirmation_required` | Not an interactive terminal | Run it interactively in CloudShell |
 | `confirmation_refused` | Phrase did not match | Run the same command again and type the phrase shown |
@@ -490,11 +511,15 @@ this runbook too.
 | D0 or C0 failed after `childStarted` | Read only; nothing written | Run it again with a new UUID |
 | D1_prepare failed after `childStarted` | Metadata may be partly or fully written | Run D0, then D1_prepare again on the same manifest |
 | D1 failed after `childStarted`, any timeout, or `unresolved` > 0 | A paid attempt may have an unknown outcome | C0 with `reconcileManifestHash`. Total 0: continue (step 6b, then step 7 for skipped cells). Total > 0: stop for a separate reviewed recovery |
-| D1 `definiteFailedCellsSkipped` > 0 | Cells whose attempt definitely failed under this manifest | Step 7 (fresh retry manifest, one attempt each) |
+| D1 `stoppedBecause:"budget"` | Ledger exhausted or dispatch window closed; no request sent for the refused reservation | New, separately approved manifest for the remaining cells |
+| D1 `stoppedBecause:"expiry"` or `"inventory_limit"` | Manifest expired, or more pending cells than its inventory cap | New manifest (larger reviewed `maxInventoryCells` for the latter) |
+| D1 `refusedUnderManifest.prior_attempt` or `committed_without_current_vector` > 0 at `none_left` | Cells this manifest can no longer index (`http_failed`, `stale`, committed without a current vector) | Step 7 (fresh retry manifest, one attempt each) |
+| D1 `refusedUnderManifest.input_too_large` > 0 | Source exceeds 48,000 bytes | That profile waits for review; a new manifest does not help |
 | Same cell fails definitely again with 4xx (not 429) | Provider refuses that input | Stop; that profile waits for review |
 | C0 `complete:false` | Some cell lacks a current vector | Step 6 or 7, then C0 again |
 | C0 `unresolvedAttempts.total > 0` | An attempt is still reserved, received or unknown | Do not C1. Get the attempt reviewed |
-| C1 `not_started` / `refused_before_commit` with `writeOrDispatchOutcomeMayBeUnknown:false` | Nothing activated | Fix the cause; new C1 operation |
+| C1 `refused_before_commit` with `stale`/`scope` | This invocation committed nothing; live state differs from the intent (may already be activated) | Reconcile first (step 9) |
+| C1 `not_started`, or `refused_before_commit` with another code, with `writeOrDispatchOutcomeMayBeUnknown:false` | This invocation committed nothing | Fix the cause; new C1 operation |
 | C1 anything else | The commit may or may not have happened | **Never rerun C1.** Reconcile (step 9) |
 
 ## Tests

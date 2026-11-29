@@ -95,8 +95,11 @@ not that a person was present. Production children also refuse bundles built
 from a dirty tree; production D1 also needs operator caps (re-checked in the child),
 denied OpenRouter data collection, and prints the data/spend notice.
 Production `R1_signal` sends no worker wake, and it is not a pre-C1 recovery:
-a definite D1 failure is skipped by its manifest and retried once by a fresh
-manifest (see the runbook, step 7). Wrappers execute a private copy
+D1 steps past any cell its manifest can no longer index (the indexer's own
+typed `refused_under_manifest`: http_failed, stale, committed without a
+current vector, oversized input) and names why it stopped; a fresh manifest
+retries stepped-past cells once (see the runbook, step 7). Unresolved
+attempts still stop D1. Wrappers execute a private copy
 of the verified bundle bytes. See
 [the production runbook](../../docs/operations/production-embedding-cutover-runbook.md).
 Any other target or region still requires separate source/identity review.
