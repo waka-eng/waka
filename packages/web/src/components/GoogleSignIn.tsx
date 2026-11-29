@@ -181,6 +181,6 @@ export function GoogleSignInButton({
       void import('../lib/platform/google-sign-in').then(module => module.cancelNativeGoogleSignIn())
         .then(() => setPending(false)).catch(() => setError(t(locale, 'oauthFallback')));
     }}>{t(locale, 'nativeCancelSignIn')}</button>}
-    {error && <p role="alert">{error}</p>}
+    {error && <p className="form-error" role="alert">{error}</p>}
   </>;
 }
