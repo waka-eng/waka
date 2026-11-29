@@ -99,8 +99,13 @@ per account). Those calls are not covered by the D1 cap.
   All SQL in this runbook is `SELECT` only.
 - **Keep each shell session open for a whole account.** Once markers live in
   that shell's `/tmp`. If a session ends, its markers are gone; that never
-  makes a rerun safe. Append every output line to `~/receipts/<account>.log`
-  in that shell and decide from receipts, not from missing markers.
+  makes a rerun safe. Decide from receipt files, not from missing markers.
+- **Receipt files.** Every wrapper prints `receipt file: ~/receipts/<tool>-<time>-<pid>.json`
+  on stderr when it starts and again when it ends, and writes its final
+  receipt there (mode 0600, never replaced) **before** printing it. The
+  child's own raw receipt goes to `…child-1-stdout.json` beside it. Read and
+  keep these files; they survive a closed terminal. Copy the ones you need by
+  hand between the two shells (each region has its own `~/receipts/`).
 
 ## 1. Pin the production identity (one reviewed commit)
 
@@ -245,7 +250,7 @@ python3 ~/waka-op/shadow_operator.py --execute-reviewed \
   --bundle ~/waka-op/shadow-index-<SHADOW_SHA>.mjs --manifest shadow.json --mode D0 \
   --invocation "$(uuid)" --approved-bundle-sha <SHADOW_SHA> \
   --approved-manifest-sha <SHADOW_MANIFEST_SHA> --approved-operator-sha <SHADOW_WRAPPER_SHA> \
-  --target production --expect-identity "$ID" | tee -a ~/receipts/<account>.log
+  --target production --expect-identity "$ID"
 ```
 
 Success: `"receipt":{"passed":true,…,"receipt":{"mode":"D0","counts":{…}}}`
@@ -313,11 +318,13 @@ timeout, a nonzero `unresolved`, `once`/`already_attempted`), **or no output at
 all** (a second Ctrl-C, a closed or disconnected shell, a Python traceback), do not run
 D1 again yet. Signals never kill the child: it runs in its own session and
 finishes its bounded work (at most 60 s). The **first** Ctrl-C, a hangup or a
-termination only asks the wrapper to stop after the child; it then prints the
-child's receipt with `signalsDuringChild`. A **second** Ctrl-C abandons the
-wait and prints `"code":"abandoned_child_may_still_run"`: the outcome is
-unknown and the child may still be finishing. If nothing was printed, treat it
-the same way. Wait at least two minutes, then:
+termination only asks the wrapper to stop after the child; it then writes and
+prints the child's receipt with `signalsDuringChild`. A **second** Ctrl-C
+abandons the wait and writes `"code":"abandoned"`: the outcome is unknown and
+the child may still be finishing; it still writes its own
+`…child-1-stdout.json` when done. If nothing was printed, read the receipt
+file; if there is none, treat it the same way. Wait at least two minutes,
+then:
 Copy `SHADOW_MANIFEST_SHA` to the east shell and run C0 (step 8) with
 `reconcileManifestHash` set to it:
 
@@ -399,7 +406,7 @@ python3 ~/waka-op/coverage_operator.py --execute-reviewed \
   --bundle ~/waka-op/coverage-index-<C0_SHA>.mjs --manifest c0.json \
   --invocation "$(uuid)" --approved-bundle-sha <C0_SHA> \
   --approved-manifest-sha <C0_MANIFEST_SHA> --approved-operator-sha <C0_WRAPPER_SHA> \
-  --target production --expect-identity "$ID" | tee -a ~/receipts/<account>.log
+  --target production --expect-identity "$ID"
 ```
 
 Success: `"report":{"complete":true,…,"unresolvedAttempts":{"total":0,"resolutionRequired":false}}`.
@@ -433,17 +440,23 @@ python3 ~/waka-op/cutover_operator.py --execute-reviewed \
   --bundle ~/waka-op/cutover-index-<C1_SHA>.mjs --operation c1.json \
   --invocation "$(uuid)" --approved-bundle-sha <C1_SHA> \
   --approved-operation-sha <C1_OPERATION_SHA> --approved-operator-sha <C1_WRAPPER_SHA> \
-  --target production --expect-identity "$ID" | tee -a ~/receipts/<account>.log
+  --target production --expect-identity "$ID"
 ```
 
 It validates the operation, attests the worker and DB, prints a production
 notice and asks you to type `C1 production <first 12 of C1_OPERATION_SHA>`,
 then runs one transaction capped at 5 s (PG17 `transaction_timeout`) inside a
 6 s child. One C1 operation runs **once**: its once marker is keyed by the
-operation hash. A first Ctrl-C, hangup or termination waits for that child
-(at most 6 s) and then prints its receipt. A second Ctrl-C kills and reaps it
-before the wrapper exits (outcome unknown: reconcile). Either way the C1 child
-never outlives the wrapper.
+operation hash.
+
+The timing guarantee comes from the database, not from the process: C1's
+transaction sets `transaction_timeout = 5s` as its first statement, so a C1
+transaction that began can never commit more than 5 s after it began. The
+child also shares the wrapper's process group, so a Ctrl-C or a hangup reaches
+it directly and ends it, and the wrapper kills and reaps it at 6 s (or on a
+second Ctrl-C) as an extra safeguard. Any of those is an unknown outcome:
+reconcile. Wait at least **60 seconds** after the C1 command started before
+acting on a `before_or_in_flight` reconcile.
 
 | C1 output | Meaning | Next |
 | --- | --- | --- |
@@ -465,8 +478,8 @@ hash and a new UUID. It is read only and asks no confirmation.
 | Reconcile `outcome` | Meaning | Next |
 | --- | --- | --- |
 | `after` | Activated | Step 10 |
-| `moved_not_activated` | Not activated, and it can no longer be: the profile is still native at the intent's epoch, but its generation or frontier moved on (ordinary saves). Source writers and generation updates cannot move while a C1 holds its barrier | Fresh C0 (step 8; more D1 first if C0 is incomplete), then a **new** `c1.json` |
-| `before_or_in_flight` | Exactly the before-state: not visible yet, or never ran | The C1 child is always killed and reaped by the wrapper within 6 s, even after two Ctrl-Cs, so once the wrapper has exited and a minute has passed it cannot still be running. Read once more; if still `before_or_in_flight`, prepare a new C1 from a fresh C0 |
+| `moved_not_activated` | Not activated, and it can no longer be: the profile is still native at the intent's epoch, but its generation or frontier moved on, or ordinary activity created its control row (saves, signals). Source writers and generation updates cannot move while a C1 holds its barrier | Re-run the step 4 query. If the profile now has saves or signals (for example an `empty` intent outrun by a first save), take the full path from **D1_prepare** (step 6a, which sets the building space), then D1, C0 and a new `covered` C1. Otherwise fresh C0 (step 8), then a **new** `c1.json` |
+| `before_or_in_flight` | Exactly the before-state: not visible yet, or never ran | A C1 transaction commits within 5 s of beginning or never (PG17 `transaction_timeout`). Once 60 s have passed since the C1 command started, read once more; if still `before_or_in_flight`, it did not activate: prepare a new C1 from a fresh C0 |
 | `hold` | Genuinely inconsistent (for example building space or coverage changed, or mixed profiles) | Stop and get a review |
 
 ## 10. Verify afterwards (read only)
@@ -530,8 +543,8 @@ this runbook too.
   ever had a failed D1 invocation, run the C0 reconcile for it first.
 - C1 cannot be resumed or rerun. After any uncertain C1, reconcile.
 - If a shell session ended, its `/tmp` markers and C0 private file are gone.
-  Decide from `~/receipts/`. A lost marker never authorizes a rerun of D1 or
-  C1.
+  Decide from that region's `~/receipts/` files. A lost marker never
+  authorizes a rerun of D1 or C1.
 
 ## Recovery truth table
 
@@ -546,7 +559,7 @@ this runbook too.
 | `production_identity` / `target_identity` | Typed identity is not the exact pinned string | Retype it; if the worker changed, step 1 again |
 | `pin_collision`, `pinned_fingerprint_guard`, `manifest`, `operation` | Manifest carries another target's fingerprint | Fix the manifest |
 | `production_expiry`, `expiry`, `approval_expired` (before the child) | Manifest too long or expired | New manifest |
-| `child_deadline_child_may_still_run`, `abandoned_child_may_still_run` (D0, D1, C0) | The wrapper stopped waiting; the child was never killed and may still be finishing | Wait two minutes. D1: C0 with `reconcileManifestHash`. D0/C0: run again with a new UUID |
+| `abandoned`, `child_deadline_child_may_still_run`, `abandoned_child_may_still_run` (D0, D1, C0) | The wrapper stopped waiting; the child was never killed and may still be finishing | Wait two minutes. D1: C0 with `reconcileManifestHash`. D0/C0: run again with a new UUID |
 | `native_region` / `native_region_guard` | Wrong shell | West shell for D0/D1, east shell for C0/C1 |
 | `account`, `app`, `runtime`, `independent_fingerprint`, `topology` | AWS session, worker or DB is not the reviewed production target | Stop. Check the account, role and worker; never substitute values |
 | `AccessDenied…`, `ExpiredToken`, `ThrottlingException`, `aws_read_refused`, `aws_json` | An AWS read failed (nothing was started) | Fix credentials/permissions; run the same command again |
@@ -577,7 +590,7 @@ this runbook too.
 | C1 `refused_before_commit` with `stale`/`scope` | This invocation committed nothing; live state differs from the intent (may already be activated) | Reconcile first (step 9) |
 | C1 `not_started`, or `refused_before_commit` with another code, with `writeOrDispatchOutcomeMayBeUnknown:false` | This invocation committed nothing | Fix the cause; new C1 operation |
 | C1 `not_started` with no `writeOrDispatchOutcomeMayBeUnknown` key | Refused before the child ran | Safe to redo the same command (new UUID) |
-| Reconcile `moved_not_activated` | Not activated; ordinary activity moved the profile | Fresh C0, then a new C1 |
+| Reconcile `moved_not_activated` | Not activated; ordinary activity moved the profile | Step 4 query; with saves now: D1_prepare, D1, C0, new C1; otherwise fresh C0, new C1 |
 | C1 anything else | The commit may or may not have happened | **Never rerun C1.** Reconcile (step 9) |
 
 ## Tests
