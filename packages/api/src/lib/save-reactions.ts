@@ -21,13 +21,13 @@
  * most ~2.4k characters of the save plus eight 160-character excerpts; the
  * output is capped at 200 tokens.
  */
-import { and, desc, eq, inArray, isNull, lt, ne, or, asc, sql } from 'drizzle-orm';
-import { attachments, inspirations, profiles, reflections, saveReactions } from '../db/index.js';
+import { and, desc, eq, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { inspirations, profiles, saveReactions } from '../db/index.js';
 import type { getDb } from './db.js';
 import { isSupportedLocale } from './locales.js';
 import type { ModelProvider, SaveReactionInput } from './model-provider.js';
-import { effectiveAttachmentStatus, effectiveAttachmentText } from './attachment-material.js';
-import { renderSaveMaterial, saveExcerpt, saveGround, saveVoice, type SaveMaterialAttachment } from './save-reaction-material.js';
+import { loadSaveMaterials, renderSaveMaterial } from './save-material.js';
+import { saveExcerpt, saveGround, saveVoice } from './save-reaction-material.js';
 import { gateSaveReaction } from './save-reaction-gates.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -38,51 +38,38 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 export const SAVE_REACTION_RECENT = 8;
 
 const day = (at: Date) => at.toISOString().slice(0, 10);
-
-async function attachmentsOf(db: Reader, profileId: string, ids: string[]) {
-  if (!ids.length) return new Map<string, SaveMaterialAttachment[]>();
-  const rows = await db.select({ inspirationId: attachments.inspirationId, type: attachments.type, status: effectiveAttachmentStatus,
-    text: effectiveAttachmentText, title: attachments.title, description: attachments.description, siteName: attachments.siteName,
-    hostname: attachments.hostname, name: attachments.name })
-    .from(attachments).where(and(eq(attachments.profileId, profileId), inArray(attachments.inspirationId, ids)))
-    .orderBy(asc(attachments.createdAt), asc(attachments.id));
-  const byId = new Map<string, SaveMaterialAttachment[]>();
-  for (const row of rows) if (row.inspirationId) byId.set(row.inspirationId, [...(byId.get(row.inspirationId) ?? []), row]);
-  return byId;
-}
+/** The save as the model sees it, through the shared renderer. */
+export const SAVE_REACTION_MATERIAL_CHARS = 2_400;
 
 /** What a reaction is written from, or null for a save it cannot speak about. */
 export async function loadSaveReactionInput(db: Reader, profileId: string, inspirationId: string) {
-  const [[profile], [save]] = await Promise.all([
+  const [[profile], [own]] = await Promise.all([
     db.select({ preferredLocale: profiles.preferredLocale }).from(profiles).where(eq(profiles.id, profileId)).limit(1),
-    db.select({ id: inspirations.id, text: inspirations.text, prompt: inspirations.prompt, createdAt: inspirations.createdAt }).from(inspirations)
+    db.select({ id: inspirations.id, createdAt: inspirations.createdAt }).from(inspirations)
       .where(and(eq(inspirations.profileId, profileId), eq(inspirations.id, inspirationId), isNull(inspirations.memoryExcludedAt))).limit(1),
   ]);
-  if (!profile || !save) return null;
-  const [answers, recent] = await Promise.all([
-    db.select({ question: reflections.question, answer: reflections.answer }).from(reflections)
-      .where(and(eq(reflections.profileId, profileId), eq(reflections.inspirationId, inspirationId), eq(reflections.skipped, false)))
-      .orderBy(asc(reflections.createdAt), asc(reflections.id)),
-    db.select({ id: inspirations.id, text: inspirations.text, createdAt: inspirations.createdAt }).from(inspirations)
-      .where(and(eq(inspirations.profileId, profileId), ne(inspirations.id, inspirationId), isNull(inspirations.memoryExcludedAt),
-        or(lt(inspirations.createdAt, save.createdAt), and(eq(inspirations.createdAt, save.createdAt), lt(inspirations.id, save.id)))))
-      .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(SAVE_REACTION_RECENT),
-  ]);
-  const media = await attachmentsOf(db, profileId, [save.id, ...recent.map(row => row.id)]);
-  const material = { text: save.text, prompt: save.prompt, reflections: answers, attachments: media.get(save.id) ?? [] };
+  if (!profile || !own) return null;
+  const recent = await db.select({ id: inspirations.id }).from(inspirations)
+    .where(and(eq(inspirations.profileId, profileId), ne(inspirations.id, inspirationId), isNull(inspirations.memoryExcludedAt),
+      or(lt(inspirations.createdAt, own.createdAt), and(eq(inspirations.createdAt, own.createdAt), lt(inspirations.id, own.id)))))
+    .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(SAVE_REACTION_RECENT);
+  const materials = await loadSaveMaterials(db, profileId, [own.id, ...recent.map(row => row.id)]);
+  const save = materials.get(own.id);
+  if (!save) return null;
   /* A screenshot or a link with nothing read off it yet has nothing to
      react to; its line is asked for again once the read lands. */
-  const ground = saveGround(material);
+  const ground = saveGround(save);
   if (!ground.trim()) return null;
   const input: SaveReactionInput = {
     preferredLocale: isSupportedLocale(profile.preferredLocale) ? profile.preferredLocale : 'en-US',
-    save: { id: save.id, savedOn: day(save.createdAt), material: renderSaveMaterial(material) },
+    save: { id: save.id, savedOn: day(save.createdAt), material: renderSaveMaterial(save, SAVE_REACTION_MATERIAL_CHARS) },
     recent: recent.flatMap(row => {
-      const excerpt = saveExcerpt({ text: row.text, attachments: media.get(row.id) ?? [] });
-      return excerpt ? [{ id: row.id, savedOn: day(row.createdAt), excerpt }] : [];
+      const earlier = materials.get(row.id);
+      const excerpt = earlier ? saveExcerpt(earlier) : '';
+      return earlier && excerpt ? [{ id: row.id, savedOn: day(earlier.createdAt), excerpt }] : [];
     }),
   };
-  return { input, ground, voice: saveVoice(material), text: save.text };
+  return { input, ground, voice: saveVoice(save), text: save.text };
 }
 
 export type SaveReactionOutcome = 'written' | 'skipped' | 'refused' | 'failed';

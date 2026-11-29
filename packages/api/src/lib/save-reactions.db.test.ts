@@ -75,7 +75,7 @@ describe('a save gets one line back', () => {
     const pass = await runReactions();
     expect(pass.failed).toBe(0);
     expect(react).toHaveBeenCalledTimes(1);
-    expect(react.mock.calls[0]![0].save.material).toContain('Their words: A studio with one chair in it');
+    expect(react.mock.calls[0]![0].save.material).toContain('their words: A studio with one chair in it');
     expect(await p.reaction(id)).toEqual({ phase: 'ready', line: 'A one-chair studio. Small on purpose?', connectsTo: [] });
   });
 
@@ -218,7 +218,7 @@ describe('a screenshot or a link saved without words', () => {
     expect(await jobs(s.id)).toEqual([{ status: 'pending' }]);
     react.mockResolvedValue({ line: 'A studio with one chair. Wanting to work alone?', connectsTo: [] });
     await runReactions();
-    expect(react.mock.calls[0]![0].save.material).toContain('Words in the image: Rent a studio with one chair');
+    expect(react.mock.calls[0]![0].save.material).toContain('image words: Rent a studio with one chair');
     expect(await p.reaction(s.id)).toEqual({ phase: 'ready', line: 'A studio with one chair. Wanting to work alone?', connectsTo: [] });
   });
 
@@ -228,7 +228,7 @@ describe('a screenshot or a link saved without words', () => {
     await enrichAttachment(s.attachmentIds[0]!, { db: t.db as never, readAttachment: page });
     react.mockResolvedValue({ line: 'A tiny studio by the hour. Thinking of one?', connectsTo: [] });
     await runReactions();
-    expect(react.mock.calls[0]![0].save.material).toContain('Link title: The one chair studio');
+    expect(react.mock.calls[0]![0].save.material).toContain('link: The one chair studio (example.test)');
     expect((await p.reaction(s.id)).line).toBe('A tiny studio by the hour. Thinking of one?');
   });
 
