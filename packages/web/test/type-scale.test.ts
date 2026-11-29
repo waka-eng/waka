@@ -79,6 +79,19 @@ const STYLES = resolve(HERE, "../src/styles");
 const GOVERNED = ["home.css", "chrome.css", "global.css", "claims.css", "chat.css"] as const;
 
 /**
+ * TYPE AND SPACING REACH TWO MORE SHEETS THAN COLOUR DOES (craft audit,
+ * 2026-11-29). `onboarding.css` and `legal.css` were outside every ratchet,
+ * which is Law 3's own named failure ("any stylesheet not in GOVERNED"):
+ * onboarding had grown 15px, 16px, 17px and 10px literals beside the named
+ * steps that hold those values, and a 17px transcript under a 16px note box.
+ * Both now count for size and spacing. Colour stays on the five sheets
+ * above: onboarding's palette is the frames' own and is being reworked by
+ * the material pass, so admitting it here would rebase a ceiling for
+ * literals that are about to move.
+ */
+const GOVERNED_LAYOUT = [...GOVERNED, "onboarding.css", "legal.css"] as const;
+
+/**
  * THE CEILING, and it is a number to be lowered.
  *
  * 2026-08-25: ninety-five literal sites, cut to twenty-one in one pass by
@@ -86,7 +99,14 @@ const GOVERNED = ["home.css", "chrome.css", "global.css", "claims.css", "chat.cs
  * `16px`, `17px`, `9px`, and the display-cluster one-offs (`20`–`44px`) that
  * belong to headings nobody has decided the scale for yet.
  */
-const CEILING = 2;
+const CEILING = 4;
+/* 2 -> 4 on 2026-11-29, UP, and only because the counted set grew:
+   `onboarding.css` joined the size ratchet (`GOVERNED_LAYOUT`). It brought
+   eight literals; five were named steps written as numbers (15 `--t-body`,
+   16 x3 `--t-input`, 10 `--t-label`) and the sixth, a 17px transcript,
+   moved to `--t-writing`. Admitted, the other two: the intro frames' 25px title and the
+   11px words drawn inside an illustrated note card, both display one-offs
+   of the frames, like the landing page's two. */
 /* 21 -> 13 on 2026-08-26. Not a pass over the call sites: `e2e:dead-css`
    deleted ninety-six unreachable selectors and eight of the remaining
    literals went out inside them. A ratchet only ratchets if it follows the
@@ -219,7 +239,7 @@ describe("the spacing grid is one grid", () => {
   });
 
   it("keeps the count of off-grid spacing at or under the ceiling", () => {
-    const loose = GOVERNED.flatMap((f) => spacingIn(f));
+    const loose = GOVERNED_LAYOUT.flatMap((f) => spacingIn(f));
     expect(
       loose.length,
       `${loose.length} raw spacing values, and the ceiling is ${SPACE_CEILING}.\n` +
@@ -231,7 +251,7 @@ describe("the spacing grid is one grid", () => {
   });
 
   it("has a spacing ceiling that is still worth having", () => {
-    const loose = GOVERNED.flatMap((f) => spacingIn(f));
+    const loose = GOVERNED_LAYOUT.flatMap((f) => spacingIn(f));
     expect(
       SPACE_CEILING - loose.length,
       `the ceiling is ${SPACE_CEILING} and there are ${loose.length} left. Lower it.`,
@@ -459,7 +479,7 @@ describe("the type scale is one scale", () => {
 
   it("never sets a size in half pixels", () => {
     const offenders: string[] = [];
-    for (const file of GOVERNED) {
+    for (const file of GOVERNED_LAYOUT) {
       for (const v of sizesIn(file)) if (/\d+\.\d+px/.test(v)) offenders.push(`${file}: ${v}`);
     }
     expect(
@@ -473,7 +493,7 @@ describe("the type scale is one scale", () => {
 
   it("keeps the count of un-tokenised sizes at or under the ceiling", () => {
     const loose: string[] = [];
-    for (const file of GOVERNED) {
+    for (const file of GOVERNED_LAYOUT) {
       for (const v of sizesIn(file)) if (!onTheScale(v)) loose.push(`${file}: ${v}`);
     }
     expect(
@@ -493,7 +513,7 @@ describe("the type scale is one scale", () => {
     /* A ratchet whose ceiling has drifted far above the real count has stopped
        ratcheting: it would take a dozen new literals before it complained. If
        this fails, the work is done — lower `CEILING` to the number reported. */
-    const loose = GOVERNED.flatMap((f) => sizesIn(f).filter((v) => !onTheScale(v)));
+    const loose = GOVERNED_LAYOUT.flatMap((f) => sizesIn(f).filter((v) => !onTheScale(v)));
     expect(
       CEILING - loose.length,
       `the ceiling is ${CEILING} and there are only ${loose.length} literals left. ` +
