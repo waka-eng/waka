@@ -1122,9 +1122,7 @@ function buildTopOfMindSynthesisPrompt(input: TopOfMindSynthesisInput): string {
               ? `\ncontested with: ${signal.contestedWithIds.join(", ")}`
               : "";
           const origins = signal.inspirationIds ? `\nsaves behind it: ${signal.inspirationIds.join(', ')}` : '';
-          // Pulled in only to cite a distant group's save: its real status, and cited only with that group.
-          const citedFor = signal.citedForGroups?.length ? `\ncited only with group ${signal.citedForGroups.join(' or ')}, never alone` : '';
-          return `id: ${signal.id}${owner}${origins}\nstatus: ${signal.status??(input.provisional?'emerging':'active')}\nconfidence: ${signal.confidence} | evidence: ${signal.evidenceCount} | last evidence: ${recency}${shape}${contested}${renderSignalSpan(signal, input.angle)}${citedFor}\nstatement: ${signal.statement}`;
+          return `id: ${signal.id}${owner}${origins}\nstatus: ${signal.status??(input.provisional?'emerging':'active')}\nconfidence: ${signal.confidence} | evidence: ${signal.evidenceCount} | last evidence: ${recency}${shape}${contested}${renderSignalSpan(signal, input.angle)}\nstatement: ${signal.statement}`;
         })
         .join("\n\n"),
     ),

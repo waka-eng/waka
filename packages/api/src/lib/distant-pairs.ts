@@ -194,9 +194,14 @@ export const SEEN_WORDS_WEIGHT = 0.6;
 
 /* Addresses are not words: a URL or an email address is removed before
    mining, so its path never makes a phrase and its "?" never a question. */
-const ADDRESS = /\b(?:https?:\/\/|www\.)\S+|\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b|\b[\w-]+(?:\.[\w-]+)*\.(?:com|org|net|io|co|kr|app|dev|edu|gov)(?:\/\S*)?/giu;
+/* Linear time: each alternative may only START where a run of address
+   characters starts (negative lookbehinds, not \b), so "a.a.a…" or "a-a-a…"
+   is scanned once instead of once per position. */
+const ADDRESS = /\b(?:https?:\/\/|www\.)\S+|(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b|(?<![\w.-])[\w-]+(?:\.[\w-]+)*\.(?:com|org|net|io|co|kr|app|dev|edu|gov)(?:\/\S*)?/giu;
+/** Each text is mined from at most this many characters. */
+export const HOOK_TEXT_CHARS = 2000;
 export function withoutAddresses(text: string): string {
-  return text.replace(ADDRESS, ' ');
+  return text.slice(0, HOOK_TEXT_CHARS).replace(ADDRESS, ' ');
 }
 
 /** Every hook one save offers, keyed so two saves sharing a key share the hook. */
@@ -559,8 +564,6 @@ export interface CitedDistantGroup extends DistantGroup {
 }
 
 export interface CiteOptions {
-  /** Standing signals the refresh may pull into the selection, at most. */
-  maxExtra: number;
   /** Writer's saves reserved for the offered groups, at most. */
   maxSaves: number;
   /** Groups offered, at most: applied as groups are cited, after citing. */
@@ -572,39 +575,28 @@ export interface CiteOptions {
 
 /**
  * THE GROUPS ACTUALLY OFFERED, strongest first. Every save of a group must
- * be covered by a selected signal or by a standing signal the refresh may
- * pull in; a group that would lose a save is dropped whole (its reason and
- * distances were measured on all of them), never cited loosely. Groups also
- * fit the reserved saves and never repeat a material. `pulled` is exactly
- * the signals the offered groups need, so nothing is pulled for a group the
- * writer never sees.
+ * be covered by a selected signal (`covered`: save id to the selected signals
+ * behind it); a group with any save no selected signal covers is not
+ * offered, never cited loosely. Groups also fit the reserved saves and never
+ * repeat a material.
  */
-export function citeDistantGroups(groups: readonly DistantGroup[],
-  coverage: { selected: ReadonlyMap<string, readonly string[]>; pullable: ReadonlyMap<string, readonly string[]> },
-  options: CiteOptions): { groups: CitedDistantGroup[]; pulled: string[]; saveIds: string[] } {
-  const pulled: string[] = [];
+export function citeDistantGroups(groups: readonly DistantGroup[], covered: ReadonlyMap<string, readonly string[]>,
+  options: CiteOptions): { groups: CitedDistantGroup[]; saveIds: string[] } {
   const saveIds: string[] = [];
   const prints = new Map<string, string>();
   const out: CitedDistantGroup[] = [];
   for (const group of groups) {
     if (options.maxGroups !== undefined && out.length >= options.maxGroups) break;
     const signalIds: string[] = [];
-    const extra: string[] = [];
-    let covered = true;
+    let whole = true;
     for (const id of group.saveIds) {
-      const own = coverage.selected.get(id) ?? [];
+      const own = covered.get(id) ?? [];
       // One covering signal per save is enough; prefer one already cited.
-      let pick: string | undefined = own.find(signal => signalIds.includes(signal)) ?? own[0];
-      if (!pick) {
-        const candidates = coverage.pullable.get(id) ?? [];
-        pick = candidates.find(signal => pulled.includes(signal) || extra.includes(signal))
-          ?? (pulled.length + extra.length < options.maxExtra ? candidates[0] : undefined);
-        if (pick && !pulled.includes(pick) && !extra.includes(pick)) extra.push(pick);
-      }
-      if (!pick) { covered = false; break; }
+      const pick = own.find(signal => signalIds.includes(signal)) ?? own[0];
+      if (!pick) { whole = false; break; }
       if (!signalIds.includes(pick)) signalIds.push(pick);
     }
-    if (!covered) continue;
+    if (!whole) continue;
     const added = group.saveIds.filter(id => !saveIds.includes(id));
     if (saveIds.length + added.length > options.maxSaves) continue;
     if (options.printOf) {
@@ -614,9 +606,8 @@ export function citeDistantGroups(groups: readonly DistantGroup[],
       if (clash) continue;
       for (const [id, print] of own) prints.set(print, id);
     }
-    pulled.push(...extra);
     saveIds.push(...added);
     out.push({ ...group, signalIds });
   }
-  return { groups: out, pulled, saveIds };
+  return { groups: out, saveIds };
 }

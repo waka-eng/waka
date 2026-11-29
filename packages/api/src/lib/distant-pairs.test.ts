@@ -4,7 +4,7 @@
  * friend would see (the eval's missed truths), among ordinary same-context
  * saves. Pure functions; no database, no model. */
 import { describe, expect, it } from 'vitest';
-import { citeDistantGroups, describeGap, ownWords, selectDistantGroups, stemToken, whereSaves, withoutAddresses, type DistantSave } from './distant-pairs.js';
+import { citeDistantGroups, describeGap, ownWords, selectDistantGroups, stemToken, HOOK_TEXT_CHARS, whereSaves, withoutAddresses, type DistantSave } from './distant-pairs.js';
 import { describeSignalSpan, reserveSpanSaves } from './top-of-mind-synthesis.js';
 import { personas } from '../../test/fixtures/wow-personas/index.js';
 import { personaDistantSaves, truthsSurfaced } from '../../test/fixtures/wow-personas/distant.js';
@@ -312,25 +312,32 @@ describe('the eval personas (packages/api/test/fixtures/wow-personas)', () => {
 
 describe('citeDistantGroups', () => {
   const group = (saveIds: string[]) => ({ saveIds, hook: { kind: 'phrase' as const, value: 'x' }, reason: 'r', score: 1, daysApart: 90, contextDistance: 1 });
-  const selected = new Map([['s1', ['a']], ['s2', ['b', 'a']]]);
-  const pullable = new Map([['s3', ['c']], ['s4', ['d']], ['s5', ['e']]]);
+  const covered = new Map([['s1', ['a']], ['s2', ['b', 'a']], ['s3', ['c']], ['s4', ['d']]]);
 
-  it('cites the selected signals that cover the saves, pulls a bounded few standing ones, and drops a group that would lose a save', () => {
-    const { groups, pulled, saveIds } = citeDistantGroups([group(['s1', 's2']), group(['s1', 's3']), group(['s4', 's5']), group(['s1', 's2', 's9'])],
-      { selected, pullable }, { maxExtra: 2, maxSaves: 10 });
+  it('cites only the selected signals that cover every save, and drops a group with any uncovered save whole', () => {
+    const { groups, saveIds } = citeDistantGroups([group(['s1', 's2']), group(['s1', 's3']), group(['s1', 's2', 's9']), group(['s8', 's4'])],
+      covered, { maxSaves: 10 });
     expect(groups.map(row => row.signalIds)).toEqual([['a'], ['a', 'c']]);
-    // s4 and s5 would need two more pulls (one left): the group is dropped and pulls nothing.
-    // The triad with an uncovered save is dropped whole, never cited as a pair under its old reason.
-    expect(pulled).toEqual(['c']);
     expect(saveIds).toEqual(['s1', 's2', 's3']);
   });
 
-  it('pulls only for groups that fit the reserved saves, and never offers a re-saved copy twice', () => {
-    const fits = citeDistantGroups([group(['s1', 's2']), group(['s3', 's4'])], { selected, pullable }, { maxExtra: 3, maxSaves: 3 });
-    expect(fits.groups).toHaveLength(1);
-    expect(fits.pulled).toEqual([]);
-    const copies = citeDistantGroups([group(['s1', 's2'])], { selected, pullable }, { maxExtra: 3, maxSaves: 10, printOf: () => 'same' });
-    expect(copies.groups).toEqual([]);
+  it('caps the saves and the groups, and never offers a re-saved copy twice', () => {
+    expect(citeDistantGroups([group(['s1', 's2']), group(['s3', 's4'])], covered, { maxSaves: 3 }).groups).toHaveLength(1);
+    expect(citeDistantGroups([group(['s1', 's2']), group(['s3', 's4'])], covered, { maxSaves: 10, maxGroups: 1 }).groups).toHaveLength(1);
+    expect(citeDistantGroups([group(['s1', 's2'])], covered, { maxSaves: 10, printOf: () => 'same' }).groups).toEqual([]);
+  });
+});
+
+describe('address stripping is linear', () => {
+  it.each([['a.', 'a.'.repeat(4096)], ['a-', 'a-'.repeat(4096)], ['a.a@', 'a.a@'.repeat(2048)]])('strips 8,192 characters of "%s…" in under 20ms', (_, text) => {
+    expect(text.length).toBe(8192);
+    withoutAddresses(text); // warm the regex
+    const started = performance.now();
+    withoutAddresses(text);
+    expect(performance.now() - started).toBeLessThan(20);
+  });
+  it('mines at most HOOK_TEXT_CHARS of a text', () => {
+    expect(withoutAddresses('x'.repeat(HOOK_TEXT_CHARS + 500)).length).toBe(HOOK_TEXT_CHARS);
   });
 });
 

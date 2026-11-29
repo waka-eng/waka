@@ -189,12 +189,6 @@ export interface TopOfMindSynthesisSignal {
     early?: { saveId: string };
     recent?: { saveId: string };
   };
-  /**
-   * Set when this signal was pulled outside the selection only to cite a
-   * distant group's save: the 1-based groups it may be cited with. It brings
-   * no material of its own and an entry may cite it only with that group.
-   */
-  citedForGroups?: number[];
 }
 
 /**
