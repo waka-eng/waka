@@ -357,9 +357,6 @@ select:focus {
    word you can press; nothing here earns more weight than that — including,
    and especially, the destructive ones. There is no red anywhere in Waka:
    colour temperature means aliveness and is not spent on warnings. */
-.login-tab {
-  --t-label-size: var(--t-meta);
-}
 /* ═══ `.btn-destructive`, `.field-hint` AND `.form-success` ARE GONE ════
    All three were `Profile.tsx`'s vocabulary, and `Profile.tsx` was deleted
    on 2026-10-11 with the `/profile` route (`main.tsx:182` records it).
@@ -602,42 +599,8 @@ a:focus-visible {
   color: var(--w-faint);
   white-space: nowrap;
 }
-/* the tab pair: a filled black tab reads as a hole punched in a dark page, so
-   the selected one is carried by ink and a rule under it — the same way the
-   world marks the wall you are standing on */
-.login-tabs {
-  display: flex;
-  gap: var(--sp-22);
-  background: none;
-  border: 0;
-  border-radius: 0;
-  padding: 0;
-}
-.login-tabs button {
-  flex: 0 0 auto;
-  background: none;
-  border: 0;
-  border-bottom: 1px solid transparent;
-  border-radius: 0;
-  padding: var(--sp-8) var(--sp-2);
-  color: var(--w-muted);
-  text-decoration: none;
-}
-.login-tabs button[aria-selected="true"] {
-  color: var(--w-ink);
-  border-bottom-color: var(--w-ink);
-}
-/* AND THE ONE YOU ARE NOT ON ANSWERS TOO. Muted to ink is this world's whole
-   hover vocabulary — the ways at the side, the forming line, the board's
-   verbs all say it that way. The door's other tab was the one place a person
-   meets it first and it said nothing back: `global.css` had the rule, the
-   chrome layer above beat it. `:not([aria-selected])` so the tab you are
-   already on stays still — its light IS its state, and lighting it under the
-   hand would claim the press did something. */
-.login-tabs button:hover:not([aria-selected="true"]),
-.login-tabs button:focus-visible:not([aria-selected="true"]) {
-  color: var(--w-ink);
-}
+/* THE TAB PAIR IS GONE (sign-in board, 2026-11-28): the door switches
+   faces with one sentence, `.waka-door-switch` in `door.css`. */
 
 /* ================= THE ACCOUNT SCREEN, IN THE WORLD'S VOICE =================
    The profile page grew rooms, memories and connections — three lists that
@@ -1073,11 +1036,10 @@ body .login-shell .login-form:not([hidden]) {
 body .login-shell .login-form .field {
   margin-bottom: 0;
 }
-body .login-shell .login-tabs {
-  margin-bottom: var(--sp-12);
-}
 /* A SHORT WINDOW (a 1280x720 laptop, a phone in a browser with its bars
-   showing) still has the four-field "Create account" to fit: the headline
+   showing) still has "Create account" to fit. The door's own short-window
+   sizes are in `door.css` (it out-ranks this block); these still dress the
+   other `.login-shell` screens. The headline
    steps down to the reading size and the creature's light
    tucks in further, so the submit is on screen without scrolling. */
 @media (max-height: 800px) {
@@ -1090,10 +1052,6 @@ body .login-shell .login-tabs {
   body .login-shell .login-form .btn-doorway {
     margin-top: var(--sp-8);
   }
-}
-
-body .login-shell .login-tabs {
-  justify-content: center;
 }
 
 /* A LABEL OVER A FIELD READS LEFT, even in a centred card. Centring a
@@ -1116,8 +1074,9 @@ body .login-shell .field {
    tracked labels and tabs ("EMAIL", "SIGN IN") where Settings says "Your
    name" at 12px; 35px tabs; and the Google note at 16px full ink, louder
    than the subtitle and every label. Now the gutter is the product's 16,
-   labels and tabs are sentence case like Settings, the tabs take 44px, and
-   the note is a quiet 12px line. */
+   labels are sentence case like Settings and the note is a quiet 12px line.
+   (The tabs went on 2026-11-28 for one switch; `door.css` dresses the door
+   itself.) */
 body .login-shell {
   padding-inline: max(var(--sp-16), env(safe-area-inset-left)) max(var(--sp-16), env(safe-area-inset-right));
 }
@@ -1136,7 +1095,6 @@ body .login-shell .login-card--setup > .login-title + :is(.login-form, .form-err
   margin-top: var(--sp-28);
 }
 body .login-shell .field-label,
-body .login-shell .login-tabs button,
 body .login-shell .login-divider__label,
 body .login-shell .btn-google {
   text-transform: none;
@@ -1145,11 +1103,6 @@ body .login-shell .btn-google {
 body .login-shell .field-label {
   font-size: var(--t-meta);
   font-weight: 400;
-}
-body .login-shell .login-tabs button {
-  min-height: var(--waka-corner);
-  padding-block: 0;
-  font-size: var(--t-ui);
 }
 body .login-shell .login-google-hint {
   margin: var(--sp-8) 0 0;
@@ -1414,18 +1367,6 @@ body textarea {
   color: var(--w-ink);
   font-size: var(--t-input);
 }
-/* THE DOOR'S OWN TABS, ON A THUMB. Measured 2026-08-25 at 390px:
-   `.login-tab` renders 58x30 and 112x30 — past WCAG 2.2 AA's 24x24 and short
-   of the 44 a phone wants for the control that chooses between signing in and
-   signing up, which is the first decision anyone makes here. Six pixels of
-   air, on coarse pointers only. */
-@media (pointer: coarse) {
-  .login-tab {
-    padding-top: 7px;
-    padding-bottom: 7px;
-  }
-}
-
 /* SIXTEEN PIXELS ON A TOUCH DEVICE, AND IT IS NOT A TYPOGRAPHY CHOICE.
    Mobile Safari ZOOMS THE WHOLE PAGE when a text field under 16px takes
    focus, and does not zoom back out. Measured 2026-08-25: every input in this

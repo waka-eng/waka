@@ -684,37 +684,7 @@ body {
   text-align: center;
 }
 
-/* -----------------------------------------------------------------------
- * Sign-in / sign-up mode toggle
- *
- * Two buttons styled as a single-line tab strip. The active tab is filled
- * with the ink color so the visual weight matches the primary submit
- * button directly below the form, telling the user "this is the action
- * you're about to perform".
- * ---------------------------------------------------------------------*/
-
-.login-tabs {
-  display: flex;
-  gap: 0;
-  margin: 0 0 var(--sp-20) 0;
-  border: var(--border-hairline);
-}
-
-.login-tab {
-  flex: 1;
-  background: transparent;
-  color: var(--muted);
-  border: none;
-  padding: var(--sp-12) 14px;
-  cursor: pointer;
-  transition:
-    background var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
-}
-
-.login-tab + .login-tab {
-  border-left: var(--border-hairline);
-}.login-link {
+.login-link {
   background: none;
   border: none;
   padding: 0;

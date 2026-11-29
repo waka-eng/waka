@@ -389,11 +389,10 @@
   color: var(--ink-2);
 }
 /* `.field-hint` LED THIS GROUP UNTIL 2026-10-11; it was `Profile.tsx`'s and
-   went with it. The four below are live on the door. */
+   went with it. The three below are live on the door. */
 .login-footer,
 .login-link,
-.login-divider__label,
-.login-tabs {
+.login-divider__label {
   font-family: var(--voice-you);
   font-size: var(--t-ui);
   letter-spacing: 0;

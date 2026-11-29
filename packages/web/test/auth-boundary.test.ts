@@ -277,8 +277,9 @@ describe("auth boundary", () => {
   /* THE TAB PAIR BECAME ONE SWITCH (sign-in board, 2026-11-28): "New here?
      Create account" and back. It is a native button, so Enter and Space
      press it the way a click does; what this holds is that the press swaps
-     the face, the control names the panel it swaps, and focus stays on the
-     control the keyboard pressed. */
+     the face, the control names the panel it swaps, the panel is named by
+     the heading, and focus moves to that heading so the new face is
+     announced (code review, 2026-11-29). */
   it("switches between sign in and create account with one keyboard reachable control", async () => {
     vi.mocked(fetchCurrentViewer).mockResolvedValue(null);
 
@@ -288,7 +289,7 @@ describe("auth boundary", () => {
     expect(toggle()?.tagName).toBe("BUTTON");
     expect(toggle()?.getAttribute("type")).toBe("button");
     expect(toggle()?.getAttribute("aria-controls")).toBe("login-panel");
-    expect(container.querySelector("#login-panel")).not.toBeNull();
+    expect(container.querySelector("#login-panel")?.getAttribute("aria-labelledby")).toBe("login-title");
     expect(toggle()?.textContent).toBe("New here? Create account");
 
     toggle()?.focus();
@@ -298,14 +299,17 @@ describe("auth boundary", () => {
     expect(container.textContent).toContain("Start saving what moves you.");
     expect(container.querySelector('button[type="submit"]')?.textContent).toBe("Create account");
     expect(toggle()?.textContent).toBe("Have an account? Sign in");
-    expect(document.activeElement).toBe(toggle());
+    expect(document.activeElement).toBe(container.querySelector("#login-title"));
+    expect(document.activeElement?.textContent).toBe("Start saving what moves you.");
+
+    toggle()?.focus();
 
     await act(async () => { toggle()?.click(); });
     await flushReactWork();
 
     expect(container.querySelector('button[type="submit"]')?.textContent).toBe("Sign in");
     expect(toggle()?.textContent).toBe("New here? Create account");
-    expect(document.activeElement).toBe(toggle());
+    expect(document.activeElement).toBe(container.querySelector("#login-title"));
   });
 
   it("asks only email and password at the door", async () => {

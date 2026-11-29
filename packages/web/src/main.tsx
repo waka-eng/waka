@@ -64,6 +64,12 @@ import "./styles/chrome.css";
 // The landing, the menu and the claim queue — the three-surface IA.
 import "./styles/claims.css";
 import "./styles/legal.css";
+// The sign-in door's own material. Imported HERE, after `layers.css`, and
+// not from `Login.tsx`: the page is imported eagerly above, so a sheet it
+// pulled in loaded before `layers.css` and its `@layer chrome` declared that
+// layer first, which made chrome the LOWEST layer in the whole app. Measured
+// on the dev server, 2026-11-29: a 102px dark headline on the door.
+import "./styles/door.css";
 
 /*
   THE WORLD IS HOME.
