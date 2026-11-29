@@ -283,58 +283,163 @@ def attestation(t, regions=False):
 
 
 class Interrupted(BaseException):
-    """A signal arrived while no child was running: nothing was started."""
+    """A signal arrived before any child started: nothing was started."""
 
 
 class Abandoned(BaseException):
-    """A second Ctrl-C while a child runs: stop waiting; outcome UNKNOWN."""
+    """A second Ctrl-C after a child started: stop waiting; outcome UNKNOWN."""
 
 
-SIGNALS_SEEN = []
-_CHILD_RUNNING = [False]
+# Once a child has started, signals never raise Interrupted again: they are
+# recorded until the wrapper has written its receipt file and exited. Only the
+# second Ctrl-C counted from the start of THAT child abandons, exactly once.
+STATE = {"childStarted": False, "sigintSinceChild": 0, "abandonRaised": False, "signals": [], "child": None}
 
 
 def install_interrupt_handlers():
-    """Before a child starts, Ctrl-C/hangup/termination exits at once (nothing
-    started). While a child runs, a signal is only recorded: the child runs in
-    its own session, never receives it, and finishes its bounded work. The
-    SECOND Ctrl-C abandons the wait (outcome UNKNOWN; the child is not killed
-    unless the caller owns a hard deadline, as C1 does)."""
     import signal
 
     def handler(signum, frame):
         name = signal.Signals(signum).name
-        if not _CHILD_RUNNING[0]:
+        if not STATE["childStarted"]:
             raise Interrupted()
-        SIGNALS_SEEN.append(name)
-        if name == "SIGINT" and SIGNALS_SEEN.count("SIGINT") == 2:
-            raise Abandoned()
+        STATE["signals"].append(name)
+        if name == "SIGINT":
+            STATE["sigintSinceChild"] += 1
+            if STATE["sigintSinceChild"] >= 2 and not STATE["abandonRaised"]:
+                STATE["abandonRaised"] = True
+                raise Abandoned()
     for name in ["SIGINT", "SIGTERM", "SIGHUP"]:
         if hasattr(signal, name):
             signal.signal(getattr(signal, name), handler)
 
 
-def run_child(argv, *, input, env, deadline, hard_kill):
-    """Run one owned child in its own session (terminal signals never reach
-    it). Returns (CompletedProcess or None, status). Without hard_kill the
-    child is NEVER killed (it may hold a paid request in flight): on its
-    deadline or an abandon, None is returned and it is left to finish. With
-    hard_kill (C1's 6 s boundary) it is killed and reaped on the deadline or
-    an abandon, so it can never outlive the wrapper."""
-    status = {"deadlineReached": False, "abandoned": False, "killed": False, "signals": []}
-    start = len(SIGNALS_SEEN)
-    child = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env, start_new_session=True)
-    _CHILD_RUNNING[0] = True
+# ---- Receipt files ------------------------------------------------------
+RECEIPTS_DIR = None  # default ~/receipts; tests point it at a temp folder
+
+
+def receipts_dir():
+    d = Path(RECEIPTS_DIR) if RECEIPTS_DIR else Path.home() / "receipts"
+    d.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if d.is_symlink() or stat.S_IMODE(d.stat().st_mode) & 0o077:
+        os.chmod(d, 0o700)
+    return d
+
+
+RECEIPT = {"path": None}
+
+
+def receipt_path(tool):
+    """Choose (once) and announce this run's private receipt file."""
+    if RECEIPT["path"] is None:
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
+        RECEIPT["path"] = str(receipts_dir() / f"{tool}-{stamp}-{os.getpid()}.json")
+        try:
+            sys.stderr.write(f"receipt file: {RECEIPT['path']}\n"); sys.stderr.flush()
+        except Exception:
+            pass
+    return RECEIPT["path"]
+
+
+def private_file(path):
+    """Create a new 0600 file, never replacing an existing path."""
+    return os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+
+
+def finish(tool, body):
+    """Atomically publish the receipt file FIRST (temp + fsync + no-replace
+    link), then print it. A dead terminal can't lose it."""
+    path = receipt_path(tool)
+    text = json.dumps(body, separators=(",", ":"))
+    tmp = path + ".pending"
+    try:
+        fd = private_file(tmp)
+        try:
+            os.write(fd, (text + "\n").encode()); os.fsync(fd)
+        finally:
+            os.close(fd)
+        n = 0
+        while True:
+            try:
+                os.link(tmp, path); break
+            except FileExistsError:
+                # Never replace an earlier receipt; keep both.
+                n += 1; path = RECEIPT["path"][:-5] + f".{n}.json"
+    except Exception:
+        pass
+    finally:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+    try:
+        print(text)
+        sys.stderr.write(f"receipt file: {path}\n"); sys.stderr.flush()
+    except Exception:
+        pass
+
+
+def run_child(argv, *, input, env, deadline, hard_kill, tool):
+    """Run one owned child. Its stdout (the closed receipt) goes to a private
+    file next to this run's receipt and its stderr to a private temp file, so
+    an exiting wrapper never causes EPIPE in a child still running. Without
+    hard_kill it runs in its own session (terminal signals never reach it) and
+    is NEVER killed: on its deadline or an abandon, None is returned and it is
+    left to finish, still writing its own receipt file. With hard_kill (C1) it
+    stays in the wrapper's process group, so a hangup ends it too, and it is
+    killed and reaped on the 6 s deadline or an abandon."""
+    status = {"deadlineReached": False, "abandoned": False, "killed": False, "signals": [], "childReceiptFile": None}
+    STATE["children"] = STATE.get("children", 0) + 1
+    status["childReceiptFile"] = receipt_path(tool)[:-5] + f".child-{STATE['children']}-stdout.json"
+    out = private_file(status["childReceiptFile"])
+    errdir = tempfile.mkdtemp(prefix="waka-embedding-child-"); err_path = os.path.join(errdir, "stderr")
+    err = private_file(err_path)
+    STATE.update(childStarted=True, sigintSinceChild=0, abandonRaised=False)
+    start = len(STATE["signals"])
+    try:
+        child = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=out, stderr=err, env=env, start_new_session=not hard_kill)
+    finally:
+        os.close(out); os.close(err)
+    STATE["child"] = child
     try:
         try:
-            stdout, stderr = child.communicate(input=input, timeout=deadline)
+            child.stdin.write(input.encode()); child.stdin.close()
+            child.wait(timeout=deadline)
         except (subprocess.TimeoutExpired, Abandoned) as stop:
             status["deadlineReached" if isinstance(stop, subprocess.TimeoutExpired) else "abandoned"] = True
             if not hard_kill:
                 return None, status
-            child.kill(); status["killed"] = True
-            stdout, stderr = child.communicate()
+            kill_and_reap()
+            status["killed"] = True
+        stdout = Path(status["childReceiptFile"]).read_text()
+        stderr = "present" if os.path.getsize(err_path) else ""
         return subprocess.CompletedProcess(argv, child.returncode, stdout, stderr), status
     finally:
-        _CHILD_RUNNING[0] = False
-        status["signals"] = SIGNALS_SEEN[start:]
+        status["signals"] = STATE["signals"][start:]
+        shutil.rmtree(errdir, ignore_errors=True)
+
+
+def kill_and_reap():
+    """Only for a hard-deadline (C1) child: kill and wait until it is gone."""
+    child = STATE.get("child")
+    if child is not None and child.poll() is None:
+        child.kill()
+        while True:
+            try:
+                child.wait(); break
+            except Abandoned:
+                continue
+
+
+def top_level_code(error):
+    """Every BaseException a wrapper can see becomes a closed code; never a
+    bare traceback."""
+    if isinstance(error, Abandoned):
+        return "abandoned"
+    if isinstance(error, Interrupted):
+        return "interrupted"
+    if isinstance(error, Refusal):
+        return error.code
+    if isinstance(error, subprocess.TimeoutExpired):
+        return "deadline"
+    return "operator_refused"

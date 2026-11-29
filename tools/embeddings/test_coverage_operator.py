@@ -18,6 +18,9 @@ import unittest
 from unittest.mock import patch
 spec=importlib.util.spec_from_file_location('coverage_wrapper',Path(__file__).with_name('coverage_operator.py'))
 op=importlib.util.module_from_spec(spec);spec.loader.exec_module(op)
+# Receipt files go to a private temp folder, never the real ~/receipts.
+import atexit as _atexit, shutil as _shutil, tempfile as _tempfile
+op.common.RECEIPTS_DIR=_tempfile.mkdtemp(prefix='waka-test-receipts-');_atexit.register(_shutil.rmtree,op.common.RECEIPTS_DIR,True)
 def child_seam(side_effect=None,return_value=None):
  # The owned-child runner is the seam; status mirrors a clean, signal-free run.
  ok={'deadlineReached':False,'abandoned':False,'killed':False,'signals':[]}

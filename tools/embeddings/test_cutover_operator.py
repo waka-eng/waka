@@ -6,6 +6,9 @@ from pathlib import Path
 from contextlib import redirect_stdout
 from unittest.mock import patch
 spec=importlib.util.spec_from_file_location('cutover_operator',Path(__file__).with_name('cutover_operator.py'));op=importlib.util.module_from_spec(spec);spec.loader.exec_module(op)
+# Receipt files go to a private temp folder, never the real ~/receipts.
+import atexit as _atexit, shutil as _shutil, tempfile as _tempfile
+op.common.RECEIPTS_DIR=_tempfile.mkdtemp(prefix='waka-test-receipts-');_atexit.register(_shutil.rmtree,op.common.RECEIPTS_DIR,True)
 URI='postgresql://synthetic:PRIVATE_SENTINEL@ep-test-pooler.us-east-1.aws.neon.tech/test?sslmode=require'
 class OperatorTest(unittest.TestCase):
  def setup_call(self,d,mode='C1'):
@@ -63,10 +66,13 @@ class OperatorTest(unittest.TestCase):
      self.assertEqual(events,['preflight','sts','lambda','sql_child']);self.assertNotIn('PRIVATE',out.getvalue());self.assertNotIn(URI,out.getvalue())
  def test_hard_timeout_preserves_actual_owned_child_exit_without_retry(self):
   from unittest.mock import MagicMock
-  child=MagicMock();child.returncode=-9;child.communicate.side_effect=[subprocess.TimeoutExpired(['node'],6),('PRIVATE_OUTPUT','PRIVATE_ERROR')]
+  child=MagicMock();child.returncode=-9;child.poll.return_value=None;child.wait.side_effect=[subprocess.TimeoutExpired(['node'],6),None]
+  op.common.RECEIPT['path']=None
   with patch.object(op.subprocess,'Popen',return_value=child) as popen:
    result,timed=op.run_cutover_child(['node','fixed-reviewed-bundle'],input='PRIVATE_STDIN',env={})
-   self.assertTrue(timed);self.assertEqual(result.returncode,-9);child.kill.assert_called_once();self.assertEqual(child.communicate.call_count,2);self.assertEqual(child.communicate.call_args_list[0].kwargs['timeout'],6);popen.assert_called_once()
+   self.assertTrue(timed);self.assertEqual(result.returncode,-9);child.kill.assert_called_once();self.assertEqual(child.wait.call_count,2);self.assertEqual(child.wait.call_args_list[0].kwargs['timeout'],6);popen.assert_called_once()
+   self.assertFalse(popen.call_args.kwargs['start_new_session'])  # C1 child shares the wrapper's process group
+  op.common.STATE.update(childStarted=False,child=None)
  def test_nonzero_or_missing_child_receipt_is_unknown_even_with_success_shaped_stdout(self):
   with tempfile.TemporaryDirectory() as d:
    _,pre,_,r=self.setup_call(d)

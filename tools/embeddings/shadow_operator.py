@@ -17,7 +17,7 @@ import subprocess
 import sys
 import types
 
-COMMON_SHA = "7e0004ec593688167860722dcc3fdea15c8ec8d9b2a93d5a5e29650c8ddfcfb7"
+COMMON_SHA = "21753f392b258d68d9d517d6b4230d2fca89902f29a51f9795c623316a4ddc5c"
 
 
 def _load_common():
@@ -144,7 +144,7 @@ def run_verified(args, bundle):
     env["WAKA_BACKGROUND_JOB_AUTODRAIN"] = "0"
     CHILD_STARTED = True
     # Never killed: a paid request may be in flight. Its own window is <=60 s.
-    result, child = common.run_child(["node", bundle, "--execute", "--approved-sha", args.approved_bundle_sha], input=json.dumps(payload), env=env, deadline=75, hard_kill=False)
+    result, child = common.run_child(["node", bundle, "--execute", "--approved-sha", args.approved_bundle_sha], input=json.dumps(payload), env=env, deadline=75, hard_kill=False, tool="shadow")
     if result is None:
         raise Refusal("runner", "abandoned_child_may_still_run" if child["abandoned"] else "child_deadline_child_may_still_run")
     metadata.clear(); payload.clear(); uri = None
@@ -188,7 +188,7 @@ def run_verified(args, bundle):
               "workerWake": wake, "signalsDuringChild": child["signals"], "automaticRetryAuthorized": False}
     if result.returncode != 0 or not receipt["passed"]:
         report.update(common.failure_after_spawn(args.mode))
-    print(json.dumps(report))
+    common.finish("shadow", report)
     if wake["attempted"] and not wake["accepted"]:
         return 1
     return result.returncode
@@ -205,13 +205,11 @@ MODE = [None]
 if __name__ == "__main__":
     MODE[0] = next((sys.argv[i + 1] for i, v in enumerate(sys.argv[:-1]) if v == "--mode"), None)
     common.install_interrupt_handlers()
+    common.receipt_path("shadow")
     try:
         sys.exit(main())
-    except common.Interrupted:
-        print(json.dumps(failure("operator", "interrupted"))); sys.exit(1)
-    except Refusal as error:
-        print(json.dumps(failure(error.phase, error.code))); sys.exit(1)
-    except subprocess.TimeoutExpired:
-        print(json.dumps(failure("operator", "deadline"))); sys.exit(1)
-    except Exception:
-        print(json.dumps(failure("operator", "operator_refused"))); sys.exit(1)
+    except BaseException as error:
+        if isinstance(error, SystemExit):
+            raise
+        code = common.top_level_code(error)
+        common.finish("shadow", failure(getattr(error, "phase", "operator") if isinstance(error, Refusal) else "operator", code)); sys.exit(1)

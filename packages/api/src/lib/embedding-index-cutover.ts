@@ -124,7 +124,7 @@ export async function reconcileEmbeddingCutover(db:Db,value:unknown){
   // Sound because every source writer takes the shared per-owner advisory
   // fence and generation updates need the row C1 locks FOR UPDATE: neither
   // counter can move while an original C1 holds its exclusive barrier.
-  const moved=!after&&rows.every(r=>{const p=m.profiles.find(p=>p.id===r.id)!;return r.profile_type===p.profileType&&(r.control_present===p.controlPresent||!p.controlPresent&&r.control_present)&&r.covered===p.coveredVersion&&r.epoch===p.epoch&&r.active_space==='gemini-embedding-001'&&r.active_policy===NATIVE_EMBEDDING_POLICY&&r.building_space===p.buildingSpace&&r.building_policy===p.buildingPolicy&&BigInt(r.frontier)>=BigInt(p.frontier)&&(p.generation===null||r.generation!==null&&BigInt(r.generation)>=BigInt(p.generation));})&&!rows.every(r=>isBefore(r,m));
+  const moved=!after&&rows.every(r=>{const p=m.profiles.find(p=>p.id===r.id)!;return r.profile_type===p.profileType&&(r.control_present||!p.controlPresent)&&r.covered===p.coveredVersion&&r.epoch===p.epoch&&r.active_space==='gemini-embedding-001'&&r.active_policy===NATIVE_EMBEDDING_POLICY&&r.building_space===p.buildingSpace&&r.building_policy===p.buildingPolicy&&BigInt(r.frontier)>=BigInt(p.frontier)&&(p.generation===null||r.generation!==null&&BigInt(r.generation)>=BigInt(p.generation));})&&!rows.every(r=>isBefore(r,m));
   return {state:after?'after' as const:rows.every(r=>isBefore(r,m))?'before_or_in_flight' as const:moved?'moved_not_activated' as const:'hold' as const,profiles:rows.length,providerCalls:0 as const,activationReplayAuthorized:false as const,currentCoverageProven:false as const,privateMetadata:{tuples:rows}};
  },{isolationLevel:'read committed',accessMode:'read only'});
 }

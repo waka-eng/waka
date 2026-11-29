@@ -19,6 +19,9 @@ source = Path(__file__).with_name("shadow_operator.py")
 spec = importlib.util.spec_from_file_location("embedding_shadow_operator", source)
 operator = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(operator)
+# Receipt files go to a private temp folder, never the real ~/receipts.
+import atexit as _atexit, shutil as _shutil, tempfile as _tempfile
+operator.common.RECEIPTS_DIR=_tempfile.mkdtemp(prefix='waka-test-receipts-');_atexit.register(_shutil.rmtree,operator.common.RECEIPTS_DIR,True)
 
 
 class OperatorContract(unittest.TestCase):
@@ -101,17 +104,18 @@ class OperatorContract(unittest.TestCase):
 
 
 class OwnedChild(unittest.TestCase):
-    """Real local python children (no node, network or AWS): signal and
-    deadline behaviour of the shared owned-child runner."""
+    """Real local python children (no node, network or AWS): signal, deadline
+    and receipt-file behaviour of the shared owned-child runner."""
     def setUp(self):
         import signal
-        self.signal = signal
+        self.signal = signal; c = operator.common
         self.saved = {n: signal.getsignal(getattr(signal, n)) for n in ["SIGINT", "SIGTERM", "SIGHUP"]}
-        operator.common.install_interrupt_handlers(); operator.common.SIGNALS_SEEN.clear()
+        c.install_interrupt_handlers(); c.STATE.update(childStarted=False, sigintSinceChild=0, abandonRaised=False, signals=[], child=None); c.RECEIPT["path"] = None
         self.folder = tempfile.mkdtemp(prefix="waka-owned-child-")
 
     def tearDown(self):
         for n, h in self.saved.items(): self.signal.signal(getattr(self.signal, n), h)
+        operator.common.STATE.update(childStarted=False, child=None); operator.common.RECEIPT["path"] = None
         pid = Path(self.folder, "pid")
         if pid.exists():
             try: os.kill(int(pid.read_text()), self.signal.SIGKILL)
@@ -122,38 +126,69 @@ class OwnedChild(unittest.TestCase):
         code = f"import os,sys,time;open({str(Path(self.folder, 'pid'))!r},'w').write(str(os.getpid()));sys.stdin.read();time.sleep({seconds});print(os.getsid(0),end='')"
         return [sys.executable, "-c", code]
 
-    def later(self, *signals):
+    def later(self, *signals, after=0.2):
         import threading
         def send():
             for sig in signals:
                 os.kill(os.getpid(), sig); import time; time.sleep(0.05)
-        threading.Timer(0.2, send).start()
+        threading.Timer(after, send).start()
 
-    def test_sigterm_and_sighup_are_recorded_and_the_child_finishes_in_its_own_session(self):
+    def run_child(self, seconds, deadline=10, hard_kill=False):
+        return operator.common.run_child(self.child(seconds), input="x", env=dict(os.environ), deadline=deadline, hard_kill=hard_kill, tool="test")
+
+    def test_sigterm_and_sighup_are_recorded_and_the_child_finishes_in_its_own_session_writing_a_private_file(self):
         self.later(self.signal.SIGTERM, self.signal.SIGHUP)
-        r, status = operator.common.run_child(self.child(0.8), input="x", env=dict(os.environ), deadline=10, hard_kill=False)
+        r, status = self.run_child(0.8)
         self.assertEqual(r.returncode, 0); self.assertNotEqual(int(r.stdout), os.getsid(0))
         self.assertEqual(status["signals"], ["SIGTERM", "SIGHUP"]); self.assertFalse(status["killed"])
+        self.assertEqual(Path(status["childReceiptFile"]).read_text(), r.stdout); self.assertEqual(oct(os.stat(status["childReceiptFile"]).st_mode & 0o777), "0o600")
 
-    def test_first_ctrl_c_waits_second_abandons_without_killing(self):
+    def test_first_ctrl_c_waits_second_abandons_without_killing_and_the_child_still_writes_its_file(self):
         self.later(self.signal.SIGINT, self.signal.SIGINT)
-        r, status = operator.common.run_child(self.child(3), input="x", env=dict(os.environ), deadline=10, hard_kill=False)
+        r, status = self.run_child(1)
         self.assertIsNone(r); self.assertTrue(status["abandoned"]); self.assertFalse(status["killed"])
-        os.kill(int(Path(self.folder, "pid").read_text()), 0)  # still alive: never killed
+        pid = int(Path(self.folder, "pid").read_text()); os.kill(pid, 0)  # still alive: never killed
+        import time
+        for _ in range(60):
+            if Path(status["childReceiptFile"]).read_text(): break
+            time.sleep(0.05)
+        self.assertTrue(Path(status["childReceiptFile"]).read_text())  # no EPIPE: its receipt landed in the file
 
-    def test_hard_kill_child_is_killed_and_reaped_on_abandon_and_on_deadline(self):
+    def test_ctrl_c_is_counted_per_child_and_abandons_once(self):
+        self.later(self.signal.SIGINT)
+        r, status = self.run_child(0.6); self.assertEqual(r.returncode, 0); self.assertEqual(status["signals"], ["SIGINT"])
+        self.later(self.signal.SIGINT)
+        r, status = self.run_child(0.6); self.assertEqual(r.returncode, 0)  # a fresh count: one Ctrl-C only waits
+
+    def test_signal_after_the_child_returned_is_only_recorded(self):
+        r, status = self.run_child(0.1)
+        os.kill(os.getpid(), self.signal.SIGTERM); import time; time.sleep(0.1)
+        self.assertIn("SIGTERM", operator.common.STATE["signals"])
+
+    def test_hard_kill_child_shares_the_process_group_and_is_killed_and_reaped(self):
         self.later(self.signal.SIGINT, self.signal.SIGINT)
-        r, status = operator.common.run_child(self.child(5), input="x", env=dict(os.environ), deadline=10, hard_kill=True)
+        r, status = self.run_child(5, hard_kill=True)
         self.assertTrue(status["abandoned"]); self.assertTrue(status["killed"]); self.assertLess(r.returncode, 0)
-        r, status = operator.common.run_child(self.child(5), input="x", env=dict(os.environ), deadline=0.5, hard_kill=True)
+        r, status = self.run_child(5, deadline=0.5, hard_kill=True)
         self.assertTrue(status["deadlineReached"]); self.assertTrue(status["killed"]); self.assertLess(r.returncode, 0)
+        r, status = self.run_child(0.1, hard_kill=True); self.assertEqual(int(r.stdout), os.getsid(0))
 
     def test_deadline_without_hard_kill_leaves_the_child_running(self):
-        r, status = operator.common.run_child(self.child(3), input="x", env=dict(os.environ), deadline=0.5, hard_kill=False)
+        r, status = self.run_child(3, deadline=0.5)
         self.assertIsNone(r); self.assertTrue(status["deadlineReached"]); os.kill(int(Path(self.folder, "pid").read_text()), 0)
 
     def test_signal_with_no_child_running_interrupts_at_once(self):
         with self.assertRaises(operator.common.Interrupted): os.kill(os.getpid(), self.signal.SIGTERM); import time; time.sleep(0.2)
+
+    def test_receipt_file_is_written_privately_before_printing_and_never_replaced(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            operator.common.finish("test", {"passed": False, "code": "x"}); operator.common.finish("test", {"passed": False, "code": "y"})
+        first = Path(operator.common.RECEIPT["path"]); second = Path(str(first)[:-5] + ".1.json")
+        self.assertEqual(json.loads(first.read_text())["code"], "x"); self.assertEqual(json.loads(second.read_text())["code"], "y")
+        self.assertEqual(oct(first.stat().st_mode & 0o777), "0o600"); self.assertFalse(Path(str(first) + ".pending").exists())
+        self.assertEqual([json.loads(l)["code"] for l in out.getvalue().splitlines()], ["x", "y"])
+        self.assertEqual(operator.common.top_level_code(operator.common.Abandoned()), "abandoned")
 
 
 class ProductionTarget(unittest.TestCase):

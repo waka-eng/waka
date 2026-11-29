@@ -27,7 +27,10 @@ type Source={input:string;eligible:boolean};
  * <workId>:<workVersion>:<activeEpoch>:<n>`, n in 1..3. The JS and SQL forms
  * below are the only two spellings and are tested to agree. */
 export function indexRequestKeyBase(scope:string,workId:string,version:string,epoch:bigint|string){return `index:${scope}:${workId}:${version}:${epoch}`;}
-export function indexRequestKeysSql(scope:string,workId:SQL,version:SQL,epoch:SQL){const base=sql`'index:'||${scope}||':'||${workId}::text||':'||${version}::text||':'||${epoch}::text`;return sql`(${base}||':1',${base}||':2',${base}||':3')`;}
+/** The only attempt numbers a request may use (normal retry budget). */
+const INDEX_ATTEMPT_NUMBERS=[1,2,3] as const;
+export function indexRequestKeys(base:string){return INDEX_ATTEMPT_NUMBERS.map(n=>`${base}:${n}`);}
+export function indexRequestKeysSql(scope:string,workId:SQL,version:SQL,epoch:SQL){const base=sql`'index:'||${scope}||':'||${workId}::text||':'||${version}::text||':'||${epoch}::text`;return sql`(${sql.join(INDEX_ATTEMPT_NUMBERS.map(n=>sql`${base}||${':'+n}`),sql`,`)})`;}
 /** SQL form of the migration refusal below (`migration && prior.length` after
  * the unresolved and committed branches): some attempt exists on this exact
  * manifest key, every one of them is http_failed or stale, and nothing for the
@@ -132,7 +135,7 @@ export async function indexEmbeddingSource(db:Db,input:IndexSourceInput,deps:Ind
  const client=deps.client??createEmbeddingClient({timeoutMs:5000,exchangeTimeoutMs:10000,beforeDispatch:dispatchGuard},policy,migration&&policy.activeSpace!==work.space?'building':'active');
  if(client.model!==work.space||client.dimensions!==undefined&&client.dimensions!==768)throw new EmbeddingIndexError('identity');
  const base=indexRequestKeyBase(migration?.manifestHash??'live',work.id,work.requested_version,policy.activeEpoch);
- const prior=await db.execute<{request_key:string;status:string;http_status:number|null;inflight_until:string;fresh:boolean;id:string}>(sql`SELECT request_key,status,http_status,id,(started_at+interval '30 seconds')::text AS inflight_until,started_at>clock_timestamp()-interval '30 seconds' AS fresh FROM embedding_index_attempts WHERE account_id=${work.account_id}::uuid AND (request_key IN (${base+':1'},${base+':2'},${base+':3'}) OR (profile_id=${work.profile_id}::uuid AND space=${work.space} AND source_kind=${work.source_kind} AND source_id=${work.source_id}::uuid AND input_scope=${work.input_scope} AND dispatch_family='index' AND status IN ('reserved','received','unknown'))) ORDER BY request_key`);
+ const prior=await db.execute<{request_key:string;status:string;http_status:number|null;inflight_until:string;fresh:boolean;id:string}>(sql`SELECT request_key,status,http_status,id,(started_at+interval '30 seconds')::text AS inflight_until,started_at>clock_timestamp()-interval '30 seconds' AS fresh FROM embedding_index_attempts WHERE account_id=${work.account_id}::uuid AND (request_key IN (${sql.join(indexRequestKeys(base).map(k=>sql`${k}`),sql`,`)}) OR (profile_id=${work.profile_id}::uuid AND space=${work.space} AND source_kind=${work.source_kind} AND source_id=${work.source_id}::uuid AND input_scope=${work.input_scope} AND dispatch_family='index' AND status IN ('reserved','received','unknown'))) ORDER BY request_key`);
  const checkpoint = (attemptId:string,requestKey:string):LiveEmbeddingCheckpoint => ({
   workId:work.id,version:snapshot.version,epoch:policy.activeEpoch,accountId:work.account_id,profileId:work.profile_id,
   sourceKind:work.source_kind,sourceId:work.source_id,scope:work.input_scope,inputHash:hash!,attemptId,requestKey,
@@ -156,7 +159,7 @@ export async function indexEmbeddingSource(db:Db,input:IndexSourceInput,deps:Ind
  const unresolved=prior.filter(row=>['reserved','received','unknown'].includes(row.status));
  if(!migration && unresolved.length===1 && unresolved[0]!.status==='received'){
   const received=unresolved[0]!;
-  if([base+':1',base+':2',base+':3'].includes(received.request_key)){
+  if(indexRequestKeys(base).includes(received.request_key)){
    const live=checkpoint(received.id,received.request_key);
    const retained=await readLiveEmbeddingCheckpoint(db,live);
    if(embeddingInSpace(retained,768,space)){
@@ -181,7 +184,7 @@ export async function indexEmbeddingSource(db:Db,input:IndexSourceInput,deps:Ind
  // http_failed or stale; unresolved ones threw above) is final for it.
  if(migration&&prior.length)return refusedUnderManifest('prior_attempt');
  if(prior.some(row=>row.status!=='http_failed'||row.http_status!==429&&(row.http_status===null||row.http_status<500))||prior.length>=3)throw new EmbeddingIndexNeedsRetry('provider_refused');
- const requestKey=base+':'+(prior.length+1);
+ const requestKey=indexRequestKeys(base)[prior.length]!;
  const attempt=await reserveEmbeddingIndexAttempt(db,{accountId:work.account_id,profileId:work.profile_id,requestKey,family:'index',space:work.space,activeEpoch:policy.activeEpoch,workId:work.id,workVersion:snapshot.version,kind:work.source_kind,sourceId:work.source_id,scope:work.input_scope,inputHash:hash!,inputBytes:Buffer.byteLength(initial.input)+Buffer.byteLength(EMBEDDING_2_SPACE.documentPrefix),...(migration??{})},{prove,claim:deps.beforeCommit});
  if(!attempt.reserved){
   if(attempt.status==='committed'||attempt.status==='received'){
