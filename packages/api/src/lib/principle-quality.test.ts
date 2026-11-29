@@ -99,9 +99,9 @@ describe('principleRepairNote', () => {
     const refused = [0, 1, 2].map(index => ({ index, issue: { reason: 'stock_phrase' as const, tokens: ['trust the process'] } }));
     // Signals and saves at their own full budgets: the notes still fit.
     const full = base(PRINCIPLE_INPUT_LIMITS.characters - 400);
-    const pad = (input: DistillPrinciplesInput, room: number) => {
+    const pad = (input: DistillPrinciplesInput, target: number) => {
       input.saves = [{ signalIds: ['s1'], material: '' }];
-      input.saves[0]!.material = 'y'.repeat(room - renderPrincipleDistillContext(input).length);
+      input.saves[0]!.material = 'y'.repeat(target - renderPrincipleDistillContext(input).length);
     };
     pad(full, PRINCIPLE_DISTILL_CONTEXT_MAX - PRINCIPLE_SAVE_LIMITS.repairCharacters);
     expect(renderPrincipleDistillContext(full).length).toBe(PRINCIPLE_DISTILL_CONTEXT_MAX - PRINCIPLE_SAVE_LIMITS.repairCharacters);
