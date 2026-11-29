@@ -292,9 +292,18 @@ describe("matching on meaning only", () => {
     expect(JSON.stringify(errors.mock.calls)).toContain(first);
     errors.mockRestore();
     await t.sql`UPDATE introduction_consents SET last_pass_at = NULL`;
-    await expect(sweepIntroductionPasses(t.db as never, async () => { throw new Error("connection ended"); })).rejects.toThrow("connection ended");
+    await expect(sweepIntroductionPasses(t.db as never, async () => { throw Object.assign(new Error("reset"), { code: "ECONNRESET" }); })).rejects.toThrow("reset");
     await expect(sweepIntroductionPasses(t.db as never, async () => { throw Object.assign(new Error("admin shutdown"), { code: "57P01" }); }))
       .rejects.toThrow("admin shutdown");
+    await expect(sweepIntroductionPasses(t.db as never, async () => { throw Object.assign(new Error("gone"), { cause: { code: "08006" } }); }))
+      .rejects.toThrow("gone");
+    /* A statement timeout and an error with no code at all are that person's. */
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect((await sweepIntroductionPasses(t.db as never, async (f) => {
+      if (f.profileId === first) throw Object.assign(new Error("canceling statement"), { code: "57014" });
+      throw new Error("no code");
+    })).failed).toBe(4);
+    quiet.mockRestore();
   });
 
   it("records last_pass_at only for a pass that evaluated matching, inside the job's ownership check", async () => {

@@ -62,7 +62,7 @@ import { introductionConsents, introductionMessages, introductions } from "../db
 import type { IntroductionSide } from "../db/index.js";
 import type { getDb } from "./db.js";
 import { EMBEDDING_2_SPACE } from "./embedding-2-space.js";
-import { safeErrorDiagnostic } from "./error-diagnostics.js";
+import { databaseSqlState, safeErrorDiagnostic } from "./error-diagnostics.js";
 import { checkThemeLine, indexMaterial, namePartsOf, themeTouchesName, type LeakReason, type MaterialIndex, type RawMaterial } from "./introduction-leak-check.js";
 import { closeness, MATCH_FLOOR, MIN_SIGNALS, preparePerson, prepareThemes, sayableTheme, themeHolderCounts, type Vector } from "./introduction-meaning.js";
 import { INTRODUCTION_THEMES, introductionsK, themeEmbeddingInput, writeIntroductionLine, type LineLocale } from "./introduction-themes.js";
@@ -515,17 +515,19 @@ const RETRY_SQL = sql.raw(`interval '${SWEEP_RETRY_HOURS} hours'`);
 
 export interface SweepResult { queued: number; skipped: number; failed: number }
 
-/* drizzle wraps the driver's error; the Postgres code is on its cause. */
-const pgCode = (error: unknown): string | undefined =>
-  (error as { cause?: { code?: string } } | null)?.cause?.code ?? (error as { code?: string } | null)?.code;
-/* The database itself is unreachable or going away (no SQL state at all, a
-   connection class 08 or operator intervention class 57 state, a timeout):
-   no person's pass is to blame, so the sweep stops and the run records one
-   fault. */
-const connectionFailure = (error: unknown): boolean => {
-  const code = pgCode(error);
-  if (!code) return true;
-  return /^(08|57)/u.test(code) || /timeout|timed out|CONNECT_TIMEOUT|CONNECTION_/iu.test(String(code));
+/* The database itself was lost, as the shared diagnostic classifies it: a
+   transport failure (a reset, refused or closed connection, wrapped or not),
+   a connection class 08 state, or the server shutting down (57P01 to 57P03).
+   No person's pass is to blame, so the sweep stops and the run records one
+   fault. Anything else, a statement timeout (57014) or an error with no code
+   at all included, is that person's failure. */
+const SHUTDOWN_STATES = new Set(["57P01", "57P02", "57P03"]);
+const databaseLost = (error: unknown): boolean => {
+  const failure = safeErrorDiagnostic(error);
+  if (failure.category === "transport") return true;
+  const state = databaseSqlState(error);
+  if (failure.category === "database" && failure.code !== undefined && state === undefined) return true;
+  return state !== undefined && (state.startsWith("08") || SHUTDOWN_STATES.has(state));
 };
 
 /**
@@ -541,7 +543,7 @@ const connectionFailure = (error: unknown): boolean => {
  * meanwhile (a foreign key failure) is skipped. A database that cannot be
  * reached stops the sweep and propagates (one fault for the run). Any other
  * failure is logged by id with a safe diagnostic, counted, and the sweep
- * goes on: every page reads past the people already tried this run, so a
+ * goes on: every page reads past the people whose attempt failed this run, so a
  * person who keeps failing never holds the others back. The caller records
  * a maintenance fault when anything failed.
  */
@@ -550,7 +552,9 @@ export async function sweepIntroductionPasses(db: Db, enqueue: (followUp: Follow
   const perWeek = options.perWeek ?? INTRODUCTIONS_PER_WEEK;
   const until = Date.now() + (options.budgetMs ?? SWEEP_BUDGET_MS);
   const result: SweepResult = { queued: 0, skipped: 0, failed: 0 };
-  const tried = new Set<string>();
+  /* People whose attempt errored this run: passed back as one uuid[] so the
+     next page reads past them (claimed people leave the due set anyway). */
+  const errored: string[] = [];
   for (;;) {
     const due = (await db.execute(sql`
       SELECT c.profile_id AS "profileId" FROM introduction_consents c JOIN profiles p ON p.id = c.profile_id
@@ -560,14 +564,12 @@ export async function sweepIntroductionPasses(db: Db, enqueue: (followUp: Follow
          AND NOT ${OPEN_FOR(sql`c.profile_id`)}
          AND ${OFFERED_THIS_WEEK(sql`c.profile_id`)} < ${perWeek}
          AND introduction_meaning_count(c.profile_id) >= introduction_min_signals()
-         ${tried.size ? sql`AND c.profile_id <> ALL (ARRAY[${sql.join([...tried].map((id) => sql`${id}::uuid`), sql`, `)}])` : sql``}
+         AND NOT (c.profile_id = ANY(${`{${errored.join(",")}}`}::uuid[]))
        ORDER BY c.last_pass_at NULLS FIRST, c.profile_id
        LIMIT ${options.batch ?? SWEEP_BATCH}`)) as unknown as Array<{ profileId: string }>;
-    const fresh = due;
-    if (!fresh.length) return result;
-    for (const { profileId } of fresh) {
+    if (!due.length) return result;
+    for (const { profileId } of due) {
       if (Date.now() >= until) return result;
-      tried.add(profileId);
       try {
         const queued = await db.transaction(async (tx) => {
           const claimed = await tx.execute(sql`UPDATE introduction_consents SET last_pass_at = now()
@@ -579,8 +581,9 @@ export async function sweepIntroductionPasses(db: Db, enqueue: (followUp: Follow
         });
         if (queued) result.queued += 1; else result.skipped += 1;
       } catch (error) {
-        if (pgCode(error) === "23503") { result.skipped += 1; continue; }
-        if (connectionFailure(error)) throw error;
+        if (databaseLost(error)) throw error;
+        errored.push(profileId);
+        if (databaseSqlState(error) === "23503") { result.skipped += 1; continue; }
         result.failed += 1;
         console.error("[introductions] sweep could not queue a pass", JSON.stringify({ profileId, error: safeErrorDiagnostic(error) }));
       }
@@ -745,7 +748,7 @@ export async function matchIntroductionsForProfile(db: Db, profileId: string, op
 /* The latest evaluation is recorded; a stamp later than it (a claim made
    after this pass began) is never moved earlier. */
 const markPassed = (tx: Pick<Db, "execute">, profileId: string) =>
-  tx.execute(sql`UPDATE introduction_consents SET last_pass_at = GREATEST(coalesce(last_pass_at, now()), now())
+  tx.execute(sql`UPDATE introduction_consents SET last_pass_at = GREATEST(last_pass_at, now())
     WHERE profile_id = ${profileId}::uuid`);
 
 /** Each person's current active-signal vectors in the space, the most recent first. Vectors only. */
