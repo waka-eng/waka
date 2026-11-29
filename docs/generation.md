@@ -1158,25 +1158,22 @@ suffix is no longer forced. Its prompt carries invented examples and
 anti-examples, and its parser applies the dash, stock-phrase and Korean
 gates. It reads each save through `renderSaveMaterial`, so an image, link or
 recording saved without typed words counts: a save is read when its rendering
-carries anything, and one still being read is skipped until it is ready. An
-attachment's enrichment finishing `ready` asks for the hunch the capture could
-not: only for an app save with no typed words, while no reading is live, under
-its own key (`generate_hunch:…:enriched:…`), inserted only (a conflict
-does nothing), so a concurrent or later enrichment never resets or re-runs it.
-The hunch for a burst of saves belongs to its newest save. A save's job
-looks only at hunch jobs of newer saves of the same profile, of any age, and
-never at hunches older saves wrote. It is done once a newer save's job has
-run. It waits while a newer save's job is pending, or running on a live lease
-(a lock older than the queue's `STALE_LOCK_SECONDS` never blocks): held, its
-attempt returned, until that job is due, never sooner than 30 seconds nor
-later than five minutes, and after an hour of waiting it settles without
-writing. A save that asked for nothing (an agent's save) never counts, and a
-newer job that failed for good leaves the older one to write, so one failed
-job never silences the hunch. A job whose own save was deleted or excluded
-settles with no model call. The write holds a per-profile advisory lock and
-asks again under it: if a newer save asked while it was thinking, it writes
-nothing, so a hunch from older material never takes the newest save's turn,
-and two writers can never leave two pending hunches.
+carries anything, and one still being read is skipped until it is ready. Every
+ask goes to the profile's ONE hunch job (`generate_hunch:<profile>`, round 4,
+2026-11-29): a typed app save at capture, an app save with no typed words
+once its attachment reading is `ready` (only while the hunch still reads it,
+among the newest saves), and a Not quite (run at once: the person is
+waiting). A pending job is pushed to `HUNCH_DEBOUNCE_MS` (8 seconds) after the
+latest ask, never later than `HUNCH_DEBOUNCE_MAX_MS` (20 seconds) after the
+burst's first, inside the half minute the home screen polls; a running job is
+flagged to run once more after; a settled one starts a new burst with fresh
+attempts. When it runs it reads the profile's newest saves at that moment, so
+a burst is read once and the hunch is for its newest save. A failed run is
+retried by the queue's ordinary policy, and after it fails for good the next
+ask starts it again. An agent's save asks for nothing. The write holds a
+per-profile advisory lock, so even two overlapping writers (a reclaimed
+lease) leave one pending hunch. Per-save hunch jobs queued before round 4 make
+no call when claimed: they ask the profile's job and settle.
 
 ### 4. What code enforces after the model answers
 
@@ -1778,12 +1775,13 @@ in an image, a link's title. Never WAKA's onboarding or reflection question,
 a machine's description of a picture or page, a hostname or a file name.
 Proper nouns do not count, since principles stay free of them: in "Jeju Olle
 trail" only the trail does, and saves that offer only names leave nothing to
-ask for. A word is a proper noun only when, in running prose, it is
-capitalised mid-sentence or stands in a run of capitalised words (even one
-opening a sentence: "Jeju Olle changed me"), and is never written in lower
-case in those saves. A title, a markdown heading, a bullet line, a Title Case
-line of four words or more, and a lone capital after an ellipsis are never
-evidence of a name; a short answer ("With Minji") is prose. Korean
+ask for. A word is a proper noun only when it is capitalised mid-sentence in
+mixed case running prose and never written in lower case in those saves. A
+sentence's first word (or the word after an ellipsis) is never a name, nor is
+any word of a title, a markdown heading, a bullet line, or a line whose words
+are all capitalised ("Rainy Morning Walk", "With Minji"). The gate may let a
+name through this way; the prompt already forbids names, and a good principle
+is never dropped for one. Korean
 words meet across particles (책은 and 책을, 집으로 and 집에서); a conjugated act
 may stay apart. The gate is silent across scripts. A candidate must also
 carry no dash, none of the reading's stock phrases nor the self-help tells in
@@ -1795,9 +1793,9 @@ each refused candidate by its number, a controlled instruction and only its
 own offending words, never its statement or any save. The repair's receipt
 is keyed by its notes and the gate's version (`PRINCIPLE_GATE_VERSION`, also
 in the work fingerprint), so a cached repair answers only the same refusal,
-and candidates are counted by slot: the first pass's candidate and its
-repair are one candidate, dropped at most once and not at all when the
-repair passes. The whole repair
+and the log line reports `refusedFirstPass` and `refusedAfterRepair`
+separately. `dropped` counts what failed the structural checks in either pass
+and what the voice gates refused in the last pass that ran. The whole repair
 context stays within the provider ceiling (the saves' budget leaves room for
 it); when not even one note fits, no repair is asked. What still fails is
 dropped. The repair sits outside the four-calls-per-pass cap, so a repairing

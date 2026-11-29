@@ -1,10 +1,12 @@
-/** A HUNCH FOR A SAVE WITH NO TYPED WORDS, ASKED ONCE (code review, 2026-11-28).
+/** A HUNCH FOR A SAVE WITH NO TYPED WORDS, ONCE ITS READ LANDS (code review,
+ * 2026-11-28; one profile job since round 4, 2026-11-29).
  *
  * WHAT THIS MOCKS, AND WHY: nothing; the enqueue runs on real disposable SQL
  * through the queue's own connection, pointed at the test schema. */
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
-import { claimReadingHarness, enqueueHunchAfterEnrichment, enqueueTopOfMindRefresh } from './queue.js';
+import { HUNCH_SAVES } from './hunches.js';
+import { claimReadingHarness, enqueueHunchAfterEnrichment, enqueueTopOfMindRefresh, hunchJobKey } from './queue.js';
 
 let t: TestDatabase, originalUrl: string, profileId: string, saveId: string;
 beforeAll(async () => {
@@ -20,17 +22,21 @@ beforeEach(async () => {
   const [account] = await t.sql`INSERT INTO accounts(email) VALUES ('enriched@example.test') RETURNING id`;
   const [profile] = await t.sql`INSERT INTO profiles(account_id,type,name) VALUES (${account.id},'human','Reader') RETURNING id`;
   profileId = profile.id as string;
-  const [save] = await t.sql`INSERT INTO inspirations(profile_id,text,kind) VALUES (${profileId},'','image') RETURNING id`;
+  const [save] = await t.sql`INSERT INTO inspirations(profile_id,text,kind,created_at) VALUES (${profileId},'','image',now() - interval '1 day') RETURNING id`;
   saveId = save.id as string;
 });
 const jobs = () => t.sql`SELECT status::text, idempotency_key FROM background_jobs WHERE type='generate_hunch' AND profile_id=${profileId}`;
 
-it('asks once per save, and never resets a hunch job that already ran', async () => {
+it("asks the profile's one hunch job, collapsing repeated reads, and nothing for a save the hunch no longer reads", async () => {
   expect(await enqueueHunchAfterEnrichment(profileId, saveId)).not.toBeNull();
-  expect(await enqueueHunchAfterEnrichment(profileId, saveId)).toBeNull();
+  // A second read of the same save lands while the first ask still waits: one job.
+  expect((await enqueueHunchAfterEnrichment(profileId, saveId))?.created).toBe(false);
+  expect(await jobs()).toEqual([{ status: 'pending', idempotency_key: hunchJobKey(profileId) }]);
+  // Newer saves push it out of what a hunch reads: a re-read of it asks nothing.
+  await t.sql`INSERT INTO inspirations(profile_id,text) SELECT ${profileId}::uuid, 'a newer save ' || n FROM generate_series(1, ${HUNCH_SAVES}::int) n`;
   await t.sql`UPDATE background_jobs SET status='succeeded' WHERE type='generate_hunch'`;
   expect(await enqueueHunchAfterEnrichment(profileId, saveId)).toBeNull();
-  expect(await jobs()).toEqual([{ status: 'succeeded', idempotency_key: `generate_hunch:${profileId}:enriched:${saveId}` }]);
+  expect(await jobs()).toEqual([{ status: 'succeeded', idempotency_key: hunchJobKey(profileId) }]);
 });
 
 it('asks nothing once a reading shows something', async () => {

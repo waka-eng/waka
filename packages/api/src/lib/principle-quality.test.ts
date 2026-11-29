@@ -58,16 +58,19 @@ describe('their nouns, in Korean and without names', () => {
     expect(principleVoiceIssue('Go back to Jeju before a big choice.', olle, 'en-US')).toEqual({ reason: 'names_nothing' });
     // Saves that offer only names give the gate nothing to ask for.
     expect(principleVoiceIssue('Go somewhere quiet before a big choice.', ['Again with Minji and Jiho.'], 'en-US')).toBeNull();
+    expect([...properNouns(['Again with Minji and Jiho.'])].sort()).toEqual(['jiho', 'minji']);
     // Not names: a title's words, a heading, a bullet, Title Case, the word after an ellipsis.
     expect(properNouns([{ text: 'Walking The Jeju Olle Trail', title: true }])).toEqual(new Set());
     expect(properNouns(['# Packing For Jeju', '- Ferry tickets for Jeju', 'Notes On The Olle Route And Weather'])).toEqual(new Set());
     expect(properNouns(['We walked a while… Ferries were late.'])).toEqual(new Set());
     expect(principleVoiceIssue('Book the ferry to Jeju early.', [{ text: 'Ferry To Jeju', title: true }], 'en-US')).toBeNull();
-    // A short answer is prose: its capitals may be names.
-    expect(properNouns(['With Minji'])).toContain('minji');
-    // A run of capitals is a name, even opening a sentence.
-    expect([...properNouns(['Jeju Olle changed me.'])].sort()).toEqual(['jeju', 'olle']);
-    expect(principleVoiceIssue('Walk Jeju before deciding.', ['Jeju Olle changed me.'], 'en-US')).toEqual({ reason: 'names_nothing' });
+    // A line whose words are all capitalised gives ordinary words, never names.
+    expect(properNouns(['With Minji', 'Rainy Morning Walk', 'Walk of the Day'])).toEqual(new Set());
+    expect(principleVoiceIssue('Take the rainy morning walk before deciding.', ['Rainy Morning Walk'], 'en-US')).toBeNull();
+    // A sentence's first word is never a name; a capital mid-sentence in mixed case prose is.
+    expect([...properNouns(['Jeju Olle changed me.'])]).toEqual(['olle']);
+    // The gate may let a name through this way: it never drops a good principle for one.
+    expect(principleVoiceIssue('Walk Jeju before deciding.', ['Jeju Olle changed me.'], 'en-US')).toBeNull();
     // A word written in lower case anywhere is an ordinary word.
     expect(properNouns(['Trail notes.', 'The Trail at dawn.', 'a trail']).has('trail')).toBe(false);
   });

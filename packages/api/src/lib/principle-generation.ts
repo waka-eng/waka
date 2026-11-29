@@ -623,11 +623,10 @@ export async function refreshPrinciplesForProfile(
   /* IN THE PERSON'S OWN NOUNS (insight goal, phase 5). A candidate that
      clears the structural checks must also reuse a concrete word from the
      saves shown behind its cited signals and pass the reader's voice gates.
-     Returns what those gates refused. */
-  /* Candidates are counted by slot: the first pass's candidate i and the
-     repair's candidate i are one candidate, dropped at most once. */
-  const droppedSlots=new Set<number>(),validSlots=new Set<number>();
+     Returns what those gates refused, and how many failed the structural
+     checks first. */
   const screen=(candidates:PrincipleCandidate[])=>{
+    let unsound=0;
     const refused:Array<{index:number;issue:PrincipleVoiceIssue}>=[];
     for (const [index,candidate] of candidates.slice(0, PRINCIPLE_MAX_CANDIDATES_PER_RUN).entries()) {
       const statement = candidate.statement.trim();
@@ -657,23 +656,21 @@ export async function refreshPrinciplesForProfile(
         cited.some(id=>!activeIds.has(id)) ||
         (!ordinaryCandidate && !assigned)
       ) {
-        droppedSlots.add(index);
+        unsound += 1;
         continue;
       }
       const issue=principleVoiceIssue(statement,cited.flatMap(id=>shownSaves.get(id)?.texts??[]),preferredLocale);
       if (issue) {
         refused.push({index,issue});
-        droppedSlots.add(index);
         continue;
       }
       const accepted={ ...candidate, statement, citedSignalIds: cited };
       valid.push(accepted);
-      validSlots.add(index);
       if(assigned){firstCandidate=accepted;firstOriginals=assigned;firstDirect=direct;}
     }
-    return refused;
+    return {refused,unsound};
   };
-  const refused=screen(distilled.candidates);
+  const {refused,unsound}=screen(distilled.candidates);
   /* ONE REPAIR, only when the voice gates refused everything that was
      otherwise sound: the reasons (controlled codes, the candidate's number
      and its own offending words, never source text) go back once; what
@@ -681,15 +678,18 @@ export async function refreshPrinciplesForProfile(
      outside the per-pass call cap, so it never takes a grounding or
      comparison call from the pass, and inside the hourly account budget.
      When not even one note fits the context ceiling, no repair is asked. */
-  let repairRefused:typeof refused|null=null;
+  let repairRefused:typeof refused|null=null,repairUnsound=0;
   const repairInput=!valid.length&&refused.length?principleRepairInput(distillInput,refused):null;
   if(repairInput){
     // Keyed by the notes and the gate's version, so a cached repair answers only the same refusal.
     const repairKey=createHash('sha256').update(JSON.stringify([PRINCIPLE_GATE_VERSION,repairInput.repair])).digest('hex').slice(0,32);
     const repaired=await work.run(`distill:repair:${repairKey}`,()=>provider.distillPrinciples(repairInput),distill(repairInput),{outsidePassCap:true});
-    repairRefused=screen(repaired.candidates);
+    ({refused:repairRefused,unsound:repairUnsound}=screen(repaired.candidates));
   }
-  result.dropped+=[...droppedSlots].filter(slot=>!validSlots.has(slot)).length;
+  /* Dropped: what failed the structural checks in either pass, and what the
+     voice gates refused in the last pass that ran (a first pass's refusals
+     sent to the repair were rewritten, not dropped twice). */
+  result.dropped+=unsound+repairUnsound+(repairRefused??refused).length;
   const voiceCounts=(rows:typeof refused)=>rows.reduce<Record<string,number>>((counts,{issue})=>({...counts,[issue.reason]:(counts[issue.reason]??0)+1}),{});
   if(valid.length){
     const citedIds=new Set(valid.flatMap(row=>row.citedSignalIds));
@@ -720,6 +720,7 @@ export async function refreshPrinciplesForProfile(
   console.info('[principles] distillation assessment',JSON.stringify({profileId:input.profileId,mode:material.mode,
     signals:distillInput.signals.length,saves:distillInput.saves?.length??0,excerpts:distillInput.firstSaveExcerpts?.length??0,
     proposed:distilled.candidates.length,voiceRefused:voiceCounts(refused),repaired:repairRefused!==null,
+    refusedFirstPass:refused.length,refusedAfterRepair:repairRefused?.length??0,
     ...(repairRefused?{repairRefused:voiceCounts(repairRefused)}:{}),dropped:result.dropped,
     standing:valid.map(row=>({citedSignalIds:row.citedSignalIds,saveIds:[...new Set(row.citedSignalIds.flatMap(id=>shownSaves.get(id)?.saveIds??[]))]}))}));
   if(valid.some(candidate=>candidate!==firstCandidate))valid=valid.filter(candidate=>candidate!==firstCandidate);

@@ -130,7 +130,7 @@ import {EmbeddingProviderUnavailableError} from './embedding-provider.js';
  * Splitting the guard from the claim is the one move that must not be made.
  */
 
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {AsyncLocalStorage} from 'node:async_hooks';
 
 import {
@@ -187,7 +187,7 @@ import {
 } from "./signal-derivation.js";
 import { isSupportedLocale } from "./locales.js";
 import { loadReflectionQuestionContext } from './reflection-question-context.js';
-import { hasLiveReading, HUNCH_RECHECK_MAX_MS, writeHunchForProfile } from './hunches.js';
+import { hasLiveReading, HUNCH_SAVES, writeHunchForProfile } from './hunches.js';
 import { writeSaveReaction } from './save-reactions.js';
 import { introductionsAvailable, matchIntroductionsForProfile, type FollowUp } from './introductions.js';
 import { loadReviewQuestionContext } from './review-dialogue-context.js';
@@ -692,40 +692,85 @@ export async function enqueueTopOfMindRefresh(
   return { jobId: job.id, requestVersion: job.requestVersion, created: job.created };
 }
 
-/** What a hunch job was asked after: a save, or a Not quite on a hunch. */
-export type GenerateHunchPayload = { inspirationId: string } | { afterHunchId: string };
+/** The profile's one hunch job. `burstStartedAt` caps the debounce; the
+ * per-save shapes are jobs queued before round 4, collapsed when claimed. */
+export type GenerateHunchPayload = { burstStartedAt: string } | { inspirationId: string } | { afterHunchId: string };
+
+/** A burst of saves is read once, this long after its last save... */
+export const HUNCH_DEBOUNCE_MS = 8_000;
+/** ...and never later than this after its first, however steady the stream.
+ * Kept inside the half minute the home screen polls for a hunch after a save. */
+export const HUNCH_DEBOUNCE_MAX_MS = 20_000;
+
+/** The profile's hunch job key: one per profile, never per save. */
+export function hunchJobKey(profileId: string): string {
+  return `generate_hunch:${profileId}`;
+}
+
+/**
+ * ONE DEBOUNCED HUNCH JOB PER PROFILE (code review round 4, 2026-11-29).
+ * Every ask (a save, a read landing, a Not quite) upserts the same job:
+ * pending, its run is pushed to `HUNCH_DEBOUNCE_MS` from now, capped at
+ * `HUNCH_DEBOUNCE_MAX_MS` after the burst's first ask (`immediate` runs it
+ * now); running, it is flagged to run once more after; settled, it starts a
+ * new burst with fresh attempts. When it runs it reads the profile's newest
+ * saves at that moment, so the hunch is always for the newest save. Only
+ * while no reading is live.
+ */
+export async function enqueueProfileHunch(profileId: string,
+  transaction?: Pick<ReturnType<typeof getDb>, "execute" | "select">, options: { immediate?: boolean } = {}): Promise<EnqueueResult | null> {
+  if (await hasLiveReading(transaction ?? getDb(), profileId)) return null;
+  const delay = options.immediate ? 0 : HUNCH_DEBOUNCE_MS;
+  const rows = await (transaction ?? getDb()).execute(sql`
+    INSERT INTO background_jobs (profile_id, type, payload, max_attempts, idempotency_key, run_after)
+    VALUES (${profileId}::uuid, 'generate_hunch'::background_job_type, jsonb_build_object('burstStartedAt', now()),
+      ${DEFAULT_MAX_ATTEMPTS}, ${hunchJobKey(profileId)}, now() + (${delay} || ' milliseconds')::interval)
+    ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL
+    DO UPDATE SET
+      request_version = background_jobs.request_version + 1,
+      status = CASE WHEN ${TERMINAL_JOB_STATUS} THEN 'pending'::background_job_status ELSE background_jobs.status END,
+      payload = CASE WHEN ${TERMINAL_JOB_STATUS} THEN EXCLUDED.payload ELSE background_jobs.payload END,
+      attempts = CASE WHEN ${TERMINAL_JOB_STATUS} THEN 0 ELSE background_jobs.attempts END,
+      run_after = CASE
+        WHEN ${TERMINAL_JOB_STATUS} THEN EXCLUDED.run_after
+        WHEN background_jobs.status = 'pending'::background_job_status THEN LEAST(EXCLUDED.run_after,
+          coalesce((background_jobs.payload->>'burstStartedAt')::timestamptz, now()) + (${HUNCH_DEBOUNCE_MAX_MS} || ' milliseconds')::interval)
+        ELSE background_jobs.run_after
+      END,
+      locked_at = CASE WHEN ${TERMINAL_JOB_STATUS} THEN NULL ELSE background_jobs.locked_at END,
+      last_error = CASE WHEN ${TERMINAL_JOB_STATUS} THEN NULL ELSE background_jobs.last_error END,
+      rerun_requested = CASE WHEN ${RUNNING_JOB_STATUS} THEN true WHEN ${TERMINAL_JOB_STATUS} THEN false ELSE background_jobs.rerun_requested END,
+      updated_at = now()
+    RETURNING id, request_version::text AS "requestVersion", (xmax = 0) AS created
+  `);
+  const [job] = rows as unknown as Array<{ id: string; requestVersion: string; created: boolean }>;
+  if (!job) throw new Error('Failed to enqueue generate_hunch job');
+  // A transaction caller's commit wakes the worker, as every keyed job's does.
+  if (!transaction) {
+    if (shouldAutoDrainBackgroundJobs()) scheduleBackgroundJobDrain();
+    else await wakeBackgroundWorker();
+  }
+  return { jobId: job.id, requestVersion: job.requestVersion, created: job.created };
+}
 
 /** A hunch after a save, while the profile has no reading yet (insight goal,
- * phase 3). Keyed by the save, so a retried capture asks once. */
-export async function enqueueHunchAfterSave(profileId: string, inspirationId: string,
+ * phase 3): the profile's one debounced job. */
+export async function enqueueHunchAfterSave(profileId: string, _inspirationId: string,
   transaction?: Pick<ReturnType<typeof getDb>, "execute" | "select">): Promise<EnqueueResult | null> {
-  if (await hasLiveReading(transaction ?? getDb(), profileId)) return null;
-  return enqueueKeyedJob({ profileId, type: "generate_hunch", payload: { inspirationId },
-    idempotencyKey: `generate_hunch:${profileId}:save:${inspirationId}` }, transaction);
+  return enqueueProfileHunch(profileId, transaction);
 }
 
 /** A hunch for a save that had no typed words, once its attachment reading
- * is ready. Asked at most once per save: a distinct key, and never a reset of
- * a job that already ran (a second attachment, or a re-read, asks nothing). */
+ * is ready. Only for a save the hunch still reads (among the newest), so a
+ * re-read of an old save asks nothing; concurrent reads of one save collapse
+ * into the profile's one debounced job. */
 export async function enqueueHunchAfterEnrichment(profileId: string, inspirationId: string): Promise<EnqueueResult | null> {
   const db = getDb();
-  if (await hasLiveReading(db, profileId)) return null;
-  const idempotencyKey = `generate_hunch:${profileId}:enriched:${inspirationId}`;
-  /* INSERT ONLY (code review, 2026-11-28): a concurrent second enrichment
-     must not reset or re-run the job, so a conflict does nothing at all,
-     unlike the keyed upsert other work uses. */
-  const rows = await db.execute(sql`
-    INSERT INTO background_jobs (profile_id, type, payload, max_attempts, idempotency_key, run_after)
-    VALUES (${profileId}::uuid, 'generate_hunch'::background_job_type, ${JSON.stringify({ inspirationId })}::jsonb,
-      ${DEFAULT_MAX_ATTEMPTS}, ${idempotencyKey}, now())
-    ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
-    RETURNING id, request_version::text AS "requestVersion"
-  `);
-  const [job] = rows as unknown as Array<{ id: string; requestVersion: string }>;
-  if (!job) return null;
-  if (shouldAutoDrainBackgroundJobs()) scheduleBackgroundJobDrain();
-  else await wakeBackgroundWorker();
-  return { jobId: job.id, requestVersion: job.requestVersion, created: true };
+  const recent = await db.select({ id: inspirations.id }).from(inspirations)
+    .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt)))
+    .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(HUNCH_SAVES);
+  if (!recent.some(row => row.id === inspirationId)) return null;
+  return enqueueProfileHunch(profileId);
 }
 
 /** The one job a save's reaction is, by save. */
@@ -792,11 +837,11 @@ export async function settleReactionAfterFailedRead(job: Pick<BackgroundJob, "pr
   }
 }
 
-/** A new hunch that must honour the Not quite on `hunchId`. */
-export async function enqueueHunchAfterCorrection(profileId: string, hunchId: string,
-  transaction?: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> {
-  return enqueueKeyedJob({ profileId, type: "generate_hunch", payload: { afterHunchId: hunchId },
-    idempotencyKey: `generate_hunch:${profileId}:after:${hunchId}` }, transaction);
+/** A new hunch that must honour the Not quite on a hunch: the profile's one
+ * job, run now (the person is waiting). The correction is read with the saves. */
+export async function enqueueHunchAfterCorrection(profileId: string, _hunchId: string,
+  transaction?: Pick<ReturnType<typeof getDb>, "execute" | "select">): Promise<EnqueueResult | null> {
+  return enqueueProfileHunch(profileId, transaction, { immediate: true });
 }
 
 /** A match pass for a person who is free now, or will be at `runAfter` (an
@@ -1349,17 +1394,16 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       });return;
     }
     case "generate_hunch": {
-      const save = readString(job.payload, "inspirationId"), after = readString(job.payload, "afterHunchId");
-      if (!save && !after) return dropPoisonPayload(job);
+      /* A per-save job queued before round 4 makes no call: it asks the
+         profile's one job (now, since it already waited) and settles. */
+      if (readString(job.payload, "inspirationId") || readString(job.payload, "afterHunchId")) {
+        await enqueueProfileHunch(job.profileId, undefined, { immediate: true });
+        return;
+      }
+      if (!readString(job.payload, "burstStartedAt")) return dropPoisonPayload(job);
       const provider = await getDefaultModelProvider();
-      let wakeAt = new Date(Date.now() + HUNCH_RECHECK_MAX_MS);
-      const outcome = await writeHunchForProfile(getDb(), provider, { profileId: job.profileId,
-        ...(save ? { newestId: save, askedAt: coerceDate(job.createdAt), staleLockSeconds: STALE_LOCK_SECONDS, onWaiting: (at: Date) => { wakeAt = at; } } : {}),
+      await writeHunchForProfile(getDb(), provider, { profileId: job.profileId,
         beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
-      /* A newer save's hunch job is still to run: look again when it is due,
-         so this one writes if that one fails for good. A hold returns the
-         attempt; after an hour of waiting the job settles unwritten. */
-      if (outcome === 'waiting') throw new BackgroundJobHeldError(wakeAt, 'A newer save writes the hunch first');
       return;
     }
     case "react_to_save": {

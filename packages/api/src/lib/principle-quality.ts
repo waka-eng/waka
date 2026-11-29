@@ -116,38 +116,34 @@ const CAPITALIZED = /^\p{Lu}\p{Ll}/u;
 /** A line that is not running prose: a heading, a bullet, or Title Case. */
 function headingLine(line: string): boolean {
   if (/^\s*(?:#|[-*•·▪◦]|\d+[.)])\s*/u.test(line)) return true;
-  /* Title Case only from four words up: a short answer ("With Minji") is
-     prose, and its capitals may be names. */
+  /* A line whose words are all capitalised (a title, a short note such as
+     "Rainy Morning Walk" or "With Minji"; short words like "of" aside) is
+     not running prose: its words are ordinary words. */
   const words = line.match(/\p{Script=Latin}[\p{L}'’]*/gu) ?? [];
-  if (words.length < 4) return false;
   const long = words.filter(word => word.length > 3);
-  return long.length >= 2 && long.filter(word => CAPITALIZED.test(word)).length >= long.length * 0.8;
+  return words.length > 0 && words.every(word => CAPITALIZED.test(word) || (word.length <= 3 && !/^\p{Lu}/u.test(word) && long.length > 0))
+    && (long.length === 0 ? words.every(word => CAPITALIZED.test(word)) : long.every(word => CAPITALIZED.test(word)));
 }
 
-/** Latin words the saves write as names, in running prose: a capitalized
- * word mid-sentence, or every word of a run of capitalized words, even one
- * opening a sentence ("Jeju Olle changed me"). Never a word written in
- * lower case anywhere. A title, a markdown heading, a bullet line, a Title
- * Case line of four words or more, and a lone capital after an ellipsis or
- * a sentence end are not evidence of a name. */
+/** Latin words the saves write as names: capitalized mid-sentence in mixed
+ * case running prose, and never written in lower case anywhere. A word
+ * opening a sentence (or following an ellipsis) is never a name, nor is any
+ * word of a title, a markdown heading, a bullet line or a line whose words
+ * are all capitalised. The gate may let a name through this way; the prompt
+ * already forbids names, and a good principle is never dropped for one. */
 export function properNouns(sources: ReadonlyArray<string | PrincipleGateSource>): Set<string> {
   const named = new Set<string>(), plain = new Set<string>();
   for (const source of sources) {
     const { text, title } = typeof source === 'string' ? { text: source, title: undefined } : source;
     for (const line of text.normalize('NFKC').split('\n')) {
       const prose = !title && !headingLine(line);
-      const tokens = [...line.matchAll(/\p{Script=Latin}[\p{L}\p{N}'’]*/gu)];
-      const capital = (index: number) => Boolean(tokens[index] && CAPITALIZED.test(tokens[index]![0]));
-      const joined = (left: number, right: number) => capital(left) && capital(right)
-        && /^[ \t]+$/u.test(line.slice(tokens[left]!.index! + tokens[left]![0].length, tokens[right]!.index));
-      tokens.forEach((match, index) => {
+      for (const match of line.matchAll(/\p{Script=Latin}[\p{L}\p{N}'’]*/gu)) {
         const word = match[0];
-        if (/^\p{Ll}/u.test(word)) { plain.add(word.toLowerCase()); return; }
-        if (!prose || !CAPITALIZED.test(word)) return;
+        if (/^\p{Ll}/u.test(word)) { plain.add(word.toLowerCase()); continue; }
+        if (!prose || !CAPITALIZED.test(word)) continue;
         const before = line.slice(0, match.index).trimEnd();
-        const opening = !before || /[.!?:;"“”(…]$/u.test(before);
-        if (!opening || joined(index - 1, index) || joined(index, index + 1)) named.add(word.toLowerCase());
-      });
+        if (before && !/[.!?:;"“”(…]$/u.test(before)) named.add(word.toLowerCase());
+      }
     }
   }
   return new Set([...named].filter(word => !plain.has(word)));
