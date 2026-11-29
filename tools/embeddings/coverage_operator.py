@@ -14,7 +14,7 @@ import subprocess
 import sys
 import types
 
-COMMON_SHA='21753f392b258d68d9d517d6b4230d2fca89902f29a51f9795c623316a4ddc5c'
+COMMON_SHA='f38f7d42e45be7e4993e556bbbd363f1cd09ba2ff30c84c9daf2468e9f310872'
 def _load_common():
     # Execute only the shared table/gate bytes this hashed wrapper pins.
     path=Path(__file__).with_name('operator_common.py')
@@ -75,7 +75,7 @@ def run_verified(a,bundle):
     CHILD_STARTED=True
     # Read only, but still never killed: it ends on its own <=60 s budget.
     r,child=common.run_child(['node',bundle,'--execute-reviewed','--approved-sha',a.approved_bundle_sha],input=json.dumps(payload),env=env,deadline=70,hard_kill=False,tool='coverage')
-    if r is None:raise Refusal('abandoned_child_may_still_run' if child['abandoned'] else 'child_deadline_child_may_still_run')
+    if r is None:raise Refusal('child_deadline_child_may_still_run')
     payload.clear();runtime.clear();uri=None
     if len(r.stdout.encode())>16384:raise Refusal('receipt_size')
     receipt=json.loads(r.stdout)
@@ -101,7 +101,6 @@ def run_verified(a,bundle):
     else:
         if set(receipt)!={'passed','mode','executionRegion','runtimeConfigurationRegion','phase','code','sqlMayHaveStarted','memoryMutations','providerCalls','automaticRetryAuthorized'} or receipt['executionRegion'] not in [None,'us-east-1'] or receipt['runtimeConfigurationRegion'] not in [None,'us-west-2'] or (receipt['executionRegion'] is None)!=(receipt['runtimeConfigurationRegion'] is None) or receipt['phase'] not in ['approval','input','target','once','C0','private_report'] or receipt['code'] not in ['identity','scope','policy','foreign_manifest','domain_limit','source_limit','byte_limit','statement_limit','deadline','ledger_limit','read_bound','database_read','read_refused','statement_timeout','lock_timeout','readonly_violation','schema_mismatch','already_attempted'] or type(receipt['sqlMayHaveStarted']) is not bool or receipt['memoryMutations']!=0 or receipt['providerCalls']!=0 or receipt['automaticRetryAuthorized'] is not False:raise Refusal('failure_report')
     if not receipt['passed'] or r.returncode:receipt={**receipt,**common.failure_after_spawn('C0')}
-    if child['signals']:receipt={**receipt,'signalsDuringChild':child['signals']}
     common.finish('coverage',receipt);return r.returncode
 
 def failure(code):
@@ -110,8 +109,7 @@ def failure(code):
     return body
 if __name__=='__main__':
     common.install_interrupt_handlers()
-    common.receipt_path('coverage')
-    try:sys.exit(main())
+    try:common.receipt_path('coverage');sys.exit(main())
     except BaseException as error:
         if isinstance(error,SystemExit):raise
         common.finish('coverage',failure(common.top_level_code(error)));sys.exit(1)

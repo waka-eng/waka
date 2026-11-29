@@ -66,12 +66,14 @@ class OperatorTest(unittest.TestCase):
      self.assertEqual(events,['preflight','sts','lambda','sql_child']);self.assertNotIn('PRIVATE',out.getvalue());self.assertNotIn(URI,out.getvalue())
  def test_hard_timeout_preserves_actual_owned_child_exit_without_retry(self):
   from unittest.mock import MagicMock
-  child=MagicMock();child.returncode=-9;child.poll.return_value=None;child.wait.side_effect=[subprocess.TimeoutExpired(['node'],6),None]
+  child=MagicMock();child.returncode=-9;child.poll.return_value=None;child.communicate.side_effect=[subprocess.TimeoutExpired(['node'],6)];child.wait.return_value=None
   op.common.RECEIPT['path']=None
   with patch.object(op.subprocess,'Popen',return_value=child) as popen:
    result,timed=op.run_cutover_child(['node','fixed-reviewed-bundle'],input='PRIVATE_STDIN',env={})
-   self.assertTrue(timed);self.assertEqual(result.returncode,-9);child.kill.assert_called_once();self.assertEqual(child.wait.call_count,2);self.assertEqual(child.wait.call_args_list[0].kwargs['timeout'],6);popen.assert_called_once()
-   self.assertFalse(popen.call_args.kwargs['start_new_session'])  # C1 child shares the wrapper's process group
+   self.assertTrue(timed);self.assertEqual(result.returncode,-9);child.kill.assert_called_once();child.wait.assert_called_once();self.assertEqual(child.communicate.call_args.kwargs['timeout'],6);popen.assert_called_once()
+   self.assertTrue(popen.call_args.kwargs['start_new_session'])  # terminal signals never reach it
+  import signal
+  for n in ['SIGINT','SIGTERM','SIGHUP']:signal.signal(getattr(signal,n),signal.SIG_DFL)
   op.common.STATE.update(childStarted=False,child=None)
  def test_nonzero_or_missing_child_receipt_is_unknown_even_with_success_shaped_stdout(self):
   with tempfile.TemporaryDirectory() as d:

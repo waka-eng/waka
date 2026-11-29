@@ -17,7 +17,7 @@ import subprocess
 import sys
 import types
 
-COMMON_SHA = "21753f392b258d68d9d517d6b4230d2fca89902f29a51f9795c623316a4ddc5c"
+COMMON_SHA = "f38f7d42e45be7e4993e556bbbd363f1cd09ba2ff30c84c9daf2468e9f310872"
 
 
 def _load_common():
@@ -146,7 +146,7 @@ def run_verified(args, bundle):
     # Never killed: a paid request may be in flight. Its own window is <=60 s.
     result, child = common.run_child(["node", bundle, "--execute", "--approved-sha", args.approved_bundle_sha], input=json.dumps(payload), env=env, deadline=75, hard_kill=False, tool="shadow")
     if result is None:
-        raise Refusal("runner", "abandoned_child_may_still_run" if child["abandoned"] else "child_deadline_child_may_still_run")
+        raise Refusal("runner", "child_deadline_child_may_still_run")
     metadata.clear(); payload.clear(); uri = None
     if len(result.stdout.encode()) > 65536:
         raise Refusal("runner", "receipt_size")
@@ -164,9 +164,6 @@ def run_verified(args, bundle):
             # The production worker wake drains every account's eligible
             # backlog; the operator never sends it. Ordinary events run it.
             wake["deferredToNextWorkerEvent"] = True
-        elif recovery["renewedCells"] == 1 and child["signals"]:
-            # Asked to stop while the child ran: confirmed metadata, no wake.
-            wake["skippedAfterSignal"] = True
         elif recovery["renewedCells"] == 1:
             # The child has committed metadata and terminated. Never import
             # the local app queue or dispatch a model inside the operator.
@@ -185,7 +182,7 @@ def run_verified(args, bundle):
     report = {"operatorIdentityVerified": True, "mode": args.mode,
               "bundleSha256": args.approved_bundle_sha, "childExit": result.returncode,
               "stderrPresent": bool(result.stderr), "receipt": receipt,
-              "workerWake": wake, "signalsDuringChild": child["signals"], "automaticRetryAuthorized": False}
+              "workerWake": wake, "childReceiptFile": child["childReceiptFile"], "automaticRetryAuthorized": False}
     if result.returncode != 0 or not receipt["passed"]:
         report.update(common.failure_after_spawn(args.mode))
     common.finish("shadow", report)
@@ -205,8 +202,8 @@ MODE = [None]
 if __name__ == "__main__":
     MODE[0] = next((sys.argv[i + 1] for i, v in enumerate(sys.argv[:-1]) if v == "--mode"), None)
     common.install_interrupt_handlers()
-    common.receipt_path("shadow")
     try:
+        common.receipt_path("shadow")
         sys.exit(main())
     except BaseException as error:
         if isinstance(error, SystemExit):

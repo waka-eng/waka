@@ -70,7 +70,7 @@ class OperatorContract(unittest.TestCase):
                 return type("Result", (), {"returncode": 0 if child_ok else 1, "stdout": json.dumps(receipt), "stderr": "PRIVATE_FAKE_BODY"})()
 
             output = io.StringIO()
-            with patch.object(operator.sys, "argv", args), patch.object(operator.subprocess, "run", side_effect=run), patch.object(operator.common, "run_child", side_effect=lambda argv, **kw: (run(argv, **kw), {"signals": [], "abandoned": False, "deadlineReached": False, "killed": False})), patch.object(operator.common, "run_child", side_effect=lambda argv, **kw: (run(argv, **kw), {"signals": [], "abandoned": False, "deadlineReached": False, "killed": False})), patch.object(operator.subprocess, "check_output", return_value="v20.20.2\n"), patch.dict(os.environ, {"AWS_REGION": "us-west-2", "AWS_DEFAULT_REGION": "us-west-2"}, clear=True), patch.dict(operator.TARGETS["development"], {"db": operator.common.digest(uri.encode())}), contextlib.redirect_stdout(output):
+            with patch.object(operator.sys, "argv", args), patch.object(operator.subprocess, "run", side_effect=run), patch.object(operator.common, "run_child", side_effect=lambda argv, **kw: (run(argv, **kw), {"deadlineReached": False, "killed": False, "childReceiptFile": None})), patch.object(operator.common, "run_child", side_effect=lambda argv, **kw: (run(argv, **kw), {"deadlineReached": False, "killed": False, "childReceiptFile": None})), patch.object(operator.subprocess, "check_output", return_value="v20.20.2\n"), patch.dict(os.environ, {"AWS_REGION": "us-west-2", "AWS_DEFAULT_REGION": "us-west-2"}, clear=True), patch.dict(operator.TARGETS["development"], {"db": operator.common.digest(uri.encode())}), contextlib.redirect_stdout(output):
                 if changed:
                     with self.assertRaises(operator.Refusal): operator.main()
                     self.assertEqual(child_inputs, [])
@@ -110,7 +110,7 @@ class OwnedChild(unittest.TestCase):
         import signal
         self.signal = signal; c = operator.common
         self.saved = {n: signal.getsignal(getattr(signal, n)) for n in ["SIGINT", "SIGTERM", "SIGHUP"]}
-        c.install_interrupt_handlers(); c.STATE.update(childStarted=False, sigintSinceChild=0, abandonRaised=False, signals=[], child=None); c.RECEIPT["path"] = None
+        c.install_interrupt_handlers(); c.STATE.update(childStarted=False, child=None); c.RECEIPT["path"] = None
         self.folder = tempfile.mkdtemp(prefix="waka-owned-child-")
 
     def tearDown(self):
@@ -122,8 +122,8 @@ class OwnedChild(unittest.TestCase):
             except ProcessLookupError: pass
         import shutil; shutil.rmtree(self.folder, ignore_errors=True)
 
-    def child(self, seconds):
-        code = f"import os,sys,time;open({str(Path(self.folder, 'pid'))!r},'w').write(str(os.getpid()));sys.stdin.read();time.sleep({seconds});print(os.getsid(0),end='')"
+    def child(self, seconds, read=True):
+        code = f"import os,sys,time;open({str(Path(self.folder, 'pid'))!r},'w').write(str(os.getpid()));{'sys.stdin.read();' if read else 'sys.stdin.close();'}time.sleep({seconds});print(os.getsid(0),end='')"
         return [sys.executable, "-c", code]
 
     def later(self, *signals, after=0.2):
@@ -133,62 +133,62 @@ class OwnedChild(unittest.TestCase):
                 os.kill(os.getpid(), sig); import time; time.sleep(0.05)
         threading.Timer(after, send).start()
 
-    def run_child(self, seconds, deadline=10, hard_kill=False):
-        return operator.common.run_child(self.child(seconds), input="x", env=dict(os.environ), deadline=deadline, hard_kill=hard_kill, tool="test")
+    def run_child(self, seconds, deadline=10, hard_kill=False, read=True, payload="x"):
+        return operator.common.run_child(self.child(seconds, read), input=payload, env=dict(os.environ), deadline=deadline, hard_kill=hard_kill, tool="test")
 
-    def test_sigterm_and_sighup_are_recorded_and_the_child_finishes_in_its_own_session_writing_a_private_file(self):
-        self.later(self.signal.SIGTERM, self.signal.SIGHUP)
+    def test_signals_during_a_child_are_ignored_and_it_finishes_in_its_own_session_writing_a_private_file(self):
+        self.later(self.signal.SIGINT, self.signal.SIGINT, self.signal.SIGTERM, self.signal.SIGHUP)
         r, status = self.run_child(0.8)
-        self.assertEqual(r.returncode, 0); self.assertNotEqual(int(r.stdout), os.getsid(0))
-        self.assertEqual(status["signals"], ["SIGTERM", "SIGHUP"]); self.assertFalse(status["killed"])
+        self.assertEqual(r.returncode, 0); self.assertNotEqual(int(r.stdout), os.getsid(0)); self.assertFalse(status["killed"])
         self.assertEqual(Path(status["childReceiptFile"]).read_text(), r.stdout); self.assertEqual(oct(os.stat(status["childReceiptFile"]).st_mode & 0o777), "0o600")
+        self.assertEqual(self.signal.getsignal(self.signal.SIGINT), self.signal.SIG_IGN)  # ignored for the rest of the run
 
-    def test_first_ctrl_c_waits_second_abandons_without_killing_and_the_child_still_writes_its_file(self):
-        self.later(self.signal.SIGINT, self.signal.SIGINT)
-        r, status = self.run_child(1)
-        self.assertIsNone(r); self.assertTrue(status["abandoned"]); self.assertFalse(status["killed"])
-        pid = int(Path(self.folder, "pid").read_text()); os.kill(pid, 0)  # still alive: never killed
-        import time
-        for _ in range(60):
-            if Path(status["childReceiptFile"]).read_text(): break
-            time.sleep(0.05)
-        self.assertTrue(Path(status["childReceiptFile"]).read_text())  # no EPIPE: its receipt landed in the file
-
-    def test_ctrl_c_is_counted_per_child_and_abandons_once(self):
-        self.later(self.signal.SIGINT)
-        r, status = self.run_child(0.6); self.assertEqual(r.returncode, 0); self.assertEqual(status["signals"], ["SIGINT"])
-        self.later(self.signal.SIGINT)
-        r, status = self.run_child(0.6); self.assertEqual(r.returncode, 0)  # a fresh count: one Ctrl-C only waits
-
-    def test_signal_after_the_child_returned_is_only_recorded(self):
-        r, status = self.run_child(0.1)
-        os.kill(os.getpid(), self.signal.SIGTERM); import time; time.sleep(0.1)
-        self.assertIn("SIGTERM", operator.common.STATE["signals"])
-
-    def test_hard_kill_child_shares_the_process_group_and_is_killed_and_reaped(self):
-        self.later(self.signal.SIGINT, self.signal.SIGINT)
-        r, status = self.run_child(5, hard_kill=True)
-        self.assertTrue(status["abandoned"]); self.assertTrue(status["killed"]); self.assertLess(r.returncode, 0)
-        r, status = self.run_child(5, deadline=0.5, hard_kill=True)
+    def test_hard_kill_child_is_killed_and_reaped_at_its_deadline_even_with_signals(self):
+        self.later(self.signal.SIGINT, self.signal.SIGHUP)
+        r, status = self.run_child(5, deadline=0.6, hard_kill=True)
         self.assertTrue(status["deadlineReached"]); self.assertTrue(status["killed"]); self.assertLess(r.returncode, 0)
-        r, status = self.run_child(0.1, hard_kill=True); self.assertEqual(int(r.stdout), os.getsid(0))
+        with self.assertRaises(ProcessLookupError): os.kill(int(Path(self.folder, "pid").read_text()), 0)
 
     def test_deadline_without_hard_kill_leaves_the_child_running(self):
         r, status = self.run_child(3, deadline=0.5)
         self.assertIsNone(r); self.assertTrue(status["deadlineReached"]); os.kill(int(Path(self.folder, "pid").read_text()), 0)
 
+    def test_a_child_that_stops_reading_early_still_returns_its_own_receipt(self):
+        r, status = self.run_child(0.1, read=False, payload="x" * 1000000)
+        self.assertEqual(r.returncode, 0); self.assertTrue(r.stdout)
+
     def test_signal_with_no_child_running_interrupts_at_once(self):
         with self.assertRaises(operator.common.Interrupted): os.kill(os.getpid(), self.signal.SIGTERM); import time; time.sleep(0.2)
 
     def test_receipt_file_is_written_privately_before_printing_and_never_replaced(self):
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             operator.common.finish("test", {"passed": False, "code": "x"}); operator.common.finish("test", {"passed": False, "code": "y"})
         first = Path(operator.common.RECEIPT["path"]); second = Path(str(first)[:-5] + ".1.json")
         self.assertEqual(json.loads(first.read_text())["code"], "x"); self.assertEqual(json.loads(second.read_text())["code"], "y")
         self.assertEqual(oct(first.stat().st_mode & 0o777), "0o600"); self.assertFalse(Path(str(first) + ".pending").exists())
         self.assertEqual([json.loads(l)["code"] for l in out.getvalue().splitlines()], ["x", "y"])
-        self.assertEqual(operator.common.top_level_code(operator.common.Abandoned()), "abandoned")
+        self.assertIn(f"receipt file: {first}", err.getvalue()); self.assertIn(f"receipt file: {second}", err.getvalue())
+
+    def test_unwritable_receipt_still_prints_and_never_claims_a_path(self):
+        c = operator.common; out, err = io.StringIO(), io.StringIO()
+        with patch.object(c, "private_file", side_effect=OSError("read-only")), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.assertIsNone(c.finish("test", {"passed": False, "code": "z"}))
+        self.assertEqual(json.loads(out.getvalue())["code"], "z"); self.assertIn("receipt file NOT written (OSError)", err.getvalue()); self.assertNotIn("receipt file: /", err.getvalue())
+
+    def test_receipts_dir_refuses_symlinks_and_foreign_dirs_and_creates_0700(self):
+        c = operator.common; base = Path(self.folder)
+        with patch.object(c, "RECEIPTS_DIR", str(base / "new")):
+            self.assertEqual(oct(c.receipts_dir().stat().st_mode & 0o777), "0o700")
+        (base / "real").mkdir(); (base / "link").symlink_to(base / "real")
+        with patch.object(c, "RECEIPTS_DIR", str(base / "link")):
+            with self.assertRaises(c.Refusal) as caught: c.receipts_dir()
+            self.assertEqual(caught.exception.code, "receipts_dir_unsafe")
+        (base / "file").write_text("x")
+        with patch.object(c, "RECEIPTS_DIR", str(base / "file")):
+            with self.assertRaises(c.Refusal): c.receipts_dir()
+        with patch.object(c, "RECEIPTS_DIR", str(base / "real")), patch.object(c.os, "getuid", return_value=os.getuid() + 1):
+            with self.assertRaises(c.Refusal): c.receipts_dir()
 
 
 class ProductionTarget(unittest.TestCase):
@@ -240,7 +240,7 @@ class ProductionTarget(unittest.TestCase):
 
             out, err = io.StringIO(), io.StringIO()
             confirmation = patch.object(operator.common, "read_confirmation", side_effect=(lambda: phrase if answer is True else answer) if isinstance(answer, (bool, str)) else operator.Refusal("confirmation", "confirmation_required"))
-            with patch.object(operator.sys, "argv", args), patch.object(operator.subprocess, "run", side_effect=run), patch.object(operator.common, "run_child", side_effect=lambda argv, **kw: (run(argv, **kw), {"signals": [], "abandoned": False, "deadlineReached": False, "killed": False})), patch.object(operator.subprocess, "check_output", return_value="v20.20.2\n"), \
+            with patch.object(operator.sys, "argv", args), patch.object(operator.subprocess, "run", side_effect=run), patch.object(operator.common, "run_child", side_effect=lambda argv, **kw: (run(argv, **kw), {"deadlineReached": False, "killed": False, "childReceiptFile": None})), patch.object(operator.subprocess, "check_output", return_value="v20.20.2\n"), \
                  patch.dict(os.environ, {"AWS_REGION": "us-west-2", "AWS_DEFAULT_REGION": "us-west-2"}, clear=True), patch.dict(prod, {"db": operator.common.digest(self.URI.encode()) if pin else ""}), \
                  confirmation as asked, contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 try: code = operator.main(); refusal = None

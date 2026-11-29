@@ -7,7 +7,7 @@ A fatal/nonzero/missing child receipt is UNKNOWN, never mutation replay.
 """
 import argparse, hashlib, json, os, re, subprocess, sys, types
 from pathlib import Path
-COMMON_SHA='21753f392b258d68d9d517d6b4230d2fca89902f29a51f9795c623316a4ddc5c'
+COMMON_SHA='f38f7d42e45be7e4993e556bbbd363f1cd09ba2ff30c84c9daf2468e9f310872'
 def _load_common():
     # Execute only the shared table/gate bytes this hashed wrapper pins.
     path=Path(__file__).with_name('operator_common.py')
@@ -29,13 +29,14 @@ WORKER=TARGETS['development']['worker']
 ARN=TARGETS['development']['arn']
 EXPECTED_DB_SHA=TARGETS['development']['db']
 def run_cutover_child(argv,*,input,env):
-    # Own exactly this spawned child in its own session. Hard 6 s boundary:
-    # on the deadline OR an abandoning second Ctrl-C it is killed and reaped
-    # before the wrapper exits, so "well past 6 s" means it no longer runs.
-    # Other signals only get recorded; the child finishes first.
+    # Own exactly this spawned child, in its own session. The wrapper ignores
+    # Ctrl-C/hangup/termination while it runs and always waits; at the 6 s
+    # deadline the child is killed and reaped before the wrapper exits. C1's
+    # timing guarantee is the database's transaction_timeout (a transaction
+    # commits within 5 s of BEGIN or never); this kill is belt and braces.
     r,status=common.run_child(argv,input=input,env=env,deadline=6,hard_kill=True,tool='cutover')
     CHILD_STATUS.update(status)
-    return r,status['deadlineReached'] or status['abandoned']
+    return r,status['deadlineReached']
 
 def receipt_acceptance(r,mode,operation_sha,bundle_sha,intent_sha):
     # Never pass through raw child stderr/stdout or unknown fields.
@@ -115,7 +116,6 @@ def attested_run(a,operation,mode,bundle,t):
         common.finish('cutover',{'passed':False,'code':refused['code'],'phase':refused['phase'],'sqlMayHaveStarted':refused['sqlMayHaveStarted'],'childExit':child_exit,'childDeadlineReached':False,'outcome':refused['outcome'],'activationReplayAuthorized':False,'writeOrDispatchOutcomeMayBeUnknown':False,'recovery':common.RECOVERY['C1_state_mismatch' if refused['code'] in ['stale','scope'] else 'C1_not_committed']});return 1
     receipt=receipt_acceptance(r,mode,a.approved_operation_sha,a.approved_bundle_sha,check['intentSha256'])
     receipt.update(childExit=child_exit,childDeadlineReached=child_deadline)
-    if CHILD_STATUS.get('signals'):receipt.update(signalsDuringChild=CHILD_STATUS['signals'])
     common.finish('cutover',receipt);return 0
 
 sql_may_have_started=False
@@ -125,13 +125,12 @@ MODE=['C1']
 CHILD_STATUS={}
 if __name__=='__main__':
     common.install_interrupt_handlers()
-    common.receipt_path('cutover')
-    try:sys.exit(main())
+    try:common.receipt_path('cutover');sys.exit(main())
     except BaseException as error:
         if isinstance(error,SystemExit):raise
         code=common.top_level_code(error)
     # The C1 child never outlives the wrapper: kill and reap it if still alive.
     common.kill_and_reap()
     body={'passed':False,'code':code,'sqlMayHaveStarted':sql_may_have_started,'childExit':child_exit,'childDeadlineReached':child_deadline,'outcome':'unknown' if sql_may_have_started else 'not_started','activationReplayAuthorized':False}
-    if sql_may_have_started:body.update(common.failure_after_spawn(MODE[0]),childKilled=bool(CHILD_STATUS.get('killed')),childAbandoned=bool(CHILD_STATUS.get('abandoned')))
+    if sql_may_have_started:body.update(common.failure_after_spawn(MODE[0]),childKilled=bool(CHILD_STATUS.get('killed')))
     common.finish('cutover',body);sys.exit(1)

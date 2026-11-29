@@ -23,7 +23,7 @@ import atexit as _atexit, shutil as _shutil, tempfile as _tempfile
 op.common.RECEIPTS_DIR=_tempfile.mkdtemp(prefix='waka-test-receipts-');_atexit.register(_shutil.rmtree,op.common.RECEIPTS_DIR,True)
 def child_seam(side_effect=None,return_value=None):
  # The owned-child runner is the seam; status mirrors a clean, signal-free run.
- ok={'deadlineReached':False,'abandoned':False,'killed':False,'signals':[]}
+ ok={'deadlineReached':False,'killed':False,'childReceiptFile':None}
  return patch.object(op.common,'run_child',side_effect=lambda argv,**kw:((side_effect(argv,**kw) if side_effect else return_value),ok))
 URI='postgres://synthetic:PRIVATE_FAKE@ep-synthetic-pooler.us-east-1.aws.neon.tech/fixture?sslmode=require'
 
