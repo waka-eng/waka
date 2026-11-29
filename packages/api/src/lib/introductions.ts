@@ -62,8 +62,7 @@ import { introductionConsents, introductionMessages, introductions } from "../db
 import type { IntroductionSide } from "../db/index.js";
 import type { getDb } from "./db.js";
 import { EMBEDDING_2_SPACE } from "./embedding-2-space.js";
-import { EMBEDDING_2_CANDIDATE_POLICY } from "./embedding-policy.js";
-import { checkIntroductionLine, indexMaterial, type LeakReason, type MaterialIndex, type RawMaterial } from "./introduction-leak-check.js";
+import { checkThemeLine, indexMaterial, type LeakReason, type MaterialIndex, type RawMaterial } from "./introduction-leak-check.js";
 import { closeness, MATCH_FLOOR, MIN_SIGNALS, preparePerson, prepareThemes, sayableTheme, themeHolderCounts, type Vector } from "./introduction-meaning.js";
 import { INTRODUCTION_THEMES, introductionsK, themeEmbeddingInput, writeIntroductionLine, type LineLocale } from "./introduction-themes.js";
 
@@ -89,7 +88,6 @@ const MESSAGES_SHOWN = 200;
 
 /** The matching space: Embedding2, and only for profiles enrolled in it. */
 const SPACE = EMBEDDING_2_SPACE.id;
-const DOCUMENT_PREFIX = EMBEDDING_2_SPACE.documentPrefix;
 
 // ---------------------------------------------------------------------------
 // Each side's state, from the row
@@ -147,9 +145,17 @@ export interface FollowUp { profileId: string; key: string; runAfter?: Date }
 const passAt = (profileId: string | null, key: string, at?: Date): FollowUp[] =>
   profileId ? [at ? { profileId, key, runAfter: at } : { profileId, key }] : [];
 
-/* ONE LOCK FOR EVERY WRITE THAT DECIDES WHO IS PAIRED OR WHAT IS SHOWN: the
-   matcher's insert, the consent switch, a hello, an answer and an end. */
-const lockIntroductions = (tx: Pick<Db, "execute">) => tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('waka:introductions'))`);
+/* LOCKS, NARROW AND IN ONE ORDER. A person's own lock guards "one open
+   introduction at a time" and their consent: the consent switch and every
+   act take it first, then the pair's row (FOR UPDATE); the matcher's insert
+   takes BOTH people's locks, in id order, so two passes, or a pass and a
+   switch, never interleave and never deadlock. Nothing takes a row lock and
+   then a person's lock. */
+const lockPeople = async (tx: Pick<Db, "execute">, ...ids: Array<string | null>) => {
+  for (const id of [...new Set(ids.filter((x): x is string => Boolean(x)))].sort()) {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('waka:introductions:' || ${id}::text))`);
+  }
+};
 
 async function dbNow(db: Pick<Db, "execute">): Promise<Date> {
   const [row] = (await db.execute(sql`SELECT now() AS now`)) as unknown as Array<{ now: Date | string }>;
@@ -178,7 +184,7 @@ export type IntroductionView =
   /** Both approved: the line they approved, or null for light only. */
   | { id: string; stage: "shared"; line: string | null }
   /** It ended. "you" only for this side's own act; `off` only for this side. */
-  | { id: string; stage: "ended"; by: "you" | "them"; off: boolean };
+  | { id: string; stage: "ended"; by: "you" | "them"; off: boolean; shared: boolean };
 
 export interface IntroductionState {
   available: boolean;
@@ -195,27 +201,36 @@ const byHandle = (profileId: string, handle: string) => or(
   and(eq(introductions.handleB, handle), eq(introductions.profileBId, profileId)));
 const involves = (profileId: string) => or(eq(introductions.profileAId, profileId), eq(introductions.profileBId, profileId));
 
-const ENROLLED = (who: SQL) => sql`EXISTS (SELECT 1 FROM profile_embedding_indexes e WHERE e.profile_id = ${who}
-  AND e.active_space = ${SPACE} AND e.active_threshold_policy = ${EMBEDDING_2_CANDIDATE_POLICY})`;
-/* A current vector: the stored hash is the hash of the statement as it now
-   stands, computed IN SQL so the statement is never selected. */
-const CURRENT_VECTOR = sql`se.input_hash = encode(sha256(convert_to(${DOCUMENT_PREFIX} || s.statement, 'UTF8')), 'hex')`;
-
-/** Whether this person's meaning can be matched at all: enrolled, with enough active signals. */
+/* The space, its policy, the minimum and what counts as a current vector
+   live in ONE place, migration 0100's SQL functions, which the readiness
+   triggers read too; introductions.db.test.ts holds them equal to
+   EMBEDDING_2_SPACE, EMBEDDING_2_CANDIDATE_POLICY and MIN_SIGNALS. */
+const ENROLLED = (who: SQL) => sql`introduction_enrolled(${who})`;
+/** Whether this person's meaning can be matched at all: enrolled, with enough counted vectors. */
 export async function meaningReady(db: Pick<Db, "execute">, profileId: string): Promise<boolean> {
   const [row] = (await db.execute(sql`
-    SELECT ${ENROLLED(sql`${profileId}::uuid`)} AND (SELECT count(*) FROM signal_embeddings se
-      JOIN signals s ON s.id = se.signal_id AND s.profile_id = se.profile_id
-     WHERE se.profile_id = ${profileId}::uuid AND se.model = ${SPACE} AND s.status = 'active' AND ${CURRENT_VECTOR}) >= ${MIN_SIGNALS} AS ready`)) as unknown as Array<{ ready: boolean }>;
+    SELECT introduction_enrolled(${profileId}::uuid) AND introduction_meaning_count(${profileId}::uuid) >= introduction_min_signals() AS ready`)) as unknown as Array<{ ready: boolean }>;
   return Boolean(row?.ready);
 }
 
-function viewOf(row: Row, profileId: string, stage: IntroductionStage, consentEnabled: boolean): IntroductionView {
+/** A person's own language for the line: Korean only for a Korean reader. */
+const localeOf = (preferred: string | null | undefined): LineLocale => (preferred === "ko-KR" ? "ko" : "en");
+async function viewerLocale(db: Pick<Db, "execute">, profileId: string): Promise<LineLocale> {
+  const [row] = (await db.execute(sql`SELECT preferred_locale AS locale FROM profiles WHERE id = ${profileId}::uuid`)) as unknown as Array<{ locale: string }>;
+  return localeOf(row?.locale);
+}
+/** The line as THIS viewer reads it, from the theme alone: their own language,
+    whatever the other person reads. */
+const lineFor = (row: Row, locale: LineLocale) => (row.themeKey ? writeIntroductionLine(row.themeKey, locale) : null);
+
+function viewOf(row: Row, profileId: string, stage: IntroductionStage, consentEnabled: boolean, locale: LineLocale): IntroductionView {
   const me = mine(row, profileId);
-  if (stage === "shared") return { id: me.handle, stage, line: row.line };
+  if (stage === "shared") return { id: me.handle, stage, line: lineFor(row, locale) };
   if (stage === "ended") {
     const byYou = Boolean(me.declined) || row.endedBy === me.side;
-    return { id: me.handle, stage, by: byYou ? "you" : "them", off: byYou && !consentEnabled };
+    /* `shared`: whether a line and a chat were ever shared (an End after both
+       approved), so the ended screen says only what is true. */
+    return { id: me.handle, stage, by: byYou ? "you" : "them", off: byYou && !consentEnabled, shared: Boolean(row.endedAt) && !me.declined };
   }
   return { id: me.handle, stage };
 }
@@ -231,16 +246,17 @@ export async function readIntroductionState(db: Pick<Db, "select" | "execute">, 
     return state;
   }
   const now = await dbNow(db);
+  const locale = await viewerLocale(db, profileId);
   const rows = await db.select().from(introductions).where(involves(profileId))
     .orderBy(desc(introductions.createdAt), asc(introductions.id)).limit(20);
   /* An open introduction first (only while on); then the most recent ended
      one this side has not dismissed. */
   for (const row of rows) {
     const stage = sideState(row, profileId, now);
-    if (stage && stage !== "ended" && enabled) { state.introduction = viewOf(row, profileId, stage, enabled); return state; }
+    if (stage && stage !== "ended" && enabled) { state.introduction = viewOf(row, profileId, stage, enabled, locale); return state; }
   }
   for (const row of rows) {
-    if (sideState(row, profileId, now) === "ended") { state.introduction = viewOf(row, profileId, "ended", enabled); return state; }
+    if (sideState(row, profileId, now) === "ended") { state.introduction = viewOf(row, profileId, "ended", enabled, locale); return state; }
   }
   return state;
 }
@@ -255,7 +271,7 @@ export async function previewIntroduction(db: Pick<Db, "select" | "execute">, pr
   const [row] = await db.select().from(introductions).where(byHandle(profileId, handle)).limit(1);
   if (!row) return { ok: false, status: 404 };
   if (!(await consentOf(db, profileId)) || sideState(row, profileId, await dbNow(db)) !== "ready") return { ok: false, status: 409 };
-  return { ok: true, line: row.line };
+  return { ok: true, line: lineFor(row, await viewerLocale(db, profileId)) };
 }
 
 // ---------------------------------------------------------------------------
@@ -268,12 +284,14 @@ async function closeSide(tx: Tx, row: Row, profileId: string): Promise<FollowUp[
   const me = mine(row, profileId);
   if (bothApproved(row)) {
     if (row.endedAt) return [];
-    await tx.execute(sql`UPDATE introductions SET ended_at = now(), ended_by = ${me.side}, line = NULL, line_locale = NULL,
+    /* Ending erases the theme too (migration 0100's trigger). */
+    await tx.execute(sql`UPDATE introductions SET ended_at = now(), ended_by = ${me.side},
         updated_at = now() WHERE id = ${row.id}::uuid AND ended_at IS NULL`);
     await tx.delete(introductionMessages).where(eq(introductionMessages.introductionId, row.id));
     return [...passAt(profileId, `ended:${row.id}`), ...passAt(me.otherId, `ended:${row.id}`)];
   }
   if (me.declined) return [];
+  /* Once both sides are closed, the theme is erased at once (migration 0100's trigger). */
   await tx.execute(sql`UPDATE introductions SET ${sql.raw(`declined_${me.side}_at`)} = now(), updated_at = now() WHERE id = ${row.id}::uuid`);
   /* This side is free now. The other side is told nothing; their pass comes
      at the ordinary lapse, queued when the match was made. */
@@ -287,7 +305,7 @@ async function closeSide(tx: Tx, row: Row, profileId: string): Promise<FollowUp[
  */
 export async function setIntroductionConsent(db: Db, profileId: string, enabled: boolean): Promise<FollowUp[]> {
   return db.transaction(async (tx) => {
-    await lockIntroductions(tx);
+    await lockPeople(tx, profileId);
     await tx.insert(introductionConsents).values({ profileId, enabled })
       .onConflictDoUpdate({ target: introductionConsents.profileId, set: { enabled, updatedAt: sql`now()` } });
     if (enabled) return passAt(profileId, "now");
@@ -310,7 +328,7 @@ export type ActOutcome =
 async function act(db: Db, profileId: string, handle: string,
   work: (tx: Tx, row: Row, stage: IntroductionStage | null, enabled: boolean) => Promise<{ followUps: FollowUp[] } | { status: 409 }>): Promise<ActOutcome> {
   return db.transaction(async (tx): Promise<ActOutcome> => {
-    await lockIntroductions(tx);
+    await lockPeople(tx, profileId);
     const [row] = await tx.select().from(introductions).where(byHandle(profileId, handle)).for("update").limit(1);
     /* Somebody else's introduction answers exactly like one that does not exist. */
     if (!row) return { ok: false, status: 404 };
@@ -320,7 +338,7 @@ async function act(db: Db, profileId: string, handle: string,
     const [after] = await tx.select().from(introductions).where(eq(introductions.id, row.id));
     const stage = sideState(after!, profileId, await dbNow(tx));
     if (!stage) return { ok: false, status: 409 };
-    return { ok: true, result: viewOf(after!, profileId, stage, await consentOf(tx, profileId)), followUps: outcome.followUps };
+    return { ok: true, result: viewOf(after!, profileId, stage, await consentOf(tx, profileId), await viewerLocale(tx, profileId)), followUps: outcome.followUps };
   });
 }
 
@@ -353,7 +371,7 @@ export async function answerIntroduction(db: Db, profileId: string, handle: stri
     }
     if (stage !== "ready" || !enabled) return { status: 409 };
     /* THE APPROVAL IS OF THE EXACT TEXT. */
-    if ((approvedLine ?? null) !== (row.line ?? null)) return { status: 409 };
+    if ((approvedLine ?? null) !== lineFor(row, await viewerLocale(tx, profileId))) return { status: 409 };
     const side = mine(row, profileId).side;
     await tx.execute(sql`UPDATE introductions SET ${sql.raw(`answer_${side}`)} = 'yes', ${sql.raw(`answered_${side}_at`)} = now(),
         updated_at = now() WHERE id = ${row.id}::uuid`);
@@ -396,7 +414,7 @@ export async function dismissIntroduction(db: Db, profileId: string, handle: str
  * pass, and a pass is queued for both sides at the window's end.
  */
 export async function lapseIntroductions(db: Pick<Db, "execute">): Promise<number> {
-  const lapsed = (await db.execute(sql`UPDATE introductions i SET lapsed_at = now(), line = NULL, line_locale = NULL, updated_at = now()
+  const lapsed = (await db.execute(sql`UPDATE introductions i SET lapsed_at = now(), updated_at = now()
      WHERE i.lapsed_at IS NULL AND i.ended_at IS NULL AND NOT coalesce(${BOTH_APPROVED_SQL}, false)
        AND i.created_at <= now() - ${WINDOW_SQL}
      RETURNING id`)) as unknown as Array<{ id: string }>;
@@ -498,7 +516,9 @@ export interface MatchOptions {
   perWeek?: number;
   /** Embeds a missing theme phrase. Absent: only stored theme vectors are used. */
   themeEmbedder?: ThemeEmbedder | null;
-  /** Writes the line from a theme key alone. Tests pass a writer that leaks. */
+  /** Writes the line from a theme key alone, as the leak check sees it.
+      Tests pass a writer that leaks; what is stored is only the theme key,
+      which every viewer reads rendered by the catalog. */
   writeLine?: (themeKey: string, locale: LineLocale) => string | null;
   /** Runs inside the pass's transaction before it commits (the job's ownership check). */
   beforeCommit?: (tx: Tx) => Promise<void>;
@@ -585,18 +605,23 @@ export async function matchIntroductionsForProfile(db: Db, profileId: string, op
   for (const pick of ranked) {
     const theirs = byId.get(pick.person.profileId)!;
     const theme = sayableTheme(mePrepared, pick.person, order, counts, k);
-    const locale: LineLocale = me.locale === "ko-KR" && theirs.locale === "ko-KR" ? "ko" : "en";
-    let line = theme ? writeLine(theme, locale) : null;
+    /* Each side reads the line in their own language, so BOTH renderings
+       must pass the check against both people's material. */
+    let kept: string | null = theme;
     let refused: LeakReason | "unreadable" | null = null;
-    if (line) {
+    if (theme) {
       if (myMaterial === undefined) myMaterial = await readMaterialIndex(db, profileId);
       const theirMaterial = await readMaterialIndex(db, theirs.id);
-      const verdict = myMaterial && theirMaterial ? checkIntroductionLine(line, myMaterial, theirMaterial) : { ok: false as const, reason: "unreadable" as const };
-      if (!verdict.ok) { refused = verdict.reason; line = null; }
+      for (const locale of ["en", "ko"] as const) {
+        const line = writeLine(theme, locale);
+        const verdict = !line ? { ok: false as const, reason: "unreadable" as const }
+          : myMaterial && theirMaterial ? checkThemeLine(theme, line, myMaterial, theirMaterial) : { ok: false as const, reason: "unreadable" as const };
+        if (!verdict.ok) { refused = verdict.reason; kept = null; break; }
+      }
     }
-    const result = await insertPair(db, profileId, theirs.id, line, line ? locale : null, perWeek, options);
+    const result = await insertPair(db, profileId, theirs.id, kept, perWeek, options);
     if (result === "matched") {
-      return done("matched", { candidates: people.length - 1, theme: Boolean(theme), line: Boolean(line), refused, k, lapsed });
+      return done("matched", { candidates: people.length - 1, theme: Boolean(theme), line: Boolean(kept), refused, k, lapsed });
     }
   }
   return done("none", { candidates: people.length - 1, lapsed });
@@ -611,7 +636,7 @@ async function readVectors(db: Pick<Db, "execute">, ids: string[]): Promise<Map<
       SELECT se.profile_id, se.embedding, row_number() OVER (PARTITION BY se.profile_id ORDER BY s.updated_at DESC, s.id) AS n
         FROM signal_embeddings se JOIN signals s ON s.id = se.signal_id AND s.profile_id = se.profile_id
        WHERE se.profile_id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})
-         AND se.model = ${SPACE} AND se.dimensions = ${EMBEDDING_2_SPACE.dimensions} AND s.status = 'active' AND ${CURRENT_VECTOR}) v
+         AND introduction_vector_counts(se.model, se.dimensions, se.input_hash, s.statement, s.status::text)) v
      WHERE n <= ${VECTORS_PER_PERSON}`)) as unknown as Array<{ profileId: string; embedding: unknown }>;
   for (const row of rows) {
     if (!Array.isArray(row.embedding) || !row.embedding.every((x) => typeof x === "number" && Number.isFinite(x))) continue;
@@ -688,41 +713,47 @@ const MATERIAL_LIMIT = 50_000;
  */
 export async function readRawMaterial(db: Pick<Db, "execute">, profileId: string): Promise<RawMaterial | null> {
   const id = sql`${profileId}::uuid`;
+  /* `s`: stored structure (JSON, link titles and addresses), compared like
+     everything else but never read for names (its capitals are a title's). */
   const rows = (await db.execute(sql`
-    SELECT t FROM (
-      SELECT concat_ws(' ', i.text, i.prompt, i.category) AS t FROM inspirations i WHERE i.profile_id = ${id}
-      UNION ALL SELECT concat_ws(' ', a.name, a.enrichment_text, a.transcript_correction, a.title, a.description, a.site_name,
-          a.url, a.final_url, a.hostname) FROM attachments a WHERE a.profile_id = ${id}
-      UNION ALL SELECT concat_ws(' ', d.text, d.category, d.reflections::text, d.attachments::text) FROM deleted_inspirations d WHERE d.profile_id = ${id}
-      UNION ALL SELECT concat_ws(' ', r.question, r.answer) FROM reflections r WHERE r.profile_id = ${id}
-      UNION ALL SELECT concat_ws(' ', ra.question, ra.connection, ra.answer) FROM review_answers ra WHERE ra.profile_id = ${id}
-      UNION ALL SELECT s.statement FROM signals s WHERE s.profile_id = ${id}
-      UNION ALL SELECT ss.statement FROM signal_statements ss WHERE ss.profile_id = ${id}
-      UNION ALL SELECT concat_ws(' ', e.quote, e.reason, e.material::text) FROM signal_evidence e WHERE e.profile_id = ${id} OR e.owner_profile_id = ${id}
-      UNION ALL SELECT concat_ws(' ', x.anchor_statement, x.candidate_statement) FROM suppressions x WHERE x.profile_id = ${id}
-      UNION ALL SELECT p.statement FROM principles p WHERE p.profile_id = ${id}
-      UNION ALL SELECT ps.statement FROM principle_statements ps WHERE ps.profile_id = ${id}
-      UNION ALL SELECT concat_ws(' ', en.body, en.belief, en.prompt) FROM top_of_mind_entries en
+    SELECT t, s FROM (
+      SELECT concat_ws(' ', i.text, i.prompt, i.category) AS t, false AS s FROM inspirations i WHERE i.profile_id = ${id}
+      UNION ALL SELECT concat_ws(' ', a.name, a.enrichment_text, a.transcript_correction), false FROM attachments a WHERE a.profile_id = ${id}
+      UNION ALL SELECT concat_ws(' ', a.title, a.description, a.site_name, a.url, a.final_url, a.hostname), true FROM attachments a WHERE a.profile_id = ${id}
+      UNION ALL SELECT concat_ws(' ', d.text, d.category), false FROM deleted_inspirations d WHERE d.profile_id = ${id}
+      UNION ALL SELECT concat_ws(' ', d.reflections::text, d.attachments::text), true FROM deleted_inspirations d WHERE d.profile_id = ${id}
+      UNION ALL SELECT concat_ws(' ', r.question, r.answer), false FROM reflections r WHERE r.profile_id = ${id}
+      UNION ALL SELECT concat_ws(' ', ra.question, ra.connection, ra.answer), false FROM review_answers ra WHERE ra.profile_id = ${id}
+      UNION ALL SELECT s.statement, false FROM signals s WHERE s.profile_id = ${id}
+      UNION ALL SELECT ss.statement, false FROM signal_statements ss WHERE ss.profile_id = ${id}
+      UNION ALL SELECT concat_ws(' ', e.quote, e.reason), false FROM signal_evidence e WHERE e.profile_id = ${id} OR e.owner_profile_id = ${id}
+      UNION ALL SELECT e.material::text, true FROM signal_evidence e WHERE e.profile_id = ${id} OR e.owner_profile_id = ${id}
+      UNION ALL SELECT concat_ws(' ', x.anchor_statement, x.candidate_statement), false FROM suppressions x WHERE x.profile_id = ${id}
+      UNION ALL SELECT p.statement, false FROM principles p WHERE p.profile_id = ${id}
+      UNION ALL SELECT ps.statement, false FROM principle_statements ps WHERE ps.profile_id = ${id}
+      UNION ALL SELECT concat_ws(' ', en.body, en.belief, en.prompt), false FROM top_of_mind_entries en
         JOIN top_of_minds tm ON tm.id = en.top_of_mind_id WHERE tm.profile_id = ${id}
-      UNION ALL SELECT concat_ws(' ', h.body, h.correction) FROM hunches h WHERE h.profile_id = ${id}
-      UNION ALL SELECT sr.line FROM save_reactions sr WHERE sr.profile_id = ${id}
-      UNION ALL SELECT m.content FROM conversation_messages m WHERE m.profile_id = ${id}
-      UNION ALL SELECT c.opening::text FROM conversations c WHERE c.profile_id = ${id}
-      UNION ALL SELECT q.follow_up_question FROM conversation_reply_requests q WHERE q.profile_id = ${id}
-      UNION ALL SELECT f.correction_text FROM feedback f WHERE f.profile_id = ${id}
-      UNION ALL SELECT concat_ws(' ', hc.text, hc.title, hc.context::text, hc.reason_note) FROM harvest_candidates hc WHERE hc.profile_id = ${id}
-      UNION ALL SELECT x.name FROM experiences x WHERE x.profile_id = ${id}
-      UNION ALL SELECT ip.result::text FROM inspiration_processing ip WHERE ip.profile_id = ${id} OR ip.owner_profile_id = ${id}
-      UNION ALL SELECT g.response::text FROM principle_generation_steps g WHERE g.profile_id = ${id}
-      UNION ALL SELECT sv.material::text FROM signal_support_reviews sv WHERE sv.profile_id = ${id}
-      UNION ALL SELECT concat_ws(' ', gp.body, gp.rationale) FROM group_top_of_mind_proposals gp WHERE gp.proposed_by_profile_id = ${id}
-    ) material WHERE t IS NOT NULL AND t <> '' LIMIT ${MATERIAL_LIMIT + 1}`)) as unknown as Array<{ t: string }>;
+      UNION ALL SELECT concat_ws(' ', h.body, h.correction), false FROM hunches h WHERE h.profile_id = ${id}
+      UNION ALL SELECT sr.line, false FROM save_reactions sr WHERE sr.profile_id = ${id}
+      UNION ALL SELECT m.content, false FROM conversation_messages m WHERE m.profile_id = ${id}
+      UNION ALL SELECT c.opening::text, true FROM conversations c WHERE c.profile_id = ${id}
+      UNION ALL SELECT q.follow_up_question, false FROM conversation_reply_requests q WHERE q.profile_id = ${id}
+      UNION ALL SELECT f.correction_text, false FROM feedback f WHERE f.profile_id = ${id}
+      UNION ALL SELECT concat_ws(' ', hc.text, hc.reason_note), false FROM harvest_candidates hc WHERE hc.profile_id = ${id}
+      UNION ALL SELECT concat_ws(' ', hc.title, hc.context::text), true FROM harvest_candidates hc WHERE hc.profile_id = ${id}
+      UNION ALL SELECT x.name, false FROM experiences x WHERE x.profile_id = ${id}
+      UNION ALL SELECT ip.result::text, true FROM inspiration_processing ip WHERE ip.profile_id = ${id} OR ip.owner_profile_id = ${id}
+      UNION ALL SELECT g.response::text, true FROM principle_generation_steps g WHERE g.profile_id = ${id}
+      UNION ALL SELECT sv.material::text, true FROM signal_support_reviews sv WHERE sv.profile_id = ${id}
+      UNION ALL SELECT concat_ws(' ', gp.body, gp.rationale), false FROM group_top_of_mind_proposals gp WHERE gp.proposed_by_profile_id = ${id}
+    ) material WHERE t IS NOT NULL AND t <> '' LIMIT ${MATERIAL_LIMIT + 1}`)) as unknown as Array<{ t: string; s: boolean }>;
   if (rows.length > MATERIAL_LIMIT) return null;
   const names = (await db.execute(sql`
     SELECT p.name AS n FROM profiles p WHERE p.id = ${id}
     UNION ALL SELECT p.public_handle FROM profiles p WHERE p.id = ${id}
     UNION ALL SELECT split_part(a.email, '@', 1) FROM profiles p JOIN accounts a ON a.id = p.account_id WHERE p.id = ${id}`)) as unknown as Array<{ n: string | null }>;
-  return { texts: rows.map((row) => row.t), names: names.map((row) => row.n ?? "").filter(Boolean) };
+  return { texts: rows.filter((row) => !row.s).map((row) => row.t), structured: rows.filter((row) => row.s).map((row) => row.t),
+    names: names.map((row) => row.n ?? "").filter(Boolean) };
 }
 
 async function readMaterialIndex(db: Pick<Db, "execute">, profileId: string): Promise<MaterialIndex | null> {
@@ -730,17 +761,17 @@ async function readMaterialIndex(db: Pick<Db, "execute">, profileId: string): Pr
   return material ? indexMaterial(material) : null;
 }
 
-async function insertPair(db: Db, profileId: string, otherId: string, line: string | null, lineLocale: LineLocale | null,
+async function insertPair(db: Db, profileId: string, otherId: string, themeKey: string | null,
   perWeek: number, options: MatchOptions): Promise<"matched" | "none"> {
   const [a, b] = profileId < otherId ? [profileId, otherId] : [otherId, profileId];
   return db.transaction(async (tx) => {
-    await lockIntroductions(tx);
+    await lockPeople(tx, a, b);
     /* Re-checked under the lock, in the insert itself: both still consenting
        and enrolled, neither handed another open introduction meanwhile, and
        neither past this week's limit. */
     const inserted = (await tx.execute(sql`
-      INSERT INTO introductions (profile_a_id, profile_b_id, line, line_locale)
-      SELECT ${a}::uuid, ${b}::uuid, ${line}, ${lineLocale}
+      INSERT INTO introductions (profile_a_id, profile_b_id, theme_key)
+      SELECT ${a}::uuid, ${b}::uuid, ${themeKey}
        WHERE (SELECT count(*) FROM introduction_consents c WHERE c.enabled AND c.profile_id IN (${a}::uuid, ${b}::uuid)) = 2
          AND ${ENROLLED(sql`${a}::uuid`)} AND ${ENROLLED(sql`${b}::uuid`)}
          AND NOT ${OPEN_FOR(sql`${a}::uuid`)} AND NOT ${OPEN_FOR(sql`${b}::uuid`)}

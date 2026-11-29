@@ -885,7 +885,7 @@
   "introEndedTitle": "아무것도 공유되지 않았어요.",
   "introEndedByYou": "이 소개는 끝났어요.",
   "introEndedOff": "소개를 껐어요. 설정에서 다시 켤 수 있어요.",
-  "introEndedByThem": "이 소개가 끝났어요.",
+  "introEndedShared": "이 소개가 끝났어요.",
   "introWaiting": "인사했어요. 상대도 인사하면 상대에게 보일 내용을 볼 수 있어요.",
   "introReady": "상대도 인사했어요.",
   "introSeePreview": "상대에게 보일 내용 보기"

@@ -1,5 +1,5 @@
 {
-  "id": "d13c1507-086b-4662-a615-1649a7496ca4",
+  "id": "5bebf3df-80c1-4dcf-868f-f879bc411af2",
   "prevId": "372db9ce-ce96-4d93-a44d-fe39cfd9c7a4",
   "version": "7",
   "dialect": "postgresql",
@@ -10279,14 +10279,8 @@
           "primaryKey": false,
           "notNull": false
         },
-        "line": {
-          "name": "line",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "line_locale": {
-          "name": "line_locale",
+        "theme_key": {
+          "name": "theme_key",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -10502,9 +10496,9 @@
           "name": "introductions_ended_check",
           "value": "(\"introductions\".\"ended_at\" IS NULL) = (\"introductions\".\"ended_by\" IS NULL) AND (\"introductions\".\"ended_by\" IS NULL OR \"introductions\".\"ended_by\" IN ('a', 'b'))"
         },
-        "introductions_line_check": {
-          "name": "introductions_line_check",
-          "value": "(\"introductions\".\"line\" IS NULL OR char_length(\"introductions\".\"line\") BETWEEN 1 AND 200) AND (\"introductions\".\"line_locale\" IS NULL OR \"introductions\".\"line_locale\" IN ('en', 'ko')) AND (\"introductions\".\"line\" IS NULL OR \"introductions\".\"line_locale\" IS NOT NULL)"
+        "introductions_theme_check": {
+          "name": "introductions_theme_check",
+          "value": "\"introductions\".\"theme_key\" IS NULL OR char_length(\"introductions\".\"theme_key\") BETWEEN 1 AND 64"
         }
       },
       "isRLSEnabled": false

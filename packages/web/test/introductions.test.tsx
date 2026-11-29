@@ -35,7 +35,7 @@ vi.mock('../src/lib/api', async (original) => ({ ...await original<typeof import
   sayIntroductionHello: vi.fn(async () => ({ id: 'i1', stage: 'waiting' })),
   previewIntroduction: vi.fn(async () => ({ line: LINE })),
   answerIntroduction: vi.fn(async () => ({ id: 'i1', stage: 'sent' })),
-  endIntroduction: vi.fn(async () => ({ id: 'i1', stage: 'ended', by: 'you', off: false })),
+  endIntroduction: vi.fn(async () => ({ id: 'i1', stage: 'ended', by: 'you', off: false, shared: false })),
   dismissIntroduction: vi.fn(async () => undefined),
   fetchIntroductionMessages: vi.fn(async () => []),
   sendIntroductionMessage: vi.fn(async (_id: string, body: string) => ({ id: `m-${body}`, mine: true, body, at: new Date(0).toISOString() })) }));
@@ -168,16 +168,17 @@ it('both said hello: the line between the creatures, then the anonymous chat', a
   vi.mocked(fetchIntroductionMessages).mockResolvedValue([]);
 });
 
-it('End and turn off introductions: one press, and then "Nothing was shared."', async () => {
+it('End and turn off introductions: one press, and then it says plainly that it ended', async () => {
   STATE.now = base({ introduction: { id: 'i1', stage: 'shared', line: LINE } });
   world = await mountWorld(FACTS); await settle();
   await press('Start a chat');
-  vi.mocked(endIntroduction).mockResolvedValueOnce({ id: 'i1', stage: 'ended', by: 'you', off: true });
-  STATE.now = base({ consent: { enabled: false, answered: true }, introduction: { id: 'i1', stage: 'ended', by: 'you', off: true } });
+  vi.mocked(endIntroduction).mockResolvedValueOnce({ id: 'i1', stage: 'ended', by: 'you', off: true, shared: true });
+  STATE.now = base({ consent: { enabled: false, answered: true }, introduction: { id: 'i1', stage: 'ended', by: 'you', off: true, shared: true } });
   await press('End and turn off introductions');
   expect(vi.mocked(endIntroduction)).toHaveBeenCalledWith('i1', true);
   expect(document.body.querySelector('.waka-intro-chat')).toBeNull();
-  expect(scene()!.textContent).toContain('Nothing was shared.');
+  expect(scene()!.textContent).toContain('This introduction ended.');
+  expect(scene()!.textContent, 'a line and a chat were shared').not.toContain('Nothing was shared.');
   expect(scene()!.textContent).toContain('Introductions are off. You can turn them back on in Settings.');
   expect(world.container.querySelector('.waka-intro-guest'), 'their creature has gone').toBeNull();
   STATE.now = base({ consent: { enabled: false, answered: true } });
@@ -189,15 +190,15 @@ it('End and turn off introductions: one press, and then "Nothing was shared."', 
 it('Not now on the visit closes it for you; an ended introduction reads only that it ended', async () => {
   STATE.now = base({ introduction: { id: 'i1', stage: 'visit' } });
   world = await mountWorld(FACTS); await settle();
-  vi.mocked(answerIntroduction).mockResolvedValueOnce({ id: 'i1', stage: 'ended', by: 'you', off: false });
+  vi.mocked(answerIntroduction).mockResolvedValueOnce({ id: 'i1', stage: 'ended', by: 'you', off: false, shared: false });
   await press('Not now');
   expect(vi.mocked(answerIntroduction)).toHaveBeenCalledWith('i1', 'no');
   expect(scene()!.textContent).toContain('This introduction is over.');
-  world.unmount();
-  STATE.now = base({ introduction: { id: 'i2', stage: 'ended', by: 'them', off: false } });
-  world = await mountWorld(FACTS); await settle();
   expect(scene()!.textContent).toContain('Nothing was shared.');
-  expect(scene()!.textContent).toContain('This introduction ended.');
+  world.unmount();
+  STATE.now = base({ introduction: { id: 'i2', stage: 'ended', by: 'them', off: false, shared: true } });
+  world = await mountWorld(FACTS); await settle();
+  expect(scene()!.textContent).toBe('This introduction ended.Done');
 });
 
 it('says nothing where introductions are not offered', async () => {

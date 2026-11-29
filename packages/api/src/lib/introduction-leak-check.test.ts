@@ -2,7 +2,7 @@
  * Pure: no database, no model. */
 import { describe, expect, it } from "vitest";
 
-import { checkIntroductionLine, indexMaterial, type RawMaterial } from "./introduction-leak-check.js";
+import { checkIntroductionLine, checkThemeLine, indexMaterial, type RawMaterial } from "./introduction-leak-check.js";
 import { centroid, closeness, cosine, preparePerson, prepareThemes, sayableTheme, themeHolderCounts } from "./introduction-meaning.js";
 import { POOL_LIMIT, VECTORS_PER_PERSON } from "./introductions.js";
 import { DEFAULT_INTRODUCTIONS_K, INTRODUCTION_THEMES, introductionsK, writeIntroductionLine } from "./introduction-themes.js";
@@ -27,12 +27,18 @@ const ORDINARY = material([
   "요즘 매일 아침 산책하는 습관이 생겼다.",
   "책 읽는 시간이 하루 중 제일 좋아요.",
   "엄마랑 요리를 했다. 음식은 마음이다.",
-]);
+  /* Title Case, as link titles, headings and pasted song names arrive. */
+  "How To Build A Home Studio On A Budget",
+  "Ten Books That Changed The Way I Think About Work",
+  "Morning Pages: A Practice For Writers",
+  "The Art Of Doing Nothing | Slow Living Journal",
+  "New Album Out Now On Every Platform",
+], ["Yunji Chung"]);
 
 describe("the leak check lets WAKA's lines through ordinary material", () => {
   it("passes every theme's line, in both languages, against what people typically save", () => {
     const failed = INTRODUCTION_THEMES.flatMap((theme) => (["en", "ko"] as const)
-      .map((locale) => ({ theme: theme.key, locale, verdict: checkIntroductionLine(line(theme.key, locale), ORDINARY) }))
+      .map((locale) => ({ theme: theme.key, locale, verdict: checkThemeLine(theme.key, line(theme.key, locale), ORDINARY) }))
       .filter(({ verdict }) => !verdict.ok));
     expect(failed).toEqual([]);
   });
@@ -60,6 +66,27 @@ describe("the leak check still refuses real leaks", () => {
     expect(checkIntroductionLine("You're both drawn to okja.", material(["I visited Okja on Sunday."]))).toEqual({ ok: false, reason: "name" });
     expect(checkIntroductionLine("You're both drawn to Paris.", ORDINARY)).toEqual({ ok: false, reason: "name" });
     expect(checkIntroductionLine("두 사람 모두 윤지에 마음이 가요.", material([], ["윤지"]))).toEqual({ ok: false, reason: "name" });
+  });
+
+  it("refuses a Korean name by any part of it: the given name, with a particle, and any two syllable piece", () => {
+    const named = material(["오늘 날씨가 좋았다"], ["김지수"]);
+    expect(checkIntroductionLine("두 사람 모두 지수와 마음이 가요.", named)).toEqual({ ok: false, reason: "name" });
+    expect(checkIntroductionLine("두 사람 모두 김지에 마음이 가요.", named)).toEqual({ ok: false, reason: "name" });
+    expect(checkIntroductionLine("두 사람 모두 지수에게 마음이 가요.", named)).toEqual({ ok: false, reason: "name" });
+    expect(checkThemeLine("music", line("music", "ko"), named), "the theme's own words are never a name").toEqual({ ok: true });
+  });
+
+  it("refuses any Korean word of two syllables the material uses that is not the theme's own", () => {
+    expect(checkIntroductionLine("두 사람 모두 제주에 마음이 가요.", material(["제주에 다녀왔다"]))).toEqual({ ok: false, reason: "rare" });
+    expect(checkIntroductionLine("두 사람 모두 제주도에 마음이 가요.", material(["제주 바다"]))).toEqual({ ok: false, reason: "rare" });
+    expect(checkThemeLine("music", "두 사람 모두 음악과 제주에 마음이 가요.", material(["음악을 들었다 제주에서"]))).toEqual({ ok: false, reason: "rare" });
+  });
+
+  it("names come only from prose: never from Title Case titles, stored JSON, everyday words or the theme's own words", () => {
+    expect(checkThemeLine("music", line("music"), material(["Music For Quiet Mornings", "I listened to Music all day."]))).toEqual({ ok: true });
+    expect(checkIntroductionLine("You're both drawn to okja.", { texts: [], names: [], structured: ['{"title":"Dinner with Okja"}'] }),
+      "a capital inside stored JSON is not a name (the word is still the material's)").toEqual({ ok: false, reason: "rare" });
+    expect(checkIntroductionLine("You're both drawn to people.", material(["I met People there."]))).toEqual({ ok: true });
   });
 
   it("refuses a rare word from the material, stems included, and allows an everyday one", () => {

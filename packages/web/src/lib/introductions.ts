@@ -56,6 +56,9 @@ export const INTRODUCTIONS_CHANGED = "waka:introductions-changed";
 const POLL_MS = 5_000;
 const POLL_FOR_MS = 60_000;
 const CHAT_POLL_MS = 4_000;
+/** While waiting on the other side (said hello, or sent), a gentle read so
+    their answer arrives without a reload. Only while the page is visible. */
+const WAITING_POLL_MS = 45_000;
 
 export interface Introductions {
   stage: IntroductionStage | null;
@@ -63,8 +66,9 @@ export interface Introductions {
   id: string | null;
   /** The approved line on shared and chat, the previewed one on preview; null for light only. */
   line: string | null;
-  /** On ended: who ended it, and whether this person also turned introductions off. */
-  ended: { by: "you" | "them"; off: boolean } | null;
+  /** On ended: who ended it, whether this person also turned introductions
+      off, and whether anything had been shared before it ended. */
+  ended: { by: "you" | "them"; off: boolean; shared: boolean } | null;
   messages: ApiIntroductionMessage[];
   /** On sent: the preview this person approved had no line (light only). */
   sentLightOnly: boolean;
@@ -150,6 +154,16 @@ export function useIntroductions(profileId: string | null): Introductions {
       : intro?.stage === "shared" ? (chatFor === intro.id ? "chat" : "shared")
         : intro ? intro.stage
           : local ?? (shown?.offerConsent ? "ask-consent" : null);
+
+  /* WAITING ON THE OTHER SIDE: read again every 45 seconds while visible. */
+  const waitingOn = stage === "waiting" || stage === "sent" ? intro!.id : null;
+  useEffect(() => {
+    if (!waitingOn) return undefined;
+    let timer = 0;
+    const tick = () => { if (document.visibilityState === "visible") load(); timer = window.setTimeout(tick, WAITING_POLL_MS); };
+    timer = window.setTimeout(tick, WAITING_POLL_MS);
+    return () => window.clearTimeout(timer);
+  }, [waitingOn, load]);
 
   /* THE CHAT, READ WHILE IT IS OPEN. A 404 means it ended on the other
      side: the state is read again and the chat closes with it. */
@@ -263,7 +277,7 @@ export function useIntroductions(profileId: string | null): Introductions {
     stage,
     id: intro?.id ?? null,
     line: stage === "preview" ? preview?.line ?? null : intro?.stage === "shared" ? intro.line : null,
-    ended: intro?.stage === "ended" ? { by: intro.by, off: intro.off } : null,
+    ended: intro?.stage === "ended" ? { by: intro.by, off: intro.off, shared: intro.shared } : null,
     messages: stage === "chat" ? messages : [],
     sentLightOnly: stage === "sent" && sentLightOnly,
     busy, sendFailed,

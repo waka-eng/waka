@@ -17,6 +17,7 @@ import { createTestDatabase, type TestDatabase } from "../../test/helpers/index.
 import { enableFixtureEmbedding2 } from "../../test/helpers/embedding2.js";
 import { createIntroductionRoutes } from "../routes/introductions.js";
 import { EMBEDDING_2_SPACE, hashEmbedding2Input } from "./embedding-2-space.js";
+import { EMBEDDING_2_CANDIDATE_POLICY } from "./embedding-policy.js";
 import { INTRODUCTION_THEMES, writeIntroductionLine } from "./introduction-themes.js";
 import { readFileSync } from "node:fs";
 import { MIN_SIGNALS } from "./introduction-meaning.js";
@@ -145,7 +146,8 @@ describe("consent and the flag", () => {
   });
 
   it("migration 0100 resets every consent, so everyone opts in again under the new copy", () => {
-    expect(MIGRATION).toMatch(/UPDATE "introduction_consents" SET "enabled" = false/);
+    expect(MIGRATION).toMatch(/DELETE FROM "introduction_consents";/);
+    expect(MIGRATION).not.toMatch(/UPDATE "introduction_consents"/);
     expect(MIGRATION).toMatch(/DELETE FROM "introductions";/);
   });
 
@@ -213,7 +215,7 @@ describe("matching on meaning only", () => {
     expect(later).toHaveBeenCalledWith({ profileId: a.profileId, key: "week", runAfter: new Date(new Date(oldest!.at as Date).getTime() + 7 * 86_400_000 + 60_000) });
   });
 
-  it("a consenting person whose meaning becomes matchable is marked and queued", async () => {
+  it("a consenting person is marked once, as their counted vectors cross the minimum, and when they become enrolled", async () => {
     const p = await person("Soon");
     await consent(p);
     await meaning(p, THEMES.slice(0, MIN_SIGNALS - 1));
@@ -223,8 +225,29 @@ describe("matching on meaning only", () => {
     const queued: FollowUp[] = [];
     expect(await drainIntroductionFollowUps(t.db as never, async (f) => { queued.push(f); })).toBe(1);
     expect(queued).toEqual([{ profileId: p.profileId, key: "ready" }]);
+    await meaning(p, ["food"]);
+    expect(await t.sql`SELECT 1 FROM introduction_followups`, "above the minimum already: no new mark").toHaveLength(0);
+
+    /* A vector that is not current (its statement changed) does not count. */
+    const q = await person("Stale"); await consent(q);
+    await meaning(q, THEMES.slice(0, MIN_SIGNALS - 1));
+    await t.sql`UPDATE signals SET statement = statement || ' changed' WHERE profile_id = ${q.profileId}`;
+    await meaning(q, ["food"]);
+    expect(await t.sql`SELECT 1 FROM introduction_followups WHERE profile_id = ${q.profileId}`).toHaveLength(0);
+
+    /* Enrolment arriving after the vectors marks them. */
+    const r = await person("Later"); await consent(r);
+    await meaning(r, THEMES);
+    await t.sql`DELETE FROM introduction_followups`;
+    await t.sql`UPDATE profile_embedding_indexes SET active_space = 'gemini-embedding-001', active_threshold_policy = 'gemini-embedding-001.thresholds.v1', active_epoch = 0 WHERE profile_id = ${r.profileId}`;
     expect(await t.sql`SELECT 1 FROM introduction_followups`).toHaveLength(0);
-    expect(MIGRATION, "the trigger's threshold is MIN_SIGNALS").toContain(`AND s."status" = 'active') >= ${MIN_SIGNALS} THEN`);
+    await enableFixtureEmbedding2(t, r.profileId);
+    expect((await t.sql`SELECT profile_id FROM introduction_followups`).map((row) => row.profile_id)).toEqual([r.profileId]);
+  });
+
+  it("the space, policy and minimum live in one place, equal to the code's", async () => {
+    const [row] = await t.sql`SELECT introduction_space() AS space, introduction_policy() AS policy, introduction_min_signals() AS min`;
+    expect(row).toEqual({ space: EMBEDDING_2_SPACE.id, policy: EMBEDDING_2_CANDIDATE_POLICY, min: MIN_SIGNALS });
   });
 });
 
@@ -252,7 +275,7 @@ describe("the shared line: WAKA's theme, k-anonymous, leak checked", () => {
   it("names a theme both hold and at least K people hold, in WAKA's own words", async () => {
     const { a } = await pair();
     expect(await match(a)).toBe("matched");
-    expect((await rowFor(a))!.line).toBe(EXPECTED_LINE);
+    expect((await rowFor(a))!.theme_key).toBe("daily-rituals");
     expect(fakeEmbedder.embed.mock.calls.map(([input]) => input).every((input) => INTRODUCTION_THEMES.some((theme) => theme.en === input)),
       "only WAKA's theme phrases are ever embedded").toBe(true);
   });
@@ -260,7 +283,7 @@ describe("the shared line: WAKA's theme, k-anonymous, leak checked", () => {
   it("says nothing (light only) when fewer than K people hold any shared theme", async () => {
     const { a } = await pair();
     expect(await match(a, { k: 20 })).toBe("matched");
-    expect((await rowFor(a))!.line).toBeNull();
+    expect((await rowFor(a))!.theme_key).toBeNull();
     expect(logs.at(-1)).toMatchObject({ result: "matched", theme: false, line: false });
   });
 
@@ -269,7 +292,7 @@ describe("the shared line: WAKA's theme, k-anonymous, leak checked", () => {
     await meaning(a, THEMES, ["I keep small daily rituals before work."]); await meaning(b, THEMES);
     await consent(a); await consent(b); await crowd(2);
     expect(await match(a)).toBe("matched");
-    expect((await rowFor(a))!.line).toBeNull();
+    expect((await rowFor(a))!.theme_key).toBeNull();
     expect(logs.at(-1)).toMatchObject({ refused: "ngram", line: false });
   });
 
@@ -286,7 +309,7 @@ describe("the shared line: WAKA's theme, k-anonymous, leak checked", () => {
       const { a } = await pair();
       try { await plant(a); } catch (error) { throw new Error(`fixture: ${String(error)}`); }
       expect(await match(a)).toBe("matched");
-      expect((await rowFor(a))!.line).toBeNull();
+      expect((await rowFor(a))!.theme_key).toBeNull();
       expect(logs.at(-1)).toMatchObject({ refused: "ngram" });
     }
   });
@@ -297,22 +320,34 @@ describe("the shared line: WAKA's theme, k-anonymous, leak checked", () => {
       await t.truncateAll(); logs.length = 0;
       const { a } = await pair();
       expect(await match(a, { writeLine: () => leak })).toBe("matched");
-      expect((await rowFor(a))!.line, leak).toBeNull();
+      expect((await rowFor(a))!.theme_key, leak).toBeNull();
       expect(logs.at(-1)).toMatchObject({ refused: reason });
     }
   });
 
-  it("writes Korean only for two Korean readers", async () => {
-    const a = await person("가", { locale: "ko-KR" }), b = await person("나", { locale: "ko-KR" });
+  it("each side reads the line in their own language; A's language never depends on B's", async () => {
+    const a = await person("가", { locale: "ko-KR" }), b = await person("B", { locale: "en-US" });
     await meaning(a, THEMES); await meaning(b, THEMES); await consent(a); await consent(b); await crowd(2);
     expect(await match(a)).toBe("matched");
-    expect((await rowFor(a))!.line).toBe(writeIntroductionLine("daily-rituals", "ko"));
+    const ra = routed(a), rb = routed(b);
+    const ha = (await ra.state()).introduction!.id as string, hb = (await rb.state()).introduction!.id as string;
+    await ra.post(`/${ha}/hello`); await rb.post(`/${hb}/hello`);
+    const ko = writeIntroductionLine("daily-rituals", "ko"), en = writeIntroductionLine("daily-rituals", "en");
+    expect((await ra.get(`/${ha}/preview`)).json).toEqual({ line: ko });
+    expect((await rb.get(`/${hb}/preview`)).json).toEqual({ line: en });
+    await t.sql`UPDATE profiles SET preferred_locale = 'ko-KR' WHERE id = ${b.profileId}`;
+    expect((await ra.get(`/${ha}/preview`)).json, "B's language changed nothing for A").toEqual({ line: ko });
+    expect((await ra.post(`/${ha}/answer`, { answer: "yes", line: en })).status, "A approves A's own rendering only").toBe(409);
+    await ra.post(`/${ha}/answer`, { answer: "yes", line: ko });
+    await rb.post(`/${hb}/answer`, { answer: "yes", line: ko });
+    expect((await ra.state()).introduction).toEqual({ id: ha, stage: "shared", line: ko });
+    expect((await t.sql`SELECT theme_key FROM introductions`)[0]!.theme_key, "only the theme is stored").toBe("daily-rituals");
   });
 
   it("a line is never rewritten once stored", async () => {
     const { a } = await pair();
     await match(a);
-    await expect(t.sql`UPDATE introductions SET line = 'You both like something else.'`).rejects.toThrow(/never rewritten/);
+    await expect(t.sql`UPDATE introductions SET theme_key = 'music'`).rejects.toThrow(/never rewritten/);
   });
 
   it("logs ids, counts and rule names only: never a line, a theme or anyone's words", async () => {
@@ -379,7 +414,7 @@ describe("a decline looks exactly like silence", () => {
     if (at !== "visit") { await ra.post(`/${ha}/hello`); }
     if (at === "ready" || at === "sent") { await rb.post(`/${hb}/hello`); }
     if (at === "sent") await ra.post(`/${ha}/answer`, { answer: "yes", line: EXPECTED_LINE });
-    if (decline) expect((await ra.post(`/${ha}/answer`, { answer: "no" })).json).toEqual({ id: ha, stage: "ended", by: "you", off: false });
+    if (decline) expect((await ra.post(`/${ha}/answer`, { answer: "no" })).json).toEqual({ id: ha, stage: "ended", by: "you", off: false, shared: false });
     views.push(await shown(rb, hb));
     if (at === "visit" || at === "hello") { await rb.post(`/${hb}/hello`); views.push(await shown(rb, hb)); }
     if (at === "ready" || at === "sent") {
@@ -429,12 +464,20 @@ describe("a decline looks exactly like silence", () => {
     expect((await erased.rb.state()).introduction).toEqual({ ...normal, id: erased.hb });
     const [row] = await t.sql`SELECT * FROM introductions`;
     expect([row!.profile_a_id, row!.profile_b_id]).toContain(null);
-    expect(row!.line).toBeNull();
+    expect(row!.theme_key).toBeNull();
     expect(await t.sql`SELECT 1 FROM introduction_messages`).toHaveLength(0);
   });
 });
 
 describe("lapse, the chat and ending", () => {
+  it("the theme is erased the moment both sides are closed, not at the lapse", async () => {
+    const { a, ra, rb, ha, hb } = await matched();
+    await ra.post(`/${ha}/answer`, { answer: "no" });
+    expect((await rowFor(a))!.theme_key, "one side closed: kept for the other").toBe("daily-rituals");
+    await rb.post(`/${hb}/answer`, { answer: "no" });
+    expect((await rowFor(a))!.theme_key).toBeNull();
+  });
+
   it("a lapse ends the row for both and erases the line", async () => {
     const { a, ra } = await matched();
     await t.sql`UPDATE introductions SET created_at = now() - ${WINDOW_PAST}::interval`;
@@ -442,7 +485,7 @@ describe("lapse, the chat and ending", () => {
     expect(await lapseIntroductions(t.db as never)).toBe(1);
     const row = await rowFor(a);
     expect(row!.lapsed_at).not.toBeNull();
-    expect(row!.line).toBeNull();
+    expect(row!.theme_key).toBeNull();
   });
 
   it("carries messages as mine or theirs, never a profile; bounds length and pace", async () => {
@@ -467,11 +510,11 @@ describe("lapse, the chat and ending", () => {
   it("End and turn off introductions: one press ends it, erases the line and chat, and turns introductions off", async () => {
     const { a, ra, rb, ha, hb } = await shared();
     await ra.post(`/${ha}/messages`, { body: "Tea on the balcony." });
-    expect((await ra.post(`/${ha}/end`, { off: true })).json).toEqual({ id: ha, stage: "ended", by: "you", off: true });
-    expect((await rowFor(a))!.line).toBeNull();
+    expect((await ra.post(`/${ha}/end`, { off: true })).json).toEqual({ id: ha, stage: "ended", by: "you", off: true, shared: true });
+    expect((await rowFor(a))!.theme_key).toBeNull();
     expect(await t.sql`SELECT 1 FROM introduction_messages`).toHaveLength(0);
     expect((await t.sql`SELECT enabled FROM introduction_consents WHERE profile_id = ${a.profileId}`)[0]!.enabled).toBe(false);
-    expect((await rb.state()).introduction).toEqual({ id: hb, stage: "ended", by: "them", off: false });
+    expect((await rb.state()).introduction).toEqual({ id: hb, stage: "ended", by: "them", off: false, shared: true });
     expect((await rb.post(`/${hb}/messages`, { body: "still there?" })).status).toBe(404);
     expect(await match(a), "off removes the person from matching").toBe("not_consenting");
     expect((await rb.post(`/${hb}/dismiss`)).status).toBe(200);
@@ -482,9 +525,9 @@ describe("lapse, the chat and ending", () => {
     const { a, ra, rb, ha, hb } = await shared();
     await ra.post(`/${ha}/messages`, { body: "hello" });
     await ra.post("/consent", { enabled: false });
-    expect((await rb.state()).introduction).toEqual({ id: hb, stage: "ended", by: "them", off: false });
+    expect((await rb.state()).introduction).toEqual({ id: hb, stage: "ended", by: "them", off: false, shared: true });
     expect(await t.sql`SELECT 1 FROM introduction_messages`).toHaveLength(0);
-    expect((await rowFor(a))!.line).toBeNull();
+    expect((await rowFor(a))!.theme_key).toBeNull();
   });
 
   it("stores only the pair, hellos, answers, the line and the chat", async () => {
@@ -492,8 +535,8 @@ describe("lapse, the chat and ending", () => {
     const columns = (await t.sql`SELECT column_name FROM information_schema.columns WHERE table_name = 'introductions' AND table_schema = current_schema()`)
       .map((row) => row.column_name as string).sort();
     expect(columns).toEqual(["answer_a", "answer_b", "answered_a_at", "answered_b_at", "both_hello_at", "created_at", "declined_a_at", "declined_b_at",
-      "dismissed_a_at", "dismissed_b_at", "ended_at", "ended_by", "handle_a", "handle_b", "hello_a_at", "hello_b_at", "id", "lapsed_at", "line",
-      "line_locale", "profile_a_id", "profile_b_id", "updated_at"]);
+      "dismissed_a_at", "dismissed_b_at", "ended_at", "ended_by", "handle_a", "handle_b", "hello_a_at", "hello_b_at", "id", "lapsed_at",
+      "profile_a_id", "profile_b_id", "theme_key", "updated_at"]);
   });
 
   it("while off, nothing open is shown", async () => {

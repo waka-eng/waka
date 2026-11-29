@@ -15,7 +15,7 @@
  *     No row means never asked, and off. The matcher reads only `enabled`.
  *   - `introductions`: one row per pair, ever (the unique index makes "never
  *     offered twice" a database fact). Each side holds its own random handle;
- *     the row id never leaves the server. `line` is written once, at the
+ *     the row id never leaves the server. `theme_key` is written once, at the
  *     match, from abstract themes only, and is immutable (migration 0100);
  *     ending the introduction erases it and every message.
  *   - `introduction_messages`: the anonymous chat, by SIDE, never by profile.
@@ -55,8 +55,6 @@ export const introductionAnswerValues = ["yes", "no"] as const;
 export type IntroductionAnswer = (typeof introductionAnswerValues)[number];
 export const introductionSideValues = ["a", "b"] as const;
 export type IntroductionSide = (typeof introductionSideValues)[number];
-export const introductionLineLocaleValues = ["en", "ko"] as const;
-export type IntroductionLineLocale = (typeof introductionLineLocaleValues)[number];
 
 export const introductions = pgTable("introductions", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -68,11 +66,14 @@ export const introductions = pgTable("introductions", {
       first ends or declines their side, so the other side sees no tell). */
   profileAId: uuid("profile_a_id").references(() => profiles.id, { onDelete: "set null" }),
   profileBId: uuid("profile_b_id").references(() => profiles.id, { onDelete: "set null" }),
-  /** The one shared line, written from abstract themes only and leak checked.
-      Null: light only (no theme was common enough, or the check refused it),
-      and null again once the introduction ends. */
-  line: text("line"),
-  lineLocale: text("line_locale").$type<IntroductionLineLocale>(),
+  /**
+   * THE ONE SHARED LINE, AS A THEME KEY: WAKA's own theme, never anyone's
+   * words. Each side reads it rendered in THEIR OWN language from the
+   * catalog, so the line's language never says anything about the other
+   * person; both renderings passed the leak check at the match. Null: light
+   * only, and null again once it ends, lapses, or both sides closed.
+   */
+  themeKey: text("theme_key"),
   /** Say hello on the light only visit. */
   helloAAt: timestamp("hello_a_at", { withTimezone: true }),
   helloBAt: timestamp("hello_b_at", { withTimezone: true }),
@@ -107,8 +108,7 @@ export const introductions = pgTable("introductions", {
     sql`(${table.answerA} IS NULL OR ${table.answerA} = 'yes') AND (${table.answerB} IS NULL OR ${table.answerB} = 'yes')`),
   endedCheck: check("introductions_ended_check",
     sql`(${table.endedAt} IS NULL) = (${table.endedBy} IS NULL) AND (${table.endedBy} IS NULL OR ${table.endedBy} IN ('a', 'b'))`),
-  lineCheck: check("introductions_line_check",
-    sql`(${table.line} IS NULL OR char_length(${table.line}) BETWEEN 1 AND 200) AND (${table.lineLocale} IS NULL OR ${table.lineLocale} IN ('en', 'ko')) AND (${table.line} IS NULL OR ${table.lineLocale} IS NOT NULL)`),
+  themeCheck: check("introductions_theme_check", sql`${table.themeKey} IS NULL OR char_length(${table.themeKey}) BETWEEN 1 AND 64`),
 }));
 
 export const introductionMessages = pgTable("introduction_messages", {

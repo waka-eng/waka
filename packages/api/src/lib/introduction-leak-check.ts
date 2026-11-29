@@ -16,10 +16,13 @@
  *   ngram   three content words in a row, or seven Hangul letters in a row
  *           (particles taken off first, so 습관을 and 습관 are one word);
  *   name    a word the material writes as a name or a place (capitalised
- *           mid sentence), a word of either person's name, or a name of the
- *           line's own;
- *   rare    a word the material uses that is neither WAKA's vocabulary nor
- *           an everyday word;
+ *           mid sentence, outside Title Case titles and stored JSON), a part
+ *           of either person's name (a Korean name split into family and
+ *           given name and every two syllable piece of it), or a name of
+ *           the line's own;
+ *   rare    a word the material uses that is neither the theme's own words
+ *           nor an everyday word; in Korean, any word of two syllables or
+ *           more the material uses, particles taken off first;
  *   number  any digit anywhere in the line, or a number word the material uses;
  *   quote   any quotation mark in the line, or any span the material quotes.
  *
@@ -27,7 +30,7 @@
  * same inputs, so it is tested case by case, including that WAKA's lines
  * survive ordinary material. A refusal means light only.
  */
-import { catalogVocabulary, LINE_FRAMES } from "./introduction-themes.js";
+import { catalogVocabulary, introductionTheme, LINE_FRAMES } from "./introduction-themes.js";
 
 export type LeakReason = "ngram" | "name" | "rare" | "number" | "quote";
 export type LeakVerdict = { ok: true } | { ok: false; reason: LeakReason };
@@ -37,6 +40,9 @@ export interface RawMaterial {
   texts: readonly string[];
   /** Their names (profile names, public handles, the local part of an email). */
   names: readonly string[];
+  /** Stored structure (JSON, link titles, headings): compared like `texts`,
+      but never read for names, since its capitals are not a person's. */
+  structured?: readonly string[];
 }
 
 const QUOTES = /["“”„‟«»‹›「」『』〝〞＂]/u;
@@ -105,16 +111,38 @@ const charGrams = (run: string, n: number) => {
   return out;
 };
 
-/** Words written as names or places: capitalised, and not where a sentence begins. */
+/** Words written as names or places: capitalised, and not where a sentence
+ * begins. A Title Case run (a heading, a link title: most of its words
+ * capitalised) names nothing, and an everyday word is never a name. */
 function namedWords(text: string): string[] {
   const out: string[] = [];
-  for (const sentence of normalize(text).split(/[.!?…\n]+/u)) {
+  for (const sentence of normalize(text).split(/[.!?…\n:|]+/u)) {
     const words = sentence.match(/[\p{L}\p{N}]+(?:'[\p{L}]+)*/gu) ?? [];
+    /* A title: three words or more, most of those after the first capitalised ("I" aside). */
+    const rest = words.slice(1).filter((word) => /^\p{Script=Latin}/u.test(word) && word !== "I" && !/^I'/u.test(word));
+    const capitals = rest.filter((word) => /^\p{Lu}/u.test(word)).length;
+    if (words.length >= 3 && rest.length && capitals / rest.length >= 0.6) continue;
     words.forEach((word, index) => {
-      if (index > 0 && /^\p{Lu}/u.test(word) && word !== "I" && !/^I'/u.test(word)) out.push(word.toLowerCase());
+      if (index > 0 && /^\p{Lu}/u.test(word) && word !== "I" && !/^I'/u.test(word) && !COMMON.has(word.toLowerCase())) out.push(word.toLowerCase());
     });
   }
   return out;
+}
+
+/** The parts of a name a line must never carry: each word of it, and for a
+ * Korean name the given name (after a one or two syllable family name) and
+ * every two syllable piece, since 김지수 is called 지수. */
+function nameParts(name: string): string[] {
+  const parts = new Set<string>();
+  for (const token of tokensOf(name)) {
+    if (token.length >= 2) parts.add(token);
+    if (!hasHangul(token)) continue;
+    const syllables = [...token];
+    if (syllables.length === 3) parts.add(syllables.slice(1).join(""));
+    if (syllables.length === 4) parts.add(syllables.slice(2).join(""));
+    for (let i = 0; i + 2 <= syllables.length; i += 1) parts.add(syllables.slice(i, i + 2).join(""));
+  }
+  return [...parts];
 }
 
 /** Spans the material puts in quotation marks. */
@@ -158,31 +186,50 @@ export interface MaterialIndex {
 export function indexMaterial(material: RawMaterial): MaterialIndex {
   const index: MaterialIndex = { tokens: new Set(), stems: new Set(), grams: new Set(), hangulGrams: new Set(), named: new Set(),
     nameTokens: new Set(), hangulNames: [], quoted: [] };
-  for (const text of [...material.texts, ...material.names]) {
+  const structured = new Set(material.structured ?? []);
+  for (const text of [...material.texts, ...(material.structured ?? []), ...material.names]) {
     if (typeof text !== "string" || !text) continue;
     const tokens = tokensOf(text);
     for (const token of tokens) { index.tokens.add(token); index.stems.add(stem(token)); }
     for (const gram of contentGrams(tokens)) index.grams.add(gram);
     for (const gram of charGrams(hangulOf(tokens), HANGUL_RUN)) index.hangulGrams.add(gram);
-    for (const word of namedWords(text)) index.named.add(word);
+    if (!structured.has(text)) for (const word of namedWords(text)) index.named.add(word);
     for (const span of quotedSpans(text)) {
       const spanTokens = tokensOf(span);
       if (spanTokens.some((token) => !COMMON.has(token))) index.quoted.push(spanTokens);
     }
   }
   for (const name of material.names) {
-    for (const token of tokensOf(name)) if (token.length >= 2) index.nameTokens.add(token);
+    for (const part of nameParts(name)) index.nameTokens.add(part);
     const run = hangulOf(tokensOf(name));
     if (run.length >= 2) index.hangulNames.push(run);
   }
   return index;
 }
 
+const themeWordsOf = (themeKey: string): Set<string> | null => {
+  const theme = introductionTheme(themeKey);
+  return theme ? new Set([...tokensOf(theme.en), ...tokensOf(theme.ko)]) : null;
+};
+
+/**
+ * The verdict on a theme's line: the theme's own words are its words, and
+ * nothing else in the line is.
+ */
+export function checkThemeLine(themeKey: string, line: string, ...materials: Array<RawMaterial | MaterialIndex>): LeakVerdict {
+  return check(line, materials, themeWordsOf(themeKey) ?? new Set());
+}
+
 /**
  * The verdict on one line against one or more people's material. `ok: false`
- * names the first rule it broke, in the order above.
+ * names the first rule it broke, in the order above. Without a theme, every
+ * catalog word counts as WAKA's.
  */
 export function checkIntroductionLine(line: string, ...materials: Array<RawMaterial | MaterialIndex>): LeakVerdict {
+  return check(line, materials, VOCABULARY);
+}
+
+function check(line: string, materials: Array<RawMaterial | MaterialIndex>, own: ReadonlySet<string>): LeakVerdict {
   /* Anywhere in the line, frame included: no digit and no quotation mark. */
   if (/\p{N}/u.test(normalize(line))) return { ok: false, reason: "number" };
   if (QUOTES.test(line) || SINGLE_QUOTE.test(normalize(line))) return { ok: false, reason: "quote" };
@@ -197,12 +244,23 @@ export function checkIntroductionLine(line: string, ...materials: Array<RawMater
     for (const span of m.quoted) if (containsRun(compared, span)) return { ok: false, reason: "quote" };
     for (const gram of contentGrams(compared)) if (m.grams.has(gram)) return { ok: false, reason: "ngram" };
     for (const gram of charGrams(comparedHangul, HANGUL_RUN)) if (m.hangulGrams.has(gram)) return { ok: false, reason: "ngram" };
-    for (const token of compared) if (m.named.has(token) || m.nameTokens.has(token)) return { ok: false, reason: "name" };
+    for (const token of compared) {
+      if (own.has(token) || COMMON.has(token)) continue;
+      if (m.named.has(token) || m.nameTokens.has(token)) return { ok: false, reason: "name" };
+      if (hasHangul(token)) for (const part of m.nameTokens) if (hasHangul(part) && token.startsWith(part)) return { ok: false, reason: "name" };
+    }
     for (const run of m.hangulNames) if (comparedHangul.includes(run)) return { ok: false, reason: "name" };
     for (const token of compared) if (NUMBER_WORDS.has(token) && m.tokens.has(token)) return { ok: false, reason: "number" };
     for (const token of compared) {
-      if (COMMON.has(token) || VOCABULARY.has(token) || token.length < 3) continue;
+      if (own.has(token) || COMMON.has(token)) continue;
+      /* Korean: any word of two syllables or more; elsewhere three letters. */
+      if (token.length < (hasHangul(token) ? 2 : 3)) continue;
       if (m.tokens.has(token) || m.stems.has(stem(token))) return { ok: false, reason: "rare" };
+      /* A Korean word holding one of the material's (제주도 holds 제주). */
+      if (hasHangul(token)) {
+        const syllables = [...token];
+        for (let i = 0; i + 2 <= syllables.length; i += 1) if (m.tokens.has(syllables.slice(i, i + 2).join(""))) return { ok: false, reason: "rare" };
+      }
     }
   }
   return { ok: true };

@@ -17,7 +17,8 @@
  *   4. Sent. A quiet line until they send too.
  *   5. Shared. The line wells up in light between the two creatures; Start a
  *      chat opens the anonymous chat (`IntroductionChat`).
- *   6. Ended. "Nothing was shared."
+ *   6. Ended. "Nothing was shared." when nothing was; "This introduction
+ *      ended." after a shared line and chat.
  *
  * MOTION ONLY WHERE SOMETHING ARRIVED OR WAS PRESSED: the guest's glide and
  * the pool's bloom when the visit arrives, the sheet rising on Say hello, the
@@ -104,12 +105,15 @@ export function IntroductionScene({ intro, locale, size }: { intro: Introduction
     <button type="button" className="waka-intro-act" data-lit={lit ? "" : undefined} disabled={intro.busy} onClick={onClick}>{label}</button>
   );
   if (stage === "ended") {
-    const note = intro.ended?.by === "them" ? say("introEndedByThem") : intro.ended?.off ? say("introEndedOff") : say("introEndedByYou");
+    /* "Nothing was shared." only when nothing was; after a shared line and
+       chat it says plainly that it ended. */
+    const shared = Boolean(intro.ended?.shared);
+    const note = intro.ended?.off ? say("introEndedOff") : shared ? null : say("introEndedByYou");
     return (
       <div className="waka-intro-scene" style={style} data-intro-stage={stage} data-jar-chrome="1">
         <div className="waka-intro-done" role="status">
-          <p className="waka-intro-done-title">{say("introEndedTitle")}</p>
-          <p className="waka-intro-done-note">{note}</p>
+          <p className="waka-intro-done-title">{say(shared ? "introEndedShared" : "introEndedTitle")}</p>
+          {note ? <p className="waka-intro-done-note">{note}</p> : null}
           <span className="waka-intro-acts-row">{pebble(say("introDone"), false, intro.done)}</span>
         </div>
       </div>

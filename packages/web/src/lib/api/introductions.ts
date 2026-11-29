@@ -14,7 +14,8 @@ export type ApiIntroduction =
   | { id: string; stage: "ready" }
   | { id: string; stage: "sent" }
   | { id: string; stage: "shared"; line: string | null }
-  | { id: string; stage: "ended"; by: "you" | "them"; off: boolean };
+  /** `shared`: a line and a chat were shared before it ended. */
+  | { id: string; stage: "ended"; by: "you" | "them"; off: boolean; shared: boolean };
 
 export interface ApiIntroductionState {
   available: boolean;

@@ -24,8 +24,8 @@ vi.mock("../src/lib/api", () => ({
   setIntroductionConsent: vi.fn(async () => undefined),
   sayIntroductionHello: vi.fn(async () => ({ id: "i1", stage: "waiting" })),
   previewIntroduction: vi.fn(async () => ({ line: "You're both drawn to music." })),
-  answerIntroduction: vi.fn(async () => ({ id: "i1", stage: "ended", by: "you", off: false })),
-  endIntroduction: vi.fn(async () => ({ id: "i1", stage: "ended", by: "you", off: false })),
+  answerIntroduction: vi.fn(async () => ({ id: "i1", stage: "ended", by: "you", off: false, shared: false })),
+  endIntroduction: vi.fn(async () => ({ id: "i1", stage: "ended", by: "you", off: false, shared: false })),
   dismissIntroduction: vi.fn(async () => undefined),
   fetchIntroductionMessages: vi.fn(async () => []),
   sendIntroductionMessage: vi.fn(),
@@ -82,10 +82,10 @@ it("closes the chat when the other side ends it", async () => {
   await mount("p1"); await flush();
   await act(async () => seen!.startChat()); await flush();
   expect(seen?.stage).toBe("chat");
-  vi.mocked(fetchIntroductions).mockResolvedValue(state({ introduction: { id: "i1", stage: "ended", by: "them", off: false } }));
+  vi.mocked(fetchIntroductions).mockResolvedValue(state({ introduction: { id: "i1", stage: "ended", by: "them", off: false, shared: true } }));
   await act(async () => { document.dispatchEvent(new Event("visibilitychange")); }); await flush();
   expect(seen?.stage).toBe("ended");
-  expect(seen?.ended).toEqual({ by: "them", off: false });
+  expect(seen?.ended).toEqual({ by: "them", off: false, shared: true });
 });
 
 it("starts from nothing for a new profile, and drops a read asked for the previous one", async () => {
@@ -121,4 +121,16 @@ it("drops a read that was in flight when the person pressed Not now, so the visi
   await act(async () => release(state({ introduction: { id: "i1", stage: "visit" } })));
   await flush();
   expect(seen?.stage, "a stale read brought the visit back").toBe("ended");
+});
+
+it("while waiting on the other side, reads again gently, so their hello arrives without a reload", async () => {
+  vi.mocked(fetchIntroductions).mockResolvedValue(state({ introduction: { id: "i1", stage: "waiting" } }));
+  await mount("p1"); await flush();
+  await flush(61_000);
+  expect(seen?.stage).toBe("waiting");
+  const before = vi.mocked(fetchIntroductions).mock.calls.length;
+  vi.mocked(fetchIntroductions).mockResolvedValue(state({ introduction: { id: "i1", stage: "ready" } }));
+  await flush(45_000);
+  expect(vi.mocked(fetchIntroductions).mock.calls.length).toBeGreaterThan(before);
+  expect(seen?.stage).toBe("ready");
 });

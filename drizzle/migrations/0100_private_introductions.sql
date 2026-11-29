@@ -6,7 +6,8 @@
 -- trigger (replaced below).
 --
 -- CONSENT IS ASKED AGAIN. What an introduction is, and the words that ask
--- for it, changed; nobody stays opted in under copy they never read.
+-- for it, changed: every old answer is deleted, so everyone is asked anew
+-- under the new copy and nobody stays opted in under words they never read.
 DROP TRIGGER IF EXISTS "principles_introductions_on_delete" ON "principles";--> statement-breakpoint
 DROP TRIGGER IF EXISTS "principles_introductions_on_change" ON "principles";--> statement-breakpoint
 DROP FUNCTION IF EXISTS "principle_introductions_follow"();--> statement-breakpoint
@@ -14,7 +15,7 @@ DROP TRIGGER IF EXISTS "profiles_withdraw_from_introductions" ON "profiles";--> 
 DROP FUNCTION IF EXISTS "withdraw_profile_from_introductions"();--> statement-breakpoint
 DELETE FROM "introductions";--> statement-breakpoint
 DELETE FROM "introduction_followups";--> statement-breakpoint
-UPDATE "introduction_consents" SET "enabled" = false, "updated_at" = now();--> statement-breakpoint
+DELETE FROM "introduction_consents";--> statement-breakpoint
 CREATE TABLE "introduction_messages" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"introduction_id" uuid NOT NULL,
@@ -41,8 +42,7 @@ ALTER TABLE "introductions" DROP CONSTRAINT "introductions_principle_a_fk";
 --> statement-breakpoint
 ALTER TABLE "introductions" DROP CONSTRAINT "introductions_principle_b_fk";
 --> statement-breakpoint
-ALTER TABLE "introductions" ADD COLUMN "line" text;--> statement-breakpoint
-ALTER TABLE "introductions" ADD COLUMN "line_locale" text;--> statement-breakpoint
+ALTER TABLE "introductions" ADD COLUMN "theme_key" text;--> statement-breakpoint
 ALTER TABLE "introductions" ADD COLUMN "hello_a_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "introductions" ADD COLUMN "hello_b_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "introductions" ADD COLUMN "both_hello_at" timestamp with time zone;--> statement-breakpoint
@@ -65,25 +65,58 @@ ALTER TABLE "introductions" DROP COLUMN "seen_b_at";--> statement-breakpoint
 ALTER TABLE "introductions" DROP COLUMN "withdrawn_a_at";--> statement-breakpoint
 ALTER TABLE "introductions" DROP COLUMN "withdrawn_b_at";--> statement-breakpoint
 ALTER TABLE "introductions" ADD CONSTRAINT "introductions_ended_check" CHECK (("introductions"."ended_at" IS NULL) = ("introductions"."ended_by" IS NULL) AND ("introductions"."ended_by" IS NULL OR "introductions"."ended_by" IN ('a', 'b')));--> statement-breakpoint
-ALTER TABLE "introductions" ADD CONSTRAINT "introductions_line_check" CHECK (("introductions"."line" IS NULL OR char_length("introductions"."line") BETWEEN 1 AND 200) AND ("introductions"."line_locale" IS NULL OR "introductions"."line_locale" IN ('en', 'ko')) AND ("introductions"."line" IS NULL OR "introductions"."line_locale" IS NOT NULL));--> statement-breakpoint
+ALTER TABLE "introductions" ADD CONSTRAINT "introductions_theme_check" CHECK ("introductions"."theme_key" IS NULL OR char_length("introductions"."theme_key") BETWEEN 1 AND 64);--> statement-breakpoint
 ALTER TABLE "introductions" ADD CONSTRAINT "introductions_answer_check" CHECK (("introductions"."answer_a" IS NULL OR "introductions"."answer_a" = 'yes') AND ("introductions"."answer_b" IS NULL OR "introductions"."answer_b" = 'yes'));
 --> statement-breakpoint
--- THE LINE IS WRITTEN ONCE. Both sides approve the exact text in the preview,
+-- THE MATCHING SPACE, IN ONE PLACE. The matcher (lib/introductions.ts) and
+-- the readiness triggers below read the space, its policy and the minimum
+-- number of signals from these functions; introductions.db.test.ts holds
+-- them equal to EMBEDDING_2_SPACE, EMBEDDING_2_CANDIDATE_POLICY and
+-- MIN_SIGNALS.
+CREATE OR REPLACE FUNCTION "introduction_space"() RETURNS text LANGUAGE sql IMMUTABLE AS $$ SELECT 'waka.embedding.gemini-2.text-retrieval.v1.768.raw'::text $$;--> statement-breakpoint
+CREATE OR REPLACE FUNCTION "introduction_policy"() RETURNS text LANGUAGE sql IMMUTABLE AS $$ SELECT 'embedding2.dev-candidates.v1'::text $$;--> statement-breakpoint
+CREATE OR REPLACE FUNCTION "introduction_min_signals"() RETURNS integer LANGUAGE sql IMMUTABLE AS $$ SELECT 3 $$;--> statement-breakpoint
+CREATE OR REPLACE FUNCTION "introduction_enrolled"(who uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT EXISTS (SELECT 1 FROM "profile_embedding_indexes" e WHERE e."profile_id" = who
+    AND e."active_space" = "introduction_space"() AND e."active_threshold_policy" = "introduction_policy"())
+$$;--> statement-breakpoint
+-- A vector counts when it is in the space, of the space's size, and is the
+-- vector of the statement as it now stands (its hash, computed here, so the
+-- statement itself is never returned to anyone).
+CREATE OR REPLACE FUNCTION "introduction_vector_counts"(model text, dims integer, input_hash text, statement text, status text) RETURNS boolean LANGUAGE sql IMMUTABLE AS $$
+  SELECT model = "introduction_space"() AND dims = 768 AND status = 'active'
+    AND input_hash = encode(sha256(convert_to('title: none | text: ' || statement, 'UTF8')), 'hex')
+$$;--> statement-breakpoint
+CREATE OR REPLACE FUNCTION "introduction_meaning_count"(who uuid) RETURNS integer LANGUAGE sql STABLE AS $$
+  SELECT count(*)::integer FROM "signal_embeddings" se JOIN "signals" s ON s."id" = se."signal_id" AND s."profile_id" = se."profile_id"
+   WHERE se."profile_id" = who AND "introduction_vector_counts"(se."model", se."dimensions", se."input_hash", s."statement", s."status"::text)
+$$;--> statement-breakpoint
+-- THE THEME IS WRITTEN ONCE. Both sides approve the exact line it renders,
 -- so it may never change under them: it is set at the match and only ever
--- erased (to NULL) when the introduction ends or lapses.
-CREATE OR REPLACE FUNCTION "introductions_line_is_fixed"() RETURNS trigger LANGUAGE plpgsql AS $$
+-- erased (to NULL).
+CREATE OR REPLACE FUNCTION "introductions_theme_is_fixed"() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  IF NEW."line" IS NOT NULL AND (NEW."line" IS DISTINCT FROM OLD."line" OR NEW."line_locale" IS DISTINCT FROM OLD."line_locale") THEN
+  IF NEW."theme_key" IS NOT NULL AND NEW."theme_key" IS DISTINCT FROM OLD."theme_key" THEN
     RAISE EXCEPTION 'an introduction line is never rewritten' USING ERRCODE = 'check_violation';
   END IF;
   RETURN NEW;
 END;
 $$;--> statement-breakpoint
-CREATE TRIGGER "introductions_line_is_fixed" BEFORE UPDATE OF "line", "line_locale" ON "introductions"
-  FOR EACH ROW EXECUTE FUNCTION "introductions_line_is_fixed"();--> statement-breakpoint
+CREATE TRIGGER "introductions_theme_is_fixed" BEFORE UPDATE OF "theme_key" ON "introductions"
+  FOR EACH ROW EXECUTE FUNCTION "introductions_theme_is_fixed"();--> statement-breakpoint
+-- ERASED THE MOMENT NOTHING CAN BE SHOWN: once both sides are closed
+-- (declined or erased), or it ended or lapsed, the theme goes.
+CREATE OR REPLACE FUNCTION "introductions_erase_when_closed"() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF (NEW."declined_a_at" IS NOT NULL AND NEW."declined_b_at" IS NOT NULL) OR NEW."ended_at" IS NOT NULL OR NEW."lapsed_at" IS NOT NULL THEN
+    NEW."theme_key" := NULL;
+  END IF;
+  RETURN NEW;
+END;
+$$;--> statement-breakpoint
+CREATE TRIGGER "introductions_erase_when_closed" BEFORE UPDATE ON "introductions"
+  FOR EACH ROW EXECUTE FUNCTION "introductions_erase_when_closed"();--> statement-breakpoint
 -- A MESSAGE ONLY BETWEEN TWO PEOPLE WHO BOTH APPROVED, while it is open.
--- Beneath the route's own check, so no path can write a chat line into an
--- introduction one side has not approved, declined, or that has ended.
 CREATE OR REPLACE FUNCTION "introduction_messages_only_when_open"() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM "introductions" i WHERE i."id" = NEW."introduction_id"
@@ -98,9 +131,9 @@ CREATE TRIGGER "introduction_messages_only_when_open" BEFORE INSERT ON "introduc
   FOR EACH ROW EXECUTE FUNCTION "introduction_messages_only_when_open"();--> statement-breakpoint
 -- ERASING AN ACCOUNT LEAVES NO TELL. Before both approved it is a silent
 -- decline of that side: the other side's view lapses exactly as silence
--- does. After both approved it is the ordinary end, the same "ended" any
--- End shows, with the line and every message erased. Then the foreign key
--- sets the erased side's profile id to NULL, so nothing of them is kept.
+-- does. After both approved it is the ordinary end, the same "ended" any End
+-- shows, with every message erased. Then the foreign key sets the erased
+-- side's profile id to NULL, so nothing of them is kept.
 CREATE OR REPLACE FUNCTION "introductions_on_profile_erased"() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   DELETE FROM "introduction_messages" m USING "introductions" i
@@ -110,8 +143,6 @@ BEGIN
       THEN CASE WHEN "profile_a_id" = OLD."id" THEN 'a' ELSE 'b' END ELSE "ended_by" END,
     "ended_at" = CASE WHEN "answer_a" IS NOT DISTINCT FROM 'yes' AND "answer_b" IS NOT DISTINCT FROM 'yes' AND "declined_a_at" IS NULL AND "declined_b_at" IS NULL AND "ended_at" IS NULL
       THEN now() ELSE "ended_at" END,
-    "line" = CASE WHEN "answer_a" IS NOT DISTINCT FROM 'yes' AND "answer_b" IS NOT DISTINCT FROM 'yes' AND "declined_a_at" IS NULL AND "declined_b_at" IS NULL THEN NULL ELSE "line" END,
-    "line_locale" = CASE WHEN "answer_a" IS NOT DISTINCT FROM 'yes' AND "answer_b" IS NOT DISTINCT FROM 'yes' AND "declined_a_at" IS NULL AND "declined_b_at" IS NULL THEN NULL ELSE "line_locale" END,
     "declined_a_at" = CASE WHEN "profile_a_id" = OLD."id" AND NOT ("answer_a" IS NOT DISTINCT FROM 'yes' AND "answer_b" IS NOT DISTINCT FROM 'yes' AND "declined_a_at" IS NULL AND "declined_b_at" IS NULL)
       THEN coalesce("declined_a_at", now()) ELSE "declined_a_at" END,
     "declined_b_at" = CASE WHEN "profile_b_id" = OLD."id" AND NOT ("answer_a" IS NOT DISTINCT FROM 'yes' AND "answer_b" IS NOT DISTINCT FROM 'yes' AND "declined_a_at" IS NULL AND "declined_b_at" IS NULL)
@@ -124,31 +155,52 @@ $$;--> statement-breakpoint
 CREATE TRIGGER "profiles_erase_from_introductions" BEFORE DELETE ON "profiles"
   FOR EACH ROW EXECUTE FUNCTION "introductions_on_profile_erased"();--> statement-breakpoint
 -- A CONSENTING PERSON WHOSE MEANING JUST BECAME MATCHABLE is marked for a
--- match pass: a signal turning active, or an Embedding2 vector written, for
--- someone enrolled with at least 3 active vectors (MIN_SIGNALS in
--- lib/introduction-meaning.ts; introductions.db.test.ts holds the two equal).
--- The application drains marks into ordinary queue jobs.
+-- match pass, once, as the count of counted vectors CROSSES the minimum from
+-- below (or their profile becomes enrolled with enough already), never on
+-- every write. The application drains marks into ordinary queue jobs.
 CREATE OR REPLACE FUNCTION "introductions_mark_ready"() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   owner uuid := NEW."profile_id";
+  counted_now integer;
+  counted_before integer;
+  delta integer := 0;
+  row_now boolean := false;
+  row_before boolean := false;
 BEGIN
-  -- One branch per table: a record's fields are resolved only where read.
-  IF TG_TABLE_NAME = 'signals' THEN
-    IF NOT (NEW."status" = 'active' AND OLD."status" IS DISTINCT FROM 'active') THEN RETURN NULL; END IF;
+  IF NOT EXISTS (SELECT 1 FROM "introduction_consents" c WHERE c."profile_id" = owner AND c."enabled") THEN RETURN NULL; END IF;
+  IF NOT "introduction_enrolled"(owner) THEN RETURN NULL; END IF;
+  counted_now := "introduction_meaning_count"(owner);
+  IF counted_now < "introduction_min_signals"() THEN RETURN NULL; END IF;
+  IF TG_TABLE_NAME = 'profile_embedding_indexes' THEN
+    -- Newly enrolled: before this, nothing of theirs counted.
+    IF TG_OP = 'UPDATE' AND OLD."active_space" = "introduction_space"() AND OLD."active_threshold_policy" = "introduction_policy"() THEN RETURN NULL; END IF;
+    counted_before := 0;
+  ELSIF TG_TABLE_NAME = 'signals' THEN
+    SELECT bool_or("introduction_vector_counts"(se."model", se."dimensions", se."input_hash", NEW."statement", NEW."status"::text)),
+           bool_or("introduction_vector_counts"(se."model", se."dimensions", se."input_hash", OLD."statement", OLD."status"::text))
+      INTO row_now, row_before
+      FROM "signal_embeddings" se WHERE se."profile_id" = owner AND se."signal_id" = NEW."id";
+    delta := (CASE WHEN coalesce(row_now, false) THEN 1 ELSE 0 END) - (CASE WHEN coalesce(row_before, false) THEN 1 ELSE 0 END);
+    counted_before := counted_now - delta;
   ELSE
-    IF NEW."model" <> 'waka.embedding.gemini-2.text-retrieval.v1.768.raw' THEN RETURN NULL; END IF;
+    SELECT "introduction_vector_counts"(NEW."model", NEW."dimensions", NEW."input_hash", s."statement", s."status"::text)
+      INTO row_now FROM "signals" s WHERE s."id" = NEW."signal_id" AND s."profile_id" = owner;
+    IF TG_OP = 'UPDATE' THEN
+      SELECT "introduction_vector_counts"(OLD."model", OLD."dimensions", OLD."input_hash", s."statement", s."status"::text)
+        INTO row_before FROM "signals" s WHERE s."id" = OLD."signal_id" AND s."profile_id" = owner;
+    END IF;
+    delta := (CASE WHEN coalesce(row_now, false) THEN 1 ELSE 0 END) - (CASE WHEN coalesce(row_before, false) THEN 1 ELSE 0 END);
+    counted_before := counted_now - delta;
   END IF;
-  IF EXISTS (SELECT 1 FROM "introduction_consents" c WHERE c."profile_id" = owner AND c."enabled")
-     AND EXISTS (SELECT 1 FROM "profile_embedding_indexes" e WHERE e."profile_id" = owner
-       AND e."active_space" = 'waka.embedding.gemini-2.text-retrieval.v1.768.raw' AND e."active_threshold_policy" = 'embedding2.dev-candidates.v1')
-     AND (SELECT count(*) FROM "signal_embeddings" se JOIN "signals" s ON s."id" = se."signal_id" AND s."profile_id" = se."profile_id"
-       WHERE se."profile_id" = owner AND se."model" = 'waka.embedding.gemini-2.text-retrieval.v1.768.raw' AND s."status" = 'active') >= 3 THEN
+  IF counted_before < "introduction_min_signals"() THEN
     INSERT INTO "introduction_followups" ("profile_id") VALUES (owner) ON CONFLICT ("profile_id") DO NOTHING;
   END IF;
   RETURN NULL;
 END;
 $$;--> statement-breakpoint
-CREATE TRIGGER "signals_introductions_ready" AFTER UPDATE OF "status" ON "signals"
+CREATE TRIGGER "signals_introductions_ready" AFTER UPDATE OF "status", "statement" ON "signals"
   FOR EACH ROW EXECUTE FUNCTION "introductions_mark_ready"();--> statement-breakpoint
-CREATE TRIGGER "signal_embeddings_introductions_ready" AFTER INSERT OR UPDATE OF "embedding", "input_hash" ON "signal_embeddings"
+CREATE TRIGGER "signal_embeddings_introductions_ready" AFTER INSERT OR UPDATE OF "embedding", "input_hash", "model", "dimensions" ON "signal_embeddings"
+  FOR EACH ROW EXECUTE FUNCTION "introductions_mark_ready"();--> statement-breakpoint
+CREATE TRIGGER "profile_embedding_indexes_introductions_ready" AFTER INSERT OR UPDATE OF "active_space", "active_threshold_policy" ON "profile_embedding_indexes"
   FOR EACH ROW EXECUTE FUNCTION "introductions_mark_ready"();
