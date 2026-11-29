@@ -1123,6 +1123,15 @@ body .login-shell {
 body .login-shell .login-card {
   padding-inline: 0;
 }
+/* A TITLE WITH NO SUBTITLE STILL STANDS APART FROM ITS FORM (craft audit,
+   2026-11-29). The door's subtitle carries the 28px that separates the
+   heading from what follows it. The set-up step has a title and no
+   subtitle, so "Let's get you set up." sat 4px above "Your name", closer to
+   the first label than the two fields are to each other (12px). The same
+   28 the subtitle gives, given by the title when it stands alone. */
+body .login-shell .login-title + :is(.login-form, .form-error) {
+  margin-top: var(--sp-28);
+}
 body .login-shell .field-label,
 body .login-shell .login-tabs button,
 body .login-shell .login-divider__label,

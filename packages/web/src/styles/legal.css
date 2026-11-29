@@ -30,9 +30,14 @@
     text-decoration-thickness: 0.14em;
   }
 
+  /* THE PRODUCT'S GUTTER (craft audit, 2026-11-29). 24px each side at 390
+     where the door, the sheets and every page keep 16 (`chrome.css`, "THE
+     DOOR SPEAKS IN THE PRODUCT'S REGISTER"), and no notch inset in
+     landscape. The column is `42rem` and centred, so this only ever shows
+     on a phone. */
   .waka-legal-page {
     min-height: 100dvh;
-    padding: var(--sp-24) var(--sp-24) var(--sp-64);
+    padding: var(--sp-24) max(var(--sp-16), env(safe-area-inset-right)) var(--sp-64) max(var(--sp-16), env(safe-area-inset-left));
     background: var(--w-ground);
     color: var(--w-ink);
     font-family: var(--waka-face);
@@ -52,6 +57,13 @@
     font-size: var(--t-body);
   }
 
+  /* THE BROWSER'S BOLD WAS THE ONLY 700 IN THE PRODUCT (craft audit,
+     2026-11-29). Every stylesheet sets 300, 400 or 500 and nothing else;
+     these headings set no weight, so the user agent's `bold` drew "Terms of
+     Service" and every section head at 700, a heavier face than anything
+     the app itself prints. The page title takes the reading title's 400
+     and a section head the 500 that Settings' "How WAKA works" and the
+     in-app copy of these same documents (`.waka-legal-inline h2`) use. */
   .waka-legal-page h1,
   .waka-legal-page h2,
   .waka-legal-page h3 {
@@ -61,12 +73,14 @@
   .waka-legal-page h1 {
     margin: 0 0 var(--sp-24);
     font-size: var(--t-reading);
+    font-weight: 400;
   }
 
   .waka-legal-page h2,
   .waka-legal-page h3 {
     margin: var(--sp-32) 0 var(--sp-12);
     font-size: var(--t-lead);
+    font-weight: 500;
   }
 
   .waka-legal-page li + li {
