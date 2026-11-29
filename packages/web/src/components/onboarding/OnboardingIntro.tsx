@@ -83,14 +83,14 @@ const ARRIVED = `${(SET_OFF_MS + WALK_MS) / 1000}s`;
 
 interface Light { left: number; top: number; size: number; colour: string; glow: string; animation: string; dx?: string; d?: string }
 const rise = (at: number, dx: string, delay: number, colour: string): Light =>
-  ({ left: at, top: 696, size: 12, colour, glow: `0 0 18px ${colour}`, dx, animation: `onb-rise 2.4s ease-out ${SETTLE + delay}s infinite` });
+  ({ left: at, top: 696, size: 12, colour, glow: `0 0 18px ${colour}`, dx, animation: `onb-rise 2.4s var(--ease-settle) ${SETTLE + delay}s infinite` });
 const orbit = (d: string, size: number, duration: string, delay: string, colour: string): Light =>
   ({ left: 190, top: 300, size, colour, glow: `0 0 14px ${colour}`, d,
-    animation: `onb-orbit ${duration} linear ${delay} infinite, onb-thin 6s ${SETTLE}s infinite alternate` });
+    animation: `onb-orbit ${duration} linear ${delay} infinite, onb-thin 6s var(--ease-settle) ${SETTLE}s infinite alternate` });
 const GATHER: Light = { left: 189, top: 196, size: 14, colour: "#fff7e6", glow: "0 0 30px 8px rgba(255,240,210,0.6)",
-  animation: `onb-gather 6s ease-out ${SETTLE}s infinite alternate` };
+  animation: `onb-gather 6s var(--ease-settle) ${SETTLE}s infinite alternate` };
 const PASS: Light = { left: 150, top: 324, size: 12, colour: "#fff6e4", glow: "0 0 22px 4px rgba(255,240,210,0.7)",
-  animation: `onb-pass 5s ease-in-out ${ARRIVED} infinite alternate both` };
+  animation: `onb-pass 5s var(--ease-settle) ${ARRIVED} infinite alternate both` };
 
 /** Each prop's light in beats B, C and D; null is gone, into the creature. */
 const LIGHTS: Array<[Light | null, Light | null, Light | null]> = [
@@ -112,7 +112,7 @@ function prop(index: number, beat: number): CSSProperties {
   if (beat === 0) {
     const c = CARDS[index]!;
     return { left: c.left, top: c.top, width: c.w, height: c.h, borderRadius: 10, background: c.ground,
-      ["--r" as string]: c.r, animation: `onb-sink ${c.sink} ease-in ${c.delay} infinite alternate`, opacity: 1 };
+      ["--r" as string]: c.r, animation: `onb-sink ${c.sink} var(--ease-settle) ${c.delay} infinite alternate`, opacity: 1 };
   }
   const light = LIGHTS[index]![beat - 1];
   if (!light) {

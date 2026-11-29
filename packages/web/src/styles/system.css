@@ -257,7 +257,7 @@
    * things that travel, `--dur-slow` only for something arriving or leaving
    * the screen entirely.
    * -------------------------------------------------------------------- */
-  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease: var(--ease-settle);
   --dur-fast: 150ms;
   --dur: 280ms;
   --dur-slow: 520ms;

@@ -46,6 +46,8 @@ if (import.meta.env.VITE_BUILD_TARGET === 'mobile') void import('./styles/mobile
 // A @layer statement must precede the rules it orders, so this import cannot
 // move without silently restoring bundle-order precedence.
 import "./styles/layers.css";
+// The creature's curves, as the tokens every sheet after this one moves on.
+import "./styles/motion.css";
 import "./styles/global.css";
 // Loaded after global.css and deliberately wins. See the header of that file
 // for what it supersedes and why it is separable rather than merged.
