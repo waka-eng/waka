@@ -336,7 +336,7 @@ function NameStep({ onNamed }: { onNamed: () => void }): JSX.Element {
 
   return (
     <main className="login-shell">
-      <section className="login-card" aria-labelledby="onboarding-title">
+      <section className="login-card login-card--setup" aria-labelledby="onboarding-title">
         {/* THE SAME COMPANION THE DOOR HAS. These two screens are one
             sequence — you sign up and land here — and the creature
             appearing on the first and not the second would read as the

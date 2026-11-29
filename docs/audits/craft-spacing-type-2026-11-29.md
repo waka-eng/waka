@@ -46,14 +46,14 @@ All measurements in CSS px at 390 wide unless marked.
 
 | # | Surface | Element | Measured | Expected | Fix |
 |---|---|---|---|---|---|
-| 1 | Saves sheet, Past chats, Principles, every saved sentence (ko text in any locale) | Korean line breaks | Broke inside words: "앞 / 으로", "준 / 다.", "가르쳐 준 / 다." | Break between words, as the door and onboarding already did | `word-break: keep-all; overflow-wrap: break-word` on `body` (global.css), inherited everywhere; the door's own copy removed. `break-word` rather than `anywhere` so no box's minimum width shrinks. |
+| 1 | Saves sheet, Past chats, Principles, every saved sentence (ko text in any locale) | Korean line breaks | Broke inside words: "앞 / 으로", "준 / 다.", "가르쳐 준 / 다." | Break between words, as the door and onboarding already did | `word-break: keep-all; overflow-wrap: anywhere` on `[lang|="ko"]` (global.css): `<html lang="ko-KR">` carries it for a Korean interface, and saved sentences in the saves and chats lists carry `lang="ko"` from `textLang()` (Hangul, no kana) in an English one. The door's and onboarding's own copies removed, so both wrap the same way. Not on `body`: that would hold Chinese, Japanese and a Korean word joined to a URL on one line. |
 | 2 | Settings | Group headings ("Account", "Your data", "About") vs row words | Heading words at x 33 (4px in), row words at x 43 (14px in) | One left edge (the 2026-11-26 ruling) | Heading `padding-inline: var(--sp-14)` |
 | 3 | Connect | Group headings ("Let your AI tools know you", "Bring things in") vs card words | Heading at x 29 (0px in), card words at x 43 | Same edge as Settings, the same card one corner over | Same rule, extended to Connect's sections |
 | 4 | Connect | Space between groups | 32px (content gap 24 + an extra 8px margin) | Settings keeps 24 | Extra margin removed |
-| 5 | Saves sheet and page, 390 and 1280 | Category tabs vs search well, day headings, row words | "All" at x 24; everything else at x 16 | One column edge | `.waka-tab:first-child { padding-inline-start: 0 }`; the press keeps its height and right padding |
-| 6 | Set-up step (`/onboarding`, name and language) | Title "Let's get you set up." to the form | 4px from title to "Your name"; fields are 12px apart | Title further from the form than the fields are from each other; the door gives 32 (subtitle 28 + card gap 4) | A title with no subtitle carries the subtitle's 28px: now 32 |
+| 5 | Saves sheet and page, 390 and 1280 | Category tabs vs search well, day headings, row words | "All" at x 24; everything else at x 16 | One column edge | The tab row steps back by one tab's padding (`.waka-tabs { margin-inline-start: -8px }` as a token); every tab keeps its whole box, so "All" keeps its 31px-wide target |
+| 6 | Set-up step (`/onboarding`, name and language) | Title "Let's get you set up." to the form | 4px from title to "Your name"; fields are 12px apart | Title further from the form than the fields are from each other; the door gives 32 (subtitle 28 + card gap 4) | On the set-up step only (`.login-card--setup`), the lone title carries the subtitle's 28px: now 32. The door, with its subtitle and its error banner, is unchanged |
 | 7 | Terms, Privacy | Heading weight | h1 and h2 at 700 (the browser's `bold`; no rule set a weight) | The product sets 300, 400 and 500 only; the in-app copy of these documents uses 500 | h1 400, h2/h3 500 |
-| 8 | Terms, Privacy | Side gutter at 390 | 24px, no notch inset | The product's 16 with the safe-area inset (the door's rule) | `max(var(--sp-16), env(safe-area-inset-*))` |
+| 8 | Terms, Privacy | Side gutter at 390 | 24px, no notch inset | The product's 16 with the safe-area inset (the door's rule) | `max(var(--sp-16), env(safe-area-inset-*))` at the sides; the top and bottom add their safe-area insets |
 | 9 | Onboarding, voice step | Transcript size | 17px over a 16px note box on the same step | `--t-writing` (founder, 2026-11-10: one size for writing, typed or spoken) | `--t-writing` (16px) |
 | 10 | Onboarding (stylesheet) | Type sizes written as numbers | 15px, 16px ×3, 10px literals equal to `--t-body`, `--t-input`, `--t-label` | Named steps | Tokens; no rendered change |
 | 11 | Onboarding (stylesheet) | Spacing written as numbers | `2px` ×2, `-2px`, `-10px` | Grid tokens | `--sp-2`, `--sp-10`; no rendered change |
@@ -115,11 +115,38 @@ literals 1 (#11), governance 1 (#12). Twelve found, twelve fixed.
   in the middle of its action row. It looked like a route in transition
   rather than a spacing defect and was not changed.
 
+## Code review follow-ups (2026-11-29)
+
+- Korean scoping, as in #1. Checked at 320 in Chromium against the rule
+  itself, in a flex row and a grid cell: Japanese under `lang="ja"` and
+  inside a Korean page, a Korean word joined to a URL, and a Korean sentence
+  holding a long email all wrap inside the column (no overflow, document
+  width 320).
+- Connect's loading note, its failure message and Retry stand 14px in, on
+  the headings' edge.
+- Headings and emphasis elements (`h1` to `h6`, `strong`, `b`, `th`, `dt`)
+  now start at 500 from a zero-specificity rule in `global.css`, so no
+  element can fall back to the browser's 700 again. Any class that names a
+  weight still wins.
+- The onboarding transcript's caret is `1.1em` tall rather than 18px, so it
+  follows the words' size.
+- `.waka-tab`'s 44px floor is height only, as it was before this audit:
+  "All" was 31px wide before and is 31px wide now. A 44px-wide target would
+  need wider tabs or uneven spacing between the words, which is a design
+  change rather than an alignment fix, and is left.
+
 ## Gates
 
-`packages/web/test/craft-rhythm.test.ts` pins #1 to #9 against the
-stylesheets (keep-all on `body` and nothing switching it back; the heading
-inset; Connect's group gap; the first tab's inset; the title's 28; no weight
-over 500 in any stylesheet; the legal gutter; the onboarding transcript
-size). `type-scale.test.ts` now counts `onboarding.css` and `legal.css` for
+`packages/web/test/craft-rhythm.test.ts` pins #1 to #9 and the review
+follow-ups. It parses every stylesheet (every rule, inside `@layer` and
+`@media`, selector lists split) rather than matching the first rule: keep-all
+only on `[lang|="ko"]` and never on `body`, `html`, `.onb` or the door;
+nothing setting `word-break: break-all | break-word | normal` or
+`overflow-wrap: normal` except a raw shell command; no inline `wordBreak` in
+a component; the lists' saved sentences carry `textLang`; the heading and
+Connect-state inset; Connect's group gap; the tab row's step-back with each
+tab's padding intact; the set-up title's 28, scoped; no weight over 500 in
+`font-weight`, the `font` shorthand or an inline `fontWeight`, and the 500
+floor for headings; the legal gutter and safe areas; the transcript size and
+caret. `type-scale.test.ts` now counts `onboarding.css` and `legal.css` for
 size and spacing.

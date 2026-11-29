@@ -37,9 +37,10 @@
   color: var(--onb-ink);
   font-family: Jost, Pretendard, sans-serif;
   font-weight: 400;
-  /* Korean breaks between words, never inside one. */
-  word-break: keep-all;
-  overflow-wrap: anywhere;
+  /* Korean breaks between words, never inside one: inherited from
+     `[lang|="ko"]` in `global.css`, the same rule the door wears, so
+     onboarding and the door wrap alike (no longer said here for every
+     language, where it also held Japanese and long URLs on one line). */
   display: flex;
   justify-content: center;
 }
@@ -442,12 +443,15 @@
    typed or spoken. The onboarding transcript was 17px over a 16px note box
    on the same step, so the words jumped a pixel between voice and keys. */
 .onb-said-words { margin: 0; font-size: var(--t-writing); line-height: 1.45; max-height: 22dvh; overflow-y: auto; }
+/* The caret is sized from the words it follows (code review): 18px tall and
+   3px down was drawn for the old 17px transcript; at `--t-writing` it stood
+   taller than the letters. In ems it follows whatever size the words are. */
 .onb-caret {
   display: inline-block;
   width: 2px;
-  height: 18px;
+  height: 1.1em;
   margin-left: var(--sp-2);
-  vertical-align: -3px;
+  vertical-align: -0.18em;
   background: var(--onb-ink);
   animation: onb-blink 1s steps(1) infinite;
 }

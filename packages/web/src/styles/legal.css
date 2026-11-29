@@ -33,11 +33,12 @@
   /* THE PRODUCT'S GUTTER (craft audit, 2026-11-29). 24px each side at 390
      where the door, the sheets and every page keep 16 (`chrome.css`, "THE
      DOOR SPEAKS IN THE PRODUCT'S REGISTER"), and no notch inset in
-     landscape. The column is `42rem` and centred, so this only ever shows
+     landscape; the top and bottom clear the status bar and the home indicator
+     too. The column is `42rem` and centred, so the sides only ever show
      on a phone. */
   .waka-legal-page {
     min-height: 100dvh;
-    padding: var(--sp-24) max(var(--sp-16), env(safe-area-inset-right)) var(--sp-64) max(var(--sp-16), env(safe-area-inset-left));
+    padding: calc(var(--sp-24) + env(safe-area-inset-top)) max(var(--sp-16), env(safe-area-inset-right)) calc(var(--sp-64) + env(safe-area-inset-bottom)) max(var(--sp-16), env(safe-area-inset-left));
     background: var(--w-ground);
     color: var(--w-ink);
     font-family: var(--waka-face);

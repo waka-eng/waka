@@ -2782,10 +2782,16 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    2026-11-29). MEASURED at 390 and 1280: the search well, the day headings
    and every row's words start at the column's left edge; "All" started 8px
    in, carried by its own padding, so the one row of words between the search
-   and the list was the only thing off the line. The press keeps its height
-   and its right-hand padding; only the leading inset goes. */
-.waka-tab:first-child {
-  padding-inline-start: 0;
+   and the list was the only thing off the line.
+
+   THE PRESS DOES NOT SHRINK FOR IT (code review). Taking the first tab's
+   padding away moved the word by shrinking its target from 31 to 23 wide.
+   Instead every tab keeps its whole box and the ROW steps back by exactly
+   one tab's padding, so the first word lands on the edge and its box
+   reaches into the gutter. The row, not the tab, because the row is the
+   sideways scroller and would clip a tab that stepped out of it. */
+.waka-tabs {
+  margin-inline-start: calc(-1 * var(--sp-8));
 }
 
 /* Not on the lit tab. `.waka-tab:hover` (two classes' weight) outranks
@@ -5794,6 +5800,10 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    above: "every word on the card's one left edge". Both now sit 14px in,
    on the words of the rows they name. */
 .waka-account :is(.waka-settings-block, .waka-connect .waka-settings-section) > .waka-settings-heading { padding-inline: var(--sp-14); }
+/* Connect's other states stand on that edge too (code review): while the
+   tools load, the note; if they fail, the message and its Retry. Each sat
+   at 0 under a heading at 14. */
+.waka-account .waka-connect .waka-settings-section > :is(.waka-settings-note, .waka-account-failed, .waka-settings-erase) { padding-inline-start: var(--sp-14); }
 /* Account: your name over your address. */
 .waka-settings-me-text { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; text-align: left; }
 .waka-settings-me-email { color: var(--muted); font-size: var(--t-ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
