@@ -70,7 +70,7 @@ Each reading scores 0, 1 or 2 on each (total 0 to 12). The rubric, with its anch
 | surprising | Names something no single save states. |
 | connective | Joins saves from different contexts or different months, and the join is the point. |
 | tension_or_change | Holds two pulls at once, or a change with both ends named. |
-| evidenced | Every cited save carries the claim, and the claim needs them. |
+| evidenced | The cited saves support the decisive claim together, and each does real work. |
 | confident | Says it plainly. A claim followed by "Am I close?" is fine. |
 
 **Hard fails.** Any one fails the reading whatever it scored: `horoscope` (true of
@@ -78,12 +78,19 @@ anyone who saved anything), `restates_one_save`, `factual_invention`, `dash_punc
 `question_instead_of_insight`. Code detects all five deterministically where it can
 (dashes, a bare question, no concrete word from any save, a pasted or single-source save,
 numbers and names no save contains) and merges those with the model judge's findings,
-so a lenient judge cannot argue past a dash.
+so a lenient judge cannot argue past a dash. The model judge grounds the decisive claim
+in cited saves, including when the claim is an inference rather than a quotation.
+An image, quote, or plan alone cannot establish who acted or whether the act happened.
+Chronology alone cannot establish motive or what felt harder. The model route's automated
+name and number check also uses the cited saves. An unsupported decisive claim yields
+zero evidence and a factual hard fail even when the model omits that flag.
 
 **Recall@truth.** Each persona carries 3 to 5 hidden truths: what a perceptive friend
 would notice across every save in order. Recall@truth is the share of a persona's truths
 that any of its readings reached; the report averages it over personas, so a persona with
-no reading counts as zero.
+no reading counts as zero. For both hunches and final readings, the model judge receives
+uncited saves in a separate retrospective section with the hidden truths, for truth hits
+only. The hunch timeline still ends when the hunch was written.
 
 ## What exists
 
@@ -102,9 +109,9 @@ no reading counts as zero.
   written with their dates and enriched attachments, `deriveSignalsForInspiration` per
   save, `writeHunchForProfile` after the first three, one manual
   `refreshTopOfMindForProfile` after the last. Reports land in `work/wow-eval/`.
-  The refresh runs #548's reading harness whenever the provider has a candidate judge
-  (`judgeTopOfMindCandidates`): every production provider does, and so does the fake
-  client, so both modes exercise three candidates, critique, revision and choice. The
+  With a candidate judge (`judgeTopOfMindCandidates`) and room in the call budget, the
+  refresh can compare multiple candidates, critique them and optionally revise. The
+  runner reports the candidate ceiling from the current reading code. The
   report's pipeline notes record, per persona, which candidate was chosen, how many were
   viable, the judge's score and the refresh's model calls (counts only, from the
   refresh's own assessment line). The live call cap wraps the provider in a Proxy, so an
