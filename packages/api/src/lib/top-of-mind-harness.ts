@@ -1,25 +1,9 @@
 /**
  * WRITING A READING THAT CAN LAND (insight goal, 2026-11-28).
  *
- * One synthesis call at temperature 0, reviewed by a cheaper model told to be
- * conservative, retried with the same input and no reasons, produced readings
- * that were safe or silent. This harness spends a bounded handful of calls to
- * write something worth reading instead:
- *
- *   1. three candidates from the strongest configured model (the synthesize
- *      route), each looking first from a different angle: the connection,
- *      the tension, the change;
- *   2. one judge call scores every candidate that passed the deterministic
- *      checks on the six criteria and says concretely what each gets wrong;
- *   3. one revision of the best candidate, given that critique;
- *   4. one judge call chooses between the best candidate and its revision.
- *
- * The publication reviewer and the one retry with its rejection reasons
- * happen in the refresh, after this returns, and count against the same
- * budget. Nothing here publishes; every gate downstream still applies.
- *
- * A provider without a judge (the recorded/fake clients most tests use)
- * writes one candidate and no revision, which is the old shape.
+ * Compare two complementary leads, then spend on a revision only when a
+ * concrete critique can improve the choice and publication has its reserve.
+ * Nothing here publishes. The refresh still grounds every machine entry.
  */
 import type {
   ModelProvider,
@@ -32,19 +16,13 @@ import type {
 } from './model-provider.js';
 
 /** Candidate readings written per refresh before the judge chooses. */
-export const TOP_OF_MIND_CANDIDATES = 3;
+export const TOP_OF_MIND_CANDIDATES = 2;
 /**
- * The most model calls one refresh may make: three candidates, the critique,
- * the revision, the choice, the publication review, and one retry with the
- * review's reasons (a write and its review).
+ * Two candidates, critique, optional revision and choice, then up to three
+ * publication calls. Comparison uses the optional revision slots for
+ * the two additional comparison calls.
  */
-export const TOP_OF_MIND_MAX_MODEL_CALLS = 9;
-
-/* The first angle hunts across contexts (live eval, 2026-11-28): the hidden
-   truths the readings missed were pairings of saves from different parts of
-   a life or months apart, so one candidate always looks for exactly that. */
-const CROSS_CONTEXT_ANGLE: TopOfMindCandidateAngle = 'cross_context';
-const ANGLES: readonly TopOfMindCandidateAngle[] = [CROSS_CONTEXT_ANGLE, 'tension', 'change'];
+export const TOP_OF_MIND_MAX_MODEL_CALLS = 8;
 
 export type ReadingCallStep = 'candidate' | 'critique' | 'revise' | 'select' | 'review' | 'retry';
 
@@ -82,99 +60,129 @@ export interface WriteReadingOptions {
   /** The save ids an entry rests on, for the judge to read. */
   savesFor: (entry: TopOfMindSynthesisEntry) => string[];
   budget: ReadingCallBudget;
+  priorReadingVisible: boolean;
+  /** Initial publication review plus the one repair write and its review. */
+  publicationReserve: number;
 }
 
 export interface WrittenReading {
   result: TopOfMindSynthesisResult;
   /** Which path produced the result, for the refresh's log line. */
-  chosen: 'single' | 'candidate' | 'revision';
+  chosen: 'single' | 'candidate' | 'revision' | 'abstained';
   candidates: number;
   viable: number;
   /** Totals of the six scores of the published lead, when a judge scored it. */
   score: number | null;
+  /** Private comparison identities used only to keep known rejected claims
+   * out of another draft or the unscored publication repair. */
+  rejectedLeadKeys: ReadonlySet<string>;
 }
 
-const total = (verdict: TopOfMindJudgeResult['candidates'][number]) =>
-  verdict.inventsFacts ? 0 : Object.values(verdict.scores).reduce((sum, value) => sum + value, 0);
+function judgeCandidate(entry: TopOfMindSynthesisEntry, savesFor: WriteReadingOptions['savesFor']): TopOfMindJudgeInput['candidates'][number] {
+  return { body: entry.body, belief: entry.belief ?? null, prompt: entry.prompt ?? null, saveIds: savesFor(entry) };
+}
 
-interface Viable { result: TopOfMindSynthesisResult; lead: TopOfMindSynthesisEntry; reasons: string[]; angle?: TopOfMindCandidateAngle }
+/** Exactly the words and evidence the judge can compare. Ignore canonical
+ * Unicode/spacing differences and evidence ordering, not wording changes. */
+export function readingLeadKey(entry: TopOfMindSynthesisEntry, savesFor: WriteReadingOptions['savesFor']) {
+  const { body, belief, prompt, saveIds } = judgeCandidate(entry, savesFor);
+  const words = (value?: string | null) => value?.normalize('NFC').trim().replace(/\s+/gu, ' ') || null;
+  return JSON.stringify([words(body), words(belief), words(prompt), [...new Set(saveIds)].sort()]);
+}
+
+interface Viable {
+  result: TopOfMindSynthesisResult;
+  lead: TopOfMindSynthesisEntry;
+  key: string;
+  reasons: string[];
+}
 
 export async function writeReading(options: WriteReadingOptions): Promise<WrittenReading> {
-  const { provider, input, check, savesFor, budget } = options;
+  const { provider, input, check, savesFor, budget, publicationReserve, priorReadingVisible } = options;
   const judge = provider.judgeTopOfMindCandidates?.bind(provider);
-  if (!judge) {
+  const discretionary = () => budget.remaining() - publicationReserve;
+  const rejectedLeadKeys = new Set<string>();
+  if (discretionary() < 1) throw new ReadingCallBudgetError();
+  if (!judge || discretionary() < TOP_OF_MIND_CANDIDATES + 1) {
     const result = await budget.spend('candidate', () => provider.synthesizeTopOfMind(input));
-    return { result, chosen: 'single', candidates: 1, viable: check(result).lead ? 1 : 0, score: null };
+    return { result, chosen: 'single', candidates: 1, viable: check(result).lead ? 1 : 0, score: null, rejectedLeadKeys };
   }
 
-  const settled = await Promise.allSettled(ANGLES.slice(0, TOP_OF_MIND_CANDIDATES)
+  // Keep the across-context search. A prior reading gives the change angle
+  // a visible baseline; on the first reading, look for tension instead.
+  const angles: TopOfMindCandidateAngle[] = ['cross_context', priorReadingVisible ? 'change' : 'tension'];
+  const settled = await Promise.allSettled(angles.slice(0, TOP_OF_MIND_CANDIDATES)
     .map(angle => budget.spend('candidate', () => provider.synthesizeTopOfMind({ ...input, angle }))));
-  const angled = settled.flatMap((row, index) => row.status === 'fulfilled' ? [{ result: row.value, angle: ANGLES[index]! }] : []);
-  const written = angled.map(row => row.result);
+  const written = settled.flatMap(row => row.status === 'fulfilled' ? [row.value] : []);
   if (!written.length) throw (settled.find((row): row is PromiseRejectedResult => row.status === 'rejected')!.reason);
-  const viable: Viable[] = angled.flatMap(({ result, angle }) => {
-    const verdict = check(result);
-    return verdict.lead ? [{ result, lead: verdict.lead, reasons: verdict.reasons, angle }] : [];
-  });
-  // Nothing passed the checks: hand back the first draft so the refresh
-  // records why and spends its one retry on those reasons.
-  if (!viable.length) return { result: written[0]!, chosen: 'candidate', candidates: written.length, viable: 0, score: null };
+  const assess = (result: TopOfMindSynthesisResult): Viable | null => {
+    const { lead, reasons } = check(result);
+    return lead ? { result, lead, reasons, key: readingLeadKey(lead, savesFor) } : null;
+  };
+  const byLead = new Map<string, Viable>();
+  for (const result of written) {
+    const candidate = assess(result);
+    if (candidate && !byLead.has(candidate.key)) byLead.set(candidate.key, candidate);
+  }
+  const viable = [...byLead.values()];
+  const finish = (result: TopOfMindSynthesisResult, chosen: WrittenReading['chosen'], score: number | null = null): WrittenReading =>
+    ({ result, chosen, candidates: written.length, viable: viable.length, score, rejectedLeadKeys });
+  // Preserve the deterministic reasons for the existing publication repair.
+  if (!viable.length) return finish(written[0]!, 'candidate');
 
   const judgeInput = (rows: Viable[]): TopOfMindJudgeInput => {
-    const ids = [...new Set(rows.flatMap(row => savesFor(row.lead)))];
+    const candidates = rows.map(row => judgeCandidate(row.lead, savesFor));
+    const ids = [...new Set(candidates.flatMap(row => row.saveIds))];
     const material = new Map((input.saves ?? []).map(save => [save.id, save.material]));
     return {
       preferredLocale: input.preferredLocale,
-      candidates: rows.map(row => ({ body: row.lead.body, belief: row.lead.belief ?? null, prompt: row.lead.prompt ?? null, saveIds: savesFor(row.lead) })),
+      candidates,
       saves: ids.flatMap(id => material.has(id) ? [{ id, material: material.get(id)! }] : []),
     };
   };
 
-  // Without a judge verdict the cross-context draft still leads when it
-  // passed the deterministic gates; the reviewer checks its facts later.
-  let best = viable.find(row => row.angle === CROSS_CONTEXT_ANGLE) ?? viable[0]!;
-  let bestScore: number | null = null;
-  try {
-    const critique = await budget.spend('critique', () => judge(judgeInput(viable)));
-    let bestIndex = 0;
-    for (const verdict of critique.candidates) {
-      if (bestScore === null || total(verdict) > bestScore) { bestScore = total(verdict); bestIndex = verdict.index; }
+  const rank = (rows: Viable[], result: TopOfMindJudgeResult) => {
+    for (const verdict of result.candidates) {
+      if (verdict.inventsFacts) rejectedLeadKeys.add(rows[verdict.index]!.key);
     }
-    /* PREFER THE CROSS-CONTEXT PAIRING. When it passed the gates and the
-       judge finds no invented fact, it is the reading to revise and publish,
-       even when a same-context candidate scored a little higher: that pairing
-       is the depth the readings were missing. */
-    const across = viable.findIndex(row => row.angle === CROSS_CONTEXT_ANGLE);
-    const acrossVerdict = critique.candidates.find(row => row.index === across);
-    if (across >= 0 && acrossVerdict && !acrossVerdict.inventsFacts) { bestIndex = across; bestScore = total(acrossVerdict); }
-    best = { ...viable[bestIndex]!, reasons: [...viable[bestIndex]!.reasons, ...critique.candidates.find(row => row.index === bestIndex)!.reasons] };
+    return result.candidates.flatMap(verdict => {
+      const candidate = rows[verdict.index]!;
+      return rejectedLeadKeys.has(candidate.key) ? [] : [{ candidate, verdict,
+        score: Object.values(verdict.scores).reduce((sum, value) => sum + value, 0) }];
+    }).sort((a, b) => b.score - a.score || a.verdict.index - b.verdict.index);
+  };
+  let ranked;
+  try {
+    ranked = rank(viable, await budget.spend('critique', () => judge(judgeInput(viable))));
   } catch (error) {
     // A judge outage costs the revision, not the reading.
     console.warn('[top-of-mind] candidate judge unavailable', JSON.stringify({ step: 'critique', error: error instanceof Error ? error.name : 'unknown' }));
-    return { result: best.result, chosen: 'candidate', candidates: written.length, viable: viable.length, score: null };
+    return finish(viable[0]!.result, 'candidate');
   }
-  if (!best.reasons.length) return { result: best.result, chosen: 'candidate', candidates: written.length, viable: viable.length, score: bestScore };
+  const [best] = ranked;
+  if (!best) return finish(viable[0]!.result, 'abstained');
+  const { candidate, score } = best;
+  const reasons = [...new Set([...candidate.reasons, ...best.verdict.reasons])];
+  if (!reasons.length || discretionary() < 2) return finish(candidate.result, 'candidate', score);
 
-  let revised: Viable | null = null;
+  let revised: Viable | null;
   try {
-    const result = await budget.spend('revise', () => provider.synthesizeTopOfMind({ ...input, revision: { draft: best.result.entries, reasons: best.reasons } }));
-    const verdict = check(result);
-    if (verdict.lead) revised = { result, lead: verdict.lead, reasons: verdict.reasons };
+    const result = await budget.spend('revise', () => provider.synthesizeTopOfMind({ ...input, revision: { draft: candidate.result.entries, reasons } }));
+    revised = assess(result);
   } catch (error) {
     console.warn('[top-of-mind] revision unavailable', JSON.stringify({ step: 'revise', error: error instanceof Error ? error.name : 'unknown' }));
+    return finish(candidate.result, 'candidate', score);
   }
-  if (!revised) return { result: best.result, chosen: 'candidate', candidates: written.length, viable: viable.length, score: bestScore };
+  if (!revised || byLead.has(revised.key)) return finish(candidate.result, 'candidate', score);
 
   try {
-    const choice = await budget.spend('select', () => judge(judgeInput([best, revised!])));
-    const [original, revision] = [0, 1].map(index => choice.candidates.find(row => row.index === index)!);
-    // A tie goes to the revision: it was written to fix named problems.
-    if (total(revision!) >= total(original!)) {
-      return { result: revised.result, chosen: 'revision', candidates: written.length, viable: viable.length, score: total(revision!) };
-    }
-    return { result: best.result, chosen: 'candidate', candidates: written.length, viable: viable.length, score: total(original!) };
+    const compared = [candidate, revised];
+    const [winner] = rank(compared, await budget.spend('select', () => judge(judgeInput(compared))));
+    if (winner) return finish(winner.candidate.result, winner.candidate === revised ? 'revision' : 'candidate', winner.score);
+    const fallback = ranked.find(row => !rejectedLeadKeys.has(row.candidate.key));
+    return fallback ? finish(fallback.candidate.result, 'candidate', fallback.score) : finish(candidate.result, 'abstained');
   } catch (error) {
     console.warn('[top-of-mind] candidate judge unavailable', JSON.stringify({ step: 'select', error: error instanceof Error ? error.name : 'unknown' }));
-    return { result: best.result, chosen: 'candidate', candidates: written.length, viable: viable.length, score: bestScore };
+    return finish(candidate.result, 'candidate', score);
   }
 }

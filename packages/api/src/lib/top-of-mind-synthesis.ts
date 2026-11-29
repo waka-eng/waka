@@ -66,7 +66,7 @@ import {
 import { acquireTopOfMindArtifactLock } from "./top-of-mind-family-lock.js";
 import { loadSaveMaterials, renderSaveMaterial, saveSourceTexts } from './save-material.js';
 import { distinctReadingOrigins, readingFeedback, readingQualityIssue, readingSourceFingerprint, reviewReadingEntries, type TopOfMindQualityContext } from './top-of-mind-quality.js';
-import { ReadingCallBudget, writeReading, type WrittenReading } from './top-of-mind-harness.js';
+import { ReadingCallBudget, readingLeadKey, writeReading, type WrittenReading } from './top-of-mind-harness.js';
 
 type WakaDb = ReturnType<typeof getDb>;
 type WakaTx = Parameters<Parameters<WakaDb["transaction"]>[0]>[0];
@@ -1272,6 +1272,10 @@ export async function refreshTopOfMindForProfile(
   /* Every model call this refresh makes is counted against one bound:
      candidates, critique, revision, choice, review and the one retry. */
   const budget = new ReadingCallBudget();
+  const reviewCost = deps.experimentalNoveltyReview && priorCandidates.length ? 2 : 1;
+  const retryReserve = 1 + reviewCost;
+  const publicationReserve = reviewCost + retryReserve;
+  let rejectedLeadKeys: ReadonlySet<string> = new Set();
   const readerSaves = chooseReadingSaves(selected, quality);
   const readerSaveIds = new Set(readerSaves.map(save => save.id));
   const savesFor = (entry: TopOfMindSynthesisEntry) =>
@@ -1287,6 +1291,11 @@ export async function refreshTopOfMindForProfile(
       (entryIndex, reason) => { note(reason); report?.('checks', reason, { entryIndex }); });
     const kept = validated.entries.filter((entry, entryIndex) => {
       if (keptWording(entry)) return true;
+      if (rejectedLeadKeys.size && rejectedLeadKeys.has(readingLeadKey(entry, savesFor))) {
+        note('grounding');
+        report?.('checks', 'candidate_invented_facts', { entryIndex });
+        return false;
+      }
       // Assembly never publishes these words as a machine entry. Do not
       // let a dismissed proposal or retyped human choice manufacture novelty.
       if (humanBodies.has(entry.body)) { note('human_choice'); report?.('checks', 'human_choice', { entryIndex }); return false; }
@@ -1303,7 +1312,7 @@ export async function refreshTopOfMindForProfile(
   let feedbackReasons: string[] = [];
   let lastDraft: TopOfMindSynthesisEntry[] = [];
   let emptyReply = false;
-  let harness: Omit<WrittenReading, 'result'> | null = null;
+  let harness: Omit<WrittenReading, 'result' | 'rejectedLeadKeys'> | null = null;
 
   const applyWritten = (synthesis: TopOfMindSynthesisResult) => {
     generated = []; generationFailure = null; emptyReply = false;
@@ -1341,8 +1350,8 @@ export async function refreshTopOfMindForProfile(
     }
   };
 
-  /* THE CHEAP PATH (code review, 2026-11-28). Three candidates, a critique
-     and a revision rewrote a standing reading on every refresh, even when
+  /* THE CHEAP PATH (code review, 2026-11-28). The candidate harness
+     rewrote a standing reading on every refresh, even when
      nothing new had arrived. The full harness runs for a first reading, a
      manual refresh, or new material since the live version; otherwise one
      write may say nothing meaningfully changed (noChange) and keep the
@@ -1393,14 +1402,23 @@ export async function refreshTopOfMindForProfile(
   if (synthesisInput) {
     try {
       const written = await writeReading({ provider: fullHarness ? provider
-        : { synthesizeTopOfMind: request => provider.synthesizeTopOfMind(request) }, input: synthesisInput, budget, savesFor,
+        : { synthesizeTopOfMind: request => provider.synthesizeTopOfMind(request) }, input: synthesisInput, budget, savesFor, publicationReserve,
+        priorReadingVisible: liveVisible,
         check: result => {
           const outcome = checkEntries(result.entries);
           return { lead: outcome.kept.find(entry => !keptWording(entry)) ?? null, reasons: outcome.reasons };
         } });
-      const { result, ...summary } = written;
+      const { result, rejectedLeadKeys: knownRejected, ...summary } = written;
       harness = summary;
-      applyWritten(result);
+      rejectedLeadKeys = knownRejected;
+      if (summary.chosen === 'abstained') {
+        reportRejection('checks', 'candidate_invented_facts');
+        feedbackReasons = [readingFeedback('grounding', preferredLocale)];
+        lastDraft = result.entries.filter(entry => !keptWording(entry));
+        generationFailure = new TopOfMindPublicationError('Top of mind candidate leads failed factual checks');
+      } else {
+        applyWritten(result);
+      }
     } catch (error) {
       reportRejection('parse', 'unavailable_or_invalid');
       generationFailure = error;
@@ -1413,8 +1431,12 @@ export async function refreshTopOfMindForProfile(
   const counted = { reviewTopOfMind: (review: Parameters<ModelProvider['reviewTopOfMind']>[0]) =>
     // A review with the experimental comparison is two real calls.
     budget.spend('review', () => provider.reviewTopOfMind(review), review.comparison ? 2 : 1) };
+  let reviewedOnlyPrior = false;
   const review = async () => {
     const machineEntries = generated.filter(entry => !keptWording(entry));
+    // A rejected repair can leave precisely the same fallback in the same
+    // material snapshot. Its successful review is already authoritative.
+    if (machineEntries.length === 0 && reviewedOnlyPrior) return;
     try {
       const approved = await reviewReadingEntries([...machineEntries, ...priorCandidates], quality, counted,
         (entryIndex, reasons, problem) => {
@@ -1428,6 +1450,7 @@ export async function refreshTopOfMindForProfile(
           onCompared: meaningfullyChanged => { reviewedChange = meaningfullyChanged; modelSaidNoChange = !meaningfullyChanged; } } : undefined);
       generated = generated.filter(entry => keptWording(entry) || approved.has(machineEntries.indexOf(entry)));
       approvedPrevious = new Set(priorCandidates.filter((_, index) => approved.has(machineEntries.length + index)).map(entryKey));
+      reviewedOnlyPrior = machineEntries.length === 0;
       if (liveBefore && liveBefore.entries.every(entry => entry.dismissedAt !== null) && generated.some(entry => !keptWording(entry))) {
         // A truly empty reading has nothing visible to repeat. Human-only
         // readings still carry meaning, so their noChange hint remains respected.
@@ -1452,7 +1475,7 @@ export async function refreshTopOfMindForProfile(
      come back from the queue with the same input at temperature 0, which
      mostly wrote the same rejected reading. Now the writer is told what was
      wrong, once, and the answer goes through every gate again. */
-  if (synthesisInput && budget.remaining() >= 2 &&
+  if (synthesisInput && budget.remaining() >= retryReserve &&
     (generationFailure instanceof TopOfMindPublicationError || (generationFailure === null && emptyReply))) {
     try {
       const retried = await budget.spend('retry', () => provider.synthesizeTopOfMind({ ...synthesisInput,
