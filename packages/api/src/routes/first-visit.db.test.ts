@@ -219,6 +219,7 @@ describe('keeping it', () => {
     const body = await kept.json() as any;
     expect(body.profile).toMatchObject({ id: profile.id, name: '윤지', preferredLocale: 'ko-KR' });
     expect(body.account).toMatchObject({ guest: false, email });
+    expect(body.account.onboardingCompletedAt).not.toBeNull();
     expect(browser.cookies.get('waka_session')).not.toBe(guestToken);
     expect(await t.sql`SELECT profile_id FROM inspirations`).toEqual([{ profile_id: profile.id }]);
     const stale = await app.request('/api/auth/me', { headers: { Cookie: `waka_session=${guestToken}` } });

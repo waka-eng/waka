@@ -204,6 +204,11 @@ export async function keepGuestAccount(tx: Tx, input: {
     ...(input.passwordHash ? { passwordHash: input.passwordHash } : {}),
     ...(input.googleSub ? { googleSub: input.googleSub } : {}),
     guestExpiresAt: null,
+    /* THE FIRST VISIT WAS THE ONBOARDING (founder: "the onboarding
+       experience needs to come first"): the person met the creature, saved,
+       heard it, and chose their name and language at this keep. Asking it
+       all again after would be the standard door, second. */
+    onboardingCompletedAt: now,
     updatedAt: now,
   }).where(eq(accounts.id, input.accountId));
   await tx.delete(sessions).where(inArray(sessions.profileId, owned));
