@@ -12,7 +12,7 @@ import { buildPersonaJudgeInput } from '../../../../tools/eval/pipeline.js';
 import { goodReadings, horoscopeReadings as horoscopes } from '../../test/fixtures/specific-readings.js';
 import {
   buildReadingJudgePrompt, detectHardFails, distinctiveReuse, heuristicReadingJudgement, inventedSpecifics,
-  markerTruthHits, parseReadingJudgement, questionInsteadOfInsight, READING_CRITERIA, ReadingJudgeReplyError,
+  markerTruthHits, parseReadingJudgement, questionInsteadOfInsight, READING_CRITERIA, readingFailed, ReadingJudgeReplyError,
   restatesOneSave, usesDashPunctuation, type JudgedSave, type ReadingJudgeInput,
 } from './wow-judge.js';
 import { renderReadingReport, summarizeRuns, type PersonaRun } from './wow-report.js';
@@ -154,7 +154,7 @@ describe('the heuristic judge', () => {
 });
 
 describe('the model judge’s reply', () => {
-  const reply = { scores: { specific: 2, surprising: 1, connective: 2, tension_or_change: 2, evidenced: 1, confident: 2 },
+  const reply = { scores: { specific: 2, surprising: 1, connective: 2, tension_or_change: 2, evidenced: 1, confident: 2 }, decisiveClaimSupported: true,
     hardFails: ['factual_invention', 'not_a_fail'], truthHits: ['end-to-beginning', 'unknown-truth'], rationale: 'Names the Whitehall.' };
 
   it('keeps the rubric, drops unknown names, and merges the detectors', () => {
@@ -173,6 +173,7 @@ describe('the model judge’s reply', () => {
 
   it('refuses a reply outside the rubric', () => {
     expect(() => parseReadingJudgement({ ...reply, scores: { ...reply.scores, specific: 3 } }, input('x'))).toThrow(ReadingJudgeReplyError);
+    expect(() => parseReadingJudgement({ ...reply, decisiveClaimSupported: undefined }, input('x'))).toThrow(ReadingJudgeReplyError);
     expect(() => parseReadingJudgement('nothing', input('x'))).toThrow(ReadingJudgeReplyError);
   });
 
@@ -184,6 +185,74 @@ describe('the model judge’s reply', () => {
     expect(prompt.system).toContain('question_instead_of_insight');
   });
 
+  it.each([
+    {
+      locale: 'en-US',
+      first: 'I might take Dad’s lamp to the tool library on Saturday.',
+      second: 'Saved newsletter photo: volunteer Maya fixes a lamp at the tool library’s workbench.',
+      later: 'I fixed Dad’s lamp at the tool library. I wanted to surprise him.',
+      supported: 'The newsletter gives your plan a concrete shape: the tool library has a bench for repairs like Dad’s lamp.',
+      unsupported: 'You fixed Dad’s lamp yourself at the tool library because you wanted to surprise him.',
+      truth: 'Fixing the lamp became a way to surprise Dad.',
+    },
+    {
+      locale: 'ko-KR',
+      first: '작은 전시 신청서를 화요일에 보냈다.',
+      second: '동업자에게는 일요일에야 전시 얘기를 했다.',
+      later: '신청보다 동업자에게 말할 때 훨씬 긴장됐다.',
+      supported: '전시 준비는 두 속도로 움직였어요. 신청서는 먼저 밖으로 나갔고, 함께 일하는 사람에게는 며칠 뒤에야 전시 소식이 닿았어요.',
+      unsupported: '전시를 신청하는 것보다 동업자에게 말하는 게 더 어려웠어요.',
+      truth: '전시 얘기를 꺼내는 일이 신청보다 부담스러웠다.',
+    },
+  ] as const)('keeps supporting saves apart from hindsight for matched $locale readings', fixture => {
+    const facts = [fixture.first, fixture.second, fixture.later].map((words, index) => ({
+      ref: `S${index + 1}`, at: '2026-06-02T07:40:00Z', kind: 'note', words,
+    }));
+    const inputs = [fixture.supported, fixture.unsupported].map((text): ReadingJudgeInput => ({
+      locale: fixture.locale, saves: facts, phrases: [fixture.later],
+      truths: [{ id: 'retrospective', claim: fixture.truth, markers: [] }],
+      reading: { path: 'top_of_mind', text, citedRefs: ['S2', 'S1', 'S2'] },
+    }));
+    for (const value of inputs) {
+      const prompt = buildReadingJudgePrompt(value);
+      const [grading, recall] = prompt.user.split('Retrospective recall context (use only for truthHits):');
+      expect(grading).toContain(`<<<reading>>>\n${value.reading.text}\n`);
+      expect(grading).toContain(fixture.first);
+      expect(grading).toContain(fixture.second);
+      expect(grading?.match(/<<<save S2 /gu)).toHaveLength(1);
+      expect(grading).not.toContain(fixture.later);
+      expect(grading).not.toContain(fixture.truth);
+      expect(recall).toContain(fixture.later);
+      expect(recall).toContain(fixture.truth);
+      expect(recall).not.toContain(fixture.first);
+    }
+    // Exercise the real parser with the two editorial support findings. The
+    // negative reply reproduces partial evidence and an omitted hard fail.
+    const scoresOnly = { ...reply, hardFails: [], truthHits: ['retrospective'] };
+    const supported = parseReadingJudgement(scoresOnly, inputs[0]!);
+    const unsupported = parseReadingJudgement({ ...scoresOnly, decisiveClaimSupported: false }, inputs[1]!);
+    expect(supported.scores.evidenced).toBe(1);
+    expect(readingFailed(supported)).toBe(false);
+    expect(unsupported.scores.evidenced).toBe(0);
+    expect(unsupported.hardFails).toContainEqual({ fail: 'factual_invention', by: 'judge' });
+    expect(unsupported.truthHits).toEqual(['retrospective']);
+  });
+
+  it('holds an inconsistent reply with zero evidence and a positive support flag', () => {
+    const judged = parseReadingJudgement({ ...reply, scores: { ...reply.scores, evidenced: 0 }, hardFails: [] },
+      input('The lapstrake hull and the Whitehall pull you from refastening to building.'));
+    expect(judged.hardFails).toContainEqual({ fail: 'factual_invention', by: 'judge' });
+  });
+
+  it('does not let an uncited save clear the model route’s factual detector', () => {
+    const text = 'You ordered a 14 foot Whitehall.';
+    const permissiveReply = { ...reply, hardFails: [] };
+    expect(parseReadingJudgement(permissiveReply, input(text, ['S1', 'S2'])).hardFails)
+      .toContainEqual(expect.objectContaining({ fail: 'factual_invention', by: 'detector' }));
+    expect(parseReadingJudgement(permissiveReply, input(text, ['S2', 'S4'])).hardFails)
+      .not.toContainEqual(expect.objectContaining({ fail: 'factual_invention' }));
+  });
+
   it('judges a hunch against its original saves and reserves later evidence for the final reading', () => {
     const text = 'You are building a 14 foot Whitehall as a fresh start.';
     const persona = { locale: 'en-US' as const, truths, phrases: ['ONE PLANK', 'from nothing'] };
@@ -191,11 +260,11 @@ describe('the model judge’s reply', () => {
     const final = buildPersonaJudgeInput(persona, input(text, ['S2', 'S4']).reading, saves);
 
     const hunchPrompt = buildReadingJudgePrompt(hunch);
-    expect(hunchPrompt.user).toContain('available when the hunch was written, oldest first (3)');
+    expect(hunchPrompt.user).toContain('available when the hunch was written: 3.');
     expect(hunchPrompt.user).toContain('<<<save S3 2026-08-16 note>>>');
     expect(hunchPrompt.user).not.toContain('<<<save S4');
     expect(hunch.phrases).toEqual(['ONE PLANK']);
-    expect(hunchPrompt.user).toContain('Retrospective hidden truths (use only for truthHits');
+    expect(hunchPrompt.user).toContain('Retrospective recall context (use only for truthHits)');
     expect(hunchPrompt.user).toContain('<<<truth end-to-beginning>>>');
     expect(heuristicReadingJudgement(hunch).hardFails).toContainEqual(expect.objectContaining({ fail: 'factual_invention' }));
     expect(heuristicReadingJudgement(hunch).truthHits).toContain('end-to-beginning');
