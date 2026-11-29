@@ -583,9 +583,6 @@ async function loadReadingQualityContext(db: WakaTx, profileId: string,
   return { locale, signalOrigins, sourceTexts, materials };
 }
 
-/** How much earlier than the live version's commit new material is counted from. */
-export const TOP_OF_MIND_MATERIAL_MARGIN_MINUTES = 15;
-
 /** The writer's view of the material: at most this many saves per refresh. */
 export const TOP_OF_MIND_SAVE_LIMIT = 24;
 /** And at most this many characters of each, rendered by `renderSaveMaterial`. */
@@ -1008,6 +1005,8 @@ async function writeVersion(
     entries: PersistedEntry[];
     reason: TopOfMindRevisionReason;
     now: Date;
+    /** When the material this version was written from was read. */
+    materialAsOf: Date;
   },
 ): Promise<{ id: string; version: number }> {
   // Supersede before inserting: the partial unique index permits exactly one
@@ -1026,6 +1025,7 @@ async function writeVersion(
       version: (input.previous?.version ?? 0) + 1,
       status: "live",
       reason: input.reason,
+      materialAsOf: input.materialAsOf,
     })
     .returning({ id: topOfMinds.id, version: topOfMinds.version });
   if (!created) throw new Error("Failed to insert top of mind version");
@@ -1186,25 +1186,26 @@ export async function refreshTopOfMindForProfile(
        new evidence on a selected signal, or a verdict that arrived after the
        live version was written. Without one, a reading that stands is only
        maintained, never rewritten from scratch. */
-    const [live] = liveBefore ? await tx.select({ createdAt: topOfMinds.createdAt }).from(topOfMinds)
-      .where(eq(topOfMinds.id, liveBefore.id)).limit(1) : [];
-    /* The live version's createdAt is its commit, later than the read it was
-       written from by however long the model calls took; a save committed in
-       that gap would look old. Until the version records its own snapshot
-       time (a material_as_of column, blocked on migration numbering), the
-       comparison starts TOP_OF_MIND_MATERIAL_MARGIN_MINUTES earlier: it errs
-       toward the full harness, never toward missing new material. */
-    const since = live ? new Date(live.createdAt.getTime() - TOP_OF_MIND_MATERIAL_MARGIN_MINUTES * 60_000) : null;
+    /* Compared against when the live version's material was READ (its
+       snapshot, `material_as_of`), not its commit: the commit lands later by
+       however long the model calls took, and a save in that gap is new.
+       Versions written before migration 0098 fall back to their commit. */
+    const [live] = liveBefore ? await tx.select({ createdAt: topOfMinds.createdAt, materialAsOf: topOfMinds.materialAsOf })
+      .from(topOfMinds).where(eq(topOfMinds.id, liveBefore.id)).limit(1) : [];
+    const since = live ? (live.materialAsOf ?? live.createdAt) : null;
+    // This snapshot's own read time: now() is the transaction's start.
+    const [{ readAt }] = await tx.execute(sql`SELECT now() AS "readAt"`) as unknown as Array<{ readAt: Date | string }>;
+    const materialAsOf = new Date(readAt);
     const [verdict] = since ? await tx.select({ id: feedback.id }).from(feedback)
       .where(and(eq(feedback.profileId, input.profileId), sql`${feedback.createdAt} > ${since.toISOString()}::timestamptz`)).limit(1) : [];
     const newMaterial = since === null || Boolean(verdict) ||
       selection.signals.some(signal => signal.lastEvidenceAt !== null && signal.lastEvidenceAt > since) ||
       [...(quality.materials?.values() ?? [])].some(save => save.createdAt > since);
-    return { revision, preferredLocale, selection, liveBefore, quality, newMaterial };
+    return { revision, preferredLocale, selection, liveBefore, quality, newMaterial, materialAsOf };
   }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
   if (!snapshot) return { status: 'nothing_to_synthesize', topOfMindId: null, version: 0,
     reason: null, entryCount: 0, droppedCitations: 0, lockViolations: 0 };
-  const { revision, preferredLocale, selection, liveBefore, quality, newMaterial } = snapshot;
+  const { revision, preferredLocale, selection, liveBefore, quality, newMaterial, materialAsOf } = snapshot;
   const lockedBefore = (liveBefore?.entries ?? []).filter(
     (entry) => (entry.lockedAt !== null || entry.pinnedAt !== null) && entry.dismissedAt === null,
   );
@@ -1526,6 +1527,7 @@ export async function refreshTopOfMindForProfile(
       entries,
       reason,
       now,
+      materialAsOf,
     });
 
     if (generationFailure === null) await deps.onPublished?.(tx, { profileId: input.profileId, result: { kind: "top_of_mind", topOfMindId: created.id,

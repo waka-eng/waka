@@ -781,12 +781,11 @@ refresh only maintains the reading: one write (`maintain`) that may answer
 is decided by the material alone (a visible reading, not manual, nothing new);
 a queue retry never turns it on. Words a maintained reply returns unchanged
 are judged by the rules they were published under. New material is counted
-from `TOP_OF_MIND_MATERIAL_MARGIN_MINUTES` (15) before the live version's
-commit, because the commit lands later than the read it was written from by
-the length of the model calls; this errs toward the full harness. A
-`material_as_of` column on the version would make it exact; it needs a
-migration numbered 0099 (0098 belongs to PR #545), which the dense migration
-journal gate cannot accept until 0098 has landed. Always
+from when the live version's material was read: each version records its
+snapshot's start in `top_of_minds.material_as_of` (migration 0098), because
+its commit lands later than that read by the length of the model calls and a
+save in that gap is new. Versions written before the column fall back to
+their commit time. Always
 emitting something is for the first reading only; a later empty reply keeps
 the current reading without a retry. A queue retry after a failed attempt
 (`lastError` set) for the same request version also takes the single write,
@@ -1675,7 +1674,6 @@ The authoritative values. Machine-checked against code — see
 | `COMEBACK_SATURATION_DAYS` | 90 | Gap length where the bonus saturates |
 | `COMEBACK_MAX_RETURN_AGE_DAYS` | 14 | A return older than this is just history |
 | `TOP_OF_MIND_SAVE_LIMIT` | 24 | Supporting saves the reading writer reads per refresh |
-| `TOP_OF_MIND_MATERIAL_MARGIN_MINUTES` | 15 | New material counts from this long before the live version's commit |
 | `TOP_OF_MIND_SAVE_CHARS` | 400 | Characters of each save the writer reads, rendered by `renderSaveMaterial` |
 
 ### Layer 3 — the reading harness and its gates (`packages/api/src/lib/top-of-mind-harness.ts`, `packages/api/src/lib/top-of-mind-quality.ts`)

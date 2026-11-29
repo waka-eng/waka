@@ -222,3 +222,22 @@ it('keeps a maintained Korean reading that predates the voice gates', async () =
     expect((await liveBodies()).map(row => row.body)).toEqual([formal, dashed]);
   }
 });
+
+/* Migration 0098: new material is measured from when the live version's
+   material was read, not from its later commit. */
+it('records when a version read its material, and counts a save from the gap before its commit as new', async () => {
+  await refresh(recordedProvider());
+  const [live] = await t.sql`SELECT id, material_as_of, created_at FROM top_of_minds WHERE profile_id=${profileId} AND status='live'`;
+  expect(live!.material_as_of).not.toBeNull();
+  expect(new Date(live!.material_as_of).getTime()).toBeLessThanOrEqual(new Date(live!.created_at).getTime());
+  // As if the model calls took ten minutes: the read was well before the commit.
+  await t.sql`UPDATE top_of_minds SET material_as_of=created_at - interval '10 minutes' WHERE id=${live!.id}`;
+  const [save] = await t.sql`INSERT INTO inspirations(profile_id,text,kind,created_at)
+    VALUES (${profileId},'Bread is better unweighed.','note',${new Date(new Date(live!.created_at).getTime() - 5 * 60_000).toISOString()}::timestamptz) RETURNING id`;
+  await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id) VALUES (${profileId},${profileId},${signalIds[0]},${save.id})`;
+  await current();
+  const fresh = recordedProvider();
+  await refresh(fresh, { reason: 'signals_changed', now: dayLater() });
+  expect(fresh.synthesizeTopOfMind.mock.calls[0]![0].maintain).toBeUndefined();
+  expect(fresh.synthesizeTopOfMind.mock.calls[0]![0].angle).toBe('cross_context');
+});
