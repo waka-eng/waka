@@ -6,6 +6,13 @@ export const FIRST_PRINCIPLE_EXCERPT_LIMITS={sources:12, excerpts:8, sourceChara
 export const FIRST_PRINCIPLE_DIRECT_QUOTE_MIN = 8;
 export const PRINCIPLE_COMPARISON_LIMITS={items:20,characters:12000,outputTokens:1600} as const;
 export const PRINCIPLE_GROUNDING_LIMITS={items:3,characters:18000,outputTokens:512} as const;
+/** The saves behind the offered signals, rendered by `renderSaveMaterial`
+ * (insight goal, phase 5). Their own budget beside the signal budget, so
+ * showing the saves never pushes a signal out; the repair notes of the one
+ * repair call have theirs. */
+export const PRINCIPLE_SAVE_LIMITS={saves:12,saveCharacters:300,promptCharacters:4200,repairCharacters:900} as const;
+/** The largest distillation context a provider may be sent. */
+export const PRINCIPLE_DISTILL_CONTEXT_MAX=PRINCIPLE_INPUT_LIMITS.characters+PRINCIPLE_SAVE_LIMITS.promptCharacters+PRINCIPLE_SAVE_LIMITS.repairCharacters;
 
 export function renderPrincipleGroundingContext(input: PrincipleGroundingInput): string {
   return `Locale: ${input.preferredLocale}\n${fence('grounding data', JSON.stringify(input))}`;
@@ -26,8 +33,14 @@ export function renderPrincipleDistillContext(input:DistillPrinciplesInput){
   if(input.firstPrinciple && input.firstSaveExcerpts){
     for(const excerpt of input.firstSaveExcerpts)sections.push(fence('source excerpt',JSON.stringify(excerpt)));
   }
+  if(input.saves?.length){
+    sections.push('Their saves behind these signals (each names the signal ids it supports; say the principle in their nouns):');
+    for(const save of input.saves)sections.push(fence('save',`signals: ${save.signalIds.join(', ')}\n${save.material}`));
+  }
   if(input.currentPrinciples.length){sections.push('Principles the person already holds (do not restate):');for(const row of input.currentPrinciples)sections.push(fence('principle',row.statement));}
   if(input.currentEntries.length){sections.push('Current top-of-mind entries (shared themes are expected; derive a decision constraint from signals, not another summary):');for(const row of input.currentEntries)sections.push(fence('entry',row.body));}
+  if(input.repair?.length)sections.push('Your last candidates were refused by these checks. Write them again so they pass:',
+    fence('repair notes',input.repair.join('\n')));
   return sections.join('\n\n');
 }
 

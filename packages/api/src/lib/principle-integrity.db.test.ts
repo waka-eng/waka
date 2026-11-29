@@ -21,7 +21,8 @@ async function fixture(){
     const sourceIds: string[] = [];
     const [signal]=await t.sql`INSERT INTO signals(profile_id,statement) VALUES(${profile.id},${`Distinct choice ${i}`}) RETURNING id`;
     for(let j=0;j<3;j++){
-      const [source]=await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${profile.id},${`Experience ${i} in context ${j}`}) RETURNING id`;
+      // Real words, since a principle must reuse one from its saves (phase 5).
+      const [source]=await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${profile.id},${`Experience ${i} in context ${j}: small reversible trials`}) RETURNING id`;
       sourceIds.push(source.id as string);
       await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id) VALUES(${profile.id},${profile.id},${signal.id},${source.id})`;
     }

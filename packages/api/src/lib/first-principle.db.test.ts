@@ -44,7 +44,10 @@ const choices=[
   'I tried one reusable crate at a market before deciding to buy forty.',
 ];
 const statements=['Try temporary transport before changing a recurring commitment.','Trial a single tool before buying supplies in bulk.'];
-const directive='Try a reversible pilot before making a lasting commitment.';
+/* In the person's own nouns (insight goal, phase 5): a principle must reuse a
+   concrete word from the saves behind its signals, so the scripted rule names
+   the week, the evening bus and the choice these fixtures save. */
+const directive='Try a choice for one week, like the evening bus, before a lasting commitment.';
 function candidate(ids:string[],statement=directive) {return {statement,type:'maxim' as const,citedSignalIds:ids};}
 const independent:ModelProvider['judgePrincipleRelation']=async input=>({
   relations:input.existingPrinciples.map(row=>({principleId:row.id,relation:'independent'})),
@@ -403,14 +406,15 @@ it('admits distinct Korean origins, and withholds indistinguishable clipped exce
     modelProvider:model(async input=>{
       expect(input.firstSaveExcerpts).toEqual([expect.objectContaining({ partial:true, signalIds:[expect.any(String)] })]);
       expect(input.firstSaveExcerpts![0]!.text).toHaveLength(280);
-      return {candidates:[candidate(input.signals.map(row=>row.id))]};
+      return {candidates:[candidate(input.signals.map(row=>row.id),'Read the synthetic context to its distinct ending before a lasting commitment.')]};
     },ground)});
   expect(result).toMatchObject({minted:0,dropped:1});
   expect(ground).not.toHaveBeenCalled();
 });
 
 it('keeps ordinary prompt bytes and limits only the first-mode parser',()=>{
-  expect(createHash('sha256').update(PRINCIPLE_DISTILL_SYSTEM_INSTRUCTION).digest('hex')).toBe('6d9168fea0ccee010278a0f74842015bea0fac32d7d619b1eabb49633d235309');
+  // Changed on purpose 2026-11-28 (phase 5): the person's own nouns, no horoscope, no dashes.
+  expect(createHash('sha256').update(PRINCIPLE_DISTILL_SYSTEM_INSTRUCTION).digest('hex')).toBe('544340add8282f6ac8882a15672f3383b49831074f2f5efe1aedaaa2d27abc8b');
   expect(principleDistillInstruction({preferredLocale:"en-US",firstPrinciple:true})).toContain('A Top of Mind reading is not required');
   expect(principleDistillInstruction({preferredLocale:"en-US",firstPrinciple:true,ordinaryAvailable:true})).toContain('Prefer an ordinary candidate');
   const ordinary=candidate(['a','b','c']),pair=candidate(['a','b']);
@@ -424,7 +428,7 @@ async function ordinaryEvidence(profileId:string,directSource?:string) {
   const [entry]=await t.sql`INSERT INTO top_of_mind_entries(top_of_mind_id,type,body) VALUES(${reading.id},'pattern','Current focus.') RETURNING id`;
   for(let i=0;i<3;i++){
     const first=await seed(profileId,'A distinct active observation '+i,
-      (i===0?directSource:undefined)??'A distinct firsthand choice '+i+' at the start.');
+      (i===0?directSource:undefined)??'A distinct firsthand choice '+i+' at the start: I kept time in reserve before promising more work.');
     ids.push(first.signal);
     for(let n=0;n<2;n++){
       const [extra]=await t.sql`INSERT INTO inspirations(profile_id,text,source)

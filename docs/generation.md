@@ -1000,6 +1000,11 @@ two calls. Maintaining a current reading without material changes can still
 use one write and one review. Failed calls count toward the same cap. The
 pre-commit assessment log records counts by step, the chosen path, viable
 leads and the winning score. It contains no wording, reasons or source text.
+It also carries why the reading surfaced (`surfaced`, 2026-11-28): the
+winning draft's angle and whether it was the revision, its six judge scores,
+the angle and six scores of each draft it beat in its last comparison, and
+the save ids its lead rests on. Angles, scores and ids only, never wording;
+the eval prints it per persona as a "why it surfaced" line.
 Distant groups and the time spans add no model call: they are input and
 prompt work, read in the refresh's snapshot transaction. The assessment log
 also counts the distant groups offered.
@@ -1153,11 +1158,35 @@ suffix is no longer forced. Its prompt carries invented examples and
 anti-examples, and its parser applies the dash, stock-phrase and Korean
 gates. It reads each save through `renderSaveMaterial`, so an image, link or
 recording saved without typed words counts: a save is read when its rendering
-carries anything, and one still being read is skipped until it is ready. An
-attachment's enrichment finishing `ready` asks for the hunch the capture could
-not: only for an app save with no typed words, while no reading is live, under
-its own key (`generate_hunch:…:enriched:…`), inserted only (a conflict
-does nothing), so a concurrent or later enrichment never resets or re-runs it.
+carries anything, and one still being read is skipped until it is ready. Every
+ask goes to the profile's ONE hunch job (`generate_hunch:<profile>`, rounds 4
+and 5, 2026-11-29), through the shared keyed enqueue: a typed app save at
+capture; an app save with no typed words each time an attachment reading of
+it is `ready`, while the hunch would read that save (`hunchWindowIds`, the
+same window `loadHunchInput` reads; a re-read of a recent save may cost one
+extra run); and a Not quite, run at once (the person is waiting). A settled job starts a burst due `HUNCH_BURST_MS` (15
+seconds) from now with fresh attempts, inside the half minute the home screen
+polls. A pending job keeps its time: a burst's later asks join it, its wake
+is armed once, and no save pulls it earlier than a retry backoff or a budget
+deferral (only a Not quite moves it sooner). A running job is flagged to run
+once more, a window after the first ask that landed mid-run (the settle reads
+`payload.rerunAfter`, through one helper: every path that clears the flag
+(a settle on success or failure, a lock deferral, a hold, an embedding
+policy hold, an abandoned lease, a claim) clears the time with it, and every
+path that turns the flag into a pending run starts it no sooner; other job
+types are untouched), so a steady
+stream gets one run per window and never runs back to back. When it runs it reads the profile's newest saves, so the
+hunch is for the newest save. A failed run is retried by the queue's
+ordinary policy, and after it fails for good the next ask starts it again.
+An agent's save asks for nothing. Before anything else the run reads the
+profile's latest answer stamp (the answer route stamps a Yes or Not quite
+with the clock, under the per-profile hunch lock), and its commit, under the
+same lock, writes nothing if any hunch was answered after that stamp: a Not
+quite has its own run, which reads the correction, and after a Yes the
+reading is coming, so no new guess. A hunch the forget trigger deletes with
+its save is no answer and never stops it. The lock also keeps
+two overlapping writers (a reclaimed lease) to one pending hunch. Per-save hunch jobs queued before round 4 make
+no call when claimed: they ask the profile's job and settle.
 
 ### 4. What code enforces after the model answers
 
@@ -1739,9 +1768,64 @@ does not wait for midnight. Rooms use their own signals and top-of-mind
 versions. Every room signal must still pass the wall's current-member and
 visibility checks; principle reads expose only those signal statements.
 
+**In the person's own nouns (insight goal, phase 5, 2026-11-28).**
+Distillation used to read only signal statements, so a Principle could only
+be the self-help that fits anyone. Each offered signal now brings its earliest
+and latest direct saves, rendered by the shared `renderSaveMaterial` exactly
+as the reader's are (dates, the question answered, their words, reflections,
+image words and scene, link and page, recording), fenced, interleaved across
+signals so one cannot fill the space, at most 12 saves of at most 300
+characters each, in their own 4,200-character budget beside the signal
+budget (a save never pushes out a signal; one that does not fit is left out
+whole). A save a first review already reads as an excerpt is not shown twice.
+The instruction asks for at least one ordinary concrete thing from the cited
+saves, while the context test still bars proper nouns, amounts and dates.
+Then a deterministic gate in the reader's style (`principle-quality.ts`): a
+candidate that clears the structural checks must reuse at least one ordinary
+concrete word from the person's own words in the saves behind its cited
+signals: what they typed, their reflection answers, a transcript, the words
+in an image, a link's title. Never WAKA's onboarding or reflection question,
+a machine's description of a picture or page, a hostname or a file name.
+Proper nouns do not count, since principles stay free of them: in "Jeju Olle
+trail" only the trail does, and saves that offer only names leave nothing to
+ask for. A word is a proper noun only when it is capitalised mid-sentence in
+mixed case running prose and never written in lower case in those saves. A
+sentence's first word (or the word after an ellipsis) is never a name, nor is
+any word of a title, a markdown heading, a bullet line, or a line whose words
+are all capitalised ("Rainy Morning Walk", "With Minji"). The gate may let a
+name through this way; the prompt already forbids names, and a good principle
+is never dropped for one. Korean
+words meet across particles (책은 and 책을, 집으로 and 집에서); a conjugated act
+may stay apart. The gate is silent across scripts. A candidate must also
+carry no dash, none of the reading's stock phrases nor the self-help tells in
+English ("stay true to yourself", "trust the process") or Korean (나 자신에게,
+진정한 나, 과정을 믿), and for Korean no formal 니다 ending or retired word.
+When the gates refuse every otherwise sound candidate, ONE repair call
+(`distill:repair`, cached and fenced like every step) carries the reasons:
+each refused candidate by its number, a controlled instruction and only its
+own offending words, never its statement or any save. The repair's receipt
+is keyed by its notes and the gate's version (`PRINCIPLE_GATE_VERSION`, also
+in the work fingerprint), so a cached repair answers only the same refusal,
+and the log line reports `refusedFirstPass`, `repairNotes` and
+`refusedAfterRepair` separately. `dropped` counts what failed the structural
+checks in either pass, the first pass's refusals not sent to the repair, the
+repair's outputs the gates refused, and the refusals sent to the repair that
+it returned no candidate for: a refusal the repair rewrote was not dropped
+twice. The whole repair
+context stays within the provider ceiling (the saves' budget leaves room for
+it); when not even one note fits, no repair is asked. What still fails is
+dropped. The repair sits outside the four-calls-per-pass cap, so a repairing
+pass can ground and compare as much as any other, and inside the hourly
+account budget. No other model call is added. A pre-grounding
+log line (`[principles] distillation assessment`) records why a Principle
+surfaced: the mode, signals, saves and excerpts shown, candidates proposed,
+refusals by gate, whether the repair ran, and for each candidate still
+standing its cited signal ids and the save ids behind them. Counts and ids
+only, never wording.
+
 Distillation input is separately bounded: at most 48 signals, 24 standing
 Principles as advisory context, seven current entries and 16,000 serialized
-context characters. Current reading signals get up to half the signal space;
+context characters, plus the saves' and repair notes' own budgets above. Current reading signals get up to half the signal space;
 established evidence fills the remainder. Whole items are omitted to fit, never
 rewritten or truncated. The provider boundary rejects oversized inputs. The
 24-item standing-context limit does not remove any Principle from the subsequent

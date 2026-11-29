@@ -238,6 +238,29 @@ measured by the same judge.
 Done when: the hunch's live mean total is within 2 points of the reading's, and every
 persona with 12 or more saves gets a hunch and a reading.
 
+Result (2026-11-28, `insight/hunch-principles`, not yet measured live):
+
+- The hunch stays alive. The empty first reading path was already closed on dev
+  (`hasLiveReading` counts only a reading that shows an entry, and a first pass with
+  nothing to show writes no version). One more path silenced it: a save's job was
+  dropped whenever a newer save existed, even one that never asks (an agent's save, a
+  save whose job failed for good, a photo read before its job could see the older
+  save). Per-save coordination kept producing edge cases (three review rounds), so
+  since round 4 every ask goes to ONE hunch job per profile, one run per 15 second
+  window, which reads the newest saves when it runs: a burst is read once, for its
+  newest save, a failed run is retried and restarted by the next ask, and a save
+  during a run gets one more run a window later (`hunches.db.test.ts`,
+  `hunch-burst.db.test.ts`).
+- Principles read the saves through `renderSaveMaterial`, and a deterministic gate
+  (`principle-quality.ts`) holds each to the person's own nouns: it reuses an ordinary
+  (not proper) concrete word from what it was shown of the saves behind its signals,
+  Korean words meeting across particles, and carries no dash, English or Korean stock
+  or self-help phrase, or Korean style break. One repair call when every sound
+  candidate is refused, outside the per-pass cap and inside the hourly budget. See `docs/generation.md`, Layer 4.
+- Not done here: principles are not yet in the eval or scored by the judge (the
+  judge has no principle path yet); the live numbers for both halves are still to
+  be taken.
+
 ### Planned alongside Phases 4 and 5
 
 Three items motivated by the founder's "lessons from Mithril" brief. Each is measured on
@@ -252,6 +275,9 @@ paragraph".
 Done when: on the live eval, `evidenced` rises and `factual_invention` falls, with no
 drop in mean total.
 
+Not started (2026-11-28): it changes the reviewer's and judge's input schema, their
+prompts and every provider's parser, so it is its own change, not a rider on Phase 5.
+
 **A "why it surfaced" log.** Per refresh, record which candidate won, which candidates
 it beat, and on which of the six criteria: counts, scores, candidate angles and save
 ids only, never wording, like the publication assessment line today. It serves tuning
@@ -261,6 +287,13 @@ person ("this one, over the others, because it joins your ferry saves to the war
 Done when: every live refresh writes one such record, the eval report shows it per
 persona, and a test pins that no generated or saved words reach it.
 
+Shipped in code (2026-11-28, `insight/hunch-principles`): the publication assessment
+carries `harness.surfaced` (winning angle, revised or not, its six scores, the angle and
+scores of each draft it beat, the lead's save ids), the eval report prints a "why it
+surfaced" line per persona, and `top-of-mind-harness.test.ts` and
+`top-of-mind-reader.db.test.ts` pin that no wording reaches it. Principles log the same
+kind of line (`[principles] distillation assessment`). Still to see on a live run.
+
 **Cheapest-passing-model routing.** Once the eval is trustworthy (the Phase 0
 hand-scoring gate has passed), try the cheaper model per step: the hunch, the
 publication reviewer, the critique, the selection. Keep the cheaper model wherever the
@@ -268,6 +301,9 @@ live scores hold, and the stronger one wherever they drop.
 
 Done when: each of those four steps has a recorded live comparison and a routing
 decision in `infra/model-profile.json`, with the numbers in this file.
+
+Not started (2026-11-28): it needs live measurement, and the Phase 0 hand-scoring gate
+has not passed.
 
 **Not adopted: a reserve price that surfaces nothing.** The brief's reserve price, below
 which nothing is shown, conflicts with the founder's no-gatekeeping rule: saving is the

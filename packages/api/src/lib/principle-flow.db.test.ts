@@ -1,5 +1,5 @@
 /** Real SQL proves principle history, privacy and queue identity. Only the model is scripted. */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {randomUUID,createHash} from 'node:crypto';
 import { createTestDatabase, type TestDatabase } from "../../test/helpers/index.js";
 import { loadPrincipleViews, renderPrinciplesMarkdown, undoPrincipleDispute } from "../routes/principles.js";
@@ -39,6 +39,11 @@ async function person() {
    `top_of_minds(group_id)` branches existed only for that. `owners` stays a
    list because the personal cases still pass a single-entry one and the
    shape reads the same at every call site. */
+/* Real words for each save: a principle must reuse one from the saves
+   behind its signals (insight goal, phase 5), so the scripted statements
+   below ("A queued directive.", "Prefer small, reversible experiments.")
+   name things these saves say. */
+const SAVE_WORDS = 'Initial words of a queued directive: small experiments, and their trade-off.';
 async function material(profileId: string, owners: string[]) {
   const ids: string[] = [];
   for (let n = 0; n < 3; n++) {
@@ -47,7 +52,7 @@ async function material(profileId: string, owners: string[]) {
     for (let i = 0; i < 3; i++) {
       const author = owners[i % owners.length]!;
       const [inspirationRow] = await t.sql`INSERT INTO inspirations(profile_id,text,visibility)
-        VALUES (${author},${`PRIVATE RAW TEXT MUST NEVER LEAVE: ${n}/${i}`},'public') RETURNING id`;
+        VALUES (${author},${`PRIVATE RAW TEXT MUST NEVER LEAVE: ${n}/${i}. ${SAVE_WORDS}`},'public') RETURNING id`;
       await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id)
         VALUES (${profileId},${author},${s.id},${inspirationRow.id})`;
     }
@@ -585,5 +590,93 @@ describe("principles across personal profiles", () => {
       expect(after!.v, `a ${status} job was reset by a retry`).toBe(before!.v);
       expect(after!.status).toBe(status);
     }
+  });
+});
+
+/* IN THE PERSON'S OWN NOUNS (insight goal, phase 5, 2026-11-28). Distillation
+   reads the saves behind its signals, a principle must name something from
+   them, and a refusal buys exactly one repair call. */
+describe("principles in the person's own nouns", () => {
+  type Distill = ModelProvider['distillPrinciples'];
+  /* 'ordinary': the profile already used its first Principle, so the
+     ordinary bar is the only one; 'first' also shows the first excerpts. */
+  const run = async (distill: Distill, mode: 'ordinary' | 'first' = 'ordinary') => {
+    const profileId = await person();
+    if (mode === 'ordinary') await t.sql`INSERT INTO profile_principle_history(profile_id) VALUES (${profileId})`;
+    const ids = await material(profileId, [profileId]);
+    const distillPrinciples = vi.fn(distill);
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    try {
+      const result = await refreshPrinciplesForProfile({ profileId }, { db: t.db as never,
+        modelProvider: { ...provider, distillPrinciples } as unknown as ModelProvider });
+      const logged = info.mock.calls.find(call => call[0] === '[principles] distillation assessment')?.[1] as string | undefined;
+      return { profileId, ids, result, distillPrinciples, logged: logged ?? '' };
+    } finally { info.mockRestore(); }
+  };
+  const rule = (statement: string) => async (input: Parameters<Distill>[0]) =>
+    ({ candidates: [{ statement, type: 'maxim' as const, citedSignalIds: input.signals.map(row => row.id) }] });
+
+  it('shows distillation the saves behind each signal, rendered as the reader renders them', async () => {
+    const { ids, distillPrinciples, result } = await run(rule('Prefer small experiments before a queued directive.'));
+    const input = distillPrinciples.mock.calls[0]![0];
+    // The earliest and latest direct save of each of the three signals.
+    expect(input.saves).toHaveLength(6);
+    expect(input.saves!.every(save => save.material.startsWith('saved ') && save.material.includes('their words: PRIVATE RAW TEXT MUST NEVER LEAVE'))).toBe(true);
+    expect(new Set(input.saves!.flatMap(save => save.signalIds))).toEqual(new Set(ids));
+    expect(input.repair).toBeUndefined();
+    expect(result.minted).toBe(1);
+    expect(distillPrinciples).toHaveBeenCalledTimes(1);
+    // A first review already reads some saves as excerpts: those are not shown twice.
+    const first = (await run(rule('Prefer small experiments before a queued directive.'), 'first')).distillPrinciples.mock.calls[0]![0];
+    expect(first.firstSaveExcerpts!.length).toBeGreaterThan(0);
+    expect(first.saves!.length).toBeGreaterThan(0);
+    for (const excerpt of first.firstSaveExcerpts!) expect(first.saves!.some(save => save.material.includes(excerpt.text))).toBe(false);
+  });
+
+  it('sends a rule that would fit anyone back once with its reasons, and mints the repair in their nouns', async () => {
+    const { profileId, distillPrinciples, result, logged } = await run(async input => input.repair
+      ? rule('Prefer small experiments before a queued directive.')(input)
+      : rule('Stay true to yourself and make space for reflection.')(input));
+    expect(distillPrinciples).toHaveBeenCalledTimes(2);
+    const repair = distillPrinciples.mock.calls[1]![0].repair!;
+    // The candidate by number and its own offending words; never its statement or a save.
+    expect(repair).toEqual([expect.stringMatching(/^Candidate 1: It is advice that fits anyone\..*Change exactly: "Stay true to yourself"\.$/)]);
+    expect(repair.join('\n')).not.toContain('reflection');
+    // The refused candidate was rewritten, not dropped: nothing dropped.
+    expect(result).toMatchObject({ minted: 1, dropped: 0 });
+    // The repair's receipt is keyed by its notes and the gate version, never reused for another refusal.
+    const steps = (await t.sql`SELECT step_key FROM principle_generation_steps WHERE profile_id=${profileId} AND kind='model'`).map(row => row.step_key as string);
+    expect(steps.filter(key => key.startsWith('distill:repair:'))).toEqual([expect.stringMatching(/^distill:repair:[0-9a-f]{32}$/)]);
+    // Why it surfaced: counts and ids only, never wording.
+    const row = JSON.parse(logged);
+    expect(row).toMatchObject({ proposed: 1, voiceRefused: { stock_phrase: 1 }, repaired: true, repairRefused: {}, saves: 6,
+      refusedFirstPass: 1, refusedAfterRepair: 0 });
+    expect(row.standing[0].saveIds).toHaveLength(6);
+    for (const words of ['Stay true', 'reflection', 'small experiments', 'PRIVATE RAW TEXT', 'Pattern 0']) expect(logged).not.toContain(words);
+  });
+
+  it('drops what the repair still gets wrong, and never asks a third time', async () => {
+    const { distillPrinciples, result, logged } = await run(rule('Make space for reflection before you decide.'));
+    expect(distillPrinciples).toHaveBeenCalledTimes(2);
+    // Rewritten once and refused again: one dropped candidate.
+    expect(result).toMatchObject({ status: 'no_candidates', minted: 0, dropped: 1 });
+    expect(JSON.parse(logged)).toMatchObject({ voiceRefused: { names_nothing: 1 }, repaired: true, repairRefused: { names_nothing: 1 }, standing: [],
+      refusedFirstPass: 1, refusedAfterRepair: 1 });
+  });
+
+  it('counts a refusal the repair returned nothing for as dropped', async () => {
+    const { distillPrinciples, result } = await run(async input => input.repair
+      ? { candidates: [] } : rule('Stay true to yourself and make space for reflection.')(input));
+    expect(distillPrinciples).toHaveBeenCalledTimes(2);
+    expect(result).toMatchObject({ status: 'no_candidates', minted: 0, dropped: 1 });
+  });
+
+  it('spends no repair when one candidate already passes', async () => {
+    const { distillPrinciples, result } = await run(async input => ({ candidates: [
+      { statement: 'Live in the moment.', type: 'maxim' as const, citedSignalIds: input.signals.map(row => row.id) },
+      { statement: 'Prefer small experiments before a queued directive.', type: 'maxim' as const, citedSignalIds: input.signals.map(row => row.id) },
+    ] }));
+    expect(distillPrinciples).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ minted: 1, dropped: 1 });
   });
 });

@@ -63,6 +63,21 @@ export function errorLine(error: unknown): string {
   return text.replace(/(?:sk|or)-[A-Za-z0-9_-]{8,}/gu, '[redacted]').replace(/postgres(?:ql)?:\/\/\S+/gu, '[redacted]').slice(0, 300);
 }
 
+/** The refresh's why-it-surfaced record as one report line: the winning
+ * angle, what it beat, the criteria it won on, the saves it rests on. Built
+ * from angles, scores and ids only; the record carries no wording. */
+export function surfacedNote(value: unknown, refById: ReadonlyMap<string, string>): string | null {
+  const record = value as { angle?: string | null; revised?: boolean; scores?: Record<string, number> | null;
+    beat?: Array<{ scores: Record<string, number> }>; saveIds?: string[] } | null | undefined;
+  if (!record) return null;
+  const beat = record.beat ?? [];
+  const best = (criterion: string) => Math.max(...beat.map(row => row.scores[criterion] ?? 0));
+  const won = record.scores && beat.length ? Object.keys(record.scores).filter(criterion => record.scores![criterion]! > best(criterion)) : [];
+  const refs = (record.saveIds ?? []).map(id => refById.get(id) ?? '?');
+  return `why it surfaced: ${record.angle ?? 'single write'}${record.revised ? ' (revised)' : ''}, beat ${beat.length}`
+    + `${won.length ? `, won on ${won.join(', ')}` : ''}, rests on ${refs.length ? refs.join(', ') : 'no saves'}`;
+}
+
 async function insertSave(t: TestDatabase, profileId: string, save: PersonaSave): Promise<string> {
   const text = save.kind === 'note' || save.kind === 'onboarding' ? save.text : save.text ?? '';
   const prompt = save.kind === 'onboarding' ? save.question : null;
@@ -143,6 +158,8 @@ export async function runPersonaPipeline(t: TestDatabase, persona: Persona, deps
     const calls = (assessment?.modelCalls as { total?: number } | undefined)?.total;
     if (harness) notes.push(`reading harness: chose ${harness.chosen}, ${harness.candidates} candidates, ${harness.viable} viable, judge score ${harness.score ?? "n/a"}, ${calls ?? "?"} model calls`);
     else if (assessment) notes.push(`reading harness: not used, ${calls ?? "?"} model calls`);
+    const why = surfacedNote((assessment?.harness as { surfaced?: unknown } | null | undefined)?.surfaced, refById);
+    if (why) notes.push(why);
   } catch (error) {
     notes.push(`top of mind failed: ${errorLine(error)}`);
   }

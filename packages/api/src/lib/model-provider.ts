@@ -417,6 +417,13 @@ export interface DistillPrinciplesInput {
   signals: PrincipleDistillSignal[];
   /** A first review may see bounded original app text tied to its selected signals. */
   firstSaveExcerpts?: Array<{ sourceNumber?: number; signalIds: string[]; text: string; partial: boolean }>;
+  /** The saves behind the offered signals, each rendered by
+   * `renderSaveMaterial` (insight goal, phase 5): a principle is said in the
+   * person's own nouns, so distillation reads what they saved. */
+  saves?: Array<{ signalIds: string[]; material: string }>;
+  /** Only on the one repair call: why the last candidates were refused,
+   * built from controlled codes and the candidates' own offending words. */
+  repair?: string[];
   /** The standing set — context for no-duplication; matching is the judge's job. */
   currentPrinciples: Array<{ id: string; statement: string; state: string }>;
   /** Live top-of-mind entries — what a principle must generalize beyond, never echo. */

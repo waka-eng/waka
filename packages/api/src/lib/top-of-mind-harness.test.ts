@@ -170,6 +170,31 @@ describe('ReadingCallBudget', () => {
     expect(changeAngleRuns({ hasJudge: true, budget: new ReadingCallBudget(), publicationReserve: 6, priorReadingVisible: true })).toBe(false);
   });
 
+  /* WHY IT SURFACED (Mithril brief, 2026-11-28): the record names the
+     winning angle, what it beat and every score, and carries no wording. */
+  it('records why the winner surfaced: its angle, what it beat, the six scores and its saves, never words', async () => {
+    const fake = provider(request => ({
+      candidates: request.candidates.map((row, index) => row.body.includes('tension')
+        ? { index, scores: { ...scores(1), connective: 2, tension: 2 }, inventsFacts: false, reasons: [] } : verdict(index, 1)),
+    }));
+    const written = await writeReading({ provider: fake, input, check: pass, savesFor, budget: new ReadingCallBudget(), priorReadingVisible: false, publicationReserve: 3 });
+    expect(written.surfaced).toEqual({ angle: 'tension', revised: false, scores: { ...scores(1), connective: 2, tension: 2 },
+      beat: [{ angle: 'cross_context', revised: false, scores: scores(1) }], saveIds: ['s1', 's2'] });
+    const logged = JSON.stringify(written.surfaced);
+    for (const words of ['Draft from', 'their words', 'image shows', 'one', 'two']) expect(logged).not.toContain(words);
+
+    const revising = provider(request => request.candidates.some(row => row.body === 'Revised reading.')
+      ? { candidates: [verdict(0, 3), verdict(1, 5)] }
+      : { candidates: request.candidates.map((_, index) => index === 0 ? verdict(0, 4, ['shorten']) : verdict(index, 3)) });
+    const revised = await writeReading({ provider: revising, input, check: pass, savesFor, budget: new ReadingCallBudget(), priorReadingVisible: false, publicationReserve: 3 });
+    expect(revised.surfaced).toMatchObject({ angle: 'cross_context', revised: true, scores: scores(5),
+      beat: [{ angle: 'cross_context', revised: false, scores: scores(3) }] });
+
+    const single = await writeReading({ provider: { synthesizeTopOfMind: fake.synthesizeTopOfMind }, input, check: pass, savesFor,
+      budget: new ReadingCallBudget(), priorReadingVisible: false, publicationReserve: 3 });
+    expect(single.surfaced).toEqual({ angle: null, revised: false, scores: null, beat: [], saveIds: ['s1', 's2'] });
+  });
+
   it('bounds every refresh at the documented number of calls', async () => {
     const budget = new ReadingCallBudget();
     for (let i = 0; i < TOP_OF_MIND_MAX_MODEL_CALLS; i++) await budget.spend('review', async () => i);
