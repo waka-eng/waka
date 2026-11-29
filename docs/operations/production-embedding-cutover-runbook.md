@@ -290,8 +290,9 @@ D1 always says why it stopped:
 | `time_guard` with `noProgress:true` | Not even one cell fit in the invocation window | Stop and get a review (slow DB or provider); do not loop |
 | `none_left` (`moreWork:false`) | No cell remains that **this manifest** can still index | If `refusedUnderManifest.total` minus `input_too_large` is > 0: step 7. Otherwise go to C0 (step 8) |
 | `ledger_exhausted` | The manifest's `maxRequests` is used up. The refused reservation sent nothing | Step 7 (fresh manifest sized by the formula) |
-| `deadline_closed` | The invocation's dispatch window closed just before sending; that one attempt is recorded `stale` and sent nothing | Repeat 6b with a new UUID; the `stale` cell is retried in step 7 |
-| `expiry` | The manifest expired mid-run | Step 7 (fresh manifest) |
+| `invocation_window_closed` | This invocation's window closed just before sending; that one attempt is recorded `stale` and sent nothing | Repeat 6b with a new UUID; the `stale` cell is retried in step 7 |
+| `manifest_expired` | The manifest expired (before or during a send attempt; any such attempt is `stale`, nothing sent) | Step 7 (fresh manifest) |
+| `ledger_config_invalid` | The ledger caps reached the database malformed | Stop and get a review; never stepped past |
 | `inventory_limit` | More pending cells exist than `maxInventoryCells` | Step 7 with the formula's `maxInventoryCells` (up to 1,000); beyond that, split the profiles across manifests |
 
 `refusedUnderManifest` counts cells this manifest stepped past without a
@@ -303,23 +304,26 @@ the manifest's remaining byte ledger; step 7) and `input_too_large` (the source
 exceeds 48,000 bytes; a new manifest does not help, so that profile needs
 review before it can be cut over).
 
-Only after a **successful** invocation with `unresolved` `"0"` and
-`stoppedBecause` `cell_limit` or `time_guard`, repeat 6b with a new UUID (and a
-new confirmation). The ledger caps hold across all of them.
+This table is the only rule for what to run next after a successful D1 (and
+only when its `ledger.unresolved` is `"0"`; otherwise follow the paragraph
+below).
 
 After **any** other D1 output (failure after `childStarted`, `interrupted`, a
 timeout, a nonzero `unresolved`, `once`/`already_attempted`), **or no output at
-all** (Ctrl-C, a closed or disconnected shell, a Python traceback), do not run
-D1 again yet. The wrapper prints `"code":"interrupted"` with `childStarted` on
-Ctrl-C, hangup or termination when it can; if nothing was printed, treat it the
-same way.
+all** (a second Ctrl-C, a closed or disconnected shell, a Python traceback), do not run
+D1 again yet. Signals never kill the child: it runs in its own session and
+finishes its bounded work (at most 60 s). The **first** Ctrl-C, a hangup or a
+termination only asks the wrapper to stop after the child; it then prints the
+child's receipt with `signalsDuringChild`. A **second** Ctrl-C abandons the
+wait and prints `"code":"abandoned_child_may_still_run"`: the outcome is
+unknown and the child may still be finishing. If nothing was printed, treat it
+the same way. Wait at least two minutes, then:
 Copy `SHADOW_MANIFEST_SHA` to the east shell and run C0 (step 8) with
 `reconcileManifestHash` set to it:
 
 - `unresolvedAttempts.total` is 0: every attempt so far ended definitely
-  (committed, HTTP failed or stale). Continue 6b on the same manifest with a
-  new UUID. Cells this manifest can no longer index are stepped past
-  (`refusedUnderManifest`) and handled in step 7.
+  (committed, HTTP failed or stale). Run 6b on the same manifest with a new
+  UUID and follow the table above with its result.
 - `unresolvedAttempts.total` > 0: an attempt is reserved, received or unknown.
   Stop. That cell needs a separate reviewed recovery; nothing in this runbook
   replays it.
@@ -329,21 +333,25 @@ Copy `SHADOW_MANIFEST_SHA` to the east shell and run C0 (step 8) with
 A definite HTTP failure (for example a 429, 5xx or 400 from OpenRouter) is
 recorded as `http_failed`; an attempt whose dispatch window closed before
 sending is `stale`. The manifest that saw either never sends that cell again.
-When D1 on `shadow.json` reports `stoppedBecause` `none_left` with
-K = `prior_attempt` + `committed_without_current_vector` > 0, and the C0
-reconcile shows `unresolvedAttempts.total` 0:
+Come here when the table above sends you here: `none_left` with stepped-past
+cells, `ledger_exhausted`, `manifest_expired`, `inventory_limit`, or
+`refusedUnderManifest.exceeds_remaining_bytes` > 0. First make sure a C0 with
+`reconcileManifestHash` for the old manifest shows `unresolvedAttempts.total`
+0. Then:
 
 1. Count what is still pending for these profiles (read only SQL):
 
    ```sql
    SELECT count(*) AS pending FROM embedding_index_work
-   WHERE profile_id IN ('<PROFILE_UUID>') AND space = 'waka.embedding.gemini-2.text-retrieval.v1.768.raw'
+   WHERE profile_id = ANY(ARRAY['<PROFILE_UUID_1>','<PROFILE_UUID_2>']::uuid[])  -- every profile in the manifest
+     AND space = 'waka.embedding.gemini-2.text-retrieval.v1.768.raw'
      AND requested_version > completed_version;
    ```
 
-   `P` = `pending` (every cell not yet completed: stepped past, oversized,
-   newly seeded by a save since, or never tried). `I` = the last D1's
-   `input_too_large`. `R` = `P − I`, the cells this manifest may send.
+   `P` = `pending`: every cell not yet completed, counted fresh (stepped
+   past, oversized, newly seeded by a save since, or never tried). Use
+   `R` = `P` below. Oversized cells cost nothing (they are refused before any
+   request), so sizing for all of them is a safe upper bound.
 2. Write `shadow-retry-1.json.draft`: same account and profiles, new
    `expiresAt` (at most 6 h), and these values, which always pass the schema:
 
@@ -432,7 +440,10 @@ It validates the operation, attests the worker and DB, prints a production
 notice and asks you to type `C1 production <first 12 of C1_OPERATION_SHA>`,
 then runs one transaction capped at 5 s (PG17 `transaction_timeout`) inside a
 6 s child. One C1 operation runs **once**: its once marker is keyed by the
-operation hash.
+operation hash. A first Ctrl-C, hangup or termination waits for that child
+(at most 6 s) and then prints its receipt. A second Ctrl-C kills and reaps it
+before the wrapper exits (outcome unknown: reconcile). Either way the C1 child
+never outlives the wrapper.
 
 | C1 output | Meaning | Next |
 | --- | --- | --- |
@@ -455,7 +466,7 @@ hash and a new UUID. It is read only and asks no confirmation.
 | --- | --- | --- |
 | `after` | Activated | Step 10 |
 | `moved_not_activated` | Not activated, and it can no longer be: the profile is still native at the intent's epoch, but its generation or frontier moved on (ordinary saves). Source writers and generation updates cannot move while a C1 holds its barrier | Fresh C0 (step 8; more D1 first if C0 is incomplete), then a **new** `c1.json` |
-| `before_or_in_flight` | Exactly the before-state: not visible yet, or never ran | Read again later with a new read operation; only after the original can no longer be running (well past its 6 s child), prepare a new C1 from a fresh C0 |
+| `before_or_in_flight` | Exactly the before-state: not visible yet, or never ran | The C1 child is always killed and reaped by the wrapper within 6 s, even after two Ctrl-Cs, so once the wrapper has exited and a minute has passed it cannot still be running. Read once more; if still `before_or_in_flight`, prepare a new C1 from a fresh C0 |
 | `hold` | Genuinely inconsistent (for example building space or coverage changed, or mixed profiles) | Stop and get a review |
 
 ## 10. Verify afterwards (read only)
@@ -535,6 +546,7 @@ this runbook too.
 | `production_identity` / `target_identity` | Typed identity is not the exact pinned string | Retype it; if the worker changed, step 1 again |
 | `pin_collision`, `pinned_fingerprint_guard`, `manifest`, `operation` | Manifest carries another target's fingerprint | Fix the manifest |
 | `production_expiry`, `expiry`, `approval_expired` (before the child) | Manifest too long or expired | New manifest |
+| `child_deadline_child_may_still_run`, `abandoned_child_may_still_run` (D0, D1, C0) | The wrapper stopped waiting; the child was never killed and may still be finishing | Wait two minutes. D1: C0 with `reconcileManifestHash`. D0/C0: run again with a new UUID |
 | `native_region` / `native_region_guard` | Wrong shell | West shell for D0/D1, east shell for C0/C1 |
 | `account`, `app`, `runtime`, `independent_fingerprint`, `topology` | AWS session, worker or DB is not the reviewed production target | Stop. Check the account, role and worker; never substitute values |
 | `AccessDenied…`, `ExpiredToken`, `ThrottlingException`, `aws_read_refused`, `aws_json` | An AWS read failed (nothing was started) | Fix credentials/permissions; run the same command again |
@@ -551,10 +563,11 @@ this runbook too.
 | D1_prepare failed after `childStarted` | Metadata may be partly or fully written | Run D0, then D1_prepare again on the same manifest |
 | D1 failed after `childStarted`, any timeout, or `unresolved` > 0 | A paid attempt may have an unknown outcome | C0 with `reconcileManifestHash`. Total 0: continue (step 6b, then step 7 for skipped cells). Total > 0: stop for a separate reviewed recovery |
 | D1 `stoppedBecause:"ledger_exhausted"` | `maxRequests` used up; nothing sent for the refused reservation | Step 7 (formula) |
-| D1 `stoppedBecause:"deadline_closed"` | Invocation window closed before sending; one `stale` attempt, nothing sent | Repeat 6b with a new UUID; step 7 later for the `stale` cell |
+| D1 `stoppedBecause:"invocation_window_closed"` | Invocation window closed before sending; one `stale` attempt, nothing sent | Repeat 6b with a new UUID; step 7 later for the `stale` cell |
+| D1 `stoppedBecause:"ledger_config_invalid"` | Malformed ledger caps | Stop; review |
 | D1 `refusedUnderManifest.exceeds_remaining_bytes` > 0 | Cell needs more bytes than the manifest has left | Step 7 (formula) |
 | D1 `stoppedBecause:"time_guard"` with `noProgress:true` | No cell fit in the window | Stop; review |
-| D1 `stoppedBecause:"expiry"` or `"inventory_limit"` | Manifest expired, or more pending cells than its inventory cap | Step 7 (formula; split profiles beyond 1,000 cells) |
+| D1 `stoppedBecause:"manifest_expired"` or `"inventory_limit"` | Manifest expired, or more pending cells than its inventory cap | Step 7 (formula; split profiles beyond 1,000 cells) |
 | No output, `interrupted`, or a traceback during D1 | The child may have been running | C0 with `reconcileManifestHash`, as for any D1 failure; never a blind rerun |
 | D1 `refusedUnderManifest.prior_attempt` or `committed_without_current_vector` > 0 at `none_left` | Cells this manifest can no longer index (`http_failed`, `stale`, committed without a current vector) | Step 7 (fresh retry manifest, one attempt each) |
 | D1 `refusedUnderManifest.input_too_large` > 0 | Source exceeds 48,000 bytes | That profile waits for review; a new manifest does not help |
