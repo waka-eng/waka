@@ -88,7 +88,8 @@ async function runScheduledSweeps(now=new Date()){
   catch(error){recordOperationalFault('maintenance');console.warn('[mcp-read-sweep] failed',safeErrorDiagnostic(error));}
   /* Introductions: match passes for consenting people whose meaning became
      ready (flag gated; nothing runs while introductions are off). */
-  try{const queued=await sweepIntroductionPassesScheduled();if(queued)console.info('[introductions-sweep]',JSON.stringify({queued}));}
+  try{const swept=await sweepIntroductionPassesScheduled();if(swept.queued||swept.skipped||swept.failed)console.info('[introductions-sweep]',JSON.stringify(swept));
+    if(swept.failed)recordOperationalFault('maintenance');}
   catch(error){recordOperationalFault('maintenance');console.warn('[introductions-sweep] failed',safeErrorDiagnostic(error));}
   try{const swept=await sweepStaleStagedAttachments(getDb(),now,sweepAttachmentObjects);if(swept)console.info('[staged-attachment-sweep]',JSON.stringify({swept}));}
   catch(error){recordOperationalFault('maintenance');console.warn('[staged-attachment-sweep] failed',safeErrorDiagnostic(error));}

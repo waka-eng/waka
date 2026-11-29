@@ -162,7 +162,7 @@ describe("the structural name guard, run on the theme at the match", () => {
     for (const [part, word] of [["rose", "roses"], ["hope", "hopes"], ["make", "making"], ["run", "running"], ["cook", "cooking"]] as const) {
       expect(shortPartIsStem(part, word), `${part} / ${word}`).toBe(true);
     }
-    for (const [part, word] of [["han", "change"], ["chan", "change"], ["son", "seasons"], ["tim", "time"], ["art", "starting"], ["dom", "freedom"]] as const) {
+    for (const [part, word] of [["han", "change"], ["chan", "change"], ["son", "seasons"], ["tim", "time"], ["tim", "times"], ["art", "starting"], ["dom", "freedom"]] as const) {
       expect(shortPartIsStem(part, word), `${part} / ${word}`).toBe(false);
     }
   });

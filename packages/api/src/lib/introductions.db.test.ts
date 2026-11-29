@@ -10,6 +10,7 @@
  * erasure and the database triggers all run on real disposable SQL. Time is moved by rewriting a
  * row's own timestamps. */
 import { randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
 import { Hono, type MiddlewareHandler } from "hono";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -215,7 +216,7 @@ describe("matching on meaning only", () => {
     expect(later).toHaveBeenCalledWith({ profileId: a.profileId, key: "week", runAfter: new Date(new Date(oldest!.at as Date).getTime() + 7 * 86_400_000 + 60_000) });
   });
 
-  it("the scheduled sweep queues a pass for each consenting person whose meaning is ready, once per window, in a batch", async () => {
+  it("the scheduled sweep queues a pass for each consenting person whose meaning is ready, once per window, looping batches", async () => {
     const ready = await person("Ready"); await meaning(ready, THEMES); await consent(ready);
     const thin = await person("Thin"); await meaning(thin, THEMES.slice(0, MIN_SIGNALS - 1)); await consent(thin);
     const stale = await person("Stale"); await meaning(stale, THEMES); await consent(stale);
@@ -224,34 +225,52 @@ describe("matching on meaning only", () => {
     const off = await person("Off"); await meaning(off, THEMES); await consent(off, false);
     const queued: FollowUp[] = [];
     const enqueue = async (f: FollowUp) => { queued.push(f); };
-    expect(await sweepIntroductionPasses(t.db as never, enqueue)).toBe(1);
+    expect(await sweepIntroductionPasses(t.db as never, enqueue)).toEqual({ queued: 1, skipped: 0, failed: 0 });
     expect(queued).toEqual([{ profileId: ready.profileId, key: "sweep" }]);
     expect((await t.sql`SELECT last_pass_at FROM introduction_consents WHERE profile_id = ${ready.profileId}`)[0]!.last_pass_at).not.toBeNull();
-    expect(await sweepIntroductionPasses(t.db as never, enqueue), "tried within the window: not again").toBe(0);
+    expect((await sweepIntroductionPasses(t.db as never, enqueue)).queued, "tried within the window: not again").toBe(0);
     await t.sql`UPDATE introduction_consents SET last_pass_at = now() - ${`${SWEEP_RETRY_HOURS + 1} hours`}::interval`;
-    expect(await sweepIntroductionPasses(t.db as never, enqueue)).toBe(1);
+    expect((await sweepIntroductionPasses(t.db as never, enqueue)).queued).toBe(1);
+    expect(SWEEP_RETRY_HOURS, "slack for the daily run").toBe(20);
     for (let i = 0; i < 3; i += 1) { const p = await person(`More ${i}`); await meaning(p, THEMES); await consent(p); }
     queued.length = 0;
-    expect(await sweepIntroductionPasses(t.db as never, enqueue, { batch: 1 }), "batches loop until everyone is queued").toBe(3);
+    expect((await sweepIntroductionPasses(t.db as never, enqueue, { batch: 1 })).queued, "batches loop until everyone is queued").toBe(3);
+    await t.sql`UPDATE introduction_consents SET last_pass_at = NULL`;
+    expect((await sweepIntroductionPasses(t.db as never, enqueue, { budgetMs: 0 })).queued, "the budget is checked for every person").toBe(0);
   });
 
-  it("the sweep holds no lock while writing a job: an erasure mid sweep is skipped, any other failure propagates", async () => {
-    const a = await person("Erased midway"); await meaning(a, THEMES); await consent(a);
-    const b = await person("Stays"); await meaning(b, THEMES); await consent(b);
-    const queued: string[] = [];
-    const count = await sweepIntroductionPasses(t.db as never, async (f) => {
-      /* Another connection can take the consent row at once: nothing holds it. */
-      await t.sql`SELECT 1 FROM introduction_consents WHERE profile_id = ${f.profileId} FOR UPDATE NOWAIT`;
-      if (f.profileId === a.profileId) {
-        await t.sql`DELETE FROM profiles WHERE id = ${a.profileId}`;
-        throw Object.assign(new Error("insert violates foreign key"), { code: "23503" });
-      }
-      queued.push(f.profileId);
-    });
-    expect(count).toBe(1);
-    expect(queued).toEqual([b.profileId]);
+  it("the sweep skips anyone with an introduction open or past this week's limit", async () => {
+    const { a, b } = await pair();
+    expect(await match(a)).toBe("matched");
     await t.sql`UPDATE introduction_consents SET last_pass_at = NULL`;
-    await expect(sweepIntroductionPasses(t.db as never, async () => { throw new Error("queue down"); })).rejects.toThrow("queue down");
+    const queued: FollowUp[] = [];
+    await sweepIntroductionPasses(t.db as never, async (f) => { queued.push(f); });
+    expect(queued.map((f) => f.profileId)).not.toContain(a.profileId);
+    expect(queued.map((f) => f.profileId)).not.toContain(b.profileId);
+  });
+
+  it("claim and job commit together: a real foreign key failure is skipped, any other failure rolls the claim back, is counted, and the sweep goes on", async () => {
+    const gone = await person("Gone"); await meaning(gone, THEMES); await consent(gone);
+    const flaky = await person("Flaky"); await meaning(flaky, THEMES); await consent(flaky);
+    const fine = await person("Fine"); await meaning(fine, THEMES); await consent(fine);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const result = await sweepIntroductionPasses(t.db as never, async (f, tx) => {
+      if (f.profileId === gone.profileId) {
+        /* The profile goes between the claim and the job, inside the same
+           transaction, so the job's write meets the real foreign key. */
+        await tx.execute(sql`DELETE FROM profiles WHERE id = ${gone.profileId}::uuid`);
+        await tx.execute(sql`INSERT INTO background_jobs (profile_id, type, payload) VALUES (${gone.profileId}::uuid, 'match_introductions', '{}'::jsonb)`);
+      }
+      if (f.profileId === flaky.profileId) throw new Error("queue down");
+      await tx.execute(sql`SELECT 1`);
+    });
+    errors.mockRestore();
+    expect(result).toEqual({ queued: 1, skipped: 1, failed: 1 });
+    const stamps = await t.sql`SELECT profile_id, last_pass_at FROM introduction_consents`;
+    const stamp = (p: Person) => stamps.find((row) => row.profile_id === p.profileId)?.last_pass_at;
+    expect(stamp(flaky), "a failed write rolled its claim back").toBeNull();
+    expect(stamp(fine)).not.toBeNull();
+    expect(stamp(gone), "the deletion rolled back with it; the person stays due").toBeNull();
   });
 
   it("records last_pass_at only for a pass that evaluated matching, inside the job's ownership check", async () => {
@@ -264,6 +283,10 @@ describe("matching on meaning only", () => {
     expect(await passed(), "a stale job records nothing").toBeNull();
     expect(await match(lone)).toBe("none");
     expect(await passed()).not.toBeNull();
+    await t.sql`UPDATE introduction_consents SET last_pass_at = now() - interval '3 hours' WHERE profile_id = ${lone.profileId}`;
+    const claimed = await passed();
+    expect(await match(lone)).toBe("none");
+    expect(await passed(), "an evaluation keeps this window's claim").toEqual(claimed);
   });
 
   it("the sweep skips anyone with an introduction open or past this week's limit", async () => {

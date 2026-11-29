@@ -190,7 +190,7 @@ import { isSupportedLocale } from "./locales.js";
 import { loadReflectionQuestionContext } from './reflection-question-context.js';
 import { hasLiveReading, hunchWindowIds, writeHunchForProfile } from './hunches.js';
 import { writeSaveReaction } from './save-reactions.js';
-import { introductionsAvailable, matchIntroductionsForProfile, sweepIntroductionPasses, type FollowUp } from './introductions.js';
+import { introductionsAvailable, matchIntroductionsForProfile, sweepIntroductionPasses, type FollowUp, type SweepResult } from './introductions.js';
 import { loadReviewQuestionContext } from './review-dialogue-context.js';
 import { reconcilePrinciplesAfterSignalLoss, refreshPrinciplesForProfile } from "./principle-generation.js";
 import { tendSignalGarden } from "./signal-gardener.js";
@@ -874,12 +874,12 @@ export async function enqueueIntroductionMatch(followUp: FollowUp,
 
 
 /** The scheduled run's readiness sweep: match passes for every consenting
- * person whose meaning is ready. Flag gated. A failure is NOT swallowed
- * here: it reaches `runScheduledSweeps`, which records a maintenance fault
- * like every other sweep's. */
-export async function sweepIntroductionPassesScheduled(): Promise<number> {
-  if (!introductionsAvailable()) return 0;
-  return sweepIntroductionPasses(getDb(), (followUp) => enqueueIntroductionMatch(followUp));
+ * person whose meaning is ready. Flag gated. A failure of the sweep itself
+ * reaches `runScheduledSweeps`; a person who could not be queued is counted
+ * in `failed`, which it records as a maintenance fault. */
+export async function sweepIntroductionPassesScheduled(): Promise<SweepResult> {
+  if (!introductionsAvailable()) return { queued: 0, skipped: 0, failed: 0 };
+  return sweepIntroductionPasses(getDb(), (followUp, tx) => enqueueIntroductionMatch(followUp, tx));
 }
 
 /* The after-save question (AFTER_SAVE_REFLECTION_ID, 2026-11-26) went when

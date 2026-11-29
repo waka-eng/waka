@@ -178,14 +178,19 @@ export function nameStem(word: string): string {
  * without its own e (Rose/roses, Hope/hopes, Make/making); a part without
  * one is compared against the stem and the stem with a doubled final
  * consonant undone (Run/running). A part without an e is never compared to a
- * stem that lost one, so Tim never blocks time.
+ * stem that lost one, so Tim never blocks time or times.
  */
 export function shortPartIsStem(part: string, word: string): boolean {
-  const stem = nameStem(word);
   if (part.endsWith("e")) {
+    const stem = nameStem(word);
     const bare = part.slice(0, -1);
     return bare === stem || bare === stem.replace(/e$/u, "");
   }
+  /* A part without an e is compared only with stems from -ing, -ed, -er or
+     -s, never the -es strip, so Tim never blocks times. */
+  const stem = word.length > 5 && word.endsWith("ing") ? word.slice(0, -3)
+    : word.length > 4 && /(ed|er)$/u.test(word) ? word.slice(0, -2)
+      : word.length > 3 && word.endsWith("s") ? word.slice(0, -1) : word;
   return part === stem || part === stem.replace(/([b-df-hj-np-tv-z])\1$/u, "$1");
 }
 /* A theme word this long is looked for INSIDE a name part (naturelover
