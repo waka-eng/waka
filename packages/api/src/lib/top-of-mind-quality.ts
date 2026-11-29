@@ -224,9 +224,13 @@ const HANGUL_ABSTRACT = new Set(['당신은', '당신', '자신', '자신의', '
 const HANGUL_VERB_STEMS = new Set(['있', '했', '하', '해', '되', '됐', '돼', '같', '좋', '많', '없', '싶', '찾', '봤', '갔', '왔']);
 const HANGUL_VERB_ENDING = /(?:었어요|았어요|였어요|어요|아요|해요|세요|어|아|고|는|은|던|게|지|다|요|죠|네|서|면|니|며|지만|는데|은데|을|을까|ㄹ까)$/u;
 
+/* The whole rest of the word must be the ending (있+었어요, 하+고, 했+던): a
+   noun that merely starts with one of these syllables (해변에서, 하늘은,
+   하와이는) is a thing, not a verb (code review, 2026-11-28). */
+const HANGUL_VERB_REST = new RegExp(`^(?:${HANGUL_VERB_ENDING.source.replace(/^\(\?:/, '').replace(/\)\$$/, '')})$`, 'u');
 export function hangulVerbForm(word: string): boolean {
   const syllables = [...word];
-  return syllables.length >= 2 && HANGUL_VERB_STEMS.has(syllables[0]!) && HANGUL_VERB_ENDING.test(word);
+  return syllables.length >= 2 && HANGUL_VERB_STEMS.has(syllables[0]!) && HANGUL_VERB_REST.test(syllables.slice(1).join(''));
 }
 
 export function readingWords(text: string): string[] {

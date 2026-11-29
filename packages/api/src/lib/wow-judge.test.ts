@@ -249,3 +249,21 @@ describe('the report', () => {
     expect(markdown).not.toContain('_No reading was produced._');
   });
 });
+
+describe('round-2 review edge cases (2026-11-28)', () => {
+  it('reads a Korean noun that starts like a verb as a thing', async () => {
+    const { hangulVerbForm } = await import('./top-of-mind-quality.js');
+    for (const noun of ['해변에서', '하늘은', '하와이는']) expect(hangulVerbForm(noun), noun).toBe(false);
+    for (const verb of ['있었어요', '하고', '했던']) expect(hangulVerbForm(verb), verb).toBe(true);
+  });
+  it('does not take a statement ending in 니 or 죠 for a question', async () => {
+    const { readsAsQuestion } = await import('./wow-judge.js');
+    expect(readsAsQuestion('늘 어머니.')).toBe(false);
+    expect(readsAsQuestion('그건 당연하죠.')).toBe(false);
+    expect(readsAsQuestion('다시 갈까요')).toBe(true);
+  });
+  it('finds an apostrophe name the saves contain', async () => {
+    const { inventedSpecifics } = await import('./wow-judge.js');
+    expect(inventedSpecifics('You keep coming back to O\'Brien and the harbour.', [{ words: 'Lunch with O\'Brien by the harbour.' }])).toEqual([]);
+  });
+});

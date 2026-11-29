@@ -110,7 +110,9 @@ const CHECK_TAG = /(?:[,.]\s*|\s+)(?:am i close|am i right|is that (?:right|clos
 /** What is left after a check tag is still a question when it opens with an
  * interrogative or an inverted auxiliary, or ends in a Korean question ending. */
 const LATIN_QUESTION_OPENING = /^(?:do|does|did|is|are|was|were|am|what|why|how|when|where|who|whom|whose|which|can|could|will|would|should|shall|have|has|had|may|might|must|isn['’]t|aren['’]t|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t)\b/iu;
-const HANGUL_QUESTION_ENDING = /(?:까|까요|나요|니|냐|가요|는지|은지|을까|ㄹ까|은가|는가|던가|어요\s*아니면|죠)\s*[,.]?\s*$/u;
+/* Not bare 니 or 죠: "어머니." and an assertive "-하죠." are statements (code
+   review, 2026-11-28). */
+const HANGUL_QUESTION_ENDING = /(?:까|까요|나요|냐|가요|는지|은지|을까|ㄹ까|은가|는가|던가|어요\s*아니면)\s*[,.]?\s*$/u;
 
 export function readsAsQuestion(text: string): boolean {
   const trimmed = text.trim();
@@ -164,7 +166,11 @@ export function restatesOneSave(text: string, saves: readonly Pick<JudgedSave, '
 /** Numbers and mid-sentence capitalised names no save contains: the
  * deterministic half of "factual invention". The model judge reads meaning. */
 const NUMBER_TOKEN = /\d+(?:[.,]\d+)?/gu;
-const latinTokens = (text: string) => (text.normalize('NFKC').match(/\p{Script=Latin}+/gu) ?? []).map(token => token.toLowerCase());
+/* Apostrophes join a name the way the reading's check reads it: "O'Brien" is
+   obrien on both sides (code review, 2026-11-28). */
+const latinTokens = (text: string) => (text.normalize('NFKC').match(/[\p{Script=Latin}'’]+/gu) ?? [])
+  .flatMap(token => [token.replace(/['’]s$/u, '').replace(/['’]/gu, '').toLowerCase(), ...token.split(/['’]/u).map(part => part.toLowerCase())])
+  .filter(Boolean);
 
 /** Numbers and mid-sentence capitalised names no save contains, each matched
  * as a whole token ("7" is not found inside "1977", "Ann" not inside
