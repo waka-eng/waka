@@ -754,11 +754,15 @@ them on purpose, deterministically and with no model call:
 
 - **When.** Only when a reading will be written from the material: never on
   the maintain path (nothing new, not manual), and only when the selection
-  already reaches two different saves.
+  already reaches two different saves. Groups are an addition, never a
+  dependency: any error reading the pool or choosing groups falls back to no
+  groups (#550's path), inside a savepoint so a failed query cannot abort
+  the snapshot, and only the error's name is logged.
 - **Pool.** The newest `DISTANT_POOL_LIMIT` (200) owned, memory-included
   saves, read as text only (the person's words, reflection answers and ready
   attachment readings), their category, and their stored vector when the
-  profile's embedding space is readable. Vectors only rank distance; nothing
+  profile's embedding space is readable (read only for saves a selected
+  signal covers; the rest count only toward how rare a hook is). Vectors only rank distance; nothing
   a vector says reaches the writer. Groups use only saves the selected
   signals cover, whose full material the refresh already reads.
 - **Only the person's own words.** Each text is mined from at most
@@ -766,7 +770,9 @@ them on purpose, deterministically and with no model call:
   removed first (a link's path is not a phrase, its "?" is not a question)
   by a pattern that runs in linear time (each alternative may only start
   where a run of address characters starts, so "a.a.a…" cannot make it
-  quadratic). Hooks are mined from what they typed,
+  quadratic) and ends a domain where the word ends ("ok.Coming home" keeps
+  "Coming"). The 2,000-character cap also bounds the capitalised-name
+  pattern, which is quadratic on long runs of whitespace. Hooks are mined from what they typed,
   their reflection answers and the transcript of their own voice. The
   transcribed "Words:" line of a screenshot or photo counts at
   `SEEN_WORDS_WEIGHT` (0.6): kept, not written. Never the app's onboarding
@@ -791,7 +797,8 @@ them on purpose, deterministically and with no model call:
   pool, phrases and people in more than 10%).
 - **Distance.** Context distance averages what is known: the signals behind
   each save (no shared signal is far; ignored when the pool has only one
-  signal), their categories, and embedding similarity (0.85 and above is the
+  signal), their categories (compared case-insensitively, as the reason
+  counts them), and embedding similarity (0.85 and above is the
   same context, 0.5 and below far), or, with no vectors, how few words
   besides the hook they share (weighted lower). No shared words to measure
   is no information, and reads as near, never far. Each pair's distance is
@@ -821,7 +828,13 @@ them on purpose, deterministically and with no model call:
   saves.
 - **Budget.** The offered groups' saves are reserved first within the same
   `TOP_OF_MIND_SAVE_LIMIT` (24), at most `DISTANT_SAVE_LIMIT` (10) of them;
-  lower-priority saves make room. In the prompt each group's saves are shown
+  lower-priority saves make room, and #550's guarantee still holds: a
+  reserved save counts as its signals' save for that round, so every
+  selected signal gets one save before any gets a second
+  (`planReaderSaves`). The offer is what was read: a group whose saves did
+  not all make it is dropped and the reserves recomputed without it; if the
+  reserves would leave a selected signal without the save #550 gives it,
+  the span reserves go first, then the lowest-ranked group, until it holds. In the prompt each group's saves are shown
   side by side in a fenced "distant groups" block with its reason and the
   signals to cite; a save in two groups is shown in the first and named in
   the second, so no save is rendered twice.
@@ -838,7 +851,9 @@ input, saves, prompts, judge request and lead keys, which a test pins
 against the same refresh with distant groups switched off
 (`distantGroups: false`).
 
-**Across time.** Only beside offered groups, and only when #550's change
+**Across time.** Only beside offered groups (coupled on purpose: with no
+group offered the refresh, change draft included, is #550's exactly; the
+pin tests hold that), and only when #550's change
 lead will actually be written (`changeAngleRuns` in the harness, the one
 rule both the harness and the refresh ask: a reading is visible, the full
 harness runs and its two drafts fit the budget): never on a first reading, the single
@@ -847,7 +862,8 @@ are `TIME_SPAN_MIN_DAYS` (60) or more apart names both, and they are read
 among the writer's saves (reserved after the groups', at most
 `TIME_SPAN_SAVE_LIMIT` (4) in all, counted once across signals), so the
 judge reads them as evidence too. The span line is rendered only in the
-change lead's prompt, which is told to read the two together and name what
+change lead's prompt (and in a revision of the change lead, which keeps
+its angle when groups were offered), which is told to read the two together and name what
 moved, or what stayed while everything around it moved. Dates are the UTC
 day of each save: across 60 days or more a day of timezone drift is
 immaterial, and the writer never narrates dates.

@@ -197,7 +197,7 @@ export const SEEN_WORDS_WEIGHT = 0.6;
 /* Linear time: each alternative may only START where a run of address
    characters starts (negative lookbehinds, not \b), so "a.a.a…" or "a-a-a…"
    is scanned once instead of once per position. */
-const ADDRESS = /\b(?:https?:\/\/|www\.)\S+|(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b|(?<![\w.-])[\w-]+(?:\.[\w-]+)*\.(?:com|org|net|io|co|kr|app|dev|edu|gov)(?:\/\S*)?/giu;
+const ADDRESS = /\b(?:https?:\/\/|www\.)\S+|(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b|(?<![\w.-])[\w-]+(?:\.[\w-]+)*\.(?:com|org|net|io|co|kr|app|dev|edu|gov)(?![\w-])(?:\/\S*)?/giu;
 /** Each text is mined from at most this many characters. */
 export const HOOK_TEXT_CHARS = 2000;
 export function withoutAddresses(text: string): string {
@@ -245,6 +245,8 @@ function hooksOf(rawOwn: readonly string[], rawSeen: readonly string[] = []): { 
       }
     }
     // Names: a capitalised word in the middle of a sentence, never a day,
+    // (The lookbehind is quadratic on long whitespace runs; HOOK_TEXT_CHARS,
+    // applied in withoutAddresses above, bounds every text it scans.)
     // month, language, place or brand. Keyed apart from person words so
     // both saves must have capitalised it mid-sentence.
     for (const match of text.matchAll(/(?<=[\p{Ll}\p{N},;:]\s+)(\p{Lu}\p{Ll}{2,})/gu)) {
@@ -276,7 +278,7 @@ function pairBase(a: Prepared, b: Prepared, signalsInform: boolean): PairBase {
     fixed += 1 - shared / union; weight += 1;
   }
   if (a.save.category && b.save.category) {
-    fixed += a.save.category.trim().toLowerCase() === b.save.category.trim().toLowerCase() ? 0 : 1; weight += 1;
+    fixed += categoryKey(a.save.category) === categoryKey(b.save.category) ? 0 : 1; weight += 1;
   }
   const similarity = a.save.vector && b.save.vector ? cosineSimilarity(a.save.vector, b.save.vector) : null;
   if (similarity !== null) {
@@ -333,6 +335,8 @@ function describe(hook: Hook, members: Prepared[], days: number, context: number
 }
 
 const COUNT_WORDS = ['no', 'a', 'two', 'three', 'four', 'five', 'six'];
+/** One category, however it was capitalised: the key both distance and reasons compare. */
+export const categoryKey = (category: string) => category.trim().toLowerCase();
 
 /**
  * Where a group's saves sit, counted by save: "in two work saves and a
@@ -341,18 +345,22 @@ const COUNT_WORDS = ['no', 'a', 'two', 'three', 'four', 'five', 'six'];
  * saves behind different patterns").
  */
 export function whereSaves(categories: ReadonlyArray<string | null>, context: number): string {
+  // Counted by the same key distance uses (case-insensitive), named as first written.
   const counts = new Map<string, number>();
+  const names = new Map<string, string>();
   let plain = 0;
   for (const raw of categories) {
-    const category = raw?.trim();
-    if (category) counts.set(category, (counts.get(category) ?? 0) + 1); else plain++;
+    const key = raw ? categoryKey(raw) : '';
+    if (!key) { plain++; continue; }
+    if (!names.has(key)) names.set(key, raw!.trim());
+    counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   const count = (n: number) => COUNT_WORDS[n] ?? String(n);
   const total = categories.length;
   if (counts.size < 2) {
     return `in ${count(total)} saves ${context >= DISTANT_MIN_CONTEXT ? 'behind different patterns' : 'on one theme'}`;
   }
-  const parts = [...counts].map(([category, n]) => `${count(n)} ${category} save${n === 1 ? '' : 's'}`);
+  const parts = [...counts].map(([key, n]) => `${count(n)} ${names.get(key)} save${n === 1 ? '' : 's'}`);
   if (plain) parts.push(plain === 1 ? 'another save' : `${count(plain)} other saves`);
   return `in ${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 }
@@ -520,14 +528,17 @@ export function ownWords(material: Pick<SaveMaterial, 'text' | 'reflections' | '
  * saves of the groups it offers. Reads only; no model call. Vectors only
  * rank distance, so a stale vector costs a ranking, never a fact.
  */
-export async function loadDistantPool(db: Db, profileId: string, policy?: EmbeddingIndexPolicy, limit = DISTANT_POOL_LIMIT): Promise<DistantPool> {
+export async function loadDistantPool(db: Db, profileId: string, policy?: EmbeddingIndexPolicy, limit = DISTANT_POOL_LIMIT,
+  /** Saves that may stand in a group: only these have their vectors read. */
+  citable?: ReadonlySet<string>): Promise<DistantPool> {
   const rows = await db.select({ id: inspirations.id, text: inspirations.text, category: inspirations.category, createdAt: inspirations.createdAt })
     .from(inspirations)
     .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt)))
     .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(limit);
   if (!rows.length) return { saves: [], sourceTexts: new Map() };
   const ids = rows.map(row => row.id);
-  const space = readableEmbeddingSpace(policy);
+  const vectorIds = citable ? ids.filter(id => citable.has(id)) : ids;
+  const space = vectorIds.length ? readableEmbeddingSpace(policy) : null;
   const [answers, media, vectors] = await Promise.all([
     db.select({ id: reflections.inspirationId, answer: reflections.answer }).from(reflections)
       .where(and(eq(reflections.profileId, profileId), inArray(reflections.inspirationId, ids), eq(reflections.skipped, false)))
@@ -536,7 +547,7 @@ export async function loadDistantPool(db: Db, profileId: string, policy?: Embedd
       .where(and(eq(attachments.profileId, profileId), inArray(attachments.inspirationId, ids)))
       .orderBy(asc(attachments.id)),
     space ? db.select({ id: inspirationEmbeddings.inspirationId, vector: inspirationEmbeddings.embedding }).from(inspirationEmbeddings)
-      .where(and(eq(inspirationEmbeddings.profileId, profileId), inArray(inspirationEmbeddings.inspirationId, ids),
+      .where(and(eq(inspirationEmbeddings.profileId, profileId), inArray(inspirationEmbeddings.inspirationId, vectorIds),
         eq(inspirationEmbeddings.inputScope, 'personal'), eq(inspirationEmbeddings.model, space.model), eq(inspirationEmbeddings.dimensions, space.dimensions)))
       : Promise.resolve([] as Array<{ id: string; vector: number[] }>),
   ]);

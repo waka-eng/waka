@@ -275,7 +275,9 @@ export interface TopOfMindSynthesisInput {
    * Harness only: a draft to improve and the concrete reasons it fell short
    * (a judge's critique, or the publication checks' rejection reasons).
    */
-  revision?: { draft: TopOfMindSynthesisEntry[]; reasons: string[] };
+  revision?: { draft: TopOfMindSynthesisEntry[]; reasons: string[];
+    /** Phase 4: the angle of the draft being revised, so a change draft's revision keeps its span lines. */
+    angle?: TopOfMindCandidateAngle };
 }
 
 export type TopOfMindCandidateAngle = 'cross_context' | 'tension' | 'change';

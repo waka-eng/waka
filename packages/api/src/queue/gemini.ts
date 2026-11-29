@@ -1054,9 +1054,10 @@ const topOfMindSynthesisResponseSchema: ResponseSchema = {
    the change draft's prompt. Dates are the UTC day of the save: a day of
    timezone drift is immaterial across a span of two months or more, and the
    writer is told never to narrate dates. */
-function renderSignalSpan(signal: TopOfMindSynthesisInput['signals'][number], angle: TopOfMindSynthesisInput['angle']): string {
+function renderSignalSpan(signal: TopOfMindSynthesisInput['signals'][number], input: Pick<TopOfMindSynthesisInput, 'angle' | 'revision'>): string {
   const span = signal.span;
-  if (!span || angle !== 'change' || !span.early || !span.recent) return '';
+  const change = input.angle === 'change' || input.revision?.angle === 'change';
+  if (!span || !change || !span.early || !span.recent) return '';
   const day = (value: Date) => value.toISOString().slice(0, 10);
   const point = (label: string, row: { saveId: string } | undefined) => row ? `\n${label}: save ${row.saveId}` : '';
   return `\nsaved from ${day(span.firstSavedAt)} to ${day(span.latestSavedAt)}${point('earliest', span.early)}${point('latest', span.recent)}`;
@@ -1122,7 +1123,7 @@ function buildTopOfMindSynthesisPrompt(input: TopOfMindSynthesisInput): string {
               ? `\ncontested with: ${signal.contestedWithIds.join(", ")}`
               : "";
           const origins = signal.inspirationIds ? `\nsaves behind it: ${signal.inspirationIds.join(', ')}` : '';
-          return `id: ${signal.id}${owner}${origins}\nstatus: ${signal.status??(input.provisional?'emerging':'active')}\nconfidence: ${signal.confidence} | evidence: ${signal.evidenceCount} | last evidence: ${recency}${shape}${contested}${renderSignalSpan(signal, input.angle)}\nstatement: ${signal.statement}`;
+          return `id: ${signal.id}${owner}${origins}\nstatus: ${signal.status??(input.provisional?'emerging':'active')}\nconfidence: ${signal.confidence} | evidence: ${signal.evidenceCount} | last evidence: ${recency}${shape}${contested}${renderSignalSpan(signal, input)}\nstatement: ${signal.statement}`;
         })
         .join("\n\n"),
     ),

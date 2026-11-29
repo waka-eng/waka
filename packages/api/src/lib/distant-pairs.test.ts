@@ -4,8 +4,8 @@
  * friend would see (the eval's missed truths), among ordinary same-context
  * saves. Pure functions; no database, no model. */
 import { describe, expect, it } from 'vitest';
-import { citeDistantGroups, describeGap, ownWords, selectDistantGroups, stemToken, HOOK_TEXT_CHARS, whereSaves, withoutAddresses, type DistantSave } from './distant-pairs.js';
-import { describeSignalSpan, reserveSpanSaves } from './top-of-mind-synthesis.js';
+import { citeDistantGroups, describeGap, ownWords, selectDistantGroups, stemToken, categoryKey, HOOK_TEXT_CHARS, whereSaves, withoutAddresses, type DistantSave } from './distant-pairs.js';
+import { chooseReadingSaves, describeSignalSpan, planReaderSaves, reserveSpanSaves } from './top-of-mind-synthesis.js';
 import { personas } from '../../test/fixtures/wow-personas/index.js';
 import { personaDistantSaves, truthsSurfaced } from '../../test/fixtures/wow-personas/distant.js';
 import type { SaveMaterial } from './save-material.js';
@@ -227,12 +227,23 @@ describe('addresses are not words', () => {
   });
 });
 
+describe('domains end where the word ends', () => {
+  it('keeps a word that only starts like a top-level domain', () => {
+    expect(withoutAddresses('ok.Coming home')).toContain('Coming');
+    expect(withoutAddresses('the.Apple pie and my.network')).toMatch(/Apple.*network/u);
+    expect(withoutAddresses('see waka.co today')).not.toContain('waka');
+  });
+});
+
 describe('a reason counts saves', () => {
   it('names each category by how many saves sit there', () => {
     expect(whereSaves(['work', 'work', 'family'], 1)).toBe('in two work saves and a family save');
     expect(whereSaves(['work', 'family', null], 1)).toBe('in a work save, a family save and another save');
     expect(whereSaves(['work', null, null], 1)).toBe('in three saves behind different patterns');
     expect(whereSaves([null, null], 0.2)).toBe('in two saves on one theme');
+    // One category however it is capitalised, as distance reads it too.
+    expect(whereSaves(['Work', 'work', 'family'], 1)).toBe('in two Work saves and a family save');
+    expect(categoryKey(' Work ')).toBe(categoryKey('work'));
   });
 });
 
@@ -362,5 +373,53 @@ describe('time spans', () => {
     const origins = new Map([['a', ['early', 'late']], ['b', ['early', 'late', 'mid']], ['c', ['x1', 'x2']], ['d', ['late', 'near']]]);
     expect(reserveSpanSaves(['a', 'b', 'c', 'd'], origins, materials, [], 4)).toEqual(['early', 'late', 'x1', 'x2']);
     expect(reserveSpanSaves(['a', 'c'], origins, materials, ['early'], 2)).toEqual(['late']);
+  });
+});
+
+describe("the writer's saves with groups offered keep #550's guarantee", () => {
+  // Twelve selected signals, one save each; S1 and S2 hold two more saves
+  // each (the groups'), S3 a save from months earlier (its span).
+  const day = (date: string) => new Date(`${date}T09:00:00Z`);
+  const material = (id: string, date: string): SaveMaterial => ({ id, createdAt: day(date), kind: 'note', text: `words of ${id}`, prompt: null, reflections: [], attachments: [] });
+  const signals = Array.from({ length: 12 }, (_, index) => ({ id: `S${index + 1}` }));
+  const origins = new Map(signals.map((row, index) => [row.id, [`s${index + 1}`]]));
+  origins.get('S1')!.push('a1', 'a2');
+  origins.get('S2')!.push('b1', 'b2');
+  origins.get('S3')!.push('s3old');
+  const all = [...origins.values()].flat();
+  const materials = new Map(all.map((id, index) => [id, material(id, id === 's3old' ? '2026-06-01' : `2026-11-${String(1 + (index % 27)).padStart(2, '0')}`)]));
+  const quality = { signalOrigins: origins, materials, sourceTexts: new Map(all.map(id => [id, [`words of ${id}`]])) };
+  const group = (saveIds: string[], signalIds: string[]) => ({ saveIds, signalIds, hook: { kind: 'phrase' as const, value: 'x' }, reason: 'r', score: 1, daysApart: 60, contextDistance: 1 });
+  const groups = [group(['a1', 'a2'], ['S1']), group(['b1', 'b2'], ['S2'])];
+  const covered = (saves: Array<{ signalIds: string[] }>) => new Set(saves.flatMap(save => save.signalIds));
+
+  it('with room for everything, reads both groups and the span, and every signal still has a save', () => {
+    const plan = planReaderSaves(signals, quality, groups, true, 24);
+    expect(plan.groups).toHaveLength(2);
+    expect(plan.spans).toBe(true);
+    expect(covered(plan.saves).size).toBe(12);
+  });
+
+  it('when the reserves would crowd a signal out, drops the span first, then the lowest-ranked group', () => {
+    // 13 saves: groups + span (6) leave 7 for nine signals; groups alone (4)
+    // leave 9 for ten; the first group alone (2) leaves 11 for eleven.
+    const plan = planReaderSaves(signals, quality, groups, true, 13);
+    expect(plan.spans).toBe(false);
+    expect(plan.groups).toEqual([groups[0]]);
+    expect(covered(plan.saves).size).toBe(12);
+    expect(plan.saves.map(save => save.id)).toEqual(expect.arrayContaining(['a1', 'a2']));
+  });
+
+  it("falls back to exactly #550's saves when no group fits", () => {
+    const plan = planReaderSaves(signals, quality, groups, true, 12);
+    expect(plan.groups).toEqual([]);
+    expect(plan.saves).toEqual(chooseReadingSaves(signals, quality, 12));
+  });
+
+  it('counts a reserved save as its signals\' save for the round: no signal gets a second before every signal has one', () => {
+    const saves = chooseReadingSaves(signals, quality, 14, 400, ['a1', 'a2']);
+    expect(covered(saves).size).toBe(12);
+    // S1 got its reserved two and nothing more; every other signal got one.
+    expect(saves.filter(save => save.signalIds.includes('S1')).map(save => save.id).sort()).toEqual(['a1', 'a2']);
   });
 });

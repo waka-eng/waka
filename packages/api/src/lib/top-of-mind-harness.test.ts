@@ -151,6 +151,18 @@ describe('ReadingCallBudget', () => {
     expect(budget.total).toBe(3);
   });
 
+  it('revises a change draft as a change draft when groups were offered, and leaves #550\'s revision alone otherwise', async () => {
+    const judge = (request: TopOfMindJudgeInput) => ({ candidates: request.candidates.map((row, index) =>
+      verdict(index, row.body.includes('change') ? 5 : 3, row.body.includes('change') ? ['tighten'] : [])) });
+    const groups = [{ saveIds: ['s1', 's2'], signalIds: ['a', 'b'], reason: 'r' }];
+    const withGroups = provider(judge);
+    await writeReading({ provider: withGroups, input: { ...input, distantGroups: groups }, check: pass, savesFor, budget: new ReadingCallBudget(), priorReadingVisible: true, publicationReserve: 3 });
+    expect(withGroups.synthesizeTopOfMind.mock.calls.find(([call]) => call.revision)![0].revision!.angle).toBe('change');
+    const without = provider(judge);
+    await writeReading({ provider: without, input, check: pass, savesFor, budget: new ReadingCallBudget(), priorReadingVisible: true, publicationReserve: 3 });
+    expect(without.synthesizeTopOfMind.mock.calls.find(([call]) => call.revision)![0].revision).not.toHaveProperty('angle');
+  });
+
   it('says when the change draft runs: two drafts fit after the reserve, and a reading is visible', () => {
     expect(changeAngleRuns({ hasJudge: true, budget: new ReadingCallBudget(), publicationReserve: 3, priorReadingVisible: true })).toBe(true);
     expect(changeAngleRuns({ hasJudge: true, budget: new ReadingCallBudget(), publicationReserve: 3, priorReadingVisible: false })).toBe(false);

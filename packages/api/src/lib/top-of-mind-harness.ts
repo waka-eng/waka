@@ -117,11 +117,13 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
   const discretionary = () => budget.remaining() - publicationReserve;
   const rejectedLeadKeys = new Set<string>();
   if (discretionary() < 1) throw new ReadingCallBudgetError();
-  if (!judge || !readingDraftsRun({ hasJudge: true, budget, publicationReserve })) {
+  if (!readingDraftsRun({ hasJudge: Boolean(judge), budget, publicationReserve })) {
     const result = await budget.spend('candidate', () => provider.synthesizeTopOfMind(input));
     return { result, chosen: 'single', candidates: 1, viable: check(result).lead ? 1 : 0, score: null, rejectedLeadKeys };
   }
 
+  // readingDraftsRun answered for the judge: it is there from here on.
+  const judgeNow = judge!;
   // Keep the across-context search. A prior reading gives the change angle
   // a visible baseline; on the first reading, look for tension instead.
   const angles: TopOfMindCandidateAngle[] = ['cross_context',
@@ -129,6 +131,7 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
   const settled = await Promise.allSettled(angles.slice(0, TOP_OF_MIND_CANDIDATES)
     .map(angle => budget.spend('candidate', () => provider.synthesizeTopOfMind({ ...input, angle }))));
   const written = settled.flatMap(row => row.status === 'fulfilled' ? [row.value] : []);
+  const angleOf = new Map(settled.flatMap((row, index) => row.status === 'fulfilled' ? [[row.value, angles[index]!] as const] : []));
   if (!written.length) throw (settled.find((row): row is PromiseRejectedResult => row.status === 'rejected')!.reason);
   const assess = (result: TopOfMindSynthesisResult): Viable | null => {
     const { lead, reasons } = check(result);
@@ -172,7 +175,7 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
   };
   let ranked;
   try {
-    ranked = rank(viable, await budget.spend('critique', () => judge(judgeInput(viable))));
+    ranked = rank(viable, await budget.spend('critique', () => judgeNow(judgeInput(viable))));
   } catch (error) {
     // A judge outage costs the revision, not the reading.
     console.warn('[top-of-mind] candidate judge unavailable', JSON.stringify({ step: 'critique', error: error instanceof Error ? error.name : 'unknown' }));
@@ -186,7 +189,11 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
 
   let revised: Viable | null;
   try {
-    const result = await budget.spend('revise', () => provider.synthesizeTopOfMind({ ...input, revision: { draft: candidate.result.entries, reasons } }));
+    /* Phase 4: a revision of the change draft keeps seeing its span lines.
+       Only when groups were offered: otherwise the call is #550's exactly. */
+    const angle = input.distantGroups?.length ? angleOf.get(candidate.result) : undefined;
+    const result = await budget.spend('revise', () => provider.synthesizeTopOfMind({ ...input,
+      revision: { draft: candidate.result.entries, reasons, ...(angle ? { angle } : {}) } }));
     revised = assess(result);
   } catch (error) {
     console.warn('[top-of-mind] revision unavailable', JSON.stringify({ step: 'revise', error: error instanceof Error ? error.name : 'unknown' }));
@@ -196,7 +203,7 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
 
   try {
     const compared = [candidate, revised];
-    const [winner] = rank(compared, await budget.spend('select', () => judge(judgeInput(compared))));
+    const [winner] = rank(compared, await budget.spend('select', () => judgeNow(judgeInput(compared))));
     if (winner) return finish(winner.candidate.result, winner.candidate === revised ? 'revision' : 'candidate', winner.score);
     const fallback = ranked.find(row => !rejectedLeadKeys.has(row.candidate.key));
     return fallback ? finish(fallback.candidate.result, 'candidate', fallback.score) : finish(candidate.result, 'abstained');

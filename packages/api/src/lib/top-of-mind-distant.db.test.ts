@@ -9,7 +9,8 @@ import { approveReadingReview } from '../../test/helpers/top-of-mind-review.js';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import { buildTopOfMindJudgeRequest, buildTopOfMindSynthesisRequest } from '../queue/gemini.js';
 import { selectDistantGroups } from './distant-pairs.js';
-import { refreshTopOfMindForProfile, TOP_OF_MIND_SAVE_CHARS, TOP_OF_MIND_SAVE_LIMIT } from './top-of-mind-synthesis.js';
+import { sql } from 'drizzle-orm';
+import { refreshTopOfMindForProfile, type TopOfMindRefreshDependencies, TOP_OF_MIND_SAVE_CHARS, TOP_OF_MIND_SAVE_LIMIT } from './top-of-mind-synthesis.js';
 import { readingLeadKey, TOP_OF_MIND_MAX_MODEL_CALLS } from './top-of-mind-harness.js';
 import type { ModelProvider, TopOfMindJudgeInput, TopOfMindJudgeResult, TopOfMindSynthesisInput, TopOfMindSynthesisResult } from './model-provider.js';
 
@@ -173,14 +174,14 @@ it('leaves the refresh exactly #550\'s when no distant group is offered: writer 
 });
 
 /** One refresh with distant groups on or off, its version undone after, so two runs read the same state. */
-async function readOnce(distantGroups: boolean) {
+async function readOnce(distantGroups: boolean, extra: Partial<TopOfMindRefreshDependencies> = {}) {
     const provider = recordedProvider();
     provider.synthesizeTopOfMind.mockImplementation(async (input: TopOfMindSynthesisInput) => ({ entries: [{ type: 'pattern' as const,
       body: input.angle === 'tension' ? 'Smell and gold seams: you keep what is made by feel.' : 'A bowl and a kitchen, both trusted to the hand.',
-      citedSignalIds: [signals.one!, signals.two!] }] }));
+      citedSignalIds: input.signals.slice(0, 2).map(row => row.id) }] }));
     const quiet = vi.spyOn(console, 'info').mockImplementation(() => {});
     try {
-      await refreshTopOfMindForProfile({ profileId, reason: 'manual' }, { db: t.db as never, modelProvider: provider as unknown as ModelProvider, now, distantGroups });
+      await refreshTopOfMindForProfile({ profileId, reason: 'manual' }, { db: t.db as never, modelProvider: provider as unknown as ModelProvider, now, distantGroups, ...extra });
     } finally { quiet.mockRestore(); }
     // Undo the version so both runs read the same state.
     await t.sql`DELETE FROM top_of_minds WHERE profile_id=${profileId}`;
@@ -214,6 +215,26 @@ it('leaves the refresh exactly #550\'s when groups are found but none can be off
   expect(on.judged).toEqual(off.judged);
   expect(on.writes.map(buildTopOfMindSynthesisRequest)).toEqual(off.writes.map(buildTopOfMindSynthesisRequest));
   expect(on.judged.map(buildTopOfMindJudgeRequest)).toEqual(off.judged.map(buildTopOfMindJudgeRequest));
+});
+
+it('falls back to #550\'s refresh when reading the distant pool fails, logging only the error name', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    // A failing query inside the snapshot: the savepoint keeps the snapshot usable.
+    const failing: TopOfMindRefreshDependencies['distantPool'] = async db => {
+      await (db as unknown as { execute: (query: unknown) => Promise<unknown> }).execute(sql`SELECT 1/0`);
+      throw new Error('unreachable');
+    };
+    const broken = await readOnce(true, { distantPool: failing });
+    const off = await readOnce(false);
+    expect(broken.writes[0]!.distantGroups).toBeUndefined();
+    expect(broken.writes).toEqual(off.writes);
+    expect(broken.judged).toEqual(off.judged);
+    const logged = warn.mock.calls.filter(call => call[0] === '[top-of-mind] distant groups unavailable');
+    expect(logged).toHaveLength(1);
+    expect(JSON.parse(logged[0]![1] as string)).toEqual({ error: expect.any(String) });
+    expect(String(logged[0]![1])).not.toMatch(/division|SELECT/u);
+  } finally { warn.mockRestore(); }
 });
 
 it('keeps the writer within the save budget when the archive is large, making room for the distant saves', async () => {
