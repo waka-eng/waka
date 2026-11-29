@@ -7,9 +7,9 @@
  * an inspiration; an agent’s page explains its own memory without asking
  * the person to write into it. Generator drafts are never previewed here.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MutableRefObject } from "react";
 
-import { Companion } from "./Companion";
+import { Companion, type CompanionHandle } from "./Companion";
 import { fetchSignals, type ApiPrincipleStatus, type ApiSignal } from "../lib/api";
 import { formatMessage, t, type SupportedLocale } from "../lib/locales";
 import { principleReviewMessage } from "../lib/principle-review-message";
@@ -21,7 +21,9 @@ const GROUND_SEATS = 3;
 
 type Phase = "loading" | "ready" | "failed";
 
-export function PrinciplesGround({ locale, profileId, whose = "own", heldAt = null, principleStatus, onChat, onNewSave, newSaveLabel }: {
+export function PrinciplesGround({ creature, locale, profileId, whose = "own", heldAt = null, principleStatus, onChat, onNewSave, newSaveLabel }: {
+  /** Filled with the waiting creature's handle (see `PrinciplesOverlay`). */
+  creature?: MutableRefObject<CompanionHandle | null>;
   locale: SupportedLocale;
   profileId?: string | null;
   /** Whose ground this is — an agent's wall must not say "you keep". */
@@ -155,7 +157,7 @@ export function PrinciplesGround({ locale, profileId, whose = "own", heldAt = nu
           ) : null}
         </div>
         <span className="waka-ground-being" data-crossing-target="104" style={{ ["--being" as string]: "106px", ...(heldAt ? { scale: String(heldAt.scale) } : {}) }}>
-          <Companion size={104} />
+          <Companion size={104} handle={creature} />
         </span>
       </div>
       {/* STRIPPED: the card's definition ("A principle is a guide…"), the

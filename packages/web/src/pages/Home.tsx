@@ -2201,9 +2201,13 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const [crossSeen, setCrossSeen] = useState({ open: principlesOpen, now: atNowView });
   const [principlesCrossing, setPrinciplesCrossing] = useState<{ going: 'in' | 'out'; home: CreatureSpot | null } | null>(null);
   if (crossSeen.open !== principlesOpen || crossSeen.now !== atNowView) {
-    const home = simApiRef.current?.creatureAt() ?? null;
-    if (principlesOpen && !crossSeen.open && crossSeen.now && home && !prefersStillness()) setPrinciplesCrossing({ going: 'in', home });
-    else if (!principlesOpen && crossSeen.open && atNowView && home && !prefersStillness()) setPrinciplesCrossing({ going: 'out', home });
+    /* In: from where the body is drawn (a tap's move is landed first, see
+       `toPrinciples`). Out: to where it will stand once any move is over,
+       which is where the walk home ends, long after. */
+    const going = principlesOpen && !crossSeen.open && crossSeen.now ? 'in' : !principlesOpen && crossSeen.open && atNowView ? 'out' : null;
+    const home = going ? simApiRef.current?.creatureAt({ resting: going === 'out' }) ?? null : null;
+    if (going === 'in' && home && !prefersStillness()) setPrinciplesCrossing({ going: 'in', home });
+    else if (going === 'out' && home && !prefersStillness()) setPrinciplesCrossing({ going: 'out', home });
     else setPrinciplesCrossing(null);
     setCrossSeen({ open: principlesOpen, now: atNowView });
   }
@@ -7033,7 +7037,15 @@ const RETRY_READ_LIMIT_MS = 20_000;
      arrow keys remain shortcuts; open menus and sheets own their keys. */
   const creatureDrag = useRef<{ id: number; x: number; y: number } | null>(null);
   const creatureDragged = useRef(false);
-  const toPrinciples = useCallback(() => { commitOpenNote(); openOverHome('principles'); }, [commitOpenNote, openOverHome]);
+  /* A TAP'S MOVE LANDS BEFORE THE WALK. The crossing creature starts from
+     the world's body drawn at rest, so a body mid-twirl or mid-leap is eased
+     to rest first (a quarter second at most; at once when it is still) and
+     the page opens on the frame it lands. */
+  const toPrinciples = useCallback(() => {
+    const go = () => { commitOpenNote(); openOverHome('principles'); };
+    const sim = simApiRef.current;
+    if (sim) sim.settleMoves(go); else go();
+  }, [commitOpenNote, openOverHome]);
   useEffect(() => {
     if (phase !== 'ready') return;
     const onKey = (event: KeyboardEvent) => {
@@ -12107,7 +12119,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
            removing its own act. */
         onChat={atWall.kind==='agent'?undefined:said => chatOn({ ask: said, turn: true })}
         crossing={principlesCrossing}
-        onCrossed={() => setPrinciplesCrossing(null)}/>:null}
+        onCrossed={(crossed) => setPrinciplesCrossing((current) => (current === crossed ? null : current))}/>:null}
       {/* Chats, their drafts, and their memory all belong to the profile in the address. */}
       {conversationScope&&conversationProfile&&viewNavigation.view?.open==='conversations'?<ConversationsOverlay
         key={`${conversationScope.accountId}:${conversationScope.profileId}:talks`}

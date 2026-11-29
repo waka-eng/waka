@@ -477,6 +477,7 @@ it("keeps → for the card while reviewing, and gives it back to Principles when
   expect(card(), "a card is still up after the last answer").toBeNull();
   expect(invite(), "the invitation came back with nothing to count").toBeNull();
   await press(document.body, "ArrowRight");
+  await world.step(16); /* a tap's move lands (FLOURISH_SETTLE_MS at most) before the walk */
   expect(walkedToPrinciples(), "the review never ended, so → still does not walk").toBe(true);
 });
 
@@ -490,6 +491,7 @@ it("does not walk to Principles on → off the card while reviewing", async () =
      not a dead listener. */
   await press(document.body, "Escape");
   await press(document.body, "ArrowRight");
+  await world.step(16); /* a tap's move lands (FLOURISH_SETTLE_MS at most) before the walk */
   expect(walkedToPrinciples(), "→ on Now does not walk to Principles out of review").toBe(true);
 });
 
@@ -564,5 +566,6 @@ it('skips review when nothing waits and opens the selected principles flow', asy
   await act(async () => world.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click());
   expect(world.container.querySelector('.jar-char-bubble')?.textContent).toContain('Which principles are guiding you lately?');
   await act(async () => world.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click());
+  await world.step(16); /* a tap's move lands (FLOURISH_SETTLE_MS at most) before the walk */
   expect(walkedToPrinciples()).toBe(true);
 });
