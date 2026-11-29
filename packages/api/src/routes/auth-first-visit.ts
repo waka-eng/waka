@@ -9,8 +9,11 @@
  *   POST  /api/auth/passkey/register/verify     (keeps a first visit, if a guest's)
  *   POST  /api/auth/passkey/sign-in/options     a returning person's passkey
  *   POST  /api/auth/passkey/sign-in/verify
- *   POST  /api/auth/email-link                  send a sign in (or keep) link
- *   POST  /api/auth/email-link/complete         spend it, from the page it opened
+ *   GET   /api/auth/passkeys                    the passkeys on this account
+ *   DELETE /api/auth/passkeys/:id               and taking one away
+ *
+ * There are no email links here: nothing in this repo can send mail yet,
+ * and they will be built as their own piece once a provider is chosen.
  *
  * Google keeps a first visit through its own flow (`auth-google.ts`, with
  * `keep=1`), because a provider redirect is not a fetch.
@@ -27,23 +30,20 @@
  * request arrived with), so a session fixed in a browser before a keep or a
  * sign-in is never the one that is signed in after it.
  */
-import { and, eq, isNull, TransactionRollbackError } from 'drizzle-orm';
+import { and, eq, TransactionRollbackError } from 'drizzle-orm';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
-import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 
 import { accountPasskeys, accounts, profiles } from '../db/index.js';
-import { hashPassword, wantsSecureCookie } from '../lib/auth.js';
+import { hashPassword } from '../lib/auth.js';
 import { getDb } from '../lib/db.js';
 import { databaseSqlState } from '../lib/error-diagnostics.js';
-import { askForEmailLink, browserNonceHash, EMAIL_LINK_BROWSER_COOKIE, EMAIL_LINK_MS, emailLinkAvailable, EmailLinkLimitError, maskEmail, newBrowserNonce, readEmailLink, spendEmailLink } from '../lib/email-link.js';
-import { enqueueSendEmailLink, wakeCommittedBackgroundJobs } from '../lib/queue.js';
 import {
   cookieSession, firstVisitStage, GUEST_TTL_MS, GuestCapacityError, guestLimits, guestPlaceholderEmail,
-  guestCapacityRefusal, guestCreationReady, issueBrowserSession, isPlaceholderEmail, isReservedEmail, keepGuestAccount, requestSource, reserveGuestStart, type KeepOutcome,
+  guestCapacityRefusal, guestCreationReady, issueBrowserSession, isPlaceholderEmail, isReservedEmail, keepGuestAccount, requestSource, reserveGuestStart,
 } from '../lib/first-visit.js';
-import { DEFAULT_LOCALE, normalizeSupportedLocale, supportedLocaleSchema, type SupportedLocale } from '../lib/locales.js';
+import { DEFAULT_LOCALE, supportedLocaleSchema } from '../lib/locales.js';
 import { judgeLoginThrottle, readLoginThrottle, readRequestOrigin, recordLoginFailure, resolveLoginSource } from '../lib/login-throttle.js';
 import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
 import { insertHumanProfile } from '../lib/new-human-profile.js';
@@ -51,7 +51,6 @@ import { passkeyRegistrationOptions, passkeyRelyingParty, passkeySignInOptions, 
 import { passwordFitsByteLimit, passwordIsWellFormed, PASSWORD_MAX_BYTES } from '../lib/password-policy.js';
 import { beginSignupCreation, consumeSignupAdmission, readSignupGrant, restoreSignupAdmission, signupAdmissionResponse, signupConfiguration, SignupAdmissionError, type SignupGrant } from '../lib/signup-admission.js';
 import { passwordRequestRefusal } from './auth-password.js';
-import { reproveAccountEmail } from '../lib/account-reproof.js';
 import { loadIdentity, serializeAccount, serializeProfile } from './auth-identity.js';
 
 const NOT_HERE = { error: 'Not found' } as const;
@@ -91,18 +90,6 @@ const emailSchema = z.string().trim().toLowerCase().email().max(254).refine((val
 const nameSchema = z.string().trim().max(120);
 const newPasswordSchema = z.string().min(8).max(200).refine(passwordIsWellFormed).refine(passwordFitsByteLimit, `At most ${PASSWORD_MAX_BYTES} bytes`);
 
-/** Where a link in an email opens: the stage's web origin, or a loopback
-    page on a local stack. */
-function webOrigin(c: Context): string | null {
-  try {
-    if (process.env.PUBLIC_WEB_URL) return new URL(process.env.PUBLIC_WEB_URL).origin;
-    const origin = c.req.header('Origin');
-    if (!origin || process.env.SST_RESOURCE_App) return null;
-    const url = new URL(origin);
-    return url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname) ? url.origin : null;
-  } catch { return null; }
-}
-
 function sourceUnknown(c: Context) {
   return c.json({ error: 'This is not available right now.', code: 'source_unknown' }, 503);
 }
@@ -129,7 +116,6 @@ firstVisitRoutes.get('/first-visit', async (c) => {
     enabled: true as const,
     saving: on,
     passkeys: passkeyRelyingParty(c) !== null,
-    emailLink: emailLinkAvailable(),
     admission: admission.mode === 'turnstile' ? { mode: 'turnstile' as const, siteKey: admission.siteKey, action: 'signup' as const } : { mode: admission.mode },
     limits: { saves: guestLimits().savesPerGuest },
   });
@@ -208,143 +194,39 @@ firstVisitRoutes.patch('/guest/profile', browserOnly, small, requireAuth, guestO
   return c.json(await identityBody(session.profile.id));
 });
 
-/* ═══ EMAIL LINKS ═══════════════════════════════════════════════════════ */
-const linksHere: MiddlewareHandler = async (c, next) => {
-  if (!emailLinkAvailable()) return c.json(NOT_HERE, 404);
-  await next();
-};
-
 /**
- * Ask for a link (a keep link carries the password the guest chose, if
- * any) and answer at once. ANSWERED THE SAME WHETHER OR NOT THE ADDRESS HAS
- * AN ACCOUNT: the only one who learns that is whoever opens the mail,
- * which is the address's owner. A password is set only when the link
- * proves the address, so nobody can plant a password on an address they
- * do not read (the pre-account hijack). There is no per address cap:
- * asking again resends the open link (`askForEmailLink`).
+ * KEEP WITH A PASSWORD: the quiet fallback, on the same terms as `/signup`.
+ * The address is believed, not proven (nothing in this repo can send mail),
+ * and the account is marked unproven, so when Google later proves that
+ * address for its real owner the password goes with everything it minted
+ * (`lib/account-reproof.ts`): nobody keeps a planted password past the
+ * owner's first Google sign in. An address that already has an account is
+ * said so, as `/signup` says it; failing that way is charged to this guest's
+ * own budget (the login throttle), so a guest cannot sweep addresses.
  */
-async function askForLink(c: Context<AuthEnv>, input: { email: string; intent: 'keep' | 'sign_in'; sessionId: string | null; locale: SupportedLocale;
-  deliverTo: string | null; passwordHash?: string | null; browserHash?: string | null }) {
-  const origin = webOrigin(c);
-  if (!origin) return c.json(NOT_HERE, 404);
-  /* An unknown source shares one capped bucket: a way back in is never
-     refused for want of a source, and an owner's ask resends their link. */
-  const source = requestSource(c, { allowUnknown: true })!;
-  try {
-    await askForEmailLink(getDb(), { ...input, source, linkOrigin: origin },
-      async (tx, profileId, linkId) => { await enqueueSendEmailLink(profileId, linkId, tx); });
-  } catch (error) {
-    if (error instanceof EmailLinkLimitError) { c.header('Retry-After', '3600'); return c.json({ error: 'Too many links asked for. Wait a while and try again.', code: 'email_link_limit' }, 429); }
-    throw error;
-  }
-  await wakeCommittedBackgroundJobs();
-  return c.json({ sent: true });
-}
-
-/* KEEP WITH A PASSWORD: the quiet fallback, and it proves the address
-   first. The password waits on the link's row (hashed) until the link is
-   opened in this browser; only then is it set. */
-firstVisitRoutes.post('/keep/password', linksHere, browserOnly, small, requireAuth, guestOnly, async (c) => {
+firstVisitRoutes.post('/keep/password', browserOnly, small, requireAuth, guestOnly, async (c) => {
   const body = await readBody(c, z.object({ email: emailSchema, password: newPasswordSchema }).strict());
   if (!body) return c.json({ error: 'Check the email and password (at least 8 characters)', code: 'invalid' }, 400);
   const session = c.get('session');
-  return askForLink(c, { email: body.email, intent: 'keep', sessionId: session.sessionId, locale: session.profile.preferredLocale,
-    deliverTo: session.profile.id, passwordHash: await hashPassword(body.password) });
-});
-
-/**
- * ASK FOR A LINK. Answered at once and alike for every address: the mail
- * is a background job, enqueued only for an address with an account (or a
- * guest keeping), and asking again resends the open link rather than
- * making another (`askForEmailLink`).
- */
-firstVisitRoutes.post('/email-link', linksHere, browserOnly, small, async (c) => {
-  const body = await readBody(c, z.object({ email: emailSchema, intent: z.enum(['sign_in', 'keep']), preferredLocale: supportedLocaleSchema.optional() }).strict());
-  if (!body) return c.json({ error: 'Check the email address', code: 'invalid' }, 400);
-  const current = await cookieSession(c);
-  if (body.intent === 'keep') {
-    if (!current?.session.guest) return c.json({ error: 'This is for a first visit only', code: 'not_guest' }, 409);
-    return askForLink(c, { email: body.email, intent: 'keep', sessionId: current.session.sessionId, locale: current.session.profile.preferredLocale,
-      deliverTo: current.session.profile.id });
-  }
-  /* Bound to this browser: a link opened anywhere else asks first. A
-     browser asking again keeps its nonce, so its earlier links still open. */
-  const held = getCookie(c, EMAIL_LINK_BROWSER_COOKIE);
-  const heldHash = browserNonceHash(held);
-  const browser = held && heldHash ? { nonce: held, hash: heldHash } : newBrowserNonce();
-  const [account] = await getDb().select({ profileId: profiles.id }).from(accounts)
-    .innerJoin(profiles, and(eq(profiles.accountId, accounts.id), eq(profiles.type, 'human')))
-    .where(and(eq(accounts.email, body.email), isNull(accounts.guestExpiresAt))).limit(1);
-  setCookie(c, EMAIL_LINK_BROWSER_COOKIE, browser.nonce, { path: '/api/auth', httpOnly: true, secure: wantsSecureCookie(), sameSite: 'Lax', maxAge: EMAIL_LINK_MS / 1000 });
-  return askForLink(c, { email: body.email, intent: 'sign_in', sessionId: null, browserHash: browser.hash,
-    locale: normalizeSupportedLocale(body.preferredLocale ?? DEFAULT_LOCALE), deliverTo: account?.profileId ?? null });
-});
-
-/**
- * SPEND A LINK, from the page it opened (a POST, so a scanner's GET of the
- * link spends nothing). The row is locked, checked and spent in one
- * transaction.
- *
- *   keep     only in the guest browser that asked; checked before anything
- *            is spent, so the right browser can still use it. An address
- *            that has an account meanwhile is told so (to whoever reads
- *            that mailbox, which is its owner), and the link is spent.
- *   sign in  in the browser that asked, at once. Anywhere else it never
- *            signs in by itself: it answers with the account's address,
- *            masked, and signs in only when asked again with `confirm`, so
- *            a link someone else sends you cannot quietly put you in their
- *            account (login CSRF).
- */
-firstVisitRoutes.post('/email-link/complete', linksHere, browserOnly, small, async (c) => {
-  const body = await readBody(c, z.object({ token: z.string().max(64), confirm: z.literal(true).optional() }).strict());
-  if (!body) return c.json({ error: 'This link has expired or was used. Ask for a new one.', code: 'link_used' }, 400);
   const db = getDb();
-  const current = await cookieSession(c);
-  const here = browserNonceHash(getCookie(c, EMAIL_LINK_BROWSER_COOKIE));
-  type Done = { ok: true; profileId: string } | { ok: false; status: 400 | 403 | 409 | 410; code: string; error: string; email?: string };
-  const used: Done = { ok: false, status: 400, code: 'link_used', error: 'This link has expired or was used. Ask for a new one.' };
-  const done: Done = await db.transaction(async (tx): Promise<Done> => {
-    const row = await readEmailLink(tx, body.token);
-    if (!row) return used;
-    if (row.intent === 'keep') {
-      if (!current?.session.guest || current.session.sessionId !== row.sessionId) {
-        return { ok: false, status: 403, code: 'link_other_browser', error: 'Open this link on the device where you saved.' };
-      }
-      if (!await spendEmailLink(tx, row.tokenHash)) return used;
-      /* In a savepoint: an address taken in the same instant (23505) still
-         leaves the link spent and says so, rather than aborting the spend. */
-      let kept: KeepOutcome;
-      try {
-        kept = await tx.transaction((inner) => keepGuestAccount(inner, { accountId: current.session.account.id, sessionId: current.session.sessionId,
-          email: row.email, verified: true, ...(row.passwordHash ? { passwordHash: row.passwordHash } : {}) }));
-      } catch (error) {
-        if (databaseSqlState(error) !== '23505') throw error;
-        kept = { kept: false, reason: 'taken' };
-      }
-      if (!kept.kept) return kept.reason === 'taken'
-        ? { ok: false, status: 409, code: 'email_taken', error: 'An account with this email already exists' }
-        : { ok: false, status: 410, code: 'guest_gone', error: 'This first visit has ended. Start again.' };
-      await issueBrowserSession(c, { profileId: kept.profileId, email: kept.email }, tx);
-      return { ok: true, profileId: kept.profileId };
-    }
-    const [account] = await tx.select({ id: accounts.id, profileId: profiles.id, email: accounts.email }).from(accounts)
-      .innerJoin(profiles, and(eq(profiles.accountId, accounts.id), eq(profiles.type, 'human')))
-      .where(and(eq(accounts.email, row.email), isNull(accounts.guestExpiresAt))).limit(1);
-    if (!account) { await spendEmailLink(tx, row.tokenHash); return used; }
-    if ((!here || here !== row.browserHash) && !body.confirm) {
-      return { ok: false, status: 409, code: 'link_confirm', error: 'Confirm the account to sign in to.', email: maskEmail(account.email) };
-    }
-    if (!await spendEmailLink(tx, row.tokenHash)) return used;
-    /* The address is proven by its reader now: a password nobody proved
-       goes, with everything it minted (shared with Google's link path),
-       before this session is made. */
-    await reproveAccountEmail(tx, account.id);
-    await issueBrowserSession(c, { profileId: account.profileId, email: account.email }, tx);
-    return { ok: true, profileId: account.profileId };
-  });
-  if (!done.ok) return c.json({ error: done.error, code: done.code, ...(done.email ? { email: done.email } : {}) }, done.status);
-  deleteCookie(c, EMAIL_LINK_BROWSER_COOKIE, { path: '/api/auth' });
-  return c.json(await identityBody(done.profileId));
+  const reading = await readLoginThrottle(db, { identifier: `keep:${session.sessionId}`, source: resolveLoginSource(readRequestOrigin(c)), deviceId: null });
+  const verdict = judgeLoginThrottle(reading);
+  if (verdict.refused) { c.header('Retry-After', String(verdict.retryAfterSeconds)); return c.json({ error: 'Too many attempts. Wait a few minutes and try again.', code: 'keep_wait' }, 429); }
+  const [taken] = await db.select({ id: accounts.id }).from(accounts).where(eq(accounts.email, body.email)).limit(1);
+  if (taken) { await recordLoginFailure(db, reading); return keepFailure(c, 'taken'); }
+  const passwordHash = await hashPassword(body.password);
+  try {
+    const outcome = await db.transaction(async (tx) => {
+      const kept = await keepGuestAccount(tx, { accountId: session.account.id, sessionId: session.sessionId, email: body.email, passwordHash });
+      if (kept.kept) await issueBrowserSession(c, { profileId: kept.profileId, email: kept.email }, tx);
+      return kept;
+    });
+    if (!outcome.kept) { if (outcome.reason === 'taken') await recordLoginFailure(db, reading); return keepFailure(c, outcome.reason); }
+    return c.json(await identityBody(outcome.profileId), 200);
+  } catch (error) {
+    if (databaseSqlState(error) === '23505') { await recordLoginFailure(db, reading); return keepFailure(c, 'taken'); }
+    throw error;
+  }
 });
 
 /* ═══ PASSKEYS ═══════════════════════════════════════════════════════════ */

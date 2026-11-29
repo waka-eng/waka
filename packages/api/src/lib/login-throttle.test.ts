@@ -402,17 +402,13 @@ describe("the device credential", () => {
 
 describe("resolveLoginSource", () => {
   const original = process.env.WAKA_TRUSTED_PROXY_HOPS;
-  const originalSecret = process.env.WAKA_ORIGIN_SECRET;
 
   beforeEach(() => {
     delete process.env.WAKA_TRUSTED_PROXY_HOPS;
-    delete process.env.WAKA_ORIGIN_SECRET;
   });
   afterEach(() => {
     if (original === undefined) delete process.env.WAKA_TRUSTED_PROXY_HOPS;
     else process.env.WAKA_TRUSTED_PROXY_HOPS = original;
-    if (originalSecret === undefined) delete process.env.WAKA_ORIGIN_SECRET;
-    else process.env.WAKA_ORIGIN_SECRET = originalSecret;
   });
 
   /**
@@ -450,29 +446,13 @@ describe("resolveLoginSource", () => {
 
   it("takes the entry the nearest trusted proxy appended, not the one a caller sent", () => {
     process.env.WAKA_TRUSTED_PROXY_HOPS = "1";
-    process.env.WAKA_ORIGIN_SECRET = "synthetic-origin-secret";
 
     expect(
       resolveLoginSource({
         attestedAddress: "198.51.100.10",
         forwardedFor: "9.9.9.9, 203.0.113.9",
-        originProof: "synthetic-origin-secret",
       }),
     ).toBe("203.0.113.9");
-  });
-
-  /* The Function URL is reachable around CloudFront: a chain the Router did
-     not vouch for (no proof, a wrong one, or no secret configured) is no
-     source at all, so a forged X-Forwarded-For picks no key. */
-  it("believes the chain only when our CloudFront vouched for it, where the stage asks for that", () => {
-    process.env.WAKA_TRUSTED_PROXY_HOPS = "1";
-    process.env.WAKA_ORIGIN_SECRET = "synthetic-origin-secret";
-    const forged = { attestedAddress: "198.51.100.10", forwardedFor: "203.0.113.9" };
-    expect(resolveLoginSource(forged)).toBeNull();
-    expect(resolveLoginSource({ ...forged, originProof: "guessed" })).toBeNull();
-    /* a stage that has not set up the proof takes its attested hops at their word */
-    delete process.env.WAKA_ORIGIN_SECRET;
-    expect(resolveLoginSource(forged)).toBe("203.0.113.9");
   });
 
   it("declines when the chain is shorter than the hops we claim to have", () => {

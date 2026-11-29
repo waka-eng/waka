@@ -12,7 +12,7 @@
  * metadata. Anything else has no passkeys at all (`passkeyRelyingParty`
  * returns null and every passkey route answers 404). The installed iOS app
  * serves its pages from `capacitor://localhost`, which is no RP ID, so it
- * offers Google and the email link instead (`web/src/lib/first-visit.ts`).
+ * offers Google and a password instead (`web/src/lib/first-visit.ts`).
  *
  * A CHALLENGE ANSWERS ONCE. A registration challenge is stored hashed with
  * a five-minute life, bound to the session that asked for it, and DELETED
@@ -33,13 +33,22 @@ import { and, eq, gt, sql } from 'drizzle-orm';
 import type { Context } from 'hono';
 
 import { accountPasskeys, webauthnChallenges } from '../db/index.js';
+import { getJwtSecret } from './auth.js';
 import type { getDb } from './db.js';
 
 type Db = ReturnType<typeof getDb>;
 const CHALLENGE_MS = 5 * 60 * 1000;
 /* A sign in challenge is good for five minutes after it is issued, and a
-   little clock skew. */
+   little clock skew. Its used-row lives past the very last moment it could
+   be accepted (issued + five minutes, by this process's clock) by the skew
+   and a minute more, so neither the row's CHECK (expires after created)
+   nor pruning (expired rows) can ever drop a row a replay could still use,
+   whatever the gap between the API's clock and the database's. */
 const SKEW_MS = 30_000;
+const USED_MARGIN_MS = 60_000;
+export function usedChallengeExpiry(issued: number): Date {
+  return new Date(issued + CHALLENGE_MS + SKEW_MS + USED_MARGIN_MS);
+}
 
 export interface RelyingParty { id: string; origin: string; name: string }
 
@@ -108,9 +117,7 @@ async function spendChallenge(db: Pick<Db, 'delete'>, challenge: string, session
    caller without a passkey can ask for a million challenges and leave no
    row behind. */
 function challengeKey(): Buffer {
-  const secret = process.env.JWT_SECRET ?? process.env.AUTH_SECRET;
-  if (!secret) throw new Error('JWT_SECRET (or AUTH_SECRET) is not set');
-  return createHmac('sha256', secret).update('waka.passkey-sign-in-challenge').digest();
+  return createHmac('sha256', getJwtSecret()).update('waka.passkey-sign-in-challenge').digest();
 }
 export function issueSignInChallenge(now = Date.now()): Uint8Array<ArrayBuffer> {
   const nonce = randomBytes(16), issued = Buffer.alloc(8);
@@ -195,7 +202,7 @@ export async function verifyPasskeySignIn(db: Db, rp: RelyingParty, input: { res
     await db.execute(sql`DELETE FROM webauthn_challenges WHERE id IN (SELECT id FROM webauthn_challenges
       WHERE purpose = 'sign_in' AND expires_at < now() ORDER BY expires_at LIMIT 500)`);
     const used = await db.insert(webauthnChallenges).values({ challengeHash: digest(challenge), challenge, purpose: 'sign_in', sessionId: null,
-      expiresAt: new Date(issued + CHALLENGE_MS) }).onConflictDoNothing().returning({ id: webauthnChallenges.id });
+      expiresAt: usedChallengeExpiry(issued) }).onConflictDoNothing().returning({ id: webauthnChallenges.id });
     if (!used.length) return null;
     /* Compare-and-set on the counter, so two responses racing on one
        credential cannot both move it. */

@@ -46,6 +46,7 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { accounts, profiles } from "../db/index.js";
 import {
   buildSessionCookie,
+  getJwtSecret,
   signSessionToken,
   wantsSecureCookie,
 } from "../lib/auth.js";
@@ -101,9 +102,7 @@ const STATE_COOKIE_NAME = "waka_oauth_state";
  */
 const KEEP_COOKIE_NAME = "waka_oauth_keep";
 function keepMac(state: string, sessionId: string): string {
-  const secret = process.env.JWT_SECRET ?? process.env.AUTH_SECRET;
-  if (!secret) throw new Error("JWT_SECRET (or AUTH_SECRET) is not set");
-  return createHmac("sha256", secret).update(`waka.google-keep\0${state}\0${sessionId}`).digest("base64url");
+  return createHmac("sha256", getJwtSecret()).update(`waka.google-keep\0${state}\0${sessionId}`).digest("base64url");
 }
 async function bindGoogleKeep(c: Context, state: string): Promise<void> {
   deleteCookie(c, KEEP_COOKIE_NAME, { path: "/" });
@@ -676,7 +675,7 @@ export async function handleGoogleCallback(c: Context): Promise<Response> {
         if (!current || current.googleSub && current.googleSub !== claims.sub) return false;
         /* The address is proven by Google now: an unproven password goes
            with everything it could mint (`lib/account-reproof.ts`, shared
-           with the email link's sign in). */
+           with any later way of proving an address). */
         await applyReproof(tx, found.id, current, new Date(), { googleSub: claims.sub });
         return true;
       }).catch(error => {

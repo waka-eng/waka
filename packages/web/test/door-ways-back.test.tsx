@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-/** THE DOOR'S OWN WAYS BACK IN: a passkey and a mailed link work on today's
- * door whatever the first visit's flags say.
+/** THE DOOR'S PASSKEY: it works on today's door whatever the first visit's
+ * flags say.
  *
  * WHAT THIS MOCKS, AND WHY: `lib/api` (the HTTP seam: no server, no
  * WebAuthn ceremony), `lib/auth-context` (the session seam) and
@@ -14,12 +14,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('@simplewebauthn/browser', () => ({ browserSupportsWebAuthn: () => true, startAuthentication: vi.fn(), startRegistration: vi.fn() }));
 vi.mock('../src/lib/api', async (original) => ({
   ...await original<typeof import('../src/lib/api')>(),
-  completeEmailLink: vi.fn(), signInWithPasskey: vi.fn(),
+  signInWithPasskey: vi.fn(),
 }));
 const auth = vi.hoisted(() => ({ adoptViewer: vi.fn() }));
 vi.mock('../src/lib/auth-context', () => ({ useAuth: () => auth }));
 
-import { ApiError, completeEmailLink, signInWithPasskey, type ApiViewer } from '../src/lib/api';
+import { signInWithPasskey, type ApiViewer } from '../src/lib/api';
 import { DoorWaysBack } from '../src/components/DoorWaysBack';
 import { t } from '../src/lib/locales';
 
@@ -56,18 +56,4 @@ it('offers a passkey on the door when the flag is off, and signs in with it', as
 it('offers no passkey where the stage has none', async () => {
   await open('/login', false);
   expect(host.querySelector('button')).toBeNull();
-});
-
-it('opens a mailed link on the door, out of the address first, and asks before signing in from another browser', async () => {
-  vi.mocked(completeEmailLink).mockRejectedValueOnce(new ApiError({ status: 409, message: 'x', code: 'link_confirm', confirmEmail: 'p•••@example.test' }))
-    .mockResolvedValueOnce(viewer);
-  await open('/login?link=SYNTHETICtokenSYNTHETICtokenSYNTHETICtoken12');
-  expect(at).toBe('/login');
-  /* spent by one POST, even though StrictMode ran the effect twice */
-  expect(completeEmailLink).toHaveBeenCalledTimes(1);
-  expect(host.textContent).toContain(t('en-US', 'firstVisitConfirmLink').replace('{email}', 'p•••@example.test'));
-  expect(auth.adoptViewer).not.toHaveBeenCalled();
-  await press(t('en-US', 'loginTab'));
-  expect(completeEmailLink).toHaveBeenLastCalledWith('SYNTHETICtokenSYNTHETICtokenSYNTHETICtoken12', true);
-  expect(at).toBe('/');
 });

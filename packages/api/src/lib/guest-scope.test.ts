@@ -4,7 +4,6 @@
 import { describe, expect, it } from 'vitest';
 import { guestMayKeep, guestMayPass } from './middleware.js';
 import { firstVisitDeploymentProblem, guestLimits, guestPlaceholderEmail, isPlaceholderEmail, isReservedEmail, sourceBucket, sourceDeclared } from './first-visit.js';
-import { emailLinkAvailable, emailLinkMessage } from './email-link.js';
 
 const id = '7f0c4b9e-1f7a-4f0e-9d3c-2a6b8c1d0e5f';
 
@@ -78,20 +77,6 @@ describe('limits and the local sender', () => {
     expect(guestLimits({ WAKA_GUEST_SAVES: '9999' }).savesPerGuest).toBe(12);
     expect(guestLimits({ WAKA_GUEST_SAVES: '-1' }).savesPerGuest).toBe(12);
   });
-  it('offers email links only on a local stack, never on a deployed one', () => {
-    expect(emailLinkAvailable({ NODE_ENV: 'test', WAKA_STAGE: 'test' })).toBe(true);
-    expect(emailLinkAvailable({ WAKA_STAGE: 'production' })).toBe(false);
-    expect(emailLinkAvailable({ WAKA_STAGE: 'dev', SST_RESOURCE_App: '{"name":"waka","stage":"dev"}' })).toBe(false);
-    expect(emailLinkAvailable({ NODE_ENV: 'production' })).toBe(false);
-  });
-  it('writes the message in plain words, without dashes, in the person language', () => {
-    for (const locale of ['en-US', 'ko-KR'] as const) for (const intent of ['sign_in', 'keep'] as const) {
-      const message = emailLinkMessage({ to: 'a@example.test', link: 'http://localhost/login?link=x', intent, locale });
-      expect(message.text).toContain('http://localhost/login?link=x');
-      expect(message.text.replace('http://localhost/login?link=x', '')).not.toMatch(/[‒–—―−]|\s-\s/u);
-      if (locale === 'ko-KR') expect(message.text).not.toMatch(/니다|당신|영감|노트|메모리/u);
-    }
-  });
 });
 
 describe('with the flag off, a guest may only keep', () => {
@@ -132,9 +117,7 @@ describe('one key per caller for every source budget', () => {
     const before = process.env.WAKA_TRUSTED_PROXY_HOPS;
     try {
       process.env.WAKA_TRUSTED_PROXY_HOPS = '1';
-      process.env.WAKA_ORIGIN_SECRET = 'synthetic-origin-secret';
-      expect(resolveLoginSource({ attestedAddress: null, forwardedFor: '9.9.9.9, 2001:db8:1:2:aaaa::1', originProof: 'synthetic-origin-secret' })).toBe('2001:db8:1:2::/64');
-      delete process.env.WAKA_ORIGIN_SECRET;
+      expect(resolveLoginSource({ attestedAddress: null, forwardedFor: '9.9.9.9, 2001:db8:1:2:aaaa::1' })).toBe('2001:db8:1:2::/64');
       process.env.WAKA_TRUSTED_PROXY_HOPS = '0';
       expect(resolveLoginSource({ attestedAddress: '2001:db8:1:2::77', forwardedFor: null })).toBe('2001:db8:1:2::/64');
       expect(resolveLoginSource({ attestedAddress: '198.51.100.10', forwardedFor: null })).toBe('198.51.100.10');

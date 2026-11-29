@@ -10,7 +10,7 @@ import { apiPath, deleteJson, getJson, patchJson, postJson } from './http';
 
 export type FirstVisitConfiguration =
   | { enabled: false; passkeys?: boolean }
-  | { enabled: true; saving: boolean; passkeys: boolean; emailLink: boolean; admission: { mode: 'off' | 'closed' } | { mode: 'turnstile'; siteKey: string; action: 'signup' }; limits: { saves: number } };
+  | { enabled: true; saving: boolean; passkeys: boolean; admission: { mode: 'off' | 'closed' } | { mode: 'turnstile'; siteKey: string; action: 'signup' }; limits: { saves: number } };
 
 export const fetchFirstVisitConfiguration = (signal?: AbortSignal) =>
   getJson<FirstVisitConfiguration>(apiPath('/auth/first-visit'), 'First visit is unavailable', signal);
@@ -21,10 +21,9 @@ export const beginGuest = (preferredLocale: SupportedLocale) =>
 export const updateGuestProfile = (input: { name?: string; preferredLocale?: SupportedLocale }) =>
   patchJson<ApiViewer>(apiPath('/auth/guest/profile'), input, 'Could not save your name');
 
-/** Keep with a password: the address is proven first, by a link sent to
-    it; the password is set when that link opens in this browser. */
+/** Keep with a password, on the same terms as signing up with one. */
 export const keepWithPassword = (email: string, password: string) =>
-  postJson<{ sent: true }>(apiPath('/auth/keep/password'), { email, password }, 'Could not send the link');
+  postJson<ApiViewer>(apiPath('/auth/keep/password'), { email, password }, 'Could not keep what you saved');
 
 /** The platform's own prompt (Face ID, Touch ID, a security key), then the
     server's check. A guest's passkey keeps its first visit. */
@@ -39,12 +38,6 @@ export async function signInWithPasskey(): Promise<ApiViewer> {
   const response = await startAuthentication({ optionsJSON: options });
   return postJson<ApiViewer>(apiPath('/auth/passkey/sign-in/verify'), { response }, 'That passkey did not sign you in');
 }
-
-export const requestEmailLink = (email: string, intent: 'sign_in' | 'keep', preferredLocale: SupportedLocale) =>
-  postJson<{ sent: true }>(apiPath('/auth/email-link'), { email, intent, preferredLocale }, 'Could not send the link');
-
-export const completeEmailLink = (token: string, confirm = false) =>
-  postJson<ApiViewer>(apiPath('/auth/email-link/complete'), confirm ? { token, confirm: true } : { token }, 'This link did not open');
 
 export type ApiPasskey = { id: string; createdAt: string; lastUsedAt: string | null; synced: boolean };
 export const listPasskeys = (signal?: AbortSignal) =>

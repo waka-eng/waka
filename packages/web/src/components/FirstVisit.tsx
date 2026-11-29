@@ -19,8 +19,9 @@
  *   - THE MIC IS NOT DRAWN. The board's mic glyph was never wired; a
  *     control that does nothing is a lie (Law 1). Nor is the Chat circle:
  *     a first visit has nobody to talk to until it is kept.
- *   - AN EMPTY EMAIL IS NOT SENT. The board's "your email" fallback became
- *     a field that must hold an address before Send link does anything.
+ *   - NO EMAIL LINK YET. The board's "Email me a link" needs a mail
+ *     provider, which nothing in this repo has; it will come as its own
+ *     piece. The ways in are a passkey, Google, and a password.
  *
  * The material is the dreamy pass's (`material.css`, `motion.css`): the
  * creature's own light, no grain, the home bar's pill and pebbles, home's
@@ -41,8 +42,8 @@ import { SayBubble } from './onboarding/SayBubble';
 import { SurfaceHeader } from './SurfaceHeader';
 import { PasskeyMark } from './PasskeyMark';
 import {
-  ApiError, beginGuest, completeEmailLink, createInspiration, fetchInspirationPage, fetchSaveReaction, keepWithPassword, markReactionSaid,
-  presignAttachment, registerPasskey, requestEmailLink, signInWithPasskey, updateGuestProfile, uploadToPresignedUrl,
+  ApiError, beginGuest, createInspiration, fetchInspirationPage, fetchSaveReaction, keepWithPassword, markReactionSaid,
+  presignAttachment, registerPasskey, signInWithPasskey, updateGuestProfile, uploadToPresignedUrl,
   type ApiViewer, type FirstVisitConfiguration,
 } from '../lib/api';
 import { useAuth } from '../lib/auth-context';
@@ -56,7 +57,7 @@ import { useMediaQuery } from '../lib/use-media-query';
 type Ready = Extract<FirstVisitConfiguration, { enabled: true }>;
 type Act = { label: string; onPress: () => void };
 type Line = { id: number; text: string; acts?: Act[] };
-type SheetName = 'write' | 'keep' | 'keep-email' | 'keep-password' | 'ways' | 'email' | 'password' | 'waiting';
+type SheetName = 'write' | 'keep' | 'keep-password' | 'ways' | 'password' | 'waiting';
 type Saved = { id: string; label: string };
 
 const WIDE = '(min-width: 720px)';
@@ -119,44 +120,20 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
   }, [config.limits.saves, config.saving, say, speak]);
 
   /* ═══ WHERE THE VISIT STANDS WHEN THE PAGE OPENS ═══════════════════════
-     A link from an email, a Google round trip that came back refused, a
-     guest who reloaded, or nobody yet. Read once. */
+     A Google round trip that came back refused, a guest who reloaded, or
+     nobody yet. Read once. */
   const opened = useRef(false);
   useEffect(() => {
     if (opened.current) return;
     opened.current = true;
     const params = new URLSearchParams(location.search);
-    const token = params.get('link');
     const error = params.get('error');
-    if (token || error) {
-      /* The token leaves the address bar before anything else happens, so
-         it is in no history entry, referrer or screenshot after this. */
-      params.delete('link'); params.delete('error');
+    if (error) {
+      params.delete('error');
       const search = params.toString();
       navigate({ pathname: location.pathname, search: search ? `?${search}` : '' }, { replace: true, state: location.state });
     }
-    if (token) {
-      speak(say('firstVisitOpeningLink'));
-      const linkFailed = (reason: unknown) => {
-        const code = reason instanceof ApiError ? reason.code : undefined;
-        speak(say(code === 'link_other_browser' ? 'firstVisitLinkOtherDevice' : code === 'guest_gone' ? 'firstVisitGone'
-          : code === 'email_taken' ? 'firstVisitEmailTaken' : reason instanceof ApiError && reason.status === 0 ? 'loginNetworkError' : 'firstVisitLinkUsed'));
-      };
-      void completeEmailLink(token).then(finish).catch((reason: unknown) => {
-        /* A SIGN IN LINK OPENED IN ANOTHER BROWSER NEVER SIGNS IN BY
-           ITSELF: it names the account (masked) and waits to be asked, so a
-           link someone else sent cannot quietly put this browser in their
-           account. */
-        if (reason instanceof ApiError && reason.code === 'link_confirm' && reason.confirmEmail) {
-          speak(formatMessage(locale, 'firstVisitConfirmLink', { email: reason.confirmEmail }), [
-            { label: say('loginTab'), onPress: () => { speak(say('firstVisitOpeningLink')); void completeEmailLink(token, true).then(finish).catch(linkFailed); } },
-            { label: say('firstVisitNotMe'), onPress: () => speak(say('firstVisitHello'), [{ label: say('firstVisitShowMe'), onPress: () => showMe() }]) },
-          ]);
-          return;
-        }
-        linkFailed(reason);
-      });
-    } else if (error) {
+    if (error) {
       speak(say(keepErrorKey(error) ?? oauthErrorMessageKey(error) ?? 'oauthFallback'));
     }
     if (account?.guest) {
@@ -164,9 +141,9 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
         if (!alive.current) return;
         const restored = page.inspirations.slice().reverse().map((row) => ({ id: row.id, label: saveLabel(row.textPreview, say('worldBarKeepScreenshot')) }));
         setSaves(restored);
-        if (!token && !error) { if (restored.length >= REMEMBER_EVERY || !config.saving) askToRemember(); else speak(say('firstVisitAsk')); }
-      }).catch(() => { if (!token && !error) speak(say('firstVisitAsk')); });
-    } else if (!token && !error) {
+        if (!error) { if (restored.length >= REMEMBER_EVERY || !config.saving) askToRemember(); else speak(say('firstVisitAsk')); }
+      }).catch(() => { if (!error) speak(say('firstVisitAsk')); });
+    } else if (!error) {
       speak(say('firstVisitHello'), [{ label: say('firstVisitShowMe'), onPress: () => showMe() }]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -256,7 +233,7 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
   const failedKeep = (reason: unknown) => {
     const code = reason instanceof ApiError ? reason.code : undefined;
     setSheetError(say(code === 'email_taken' ? 'firstVisitEmailTaken' : code === 'guest_gone' ? 'firstVisitGone'
-      : code === 'email_link_limit' ? 'firstVisitTooManyLinks' : reason instanceof ApiError && reason.status === 0 ? 'loginNetworkError'
+      : code === 'keep_wait' ? 'profilePasswordWait' : reason instanceof ApiError && reason.status === 0 ? 'loginNetworkError'
         : reason instanceof ApiError && reason.status === 400 ? 'loginEmailCheck' : 'firstVisitPasskeyFailed'));
   };
   const withPasskey = async (keeping: boolean) => {
@@ -280,19 +257,6 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
       window.location.assign(keeping ? `${url}&keep=1` : url);
     } catch (reason) { failedKeep(reason); setBusy(false); }
   };
-  const sendLink = async (event: FormEvent, keeping: boolean) => {
-    event.preventDefault();
-    const address = email.trim();
-    if (!address || busy) return;
-    setBusy(true); setSheetError(null);
-    try {
-      if (keeping) await keepNameFirst();
-      await requestEmailLink(address, keeping ? 'keep' : 'sign_in', locale);
-      setSheet(null);
-      speak(formatMessage(locale, keeping ? 'firstVisitSentKeep' : 'firstVisitSentSignIn', { email: address }),
-        [{ label: say('firstVisitDifferentEmail'), onPress: () => setSheet(keeping ? 'keep-email' : 'email') }]);
-    } catch (reason) { failedKeep(reason); } finally { setBusy(false); }
-  };
   const withPassword = async (event: FormEvent, keeping: boolean) => {
     event.preventDefault();
     const address = email.trim();
@@ -300,13 +264,7 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
     if (keeping && password.length < 8) { setSheetError(formatMessage(locale, 'loginPasswordMin', { count: 8 })); return; }
     setBusy(true); setSheetError(null);
     try {
-      if (keeping) {
-        await keepNameFirst();
-        await keepWithPassword(address, password);
-        setSheet(null); setPassword('');
-        speak(formatMessage(locale, 'firstVisitSentKeep', { email: address }),
-          [{ label: say('firstVisitDifferentEmail'), onPress: () => setSheet('keep-password') }]);
-      }
+      if (keeping) { await keepNameFirst(); finish(await keepWithPassword(address, password)); }
       else { const viewer = await login({ email: address, password }); navigate(resolveRedirect(location, viewer.account.id), { replace: true }); }
     } catch (reason) {
       if (!keeping && reason instanceof ApiError && reason.status === 401) setSheetError(say('loginInvalidCredentials'));
@@ -410,8 +368,7 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
           {sheetError ? <p className="waka-first-error" role="alert">{sheetError}</p> : null}
           {passkeys ? <button type="button" className="waka-first-lit" disabled={busy} onClick={() => void withPasskey(true)}><PasskeyMark />{passkeyWord}</button> : null}
           <GoogleWay locale={locale} lit={!passkeys} disabled={busy} onPress={() => void withGoogle(true)} />
-          {config.emailLink ? <button type="button" className="waka-first-text" onClick={() => { setSheetError(null); setSheet('keep-email'); }}>{say('firstVisitEmailLink')}</button> : null}
-          {config.emailLink ? <button type="button" className="waka-first-text waka-first-text--quiet" onClick={() => { setSheetError(null); setSheet('keep-password'); }}>{say('firstVisitUsePassword')}</button> : null}
+          <button type="button" className="waka-first-text waka-first-text--quiet" onClick={() => { setSheetError(null); setSheet('keep-password'); }}>{say('firstVisitUsePassword')}</button>
         </Sheet>
       ) : null}
 
@@ -420,23 +377,7 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
           {sheetError ? <p className="waka-first-error" role="alert">{sheetError}</p> : null}
           {passkeys ? <button type="button" className="waka-first-lit" disabled={busy} onClick={() => void withPasskey(false)}><PasskeyMark />{passkeyWord}</button> : null}
           <GoogleWay locale={locale} lit={!passkeys} disabled={busy} onPress={() => void withGoogle(false)} />
-          {config.emailLink ? <button type="button" className="waka-first-text" onClick={() => { setSheetError(null); setSheet('email'); }}>{say('firstVisitEmailLink')}</button> : null}
           <button type="button" className="waka-first-text waka-first-text--quiet" onClick={() => { setSheetError(null); setSheet('password'); }}>{say('firstVisitUsePassword')}</button>
-        </Sheet>
-      ) : null}
-
-      {sheet === 'email' || sheet === 'keep-email' ? (
-        <Sheet locale={locale} onClose={close} title={say('firstVisitEmailTitle')}
-          onBack={() => { setSheetError(null); setSheet(sheet === 'keep-email' ? 'keep' : 'ways'); }}>
-          <form className="waka-first-form" onSubmit={(event) => void sendLink(event, sheet === 'keep-email')}>
-            <label className="waka-first-field">
-              <span className="waka-first-label">{say('loginEmail')}</span>
-              <input className="waka-first-well" type="email" autoComplete="email" inputMode="email" autoFocus required maxLength={254}
-                value={email} onChange={(event) => setEmail(event.target.value)} />
-            </label>
-            {sheetError ? <p className="waka-first-error" role="alert">{sheetError}</p> : null}
-            <button type="submit" className="waka-first-lit" disabled={busy || !email.trim()}>{say('firstVisitSendLink')}</button>
-          </form>
         </Sheet>
       ) : null}
 

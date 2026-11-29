@@ -36,7 +36,7 @@ import type { Context } from 'hono';
 import { getCookie } from 'hono/cookie';
 
 import { accounts, guestStarts, profiles, sessions } from '../db/index.js';
-import { buildSessionCookie, SESSION_COOKIE_NAME, SESSION_TTL_SECONDS, signSessionToken, verifySessionToken } from './auth.js';
+import { buildSessionCookie, getJwtSecret, SESSION_COOKIE_NAME, SESSION_TTL_SECONDS, signSessionToken, verifySessionToken } from './auth.js';
 import type { getDb } from './db.js';
 import { readRequestOrigin, resolveLoginSource } from './login-throttle.js';
 import { createSessionRow, describeUserAgent, lookupSession, type AuthenticatedSession } from './session.js';
@@ -126,16 +126,14 @@ export function guestCreationReady(env: Record<string, string | undefined> = pro
  * WHERE A REQUEST CAME FROM, as one key (`RequestSource`). Where the stage
  * cannot tell (no attested proxy hops on a deployed stage, or a request the
  * chain does not cover), `allowUnknown` decides: false (making guests)
- * answers null and the caller refuses; true (email links) answers the one
+ * answers null and the caller refuses; true answers the one
  * shared unknown bucket, which has its own cap. A local stack always shares
  * that bucket.
  */
 export function requestSource(c: Context, options: { allowUnknown: boolean }): RequestSource | null {
   const address = resolveLoginSource(readRequestOrigin(c));
   if (!address && !options.allowUnknown && !localStack(process.env)) return null;
-  const secret = process.env.JWT_SECRET ?? process.env.AUTH_SECRET;
-  if (!secret) throw new Error('JWT_SECRET (or AUTH_SECRET) is not set');
-  return { hash: createHmac('sha256', secret).update(`waka.first-visit.source\0${address ?? 'unknown'}`).digest('hex'), known: Boolean(address) };
+  return { hash: createHmac('sha256', getJwtSecret()).update(`waka.first-visit.source\0${address ?? 'unknown'}`).digest('hex'), known: Boolean(address) };
 }
 
 /** The browser's own session, read from its cookie only (a guest never

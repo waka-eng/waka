@@ -7,7 +7,7 @@
  * the passkey is a software authenticator built here on node:crypto (a real
  * P-256 key, real CBOR, real signatures), so `@simplewebauthn/server`
  * verifies it exactly as it verifies a phone. Routes, middleware, sessions,
- * the save, its job, the keep, the email link and every SQL constraint run
+ * the save, its job, the keep, Google's callback and every SQL constraint run
  * for real. All data is synthetic. */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -26,9 +26,8 @@ vi.mock('../lib/google-oauth.js', () => ({
 }));
 import { app } from '../index.js';
 import { eraseAccount } from '../lib/account-erasure.js';
-import { clearExpiredLinkPasswords, localEmailOutbox } from '../lib/email-link.js';
 import { sweepExpiredGuests } from '../lib/first-visit.js';
-import { issueSignInChallenge } from '../lib/passkeys.js';
+import { issueSignInChallenge, usedChallengeExpiry } from '../lib/passkeys.js';
 import { setDefaultModelProviderForTests, type ModelProvider } from '../lib/model-provider.js';
 import { drainBackgroundJobs } from '../lib/queue.js';
 
@@ -37,7 +36,6 @@ let t: TestDatabase;
 beforeAll(async () => { t = await createTestDatabase(); state.db = t.db as ReturnType<typeof getDb>; });
 beforeEach(async () => {
   await t.truncateAll();
-  localEmailOutbox.length = 0;
   vi.stubEnv('WAKA_FIRST_VISIT', '1');
   vi.stubEnv('WAKA_STAGE', 'test');
   vi.stubEnv('WAKA_SIGNUP_ADMISSION', 'off');
@@ -71,19 +69,10 @@ class Browser {
     const headers: Record<string, string> = { Origin: this.origin, ...(this.forwarded ? { 'X-Forwarded-For': this.forwarded } : {}), ...extra };
     if (this.cookies.size) headers.Cookie = this.header();
     if (body !== undefined) headers['Content-Type'] = 'application/json';
-    const response = this.take(await app.request(path, { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}), redirect: 'manual' }));
-    /* a link is mailed by the worker: run it, as the deployed worker would */
-    if (/^\/api\/auth\/(?:email-link|keep\/password)$/.test(path)) await deliverMail();
-    return response;
+    return this.take(await app.request(path, { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}), redirect: 'manual' }));
   }
   get(path: string) { return this.send('GET', path); }
   post(path: string, body: unknown = {}) { return this.send('POST', path, body); }
-}
-/** Run only the queued mail, as the worker would right after the request. */
-async function deliverMail() {
-  await t.sql`UPDATE background_jobs SET run_after = run_after + interval '1 day' WHERE type <> 'send_email_link' AND status = 'pending'`;
-  await drainBackgroundJobs({ limit: 10, now: new Date(Date.now() + 1000) });
-  await t.sql`UPDATE background_jobs SET run_after = run_after - interval '1 day' WHERE type <> 'send_email_link' AND status = 'pending'`;
 }
 async function guest(browser = new Browser()) {
   const response = await browser.post('/api/auth/guest', {});
@@ -94,15 +83,18 @@ async function guest(browser = new Browser()) {
 async function saveWords(browser: Browser, text: string) {
   return browser.send('POST', '/api/inspirations', { text }, { 'Idempotency-Key': randomUUID() });
 }
-const tokenIn = (link: string) => new URL(link).searchParams.get('link')!;
-/** Keep by password: the address is proven by the link it is sent, opened
-    in the same browser, before the password is set. */
+/** Keep by password: on the same terms as `/signup`. */
 async function keepByPassword(browser: Browser, email: string, password = 'synthetic-password') {
-  const asked = await browser.post('/api/auth/keep/password', { email, password });
-  expect(await asked.json()).toEqual({ sent: true });
-  const message = localEmailOutbox.at(-1)!;
-  expect(message.to).toBe(email);
-  return browser.post('/api/auth/email-link/complete', { token: tokenIn(message.link) });
+  return browser.post('/api/auth/keep/password', { email, password });
+}
+/** A Google sign in, its token exchange faked, for an identity at `email`. */
+async function googleSignIn(browser: Browser, email: string, sub = `google-${email}`) {
+  const start = await browser.get('/api/auth/google/login');
+  const oauthState = new URL(start.headers.get('Location')!).searchParams.get('state')!;
+  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ id_token: `${encode({ alg: 'none' })}.${encode({ iss: 'https://accounts.google.com',
+    aud: 'test-google-client', exp: Math.floor(Date.now() / 1000) + 60, sub, email, email_verified: true })}.signature` }), { status: 200 })));
+  return browser.get(`/api/auth/google/callback?code=c&state=${oauthState}`);
 }
 
 describe('with the flag off, no guest is made, and nobody is locked out', () => {
@@ -112,7 +104,6 @@ describe('with the flag off, no guest is made, and nobody is locked out', () => 
     expect(await (await browser.get('/api/auth/first-visit')).json()).toMatchObject({ enabled: false });
     expect((await browser.post('/api/auth/guest', {})).status).toBe(404);
     expect((await browser.post('/api/auth/passkey/sign-in/options', {})).status).toBe(200);
-    expect((await browser.post('/api/auth/email-link', { email: 'a@example.test', intent: 'sign_in' })).status).toBe(200);
     expect((await browser.get('/api/auth/signup-admission?flow=guest')).status).toBe(400);
     expect(await t.sql`SELECT id FROM accounts`).toHaveLength(0);
   });
@@ -255,41 +246,44 @@ describe('keeping it', () => {
     expect(await (await browser.post('/api/auth/keep/password', { email: `${randomUUID()}@example.test`, password: 'synthetic-password' })).json()).toMatchObject({ code: 'not_guest' });
   });
 
-  it('sets no password before the address is proven: the asking alone changes nothing', async () => {
-    const { browser, account } = await guest();
-    expect((await browser.post('/api/auth/keep/password', { email: `${randomUUID()}@example.test`, password: 'synthetic-password' })).status).toBe(200);
-    expect(await t.sql`SELECT password_hash, guest_expires_at IS NOT NULL AS guest FROM accounts WHERE id=${account.id}`).toEqual([{ password_hash: null, guest: true }]);
-  });
-
-  it('never into an address that already has an account, and never says so before the mailbox does', async () => {
+  it('never into an address that already has an account, said as /signup says it', async () => {
     const email = `${randomUUID()}@example.test`;
     expect((await new Browser().post('/api/auth/signup', { email, password: 'synthetic-password' })).status).toBe(201);
     const { browser } = await guest();
-    /* the answer to the asking is the same as for a free address */
     const taken = await keepByPassword(browser, email);
     expect(taken.status).toBe(409);
     expect(await taken.json()).toMatchObject({ code: 'email_taken' });
     expect(await (await browser.get('/api/auth/me')).json()).toMatchObject({ account: { guest: true } });
-    expect((await browser.post('/api/auth/email-link/complete', { token: tokenIn(localEmailOutbox.at(-1)!.link) })).status).toBe(400);
     expect((await browser.post('/api/auth/keep/password', { email: 'someone@waka.invalid', password: 'synthetic-password' })).status).toBe(400);
   });
 
-  it('is tried a few times per guest, not forever', async () => {
+  it('cannot sweep addresses: a guest hitting taken ones runs out of tries', async () => {
+    const taken: string[] = [];
+    for (let i = 0; i < 11; i += 1) { const email = `${randomUUID()}@example.test`; taken.push(email); await t.sql`INSERT INTO accounts(email) VALUES (${email})`; }
     const { browser } = await guest();
-    for (let i = 0; i < 3; i += 1) expect((await browser.post('/api/auth/keep/password', { email: `${randomUUID()}@example.test`, password: 'synthetic-password' })).status).toBe(200);
-    expect((await browser.post('/api/auth/keep/password', { email: `${randomUUID()}@example.test`, password: 'synthetic-password' })).status).toBe(429);
+    for (const email of taken.slice(0, 10)) expect((await keepByPassword(browser, email)).status).toBe(409);
+    expect((await keepByPassword(browser, taken[10]!)).status).toBe(429);
+    expect((await keepByPassword(browser, `${randomUUID()}@example.test`)).status).toBe(429);
+  });
+
+  it('marks a password keep unproven, so the address\'s real owner signing in with Google drops a planted password', async () => {
+    const email = `${randomUUID()}@example.test`;
+    const { browser, account } = await guest();
+    expect((await keepByPassword(browser, email)).status).toBe(200);
+    expect(await t.sql`SELECT email_verified_at FROM accounts WHERE id=${account.id}`).toEqual([{ email_verified_at: null }]);
+    expect((await googleSignIn(new Browser(), email)).status).toBe(302);
+    expect(await t.sql`SELECT password_hash, email_verified_at IS NOT NULL AS verified FROM accounts WHERE id=${account.id}`).toEqual([{ password_hash: null, verified: true }]);
+    /* the session the planter held is gone with it */
+    expect((await browser.get('/api/auth/me')).status).toBe(401);
   });
 
   it('once, when two keeps race', async () => {
     const { browser, account } = await guest();
-    for (let i = 0; i < 2; i += 1) await browser.post('/api/auth/keep/password', { email: `${randomUUID()}@example.test`, password: 'synthetic-password' });
-    const [first, second] = localEmailOutbox.map((message) => tokenIn(message.link));
     const [a, b] = await Promise.all([
-      browser.post('/api/auth/email-link/complete', { token: first }),
-      browser.post('/api/auth/email-link/complete', { token: second }),
+      keepByPassword(browser, `${randomUUID()}@example.test`),
+      keepByPassword(browser, `${randomUUID()}@example.test`),
     ]);
-    /* the first keep ends the guest session, and the link bound to it with it */
-    expect([a.status, b.status].filter((status) => status === 200)).toHaveLength(1);
+    expect([a.status, b.status].sort()).toEqual([200, 410]);
     const [row] = await t.sql`SELECT guest_expires_at FROM accounts WHERE id=${account.id}`;
     expect(row.guest_expires_at).toBeNull();
     expect(await t.sql`SELECT s.id FROM sessions s JOIN profiles p ON p.id=s.profile_id WHERE p.account_id=${account.id}`).toHaveLength(1);
@@ -318,106 +312,6 @@ describe('keeping it', () => {
     const refused = await other.browser.get(`/api/auth/google/callback?code=c&state=${otherState}`);
     expect(new URL(refused.headers.get('Location')!).searchParams.get('error')).toBe('keep_account_exists');
     expect(await (await other.browser.get('/api/auth/me')).json()).toMatchObject({ account: { id: other.account.id, guest: true } });
-  });
-});
-
-describe('an email link', () => {
-  async function account() {
-    const email = `${randomUUID()}@example.test`;
-    expect((await new Browser().post('/api/auth/signup', { email, password: 'synthetic-password' })).status).toBe(201);
-    return email;
-  }
-
-  it('signs a returning person in once, from a POST, and answers the same for an unknown address', async () => {
-    const email = await account();
-    const browser = new Browser();
-    expect(await (await browser.post('/api/auth/email-link', { email, intent: 'sign_in' })).json()).toEqual({ sent: true });
-    expect(await (await browser.post('/api/auth/email-link', { email: `${randomUUID()}@example.test`, intent: 'sign_in' })).json()).toEqual({ sent: true });
-    expect(localEmailOutbox).toHaveLength(1);
-    const message = localEmailOutbox[0]!;
-    expect(message.to).toBe(email);
-    expect(new URL(message.link).origin).toBe(WEB);
-    const token = tokenIn(message.link);
-    expect(await t.sql`SELECT token_hash FROM email_link_tokens WHERE token_hash=${token}`).toHaveLength(0);
-    expect(await t.sql`SELECT token_hash FROM email_link_tokens WHERE token_hash=${createHash('sha256').update(token).digest('hex')}`).toHaveLength(1);
-    const done = await browser.post('/api/auth/email-link/complete', { token });
-    expect(done.status).toBe(200);
-    expect(await (await browser.get('/api/auth/me')).json()).toMatchObject({ account: { email } });
-    expect((await new Browser().post('/api/auth/email-link/complete', { token })).status).toBe(400);
-  });
-
-  it('opened in another browser, names the account and waits to be asked (no login CSRF)', async () => {
-    const email = await account();
-    await new Browser().post('/api/auth/email-link', { email, intent: 'sign_in' });
-    const token = tokenIn(localEmailOutbox[0]!.link);
-    const elsewhere = new Browser();
-    const asked = await elsewhere.post('/api/auth/email-link/complete', { token });
-    expect(asked.status).toBe(409);
-    const body = await asked.json() as any;
-    expect(body.code).toBe('link_confirm');
-    expect(body.email).toMatch(/^.•+@example\.test$/);
-    expect(body.email).not.toBe(email);
-    expect(elsewhere.cookies.has('waka_session')).toBe(false);
-    const confirmed = await elsewhere.post('/api/auth/email-link/complete', { token, confirm: true });
-    expect(confirmed.status).toBe(200);
-    expect(await (await elsewhere.get('/api/auth/me')).json()).toMatchObject({ account: { email } });
-  });
-
-  it('asked again, resends the same link at most once a minute; a stranger asking can never lock the owner out', async () => {
-    const email = await account();
-    for (let i = 0; i < 25; i += 1) expect((await new Browser().post('/api/auth/email-link', { email, intent: 'sign_in' })).status).toBe(200);
-    expect(await t.sql`SELECT count(*)::int AS n FROM email_link_tokens WHERE email=${email}`).toEqual([{ n: 1 }]);
-    expect(localEmailOutbox).toHaveLength(1);
-    /* a minute later the owner asks: the same link, mailed again */
-    await t.sql`UPDATE email_link_tokens SET sent_at = now() - interval '2 minutes'`;
-    const owner = new Browser();
-    expect((await owner.post('/api/auth/email-link', { email, intent: 'sign_in' })).status).toBe(200);
-    expect(localEmailOutbox).toHaveLength(2);
-    expect(localEmailOutbox[1]!.link).toBe(localEmailOutbox[0]!.link);
-    expect((await owner.post('/api/auth/email-link/complete', { token: tokenIn(localEmailOutbox[1]!.link), confirm: true })).status).toBe(200);
-  });
-
-  it('answers at once and alike, and enqueues mail only for an address with an account', async () => {
-    const email = await account();
-    const unknown = `${randomUUID()}@example.test`;
-    const answers = [];
-    for (const address of [email, unknown]) answers.push(await (await new Browser().post('/api/auth/email-link', { email: address, intent: 'sign_in' })).json());
-    expect(answers).toEqual([{ sent: true }, { sent: true }]);
-    expect(await t.sql`SELECT payload->>'linkId' AS link FROM background_jobs WHERE type = 'send_email_link'`).toHaveLength(1);
-    expect(localEmailOutbox.map((message) => message.to)).toEqual([email]);
-  });
-
-  it('expires', async () => {
-    const email = await account();
-    await new Browser().post('/api/auth/email-link', { email, intent: 'sign_in' });
-    await t.sql`UPDATE email_link_tokens SET created_at = now() - interval '1 hour', expires_at = now() - interval '1 second'`;
-    expect((await new Browser().post('/api/auth/email-link/complete', { token: tokenIn(localEmailOutbox[0]!.link), confirm: true })).status).toBe(400);
-  });
-
-  it('keeps a first visit only in the browser that asked, once', async () => {
-    const { browser, profile } = await guest();
-    const email = `${randomUUID()}@example.test`;
-    expect((await browser.post('/api/auth/email-link', { email, intent: 'keep' })).status).toBe(200);
-    const token = tokenIn(localEmailOutbox[0]!.link);
-    /* Someone else's browser, a stranger's guest, or nobody: refused, unspent. */
-    expect((await new Browser().post('/api/auth/email-link/complete', { token })).status).toBe(403);
-    const stranger = await guest(new Browser());
-    expect((await stranger.browser.post('/api/auth/email-link/complete', { token })).status).toBe(403);
-    expect(await (await stranger.browser.get('/api/auth/me')).json()).toMatchObject({ account: { guest: true } });
-    const done = await browser.post('/api/auth/email-link/complete', { token });
-    expect(done.status).toBe(200);
-    expect(await done.json()).toMatchObject({ account: { guest: false, email }, profile: { id: profile.id } });
-    expect((await browser.post('/api/auth/email-link/complete', { token })).status).toBe(400);
-  });
-
-  it('will not keep into an address that has an account, and tells only the mailbox', async () => {
-    const email = await account();
-    const { browser } = await guest();
-    expect(await (await browser.post('/api/auth/email-link', { email, intent: 'keep' })).json()).toEqual({ sent: true });
-    expect((await new Browser().post('/api/auth/email-link', { email, intent: 'keep' })).status).toBe(409);
-    const done = await browser.post('/api/auth/email-link/complete', { token: tokenIn(localEmailOutbox[0]!.link) });
-    expect(await done.json()).toMatchObject({ code: 'email_taken' });
-    expect(await (await browser.get('/api/auth/me')).json()).toMatchObject({ account: { guest: true } });
   });
 });
 
@@ -498,6 +392,29 @@ describe('a passkey', () => {
     expect((await new Browser().post('/api/auth/passkey/sign-in/verify', { response: device.assert(forged) })).status).toBe(401);
     const stale = { challenge: Buffer.from(issueSignInChallenge(Date.now() - 6 * 60_000)).toString('base64url') };
     expect((await new Browser().post('/api/auth/passkey/sign-in/verify', { response: device.assert(stale) })).status).toBe(401);
+  });
+
+  it('accepts a challenge just inside its five minutes once, and keeps it used past the last moment it could be accepted', async () => {
+    const { browser } = await guest();
+    const device = new SoftAuthenticator();
+    const { options } = await (await browser.post('/api/auth/passkey/register/options', {})).json() as any;
+    expect((await browser.post('/api/auth/passkey/register/verify', { response: device.register(options) })).status).toBe(200);
+    const issued = Date.now() - 5 * 60_000 + 2_000;
+    const late = { challenge: Buffer.from(issueSignInChallenge(issued)).toString('base64url') };
+    const assertion = device.assert(late);
+    expect((await new Browser().post('/api/auth/passkey/sign-in/verify', { response: assertion })).status).toBe(200);
+    const [used] = await t.sql`SELECT expires_at, created_at FROM webauthn_challenges WHERE purpose = 'sign_in'`;
+    /* the row outlives the acceptance window (issued + five minutes) by the skew and a margin */
+    expect(new Date(used.expires_at).getTime()).toBe(usedChallengeExpiry(issued).getTime());
+    expect(new Date(used.expires_at).getTime() - (issued + 5 * 60_000)).toBeGreaterThanOrEqual(90_000);
+    expect(new Date(used.expires_at).getTime()).toBeGreaterThan(new Date(used.created_at).getTime());
+    /* pruning (which another sign in runs) leaves it, and the replay is refused */
+    const other = (await (await new Browser().post('/api/auth/passkey/sign-in/options', {})).json() as any).options;
+    expect((await new Browser().post('/api/auth/passkey/sign-in/verify', { response: device.assert(other) })).status).toBe(200);
+    expect((await new Browser().post('/api/auth/passkey/sign-in/verify', { response: assertion })).status).toBe(401);
+    /* and just outside the window, refused outright */
+    const expired = { challenge: Buffer.from(issueSignInChallenge(Date.now() - 5 * 60_000 - 2_000)).toString('base64url') };
+    expect((await new Browser().post('/api/auth/passkey/sign-in/verify', { response: device.assert(expired) })).status).toBe(401);
   });
 
   it('answers a registration only for the session that asked', async () => {
@@ -590,48 +507,7 @@ describe('the review fixes', () => {
 });
 
 describe('round two', () => {
-  async function account(password = 'synthetic-password') {
-    const email = `${randomUUID()}@example.test`;
-    const owner = new Browser();
-    expect((await owner.post('/api/auth/signup', { email, password })).status).toBe(201);
-    return { email, owner };
-  }
-
-  it('an email link proving an address drops a password nobody proved, and every session it minted', async () => {
-    const { email, owner } = await account();
-    const reader = new Browser();
-    await reader.post('/api/auth/email-link', { email, intent: 'sign_in' });
-    expect((await reader.post('/api/auth/email-link/complete', { token: tokenIn(localEmailOutbox.at(-1)!.link) })).status).toBe(200);
-    expect(await t.sql`SELECT password_hash, email_verified_at IS NOT NULL AS verified FROM accounts WHERE email=${email}`).toEqual([{ password_hash: null, verified: true }]);
-    expect((await owner.get('/api/auth/me')).status).toBe(401);
-    expect((await reader.get('/api/auth/me')).status).toBe(200);
-  });
-
-  it('a proven address keeps its password: kept by a link, then Google signs in', async () => {
-    const { browser, account: kept } = await guest();
-    const email = `${randomUUID()}@example.test`;
-    expect((await keepByPassword(browser, email)).status).toBe(200);
-    expect(await t.sql`SELECT email_verified_at IS NOT NULL AS verified FROM accounts WHERE id=${kept.id}`).toEqual([{ verified: true }]);
-    const google = new Browser();
-    const start = await google.get('/api/auth/google/login');
-    const oauthState = new URL(start.headers.get('Location')!).searchParams.get('state')!;
-    const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ id_token: `${encode({ alg: 'none' })}.${encode({ iss: 'https://accounts.google.com',
-      aud: 'test-google-client', exp: Math.floor(Date.now() / 1000) + 60, sub: `google-${email}`, email, email_verified: true })}.signature` }), { status: 200 })));
-    expect((await google.get(`/api/auth/google/callback?code=c&state=${oauthState}`)).status).toBe(302);
-    const [row] = await t.sql`SELECT password_hash, google_sub FROM accounts WHERE id=${kept.id}`;
-    expect(row.password_hash).not.toBeNull();
-    expect(row.google_sub).toBe(`google-${email}`);
-    expect((await browser.get('/api/auth/me')).status).toBe(200);
-  });
-
-  it('caps new links per source and stage, never per address', async () => {
-    vi.stubEnv('WAKA_EMAIL_LINK_UNKNOWN_SOURCE_HOUR', '2');
-    for (let i = 0; i < 2; i += 1) expect((await new Browser().post('/api/auth/email-link', { email: `${randomUUID()}@example.test`, intent: 'sign_in' })).status).toBe(200);
-    expect((await new Browser().post('/api/auth/email-link', { email: `${randomUUID()}@example.test`, intent: 'sign_in' })).status).toBe(429);
-  });
-
-  it('a Google-proven account from before the migration keeps everything when an email link first proves it', async () => {
+  it('a Google-proven account from before the migration is backfilled and keeps everything', async () => {
     const email = `${randomUUID()}@example.test`;
     const [old] = await t.sql`INSERT INTO accounts(email, password_hash, google_sub, email_verified_at, created_at)
       VALUES (${email}, '$2a$04$syntheticsyntheticsyntheticsynthetiOOOOOOOOOOOOOOOOOOOO', ${'google-' + email}, NULL, now() - interval '1 year') RETURNING id`;
@@ -640,15 +516,14 @@ describe('round two', () => {
     const sqlText = readFileSync(resolve(__dirname, '../../../../drizzle/migrations/0100_first_visit.sql'), 'utf8');
     const backfill = /UPDATE "accounts" SET "email_verified_at" = "created_at" WHERE "email_verified_at" IS NULL AND "google_sub" IS NOT NULL;/.exec(sqlText)![0];
     await t.sql.unsafe(backfill);
-    const reader = new Browser();
-    await reader.post('/api/auth/email-link', { email, intent: 'sign_in' });
-    expect((await reader.post('/api/auth/email-link/complete', { token: tokenIn(localEmailOutbox.at(-1)!.link) })).status).toBe(200);
+    expect(await t.sql`SELECT email_verified_at IS NOT NULL AS verified FROM accounts WHERE id=${old.id}`).toEqual([{ verified: true }]);
+    expect((await googleSignIn(new Browser(), email)).status).toBe(302);
     const [row] = await t.sql`SELECT password_hash, google_sub FROM accounts WHERE id=${old.id}`;
     expect(row.password_hash).not.toBeNull();
     expect(row.google_sub).toBe(`google-${email}`);
   });
 
-  it('a legacy password-only account is not backfilled, and loses its unproven password when a link proves the address', async () => {
+  it('a legacy password-only account is not backfilled, and loses its unproven password when Google proves the address', async () => {
     const email = `${randomUUID()}@example.test`;
     const [old] = await t.sql`INSERT INTO accounts(email, password_hash, email_verified_at, created_at)
       VALUES (${email}, '$2a$04$syntheticsyntheticsyntheticsynthetiOOOOOOOOOOOOOOOOOOOO', NULL, now() - interval '1 year') RETURNING id`;
@@ -656,9 +531,7 @@ describe('round two', () => {
     const sqlText = readFileSync(resolve(__dirname, '../../../../drizzle/migrations/0100_first_visit.sql'), 'utf8');
     await t.sql.unsafe(/UPDATE "accounts" SET "email_verified_at" = "created_at" WHERE "email_verified_at" IS NULL AND "google_sub" IS NOT NULL;/.exec(sqlText)![0]);
     expect(await t.sql`SELECT email_verified_at FROM accounts WHERE id=${old.id}`).toEqual([{ email_verified_at: null }]);
-    const reader = new Browser();
-    await reader.post('/api/auth/email-link', { email, intent: 'sign_in' });
-    expect((await reader.post('/api/auth/email-link/complete', { token: tokenIn(localEmailOutbox.at(-1)!.link) })).status).toBe(200);
+    expect((await googleSignIn(new Browser(), email)).status).toBe(302);
     expect(await t.sql`SELECT password_hash FROM accounts WHERE id=${old.id}`).toEqual([{ password_hash: null }]);
   });
 
@@ -683,7 +556,7 @@ describe('round two', () => {
     expect((await browser.post('/api/auth/guest', {})).status).toBe(201);
   });
 
-  it('a deployed stage that cannot tell visitors apart makes no guest and sends no link', async () => {
+  it('a deployed stage that cannot tell visitors apart makes no guest, and still signs people in', async () => {
     vi.stubEnv('WAKA_STAGE', 'development');
     vi.stubEnv('SST_RESOURCE_App', '{"name":"waka","stage":"development"}');
     vi.stubEnv('PUBLIC_WEB_URL', 'https://dev.waka.im');
@@ -691,19 +564,8 @@ describe('round two', () => {
     expect(await (await browser.get('/api/auth/first-visit')).json()).toMatchObject({ enabled: false });
     expect((await browser.post('/api/auth/guest', {})).status).toBe(404);
     expect((await browser.get('/api/auth/signup-admission?flow=guest')).status).toBe(400);
-    /* (no mail sender on a deployed stage yet, so no link either way) */
-    expect((await browser.post('/api/auth/email-link', { email: 'a@example.test', intent: 'sign_in' })).status).not.toBe(200);
-    /* a way back in is never refused for it: one shared, capped bucket */
+    /* a way back in is never refused for it: passkey challenges are stateless */
     expect((await browser.post('/api/auth/passkey/sign-in/options', {})).status).toBe(200);
-  });
-
-  it('never keeps a pending password past its link', async () => {
-    const { browser } = await guest();
-    await browser.post('/api/auth/keep/password', { email: `${randomUUID()}@example.test`, password: 'synthetic-password' });
-    expect(await t.sql`SELECT count(*)::int AS n FROM email_link_tokens WHERE password_hash IS NOT NULL`).toEqual([{ n: 1 }]);
-    await t.sql`UPDATE email_link_tokens SET created_at = now() - interval '20 minutes', expires_at = now() - interval '1 second'`;
-    expect(await clearExpiredLinkPasswords(state.db)).toBe(1);
-    expect(await t.sql`SELECT count(*)::int AS n FROM email_link_tokens WHERE password_hash IS NOT NULL`).toEqual([{ n: 0 }]);
   });
 
   it('with the flag off, a guest still hears its lines and sees its pictures', async () => {

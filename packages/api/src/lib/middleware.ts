@@ -127,7 +127,7 @@ export function guestMayPass(method: string, path: string): boolean {
  * WITH THE FIRST VISIT TURNED OFF, A GUEST MAY STILL KEEP. Nobody loses
  * what they saved because a flag moved: a guest made while it was on can
  * still read its own saves, name itself and keep them (a passkey here; an
- * email link and Google through their own routes) for its remaining days.
+ * password and Google through their own routes) for its remaining days.
  * It can no longer save, so nothing new reaches a model.
  */
 const KEEPING_ROUTES: Array<[string, RegExp]> = [

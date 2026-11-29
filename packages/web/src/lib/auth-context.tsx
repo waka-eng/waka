@@ -235,7 +235,7 @@ export interface AuthContextValue {
   updateProfile: (input: UpdateProfileInput) => Promise<ApiViewer>;
   deleteAccount: () => Promise<void>;
   /** Take a viewer the server just answered with (a first visit begun or
-      kept, a passkey or email link sign in) as the session's own. */
+      kept, a passkey sign in) as the session's own. */
   adoptViewer: (next: ApiViewer) => void;
 }
 

@@ -125,7 +125,7 @@ export interface SessionPayload extends JWTPayload {
  * work. Throws loudly if neither is set — silently signing with an empty
  * secret would be a critical security bug.
  */
-function getJwtSecret(): string {
+export function getJwtSecret(): string {
   const secret = process.env.JWT_SECRET ?? process.env.AUTH_SECRET;
   if (!secret) {
     throw new Error(

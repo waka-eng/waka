@@ -37,9 +37,9 @@ export const accounts = pgTable(
      * the coordinator's decision for the first visit; this reverses the
      * column's removal in drizzle/migrations/0010_the_address_stays_unproven.sql
      * ONLY as a record, and gates nothing a person does: joining, saving and
-     * signing in never read it). Set by Google (`email_verified`), and by an
-     * email link opened by its recipient (sign in, or keeping a first visit).
-     * Read by one thing: `reproveAccountEmail` in `lib/account-reproof.ts`,
+     * signing in never read it). Set by Google (`email_verified`), at sign in
+     * and when a first visit is kept with Google; a password never proves it.
+     * Read by one thing: `applyReproof` in `lib/account-reproof.ts`,
      * which drops an unproven password when the address is proven, and
      * leaves a proven account's password alone.
      */

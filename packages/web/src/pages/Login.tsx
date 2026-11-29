@@ -601,7 +601,7 @@ type Mode = "login" | "signup";
  * (built with `VITE_FIRST_VISIT=1` AND the API's `WAKA_FIRST_VISIT=1`), a
  * new visitor meets the creature and saves before any account exists
  * (`components/FirstVisit.tsx`), and a returning one finds a passkey,
- * Google and an email link there. With either flag off, or in the
+ * Google and a password there. With either flag off, or in the
  * installed app, or on a stage that cannot check a human, this is today's
  * door, unchanged, and a build without the flag never even asks.
  */
@@ -623,7 +623,6 @@ function DoorWithPasskeys(): JSX.Element {
   return <TodaysDoor passkeys={passkeys} />;
 }
 function DoorOrFirstVisit(): JSX.Element {
-  const location = useLocation();
   const { account, isLoading } = useAuth();
   const [config, setConfig] = useState<FirstVisitConfiguration | null | undefined>(undefined);
   useEffect(() => {
@@ -633,8 +632,7 @@ function DoorOrFirstVisit(): JSX.Element {
   }, []);
   /* A neutral ground while both answers are out, so neither face flashes. */
   if (config === undefined || isLoading) return <main className="waka-first" aria-busy="true" />;
-  const link = new URLSearchParams(location.search).has("link");
-  if (!config?.enabled || config.admission.mode === "closed" || (account && !account.guest && !link)) return <TodaysDoor passkeys={config?.passkeys === true} />;
+  if (!config?.enabled || config.admission.mode === "closed" || (account && !account.guest)) return <TodaysDoor passkeys={config?.passkeys === true} />;
   return (
     <Suspense fallback={<main className="waka-first" aria-busy="true" />}>
       <FirstVisit config={config} locale={readStoredLocale()} />
@@ -852,8 +850,8 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
             button is the same button, in the place an alternative goes. */}
         <OrDivider locale={locale} />
 
-        {/* A PASSKEY AND A MAILED LINK OPEN ON THIS DOOR TOO, whatever the
-            first visit's flags say (`DoorWaysBack`). */}
+        {/* A PASSKEY SIGNS IN ON THIS DOOR TOO, whatever the first visit's
+            flags say (`DoorWaysBack`). */}
         <DoorWaysBack locale={locale} passkeys={passkeys} />
         <GoogleSignInButton locale={locale} returnTo={resolveRedirect(location)} needsVerification={oauthErrorCode === "signup_verification_required" || oauthErrorCode === "signup_admission_used" || oauthErrorCode === "signup_busy" || oauthErrorCode === "signup_closed"} />
         {(!returning || mode === "signup") && <p className="field-hint login-google-hint">{t(locale, "loginGoogleDataUse")}</p>}

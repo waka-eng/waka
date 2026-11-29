@@ -3,20 +3,20 @@
  *
  * The account pre-hijacking shape: someone signs up with a password for an
  * address they do not own (nothing proves an address at password signup),
- * and the real owner later proves the address, by Google or by an email
- * link, and is handed a session into an account whose password a stranger
+ * and the real owner later proves the address (by Google) and is handed a session into an account whose password a stranger
  * still knows. So when an address is proven for an account whose address
  * was NEVER proven before, the password on it is dropped, and with it every
  * credential it could have minted: sessions, standing keys, pending sign-in
  * codes, passkeys, and the publication choices that credential made.
  *
  * An account whose address was already proven (`email_verified_at`: a
- * Google sign-in, an email link, a first visit kept by a link) keeps its
+ * Google sign in, or a first visit kept with Google) keeps its
  * password: the person who set it is the person who reads the mail.
  *
- * ONE HELPER, used by Google's link path and the email link's sign in, in
- * the caller's transaction, under the account's row lock, before the caller
- * mints the session it is about to hand out.
+ * ONE HELPER, used by Google's link path today (and by any later way of
+ * proving an address, such as an email link), in the caller's transaction,
+ * under the account's row lock, before the caller mints the session it is
+ * about to hand out.
  */
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 
@@ -26,15 +26,8 @@ import type { getDb } from './db.js';
 type Db = ReturnType<typeof getDb>;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
-export async function reproveAccountEmail(tx: Tx, accountId: string, now = new Date()): Promise<{ found: boolean; wiped: boolean }> {
-  const [current] = await tx.select({ passwordHash: accounts.passwordHash, emailVerifiedAt: accounts.emailVerifiedAt })
-    .from(accounts).where(eq(accounts.id, accountId)).limit(1).for('update');
-  if (!current) return { found: false, wiped: false };
-  return { found: true, wiped: await applyReproof(tx, accountId, current, now) };
-}
-
-/** The same, for a caller that already holds the account row locked and
-    read (Google's link path, which checks its subject under that lock). */
+/** For a caller that already holds the account row locked and read
+    (Google's link path, which checks its subject under that lock). */
 export async function applyReproof(tx: Tx, accountId: string, current: { passwordHash: string | null; emailVerifiedAt?: Date | null },
   now = new Date(), also: Partial<typeof accounts.$inferInsert> = {}): Promise<boolean> {
   const wipe = !current.emailVerifiedAt && current.passwordHash !== null && current.passwordHash !== undefined;
