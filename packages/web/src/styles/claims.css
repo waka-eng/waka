@@ -2228,15 +2228,19 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    2026-11-28). The home press is 44px wide, set 20px in from the window's
    left edge (or its safe-area line), so the lane is 20 to 64. The column
    starts at the page's 16px phone gutter or, on a wide window, where the
-   650px measure centres. At 390 this padding is 54, putting the words at
-   70, 6px past the press; at 1280 the column starts at 315 and the padding
-   stays 24. The left padding is whatever keeps the words 6px past the
-   press, never under the usual 24px; the right keeps the usual 24px, as
-   nothing sits there (code review, 2026-11-28). */
+   650px measure centres. At 390 this padding is 60, putting the cards'
+   edge at 76, 12px past the press; at 1280 the column starts at 315 and the
+   padding stays 24. The left padding is whatever keeps the cards 12px past
+   the press, never under the usual 24px; the right keeps the usual 24px, as
+   nothing sits there (code review, 2026-11-28). 6px became 12 when the
+   cards became held light with a soft shadow (founder, 2026-11-28: the
+   star "sits on the seam" between the first two cards): the star is fixed
+   at the window's middle, so as the list scrolls it passes every seam, and
+   only the lane beside the cards keeps it off them. */
 /* Two classes on the page, so it outranks the phone's one-gutter rule
    (`.waka-over:not(.waka-over--note)`, later in this layer). */
 .waka-page.waka-page--timeless .waka-over {
-  padding-inline: max(var(--sp-24), calc(max(var(--sp-20), env(safe-area-inset-left, 0px)) + var(--waka-corner) + var(--sp-6) - max(var(--sp-16), (100vw - 650px) / 2))) var(--sp-24);
+  padding-inline: max(var(--sp-24), calc(max(var(--sp-20), env(safe-area-inset-left, 0px)) + var(--waka-corner) + var(--sp-12) - max(var(--sp-16), (100vw - 650px) / 2))) var(--sp-24);
 }
 
 /* ═══ THE GROUND, BEFORE THE FIRST PRINCIPLE ═════════════════════════════
@@ -5146,9 +5150,11 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background-image: var(--jar-grain, none);
-  background-size: var(--jar-grain-size, 128px);
-  background-repeat: repeat;
+  /* NO GRAIN ON AN INTERFACE SURFACE (founder, 2026-11-28: "the grainy
+     feel looked a bit weird ... do more like bubbly but not like noisy
+     gradient styles"). The tile stays the creature's and the world's; the
+     bubble's light is `material.css`'s. */
+  background-image: none;
   opacity: var(--grain-strength);
   pointer-events: none;
 }

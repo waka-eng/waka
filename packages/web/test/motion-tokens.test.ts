@@ -96,6 +96,7 @@ describe("reduced motion", () => {
     const keyframes = new Map<string, string>();
     for (const m of all.matchAll(/@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^}]*\})*)\s*\}/g)) keyframes.set(m[1]!, m[2]!);
     const optIns = [...all.matchAll(/\{([^{}]*--reduced-fade:[^{}]*)\}/g)].map(m => m[1]!);
+    expect(optIns.length, "nothing opts into the soft fade").toBeGreaterThan(0);
     for (const body of optIns) {
       const names = [...(body.match(/animation(?:-name)?\s*:\s*([^;]+)/)?.[1] ?? "").matchAll(/(?<![\w-])((?:waka|jar|rm)-[\w-]+)/g)].map(m => m[1]!);
       expect(names.length, `an opt-in without an animation: ${body.trim()}`).toBeGreaterThan(0);

@@ -48,20 +48,9 @@
 /* THE GRAIN, the same tile the door wears (`chrome.css`, `.login-shell::after`):
    these screens have no canvas under them, so without it they would read as
    another app beside the name step that comes first (Law 5). */
-.onb::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 3;
-  pointer-events: none;
-  mix-blend-mode: overlay;
-  opacity: 0.09;
-  background-image: url("data:image/svg+xml;utf8,\
-<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'>\
-<filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/></filter>\
-<rect width='140' height='140' filter='url(%23n)' opacity='0.55'/></svg>");
-  background-repeat: repeat;
-}
+/* The film grain this page wore over its ground is gone with the rest of
+   the interface's grain (founder, 2026-11-28: "bubbly but not like noisy
+   gradient styles"). The world's canvas keeps its own. */
 
 .onb--lift { background: radial-gradient(circle at 50% 46%, var(--onb-ground-lift) 0%, var(--onb-ground) 58%) var(--onb-ground); }
 .onb--deep { background: radial-gradient(circle at 50% 42%, var(--onb-ground-deep) 0%, var(--onb-ground) 58%) var(--onb-ground); }

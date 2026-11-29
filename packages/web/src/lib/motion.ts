@@ -53,7 +53,7 @@ const num = (v: number) => {
 };
 
 /** A curve sampled into CSS `linear()`, the way `motion.css` spells it. */
-export function cssLinear(fn: (t: number) => number, steps: number): string {
+function cssLinear(fn: (t: number) => number, steps: number): string {
   const points = ["0"];
   for (let i = 1; i < steps; i++) {
     const t = i / steps;
