@@ -57,7 +57,12 @@ describe('their nouns, in Korean and without names', () => {
     expect(principleVoiceIssue('Walk a long trail alone before a big choice.', olle, 'en-US')).toBeNull();
     expect(principleVoiceIssue('Go back to Jeju before a big choice.', olle, 'en-US')).toEqual({ reason: 'names_nothing' });
     // Saves that offer only names give the gate nothing to ask for.
-    expect(principleVoiceIssue('Go somewhere quiet before a big choice.', ['Jeju Olle'], 'en-US')).toBeNull();
+    expect(principleVoiceIssue('Go somewhere quiet before a big choice.', ['Again with Minji and Jiho.'], 'en-US')).toBeNull();
+    // Not names: a title's words, a heading, a bullet, Title Case, the word after an ellipsis.
+    expect(properNouns([{ text: 'Walking The Jeju Olle Trail', title: true }])).toEqual(new Set());
+    expect(properNouns(['# Packing For Jeju', '- Ferry tickets for Jeju', 'Notes On The Olle Route And Weather'])).toEqual(new Set());
+    expect(properNouns(['We walked a while… Ferries were late.'])).toEqual(new Set());
+    expect(principleVoiceIssue('Book the ferry to Jeju early.', [{ text: 'Ferry To Jeju', title: true }], 'en-US')).toBeNull();
     // A word written in lower case anywhere is an ordinary word.
     expect(properNouns(['Trail notes.', 'The Trail at dawn.', 'a trail']).has('trail')).toBe(false);
   });
@@ -65,12 +70,23 @@ describe('their nouns, in Korean and without names', () => {
   it('reads what the writer was shown: a link title yes, a hostname or file name no', () => {
     const texts = principleGateTexts({ id: 's', createdAt: new Date('2026-11-01'), kind: 'link', text: '', prompt: null, reflections: [],
       attachments: [
-        { type: 'link', text: null, title: 'How to mend a ceramic bowl', hostname: 'pottery.example', name: null },
+        { type: 'link', text: 'A page about glue and lacquer.', title: 'How to mend a ceramic bowl', hostname: 'pottery.example', name: null },
         { type: 'file', text: null, title: null, hostname: null, name: 'kintsugi-notes.pdf' },
       ] });
-    expect(texts).toEqual(['How to mend a ceramic bowl']);
+    expect(texts).toEqual([{ text: 'How to mend a ceramic bowl', title: true }]);
     expect(principleVoiceIssue('Mend the bowl before buying a new one.', texts, 'en-US')).toBeNull();
     expect(principleVoiceIssue('Visit pottery sites before buying.', texts, 'en-US')).toEqual({ reason: 'names_nothing' });
+  });
+
+  it("reads only the person's own words: never WAKA's question or a machine's description", () => {
+    const texts = principleGateTexts({ id: 's', createdAt: new Date('2026-11-01'), kind: 'note', text: 'The ferry again.',
+      prompt: 'What place do you keep going back to?', reflections: [{ question: 'Why does the harbour matter?', answer: 'The gulls.' }],
+      attachments: [
+        { type: 'image', text: 'Words: last boat 9pm\nImage: a harbour at dusk', title: null, hostname: null, name: null },
+        { type: 'audio', text: 'the engine hum', title: null, hostname: null, name: null },
+      ] });
+    expect(texts.map(row => row.text)).toEqual(['The ferry again.', 'The gulls.', 'last boat 9pm', 'the engine hum']);
+    expect(principleVoiceIssue('Go back to the harbour first.', texts, 'en-US')).toEqual({ reason: 'names_nothing' });
   });
 
   it('refuses the Korean self-help tells', () => {

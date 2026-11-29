@@ -17,7 +17,7 @@
 import type { DistillPrinciplesInput } from './model-provider.js';
 import type { SupportedLocale } from './locales.js';
 import { PRINCIPLE_DISTILL_CONTEXT_MAX, renderPrincipleDistillContext } from './principle-input.js';
-import type { SaveMaterial } from './save-material.js';
+import { splitImageReading, type SaveMaterial } from './save-material.js';
 import {
   KOREAN_BANNED_WORDS, koreanStyleViolations, readingWords, sameStem, stockPhrases, usesDash, withoutQuotes,
 } from './top-of-mind-quality.js';
@@ -57,16 +57,25 @@ function principleStockPhrases(text: string): string[] {
   return [...stockPhrases(text), ...PRINCIPLE_STOCK_PHRASES.flatMap(phrase => { const hit = own.match(phrase); return hit ? [hit[0]] : []; })];
 }
 
-/** What the writer was shown of one save that may count as their nouns:
- * their words, the question it answered, their reflections, every ready
- * attachment reading and a link's title. Not a hostname or a file name,
- * which name a place on the web or disk, not a thing in their life. */
-export function principleGateTexts(save: SaveMaterial): string[] {
-  return [
-    save.text, save.prompt ?? '',
-    ...save.reflections.flatMap(row => [row.answer, row.question]),
-    ...save.attachments.flatMap(row => [row.text ?? '', row.type === 'link' ? row.title ?? '' : '']),
-  ].filter(text => text.trim());
+/** One text the gate reads; a title's words are ordinary words, never names. */
+export interface PrincipleGateSource { text: string; title?: true }
+
+/** Bump when the gate's rules change, so a cached repair is never reused under new rules. */
+export const PRINCIPLE_GATE_VERSION = 'principle-voice-v2';
+
+/** Only the person's own words in what the writer was shown of one save:
+ * what they typed, their reflection answers, a recording's transcript, the
+ * words in an image, a link's title. Never WAKA's onboarding question or a
+ * reflection question, a machine's description of a picture or a page, a
+ * hostname or a file name. */
+export function principleGateTexts(save: SaveMaterial): PrincipleGateSource[] {
+  const out: PrincipleGateSource[] = [{ text: save.text }, ...save.reflections.map(row => ({ text: row.answer }))];
+  for (const row of save.attachments) {
+    if (row.type === 'audio' && row.text) out.push({ text: row.text });
+    else if (row.type === 'image' && row.text) { const { words } = splitImageReading(row.text); if (words) out.push({ text: words }); }
+    else if (row.type === 'link' && row.title) out.push({ text: row.title, title: true });
+  }
+  return out.filter(row => row.text.trim());
 }
 
 /* KOREAN PARTICLES AND ENDINGS, longest first, mirroring the reader's list
@@ -103,34 +112,44 @@ function hangulWords(text: string): string[] {
 const sameHangulStem = (left: string, right: string) =>
   left === right || ([...left].length >= 2 && [...right].length >= 2 && [...left].slice(0, 2).join('') === [...right].slice(0, 2).join(''));
 
-/** Latin words a save writes as names: capitalized mid-sentence or in a run
- * of capitalized words ("Jeju Olle"), and never written in lower case. */
-export function properNouns(sources: readonly string[]): Set<string> {
+const CAPITALIZED = /^\p{Lu}\p{Ll}/u;
+/** A line that is not running prose: a heading, a bullet, or Title Case. */
+function headingLine(line: string): boolean {
+  if (/^\s*(?:#|[-*•·▪◦]|\d+[.)])\s*/u.test(line)) return true;
+  const words = line.match(/\p{Script=Latin}[\p{L}'’]*/gu) ?? [];
+  const long = words.filter(word => word.length > 3);
+  return long.length >= 2 && long.filter(word => CAPITALIZED.test(word)).length >= long.length * 0.8;
+}
+
+/** Latin words the saves write as names: capitalized mid-sentence in
+ * running prose, and never written in lower case anywhere. A title, a
+ * heading, a bullet line and the word after an ellipsis or a sentence end
+ * are not evidence of a name. */
+export function properNouns(sources: ReadonlyArray<string | PrincipleGateSource>): Set<string> {
   const named = new Set<string>(), plain = new Set<string>();
-  for (const text of sources) {
-    const tokens = [...text.normalize('NFKC').matchAll(/\p{Script=Latin}[\p{L}\p{N}'’]*/gu)];
-    tokens.forEach((match, index) => {
-      const word = match[0];
-      const lower = word.toLowerCase();
-      if (!/^\p{Lu}\p{Ll}/u.test(word)) { if (/^\p{Ll}/u.test(word)) plain.add(lower); return; }
-      const before = text.slice(0, match.index).trimEnd();
-      const initial = !before || /[.!?:;"“”(\n]$/u.test(before);
-      const neighbour = (other: RegExpMatchArray | undefined, gap: string) => Boolean(other && /^\p{Lu}\p{Ll}/u.test(other[0]) && /^[ \t]+$/u.test(gap));
-      const next = tokens[index + 1], previous = tokens[index - 1];
-      const inRun = neighbour(next, next ? text.slice(match.index! + word.length, next.index) : '')
-        || neighbour(previous, previous ? text.slice(previous.index! + previous[0].length, match.index) : '');
-      if (!initial || inRun) named.add(lower);
-    });
+  for (const source of sources) {
+    const { text, title } = typeof source === 'string' ? { text: source, title: undefined } : source;
+    for (const line of text.normalize('NFKC').split('\n')) {
+      const prose = !title && !headingLine(line);
+      for (const match of line.matchAll(/\p{Script=Latin}[\p{L}\p{N}'’]*/gu)) {
+        const word = match[0];
+        if (/^\p{Ll}/u.test(word)) { plain.add(word.toLowerCase()); continue; }
+        if (!prose || !CAPITALIZED.test(word)) continue;
+        const before = line.slice(0, match.index).trimEnd();
+        if (before && !/[.!?:;"“”(…]$/u.test(before)) named.add(word.toLowerCase());
+      }
+    }
   }
   return new Set([...named].filter(word => !plain.has(word)));
 }
 
 /** Whether the statement names an ordinary concrete thing from `sources`,
  * or null when the sources offer none to name. */
-function namesTheirThing(statement: string, sources: readonly string[]): boolean | null {
+function namesTheirThing(statement: string, sources: ReadonlyArray<string | PrincipleGateSource>): boolean | null {
   const proper = properNouns(sources);
-  const latin = [...new Set(sources.flatMap(readingWords).filter(word => !/\p{Script=Hangul}/u.test(word) && !proper.has(word)))];
-  const hangul = [...new Set(sources.flatMap(hangulWords))];
+  const texts = sources.map(source => typeof source === 'string' ? source : source.text);
+  const latin = [...new Set(texts.flatMap(readingWords).filter(word => !/\p{Script=Hangul}/u.test(word) && !proper.has(word)))];
+  const hangul = [...new Set(texts.flatMap(hangulWords))];
   if (!latin.length && !hangul.length) return null;
   const own = withoutQuotes(statement);
   const words = readingWords(own).filter(word => !/\p{Script=Hangul}/u.test(word));
@@ -151,7 +170,7 @@ function namesTheirThing(statement: string, sources: readonly string[]): boolean
  * signal resting only on review answers, saves that offer only names, or
  * nothing shown) there is nothing to name, and only the voice gates apply.
  */
-export function principleVoiceIssue(statement: string, sources: readonly string[], locale: SupportedLocale): PrincipleVoiceIssue | null {
+export function principleVoiceIssue(statement: string, sources: ReadonlyArray<string | PrincipleGateSource>, locale: SupportedLocale): PrincipleVoiceIssue | null {
   if (locale === 'ko-KR') {
     const stiff = koreanStyleViolations(statement);
     if (stiff.length) return { reason: 'korean_style', tokens: stiff };

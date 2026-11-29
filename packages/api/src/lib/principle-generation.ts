@@ -41,7 +41,7 @@ import {loadSignalEvidence} from './review-evidence.js';
 import { loadOwnedReadingOriginals, READING_ORIGINAL_LIMIT } from './reading-originals.js';
 import { readingSourceFingerprint } from './top-of-mind-quality.js';
 import {FIRST_PRINCIPLE_EXCERPT_LIMITS,PRINCIPLE_COMPARISON_LIMITS,PRINCIPLE_DISTILL_CONTEXT_MAX,PRINCIPLE_GROUNDING_LIMITS,PRINCIPLE_INPUT_LIMITS,PRINCIPLE_SAVE_LIMITS,selectPrincipleInput,renderPrincipleDistillContext,renderPrincipleGroundingContext} from './principle-input.js';
-import { principleGateTexts, principleRepairInput, principleVoiceIssue, type PrincipleVoiceIssue } from './principle-quality.js';
+import { PRINCIPLE_GATE_VERSION, principleGateTexts, principleRepairInput, principleVoiceIssue, type PrincipleGateSource, type PrincipleVoiceIssue } from './principle-quality.js';
 import { hasSaveMaterial, loadSaveMaterials, renderSaveMaterial } from './save-material.js';
 import {parseDistilledPrinciples,parsePrincipleRelation,parsePrincipleGrounding,principleDistillInstruction,principleGroundingInstruction,PRINCIPLE_RELATION_JUDGE_SYSTEM_INSTRUCTION,PRINCIPLE_GROUNDING_SYSTEM_INSTRUCTION} from '../queue/gemini.js';
 import {principleMaterialKey} from './principle-material-key.js';
@@ -435,16 +435,16 @@ async function addDistillSaves(
   evidence: ReadonlyMap<string, Pick<CitationEvidence,'originalIds'>>,
   firstById: ReadonlyMap<string, FirstPrincipleSignal>,
   excerpted: ReadonlySet<string>,
-): Promise<Map<string, { saveIds: string[]; texts: string[] }>> {
-  const shown = new Map<string, { saveIds: string[]; texts: string[] }>();
-  const note = (signalId: string, saveId: string | null, texts: readonly string[]) => {
+): Promise<Map<string, { saveIds: string[]; texts: PrincipleGateSource[] }>> {
+  const shown = new Map<string, { saveIds: string[]; texts: PrincipleGateSource[] }>();
+  const note = (signalId: string, saveId: string | null, texts: readonly PrincipleGateSource[]) => {
     const row = shown.get(signalId) ?? { saveIds: [], texts: [] };
     if (saveId && !row.saveIds.includes(saveId)) row.saveIds.push(saveId);
     row.texts.push(...texts);
     shown.set(signalId, row);
   };
   // A first-Principle excerpt is a save the writer already reads.
-  for (const excerpt of input.firstSaveExcerpts ?? []) for (const id of excerpt.signalIds) note(id, null, [excerpt.text]);
+  for (const excerpt of input.firstSaveExcerpts ?? []) for (const id of excerpt.signalIds) note(id, null, [{ text: excerpt.text }]);
   const linked = new Map<string, string[]>();
   for (const offset of [0, 1]) {
     for (const signal of input.signals) {
@@ -598,7 +598,7 @@ export async function refreshPrinciplesForProfile(
   const billingProfileId=deps.billingProfileId??input.profileId;
   // The grounding contract changed. Completed job publications still short-circuit
   // above; unfinished work must not reuse a verdict on the old input.
-  const inputHash=createHash('sha256').update(JSON.stringify({profileId:input.profileId,policy:'principle-work-v2',
+  const inputHash=createHash('sha256').update(JSON.stringify({profileId:input.profileId,policy:'principle-work-v2',gate:PRINCIPLE_GATE_VERSION,
     provider:provider.name??'injected',models:provider.pinnedModel?[provider.pinnedModel]:provider.name==='openrouter'
       ?[process.env.WAKA_MODEL_PRINCIPLES?.trim()||OPENROUTER_GENERATION_MODEL,process.env.WAKA_MODEL_PRINCIPLE_JUDGE?.trim()||OPENROUTER_GENERATION_MODEL]
       :['gemini-3.1-flash-lite'],limits:{input:PRINCIPLE_INPUT_LIMITS,comparison:PRINCIPLE_COMPARISON_LIMITS,grounding:PRINCIPLE_GROUNDING_LIMITS},
@@ -624,6 +624,9 @@ export async function refreshPrinciplesForProfile(
      clears the structural checks must also reuse a concrete word from the
      saves shown behind its cited signals and pass the reader's voice gates.
      Returns what those gates refused. */
+  /* A candidate dropped by the first pass and again by the repair counts once. */
+  const droppedKeys=new Set<string>();
+  const candidateKey=(row:PrincipleCandidate)=>JSON.stringify([row.statement.trim().normalize('NFC'),[...new Set(row.citedSignalIds)].sort()]);
   const screen=(candidates:PrincipleCandidate[])=>{
     const refused:Array<{index:number;issue:PrincipleVoiceIssue}>=[];
     for (const [index,candidate] of candidates.slice(0, PRINCIPLE_MAX_CANDIDATES_PER_RUN).entries()) {
@@ -654,13 +657,13 @@ export async function refreshPrinciplesForProfile(
         cited.some(id=>!activeIds.has(id)) ||
         (!ordinaryCandidate && !assigned)
       ) {
-        result.dropped += 1;
+        droppedKeys.add(candidateKey(candidate));
         continue;
       }
       const issue=principleVoiceIssue(statement,cited.flatMap(id=>shownSaves.get(id)?.texts??[]),preferredLocale);
       if (issue) {
         refused.push({index,issue});
-        result.dropped += 1;
+        droppedKeys.add(candidateKey(candidate));
         continue;
       }
       const accepted={ ...candidate, statement, citedSignalIds: cited };
@@ -680,9 +683,13 @@ export async function refreshPrinciplesForProfile(
   let repairRefused:typeof refused|null=null;
   const repairInput=!valid.length&&refused.length?principleRepairInput(distillInput,refused):null;
   if(repairInput){
-    const repaired=await work.run('distill:repair',()=>provider.distillPrinciples(repairInput),distill(repairInput),{outsidePassCap:true});
+    // Keyed by the notes and the gate's version, so a cached repair answers only the same refusal.
+    const repairKey=createHash('sha256').update(JSON.stringify([PRINCIPLE_GATE_VERSION,repairInput.repair])).digest('hex').slice(0,32);
+    const repaired=await work.run(`distill:repair:${repairKey}`,()=>provider.distillPrinciples(repairInput),distill(repairInput),{outsidePassCap:true});
     repairRefused=screen(repaired.candidates);
   }
+  const validKeys=new Set(valid.map(candidateKey));
+  result.dropped+=[...droppedKeys].filter(key=>!validKeys.has(key)).length;
   const voiceCounts=(rows:typeof refused)=>rows.reduce<Record<string,number>>((counts,{issue})=>({...counts,[issue.reason]:(counts[issue.reason]??0)+1}),{});
   if(valid.length){
     const citedIds=new Set(valid.flatMap(row=>row.citedSignalIds));

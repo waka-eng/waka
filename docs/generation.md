@@ -1165,13 +1165,17 @@ its own key (`generate_hunch:…:enriched:…`), inserted only (a conflict
 does nothing), so a concurrent or later enrichment never resets or re-runs it.
 One job writes per burst of saves: of the saves that asked for a hunch, the
 newest one's job writes. An older job yields while a newer save's hunch job
-is pending or running (it is held and checks again 30 seconds later, its
-attempt returned), and is done once such a job has run with a hunch written
-since it was asked. A save that asked for nothing (an agent's save) never
-counts, and a newer job that failed for good, or ran and wrote nothing,
-leaves the older job to write, so the hunch is never silenced by one failed
-job. The write holds a per-profile advisory lock, so two writers can never
-leave two pending hunches.
+is pending, or running on a live lease (a lock older than the queue's stale
+window never blocks). It is held, its attempt returned, until that job is
+due, and never more than five minutes at a time; after an hour of waiting it
+settles without writing. It is done once any hunch was written after it was
+asked. A save that asked for nothing (an agent's save) never counts, and a
+newer job that failed for good, or ran and wrote nothing, leaves the older
+job to write, so the hunch is never silenced by one failed job. A job whose
+own save was deleted or excluded settles with no model call. Only hunch jobs
+of the last hour are scanned. The write holds a per-profile advisory lock and
+asks again under it, so a job that went stale during its model call never
+replaces a newer hunch, and two writers can never leave two pending hunches.
 
 ### 4. What code enforces after the model answers
 
@@ -1767,11 +1771,16 @@ The instruction asks for at least one ordinary concrete thing from the cited
 saves, while the context test still bars proper nouns, amounts and dates.
 Then a deterministic gate in the reader's style (`principle-quality.ts`): a
 candidate that clears the structural checks must reuse at least one ordinary
-concrete word from what the writer was shown of the saves behind its cited
-signals (their words, the question answered, reflections, attachment
-readings and link titles; never a hostname or file name). Proper nouns do
-not count, since principles stay free of them: in "Jeju Olle trail" only the
-trail does, and saves that offer only names leave nothing to ask for. Korean
+concrete word from the person's own words in the saves behind its cited
+signals: what they typed, their reflection answers, a transcript, the words
+in an image, a link's title. Never WAKA's onboarding or reflection question,
+a machine's description of a picture or page, a hostname or a file name.
+Proper nouns do not count, since principles stay free of them: in "Jeju Olle
+trail" only the trail does, and saves that offer only names leave nothing to
+ask for. A word is a proper noun only when it is capitalised mid-sentence in
+running prose and never written in lower case in those saves; a title, a
+heading, a bullet line, a Title Case line and the word after an ellipsis are
+never evidence of a name. Korean
 words meet across particles (책은 and 책을, 집으로 and 집에서); a conjugated act
 may stay apart. The gate is silent across scripts. A candidate must also
 carry no dash, none of the reading's stock phrases nor the self-help tells in
@@ -1780,7 +1789,10 @@ English ("stay true to yourself", "trust the process") or Korean (나 자신에�
 When the gates refuse every otherwise sound candidate, ONE repair call
 (`distill:repair`, cached and fenced like every step) carries the reasons:
 each refused candidate by its number, a controlled instruction and only its
-own offending words, never its statement or any save. The whole repair
+own offending words, never its statement or any save. The repair's receipt
+is keyed by its notes and the gate's version (`PRINCIPLE_GATE_VERSION`, also
+in the work fingerprint), so a cached repair answers only the same refusal,
+and a candidate refused by both passes counts as one dropped candidate. The whole repair
 context stays within the provider ceiling (the saves' budget leaves room for
 it); when not even one note fits, no repair is asked. What still fails is
 dropped. The repair sits outside the four-calls-per-pass cap, so a repairing
