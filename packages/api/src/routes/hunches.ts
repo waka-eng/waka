@@ -71,7 +71,7 @@ export function createHunchRoutes(deps: HunchRouteDependencies = {}): Hono<AuthE
         .returning({ id: hunches.id, inspirationIds: hunches.inspirationIds });
       if (!row) return null;
       if (body.data.answer === "yes") await enqueueTopOfMindRefresh(profileId, "manual", tx);
-      else await enqueueHunchAfterCorrection(profileId, row.id, tx);
+      else await enqueueHunchAfterCorrection(profileId, tx);
       return row;
     });
     if (!settled) return c.json({ error: "That hunch is no longer open" }, 409);

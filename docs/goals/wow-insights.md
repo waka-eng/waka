@@ -246,10 +246,11 @@ Result (2026-11-28, `insight/hunch-principles`, not yet measured live):
   dropped whenever a newer save existed, even one that never asks (an agent's save, a
   save whose job failed for good, a photo read before its job could see the older
   save). Per-save coordination kept producing edge cases (three review rounds), so
-  since round 4 every ask goes to ONE debounced hunch job per profile, which reads
-  the newest saves when it runs: a burst is read once, for its newest save, a failed
-  run is retried and restarted by the next ask, and a save during a run gets one more
-  run (`hunches.db.test.ts`, `hunch-burst.db.test.ts`).
+  since round 4 every ask goes to ONE hunch job per profile, one run per 15 second
+  window, which reads the newest saves when it runs: a burst is read once, for its
+  newest save, a failed run is retried and restarted by the next ask, and a save
+  during a run gets one more run a window later (`hunches.db.test.ts`,
+  `hunch-burst.db.test.ts`).
 - Principles read the saves through `renderSaveMaterial`, and a deterministic gate
   (`principle-quality.ts`) holds each to the person's own nouns: it reuses an ordinary
   (not proper) concrete word from what it was shown of the saves behind its signals,

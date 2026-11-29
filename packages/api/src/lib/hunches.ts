@@ -68,10 +68,10 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string):
 
 /**
  * Writes one hunch from the profile's newest saves, or nothing. Called by
- * the profile's ONE debounced hunch job (`enqueueProfileHunch`), so a burst
- * of saves is read once, after its last save (code review round 4,
- * 2026-11-29). The commit re-checks that no reading went live meanwhile,
- * then replaces any pending hunch with the new one. The profile's hunch lock
+ * the profile's ONE hunch job (`enqueueProfileHunch`), so a burst of saves
+ * is read once (code review rounds 4 and 5, 2026-11-29). The commit re-checks
+ * that no reading went live and no hunch was answered meanwhile, then
+ * replaces any pending hunch with the new one. The profile's hunch lock
  * keeps one pending hunch even when two writers overlap (a reclaimed lease,
  * a direct caller).
  */
@@ -79,6 +79,7 @@ export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider,
   profileId: string; beforeCommit?: (tx: Tx) => Promise<void>;
 }): Promise<'written' | 'skipped'> {
   if (!provider.writeHunch || await hasLiveReading(db, input.profileId)) return 'skipped';
+  const [{ loadedAt }] = await db.execute(sql`SELECT clock_timestamp()::text AS "loadedAt"`) as unknown as Array<{ loadedAt: string }>;
   const material = await loadHunchInput(db, input.profileId);
   if (!material) return 'skipped';
   const result = await provider.writeHunch(material);
@@ -86,6 +87,12 @@ export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider,
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`waka.hunch:${input.profileId}`}, 0))`);
     await input.beforeCommit?.(tx);
     if (await hasLiveReading(tx, input.profileId)) return 'skipped';
+    /* Answered while this run was thinking: a Yes asked for the reading, a
+       Not quite asked for its own run, which reads the correction. */
+    const [answered] = await tx.select({ id: hunches.id }).from(hunches)
+      .where(and(eq(hunches.profileId, input.profileId), inArray(hunches.status, ['affirmed', 'declined']),
+        sql`${hunches.updatedAt} >= ${loadedAt}::timestamptz`)).limit(1);
+    if (answered) return 'skipped';
     const cited = await tx.select({ id: inspirations.id }).from(inspirations)
       .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, result.inspirationIds), isNull(inspirations.memoryExcludedAt)));
     if (cited.length !== result.inspirationIds.length) return 'skipped';

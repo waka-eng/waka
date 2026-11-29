@@ -686,10 +686,12 @@ export async function refreshPrinciplesForProfile(
     const repaired=await work.run(`distill:repair:${repairKey}`,()=>provider.distillPrinciples(repairInput),distill(repairInput),{outsidePassCap:true});
     ({refused:repairRefused,unsound:repairUnsound}=screen(repaired.candidates));
   }
-  /* Dropped: what failed the structural checks in either pass, and what the
-     voice gates refused in the last pass that ran (a first pass's refusals
-     sent to the repair were rewritten, not dropped twice). */
-  result.dropped+=unsound+repairUnsound+(repairRefused??refused).length;
+  /* Dropped: what failed the structural checks in either pass, the first
+     pass's refusals that got no repair note (no repair, or no room for
+     their note), and what the voice gates refused after the repair. A
+     refusal sent to the repair was rewritten, not dropped twice. */
+  const repairedCount=repairInput?.repair?.length??0;
+  result.dropped+=unsound+repairUnsound+(refused.length-repairedCount)+(repairRefused?.length??0);
   const voiceCounts=(rows:typeof refused)=>rows.reduce<Record<string,number>>((counts,{issue})=>({...counts,[issue.reason]:(counts[issue.reason]??0)+1}),{});
   if(valid.length){
     const citedIds=new Set(valid.flatMap(row=>row.citedSignalIds));
@@ -720,7 +722,7 @@ export async function refreshPrinciplesForProfile(
   console.info('[principles] distillation assessment',JSON.stringify({profileId:input.profileId,mode:material.mode,
     signals:distillInput.signals.length,saves:distillInput.saves?.length??0,excerpts:distillInput.firstSaveExcerpts?.length??0,
     proposed:distilled.candidates.length,voiceRefused:voiceCounts(refused),repaired:repairRefused!==null,
-    refusedFirstPass:refused.length,refusedAfterRepair:repairRefused?.length??0,
+    refusedFirstPass:refused.length,repairNotes:repairedCount,refusedAfterRepair:repairRefused?.length??0,
     ...(repairRefused?{repairRefused:voiceCounts(repairRefused)}:{}),dropped:result.dropped,
     standing:valid.map(row=>({citedSignalIds:row.citedSignalIds,saveIds:[...new Set(row.citedSignalIds.flatMap(id=>shownSaves.get(id)?.saveIds??[]))]}))}));
   if(valid.some(candidate=>candidate!==firstCandidate))valid=valid.filter(candidate=>candidate!==firstCandidate);

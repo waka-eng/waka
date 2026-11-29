@@ -272,7 +272,7 @@ export function registerCaptureRoutes(
           reason: "created" }, tx);
         /* Before any reading exists, a save with words asks for a hunch
            (insight goal, phase 3); an agent's own observation does not. */
-        if (parsed.data.text && source === "app") await enqueueHunchAfterSave(target.profileId, inserted.id, tx);
+        if (parsed.data.text && source === "app") await enqueueHunchAfterSave(target.profileId, tx);
         /* And the creature says one line back about it (founder,
            2026-11-28), in the same commit so the worker can start at once.
            A save with something still to be read (a picture, a link, a

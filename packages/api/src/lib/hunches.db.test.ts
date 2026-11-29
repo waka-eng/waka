@@ -57,6 +57,21 @@ describe('writing a hunch', () => {
     expect(rows.map(row => row.status)).toEqual(['replaced', 'pending']);
   });
 
+  /* Answered while the run was thinking: a Yes asked for the reading, a Not
+     quite asked for its own run, which reads the correction. */
+  it('writes nothing over a hunch answered after the run loaded its saves', async () => {
+    const p = await person();
+    await save(p.profileId, 'A thing worth a guess.');
+    await writeHunchForProfile(t.db as never, writer('The first guess. Am I close?'), { profileId: p.profileId });
+    const thinking = { writeHunch: vi.fn(async (input: HunchInput) => {
+      await t.sql`UPDATE hunches SET status='declined', correction='It is about the river.', updated_at=now() WHERE profile_id=${p.profileId} AND status='pending'`;
+      return { hunch: 'A guess that never heard the correction. Am I close?', inspirationIds: [input.saves[0]!.id] };
+    }) };
+    expect(await writeHunchForProfile(t.db as never, thinking, { profileId: p.profileId })).toBe('skipped');
+    expect(await t.sql`SELECT id FROM hunches WHERE profile_id=${p.profileId} AND status='pending'`).toHaveLength(0);
+    expect(await writeHunchForProfile(t.db as never, writer('About the river. Am I close?'), { profileId: p.profileId })).toBe('written');
+  });
+
   it('never leaves two pending hunches when two writers commit at once', async () => {
     const p = await person();
     await save(p.profileId, 'A thing worth a guess.');

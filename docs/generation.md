@@ -1159,18 +1159,23 @@ anti-examples, and its parser applies the dash, stock-phrase and Korean
 gates. It reads each save through `renderSaveMaterial`, so an image, link or
 recording saved without typed words counts: a save is read when its rendering
 carries anything, and one still being read is skipped until it is ready. Every
-ask goes to the profile's ONE hunch job (`generate_hunch:<profile>`, round 4,
-2026-11-29): a typed app save at capture, an app save with no typed words
-once its attachment reading is `ready` (only while the hunch still reads it,
-among the newest saves), and a Not quite (run at once: the person is
-waiting). A pending job is pushed to `HUNCH_DEBOUNCE_MS` (8 seconds) after the
-latest ask, never later than `HUNCH_DEBOUNCE_MAX_MS` (20 seconds) after the
-burst's first, inside the half minute the home screen polls; a running job is
-flagged to run once more after; a settled one starts a new burst with fresh
-attempts. When it runs it reads the profile's newest saves at that moment, so
-a burst is read once and the hunch is for its newest save. A failed run is
-retried by the queue's ordinary policy, and after it fails for good the next
-ask starts it again. An agent's save asks for nothing. The write holds a
+ask goes to the profile's ONE hunch job (`generate_hunch:<profile>`, rounds 4
+and 5, 2026-11-29), through the shared keyed enqueue: a typed app save at
+capture; an app save with no typed words once its attachment reading is
+`ready`, asked once per save (a settled marker row keyed by the save) and
+only while `loadHunchInput` would read it; and a Not quite, run at once (the
+person is waiting). A settled job starts a burst due `HUNCH_BURST_MS` (15
+seconds) from now with fresh attempts, inside the half minute the home screen
+polls. A pending job keeps its time: a burst's later asks join it, its wake
+is armed once, and no save pulls it earlier than a retry backoff or a budget
+deferral (only a Not quite moves it sooner). A running job is flagged to run
+once more, a window after the first ask that landed mid-run (the settle reads
+`payload.rerunAfter`), so a steady stream gets one run per window and never
+runs back to back. When it runs it reads the profile's newest saves, so the
+hunch is for the newest save. A failed run is retried by the queue's
+ordinary policy, and after it fails for good the next ask starts it again.
+An agent's save asks for nothing. The commit writes nothing if a hunch was
+answered (Yes or Not quite) after the run loaded its saves, and holds a
 per-profile advisory lock, so even two overlapping writers (a reclaimed
 lease) leave one pending hunch. Per-save hunch jobs queued before round 4 make
 no call when claimed: they ask the profile's job and settle.
@@ -1793,9 +1798,10 @@ each refused candidate by its number, a controlled instruction and only its
 own offending words, never its statement or any save. The repair's receipt
 is keyed by its notes and the gate's version (`PRINCIPLE_GATE_VERSION`, also
 in the work fingerprint), so a cached repair answers only the same refusal,
-and the log line reports `refusedFirstPass` and `refusedAfterRepair`
-separately. `dropped` counts what failed the structural checks in either pass
-and what the voice gates refused in the last pass that ran. The whole repair
+and the log line reports `refusedFirstPass`, `repairNotes` and
+`refusedAfterRepair` separately. `dropped` counts what failed the structural
+checks in either pass, the first pass's refusals that got no repair note,
+and what the voice gates refused after the repair. The whole repair
 context stays within the provider ceiling (the saves' budget leaves room for
 it); when not even one note fits, no repair is asked. What still fails is
 dropped. The repair sits outside the four-calls-per-pass cap, so a repairing
