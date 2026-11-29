@@ -14,7 +14,7 @@
  * Extracted from `CrossingCompanion` unchanged (2026-11), so the two walks are
  * one walk; a change to a step changes both.
  */
-import { clamp01, easeInOut as ease } from "../lib/num";
+import { clamp01, easeInOut as ease, smoothstep } from "../lib/num";
 
 /** The quarter turn, each way. Quick: the turn IS the acknowledgement. */
 export const WALK_TURN_MS = 240;
@@ -86,8 +86,27 @@ export const SETTLE_IN_MS = 360;
 
 /** 0 at the hand over, 1 once the world's idle is fully back: a smoothstep. */
 export function settleIn(elapsedMs: number): number {
-  const x = clamp01(elapsedMs / SETTLE_IN_MS);
-  return x * x * (3 - 2 * x);
+  return smoothstep(elapsedMs / SETTLE_IN_MS);
+}
+
+/**
+ * HOW MUCH OF ITS LIFE AND LIGHT THE WORLD SHOWS, across a hand over: 1 is
+ * all of it, 0 none (the walk has the body). A ramp runs from what was last
+ * painted (`shown`), never from a fixed 1 or 0, so a walk begun inside the
+ * other's settle carries the glow on from where it is instead of popping it,
+ * and a glow nobody could see (0, during a walk home) has nothing to fade.
+ */
+export interface GlowRamp { from: number; to: 0 | 1; at: number }
+
+/** The ramp from what is shown now toward `to`; null when it is already there. */
+export function glowRamp(shown: number, to: 0 | 1, now: number): GlowRamp | null {
+  const from = clamp01(shown);
+  return from === to ? null : { from, to, at: now };
+}
+
+/** The strength at `now` along `ramp`; with no ramp, all of it. */
+export function glowAt(ramp: GlowRamp | null, now: number): number {
+  return ramp ? ramp.from + (ramp.to - ramp.from) * settleIn(now - ramp.at) : 1;
 }
 
 /** Room around a walking body for the bob and lean, beyond the rest pose's

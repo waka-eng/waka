@@ -31,7 +31,7 @@ import { OWNER_BEING } from "../character/body";
 import { REST_BLEED, turnedPose } from "../character/raster";
 import { WALK_HEADROOM, WALK_STEPS_MS, WALK_TURN_MS, placeStep, walkBeat } from "../character/walk";
 import { renderScale } from "../canvas/scale";
-import { clamp01, easeInOut as ease } from "../lib/num";
+import { clamp01, easeInOut as ease, smoothstep } from "../lib/num";
 import { FLOURISH_MS, FlourishPlayer, poseTransform } from "../character/flourish";
 import { rampFromCss, rasterGrain } from "../canvas/palette";
 
@@ -48,7 +48,6 @@ const CROSS_MS = CROSS_TURN_MS * 2 + CROSS_WALK_MS + CROSS_GLIDE_MS;
 
 /* Past the mark and back: the last few pixels of a float that has weight. */
 const easeOutBack = (t: number) => { const c1 = 1.15, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
-const smooth = (t: number) => { const x = clamp01(t); return x * x * (3 - 2 * x); };
 
 export function CrossingCompanion({ from, to, dir, going, stay, onDone }: {
   /** Where the walk happens: the world's spot on the way in, the page's on the way out. */
@@ -150,7 +149,7 @@ export function CrossingCompanion({ from, to, dir, going, stay, onDone }: {
       place(at);
       const rising = Math.sign(goal.y - from.y);
       const gliding = t >= glideStart && t <= glideStart + CROSS_GLIDE_MS && Math.abs(goal.y - from.y) > 2;
-      const look = gliding ? rising * smooth(gp / 0.18) * (1 - smooth((gp - 0.78) / 0.22)) : 0;
+      const look = gliding ? rising * smoothstep(gp / 0.18) * (1 - smoothstep((gp - 0.78) / 0.22)) : 0;
       const crouch = gliding && gp < gather ? Math.sin(Math.PI * (gp / gather)) * 0.08 : 0;
       const stretch = gliding && gp >= gather ? Math.sin(Math.PI * u) * 0.07 : 0;
 

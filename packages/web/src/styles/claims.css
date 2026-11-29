@@ -6982,12 +6982,14 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 .waka-page--crossing .waka-ground-bubble, .waka-page--crossing .waka-held-first { opacity: 0; transition: none; }
 .waka-page--crossing [data-crossing-target] {
   visibility: hidden;
-  /* HANDED OVER AT REST (founder, 2026-11-28: "when it goes to the normal
-     state the transition is super abrupt"). The waiting ground's breath ran
-     on, unseen, through the whole walk, so the page's creature appeared at
-     whatever height and squash the breath had reached. Held still while the
-     walk is out, it starts from its own 0%, which is the rest pose the walk
-     ends on, and eases out of it. */
+}
+/* HANDED OVER AT REST (founder, 2026-11-28: "when it goes to the normal
+   state the transition is super abrupt"). The waiting ground's breath ran
+   on, unseen, through the whole walk in, so the page's creature appeared at
+   whatever height and squash the breath had reached. Held still while the
+   walk is out, it starts from its own 0%, which is the rest pose the walk
+   ends on, and eases out of it. */
+.waka-page--crossing-in [data-crossing-target] {
   animation: none;
 }
 
@@ -7014,17 +7016,38 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    body. The walk draws the body from its first frame, so only the body is
    hidden here; the glow stays where it was and fades along the same curve
    over the same 360ms (the page's contents fade with it, faster). */
+/* The breath is not cut back to its 0% under a glow that is still there:
+   it stops where it is, so the light fades from where it was standing. */
 .waka-page--crossing-out [data-crossing-target] {
   visibility: visible;
+  animation-play-state: paused;
 }
-.waka-page--crossing-out [data-crossing-target] .waka-companion-body {
+/* Everything in it but its light: the body (the walk draws it now) and the
+   press around the body, which is hidden too, so a glow that is only light
+   takes no press and no focus while the walk is out. */
+.waka-page--crossing-out [data-crossing-target] .waka-companion > * {
   visibility: hidden;
+  pointer-events: none;
 }
 .waka-page--crossing-out [data-crossing-target] .waka-companion {
   animation: waka-cross-light-out 360ms ease-in-out forwards;
 }
 @keyframes waka-cross-light-out {
   to { --waka-companion-reach: 0; }
+}
+/* WITHOUT `@property` the number cannot ease and would flip half way. The
+   query asks for a feature every engine shipped after `@property`, so a
+   browser that passes it can ease the light. Without it the light goes out
+   as an opacity fade (only the light is visible there), and comes up at
+   once, as it always did: an opacity fade there would fade the body too. */
+@supports not (transition-behavior: allow-discrete) {
+  .waka-page--crossed [data-crossing-target] .waka-companion { animation: none; }
+  .waka-page--crossing-out [data-crossing-target] .waka-companion {
+    animation: waka-cross-light-out-fade 360ms ease-in-out forwards;
+  }
+}
+@keyframes waka-cross-light-out-fade {
+  to { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .waka-page--crossed [data-crossing-target] .waka-companion,

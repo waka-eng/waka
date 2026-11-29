@@ -95,7 +95,7 @@ import { VIGNETTE, mix, rgbCss } from "./sprites";
 import type { Measured } from "./measured";
 import { ANTICIPATE_MS, ANTICIPATE_SQ, HOP_MS, hopLift } from "../character/hop";
 import { FLOURISH_SETTLE_MS, FlourishPlayer } from "../character/flourish";
-import { settleIn } from "../character/walk";
+import { SETTLE_IN_MS, glowAt, glowRamp, type GlowRamp } from "../character/walk";
 import { BODY_TIERS, EYE_INK, EYE_LON, EYE_R, EYE_SHUT, FLARE_REACH, FLARE_SECONDS, FLARE_SPREAD, FACE_R, GAZE_LAT, GLASS_MAGNIFY, NUB_DIM, NUB_LIT, NUB_LON, NUB_R_DIM, NUB_R_LIT, NUB_X, NUB_Y, THINK_EYE_X, THINK_EYE_Y, THINK_SQUINT, bodyPath, drawGlasses, glassLenses } from "../character/raster";
 import { agentBeing, OWNER_BEING, unit, type Being } from "../character/body";
 import { hasDial, hasSky, spaceKey, type Space } from "../space-kinds";
@@ -1969,12 +1969,17 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       flourishes: new FlourishPlayer(),
       /** Waiting on the moves to land (`settleMoves`). */
       landed: [] as Array<{ tell: () => void; backstop: number }>,
-      /* HANDED BACK (`SimApi.settleIn`): when the walk home gave the creature
-         back at rest; 0 once its idle is fully its own again. */
-      settleAt: 0,
-      /* TAKEN AWAY (`SimApi.settleOut`): when a walk took the body, so the
-         glow it leaves behind can fade; 0 once it has. */
-      leaveAt: 0,
+      /* THE GLOW'S HAND OVERS (`SimApi.settleIn` / `settleOut`): a ramp of
+         how much of its life and light the world shows, from what it was
+         showing to all (walk home) or none (walk in); null once it lands.
+         `glowShown` is the strength last painted (0 while nothing of it is),
+         so a ramp always starts where the eye is; `glowX`/`glowY` are where
+         the body last stood in the world, bob, hop and move included, which
+         is where a glow left behind stays while it fades. */
+      glowRamp: null as GlowRamp | null,
+      glowShown: 1,
+      glowX: 0,
+      glowY: 0,
       /* STEPPING ASIDE: `aside` is where it wants to be (0 or a raise in
          px, negative is up), `asideNow` where it is, eased. */
       aside: 0,
@@ -4148,8 +4153,14 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
          walk home ends on the rest pose, fully lit and with no aura, so at
          `settle` 0 every idle term below is zero and the body is at full
          light, and they all come back together as it rises to 1. */
-      const settle = companion.settleAt > 0 ? settleIn(performance.now() - companion.settleAt) : 1;
-      if (settle >= 1) companion.settleAt = 0;
+      const glowNow = performance.now();
+      if (companion.glowRamp && glowNow - companion.glowRamp.at >= SETTLE_IN_MS) companion.glowRamp = null;
+      const ramp = companion.glowRamp;
+      const glow = glowAt(ramp, glowNow);
+      /* The body back without a walk home (a close with no walk): it is
+         simply there, as it always was, and nothing is still fading. */
+      const settle = !asideRef.current && ramp && ramp.to === 0 ? 1 : glow;
+      if (!asideRef.current && ramp && ramp.to === 0) companion.glowRamp = null;
       const shownLit = lerp(1, bodyLit, settle);
       /* Whose form it is wearing where the camera is right now — the body, the
          silhouette its features clip to, and the halo, all from one place so
@@ -4229,12 +4240,14 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
          that same frame. So for `SETTLE_IN_MS` after `SimApi.settleOut` the
          world keeps painting the glow alone, where the creature stands, and
          lets it go down the settle curve the walk home brings it back up. */
-      const leaving = companion.leaveAt > 0 ? settleIn(performance.now() - companion.leaveAt) : 1;
-      if (leaving >= 1) companion.leaveAt = 0;
-      if (asideRef.current && leaving < 1 && companion.y - cam.y > -companion.size * 2 && companion.y - cam.y < view.h + companion.size * 2) {
-        paintAura(cam.x + view.w / 2 + companion.off, companion.y + companion.lift + companion.asideNow, 1 - leaving);
-        ctx!.globalCompositeOperation = "source-over";
-        ctx!.globalAlpha = 1;
+      if (asideRef.current) {
+        const fading = ramp && ramp.to === 0 ? glow : 0;
+        if (fading > 0) {
+          paintAura(companion.glowX, companion.glowY, fading);
+          ctx!.globalCompositeOperation = "source-over";
+          ctx!.globalAlpha = 1;
+        }
+        companion.glowShown = fading;
       }
       if (!asideRef.current && companion.y - cam.y > -companion.size * 2 && companion.y - cam.y < view.h + companion.size * 2) {
         /* the bob rides its own integrated phase: while the companion leads
@@ -4354,6 +4367,9 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
            the two screenshots side by side will reach for exactly this
            number. */
         paintAura(charSX, cyC, settle);
+        companion.glowShown = settle;
+        companion.glowX = charSX;
+        companion.glowY = cyC;
 
         /* one mote on its way to the sky: the message, made of light */
         if (!view.reduced) {
@@ -5221,7 +5237,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       // Route restoration and profile travel still need to reach their rest
       // edge under an open page. Ambient drift does not need another frame.
       /* A glow still fading after a walk took the body needs its frames. */
-      if (covered && resting() && gesture.snapAt <= 0 && companion.leaveAt <= 0) {
+      if (covered && resting() && gesture.snapAt <= 0 && !(companion.glowRamp && performance.now() - companion.glowRamp.at < SETTLE_IN_MS)) {
         clock.running = false;
         cancelAnimationFrame(clock.raf);
         return;
@@ -6045,16 +6061,17 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
           size: companion.size,
         };
       },
+      /* Both ramps start from what was last painted, never from 1 or 0, so
+         a walk begun within `SETTLE_IN_MS` of the other one carries the
+         glow on from where it is. */
       settleIn: () => {
         if (view.reduced) return;
-        companion.settleAt = performance.now();
-        companion.leaveAt = 0;
+        companion.glowRamp = glowRamp(companion.glowShown, 1, performance.now());
         wake();
       },
       settleOut: () => {
         if (view.reduced) return;
-        companion.leaveAt = performance.now();
-        companion.settleAt = 0;
+        companion.glowRamp = glowRamp(companion.glowShown, 0, performance.now());
         wake();
       },
       stepAside: (on: boolean) => {

@@ -12276,8 +12276,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
         crossing={principlesCrossing}
         /* Home, the world takes the creature back in the rest pose the walk
            ended on and lets its idle come back (`SimApi.settleIn`), rather
-           than snapping it to mid-bob, dimmer and glowing in one frame. */
-        onCrossed={(crossed) => { if (crossed && crossed === principlesCrossing && crossed.going === 'out') simApiRef.current?.settleIn(); setPrinciplesCrossing((current) => (current === crossed ? null : current)); }}/>:null}
+           than snapping it to mid-bob, dimmer and glowing in one frame. Only
+           after a walk actually drawn home: a close with no walk has no
+           walk's last frame to continue from. */
+        onCrossed={(crossed, walked) => { if (walked && crossed && crossed === principlesCrossing && crossed.going === 'out') simApiRef.current?.settleIn(); setPrinciplesCrossing((current) => (current === crossed ? null : current)); }}/>:null}
       {/* Chats, their drafts, and their memory all belong to the profile in the address. */}
       {conversationScope&&conversationProfile&&viewNavigation.view?.open==='conversations'?<ConversationsOverlay
         key={`${conversationScope.accountId}:${conversationScope.profileId}:talks`}
