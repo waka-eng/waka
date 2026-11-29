@@ -213,7 +213,7 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
   }, [load]);
 
   return (
-    <div className={`waka-page waka-page--timeless${walking && walk ? ` waka-page--crossing waka-page--crossing-${walk.going}` : ""}`}>
+    <div className={`waka-page waka-page--timeless${walking && walk ? ` waka-page--crossing waka-page--crossing-${walk.going}` : ""}${!walking && walk?.going === "in" ? " waka-page--crossed" : ""}`}>
       {/* TIME PASSING, ONCE, AS YOU ARRIVE — see `TimelessSky`. While the
           creature walks, the sky is what moves past it. */}
       <TimelessSky travel={walk ? { dir: walk.going === "in" ? 1 : -1, going: walk.going } : null} />

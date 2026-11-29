@@ -6982,6 +6982,35 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 .waka-page--crossing .waka-ground-bubble, .waka-page--crossing .waka-held-first { opacity: 0; transition: none; }
 .waka-page--crossing [data-crossing-target] {
   visibility: hidden;
+  /* HANDED OVER AT REST (founder, 2026-11-28: "when it goes to the normal
+     state the transition is super abrupt"). The waiting ground's breath ran
+     on, unseen, through the whole walk, so the page's creature appeared at
+     whatever height and squash the breath had reached. Held still while the
+     walk is out, it starts from its own 0%, which is the rest pose the walk
+     ends on, and eases out of it. */
+  animation: none;
+}
+
+/* AND ITS LIGHT COMES UP, rather than switching on. The walking creature is
+   the body alone; the page's creature wears its glow (`.waka-companion`'s
+   gradient, scaled by `--waka-companion-reach`), which used to appear at
+   full strength in the frame the walk ended. The world does the same on the
+   way home (`SimApi.settleIn`, over the same `SETTLE_IN_MS`). Registered so
+   the number can ease; at rest it is 1, which is what the unset fallback in
+   every gradient already said. */
+@property --waka-companion-reach {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+.waka-page--crossed [data-crossing-target] .waka-companion {
+  animation: waka-cross-light-in 360ms ease-in-out;
+}
+@keyframes waka-cross-light-in {
+  from { --waka-companion-reach: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .waka-page--crossed [data-crossing-target] .waka-companion { animation: none; }
 }
 
 /* In: what the page holds arrives as the creature reaches it — after the

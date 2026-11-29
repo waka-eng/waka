@@ -12269,7 +12269,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
            removing its own act. */
         onChat={atWall.kind==='agent'?undefined:said => chatOn({ ask: said, turn: true })}
         crossing={principlesCrossing}
-        onCrossed={(crossed) => setPrinciplesCrossing((current) => (current === crossed ? null : current))}/>:null}
+        /* Home, the world takes the creature back in the rest pose the walk
+           ended on and lets its idle come back (`SimApi.settleIn`), rather
+           than snapping it to mid-bob, dimmer and glowing in one frame. */
+        onCrossed={(crossed) => { if (crossed === principlesCrossing && crossed.going === 'out') simApiRef.current?.settleIn(); setPrinciplesCrossing((current) => (current === crossed ? null : current)); }}/>:null}
       {/* Chats, their drafts, and their memory all belong to the profile in the address. */}
       {conversationScope&&conversationProfile&&viewNavigation.view?.open==='conversations'?<ConversationsOverlay
         key={`${conversationScope.accountId}:${conversationScope.profileId}:talks`}

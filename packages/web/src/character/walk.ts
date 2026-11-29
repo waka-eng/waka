@@ -64,6 +64,32 @@ export function walkBeat(w: number, dir: 1 | -1, size: number): WalkBeat {
   };
 }
 
+/**
+ * ═══ HANDED BACK AT REST, THEN ALIVE AGAIN ════════════════════════════════
+ *
+ * Founder, 2026-11-28, of the walk home from Principles: "It does the motion
+ * and then when it goes to the normal state the transition is super abrupt
+ * and not natural."
+ *
+ * The walk draws the creature in the rest pose (`turnedPose` at zero, fully
+ * lit, no aura) and the world, the frame it took the creature back, drew it
+ * mid-life: the hover bob up to 4px off the spot, the breath's squash, the
+ * lean, the eyes wherever they had drifted, the body at its own dimmer light
+ * tier and the aura on at full strength. Every one of those changed in a
+ * single frame. So the world now takes the creature back AT the walk's last
+ * frame and lets its own life return over `SETTLE_IN_MS`: `settleIn` is how
+ * much of the idle is in, 0 at the hand over (exactly the rest pose the walk
+ * ended on) up to 1, with no velocity at either end, so nothing starts or
+ * stops with a jolt.
+ */
+export const SETTLE_IN_MS = 360;
+
+/** 0 at the hand over, 1 once the world's idle is fully back: a smoothstep. */
+export function settleIn(elapsedMs: number): number {
+  const x = clamp01(elapsedMs / SETTLE_IN_MS);
+  return x * x * (3 - 2 * x);
+}
+
 /** Room around a walking body for the bob and lean, beyond the rest pose's
     own bleed, as a fraction of its size. */
 export const WALK_HEADROOM = 0.12;

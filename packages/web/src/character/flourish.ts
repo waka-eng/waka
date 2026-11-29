@@ -33,6 +33,7 @@ const REST: FlourishPose = { lift: 0, dx: 0, rot: 0, sq: 0, sx: 1, sy: 1 };
 const pose = (part: Partial<FlourishPose>): FlourishPose => ({ ...REST, ...part });
 const easeInOut = (u: number) => (u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2);
 const arc = (u: number) => Math.sin(Math.PI * clamp01(u));
+const smooth = (x: number) => x * x * (3 - 2 * x);
 
 export function flourishPose(kind: Flourish, t: number, size: number): FlourishPose {
   const u = clamp01(t);
@@ -82,8 +83,12 @@ export function flourishPose(kind: Flourish, t: number, size: number): FlourishP
       /* a quick excited shiver */
       return pose({ dx: Math.sin(u * Math.PI * 16) * size * 0.025 * fade, sq: Math.sin(u * Math.PI * 16) * 0.02 * fade });
     case "float":
-      /* drifts up slowly, holds, and sinks back like a balloon let go */
-      return pose({ lift: -Math.pow(arc(u), 0.6) * size * 0.3, rot: Math.sin(u * Math.PI * 2) * 0.06 });
+      /* drifts up slowly, holds, and sinks back like a balloon let go. The
+         hold is a smoothstep of the arc, flat at the top and still at both
+         ends: it was `pow(arc, 0.6)`, whose slope is infinite at 0 and 1, so
+         the balloon dropped its last 6px in one frame and hit the ground
+         (founder, 2026-11-28: "super abrupt and not natural"). */
+      return pose({ lift: -smooth(arc(u)) * size * 0.3, rot: Math.sin(u * Math.PI * 2) * 0.06 });
     case "stretch": {
       /* a long sleepy stretch up, then a relaxed squish */
       const up = u < 0.55 ? arc(u / 1.1) : arc(0.5) * (1 - (u - 0.55) / 0.45);

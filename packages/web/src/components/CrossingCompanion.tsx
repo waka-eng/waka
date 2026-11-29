@@ -17,8 +17,9 @@
  * a bob per step and the nubs trading heights — while the sky streams past
  * behind it (`TimelessSky`'s `travel`), turns back to face you, and only
  * then glides to where the page keeps it. Going home is the same walk the
- * other way: it glides back to its spot first, turns left, walks, and faces
- * you as the world takes it back.
+ * other way: it glides back to its spot first, turns left, walks, faces you
+ * and plays one move, and the world takes it back in the rest pose that move
+ * ends on, letting its own idle come back from there (`SimApi.settleIn`).
  *
  * MOTION EXPLAINS: the walk is the only thing that says "this is a different
  * place, and you were carried there". Under reduced motion it does not play
@@ -31,7 +32,7 @@ import { REST_BLEED, turnedPose } from "../character/raster";
 import { WALK_HEADROOM, WALK_STEPS_MS, WALK_TURN_MS, placeStep, walkBeat } from "../character/walk";
 import { renderScale } from "../canvas/scale";
 import { clamp01, easeInOut as ease } from "../lib/num";
-import { FLOURISH_MS, flourishPose, nextFlourish } from "../character/flourish";
+import { FLOURISH_MS, FlourishPlayer, poseTransform } from "../character/flourish";
 import { rampFromCss, rasterGrain } from "../canvas/palette";
 
 export interface CreatureSpot { x: number; y: number; size: number }
@@ -107,14 +108,18 @@ export function CrossingCompanion({ from, to, dir, going, stay, onDone }: {
     let end: CreatureSpot | null | undefined = typeof to === "function" ? undefined : to;
     /* Decided once, at the glide's first frame, when the page is laid out. */
     let staying: boolean | undefined;
-    const move = nextFlourish(null, Math.random);
+    /* THE SAME PLAYER EVERY CREATURE PLAYS ITS MOVES THROUGH
+       (`character/flourish.ts`), so the arrival move is the world's and a
+       page's kind of move, and it ends exactly at rest. */
+    const moves = new FlourishPlayer();
     /* ONE MOVE ON ARRIVAL, BOTH WAYS (founder, 2026-11-26: "when character
        goes from principles back to main page, also make it do a motion").
        Into Principles it plays where it stays; home, once the walk is done.
        What it says comes after (the page's bubble and home's wait on the
        walk's end). */
     const arriveAt = going === "in" ? glideStart : CROSS_MS;
-    const moveEnd = arriveAt + FLOURISH_MS[move];
+    const move = moves.play(start + arriveAt);
+    const moveEnd = arriveAt + (move ? FLOURISH_MS[move] : 0);
 
     const place = (spot: CreatureSpot) => {
       node.style.transform = `translate(${spot.x - box / 2}px, ${spot.y - box / 2}px) scale(${spot.size / size})`;
@@ -160,11 +165,14 @@ export function CrossingCompanion({ from, to, dir, going, stay, onDone }: {
       /* a little squash at each footfall: the body lands, then lifts — and
          the crouch before a rise and the stretch during it, all from its feet */
       const arriving = going === "out" || Boolean(staying);
-      const pose = arriving && t >= arriveAt ? flourishPose(move, clamp01((t - arriveAt) / FLOURISH_MS[move]), size) : null;
+      const pose = arriving && t >= arriveAt ? moves.pose(start + t, size) : null;
       if (pose) {
-        node.style.transform = `translate(${at.x - box / 2 + pose.dx}px, ${at.y - box / 2 + pose.lift}px) rotate(${pose.rot}rad) scale(${(at.size / size) * pose.sx}, ${(at.size / size) * pose.sy})`;
+        /* The move the world's way (`poseTransform`): about the body's
+           centre, which is this canvas's centre, squash and all, so the
+           walk's move is the world's and the page's move to the pixel. */
+        node.style.transform = `translate(${at.x - box / 2}px, ${at.y - box / 2}px) ${poseTransform(pose)} scale(${at.size / size})`;
       }
-      placeStep(g, size, box, { bob, lean }, land + crouch - stretch + (pose?.sq ?? 0));
+      placeStep(g, size, box, { bob, lean }, land + crouch - stretch);
       turnedPose(g, size, ramp, OWNER_BEING, 1, dpr, yaw, stride, look, grain);
 
       if (t < (going === "out" || staying ? Math.max(CROSS_MS, moveEnd) : CROSS_MS)) frame = requestAnimationFrame(step);
