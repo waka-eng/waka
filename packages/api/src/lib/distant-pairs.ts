@@ -30,6 +30,7 @@ import { cosineSimilarity } from '../scoring/vector.js';
 import { embeddingInSpace, readableEmbeddingSpace } from './embedding-provider.js';
 import type { getDb } from './db.js';
 import { splitImageReading, type SaveMaterial } from './save-material.js';
+import type { AttachmentType } from '../db/index.js';
 
 type Db = Pick<ReturnType<typeof getDb>, 'select'>;
 
@@ -177,7 +178,9 @@ const ACTIONS = new Set(['hold', 'carry', 'write', 'say', 'tell', 'show', 'ask',
   'touch', 'read', 'count', 'measure', 'plant', 'sew', 'apologize', 'thank', 'forgive', 'promise', 'remember', 'forget', 'hide',
   '먹', '말', '쓰', '안아', '보여주', '보여', '기다리', '듣', '가르치', '고치', '들', '잡', '부르', '묻', '대답', '걷', '만들', '그리', '읽', '지키']);
 
-interface Hook { key: string; kind: DistantHookKind; value: string; weight: number }
+/** One save's hold on a hook: its OWN surface form, and whether it only
+ * kept it in a screenshot (`seen`) rather than writing it. */
+interface Hook { key: string; kind: DistantHookKind; value: string; weight: number; seen?: boolean }
 
 /* Capitalised words that are never a person's name: days, months, languages,
    common places and brands. A capitalised word the pool also writes in lower
@@ -215,7 +218,7 @@ function hooksOf(rawOwn: readonly string[], rawSeen: readonly string[] = []): { 
   for (const text of [...own, ...seen]) for (const word of text.match(/(?<![\p{L}])\p{Ll}[\p{Ll}']*/gu) ?? []) lower.add(word);
   let factor = 1;
   const add = (hook: Hook) => {
-    const weighted = { ...hook, weight: hook.weight * factor };
+    const weighted = { ...hook, weight: hook.weight * factor, seen: factor < 1 };
     const prior = hooks.get(hook.key);
     if (!prior || prior.weight < weighted.weight) hooks.set(hook.key, weighted);
   };
@@ -325,13 +328,32 @@ function hookStemsOf(hook: Hook): Set<string> {
   return new Set(hook.key.slice(hook.key.indexOf(':') + 1).split(' '));
 }
 
+const surface = (value: string) => value.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}\s:]/gu, '').replace(/\s+/gu, ' ').trim();
+
+/**
+ * Why a group was picked, in words true of every save in it. A hook is
+ * quoted as shared only when each save holds the same surface form; when the
+ * forms differ ("밥 먹었어" and "밥 먹었니", "walked" and "walking") each
+ * save's own wording is shown. A hook one save only kept in a screenshot is
+ * said to be so: never "the same phrase" as if the person wrote it twice.
+ */
 function describe(hook: Hook, members: Prepared[], days: number, context: number): string {
-  const what = hook.kind === 'phrase' ? `same phrase "${hook.value}"`
-    : hook.kind === 'person' ? (/^\p{Lu}/u.test(hook.value) ? `the same name "${hook.value}"` : `the same person "${hook.value}"`)
-      : hook.kind === 'word' ? `the same word "${hook.value}"`
-        : hook.kind === 'action' ? `the same act "${hook.value}"`
-          : hook.value;
-  return `${what} ${whereSaves(members.map(row => row.save.category), context)}, ${describeGap(days)}`;
+  const tail = `${whereSaves(members.map(row => row.save.category), context)}, ${describeGap(days)}`;
+  if (hook.kind === 'register') return `${hook.value} ${tail}`;
+  const forms = members.map(row => row.hooks.get(hook.key) ?? hook);
+  const noun = hook.kind === 'person' ? (/^\p{Lu}/u.test(hook.value) ? 'name' : 'person') : hook.kind === 'action' ? 'act' : hook.kind;
+  const seen = forms.filter(form => form.seen).length;
+  const where = (index: number) => members.length === 2 ? (index === 0 ? 'in one save' : 'in the other')
+    : ['in one save', 'in another', 'in a third'][index] ?? 'in another';
+  if (new Set(forms.map(form => surface(form.value))).size === 1) {
+    const quoted = `"${forms[0]!.value}"`;
+    if (!seen) return `${hook.kind === 'phrase' ? 'same phrase' : `the same ${noun}`} ${quoted} ${tail}`;
+    const how = seen === forms.length ? `in a screenshot in ${members.length === 2 ? 'both saves' : 'every save'}`
+      : forms.map((form, index) => `${form.seen ? 'in a screenshot' : 'typed'} ${where(index)}`).join(', ');
+    return `the ${noun} ${quoted}, ${how}; ${tail}`;
+  }
+  const each = forms.map((form, index) => `"${form.value}"${seen ? (form.seen ? ' in a screenshot' : ' typed') : ''} ${where(index)}`);
+  return `a similar ${noun}: ${each.slice(0, -1).join(', ')} and ${each[each.length - 1]}; ${tail}`;
 }
 
 const COUNT_WORDS = ['no', 'a', 'two', 'three', 'four', 'five', 'six'];
@@ -493,9 +515,6 @@ export function selectDistantGroups(saves: readonly DistantSave[], options: { li
 
 export interface DistantPool {
   saves: Array<Omit<DistantSave, 'signalIds'>>;
-  /** The texts each save contributes to duplicate checks (`saveSourceTexts`'s
-   * set), so a re-saved copy is recognised without the full material. */
-  sourceTexts: Map<string, string[]>;
 }
 
 /**
@@ -522,51 +541,46 @@ export function ownWords(material: Pick<SaveMaterial, 'text' | 'reflections' | '
 /**
  * The newest `DISTANT_POOL_LIMIT` owned, memory-included saves, read as text
  * only: the person's words, their reflection answers and ready attachment
- * readings (for the own-words rule and the duplicate check), the category,
- * and the stored vector when the profile's embedding space is readable. No
- * titles, prompts or rendering; the refresh reads full material only for the
- * saves of the groups it offers. Reads only; no model call. Vectors only
- * rank distance, so a stale vector costs a ranking, never a fact.
+ * readings (for the own-words rule), the category, and the stored vector of
+ * a citable save when the profile's embedding space is readable. A save whose
+ * full material the refresh already read (`known`) is not read again. No
+ * titles, prompts or rendering. Reads only; no model call. Vectors only rank
+ * distance, so a stale vector costs a ranking, never a fact.
  */
 export async function loadDistantPool(db: Db, profileId: string, policy?: EmbeddingIndexPolicy, limit = DISTANT_POOL_LIMIT,
   /** Saves that may stand in a group: only these have their vectors read. */
-  citable?: ReadonlySet<string>): Promise<DistantPool> {
+  citable?: ReadonlySet<string>,
+  /** Full material already read in this snapshot. */
+  known: ReadonlyMap<string, SaveMaterial> = new Map()): Promise<DistantPool> {
   const rows = await db.select({ id: inspirations.id, text: inspirations.text, category: inspirations.category, createdAt: inspirations.createdAt })
     .from(inspirations)
     .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt)))
     .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(limit);
-  if (!rows.length) return { saves: [], sourceTexts: new Map() };
-  const ids = rows.map(row => row.id);
-  const vectorIds = citable ? ids.filter(id => citable.has(id)) : ids;
+  if (!rows.length) return { saves: [] };
+  const unread = rows.map(row => row.id).filter(id => !known.has(id));
+  const vectorIds = citable ? rows.map(row => row.id).filter(id => citable.has(id)) : rows.map(row => row.id);
   const space = vectorIds.length ? readableEmbeddingSpace(policy) : null;
   const [answers, media, vectors] = await Promise.all([
-    db.select({ id: reflections.inspirationId, answer: reflections.answer }).from(reflections)
-      .where(and(eq(reflections.profileId, profileId), inArray(reflections.inspirationId, ids), eq(reflections.skipped, false)))
-      .orderBy(asc(reflections.createdAt), asc(reflections.id)),
-    db.select({ id: attachments.inspirationId, type: attachments.type, text: effectiveAttachmentText, status: effectiveAttachmentStatus }).from(attachments)
-      .where(and(eq(attachments.profileId, profileId), inArray(attachments.inspirationId, ids)))
-      .orderBy(asc(attachments.id)),
+    unread.length ? db.select({ id: reflections.inspirationId, answer: reflections.answer }).from(reflections)
+      .where(and(eq(reflections.profileId, profileId), inArray(reflections.inspirationId, unread), eq(reflections.skipped, false)))
+      .orderBy(asc(reflections.createdAt), asc(reflections.id)) : Promise.resolve([] as Array<{ id: string | null; answer: string | null }>),
+    unread.length ? db.select({ id: attachments.inspirationId, type: attachments.type, text: effectiveAttachmentText, status: effectiveAttachmentStatus }).from(attachments)
+      .where(and(eq(attachments.profileId, profileId), inArray(attachments.inspirationId, unread)))
+      .orderBy(asc(attachments.id)) : Promise.resolve([] as Array<{ id: string | null; type: AttachmentType; text: string | null; status: string | null }>),
     space ? db.select({ id: inspirationEmbeddings.inspirationId, vector: inspirationEmbeddings.embedding }).from(inspirationEmbeddings)
       .where(and(eq(inspirationEmbeddings.profileId, profileId), inArray(inspirationEmbeddings.inspirationId, vectorIds),
         eq(inspirationEmbeddings.inputScope, 'personal'), eq(inspirationEmbeddings.model, space.model), eq(inspirationEmbeddings.dimensions, space.dimensions)))
       : Promise.resolve([] as Array<{ id: string; vector: number[] }>),
   ]);
-  const lite = new Map(rows.map(row => [row.id, { text: row.text, reflections: [] as Array<{ question: string; answer: string }>,
-    attachments: [] as SaveMaterial['attachments'] }]));
-  for (const row of answers) if (row.id && row.answer) lite.get(row.id)?.reflections.push({ question: '', answer: row.answer });
+  const lite = new Map<string, Pick<SaveMaterial, 'text' | 'reflections' | 'attachments'>>(rows.map(row => [row.id, known.get(row.id) ??
+    { text: row.text, reflections: [], attachments: [] }]));
+  for (const row of answers) if (row.id && row.answer && !known.has(row.id)) lite.get(row.id)?.reflections.push({ question: '', answer: row.answer });
   for (const row of media) {
-    if (!row.id) continue;
+    if (!row.id || known.has(row.id)) continue;
     lite.get(row.id)?.attachments.push({ type: row.type, text: row.status === 'ready' && row.text ? row.text : null, title: null, hostname: null, name: null });
   }
   const byId = new Map(vectors.filter(row => space && embeddingInSpace(row.vector, space.dimensions, space)).map(row => [row.id, row.vector]));
-  const sourceTexts = new Map<string, string[]>();
-  const saves = rows.map(row => {
-    const material = lite.get(row.id)!;
-    sourceTexts.set(row.id, [...(material.text ? [material.text] : []), ...material.reflections.map(answer => answer.answer),
-      ...material.attachments.flatMap(item => item.text ? [item.text] : [])]);
-    return { id: row.id, createdAt: row.createdAt, category: row.category, ...ownWords(material), vector: byId.get(row.id) ?? null };
-  });
-  return { saves, sourceTexts };
+  return { saves: rows.map(row => ({ id: row.id, createdAt: row.createdAt, category: row.category, ...ownWords(lite.get(row.id)!), vector: byId.get(row.id) ?? null })) };
 }
 
 export interface CitedDistantGroup extends DistantGroup {
@@ -576,7 +590,7 @@ export interface CitedDistantGroup extends DistantGroup {
 
 export interface CiteOptions {
   /** Writer's saves reserved for the offered groups, at most. */
-  maxSaves: number;
+  maxSaves?: number;
   /** Groups offered, at most: applied as groups are cited, after citing. */
   maxGroups?: number;
   /** Two saves with the same print are one material read once: a group
@@ -592,7 +606,7 @@ export interface CiteOptions {
  * repeat a material.
  */
 export function citeDistantGroups(groups: readonly DistantGroup[], covered: ReadonlyMap<string, readonly string[]>,
-  options: CiteOptions): { groups: CitedDistantGroup[]; saveIds: string[] } {
+  options: CiteOptions = {}): { groups: CitedDistantGroup[]; saveIds: string[] } {
   const saveIds: string[] = [];
   const prints = new Map<string, string>();
   const out: CitedDistantGroup[] = [];
@@ -609,7 +623,7 @@ export function citeDistantGroups(groups: readonly DistantGroup[], covered: Read
     }
     if (!whole) continue;
     const added = group.saveIds.filter(id => !saveIds.includes(id));
-    if (saveIds.length + added.length > options.maxSaves) continue;
+    if (options.maxSaves !== undefined && saveIds.length + added.length > options.maxSaves) continue;
     if (options.printOf) {
       const own = group.saveIds.map(id => [id, options.printOf!(id)] as const);
       const clash = own.some(([id, print], index) => (prints.has(print) && prints.get(print) !== id) ||

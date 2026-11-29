@@ -37,7 +37,10 @@ describe('the distant groups block', () => {
     expect(text({ ...base })).not.toContain('earliest: save');
     expect(text({ ...base, angle: 'change', signals: base.signals.map(row => ({ ...row, span: undefined })) })).toContain('look first for where the attention has moved');
     // A revision of the change draft keeps its span lines; any other revision does not.
-    expect(text({ ...base, revision: { draft: [], reasons: ['x'], angle: 'change' } })).toContain('earliest: save s3');
+    const revisedChange = text({ ...base, revision: { draft: [], reasons: ['x'], angle: 'change' } });
+    expect(revisedChange).toContain('earliest: save s3');
+    // Whenever span lines render, the sentence that explains them does too.
+    expect(revisedChange).toContain('A signal shown with an earliest and a latest save has saves months apart');
     expect(text({ ...base, revision: { draft: [], reasons: ['x'] } })).not.toContain('earliest: save');
     const prompt = text({ ...base, angle: 'change' });
     expect(prompt).toContain('saved from 2026-03-01 to 2026-09-01\nearliest: save s3\nlatest: save s1');

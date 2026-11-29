@@ -1226,6 +1226,13 @@ function buildTopOfMindSynthesisPrompt(input: TopOfMindSynthesisInput): string {
     sections.push(`For this draft, look first for ${look}. If the saves do not show that, write the strongest shape they do show.`);
   }
 
+  /* A revision of the change draft still renders its span lines, so it gets
+     the sentence that says what they are for (the change draft's own
+     "look first" sentence is not repeated on a revision). */
+  if (!input.group && !input.angle && input.revision?.angle === 'change' && input.signals.some(signal => signal.span?.early && signal.span.recent)) {
+    sections.push('A signal shown with an earliest and a latest save has saves months apart: read the two together and name what moved between them, or what stayed the same while everything around it moved.');
+  }
+
   if (!input.group && input.revision) {
     /* Reasons come from a model (the judge or the reviewer) that read the
        person's material, so they are fenced as data like the material. */

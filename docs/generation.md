@@ -764,7 +764,8 @@ them on purpose, deterministically and with no model call:
   profile's embedding space is readable (read only for saves a selected
   signal covers; the rest count only toward how rare a hook is). Vectors only rank distance; nothing
   a vector says reaches the writer. Groups use only saves the selected
-  signals cover, whose full material the refresh already reads.
+  signals cover, whose full material the refresh already reads; the pool
+  reuses that material rather than reading those saves again.
 - **Only the person's own words.** Each text is mined from at most
   `HOOK_TEXT_CHARS` (2,000) characters, and URLs and email addresses are
   removed first (a link's path is not a phrase, its "?" is not a question)
@@ -811,9 +812,15 @@ them on purpose, deterministically and with no model call:
   grows the pair into a triad.
 - **Choice.** Up to `DISTANT_CANDIDATE_LIMIT` (12) candidates, one per
   hook, a save in at most two, each with a plain reason that counts saves
-  ("same phrase "show, don't tell" in two classroom saves and a family save,
-  4 months apart"). At most `DISTANT_GROUP_LIMIT` (6) are offered, capped
-  after citing.
+  and is true of every save it names. A hook is quoted as shared only when
+  each save wrote the same surface form ("same phrase "show, don't tell" in
+  two classroom saves and a family save, 4 months apart"); when the forms
+  differ each save's own wording is shown ("a similar phrase: "밥 먹었어" in
+  one save and "밥 먹었니" in the other"); a hook one save only kept in a
+  screenshot says so ("typed in one save, in a screenshot in the other"),
+  never "same phrase". At most `DISTANT_GROUP_LIMIT` (6) are offered, chosen
+  against the writer's saves (`planReaderSaves`, below), with later
+  candidates standing in when one drops.
 - **Citations stay valid.** Every save in a group must be covered by a
   selected signal; a group with any save that only a signal outside the
   selection covers is not offered. Nothing outside the selection is ever
@@ -831,10 +838,14 @@ them on purpose, deterministically and with no model call:
   lower-priority saves make room, and #550's guarantee still holds: a
   reserved save counts as its signals' save for that round, so every
   selected signal gets one save before any gets a second
-  (`planReaderSaves`). The offer is what was read: a group whose saves did
-  not all make it is dropped and the reserves recomputed without it; if the
-  reserves would leave a selected signal without the save #550 gives it,
-  the span reserves go first, then the lowest-ranked group, until it holds. In the prompt each group's saves are shown
+  (`planReaderSaves`). Candidates are taken strongest first within the
+  group and save limits, never a save whose material another offered save
+  carries (the reader's own fingerprint). The offer is what was read: a
+  group whose saves did not all make it is dropped and the next candidate
+  may stand in; if the reserves would leave a selected signal without the
+  save #550 gives it, the span reserves go first, then the lowest-ranked
+  offered group, until it holds. Saves are chosen by id throughout and only
+  the final set is rendered. In the prompt each group's saves are shown
   side by side in a fenced "distant groups" block with its reason and the
   signals to cite; a save in two groups is shown in the first and named in
   the second, so no save is rendered twice.
@@ -863,7 +874,8 @@ among the writer's saves (reserved after the groups', at most
 `TIME_SPAN_SAVE_LIMIT` (4) in all, counted once across signals), so the
 judge reads them as evidence too. The span line is rendered only in the
 change lead's prompt (and in a revision of the change lead, which keeps
-its angle when groups were offered), which is told to read the two together and name what
+its angle when groups were offered and gets the same one-sentence
+explanation of the span lines), which is told to read the two together and name what
 moved, or what stayed while everything around it moved. Dates are the UTC
 day of each save: across 60 days or more a day of timezone drift is
 immaterial, and the writer never narrates dates.

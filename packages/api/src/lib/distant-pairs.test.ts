@@ -423,3 +423,50 @@ describe("the writer's saves with groups offered keep #550's guarantee", () => {
     expect(saves.filter(save => save.signalIds.includes('S1')).map(save => save.id).sort()).toEqual(['a1', 'a2']);
   });
 });
+
+describe('a reason is true of every save it names', () => {
+  it('quotes a phrase as shared only when both saves wrote it the same way', () => {
+    const rows = [save('2026-03-04', '가족', 'sig-a', "아빠는 항상 '밥 먹었어?'부터 물어본다."), save('2026-09-12', '일', 'sig-b', "후배한테 '밥 먹었니?'라고 물었다.")];
+    const [group] = selectDistantGroups(rows);
+    expect(group!.hook.kind).toBe('phrase');
+    expect(group!.reason).not.toContain('same phrase');
+    expect(group!.reason).toMatch(/^a similar phrase: "밥 먹었어" in one save and "밥 먹었니" in the other; /u);
+  });
+
+  it('shows each save its own form of a word', () => {
+    const rows = [save('2026-01-05', 'work', 'sig-a', 'Walked the whole ward twice before handover.'), save('2026-06-05', 'home', 'sig-b', 'Walking the dog in the rain again.')];
+    const reasons = selectDistantGroups(rows).map(group => group.reason);
+    expect(reasons.some(reason => /a similar (act|word): "walked" in one save and "walking" in the other/u.test(reason))).toBe(true);
+    expect(reasons.some(reason => /same (act|word) "walk/u.test(reason))).toBe(false);
+  });
+
+  it('says when a hook was only kept in a screenshot, never that the person wrote it twice', () => {
+    const text = 'Leave it better than you found it.';
+    const mixed = [save('2026-01-05', 'work', 'sig-a', text), { ...save('2026-06-05', 'home', 'sig-b', ''), texts: [], seen: [text] }];
+    const [group] = selectDistantGroups(mixed);
+    expect(group!.reason).toMatch(/^the phrase "[^"]+", typed in one save, in a screenshot in the other; /u);
+    const both = mixed.map(row => ({ ...row, texts: [], seen: [text] }));
+    expect(selectDistantGroups(both)[0]!.reason).toContain('in a screenshot in both saves');
+  });
+});
+
+describe('offered groups are chosen against the saves read', () => {
+  const material = (id: string, date: string, text = `words of ${id}`): SaveMaterial =>
+    ({ id, createdAt: new Date(`${date}T09:00:00Z`), kind: 'note', text, prompt: null, reflections: [], attachments: [] });
+  const ids = ['p1', 'p2', 'q1', 'q2', 'r1', 'r2', ...Array.from({ length: 16 }, (_, index) => `x${index}`)];
+  const materials = new Map(ids.map((id, index) => [id, material(id, `2026-11-${String(1 + (index % 27)).padStart(2, '0')}`, id === 'q1' ? 'words of p1' : `words of ${id}`)]));
+  const quality = { signalOrigins: new Map([['A', ids]]), materials, sourceTexts: new Map(ids.map(id => [id, [materials.get(id)!.text]])) };
+  const group = (saveIds: string[]) => ({ saveIds, signalIds: ['A'], hook: { kind: 'phrase' as const, value: 'x' }, reason: 'r', score: 1, daysApart: 60, contextDistance: 1 });
+
+  it("skips a candidate that repeats an offered save's material (the reader's fingerprint) and offers the next", () => {
+    const [g1, g2, g3] = [group(['p1', 'p2']), group(['q1', 'q2']), group(['r1', 'r2'])];
+    expect(planReaderSaves([{ id: 'A' }], quality, [g1, g2, g3], false).groups).toEqual([g1, g3]);
+  });
+
+  it('offers at most the group limit, after planning, from a longer list of candidates', () => {
+    const many = Array.from({ length: 8 }, (_, index) => group([`x${index * 2}`, `x${index * 2 + 1}`]));
+    const plan = planReaderSaves([{ id: 'A' }], quality, many, false);
+    expect(plan.groups.length).toBeLessThanOrEqual(6);
+    expect(new Set(plan.groups.flatMap(row => row.saveIds)).size).toBeLessThanOrEqual(10);
+  });
+});
