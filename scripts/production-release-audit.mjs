@@ -60,6 +60,10 @@ export function auditProductionRelease({outputs,expected,read}){
   checks.signupAdmissionIsolated=checks.signupAdmissionIsolated===true&&checks[role+'Identity']===true&&checks[role+'StageProduction']===true;
  }
  const a=environments.api??{};
+ /* Production sits behind the Router: CloudFront is the one trusted hop, so
+    the caller's address is X-Forwarded-For's rightmost entry. Without it the
+    first visit refuses guests and links, and the per-source budgets are off. */
+ checks.apiTrustedProxyHops=a.WAKA_TRUSTED_PROXY_HOPS==='1';
  checks.workerPointer=a.WAKA_BACKGROUND_WORKER_FUNCTION===outputs.backgroundWorkerFunctionName;
  checks.outputStoresPreserved=outputs.attachmentsBucket===expected.attachments&&outputs.vaultBucket===expected.vault;
  const notifications=read(['s3api','get-bucket-notification-configuration','--bucket',expected.attachments]);

@@ -125,3 +125,19 @@ describe('a deployed stage must say how to tell visitors apart', () => {
     expect(sourceDeclared({})).toBe(true);
   });
 });
+
+describe('one key per caller for every source budget', () => {
+  it('password and passkey failures count an IPv6 caller by its /64, as the first visit does', async () => {
+    const { resolveLoginSource } = await import('./login-throttle.js');
+    const before = process.env.WAKA_TRUSTED_PROXY_HOPS;
+    try {
+      process.env.WAKA_TRUSTED_PROXY_HOPS = '1';
+      expect(resolveLoginSource({ attestedAddress: null, forwardedFor: '9.9.9.9, 2001:db8:1:2:aaaa::1' })).toBe('2001:db8:1:2::/64');
+      process.env.WAKA_TRUSTED_PROXY_HOPS = '0';
+      expect(resolveLoginSource({ attestedAddress: '2001:db8:1:2::77', forwardedFor: null })).toBe('2001:db8:1:2::/64');
+      expect(resolveLoginSource({ attestedAddress: '198.51.100.10', forwardedFor: null })).toBe('198.51.100.10');
+    } finally {
+      if (before === undefined) delete process.env.WAKA_TRUSTED_PROXY_HOPS; else process.env.WAKA_TRUSTED_PROXY_HOPS = before;
+    }
+  });
+});

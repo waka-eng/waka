@@ -37,13 +37,13 @@ import { accountPasskeys, accounts, profiles } from '../db/index.js';
 import { hashPassword, wantsSecureCookie } from '../lib/auth.js';
 import { getDb } from '../lib/db.js';
 import { databaseSqlState } from '../lib/error-diagnostics.js';
-import { browserAskedFor, browserNonceHash, sendInBackground, EMAIL_LINK_BROWSER_COOKIE, EMAIL_LINK_MS, emailLinkAvailable, emailLinkMessage, emailLinkSender, EmailLinkLimitError, maskEmail, mintEmailLink, newBrowserNonce, readEmailLink, spendEmailLink } from '../lib/email-link.js';
+import { browserNonceHash, sendUniformly, EMAIL_LINK_BROWSER_COOKIE, EMAIL_LINK_MS, emailLinkAvailable, emailLinkMessage, emailLinkSender, EmailLinkLimitError, maskEmail, mintEmailLink, newBrowserNonce, readEmailLink, spendEmailLink } from '../lib/email-link.js';
 import {
   cookieSession, firstVisitStage, GUEST_TTL_MS, GuestCapacityError, guestLimits, guestPlaceholderEmail,
-  guestCapacityRefusal, guestCreationReady, issueBrowserSession, isPlaceholderEmail, isReservedEmail, keepGuestAccount, requestSource, reserveGuestStart, throttleSource, type KeepOutcome,
+  guestCapacityRefusal, guestCreationReady, issueBrowserSession, isPlaceholderEmail, isReservedEmail, keepGuestAccount, requestSource, reserveGuestStart, signInSource, type KeepOutcome,
 } from '../lib/first-visit.js';
 import { DEFAULT_LOCALE, normalizeSupportedLocale, supportedLocaleSchema } from '../lib/locales.js';
-import { judgeLoginThrottle, readLoginThrottle, recordLoginFailure } from '../lib/login-throttle.js';
+import { judgeLoginThrottle, readLoginThrottle, readRequestOrigin, recordLoginFailure, resolveLoginSource } from '../lib/login-throttle.js';
 import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
 import type { AuthenticatedSession } from '../lib/session.js';
 import { insertHumanProfile } from '../lib/new-human-profile.js';
@@ -121,7 +121,9 @@ firstVisitRoutes.get('/first-visit', async (c) => {
   const on = guestCreationReady();
   /* Off, a guest made while it was on still sees its visit, to keep it. */
   const keeping = !on && (await cookieSession(c))?.session.guest === true;
-  if (!on && !keeping) return c.json({ enabled: false as const });
+  /* The door offers a passkey whatever the flag says: signing in is never
+     the first visit's to switch off. */
+  if (!on && !keeping) return c.json({ enabled: false as const, passkeys: passkeyRelyingParty(c) !== null });
   const admission = signupConfiguration();
   return c.json({
     enabled: true as const,
@@ -181,11 +183,11 @@ firstVisitRoutes.post('/guest', enabled, browserOnly, small, async (c) => {
       return profile.id;
     });
   } catch (error) {
-    if (error instanceof GuestCapacityError) {
-      /* filled between the look and the reservation: the grant goes back */
-      await restoreSignupAdmission(db, admission, 'guest');
-      return busy(error);
-    }
+    /* NOTHING COMMITTED (the creation transaction rolled back, the consume
+       with it), so the human check's grant goes back to 'verified' and the
+       same check can try again, whatever the reason was. */
+    await restoreSignupAdmission(db, admission, 'guest').catch(() => undefined);
+    if (error instanceof GuestCapacityError) return busy(error);
     if (admission || error instanceof SignupAdmissionError) return signupAdmissionResponse(c, error);
     throw error;
   }
@@ -221,6 +223,7 @@ const linksHere: MiddlewareHandler = async (c, next) => {
  * do not read (the pre-account hijack).
  */
 async function sendKeepLink(c: Context<AuthEnv>, session: AuthenticatedSession, email: string, passwordHash: string | null) {
+  const startedAt = Date.now();
   const origin = webOrigin(c);
   if (!origin) return c.json(NOT_HERE, 404);
   const source = requestSource(c);
@@ -232,7 +235,7 @@ async function sendKeepLink(c: Context<AuthEnv>, session: AuthenticatedSession, 
     if (error instanceof EmailLinkLimitError) { c.header('Retry-After', '3600'); return c.json({ error: 'Too many links asked for. Wait a while and try again.', code: 'email_link_limit' }, 429); }
     throw error;
   }
-  sendInBackground(emailLinkSender()!, emailLinkMessage({ to: email, link: `${origin}/login?link=${encodeURIComponent(token)}`, intent: 'keep', locale: session.profile.preferredLocale }));
+  await sendUniformly(emailLinkSender()!, emailLinkMessage({ to: email, link: `${origin}/login?link=${encodeURIComponent(token)}`, intent: 'keep', locale: session.profile.preferredLocale }), startedAt);
   return c.json({ sent: true });
 }
 
@@ -248,6 +251,7 @@ firstVisitRoutes.post('/keep/password', linksHere, browserOnly, small, requireAu
 firstVisitRoutes.post('/email-link', linksHere, browserOnly, small, async (c) => {
   const body = await readBody(c, z.object({ email: emailSchema, intent: z.enum(['sign_in', 'keep']), preferredLocale: supportedLocaleSchema.optional() }).strict());
   if (!body) return c.json({ error: 'Check the email address', code: 'invalid' }, 400);
+  const startedAt = Date.now();
   const current = await cookieSession(c);
   if (body.intent === 'keep') {
     if (!current?.session.guest) return c.json({ error: 'This is for a first visit only', code: 'not_guest' }, 409);
@@ -263,10 +267,9 @@ firstVisitRoutes.post('/email-link', linksHere, browserOnly, small, async (c) =>
   const held = getCookie(c, EMAIL_LINK_BROWSER_COOKIE);
   const heldHash = browserNonceHash(held);
   const browser = held && heldHash ? { nonce: held, hash: heldHash } : newBrowserNonce();
-  /* the owner asking again (this browser asked for this address before, or
-     is signed in to it) is never held back by the per address caps */
-  const trusted = (heldHash !== null && await browserAskedFor(db, body.email, heldHash))
-    || (current !== null && !current.session.guest && current.session.account.email === body.email);
+  /* only a session signed in to this very account skips the per address
+     caps; a browser cookie proves nothing about who reads the mail */
+  const trusted = current !== null && !current.session.guest && current.session.account.email === body.email;
   let token: string;
   try {
     token = await mintEmailLink(db, { email: body.email, intent: 'sign_in', sessionId: null, source, browserHash: browser.hash, trusted });
@@ -277,8 +280,8 @@ firstVisitRoutes.post('/email-link', linksHere, browserOnly, small, async (c) =>
   setCookie(c, EMAIL_LINK_BROWSER_COOKIE, browser.nonce, { path: '/api/auth', httpOnly: true, secure: wantsSecureCookie(), sameSite: 'Lax', maxAge: EMAIL_LINK_MS / 1000 });
   const [account] = await db.select({ id: accounts.id }).from(accounts)
     .where(and(eq(accounts.email, body.email), isNull(accounts.guestExpiresAt))).limit(1);
-  sendInBackground(emailLinkSender()!, account ? emailLinkMessage({ to: body.email, link: `${origin}/login?link=${encodeURIComponent(token)}`, intent: 'sign_in',
-    locale: normalizeSupportedLocale(body.preferredLocale ?? DEFAULT_LOCALE) }) : null);
+  await sendUniformly(emailLinkSender()!, account ? emailLinkMessage({ to: body.email, link: `${origin}/login?link=${encodeURIComponent(token)}`, intent: 'sign_in',
+    locale: normalizeSupportedLocale(body.preferredLocale ?? DEFAULT_LOCALE) }) : null, startedAt);
   return c.json({ sent: true });
 });
 
@@ -402,9 +405,7 @@ firstVisitRoutes.post('/passkey/register/verify', passkeysHere, browserOnly, cer
 });
 
 firstVisitRoutes.post('/passkey/sign-in/options', passkeysHere, browserOnly, small, async (c) => {
-  const source = requestSource(c);
-  if (!source) return sourceUnknown(c);
-  const options = await passkeySignInOptions(getDb(), passkeyRelyingParty(c)!, source);
+  const options = await passkeySignInOptions(getDb(), passkeyRelyingParty(c)!, signInSource(c));
   if (!options) { c.header('Retry-After', '60'); return c.json({ error: 'Too many sign in attempts. Wait a minute and try again.' }, 429); }
   return c.json({ options });
 });
@@ -414,7 +415,7 @@ firstVisitRoutes.post('/passkey/sign-in/verify', passkeysHere, browserOnly, cere
   if (!body) return c.json({ error: 'Invalid request' }, 400);
   const db = getDb();
   const credential = typeof body.response.id === 'string' ? body.response.id.slice(0, 1400) : 'unknown';
-  const reading = await readLoginThrottle(db, { identifier: `passkey:${credential}`, source: throttleSource(c), deviceId: null });
+  const reading = await readLoginThrottle(db, { identifier: `passkey:${credential}`, source: resolveLoginSource(readRequestOrigin(c)), deviceId: null });
   const verdict = judgeLoginThrottle(reading);
   if (verdict.refused) { c.header('Retry-After', String(verdict.retryAfterSeconds)); return c.json({ error: 'Too many sign in attempts. Wait a few minutes and try again.' }, 429); }
   const proven = await verifyPasskeySignIn(db, passkeyRelyingParty(c)!, { response: body.response });

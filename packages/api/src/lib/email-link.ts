@@ -114,9 +114,8 @@ export async function mintEmailLink(db: Db, input: { email: string; intent: Emai
 
 /** A token's row, if it is well formed, unspent and in date. Read under a
     row lock inside `tx`, so the caller decides and spends in one step. */
-export async function readEmailLink(tx: Pick<Db, 'select' | 'execute'>, token: string) {
+export async function readEmailLink(tx: Pick<Db, 'select'>, token: string) {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
-  await clearExpiredLinkPasswords(tx);
   const [row] = await tx.select({ tokenHash: emailLinkTokens.tokenHash, email: emailLinkTokens.email, intent: emailLinkTokens.intent,
     sessionId: emailLinkTokens.sessionId, browserHash: emailLinkTokens.browserHash, passwordHash: emailLinkTokens.passwordHash }).from(emailLinkTokens)
     .where(and(eq(emailLinkTokens.tokenHash, digest(token)), isNull(emailLinkTokens.consumedAt), gt(emailLinkTokens.expiresAt, new Date())))
@@ -158,29 +157,28 @@ export function maskEmail(email: string): string {
 }
 
 /** A pending password never outlives its link: cleared the moment the
-    link is spent (`spendEmailLink`), and for an expired link here, on every
-    new link and by the daily sweep. */
+    link is spent (`spendEmailLink`), and for an expired link on every new
+    link and by the daily sweep; an expired link is never read anyway. */
 export async function clearExpiredLinkPasswords(db: Pick<Db, 'execute'>): Promise<number> {
   const rows = await db.execute(sql`UPDATE email_link_tokens SET password_hash = NULL WHERE password_hash IS NOT NULL AND expires_at <= now() RETURNING token_hash`);
   return (rows as unknown as unknown[]).length;
 }
 
-/** Whether this browser (its nonce) has asked for a link to this address
-    before: then it is the owner asking again, not a stranger. */
-export async function browserAskedFor(db: Pick<Db, 'select'>, email: string, browserHash: string): Promise<boolean> {
-  const [row] = await db.select({ tokenHash: emailLinkTokens.tokenHash }).from(emailLinkTokens)
-    .where(and(eq(emailLinkTokens.email, email), eq(emailLinkTokens.browserHash, browserHash))).limit(1);
-  return Boolean(row);
-}
-
 /**
- * SENT WITHOUT WAITING, for every address alike: the answer to the asking
- * returns before any mail is handed over, so how long it takes says
- * nothing about whether an account exists.
+ * SENT BEFORE THE ANSWER, AND THE ANSWER TAKES THE SAME TIME EITHER WAY.
+ * On Lambda nothing runs after the response, so the mail is handed over
+ * before answering; and every answer, for an address with an account or
+ * without one, waits out the same floor (`WAKA_EMAIL_LINK_MIN_MS`, 800ms),
+ * so how long it took says nothing about whether an account exists. A
+ * sender that fails is logged, never surfaced: the answer is the same.
  */
-export function sendInBackground(sender: EmailLinkSender, message: EmailLinkMessage | null): void {
-  if (!message) return;
-  void Promise.resolve().then(() => sender(message)).catch(() => {
-    console.warn('[email-link] a link could not be handed to the sender');
-  });
+export async function sendUniformly(sender: EmailLinkSender, message: EmailLinkMessage | null, startedAt: number,
+  env: Record<string, string | undefined> = process.env): Promise<void> {
+  const raw = env.WAKA_EMAIL_LINK_MIN_MS;
+  const floor = raw !== undefined && /^\d{1,5}$/.test(raw) ? Number(raw) : 800;
+  if (message) {
+    try { await sender(message); } catch { console.warn('[email-link] a link could not be handed to the sender'); }
+  }
+  const left = floor - (Date.now() - startedAt);
+  if (left > 0) await new Promise((resolve) => setTimeout(resolve, left));
 }

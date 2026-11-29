@@ -9,7 +9,7 @@ import type { ApiViewer } from './auth';
 import { apiPath, deleteJson, getJson, patchJson, postJson } from './http';
 
 export type FirstVisitConfiguration =
-  | { enabled: false }
+  | { enabled: false; passkeys?: boolean }
   | { enabled: true; saving: boolean; passkeys: boolean; emailLink: boolean; admission: { mode: 'off' | 'closed' } | { mode: 'turnstile'; siteKey: string; action: 'signup' }; limits: { saves: number } };
 
 export const fetchFirstVisitConfiguration = (signal?: AbortSignal) =>

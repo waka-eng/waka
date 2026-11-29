@@ -93,16 +93,7 @@ export function isReservedEmail(email: string): boolean {
    Where the proxy chain is not declared the source is unknown, and every
    unknown request shares ONE bucket with its own conservative cap: never
    unlimited, never a guess at someone's address. */
-export function sourceBucket(address: string): string {
-  let value = address.trim().toLowerCase().replace(/^\[|\]$/g, '').replace(/%.*$/, '');
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(value);
-  if (mapped) value = mapped[1]!;
-  if (!value.includes(':')) return value;
-  const [head = '', tail = ''] = value.split('::');
-  const left = head ? head.split(':') : [], right = value.includes('::') && tail ? tail.split(':') : [];
-  const groups = value.includes('::') ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right] : value.split(':');
-  return `${groups.slice(0, 4).map((part) => (parseInt(part || '0', 16) || 0).toString(16)).join(':')}::/64`;
-}
+export { sourceBucket } from './login-throttle.js';
 export interface RequestSource { hash: string; known: boolean }
 
 function localStack(env: Record<string, string | undefined>): boolean {
@@ -130,21 +121,25 @@ export function firstVisitDeploymentProblem(env: Record<string, string | undefin
 export function guestCreationReady(env: Record<string, string | undefined> = process.env): boolean {
   return firstVisitEnabled(env) && sourceDeclared(env);
 }
+/** For a passkey SIGN IN prompt only: where the source is unknown, one
+    shared bucket with its own cap, so nobody is refused a way back in
+    because the deployment has not said how to tell callers apart. Guests
+    and email links stay closed instead (`requestSource`). */
+export function signInSource(c: Context): RequestSource {
+  const secret = process.env.JWT_SECRET ?? process.env.AUTH_SECRET;
+  if (!secret) throw new Error('JWT_SECRET (or AUTH_SECRET) is not set');
+  const address = resolveLoginSource(readRequestOrigin(c));
+  return { hash: createHmac('sha256', secret).update(`waka.first-visit.source\0${address ?? 'unknown'}`).digest('hex'), known: Boolean(address) };
+}
 /** Null where the source cannot be known on a deployed stage: the caller refuses. */
 export function requestSource(c: Context): RequestSource | null {
   const address = resolveLoginSource(readRequestOrigin(c));
   if (!address && !localStack(process.env)) return null;
   const secret = process.env.JWT_SECRET ?? process.env.AUTH_SECRET;
   if (!secret) throw new Error('JWT_SECRET (or AUTH_SECRET) is not set');
-  const bucket = address ? sourceBucket(address) : 'unknown';
+  const bucket = address ?? 'unknown';
   return { hash: createHmac('sha256', secret).update(`waka.first-visit.source\0${bucket}`).digest('hex'), known: Boolean(address) };
 }
-/** The login throttle's source, counted the same way (IPv6 by /64). */
-export function throttleSource(c: Context): string | null {
-  const address = resolveLoginSource(readRequestOrigin(c));
-  return address ? sourceBucket(address) : null;
-}
-
 /** The browser's own session, read from its cookie only (a guest never
     rides a bearer header), or null. */
 export async function cookieSession(c: Context): Promise<{ session: AuthenticatedSession; token: string } | null> {

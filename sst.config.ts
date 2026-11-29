@@ -447,6 +447,20 @@ export default $config({
       environment: {
         ...runtimeEnvironment,
         WAKA_SIGNUP_ADMISSION: signupAdmissionMode,
+        /**
+         * WHICH ADDRESS IS THE CALLER'S (`lib/login-throttle.ts`,
+         * `resolveLoginSource`). Behind the Router, CloudFront is the one
+         * proxy in front of the Function URL and appends the viewer's address
+         * last to X-Forwarded-For, so the trusted entry is the rightmost: 1.
+         * A stage with no Router is a bare Function URL, whose attested
+         * `requestContext.http.sourceIp` is the caller itself: 0. This turns
+         * on the per-source budgets (password and passkey failures, the
+         * first visit's guests and links). The Function URL stays publicly
+         * reachable, so a caller going around CloudFront can write its own
+         * X-Forwarded-For and pick its source key; the per-address budgets
+         * and the login device credential do not depend on this.
+         */
+        WAKA_TRUSTED_PROXY_HOPS: router ? "1" : "0",
         ...Object.fromEntries(["WAKA_SIGNUP_VERIFY_HOUR","WAKA_SIGNUP_VERIFY_DAY","WAKA_SIGNUP_CREATE_HOUR","WAKA_SIGNUP_CREATE_DAY"]
           .filter(name => process.env[name] !== undefined && process.env[name] !== "")
           .map(name => [name,process.env[name]])),

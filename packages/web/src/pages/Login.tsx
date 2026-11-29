@@ -57,6 +57,7 @@ import { Companion } from "../components/Companion";
 import {NativePasswordSignup,SignupAdmission} from "../components/SignupAdmission";
 import {isMobileBuild} from "../lib/platform";
 import { GoogleSignInButton, oauthErrorMessageKey } from "../components/GoogleSignIn";
+import { DoorWaysBack } from "../components/DoorWaysBack";
 import { ApiError, fetchFirstVisitConfiguration, type FirstVisitConfiguration } from "../lib/api";
 import { firstVisitBuilt } from "../lib/first-visit";
 import type { LoginFieldErrors, SignupFieldErrors } from "../lib/api";
@@ -838,6 +839,9 @@ function TodaysDoor(): JSX.Element {
             button is the same button, in the place an alternative goes. */}
         <OrDivider locale={locale} />
 
+        {/* A PASSKEY AND A MAILED LINK OPEN ON THIS DOOR TOO, whatever the
+            first visit's flags say (`DoorWaysBack`). */}
+        <DoorWaysBack locale={locale} />
         <GoogleSignInButton locale={locale} returnTo={resolveRedirect(location)} needsVerification={oauthErrorCode === "signup_verification_required" || oauthErrorCode === "signup_admission_used" || oauthErrorCode === "signup_busy" || oauthErrorCode === "signup_closed"} />
         {(!returning || mode === "signup") && <p className="field-hint login-google-hint">{t(locale, "loginGoogleDataUse")}</p>}
         <LegalLinks locale={locale} />

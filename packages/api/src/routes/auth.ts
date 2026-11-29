@@ -62,7 +62,7 @@ import { type AuthEnv, humanSessionsOnly, requireAuth } from "../lib/middleware.
 import { revokeSessionByToken } from "../lib/session.js";
 import { cliAuthRoutes } from "./auth-cli.js";
 import { firstVisitRoutes } from "./auth-first-visit.js";
-import { firstVisitEnabled } from "../lib/first-visit.js";
+import { guestCreationReady } from "../lib/first-visit.js";
 import { mobileAuthRoutes } from './auth-mobile.js';
 import { googleAuthRoutes, handleGoogleCallback } from "./auth-google.js";
 import {
@@ -156,7 +156,7 @@ authRoutes.route('/mobile', mobileAuthRoutes);
  */
 /* `guest` is the first visit's human check (`auth-first-visit.ts`), and
    exists only while that is on. */
-const admissionFlow=z.enum(['password','google','guest']).refine(flow=>flow!=='guest'||firstVisitEnabled());
+const admissionFlow=z.enum(['password','google','guest']).refine(flow=>flow!=='guest'||guestCreationReady());
 const admissionPayload=z.object({flow:admissionFlow,nonce:z.string().length(43),token:z.string().min(1).max(2048)}).strict();
 authRoutes.get('/signup-admission',c=>{
  const flow=c.req.query('flow');if(!admissionFlow.safeParse(flow).success)return c.json({error:'Invalid verification request'},400);
