@@ -6,7 +6,7 @@
  * WebAuthn ceremony), `lib/auth-context` (the session seam) and
  * `@simplewebauthn/browser` (jsdom has no WebAuthn; the browser's support
  * check is answered yes). The real `DoorWaysBack` renders. */
-import { act, createElement } from 'react';
+import { act, createElement, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -14,12 +14,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('@simplewebauthn/browser', () => ({ browserSupportsWebAuthn: () => true, startAuthentication: vi.fn(), startRegistration: vi.fn() }));
 vi.mock('../src/lib/api', async (original) => ({
   ...await original<typeof import('../src/lib/api')>(),
-  fetchFirstVisitConfiguration: vi.fn(), completeEmailLink: vi.fn(), signInWithPasskey: vi.fn(),
+  completeEmailLink: vi.fn(), signInWithPasskey: vi.fn(),
 }));
 const auth = vi.hoisted(() => ({ adoptViewer: vi.fn() }));
 vi.mock('../src/lib/auth-context', () => ({ useAuth: () => auth }));
 
-import { ApiError, completeEmailLink, fetchFirstVisitConfiguration, signInWithPasskey, type ApiViewer } from '../src/lib/api';
+import { ApiError, completeEmailLink, signInWithPasskey, type ApiViewer } from '../src/lib/api';
 import { DoorWaysBack } from '../src/components/DoorWaysBack';
 import { t } from '../src/lib/locales';
 
@@ -30,10 +30,11 @@ const viewer: ApiViewer = {
 };
 let root: Root, host: HTMLDivElement, at = '';
 function Where() { const location = useLocation(); at = `${location.pathname}${location.search}`; return null; }
-async function open(path: string) {
-  await act(async () => root.render(createElement(MemoryRouter, { initialEntries: [path] }, createElement(Where), createElement(Routes, null,
-    createElement(Route, { path: '/login', element: createElement(DoorWaysBack, { locale: 'en-US' }) }),
-    createElement(Route, { path: '/', element: createElement('p', null, 'home') })))));
+async function open(path: string, passkeys = false) {
+  /* under StrictMode, as the app mounts: effects run twice */
+  await act(async () => root.render(createElement(StrictMode, null, createElement(MemoryRouter, { initialEntries: [path] }, createElement(Where), createElement(Routes, null,
+    createElement(Route, { path: '/login', element: createElement(DoorWaysBack, { locale: 'en-US', passkeys }) }),
+    createElement(Route, { path: '/', element: createElement('p', null, 'home') }))))));
   await act(async () => {});
 }
 const press = async (label: string) => {
@@ -45,26 +46,25 @@ beforeEach(() => { host = document.createElement('div'); document.body.append(ho
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
 
 it('offers a passkey on the door when the flag is off, and signs in with it', async () => {
-  vi.mocked(fetchFirstVisitConfiguration).mockResolvedValue({ enabled: false, passkeys: true });
   vi.mocked(signInWithPasskey).mockResolvedValue(viewer);
-  await open('/login');
+  await open('/login', true);
   await press(t('en-US', 'firstVisitPasskey'));
   expect(auth.adoptViewer).toHaveBeenCalledWith(viewer);
   expect(at).toBe('/');
 });
 
 it('offers no passkey where the stage has none', async () => {
-  vi.mocked(fetchFirstVisitConfiguration).mockResolvedValue({ enabled: false, passkeys: false });
-  await open('/login');
+  await open('/login', false);
   expect(host.querySelector('button')).toBeNull();
 });
 
 it('opens a mailed link on the door, out of the address first, and asks before signing in from another browser', async () => {
-  vi.mocked(fetchFirstVisitConfiguration).mockResolvedValue({ enabled: false, passkeys: false });
   vi.mocked(completeEmailLink).mockRejectedValueOnce(new ApiError({ status: 409, message: 'x', code: 'link_confirm', confirmEmail: 'p•••@example.test' }))
     .mockResolvedValueOnce(viewer);
   await open('/login?link=SYNTHETICtokenSYNTHETICtokenSYNTHETICtoken12');
   expect(at).toBe('/login');
+  /* spent by one POST, even though StrictMode ran the effect twice */
+  expect(completeEmailLink).toHaveBeenCalledTimes(1);
   expect(host.textContent).toContain(t('en-US', 'firstVisitConfirmLink').replace('{email}', 'p•••@example.test'));
   expect(auth.adoptViewer).not.toHaveBeenCalled();
   await press(t('en-US', 'loginTab'));

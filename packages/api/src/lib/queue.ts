@@ -1,3 +1,4 @@
+import { emailLinkMail, emailLinkSender } from "./email-link.js";
 import {indexEmbeddingSource,EmbeddingIndexNeedsRetry} from './embedding-indexer.js';
 import {readEmbeddingIndexPolicy} from './embedding-index-coordination.js';
 import {EMBEDDING_2_SPACE} from './embedding-2-space.js';
@@ -403,7 +404,8 @@ async function enqueueKeyedJob(input: {
     | "derive_review_answer"
     | "generate_hunch"
     | "match_introductions"
-    | "react_to_save";
+    | "react_to_save"
+    | "send_email_link";
   payload:
     | EnrichAttachmentPayload
     | DeriveSignalsPayload
@@ -418,7 +420,8 @@ async function enqueueKeyedJob(input: {
     | {answerId:string;sessionId:string;signalIds?:string[]}
     | GenerateHunchPayload
     | { inspirationId: string }
-    | { reason: string };
+    | { reason: string }
+    | { linkId: string };
   idempotencyKey: string;
   /** Not before this moment (default now). Used for an introduction's quiet lapse. */
   runAfter?: Date;
@@ -858,6 +861,15 @@ export async function settleReactionAfterFailedRead(job: Pick<BackgroundJob, "pr
 export async function enqueueHunchAfterCorrection(profileId: string,
   transaction?: Pick<ReturnType<typeof getDb>, "execute" | "select">): Promise<EnqueueResult | null> {
   return enqueueProfileHunch(profileId, transaction, { immediate: true });
+}
+
+/** Mail a first visit's email link (`lib/email-link.ts`), from the worker,
+ * so the request that asked answers at once and alike for every address.
+ * One try: a link mailed late is a link mailed after its fifteen minutes. */
+export async function enqueueSendEmailLink(profileId: string, linkId: string,
+  transaction: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> {
+  return enqueueKeyedJob({ profileId, type: "send_email_link", payload: { linkId },
+    idempotencyKey: `send_email_link:${linkId}:${Date.now()}`, maxAttempts: 1 }, transaction);
 }
 
 /** A match pass for a person who is free now, or will be at `runAfter` (an
@@ -1409,6 +1421,15 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       const provider = await getDefaultModelProvider();
       await writeSaveReaction(getDb(), provider, { profileId: job.profileId, inspirationId: save,
         beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
+      return;
+    }
+    case "send_email_link": {
+      /* No model call. A link spent or out of date by now is not mailed. */
+      const linkId = readString(job.payload, "linkId");
+      if (!linkId) return dropPoisonPayload(job);
+      const sender = emailLinkSender();
+      const message = sender ? await emailLinkMail(getDb(), linkId) : null;
+      if (sender && message) await sender(message);
       return;
     }
     case "match_introductions": {

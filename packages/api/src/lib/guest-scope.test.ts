@@ -132,7 +132,9 @@ describe('one key per caller for every source budget', () => {
     const before = process.env.WAKA_TRUSTED_PROXY_HOPS;
     try {
       process.env.WAKA_TRUSTED_PROXY_HOPS = '1';
-      expect(resolveLoginSource({ attestedAddress: null, forwardedFor: '9.9.9.9, 2001:db8:1:2:aaaa::1' })).toBe('2001:db8:1:2::/64');
+      process.env.WAKA_ORIGIN_SECRET = 'synthetic-origin-secret';
+      expect(resolveLoginSource({ attestedAddress: null, forwardedFor: '9.9.9.9, 2001:db8:1:2:aaaa::1', originProof: 'synthetic-origin-secret' })).toBe('2001:db8:1:2::/64');
+      delete process.env.WAKA_ORIGIN_SECRET;
       process.env.WAKA_TRUSTED_PROXY_HOPS = '0';
       expect(resolveLoginSource({ attestedAddress: '2001:db8:1:2::77', forwardedFor: null })).toBe('2001:db8:1:2::/64');
       expect(resolveLoginSource({ attestedAddress: '198.51.100.10', forwardedFor: null })).toBe('198.51.100.10');

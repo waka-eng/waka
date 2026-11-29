@@ -58,6 +58,9 @@ export const backgroundJobTypeValues = [
   "generate_hunch",
   "match_introductions",
   "react_to_save",
+  /* the first visit's email link, handed to the sender by the worker so
+     the request answers at once and alike for every address */
+  "send_email_link",
 ] as const;
 export type BackgroundJobType = (typeof backgroundJobTypeValues)[number];
 export const backgroundJobTypeEnum = pgEnum("background_job_type", backgroundJobTypeValues);

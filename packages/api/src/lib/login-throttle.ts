@@ -100,6 +100,12 @@
  * of decision as choosing an email provider, and it belongs to whoever runs the
  * deployment rather than to this file. So it is one environment variable:
  *
+ * It is an attested STAGE OPTION (`scripts/stage-env-policy.mjs`), passed to
+ * the API by `sst.config.ts` only when the stage environment sets it, and
+ * never derived from a diagram. Whatever it says, a source is counted by
+ * one key (an IPv6 address by its /64, `sourceBucket`), and where the stage
+ * also sets `WAKA_ORIGIN_SECRET` the chain is believed only with its proof.
+ *
  *   WAKA_TRUSTED_PROXY_HOPS unset  → per-source budget OFF. The only safe
  *                                    default: guessing wrong here throttles
  *                                    real users rather than attackers.
@@ -238,6 +244,9 @@ export interface RequestOrigin {
   attestedAddress: string | null;
   /** the X-Forwarded-For header verbatim, which a caller may well have written */
   forwardedFor: string | null;
+  /** the origin proof the CloudFront Router writes on every API request
+      (`ORIGIN_PROOF_HEADER`), verbatim; absent when the caller came around it */
+  originProof?: string | null;
 }
 
 /**
@@ -269,7 +278,34 @@ export function readRequestOrigin(c: Context): RequestOrigin {
   return {
     attestedAddress: typeof attested === "string" && attested.length > 0 ? attested : null,
     forwardedFor,
+    originProof: c.req.header(ORIGIN_PROOF_HEADER) ?? null,
   };
+}
+
+/**
+ * ═══ X-FORWARDED-FOR IS BELIEVED ONLY FROM OUR OWN CLOUDFRONT ═══════════
+ *
+ * The Function URL behind the Router is publicly reachable, so a caller who
+ * goes straight to it can write any X-Forwarded-For it likes and pick its
+ * own source key: spread one attacker over a thousand keys, or spend
+ * somebody else's. Where the stage also sets `WAKA_ORIGIN_SECRET` (and its
+ * CloudFront writes that secret into this header on every request it
+ * forwards, overwriting any a viewer sent), the chain is read only when the
+ * header matches, compared in constant time; a request without it came
+ * around CloudFront and has no source. Unset, the stage's attested hop count
+ * is taken at its word, as it always was. Nothing security critical rests
+ * on a source any more: passkey challenges are stateless and an owner can
+ * always get an email link, so a forged source can only move a caller
+ * between buckets.
+ */
+export const ORIGIN_PROOF_HEADER = "x-waka-origin-proof";
+function originVouched(proof: string | null | undefined): boolean {
+  const secret = process.env.WAKA_ORIGIN_SECRET;
+  if (!secret) return true;
+  if (!proof) return false;
+  const a = createHmac("sha256", "waka.origin-proof").update(proof).digest();
+  const b = createHmac("sha256", "waka.origin-proof").update(secret).digest();
+  return timingSafeEqual(a, b);
 }
 
 /**
@@ -300,6 +336,7 @@ export function resolveLoginSource(origin: RequestOrigin): string | null {
   const hops = trustedProxyHops();
   if (hops === null) return null;
   if (hops === 0) return origin.attestedAddress ? sourceBucket(origin.attestedAddress) : null;
+  if (!originVouched(origin.originProof)) return null;
 
   const chain = (origin.forwardedFor ?? "")
     .split(",")

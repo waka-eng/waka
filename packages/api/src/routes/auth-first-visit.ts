@@ -37,15 +37,15 @@ import { accountPasskeys, accounts, profiles } from '../db/index.js';
 import { hashPassword, wantsSecureCookie } from '../lib/auth.js';
 import { getDb } from '../lib/db.js';
 import { databaseSqlState } from '../lib/error-diagnostics.js';
-import { browserNonceHash, sendUniformly, EMAIL_LINK_BROWSER_COOKIE, EMAIL_LINK_MS, emailLinkAvailable, emailLinkMessage, emailLinkSender, EmailLinkLimitError, maskEmail, mintEmailLink, newBrowserNonce, readEmailLink, spendEmailLink } from '../lib/email-link.js';
+import { askForEmailLink, browserNonceHash, EMAIL_LINK_BROWSER_COOKIE, EMAIL_LINK_MS, emailLinkAvailable, EmailLinkLimitError, maskEmail, newBrowserNonce, readEmailLink, spendEmailLink } from '../lib/email-link.js';
+import { enqueueSendEmailLink, wakeCommittedBackgroundJobs } from '../lib/queue.js';
 import {
   cookieSession, firstVisitStage, GUEST_TTL_MS, GuestCapacityError, guestLimits, guestPlaceholderEmail,
-  guestCapacityRefusal, guestCreationReady, issueBrowserSession, isPlaceholderEmail, isReservedEmail, keepGuestAccount, requestSource, reserveGuestStart, signInSource, type KeepOutcome,
+  guestCapacityRefusal, guestCreationReady, issueBrowserSession, isPlaceholderEmail, isReservedEmail, keepGuestAccount, requestSource, reserveGuestStart, type KeepOutcome,
 } from '../lib/first-visit.js';
-import { DEFAULT_LOCALE, normalizeSupportedLocale, supportedLocaleSchema } from '../lib/locales.js';
+import { DEFAULT_LOCALE, normalizeSupportedLocale, supportedLocaleSchema, type SupportedLocale } from '../lib/locales.js';
 import { judgeLoginThrottle, readLoginThrottle, readRequestOrigin, recordLoginFailure, resolveLoginSource } from '../lib/login-throttle.js';
 import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
-import type { AuthenticatedSession } from '../lib/session.js';
 import { insertHumanProfile } from '../lib/new-human-profile.js';
 import { passkeyRegistrationOptions, passkeyRelyingParty, passkeySignInOptions, verifyPasskeyRegistration, verifyPasskeySignIn } from '../lib/passkeys.js';
 import { passwordFitsByteLimit, passwordIsWellFormed, PASSWORD_MAX_BYTES } from '../lib/password-policy.js';
@@ -150,7 +150,7 @@ firstVisitRoutes.post('/guest', enabled, browserOnly, small, async (c) => {
   if (current) return c.json({ error: 'You are signed in already', code: 'signed_in' }, 409);
 
   const db = getDb();
-  const source = requestSource(c);
+  const source = requestSource(c, { allowUnknown: false });
   if (!source) return sourceUnknown(c);
   const busy = (error: GuestCapacityError) => {
     c.header('Retry-After', String(error.retryAfterSeconds));
@@ -215,27 +215,29 @@ const linksHere: MiddlewareHandler = async (c, next) => {
 };
 
 /**
- * Write a keep link for a guest (with the password it chose, if any) and
- * send it to the address. ANSWERED THE SAME WHETHER OR NOT THE ADDRESS HAS
+ * Ask for a link (a keep link carries the password the guest chose, if
+ * any) and answer at once. ANSWERED THE SAME WHETHER OR NOT THE ADDRESS HAS
  * AN ACCOUNT: the only one who learns that is whoever opens the mail,
  * which is the address's owner. A password is set only when the link
  * proves the address, so nobody can plant a password on an address they
- * do not read (the pre-account hijack).
+ * do not read (the pre-account hijack). There is no per address cap:
+ * asking again resends the open link (`askForEmailLink`).
  */
-async function sendKeepLink(c: Context<AuthEnv>, session: AuthenticatedSession, email: string, passwordHash: string | null) {
-  const startedAt = Date.now();
+async function askForLink(c: Context<AuthEnv>, input: { email: string; intent: 'keep' | 'sign_in'; sessionId: string | null; locale: SupportedLocale;
+  deliverTo: string | null; passwordHash?: string | null; browserHash?: string | null }) {
   const origin = webOrigin(c);
   if (!origin) return c.json(NOT_HERE, 404);
-  const source = requestSource(c);
-  if (!source) return sourceUnknown(c);
-  let token: string;
+  /* An unknown source shares one capped bucket: a way back in is never
+     refused for want of a source, and an owner's ask resends their link. */
+  const source = requestSource(c, { allowUnknown: true })!;
   try {
-    token = await mintEmailLink(getDb(), { email, intent: 'keep', sessionId: session.sessionId, source, passwordHash });
+    await askForEmailLink(getDb(), { ...input, source, linkOrigin: origin },
+      async (tx, profileId, linkId) => { await enqueueSendEmailLink(profileId, linkId, tx); });
   } catch (error) {
     if (error instanceof EmailLinkLimitError) { c.header('Retry-After', '3600'); return c.json({ error: 'Too many links asked for. Wait a while and try again.', code: 'email_link_limit' }, 429); }
     throw error;
   }
-  await sendUniformly(emailLinkSender()!, emailLinkMessage({ to: email, link: `${origin}/login?link=${encodeURIComponent(token)}`, intent: 'keep', locale: session.profile.preferredLocale }), startedAt);
+  await wakeCommittedBackgroundJobs();
   return c.json({ sent: true });
 }
 
@@ -245,44 +247,37 @@ async function sendKeepLink(c: Context<AuthEnv>, session: AuthenticatedSession, 
 firstVisitRoutes.post('/keep/password', linksHere, browserOnly, small, requireAuth, guestOnly, async (c) => {
   const body = await readBody(c, z.object({ email: emailSchema, password: newPasswordSchema }).strict());
   if (!body) return c.json({ error: 'Check the email and password (at least 8 characters)', code: 'invalid' }, 400);
-  return sendKeepLink(c, c.get('session'), body.email, await hashPassword(body.password));
+  const session = c.get('session');
+  return askForLink(c, { email: body.email, intent: 'keep', sessionId: session.sessionId, locale: session.profile.preferredLocale,
+    deliverTo: session.profile.id, passwordHash: await hashPassword(body.password) });
 });
 
+/**
+ * ASK FOR A LINK. Answered at once and alike for every address: the mail
+ * is a background job, enqueued only for an address with an account (or a
+ * guest keeping), and asking again resends the open link rather than
+ * making another (`askForEmailLink`).
+ */
 firstVisitRoutes.post('/email-link', linksHere, browserOnly, small, async (c) => {
   const body = await readBody(c, z.object({ email: emailSchema, intent: z.enum(['sign_in', 'keep']), preferredLocale: supportedLocaleSchema.optional() }).strict());
   if (!body) return c.json({ error: 'Check the email address', code: 'invalid' }, 400);
-  const startedAt = Date.now();
   const current = await cookieSession(c);
   if (body.intent === 'keep') {
     if (!current?.session.guest) return c.json({ error: 'This is for a first visit only', code: 'not_guest' }, 409);
-    return sendKeepLink(c, current.session, body.email, null);
+    return askForLink(c, { email: body.email, intent: 'keep', sessionId: current.session.sessionId, locale: current.session.profile.preferredLocale,
+      deliverTo: current.session.profile.id });
   }
-  const origin = webOrigin(c);
-  if (!origin) return c.json(NOT_HERE, 404);
-  const source = requestSource(c);
-  if (!source) return sourceUnknown(c);
-  const db = getDb();
   /* Bound to this browser: a link opened anywhere else asks first. A
      browser asking again keeps its nonce, so its earlier links still open. */
   const held = getCookie(c, EMAIL_LINK_BROWSER_COOKIE);
   const heldHash = browserNonceHash(held);
   const browser = held && heldHash ? { nonce: held, hash: heldHash } : newBrowserNonce();
-  /* only a session signed in to this very account skips the per address
-     caps; a browser cookie proves nothing about who reads the mail */
-  const trusted = current !== null && !current.session.guest && current.session.account.email === body.email;
-  let token: string;
-  try {
-    token = await mintEmailLink(db, { email: body.email, intent: 'sign_in', sessionId: null, source, browserHash: browser.hash, trusted });
-  } catch (error) {
-    if (error instanceof EmailLinkLimitError) { c.header('Retry-After', '3600'); return c.json({ error: 'Too many links asked for. Wait a while and try again.', code: 'email_link_limit' }, 429); }
-    throw error;
-  }
-  setCookie(c, EMAIL_LINK_BROWSER_COOKIE, browser.nonce, { path: '/api/auth', httpOnly: true, secure: wantsSecureCookie(), sameSite: 'Lax', maxAge: EMAIL_LINK_MS / 1000 });
-  const [account] = await db.select({ id: accounts.id }).from(accounts)
+  const [account] = await getDb().select({ profileId: profiles.id }).from(accounts)
+    .innerJoin(profiles, and(eq(profiles.accountId, accounts.id), eq(profiles.type, 'human')))
     .where(and(eq(accounts.email, body.email), isNull(accounts.guestExpiresAt))).limit(1);
-  await sendUniformly(emailLinkSender()!, account ? emailLinkMessage({ to: body.email, link: `${origin}/login?link=${encodeURIComponent(token)}`, intent: 'sign_in',
-    locale: normalizeSupportedLocale(body.preferredLocale ?? DEFAULT_LOCALE) }) : null, startedAt);
-  return c.json({ sent: true });
+  setCookie(c, EMAIL_LINK_BROWSER_COOKIE, browser.nonce, { path: '/api/auth', httpOnly: true, secure: wantsSecureCookie(), sameSite: 'Lax', maxAge: EMAIL_LINK_MS / 1000 });
+  return askForLink(c, { email: body.email, intent: 'sign_in', sessionId: null, browserHash: browser.hash,
+    locale: normalizeSupportedLocale(body.preferredLocale ?? DEFAULT_LOCALE), deliverTo: account?.profileId ?? null });
 });
 
 /**
@@ -405,9 +400,8 @@ firstVisitRoutes.post('/passkey/register/verify', passkeysHere, browserOnly, cer
 });
 
 firstVisitRoutes.post('/passkey/sign-in/options', passkeysHere, browserOnly, small, async (c) => {
-  const options = await passkeySignInOptions(getDb(), passkeyRelyingParty(c)!, signInSource(c));
-  if (!options) { c.header('Retry-After', '60'); return c.json({ error: 'Too many sign in attempts. Wait a minute and try again.' }, 429); }
-  return c.json({ options });
+  /* Stateless: nothing is stored, so nothing can be filled (`passkeys.ts`). */
+  return c.json({ options: await passkeySignInOptions(passkeyRelyingParty(c)!) });
 });
 
 firstVisitRoutes.post('/passkey/sign-in/verify', passkeysHere, browserOnly, ceremony, async (c) => {

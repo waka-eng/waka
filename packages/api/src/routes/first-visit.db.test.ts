@@ -28,6 +28,7 @@ import { app } from '../index.js';
 import { eraseAccount } from '../lib/account-erasure.js';
 import { clearExpiredLinkPasswords, localEmailOutbox } from '../lib/email-link.js';
 import { sweepExpiredGuests } from '../lib/first-visit.js';
+import { issueSignInChallenge } from '../lib/passkeys.js';
 import { setDefaultModelProviderForTests, type ModelProvider } from '../lib/model-provider.js';
 import { drainBackgroundJobs } from '../lib/queue.js';
 
@@ -45,8 +46,6 @@ beforeEach(async () => {
   vi.stubEnv('WAKA_TRUSTED_PROXY_HOPS', undefined);
   vi.stubEnv('WAKA_ENROLL_NEW_EMPTY_HUMAN_EMBEDDING_2', '0');
   vi.stubEnv('WAKA_BACKGROUND_JOB_AUTODRAIN', '0');
-  /* the uniform floor under every link answer is its own test below */
-  vi.stubEnv('WAKA_EMAIL_LINK_MIN_MS', '0');
   for (const name of ['WAKA_GUEST_SAVES', 'WAKA_GUEST_REACTIONS', 'WAKA_GUEST_PER_STAGE_HOUR', 'WAKA_GUEST_PER_STAGE_DAY', 'WAKA_GUEST_PER_SOURCE_DAY']) vi.stubEnv(name, undefined);
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); setDefaultModelProviderForTests(null); });
@@ -72,10 +71,19 @@ class Browser {
     const headers: Record<string, string> = { Origin: this.origin, ...(this.forwarded ? { 'X-Forwarded-For': this.forwarded } : {}), ...extra };
     if (this.cookies.size) headers.Cookie = this.header();
     if (body !== undefined) headers['Content-Type'] = 'application/json';
-    return this.take(await app.request(path, { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}), redirect: 'manual' }));
+    const response = this.take(await app.request(path, { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}), redirect: 'manual' }));
+    /* a link is mailed by the worker: run it, as the deployed worker would */
+    if (/^\/api\/auth\/(?:email-link|keep\/password)$/.test(path)) await deliverMail();
+    return response;
   }
   get(path: string) { return this.send('GET', path); }
   post(path: string, body: unknown = {}) { return this.send('POST', path, body); }
+}
+/** Run only the queued mail, as the worker would right after the request. */
+async function deliverMail() {
+  await t.sql`UPDATE background_jobs SET run_after = run_after + interval '1 day' WHERE type <> 'send_email_link' AND status = 'pending'`;
+  await drainBackgroundJobs({ limit: 10, now: new Date(Date.now() + 1000) });
+  await t.sql`UPDATE background_jobs SET run_after = run_after - interval '1 day' WHERE type <> 'send_email_link' AND status = 'pending'`;
 }
 async function guest(browser = new Browser()) {
   const response = await browser.post('/api/auth/guest', {});
@@ -355,10 +363,28 @@ describe('an email link', () => {
     expect(await (await elsewhere.get('/api/auth/me')).json()).toMatchObject({ account: { email } });
   });
 
-  it('is limited per address', async () => {
+  it('asked again, resends the same link at most once a minute; a stranger asking can never lock the owner out', async () => {
     const email = await account();
-    for (let i = 0; i < 3; i += 1) expect((await new Browser().post('/api/auth/email-link', { email, intent: 'sign_in' })).status).toBe(200);
-    expect((await new Browser().post('/api/auth/email-link', { email, intent: 'sign_in' })).status).toBe(429);
+    for (let i = 0; i < 25; i += 1) expect((await new Browser().post('/api/auth/email-link', { email, intent: 'sign_in' })).status).toBe(200);
+    expect(await t.sql`SELECT count(*)::int AS n FROM email_link_tokens WHERE email=${email}`).toEqual([{ n: 1 }]);
+    expect(localEmailOutbox).toHaveLength(1);
+    /* a minute later the owner asks: the same link, mailed again */
+    await t.sql`UPDATE email_link_tokens SET sent_at = now() - interval '2 minutes'`;
+    const owner = new Browser();
+    expect((await owner.post('/api/auth/email-link', { email, intent: 'sign_in' })).status).toBe(200);
+    expect(localEmailOutbox).toHaveLength(2);
+    expect(localEmailOutbox[1]!.link).toBe(localEmailOutbox[0]!.link);
+    expect((await owner.post('/api/auth/email-link/complete', { token: tokenIn(localEmailOutbox[1]!.link), confirm: true })).status).toBe(200);
+  });
+
+  it('answers at once and alike, and enqueues mail only for an address with an account', async () => {
+    const email = await account();
+    const unknown = `${randomUUID()}@example.test`;
+    const answers = [];
+    for (const address of [email, unknown]) answers.push(await (await new Browser().post('/api/auth/email-link', { email: address, intent: 'sign_in' })).json());
+    expect(answers).toEqual([{ sent: true }, { sent: true }]);
+    expect(await t.sql`SELECT payload->>'linkId' AS link FROM background_jobs WHERE type = 'send_email_link'`).toHaveLength(1);
+    expect(localEmailOutbox.map((message) => message.to)).toEqual([email]);
   });
 
   it('expires', async () => {
@@ -455,17 +481,23 @@ describe('a passkey', () => {
     const returning = new Browser();
     const signIn = (await (await returning.post('/api/auth/passkey/sign-in/options', {})).json() as any).options;
     expect(signIn.allowCredentials ?? []).toEqual([]);
+    /* asking stored nothing: there is nothing a caller can fill */
+    for (let i = 0; i < 20; i += 1) await new Browser().post('/api/auth/passkey/sign-in/options', {});
+    expect(await t.sql`SELECT id FROM webauthn_challenges`).toHaveLength(0);
     const assertion = device.assert(signIn);
     const signedIn = await returning.post('/api/auth/passkey/sign-in/verify', { response: assertion });
     expect(signedIn.status).toBe(200);
     expect(await (await returning.get('/api/auth/me')).json()).toMatchObject({ profile: { id: profile.id } });
     /* Replayed: refused. */
     expect((await new Browser().post('/api/auth/passkey/sign-in/verify', { response: assertion })).status).toBe(401);
-    /* Signed for another site: refused, and the challenge is spent anyway. */
+    /* Signed for another site: refused. */
     const next = (await (await returning.post('/api/auth/passkey/sign-in/options', {})).json() as any).options;
     expect((await new Browser().post('/api/auth/passkey/sign-in/verify', { response: device.assert(next, 'https://evil.example') })).status).toBe(401);
-    device.counter -= 1;
-    expect((await new Browser().post('/api/auth/passkey/sign-in/verify', { response: device.assert(next) })).status).toBe(401);
+    /* A challenge that is not ours, or out of date: refused before any key is read. */
+    const forged = { challenge: Buffer.alloc(40, 7).toString('base64url') };
+    expect((await new Browser().post('/api/auth/passkey/sign-in/verify', { response: device.assert(forged) })).status).toBe(401);
+    const stale = { challenge: Buffer.from(issueSignInChallenge(Date.now() - 6 * 60_000)).toString('base64url') };
+    expect((await new Browser().post('/api/auth/passkey/sign-in/verify', { response: device.assert(stale) })).status).toBe(401);
   });
 
   it('answers a registration only for the session that asked', async () => {
@@ -593,34 +625,20 @@ describe('round two', () => {
     expect((await browser.get('/api/auth/me')).status).toBe(200);
   });
 
-  it('caps links per address and source; only a session signed in to that account goes past', async () => {
-    const { email, owner } = await account();
-    for (let i = 0; i < 5; i += 1) expect((await owner.post('/api/auth/email-link', { email, intent: 'sign_in' })).status).toBe(200);
-    /* a browser that merely asked before proves nothing about the mailbox */
-    const asker = new Browser();
-    expect((await asker.post('/api/auth/email-link', { email, intent: 'sign_in' })).status).toBe(429);
-    expect((await asker.post('/api/auth/email-link', { email, intent: 'sign_in' })).status).toBe(429);
+  it('caps new links per source and stage, never per address', async () => {
+    vi.stubEnv('WAKA_EMAIL_LINK_UNKNOWN_SOURCE_HOUR', '2');
+    for (let i = 0; i < 2; i += 1) expect((await new Browser().post('/api/auth/email-link', { email: `${randomUUID()}@example.test`, intent: 'sign_in' })).status).toBe(200);
+    expect((await new Browser().post('/api/auth/email-link', { email: `${randomUUID()}@example.test`, intent: 'sign_in' })).status).toBe(429);
   });
 
-  it('answers a link request in the same time for an address with an account and one without', async () => {
-    vi.stubEnv('WAKA_EMAIL_LINK_MIN_MS', '300');
-    const { email } = await account();
-    for (const address of [email, `${randomUUID()}@example.test`]) {
-      const started = Date.now();
-      expect((await new Browser().post('/api/auth/email-link', { email: address, intent: 'sign_in' })).status).toBe(200);
-      expect(Date.now() - started).toBeGreaterThanOrEqual(295);
-    }
-    expect(localEmailOutbox).toHaveLength(1);
-  });
-
-  it('an account that existed before the migration keeps everything when an email link first proves it', async () => {
+  it('a Google-proven account from before the migration keeps everything when an email link first proves it', async () => {
     const email = `${randomUUID()}@example.test`;
     const [old] = await t.sql`INSERT INTO accounts(email, password_hash, google_sub, email_verified_at, created_at)
       VALUES (${email}, '$2a$04$syntheticsyntheticsyntheticsynthetiOOOOOOOOOOOOOOOOOOOO', ${'google-' + email}, NULL, now() - interval '1 year') RETURNING id`;
     await t.sql`INSERT INTO profiles(account_id, type, name) VALUES (${old.id}, 'human', 'Old')`;
     /* the migration's own backfill, read from the file and run as written */
     const sqlText = readFileSync(resolve(__dirname, '../../../../drizzle/migrations/0100_first_visit.sql'), 'utf8');
-    const backfill = /UPDATE "accounts" SET "email_verified_at" = "created_at" WHERE "email_verified_at" IS NULL;/.exec(sqlText)![0];
+    const backfill = /UPDATE "accounts" SET "email_verified_at" = "created_at" WHERE "email_verified_at" IS NULL AND "google_sub" IS NOT NULL;/.exec(sqlText)![0];
     await t.sql.unsafe(backfill);
     const reader = new Browser();
     await reader.post('/api/auth/email-link', { email, intent: 'sign_in' });
@@ -628,6 +646,20 @@ describe('round two', () => {
     const [row] = await t.sql`SELECT password_hash, google_sub FROM accounts WHERE id=${old.id}`;
     expect(row.password_hash).not.toBeNull();
     expect(row.google_sub).toBe(`google-${email}`);
+  });
+
+  it('a legacy password-only account is not backfilled, and loses its unproven password when a link proves the address', async () => {
+    const email = `${randomUUID()}@example.test`;
+    const [old] = await t.sql`INSERT INTO accounts(email, password_hash, email_verified_at, created_at)
+      VALUES (${email}, '$2a$04$syntheticsyntheticsyntheticsynthetiOOOOOOOOOOOOOOOOOOOO', NULL, now() - interval '1 year') RETURNING id`;
+    await t.sql`INSERT INTO profiles(account_id, type, name) VALUES (${old.id}, 'human', 'Old')`;
+    const sqlText = readFileSync(resolve(__dirname, '../../../../drizzle/migrations/0100_first_visit.sql'), 'utf8');
+    await t.sql.unsafe(/UPDATE "accounts" SET "email_verified_at" = "created_at" WHERE "email_verified_at" IS NULL AND "google_sub" IS NOT NULL;/.exec(sqlText)![0]);
+    expect(await t.sql`SELECT email_verified_at FROM accounts WHERE id=${old.id}`).toEqual([{ email_verified_at: null }]);
+    const reader = new Browser();
+    await reader.post('/api/auth/email-link', { email, intent: 'sign_in' });
+    expect((await reader.post('/api/auth/email-link/complete', { token: tokenIn(localEmailOutbox.at(-1)!.link) })).status).toBe(200);
+    expect(await t.sql`SELECT password_hash FROM accounts WHERE id=${old.id}`).toEqual([{ password_hash: null }]);
   });
 
   it('a full stage refuses before the human check is spent, so the same check works on a retry', async () => {

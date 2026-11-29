@@ -607,7 +607,20 @@ type Mode = "login" | "signup";
  */
 const FirstVisit = lazy(() => import("../components/FirstVisit").then((module) => ({ default: module.FirstVisit })));
 export default function LoginPage(): JSX.Element {
-  return firstVisitBuilt && !isMobileBuild ? <DoorOrFirstVisit /> : <TodaysDoor />;
+  if (isMobileBuild) return <TodaysDoor passkeys={false} />;
+  return firstVisitBuilt ? <DoorOrFirstVisit /> : <DoorWithPasskeys />;
+}
+/* A build without the first visit still offers a returning person their
+   passkey: the door renders at once, and the passkey joins it when the API
+   says the stage has one. Aborted and asked again under StrictMode. */
+function DoorWithPasskeys(): JSX.Element {
+  const [passkeys, setPasskeys] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchFirstVisitConfiguration(controller.signal).then((config) => setPasskeys(config.passkeys === true)).catch(() => undefined);
+    return () => controller.abort();
+  }, []);
+  return <TodaysDoor passkeys={passkeys} />;
 }
 function DoorOrFirstVisit(): JSX.Element {
   const location = useLocation();
@@ -621,7 +634,7 @@ function DoorOrFirstVisit(): JSX.Element {
   /* A neutral ground while both answers are out, so neither face flashes. */
   if (config === undefined || isLoading) return <main className="waka-first" aria-busy="true" />;
   const link = new URLSearchParams(location.search).has("link");
-  if (!config?.enabled || config.admission.mode === "closed" || (account && !account.guest && !link)) return <TodaysDoor />;
+  if (!config?.enabled || config.admission.mode === "closed" || (account && !account.guest && !link)) return <TodaysDoor passkeys={config?.passkeys === true} />;
   return (
     <Suspense fallback={<main className="waka-first" aria-busy="true" />}>
       <FirstVisit config={config} locale={readStoredLocale()} />
@@ -629,7 +642,7 @@ function DoorOrFirstVisit(): JSX.Element {
   );
 }
 
-function TodaysDoor(): JSX.Element {
+function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
   const location = useLocation();
   // A browser handoff chooses the visible face only; it carries no proof.
   const [mode, setMode] = useState<Mode>(()=>new URLSearchParams(location.search).get('signup')==='1'?'signup':'login');
@@ -841,7 +854,7 @@ function TodaysDoor(): JSX.Element {
 
         {/* A PASSKEY AND A MAILED LINK OPEN ON THIS DOOR TOO, whatever the
             first visit's flags say (`DoorWaysBack`). */}
-        <DoorWaysBack locale={locale} />
+        <DoorWaysBack locale={locale} passkeys={passkeys} />
         <GoogleSignInButton locale={locale} returnTo={resolveRedirect(location)} needsVerification={oauthErrorCode === "signup_verification_required" || oauthErrorCode === "signup_admission_used" || oauthErrorCode === "signup_busy" || oauthErrorCode === "signup_closed"} />
         {(!returning || mode === "signup") && <p className="field-hint login-google-hint">{t(locale, "loginGoogleDataUse")}</p>}
         <LegalLinks locale={locale} />

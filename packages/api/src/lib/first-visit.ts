@@ -101,10 +101,11 @@ function localStack(env: Record<string, string | undefined>): boolean {
 }
 /**
  * WHETHER THIS STAGE CAN TELL ONE VISITOR FROM ANOTHER. A deployed stage
- * must declare its proxy chain (`WAKA_TRUSTED_PROXY_HOPS`), or it cannot
- * count per source; and then the first visit's per-source limits FAIL
- * CLOSED (no guests, no email links, no passkey sign in prompts) rather than
- * pool every visitor into one bucket. Only a local stack shares one bucket.
+ * attests its proxy chain (`WAKA_TRUSTED_PROXY_HOPS`, a stage option, unset
+ * by default), or it cannot count guests per source, and then it makes NO
+ * guests rather than pool every visitor into one bucket. Sign in and
+ * keeping never depend on it: passkey challenges are stateless, and email
+ * links fall back to one capped shared bucket.
  */
 export function sourceDeclared(env: Record<string, string | undefined> = process.env): boolean {
   if (localStack(env)) return true;
@@ -115,31 +116,28 @@ export function sourceDeclared(env: Record<string, string | undefined> = process
     this stage's first visit from working, or null. */
 export function firstVisitDeploymentProblem(env: Record<string, string | undefined> = process.env): string | null {
   if (env.WAKA_FIRST_VISIT !== '1') return null;
-  return sourceDeclared(env) ? null : 'WAKA_FIRST_VISIT is on but WAKA_TRUSTED_PROXY_HOPS is not declared: new guests, email links and passkey sign in prompts are refused until it is.';
+  return sourceDeclared(env) ? null : 'WAKA_FIRST_VISIT is on but this stage cannot tell callers apart (no attested WAKA_TRUSTED_PROXY_HOPS): no new guests are made until it can. Sign in and keeping are unaffected.';
 }
 /** Guests may be made: the flag is on and visitors can be told apart. */
 export function guestCreationReady(env: Record<string, string | undefined> = process.env): boolean {
   return firstVisitEnabled(env) && sourceDeclared(env);
 }
-/** For a passkey SIGN IN prompt only: where the source is unknown, one
-    shared bucket with its own cap, so nobody is refused a way back in
-    because the deployment has not said how to tell callers apart. Guests
-    and email links stay closed instead (`requestSource`). */
-export function signInSource(c: Context): RequestSource {
+/**
+ * WHERE A REQUEST CAME FROM, as one key (`RequestSource`). Where the stage
+ * cannot tell (no attested proxy hops on a deployed stage, or a request the
+ * chain does not cover), `allowUnknown` decides: false (making guests)
+ * answers null and the caller refuses; true (email links) answers the one
+ * shared unknown bucket, which has its own cap. A local stack always shares
+ * that bucket.
+ */
+export function requestSource(c: Context, options: { allowUnknown: boolean }): RequestSource | null {
+  const address = resolveLoginSource(readRequestOrigin(c));
+  if (!address && !options.allowUnknown && !localStack(process.env)) return null;
   const secret = process.env.JWT_SECRET ?? process.env.AUTH_SECRET;
   if (!secret) throw new Error('JWT_SECRET (or AUTH_SECRET) is not set');
-  const address = resolveLoginSource(readRequestOrigin(c));
   return { hash: createHmac('sha256', secret).update(`waka.first-visit.source\0${address ?? 'unknown'}`).digest('hex'), known: Boolean(address) };
 }
-/** Null where the source cannot be known on a deployed stage: the caller refuses. */
-export function requestSource(c: Context): RequestSource | null {
-  const address = resolveLoginSource(readRequestOrigin(c));
-  if (!address && !localStack(process.env)) return null;
-  const secret = process.env.JWT_SECRET ?? process.env.AUTH_SECRET;
-  if (!secret) throw new Error('JWT_SECRET (or AUTH_SECRET) is not set');
-  const bucket = address ?? 'unknown';
-  return { hash: createHmac('sha256', secret).update(`waka.first-visit.source\0${bucket}`).digest('hex'), known: Boolean(address) };
-}
+
 /** The browser's own session, read from its cookie only (a guest never
     rides a bearer header), or null. */
 export async function cookieSession(c: Context): Promise<{ session: AuthenticatedSession; token: string } | null> {

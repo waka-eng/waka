@@ -12,10 +12,11 @@
  *     it, and a link cannot sign anyone in by being previewed.
  *   - It is spent once: `consumed_at` is set in the same statement that
  *     finds it. The row stays a day so it still counts toward the limits.
- *   - Limits: per address, per source and per stage, counted from these
- *     rows, checked before a row is written. A request for an address with
- *     no account answers exactly as one with an account does, so the form
- *     is no oracle; it simply sends nothing.
+ *   - Asking again resends the open link rather than making another, at
+ *     most one mail per address a minute; new links are capped per source
+ *     and per stage (`askForEmailLink`). An owner can always get a link.
+ *     A request for an address with no account answers exactly as one with
+ *     an account does, at once, so the form is no oracle; it sends nothing.
  *   - A link that KEEPS a first visit is bound to the guest session that
  *     asked for it and opens only in that browser. Without that, a stranger
  *     could ask for a keep link to your address, you could open it, and the
@@ -29,14 +30,15 @@
  * in memory under test. On a deployed stage there is no sender, the link is
  * not offered (`emailLinkAvailable`), and every route here answers 404.
  */
-import { createHash, randomBytes } from 'node:crypto';
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 
 import { emailLinkTokens } from '../db/index.js';
 import type { getDb } from './db.js';
 import type { SupportedLocale } from './locales.js';
 
 type Db = ReturnType<typeof getDb>;
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 export const EMAIL_LINK_MS = 15 * 60 * 1000;
 export type EmailLinkIntent = 'sign_in' | 'keep';
 
@@ -69,47 +71,92 @@ function readLimit(env: Record<string, string | undefined>, name: string, fallba
 
 export class EmailLinkLimitError extends Error { constructor() { super('email_link_limit'); } }
 
+/** The token for a link: an HMAC of its id under the app secret. Never
+    stored; only its SHA-256 is (`token_hash`). The same link can be mailed
+    again by recomputing it. */
+export function emailLinkToken(linkId: string): string {
+  const secret = process.env.JWT_SECRET ?? process.env.AUTH_SECRET;
+  if (!secret) throw new Error('JWT_SECRET (or AUTH_SECRET) is not set');
+  return createHmac('sha256', secret).update(`waka.email-link\0${linkId}`).digest('base64url');
+}
+
+/** One mail per address a minute, whoever asks. */
+const MAIL_GAP_MS = 60_000;
+
+export type EmailLinkAsk = { email: string; intent: EmailLinkIntent; sessionId: string | null;
+  source: { hash: string; known: boolean }; linkOrigin: string; locale: SupportedLocale;
+  browserHash?: string | null; passwordHash?: string | null;
+  /** the profile the mail is sent for (the account's, or the guest's); null
+      for an address with no account: counted, never mailed */
+  deliverTo: string | null };
+
 /**
- * Write one link row (counted whether or not anything is sent), under the
- * limits. Returns the raw token, which exists only in the message.
+ * ASK FOR A LINK: the same answer for every address, and an owner can
+ * always get one (coordinator, 2026-11-29).
+ *
+ *   - Within a link's fifteen minutes, asking again for the same address
+ *     and intent (and, to keep, from the same guest) RESENDS that link
+ *     rather than making another: a stranger asking a hundred times makes
+ *     one link, and the owner's own ask is never refused for it. There is
+ *     no per address cap.
+ *   - At most one mail per address a minute: asks in between are answered
+ *     alike and send nothing.
+ *   - New links are capped per source (the unknown source one shared bucket
+ *     with its own cap), per stage, and per guest for keeping.
+ *   - The mail is a background job (`send_email_link`) enqueued in this
+ *     transaction; the request answers at once and alike, mailed or not.
+ *
+ * Returns the job to wake, if one was enqueued.
  */
-export async function mintEmailLink(db: Db, input: { email: string; intent: EmailLinkIntent; sessionId: string | null;
-  source: { hash: string; known: boolean }; browserHash?: string | null; passwordHash?: string | null;
-  /** the owner asking again (their own browser's nonce, or their session):
-      the per address caps never lock an owner out of their own mail */
-  trusted?: boolean },
-  env: Record<string, string | undefined> = process.env): Promise<string> {
-  /* PER ADDRESS FROM ONE SOURCE, and per address from everywhere at a
-     higher cap: a stranger rotating sources cannot use up the owner's
-     links quickly, and the owner's own browser is never counted against
-     them at all (`trusted`). */
-  const perAddress = readLimit(env, 'WAKA_EMAIL_LINK_PER_ADDRESS_SOURCE_HOUR', 3);
-  const perAddressAll = readLimit(env, 'WAKA_EMAIL_LINK_PER_ADDRESS_HOUR', 20);
-  /* every request whose source is unknown shares one bucket, with its own cap */
+export async function askForEmailLink(db: Db, input: EmailLinkAsk, enqueue: (tx: Tx, profileId: string, linkId: string) => Promise<void>,
+  env: Record<string, string | undefined> = process.env): Promise<void> {
   const perSource = input.source.known ? readLimit(env, 'WAKA_EMAIL_LINK_PER_SOURCE_HOUR', 10) : readLimit(env, 'WAKA_EMAIL_LINK_UNKNOWN_SOURCE_HOUR', 30);
   const perStage = readLimit(env, 'WAKA_EMAIL_LINK_PER_STAGE_HOUR', 200);
   /* a first visit tries to keep a few times, not forever */
   const perGuest = readLimit(env, 'WAKA_EMAIL_LINK_PER_GUEST_HOUR', 3);
-  const token = randomBytes(32).toString('base64url');
   await db.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('waka.email-link', 0))`);
     await tx.execute(sql`DELETE FROM email_link_tokens WHERE token_hash IN (SELECT token_hash FROM email_link_tokens
       WHERE created_at < now() - interval '1 day' ORDER BY created_at LIMIT 500)`);
     await clearExpiredLinkPasswords(tx);
-    const [counts] = await tx.execute<{ address: number; addressAll: number; source: number; stage: number; guest: number }>(sql`SELECT
-        count(*) FILTER (WHERE email = ${input.email} AND source_hash = ${input.source.hash})::int AS address,
-        count(*) FILTER (WHERE email = ${input.email})::int AS "addressAll",
-        count(*) FILTER (WHERE source_hash = ${input.source.hash})::int AS source,
-        count(*) FILTER (WHERE ${input.sessionId}::uuid IS NOT NULL AND session_id = ${input.sessionId}::uuid)::int AS guest,
-        count(*)::int AS stage
-      FROM email_link_tokens WHERE created_at > now() - interval '1 hour'`);
-    const addressFull = !input.trusted && (counts!.address >= perAddress || counts!.addressAll >= perAddressAll);
-    if (!counts || addressFull || counts.source >= perSource || counts.stage >= perStage || counts.guest >= perGuest) throw new EmailLinkLimitError();
-    await tx.insert(emailLinkTokens).values({ tokenHash: digest(token), email: input.email, intent: input.intent,
-      sessionId: input.sessionId, sourceHash: input.source.hash, browserHash: input.browserHash ?? null, passwordHash: input.passwordHash ?? null,
-      expiresAt: new Date(Date.now() + EMAIL_LINK_MS) });
+    const now = new Date();
+    const [open] = await tx.select({ tokenHash: emailLinkTokens.tokenHash, linkId: emailLinkTokens.linkId }).from(emailLinkTokens)
+      .where(and(eq(emailLinkTokens.email, input.email), eq(emailLinkTokens.intent, input.intent), isNull(emailLinkTokens.consumedAt),
+        gt(emailLinkTokens.expiresAt, now), input.sessionId ? eq(emailLinkTokens.sessionId, input.sessionId) : isNull(emailLinkTokens.sessionId)))
+      .orderBy(desc(emailLinkTokens.createdAt)).limit(1);
+    let linkId: string;
+    if (open) {
+      linkId = open.linkId;
+      if (input.passwordHash) await tx.update(emailLinkTokens).set({ passwordHash: input.passwordHash }).where(eq(emailLinkTokens.tokenHash, open.tokenHash));
+    } else {
+      const [counts] = await tx.execute<{ source: number; stage: number; guest: number }>(sql`SELECT
+          count(*) FILTER (WHERE source_hash = ${input.source.hash})::int AS source,
+          count(*) FILTER (WHERE ${input.sessionId}::uuid IS NOT NULL AND session_id = ${input.sessionId}::uuid)::int AS guest,
+          count(*)::int AS stage
+        FROM email_link_tokens WHERE created_at > now() - interval '1 hour'`);
+      if (!counts || counts.source >= perSource || counts.stage >= perStage || counts.guest >= perGuest) throw new EmailLinkLimitError();
+      linkId = randomUUID();
+      await tx.insert(emailLinkTokens).values({ tokenHash: digest(emailLinkToken(linkId)), linkId, email: input.email, intent: input.intent,
+        sessionId: input.sessionId, sourceHash: input.source.hash, browserHash: input.browserHash ?? null, passwordHash: input.passwordHash ?? null,
+        linkOrigin: input.linkOrigin, locale: input.locale, expiresAt: new Date(now.getTime() + EMAIL_LINK_MS) });
+    }
+    if (!input.deliverTo) return;
+    const [recent] = await tx.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM email_link_tokens
+      WHERE email = ${input.email} AND sent_at > ${new Date(now.getTime() - MAIL_GAP_MS).toISOString()}::timestamptz`);
+    if ((recent?.n ?? 0) > 0) return;
+    await tx.update(emailLinkTokens).set({ sentAt: now }).where(eq(emailLinkTokens.linkId, linkId));
+    await enqueue(tx, input.deliverTo, linkId);
   });
-  return token;
+}
+
+/** What the worker mails for a link id: nothing once it is spent or out of date. */
+export async function emailLinkMail(db: Pick<Db, 'select'>, linkId: string): Promise<EmailLinkMessage | null> {
+  const [row] = await db.select({ email: emailLinkTokens.email, intent: emailLinkTokens.intent, linkOrigin: emailLinkTokens.linkOrigin,
+    locale: emailLinkTokens.locale }).from(emailLinkTokens)
+    .where(and(eq(emailLinkTokens.linkId, linkId), isNull(emailLinkTokens.consumedAt), gt(emailLinkTokens.expiresAt, new Date()))).limit(1);
+  if (!row) return null;
+  return emailLinkMessage({ to: row.email, intent: row.intent as EmailLinkIntent, locale: row.locale === 'ko-KR' ? 'ko-KR' : 'en-US',
+    link: `${row.linkOrigin}/login?link=${encodeURIComponent(emailLinkToken(linkId))}` });
 }
 
 /** A token's row, if it is well formed, unspent and in date. Read under a
@@ -162,23 +209,4 @@ export function maskEmail(email: string): string {
 export async function clearExpiredLinkPasswords(db: Pick<Db, 'execute'>): Promise<number> {
   const rows = await db.execute(sql`UPDATE email_link_tokens SET password_hash = NULL WHERE password_hash IS NOT NULL AND expires_at <= now() RETURNING token_hash`);
   return (rows as unknown as unknown[]).length;
-}
-
-/**
- * SENT BEFORE THE ANSWER, AND THE ANSWER TAKES THE SAME TIME EITHER WAY.
- * On Lambda nothing runs after the response, so the mail is handed over
- * before answering; and every answer, for an address with an account or
- * without one, waits out the same floor (`WAKA_EMAIL_LINK_MIN_MS`, 800ms),
- * so how long it took says nothing about whether an account exists. A
- * sender that fails is logged, never surfaced: the answer is the same.
- */
-export async function sendUniformly(sender: EmailLinkSender, message: EmailLinkMessage | null, startedAt: number,
-  env: Record<string, string | undefined> = process.env): Promise<void> {
-  const raw = env.WAKA_EMAIL_LINK_MIN_MS;
-  const floor = raw !== undefined && /^\d{1,5}$/.test(raw) ? Number(raw) : 800;
-  if (message) {
-    try { await sender(message); } catch { console.warn('[email-link] a link could not be handed to the sender'); }
-  }
-  const left = floor - (Date.now() - startedAt);
-  if (left > 0) await new Promise((resolve) => setTimeout(resolve, left));
 }

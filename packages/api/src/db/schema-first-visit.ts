@@ -28,17 +28,19 @@ const bytea = customType<{ data: Uint8Array<ArrayBuffer>; driverData: Buffer }>(
  *   account_passkeys     a WebAuthn credential that signs in to one
  *                        account. The public key only; the private key
  *                        never leaves the person's device.
- *   webauthn_challenges  one challenge per ceremony, hashed, single use
- *                        (deleted as it is read), five minutes long. A
- *                        registration challenge is bound to the session
- *                        that asked for it.
- *   email_link_tokens    one sign-in link: the SHA-256 of the token only,
- *                        fifteen minutes, single use (`consumed_at` set
- *                        as it is read, kept a day so it still counts
- *                        toward the per-address and per-source limits).
+ *   webauthn_challenges  a REGISTRATION challenge (hashed, five minutes,
+ *                        deleted as it is read, bound to the session that
+ *                        asked), and the SIGN IN challenges already used:
+ *                        a sign in challenge is stateless (signed, dated,
+ *                        never stored when issued), and only one that
+ *                        verified is written, uniquely, so it answers once.
+ *   email_link_tokens    one link: the SHA-256 of the token only; the token
+ *                        is an HMAC of the row's `link_id`, so the same link
+ *                        can be mailed again without storing it. Fifteen
+ *                        minutes, single use, kept a day for the mint caps.
  *                        A link that keeps a first visit is bound to the
- *                        guest session that asked for it, so it opens
- *                        only in that browser.
+ *                        guest session that asked for it, so it opens only
+ *                        in that browser.
  */
 export const guestStarts = pgTable('guest_starts', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -76,15 +78,11 @@ export const webauthnChallenges = pgTable('webauthn_challenges', {
   sessionId: uuid('session_id').references(() => sessions.id, { onDelete: 'cascade' }),
   /** the raw challenge, base64url, needed to verify; useless once deleted */
   challenge: text('challenge').notNull(),
-  /** sign in only: where it was asked from (HMAC; the unknown bucket when the
-      proxy chain is not declared), so one source cannot hold them all open */
-  sourceHash: text('source_hash'),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   uniqueIndex('webauthn_challenges_hash_unique').on(t.challengeHash),
   index('webauthn_challenges_expiry_idx').on(t.expiresAt),
-  index('webauthn_challenges_source_idx').on(t.sourceHash, t.expiresAt),
   check('webauthn_challenges_shape', sql`${t.purpose} IN ('register','sign_in')
     AND (${t.purpose} = 'sign_in') = (${t.sessionId} IS NULL)
     AND ${t.challengeHash} ~ '^[0-9a-f]{64}$' AND ${t.expiresAt} > ${t.createdAt}`),
@@ -92,6 +90,14 @@ export const webauthnChallenges = pgTable('webauthn_challenges', {
 
 export const emailLinkTokens = pgTable('email_link_tokens', {
   tokenHash: text('token_hash').primaryKey(),
+  /** the link's own id: the token is an HMAC of it under the app secret, so
+      the same link can be mailed again without the token ever being stored */
+  linkId: uuid('link_id').notNull().defaultRandom(),
+  /** where the link opens (the stage's web origin), and the mail's language */
+  linkOrigin: text('link_origin').notNull(),
+  locale: text('locale').notNull().default('en-US'),
+  /** when it was last handed to the sender: one mail per address a minute */
+  sentAt: timestamp('sent_at', { withTimezone: true }),
   email: text('email').notNull(),
   intent: text('intent').notNull(),
   /** keep only: the guest session that asked, and the only one that may open it */
@@ -110,6 +116,7 @@ export const emailLinkTokens = pgTable('email_link_tokens', {
   index('email_link_tokens_email_idx').on(t.email, t.createdAt),
   index('email_link_tokens_source_idx').on(t.sourceHash, t.createdAt),
   index('email_link_tokens_created_idx').on(t.createdAt),
+  uniqueIndex('email_link_tokens_link_unique').on(t.linkId),
   check('email_link_tokens_shape', sql`${t.intent} IN ('sign_in','keep')
     AND (${t.intent} = 'keep') = (${t.sessionId} IS NOT NULL)
     AND ${t.tokenHash} ~ '^[0-9a-f]{64}$' AND (${t.sourceHash} IS NULL OR ${t.sourceHash} ~ '^[0-9a-f]{64}$')

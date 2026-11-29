@@ -336,8 +336,9 @@ it("adds a host-only security policy to the public router without changing its o
   expect(sstConfig.slice(start, end)).toContain("preload: false");
 });
 
-it('says which proxy hop carries the caller, on the API only: CloudFront behind the Router, the Function URL itself without one',()=>{
+it('passes the proxy hop count through only as an attested stage option, never a number of its own',()=>{
  const api=sstConfig.slice(sstConfig.indexOf('const api ='),sstConfig.indexOf('const principleRefresh ='));
- expect(api).toContain('WAKA_TRUSTED_PROXY_HOPS: router ? "1" : "0"');
- expect(sstConfig.match(/WAKA_TRUSTED_PROXY_HOPS:/g)).toHaveLength(1);
+ expect(api).toContain('...(process.env.WAKA_TRUSTED_PROXY_HOPS ? { WAKA_TRUSTED_PROXY_HOPS: process.env.WAKA_TRUSTED_PROXY_HOPS } : {})');
+ expect(sstConfig).not.toMatch(/WAKA_TRUSTED_PROXY_HOPS:\s*["'\d]/);
+ expect(sstConfig).not.toContain('WAKA_ORIGIN_SECRET');
 });
