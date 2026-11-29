@@ -139,6 +139,18 @@ describe('writeReading', () => {
 });
 
 describe('ReadingCallBudget', () => {
+  it('hands the judge the distant groups the writer was given, within the same calls', async () => {
+    const fake = provider(request => ({ candidates: request.candidates.map((_, index) => verdict(index, 4)) }));
+    const groups = [{ saveIds: ['s1', 's2'], signalIds: ['a', 'b'], reason: 'same phrase "x" in saves behind different patterns, 4 months apart' }];
+    const budget = new ReadingCallBudget();
+    const written = await writeReading({ provider: fake, input: { ...input, distantGroups: groups }, check: pass, savesFor, budget, priorReadingVisible: true, publicationReserve: 3 });
+    expect(fake.synthesizeTopOfMind.mock.calls.map(([call]) => call.angle)).toEqual(['cross_context', 'change']);
+    expect(fake.judgeTopOfMindCandidates.mock.calls[0]![0].groups).toEqual([{ saveIds: ['s1', 's2'], reason: groups[0]!.reason }]);
+    // An exact tie keeps the cross-context lead.
+    expect(written.result.entries[0]!.body).toBe('Draft from cross_context.');
+    expect(budget.total).toBe(3);
+  });
+
   it('bounds every refresh at the documented number of calls', async () => {
     const budget = new ReadingCallBudget();
     for (let i = 0; i < TOP_OF_MIND_MAX_MODEL_CALLS; i++) await budget.spend('review', async () => i);

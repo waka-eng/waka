@@ -1,0 +1,167 @@
+/** DISTANT SAVES THAT MEET, through a real refresh (insight goal, phase 4).
+ *
+ * WHAT THIS MOCKS, AND WHY: only the model provider, with recorded replies,
+ * so what the writer and the judge are shown is deterministic. Selection,
+ * the distant pool, citations, the save budget, the gates and the versioned
+ * write all run on real disposable SQL. No live model is called. */
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { approveReadingReview } from '../../test/helpers/top-of-mind-review.js';
+import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
+import { buildTopOfMindSynthesisRequest } from '../queue/gemini.js';
+import { refreshTopOfMindForProfile, TOP_OF_MIND_SAVE_CHARS, TOP_OF_MIND_SAVE_LIMIT } from './top-of-mind-synthesis.js';
+import { TOP_OF_MIND_MAX_MODEL_CALLS } from './top-of-mind-harness.js';
+import type { ModelProvider, TopOfMindJudgeInput, TopOfMindJudgeResult, TopOfMindSynthesisInput } from './model-provider.js';
+
+let t: TestDatabase;
+let profileId: string;
+const saves: Record<string, string> = {};
+const signals: Record<string, string> = {};
+const now = new Date('2026-12-01T09:00:00Z');
+
+beforeAll(async () => { t = await createTestDatabase(); });
+afterAll(async () => { await t?.cleanup(); });
+
+const addSave = async (key: string, date: string, text: string) => {
+  const [row] = await t.sql`INSERT INTO inspirations(profile_id,text,kind,created_at) VALUES (${profileId},${text},'note',${`${date}T09:00:00Z`}) RETURNING id`;
+  saves[key] = row.id as string;
+};
+const addSignal = async (key: string, statement: string, keys: string[], status: 'active' | 'emerging') => {
+  const [row] = await t.sql`INSERT INTO signals(profile_id,statement,confidence) VALUES (${profileId},${statement},${status === 'active' ? 80 : 30}) RETURNING id`;
+  for (const save of keys) await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id) VALUES (${profileId},${profileId},${row.id},${saves[save]})`;
+  if (status === 'active') await t.sql`UPDATE signals SET status='active' WHERE id=${row.id}`;
+  signals[key] = row.id as string;
+};
+/* Evidence binds the material revision it read, as derivation would. */
+const current = () => t.sql`UPDATE signal_evidence e SET material_revision=v.personal_revision FROM inspiration_revisions v
+  WHERE v.profile_id=e.owner_profile_id AND v.inspiration_id=e.inspiration_id AND e.profile_id=${profileId}`;
+
+beforeEach(async () => {
+  await t.truncateAll();
+  const [account] = await t.sql`INSERT INTO accounts(email) VALUES ('distant@example.test') RETURNING id`;
+  const [profile] = await t.sql`INSERT INTO profiles(account_id,type,name,preferred_locale) VALUES (${account.id},'human','Teacher','en-US') RETURNING id`;
+  profileId = profile.id as string;
+  for (const key of Object.keys(saves)) delete saves[key];
+  // The teacher: "show, don't tell" on a rubric in July; at home in November nobody says anything out loud.
+  await addSave('rubric', '2026-07-01', "Wrote show, don't tell on every rubric again tonight. Twenty-eight essays.");
+  await addSave('class1', '2026-07-02', 'Graded essays until midnight. The thesis statements are getting sharper.');
+  await addSave('class2', '2026-07-03', 'A student asked if grading is boring. Not when the thesis lands.');
+  await addSave('class3', '2026-11-20', 'Parent conference night. Talked essays for three hours.');
+  await addSave('home', '2026-11-02', "Dinner at my parents'. Nobody says anything out loud. Dad refills my glass. Show, don't tell.");
+  await addSave('leftovers', '2026-08-14', 'Mom packed leftovers without asking whether I wanted them.');
+  await addSave('run1', '2026-08-20', 'Ran ten kilometres before school. Legs heavy, head clear.');
+  await addSave('run2', '2026-09-01', 'Long run along the river, new shoes.');
+  await addSave('run3', '2026-09-15', 'Rain run. Nobody else on the trail.');
+  await addSignal('teach', 'Attention to how essays are graded.', ['rubric', 'class1', 'class2', 'class3'], 'active');
+  await addSignal('run', 'Running as the clear part of the day.', ['run1', 'run2', 'run3'], 'active');
+  await addSignal('quiet', 'Attention to quiet routines.', ['leftovers', 'class2', 'run3'], 'active');
+  // Emerging with two saves and never fed recently: outside the selection
+  // until the distant group needs it to cite the dinner save.
+  await addSignal('family', 'Attention to how his family shows care.', ['home', 'leftovers'], 'emerging');
+  await current();
+});
+
+const scores = (n: number) => ({ specific: n, surprising: n, connective: n, tension: n, evidenced: n, confident: n });
+const lead = 'Show, never say. The rule you mark on every essay is the one your family already lives by at dinner.';
+function recordedProvider() {
+  const synthesizeTopOfMind = vi.fn(async (input: TopOfMindSynthesisInput) => ({ entries: [{ type: 'pattern' as const, body: lead,
+    citedSignalIds: input.distantGroups?.[0]?.signalIds ?? input.signals.slice(0, 2).map(row => row.id) }] }));
+  const reviewTopOfMind = vi.fn((input: Parameters<ModelProvider['reviewTopOfMind']>[0]) => approveReadingReview(input));
+  const judgeTopOfMindCandidates = vi.fn(async (input: TopOfMindJudgeInput): Promise<TopOfMindJudgeResult> => ({
+    candidates: input.candidates.map((_, index) => ({ index, scores: scores(4), inventsFacts: false, reasons: input.candidates.length === 3 ? ['shorter'] : [] })) }));
+  return { synthesizeTopOfMind, reviewTopOfMind, judgeTopOfMindCandidates };
+}
+const refresh = (provider: ReturnType<typeof recordedProvider>) =>
+  refreshTopOfMindForProfile({ profileId, reason: 'manual' }, { db: t.db as never, modelProvider: provider as unknown as ModelProvider, now });
+
+it('puts the far-apart rubric and dinner saves side by side for the writer, pulling in the signal that covers the dinner, and publishes a reading citing both', async () => {
+  const provider = recordedProvider();
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+  try {
+    expect((await refresh(provider)).entryCount).toBe(1);
+    const first = provider.synthesizeTopOfMind.mock.calls[0]![0];
+    const group = first.distantGroups!.find(row => row.saveIds.includes(saves.rubric!) && row.saveIds.includes(saves.home!))!;
+    expect(group.reason).toMatch(/^same phrase "show,? don't tell" in saves behind different patterns, 4 months apart$/u);
+    expect(group.signalIds.sort()).toEqual([signals.teach, signals.family].sort());
+    // The dinner save's only signal was outside the selection; the group pulled it in.
+    expect(first.signals.map(row => row.id)).toContain(signals.family);
+    // Every group save is in the writer's saves, within the budget.
+    const ids = new Set(first.saves!.map(row => row.id));
+    for (const row of first.distantGroups!) for (const id of row.saveIds) expect(ids.has(id)).toBe(true);
+    // Two leads (#550): the cross-context lead starts from a group; with no reading yet the other looks for tension.
+    const angles = provider.synthesizeTopOfMind.mock.calls.map(([call]) => call.angle ?? 'revision');
+    expect(angles.slice(0, 2)).toEqual(['cross_context', 'tension']);
+    const prompt = (call: TopOfMindSynthesisInput) => buildTopOfMindSynthesisRequest(call).contents[0]!.parts[0]!.text!;
+    const across = prompt(provider.synthesizeTopOfMind.mock.calls[0]![0]);
+    expect(across).toContain('look first for one of the distant groups');
+    expect(across).toContain('distant groups');
+    expect(across).toContain(`cite: ${group.signalIds.join(', ')}`);
+    // Each save is rendered once: the rubric sits in its group, not again among the others.
+    expect(across.split(`save ${saves.rubric} (signals:`).length - 1).toBe(1);
+    // Across time: the grading signal's saves span July to November.
+    const teach = first.signals.find(row => row.id === signals.teach)!;
+    expect(teach.span).toMatchObject({ firstSavedAt: new Date('2026-07-01T09:00:00Z'), latestSavedAt: new Date('2026-11-20T09:00:00Z'),
+      early: { saveId: saves.rubric }, recent: { saveId: saves.class3 } });
+    expect(across).toContain(`earliest: save ${saves.rubric}`);
+    expect(ids.has(saves.class3!)).toBe(true);
+    // The judge reads the groups it is scoring against.
+    expect(provider.judgeTopOfMindCandidates.mock.calls[0]![0].groups!.some(row => row.saveIds.includes(saves.home!))).toBe(true);
+    const logged = JSON.parse(info.mock.calls.find(call => call[0] === '[top-of-mind] publication assessment')![1] as string);
+    // No new model calls: within #550's cap, two candidates and one critique.
+    expect(logged.modelCalls.total).toBeLessThanOrEqual(TOP_OF_MIND_MAX_MODEL_CALLS);
+    expect(logged.modelCalls).toMatchObject({ limit: TOP_OF_MIND_MAX_MODEL_CALLS, candidate: 2, critique: 1, review: 1, retry: 0 });
+    expect(logged.distantGroups).toBeGreaterThanOrEqual(1);
+    expect(logged.pulledSignals).toBe(1);
+    expect(JSON.stringify(info.mock.calls)).not.toContain('rubric');
+  } finally { info.mockRestore(); }
+  const cited = await t.sql`SELECT s.signal_id FROM top_of_mind_entry_signals s JOIN top_of_mind_entries e ON e.id=s.entry_id
+    JOIN top_of_minds a ON a.id=e.top_of_mind_id WHERE a.profile_id=${profileId} AND a.status='live'`;
+  expect(cited.map(row => row.signal_id).sort()).toEqual([signals.teach, signals.family].sort());
+});
+
+it('asks the change lead what moved once a reading stands, and sends neither groups nor spans on the maintain path', async () => {
+  const quiet = vi.spyOn(console, 'info').mockImplementation(() => {});
+  try {
+    await refresh(recordedProvider());
+    // A manual refresh with a reading visible: the second lead is the change lead, reading the spans.
+    const again = recordedProvider();
+    await refresh(again);
+    const change = again.synthesizeTopOfMind.mock.calls.find(([call]) => call.angle === 'change')![0];
+    expect(buildTopOfMindSynthesisRequest(change).contents[0]!.parts[0]!.text!).toContain('look first for what moved');
+    expect(change.signals.find(row => row.id === signals.teach)!.span!.early).toEqual({ saveId: saves.rubric });
+    // Nothing new, not manual: maintained in one write, without groups or spans.
+    const maintained = recordedProvider();
+    await refreshTopOfMindForProfile({ profileId, reason: 'signals_changed' },
+      { db: t.db as never, modelProvider: maintained as unknown as ModelProvider, now: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000) });
+    const call = maintained.synthesizeTopOfMind.mock.calls[0]![0];
+    expect(call.maintain).toBe(true);
+    expect(call.distantGroups).toBeUndefined();
+    expect(call.signals.every(row => row.span === undefined)).toBe(true);
+  } finally { quiet.mockRestore(); }
+});
+
+it('keeps the writer within the save budget when the archive is large, making room for the distant saves', async () => {
+  for (let index = 0; index < 40; index++) await addSave(`quiz${index}`, `2026-11-${String(10 + (index % 18)).padStart(2, '0')}`,
+    `Weekly quiz schedule draft ${index}: question set ${index * 7} for period ${index % 6}.`);
+  await addSignal('quiz', 'Attention to weekly quiz planning.', Array.from({ length: 40 }, (_, index) => `quiz${index}`), 'active');
+  await current();
+  const provider = recordedProvider();
+  expect((await refresh(provider)).entryCount).toBe(1);
+  const first = provider.synthesizeTopOfMind.mock.calls[0]![0];
+  expect(first.saves!.length).toBe(TOP_OF_MIND_SAVE_LIMIT);
+  for (const row of first.saves!) expect(row.material.length).toBeLessThanOrEqual(TOP_OF_MIND_SAVE_CHARS);
+  const ids = new Set(first.saves!.map(row => row.id));
+  expect(ids.has(saves.rubric!) && ids.has(saves.home!)).toBe(true);
+  for (const row of first.distantGroups!) for (const id of row.saveIds) expect(ids.has(id)).toBe(true);
+  expect(first.distantGroups!.flatMap(row => row.saveIds).length).toBeLessThanOrEqual(20);
+  expect(new Set(first.distantGroups!.flatMap(row => row.saveIds)).size).toBeLessThanOrEqual(10);
+});
+
+it('offers no group whose far save no signal covers', async () => {
+  await t.sql`DELETE FROM signal_evidence WHERE signal_id=${signals.family}`;
+  await t.sql`DELETE FROM signals WHERE id=${signals.family}`;
+  const provider = recordedProvider();
+  await refresh(provider);
+  const first = provider.synthesizeTopOfMind.mock.calls[0]![0];
+  expect((first.distantGroups ?? []).some(row => row.saveIds.includes(saves.home!))).toBe(false);
+  expect(first.saves!.some(row => row.id === saves.home)).toBe(false);
+});

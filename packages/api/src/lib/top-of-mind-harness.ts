@@ -138,6 +138,9 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
       preferredLocale: input.preferredLocale,
       candidates,
       saves: ids.flatMap(id => material.has(id) ? [{ id, material: material.get(id)! }] : []),
+      // Phase 4: the distant groups the writer was given, so a lead that
+      // explains one is judged on what the pairing reveals.
+      ...(input.distantGroups?.length ? { groups: input.distantGroups.map(({ saveIds, reason }) => ({ saveIds, reason })) } : {}),
     };
   };
 

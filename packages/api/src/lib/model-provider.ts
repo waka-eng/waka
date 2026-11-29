@@ -175,6 +175,19 @@ export interface TopOfMindSynthesisSignal {
    * metadata, while the Locale line governs what the artifact speaks.
    */
   timeShape?: string;
+  /**
+   * ACROSS TIME (insight goal, phase 4): when the saves behind this signal
+   * were first and last kept, and, when those are months apart, the earliest
+   * and the latest save, so the change candidate can name what moved. Both
+   * named saves are always in `saves` (reserved inside its budget), so the
+   * judge reads them too. Personal passes only; never on the maintain path.
+   */
+  span?: {
+    firstSavedAt: Date;
+    latestSavedAt: Date;
+    early?: { saveId: string };
+    recent?: { saveId: string };
+  };
 }
 
 /**
@@ -242,6 +255,14 @@ export interface TopOfMindSynthesisInput {
    * written from. Absent on legacy callers, which then read statements only.
    */
   saves?: Array<{ id: string; savedAt: Date; signalIds: string[]; material: string }>;
+  /**
+   * DISTANT SAVES THAT MEET (insight goal, phase 4): pairs and triads of
+   * saves far apart in context or in time that share one concrete hook,
+   * picked deterministically by `selectDistantGroups`. Every save named here
+   * is also in `saves`; `signalIds` together cover all of them and are the
+   * citations an entry built on the group uses. `reason` is prompt-internal.
+   */
+  distantGroups?: Array<{ saveIds: string[]; signalIds: string[]; reason: string }>;
   /**
    * Nothing new since the live reading was written: one write that may say
    * nothing meaningfully changed (`noChange`) and keep the reading.
@@ -328,6 +349,9 @@ export interface TopOfMindJudgeInput {
   preferredLocale: SupportedLocale;
   candidates: Array<{ body: string; belief?: string | null; prompt?: string | null; saveIds: string[] }>;
   saves: Array<{ id: string; material: string }>;
+  /** The distant groups the writer was given, so a lead that explains one is
+   * judged on what that pairing reveals (surprise, connection). */
+  groups?: Array<{ saveIds: string[]; reason: string }>;
 }
 
 export const TOP_OF_MIND_JUDGE_CRITERIA = ['specific', 'surprising', 'connective', 'tension', 'evidenced', 'confident'] as const;

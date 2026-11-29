@@ -1,0 +1,292 @@
+/** DISTANT SAVES THAT MEET: the selector on small invented personas.
+ *
+ * Each persona plants one cross-context, across-time pairing a perceptive
+ * friend would see (the eval's missed truths), among ordinary same-context
+ * saves. Pure functions; no database, no model. */
+import { describe, expect, it } from 'vitest';
+import { citeDistantGroups, describeGap, ownWords, selectDistantGroups, stemToken, type DistantSave } from './distant-pairs.js';
+import { describeSignalSpan, reserveSpanSaves } from './top-of-mind-synthesis.js';
+import { personas } from '../../test/fixtures/wow-personas/index.js';
+import { personaDistantSaves, truthsSurfaced } from '../../test/fixtures/wow-personas/distant.js';
+import type { SaveMaterial } from './save-material.js';
+
+let seq = 0;
+const save = (date: string, category: string, signal: string, text: string, vector?: number[]): DistantSave =>
+  ({ id: `${category}-${++seq}`, createdAt: new Date(`${date}T09:00:00Z`), category, texts: [text], signalIds: [signal], vector: vector ?? null });
+
+/* The teacher: "show, don't tell" on every rubric; at home nobody says it out loud. */
+const teacher = (() => {
+  const rubric = save('2026-07-01', 'classroom', 'sig-teach', "Wrote show, don't tell on every rubric again tonight. Twenty-eight essays.");
+  const home = save('2026-11-02', 'family', 'sig-family', "Dinner at my parents'. Nobody says anything out loud. Dad refills my glass. Show, don't tell.");
+  return { planted: [rubric.id, home.id], saves: [rubric, home,
+    save('2026-07-02', 'classroom', 'sig-teach', 'Graded essays until midnight. The thesis statements are getting sharper.'),
+    save('2026-07-03', 'classroom', 'sig-teach', 'A student asked if grading essays is boring. Not when the thesis lands.'),
+    save('2026-07-05', 'classroom', 'sig-teach', 'New rubric draft for the persuasive essays unit.'),
+    save('2026-07-09', 'classroom', 'sig-teach', 'Essays on the bus again. Red pen ran dry.'),
+    save('2026-08-14', 'family', 'sig-family', 'Mom packed leftovers without asking whether I wanted them.'),
+    save('2026-08-20', 'hobby', 'sig-run', 'Ran ten kilometres before school. Legs heavy, head clear.'),
+    save('2026-09-01', 'hobby', 'sig-run', 'Long run along the river, new shoes.'),
+    save('2026-10-11', 'classroom', 'sig-teach', 'Parent conference night. Talked essays and thesis statements for three hours.'),
+  ] };
+})();
+
+/* The son: his father asks "밥 먹었어?" as love; months later he asks a junior the same. */
+const son = (() => {
+  const dad = save('2026-03-04', '가족', 'sig-dad', "아빠는 전화하면 항상 '밥 먹었어?'부터 물어본다. 그게 아빠가 사랑한다고 하는 방식이다.");
+  const junior = save('2026-09-12', '일', 'sig-work', "회사 후배가 힘들어 보여서 나도 모르게 '밥은 먹었어?'라고 물었다.");
+  return { planted: [dad.id, junior.id], saves: [dad, junior,
+    save('2026-03-05', '가족', 'sig-dad', '아빠가 보내준 사진. 고향 집 앞 감나무에 감이 잔뜩 열렸다.'),
+    save('2026-03-20', '가족', 'sig-dad', '아빠 생신 선물로 등산화를 골랐다.'),
+    save('2026-09-10', '일', 'sig-work', '회의가 길어져서 점심을 건너뛰었다. 코드 배포는 무사히 끝났다.'),
+    save('2026-09-11', '일', 'sig-work', '배포 회고에서 후배가 좋은 질문을 했다.'),
+    save('2026-09-13', '일', 'sig-work', '야근. 배포 체크리스트를 다시 정리했다.'),
+    save('2026-06-01', '취미', 'sig-guitar', '기타 코드 F를 드디어 깔끔하게 잡았다.'),
+    save('2026-06-15', '취미', 'sig-guitar', '주말 내내 기타 연습. 손가락이 아프다.'),
+  ] };
+})();
+
+/* The nurse: her hands hold a 900 g baby steady; months later she doubts herself. */
+const nurse = (() => {
+  const steady = save('2026-05-18', 'NICU', 'sig-nicu', 'Held a 900 g baby steady through the whole line change. My hands did not shake once.');
+  const doubt = save('2026-10-03', 'self', 'sig-doubt', 'Lay awake again wondering if I am good enough for this job. What if my hands fail someone.');
+  return { planted: [steady.id, doubt.id], saves: [steady, doubt,
+    save('2026-05-19', 'NICU', 'sig-nicu', 'Night shift. Three admissions, one baby on CPAP, the monitors never stopped.'),
+    save('2026-05-21', 'NICU', 'sig-nicu', 'A mother cried when her baby took a full feed. I cried in the supply room.'),
+    save('2026-05-25', 'NICU', 'sig-nicu', 'Charting until 8 am. The incubator alarms in my sleep.'),
+    save('2026-06-02', 'NICU', 'sig-nicu', 'Precepting a new grad on the night shift.'),
+    save('2026-10-04', 'self', 'sig-doubt', 'Compared myself to the charge nurse again. She makes it look easy.'),
+    save('2026-07-07', 'home', 'sig-garden', 'Tomatoes finally red. Basil everywhere.'),
+  ] };
+})();
+
+const containsPlanted = (groups: ReturnType<typeof selectDistantGroups>, planted: string[], top: number) =>
+  groups.slice(0, top).some(group => planted.every(id => group.saveIds.includes(id)));
+
+describe('selectDistantGroups', () => {
+  it.each([['teacher', teacher], ['son (Korean)', son], ['nurse', nurse]])('finds the planted cross-context pairing for the %s among the top three groups', (_, persona) => {
+    const groups = selectDistantGroups(persona.saves);
+    expect(groups.length).toBeGreaterThan(0);
+    expect(groups.length).toBeLessThanOrEqual(6);
+    expect(containsPlanted(groups, persona.planted, 3)).toBe(true);
+  });
+
+  it('says why each group was picked: the hook, the contexts and the gap', () => {
+    const groups = selectDistantGroups(teacher.saves);
+    const planted = groups.find(group => teacher.planted.every(id => group.saveIds.includes(id)))!;
+    expect(planted.hook.kind).toBe('phrase');
+    expect(planted.reason).toMatch(/^same phrase "show,? don't tell" in a classroom save and a family save, 4 months apart$/u);
+    expect(planted.daysApart).toBeGreaterThan(100);
+    const korean = selectDistantGroups(son.saves).find(group => son.planted.every(id => group.saveIds.includes(id)))!;
+    expect(korean.reason).toContain('밥');
+    expect(korean.reason).toContain('6 months apart');
+  });
+
+  it('never pairs two saves that are close in context and in time', () => {
+    const sameWeek = [
+      save('2026-11-01', 'work', 'sig-a', 'The quarterly roadmap review ran long.', [1, 0, 0]),
+      save('2026-11-02', 'work', 'sig-a', 'Roadmap review notes, part two.', [0.99, 0.1, 0]),
+    ];
+    expect(selectDistantGroups(sameWeek)).toEqual([]);
+  });
+
+  it('reads embedding similarity as context distance when vectors exist', () => {
+    const rows = [
+      save('2026-11-01', 'x', 'sig-a', 'The lighthouse keeper logbook.', [1, 0, 0]),
+      save('2026-11-03', 'x', 'sig-a', 'Lighthouse keeper again.', [0.98, 0.2, 0]),
+      save('2026-11-04', 'x', 'sig-a', 'My lighthouse keeper grandfather.', [0, 1, 0]),
+    ];
+    const groups = selectDistantGroups(rows);
+    // Same signal, same category, same week: only the vector says the third is elsewhere.
+    expect(groups.every(group => group.saveIds.includes(rows[2]!.id))).toBe(true);
+    expect(groups.some(group => group.saveIds.includes(rows[0]!.id) && group.saveIds.includes(rows[1]!.id) && group.saveIds.length === 2)).toBe(false);
+  });
+
+  it('skips saves no signal covers and hooks so common they are themes', () => {
+    const rows = teacher.saves.map(row => teacher.planted.includes(row.id) && row.category === 'family' ? { ...row, signalIds: [] } : row);
+    expect(containsPlanted(selectDistantGroups(rows), teacher.planted, 6)).toBe(false);
+    const groups = selectDistantGroups(teacher.saves);
+    // "essays" sits in five of ten saves: a theme, not a hook.
+    expect(groups.some(group => /"essays?"/u.test(group.reason))).toBe(false);
+  });
+
+  it('grows a pair into a triad when a third far save holds the same hook', () => {
+    const rows = [
+      save('2026-01-10', 'work', 'sig-a', 'My manager said: leave it better than you found it.'),
+      save('2026-05-10', 'family', 'sig-b', 'Grandpa repainted the fence. Leave it better than you found it, he says.'),
+      save('2026-09-10', 'hobby', 'sig-c', 'Trail cleanup day. Leave it better than you found it.'),
+      save('2026-09-11', 'hobby', 'sig-c', 'New boots for the trail.'),
+    ];
+    const [top] = selectDistantGroups(rows);
+    expect(top!.saveIds).toEqual(rows.slice(0, 3).map(row => row.id));
+    expect(top!.hook.kind).toBe('phrase');
+  });
+
+  it('is deterministic and bounded', () => {
+    const pool = [...teacher.saves, ...son.saves, ...nurse.saves];
+    const first = selectDistantGroups(pool);
+    expect(selectDistantGroups([...pool].reverse())).toEqual(first);
+    expect(first.length).toBeLessThanOrEqual(6);
+    const uses = new Map<string, number>();
+    for (const group of first) for (const id of group.saveIds) uses.set(id, (uses.get(id) ?? 0) + 1);
+    expect(Math.max(...uses.values())).toBeLessThanOrEqual(2);
+  });
+});
+
+describe('stemToken', () => {
+  it('strips Korean particles and stacked endings, and English suffixes', () => {
+    expect(stemToken('먹었어')).toBe('먹');
+    expect(stemToken('먹었니')).toBe('먹');
+    expect(stemToken('먹었어요')).toBe('먹');
+    expect(stemToken('밥은')).toBe('밥');
+    expect(stemToken('watches')).toBe('watch');
+    expect(stemToken('happens')).toBe('happen');
+    expect(stemToken('holding')).toBe('hold');
+  });
+});
+
+describe('describeGap', () => {
+  it('words the distance in time', () => {
+    expect(describeGap(3)).toBe('the same week');
+    expect(describeGap(21)).toBe('3 weeks apart');
+    expect(describeGap(124)).toBe('4 months apart');
+    expect(describeGap(400)).toBe('1 year apart');
+  });
+});
+
+describe('Korean stems keep two syllables', () => {
+  it('never shortens a noun to one syllable it does not own', () => {
+    // 바다/바지 and 사과/사고 stay whole: stripping 다, 지, 과, 고 would make them collide.
+    expect(stemToken('바다')).toBe('바다');
+    expect(stemToken('바지')).toBe('바지');
+    expect(stemToken('사과')).toBe('사과');
+    expect(stemToken('사고')).toBe('사고');
+    expect(new Set(['바다', '바지', '사과', '사고'].map(stemToken)).size).toBe(4);
+    // A particle comes off a noun that keeps two syllables, and only then.
+    expect(stemToken('아이')).toBe('아이');
+    expect(stemToken('아이가')).toBe('아이');
+    expect(stemToken('고양이')).toBe('고양이');
+    expect(stemToken('고양이를')).toBe('고양이');
+    expect(stemToken('선생님이')).toBe('선생님이');
+    expect(stemToken('공부했다')).toBe('공부');
+  });
+});
+
+describe('what a hook is mined from', () => {
+  it('needs two content words in a phrase: "in the morning" is not a hook', () => {
+    const rows = [
+      save('2026-01-05', 'work', 'sig-a', 'Standup in the morning, then the deploy.'),
+      save('2026-06-05', 'home', 'sig-b', 'Walked the dog in the morning, before the rain.'),
+    ];
+    expect(selectDistantGroups(rows).some(group => group.hook.kind === 'phrase')).toBe(false);
+  });
+
+  it('reads the words of a screenshot more weakly than the words the person wrote', () => {
+    const written = [save('2026-01-05', 'work', 'sig-a', 'Leave it better than you found it.'), save('2026-06-05', 'home', 'sig-b', 'Leave it better than you found it.')];
+    const seen = written.map(row => ({ ...row, id: `${row.id}-seen`, texts: [], seen: row.texts }));
+    const [own] = selectDistantGroups(written);
+    const [kept] = selectDistantGroups(seen);
+    expect(kept!.hook.kind).toBe('phrase');
+    expect(kept!.score).toBeLessThan(own!.score);
+  });
+
+  it("mines only the person's own words: never the app's question, a page, or an image's description", () => {
+    const material = (id: string, date: string, extra: Partial<SaveMaterial>): SaveMaterial =>
+      ({ id, createdAt: new Date(`${date}T09:00:00Z`), kind: 'note', text: '', prompt: null, reflections: [], attachments: [], ...extra });
+    const question = 'Where do you feel most like yourself?';
+    const rows = [
+      material('a', '2026-01-01', { prompt: question, text: 'On the trail.' }),
+      material('b', '2026-06-01', { prompt: question, text: 'At the stove.' }),
+      material('c', '2026-01-02', { attachments: [{ type: 'image', text: 'Words: open late\nImage: a lighthouse at dusk over a harbour', title: null, hostname: null, name: null }] }),
+      material('d', '2026-06-02', { attachments: [{ type: 'link', text: 'A lighthouse at dusk over a harbour, the page says.', title: 'Lighthouse', hostname: 'x.test', name: null }] }),
+      material('e', '2026-07-02', { attachments: [{ type: 'audio', text: 'I said open late again tonight.', title: null, hostname: null, name: null }] }),
+    ];
+    const words = rows.map(row => ownWords(row));
+    expect(words[0]).toEqual({ texts: ['On the trail.'], seen: [] });
+    expect(words[2]).toEqual({ texts: [], seen: ['open late'] });
+    expect(words[3]).toEqual({ texts: [], seen: [] });
+    expect(words[4]).toEqual({ texts: ['I said open late again tonight.'], seen: [] });
+    const groups = selectDistantGroups(rows.map((row, index) => ({ id: row.id, createdAt: row.createdAt, category: `c${index}`, signalIds: [`s${index}`], ...words[index]! })));
+    // The shared question and the lighthouse description never pair saves; the person's "open late" does.
+    expect(groups.some(group => group.saveIds.includes('a') && group.saveIds.includes('b'))).toBe(false);
+    expect(groups.some(group => group.saveIds.includes('c') && group.saveIds.includes('d'))).toBe(false);
+    expect(groups.some(group => group.saveIds.includes('c') && group.saveIds.includes('e'))).toBe(true);
+  });
+});
+
+describe('bounded work', () => {
+  it('reads a full pool of 200 saves quickly', () => {
+    const words = ['river', 'kitchen', 'ledger', 'violin', 'harbour', 'garden', 'station', 'letter', 'market', 'window', 'bridge', 'candle'];
+    const rows = Array.from({ length: 200 }, (_, index) => save(`2026-${String(1 + (index % 11)).padStart(2, '0')}-${String(1 + (index % 27)).padStart(2, '0')}`,
+      `c${index % 7}`, `sig-${index % 9}`,
+      `Saved ${words[index % 12]} and ${words[(index * 5) % 12]} near the ${words[(index * 7) % 12]}. Note ${index}: watch what happens with the ${words[(index * 3) % 12]} today.`));
+    const started = performance.now();
+    const groups = selectDistantGroups(rows);
+    expect(performance.now() - started).toBeLessThan(1500);
+    expect(groups.length).toBeLessThanOrEqual(6);
+  });
+});
+
+describe('the eval personas (packages/api/test/fixtures/wow-personas)', () => {
+  const results = personas.map(persona => {
+    const groups = selectDistantGroups(personaDistantSaves(persona));
+    return { persona, groups, surfaced: truthsSurfaced(persona, groups) };
+  });
+
+  it('surfaces planted truths across contexts or months in at least six of the eight personas', () => {
+    console.info('[distant-pairs] persona truths surfaced in the top six groups', JSON.stringify(results.map(row =>
+      ({ persona: row.persona.id, groups: row.groups.length, surfaced: row.surfaced.map(truth => truth.id), of: row.persona.truths.length }))));
+    expect(results.filter(row => row.surfaced.length > 0).length).toBeGreaterThanOrEqual(6);
+    for (const row of results) for (const group of row.groups) expect(group.daysApart >= 21 || group.contextDistance >= 0.5).toBe(true);
+  });
+
+  it("finds Daniel's two cross-context truths: \"show, don't tell\" at home and 밥 먹었어? as love", () => {
+    const daniel = results.find(row => row.persona.id === 'daniel')!;
+    expect(daniel.surfaced.map(truth => truth.id)).toEqual(expect.arrayContaining(['show-dont-tell-at-home', 'bap-as-love']));
+  });
+});
+
+describe('citeDistantGroups', () => {
+  const group = (saveIds: string[]) => ({ saveIds, hook: { kind: 'phrase' as const, value: 'x' }, reason: 'r', score: 1, daysApart: 90, contextDistance: 1 });
+  const selected = new Map([['s1', ['a']], ['s2', ['b', 'a']]]);
+  const pullable = new Map([['s3', ['c']], ['s4', ['d']], ['s5', ['e']]]);
+
+  it('cites the selected signals that cover the saves, pulls a bounded few standing ones, and drops a group that would lose a save', () => {
+    const { groups, pulled, saveIds } = citeDistantGroups([group(['s1', 's2']), group(['s1', 's3']), group(['s4', 's5']), group(['s1', 's2', 's9'])],
+      { selected, pullable }, { maxExtra: 2, maxSaves: 10 });
+    expect(groups.map(row => row.signalIds)).toEqual([['a'], ['a', 'c']]);
+    // s4 and s5 would need two more pulls (one left): the group is dropped and pulls nothing.
+    // The triad with an uncovered save is dropped whole, never cited as a pair under its old reason.
+    expect(pulled).toEqual(['c']);
+    expect(saveIds).toEqual(['s1', 's2', 's3']);
+  });
+
+  it('pulls only for groups that fit the reserved saves, and never offers a re-saved copy twice', () => {
+    const fits = citeDistantGroups([group(['s1', 's2']), group(['s3', 's4'])], { selected, pullable }, { maxExtra: 3, maxSaves: 3 });
+    expect(fits.groups).toHaveLength(1);
+    expect(fits.pulled).toEqual([]);
+    const copies = citeDistantGroups([group(['s1', 's2'])], { selected, pullable }, { maxExtra: 3, maxSaves: 10, printOf: () => 'same' });
+    expect(copies.groups).toEqual([]);
+  });
+});
+
+describe('time spans', () => {
+  const material = (id: string, date: string): SaveMaterial =>
+    ({ id, createdAt: new Date(`${date}T09:00:00Z`), kind: 'note', text: id, prompt: null, reflections: [], attachments: [] });
+  const materials = new Map(['early:2026-03-01', 'mid:2026-05-01', 'late:2026-09-01', 'near:2026-09-20', 'x1:2026-01-01', 'x2:2026-08-01']
+    .map(row => row.split(':') as [string, string]).map(([id, date]) => [id, material(id, date)]));
+
+  it('names the earliest and latest save only when months apart and both are in the saves the writer and judge read', () => {
+    expect(describeSignalSpan(['late', 'early', 'mid'], materials, new Set(['early', 'late']))).toEqual({
+      firstSavedAt: materials.get('early')!.createdAt, latestSavedAt: materials.get('late')!.createdAt,
+      early: { saveId: 'early' }, recent: { saveId: 'late' } });
+    expect(describeSignalSpan(['late', 'early'], materials, new Set(['late']))).toEqual({ firstSavedAt: materials.get('early')!.createdAt, latestSavedAt: materials.get('late')!.createdAt });
+    expect(describeSignalSpan(['late', 'near'], materials, new Set(['late', 'near']))).toEqual({ firstSavedAt: materials.get('late')!.createdAt, latestSavedAt: materials.get('near')!.createdAt });
+    expect(describeSignalSpan(['missing'], materials, new Set())).toBeUndefined();
+  });
+
+  it('reserves those saves inside a small fixed budget, once across signals', () => {
+    const origins = new Map([['a', ['early', 'late']], ['b', ['early', 'late', 'mid']], ['c', ['x1', 'x2']], ['d', ['late', 'near']]]);
+    expect(reserveSpanSaves(['a', 'b', 'c', 'd'], origins, materials, [], 4)).toEqual(['early', 'late', 'x1', 'x2']);
+    expect(reserveSpanSaves(['a', 'c'], origins, materials, ['early'], 2)).toEqual(['late']);
+  });
+});

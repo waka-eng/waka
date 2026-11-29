@@ -742,6 +742,92 @@ the saves are the material:
   `REVIEW_SOURCE_CHARS`, 1,600) and the hunch, so every model that reads a
   save reads it the same way. All of it is fenced as data.
 
+**Distant saves that meet** (phase 4, 2026-11-28). Readings connected saves,
+but mostly saves from the same day and the same part of a life: related-save
+retrieval finds near-duplicates (similarity of about 0.75 or more) and the
+writer read saves grouped by signal, so two far saves rarely met. The deepest
+truths in the live eval were exactly those (a teacher's "show, don't tell"
+on every rubric while his family never says anything out loud; a father's
+"밥 먹었어?" answered the same way by his son months later).
+`selectDistantGroups` (`packages/api/src/lib/distant-pairs.ts`) now picks
+them on purpose, deterministically and with no model call:
+
+- **When.** Only when a reading will be written from the material: never on
+  the maintain path (nothing new, not manual), and only when the selection
+  already reaches two different saves, so pulled signals never turn an
+  empty selection into a reading.
+- **Pool.** The newest `DISTANT_POOL_LIMIT` (200) owned, memory-included
+  saves, their category, and their stored vector when the profile's
+  embedding space is readable. Vectors only rank distance; nothing a vector
+  says reaches the writer. The pool's materials are read once and reused for
+  the reading's own material.
+- **Only the person's own words.** Hooks are mined from what they typed,
+  their reflection answers and the transcript of their own voice. The
+  transcribed "Words:" line of a screenshot or photo counts at
+  `SEEN_WORDS_WEIGHT` (0.6): kept, not written. Never the app's onboarding
+  question, a link's title or page, or a model's description of an image.
+- **Hooks.** What two saves concretely share: a phrase of two to four words
+  with at least two content words at both ends ("watch what happens", "밥
+  먹었어"; never "in the morning", never numbers alone), the same person (a
+  kinship or role word) or name (a capitalised word), a rare word or a clock
+  time ("6:40"), a mirrored act from a small lexicon (hold, write, show,
+  feed, 먹, 말, 보여주…), or the same register (both questions, both someone's
+  words quoted; only when far apart in both context and time). Words are
+  stemmed: English suffixes, and Korean particles and stacked endings only
+  when the stem keeps two syllables (바다, 바지, 사과, 사고 stay whole; 아이가 and
+  고양이를 become 아이 and 고양이) or is a common one-syllable noun or verb
+  stem (밥, 먹, 말…). 이, 아 and 야 are never stripped. Function words and
+  pronouns (내가, 아니, 있어요…) are not hooks. A hook held by many saves is a
+  theme, not a hook, and is skipped (words in more than about 5% of the
+  pool, phrases and people in more than 10%).
+- **Distance.** Context distance averages what is known: the signals behind
+  each save (no shared signal is far; ignored when the pool has only one
+  signal), their categories, and embedding similarity (0.85 and above is the
+  same context, 0.5 and below far), or, with no vectors, how few words
+  besides the hook they share (weighted lower). Each pair's distance is
+  measured once. A pair counts when context distance is at least
+  `DISTANT_MIN_CONTEXT` (0.5) or the saves are `DISTANT_MIN_DAYS` (21) or
+  more apart. Score: hook weight (phrase highest, register lowest) × rarity
+  × context × time; a third save holding the same hook and far from both
+  grows the pair into a triad.
+- **Choice.** The top `DISTANT_GROUP_LIMIT` (6), one per hook, a save in at
+  most two groups, each with a plain reason ("same phrase "show, don't tell"
+  in a classroom save and a family save, 4 months apart").
+- **Citations stay valid.** Every save in a group must be covered by a
+  selected signal, or by a standing signal outside the selection that may be
+  pulled in (undisputed, uncontested, active or emerging with two pieces of
+  evidence; at most `DISTANT_EXTRA_SIGNALS`, 3, per refresh). A group that
+  would lose a save is dropped whole, because its reason and distances were
+  measured on all of its saves; nothing is cited through a loosely "nearest"
+  signal, because the reviewer reads only the cited signals' saves. A group
+  whose save repeats another offered save's material is not offered. Only
+  the offered groups pull signals, and they join the selection before the
+  material is read, so every gate and the reviewer see them like any other.
+  A pulled forming interest makes the reading provisional.
+- **Budget.** The offered groups' saves are reserved first within the same
+  `TOP_OF_MIND_SAVE_LIMIT` (24), at most `DISTANT_SAVE_LIMIT` (10) of them;
+  lower-priority saves make room. In the prompt each group's saves are shown
+  side by side in a fenced "distant groups" block with its reason and the
+  signals to cite; a save in two groups is shown in the first and named in
+  the second, so no save is rendered twice.
+
+Of #550's two leads, the cross-context lead is told to start from one of
+these groups and explain what its saves, read together, reveal that no
+single one says; when no group holds a real shape, any pairing across
+contexts or months. The hook is a clue, never the reading. The judge reads
+the groups too.
+
+**Across time.** Each signal carries when its saves were first and last
+kept. When those are `TIME_SPAN_MIN_DAYS` (60) or more apart, the earliest
+and latest save are reserved among the writer's saves, after the groups' and
+at most `TIME_SPAN_SAVE_LIMIT` (4) in all, counted once across signals, and
+the signal names them. Because they are in the saves block, the judge reads
+them as evidence too, so a change named from them is not scored as
+invented. The change lead (#550 writes it when a reading is visible) is told
+to read those two together and name what moved, or what stayed while
+everything around it moved. Neither groups nor spans are sent on the
+maintain path.
+
 **What the instruction asks.** It leads with what the reading is for (a
 perceptive friend naming the shape across the saves that the person has not
 put into words), then the six things a reading that lands does (specific,
@@ -807,7 +893,10 @@ a failed pending row raises the request version and gets the full harness.
    surviving machine entry of each draft is offered to the judge. Equivalent
    lead wording and evidence are judged once.
 3. One `judgeTopOfMindCandidates` call scores viable leads on six criteria,
-   using the rendered saves behind them. A fact flag excludes the lead from
+   using the rendered saves behind them and the distant groups the writer
+   was given (a lead that explains what one group's saves reveal together
+   scores highest on connective and surprising; one that only names the
+   shared hook does not). A fact flag excludes the lead from
    selection. Among unflagged leads the highest total wins, with cross-context
    first on an exact tie.
 4. The writer can revise a lead once when there is concrete feedback and two
@@ -859,6 +948,9 @@ two calls. Maintaining a current reading without material changes can still
 use one write and one review. Failed calls count toward the same cap. The
 pre-commit assessment log records counts by step, the chosen path, viable
 leads and the winning score. It contains no wording, reasons or source text.
+Distant groups and the time spans add no model call: they are input and
+prompt work, read in the refresh's snapshot transaction. The assessment log
+also counts the distant groups offered and the signals they pulled in.
 
 Routing: the synthesize route writes candidates, the revision and the retry
 (Sol, medium effort, in the reviewed profile); the reviewer and the judge run
@@ -1686,6 +1778,20 @@ The authoritative values. Machine-checked against code — see
 | `COMEBACK_MAX_RETURN_AGE_DAYS` | 14 | A return older than this is just history |
 | `TOP_OF_MIND_SAVE_LIMIT` | 24 | Supporting saves the reading writer reads per refresh |
 | `TOP_OF_MIND_SAVE_CHARS` | 400 | Characters of each save the writer reads, rendered by `renderSaveMaterial` |
+| `DISTANT_EXTRA_SIGNALS` | 3 | Standing signals distant groups may pull into the selection to cite a far save |
+| `DISTANT_SAVE_LIMIT` | 10 | Of the writer's 24 saves, at most this many are reserved for distant groups |
+| `TIME_SPAN_MIN_DAYS` | 60 | A signal whose saves span this long shows the writer its earliest and latest save |
+| `TIME_SPAN_SAVE_LIMIT` | 4 | Of the writer's saves, at most this many are the earliest and latest saves of signals spanning months |
+
+### Layer 3 — distant saves that meet (`packages/api/src/lib/distant-pairs.ts`)
+
+| Constant | Value | One line |
+|---|---|---|
+| `DISTANT_POOL_LIMIT` | 200 | Newest saves the selector reads |
+| `DISTANT_GROUP_LIMIT` | 6 | Groups handed to the writer at most |
+| `DISTANT_MIN_DAYS` | 21 | Saves this many days apart are far apart in time |
+| `DISTANT_MIN_CONTEXT` | 0.5 | Context distance (0..1) from which saves are far apart in context |
+| `SEEN_WORDS_WEIGHT` | 0.6 | Hook weight of a screenshot's transcribed words, against the person's own |
 
 ### Layer 3 — the reading harness and its gates (`packages/api/src/lib/top-of-mind-harness.ts`, `packages/api/src/lib/top-of-mind-quality.ts`)
 
