@@ -99,7 +99,7 @@ it('executes actual API/worker environment expressions; default/prod and other c
   expect(env.WAKA_DB_PREPARED_QUERIES).toBe(isDevelopmentDomain?'1':undefined);
   expect(env.WAKA_TURNSTILE_SECRET).toBe(challenge&&name==='api'?'SYNTHETIC_CHALLENGE_SECRET':undefined);
   expect(env.WAKA_SIGNUP_ADMISSION).toBe(name==='api'?(challenge?'turnstile':'off'):undefined);
-  expect(env.WAKA_ENROLL_NEW_EMPTY_HUMAN_EMBEDDING_2).toBe(name==='api'?(isDevelopmentDomain?'1':'0'):undefined);
+  expect(env.WAKA_ENROLL_NEW_EMPTY_HUMAN_EMBEDDING_2).toBe(name==='api'?'1':undefined);
  }
  expect(initializer('runtimeEnvironment')).not.toContain('WAKA_DB_PREPARED_QUERIES');
  expect(initializer('principleRefresh')).not.toContain('WAKA_DB_PREPARED_QUERIES');

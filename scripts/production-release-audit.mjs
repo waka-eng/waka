@@ -56,7 +56,7 @@ export function auditProductionRelease({outputs,expected,read}){
   checks[role+'AdminClosed']=!['WAKA_ENABLE_ADMIN_ROUTES','WAKA_SHOW_INTERNAL_STATUS','WAKA_ENABLE_BACKGROUND_JOBS_ADMIN'].some(k=>['1','true'].includes(env[k]));
   checks[role+'AttachmentsPreserved']=env.ATTACHMENTS_BUCKET===expected.attachments;
   checks[role+'VaultPreserved']=env.WAKA_VAULT_BUCKET===expected.vault;
-  checks[role+'NewHumanEnrollmentOff']=role==='api'?env.WAKA_ENROLL_NEW_EMPTY_HUMAN_EMBEDDING_2==='0':env.WAKA_ENROLL_NEW_EMPTY_HUMAN_EMBEDDING_2===undefined;
+  checks[role+(role==='api'?'NewHumanEnrollmentEnabled':'NewHumanEnrollmentOff')]=role==='api'?env.WAKA_ENROLL_NEW_EMPTY_HUMAN_EMBEDDING_2==='1':env.WAKA_ENROLL_NEW_EMPTY_HUMAN_EMBEDDING_2===undefined;
   checks.signupAdmissionIsolated=checks.signupAdmissionIsolated===true&&checks[role+'Identity']===true&&checks[role+'StageProduction']===true;
  }
  const a=environments.api??{};
