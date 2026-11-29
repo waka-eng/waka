@@ -2,7 +2,7 @@
 import {
   buildSignalExtractionRequest,parseSignalCandidates,buildSignalSupportRequest,parseSignalSupport,
   buildSignalMatchJudgementRequest,parseSignalMatchJudgement,buildTopOfMindSynthesisRequest,parseTopOfMindSynthesis,
-  buildTopOfMindReviewRequest,parseTopOfMindReview,buildTopOfMindComparisonRequest,applyTopOfMindComparison,
+  buildTopOfMindReviewRequest,parseTopOfMindReview,buildTopOfMindComparisonRequest,applyTopOfMindComparison,buildTopOfMindJudgeRequest,parseTopOfMindJudge,
   buildPrincipleDistillRequest,parseDistilledPrinciples,buildPrincipleGroundingRequest,parsePrincipleGrounding,
   buildPrincipleRelationRequest,parsePrincipleRelation,buildDeclarationRouteRequest,parseDeclarationRoute,
   buildReflectionQuestionRequest,parseReflectionQuestion,buildHunchRequest,parseHunch,buildReviewQuestionRequest,parseReviewQuestion,
@@ -47,7 +47,8 @@ export function createOpenAiModelProvider():ModelProvider {
     name:'openai',
     answerConversation:input=>ask('chat','conversation reply','conversation_reply',buildConversationReplyRequest(input),value=>parseConversationReply(value,input)),
     askReflectionQuestion:input=>ask('reflect','reflection follow-up','reflection_question',buildReflectionQuestionRequest(input),value=>parseReflectionQuestion(value,input)),
-    writeHunch:input=>ask('reflect','hunch','hunch',buildHunchRequest(input),value=>parseHunch(value,input)),
+    // The hunch is a first reading: the strong (synthesize) route since 2026-11-28.
+    writeHunch:input=>ask('synthesize','hunch','hunch',buildHunchRequest(input),value=>parseHunch(value,input)),
     askReviewQuestion:input=>ask('reflect','review question','review_question',buildReviewQuestionRequest(input),value=>parseReviewQuestion(value,input)),
     deriveReviewAnswer:input=>ask('extract','review derivation','review_derivation',buildReviewAnswerDerivationRequest(input),value=>parseReviewAnswerDerivation(value,input)),
     async extractSignalCandidates(input){
@@ -62,6 +63,7 @@ export function createOpenAiModelProvider():ModelProvider {
       if(!input.comparison)return reviewed;
       return ask('judge','top-of-mind comparison','top_of_mind_comparison',buildTopOfMindComparisonRequest(input,reviewed),value=>applyTopOfMindComparison(input,reviewed,value));
     },
+    judgeTopOfMindCandidates:input=>ask('review','top-of-mind judge','top_of_mind_judge',buildTopOfMindJudgeRequest(input),value=>parseTopOfMindJudge(value,input)),
     distillPrinciples:input=>ask('principles','principle distillation','principles',buildPrincipleDistillRequest(input),value=>parseDistilledPrinciples(value,input),()=>({candidates:[]}),
       input.firstPrinciple?firstPrincipleOutput:undefined),
     assessPrincipleGrounding:input=>ask('principles','principle grounding','principle_grounding',buildPrincipleGroundingRequest(input),value=>parsePrincipleGrounding(value,input)),

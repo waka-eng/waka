@@ -693,10 +693,34 @@ export type GenerateHunchPayload = { inspirationId: string } | { afterHunchId: s
 /** A hunch after a save, while the profile has no reading yet (insight goal,
  * phase 3). Keyed by the save, so a retried capture asks once. */
 export async function enqueueHunchAfterSave(profileId: string, inspirationId: string,
-  transaction: Pick<ReturnType<typeof getDb>, "execute" | "select">): Promise<EnqueueResult | null> {
-  if (await hasLiveReading(transaction, profileId)) return null;
+  transaction?: Pick<ReturnType<typeof getDb>, "execute" | "select">): Promise<EnqueueResult | null> {
+  if (await hasLiveReading(transaction ?? getDb(), profileId)) return null;
   return enqueueKeyedJob({ profileId, type: "generate_hunch", payload: { inspirationId },
     idempotencyKey: `generate_hunch:${profileId}:save:${inspirationId}` }, transaction);
+}
+
+/** A hunch for a save that had no typed words, once its attachment reading
+ * is ready. Asked at most once per save: a distinct key, and never a reset of
+ * a job that already ran (a second attachment, or a re-read, asks nothing). */
+export async function enqueueHunchAfterEnrichment(profileId: string, inspirationId: string): Promise<EnqueueResult | null> {
+  const db = getDb();
+  if (await hasLiveReading(db, profileId)) return null;
+  const idempotencyKey = `generate_hunch:${profileId}:enriched:${inspirationId}`;
+  /* INSERT ONLY (code review, 2026-11-28): a concurrent second enrichment
+     must not reset or re-run the job, so a conflict does nothing at all,
+     unlike the keyed upsert other work uses. */
+  const rows = await db.execute(sql`
+    INSERT INTO background_jobs (profile_id, type, payload, max_attempts, idempotency_key, run_after)
+    VALUES (${profileId}::uuid, 'generate_hunch'::background_job_type, ${JSON.stringify({ inspirationId })}::jsonb,
+      ${DEFAULT_MAX_ATTEMPTS}, ${idempotencyKey}, now())
+    ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
+    RETURNING id, request_version::text AS "requestVersion"
+  `);
+  const [job] = rows as unknown as Array<{ id: string; requestVersion: string }>;
+  if (!job) return null;
+  if (shouldAutoDrainBackgroundJobs()) scheduleBackgroundJobDrain();
+  else await wakeBackgroundWorker();
+  return { jobId: job.id, requestVersion: job.requestVersion, created: true };
 }
 
 /** A new hunch that must honour the Not quite on `hunchId`. */
@@ -1355,6 +1379,17 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
         );
       }
 
+      /* A SAVE WITHOUT TYPED WORDS STILL COUNTS (2026-11-28). An image, link
+         or recording saved alone asked for no hunch, because at capture there
+         was nothing to read yet. Once its reading is ready, it asks, keyed by
+         the save as the capture would have been, while no reading is live. */
+      if (enrichment.status === 'ready') {
+        const [owner] = await getDb().select({ source: inspirations.source, text: inspirations.text }).from(inspirations)
+          .where(and(eq(inspirations.id, payload.inspirationId), eq(inspirations.profileId, job.profileId))).limit(1);
+        // Only a save with no typed words: a typed save already asked at capture.
+        if (owner?.source === 'app' && !owner.text.trim()) await enqueueHunchAfterEnrichment(job.profileId, payload.inspirationId);
+      }
+
       // The enrichment writer already committed scope-correct derivation
       // requests with the new cached material. Missing parents need no job.
       return;
@@ -1405,6 +1440,12 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
         reason: payload.reason,
       }, { beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job),
         onPublished: onReadingPublished,
+        /* A retry after a failed attempt writes once: the candidate harness
+           already spent its calls on THIS request (code review, 2026-11-28).
+           Keyed by request version, so a new save or signal coalesced onto a
+           failed pending row (which keeps its last_error) gets the full
+           harness again: a new request never rides a cheap retry. */
+        harness: await claimReadingHarness(job),
       });
       console.log("[background-jobs] refreshed top of mind", {
         jobId: job.id,
@@ -1575,6 +1616,18 @@ function parseAssessSignalSupportPayload(payload: unknown): AssessSignalSupportP
     parsed.data.statements.some((item) => !parsed.data.signalIds.includes(item.id))) return null;
   const { membershipId: _legacy, ...current } = parsed.data;
   return current;
+}
+
+/** True when this request version has not yet run the candidate harness;
+ * records that it now has. A retry of the same version after a failure
+ * (last_error set) writes once instead. */
+export async function claimReadingHarness(job: Pick<ClaimedBackgroundJob, "id" | "requestVersion" | "lastError" | "payload">): Promise<boolean> {
+  const version = job.requestVersion.toString();
+  if (job.lastError != null && readString(job.payload, 'harnessRequestVersion') === version) return false;
+  await getDb().execute(sql`UPDATE background_jobs
+    SET payload = payload || jsonb_build_object('harnessRequestVersion', ${version}::text)
+    WHERE id = ${job.id}::uuid AND request_version = ${version}::bigint`);
+  return true;
 }
 
 function parseRefreshTopOfMindPayload(payload: unknown): RefreshTopOfMindPayload | null {

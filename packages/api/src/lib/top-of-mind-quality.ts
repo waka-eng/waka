@@ -1,17 +1,27 @@
 import type { SupportedLocale } from './locales.js';
 import type { ModelProvider, TopOfMindReviewInput } from './model-provider.js';
+import { renderSaveMaterial, type SaveMaterial } from './save-material.js';
 
 /** The sources behind an entry, not the number of signal IDs it names. */
 export interface TopOfMindQualityContext {
   locale: SupportedLocale;
   signalOrigins: ReadonlyMap<string, readonly string[]>;
   sourceTexts: ReadonlyMap<string, readonly string[]>;
+  /** The saves themselves, so the reviewer reads the same rendering the
+   * writer read (`renderSaveMaterial`). Absent: the joined source texts. */
+  materials?: ReadonlyMap<string, SaveMaterial>;
 }
 
+/** How much of one original the publication reviewer reads. */
+export const REVIEW_SOURCE_CHARS = 1600;
+
 export interface ReadingQualityRejection {
-  reason: 'language' | 'single_source' | 'copied_source';
+  reason: 'language' | 'korean_style' | 'single_source' | 'copied_source' | 'dash' | 'stock_phrase';
   fields: Array<'body' | 'belief' | 'prompt'>;
   distinctOrigins: number;
+  /** The exact offending words of newly written text, for the writer's retry.
+   * Never logged: they are generated wording. */
+  tokens?: string[];
 }
 
 const normalize = (text: string) => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -27,22 +37,161 @@ export function readingMatchesLocale(text: string, locale: SupportedLocale): boo
     : latin > 0 && latin >= letters * 0.8;
 }
 
-/** Punctuation/spacing changes do not turn a quotation into synthesis.
- * Check full excerpts and pasted sentences, including a quote followed by
- * newly generated filler. Short shared names and phrases are allowed. */
-export function copiesSource(text: string, sources: readonly string[]): boolean {
-  const candidate = normalize(text);
-  if (!candidate) return true;
-  return sources.some(source => {
-    const original = normalize(source);
-    if (!original) return false;
-    if (original.includes(candidate)) return true;
-    if (original.length >= 12 && candidate.includes(original)) return true;
-    return source.split(/[.!?。！？\n]+/u).some(sentence => {
-      const passage = normalize(sentence);
-      return passage.length >= 24 && candidate.includes(passage);
-    });
+/** At most one quoted span of the person's own words per entry, of at most this many words. */
+export const READING_QUOTE_MAX_WORDS = 8;
+/** An entry is a copy when one source makes up more than this share of it. */
+export const READING_COPY_MAX_SHARE = 0.6;
+/** Quotes shorter than this many words do not count toward the one-quote limit. */
+export const READING_QUOTE_MIN_WORDS = 3;
+/** With the allowed quote removed, fewer normalised characters than this are not measured. */
+export const READING_COPY_MIN_OWN_CHARS = 12;
+
+const QUOTED_SPAN = /"([^"]+)"|“([^”]+)”|‘([^’]+)’|「([^」]+)」|『([^』]+)』/gu;
+const inner = (match: RegExpMatchArray | string[]) => (match.slice(1).find(Boolean) ?? '').trim();
+/** The quoted spans in an entry, as the person's words it claims to carry. */
+export function quotedSpans(text: string): string[] {
+  return [...text.matchAll(QUOTED_SPAN)].map(inner).filter(Boolean);
+}
+/** The text with every quoted span removed: the person's own words are
+ * theirs, and the voice gates judge only what the reading says itself. */
+export function withoutQuotes(text: string): string {
+  return text.replace(QUOTED_SPAN, ' ');
+}
+const wordCount = (text: string) => text.split(/\s+/u).filter(word => /[\p{L}\p{N}]/u.test(word)).length;
+
+/** Longest common substring of at least `need` characters, prefiltered: such
+ * a run must contain one of the candidate's blocks of half that length. */
+function sharesRun(candidate: string, passage: string, need: number): boolean {
+  if (need <= 0) return true;
+  if (passage.length < need) return false;
+  const block = Math.max(1, Math.floor(need / 2));
+  let hinted = false;
+  for (let start = 0; start + block <= candidate.length && !hinted; start += block) {
+    hinted = passage.includes(candidate.slice(start, start + block));
+  }
+  if (!hinted) return false;
+  let previous = new Array<number>(passage.length + 1).fill(0);
+  for (let i = 1; i <= candidate.length; i++) {
+    const row = new Array<number>(passage.length + 1).fill(0);
+    for (let j = 1; j <= passage.length; j++) {
+      if (candidate[i - 1] === passage[j - 1]) {
+        row[j] = previous[j - 1]! + 1;
+        if (row[j]! >= need) return true;
+      }
+    }
+    previous = row;
+  }
+  return false;
+}
+
+/**
+ * A reading may carry the person's own words once: one quoted span taken
+ * from a save, of at most READING_QUOTE_MAX_WORDS words. Other quoted text (a
+ * title the save does not contain) is not their words and is not limited.
+ * The allowed quote never counts toward copying. What a field may not be is
+ * mostly a save: it is a copy when one run shared with a single source makes
+ * up more than READING_COPY_MAX_SHARE of what the field says outside that
+ * quote, however it is punctuated, cased or wrapped in new filler.
+ *
+ * The rule this replaced rejected any 24-letter overlap (about five words),
+ * so the person could never be quoted at all. (insight goal, 2026-11-28)
+ */
+export function copiesSource(text: string, sources: readonly string[], options: { quoteRule?: boolean } = {}): boolean {
+  if (!normalize(text)) return true;
+  const originals = sources.map(normalize).filter(Boolean);
+  const theirs = quotedSpans(text).filter(quote => {
+    const words = normalize(quote);
+    return words.length > 0 && originals.some(original => original.includes(words));
   });
+  /* Only a quote of READING_QUOTE_MIN_WORDS or more is "the" quote: single
+     words such as "home" and "work" are vocabulary, not stitching. The
+     quote-count rule is new (2026-11-28) and skipped for published text. */
+  const counted = theirs.filter(quote => wordCount(quote) >= READING_QUOTE_MIN_WORDS);
+  if (options.quoteRule !== false && (counted.length > 1 || theirs.some(quote => wordCount(quote) > READING_QUOTE_MAX_WORDS))) return true;
+  const own = normalize(text.replace(QUOTED_SPAN, (span: string, ...groups: unknown[]) => {
+    const words = (groups.slice(0, 5).find((group): group is string => typeof group === 'string' && group.length > 0) ?? '').trim();
+    return theirs.includes(words) ? ' ' : span;
+  }));
+  // Too little of its own left to measure: what remains is a few words
+  // around the person's quote, not a copied sentence.
+  if (own.length < READING_COPY_MIN_OWN_CHARS && own.length < normalize(text).length) return false;
+  if (!own) return false;
+  const need = Math.floor(own.length * READING_COPY_MAX_SHARE) + 1;
+  return originals.some(original => original.includes(own) || sharesRun(own, original, need));
+}
+
+/**
+ * THE FORMULA'S TELLS (live eval, 2026-11-28). Readings across eight people
+ * kept reaching for the same scaffolding ("These saves suggest", "is taking
+ * shape", "is moving from X to Y"). A phrase that fits every reading says
+ * nothing about this one, so it sends the entry back for a rewrite. Quoted
+ * words are the person's and are not judged.
+ */
+const STOCK_PHRASES: readonly RegExp[] = [
+  /\bthese (saves|inspirations|pulses|signals) (suggest|show|reveal|point)/iu,
+  /\bthe possibility taking shape\b/iu,
+  /\btaking shape\b/iu,
+  /\b(is|are|you're|you are) moving from\b[^.!?]*\bto\b/iu,
+  /\bsomething is shifting\b/iu,
+  /\ba (quiet|deeper) (thread|pattern) (runs|emerges)\b/iu,
+];
+export function stockPhrases(text: string): string[] {
+  const own = withoutQuotes(text);
+  return STOCK_PHRASES.flatMap(phrase => { const hit = own.match(phrase); return hit ? [hit[0]] : []; });
+}
+export function usesStockPhrase(text: string): boolean {
+  return stockPhrases(text).length > 0;
+}
+
+/**
+ * The founder's Korean copy rule: no sentence-final formal ㅂ니다 endings
+ * (됩니다, 옮겨갑니다, 있습니다), and none of the product-internal or stiff
+ * words people do not say about themselves. Korean readings only.
+ *
+ * Whole words, not substrings (code review, 2026-11-28): 노트북, 신호등 and
+ * 코드리뷰 are other words; a banned word counts on its own or followed by a
+ * particle (노트를, 당신은). 다니다 is a verb, not a formal ending: only a
+ * syllable carrying the ㅂ final before 니다, at the end of a sentence,
+ * counts. The person's quoted words are theirs and are not judged.
+ */
+export const KOREAN_BANNED_WORDS = ['영감', '시그널', '신호', '노트', '간직', '리뷰', '당신', '메모리'] as const;
+const KOREAN_PARTICLES = '(?:이에요|예요|이라는|라는|이야|이죠|에서|에게|에는|에도|에선|으로|처럼|보다|이랑|이나|마다|까지|부터|이라|와의|과의|을|를|이|가|은|는|에|께|와|과|도|만|로|의|랑|나|야|죠)?';
+/* Plural 들, then a 하다 inflection (간직해요, 간직한, 리뷰하고, 간직했던), then a
+   particle. Anything else straight after the word makes another word: a
+   compound such as 노트북 or 신호등 is not the banned word. */
+/* After the 하다 syllable only verb endings follow (간직해요, 간직하고, 간직했던),
+   never a noun syllable: 신호해석 and 메모리할당 are other words (code review,
+   2026-11-28). */
+const KOREAN_INFLECTION = '(?:들)?(?:(?:하|해|했|한|할|함|합|히)(?:[고는요서며면지던게다니기도여어아었았겠]{0,3}))?';
+const KOREAN_BANNED = new RegExp(`(?<![\\p{L}\\p{N}])(?:${KOREAN_BANNED_WORDS.join('|')})${KOREAN_INFLECTION}${KOREAN_PARTICLES}(?![\\p{L}\\p{N}])`, 'gu');
+const HANGUL_BASE = 0xac00;
+const JONGSEONG_BIEUP = 17;
+const hasBieupFinal = (syllable: string | undefined) => {
+  const code = syllable?.codePointAt(0);
+  return code !== undefined && code >= HANGUL_BASE && code <= 0xd7a3 && (code - HANGUL_BASE) % 28 === JONGSEONG_BIEUP;
+};
+/** The exact offending tokens: banned words as written, and formal endings. */
+export function koreanStyleViolations(text: string): string[] {
+  const own = withoutQuotes(text);
+  const found = [...own.matchAll(KOREAN_BANNED)].map(match => match[0]);
+  for (const sentence of own.split(/[.!?。！？…\n]+/u)) {
+    const trimmed = sentence.replace(/[\s"'”’)\]]+$/u, '');
+    if (trimmed.endsWith('니다') && hasBieupFinal(trimmed.at(-3))) {
+      found.push(trimmed.split(/\s+/u).at(-1)!);
+    }
+  }
+  return [...new Set(found)];
+}
+export function breaksKoreanStyle(text: string): boolean {
+  return koreanStyleViolations(text).length > 0;
+}
+
+/** Dashes as punctuation: an em or en dash, or a hyphen standing alone
+ * between spaces. Hyphenated words, numeric ranges (8–10) and the person's
+ * quoted words are fine. */
+export function usesDash(text: string): boolean {
+  const own = withoutQuotes(text).replace(/(\d)\s*[–—-]{1,2}\s*(?=\d)/gu, '$1 ');
+  return /[—–]|\s-\s|\s--\s?/u.test(own);
 }
 
 export function readingSourceFingerprint(texts:readonly string[]):string|null {
@@ -60,26 +209,76 @@ export function distinctReadingOrigins(ids: readonly string[], context: TopOfMin
   return originals.size;
 }
 
-/** Applied to generated and carried machine text. Human-kept words bypass
- * this check at the caller and always remain byte-identical. */
+/**
+ * Applied to generated and carried machine text. Human-kept words bypass
+ * this check at the caller and always remain byte-identical.
+ *
+ * `style: false` is for text already published: the voice gates added on
+ * 2026-11-28 (Korean style, dashes, stock phrases) judge only newly written
+ * text, so a standing reading is replaced when a new one passes, never
+ * emptied for failing a rule it was written before (code review).
+ */
 export function readingQualityIssue(entry: {
   body: string; belief?: string | null; prompt?: string | null; citedSignalIds: string[];
-}, context: TopOfMindQualityContext, onRejected?: (detail: ReadingQualityRejection) => void): ReadingQualityRejection['reason'] | null {
+}, context: TopOfMindQualityContext, onRejected?: (detail: ReadingQualityRejection) => void,
+options: { style?: boolean } = {}): ReadingQualityRejection['reason'] | null {
+  const style = options.style !== false;
   const fields = (['body', 'belief', 'prompt'] as const).filter(field => Boolean(entry[field]?.trim()));
-  const reject = (reason: ReadingQualityRejection['reason'], failedFields: ReadingQualityRejection['fields']) => {
-    onRejected?.({ reason, fields: failedFields, distinctOrigins: distinctReadingOrigins(entry.citedSignalIds, context) });
+  const reject = (reason: ReadingQualityRejection['reason'], failedFields: ReadingQualityRejection['fields'], tokens?: string[]) => {
+    onRejected?.({ reason, fields: failedFields, distinctOrigins: distinctReadingOrigins(entry.citedSignalIds, context), ...(tokens?.length ? { tokens } : {}) });
     return reason;
   };
   const wrongLanguage = fields.filter(field => !readingMatchesLocale(entry[field]!, context.locale));
   if (wrongLanguage.length) return reject('language', wrongLanguage);
+  if (style && context.locale === 'ko-KR') {
+    const stiff = fields.filter(field => breaksKoreanStyle(entry[field]!));
+    if (stiff.length) return reject('korean_style', stiff, stiff.flatMap(field => koreanStyleViolations(entry[field]!)));
+  }
   if (distinctReadingOrigins(entry.citedSignalIds, context) < 2) return reject('single_source', []);
   const sources = [...context.sourceTexts.values()].flat();
-  const copied = fields.filter(field => copiesSource(entry[field]!, sources));
+  const copied = fields.filter(field => copiesSource(entry[field]!, sources, { quoteRule: style }));
   if (copied.length) return reject('copied_source', copied);
+  if (!style) return null;
+  const dashed = fields.filter(field => usesDash(entry[field]!));
+  if (dashed.length) return reject('dash', dashed);
+  const stock = fields.filter(field => usesStockPhrase(entry[field]!));
+  if (stock.length) return reject('stock_phrase', stock, stock.flatMap(field => stockPhrases(entry[field]!)));
   return null;
 }
 
-type ReviewEntry = TopOfMindReviewInput['entries'][number] & { citedSignalIds: string[] };
+/**
+ * What a rejection code means, said to the writer on its one retry. Plain
+ * instructions, never the rejected words or any source text: the writer
+ * already has both, and these lines are built only from controlled codes.
+ */
+export function readingFeedback(code: string, locale: SupportedLocale, tokens: readonly string[] = []): string {
+  const base = feedbackFor(code, locale);
+  // The exact words to change, when a gate knows them (they are the writer's own output).
+  return tokens.length ? `${base} Change exactly: ${tokens.map(token => `"${token}"`).join(', ')}.` : base;
+}
+
+function feedbackFor(code: string, locale: SupportedLocale): string {
+  const language = locale === 'ko-KR' ? 'Korean' : 'English';
+  switch (code) {
+    case 'no_owned_citations': case 'invalid_citations': case 'foreign_source':
+      return 'Cite only signal ids from the supplied list, and only signals whose saves really carry the entry.';
+    case 'unresolved_conflict': return 'A contested signal may appear only in a tension that cites both of its sides.';
+    case 'human_choice': return 'Do not repeat wording the person dismissed or already kept.';
+    case 'language': return `Write every body, belief and prompt in natural ${language}.`;
+    case 'single_source': return 'Connect at least two different saves in each entry; signals from one save count as one.';
+    case 'copied_source': return 'Do not copy a sentence from a save. Use your own words, with at most one quote of eight words or fewer.';
+    case 'dash': return 'Use no dashes as punctuation; use a period or a comma.';
+    case 'korean_style': return `End no Korean sentence in 니다 (write 돼요, 옮겨가요, 있어요), and never use these words: ${KOREAN_BANNED_WORDS.join(', ')}.`;
+    case 'stock_phrase': return 'Drop the stock phrases ("These saves suggest", "taking shape", "is moving from X to Y"). Say the particular thing plainly, and open differently.';
+    case 'grounding': return 'Remove every event, person, action, habit or quote the saves do not show. Interpretation may stay.';
+    case 'synthesis': return 'Name what two or more saves share instead of restating one of them.';
+    case 'generic': return 'It would be true of almost anyone. Name the particular thing, act, place or phrase these saves share.';
+    case 'empty': return 'Return at least the lead entry: the sharpest specific shape across these saves.';
+    default: return 'Rewrite the lead so it passes every rule in the instruction.';
+  }
+}
+
+type ReviewEntry =TopOfMindReviewInput['entries'][number] & { citedSignalIds: string[] };
 
 /** One bounded review for new and carried machine entries together. Original
  * IDs come from current evidence, never from a model-provided citation. */
@@ -87,7 +286,7 @@ export async function reviewReadingEntries(
   entries: Array<Omit<ReviewEntry, 'inspirationIds'>>,
   context: TopOfMindQualityContext,
   provider: Pick<ModelProvider, 'reviewTopOfMind'>,
-  onRejected?: (index: number, reasons: string[]) => void,
+  onRejected?: (index: number, reasons: string[], problem?: string | null) => void,
   comparison?: { proposedCount: number; onCompared: (meaningfullyChanged: boolean) => void },
 ): Promise<Set<number>> {
   if (comparison && (!Number.isInteger(comparison.proposedCount) || comparison.proposedCount < 1 ||
@@ -119,8 +318,15 @@ export async function reviewReadingEntries(
         }
       }
       for (const id of inspirationIds) {
+        const material = context.materials?.get(id);
+        if (material) {
+          const full = renderSaveMaterial(material, Number.MAX_SAFE_INTEGER);
+          const text = renderSaveMaterial(material, REVIEW_SOURCE_CHARS);
+          originals.set(id, { id, text, truncated: full.length > text.length });
+          continue;
+        }
         const text = context.sourceTexts.get(id)!.join('\n\n');
-        originals.set(id, { id, text: text.slice(0, 1600), truncated: text.length > 1600 });
+        originals.set(id, { id, text: text.slice(0, REVIEW_SOURCE_CHARS), truncated: text.length > REVIEW_SOURCE_CHARS });
       }
       return { type: entry.type, body: entry.body, belief: entry.belief, prompt: entry.prompt, inspirationIds };
     }),
@@ -172,6 +378,7 @@ export async function reviewReadingEntries(
       ...(distinctReadingOrigins(['review'], { ...context, signalOrigins: supporting }) < 2 ? ['single_source'] : []),
     ];
     if (!reasons.length) approved.add(verdict.index);
+    else if (verdict.problem) onRejected?.(verdict.index, reasons, verdict.problem);
     else onRejected?.(verdict.index, reasons);
   }
   if (seen.size !== entries.length) throw new Error('Incomplete top of mind review');

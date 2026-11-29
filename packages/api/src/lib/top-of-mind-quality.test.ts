@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { copiesSource, readingMatchesLocale, readingQualityIssue, reviewReadingEntries, type TopOfMindQualityContext } from './top-of-mind-quality.js';
+import { breaksKoreanStyle, copiesSource, koreanStyleViolations, readingFeedback, readingMatchesLocale, readingQualityIssue, reviewReadingEntries, usesDash, usesStockPhrase, type TopOfMindQualityContext } from './top-of-mind-quality.js';
 import { approveReadingReview } from '../../test/helpers/top-of-mind-review.js';
 import { applyTopOfMindComparison, buildTopOfMindComparisonRequest, buildTopOfMindReviewRequest, buildTopOfMindSynthesisRequest, parseTopOfMindReview } from '../queue/gemini.js';
 import type { TopOfMindSynthesisInput } from './model-provider.js';
@@ -274,6 +274,113 @@ describe('quotation detection', () => {
   it('allows fresh wording with a shared topic or product name', () => {
     expect(copiesSource('You connect quick experiments with clearer navigation.', [...context.sourceTexts.values()].flat())).toBe(false);
     expect(copiesSource('You are exploring how WAKA can support reflection.', ['I tried WAKA today.'])).toBe(false);
+  });
+  /* The old rule rejected any five shared words, so the person could never
+     be quoted. One short quote is now how a reading shows its evidence
+     (2026-11-28); a reading made mostly of one of their sentences is not. */
+  it('allows one quote of eight words or fewer, inside a reading that is mostly its own', () => {
+    const source = 'I like cities at 6am, before they decide what they are. The rest of the day is noise.';
+    expect(copiesSource('A window, an empty bench, a city at 6am. You save the moment just "before they decide what they are". The spaces you want still have room left in them.', [source])).toBe(false);
+    expect(copiesSource('You keep the hour “before they decide what they are” and nothing after it, which is a choice about room.', [source])).toBe(false);
+  });
+  it('rejects two quotes, a quote over eight words, and an entry that is mostly one source sentence', () => {
+    const source = 'I like cities at 6am, before they decide what they are. The rest of the day is noise.';
+    expect(copiesSource('You keep "cities at 6am" and "the rest of the day is noise" apart.', [source])).toBe(true);
+    expect(copiesSource('You wrote "I like cities at 6am, before they decide what they are" and meant it.', [source])).toBe(true);
+    expect(copiesSource('So: I like cities at 6am, before they decide what they are!', [source])).toBe(true);
+    expect(copiesSource('i like cities at 6am before they decide what they are, truly', [source.normalize('NFD')])).toBe(true);
+  });
+  it('rejects dashes used as punctuation in any generated field, and keeps hyphenated words', () => {
+    expect(usesDash('You keep the hour — and nothing after it.')).toBe(true);
+    expect(usesDash('Late nights – never alone.')).toBe(true);
+    expect(usesDash('Late nights - never alone.')).toBe(true);
+    expect(usesDash('A well-worn, re-read book.')).toBe(false);
+    expect(readingQualityIssue({ ...entry, body: 'Small navigation choices — they shape the whole experience for you.' }, context)).toBe('dash');
+  });
+  /* The live eval's formula tells and the founder's Korean copy rule
+     (2026-11-28): each sends the entry back for one rewrite. */
+  it('rejects the formula\'s stock phrases, and keeps a plain observation', () => {
+    for (const body of ['These saves suggest a slower year for you and your family.', 'A quieter way of working is taking shape in your notes.',
+      'You are moving from busy weeks to slow mornings at the window.']) {
+      expect(usesStockPhrase(body)).toBe(true);
+      expect(readingQualityIssue({ ...entry, body }, context)).toBe('stock_phrase');
+    }
+    expect(usesStockPhrase('You moved the plants to the window, and the weeks got slower.')).toBe(false);
+  });
+  it('rejects formal 니다 endings and the banned words in Korean readings only', () => {
+    const ko = { ...context, locale: 'ko-KR' as const };
+    for (const body of ['작은 선택이 경험을 바꾼다는 걸 알게 됩니다.', '관심이 내비게이션으로 옮겨갑니다', '당신은 작은 실험을 좋아해요.', '이 영감은 작은 실험에서 와요.', '노트마다 같은 질문이 있어요.']) {
+      expect(breaksKoreanStyle(body)).toBe(true);
+      expect(readingQualityIssue({ ...entry, body }, ko)).toBe('korean_style');
+    }
+    expect(readingQualityIssue({ ...entry, body: '작은 길찾기 선택이 경험 전체를 바꾼다는 걸 계속 보고 있어요.' }, ko)).toBeNull();
+    expect(readingQualityIssue({ ...entry, body: 'You keep the notes you would never show anyone, and the memos too.' }, context)).toBeNull();
+    expect(readingFeedback('korean_style', 'ko-KR')).toContain('니다');
+  });
+  /* Code review, 2026-11-28: whole words with particles, not substrings;
+     the person's quoted words are never judged; 다니다 is a verb. */
+  it('matches banned Korean words as whole words and formal endings only at sentence end', () => {
+    for (const fine of ['새 노트북으로 작업을 옮겨가요.', '신호등 앞에서 멈추는 순간을 모아요.', '코드리뷰가 끝난 밤을 기억해요.',
+      '"감사합니다"라는 말을 자주 붙잡아 두어요.', '회사 다니다 보면 그런 날이 와요.', '회사를 다니다']) {
+      expect(koreanStyleViolations(fine), fine).toEqual([]);
+    }
+    expect(koreanStyleViolations('노트를 다시 펼쳐요. 당신은 늘 그래요.')).toEqual(['노트를', '당신은']);
+    expect(koreanStyleViolations('관심이 길찾기로 옮겨갑니다. 그래서 됩니다')).toEqual(['옮겨갑니다', '됩니다']);
+    expect(koreanStyleViolations('작은 선택이 많습니다!')).toEqual(['많습니다']);
+  });
+  it('catches plural and 하다 forms of the banned words, and still allows compounds', () => {
+    expect(koreanStyleViolations('노트들에 같은 질문이 있어요.')).toEqual(['노트들에']);
+    expect(koreanStyleViolations('오래 간직해요.')).toEqual(['간직해요']);
+    expect(koreanStyleViolations('간직한 물건과 간직하고 싶은 말, 간직할 이유.')).toEqual(['간직한', '간직하고', '간직할']);
+    expect(koreanStyleViolations('친구 글을 리뷰하고 나면 조용해져요.')).toEqual(['리뷰하고']);
+    expect(koreanStyleViolations('당신들은 늘 그래요.')).toEqual(['당신들은']);
+    for (const fine of ['노트북을 열어요.', '신호등 앞이에요.', '코드리뷰를 끝냈어요.', '리뷰어의 말이 남아요.', '신호해석을 배워요.', '메모리할당을 고쳐요.']) expect(koreanStyleViolations(fine), fine).toEqual([]);
+    for (const caught of ['오래 간직하고 싶어요.', '간직해요.', '간직했던 사진이에요.']) expect(koreanStyleViolations(caught).length, caught).toBeGreaterThan(0);
+  });
+  it('counts only quotes of three or more words, and skips the quote rule for published text', () => {
+    const sources = ['I left work early and went home.', 'Home is where the plants are. I bring work home anyway.'];
+    expect(copiesSource('You keep "home" and "work" in separate rooms of the week.', sources)).toBe(false);
+    const two = 'You keep "left work early" and "bring work home" in one week of the year.';
+    expect(copiesSource(two, sources)).toBe(true);
+    expect(copiesSource(two, sources, { quoteRule: false })).toBe(false);
+    // With the quote removed, a few words around it are not measured.
+    expect(copiesSource('So, "I left work early".', sources)).toBe(false);
+  });
+  it('names the exact offending token in the retry feedback, and never logs it', () => {
+    const ko = { ...context, locale: 'ko-KR' as const };
+    const rejected = vi.fn();
+    expect(readingQualityIssue({ ...entry, body: '작은 길찾기 선택이 경험 전체를 바꾸는 걸 보고 있습니다.' }, ko, rejected)).toBe('korean_style');
+    const detail = rejected.mock.calls[0]![0];
+    expect(detail.tokens).toEqual(['있습니다']);
+    expect(readingFeedback(detail.reason, 'ko-KR', detail.tokens)).toContain('Change exactly: "있습니다"');
+    expect(readingFeedback('stock_phrase', 'en-US', ['taking shape'])).toContain('"taking shape"');
+  });
+  it('ignores dashes inside quotes and numeric ranges', () => {
+    expect(usesDash('You keep "now — or never" close.')).toBe(false);
+    expect(usesDash('You save 8–10 things a week, always at night.')).toBe(false);
+    expect(usesDash('You save 8 – 10 things a week.')).toBe(false);
+    expect(usesDash('You save at night — always.')).toBe(true);
+    expect(usesStockPhrase('You saved "taking shape" as a title.')).toBe(false);
+  });
+  it('lets a short prompt carry the allowed quote, and a title beside it', () => {
+    const source = 'I like cities at 6am, before they decide what they are.';
+    expect(copiesSource('What happens "before they decide what they are"?', [source])).toBe(false);
+    expect(copiesSource('You keep "before they decide what they are" beside a book called "The Quiet Hour".', [source])).toBe(false);
+    expect(copiesSource('"before they decide" and "cities at 6am" together.', [source])).toBe(true);
+  });
+  it('judges carried text by the rules it was written under', () => {
+    const old = { ...entry, body: 'Small navigation choices — they shape the whole experience for you.' };
+    expect(readingQualityIssue(old, context)).toBe('dash');
+    expect(readingQualityIssue(old, context, undefined, { style: false })).toBeNull();
+    expect(readingQualityIssue({ ...entry, body: '작은 길찾기 선택이 경험 전체를 바꾸는 걸 보고 있습니다.' }, { ...context, locale: 'ko-KR' }, undefined, { style: false })).toBeNull();
+  });
+  it('turns rejection codes into plain instructions, never wording or source text', () => {
+    for (const code of ['korean_style', 'stock_phrase', 'single_source', 'copied_source', 'dash', 'grounding', 'generic', 'synthesis', 'language', 'empty', 'unknown_code']) {
+      const line = readingFeedback(code, 'ko-KR');
+      expect(line.length).toBeGreaterThan(10);
+      expect(usesDash(line)).toBe(false);
+    }
+    expect(readingFeedback('language', 'ko-KR')).toContain('Korean');
   });
 });
 
