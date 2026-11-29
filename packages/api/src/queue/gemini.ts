@@ -1049,6 +1049,20 @@ const topOfMindSynthesisResponseSchema: ResponseSchema = {
   required: ["entries"],
 };
 
+/* ACROSS TIME (phase 4): the earliest and latest save of a signal whose saves
+   are at least 60 days apart (both are in the saves block). Rendered only in
+   the change draft's prompt. Dates are the UTC day of the save: a day of
+   timezone drift is immaterial across a span of two months or more, and the
+   writer is told never to narrate dates. */
+function renderSignalSpan(signal: TopOfMindSynthesisInput['signals'][number], input: Pick<TopOfMindSynthesisInput, 'angle' | 'revision'>): string {
+  const span = signal.span;
+  const change = input.angle === 'change' || input.revision?.angle === 'change';
+  if (!span || !change || !span.early || !span.recent) return '';
+  const day = (value: Date) => value.toISOString().slice(0, 10);
+  const point = (label: string, row: { saveId: string } | undefined) => row ? `\n${label}: save ${row.saveId}` : '';
+  return `\nsaved from ${day(span.firstSavedAt)} to ${day(span.latestSavedAt)}${point('earliest', span.early)}${point('latest', span.recent)}`;
+}
+
 function buildTopOfMindSynthesisPrompt(input: TopOfMindSynthesisInput): string {
   const sections: string[] = [];
 
@@ -1109,7 +1123,7 @@ function buildTopOfMindSynthesisPrompt(input: TopOfMindSynthesisInput): string {
               ? `\ncontested with: ${signal.contestedWithIds.join(", ")}`
               : "";
           const origins = signal.inspirationIds ? `\nsaves behind it: ${signal.inspirationIds.join(', ')}` : '';
-          return `id: ${signal.id}${owner}${origins}\nstatus: ${signal.status??(input.provisional?'emerging':'active')}\nconfidence: ${signal.confidence} | evidence: ${signal.evidenceCount} | last evidence: ${recency}${shape}${contested}\nstatement: ${signal.statement}`;
+          return `id: ${signal.id}${owner}${origins}\nstatus: ${signal.status??(input.provisional?'emerging':'active')}\nconfidence: ${signal.confidence} | evidence: ${signal.evidenceCount} | last evidence: ${recency}${shape}${contested}${renderSignalSpan(signal, input)}\nstatement: ${signal.statement}`;
         })
         .join("\n\n"),
     ),
@@ -1117,10 +1131,29 @@ function buildTopOfMindSynthesisPrompt(input: TopOfMindSynthesisInput): string {
 
   /* The saves themselves, after the index that cites them. Each is already
      bounded by `renderSaveMaterial`; the whole block is fenced as data. */
-  if (input.saves?.length) {
-    sections.push(fence("saves, newest first", input.saves
-      .map(save => `save ${save.id} (signals: ${save.signalIds.join(', ')})\n${save.material}`)
-      .join("\n\n")));
+  /* DISTANT SAVES THAT MEET (phase 4): each group's saves are shown side by
+     side in their own block, and only there, so the budget is spent once. */
+  const groups = input.group ? [] : (input.distantGroups ?? []);
+  const material = new Map((input.saves ?? []).map(save => [save.id, save]));
+  const inGroup = new Set(groups.flatMap(group => group.saveIds));
+  const renderSave = (save: NonNullable<TopOfMindSynthesisInput['saves']>[number]) => `save ${save.id} (signals: ${save.signalIds.join(', ')})\n${save.material}`;
+  const loose = (input.saves ?? []).filter(save => !inGroup.has(save.id));
+  if (loose.length) {
+    sections.push(fence(groups.length ? "other saves, newest first" : "saves, newest first", loose.map(renderSave).join("\n\n")));
+  }
+  if (groups.length) {
+    sections.push(
+      'Distant saves that meet: each group below puts side by side saves from far apart parts of a life or months apart that share one concrete hook. ' +
+      'The hook is only a clue. A group earns a reading when its saves, read together, show something no single one of them says; never claim more than they show. ' +
+      'An entry built on a group cites the signals listed for it.\n' +
+      fence("distant groups", groups.map((group, index) => `group ${index + 1}: ${group.reason}\ncite: ${group.signalIds.join(', ')}\n` +
+        group.saveIds.flatMap(id => {
+          if (!material.has(id)) return [];
+          // A save may stand in two groups; it is rendered in the first only.
+          const earlier = groups.slice(0, index).findIndex(prior => prior.saveIds.includes(id));
+          return [earlier >= 0 ? `save ${id} (shown in group ${earlier + 1})` : renderSave(material.get(id)!)];
+        }).join("\n\n")).join("\n\n")),
+    );
   }
 
   if (input.lockedEntries.length > 0) {
@@ -1179,12 +1212,25 @@ function buildTopOfMindSynthesisPrompt(input: TopOfMindSynthesisInput): string {
        angle, so the judge chooses between genuinely different readings
        rather than three near-copies. The angle is a place to look first,
        never permission to invent what the saves do not show. */
+    const distant = groups.length > 0;
+    const spans = input.angle === 'change' && input.signals.some(signal => signal.span?.early && signal.span.recent);
     const look = {
-      cross_context: 'a pairing of saves from DIFFERENT contexts (work, family, a hobby) or saved months apart that share an unspoken pattern: the same behaviour mirrored in two places, a plain phrase that carries more weight than its words, or a change over time. Name that pairing as the lead',
+      cross_context: distant
+        ? 'one of the distant groups: choose the group whose saves, read together, reveal what no single save says (the same behaviour mirrored at work and at home, a plain phrase that carries more weight than its words, a habit answered months later) and explain what it reveals as the lead, citing that group\'s signals. If no group holds a real shape, a pairing of saves from DIFFERENT contexts or months apart that does'
+        : 'a pairing of saves from DIFFERENT contexts (work, family, a hobby) or saved months apart that share an unspoken pattern: the same behaviour mirrored in two places, a plain phrase that carries more weight than its words, or a change over time. Name that pairing as the lead',
       tension: 'where two saves pull against each other',
-      change: 'where the attention has moved, what was there earlier and what is there now',
+      change: spans
+        ? 'what moved: for a signal shown with an earliest and a latest save months apart, read the two together and name what changed between them, what was there then and what is there now, or what stayed the same while everything around it moved'
+        : 'where the attention has moved, what was there earlier and what is there now',
     }[input.angle];
     sections.push(`For this draft, look first for ${look}. If the saves do not show that, write the strongest shape they do show.`);
+  }
+
+  /* A revision of the change draft still renders its span lines, so it gets
+     the sentence that says what they are for (the change draft's own
+     "look first" sentence is not repeated on a revision). */
+  if (!input.group && !input.angle && input.revision?.angle === 'change' && input.signals.some(signal => signal.span?.early && signal.span.recent)) {
+    sections.push('A signal shown with an earliest and a latest save has saves months apart: read the two together and name what moved between them, or what stayed the same while everything around it moved.');
   }
 
   if (!input.group && input.revision) {
@@ -1556,7 +1602,10 @@ export function buildTopOfMindJudgeRequest(input: TopOfMindJudgeInput): Generate
       `\nReturn exactly ${input.candidates.length} verdicts, using every zero-based index once.` }] },
     contents: [{ role: 'user', parts: [{ text:
       `Required language: ${input.preferredLocale === 'ko-KR' ? 'Korean (ko-KR)' : 'English (en-US)'}\n` +
-      fence('reading_candidates', JSON.stringify({ candidates, saves: input.saves })) }] }],
+      fence('reading_candidates', JSON.stringify({ candidates, saves: input.saves, ...(input.groups?.length ? { distantGroups: input.groups } : {}) })) +
+      // Phase 4, only when groups were supplied: without them the request is #550's exactly.
+      (input.groups?.length ? '\nThe distantGroups are saves far apart in a life or in time that the writer was asked to read together. ' +
+        "A candidate that explains what one group's saves reveal together, and that those saves support, scores 5 on connective and high on surprising; one that only names the shared hook does not." : '') }] }],
     generationConfig: { temperature: 0, maxOutputTokens: 1600, responseMimeType: 'application/json',
       responseSchema: { ...topOfMindJudgeSchema, properties: { candidates: { ...topOfMindJudgeSchema.properties!.candidates!,
         minItems: input.candidates.length, maxItems: input.candidates.length } } } },

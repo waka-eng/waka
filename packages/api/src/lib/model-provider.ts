@@ -175,6 +175,20 @@ export interface TopOfMindSynthesisSignal {
    * metadata, while the Locale line governs what the artifact speaks.
    */
   timeShape?: string;
+  /**
+   * ACROSS TIME (insight goal, phase 4): the earliest and the latest save
+   * behind this signal when they are 60 or more days apart, so the change
+   * candidate can name what moved. Set only when distant groups are offered
+   * and the change candidate will run; both saves are in `saves` (reserved
+   * inside its budget), so the judge reads them too. Rendered only in the
+   * change draft's prompt.
+   */
+  span?: {
+    firstSavedAt: Date;
+    latestSavedAt: Date;
+    early?: { saveId: string };
+    recent?: { saveId: string };
+  };
 }
 
 /**
@@ -243,6 +257,14 @@ export interface TopOfMindSynthesisInput {
    */
   saves?: Array<{ id: string; savedAt: Date; signalIds: string[]; material: string }>;
   /**
+   * DISTANT SAVES THAT MEET (insight goal, phase 4): pairs and triads of
+   * saves far apart in context or in time that share one concrete hook,
+   * picked deterministically by `selectDistantGroups`. Every save named here
+   * is also in `saves`; `signalIds` together cover all of them and are the
+   * citations an entry built on the group uses. `reason` is prompt-internal.
+   */
+  distantGroups?: Array<{ saveIds: string[]; signalIds: string[]; reason: string }>;
+  /**
    * Nothing new since the live reading was written: one write that may say
    * nothing meaningfully changed (`noChange`) and keep the reading.
    */
@@ -253,7 +275,9 @@ export interface TopOfMindSynthesisInput {
    * Harness only: a draft to improve and the concrete reasons it fell short
    * (a judge's critique, or the publication checks' rejection reasons).
    */
-  revision?: { draft: TopOfMindSynthesisEntry[]; reasons: string[] };
+  revision?: { draft: TopOfMindSynthesisEntry[]; reasons: string[];
+    /** Phase 4: the angle of the draft being revised, so a change draft's revision keeps its span lines. */
+    angle?: TopOfMindCandidateAngle };
 }
 
 export type TopOfMindCandidateAngle = 'cross_context' | 'tension' | 'change';
@@ -328,6 +352,9 @@ export interface TopOfMindJudgeInput {
   preferredLocale: SupportedLocale;
   candidates: Array<{ body: string; belief?: string | null; prompt?: string | null; saveIds: string[] }>;
   saves: Array<{ id: string; material: string }>;
+  /** The distant groups the writer was given, so a lead that explains one is
+   * judged on what that pairing reveals (surprise, connection). */
+  groups?: Array<{ saveIds: string[]; reason: string }>;
 }
 
 export const TOP_OF_MIND_JUDGE_CRITERIA = ['specific', 'surprising', 'connective', 'tension', 'evidenced', 'confident'] as const;
