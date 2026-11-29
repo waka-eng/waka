@@ -80,8 +80,15 @@ Use native authenticated us-west-2 CloudShell with preinstalled AWS CLI and Node
 The private manifest must be mode0600, canonical compact JSON with the reviewed
 schema order. Do not pass DB URLs or keys on the command line. Change only to the
 individually approved mode/invocation; no automatic mode chaining is provided.
-The wrapper's hardcoded development identity refuses production. A new target
-or region requires separate source/identity review, not a substituted credential.
+Development is the default target and is unchanged. Production is a second
+pinned identity, selected only with `--target production` plus the exact typed
+`--expect-identity production:182498323408:waka-production-BackgroundWorkerFunction-bantheuk`.
+It refuses (`production_unpinned`) until a reviewed commit pins the production
+DB URI SHA256 in every wrapper and in `operator-targets.ts`. Every production
+mutation asks for a typed per-manifest confirmation; production D1 also needs
+operator caps and prints the data/spend notice. See
+[the production runbook](../../docs/operations/production-embedding-cutover-runbook.md).
+Any other target or region still requires separate source/identity review.
 
 A metadata-only `R1_signal` manifest adds exactly one `signalRecovery` object:
 `{ "profileId": "APPROVED_UUID", "signalId": "APPROVED_UUID", "workVersion": "EXPECTED_DECIMAL" }`.
