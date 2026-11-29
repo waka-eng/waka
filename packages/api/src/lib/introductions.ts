@@ -62,6 +62,7 @@ import { introductionConsents, introductionMessages, introductions } from "../db
 import type { IntroductionSide } from "../db/index.js";
 import type { getDb } from "./db.js";
 import { EMBEDDING_2_SPACE } from "./embedding-2-space.js";
+import { safeErrorDiagnostic } from "./error-diagnostics.js";
 import { checkThemeLine, indexMaterial, namePartsOf, themeTouchesName, type LeakReason, type MaterialIndex, type RawMaterial } from "./introduction-leak-check.js";
 import { closeness, MATCH_FLOOR, MIN_SIGNALS, preparePerson, prepareThemes, sayableTheme, themeHolderCounts, type Vector } from "./introduction-meaning.js";
 import { INTRODUCTION_THEMES, introductionsK, themeEmbeddingInput, writeIntroductionLine, type LineLocale } from "./introduction-themes.js";
@@ -517,6 +518,15 @@ export interface SweepResult { queued: number; skipped: number; failed: number }
 /* drizzle wraps the driver's error; the Postgres code is on its cause. */
 const pgCode = (error: unknown): string | undefined =>
   (error as { cause?: { code?: string } } | null)?.cause?.code ?? (error as { code?: string } | null)?.code;
+/* The database itself is unreachable or going away (no SQL state at all, a
+   connection class 08 or operator intervention class 57 state, a timeout):
+   no person's pass is to blame, so the sweep stops and the run records one
+   fault. */
+const connectionFailure = (error: unknown): boolean => {
+  const code = pgCode(error);
+  if (!code) return true;
+  return /^(08|57)/u.test(code) || /timeout|timed out|CONNECT_TIMEOUT|CONNECTION_/iu.test(String(code));
+};
 
 /**
  * Queue match passes for consenting, enrolled people with enough counted
@@ -528,9 +538,12 @@ const pgCode = (error: unknown): string | undefined =>
  * unclaimed) and the job's write commit together, so a failed write rolls
  * the claim back and the person stays due. Candidates are read without
  * locking, and no lock outlives one person's transaction. A person erased
- * meanwhile (a foreign key failure) is skipped; any other failure is logged
- * by id, counted, and the sweep goes on with the next person. The caller
- * records a maintenance fault when anything failed.
+ * meanwhile (a foreign key failure) is skipped. A database that cannot be
+ * reached stops the sweep and propagates (one fault for the run). Any other
+ * failure is logged by id with a safe diagnostic, counted, and the sweep
+ * goes on: every page reads past the people already tried this run, so a
+ * person who keeps failing never holds the others back. The caller records
+ * a maintenance fault when anything failed.
  */
 export async function sweepIntroductionPasses(db: Db, enqueue: (followUp: FollowUp, tx: Pick<Db, "execute">) => Promise<unknown>,
   options: { batch?: number; perWeek?: number; budgetMs?: number } = {}): Promise<SweepResult> {
@@ -547,10 +560,10 @@ export async function sweepIntroductionPasses(db: Db, enqueue: (followUp: Follow
          AND NOT ${OPEN_FOR(sql`c.profile_id`)}
          AND ${OFFERED_THIS_WEEK(sql`c.profile_id`)} < ${perWeek}
          AND introduction_meaning_count(c.profile_id) >= introduction_min_signals()
+         ${tried.size ? sql`AND c.profile_id <> ALL (ARRAY[${sql.join([...tried].map((id) => sql`${id}::uuid`), sql`, `)}])` : sql``}
        ORDER BY c.last_pass_at NULLS FIRST, c.profile_id
        LIMIT ${options.batch ?? SWEEP_BATCH}`)) as unknown as Array<{ profileId: string }>;
-    /* A person whose write failed stays due; one try per sweep. */
-    const fresh = due.filter((row) => !tried.has(row.profileId));
+    const fresh = due;
     if (!fresh.length) return result;
     for (const { profileId } of fresh) {
       if (Date.now() >= until) return result;
@@ -567,8 +580,9 @@ export async function sweepIntroductionPasses(db: Db, enqueue: (followUp: Follow
         if (queued) result.queued += 1; else result.skipped += 1;
       } catch (error) {
         if (pgCode(error) === "23503") { result.skipped += 1; continue; }
+        if (connectionFailure(error)) throw error;
         result.failed += 1;
-        console.error("[introductions] sweep could not queue a pass", JSON.stringify({ profileId, code: pgCode(error) ?? null }));
+        console.error("[introductions] sweep could not queue a pass", JSON.stringify({ profileId, error: safeErrorDiagnostic(error) }));
       }
     }
   }
@@ -728,12 +742,10 @@ export async function matchIntroductionsForProfile(db: Db, profileId: string, op
   return done("none", { candidates: people.length - 1, lapsed });
 }
 
-/* The evaluation never moves the window later than this run's claim: a stamp
-   already inside the window (the sweep's claim) is kept, an older one or
-   none is replaced by now. */
+/* The latest evaluation is recorded; a stamp later than it (a claim made
+   after this pass began) is never moved earlier. */
 const markPassed = (tx: Pick<Db, "execute">, profileId: string) =>
-  tx.execute(sql`UPDATE introduction_consents SET last_pass_at =
-      CASE WHEN last_pass_at > now() - ${RETRY_SQL} THEN last_pass_at ELSE now() END
+  tx.execute(sql`UPDATE introduction_consents SET last_pass_at = GREATEST(coalesce(last_pass_at, now()), now())
     WHERE profile_id = ${profileId}::uuid`);
 
 /** Each person's current active-signal vectors in the space, the most recent first. Vectors only. */

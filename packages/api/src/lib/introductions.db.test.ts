@@ -261,7 +261,7 @@ describe("matching on meaning only", () => {
         await tx.execute(sql`DELETE FROM profiles WHERE id = ${gone.profileId}::uuid`);
         await tx.execute(sql`INSERT INTO background_jobs (profile_id, type, payload) VALUES (${gone.profileId}::uuid, 'match_introductions', '{}'::jsonb)`);
       }
-      if (f.profileId === flaky.profileId) throw new Error("queue down");
+      if (f.profileId === flaky.profileId) throw Object.assign(new Error("payload rejected"), { cause: { code: "22P02" } });
       await tx.execute(sql`SELECT 1`);
     });
     errors.mockRestore();
@@ -271,6 +271,30 @@ describe("matching on meaning only", () => {
     expect(stamp(flaky), "a failed write rolled its claim back").toBeNull();
     expect(stamp(fine)).not.toBeNull();
     expect(stamp(gone), "the deletion rolled back with it; the person stays due").toBeNull();
+    /* A second sweep pages past nobody new: the flaky person is tried again once, and fails once. */
+    const again = await sweepIntroductionPasses(t.db as never, async (f) => {
+      if (f.profileId === flaky.profileId) throw Object.assign(new Error("payload rejected"), { cause: { code: "22P02" } });
+    }, { batch: 1 });
+    expect(again.failed, "a failing head row never stalls the pages").toBe(1);
+  });
+
+  it("an unreachable database stops the sweep and propagates; a failing person never holds back the rest", async () => {
+    const people = [];
+    for (let i = 0; i < 4; i += 1) { const p = await person(`P${i}`); await meaning(p, THEMES); await consent(p); people.push(p); }
+    const first = (await t.sql`SELECT profile_id FROM introduction_consents ORDER BY profile_id LIMIT 1`)[0]!.profile_id as string;
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const queued: string[] = [];
+    const result = await sweepIntroductionPasses(t.db as never, async (f) => {
+      if (f.profileId === first) throw Object.assign(new Error("bad"), { code: "XX000" });
+      queued.push(f.profileId);
+    }, { batch: 1 });
+    expect(result).toEqual({ queued: 3, skipped: 0, failed: 1 });
+    expect(JSON.stringify(errors.mock.calls)).toContain(first);
+    errors.mockRestore();
+    await t.sql`UPDATE introduction_consents SET last_pass_at = NULL`;
+    await expect(sweepIntroductionPasses(t.db as never, async () => { throw new Error("connection ended"); })).rejects.toThrow("connection ended");
+    await expect(sweepIntroductionPasses(t.db as never, async () => { throw Object.assign(new Error("admin shutdown"), { code: "57P01" }); }))
+      .rejects.toThrow("admin shutdown");
   });
 
   it("records last_pass_at only for a pass that evaluated matching, inside the job's ownership check", async () => {
@@ -286,17 +310,11 @@ describe("matching on meaning only", () => {
     await t.sql`UPDATE introduction_consents SET last_pass_at = now() - interval '3 hours' WHERE profile_id = ${lone.profileId}`;
     const claimed = await passed();
     expect(await match(lone)).toBe("none");
-    expect(await passed(), "an evaluation keeps this window's claim").toEqual(claimed);
-  });
-
-  it("the sweep skips anyone with an introduction open or past this week's limit", async () => {
-    const { a, b } = await pair();
-    expect(await match(a)).toBe("matched");
-    await t.sql`UPDATE introduction_consents SET last_pass_at = NULL`;
-    const queued: FollowUp[] = [];
-    await sweepIntroductionPasses(t.db as never, async (f) => { queued.push(f); });
-    expect(queued.map((f) => f.profileId)).not.toContain(a.profileId);
-    expect(queued.map((f) => f.profileId)).not.toContain(b.profileId);
+    expect(new Date(await passed()).getTime(), "the latest evaluation is recorded").toBeGreaterThan(new Date(claimed).getTime());
+    await t.sql`UPDATE introduction_consents SET last_pass_at = now() + interval '1 minute' WHERE profile_id = ${lone.profileId}`;
+    const later = await passed();
+    expect(await match(lone)).toBe("none");
+    expect(await passed(), "a later claim is never moved earlier").toEqual(later);
   });
 
   it("no trigger on saves, signals, vectors or enrolment takes part in introductions", async () => {

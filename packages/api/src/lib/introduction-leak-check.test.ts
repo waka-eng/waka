@@ -159,7 +159,8 @@ describe("the structural name guard, run on the theme at the match", () => {
       expect(themeTouchesName(theme, namePartsOf([name])), `${name} does not block ${theme}`).toBe(false);
     }
     expect(["cooking", "reading", "books", "hands", "change", "seasons"].map(nameStem)).toEqual(["cook", "read", "book", "hand", "change", "season"]);
-    for (const [part, word] of [["rose", "roses"], ["hope", "hopes"], ["make", "making"], ["run", "running"], ["cook", "cooking"]] as const) {
+    for (const [part, word] of [["rose", "roses"], ["hope", "hopes"], ["make", "making"], ["run", "running"], ["cook", "cooking"],
+      ["ash", "ashes"], ["rich", "riches"], ["max", "maxes"], ["fox", "foxes"]] as const) {
       expect(shortPartIsStem(part, word), `${part} / ${word}`).toBe(true);
     }
     for (const [part, word] of [["han", "change"], ["chan", "change"], ["son", "seasons"], ["tim", "time"], ["tim", "times"], ["art", "starting"], ["dom", "freedom"]] as const) {
