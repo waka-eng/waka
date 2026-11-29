@@ -33,6 +33,12 @@ it('refuses unapproved URI/production/missing bundle approval before SQL without
  }
  const r=spawnSync(process.execPath,[bundle],{encoding:'utf8'});expect(r.status).toBe(1);expect(JSON.parse(r.stdout).sqlMayHaveStarted).toBe(false);
 });
+it('refuses production preflight and production attestation while the production pin is empty',()=>{
+ const m=intent();m.approvedDbSha256='b'.repeat(64);expect(preflight(m).status).toBe(1);
+ const operation=intent(),input={operation,operationSha256:digest(JSON.stringify(operation)),invocationId:randomUUID(),dbUrl:'PRIVATE_URI_SENTINEL',attestation:{accountId:'182498323408',stage:'production',workerArn:'arn:aws:lambda:us-west-2:182498323408:function:waka-production-BackgroundWorkerFunction-bantheuk',appName:'waka',appStage:'production',executionRegion:'us-east-1',runtimeConfigurationRegion:'us-west-2'}};
+ const r=spawnSync(process.execPath,[bundle,'--execute-reviewed','--approved-sha',sha],{encoding:'utf8',input:JSON.stringify(input),env:{PATH:process.env.PATH,AWS_REGION:'us-east-1',AWS_DEFAULT_REGION:'us-east-1'}});
+ expect(r.status).toBe(1);expect(JSON.parse(r.stdout)).toMatchObject({passed:false,phase:'target',sqlMayHaveStarted:false,outcome:'not_started'});expect(r.stdout).not.toContain('PRIVATE_URI_SENTINEL');
+});
 it('exercises frozen operator ordering, privacy and abnormal-child UNKNOWN handling with local fake tools only',()=>{
  const r=spawnSync('python3',['-m','unittest','tools/embeddings/test_cutover_operator.py'],{cwd:root,encoding:'utf8'});expect(r.status,r.stdout+r.stderr).toBe(0);
 });

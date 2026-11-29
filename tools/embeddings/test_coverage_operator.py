@@ -71,4 +71,42 @@ class Tests(unittest.TestCase):
   with patch.object(op.subprocess,'run',return_value=subprocess.CompletedProcess([],1,'','PRIVATE_UNKNOWN_SECRET')):
    with self.assertRaises(op.Refusal) as c:op.aws(['fake'])
    self.assertEqual(c.exception.code,'aws_read_refused')
+
+class ProductionTarget(unittest.TestCase):
+ IDENTITY='production:182498323408:waka-production-BackgroundWorkerFunction-bantheuk'
+ URI='postgres://synthetic:PRIVATE_FAKE@ep-prod-pooler.us-east-1.aws.neon.tech/fixture?sslmode=require'
+ def call(self,identity=IDENTITY,pin=True,runtime_change=None,target='production',manifest_sha=None):
+  prod=op.TARGETS['production'];pinned=hashlib.sha256(self.URI.encode()).hexdigest()
+  with tempfile.TemporaryDirectory() as d,patch.dict(prod,{'db':pinned if pin else ''}):
+   base=Tests();args,runtime,receipt=base.setup_call(d)
+   m=json.loads(Path(args[args.index('--manifest')+1]).read_text());m['approvedDbSha256']=manifest_sha or pinned
+   path=Path(args[args.index('--manifest')+1]);path.write_text(json.dumps(m,separators=(',',':')));path.chmod(0o600)
+   receipt['manifestSha256']=args[args.index('--approved-manifest-sha')+1]=op.digest(path.read_bytes())
+   args+=['--target',target]+([] if identity is None else ['--expect-identity',identity])
+   runtime={'arn':prod['arn'],'stage':'production','app':'{"name":"waka","stage":"production"}','db':self.URI,**(runtime_change or {})};children=[]
+   def child(argv,**kw):children.append(json.loads(kw['input']));return subprocess.CompletedProcess(argv,0,json.dumps(receipt),'')
+   def aws(argv):
+    if argv[0]=='lambda':self.assertEqual(argv[argv.index('--function-name')+1],'waka-production-BackgroundWorkerFunction-bantheuk')
+    return {'account':'182498323408'} if argv[0]=='sts' else runtime
+   with patch.object(op.sys,'argv',args),patch.dict(os.environ,{'AWS_REGION':'us-east-1','AWS_DEFAULT_REGION':'us-east-1'}),patch.object(op.subprocess,'check_output',return_value='v20.20.2'),patch.object(op,'aws',side_effect=aws) as reads,patch.object(op.subprocess,'run',side_effect=child):
+    out=io.StringIO()
+    with redirect_stdout(out):
+     try:return {'code':op.main(),'refusal':None,'reads':reads.call_count,'children':children,'out':out.getvalue()}
+     except op.Refusal as e:return {'code':None,'refusal':e.code,'reads':reads.call_count,'children':children,'out':out.getvalue()}
+ def test_unpinned_production_refuses_before_aws(self):
+  self.assertEqual(op.TARGETS['production']['db'],'');r=self.call(pin=False);self.assertEqual(r['refusal'],'production_unpinned');self.assertEqual(r['reads'],0)
+ def test_production_requires_exact_typed_identity_before_aws(self):
+  for identity in [None,'','production',self.IDENTITY.upper(),self.IDENTITY.replace('bantheuk','xxbrbmcx')]:
+   r=self.call(identity=identity);self.assertEqual(r['refusal'],'production_identity');self.assertEqual(r['reads'],0)
+ def test_production_read_attests_production_and_keeps_regions(self):
+  r=self.call();self.assertEqual(r['code'],0);self.assertEqual(len(r['children']),1)
+  self.assertEqual(r['children'][0]['attestation'],{'accountId':'182498323408','stage':'production','workerArn':op.TARGETS['production']['arn'],'appName':'waka','appStage':'production','executionRegion':'us-east-1','runtimeConfigurationRegion':'us-west-2'});self.assertNotIn('PRIVATE',r['out'])
+ def test_production_refuses_development_runtime_or_other_db(self):
+  for change in [{'stage':'development'},{'app':'{"name":"waka","stage":"development"}'},{'arn':op.ARN},{'db':self.URI.replace('ep-prod','ep-other')}]:
+   r=self.call(runtime_change=change);self.assertIsNotNone(r['refusal']);self.assertEqual(r['children'],[])
+ def test_development_manifest_or_target_cannot_cross(self):
+  r=self.call(manifest_sha=op.EXPECTED_DB_SHA);self.assertEqual(r['refusal'],'manifest');self.assertEqual(r['reads'],0)
+  r=self.call(target='development',identity=None);self.assertEqual(r['refusal'],'manifest')
+  r=self.call(target='development',identity=self.IDENTITY);self.assertEqual(r['refusal'],'target_identity')
+  r=self.call(target='staging');self.assertEqual(r['refusal'],'unknown_target')
 if __name__=='__main__':unittest.main()

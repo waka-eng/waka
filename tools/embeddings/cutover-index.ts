@@ -8,9 +8,8 @@ import {drizzle} from 'drizzle-orm/postgres-js';
 import {activateEmbeddingIndex,reconcileEmbeddingCutover,embeddingCutoverManifest,embeddingCutoverReadOperation,embeddingCutoverIntentHash,EmbeddingCutoverRefused} from '../../packages/api/src/lib/embedding-index-cutover.js';
 import {EmbeddingCoverageRefused} from '../../packages/api/src/lib/embedding-index-coverage.js';
 import {publishCoverageMetadata} from './coverage-private-report.js';
+import {attestedTarget,pinnedDbShas} from './operator-targets.js';
 const hash=(v:Uint8Array|string)=>createHash('sha256').update(v).digest('hex');
-const DB_SHA='6fabf56590aab323e5eacfd976ce05566cde21553297c2edaa3f08d7ea6bebda';
-const ARN='arn:aws:lambda:us-west-2:182498323408:function:waka-development-BackgroundWorkerFunction-xxbrbmcx';
 const output=process.stdout.write.bind(process.stdout);
 let raw:ReturnType<typeof postgres>|undefined,phase='approval',sqlMayHaveStarted=false,mode:'C1'|'C1_reconcile'|null=null,operationSha256:string|null=null;
 try{
@@ -22,7 +21,9 @@ try{
   if(!input||Object.keys(input).join()!=='operation')throw new EmbeddingCutoverRefused('identity');
   const operation=input.operation?.version==='embedding-cutover-v1'?embeddingCutoverManifest.parse(input.operation):embeddingCutoverReadOperation.parse(input.operation);
   const intent=operation.version==='embedding-cutover-v1'?operation:operation.intent;
-  if(operation.approvedDbSha256!==DB_SHA||intent.approvedDbSha256!==DB_SHA||Date.parse(operation.expiresAt)<=Date.now()||Date.parse(operation.expiresAt)-Date.now()>7200000||operation.version==='embedding-cutover-read-v1'&&operation.intentSha256!==embeddingCutoverIntentHash(intent))throw new EmbeddingCutoverRefused('identity');
+  // Preflight has no attestation yet: the fingerprint must be one a reviewed
+  // target pins. Execution below requires the attested target's exact pin.
+  if(!pinnedDbShas().includes(operation.approvedDbSha256)||intent.approvedDbSha256!==operation.approvedDbSha256||Date.parse(operation.expiresAt)<=Date.now()||Date.parse(operation.expiresAt)-Date.now()>7200000||operation.version==='embedding-cutover-read-v1'&&operation.intentSha256!==embeddingCutoverIntentHash(intent))throw new EmbeddingCutoverRefused('identity');
   output(JSON.stringify({passed:true,mode:'preflight',operationSha256:hash(JSON.stringify(operation)),intentSha256:embeddingCutoverIntentHash(intent),operationKind:operation.version==='embedding-cutover-v1'?'C1':'C1_reconcile'})+'\n');process.exit(0);
  }
 
@@ -30,11 +31,13 @@ try{
  const operation=input.operation?.version==='embedding-cutover-v1'?embeddingCutoverManifest.parse(input.operation):embeddingCutoverReadOperation.parse(input.operation);
  mode=operation.version==='embedding-cutover-v1'?'C1':'C1_reconcile';operationSha256=hash(JSON.stringify(operation));
  const intent=operation.version==='embedding-cutover-v1'?operation:operation.intent,intentHash=embeddingCutoverIntentHash(intent);
- if(operationSha256!==input.operationSha256||operation.approvedDbSha256!==DB_SHA||intent.approvedDbSha256!==DB_SHA||operation.version==='embedding-cutover-read-v1'&&operation.intentSha256!==intentHash||Date.parse(operation.expiresAt)<=Date.now()||Date.parse(operation.expiresAt)-Date.now()>7200000||!Number.isFinite(Date.parse(operation.expiresAt)))throw new EmbeddingCutoverRefused('identity');
+ if(operationSha256!==input.operationSha256||intent.approvedDbSha256!==operation.approvedDbSha256||operation.version==='embedding-cutover-read-v1'&&operation.intentSha256!==intentHash||Date.parse(operation.expiresAt)<=Date.now()||Date.parse(operation.expiresAt)-Date.now()>7200000||!Number.isFinite(Date.parse(operation.expiresAt)))throw new EmbeddingCutoverRefused('identity');
  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(input.invocationId))throw new EmbeddingCutoverRefused('identity');
- phase='target';const expected={accountId:'182498323408',stage:'development',workerArn:ARN,appName:'waka',appStage:'development',executionRegion:'us-east-1',runtimeConfigurationRegion:'us-west-2'};
- if(!input.attestation||Object.keys(input.attestation).sort().join()!==Object.keys(expected).sort().join()||Object.entries(expected).some(([k,v])=>input.attestation[k]!==v)||process.env.AWS_REGION!=='us-east-1'||process.env.AWS_DEFAULT_REGION!=='us-east-1')throw new EmbeddingCutoverRefused('identity');
- if(typeof input.dbUrl!=='string'||hash(input.dbUrl)!==DB_SHA)throw new EmbeddingCutoverRefused('identity');
+ // Exactly one reviewed target (development, or production once its DB SHA is
+ // pinned in source); operation and URI must both carry that target's pin.
+ phase='target';const target=attestedTarget(input.attestation,['executionRegion','runtimeConfigurationRegion']);
+ if(!target||input.attestation.executionRegion!=='us-east-1'||input.attestation.runtimeConfigurationRegion!=='us-west-2'||process.env.AWS_REGION!=='us-east-1'||process.env.AWS_DEFAULT_REGION!=='us-east-1')throw new EmbeddingCutoverRefused('identity');
+ if(operation.approvedDbSha256!==target.dbSha256||typeof input.dbUrl!=='string'||hash(input.dbUrl)!==target.dbSha256)throw new EmbeddingCutoverRefused('identity');
  const uri=new URL(input.dbUrl),tls=uri.searchParams.get('sslmode')??uri.searchParams.get('ssl');
  if(!['postgres:','postgresql:'].includes(uri.protocol)||!uri.username||!uri.password||!uri.hostname.endsWith('.neon.tech')||!uri.hostname.includes('us-east-1')||!uri.hostname.includes('-pooler')||['disable','false'].includes(tls??''))throw new EmbeddingCutoverRefused('identity');
  // Mutation identity is the entire immutable intent, regardless of invocation

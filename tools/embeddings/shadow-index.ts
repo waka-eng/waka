@@ -12,9 +12,10 @@ import {embeddingShadowManifest,embeddingShadowManifestHash,readEmbeddingShadowI
 import {EmbeddingIndexError} from '../../packages/api/src/lib/embedding-index-coordination.js';
 import {EmbeddingIndexNeedsRetry} from '../../packages/api/src/lib/embedding-indexer.js';
 import {createEmbeddingOperatorUsage} from '../../packages/api/src/lib/embedding-operator-usage.js';
+import {OPERATOR_TARGETS,attestedTarget} from './operator-targets.js';
 const hash=(v:Uint8Array|string)=>createHash('sha256').update(v).digest('hex');
-const ACCOUNT='182498323408',ARN='arn:aws:lambda:us-west-2:182498323408:function:waka-development-BackgroundWorkerFunction-xxbrbmcx';
-const inputSchema=z.object({mode:z.enum(['D0','D1_prepare','D1','R1_signal']),invocationId:z.string().uuid(),manifest:embeddingShadowManifest,manifestSha256:z.string().regex(/^[a-f0-9]{64}$/),dbUrl:z.string().min(1).max(4096),apiKey:z.string().min(8).max(1000).optional(),privacy:z.object({dataCollection:z.enum(['deny']).nullable(),requireZdr:z.enum(['0','1']).nullable()}).strict(),attestation:z.object({accountId:z.literal(ACCOUNT),stage:z.literal('development'),workerArn:z.literal(ARN),appName:z.literal('waka'),appStage:z.literal('development')}).strict()}).strict();
+const attestationSchema=(t:typeof OPERATOR_TARGETS[keyof typeof OPERATOR_TARGETS])=>z.object({accountId:z.literal(t.accountId),stage:z.literal(t.stage),workerArn:z.literal(t.workerArn),appName:z.literal(t.appName),appStage:z.literal(t.appStage)}).strict();
+const inputSchema=z.object({mode:z.enum(['D0','D1_prepare','D1','R1_signal']),invocationId:z.string().uuid(),manifest:embeddingShadowManifest,manifestSha256:z.string().regex(/^[a-f0-9]{64}$/),dbUrl:z.string().min(1).max(4096),apiKey:z.string().min(8).max(1000).optional(),privacy:z.object({dataCollection:z.enum(['deny']).nullable(),requireZdr:z.enum(['0','1']).nullable()}).strict(),attestation:z.union([attestationSchema(OPERATOR_TARGETS.development),attestationSchema(OPERATOR_TARGETS.production)])}).strict();
 const write=process.stdout.write.bind(process.stdout),output=(value:unknown)=>write(JSON.stringify(value)+'\n'),usage=createEmbeddingOperatorUsage();
 let phase='approval',sqlStarted=false,raw:ReturnType<typeof postgres>|undefined;
 try{
@@ -27,6 +28,9 @@ try{
  // runtime URL. The companion operator attests the actual dev function first.
  phase='target';const uri=new URL(input.dbUrl);
  if(!['postgres:','postgresql:'].includes(uri.protocol)||!uri.username||!uri.password||!uri.hostname.endsWith('.neon.tech')||!uri.hostname.includes('us-east-1')||!uri.hostname.includes('-pooler')||hash(input.dbUrl)!==input.manifest.approvedDbSha256||requiredTlsMode(input.dbUrl)===false)throw new EmbeddingIndexError('identity');
+ // Production additionally needs its reviewed source pin; an unpinned target
+ // never matches. Development keeps the manifest's independent fingerprint.
+ if(input.attestation.stage!=='development'&&attestedTarget(input.attestation)?.dbSha256!==input.manifest.approvedDbSha256)throw new EmbeddingIndexError('identity');
  if(input.mode==='D1'?!input.apiKey:input.apiKey!==undefined)throw new EmbeddingIndexError('identity');
  phase='once';const marker=await open('/tmp/waka-embedding-shadow-'+input.manifestSha256+'-'+input.invocationId+'.once','wx',0o600);await marker.writeFile(JSON.stringify({mode:input.mode,manifestSha256:input.manifestSha256,startedAt:new Date().toISOString()}));await marker.close();
  // Only the explicitly attested same-stage key/privacy may reach transport.

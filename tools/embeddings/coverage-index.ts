@@ -6,9 +6,8 @@ import postgres from 'postgres';
 import {drizzle} from 'drizzle-orm/postgres-js';
 import {embeddingCoverageManifest,readEmbeddingCoverage,EmbeddingCoverageRefused} from '../../packages/api/src/lib/embedding-index-coverage.js';
 import {publishCoverageMetadata} from './coverage-private-report.js';
+import {attestedTarget} from './operator-targets.js';
 const hash=(v:Uint8Array|string)=>createHash('sha256').update(v).digest('hex');
-const EXPECTED_DB_SHA='6fabf56590aab323e5eacfd976ce05566cde21553297c2edaa3f08d7ea6bebda';
-const ARN='arn:aws:lambda:us-west-2:182498323408:function:waka-development-BackgroundWorkerFunction-xxbrbmcx';
 const output=process.stdout.write.bind(process.stdout);
 let raw:ReturnType<typeof postgres>|undefined,phase='approval',sqlMayHaveStarted=false,timer:ReturnType<typeof setTimeout>|undefined,executionRegion:string|null=null,runtimeConfigurationRegion:string|null=null;
 try{
@@ -19,10 +18,12 @@ try{
  if(!input||Object.keys(input).sort().join()!==['attestation','dbUrl','invocationId','manifest','manifestSha256'].sort().join())throw new EmbeddingCoverageRefused('identity');
  const m=embeddingCoverageManifest.parse(input.manifest);
  if(hash(JSON.stringify(m))!==input.manifestSha256||!/^[a-f0-9]{64}$/.test(input.manifestSha256)||!/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(input.invocationId)||Date.parse(m.expiresAt)<=Date.now()||Date.parse(m.expiresAt)>Date.now()+86400000)throw new EmbeddingCoverageRefused('identity');
- phase='target';const a=input.attestation;
- if(!a||Object.keys(a).sort().join()!==['accountId','stage','workerArn','appName','appStage','executionRegion','runtimeConfigurationRegion'].sort().join()||a.accountId!=='182498323408'||a.stage!=='development'||a.workerArn!==ARN||a.appName!=='waka'||a.appStage!=='development'||a.executionRegion!=='us-east-1'||a.runtimeConfigurationRegion!=='us-west-2'||process.env.AWS_REGION!=='us-east-1'||process.env.AWS_DEFAULT_REGION!=='us-east-1')throw new EmbeddingCoverageRefused('identity');
+ // Exactly one reviewed target (development, or production once its DB SHA is
+ // pinned in source). The wrapper attested that same worker before any SQL.
+ phase='target';const a=input.attestation,target=attestedTarget(a,['executionRegion','runtimeConfigurationRegion']);
+ if(!target||a.executionRegion!=='us-east-1'||a.runtimeConfigurationRegion!=='us-west-2'||process.env.AWS_REGION!=='us-east-1'||process.env.AWS_DEFAULT_REGION!=='us-east-1')throw new EmbeddingCoverageRefused('identity');
  executionRegion='us-east-1';runtimeConfigurationRegion='us-west-2';
- if(m.approvedDbSha256!==EXPECTED_DB_SHA||typeof input.dbUrl!=='string'||Buffer.byteLength(input.dbUrl)>4096||hash(input.dbUrl)!==EXPECTED_DB_SHA)throw new EmbeddingCoverageRefused('identity');
+ if(m.approvedDbSha256!==target.dbSha256||typeof input.dbUrl!=='string'||Buffer.byteLength(input.dbUrl)>4096||hash(input.dbUrl)!==target.dbSha256)throw new EmbeddingCoverageRefused('identity');
  const url=new URL(input.dbUrl),mode=url.searchParams.get('sslmode')??url.searchParams.get('ssl');
  if(!['postgres:','postgresql:'].includes(url.protocol)||!url.username||!url.password||!url.hostname.endsWith('.neon.tech')||!url.hostname.includes('-pooler')||!url.hostname.includes('us-east-1')||mode==='disable'||mode==='false')throw new EmbeddingCoverageRefused('identity');
  const base='/tmp/waka-embedding-coverage-'+input.manifestSha256+'-'+input.invocationId;

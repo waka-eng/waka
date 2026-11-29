@@ -25,6 +25,14 @@ it('checks the independent approved target fingerprint in the actual built CLI b
  const body={mode:'D0',invocationId:randomUUID(),manifest,manifestSha256:createHash('sha256').update(JSON.stringify(manifest)).digest('hex'),dbUrl:'postgres://synthetic:PRIVATE_SYNTHETIC_PASSWORD@ep-synthetic-pooler.us-east-1.aws.neon.tech/synthetic?sslmode=require',privacy:{dataCollection:null,requireZdr:null},attestation:{accountId:'182498323408',stage:'development',workerArn:'arn:aws:lambda:us-west-2:182498323408:function:waka-development-BackgroundWorkerFunction-xxbrbmcx',appName:'waka',appStage:'development'}};
  expect(run(['--execute','--approved-sha',sha],body)).toMatchObject({passed:false,phase:'target',code:'identity',sqlMayHaveStarted:false});
 });
+it('refuses a production attestation in the built CLI while no production pin exists',()=>{
+ const uri='postgres://synthetic:PRIVATE_SYNTHETIC_PASSWORD@ep-synthetic-pooler.us-east-1.aws.neon.tech/synthetic?sslmode=require';
+ const manifest={version:'embedding2-shadow-v1',accountId:randomUUID(),profiles:[{id:randomUUID(),epoch:'0'}],targetSpace:EMBEDDING_2_SPACE.id,approvedDbSha256:createHash('sha256').update(uri).digest('hex'),expiresAt:new Date(Date.now()+60000).toISOString(),maxInventoryCells:1,maxCellsPerInvocation:1,maxRequests:1,maxFormattedInputBytes:100,maxDurationMs:20000,operationalAllowanceUsd:.01};
+ const body={mode:'D0',invocationId:randomUUID(),manifest,manifestSha256:createHash('sha256').update(JSON.stringify(manifest)).digest('hex'),dbUrl:uri,privacy:{dataCollection:null,requireZdr:null},attestation:{accountId:'182498323408',stage:'production',workerArn:'arn:aws:lambda:us-west-2:182498323408:function:waka-production-BackgroundWorkerFunction-bantheuk',appName:'waka',appStage:'production'}};
+ expect(run(['--execute','--approved-sha',sha],body)).toMatchObject({passed:false,phase:'target',code:'identity',sqlMayHaveStarted:false});
+ // A mixed production/development identity fails the closed input schema.
+ expect(run(['--execute','--approved-sha',sha],{...body,attestation:{...body.attestation,appStage:'development'}})).toMatchObject({passed:false,phase:'input',sqlMayHaveStarted:false});
+});
 it('exercises target-attesting wrapper success and refusal boundaries without any external subprocess',()=>{
  const r=spawnSync('python3',[join(root,'tools/embeddings/test_operator.py')],{cwd:root,env,encoding:'utf8',timeout:5000});expect(r.status,r.stderr).toBe(0);expect(r.stdout).not.toContain('PRIVATE');
 });

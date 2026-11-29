@@ -28,6 +28,11 @@ it('refuses unapproved URI or production identity before any SQL without echoing
   expect(r.status).toBe(1);expect(r.stderr).toBe('');expect(JSON.parse(r.stdout)).toMatchObject({passed:false,phase:'target',sqlMayHaveStarted:false});for(const secret of ['PRIVATE_URI_SENTINEL','PRIVATE_FAKE_KEY',v.manifest.accountId,v.manifest.profiles[0].id])expect(r.stdout).not.toContain(secret);
  }
 });
+it('refuses a full production attestation while the production DB fingerprint is unpinned',()=>{
+ const v=input();Object.assign(v.attestation,{stage:'production',appStage:'production',workerArn:'arn:aws:lambda:us-west-2:182498323408:function:waka-production-BackgroundWorkerFunction-bantheuk'});v.manifestSha256=createHash('sha256').update(JSON.stringify(v.manifest)).digest('hex');
+ const r=spawnSync(process.execPath,[bundle,'--execute-reviewed','--approved-sha',bundleSha],{encoding:'utf8',input:JSON.stringify(v),env:{PATH:process.env.PATH,AWS_REGION:'us-east-1',AWS_DEFAULT_REGION:'us-east-1'}});
+ expect(r.status).toBe(1);expect(JSON.parse(r.stdout)).toMatchObject({passed:false,phase:'target',code:'identity',sqlMayHaveStarted:false});expect(r.stdout).not.toContain('PRIVATE_URI_SENTINEL');
+});
 it('rejects provider/repair fields in its closed input before target/SQL',()=>{
  const v={...input(),apiKey:'PRIVATE_KEY'};v.manifestSha256=createHash('sha256').update(JSON.stringify(v.manifest)).digest('hex');
  const r=spawnSync(process.execPath,[bundle,'--execute-reviewed','--approved-sha',bundleSha],{input:JSON.stringify(v),encoding:'utf8'});expect(JSON.parse(r.stdout)).toMatchObject({passed:false,phase:'input',sqlMayHaveStarted:false});expect(r.stdout).not.toContain('PRIVATE_KEY');

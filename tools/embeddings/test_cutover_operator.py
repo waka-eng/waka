@@ -78,4 +78,57 @@ class OperatorTest(unittest.TestCase):
    _,pre,_,r=self.setup_call(d)
    for extra in [{'billingProven':True},{'currentCoverageProven':True},{'activationReplayAuthorized':True},{'privateRaw':'PRIVATE_WORDS'},{'mode':'C1_reconcile'}]:
     with self.assertRaises(op.Refusal):op.receipt_acceptance(subprocess.CompletedProcess([],0,json.dumps({**r,**extra}),''),'C1',pre['operationSha256'],r['bundleSha256'],pre['intentSha256'])
+class ProductionTarget(unittest.TestCase):
+ IDENTITY='production:182498323408:waka-production-BackgroundWorkerFunction-bantheuk'
+ URI='postgresql://synthetic:PRIVATE_SENTINEL@ep-prod-pooler.us-east-1.aws.neon.tech/test?sslmode=require'
+ def call(self,mode='C1',identity=IDENTITY,pin=True,answer=None,runtime_change=None,operation_sha=None):
+  import hashlib
+  from datetime import datetime,timedelta,timezone
+  prod=op.TARGETS['production'];pinned=hashlib.sha256(self.URI.encode()).hexdigest()
+  with tempfile.TemporaryDirectory() as d,patch.dict(prod,{'db':pinned if pin else ''}):
+   p=Path(d);bundle=p/'bundle.mjs';bundle.write_text('offline only')
+   intent={'version':'embedding-cutover-v1','mode':'covered','profiles':[{'id':'PRIVATE_PROFILE'}],'thresholdPolicy':'embedding2.dev-candidates.v1','approvedDbSha256':operation_sha or pinned,'expiresAt':(datetime.now(timezone.utc)+timedelta(hours=1)).isoformat()}
+   operation=intent if mode=='C1' else {'version':'embedding-cutover-read-v1','intent':intent,'intentSha256':'c'*64,'approvedDbSha256':operation_sha or pinned,'expiresAt':intent['expiresAt'],'maxDurationMs':5000}
+   file=p/'operation.json';file.write_text(json.dumps(operation,separators=(',',':')));file.chmod(0o600)
+   sha=op.digest(file.read_bytes());bs=op.digest(bundle.read_bytes())
+   args=['operator','--execute-reviewed','--bundle',str(bundle),'--operation',str(file),'--invocation','12345678-1234-4234-8234-123456789012','--approved-bundle-sha',bs,'--approved-operation-sha',sha,'--approved-operator-sha',op.digest(Path(op.__file__).read_bytes()),'--target','production']+([] if identity is None else ['--expect-identity',identity])
+   pre={'passed':True,'mode':'preflight','operationSha256':sha,'intentSha256':'c'*64,'operationKind':mode}
+   receipt={'passed':True,'mode':mode,'executionRegion':'us-east-1','runtimeConfigurationRegion':'us-west-2','bundleSha256':bs,'operationSha256':sha,'intentSha256':'c'*64,'profiles':1,'outcome':'activated' if mode=='C1' else 'after','providerCalls':0,'memoryTextMutations':0,'currentCoverageProven':False,'billingProven':False,'activationReplayAuthorized':False,'privateMetadataSha256':'a'*64,'privateMetadataBytes':300,'privateMetadataMode':'0600'}
+   runtime={'arn':prod['arn'],'app':json.dumps({'name':'waka','stage':'production'}),'stage':'production','db':self.URI,**(runtime_change or {})};events=[];children=[]
+   def run(argv,**kw):events.append('preflight');return subprocess.CompletedProcess(argv,0,json.dumps(pre),'')
+   def child(argv,**kw):events.append('sql_child');children.append(json.loads(kw['input']));return subprocess.CompletedProcess(argv,0,json.dumps(receipt),''),False
+   def aws(argv):
+    events.append(argv[0])
+    if argv[0]=='lambda':self.assertEqual(argv[argv.index('--function-name')+1],'waka-production-BackgroundWorkerFunction-bantheuk')
+    return {'account':'182498323408'} if argv[0]=='sts' else runtime
+   phrase=f'C1 production {sha[:12]}';err=io.StringIO()
+   confirmation=patch.object(op,'read_confirmation',side_effect=(lambda:phrase if answer is True else answer) if isinstance(answer,(bool,str)) else op.Refusal('confirmation_required'))
+   with patch.object(op.sys,'argv',args),patch.dict(os.environ,{'AWS_REGION':'us-east-1','AWS_DEFAULT_REGION':'us-east-1'}),patch.object(op.subprocess,'check_output',return_value='v20.20.2'),patch.object(op.subprocess,'run',side_effect=run),patch.object(op,'run_cutover_child',side_effect=child),patch.object(op,'aws',side_effect=aws),confirmation as asked,patch.object(op.sys,'stderr',err):
+    out=io.StringIO()
+    with redirect_stdout(out):
+     try:code,refusal=op.main(),None
+     except op.Refusal as e:code,refusal=None,e.code
+   for text in [out.getvalue(),err.getvalue()]:self.assertNotIn('PRIVATE',text)
+   return {'code':code,'refusal':refusal,'events':events,'children':children,'asked':asked.call_count,'stderr':err.getvalue(),'sqlMayHaveStarted':op.sql_may_have_started}
+ def test_unpinned_or_unidentified_production_refuses_before_any_tool(self):
+  self.assertEqual(op.TARGETS['production']['db'],'')
+  r=self.call(pin=False);self.assertEqual(r['refusal'],'production_unpinned');self.assertEqual(r['events'],[])
+  for identity in [None,'',self.IDENTITY+'x','development:182498323408:waka-development-BackgroundWorkerFunction-xxbrbmcx']:
+   r=self.call(identity=identity);self.assertEqual(r['refusal'],'production_identity');self.assertEqual(r['events'],[])
+ def test_development_fingerprint_cannot_be_used_for_production(self):
+  r=self.call(operation_sha=op.EXPECTED_DB_SHA);self.assertEqual(r['refusal'],'operation');self.assertEqual(r['events'],[])
+ def test_c1_needs_typed_confirmation_after_attestation_and_before_sql_child(self):
+  missing=self.call();self.assertEqual(missing['refusal'],'confirmation_required');self.assertEqual(missing['events'],['preflight','sts','lambda']);self.assertFalse(missing['sqlMayHaveStarted'])
+  wrong=self.call(answer='C1 production');self.assertEqual(wrong['refusal'],'confirmation_refused');self.assertEqual(wrong['children'],[])
+  ok=self.call(answer=True);self.assertEqual(ok['code'],0);self.assertEqual(ok['events'],['preflight','sts','lambda','sql_child'])
+  self.assertIn('PRODUCTION C1',ok['stderr']);self.assertIn('Never rerun C1',ok['stderr'])
+  self.assertEqual(ok['children'][0]['attestation'],{'accountId':'182498323408','stage':'production','workerArn':op.TARGETS['production']['arn'],'appName':'waka','appStage':'production','executionRegion':'us-east-1','runtimeConfigurationRegion':'us-west-2'})
+ def test_read_reconcile_is_not_a_mutation_and_never_asks(self):
+  r=self.call('C1_reconcile');self.assertEqual(r['code'],0);self.assertEqual(r['asked'],0)
+ def test_production_refuses_development_runtime_or_other_db_before_child(self):
+  for change in [{'stage':'development'},{'app':json.dumps({'name':'waka','stage':'development'})},{'arn':op.ARN},{'db':self.URI.replace('ep-prod','ep-other')}]:
+   r=self.call(answer=True,runtime_change=change);self.assertIsNotNone(r['refusal']);self.assertEqual(r['children'],[]);self.assertEqual(r['asked'],0)
+ def test_development_default_never_asks(self):
+  with patch.object(op,'read_confirmation') as asked:
+   t=OperatorTest('test_success_and_read_are_keyless_no_wake_and_have_six_second_child_cap');t.test_success_and_read_are_keyless_no_wake_and_have_six_second_child_cap();asked.assert_not_called()
 if __name__=='__main__':unittest.main()

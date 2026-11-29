@@ -1,4 +1,6 @@
 """Prepared keyless C0 only. No live-read authority is conferred by this file.
+Development by default; production only with --target production and the
+exact typed --expect-identity (read only, so no mutation confirmation).
 AWS service returns full configuration to CLI; --query narrows CLI stdout.
 Independent historical target fingerprint is checked before any SQL.
 """
@@ -18,6 +20,14 @@ ACCOUNT='182498323408'
 WORKER='waka-development-BackgroundWorkerFunction-xxbrbmcx'
 ARN=f'arn:aws:lambda:us-west-2:{ACCOUNT}:function:{WORKER}'
 EXPECTED_DB_SHA='6fabf56590aab323e5eacfd976ce05566cde21553297c2edaa3f08d7ea6bebda'
+# Reviewed production identity. Selected only by --target production plus the
+# exact typed --expect-identity. Its DB URI SHA256 must be pinned here by a
+# reviewed commit; while empty, every production invocation refuses.
+PRODUCTION_ACCOUNT='182498323408'
+PRODUCTION_WORKER='waka-production-BackgroundWorkerFunction-bantheuk'
+PRODUCTION_DB_SHA=''
+TARGETS={'development':{'account':ACCOUNT,'worker':WORKER,'arn':ARN,'stage':'development','db':EXPECTED_DB_SHA},
+ 'production':{'account':PRODUCTION_ACCOUNT,'worker':PRODUCTION_WORKER,'arn':f'arn:aws:lambda:us-west-2:{PRODUCTION_ACCOUNT}:function:{PRODUCTION_WORKER}','stage':'production','db':PRODUCTION_DB_SHA}}
 
 class Refusal(Exception):
     def __init__(self,code):self.code=code
@@ -30,10 +40,23 @@ def aws(args):
     try:return json.loads(r.stdout)
     except Exception:raise Refusal('aws_json')
 
+def identity_string(t):return f"{t['stage']}:{t['account']}:{t['worker']}"
+def select_target(a):
+    # Development stays the default and needs nothing new. Production needs
+    # the exact typed identity and a reviewed source DB pin, before any tool.
+    if a.target not in TARGETS:raise Refusal('unknown_target')
+    t=TARGETS[a.target]
+    if a.target=='production':
+        if not re.fullmatch(r'[a-f0-9]{64}',t['db']):raise Refusal('production_unpinned')
+        if a.expect_identity!=identity_string(t):raise Refusal('production_identity')
+    elif a.expect_identity is not None and a.expect_identity!=identity_string(t):raise Refusal('target_identity')
+    return t
+
 def main():
     p=argparse.ArgumentParser(description='Keyless C0 current embedding coverage, read only')
     p.add_argument('--execute-reviewed',action='store_true')
     for name in ['bundle','manifest','invocation','approved-bundle-sha','approved-manifest-sha','approved-operator-sha']:p.add_argument('--'+name,required=True)
+    p.add_argument('--target',default='development');p.add_argument('--expect-identity')
     a=p.parse_args()
     if not a.execute_reviewed:raise Refusal('explicit_execution_required')
     if any(not re.fullmatch(r'[a-f0-9]{64}',v) for v in [a.approved_bundle_sha,a.approved_manifest_sha,a.approved_operator_sha]):raise Refusal('approval_hash')
@@ -44,7 +67,8 @@ def main():
     if digest(body)!=a.approved_manifest_sha:raise Refusal('manifest_hash')
     m=json.loads(body)
     if json.dumps(m,ensure_ascii=False,separators=(',',':')).encode()!=body:raise Refusal('canonical_json_required')
-    if m.get('version')!='embedding-coverage-v1' or m.get('approvedDbSha256')!=EXPECTED_DB_SHA:raise Refusal('manifest')
+    t=select_target(a)
+    if m.get('version')!='embedding-coverage-v1' or m.get('approvedDbSha256')!=t['db']:raise Refusal('manifest')
     try:
         remaining=(datetime.fromisoformat(m['expiresAt'].replace('Z','+00:00'))-datetime.now(timezone.utc)).total_seconds()
         if not 0<remaining<=86400:raise ValueError()
@@ -58,17 +82,17 @@ def main():
     node=subprocess.check_output(['node','--version'],text=True,timeout=3).strip()
     if not re.fullmatch(r'v20\.\d+\.\d+',node):raise Refusal('node_version')
     identity=aws(['sts','get-caller-identity','--region','us-west-2','--query','{account:Account}','--output','json'])
-    if identity.get('account')!=ACCOUNT:raise Refusal('account')
+    if identity.get('account')!=t['account']:raise Refusal('account')
     projection='{arn:FunctionArn,app:Environment.Variables.SST_RESOURCE_App,stage:Environment.Variables.WAKA_STAGE,db:Environment.Variables.DB_CONNECTION_URL}'
-    runtime=aws(['lambda','get-function-configuration','--region','us-west-2','--function-name',WORKER,'--query',projection,'--output','json'])
+    runtime=aws(['lambda','get-function-configuration','--region','us-west-2','--function-name',t['worker'],'--query',projection,'--output','json'])
     try:app=json.loads(runtime.get('app',''))
     except Exception:raise Refusal('app')
-    if runtime.get('arn')!=ARN or runtime.get('stage')!='development' or app.get('name')!='waka' or app.get('stage')!='development':raise Refusal('runtime')
+    if runtime.get('arn')!=t['arn'] or runtime.get('stage')!=t['stage'] or app.get('name')!='waka' or app.get('stage')!=t['stage']:raise Refusal('runtime')
     uri=runtime.get('db')
-    if not isinstance(uri,str) or digest(uri.encode())!=EXPECTED_DB_SHA:raise Refusal('independent_fingerprint')
+    if not isinstance(uri,str) or digest(uri.encode())!=t['db']:raise Refusal('independent_fingerprint')
     parsed=urlparse(uri);params=parse_qs(parsed.query);tls=(params.get('sslmode') or params.get('ssl') or ['require'])[0]
     if parsed.scheme not in ['postgres','postgresql'] or not parsed.username or not parsed.password or not parsed.hostname or not parsed.hostname.endswith('.neon.tech') or 'us-east-1' not in parsed.hostname or '-pooler' not in parsed.hostname or tls in ['disable','false']:raise Refusal('topology')
-    payload={'manifest':m,'manifestSha256':a.approved_manifest_sha,'invocationId':a.invocation,'dbUrl':uri,'attestation':{'accountId':ACCOUNT,'stage':'development','workerArn':ARN,'appName':'waka','appStage':'development','executionRegion':'us-east-1','runtimeConfigurationRegion':'us-west-2'}}
+    payload={'manifest':m,'manifestSha256':a.approved_manifest_sha,'invocationId':a.invocation,'dbUrl':uri,'attestation':{'accountId':t['account'],'stage':t['stage'],'workerArn':t['arn'],'appName':'waka','appStage':t['stage'],'executionRegion':'us-east-1','runtimeConfigurationRegion':'us-west-2'}}
     env={k:v for k,v in os.environ.items() if k in ['PATH','LANG','LC_ALL','TZ','AWS_REGION','AWS_DEFAULT_REGION']};env['WAKA_BACKGROUND_JOB_AUTODRAIN']='0'
     r=subprocess.run(['node',a.bundle,'--execute-reviewed','--approved-sha',a.approved_bundle_sha],input=json.dumps(payload),capture_output=True,text=True,timeout=70,env=env)
     payload.clear();runtime.clear();uri=None
