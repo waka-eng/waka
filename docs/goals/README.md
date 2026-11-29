@@ -31,7 +31,7 @@ Work happening now, or stopped mid-way with a recorded reason.
 | Goal | Status |
 | --- | --- |
 | [`insight-you-feel-seen-by.md`](insight-you-feel-seen-by.md) | Phases 1 to 5 built on design/meeting-1120 (2026-11-26), not yet deployed; live-model check of the hunch and the save question still open. |
-| [`wow-insights.md`](wow-insights.md) | Phase 0 built on eval/wow-harness (2026-11-28), not yet run live: personas, judge and `pnpm eval:wow`. Phase 1 (signal derivation for unenrolled profiles) is agikee's. |
+| [`wow-insights.md`](wow-insights.md) | Phases 0 to 3 done (2026-11-28): the eval, derivation fixed in #546 (production enrollment pending), reader and harness in #548 (live: 8 of 8 personas read, mean 7.1 to 9.1). Phases 4 and 5 next. |
 | [`web-quality.md`](web-quality.md) | In progress — web changes and PR 366 generation repairs deployed/verified; raw inspirations form a reading and a minted Principle, with human wording preserved. PR 368 member/navigation fixes delivered; six self-audit findings recorded as open follow-ups. First-time human and remaining operational acceptance stay open. |
 | [`native-capture.md`](native-capture.md) | Paused by owner 2026-10-07 — retain M3 native capture on the roadmap while prioritizing web quality; recorder and upload/lifecycle acceptance remain open. |
 | [`beta-readiness.md`](beta-readiness.md) | Incomplete — milestones 1 and 3 delivered in PR 350; operational audit and recovery fixes deployed through PR 351. Dev configuration/heartbeat and public URL policy observed. Milestone 2 first-time comprehension and milestone 4 controlled live measurements, spending/privacy/source safeguards and exercised alerts remain open. |

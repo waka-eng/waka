@@ -5,7 +5,9 @@
  * It is not a model and does not pretend to be one. Each call answers from
  * the words it was handed with fixed string rules: extraction names a save's
  * longest concrete word, synthesis joins two signals from different saves,
- * the hunch names the two newest saves' words, the reviewer approves. The
+ * the hunch names the two newest saves' words, the reviewer approves, and the
+ * candidate judge always asks for one fix so the reading harness runs all of
+ * its steps (three candidates, critique, revision, choice). The
  * point is that the CURRENT production code around those calls (derivation,
  * matching, promotion, selection, publication checks, the hunch writer) runs
  * for real on a disposable database, and that the same input gives the same
@@ -17,7 +19,7 @@
  */
 import { createHash } from 'node:crypto';
 
-import type { ModelProvider, SignalCandidateExtractionInput, TopOfMindSynthesisInput } from '../../packages/api/src/lib/model-provider.js';
+import type { ModelProvider, SignalCandidateExtractionInput, TopOfMindJudgeInput, TopOfMindSynthesisInput } from '../../packages/api/src/lib/model-provider.js';
 import { readingWords } from '../../packages/api/src/lib/top-of-mind-quality.js';
 
 export const FAKE_EMBEDDING_MODEL = 'reading-eval-hash-v1';
@@ -81,17 +83,51 @@ function extract(input: SignalCandidateExtractionInput) {
   return { statements: [...again, ...fresh], category: null };
 }
 
+/* One template per harness angle, so the three candidates differ; a revision
+   says the draft's pair again in the revised template. None uses a stock
+   phrase, a dash, a 니다 ending or a banned Korean word: the fake has to
+   pass the same gates a real reading does. */
+const TEMPLATES = {
+  en: {
+    cross_context: (a: string, b: string) => `${a} and ${b} turn up in the same stretch of your saves. Both are places you keep going back to.`,
+    tension: (a: string, b: string) => `${a} pulls one way and ${b} pulls the other, and you keep both.`,
+    change: (a: string, b: string) => `First it was ${a}, and lately it is ${b}.`,
+    revision: (a: string, b: string) => `${a} and ${b} belong to one thread in your saves.`,
+  },
+  ko: {
+    cross_context: (a: string, b: string) => `${a}와 ${b}가 같은 시기에 함께 나와요. 둘 다 자꾸 다시 찾는 곳이에요.`,
+    tension: (a: string, b: string) => `${a} 쪽과 ${b} 쪽이 서로 당기는데, 둘 다 놓지 않아요.`,
+    change: (a: string, b: string) => `처음엔 ${a}였고, 요즘은 ${b}예요.`,
+    revision: (a: string, b: string) => `${a}와 ${b}는 저장한 것들 속에서 한 줄로 이어져요.`,
+  },
+} as const;
+
 function synthesize(input: TopOfMindSynthesisInput) {
   const [first, ...rest] = input.signals;
   if (!first) return { entries: [] };
   const firstOrigins = new Set(first.inspirationIds ?? []);
-  const second = rest.find(signal => (signal.inspirationIds ?? []).some(id => !firstOrigins.has(id)));
+  const others = rest.filter(signal => (signal.inspirationIds ?? []).some(id => !firstOrigins.has(id)));
+  // Each angle pairs the lead with a different partner when there is one.
+  const offset = input.angle === 'tension' ? 1 : input.angle === 'change' ? 2 : 0;
+  const second = others[offset % Math.max(1, others.length)];
   if (!second) return { entries: [], noChange: true };
-  const [a, b] = [wordOf(first.statement), wordOf(second.statement)].map(word => word.charAt(0).toUpperCase() + word.slice(1)) as [string, string];
-  const body = korean(input.preferredLocale)
-    ? `${a}와 ${b}가 같은 시기에 함께 나와요. 둘 다 당신이 자꾸 돌아가는 곳이에요.`
-    : `${a} and ${b} turn up in the same stretch of your saves. Both are places you keep going back to.`;
-  return { entries: [{ type: 'pattern' as const, body, citedSignalIds: [first.id, second.id] }] };
+  const draftIds = input.revision?.draft[0]?.citedSignalIds;
+  const pair = draftIds?.length === 2 ? draftIds.map(id => input.signals.find(signal => signal.id === id)).filter(Boolean) as typeof input.signals : [first, second];
+  const [left, right] = pair.length === 2 ? pair : [first, second];
+  const [a, b] = [wordOf(left!.statement), wordOf(right!.statement)].map(word => word.charAt(0).toUpperCase() + word.slice(1)) as [string, string];
+  const templates = korean(input.preferredLocale) ? TEMPLATES.ko : TEMPLATES.en;
+  const body = templates[input.revision ? 'revision' : input.angle ?? 'cross_context'](a, b);
+  return { entries: [{ type: input.angle === 'tension' ? 'tension' as const : 'pattern' as const, body, citedSignalIds: [left!.id, right!.id] }] };
+}
+
+/** Prefers the longest lead (more of the person's words) and always asks for
+ * one fix, so the harness's critique, revision and choice all run. */
+function judgeCandidates(input: TopOfMindJudgeInput) {
+  return { candidates: input.candidates.map((candidate, index) => {
+    const level = Math.min(5, 1 + Math.floor(readingWords(candidate.body).length / 3));
+    return { index, inventsFacts: false, reasons: index === 0 ? ['Name one object the saves share.'] : [],
+      scores: { specific: level, surprising: 2, connective: candidate.saveIds.length >= 2 ? 4 : 2, tension: 2, evidenced: 3, confident: 4 } };
+  }) };
 }
 
 const unused = (task: string) => async (): Promise<never> => { throw new Error(`the reading eval does not call ${task}`); };
@@ -106,11 +142,12 @@ export function createFakeModelProvider(): ModelProvider {
       ? { relation: 'same', ...(input.alternativeStatement !== undefined ? { target: 1 as const } : {}) }
       : { relation: 'independent' },
     synthesizeTopOfMind: async input => synthesize(input),
+    judgeTopOfMindCandidates: async input => judgeCandidates(input),
     reviewTopOfMind: async input => ({ entries: input.entries.map((entry, index) => ({
       index, languageMatches: true, grounded: true, synthesized: true, specific: true, supportingInspirationIds: entry.inspirationIds })) }),
     writeHunch: async input => {
       const [newest, next] = input.saves;
-      const words = [newest, next].flatMap(save => save ? [concreteWord(save.text)] : []).filter((word): word is string => Boolean(word));
+      const words = [newest, next].flatMap(save => save ? [concreteWord(save.material ?? save.text)] : []).filter((word): word is string => Boolean(word));
       const [a = korean(input.preferredLocale) ? '처음 저장한 것' : 'what you saved first', b = a] = words;
       const hunch = korean(input.preferredLocale)
         ? `요즘 저장한 것들이 ${a}와 ${b} 주변을 맴돌아요. 맞아요?`

@@ -50,9 +50,18 @@ if (databaseUrl.searchParams.has('options')) refuse('DB_CONNECTION_URL must not 
 
 /* The production path narrates every stage on stdout; the report is the
    output here. --verbose keeps it. */
-if (!args.includes('--verbose')) {
+/* The refresh reports how its reading harness ran (candidates, viable, which
+   one was chosen, model calls) only on this log line, which carries counts
+   and labels, never wording. Kept per profile for the report. */
+const assessments = new Map<string, Record<string, unknown>>();
+const ASSESSMENT = '[top-of-mind] publication assessment';
+{
+  const verbose = args.includes('--verbose');
   const quiet = (write: (...line: unknown[]) => void) => (...line: unknown[]) => {
-    if (typeof line[0] === 'string' && /^\[(?:performance-stage|top-of-mind|openrouter|model-usage)\]/u.test(line[0])) return;
+    if (line[0] === ASSESSMENT && typeof line[1] === 'string') {
+      try { const row = JSON.parse(line[1]) as Record<string, unknown>; assessments.set(String(row.profileId), row); } catch { /* not ours */ }
+    }
+    if (!verbose && typeof line[0] === 'string' && /^\[(?:performance-stage|top-of-mind|openrouter|model-usage)\]/u.test(line[0])) return;
     write(...line);
   };
   console.log = quiet(console.log.bind(console));
@@ -84,14 +93,19 @@ const selected = requested ? personas.filter(persona => requested.includes(perso
 const label = flag('label') ?? (live ? 'live' : 'fake');
 if (!/^[a-z0-9-]+$/u.test(label)) refuse('--label may use a to z, 0 to 9 and hyphens only');
 
-/** Counts and caps every model call in live mode. */
+/** Counts and caps every model call in live mode. A Proxy, so an optional
+ * method the provider lacks stays absent: the reading harness only runs its
+ * three candidates when `judgeTopOfMindCandidates` exists. */
 function capped(provider: ModelProvider, limit: number): { provider: ModelProvider; calls: () => number } {
   let calls = 0;
-  const wrapped = Object.fromEntries(Object.entries(provider).map(([key, value]) => [key, typeof value !== 'function' ? value
-    : async (...input: unknown[]) => {
+  const wrapped = new Proxy(provider, { get(target, key, receiver) {
+    const value = Reflect.get(target, key, receiver);
+    if (typeof value !== 'function') return value;
+    return async (...input: unknown[]) => {
       if (++calls > limit) throw new Error(`model call cap of ${limit} reached`);
-      return (value as (...a: unknown[]) => unknown).apply(provider, input);
-    }])) as unknown as ModelProvider;
+      return (value as (...a: unknown[]) => unknown).apply(target, input);
+    };
+  } });
   return { provider: wrapped, calls: () => calls };
 }
 
@@ -136,6 +150,9 @@ if (live) {
   pipelineName = 'fake client (tools/eval/fake-model.ts), embeddings: hash';
 }
 judgeName = judge.name;
+const harnessPath = provider.judgeTopOfMindCandidates ? "3-candidate reading harness (candidate judge present)" : "single write (no candidate judge on this provider)";
+pipelineName = `${pipelineName}; ${harnessPath}`;
+if (live && !provider.judgeTopOfMindCandidates) console.warn("[eval:wow] the configured provider has no candidate judge: live readings will not use the 3-candidate harness");
 
 const database = await createTestDatabase();
 const scoped = new URL(databaseUrl.toString());
@@ -147,7 +164,7 @@ let judgeCalls = 0;
 try {
   for (const persona of selected) {
     console.log(`[eval:wow] ${persona.id}: ${persona.saves.length} saves`);
-    const result = await runPersonaPipeline(database, persona, { provider, embeddingClient: embedding.client });
+    const result = await runPersonaPipeline(database, persona, { provider, embeddingClient: embedding.client, assessments });
     const readings = [];
     for (const reading of result.readings) {
       try {

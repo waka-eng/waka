@@ -1,15 +1,25 @@
 # Goal: wow insights
 
-Status: Phase 0 built on eval/wow-harness (2026-11-28), not yet run live. Phases 1 to 5 not started. Owner: the founder decides what counts as wow; agikee owns Phase 1; Claude builds the rest.
+Status: Phases 0 to 3 done (2026-11-28): the eval exists, agikee fixed derivation in #546 (production enrollment pending), and #548 shipped the reader and the harness. Phases 4 and 5 next. Owner: the founder decides what counts as wow; agikee owns Phase 1; Claude builds the rest.
 
 | Phase | State |
 | --- | --- |
-| 0. Measure | Built: 8 personas, the judge, `pnpm eval:wow`. Fake mode runs in CI. Live baseline not yet taken. |
-| 1. Signal derivation runs for unenrolled profiles | Not started. Owner: agikee. Blocks every live number for a new person. |
-| 2. The reader sees the saves | Not started. |
-| 3. Generate, critique, revise, select | Not started. |
-| 4. A cross-context pass | Not started. |
-| 5. The hunch and principles | Not started. |
+| 0. Measure | Done: 8 personas, the judge, `pnpm eval:wow`. Fake mode runs in CI; live runs measured #548 (below). |
+| 1. Signal derivation runs for unenrolled profiles | Fixed by agikee in #546. Enrollment in production is still pending. |
+| 2. The reader sees the saves | Shipped in #548: synthesis reads the saves behind its signals (`save-material.ts`). |
+| 3. Generate, critique, revise, select | Shipped in #548: three candidates, a judge's critique, one revision, a choice (`top-of-mind-harness.ts`). |
+| 4. A cross-context pass | Next. |
+| 5. The hunch and principles | Next. (#548 already lets the hunch read every save kind.) |
+
+**Live, before and after #548** (eight personas, model judge):
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Personas with a reading | 2 of 8 | 8 of 8 |
+| Mean total (0 to 12) | 7.1 | 9.1 |
+| surprising | 0.3 | 1.2 |
+| connective | 0.8 | 1.7 |
+| Hard fails | 7 | 3 |
 
 ## Why
 
@@ -17,7 +27,8 @@ The reading is the product (`insight-you-feel-seen-by.md`). The founder's standa
 sentence the person feels seen by: their own nouns, something no single save says, two
 parts of their life joined, said plainly. Today's readings rarely meet it, and nothing
 measured that. Every prompt change shipped on taste. Read against the code
-(2026-11-28), there are five reasons the output is not wow, each a phase below:
+(2026-11-28, before #546 and #548), there were five reasons the output was not wow, each
+a phase below. The first three are addressed (see the table); 4 and 5 remain:
 
 1. **A new person gets no signals at all.** `deriveSignalsForInspiration` builds its
    embedding client with `createEmbeddingClient(undefined, policy)`, which throws
@@ -74,7 +85,7 @@ would notice across every save in order. Recall@truth is the share of a persona'
 that any of its readings reached; the report averages it over personas, so a persona with
 no reading counts as zero.
 
-## What exists (built on eval/wow-harness)
+## What exists
 
 - **Personas**: `packages/api/test/fixtures/wow-personas/`. Eight invented people, 17
   to 22 saves each over 4 to 6 months, every save kind (typed notes, screenshots as
@@ -91,6 +102,13 @@ no reading counts as zero.
   written with their dates and enriched attachments, `deriveSignalsForInspiration` per
   save, `writeHunchForProfile` after the first three, one manual
   `refreshTopOfMindForProfile` after the last. Reports land in `work/wow-eval/`.
+  The refresh runs #548's reading harness whenever the provider has a candidate judge
+  (`judgeTopOfMindCandidates`): every production provider does, and so does the fake
+  client, so both modes exercise three candidates, critique, revision and choice. The
+  report's pipeline notes record, per persona, which candidate was chosen, how many were
+  viable, the judge's score and the refresh's model calls (counts only, from the
+  refresh's own assessment line). The live call cap wraps the provider in a Proxy, so an
+  optional method is never added or hidden.
 
 ### Running it
 
@@ -130,17 +148,19 @@ falling to "no reading" is visible).
 It **cannot** tell you whether a reading is good. The fake client writes readings by
 string rules, and the heuristic judge scores words, not meaning: it never awards
 `surprising` above 1, and its recall@truth only matches marker words. Its baseline on
-the eight personas (2026-11-28: 16 readings, mean total 7.06, recall@truth 0.16) is a
+the eight personas (2026-11-28, after #548: 16 readings, mean total 6.38, recall@truth
+0.16, every refresh through the harness) is a
 plumbing number. Do not compare it with a live number, and do not tune prompts against
 it. Only a live run, judged by the model, measures wow.
 
 The eval also steps around one production fact on purpose: it injects an embedding
-client, because production refuses to embed for an unenrolled profile (reason 1 above).
-Live numbers measure what derivation would produce once Phase 1 lands.
+client, because before #546 production refused to embed for an unenrolled profile
+(reason 1 above). It keeps doing so until enrollment is live in production, so the
+eval's numbers never depend on the enrollment state of the machine running it.
 
 ## Phases
 
-### Phase 0. Measure (built)
+### Phase 0. Measure (done)
 
 Personas, judge, runner, report, and unit tests for the deterministic parts
 (`wow-judge.test.ts`, `wow-personas.test.ts`). Also carries the 40 specific-or-silent
@@ -150,7 +170,10 @@ Done when: a live baseline is taken on the current path and recorded in this tab
 its date, models and commit. **Gate:** if the model judge disagrees with the founder on
 more than 2 of 10 readings she scores by hand, fix the rubric before trusting any number.
 
-### Phase 1. Signal derivation runs for unenrolled profiles (owner: agikee)
+Result: live runs measured the before and after of #548 (the table at the top). The
+hand-scoring gate is still open.
+
+### Phase 1. Signal derivation runs for unenrolled profiles (owner: agikee, fixed in #546)
 
 A new person's saves must derive signals without waiting for embedding enrollment:
 either enroll new human profiles at creation, or let derivation run in the legacy space
@@ -159,7 +182,10 @@ until cutover. A decision about the embedding migration, so it is agikee's.
 Done when: a fresh account's first three saves produce signals in dev; the eval's
 injected embedding client can be removed.
 
-### Phase 2. The reader sees the saves
+Result: fixed by agikee in #546. Enrollment in production is still pending, and the
+eval keeps its injected client until it lands.
+
+### Phase 2. The reader sees the saves (shipped in #548)
 
 Give synthesis the bounded original words behind each selected signal (the reviewer's
 excerpt window already exists), and ask it to name their nouns. Signals choose what to
@@ -168,13 +194,23 @@ read; saves supply how to say it.
 Done when: live mean `specific` rises by at least 0.5 and horoscope fails halve, with no
 rise in `factual_invention`.
 
-### Phase 3. Generate, critique, revise, select
+Result: shipped in #548 with Phase 3 (`save-material.ts` renders each save for the
+writer, the hunch included). Measured together with Phase 3, not separately.
+
+### Phase 3. Generate, critique, revise, select (shipped in #548)
 
 Write several candidate readings, critique each against the six criteria, revise the
 best, and select by the judge's score. The reviewer stays the publication gate.
 
 Done when: live mean total rises by at least 1.5 over Phase 2 at no more than three
 times the synthesis cost per refresh.
+
+Result: shipped in #548 (`top-of-mind-harness.ts`): three candidates from three angles,
+one critique, one revision, one choice, at most 9 model calls per refresh. Phases 2 and
+3 together took the live eval from 2 of 8 personas with a reading to 8 of 8, mean total
+7.1 to 9.1, `surprising` 0.3 to 1.2, `connective` 0.8 to 1.7, hard fails 7 to 3. #548
+also added the stock-phrase, dash and Korean style gates and one retry that feeds the
+rejection reasons back to the writer.
 
 ### Phase 4. A cross-context pass
 

@@ -7,7 +7,8 @@
  * `deriveSignalsForInspiration` runs on it at that date. After the first three
  * saves the hunch writer runs (it only writes while no reading is live, which
  * is when a person would see one). After the last save one manual
- * `refreshTopOfMindForProfile` writes the reading. Nothing here re-implements
+ * `refreshTopOfMindForProfile` writes the reading, through the three-candidate
+ * harness whenever the provider has `judgeTopOfMindCandidates`. Nothing here re-implements
  * selection, matching or publication: those are the code under test.
  *
  * The one deliberate difference from production: the embedding client is
@@ -77,6 +78,8 @@ async function insertSave(t: TestDatabase, profileId: string, save: PersonaSave)
 
 export async function runPersonaPipeline(t: TestDatabase, persona: Persona, deps: {
   provider: ModelProvider; embeddingClient: EmbeddingClient;
+  /** The refresh's publication assessment lines, by profile id (counts and labels only). */
+  assessments?: ReadonlyMap<string, Record<string, unknown>>;
 }): Promise<PipelineResult> {
   const notes: string[] = [];
   const ordered = [...persona.saves].sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
@@ -118,6 +121,11 @@ export async function runPersonaPipeline(t: TestDatabase, persona: Persona, deps
     });
     if (result.status !== 'versioned' || result.entryCount === 0) notes.push(`top of mind: ${result.status}, ${result.entryCount} entries`);
     if (result.droppedCitations) notes.push(`top of mind dropped ${result.droppedCitations} citations`);
+    const assessment = deps.assessments?.get(profileId);
+    const harness = assessment?.harness as { chosen?: string; candidates?: number; viable?: number; score?: number | null } | null | undefined;
+    const calls = (assessment?.modelCalls as { total?: number } | undefined)?.total;
+    if (harness) notes.push(`reading harness: chose ${harness.chosen}, ${harness.candidates} candidates, ${harness.viable} viable, judge score ${harness.score ?? "n/a"}, ${calls ?? "?"} model calls`);
+    else if (assessment) notes.push(`reading harness: not used, ${calls ?? "?"} model calls`);
   } catch (error) {
     notes.push(`top of mind failed: ${errorLine(error)}`);
   }
