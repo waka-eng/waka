@@ -395,6 +395,10 @@ export async function createTestDatabase(): Promise<TestDatabase> {
    */
   const truncatableTables = [
     "signup_admissions",
+    "guest_starts",
+    "email_link_tokens",
+    "webauthn_challenges",
+    "account_passkeys",
     "agent_read_grants",
     "signal_contradictions",
     "signal_statements",

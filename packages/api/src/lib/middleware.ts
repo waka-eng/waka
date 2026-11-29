@@ -94,6 +94,35 @@ export function keeperKeyMayPass(method: string, path: string, access: "read_cap
   ].some((allowed) => path === allowed || path.startsWith(`${allowed}/`));
 }
 
+/**
+ * WHAT A FIRST VISIT MAY ASK FOR AT ALL (founder, 2026-11-29: experience
+ * first, account last). A guest session (`accounts.guest_expires_at`) saves
+ * a few things, hears the creature's line back about each, and keeps them;
+ * every other door is shut here, at the one place every authed request
+ * passes, as the keeper key's is. No MCP, agent, key, sharing, export,
+ * introduction, public page, chat or settings route is on it, so a guest
+ * reaches none of them whatever a route remembers to check. Exported pure,
+ * so the list is a unit test away (`guest-scope.test.ts`).
+ */
+const UUID_PART = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
+const GUEST_ROUTES: Array<[string, RegExp]> = [
+  ["GET", /^\/api\/auth\/me$/],
+  ["PATCH", /^\/api\/auth\/guest\/profile$/],
+  ["POST", /^\/api\/auth\/keep\/password$/],
+  ["POST", /^\/api\/auth\/passkey\/register\/(?:options|verify)$/],
+  ["POST", /^\/api\/inspirations$/],
+  ["GET", /^\/api\/inspirations$/],
+  ["GET", /^\/api\/inspirations\/reactions\/unsaid$/],
+  ["GET", new RegExp(`^/api/inspirations/${UUID_PART}/reaction$`)],
+  ["POST", new RegExp(`^/api/inspirations/${UUID_PART}/reaction/said$`)],
+  ["GET", /^\/api\/inspirations\/save-requests\/[^/]+$/],
+  ["POST", /^\/api\/attachments\/presign$/],
+  ["GET", new RegExp(`^/api/attachments/${UUID_PART}/(?:url|preview-image)$`)],
+];
+export function guestMayPass(method: string, path: string): boolean {
+  return GUEST_ROUTES.some(([allowed, route]) => allowed === method && route.test(path));
+}
+
 export const requireAuth: MiddlewareHandler<AuthEnv> = async (c, next) => {
   const read = readToken(c);
   if (!read) {
@@ -124,6 +153,11 @@ export const requireAuth: MiddlewareHandler<AuthEnv> = async (c, next) => {
       { error: "Beyond this key's scope. This key cannot perform that operation; check its memory access in My profile · MCP" },
       403,
     );
+  }
+  /* A first visit rides the browser's cookie only, and asks only for what
+     its list names. */
+  if (session.guest && (read.source !== "cookie" || !guestMayPass(c.req.method, c.req.path))) {
+    return c.json({ error: "Keep what you saved to do this.", code: "guest_scope" }, 403);
   }
   c.set("session", session);
   c.set("sessionToken", read.token);
@@ -183,7 +217,9 @@ export const humanSessionsOnly: MiddlewareHandler<AuthEnv> = async (c, next) => 
   /* A keeper key IS the human, and still may not decide for the account: a
      standing credential in a config file on disk does not get to delete the
      account, mint keys, or open grants. Those need the person at a browser. */
-  if (session.profile.type !== "human" || session.keyScoped) {
+  /* Nor does a first visit not yet kept: it has no account decisions to
+     make until it is one. */
+  if (session.profile.type !== "human" || session.keyScoped || session.guest) {
     return c.json(
       { error: "This is the account holder's decision and cannot be made by an agent session" },
       403,

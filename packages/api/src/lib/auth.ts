@@ -192,6 +192,8 @@ export interface SessionCookieOptions {
    * see `wantsSecureCookie`.
    */
   secure?: boolean;
+  /** Shorter than the usual thirty days (a first visit's week). */
+  maxAgeSeconds?: number;
 }
 
 /**
@@ -239,7 +241,7 @@ export function buildSessionCookie(
     "Path=/",
     "HttpOnly",
     "SameSite=Lax",
-    `Max-Age=${SESSION_TTL_SECONDS}`,
+    `Max-Age=${Math.max(0, Math.min(SESSION_TTL_SECONDS, Math.floor(options.maxAgeSeconds ?? SESSION_TTL_SECONDS)))}`,
   ];
   if (secure) parts.push("Secure");
   return parts.join("; ");

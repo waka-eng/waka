@@ -38,7 +38,8 @@
 
 import {bindGoogleSignup,readGoogleSignupGrant,beginSignupCreation,consumeSignupAdmission,SignupAdmissionError} from "../lib/signup-admission.js";
 import {insertHumanProfile} from "../lib/new-human-profile.js";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 
@@ -53,6 +54,8 @@ import { isSupportedLocale, type SupportedLocale } from "../lib/locales.js";
 import { databaseSqlState } from "../lib/error-diagnostics.js";
 import { createSessionRow, describeUserAgent } from "../lib/session.js";
 import { MOBILE_BINDING_COOKIE, readMobileBinding, issueMobileCode, mobileCallback } from '../lib/mobile-handoff.js';
+import { cookieSession, firstVisitEnabled, keepGuestAccount, type KeepOutcome } from "../lib/first-visit.js";
+import type { AuthenticatedSession } from "../lib/session.js";
 import {
   getGoogleClientId,
   getGoogleClientSecret,
@@ -88,6 +91,37 @@ const OAUTH_SCOPES = ["openid", "email", "profile"];
 
 /** Cookie that carries the random `state` between /login and /callback. */
 const STATE_COOKIE_NAME = "waka_oauth_state";
+
+/**
+ * KEEPING A FIRST VISIT WITH GOOGLE: which guest session asked, bound to
+ * this round trip's `state` under the app secret. Read back only when the
+ * same browser returns with the same state AND is still that guest, so a
+ * link someone else starts can keep nothing of theirs into anyone's account.
+ */
+const KEEP_COOKIE_NAME = "waka_oauth_keep";
+function keepMac(state: string, sessionId: string): string {
+  const secret = process.env.JWT_SECRET ?? process.env.AUTH_SECRET;
+  if (!secret) throw new Error("JWT_SECRET (or AUTH_SECRET) is not set");
+  return createHmac("sha256", secret).update(`waka.google-keep\0${state}\0${sessionId}`).digest("base64url");
+}
+async function bindGoogleKeep(c: Context, state: string): Promise<void> {
+  deleteCookie(c, KEEP_COOKIE_NAME, { path: "/" });
+  if (c.req.query("keep") !== "1" || !firstVisitEnabled() || c.req.query("mobile") === "1") return;
+  const current = await cookieSession(c);
+  if (!current?.session.guest) return;
+  setCookie(c, KEEP_COOKIE_NAME, `${current.session.sessionId}.${keepMac(state, current.session.sessionId)}`, tempCookieOptions());
+}
+async function readGoogleKeep(c: Context, state: string): Promise<AuthenticatedSession | null> {
+  if (!firstVisitEnabled()) return null;
+  const raw = getCookie(c, KEEP_COOKIE_NAME);
+  if (!raw || raw.length > 200) return null;
+  const [sessionId, mac, ...rest] = raw.split(".");
+  if (!sessionId || !mac || rest.length) return null;
+  const expected = Buffer.from(keepMac(state, sessionId)), given = Buffer.from(mac);
+  if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
+  const current = await cookieSession(c);
+  return current?.session.guest && current.session.sessionId === sessionId ? current.session : null;
+}
 
 /** Cookie that carries the PKCE code_verifier between /login and /callback. */
 const PKCE_COOKIE_NAME = "waka_oauth_pkce";
@@ -325,6 +359,7 @@ googleAuthRoutes.get("/login", async (c) => {
   const codeVerifier = randomToken(32);
   const codeChallenge = await sha256Base64Url(codeVerifier);
   await bindGoogleSignup(c,()=>getDb(),state,codeVerifier);
+  await bindGoogleKeep(c, state);
 
   setCookie(c, STATE_COOKIE_NAME, state, tempCookieOptions());
   setCookie(c, PKCE_COOKIE_NAME, codeVerifier, tempCookieOptions());
@@ -536,6 +571,36 @@ export async function handleGoogleCallback(c: Context): Promise<Response> {
   /** The account that signed in, and the profile the session will act as. */
   let identity: { accountId: string; email: string; profileId: string };
 
+  /* 0. KEEPING A FIRST VISIT (`lib/first-visit.ts`): the guest asked for
+     this round trip from its keep sheet, in this browser, and is still a
+     guest. Its account becomes this Google identity's account, saves and
+     all. An identity or address that already has an account is never
+     merged into: that would hand the guest's browser a session into
+     somebody's existing account. The person is told, and signs in instead. */
+  const keeping = mobileBinding ? null : await readGoogleKeep(c, stateCookie);
+  deleteCookie(c, KEEP_COOKIE_NAME, { path: "/" });
+  if (keeping) {
+    const [existing] = await db.select({ id: accounts.id }).from(accounts)
+      .where(or(eq(accounts.googleSub, claims.sub), eq(accounts.email, normalizedEmail))).limit(1);
+    if (existing) return failTo("keep_account_exists");
+    let kept: KeepOutcome;
+    try {
+      kept = await db.transaction(async (tx) => {
+        const outcome = await keepGuestAccount(tx, { accountId: keeping.account.id, sessionId: keeping.sessionId, email: normalizedEmail, googleSub: claims.sub });
+        if (outcome.kept && claims.picture) {
+          await tx.update(profiles).set({ avatarUrl: claims.picture, updatedAt: new Date() })
+            .where(and(eq(profiles.id, outcome.profileId), isNull(profiles.avatarUrl)));
+        }
+        return outcome;
+      });
+    } catch (error) {
+      if (databaseSqlState(error) === "23505") return failTo("keep_account_exists");
+      throw error;
+    }
+    if (!kept.kept) return failTo(kept.reason === "taken" ? "keep_account_exists" : "keep_guest_gone");
+    identity = { accountId: keeping.account.id, email: kept.email, profileId: kept.profileId };
+  } else {
+
   // 1. Look up by google_sub first — this is the immutable identity key.
   const bySub = await db
     .select({ id: accounts.id, email: accounts.email })
@@ -695,6 +760,8 @@ export async function handleGoogleCallback(c: Context): Promise<Response> {
         }
       }
     }
+  }
+
   }
 
   // -------------------------------------------------------------------------

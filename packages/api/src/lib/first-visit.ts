@@ -1,0 +1,255 @@
+/**
+ * ═══ THE FIRST VISIT: EXPERIENCE FIRST, ACCOUNT LAST ═══════════════════
+ *
+ * Founder, 2026-11-29: "it's such a standard login experience ... it
+ * requires them to create an account even before they know what they're
+ * getting themselves into, so perhaps the onboarding experience needs to
+ * come first." So a visitor is greeted, saves a few things and hears the
+ * creature's real one-line reaction to each, as a GUEST; after a few saves
+ * the creature asks whether to remember them, and making the account is
+ * keeping what they made. Their saves are not copied anywhere: the guest's
+ * account simply stops being a guest (`keepGuestAccount`).
+ *
+ * OFF UNLESS `WAKA_FIRST_VISIT=1`. With it off, every route in
+ * `routes/auth-first-visit.ts` answers 404 and the door is today's door.
+ *
+ * WHAT A GUEST IS. An account whose `guest_expires_at` is set, with one
+ * human profile made exactly as signup makes one (`insertHumanProfile`, so
+ * Embedding 2 enrolment happens here, on a profile that is genuinely new
+ * and empty, and never again at keep). Its email is a placeholder in the
+ * reserved `.invalid` domain, which no mail can reach and no Google
+ * account can carry, so no sign-in path can ever land on it. Its session is
+ * a cookie only, ends with the guest, and passes only `guestMayPass`.
+ *
+ * WHAT BOUNDS IT, before the first model call:
+ *   - the human check (`signup-admission.ts`, flow `guest`), whenever the
+ *     stage has one configured; a closed stage makes no guests at all;
+ *   - guests per source per day, and per stage per hour and per day;
+ *   - saves per guest, and reactions per guest (the reaction is the model
+ *     call a save buys);
+ *   - seven days, after which the daily sweep erases the guest and
+ *     everything it owns (`sweepExpiredGuests`).
+ */
+import { createHmac, randomUUID } from 'node:crypto';
+import { and, asc, eq, gt, inArray, isNotNull, lte, ne, sql } from 'drizzle-orm';
+import type { Context } from 'hono';
+import { getCookie } from 'hono/cookie';
+
+import { accounts, guestStarts, profiles, sessions } from '../db/index.js';
+import { buildSessionCookie, SESSION_COOKIE_NAME, SESSION_TTL_SECONDS, signSessionToken, verifySessionToken } from './auth.js';
+import type { getDb } from './db.js';
+import { readRequestOrigin, resolveLoginSource } from './login-throttle.js';
+import { createSessionRow, describeUserAgent, lookupSession, type AuthenticatedSession } from './session.js';
+
+type Db = ReturnType<typeof getDb>;
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+export const GUEST_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function firstVisitEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.WAKA_FIRST_VISIT === '1';
+}
+
+function readLimit(env: Record<string, string | undefined>, name: string, fallback: number, max: number): number {
+  const raw = env[name];
+  if (raw === undefined || !/^[1-9]\d*$/.test(raw)) return fallback;
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value <= max ? value : fallback;
+}
+export function guestLimits(env: Record<string, string | undefined> = process.env) {
+  return {
+    savesPerGuest: readLimit(env, 'WAKA_GUEST_SAVES', 12, 50),
+    reactionsPerGuest: readLimit(env, 'WAKA_GUEST_REACTIONS', 8, 50),
+    perSourceDay: readLimit(env, 'WAKA_GUEST_PER_SOURCE_DAY', 5, 100),
+    perStageHour: readLimit(env, 'WAKA_GUEST_PER_STAGE_HOUR', 60, 1000),
+    perStageDay: readLimit(env, 'WAKA_GUEST_PER_STAGE_DAY', 300, 5000),
+  };
+}
+export function firstVisitStage(env: Record<string, string | undefined> = process.env): string {
+  return env.WAKA_STAGE ?? 'local';
+}
+
+/* ═══ THE PLACEHOLDER ADDRESS ═══════════════════════════════════════════
+   RFC 2606 reserves `.invalid`: nothing resolves there, so nothing is ever
+   sent there, and no person or provider can prove they own one. Every
+   address a person types is refused if it ends there (`isReservedEmail`). */
+const PLACEHOLDER = /^(?:guest|passkey)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}@waka\.invalid$/;
+export function guestPlaceholderEmail(): string {
+  return `guest-${randomUUID()}@waka.invalid`;
+}
+export function isPlaceholderEmail(email: string): boolean {
+  return PLACEHOLDER.test(email);
+}
+export function isReservedEmail(email: string): boolean {
+  return /\.invalid$/i.test(email.trim());
+}
+
+/* ═══ WHERE A REQUEST CAME FROM, WITHOUT KEEPING THE ADDRESS ════════════
+   The same source the login throttle counts (null where the proxy chain is
+   not declared, which is an honest "unknown", never a guess), stored only
+   as an HMAC under the app secret. */
+export function requestSourceHash(c: Context): string | null {
+  const source = resolveLoginSource(readRequestOrigin(c));
+  if (!source) return null;
+  const secret = process.env.JWT_SECRET ?? process.env.AUTH_SECRET;
+  if (!secret) throw new Error('JWT_SECRET (or AUTH_SECRET) is not set');
+  return createHmac('sha256', secret).update(`waka.first-visit.source\0${source}`).digest('hex');
+}
+
+/** The browser's own session, read from its cookie only (a guest never
+    rides a bearer header), or null. */
+export async function cookieSession(c: Context): Promise<{ session: AuthenticatedSession; token: string } | null> {
+  const token = getCookie(c, SESSION_COOKIE_NAME);
+  if (!token) return null;
+  if (!(await verifySessionToken(token))?.sub) return null;
+  const session = await lookupSession(token);
+  return session ? { session, token } : null;
+}
+
+/**
+ * Mint a browser session for a profile and set its cookie. A guest's ends
+ * with the guest; every other one lasts the usual thirty days. Pass `tx` to
+ * make the session row commit with whatever made it valid (a keep).
+ */
+export async function issueBrowserSession(c: Context, input: { profileId: string; email: string; expiresAt?: Date },
+  tx?: Pick<Db, 'insert'>): Promise<{ token: string; sessionId: string }> {
+  const token = await signSessionToken({ profileId: input.profileId, email: input.email });
+  const row = await createSessionRow({ profileId: input.profileId, token, deviceLabel: describeUserAgent(c.req.header('user-agent')),
+    ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}) }, tx);
+  setBrowserSessionCookie(c, token, input.expiresAt);
+  return { token, sessionId: row.id };
+}
+export function setBrowserSessionCookie(c: Context, token: string, expiresAt?: Date): void {
+  const maxAgeSeconds = expiresAt ? Math.floor((expiresAt.getTime() - Date.now()) / 1000) : SESSION_TTL_SECONDS;
+  c.header('Set-Cookie', buildSessionCookie(token, { maxAgeSeconds }), { append: true });
+}
+
+export class GuestCapacityError extends Error {
+  constructor(public retryAfterSeconds: number) { super('guest_capacity'); }
+}
+
+/**
+ * Count this guest against its source and its stage, inside the creation
+ * transaction, under one lock so two visitors cannot both take the last
+ * slot. Throws `GuestCapacityError` when either is full.
+ */
+export async function reserveGuestStart(tx: Tx, input: { stage: string; sourceHash: string | null }): Promise<void> {
+  const limits = guestLimits();
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('waka.first-visit.guests', 0))`);
+  const [stage] = await tx.execute<{ hour: number; day: number }>(sql`SELECT
+      count(*) FILTER (WHERE created_at > clock_timestamp() - interval '1 hour')::int AS hour,
+      count(*)::int AS day
+    FROM guest_starts WHERE stage = ${input.stage} AND created_at > clock_timestamp() - interval '1 day'`);
+  if (!stage || stage.hour >= limits.perStageHour) throw new GuestCapacityError(3600);
+  if (stage.day >= limits.perStageDay) throw new GuestCapacityError(86400);
+  if (input.sourceHash) {
+    const [source] = await tx.execute<{ day: number }>(sql`SELECT count(*)::int AS day FROM guest_starts
+      WHERE source_hash = ${input.sourceHash} AND created_at > clock_timestamp() - interval '1 day'`);
+    if (!source || source.day >= limits.perSourceDay) throw new GuestCapacityError(86400);
+  }
+  /* Bounded pruning: a count only ever needs the last day. */
+  await tx.execute(sql`DELETE FROM guest_starts WHERE id IN (SELECT id FROM guest_starts
+    WHERE created_at < clock_timestamp() - interval '2 days' ORDER BY created_at LIMIT 500)`);
+  await tx.insert(guestStarts).values({ stage: input.stage, sourceHash: input.sourceHash });
+}
+
+export type KeepOutcome = { kept: true; profileId: string; email: string } | { kept: false; reason: 'gone' | 'taken' };
+
+/**
+ * ═══ KEEPING A FIRST VISIT: THE SAME ACCOUNT, NO LONGER A GUEST ════════
+ *
+ * Nothing is copied: the account that owns the saves is the one that keeps
+ * them, so a save, its reaction and its enrolment are exactly where they
+ * were. What changes is the way back in (an address, a password hash, a
+ * Google subject; a passkey row is written by its caller in the same
+ * transaction) and that the account stops expiring.
+ *
+ * Safe under concurrency and replay: the account row is locked, and a keep
+ * proceeds only while it is still a live guest AND the session asking is
+ * still one of its own. A second keep racing the first finds no guest and
+ * changes nothing. Every session the guest had is ended (the caller mints
+ * the one the person continues on, in the same transaction), so a session
+ * minted for a guest never becomes a session into an account.
+ */
+export async function keepGuestAccount(tx: Tx, input: {
+  accountId: string;
+  sessionId: string;
+  email?: string;
+  passwordHash?: string;
+  googleSub?: string;
+}): Promise<KeepOutcome> {
+  const now = new Date();
+  const [account] = await tx.select({ id: accounts.id, email: accounts.email, guestExpiresAt: accounts.guestExpiresAt })
+    .from(accounts).where(eq(accounts.id, input.accountId)).for('update');
+  if (!account || account.guestExpiresAt === null || account.guestExpiresAt <= now) return { kept: false, reason: 'gone' };
+  const owned = tx.select({ id: profiles.id }).from(profiles).where(eq(profiles.accountId, input.accountId));
+  const [asking] = await tx.select({ id: sessions.id }).from(sessions)
+    .where(and(eq(sessions.id, input.sessionId), inArray(sessions.profileId, owned), gt(sessions.expiresAt, now))).for('update');
+  if (!asking) return { kept: false, reason: 'gone' };
+  if (input.email) {
+    const [taken] = await tx.select({ id: accounts.id }).from(accounts)
+      .where(and(eq(accounts.email, input.email), ne(accounts.id, input.accountId))).limit(1);
+    if (taken) return { kept: false, reason: 'taken' };
+  }
+  if (input.googleSub) {
+    const [taken] = await tx.select({ id: accounts.id }).from(accounts)
+      .where(and(eq(accounts.googleSub, input.googleSub), ne(accounts.id, input.accountId))).limit(1);
+    if (taken) return { kept: false, reason: 'taken' };
+  }
+  /* A passkey-only keep has no address to give: the placeholder is renamed
+     so it no longer reads as a guest's, and stays unreachable. */
+  const email = input.email ?? account.email.replace(/^guest-/, 'passkey-');
+  await tx.update(accounts).set({
+    email,
+    ...(input.passwordHash ? { passwordHash: input.passwordHash } : {}),
+    ...(input.googleSub ? { googleSub: input.googleSub } : {}),
+    guestExpiresAt: null,
+    updatedAt: now,
+  }).where(eq(accounts.id, input.accountId));
+  await tx.delete(sessions).where(inArray(sessions.profileId, owned));
+  const [profile] = await tx.select({ id: profiles.id }).from(profiles)
+    .where(and(eq(profiles.accountId, input.accountId), eq(profiles.type, 'human'))).limit(1);
+  if (!profile) throw new Error('A guest account without its human profile');
+  return { kept: true, profileId: profile.id, email };
+}
+
+/**
+ * THE WEEK IS UP: erase every guest that was never kept. Each erasure is
+ * the account erasure every person gets (`eraseAccount`: stored objects
+ * first, then one cascading delete), so nothing a guest saved outlives it.
+ * A guest kept a moment before is skipped: the expiry is read again at the
+ * delete, and a keep clears it under the same row lock.
+ */
+export async function sweepExpiredGuests(db: Db, now: Date,
+  erase: (accountId: string) => Promise<void>, limit = 200): Promise<number> {
+  const due = await db.select({ id: accounts.id }).from(accounts)
+    .where(and(isNotNull(accounts.guestExpiresAt), lte(accounts.guestExpiresAt, now)))
+    .orderBy(asc(accounts.guestExpiresAt)).limit(limit);
+  let erased = 0;
+  for (const row of due) {
+    const [still] = await db.select({ id: accounts.id }).from(accounts)
+      .where(and(eq(accounts.id, row.id), isNotNull(accounts.guestExpiresAt), lte(accounts.guestExpiresAt, now))).limit(1);
+    if (!still) continue;
+    await erase(row.id);
+    erased += 1;
+  }
+  return erased;
+}
+
+export class GuestSaveLimitError extends Error { constructor() { super('guest_save_limit'); } }
+
+/**
+ * What a guest's save may still buy, read inside the save's own transaction
+ * under a per-profile lock, so two saves racing cannot both take the last
+ * one: throws `GuestSaveLimitError` past the saves allowed, and says whether
+ * a reaction (the model call) is still allowed.
+ */
+export async function guestAllowance(tx: Pick<Db, 'execute'>, profileId: string): Promise<{ reaction: boolean }> {
+  const limits = guestLimits();
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('waka.first-visit.saves:' || ${profileId}::text, 0))`);
+  const [row] = await tx.execute<{ saves: number; reactions: number }>(sql`SELECT
+      (SELECT count(*)::int FROM inspirations WHERE profile_id = ${profileId}::uuid) AS saves,
+      (SELECT count(*)::int FROM background_jobs WHERE profile_id = ${profileId}::uuid AND type = 'react_to_save'::background_job_type) AS reactions`);
+  if (!row || row.saves >= limits.savesPerGuest) throw new GuestSaveLimitError();
+  return { reaction: row.reactions < limits.reactionsPerGuest };
+}

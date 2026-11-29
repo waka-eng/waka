@@ -61,6 +61,8 @@ import { buildSessionClearCookie, SESSION_COOKIE_NAME } from "../lib/auth.js";
 import { type AuthEnv, humanSessionsOnly, requireAuth } from "../lib/middleware.js";
 import { revokeSessionByToken } from "../lib/session.js";
 import { cliAuthRoutes } from "./auth-cli.js";
+import { firstVisitRoutes } from "./auth-first-visit.js";
+import { firstVisitEnabled } from "../lib/first-visit.js";
 import { mobileAuthRoutes } from './auth-mobile.js';
 import { googleAuthRoutes, handleGoogleCallback } from "./auth-google.js";
 import {
@@ -152,13 +154,16 @@ authRoutes.route('/mobile', mobileAuthRoutes);
  *
  * No session required, because these are how a session is obtained:
  */
-const admissionPayload=z.object({flow:z.enum(['password','google']),nonce:z.string().length(43),token:z.string().min(1).max(2048)}).strict();
+/* `guest` is the first visit's human check (`auth-first-visit.ts`), and
+   exists only while that is on. */
+const admissionFlow=z.enum(['password','google','guest']).refine(flow=>flow!=='guest'||firstVisitEnabled());
+const admissionPayload=z.object({flow:admissionFlow,nonce:z.string().length(43),token:z.string().min(1).max(2048)}).strict();
 authRoutes.get('/signup-admission',c=>{
- const flow=c.req.query('flow');if(flow!=='password'&&flow!=='google')return c.json({error:'Invalid verification request'},400);
+ const flow=c.req.query('flow');if(!admissionFlow.safeParse(flow).success)return c.json({error:'Invalid verification request'},400);
  return c.json(signupPublicConfiguration(c));
 });
 authRoutes.post('/signup-admission/nonce',bodyLimit({maxSize:256,onError:c=>c.json({error:'Invalid verification request'},400)}),async c=>{
- const body=z.object({flow:z.enum(['password','google'])}).strict().safeParse(await c.req.json().catch(()=>null));
+ const body=z.object({flow:admissionFlow}).strict().safeParse(await c.req.json().catch(()=>null));
  if(!body.success)return c.json({error:'Invalid verification request'},400);
  try{return c.json(issueSignupNonce(c,body.data.flow));}catch(error){return signupAdmissionResponse(c,error);}
 });
@@ -167,6 +172,10 @@ authRoutes.post('/signup-admission',bodyLimit({maxSize:8192,onError:c=>c.json({e
   return c.json(await verifySignupAdmission(c,getDb(),body.data.flow,body.data.token,body.data.nonce));
  }catch(error){return signupAdmissionResponse(c,error);}
 });
+/* The first visit and the ways back in that are not a password: each route
+   carries its own gates (the flag, the origin check, and `requireAuth` with
+   the guest's positive list where a session is needed) — see the file. */
+authRoutes.route("/", firstVisitRoutes);
 authRoutes.post("/signup", signupHandler);
 authRoutes.post("/login", loginHandler);
 

@@ -19,8 +19,8 @@
  *     bumped in application code (Drizzle does not auto-update on UPDATE).
  */
 
-import { relations } from "drizzle-orm";
-import { pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { relations, sql } from "drizzle-orm";
+import { index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 import { profiles } from "./schema-profiles";
 
@@ -56,6 +56,18 @@ export const accounts = pgTable(
 
     onboardingCompletedAt: timestamp("onboarding_completed_at", { withTimezone: true }),
 
+    /**
+     * A FIRST VISIT THAT HAS NOT BEEN KEPT (founder, 2026-11-29: "the
+     * onboarding experience needs to come first"). Set only on an account
+     * made for a visitor before they chose a way back in; null on every
+     * other account, and set to null the moment a guest keeps what they
+     * saved (`lib/guest-accounts.ts`). Past this instant the account and
+     * everything it owns is erased by the daily sweep, and no session may
+     * act for it. The email on such an account is a placeholder in the
+     * reserved `.invalid` domain, never an address anyone can receive at.
+     */
+    guestExpiresAt: timestamp("guest_expires_at", { withTimezone: true }),
+
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -65,6 +77,8 @@ export const accounts = pgTable(
     // unique. Postgres allows multiple NULLs in a UNIQUE index, which is
     // exactly what email/password accounts need.
     googleSubUnique: uniqueIndex("accounts_google_sub_unique_idx").on(table.googleSub),
+    /* The daily sweep reads only unkept first visits, oldest first. */
+    guestExpiryIdx: index("accounts_guest_expiry_idx").on(table.guestExpiresAt).where(sql`${table.guestExpiresAt} IS NOT NULL`),
   }),
 );
 
