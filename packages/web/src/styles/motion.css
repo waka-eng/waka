@@ -35,6 +35,7 @@
   --dur-glide: 720ms;
   --dur-bloom: 720ms;
   --dur-stagger: 90ms;
+  --dur-bridge: 1400ms;
 }
 /* A WebView older than `linear()` (iOS before 17.2) reads the same shapes
    as the nearest cubic, so nothing falls back to the browser's `ease`. */

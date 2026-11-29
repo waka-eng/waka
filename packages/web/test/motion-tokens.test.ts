@@ -104,7 +104,8 @@ describe("reduced motion", () => {
         const frames = keyframes.get(name);
         expect(frames, `@keyframes ${name} is missing`).toBeDefined();
         const props = [...frames!.matchAll(/([\w-]+)\s*:/g)].map(m => m[1]);
-        expect(props.every(p => p === "opacity"), `${name} moves more than opacity: ${props.join(", ")}`).toBe(true);
+        /* opacity, or a light's own strength (`--bloom-a`): neither moves */
+        expect(props.every(p => p === "opacity" || p === "--bloom-a"), `${name} moves more than light: ${props.join(", ")}`).toBe(true);
       }
     }
   });

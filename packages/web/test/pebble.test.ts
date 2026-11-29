@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { installPebbles, PEBBLES } from "../src/lib/pebble";
+import { groundOf, installPebbles, PEBBLES } from "../src/lib/pebble";
 
 const MATERIAL = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../src/styles/material.css"), "utf8")
   .replace(/\/\*[\s\S]*?\*\//g, "");
@@ -28,16 +28,21 @@ const pointer = (type: string, target: Element, at: { x?: number; y?: number; id
     { button: 0, clientX: at.x ?? 0, clientY: at.y ?? 0, pointerId: at.id ?? 1, isPrimary: at.primary ?? true }));
 
 describe("the pebble", () => {
-  it("is the same list in the stylesheet and the listener", () => {
-    const list = `:is(${PEBBLES.join(", ")})`;
-    expect(MATERIAL).toContain(`${list}[data-pressed]`);
-    expect(MATERIAL).toContain(`${list}[data-sprung="a"]`);
-    /* the bloom: on ::after where it is free, a background layer where
-       ::after is a hit box already (`.chat-send`, the dock's mark) */
-    const free = `:is(${PEBBLES.filter(p => p !== ".waka-note-bar-action").join(", ")})`;
-    expect(MATERIAL).toContain(`${free}[data-bloom="a"]::after`);
-    expect(MATERIAL).toMatch(/\.waka-note-bar-action\[data-bloom\] \{\s*background-image:/);
-    expect(MATERIAL).not.toMatch(/\.waka-note-bar-action[^{,]*::after/);
+  it("is one list: the stylesheet keys on the attributes the listener sets, never a copy", () => {
+    for (const selector of PEBBLES) expect(MATERIAL, `material.css names ${selector}`).not.toContain(`${selector}[data-`);
+    expect(MATERIAL).not.toMatch(/\[data-(?:pressed|bloom|sprung)[^\]]*\][^{]*::(?:before|after)/);
+    for (const state of ["[data-pressed]", "[data-bloom=\"a\"]", "[data-sprung=\"a\"]"]) expect(MATERIAL).toContain(state);
+  });
+
+  it("names each pebble by its ground", () => {
+    document.body.innerHTML = `<div class="waka-home-bar"><button class="waka-home-bar-door">x</button></div>`
+      + `<span class="jar-char-bubble-body"><button class="jar-char-bubble-act">Why?</button></span><button class="waka-tab">All</button>`;
+    const [door, act, tab] = [...document.querySelectorAll("button")];
+    expect(groundOf(door!)).toBe("bar");
+    expect(groundOf(act!)).toBe("ink");
+    expect(groundOf(tab!)).toBe("night");
+    pointer("pointerdown", door!); pointer("pointerup", door!);
+    expect(door!.dataset.pebble).toBe("bar");
   });
 
   it("squishes on a press, blooms where the finger is, and springs on release", () => {
@@ -73,6 +78,35 @@ describe("the pebble", () => {
     expect(tab.dataset.sprung).toBeUndefined();
   });
 
+  it("a scroll somewhere else does not cancel it; losing the window or the pointer does", () => {
+    document.body.innerHTML = `<div class="list"></div><button class="waka-tab">All</button>`;
+    const list = document.querySelector(".list")!;
+    const tab = document.querySelector("button")!;
+    pointer("pointerdown", tab);
+    list.dispatchEvent(new Event("scroll"));
+    pointer("pointerup", tab);
+    expect(tab.dataset.sprung).toBe("a");
+    pointer("pointerdown", tab);
+    vi.advanceTimersByTime(60);
+    window.dispatchEvent(new Event("blur"));
+    expect("pressed" in tab.dataset).toBe(false);
+    pointer("pointerdown", tab);
+    vi.advanceTimersByTime(60);
+    pointer("lostpointercapture", tab);
+    expect("pressed" in tab.dataset).toBe(false);
+  });
+
+  it("a new press drops one that was never let go", () => {
+    document.body.innerHTML = `<button class="waka-tab">A</button><button class="waka-tab">B</button>`;
+    const [a, b] = [...document.querySelectorAll("button")];
+    pointer("pointerdown", a!, { id: 1 });
+    vi.advanceTimersByTime(60);
+    pointer("pointerdown", b!, { id: 2 });
+    expect("pressed" in a!.dataset).toBe(false);
+    vi.advanceTimersByTime(60);
+    expect("pressed" in b!.dataset).toBe(true);
+  });
+
   it("a quick tap still blooms and springs; a second finger is ignored", () => {
     document.body.innerHTML = `<button class="waka-tab">All</button><button class="waka-home-bar-chat">x</button>`;
     const [tab, chat] = [...document.querySelectorAll("button")];
@@ -84,9 +118,9 @@ describe("the pebble", () => {
     expect(chat!.dataset.bloom).toBeUndefined();
   });
 
-  it("leaves a control's own transition alone, and lights the back control past its id rule", () => {
-    expect(MATERIAL).toContain(`:where(${PEBBLES.join(", ")}) {\n  transition:`);
-    expect(MATERIAL).toMatch(/\.waka-surface-back:is\(\.waka-surface-back, #waka-surface-head\)\[data-pressed\] \{ color: white;/);
+  it("leaves a control's own transition alone, and wins over the id-weighted back control", () => {
+    expect(MATERIAL).toMatch(/:where\(\[data-pebble\]\) \{\s*transition:/);
+    for (const m of MATERIAL.matchAll(/^(\[data-pebble[^{]*\[data-pressed\][^{]*)\{/gm)) expect(m[1], m[1]).toContain(":is(#pebble-weight, *)");
   });
 
   it("answers a keyboard press from its middle", () => {
@@ -107,15 +141,20 @@ describe("the pebble", () => {
     expect(other!.dataset.bloom).toBeUndefined();
   });
 
-  it("never fills: no pebble state paints a background", () => {
-    for (const rule of MATERIAL.matchAll(/\[data-(?:pressed|sprung|bloom)[^\]]*\](?!::after)[^{]*\{([^}]*)\}/g)) {
-      expect(rule[1], rule[0]).not.toMatch(/(?<![-\w])background(-color)?\s*:/);
+  it("never fills: the bar's buttons light their glyph and words, nothing behind them", () => {
+    for (const m of MATERIAL.matchAll(/([^{}]*\[data-pebble[^{}]*)\{([^}]*)\}/g)) {
+      expect(m[2], m[1]).not.toMatch(/(?<![-\w])background(?:-color)?\s*:/);
+      if (/bar/.test(m[1]!)) expect(m[2], m[1]).not.toMatch(/background/);
+    }
+    /* the bloom is drawn only on the night's and the ink's pebbles */
+    for (const m of MATERIAL.matchAll(/([^{}]*)\{[^}]*background-image:[^}]*--bloom-r/g)) {
+      expect(m[1]).toMatch(/\[data-pebble="(?:night|ink)"\]/);
     }
   });
 
   it("stands still under reduced motion: no squish, no spring, the bloom only fades", () => {
     const reduced = MATERIAL.slice(MATERIAL.indexOf("@media (prefers-reduced-motion: reduce)"));
-    expect(reduced).toMatch(/\[data-pressed\], \[data-sprung\]\) \{ scale: none; animation: none; \}/);
+    expect(reduced).toMatch(/\[data-pebble\]:is\(\[data-pressed\], \[data-sprung\]\)[^{]*\{ scale: none; \}/);
     expect(reduced).toContain("animation: waka-pebble-glow");
   });
 });

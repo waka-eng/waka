@@ -135,16 +135,18 @@
   animation: jar-bubble-clear var(--dur-fade) var(--ease-settle) backwards;
 }
 /* What the person caused (a tap on the creature, an answer) wells up from
-   the tail. Two names, so each tap restarts it without remounting. */
-.jar-char-bubble--breath-a .jar-char-bubble-body { animation: jar-bubble-well var(--dur-well) var(--ease-float) backwards, jar-bubble-clear 300ms var(--ease-settle) backwards; }
-.jar-char-bubble--breath-b .jar-char-bubble-body { animation: jar-bubble-well-b var(--dur-well) var(--ease-float) backwards, jar-bubble-clear-b 300ms var(--ease-settle) backwards; }
+   the tail, whichever bubble shows next: Home sets `.jar--breath-a` / `-b`
+   on the world for that one arrival and takes it off when it has played.
+   `jar-bubble-clear` stays first in every list, so taking the breath off
+   (or putting the dissolve on) never restarts the soft fade. */
+.jar--breath-a .jar-char-bubble > .jar-char-bubble-body { animation: jar-bubble-clear var(--dur-fade) var(--ease-settle) backwards, jar-bubble-well var(--dur-well) var(--ease-float) backwards, jar-bubble-wake 300ms var(--ease-settle) backwards; }
+.jar--breath-b .jar-char-bubble > .jar-char-bubble-body { animation: jar-bubble-clear var(--dur-fade) var(--ease-settle) backwards, jar-bubble-well-b var(--dur-well) var(--ease-float) backwards, jar-bubble-wake-b 300ms var(--ease-settle) backwards; }
 /* Principles is arrived at by the person's own walk: its bubble wells up,
    and only after the creature has landed (founder, 2026-11-26: the motion
    first, then the bubble). While the crossing runs it holds no animation,
    so the page's own `opacity: 0` keeps it unseen. */
-.waka-ground-bubble.jar-char-bubble-body { animation: jar-bubble-well var(--dur-well) var(--ease-float) backwards, jar-bubble-clear 300ms var(--ease-settle) backwards; }
+.waka-ground-bubble.jar-char-bubble-body { animation: jar-bubble-clear var(--dur-fade) var(--ease-settle) backwards, jar-bubble-well var(--dur-well) var(--ease-float) backwards, jar-bubble-wake 300ms var(--ease-settle) backwards; }
 .waka-page--crossing .waka-ground-bubble.jar-char-bubble-body,
-.waka-page--crossing .waka-ground-bubble .jar-bubble-ph,
 .waka-page--crossing .waka-ground-bubble > .jar-char-bubble-acts { animation: none; }
 /* The highlight, where the grain was: light caught near the top. */
 .jar-char-bubble-body::before {
@@ -173,21 +175,21 @@
     0 15.5px 8px -4.5px color-mix(in srgb, var(--jar-live) 50%, transparent);
 }
 /* The words come into focus a phrase at a time (`BreathWords`), then the
-   row of acts under them: only for what the person caused. */
-.jar-char-bubble--breath-a .jar-bubble-ph,
-.waka-ground-bubble .jar-bubble-ph {
+   row of acts under them: only within a breath. A sentence that changes on
+   its own gets new spans (keyed by the text) and they simply appear. */
+.jar--breath-a .jar-char-bubble .jar-bubble-ph {
   animation: jar-bubble-focus var(--dur-focus) var(--ease-settle) backwards;
   animation-delay: calc(180ms + var(--ph, 0) * var(--dur-stagger));
 }
-.jar-char-bubble--breath-b .jar-bubble-ph {
+.jar--breath-b .jar-char-bubble .jar-bubble-ph {
   animation: jar-bubble-focus-b var(--dur-focus) var(--ease-settle) backwards;
   animation-delay: calc(180ms + var(--ph, 0) * var(--dur-stagger));
 }
-.jar-char-bubble--breath-a .jar-char-bubble-body > :is(.jar-char-bubble-acts, .jar-char-bubble-of),
+.jar--breath-a .jar-char-bubble > .jar-char-bubble-body > :is(.jar-char-bubble-acts, .jar-char-bubble-of),
 .waka-ground-bubble > :is(.jar-char-bubble-acts, .jar-char-bubble-of) {
   animation: jar-bubble-focus var(--dur-focus) var(--ease-settle) 540ms backwards;
 }
-.jar-char-bubble--breath-b .jar-char-bubble-body > :is(.jar-char-bubble-acts, .jar-char-bubble-of) {
+.jar--breath-b .jar-char-bubble > .jar-char-bubble-body > :is(.jar-char-bubble-acts, .jar-char-bubble-of) {
   animation: jar-bubble-focus-b var(--dur-focus) var(--ease-settle) 540ms backwards;
 }
 /* The light between the creature and what it says: a soft glow under the
@@ -212,17 +214,19 @@
 }
 .jar-char-bubble::after { bottom: -78px; }
 .jar-char-bubble:not(:has(.jar-char-bubble-body))::after { content: none; }
-.jar-char-bubble--breath-a:has(.jar-char-bubble-body)::after { animation: jar-bubble-bridge 1400ms var(--ease-settle) backwards; }
-.jar-char-bubble--breath-b:has(.jar-char-bubble-body)::after { animation: jar-bubble-bridge-b 1400ms var(--ease-settle) backwards; }
-/* A tap: what it was saying dissolves back down into the creature. */
-.jar-char-bubble--dissolving .jar-char-bubble-body {
+.jar--breath-a .jar-char-bubble:has(.jar-char-bubble-body)::after { animation: jar-bubble-bridge var(--dur-bridge) var(--ease-settle) backwards; }
+.jar--breath-b .jar-char-bubble:has(.jar-char-bubble-body)::after { animation: jar-bubble-bridge-b var(--dur-bridge) var(--ease-settle) backwards; }
+/* A tap: whatever it was saying dissolves back down into the creature.
+   Home makes those bubbles inert for the length of it. */
+.jar--dissolving .jar-char-bubble > .jar-char-bubble-body {
   pointer-events: none;
-  animation: jar-bubble-sink var(--dur-dissolve) var(--ease-settle) both, jar-bubble-fade var(--dur-dissolve) var(--ease-settle) both;
+  animation: jar-bubble-clear var(--dur-fade) var(--ease-settle) backwards, jar-bubble-sink var(--dur-dissolve) var(--ease-settle) both, jar-bubble-fade var(--dur-dissolve) var(--ease-settle) both;
 }
-.jar-char-bubble--dissolving::after { animation: jar-bubble-bridge-out var(--dur-dissolve) var(--ease-settle) both; }
+.jar--dissolving .jar-char-bubble::after { animation: jar-bubble-bridge-out var(--dur-dissolve) var(--ease-settle) both; }
 @keyframes jar-bubble-well { from { transform: translateY(16px) scale(0.5); } to { transform: none; } }
 @keyframes jar-bubble-well-b { from { transform: translateY(16px) scale(0.5); } to { transform: none; } }
-@keyframes jar-bubble-clear-b { from { opacity: 0; filter: blur(6px); } to { opacity: 1; filter: none; } }
+@keyframes jar-bubble-wake { from { opacity: 0; filter: blur(6px); } to { opacity: 1; filter: none; } }
+@keyframes jar-bubble-wake-b { from { opacity: 0; filter: blur(6px); } to { opacity: 1; filter: none; } }
 @keyframes jar-bubble-focus-b { from { opacity: 0; filter: blur(5px); } to { opacity: 1; filter: none; } }
 @keyframes jar-bubble-clear { from { opacity: 0; filter: blur(6px); } to { opacity: 1; filter: none; } }
 @keyframes jar-bubble-focus { from { opacity: 0; filter: blur(5px); } to { opacity: 1; filter: none; } }
@@ -257,82 +261,77 @@
 :lang(ko) .jar-char-bubble-body :is(p, h1) { line-height: 1.6; letter-spacing: -0.01em; word-break: keep-all; }
 
 /* ═══ b. BUTTONS AS LIGHT PEBBLES ═══════════════════════════════════════
-   A press: a glow blooms where the finger is, the pebble squishes 4%, and
-   on release it springs back a touch past and settles. Nothing fills; a
-   lit control is lit by brightness. `lib/pebble.ts` sets `data-pressed`,
-   `data-sprung` and `data-bloom` (and where the finger was) on the controls
-   in `PEBBLES`, the same list as this selector — `pebble.test.ts` holds
-   them to each other. `scale`, not `transform`, so a control that is
-   centred by a transform of its own stays centred. */
+   A press: light comes up where the finger is, the pebble squishes 4%, and
+   on release it springs back a touch past and settles. Nothing fills.
+   `lib/pebble.ts` is the one list of what is a pebble; it names each one
+   `data-pebble` with the ground it sits on, and these rules key on that and
+   on `data-pressed` / `data-bloom` / `data-sprung` only, never on a copy of
+   the list. `scale`, not `transform`, so a control centred by a transform
+   of its own stays centred.
+
+   WEIGHT: `:is(#pebble-weight, *)` lends the state rules an id's weight (`*` matches
+   everything, and `:is()` takes its heaviest argument), so a pressed
+   pebble wins over a control's own rules, the id-weighted back control
+   included. The transition carries no weight at all (`:where`), so a
+   control that times its own (the tabs' 280ms) keeps it.
+
+   THE LIGHT IS A BACKGROUND LAYER, not a pseudo-element: several pebbles
+   already use `::after` (`.chat-send`'s 44px hit box, the dock's mark), so
+   nothing here touches a pseudo-element or a hit area. */
 @property --bloom-r {
   syntax: "<length>";
   inherits: false;
   initial-value: 15px;
 }
-:where(.waka-home-bar-door, .waka-home-bar-chat, .waka-home-bar-pull, .jar-char-bubble-act, .waka-sheet-grab, .waka-week-grab, .waka-surface-back, .waka-held-share, .waka-tab, .waka-action-sheet-group > button, .waka-action-sheet-cancel, .waka-note-bar-action) {
-  transition: scale var(--dur-press) var(--ease-settle), color var(--dur-press) var(--ease-settle), text-shadow var(--dur-press) var(--ease-settle);
-}
-:is(.waka-home-bar-door, .waka-home-bar-chat, .waka-home-bar-pull, .jar-char-bubble-act, .waka-sheet-grab, .waka-week-grab, .waka-surface-back, .waka-held-share, .waka-tab, .waka-action-sheet-group > button, .waka-action-sheet-cancel, .waka-note-bar-action)[data-pressed] {
-  scale: 0.96;
-  color: white;
-  text-shadow: 0 0 14px color-mix(in srgb, var(--mat-warm) 50%, transparent);
-}
-:is(.waka-home-bar-door, .waka-home-bar-chat, .waka-home-bar-pull, .jar-char-bubble-act, .waka-sheet-grab, .waka-week-grab, .waka-surface-back, .waka-held-share, .waka-tab, .waka-action-sheet-group > button, .waka-action-sheet-cancel, .waka-note-bar-action)[data-sprung="a"] { animation: waka-pebble-spring-a var(--dur-spring) var(--ease-squish) backwards; }
-:is(.waka-home-bar-door, .waka-home-bar-chat, .waka-home-bar-pull, .jar-char-bubble-act, .waka-sheet-grab, .waka-week-grab, .waka-surface-back, .waka-held-share, .waka-tab, .waka-action-sheet-group > button, .waka-action-sheet-cancel, .waka-note-bar-action)[data-sprung="b"] { animation: waka-pebble-spring-b var(--dur-spring) var(--ease-squish) backwards; }
-@keyframes waka-pebble-spring-a { from { scale: 0.96; } to { scale: 1; } }
-@keyframes waka-pebble-spring-b { from { scale: 0.96; } to { scale: 1; } }
-/* The bloom: drawn inside the pebble's own shape, so nothing has to clip. */
-:is(.waka-home-bar-door, .waka-home-bar-chat, .waka-home-bar-pull, .jar-char-bubble-act, .waka-sheet-grab, .waka-week-grab, .waka-surface-back, .waka-held-share, .waka-tab, .waka-action-sheet-group > button, .waka-action-sheet-cancel)[data-bloom]::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  opacity: 0;
-  background: radial-gradient(circle var(--bloom-r) at var(--press-x, 50%) var(--press-y, 50%),
-    color-mix(in srgb, color-mix(in srgb, var(--mat-warm) 70%, white) 40%, transparent),
-    color-mix(in srgb, var(--mat-warm) 24%, transparent) 30%,
-    color-mix(in srgb, var(--mat-warm) 12%, transparent) 55%,
-    transparent);
-}
-:is(.waka-home-bar-door, .waka-home-bar-chat, .waka-home-bar-pull, .jar-char-bubble-act, .waka-sheet-grab, .waka-week-grab, .waka-surface-back, .waka-held-share, .waka-tab, .waka-action-sheet-group > button, .waka-action-sheet-cancel)[data-bloom="a"]::after { animation: waka-pebble-bloom-a var(--dur-bloom) var(--ease-settle) backwards; }
-:is(.waka-home-bar-door, .waka-home-bar-chat, .waka-home-bar-pull, .jar-char-bubble-act, .waka-sheet-grab, .waka-week-grab, .waka-surface-back, .waka-held-share, .waka-tab, .waka-action-sheet-group > button, .waka-action-sheet-cancel)[data-bloom="b"]::after { animation: waka-pebble-bloom-b var(--dur-bloom) var(--ease-settle) backwards; }
-/* `::after` is already the 44px hit box on `.chat-send` and the dock's
-   mark, so the note bar's actions bloom as a background layer instead, and
-   no hit area is touched. */
 @property --bloom-a {
   syntax: "<number>";
   inherits: false;
   initial-value: 0;
 }
-.waka-note-bar-action[data-bloom] {
+:where([data-pebble]) {
+  transition: scale var(--dur-press) var(--ease-settle), color var(--dur-press) var(--ease-settle), text-shadow var(--dur-press) var(--ease-settle);
+}
+[data-pebble][data-pressed]:not(:disabled):is(#pebble-weight, *) { scale: 0.96; }
+/* On the night, and on the bar, the words come up white. */
+[data-pebble]:is([data-pebble="night"], [data-pebble="bar"])[data-pressed]:not(:disabled):is(#pebble-weight, *) {
+  color: white;
+  text-shadow: 0 0 14px color-mix(in srgb, var(--mat-warm) 50%, transparent);
+}
+/* On the bubble's light ground, the ink comes up. */
+[data-pebble="ink"][data-pressed]:not(:disabled):is(#pebble-weight, *) { color: color-mix(in srgb, var(--waka-on-light) 95%, transparent); text-shadow: none; }
+/* THE BAR NEVER FILLS (founder): its buttons light the glyph and the words
+   and draw nothing behind them, not even light in a pill's shape. */
+[data-pebble="bar"][data-pressed]:not(:disabled):is(#pebble-weight, *) svg { filter: var(--glow-glyph-lit); }
+/* Everywhere else, a soft bloom under the finger, inside the control's own
+   rounded shape. */
+[data-pebble="night"][data-bloom]:not(:disabled):is(#pebble-weight, *) {
   background-image: radial-gradient(circle var(--bloom-r) at var(--press-x, 50%) var(--press-y, 50%),
-    color-mix(in srgb, var(--mat-warm) calc(36% * var(--bloom-a)), transparent),
+    color-mix(in srgb, color-mix(in srgb, var(--mat-warm) 70%, white) calc(40% * var(--bloom-a)), transparent),
+    color-mix(in srgb, var(--mat-warm) calc(24% * var(--bloom-a)), transparent) 30%,
     color-mix(in srgb, var(--mat-warm) calc(12% * var(--bloom-a)), transparent) 55%,
     transparent);
   background-repeat: no-repeat;
 }
-.waka-note-bar-action[data-bloom="a"] { animation: waka-pebble-layer-a var(--dur-bloom) var(--ease-settle) backwards; }
-.waka-note-bar-action[data-bloom="b"] { animation: waka-pebble-layer-b var(--dur-bloom) var(--ease-settle) backwards; }
-.waka-note-bar-action[data-bloom][data-sprung="a"] { animation: waka-pebble-layer-a var(--dur-bloom) var(--ease-settle) backwards, waka-pebble-spring-a var(--dur-spring) var(--ease-squish) backwards; }
-.waka-note-bar-action[data-bloom][data-sprung="b"] { animation: waka-pebble-layer-b var(--dur-bloom) var(--ease-settle) backwards, waka-pebble-spring-b var(--dur-spring) var(--ease-squish) backwards; }
-@keyframes waka-pebble-layer-a { 0% { --bloom-a: 0; --bloom-r: 15px; } 28% { --bloom-a: 1; --bloom-r: 51px; } 100% { --bloom-a: 0; --bloom-r: 78px; } }
-@keyframes waka-pebble-layer-b { 0% { --bloom-a: 0; --bloom-r: 15px; } 28% { --bloom-a: 1; --bloom-r: 51px; } 100% { --bloom-a: 0; --bloom-r: 78px; } }
-@keyframes waka-pebble-bloom-a { 0% { opacity: 0; --bloom-r: 15px; } 28% { opacity: 1; --bloom-r: 51px; } 100% { opacity: 0; --bloom-r: 78px; } }
-@keyframes waka-pebble-bloom-b { 0% { opacity: 0; --bloom-r: 15px; } 28% { opacity: 1; --bloom-r: 51px; } 100% { opacity: 0; --bloom-r: 78px; } }
-/* On the bubble's light ground the press is ink coming up, and the bloom
-   an ivory brighter than the bubble. */
-.waka-surface-back:is(.waka-surface-back, #waka-surface-head)[data-pressed] { color: white; text-shadow: 0 0 14px color-mix(in srgb, var(--mat-warm) 50%, transparent); }
-.jar-char-bubble-act[data-pressed]:not(:disabled) { color: color-mix(in srgb, var(--waka-on-light) 95%, transparent); text-shadow: none; }
-.jar-char-bubble-act[data-bloom]::after {
-  background: radial-gradient(circle var(--bloom-r) at var(--press-x, 50%) var(--press-y, 50%),
-    color-mix(in srgb, white 95%, transparent),
-    color-mix(in srgb, color-mix(in srgb, var(--jar-live) 50%, white) 70%, transparent) 25%,
-    color-mix(in srgb, var(--jar-live) 45%, transparent) 50%,
+[data-pebble="ink"][data-bloom]:not(:disabled):is(#pebble-weight, *) {
+  background-image: radial-gradient(circle var(--bloom-r) at var(--press-x, 50%) var(--press-y, 50%),
+    color-mix(in srgb, white calc(95% * var(--bloom-a)), transparent),
+    color-mix(in srgb, color-mix(in srgb, var(--jar-live) 50%, white) calc(70% * var(--bloom-a)), transparent) 25%,
+    color-mix(in srgb, var(--jar-live) calc(45% * var(--bloom-a)), transparent) 50%,
     transparent);
+  background-repeat: no-repeat;
 }
-/* Positioned for the bloom where they were not already. */
-:where(.waka-home-bar-door, .waka-sheet-grab, .waka-week-grab, .waka-surface-back, .waka-held-share, .waka-tab, .waka-action-sheet-group > button, .waka-action-sheet-cancel) { position: relative; }
+/* The bloom on the press; the spring on the release. Each pair of names
+   alternates so a second press restarts it. */
+[data-pebble][data-bloom="a"]:is(#pebble-weight, *) { animation: waka-pebble-bloom-a var(--dur-bloom) var(--ease-settle) backwards; }
+[data-pebble][data-bloom="b"]:is(#pebble-weight, *) { animation: waka-pebble-bloom-b var(--dur-bloom) var(--ease-settle) backwards; }
+[data-pebble][data-bloom="a"][data-sprung="a"]:is(#pebble-weight, *) { animation: waka-pebble-bloom-a var(--dur-bloom) var(--ease-settle) backwards, waka-pebble-spring-a var(--dur-spring) var(--ease-squish) backwards; }
+[data-pebble][data-bloom="a"][data-sprung="b"]:is(#pebble-weight, *) { animation: waka-pebble-bloom-a var(--dur-bloom) var(--ease-settle) backwards, waka-pebble-spring-b var(--dur-spring) var(--ease-squish) backwards; }
+[data-pebble][data-bloom="b"][data-sprung="a"]:is(#pebble-weight, *) { animation: waka-pebble-bloom-b var(--dur-bloom) var(--ease-settle) backwards, waka-pebble-spring-a var(--dur-spring) var(--ease-squish) backwards; }
+[data-pebble][data-bloom="b"][data-sprung="b"]:is(#pebble-weight, *) { animation: waka-pebble-bloom-b var(--dur-bloom) var(--ease-settle) backwards, waka-pebble-spring-b var(--dur-spring) var(--ease-squish) backwards; }
+@keyframes waka-pebble-spring-a { from { scale: 0.96; } to { scale: 1; } }
+@keyframes waka-pebble-spring-b { from { scale: 0.96; } to { scale: 1; } }
+@keyframes waka-pebble-bloom-a { 0% { --bloom-a: 0; --bloom-r: 15px; } 28% { --bloom-a: 1; --bloom-r: 51px; } 100% { --bloom-a: 0; --bloom-r: 78px; } }
+@keyframes waka-pebble-bloom-b { 0% { --bloom-a: 0; --bloom-r: 15px; } 28% { --bloom-a: 1; --bloom-r: 51px; } 100% { --bloom-a: 0; --bloom-r: 78px; } }
 
 /* ═══ THE BAR: ONE 64px PILL OF THE MATERIAL, AND A CHAT PEBBLE ═════════
    The pill and the circle wear the raised material. Their buttons are never
@@ -566,19 +565,16 @@
 /* ═══ REDUCED MOTION: SOFT FADES, NOTHING TRAVELS ═══════════════════════ */
 @media (prefers-reduced-motion: reduce) {
   .jar-char-bubble-body,
-  .jar-char-bubble--breath-a .jar-char-bubble-body,
-  .jar-char-bubble--breath-b .jar-char-bubble-body,
+  .jar:is(.jar--breath-a, .jar--breath-b) .jar-char-bubble > .jar-char-bubble-body,
   .waka-ground-bubble.jar-char-bubble-body { animation: waka-soft-in var(--dur-fade) var(--ease-settle) backwards; --reduced-fade: var(--dur-fade); }
   .waka-page--crossing .waka-ground-bubble.jar-char-bubble-body { animation: none; }
-  .jar-char-bubble--dissolving .jar-char-bubble-body { animation: waka-soft-out var(--dur-fade) var(--ease-settle) both; --reduced-fade: var(--dur-fade); }
-  .jar-char-bubble-body .jar-bubble-ph,
-  .jar-char-bubble-body > .jar-char-bubble-acts,
-  .jar-char-bubble-body > .jar-char-bubble-of,
-  .jar-char-bubble::after,
-  .waka-note-bar-action[data-bloom],
-  .jar-char-bubble--dissolving::after { animation: none; }
-  :is(.waka-home-bar-door, .waka-home-bar-chat, .waka-home-bar-pull, .jar-char-bubble-act, .waka-sheet-grab, .waka-week-grab, .waka-surface-back, .waka-held-share, .waka-tab, .waka-action-sheet-group > button, .waka-action-sheet-cancel, .waka-note-bar-action):is([data-pressed], [data-sprung]) { scale: none; animation: none; }
-  :is(.waka-home-bar-door, .waka-home-bar-chat, .waka-home-bar-pull, .jar-char-bubble-act, .waka-sheet-grab, .waka-week-grab, .waka-surface-back, .waka-held-share, .waka-tab, .waka-action-sheet-group > button, .waka-action-sheet-cancel)[data-bloom]::after {
+  .jar.jar--dissolving .jar-char-bubble > .jar-char-bubble-body { animation: waka-soft-out var(--dur-fade) var(--ease-settle) both; --reduced-fade: var(--dur-fade); }
+  .jar:is(.jar--breath-a, .jar--breath-b) .jar-char-bubble .jar-bubble-ph,
+  .jar:is(.jar--breath-a, .jar--breath-b) .jar-char-bubble > .jar-char-bubble-body > :is(.jar-char-bubble-acts, .jar-char-bubble-of),
+  .waka-ground-bubble > :is(.jar-char-bubble-acts, .jar-char-bubble-of),
+  .jar:is(.jar--breath-a, .jar--breath-b, .jar--dissolving) .jar-char-bubble::after { animation: none; }
+  [data-pebble]:is([data-pressed], [data-sprung]):not(:disabled):is(#pebble-weight, *) { scale: none; }
+  [data-pebble][data-bloom]:is([data-sprung], :not([data-sprung])):is(#pebble-weight, *) {
     --bloom-r: 51px;
     animation: waka-pebble-glow var(--dur-fade) var(--ease-settle) backwards;
     --reduced-fade: var(--dur-fade);
@@ -595,5 +591,5 @@
   .waka-held > .waka-held-card--arriving { animation: none; }
   @media (pointer: coarse) { .jar-note-actions > .waka-add-menu.jar-draft-menu { animation: none; } }
 }
-@keyframes waka-pebble-glow { 0% { opacity: 0; } 30% { opacity: 0.8; } 100% { opacity: 0; } }
+@keyframes waka-pebble-glow { 0% { --bloom-a: 0; } 30% { --bloom-a: 0.8; } 100% { --bloom-a: 0; } }
 }

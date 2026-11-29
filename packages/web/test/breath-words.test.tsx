@@ -32,6 +32,19 @@ it("cuts after punctuation or every few words, never more than five, and loses n
   expect(phrases("Hi.")).toEqual(["Hi."]);
 });
 
+it("a sentence that changes is new spans, never old spans holding new words", () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const host = document.createElement("span");
+  document.body.append(host);
+  const root = createRoot(host);
+  act(() => root.render(<BreathWords text="The first thing said, and its end." />));
+  const before = host.querySelector(".jar-bubble-ph");
+  act(() => root.render(<BreathWords text="Something else, said on its own." />));
+  expect(host.querySelector(".jar-bubble-ph")).not.toBe(before);
+  act(() => root.unmount());
+  host.remove();
+});
+
 it("reads as one sentence to a screen reader and to textContent", () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const host = document.createElement("span");
@@ -50,8 +63,11 @@ it("reads as one sentence to a screen reader and to textContent", () => {
 it("is staggered by the motion tokens and still under reduced motion", () => {
   /* only for what the person caused: a breath (a tap, an answer) or the
      walk to Principles */
-  expect(MATERIAL).toMatch(/\.jar-char-bubble--breath-a \.jar-bubble-ph,\s*\.waka-ground-bubble \.jar-bubble-ph \{\s*animation: jar-bubble-focus var\(--dur-focus\) var\(--ease-settle\) backwards;\s*animation-delay: calc\(180ms \+ var\(--ph, 0\) \* var\(--dur-stagger\)\);/);
-  expect(MATERIAL).not.toMatch(/(?<![-\w])\.jar-char-bubble-body \.jar-bubble-ph \{/);
+  expect(MATERIAL).toMatch(/\.jar--breath-a \.jar-char-bubble \.jar-bubble-ph \{\s*animation: jar-bubble-focus var\(--dur-focus\) var\(--ease-settle\) backwards;\s*animation-delay: calc\(180ms \+ var\(--ph, 0\) \* var\(--dur-stagger\)\);/);
+  /* nothing else animates the phrases: a sentence that arrives on its own
+     simply appears */
+  const animated = [...MATERIAL.replace(/\/\*[\s\S]*?\*\//g, "").replace(/@media[\s\S]*$/, "").matchAll(/([^{}]*\.jar-bubble-ph[^{}]*)\{[^}]*animation:/g)].map(m => m[1]!.trim());
+  for (const selector of animated) expect(selector).toMatch(/^\.jar--breath-[ab] /);
   const reduced = MATERIAL.slice(MATERIAL.indexOf("@media (prefers-reduced-motion: reduce)"));
-  expect(reduced).toMatch(/\.jar-char-bubble-body \.jar-bubble-ph,[\s\S]*?\{ animation: none; \}/);
+  expect(reduced).toMatch(/\.jar:is\(\.jar--breath-a, \.jar--breath-b\) \.jar-char-bubble \.jar-bubble-ph,[\s\S]*?\{ animation: none; \}/);
 });

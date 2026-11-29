@@ -45,6 +45,8 @@ export const DUR = {
   glide: 720,
   bloom: 720,
   stagger: 90,
+  /** the glow under the bubble's tail as it wells up, its longest part */
+  bridge: 1400,
 } as const;
 
 const num = (v: number) => {

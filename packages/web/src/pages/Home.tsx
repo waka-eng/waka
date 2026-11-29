@@ -1168,22 +1168,42 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      them or the rule is decoration. */
   const graceTimer = useRef<number | null>(null);
   /* ═══ THE BUBBLE IS A BREATH (design "WAKA dreamy pass", a) ═══════════
-     A tap on the creature lets what it was saying dissolve back into it
-     (`--dur-dissolve`), and only then does the next line well up from the
-     tail. `breath` counts what the person caused (a tap, an answer); its
-     parity names the bubble's well-up (`--breath-a` / `-b`), so each one
-     restarts it without remounting what is inside (a read's long press, the
-     focus). What arrives on its own only clears into view. Where nothing can
-     animate (reduced motion, or an engine without animations) nothing
-     waits: the line changes at once, as before. While it dissolves its acts
-     take no press. */
+     A tap on the creature lets whatever bubble is showing (the reading, a
+     line, the review's, the week's offer) dissolve back into it
+     (`--dur-dissolve`, `.jar--dissolving`), and only then does the next
+     line well up from the tail (`.jar--breath-a` / `-b`), whichever line it
+     is. The breath is ONLY for what the person caused (a tap, an answer) and
+     only for that one arrival: it comes off when its motion ends, so a line
+     that arrives on its own later (the return to the reading, an overlay
+     closing, a reading from the server) only clears into view. The two
+     names let a quick second tap restart it without remounting anything.
+     While a bubble dissolves it is inert. Where nothing can animate (reduced
+     motion, or an engine without animations) nothing waits. */
   const [dissolving, setDissolving] = useState(false);
-  const [breath, setBreath] = useState(0);
+  const [breathing, setBreathing] = useState<'' | 'a' | 'b'>('');
+  const breathCount = useRef(0);
+  const breathTimer = useRef<number | null>(null);
   const dissolveTimer = useRef<number | null>(null);
+  /** The well-up, for what the person just caused. */
+  const breathe = useCallback(() => {
+    if (prefersStillness()) return;
+    breathCount.current += 1;
+    setBreathing(breathCount.current % 2 ? 'a' : 'b');
+    if (breathTimer.current !== null) window.clearTimeout(breathTimer.current);
+    /* the longest part of it is the glow under the tail (`jar-bubble-bridge`) */
+    breathTimer.current = window.setTimeout(() => { breathTimer.current = null; setBreathing(''); }, DUR.bridge + 120);
+  }, []);
+  /** The bubbles showing now, made inert (or live again) while they go. */
+  const stillBubbles = (inert: boolean) => {
+    for (const bubble of document.querySelectorAll<HTMLElement>('.jar .jar-char-bubble')) {
+      if (inert) bubble.setAttribute('inert', ''); else bubble.removeAttribute('inert');
+    }
+  };
   useEffect(() => () => {
     if (litTimer.current !== null) window.clearTimeout(litTimer.current);
     if (graceTimer.current !== null) window.clearTimeout(graceTimer.current);
     if (dissolveTimer.current !== null) window.clearTimeout(dissolveTimer.current);
+    if (breathTimer.current !== null) window.clearTimeout(breathTimer.current);
   }, []);
   /* A dissolve is the tap's, on this view: leaving it, or a review taking
      the bubble, cancels the line it was about to say. */
@@ -1191,6 +1211,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     if (dissolveTimer.current === null) return;
     window.clearTimeout(dissolveTimer.current);
     dissolveTimer.current = null;
+    stillBubbles(false);
     setDissolving(false);
   }, []);
   /** The loop's own fallback line, reachable from a press. Assigned inside
@@ -2127,14 +2148,14 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const current = hunchRef.current;
     if (!current || !hunchProfile) return;
     setHunchStep({ phase: 'thanks', old: current.body });
-    /* the person answered: what it says back wells up (`breath`) */
-    setBreath(n => n + 1);
+    /* the person answered: what it says back wells up */
+    breathe();
     void answerHunch(current.id, { answer: 'yes' }, { profile: hunchProfile }).catch(() => setHunchStep(null));
     for (let at = 4_000; at <= 60_000; at += 4_000) window.setTimeout(() => {
       readingNeedsLatestRef.current = true; verifyReadingRef.current(true);
     }, at);
     window.setTimeout(() => { if (hunchRef.current?.id === current.id) { setHunch(null); setHunchStep(null); } }, 62_000);
-  }, [hunchProfile]);
+  }, [hunchProfile, breathe]);
   const sendHunchCorrection = useCallback((text: string) => {
     const current = hunchRef.current;
     if (!current || !hunchProfile) return;
@@ -2155,16 +2176,18 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /** The next line, or the one a dot names. */
   const creatureSpeaks = useCallback((to?: CompanionPrompt) => {
     if (!atNowView || reviewing) return;
-    /* A tap moves past the week's offer; it was made once this week. */
-    setWeekOffer(null);
     if (reviewRetry) loadClaims();
     const current = promptChoiceRef.current.scope === promptScope ? promptChoiceRef.current.kind : 'reading';
     const next = to && promptLines.includes(to) ? to : promptLines[(promptLines.indexOf(current) + 1) % promptLines.length]!;
     promptChoiceRef.current = { scope: promptScope, kind: next };
     const speak = () => {
       dissolveTimer.current = null;
+      stillBubbles(false);
       setDissolving(false);
-      setBreath(n => n + 1);
+      /* A tap moves past the week's offer; it was made once this week. It
+         goes here, after its own dissolve, not before it. */
+      setWeekOffer(null);
+      breathe();
       setPromptChoice(promptChoiceRef.current);
       speechEpoch += 1;
       speechSealed.current = false;
@@ -2180,10 +2203,13 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     litTimer.current = window.setTimeout(() => setLit(false), LIT_MS);
     if (dissolveTimer.current !== null) window.clearTimeout(dissolveTimer.current);
     const canBreathe = !prefersStillness() && typeof Element !== 'undefined' && typeof Element.prototype.animate === 'function';
-    if (!canBreathe) { speak(); return; }
+    /* Nothing showing, nothing to dissolve: the next line wells up now. */
+    const showing = document.querySelector('.jar .jar-char-bubble .jar-char-bubble-body') !== null;
+    if (!canBreathe || !showing) { speak(); return; }
+    stillBubbles(true);
     setDissolving(true);
     dissolveTimer.current = window.setTimeout(speak, DUR.dissolve);
-  }, [atNowView, reviewing, promptLines, reviewRetry, loadClaims, promptScope, setCharSay]);
+  }, [atNowView, reviewing, promptLines, reviewRetry, loadClaims, promptScope, setCharSay, breathe]);
   useEffect(() => { cancelDissolve(); }, [atNowView, reviewing, promptScope, cancelDissolve]);
   useEffect(() => {
     if (atNowView && !reviewing && promptChoice.scope === promptScope) return;
@@ -7839,7 +7865,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const answerTentative = async (claim: ApiClaim, value: 'true' | 'not_true') => {
     if (answering) return;
     setAnswering(true); setAnswerFailed(false);
-    setBreath(n => n + 1);
+    breathe();
     try {
       const sent = sayVerdict(claim.id, value, undefined, claim.contested, claim.statementRevision);
       const ok = sent ? await sent : false;
@@ -8019,7 +8045,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       /* THE SAME THREE, so the DOM chrome and the canvas step aside
          together. They were two different conditions and the chat sat in
          the gap between them. */
-      className={`jar${backgroundHidden ? " jar--aside" : ""}${harvestWhy && !mouthOpen ? " jar--agent-asking" : ""}`}
+      className={`jar${backgroundHidden ? " jar--aside" : ""}${harvestWhy && !mouthOpen ? " jar--agent-asking" : ""}${dissolving ? " jar--dissolving" : breathing ? ` jar--breath-${breathing}` : ""}`}
       aria-label="WAKA"
     >
       {/* the world's early face, until the first real frame: the same ground,
@@ -9964,8 +9990,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                    anything. Everything else the creature says arrives
                    through `charSay`, which is always the lighter weight. */
                 <div
-                  className={`jar-char-bubble${(lead && !standingAsAgent) || agentSays ? ' jar-char-bubble--reading' : ''}${dissolving ? ' jar-char-bubble--dissolving' : breath ? ` jar-char-bubble--breath-${breath % 2 ? 'a' : 'b'}` : ''}`}
-                  {...(dissolving ? { inert: '' } : {})}
+                  className={`jar-char-bubble${(lead && !standingAsAgent) || agentSays ? ' jar-char-bubble--reading' : ''}`}
                   data-invites={standingAsAgent || agentSays ? undefined : lead ? 'chat' : hunch || importRun || askToImport ? undefined : 'save'}
                   data-jar-chrome="1"
                   /* Both states of this bubble are pressable — a reading and

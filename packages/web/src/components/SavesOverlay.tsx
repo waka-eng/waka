@@ -226,17 +226,25 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
      list "animate[d] again bottom to top ... super motion sickness"). After
      its first rise the sheet comes back in place. */
   const sheetRisen = useRef(false);
+  /* State as well as the ref, so the risen class lands with a render the
+     moment the rise ends (code review, 2026-11-29). */
+  const [, setRisen] = useState(false);
+  const markRisen = useCallback(() => {
+    if (sheetRisen.current) return;
+    sheetRisen.current = true;
+    setRisen(true);
+  }, []);
   useEffect(() => {
     if (!sheet || sheetRisen.current) return undefined;
     /* Risen when its rise has ENDED, not before: marking it early took the
        animation off mid-float (code review, 2026-11-29). */
     const node = sheetPage.current;
-    const done = () => { sheetRisen.current = true; };
+    const done = markRisen;
     const ended = (event: AnimationEvent) => { if (event.target === node && event.animationName === "waka-sheet-rise") done(); };
     node?.addEventListener("animationend", ended);
     const id = window.setTimeout(done, SHEET_RISE_MS);
     return () => { window.clearTimeout(id); node?.removeEventListener("animationend", ended); };
-  }, [sheet]);
+  }, [sheet, markRisen]);
   const dragMoved = useRef(false);
   useEffect(() => () => window.clearTimeout(dropTimer.current), []);
   const backOut = useCallback(() => {
@@ -1334,7 +1342,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
           finger left it, and short of that it settles. Escape still closes. */}
       {sheet && !open ? <button type="button" className="waka-sheet-grab" aria-label={say("worldClose")}
         onClick={() => { if (dragMoved.current) { dragMoved.current = false; return; } backOut(); }}
-        onPointerDown={e => { dragFrom.current = e.clientY; dragMoved.current = false; e.currentTarget.setPointerCapture?.(e.pointerId); if (sheetPage.current) sheetPage.current.dataset.dragging = "1"; }}
+        onPointerDown={e => { dragFrom.current = e.clientY; dragMoved.current = false; e.currentTarget.setPointerCapture?.(e.pointerId); markRisen(); if (sheetPage.current) sheetPage.current.dataset.dragging = "1"; }}
         onPointerMove={e => {
           if (dragFrom.current === null || !sheetPage.current) return;
           if (Math.abs(e.clientY - dragFrom.current) > 4) dragMoved.current = true;

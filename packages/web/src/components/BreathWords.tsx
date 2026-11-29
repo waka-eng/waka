@@ -1,3 +1,5 @@
+import { Fragment } from 'react';
+
 /**
  * ═══ WORDS THAT COME INTO FOCUS PHRASE BY PHRASE (design "WAKA dreamy pass",
  * a. Home: the bubble as breath) ═══
@@ -6,8 +8,8 @@
  * phrase at a time, a breath apart, the way something said arrives rather
  * than prints. The text is unchanged: the phrases are inline spans whose
  * text, joined, is exactly `text`, so a screen reader and `textContent` read
- * one sentence. The motion is the stylesheet's (`.jar-bubble-ph`), runs once
- * on arrival, and is off under reduced motion.
+ * one sentence. The motion is the stylesheet's (`.jar-bubble-ph`), runs only
+ * for what the person caused, and is off under reduced motion.
  */
 
 /** At most this many phrases, so a long read does not take long to arrive. */
@@ -43,8 +45,11 @@ export function phrases(text: string): string[] {
 
 export function BreathWords({ text }: { text: string }) {
   const parts = phrases(text);
-  if (parts.length < 2) return <span className="jar-bubble-ph" style={{ ["--ph" as string]: 0 }}>{text}</span>;
-  return <>{parts.map((part, at) => (
+  /* KEYED BY THE WHOLE TEXT: a sentence that changes is new spans, never
+     old spans holding new words half way through a motion. The motion
+     itself runs only inside a breath (`.jar--breath-*`), so words that
+     arrive on their own simply appear. */
+  return <Fragment key={text}>{parts.map((part, at) => (
     <span key={at} className="jar-bubble-ph" style={{ ["--ph" as string]: at }}>{part}</span>
-  ))}</>;
+  ))}</Fragment>;
 }

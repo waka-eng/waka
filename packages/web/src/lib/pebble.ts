@@ -2,17 +2,29 @@
  * ═══ A PRESS ON A PEBBLE (design "WAKA dreamy pass", b. Buttons as light
  * pebbles) ═══
  *
- * One listener on the document, not one per button: a press on any control
- * in `PEBBLES` marks it `data-pressed` (it squishes 4% and comes up in
- * light), records where the finger is (`--press-x`, `--press-y`) so the
- * glow blooms there, and on release marks it `data-sprung` so it springs
- * back a touch past and settles. A finger that moves past 8px, or a scroll,
- * was not a press: it lets go with no spring. The two values alternate so a second press
- * restarts the motion. A keyboard press (Enter or Space) blooms from the
- * middle. Every motion here answers the person's own press and stops.
+ * One listener on the document, not one per button. A press on any control
+ * in `PEBBLES` names it a pebble (`data-pebble`, and what ground it sits
+ * on), marks it `data-pressed` (it squishes 4% and comes up in light),
+ * records where the finger is (`--press-x`, `--press-y`) so the light
+ * blooms there, and on release marks it `data-sprung` so it springs back a
+ * touch past and settles. The values alternate so a second press restarts
+ * the motion. A keyboard press (Enter or Space) blooms from the middle.
+ * Every motion here answers the person's own press and stops.
  *
- * `material.css` draws all of it for the same list; `pebble.test.ts` holds
- * the two lists to each other.
+ * ONE SOURCE OF TRUTH: `material.css` keys on these attributes only, never
+ * on a copy of this list. What the light is depends on the ground:
+ *
+ *   bar    the home bar's buttons. Founder: the bar's buttons never fill.
+ *          The glyph and the words come up in light; nothing is drawn
+ *          behind them.
+ *   ink    the speech bubble's acts, on its light ground.
+ *   night  everything else: a soft bloom of light under the finger.
+ *
+ * ONE PRESS AT A TIME, AND ONLY A PRESS (code review, 2026-11-29): the
+ * primary pointer only, tracked by its id; it answers after a short still
+ * hold, or on a quick tap's release; a finger that travels past the slop,
+ * a scroll of something the pebble sits in, the window losing focus or the
+ * pointer being taken away all let go without a spring.
  */
 
 export const PEBBLES = [
@@ -30,11 +42,24 @@ export const PEBBLES = [
   ".waka-note-bar-action",
 ] as const;
 
+export type PebbleGround = "bar" | "ink" | "night";
+
 const SELECTOR = PEBBLES.join(", ");
+/** How far a finger may travel and still be pressing, not scrolling. */
+const SLOP = 8;
+/** How long a still finger rests before the pebble answers it. */
+const HOLD_MS = 60;
 const flip = (value: string | undefined) => (value === "a" ? "b" : "a");
 /** The last spring each pebble played, kept apart from the attribute,
     which a press clears so the squish is not held by the spring's fill. */
 const lastSpring = new WeakMap<HTMLElement, string>();
+
+/** What ground a pebble sits on, which decides what its light is. */
+export function groundOf(pebble: Element): PebbleGround {
+  if (pebble.closest(".waka-home-bar")) return "bar";
+  if (pebble.closest(".jar-char-bubble-body")) return "ink";
+  return "night";
+}
 
 function pebbleAt(target: EventTarget | null): HTMLElement | null {
   if (!(target instanceof Element)) return null;
@@ -44,6 +69,7 @@ function pebbleAt(target: EventTarget | null): HTMLElement | null {
 }
 
 function press(pebble: HTMLElement, x: string, y: string) {
+  pebble.dataset.pebble = groundOf(pebble);
   pebble.style.setProperty("--press-x", x);
   pebble.style.setProperty("--press-y", y);
   pebble.dataset.pressed = "";
@@ -59,42 +85,37 @@ function release(pebble: HTMLElement) {
   pebble.dataset.sprung = next;
 }
 
-/** How far a finger may travel and still be pressing, not scrolling. */
-const SLOP = 8;
-/** How long a still finger rests before the pebble answers it. */
-const HOLD_MS = 60;
-
 /** Installs the one listener. Returns its removal, for tests. */
 export function installPebbles(root: Document = document): () => void {
-  /* ONE PRESS AT A TIME, AND ONLY A PRESS (code review, 2026-11-29): the
-     primary pointer only, tracked by its id; it answers after a short still
-     hold, or on a quick tap's release, and a finger that travels past the
-     slop or starts a scroll was never pressing anything. */
+  const view = root.defaultView ?? window;
   let held: { pebble: HTMLElement; id: number; x: number; y: number; at: [string, string]; timer: number; shown: boolean } | null = null;
   const show = () => {
     if (!held || held.shown) return;
     held.shown = true;
     press(held.pebble, held.at[0], held.at[1]);
   };
+  /** Lets go without a spring: it was not a press after all. */
   const drop = () => {
     if (!held) return;
-    window.clearTimeout(held.timer);
+    view.clearTimeout(held.timer);
     if (held.shown) {
-      /* a press that turned into a scroll lets go without a spring */
       delete held.pebble.dataset.pressed;
       delete held.pebble.dataset.bloom;
     }
     held = null;
   };
   const down = (event: PointerEvent) => {
-    if (event.button !== 0 || event.isPrimary === false || held) return;
+    if (event.isPrimary === false) return;
+    /* a new primary press: whatever was held before is stale */
+    drop();
+    if (event.button !== 0) return;
     const pebble = pebbleAt(event.target);
     if (!pebble) return;
     const box = pebble.getBoundingClientRect();
     const x = box.width ? `${(((event.clientX - box.left) / box.width) * 100).toFixed(1)}%` : "50%";
     const y = box.height ? `${(((event.clientY - box.top) / box.height) * 100).toFixed(1)}%` : "50%";
     held = { pebble, id: event.pointerId, x: event.clientX, y: event.clientY, at: [x, y], timer: 0, shown: false };
-    held.timer = window.setTimeout(show, HOLD_MS);
+    held.timer = view.setTimeout(show, HOLD_MS);
   };
   const move = (event: PointerEvent) => {
     if (!held || event.pointerId !== held.id) return;
@@ -102,25 +123,42 @@ export function installPebbles(root: Document = document): () => void {
   };
   const up = (event: PointerEvent) => {
     if (!held || event.pointerId !== held.id) return;
-    window.clearTimeout(held.timer);
+    view.clearTimeout(held.timer);
     show();
     release(held.pebble);
     held = null;
   };
-  const cancel = (event: PointerEvent) => { if (held && event.pointerId === held.id) drop(); };
-  const scroll = () => drop();
+  const lost = (event: PointerEvent) => { if (held && event.pointerId === held.id) drop(); };
+  /* Only a scroll of something the pebble sits in moves it from under the
+     finger; a list scrolling elsewhere does not. */
+  const scroll = (event: Event) => {
+    if (!held) return;
+    const target = event.target;
+    if (target === root || target === view || (target instanceof Node && target.contains(held.pebble))) drop();
+  };
+  const away = () => drop();
+  const hidden = () => { if (root.visibilityState === "hidden") drop(); };
   const key = (event: KeyboardEvent) => {
     if (event.repeat || (event.key !== "Enter" && event.key !== " ")) return;
     const pebble = pebbleAt(event.target);
     if (!pebble) return;
     press(pebble, "50%", "50%");
-    window.setTimeout(() => release(pebble), 90);
+    view.setTimeout(() => release(pebble), 90);
   };
-  const listeners: Array<[string, EventListener]> = [
-    ["pointerdown", down as EventListener], ["pointermove", move as EventListener],
-    ["pointerup", up as EventListener], ["pointercancel", cancel as EventListener],
-    ["scroll", scroll], ["keydown", key as EventListener],
+  const listeners: Array<[EventTarget, string, EventListener]> = [
+    [root, "pointerdown", down as EventListener],
+    [root, "pointermove", move as EventListener],
+    [root, "pointerup", up as EventListener],
+    [root, "pointercancel", lost as EventListener],
+    [root, "lostpointercapture", lost as EventListener],
+    [root, "scroll", scroll],
+    [root, "keydown", key as EventListener],
+    [root, "visibilitychange", hidden],
+    [view, "blur", away],
   ];
-  for (const [type, fn] of listeners) root.addEventListener(type, fn, { capture: true, passive: true });
-  return () => { drop(); for (const [type, fn] of listeners) root.removeEventListener(type, fn, { capture: true }); };
+  for (const [target, type, fn] of listeners) target.addEventListener(type, fn, { capture: true, passive: true });
+  return () => {
+    drop();
+    for (const [target, type, fn] of listeners) target.removeEventListener(type, fn, { capture: true });
+  };
 }
