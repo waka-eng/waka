@@ -12,7 +12,7 @@ const root=resolve(fileURLToPath(new URL('../../../../',import.meta.url)));
 let dir:string,bundle:string,bundleSha:string;
 beforeAll(async()=>{
  dir='/tmp/waka-embedding-2-20261115/c0/unit-cli-'+randomUUID();
- const r=JSON.parse(execFileSync(process.execPath,[root+'/tools/embeddings/build-coverage-operator.mjs',dir],{encoding:'utf8'}));bundleSha=r.bundleSha256;bundle=dir+'/coverage-index-'+bundleSha+'.mjs';expect(r.providerOrQueueRuntimeInputs).toBe(0);
+ const r=JSON.parse(execFileSync(process.execPath,[root+'/tools/embeddings/build-coverage-operator.mjs',dir],{encoding:'utf8'}));bundleSha=r.bundleSha256;bundle=dir+'/coverage-index-'+bundleSha+'.mjs';expect(r.providerOrQueueRuntimeInputs).toBe(0);expect(r.sourceHead).toMatch(/^[a-f0-9]{40}$/);expect(r.productionCapable).toBe(!r.sourceWorktreeDirty);
  const inputs=JSON.parse(await readFile(dir+'/build-inputs-'+bundleSha+'.json','utf8'));
  for(const row of inputs.inputs)expect(createHash('sha256').update(await readFile(root+'/'+row.path)).digest('hex')).toBe(row.sha256);
 });afterAll(async()=>{if(dir)await rm(dir,{recursive:true,force:true});});

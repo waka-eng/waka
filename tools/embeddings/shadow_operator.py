@@ -13,13 +13,11 @@ import json
 import os
 from pathlib import Path
 import re
-import stat
 import subprocess
 import sys
 import types
-from urllib.parse import urlparse
 
-COMMON_SHA = "4269020a518d1aed6da63c82cc66578df0349118b6dec9e11548504c8cc7b9c8"
+COMMON_SHA = "d95812a7970187ae1755ec57df46f85dd2ffaec780e4edec739e69d735eaabcb"
 
 
 def _load_common():
@@ -53,20 +51,9 @@ def digest(value):
     return hashlib.sha256(value).hexdigest()
 
 
-def aws(phase, args):
-    result = subprocess.run(
-        ["aws", *args], capture_output=True, text=True, timeout=20,
-        env={**os.environ, "AWS_MAX_ATTEMPTS": "1"},
-    )
-    if result.returncode:
-        known = ["AccessDeniedException", "AccessDenied", "ExpiredToken",
-                 "ResourceNotFoundException", "ThrottlingException"]
-        code = next((v for v in known if re.search(r"\b" + v + r"\b", result.stderr)), "aws_read_failed")
-        raise Refusal(phase, code)
-    try:
-        return json.loads(result.stdout)
-    except Exception:
-        raise Refusal(phase, "invalid_json")
+def aws(args):
+    # The shared bounded AWS reader (tests replace subprocess, not this seam).
+    return common.aws(args)
 
 
 def main():
@@ -95,13 +82,8 @@ def main():
 
 def run_verified(args, bundle):
     global CHILD_STARTED
-    manifest_path = Path(args.manifest)
-    if stat.S_IMODE(manifest_path.stat().st_mode) != 0o600:
-        raise Refusal("manifest", "private_file_required")
-    raw_manifest = manifest_path.read_bytes().rstrip(b"\n")
-    if len(raw_manifest) > 65536 or digest(raw_manifest) != args.approved_manifest_sha:
-        raise Refusal("manifest", "source_guard")
-    manifest = json.loads(raw_manifest)
+    # Private, approved, canonical (the bundle verifies the schema order too).
+    manifest = common.read_private_json(args.manifest, 65536, args.approved_manifest_sha, "manifest", allow_trailing_newline=True)
     try:
         if common.seconds_left(manifest["expiresAt"]) <= 0:
             raise Refusal("manifest", "approval_expired")
@@ -109,10 +91,6 @@ def run_verified(args, bundle):
         raise
     except Exception:
         raise Refusal("manifest", "expiry_required")
-    # The supplied file must use the canonical schema order/JSON serialization
-    # emitted by the reviewed preparation command; the bundle verifies it too.
-    if json.dumps(manifest, ensure_ascii=False, separators=(",", ":")).encode() != raw_manifest:
-        raise Refusal("manifest", "canonical_json_required")
     if args.mode not in ["D0", "D1_prepare", "D1", "R1_signal"] or not re.fullmatch(r"[a-f0-9-]{36}", args.invocation):
         raise Refusal("input", "operation_guard")
     production = args.target == "production"
@@ -131,25 +109,10 @@ def run_verified(args, bundle):
     node = subprocess.check_output(["node", "--version"], text=True, timeout=5).strip()
     if not re.fullmatch(r"v20\.\d+\.\d+", node):
         raise Refusal("node", "version_guard")
-    identity = aws("account", ["sts", "get-caller-identity", "--query", "{account:Account}", "--output", "json"])
-    if identity.get("account") != target["account"]:
-        raise Refusal("account", "identity_guard")
-    projection = "{arn:FunctionArn,app:Environment.Variables.SST_RESOURCE_App,stage:Environment.Variables.WAKA_STAGE,db:Environment.Variables.DB_CONNECTION_URL"
-    if args.mode == "D1":
-        projection += ",router:Environment.Variables.OPENROUTER_API_KEY,collection:Environment.Variables.WAKA_OPENROUTER_DATA_COLLECTION,zdr:Environment.Variables.WAKA_OPENROUTER_REQUIRE_ZDR"
-    projection += "}"
-    metadata = aws("runtime", ["lambda", "get-function-configuration", "--region", "us-west-2", "--function-name", target["worker"], "--query", projection, "--output", "json"])
-    if metadata.get("arn") != target["arn"] or metadata.get("stage") != target["stage"]:
-        raise Refusal("runtime", "identity_guard")
-    app = json.loads(metadata.get("app", ""))
-    if app.get("name") != "waka" or app.get("stage") != target["stage"]:
-        raise Refusal("app", "identity_guard")
-    uri = metadata.get("db")
-    if not isinstance(uri, str) or digest(uri.encode()) != manifest.get("approvedDbSha256") or not common.fingerprint_matches(target, digest(uri.encode())):
-        raise Refusal("database", "independent_fingerprint_guard")
-    parsed = urlparse(uri)
-    if parsed.scheme not in ["postgres", "postgresql"] or not parsed.hostname or not parsed.hostname.endswith(".neon.tech") or "us-east-1" not in parsed.hostname or "-pooler" not in parsed.hostname:
-        raise Refusal("database", "development_topology_guard")
+    metadata = common.attest_worker(target, aws, digest, common.D1_PROJECTION if args.mode == "D1" else "")
+    uri = metadata["db"]
+    if digest(uri.encode()) != manifest.get("approvedDbSha256"):
+        raise Refusal("target", "independent_fingerprint")
     privacy = {"dataCollection": metadata.get("collection") or None, "requireZdr": metadata.get("zdr") or None}
     if privacy["dataCollection"] not in [None, "deny"] or privacy["requireZdr"] not in [None, "0", "1"]:
         raise Refusal("privacy", "configuration_guard")
@@ -158,8 +121,7 @@ def run_verified(args, bundle):
         raise Refusal("privacy", "production_data_collection_must_deny")
     payload = {"mode": args.mode, "invocationId": args.invocation, "manifest": manifest,
                "manifestSha256": args.approved_manifest_sha, "dbUrl": uri, "privacy": privacy,
-               "attestation": {"accountId": target["account"], "stage": target["stage"], "workerArn": target["arn"],
-                               "appName": target["appName"], "appStage": target["appStage"]}}
+               "attestation": common.attestation(target)}
     if args.mode == "D1":
         if not isinstance(metadata.get("router"), str) or len(metadata["router"]) < 8:
             raise Refusal("credential", "missing_runtime_credential")
@@ -214,7 +176,7 @@ def run_verified(args, bundle):
             # One asynchronous wake uses only this freshly attested worker.
             wake["attempted"] = True
             try:
-                response = aws("wake", ["lambda", "invoke", "--region", "us-west-2",
+                response = aws(["lambda", "invoke", "--region", "us-west-2",
                     "--function-name", target["arn"], "--invocation-type", "Event",
                     "--payload", '{"mode":"enqueue"}', "--cli-binary-format", "raw-in-base64-out",
                     "--query", "{status:StatusCode}", "--output", "json", "/dev/null"])

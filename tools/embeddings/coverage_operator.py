@@ -10,13 +10,11 @@ import json
 import os
 from pathlib import Path
 import re
-import stat
 import subprocess
 import sys
 import types
-from urllib.parse import urlparse, parse_qs
 
-COMMON_SHA='4269020a518d1aed6da63c82cc66578df0349118b6dec9e11548504c8cc7b9c8'
+COMMON_SHA='d95812a7970187ae1755ec57df46f85dd2ffaec780e4edec739e69d735eaabcb'
 def _load_common():
     # Execute only the shared table/gate bytes this hashed wrapper pins.
     path=Path(__file__).with_name('operator_common.py')
@@ -42,10 +40,8 @@ CHILD_STARTED=False
 def digest(raw):return hashlib.sha256(raw).hexdigest()
 
 def aws(args):
-    r=subprocess.run(['aws',*args,'--cli-connect-timeout','5','--cli-read-timeout','8'],capture_output=True,text=True,timeout=12,env={**os.environ,'AWS_MAX_ATTEMPTS':'1','AWS_PAGER':''})
-    if r.returncode:raise Refusal(next((v for v in ['AccessDenied','AccessDeniedException','ExpiredToken','ThrottlingException','ResourceNotFoundException'] if re.search(r'\b'+v+r'\b',r.stderr)),'aws_read_refused'))
-    try:return json.loads(r.stdout)
-    except Exception:raise Refusal('aws_json')
+    # The shared bounded AWS reader (tests replace this seam).
+    return common.aws(args)
 
 def main():
     global CHILD_STARTED
@@ -62,12 +58,7 @@ def main():
     with common.verified_bundle(a.bundle,a.approved_bundle_sha) as bundle:return run_verified(a,bundle)
 def run_verified(a,bundle):
     global CHILD_STARTED
-    path=Path(a.manifest)
-    if path.is_symlink() or not path.is_file() or stat.S_IMODE(path.stat().st_mode)!=0o600 or path.stat().st_size>16384:raise Refusal('manifest_private')
-    body=path.read_bytes()
-    if digest(body)!=a.approved_manifest_sha:raise Refusal('manifest_hash')
-    m=json.loads(body)
-    if json.dumps(m,ensure_ascii=False,separators=(',',':')).encode()!=body:raise Refusal('canonical_json_required')
+    m=common.read_private_json(a.manifest,16384,a.approved_manifest_sha,'manifest')
     t=common.select_target(a.target,a.expect_identity)
     if m.get('version')!='embedding-coverage-v1' or not common.fingerprint_matches(t,m.get('approvedDbSha256')):raise Refusal('manifest')
     try:
@@ -82,18 +73,8 @@ def run_verified(a,bundle):
     if os.environ.get('AWS_REGION')!='us-east-1' or os.environ.get('AWS_DEFAULT_REGION')!='us-east-1':raise Refusal('native_region')
     node=subprocess.check_output(['node','--version'],text=True,timeout=3).strip()
     if not re.fullmatch(r'v20\.\d+\.\d+',node):raise Refusal('node_version')
-    identity=aws(['sts','get-caller-identity','--region','us-west-2','--query','{account:Account}','--output','json'])
-    if identity.get('account')!=t['account']:raise Refusal('account')
-    projection='{arn:FunctionArn,app:Environment.Variables.SST_RESOURCE_App,stage:Environment.Variables.WAKA_STAGE,db:Environment.Variables.DB_CONNECTION_URL}'
-    runtime=aws(['lambda','get-function-configuration','--region','us-west-2','--function-name',t['worker'],'--query',projection,'--output','json'])
-    try:app=json.loads(runtime.get('app',''))
-    except Exception:raise Refusal('app')
-    if runtime.get('arn')!=t['arn'] or runtime.get('stage')!=t['stage'] or app.get('name')!='waka' or app.get('stage')!=t['stage']:raise Refusal('runtime')
-    uri=runtime.get('db')
-    if not isinstance(uri,str) or not common.fingerprint_matches(t,digest(uri.encode())):raise Refusal('independent_fingerprint')
-    parsed=urlparse(uri);params=parse_qs(parsed.query);tls=(params.get('sslmode') or params.get('ssl') or ['require'])[0]
-    if parsed.scheme not in ['postgres','postgresql'] or not parsed.username or not parsed.password or not parsed.hostname or not parsed.hostname.endswith('.neon.tech') or 'us-east-1' not in parsed.hostname or '-pooler' not in parsed.hostname or tls in ['disable','false']:raise Refusal('topology')
-    payload={'manifest':m,'manifestSha256':a.approved_manifest_sha,'invocationId':a.invocation,'dbUrl':uri,'attestation':{'accountId':t['account'],'stage':t['stage'],'workerArn':t['arn'],'appName':t['appName'],'appStage':t['appStage'],'executionRegion':'us-east-1','runtimeConfigurationRegion':'us-west-2'}}
+    runtime=common.attest_worker(t,aws,digest);uri=runtime['db']
+    payload={'manifest':m,'manifestSha256':a.approved_manifest_sha,'invocationId':a.invocation,'dbUrl':uri,'attestation':common.attestation(t,regions=True)}
     env={k:v for k,v in os.environ.items() if k in ['PATH','LANG','LC_ALL','TZ','AWS_REGION','AWS_DEFAULT_REGION']};env['WAKA_BACKGROUND_JOB_AUTODRAIN']='0'
     if common.seconds_left(m['expiresAt'])<=1:raise Refusal('expiry')
     CHILD_STARTED=True

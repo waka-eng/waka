@@ -65,8 +65,13 @@ export async function indexEmbeddingSource(db:Db,input:IndexSourceInput,deps:Ind
  const policy=parseEmbeddingPolicy(input.profileId,work.policy),migration=deps.migration;
  if(deps.expectedPolicy&&embeddingPolicyIdentity(policy)!==embeddingPolicyIdentity(deps.expectedPolicy))throw new EmbeddingIndexError('stale');
  if(readableEmbeddingSpace(policy)?.model!==work.space&&!(migration&&policy.activeSpace!==work.space&&policy.buildingSpace===work.space))return {status:'inactive' as const,generated:false,embedding:null,inputHash:null};
- const initial=await source(db,work),hash=initial.eligible?embeddingInputHash(work.space,initial.input):null;
- if(initial.eligible&&Buffer.byteLength(initial.input)>EMBEDDING_INDEX_LIMITS.sourceBytes)throw new EmbeddingIndexNeedsRetry('input_too_large');
+ // A migration manifest steps past a cell it can never index instead of
+ // stopping the whole bounded batch. Live work keeps its explicit refusal.
+ const refusedUnderManifest=(reason:'prior_attempt'|'committed_without_current_vector'|'input_too_large')=>({status:'refused_under_manifest' as const,reason,generated:false,embedding:null,inputHash:null});
+ let initial:Source;
+ try{initial=await source(db,work);}catch(error){if(migration&&error instanceof EmbeddingIndexNeedsRetry&&error.code==='input_too_large')return refusedUnderManifest('input_too_large');throw error;}
+ const hash=initial.eligible?embeddingInputHash(work.space,initial.input):null;
+ if(initial.eligible&&Buffer.byteLength(initial.input)>EMBEDDING_INDEX_LIMITS.sourceBytes){if(migration)return refusedUnderManifest('input_too_large');throw new EmbeddingIndexNeedsRetry('input_too_large');}
  const snapshot:SettleEmbeddingWork={profileId:work.profile_id,workId:work.id,version:BigInt(work.requested_version),space:work.space,activeEpoch:policy.activeEpoch,inputHash:hash,outcome:initial.eligible?'current':'ineligible'};
  const prove=async(tx:Tx)=>{const current=await source(tx,work,true);await generation(tx,work.profile_id);if(current.eligible!==initial.eligible||current.eligible&&embeddingInputHash(work.space,current.input)!==hash)throw new EmbeddingIndexError('stale');};
  const actualCurrent=async(tx:Tx)=>initial.eligible?Boolean(await vector(tx,work,hash,true)):!await vectorPresent(tx,work);
@@ -150,11 +155,15 @@ export async function indexEmbeddingSource(db:Db,input:IndexSourceInput,deps:Ind
  if(prior.some(row=>row.status==='committed')){
   const winner=await reusePublished();
   if(winner)return winner;
+  if(migration&&!unresolved.length)return refusedUnderManifest('committed_without_current_vector');
   throw new EmbeddingIndexNeedsRetry('current_vector_unavailable');
  }
  if(prior.some(row=>row.status==='received'))throw new EmbeddingIndexNeedsRetry('commit_unconfirmed');
  if(prior.some(row=>row.status==='unknown'||row.status==='reserved'))throw new EmbeddingIndexNeedsRetry('outcome_unknown');
- if(prior.some(row=>row.status!=='http_failed'||row.http_status!==429&&(row.http_status===null||row.http_status<500))||migration&&prior.length||prior.length>=3)throw new EmbeddingIndexNeedsRetry('provider_refused');
+ // Under a manifest, any remaining prior attempt on this key (definitely
+ // http_failed or stale; unresolved ones threw above) is final for it.
+ if(migration&&prior.length)return refusedUnderManifest('prior_attempt');
+ if(prior.some(row=>row.status!=='http_failed'||row.http_status!==429&&(row.http_status===null||row.http_status<500))||prior.length>=3)throw new EmbeddingIndexNeedsRetry('provider_refused');
  const requestKey=base+':'+(prior.length+1);
  const attempt=await reserveEmbeddingIndexAttempt(db,{accountId:work.account_id,profileId:work.profile_id,requestKey,family:'index',space:work.space,activeEpoch:policy.activeEpoch,workId:work.id,workVersion:snapshot.version,kind:work.source_kind,sourceId:work.source_id,scope:work.input_scope,inputHash:hash!,inputBytes:Buffer.byteLength(initial.input)+Buffer.byteLength(EMBEDDING_2_SPACE.documentPrefix),...(migration??{})},{prove,claim:deps.beforeCommit});
  if(!attempt.reserved){

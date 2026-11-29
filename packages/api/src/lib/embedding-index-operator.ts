@@ -81,24 +81,34 @@ export async function prepareEmbeddingShadowBuild(db:Db,value:unknown,approvedHa
 export async function runEmbeddingShadowBatch(db:Db,value:unknown,approvedHash:string,deps:Pick<IndexSourceDependencies,'client'>={}){
  const m=manifest(value,approvedHash);if(m.signalRecovery)throw new EmbeddingIndexError('identity');const started=performance.now(),deadlineAtMs=Date.now()+m.maxDurationMs;
  await db.transaction(async tx=>{const rows=await targets(tx,m);if(rows.some(p=>p.building!==m.targetSpace))throw new EmbeddingIndexError('identity');},{accessMode:'read only'});
- // A cell whose current version already had a DEFINITE http failure under this
- // manifest (and nothing reserved/received/unknown) can never be retried by
- // this manifest. Skip it so the remaining cells progress; a fresh, separately
- // approved manifest gets one new attempt. Unresolved cells are never skipped.
- const failedHere=(w:string)=>sql`EXISTS(SELECT 1 FROM embedding_index_attempts a WHERE a.manifest_hash=${approvedHash} AND a.profile_id=${sql.raw(w)}.profile_id AND a.space=${sql.raw(w)}.space AND a.request_key LIKE 'index:'||${approvedHash}||':'||${sql.raw(w)}.id::text||':'||${sql.raw(w)}.requested_version::text||':%' AND a.status='http_failed')
-  AND NOT EXISTS(SELECT 1 FROM embedding_index_attempts a WHERE a.profile_id=${sql.raw(w)}.profile_id AND a.space=${sql.raw(w)}.space AND a.source_kind=${sql.raw(w)}.source_kind AND a.source_id=${sql.raw(w)}.source_id AND a.input_scope=${sql.raw(w)}.input_scope AND a.status IN ('reserved','received','unknown'))`;
- const cells=await db.execute<{profile_id:string;source_kind:'inspiration'|'signal';source_id:string;input_scope:'personal'|'public'|'statement'}>(sql`SELECT profile_id,source_kind,source_id,input_scope FROM embedding_index_work w WHERE profile_id=ANY(${idsSql(m)}) AND space=${m.targetSpace} AND requested_version>completed_version AND NOT (${failedHere('w')}) ORDER BY requested_version,id LIMIT ${m.maxCellsPerInvocation}`);
- const [skipped]=await db.execute<{cells:string}>(sql`SELECT count(*)::text AS cells FROM embedding_index_work w WHERE profile_id=ANY(${idsSql(m)}) AND space=${m.targetSpace} AND requested_version>completed_version AND ${failedHere('w')}`);
- let completed=0,generated=0;
+ // One statement: every pending cell in deterministic order, bounded by the
+ // manifest's inventory cap (+1 to detect overflow). Which cells this manifest
+ // can no longer index is decided by indexEmbeddingSource itself (typed
+ // refused_under_manifest), never by a second predicate here.
+ const candidates=await db.execute<{profile_id:string;source_kind:'inspiration'|'signal';source_id:string;input_scope:'personal'|'public'|'statement'}>(sql`SELECT profile_id,source_kind,source_id,input_scope FROM embedding_index_work WHERE profile_id=ANY(${idsSql(m)}) AND space=${m.targetSpace} AND requested_version>completed_version ORDER BY requested_version,id LIMIT ${m.maxInventoryCells+1}`);
+ const cells=candidates.slice(0,m.maxInventoryCells);
+ let completed=0,generated=0,examined=0,stoppedBecause:'none_left'|'cell_limit'|'time_guard'|'expiry'|'budget'|'inventory_limit'=candidates.length>m.maxInventoryCells?'inventory_limit':'none_left';
+ const refused={prior_attempt:0,committed_without_current_vector:0,input_too_large:0};
  for(const cell of cells){
+  if(completed>=m.maxCellsPerInvocation){stoppedBecause='cell_limit';break;}
+  if(Date.parse(m.expiresAt)<=Date.now()){stoppedBecause='expiry';break;}
   // Reserve enough time for one bounded HTTP exchange plus SQL reconciliation.
-  if(performance.now()-started+17000>m.maxDurationMs||Date.parse(m.expiresAt)<=Date.now())break;
-  const result=await indexEmbeddingSource(db,{profileId:cell.profile_id,sourceKind:cell.source_kind,sourceId:cell.source_id,space:m.targetSpace,scope:cell.input_scope},{...deps,dispatchDeadline:{expiresAtMs:Date.parse(m.expiresAt),deadlineAtMs},migration:{manifestHash:approvedHash,maxRequests:m.maxRequests,maxInputBytes:m.maxFormattedInputBytes},expectedPolicy:{profileId:cell.profile_id,activeSpace:'gemini-embedding-001',activeEpoch:BigInt(m.profiles.find(p=>p.id===cell.profile_id)!.epoch),activeThresholdPolicy:NATIVE_EMBEDDING_POLICY,buildingSpace:m.targetSpace}});
+  if(performance.now()-started+17000>m.maxDurationMs){stoppedBecause='time_guard';break;}
+  let result:Awaited<ReturnType<typeof indexEmbeddingSource>>;
+  try{result=await indexEmbeddingSource(db,{profileId:cell.profile_id,sourceKind:cell.source_kind,sourceId:cell.source_id,space:m.targetSpace,scope:cell.input_scope},{...deps,dispatchDeadline:{expiresAtMs:Date.parse(m.expiresAt),deadlineAtMs},migration:{manifestHash:approvedHash,maxRequests:m.maxRequests,maxInputBytes:m.maxFormattedInputBytes},expectedPolicy:{profileId:cell.profile_id,activeSpace:'gemini-embedding-001',activeEpoch:BigInt(m.profiles.find(p=>p.id===cell.profile_id)!.epoch),activeThresholdPolicy:NATIVE_EMBEDDING_POLICY,buildingSpace:m.targetSpace}});}
+  // The manifest ledger refused a reservation (requests/bytes exhausted) or
+  // its dispatch window closed before HTTP: no request was sent for it.
+  catch(error){if(error instanceof EmbeddingIndexError&&error.code==='budget'){stoppedBecause='budget';break;}throw error;}
+  examined++;
   if(result.status==='missing'||result.status==='inactive')throw new EmbeddingIndexError('stale');
+  if(result.status==='refused_under_manifest'){refused[result.reason]++;continue;}
   completed++;if(result.generated)generated++;
  }
+ // Explicit stop reason: only 'none_left' means no cell remains that THIS
+ // manifest could still index. Unexamined cells may themselves be refusable.
+ const unexaminedCells=cells.length-examined,moreWork=stoppedBecause!=='none_left'||candidates.length>m.maxInventoryCells;
  const [ledger]=await db.execute<{requests:string;bytes:string;unresolved:string}>(sql`SELECT count(*)::text AS requests,coalesce(sum(input_bytes),0)::text AS bytes,count(*) FILTER(WHERE status IN ('reserved','received','unknown'))::text AS unresolved FROM embedding_index_attempts WHERE manifest_hash=${approvedHash}`);
- return {mode:'D1' as const,completedCells:completed,generatedThisInvocation:generated,definiteFailedCellsSkipped:Number(skipped?.cells??0),elapsedMs:Math.round(performance.now()-started),ledger,coverageProven:false,activeSpaceChanged:false,normalQueueBackfillJobs:0,referenceInputRateUsdPerMillion:0.20,operationalAllowanceIsBillingCap:false};
+ return {mode:'D1' as const,completedCells:completed,generatedThisInvocation:generated,stoppedBecause,moreWork,unexaminedCells,inventoryOverflow:candidates.length>m.maxInventoryCells,refusedUnderManifest:{...refused,total:refused.prior_attempt+refused.committed_without_current_vector+refused.input_too_large},elapsedMs:Math.round(performance.now()-started),ledger,coverageProven:false,activeSpaceChanged:false,normalQueueBackfillJobs:0,referenceInputRateUsdPerMillion:0.20,operationalAllowanceIsBillingCap:false};
 }
 
 /** R1 is metadata-only explicit retry. Future ordinary queue dispatch remains

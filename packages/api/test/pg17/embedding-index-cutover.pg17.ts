@@ -196,7 +196,7 @@ it('avoids reverse-order delete/type row waits with NOWAIT and never changes a f
   if(mode==='type')expect((await t.sql`SELECT active_epoch::text AS epoch FROM profile_embedding_indexes WHERE profile_id=${f.profileId}`)[0].epoch).toBe('0');
  }
 });
-it('pre-C1 recovery: a definite D1 http failure is skipped by its manifest, retried once by a fresh manifest, then C1 activates',async()=>{
+it('pre-C1 recovery: a definite D1 http failure is stepped past by its manifest, retried once by a fresh manifest, then C1 activates',async()=>{
  const[a]=await t.sql`INSERT INTO accounts(email) VALUES(${randomUUID()+'@example.test'}) RETURNING id`;
  const[p]=await t.sql`INSERT INTO profiles(account_id,type,name) VALUES(${a.id},'human','Synthetic recovery profile') RETURNING id,type`;
  for(const words of ['First synthetic words.','Second synthetic words.'])await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${p.id},${words})`;
@@ -208,11 +208,11 @@ it('pre-C1 recovery: a definite D1 http failure is skipped by its manifest, retr
  expect((await t.sql`SELECT status,http_status FROM embedding_index_attempts WHERE manifest_hash=${firstHash}`).map(r=>[r.status,r.http_status])).toEqual([['http_failed',400]]);
  // Same manifest: the definite failure is skipped, never re-dispatched; the other cell completes.
  const again=await runEmbeddingShadowBatch(t.db,first,firstHash,{client});
- expect(again).toMatchObject({completedCells:1,definiteFailedCellsSkipped:1});expect(client.embed).toHaveBeenCalledTimes(2);
- expect((await runEmbeddingShadowBatch(t.db,first,firstHash,{client}))).toMatchObject({completedCells:0,definiteFailedCellsSkipped:1});expect(client.embed).toHaveBeenCalledTimes(2);
+ expect(again).toMatchObject({completedCells:1,stoppedBecause:'none_left',moreWork:false,refusedUnderManifest:{prior_attempt:1,total:1}});expect(client.embed).toHaveBeenCalledTimes(2);
+ expect((await runEmbeddingShadowBatch(t.db,first,firstHash,{client}))).toMatchObject({completedCells:0,stoppedBecause:'none_left',moreWork:false,refusedUnderManifest:{prior_attempt:1,total:1}});expect(client.embed).toHaveBeenCalledTimes(2);
  // Fresh, separately approved manifest: exactly one new attempt for the failed cell.
  const second=make(.6),secondHash=embeddingShadowManifestHash(second);expect(secondHash).not.toBe(firstHash);
- expect(await runEmbeddingShadowBatch(t.db,second,secondHash,{client})).toMatchObject({completedCells:1,definiteFailedCellsSkipped:0});expect(client.embed).toHaveBeenCalledTimes(3);
+ expect(await runEmbeddingShadowBatch(t.db,second,secondHash,{client})).toMatchObject({completedCells:1,stoppedBecause:'none_left',refusedUnderManifest:{total:0}});expect(client.embed).toHaveBeenCalledTimes(3);
  expect((await t.sql`SELECT count(*)::int AS n FROM embedding_index_attempts WHERE profile_id=${p.id} AND status IN ('reserved','received','unknown')`)[0].n).toBe(0);
  const m=await manifest({accountId:a.id,profileId:p.id,type:'human',sourceId:'covered',client:client as never});
  expect(await activateEmbeddingIndex(t.db,m)).toMatchObject({activated:true,coverage:{complete:true}});
@@ -228,4 +228,28 @@ it('never skips a cell whose attempt outcome is unknown',async()=>{
  await expect(runEmbeddingShadowBatch(t.db,m,h,{client})).rejects.toMatchObject({code:'outcome_unknown'});expect(client.embed).toHaveBeenCalledTimes(1);
  const other={...m,operationalAllowanceUsd:.6},otherHash=embeddingShadowManifestHash(other);
  await expect(runEmbeddingShadowBatch(t.db,other,otherHash,{client})).rejects.toMatchObject({code:'outcome_unknown'});expect(client.embed).toHaveBeenCalledTimes(1);
+});
+it('steps past stale and oversized cells, stops on the ledger budget and names every stop reason',async()=>{
+ const[a]=await t.sql`INSERT INTO accounts(email) VALUES(${randomUUID()+'@example.test'}) RETURNING id`;
+ const[p]=await t.sql`INSERT INTO profiles(account_id,type,name) VALUES(${a.id},'human','Synthetic reasons profile') RETURNING id`;
+ for(const words of ['One synthetic.','Two synthetic.','Three synthetic.'])await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${p.id},${words})`;
+ const make=(over:Partial<EmbeddingShadowManifest>):EmbeddingShadowManifest=>({version:'embedding2-shadow-v1',accountId:a.id,profiles:[{id:p.id,epoch:'0'}],targetSpace:EMBEDDING_2_SPACE.id,approvedDbSha256:'a'.repeat(64),expiresAt:new Date(Date.now()+3600000).toISOString(),maxInventoryCells:10,maxCellsPerInvocation:10,maxRequests:10,maxFormattedInputBytes:1000000,maxDurationMs:60000,operationalAllowanceUsd:.5,...over});
+ const client={model:EMBEDDING_2_SPACE.id,dimensions:768,embed:vi.fn(async()=>vec())};
+ // Budget: one request allowed; the second reservation is refused before HTTP.
+ const tight=make({maxRequests:1}),tightHash=embeddingShadowManifestHash(tight);await prepareEmbeddingShadowBuild(t.db,tight,tightHash);
+ expect(await runEmbeddingShadowBatch(t.db,tight,tightHash,{client})).toMatchObject({completedCells:1,stoppedBecause:'budget',moreWork:true});expect(client.embed).toHaveBeenCalledTimes(1);
+ // Cell limit: one cell per invocation under a fresh manifest.
+ const one=make({maxCellsPerInvocation:1}),oneHash=embeddingShadowManifestHash(one);
+ expect(await runEmbeddingShadowBatch(t.db,one,oneHash,{client})).toMatchObject({completedCells:1,stoppedBecause:'cell_limit',moreWork:true});
+ // A stale attempt under a manifest (dispatch window closed) is final for that manifest.
+ const[w]=await t.sql`SELECT id,requested_version::text AS v FROM embedding_index_work WHERE profile_id=${p.id} AND requested_version>completed_version ORDER BY requested_version,id LIMIT 1`;
+ const staleManifest=make({operationalAllowanceUsd:.7}),staleHash=embeddingShadowManifestHash(staleManifest);
+ await t.sql`INSERT INTO embedding_index_attempts(account_id,profile_id,request_key,dispatch_family,purpose,manifest_hash,space,source_kind,source_id,input_scope,input_hash,input_bytes,status,finished_at)
+  SELECT ${a.id},${p.id},${'index:'+staleHash+':'+w.id+':'+w.v+':0:1'},'index','migration',${staleHash},space,source_kind,source_id,input_scope,${'f'.repeat(64)},10,'stale',now() FROM embedding_index_work WHERE id=${w.id}`;
+ expect(await runEmbeddingShadowBatch(t.db,staleManifest,staleHash,{client})).toMatchObject({completedCells:0,stoppedBecause:'none_left',moreWork:false,refusedUnderManifest:{prior_attempt:1,total:1}});
+ // Oversized source: stepped past (no attempt), the rest of a manifest still progresses.
+ await t.sql`UPDATE inspirations SET text=${'x'.repeat(49000)} WHERE id=(SELECT source_id FROM embedding_index_work WHERE id=${w.id})`;
+ const big=make({operationalAllowanceUsd:.8}),bigHash=embeddingShadowManifestHash(big),calls=client.embed.mock.calls.length;
+ const r=await runEmbeddingShadowBatch(t.db,big,bigHash,{client});
+ expect(r).toMatchObject({stoppedBecause:'none_left',moreWork:false,refusedUnderManifest:{input_too_large:1}});expect(client.embed).toHaveBeenCalledTimes(calls);
 });

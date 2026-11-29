@@ -43,7 +43,7 @@ class OperatorContract(unittest.TestCase):
                     self.assertEqual(command[command.index("--function-name") + 1], operator.ARN)
                     self.assertEqual(command[command.index("--invocation-type") + 1], "Event")
                     self.assertEqual(command[command.index("--payload") + 1], '{"mode":"enqueue"}')
-                    self.assertEqual(command[-1], "/dev/null"); wake_calls.append(command)
+                    self.assertIn("/dev/null", command); wake_calls.append(command)
                     self.assertEqual(kwargs["env"]["AWS_MAX_ATTEMPTS"], "1")
                     if wake_unknown: raise operator.subprocess.TimeoutExpired(command, 20)
                     return type("Result", (), {"returncode": 0 if wake_ok else 1, "stdout": json.dumps({"status": 202}), "stderr": ""})()
@@ -284,6 +284,36 @@ class ProductionTarget(unittest.TestCase):
     def test_pins_are_current(self):
         r = operator.subprocess.run([sys.executable, str(source.parent / "sync_pins.py"), "--check"], capture_output=True, text=True, timeout=10)
         self.assertEqual(r.returncode, 0, r.stdout); self.assertIn("pins current", r.stdout)
+
+    def test_shared_attestation_refuses_each_mismatch_before_returning(self):
+        c = operator.common; t = dict(c.TARGETS["production"])
+        good = "postgres" + "://u:PRIVATE_P@ep-x-pooler.us-east-1.aws.neon.tech/db?sslmode=require"
+        def reader(meta, account="182498323408"):
+            return lambda args: {"account": account} if args[0] == "sts" else meta
+        base = {"arn": t["arn"], "stage": "production", "app": json.dumps({"name": "waka", "stage": "production"}), "db": good}
+        t["db"] = operator.digest(good.encode())
+        with patch.dict(c.TARGETS["production"], {"db": t["db"]}):
+            t = c.TARGETS["production"]
+            self.assertEqual(c.attest_worker(t, reader(base), operator.digest)["db"], good)
+            cases = [(reader(base, "000000000000"), "account"), (reader({**base, "app": "{"}), "app"), (reader({**base, "stage": "development"}), "runtime"),
+                     (reader({**base, "app": json.dumps({"name": "waka", "stage": "development"})}), "runtime"), (reader({**base, "arn": operator.ARN}), "runtime"),
+                     (reader({**base, "db": good.replace("ep-x", "ep-y")}), "independent_fingerprint")]
+            for read, code in cases:
+                with self.assertRaises(operator.Refusal) as caught: c.attest_worker(t, read, operator.digest)
+                self.assertEqual(caught.exception.code, code)
+            for bad in [good.replace("sslmode=require", "sslmode=disable"), good.replace("-pooler", ""), good.replace("us-east-1", "us-west-2"), good.replace("u:PRIVATE_P@", "")]:
+                with patch.dict(c.TARGETS["production"], {"db": operator.digest(bad.encode())}):
+                    with self.assertRaises(operator.Refusal) as caught: c.attest_worker(c.TARGETS["production"], reader({**base, "db": bad}), operator.digest)
+                    self.assertEqual(caught.exception.code, "topology")
+
+    def test_shared_aws_reader_is_bounded_and_never_returns_stderr(self):
+        calls = []
+        def run(command, **kw):
+            calls.append((command, kw)); return type("R", (), {"returncode": 1, "stdout": "", "stderr": "PRIVATE AccessDeniedException"})()
+        with patch.object(operator.subprocess, "run", side_effect=run):
+            with self.assertRaises(operator.Refusal) as caught: operator.common.aws(["sts", "get-caller-identity"])
+        self.assertEqual(caught.exception.code, "AccessDeniedException"); command, kw = calls[0]
+        self.assertIn("--cli-connect-timeout", command); self.assertEqual(kw["timeout"], 12); self.assertEqual(kw["env"]["AWS_PAGER"], ""); self.assertEqual(kw["env"]["AWS_MAX_ATTEMPTS"], "1")
 
     def test_tampered_target_table_is_reported_as_targets_guard(self):
         with tempfile.TemporaryDirectory() as folder:

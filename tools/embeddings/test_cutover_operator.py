@@ -109,7 +109,7 @@ class ProductionTarget(unittest.TestCase):
      try:code,refusal=op.main(),None
      except op.Refusal as e:code,refusal=None,e.code
    for text in [out.getvalue(),err.getvalue()]:self.assertNotIn('PRIVATE',text)
-   return {'code':code,'refusal':refusal,'events':events,'children':children,'asked':asked.call_count,'stderr':err.getvalue(),'sqlMayHaveStarted':op.sql_may_have_started}
+   return {'code':code,'refusal':refusal,'events':events,'children':children,'asked':asked.call_count,'stderr':err.getvalue(),'out':out.getvalue(),'sqlMayHaveStarted':op.sql_may_have_started}
  def test_unpinned_or_unidentified_production_refuses_before_any_tool(self):
   self.assertRegex(op.TARGETS['production']['db'],r'^(|[a-f0-9]{64})$')
   r=self.call(pin=False);self.assertEqual(r['refusal'],'production_unpinned');self.assertEqual(r['events'],[])
@@ -166,4 +166,10 @@ class DefiniteRefusal(unittest.TestCase):
   with patch.object(op.common,'definite_c1_refusal',return_value={'code':'stale','phase':'sql','sqlMayHaveStarted':True,'outcome':'refused_before_commit'}):
    r=t.call(answer=True)
   self.assertEqual(r['code'],1);self.assertFalse(r['sqlMayHaveStarted'])
+ def test_stale_refusal_sends_the_operator_to_reconcile_first(self):
+  t=ProductionTarget()
+  for code,words in [('stale','C1_reconcile read for this intent before anything else'),('busy','committed nothing (refused before COMMIT)')]:
+   with patch.object(op.common,'definite_c1_refusal',return_value={'code':code,'phase':'sql','sqlMayHaveStarted':True,'outcome':'refused_before_commit'}):
+    r=t.call(answer=True)
+   v=json.loads(r['out'].strip().splitlines()[-1]);self.assertIn(words,v['recovery']);self.assertNotIn('nothing was activated',v['recovery'])
 if __name__=='__main__':unittest.main()

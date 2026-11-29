@@ -15,7 +15,10 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
+import subprocess
 import sys
+from urllib.parse import parse_qs, urlparse
 import tempfile
 import uuid
 
@@ -36,7 +39,8 @@ RECOVERY = {
     "D1": "paid outcome may be unknown: do not rerun; run C0 with reconcileManifestHash and continue only if unresolvedAttempts.total is 0",
     "R1_signal": "do not rerun; run C0 and inspect the signal's work and attempts before any further recovery",
     "C1": "never rerun C1; run a C1_reconcile read operation for this intent",
-    "C1_not_activated": "nothing was activated (refused before COMMIT); refresh C0 and prepare a new C1 operation if still wanted",
+    "C1_not_committed": "this invocation committed nothing (refused before COMMIT); fix the cause, refresh C0 and prepare a new C1 operation if still wanted",
+    "C1_state_mismatch": "this invocation committed nothing, but the live state no longer matches this intent and may already be activated: run a C1_reconcile read for this intent before anything else",
 }
 
 
@@ -201,3 +205,78 @@ def definite_c1_refusal(returncode, timed_out, stdout, mode, operation_sha):
 
 def failure_after_spawn(mode):
     return {"childStarted": True, "writeOrDispatchOutcomeMayBeUnknown": True, "recovery": RECOVERY.get(mode, "do not rerun; reconcile first")}
+
+
+# ---- Shared attestation flow (identical for every wrapper) -----------------
+AWS_ERRORS = ["AccessDeniedException", "AccessDenied", "ExpiredToken", "ThrottlingException", "ResourceNotFoundException"]
+
+
+def aws(args):
+    """One bounded AWS CLI read: no retries, no pager, closed error codes,
+    bounded stdout. Never returns stderr text."""
+    r = subprocess.run(["aws", *args, "--cli-connect-timeout", "5", "--cli-read-timeout", "8"], capture_output=True, text=True, timeout=12,
+                       env={**os.environ, "AWS_MAX_ATTEMPTS": "1", "AWS_PAGER": ""})
+    if r.returncode:
+        raise Refusal("aws", next((v for v in AWS_ERRORS if re.search(r"\b" + v + r"\b", r.stderr)), "aws_read_refused"))
+    if len(r.stdout.encode()) > 65536:
+        raise Refusal("aws", "aws_read_refused")
+    try:
+        return json.loads(r.stdout)
+    except Exception:
+        raise Refusal("aws", "aws_json")
+
+
+def read_private_json(path, max_bytes, approved_sha, label, allow_trailing_newline=False):
+    """Approved private input: regular non-symlink file, mode 0600, bounded,
+    exact approved SHA256 and canonical compact JSON."""
+    p = Path(path)
+    if p.is_symlink() or not p.is_file() or stat.S_IMODE(p.stat().st_mode) != 0o600 or p.stat().st_size > max_bytes:
+        raise Refusal(label, label + "_private")
+    raw = p.read_bytes()
+    if allow_trailing_newline:
+        raw = raw.rstrip(b"\n")
+    if digest(raw) != approved_sha:
+        raise Refusal(label, label + "_hash")
+    try:
+        value = json.loads(raw)
+    except Exception:
+        raise Refusal(label, "canonical_json_required")
+    if json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode() != raw:
+        raise Refusal(label, "canonical_json_required")
+    return value
+
+
+WORKER_PROJECTION = "arn:FunctionArn,app:Environment.Variables.SST_RESOURCE_App,stage:Environment.Variables.WAKA_STAGE,db:Environment.Variables.DB_CONNECTION_URL"
+D1_PROJECTION = ",router:Environment.Variables.OPENROUTER_API_KEY,collection:Environment.Variables.WAKA_OPENROUTER_DATA_COLLECTION,zdr:Environment.Variables.WAKA_OPENROUTER_REQUIRE_ZDR"
+
+
+def attest_worker(t, aws_read, digest_fn, extra_projection=""):
+    """Attest account, the exact worker ARN, app/stage, the URI's pinned
+    fingerprint (this target's and no other's) and Neon pooler/TLS topology,
+    all before any SQL. Reads are explicitly us-west-2. Returns the worker
+    metadata, whose `db` value stays in memory only."""
+    identity = aws_read(["sts", "get-caller-identity", "--region", "us-west-2", "--query", "{account:Account}", "--output", "json"])
+    if identity.get("account") != t["account"]:
+        raise Refusal("target", "account")
+    metadata = aws_read(["lambda", "get-function-configuration", "--region", "us-west-2", "--function-name", t["worker"],
+                         "--query", "{" + WORKER_PROJECTION + extra_projection + "}", "--output", "json"])
+    try:
+        app = json.loads(metadata.get("app", ""))
+    except Exception:
+        raise Refusal("target", "app")
+    if not isinstance(app, dict) or metadata.get("arn") != t["arn"] or metadata.get("stage") != t["stage"] or app.get("name") != t["appName"] or app.get("stage") != t["appStage"]:
+        raise Refusal("target", "runtime")
+    uri = metadata.get("db")
+    if not isinstance(uri, str) or not fingerprint_matches(t, digest_fn(uri.encode())):
+        raise Refusal("target", "independent_fingerprint")
+    u = urlparse(uri); q = parse_qs(u.query); tls = (q.get("sslmode") or q.get("ssl") or ["require"])[0]
+    if u.scheme not in ["postgres", "postgresql"] or not u.username or not u.password or not u.hostname or not u.hostname.endswith(".neon.tech") or "us-east-1" not in u.hostname or "-pooler" not in u.hostname or tls in ["disable", "false"]:
+        raise Refusal("target", "topology")
+    return metadata
+
+
+def attestation(t, regions=False):
+    a = {"accountId": t["account"], "stage": t["stage"], "workerArn": t["arn"], "appName": t["appName"], "appStage": t["appStage"]}
+    if regions:
+        a.update(executionRegion="us-east-1", runtimeConfigurationRegion="us-west-2")
+    return a

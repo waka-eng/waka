@@ -5,10 +5,9 @@ typed --expect-identity and, for C1, a typed per-operation confirmation.
 AWS returns full config to CLI memory; --query narrows stdout, not service IAM.
 A fatal/nonzero/missing child receipt is UNKNOWN, never mutation replay.
 """
-import argparse, hashlib, json, os, re, stat, subprocess, sys, types
+import argparse, hashlib, json, os, re, subprocess, sys, types
 from pathlib import Path
-from urllib.parse import urlparse,parse_qs
-COMMON_SHA='4269020a518d1aed6da63c82cc66578df0349118b6dec9e11548504c8cc7b9c8'
+COMMON_SHA='d95812a7970187ae1755ec57df46f85dd2ffaec780e4edec739e69d735eaabcb'
 def _load_common():
     # Execute only the shared table/gate bytes this hashed wrapper pins.
     path=Path(__file__).with_name('operator_common.py')
@@ -31,10 +30,8 @@ ARN=TARGETS['development']['arn']
 EXPECTED_DB_SHA=TARGETS['development']['db']
 def digest(v):return hashlib.sha256(v).hexdigest()
 def aws(args):
-    r=subprocess.run(['aws',*args,'--cli-connect-timeout','5','--cli-read-timeout','8'],capture_output=True,text=True,timeout=12,env={**os.environ,'AWS_MAX_ATTEMPTS':'1','AWS_PAGER':''})
-    if r.returncode or len(r.stdout.encode())>65536:raise Refusal('aws_read_refused')
-    try:return json.loads(r.stdout)
-    except Exception:raise Refusal('aws_json')
+    # The shared bounded AWS reader (tests replace this seam).
+    return common.aws(args)
 def run_cutover_child(argv,*,input,env):
     # Own exactly this spawned child. Preserve actual exit on hard timeout;
     # no process group/backend kill and no retry/uncaught-error swallowing.
@@ -72,12 +69,7 @@ def main():
     # Read and verify the bundle once; only that private copy ever runs.
     with common.verified_bundle(a.bundle,a.approved_bundle_sha) as bundle:return run_verified(a,bundle)
 def run_verified(a,bundle):
-    op=Path(a.operation)
-    if op.is_symlink() or not op.is_file() or stat.S_IMODE(op.stat().st_mode)!=0o600 or op.stat().st_size>32768:raise Refusal('operation_private')
-    body=op.read_bytes()
-    if digest(body)!=a.approved_operation_sha:raise Refusal('operation_hash')
-    operation=json.loads(body)
-    if json.dumps(operation,ensure_ascii=False,separators=(',',':')).encode()!=body:raise Refusal('canonical_json_required')
+    operation=common.read_private_json(a.operation,32768,a.approved_operation_sha,'operation')
     mode={'embedding-cutover-v1':'C1','embedding-cutover-read-v1':'C1_reconcile'}.get(operation.get('version'))
     MODE[0]=mode or 'C1'
     t=common.select_target(a.target,a.expect_identity)
@@ -99,17 +91,7 @@ def attested_run(a,operation,mode,bundle,t):
     try:check=json.loads(pre.stdout)
     except Exception:raise Refusal('schema_preflight')
     if pre.returncode or set(check)!={'passed','mode','operationSha256','intentSha256','operationKind'} or check.get('passed') is not True or check.get('mode')!='preflight' or check.get('operationSha256')!=a.approved_operation_sha or check.get('operationKind')!=mode or not re.fullmatch(r'[a-f0-9]{64}',check.get('intentSha256','')):raise Refusal('schema_preflight')
-    identity=aws(['sts','get-caller-identity','--region','us-west-2','--query','{account:Account}','--output','json'])
-    if identity.get('account')!=t['account']:raise Refusal('account')
-    projection='{arn:FunctionArn,app:Environment.Variables.SST_RESOURCE_App,stage:Environment.Variables.WAKA_STAGE,db:Environment.Variables.DB_CONNECTION_URL}'
-    runtime=aws(['lambda','get-function-configuration','--region','us-west-2','--function-name',t['worker'],'--query',projection,'--output','json'])
-    try:app=json.loads(runtime.get('app',''))
-    except Exception:raise Refusal('app')
-    if runtime.get('arn')!=t['arn'] or runtime.get('stage')!=t['stage'] or app.get('name')!='waka' or app.get('stage')!=t['stage']:raise Refusal('runtime')
-    uri=runtime.get('db')
-    if not isinstance(uri,str) or not common.fingerprint_matches(t,digest(uri.encode())):raise Refusal('independent_fingerprint')
-    u=urlparse(uri);tls=(parse_qs(u.query).get('sslmode') or parse_qs(u.query).get('ssl') or ['require'])[0]
-    if u.scheme not in ['postgres','postgresql'] or not u.username or not u.password or not u.hostname or not u.hostname.endswith('.neon.tech') or 'us-east-1' not in u.hostname or '-pooler' not in u.hostname or tls in ['disable','false']:raise Refusal('topology')
+    runtime=common.attest_worker(t,aws,digest);uri=runtime['db']
     confirmation=None
     if a.target=='production' and mode=='C1':
         # Separate typed confirmation, after attestation and before the child.
@@ -119,7 +101,7 @@ def attested_run(a,operation,mode,bundle,t):
                  "Zero provider calls. After activation, ordinary metered indexing/derivation resumes for these profiles.",
                  "Never rerun C1 after an unknown outcome: reconcile with a C1_reconcile read operation instead."],'C1',a.approved_operation_sha,a.invocation)
     if common.seconds_left(operation['expiresAt'])<=6:raise Refusal('expiry')
-    payload={'operation':operation,'operationSha256':a.approved_operation_sha,'invocationId':a.invocation,'dbUrl':uri,'attestation':{'accountId':t['account'],'stage':t['stage'],'workerArn':t['arn'],'appName':t['appName'],'appStage':t['appStage'],'executionRegion':'us-east-1','runtimeConfigurationRegion':'us-west-2'}}
+    payload={'operation':operation,'operationSha256':a.approved_operation_sha,'invocationId':a.invocation,'dbUrl':uri,'attestation':common.attestation(t,regions=True)}
     if confirmation:payload['confirmation']=confirmation
     env={k:v for k,v in os.environ.items() if k in ['PATH','LANG','LC_ALL','TZ','AWS_REGION','AWS_DEFAULT_REGION']};env['WAKA_BACKGROUND_JOB_AUTODRAIN']='0'
     # Hard dedicated-child boundary. A stalled JS process is killed by6s;
@@ -131,9 +113,11 @@ def attested_run(a,operation,mode,bundle,t):
     if child_deadline:raise Refusal('deadline')
     refused=common.definite_c1_refusal(r.returncode,child_deadline,r.stdout,mode,a.approved_operation_sha)
     if refused:
-        # The child proved nothing committed; report its closed refusal, not UNKNOWN.
+        # The child proved THIS invocation committed nothing; report its closed
+        # refusal, not UNKNOWN. A stale/scope refusal means the live state no
+        # longer matches the intent, which may itself be an earlier activation.
         sql_may_have_started=False
-        print(json.dumps({'passed':False,'code':refused['code'],'phase':refused['phase'],'sqlMayHaveStarted':refused['sqlMayHaveStarted'],'childExit':child_exit,'childDeadlineReached':False,'outcome':refused['outcome'],'activationReplayAuthorized':False,'writeOrDispatchOutcomeMayBeUnknown':False,'recovery':common.RECOVERY['C1_not_activated']}));return 1
+        print(json.dumps({'passed':False,'code':refused['code'],'phase':refused['phase'],'sqlMayHaveStarted':refused['sqlMayHaveStarted'],'childExit':child_exit,'childDeadlineReached':False,'outcome':refused['outcome'],'activationReplayAuthorized':False,'writeOrDispatchOutcomeMayBeUnknown':False,'recovery':common.RECOVERY['C1_state_mismatch' if refused['code'] in ['stale','scope'] else 'C1_not_committed']}));return 1
     receipt=receipt_acceptance(r,mode,a.approved_operation_sha,a.approved_bundle_sha,check['intentSha256'])
     receipt.update(childExit=child_exit,childDeadlineReached=child_deadline)
     print(json.dumps(receipt,separators=(',',':')));return 0
