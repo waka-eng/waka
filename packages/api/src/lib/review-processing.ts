@@ -5,6 +5,7 @@ import {parseTopOfMindRefreshResult} from './top-of-mind-refresh-status.js';
 import {enqueueReviewAnswerDerivation,enqueueTopOfMindRefresh,STALE_LOCK_SECONDS,wakeCommittedBackgroundJobs} from './queue.js';
 import {personalPrincipleSupportCurrent} from './personal-output.js';
 import {PRINCIPLE_MIN_SIGNALS} from './principle-generation.js';
+import {embeddingPolicyWaitBlocked} from './embedding-policy-wait.js';
 
 type Database=ReturnType<typeof getDb>;
 type Reader=Pick<Database,'execute'>;
@@ -51,7 +52,8 @@ async function rowsForReview(db:Reader,profileId:string,sessionId:string){
     (d.locked_at IS NULL OR d.locked_at<now()-${STALE_LOCK_SECONDS}*interval '1 second') AS "derivationExpired",
     (r.locked_at IS NULL OR r.locked_at<now()-${STALE_LOCK_SECONDS}*interval '1 second') AS "readingExpired",
     d.attempts>=d.max_attempts AS "derivationExhausted",r.attempts>=r.max_attempts AS "readingExhausted",
-    d.run_after::text AS "derivationRunAfter",r.run_after::text AS "readingRunAfter",
+    CASE WHEN NOT ${embeddingPolicyWaitBlocked('d')} THEN d.run_after::text END AS "derivationRunAfter",
+    CASE WHEN NOT ${embeddingPolicyWaitBlocked('r')} THEN r.run_after::text END AS "readingRunAfter",
     EXISTS(SELECT 1 FROM review_signal_support s WHERE s.profile_id=a.profile_id AND s.answer_id=a.id
       AND s.material_hash=p.material_hash AND s.verdict='unresolved') AS unresolved
     FROM review_answers a LEFT JOIN review_answer_processing p ON p.profile_id=a.profile_id AND p.answer_id=a.id

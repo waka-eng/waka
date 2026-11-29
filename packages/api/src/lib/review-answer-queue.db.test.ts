@@ -10,7 +10,8 @@ import {createTestDatabase,type TestDatabase} from '../../test/helpers/index.js'
 import {createReviewSession} from './review-sessions.js';
 import {getDb} from './db.js';
 import {setDefaultModelProviderForTests,type ModelProvider,type ReviewAnswerDerivationInput,type ReviewAnswerDerivationResult,type TopOfMindSynthesisInput} from './model-provider.js';
-import {postgresBackgroundJobStore,processBackgroundJob,reserveReviewModelRun} from './queue.js';
+import {drainBackgroundJobs,postgresBackgroundJobStore,processBackgroundJob,reserveReviewModelRun} from './queue.js';
+import {EMBEDDING_2_SPACE} from './embedding-2-space.js';
 import {MODEL_BUDGET_JOBS_PER_ACCOUNT} from './model-budget.js';
 import {loadReviewProcessingStatus,recordReviewReadingResult,recoverReviewProcessing} from './review-processing.js';
 
@@ -37,10 +38,10 @@ beforeEach(async()=>{
   }));
 });
 afterAll(async()=>{setDefaultModelProviderForTests(null);vi.unstubAllGlobals();vi.unstubAllEnvs();await getDb().$client.end();await t?.cleanup();process.env.DB_CONNECTION_URL=connectionString;});
-async function fixture(){
+async function fixture(active=true){
   const [account]=await t.sql`INSERT INTO accounts(email) VALUES(${`review-queue-${++sequence}@example.test`}) RETURNING id`;
   const [profile]=await t.sql`INSERT INTO profiles(account_id,type,name) VALUES(${account.id},'human','Owner') RETURNING id`;
-  await enableFixtureEmbedding2(t,profile.id as string);
+  if(active)await enableFixtureEmbedding2(t,profile.id as string);
   const [origin]=await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${profile.id},'Room for something unplanned') RETURNING id`;
   const session=(await createReviewSession(t.db as never,profile.id,{id:randomUUID(),inspirationIds:[origin.id]}))!;
   const answerId=randomUUID();
@@ -71,6 +72,99 @@ it('reads pending without creating work and completes through the real reading p
   expect(await status(f)).toMatchObject({phase:'ready',completedCount:1,result});
   await postgresBackgroundJobStore.markSucceeded(reading!,result!);
   expect(await status(f)).toMatchObject({phase:'ready',result});
+});
+
+it.each(['missing','rejected'])('parks a %s policy and completes the original review once enrollment is valid', async policy => {
+  const f = await fixture(false);
+  if (policy === 'rejected') await t.sql`UPDATE profile_embedding_indexes
+    SET active_space=${EMBEDDING_2_SPACE.id},active_epoch=1,active_threshold_policy='synthetic-rejected-policy' WHERE profile_id=${f.profileId}`;
+  else await t.sql`DELETE FROM profile_embedding_indexes WHERE profile_id=${f.profileId}`;
+  const [request] = await t.sql`SELECT id,request_version::text FROM background_jobs WHERE type='derive_review_answer'`;
+  const due = new Date(Date.now()+15000);
+  expect(await drainBackgroundJobs({limit:1,now:due})).toMatchObject({claimed:1,held:1,failed:0});
+  expect(await status(f)).toMatchObject({phase:'pending',completedCount:0,canRetry:false,runAfter:null});
+  expect(await recoverReviewProcessing(t.db as never,f.profileId,f.sessionId)).toMatchObject({phase:'pending',canRetry:false});
+  expect(await t.sql`SELECT status,attempts,request_version::text,last_error,payload->>'embeddingPolicyWaitVersion' AS waiting
+    FROM background_jobs WHERE id=${request.id}`).toEqual([{
+      status:'pending',attempts:0,request_version:request.request_version,last_error:null,waiting:request.request_version,
+    }]);
+  expect(await drainBackgroundJobs({now:due})).toMatchObject({claimed:0});
+  expect(derive).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(await t.sql`SELECT id FROM review_model_runs WHERE job_id=${request.id}`).toHaveLength(0);
+
+  await enableFixtureEmbedding2(t,f.profileId);
+  expect(await drainBackgroundJobs({limit:1,now:due})).toMatchObject({claimed:1,succeeded:1,failed:0});
+  expect(await t.sql`SELECT status,attempts,request_version::text,completed_version::text FROM background_jobs WHERE id=${request.id}`)
+    .toEqual([{status:'succeeded',attempts:1,request_version:request.request_version,completed_version:request.request_version}]);
+  expect(derive).toHaveBeenCalledOnce();
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(await t.sql`SELECT id FROM review_model_runs WHERE job_id=${request.id}`).toHaveLength(1);
+  expect(await t.sql`SELECT id FROM signals WHERE profile_id=${f.profileId}`).toHaveLength(1);
+});
+
+it('rechecks a changed parked review and completes its no-source path without enrollment', async () => {
+  const f = await fixture(false);
+  const due = new Date(Date.now()+16000);
+  const [request] = await t.sql`SELECT id,request_version::text FROM background_jobs WHERE type='derive_review_answer'`;
+  expect(await drainBackgroundJobs({now:due})).toMatchObject({claimed:1,held:1});
+  await t.sql`DELETE FROM inspirations WHERE id=${f.originId} AND profile_id=${f.profileId}`;
+  expect(await drainBackgroundJobs({now:due})).toMatchObject({claimed:1,succeeded:1,failed:0});
+  expect(await status(f)).toMatchObject({phase:'ready',completedCount:1,canRetry:false});
+  const [after] = await t.sql`SELECT status,request_version::text,completed_version::text FROM background_jobs WHERE id=${request.id}`;
+  expect(after).toMatchObject({status:'succeeded',completed_version:after.request_version});
+  expect(BigInt(after.request_version)).toBeGreaterThan(BigInt(request.request_version));
+  expect(derive).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('holds linked review before its model call and preserves the model meter if policy changes after support is saved', async () => {
+  const f = await fixture();
+  const first = await claim();
+  await processBackgroundJob(first);
+  await postgresBackgroundJobStore.markSucceeded(first,null);
+  const [linked] = await t.sql`SELECT signal_id FROM signal_review_evidence WHERE answer_id=${f.answerId}`;
+  expect(linked).toBeDefined();
+  await t.sql`UPDATE review_answers SET answer='I leave room to reconsider plans and revisit them after a trial.' WHERE id=${f.answerId}`;
+  await t.sql`UPDATE profile_embedding_indexes SET active_threshold_policy='synthetic-rejected-policy' WHERE profile_id=${f.profileId}`;
+  await t.sql`UPDATE background_jobs SET run_after=now()+interval '1 day' WHERE type<>'derive_review_answer' AND status='pending'`;
+  derive.mockClear();vi.mocked(fetch).mockClear();
+  const now = new Date(Date.now()+15000);
+  expect(await drainBackgroundJobs({limit:1,now})).toMatchObject({claimed:1,held:1,failed:0});
+  expect(derive).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(await t.sql`SELECT id FROM review_model_runs WHERE job_id=${first.id}`).toHaveLength(1);
+  const [stale] = await t.sql`SELECT review_evidence_current(${f.profileId},${linked.signal_id},${f.answerId}) AS current`;
+  expect(stale.current).toBe(false);
+
+  await enableFixtureEmbedding2(t,f.profileId);
+  // Impose policy drift only after the fenced support write. This is a
+  // local interleaving fixture; it does not model a supported reverse cutover.
+  await t.sql`CREATE FUNCTION drift_after_fixture_review_support() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      IF NEW.derived_at IS NULL THEN UPDATE profile_embedding_indexes SET active_threshold_policy='synthetic-rejected-policy'
+        WHERE profile_id=NEW.profile_id; END IF;
+      RETURN NEW;
+    END $$`;
+  await t.sql`CREATE TRIGGER drift_after_fixture_review_support AFTER UPDATE ON review_answer_processing
+    FOR EACH ROW EXECUTE FUNCTION drift_after_fixture_review_support()`;
+  try {
+    expect(await drainBackgroundJobs({limit:1,now:new Date(now.getTime()+1000)})).toMatchObject({claimed:1,held:1,failed:0});
+    expect(derive).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({discover:false,claims:[expect.objectContaining({signalId:linked.signal_id})]}));
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await t.sql`SELECT id FROM review_model_runs WHERE job_id=${first.id}`).toHaveLength(2);
+  } finally {
+    await t.sql`DROP TRIGGER drift_after_fixture_review_support ON review_answer_processing`;
+    await t.sql`DROP FUNCTION drift_after_fixture_review_support()`;
+  }
+  await enableFixtureEmbedding2(t,f.profileId);
+  const [parked] = await t.sql`SELECT request_version::text FROM background_jobs WHERE id=${first.id}`;
+  expect(await drainBackgroundJobs({limit:1,now:new Date(now.getTime()+2000)})).toMatchObject({claimed:1,succeeded:1,failed:0});
+  expect(derive).toHaveBeenCalledTimes(2);
+  expect(derive).toHaveBeenLastCalledWith(expect.objectContaining({discover:true}));
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(await t.sql`SELECT request_version::text,completed_version::text FROM background_jobs WHERE id=${first.id}`)
+    .toEqual([{request_version:parked.request_version,completed_version:parked.request_version}]);
 });
 it('keeps the exact earlier publication when extraction finishes later and its queue row is gone',async()=>{
   const f=await fixture(),job=await claim();await processBackgroundJob(job);

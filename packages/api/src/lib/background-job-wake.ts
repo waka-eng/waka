@@ -7,6 +7,7 @@ import { getDb } from './db.js';
 import { signalDerivationSlotAvailable, STALE_LOCK_SECONDS } from './queue.js';
 import { recordOperationalFault } from './operational-fault.js';
 import { BackgroundJobHeldError } from './background-job-hold.js';
+import { embeddingPolicyWaitBlocked } from './embedding-policy-wait.js';
 
 export type BackgroundJobWake =
   | { kind: 'pending'; profileId: string; runAfter: string; token: string }
@@ -125,6 +126,7 @@ export async function cancelBackgroundJobWakes(payloads: unknown[]): Promise<voi
         const [held] = await getDb().execute<{ present: boolean }>(sql`SELECT EXISTS(SELECT 1 FROM background_jobs job
           WHERE job.profile_id=${wake.profileId}::uuid AND job.status='pending' AND job.locked_at IS NULL
             AND job.attempts<job.max_attempts AND job.run_after=${wake.runAfter}::timestamptz
+            AND NOT ${embeddingPolicyWaitBlocked('job')}
             AND job.payload->'pendingWake'->>'token'=${wake.token} AND ${supported('job')}) AS present`);
         if (held?.present) continue;
       }
@@ -156,6 +158,7 @@ export async function prepareBackgroundJobWake(value: unknown, now = new Date())
     const [row] = await getDb().execute<{ ready: boolean }>(sql`SELECT EXISTS(SELECT 1 FROM background_jobs job
       WHERE job.profile_id=${wake.profileId}::uuid AND job.status='pending' AND job.locked_at IS NULL AND job.attempts<job.max_attempts
         AND job.run_after=${wake.runAfter}::timestamptz AND job.run_after<=${at}::timestamptz AND ${supported('job')}
+        AND NOT ${embeddingPolicyWaitBlocked('job')}
         AND (job.payload->'pendingWake'->>'token'=${wake.token} OR ${pendingMissing()})) AS ready`);
     return row?.ready === true;
   }
@@ -181,6 +184,7 @@ export async function prepareBackgroundJobWake(value: unknown, now = new Date())
 
 function pendingMissing() {
   return sql`job.status='pending' AND job.locked_at IS NULL AND job.attempts<job.max_attempts AND ${supported('job')}
+    AND NOT ${embeddingPolicyWaitBlocked('job')}
     AND ${signalDerivationSlotAvailable(sql`now()`, 'job')}
     AND (job.payload->'pendingWake'->>'runAfter' IS DISTINCT FROM ${stamp('job', 'run_after')}
       OR job.payload->'pendingWake'->>'profileId' IS DISTINCT FROM job.profile_id::text
@@ -209,6 +213,7 @@ export async function recoverBackgroundJobWakes(targetArn?: string, profileId?: 
       WITH previous AS (SELECT job.id,job.payload->'pendingWake' AS old_wake FROM background_jobs job
         WHERE profile_id=${wake.profileId}::uuid AND status='pending' AND locked_at IS NULL AND attempts<max_attempts
           AND run_after=${wake.runAfter}::timestamptz AND ${supported('job')}
+          AND NOT ${embeddingPolicyWaitBlocked('job')}
           AND ${signalDerivationSlotAvailable(sql`now()`, 'job')} FOR UPDATE),
       updated AS (UPDATE background_jobs job SET payload=jsonb_set(job.payload,'{pendingWake}',${JSON.stringify(wake)}::jsonb)
         FROM previous WHERE job.id=previous.id RETURNING previous.old_wake)

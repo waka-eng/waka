@@ -2,6 +2,8 @@ import {embedDiscoveryCandidates,commitDiscoveryEmbeddings} from './embedding-di
 import {EMBEDDING_2_SPACE} from './embedding-2-space.js';
 import {embeddingPolicySql,parseEmbeddingPolicy,embeddingRetrievalMinimum,embeddingCandidateRules,type EmbeddingIndexPolicy} from "./embedding-policy.js";
 import {createEmbeddingClient,embeddingInSpace,embeddingSpaceForClient,embeddingInputHash} from './embedding-provider.js';
+import {EmbeddingPolicyWait,requireDerivationEmbedding} from './embedding-policy-wait.js';
+import {readEmbeddingIndexSource} from './embedding-index-source.js';
 /**
  * Layer 2 — turning one inspiration into evidence for the profile's signals.
  *
@@ -61,7 +63,7 @@ import {
 import {effectiveAttachmentText} from './attachment-material.js';
 import { normalizeSupportedLocale } from "./locales.js";
 import { assertMaterialCurrent, loadInspirationMaterial, relatedMaterialIdentity, resolveMaterialQuote } from "./inspiration-material.js";
-import { reviewSignalSupport, SupportSourceUnavailableError } from "./signal-support-review.js";
+import { loadSupportClaims, reviewSignalSupport, SupportSourceUnavailableError } from "./signal-support-review.js";
 import { applySignalSupportReview } from "./signal-support-apply.js";
 import { bindInspirationReading, finishInspirationDerivation, isInspirationDerivationRecorded, readInspirationRevision,
   type ClaimedDerivationRequest, type DerivationProcessingInput } from "./inspiration-processing.js";
@@ -160,13 +162,13 @@ export async function deriveSignalsForInspiration(
   if (input.supportOnly && deps.processingRequest) throw new Error('Support-only work cannot certify source derivation');
   const now = deps.now ?? new Date();
 
-  const [inspirationRow] = await db
-    .select()
+  const [source] = await db
+    .select({ inspiration: inspirations, embeddingPolicy: input.supportOnly ? sql`NULL` : embeddingPolicySql(sql`"inspirations"."profile_id"`) })
     .from(inspirations)
     .where(and(eq(inspirations.id, input.inspirationId), isNull(inspirations.memoryExcludedAt)))
     .limit(1);
 
-  if (!inspirationRow) {
+  if (!source) {
     return {
       status: "missing_inspiration",
       inspirationId: input.inspirationId,
@@ -177,12 +179,14 @@ export async function deriveSignalsForInspiration(
       promotedSignalIds: [],
     };
   }
+  const inspirationRow = source.inspiration;
 
   /* THE DERIVING PROFILE IS WHERE SIGNALS LAND — the inspiration's own
      owner. Everything downstream of extraction keys off it: the
      existing-statement scan, the match targets, the advisory lock, the mint. */
   const profileId = inspirationRow.profileId;
   let supportReview: SignalDerivationResult["supportReview"];
+  let supportDispatched = false;
   let reviewedMaterialHash: string | null = null;
   const emptyResult = (status: SignalDerivationResult["status"]): SignalDerivationResult => ({
     status, inspirationId: inspirationRow.id, profileId, candidateCount: 0,
@@ -209,6 +213,33 @@ export async function deriveSignalsForInspiration(
       return emptyResult("no_candidates");
     }
   }
+  if (!input.supportOnly && !deps.embeddingClient) {
+    try {
+      requireDerivationEmbedding(parseEmbeddingPolicy(profileId, source.embeddingPolicy));
+    } catch (error) {
+      // A blank, settled source with no linked claims has nothing to send.
+      // Recheck both facts under the ordinary derivation and source fences.
+      if (!(error instanceof EmbeddingPolicyWait) || inspirationRow.text.trim()) throw error;
+      const settled = await db.transaction(async tx => {
+        await acquireSignalDerivationLock(tx, profileId);
+        const material = await loadInspirationMaterial(tx, profileId, inspirationRow.id, 'personal', true);
+        if (!material) return 'missing_inspiration' as const;
+        if (material.attachmentRows.some(row => row.status !== 'ready' && row.status !== 'unavailable')) return null;
+        const source = await readEmbeddingIndexSource(tx, {
+          profile_id: profileId, source_id: inspirationRow.id, source_kind: 'inspiration', input_scope: 'personal',
+        });
+        if (source.eligible || (await loadSupportClaims(tx, profileId, profileId, inspirationRow.id)).length) return null;
+        await deps.beforeCommit?.(tx);
+        if (deps.processingRequest) await finishInspirationDerivation(tx, processingInput(material.identity.revision), {
+          complete: true, requestReading: () => requestReading(tx),
+        });
+        return 'no_candidates' as const;
+      });
+      if (!settled) throw error;
+      await wakeCommittedBackgroundJobs();
+      return emptyResult(settled);
+    }
+  }
   const provider = deps.modelProvider ?? (await getDefaultModelProvider());
   // Planning large-source coverage reads the source too; a source deleted
   // mid-run is the same ordinary outcome as below, not a retryable fault.
@@ -229,6 +260,7 @@ export async function deriveSignalsForInspiration(
     const review = await reviewSignalSupport(db, { ownerProfileId: inspirationRow.profileId,
       inspirationId: inspirationRow.id,
       provider, maxCalls: 1, reuseCurrentAssessments: true });
+    supportDispatched = review.calls > 0;
     if (review.status !== "current") throw new Error("Source material changed during support assessment");
     reviewedMaterialHash = review.material.hash;
     const applied = review.calls > 0 ? await applySignalSupportReview(db, review, { beforeCommit: deps.beforeCommit,
@@ -258,7 +290,7 @@ export async function deriveSignalsForInspiration(
   }
   const [profileRows, existingStatements, existingCategories] = await Promise.all([
     db
-      .select({ preferredLocale: profiles.preferredLocale,embeddingPolicy:embeddingPolicySql(profileId) })
+      .select({ preferredLocale: profiles.preferredLocale, embeddingPolicy: embeddingPolicySql(profileId) })
       .from(profiles)
       .where(eq(profiles.id, profileId))
       .limit(1),
@@ -292,7 +324,8 @@ export async function deriveSignalsForInspiration(
       .limit(MAX_EXISTING_CATEGORIES),
   ]);
 
-  const embeddingPolicy=parseEmbeddingPolicy(profileId,profileRows[0]?.embeddingPolicy);
+  const embeddingPolicy = parseEmbeddingPolicy(profileId, profileRows[0]?.embeddingPolicy);
+  if (!deps.embeddingClient) requireDerivationEmbedding(embeddingPolicy, supportDispatched);
   const embeddingClient=deps.embeddingClient??createEmbeddingClient(undefined,embeddingPolicy);
 
   /*
