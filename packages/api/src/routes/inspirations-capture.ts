@@ -34,7 +34,7 @@ import type { AuthenticatedSession } from "../lib/session.js";
 import { standingKey } from "../lib/mcp-reads.js";
 import { validationDetails } from "../lib/validation.js";
 import { requestSignalDerivation } from "../lib/inspiration-derivation-requests.js";
-import { enqueueEnrichAttachment, enqueueHunchAfterSave, wakeCommittedBackgroundJobs } from "../lib/queue.js";
+import { enqueueEnrichAttachment, enqueueHunchAfterSave, enqueueSaveReaction, wakeCommittedBackgroundJobs } from "../lib/queue.js";
 import { assertAttachmentKeysUnused, prepareInspirationAttachments, InspirationAttachmentError, type AttachmentHead } from '../lib/inspiration-attachments.js';
 import { attachmentSelection, serializeAttachment } from './attachments.js';
 import { inspirationSaveFailure, parseInspirationSaveRequestId, runInspirationSave } from '../lib/inspiration-save-requests.js';
@@ -273,6 +273,22 @@ export function registerCaptureRoutes(
         /* Before any reading exists, a save with words asks for a hunch
            (insight goal, phase 3); an agent's own observation does not. */
         if (parsed.data.text && source === "app") await enqueueHunchAfterSave(target.profileId, inserted.id, tx);
+        /* And the creature says one line back about it (founder,
+           2026-11-28), in the same commit so the worker can start at once.
+           A save with something still to be read (a picture, a link, a
+           recording) is answered once that read lands instead, so the line
+           sees it (`enqueueSaveReactionAfterRead`). */
+        /* DECIDED ONCE, HERE (code review round 3): only the person at
+           the app, on their own wall. An agent session sending source
+           "app" and a keeper key (an MCP config file, no bubble to answer
+           in) never get one, and nothing after a read can start one this
+           did not decide on. */
+        const personAtApp = !session.keyScoped && session.profile.type === "human";
+        if (personAtApp && source === "app" && target.profileId === session.profile.id) {
+          const reading = insertedAttachments.some((row) => row.enrichmentStatus === "pending");
+          if (reading) await enqueueSaveReaction(target.profileId, inserted.id, tx, { waitingForRead: true });
+          else if (parsed.data.text.trim()) await enqueueSaveReaction(target.profileId, inserted.id, tx);
+        }
         const saved={inspirationId:inserted.id,reflectionId:null,processing:processing.receipt};
         return {...saved,response:origin?await readSavedInspiration(tx,target.profileId,saved):{inspiration:{...serializeInspirationDetail(inserted,{attachments:insertedAttachments.map(serializeAttachment),reflections:insertedReflections}),conversationOrigin:null},processing:processing.receipt}};
       }, (tx, saved) => readSavedInspiration(tx, target.profileId, saved));

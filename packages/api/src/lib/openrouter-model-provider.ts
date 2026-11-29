@@ -31,6 +31,8 @@ import {
   buildReflectionQuestionRequest,
   buildHunchRequest,
   parseHunch,
+  buildSaveReactionRequest,
+  parseSaveReaction,
   buildReviewQuestionRequest,
   buildConversationReplyRequest,
   parseConversationReply,
@@ -180,6 +182,11 @@ export function createOpenRouterModelProvider(): ModelProvider {
       const payload = await callOpenRouter(topOfMindRequest(buildHunchRequest(input), 'WAKA_MODEL_SYNTHESIZE', 'hunch'), "hunch");
       if (payload === null || payload === MODEL_DECLINED) throw new ModelDidNotAnswerError("hunch");
       return parseHunch(payload, input);
+    },
+    async reactToSave(input) {
+      const payload = await ask(() => buildSaveReactionRequest(input), "save reaction", "WAKA_MODEL_REFLECT", "save_reaction");
+      if (payload === null || payload === MODEL_DECLINED) throw new ModelDidNotAnswerError("save reaction");
+      return parseSaveReaction(payload);
     },
     async askReflectionQuestion(input) {
       const payload = await ask(

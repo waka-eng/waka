@@ -164,6 +164,9 @@ export function apiMockFrom(_facts: WorldFacts) {
     fetchTopOfMindVersions: none,
     /* Introductions are not offered in a fixture world unless a test says so. */
     fetchIntroductions: async () => ({ available: false, consent: { enabled: false, answered: false }, offerConsent: false, introduction: null }),
+    /* No save's reaction is waiting to be said unless a test says so. */
+    fetchUnsaidReaction: async () => null,
+    markReactionSaid: async () => {},
   };
 }
 

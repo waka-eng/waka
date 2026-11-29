@@ -8843,3 +8843,28 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   .waka-intro-edge--leaving { transform: translate(50%, -50%); }
 }
 }
+
+@layer chrome {
+/* ═══ "SAVED" BECOMES WHAT IT SAYS BACK (founder, 2026-11-28) ═══════════
+   The reaction to a save takes the line "Saved" stood on. Light only: the
+   new words come up out of the bubble's own ink, nothing slides or scales,
+   and the bubble keeps its foot where the act sits, so the row a thumb is
+   on does not move (it grows upward, as every line it says does). The
+   motion explains that the creature has answered; it is the one change.
+   No breakpoint: MEASURED 2026-11-28 at 390px, the bubble's measure
+   (`--bubble-max`, 320px there) set a 62-character reaction on two lines
+   and kept the act row at the same y as under "Saved" (306px); at 1280px a
+   37-character one sat on one line. The 110-character cap is about four
+   lines, which the bubble takes by growing upward. */
+.jar-char-bubble-reaction {
+  display: inline;
+  animation: jar-bubble-reaction-in var(--dur-slow) var(--ease) both;
+}
+@keyframes jar-bubble-reaction-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jar-char-bubble-reaction { animation: none; }
+}
+}
