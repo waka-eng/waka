@@ -22,8 +22,12 @@
  * `SettingsPanel`. The share sheet (`ShareSheet.tsx`) arrived the same day:
  * 7 modal call sites, one covered. The saved-inspiration progress sheet was
  * briefly added on 2026-10-28, then removed: background work belongs to the
- * operator. There are still 7 modal call sites, one covered. Reading edits
- * confirm discard.
+ * operator. There were still 7 modal call sites, one covered. Reading edits
+ * confirm discard. On 2026-11-29 an introduction's preview arrived
+ * (`components/IntroductionVisit.tsx`, "This is all they'll see"): 8 modal
+ * call sites, one covered by this hook. The preview closes on a press away
+ * through its own scrim, which only closes it (it never answers for the
+ * person), so it needs nothing from here.
  *
  * That is worse than an uncovered sheet, because the file holding the rule
  * was the one place anybody auditing dismissal would look, and it reported

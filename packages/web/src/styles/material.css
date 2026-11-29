@@ -106,6 +106,10 @@
   --r-row: 20px;
   --r-field: 22px;
   --r-thumb: 14px;
+
+  /* ANOTHER PERSON'S LIGHT (design "Introductions"): their creature visits
+     in lavender, neither your warm nor an agent's cool. */
+  --mat-lavender: #e2e0f4;
 }
 
 /* ═══ a. THE BUBBLE, MADE OF THE CREATURE'S LIGHT ═══════════════════════

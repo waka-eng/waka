@@ -39,7 +39,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type MutableRefObject } from "react";
 
 import { OWNER_BEING, type Being } from "../character/body";
-import { FLARE_REACH, FLARE_SECONDS, FLARE_SPREAD, GLASS_EASE_MS, REST_BLEED, coolRamp, restPose } from "../character/raster";
+import { FLARE_REACH, FLARE_SECONDS, FLARE_SPREAD, GLASS_EASE_MS, REST_BLEED, coolRamp, lavenderRamp, restPose } from "../character/raster";
 import { formatMessage, normalizeSupportedLocale, readStoredLocale } from "../lib/locales";
 import { onViewportSettle, renderScale } from "../canvas/scale";
 import { MACHINE_CELLS, pixelate, rampFromCss, rasterGrain } from "../canvas/palette";
@@ -143,7 +143,7 @@ function useEased(on: boolean): number {
  * already a press target (a switcher row, a portrait in a list), so it never
  * steals the press the row is for.
  */
-export function Companion({ size = 72, being = OWNER_BEING, cool = false, pixel = false, label = "WAKA", eyes = "open", pressable = true, flareKey = 0, glasses = false, thinking = false, handle }: {
+export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavender = false, pixel = false, label = "WAKA", eyes = "open", pressable = true, flareKey = 0, glasses = false, thinking = false, handle }: {
   size?: number;
   /** Filled while this creature is on screen: where its body is drawn, and
       a way to bring it to rest (see `CompanionHandle`). */
@@ -168,6 +168,8 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, pixel 
   being?: Being;
   /** An agent is the same creature in colder light (`coolRamp`). */
   cool?: boolean;
+  /** Another person, visiting through an introduction: lavender light (`lavenderRamp`). */
+  lavender?: boolean;
   /** And at a coarser resolution: the same `MACHINE_CELLS` step the world
       bakes an agent's body at, so the face beside a line is the face on the
       agent's wall. Founder, 2026-10-15: "bring the pixelated agent". */
@@ -323,7 +325,7 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, pixel 
        alive in your field — a reading of your material. A page is not a
        reading of anything, so a dim companion there would be saying
        something untrue about you. */
-    const ramp = coolRamp(rampFromCss(document.documentElement), cool);
+    const ramp = lavenderRamp(coolRamp(rampFromCss(document.documentElement), cool), lavender);
     /* THE WORLD'S FILM ON THE BODY. Founder, 2026-10-15, of the waiting
        page's creature beside the home screen's: "use exact same code". The
        world bakes its creature with this grain; without it a page's creature
@@ -346,7 +348,7 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, pixel 
     restPose(sg, size, ramp, being, 1, dpr, grain, eyes, wear, ponder);
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.drawImage(pixelate(sharp, MACHINE_CELLS * (box / size)), 0, 0);
-  }, [size, being, cool, pixel, eyes, wear, ponder, zoomed]);
+  }, [size, being, cool, lavender, pixel, eyes, wear, ponder, zoomed]);
 
   /* The element is the padded box too, so the drawing is not squashed back
      into `size` by CSS — which would reintroduce the crop as a scale. */

@@ -42,6 +42,9 @@ export const PEBBLES = [
   ".waka-action-sheet-group > button",
   ".waka-action-sheet-cancel",
   ".waka-note-bar-action",
+  ".waka-intro-act",
+  ".waka-intro-end",
+  ".waka-intro-send",
 ] as const;
 
 export type PebbleGround = "bar" | "ink" | "night";

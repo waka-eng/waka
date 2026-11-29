@@ -1,61 +1,62 @@
 /**
- * ═══ AN INTRODUCTION, ON HOME (design "Agent introductions", approved
- * 2026-11-27) ═══
+ * ═══ AN INTRODUCTION, ON HOME (design "Introductions: visit, preview,
+ * shared line, chat, ended", 2026-11-29) ═══
  *
- * Founder-approved board: keep the introduction on home as a visitor beside
- * your creature, not a new screen. It needs no new navigation, and the light
- * says who is new.
+ * The founder's rule is the design: nothing of either person's saves,
+ * readings or principles is ever shown. So first contact is light only.
  *
- *   1. The ask. The bubble says what is compared and what stays private
- *      right under the question. On a match, their light waits faintly at
- *      the edge.
- *   2. The introduction. Their creature comes in beside yours, joined by a
- *      warm to cool light, under "You both hold" and the principle in plain
- *      words. NO NAME AT ALL (review, 2026-11-28): a "first name" leaked whole
- *      names, and with no way to message there is nothing a name is for. The
- *      guest carries no label.
- *   3. Saying no. Their light fades off the edge, and turning introductions
- *      off is one press.
+ *   1. The visit. Their creature comes in beside yours, in its own lavender
+ *      light (`Companion lavender`), and the two glow in one shared pool:
+ *      warm from you, lavender from them. No words about what is shared.
+ *      Say hello and Not now are plain pebbles under the pair.
+ *   2. The preview. "This is all they'll see": the one line (WAKA's words)
+ *      or, for light only, nothing but your creature. Send approves it.
+ *   3. Sent. A quiet line until they say hello too.
+ *   4. Shared. The line wells up in light between the two creatures; Start a
+ *      chat opens the anonymous chat (`IntroductionChat`).
+ *   5. Ended. "Nothing was shared."
  *
- * THE VISITOR IS THE REAL CREATURE (`Companion`, the same rest pose the
- * world draws), in its cooler light (`cool`), never a drawn stand in. It is
- * a little smaller than yours because it is a guest at your home, and it does
- * not move once it has arrived: the arrival is the one motion, and it
- * explains who is new.
+ * MOTION ONLY WHERE SOMETHING ARRIVED OR WAS PRESSED: the guest's glide and
+ * the pool's bloom when the visit arrives, the sheet rising on Say hello, the
+ * line welling up when both have said hello, a message landing. At rest
+ * nothing moves.
+ *
+ * THE VISITOR IS THE REAL CREATURE (`Companion`, the world's own rest pose,
+ * the same body for everyone so it carries nothing of them), a little smaller
+ * than yours because it is a guest at your home, facing you.
  */
-import type { CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 
 import { Companion } from "./Companion";
+import { DialogSurface } from "./DialogSurface";
+import { SurfaceHeader } from "./SurfaceHeader";
 import type { Introductions } from "../lib/introductions";
 import { t, type SupportedLocale } from "../lib/locales";
 
 /** The guest is drawn at this share of your creature's size. */
-const GUEST_SCALE = 0.78;
+const GUEST_SCALE = 0.82;
+/** The chat's two creatures. */
+const PAIR_SIZE = 56;
 
-/** The bubble, in the reading's place. Null when there is nothing to say. */
+type Say = (key: Parameters<typeof t>[1]) => string;
+
+/** The consent ask and its answers, in the bubble's own voice. Null otherwise. */
 export function IntroductionBubble({ intro, locale }: { intro: Introductions; locale: SupportedLocale }): JSX.Element | null {
-  const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  const say: Say = (key) => t(locale, key);
   const { stage } = intro;
-  if (!stage) return null;
+  if (stage !== "ask-consent" && stage !== "on" && stage !== "off") return null;
   const act = (label: string, onClick: () => void) => (
     <button type="button" className="jar-char-bubble-act" disabled={intro.busy} onClick={onClick}>{label}</button>
   );
   return (
     <div className="jar-char-bubble waka-intro-bubble" data-jar-chrome="1" data-jar-interactive="1" data-intro-stage={stage}>
       <span className="jar-char-bubble-body">
-        {stage === "ask-consent" || stage === "ask-match" ? <>
-          <span className="jar-char-bubble-reading">{say(stage === "ask-consent" ? "introAskConsent" : "introAskMatch")}</span>
+        {stage === "ask-consent" ? <>
+          <span className="jar-char-bubble-reading">{say("introAskConsent")}</span>
           <span className="waka-intro-fine">{say("introAskFine")}</span>
-          <span className="jar-char-bubble-acts">{act(say("introYes"), intro.introduce)}{act(say("introNotNow"), intro.notNow)}</span>
-        </> : stage === "introduced" ? <>
-          <span className="jar-char-bubble-of waka-intro-eyebrow">{say("introBothHold")}</span>
-          <span className="jar-char-bubble-reading">{intro.principle}</span>
-          <span className="jar-char-bubble-acts">{act(say("introDone"), intro.done)}</span>
-        </> : stage === "declined" ? <>
-          <span className="jar-char-bubble-reading" role="status">{say("introDeclined")}</span>
-          <span className="jar-char-bubble-acts">{act(say("introDone"), intro.done)}{act(say("introTurnOff"), intro.turnOff)}</span>
+          <span className="jar-char-bubble-acts">{act(say("introTurnOn"), intro.turnOn)}{act(say("introNotNow"), intro.declineAsk)}</span>
         </> : <>
-          <span className="jar-char-bubble-reading" role="status">{say(stage === "on" ? "introOn" : stage === "waiting" ? "introWaiting" : "introOff")}</span>
+          <span className="jar-char-bubble-reading" role="status">{say(stage === "on" ? "introOn" : "introOff")}</span>
           <span className="jar-char-bubble-acts">{act(say("introDone"), intro.done)}</span>
         </>}
       </span>
@@ -63,30 +64,142 @@ export function IntroductionBubble({ intro, locale }: { intro: Introductions; lo
   );
 }
 
+/** The stages drawn on home itself, around your creature. */
+export const introOnHome = (stage: Introductions["stage"]) =>
+  stage === "visit" || stage === "preview" || stage === "sent" || stage === "shared" || stage === "ended";
+
+/** A line in light, its words coming up in three soft steps. */
+function LightLine({ line, className, well = false }: { line: string; className?: string; well?: boolean }): JSX.Element {
+  const words = line.split(/\s+/u);
+  const third = Math.ceil(words.length / 3);
+  const parts = well ? [words.slice(0, third), words.slice(third, third * 2), words.slice(third * 2)].filter((p) => p.length) : [words];
+  return (
+    <p className={`waka-intro-line${className ? ` ${className}` : ""}`}>
+      {parts.map((part, index) => (
+        <span key={index} className={well ? "waka-intro-phrase" : undefined} style={well ? { "--intro-step": index } as CSSProperties : undefined}>
+          {part.join(" ")}{index < parts.length - 1 ? " " : ""}
+        </span>
+      ))}
+    </p>
+  );
+}
+
 /**
- * The light and the guest, standing on your creature's line
+ * The light, the guest and the acts, on your creature's line
  * (`--jar-char-mid`). `size` is your creature's drawn size, from the world.
  */
 export function IntroductionScene({ intro, locale, size }: { intro: Introductions; locale: SupportedLocale; size: number }): JSX.Element | null {
+  const say: Say = (key) => t(locale, key);
   const { stage } = intro;
-  if (stage === "ask-match" || stage === "declined") {
-    /* Their light, at the edge. On a no it leaves the way it would have
-       come in: off the edge, fading. */
-    return <span className={`waka-intro-edge${stage === "declined" ? " waka-intro-edge--leaving" : ""}`} aria-hidden="true"
-      style={{ "--intro-size": `${size}px` } as CSSProperties} />;
-  }
-  if (stage !== "introduced") return null;
+  if (!introOnHome(stage)) return null;
   const guest = Math.round(size * GUEST_SCALE);
   /* Your body's half width, a breath, then the guest's: `aspect` 1.15 puts
      each half at about 0.58 of the size. */
-  const reach = Math.round(size * 0.58 + size * 0.1 + guest * 0.58);
+  const reach = Math.round(size * 0.58 + size * 0.08 + guest * 0.58);
   const style = { "--intro-size": `${size}px`, "--intro-guest": `${guest}px`, "--intro-reach": `${reach}px` } as CSSProperties;
+  const pebble = (label: string, lit: boolean, onClick: () => void) => (
+    <button type="button" className="waka-intro-act" data-lit={lit ? "" : undefined} disabled={intro.busy} onClick={onClick}>{label}</button>
+  );
+  if (stage === "ended") {
+    const note = intro.ended?.by === "them" ? say("introEndedByThem") : intro.ended?.off ? say("introEndedOff") : say("introEndedByYou");
+    return (
+      <div className="waka-intro-scene" style={style} data-intro-stage={stage} data-jar-chrome="1">
+        <div className="waka-intro-done" role="status">
+          <p className="waka-intro-done-title">{say("introEndedTitle")}</p>
+          <p className="waka-intro-done-note">{note}</p>
+          <span className="waka-intro-acts-row">{pebble(say("introDone"), false, intro.done)}</span>
+        </div>
+      </div>
+    );
+  }
   return (
-    <span className="waka-intro-scene" style={style}>
-      <span className="waka-intro-bridge" aria-hidden="true" />
+    <div className="waka-intro-scene" style={style} data-intro-stage={stage} data-jar-chrome="1">
+      <span className="waka-intro-pool" aria-hidden="true" />
       <span className="waka-intro-guest">
-        <Companion size={guest} cool pressable={false} label={t(locale, "introSomeone")} />
+        <Companion size={guest} lavender pressable={false} label={say("introSomeone")} />
       </span>
-    </span>
+      {stage === "shared" && intro.line ? (
+        <div className="waka-intro-ribbon">
+          <LightLine line={intro.line} well />
+          <span className="waka-intro-drop waka-intro-drop--warm" aria-hidden="true" />
+          <span className="waka-intro-drop waka-intro-drop--lav" aria-hidden="true" />
+        </div>
+      ) : null}
+      <div className="waka-intro-acts" data-jar-interactive="1">
+        {stage === "sent" ? (
+          <p className="waka-intro-quiet" role="status">{say(intro.sentLightOnly ? "introSentLightOnly" : "introSent")}</p>
+        ) : null}
+        <span className="waka-intro-acts-row">
+          {stage === "visit" || stage === "preview" ? <>{pebble(say("introHello"), true, intro.sayHello)}{pebble(say("introNotNow"), false, intro.notNow)}</>
+            : stage === "shared" ? <>{pebble(say("introStartChat"), true, intro.startChat)}{pebble(say("introNotNow"), false, intro.notNow)}</>
+              : pebble(say("introNotNow"), false, intro.notNow)}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** "This is all they'll see": the sheet Say hello raises. Send approves exactly this. */
+export function IntroductionPreview({ intro, locale }: { intro: Introductions; locale: SupportedLocale }): JSX.Element | null {
+  const say: Say = (key) => t(locale, key);
+  if (intro.stage !== "preview") return null;
+  return (
+    <>
+      <button className="waka-intro-scrim" type="button" tabIndex={-1} aria-hidden="true" onClick={intro.closePreview} />
+      <DialogSurface className="waka-intro-sheet" aria-label={say("introPreviewTitle")} onClose={intro.closePreview} data-jar-chrome="1" data-jar-interactive="1">
+        <SurfaceHeader locale={locale} back={{ kind: "close", onBack: intro.closePreview }} />
+        <h2 className="waka-intro-sheet-title">{say("introPreviewTitle")}</h2>
+        {intro.line ? <LightLine line={intro.line} /> : (
+          <div className="waka-intro-sheet-light" aria-hidden="true"><Companion size={64} pressable={false} /></div>
+        )}
+        <p className="waka-intro-sheet-note">{say(intro.line ? "introPreviewNote" : "introPreviewLightOnly")}</p>
+        <span className="waka-intro-acts-row">
+          <button type="button" className="waka-intro-act" data-lit="" disabled={intro.busy} onClick={intro.send}>{say("introSend")}</button>
+          <button type="button" className="waka-intro-act" disabled={intro.busy} onClick={intro.notNow}>{say("introNotNow")}</button>
+        </span>
+      </DialogSurface>
+    </>
+  );
+}
+
+/** The anonymous chat. WAKA never names either person; they may tell each other. */
+export function IntroductionChat({ intro, locale }: { intro: Introductions; locale: SupportedLocale }): JSX.Element | null {
+  const say: Say = (key) => t(locale, key);
+  const [draft, setDraft] = useState("");
+  const list = useRef<HTMLDivElement>(null);
+  const count = intro.messages.length;
+  useEffect(() => { const node = list.current; if (node) node.scrollTop = node.scrollHeight; }, [count]);
+  if (intro.stage !== "chat") return null;
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const text = draft.trim();
+    if (!text) return;
+    void intro.sendMessage(text).then((sent) => { if (sent) setDraft(""); });
+  };
+  return (
+    <DialogSurface className="waka-intro-chat" modal={false} focusFirst={false} escapeLeavesAsModal={false}
+      aria-label={say("introChatTitle")} onClose={intro.closeChat} data-jar-chrome="1" data-jar-interactive="1">
+      <SurfaceHeader locale={locale} back={{ kind: "close", onBack: intro.closeChat }} title={say("introChatTitle")} />
+      <div className="waka-intro-chat-top">
+        <span className="waka-intro-pair" aria-hidden="true">
+          <Companion size={PAIR_SIZE} pressable={false} />
+          <span className="waka-intro-pair-guest"><Companion size={Math.round(PAIR_SIZE * 0.86)} lavender pressable={false} /></span>
+        </span>
+        {intro.line ? <p className="waka-intro-chat-line">{intro.line}</p> : null}
+        <p className="waka-intro-chat-note">{say("introChatNote")}</p>
+        <button type="button" className="waka-intro-end" disabled={intro.busy} onClick={intro.endAndTurnOff}>{say("introEndOff")}</button>
+      </div>
+      <div className="waka-intro-messages" ref={list} aria-live="polite">
+        {intro.messages.map((message) => (
+          <p key={message.id} className="waka-intro-message" data-mine={message.mine ? "" : undefined}>{message.body}</p>
+        ))}
+      </div>
+      {intro.sendFailed ? <p className="waka-intro-chat-failed" role="alert">{say("introMessageFailed")}</p> : null}
+      <form className="waka-intro-composer" onSubmit={submit}>
+        <input type="text" value={draft} maxLength={500} onChange={(event) => setDraft(event.target.value)}
+          placeholder={say("introMessagePlaceholder")} aria-label={say("introMessagePlaceholder")} />
+        <button type="submit" className="waka-intro-send">{say("introSend")}</button>
+      </form>
+    </DialogSurface>
   );
 }

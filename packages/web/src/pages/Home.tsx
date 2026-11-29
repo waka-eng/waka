@@ -110,7 +110,7 @@ import type { InspirationDraftMedia } from '../lib/inspiration-draft-store';
 import type { CreateInspirationRequest } from '../lib/api';
 import { fetchSaveReaction, fetchUnsaidReaction, markReactionSaid, fetchWeeklyLine, type ApiWeeklyLine } from '../lib/api';
 import { WeeklyCard } from '../components/WeeklyCard';
-import { IntroductionBubble, IntroductionScene } from '../components/IntroductionVisit';
+import { IntroductionBubble, IntroductionChat, IntroductionPreview, IntroductionScene, introOnHome } from '../components/IntroductionVisit';
 import { useIntroductions } from '../lib/introductions';
 import { answerHunch, fetchHunch, type ApiHunch } from '../lib/api';
 import { feel } from '../lib/haptics';
@@ -2218,10 +2218,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       .then(() => pollHunch(current.id, 24))
       .catch(() => setHunchStep(null));
   }, [hunchProfile, pollHunch]);
-  /* ═══ INTRODUCTIONS (design "Agent introductions", approved 2026-11-27) ═══
-     Two consenting people whose principles overlap. Only on your own home,
-     never on an agent's wall and never offline; the server decides what may
-     be shown (`lib/introductions.ts`), and it says it in the reading's place.
+  /* ═══ INTRODUCTIONS (design "Introductions: visit, preview, shared line,
+     chat, ended", 2026-11-29) ═══
+     Two consenting people close in meaning, introduced by light alone: no
+     save, reading or principle of either is ever shown. Only on your own
+     home, never on an agent's wall and never offline; the server decides
+     what may be shown (`lib/introductions.ts`), in the reading's place.
      Introductions belong to the SESSION's own human profile: on any other
      profile's view the hook does not run and nothing is drawn. */
   const introSession = useOptionalAuth()?.profile;
@@ -9897,7 +9899,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           {introSays && homeChromeShown && atNowView && !backgroundHidden ? (
             <IntroductionScene intro={intro} locale={locale} size={simApiRef.current?.creatureAt()?.size ?? 110} />
           ) : null}
-          {homeChromeShown && atWall.kind === 'self' && !offline && !(introSays && intro.stage === 'introduced') ? (
+          {homeChromeShown && atWall.kind === 'self' && !offline && !(introSays && introOnHome(intro.stage) && intro.stage !== 'ended') ? (
             <button type="button" className="waka-principles-spark" aria-label={say('worldPrinciplesShortcut')} title={say('worldPrinciplesShortcut')}
               data-jar-chrome="1" data-jar-interactive="1" onClick={toPrinciples}>
               {/* A line about principles makes the asterisk flare. */}
@@ -9976,6 +9978,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
             );
           })() : null}
           {introSays ? <IntroductionBubble intro={intro} locale={locale} /> : null}
+          {/* The preview rises on Say hello; the chat opens on Start a chat.
+              Each is the person's own press answered, over the visit. */}
+          <IntroductionPreview intro={intro} locale={locale} />
+          <IntroductionChat intro={intro} locale={locale} />
           {!introSays && weekOffer && readingPlaceFree ? (
             /* THE WEEK, OFFERED IN THE READING'S PLACE, once. */
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
