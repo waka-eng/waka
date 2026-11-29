@@ -34,7 +34,9 @@ or the signal statement. Google AI Studio's published terms (as recorded in the
 cutover review): 55-day retention, no prompt training, not zero data retention.
 The tool prints this notice and the worker's OpenRouter privacy flags
 (`data_collection`, `require_zdr`) before every production D1 and waits for you
-to type a confirmation.
+to type a confirmation. Production D1 refuses unless the production worker's
+`WAKA_OPENROUTER_DATA_COLLECTION` is `deny`. If it is not, stop: changing it
+is a reviewed deployment change, not something to work around here.
 
 Spend: the D1 manifest's `maxFormattedInputBytes` is a durable, manifest-wide
 cap enforced in the database ledger across restarts. A token is at least one
@@ -79,29 +81,38 @@ account). Those calls are not covered by the D1 cap.
   All SQL in this runbook is `SELECT` only.
 - **One CloudShell session per manifest.** Once markers live in `/tmp` and
   CloudShell does not keep `/tmp` across sessions. Keep every receipt you get
-  (copy stdout to `~/receipts/`). Losing a marker or a receipt never makes a
+  (append stdout to `~/receipts/`). Losing a marker or a receipt never makes a
   rerun safe.
+- **The one rule that overrides everything below:** if a command's output has
+  `"childStarted":true`, `"writeOrDispatchOutcomeMayBeUnknown":true`,
+  `"sqlMayHaveStarted":true` or `"outcome":"unknown"` and is not a success,
+  do **not** run that step again. Follow its `recovery` field and the recovery
+  table. Only refusals that never started the child are safe to fix and redo.
 
 ## 1. Pin the production identity (one reviewed commit)
 
 Production refuses with `production_unpinned` until its DB fingerprint is
-pinned in source. Do this once:
+pinned in source. All targets live in one table,
+`tools/embeddings/operator-targets.json`. The Node bundles include it, and the
+Python wrappers load it through `operator_common.py`, each file pinned by
+SHA256 in the next. Do this once:
 
 1. Confirm the worker name is still current:
    `aws lambda list-functions --region us-west-2 --query "Functions[?starts_with(FunctionName,'waka-production-BackgroundWorkerFunction')].FunctionName"`.
-   If it is not `waka-production-BackgroundWorkerFunction-bantheuk`, the
-   worker name must be changed in the same reviewed commit (all four files
-   below).
+   If it is not `waka-production-BackgroundWorkerFunction-bantheuk`, change
+   `worker` in the `production` entry of the table in the same reviewed commit.
 2. Compute the fingerprint **from an independent source**: copy the pooled
    (`-pooler`) production connection string from the Neon console and hash it
    without printing it: `read -rs U; printf %s "$U" | sha256sum; unset U`.
 3. Compute the same hash from the worker configuration and check they match:
    `aws lambda get-function-configuration --region us-west-2 --function-name waka-production-BackgroundWorkerFunction-bantheuk --query Environment.Variables.DB_CONNECTION_URL --output text | tr -d '\n' | sha256sum`.
    If they differ, stop: the deployed worker does not point where you think.
-4. Put that hex value in `PRODUCTION_DB_SHA` in `tools/embeddings/shadow_operator.py`,
-   `coverage_operator.py`, `cutover_operator.py`, and in `dbSha256` of the
-   `production` entry in `tools/embeddings/operator-targets.ts`. The test
-   `test_pins_match_every_wrapper_and_the_bundled_ts_targets` fails if they differ.
+4. Put that hex value in `dbSha256` of the `production` entry in
+   `tools/embeddings/operator-targets.json` (keep it one line, no newline at
+   the end). Then run `python3 tools/embeddings/sync_pins.py`, which rewrites
+   `TARGETS_SHA` in `operator_common.py` and `COMMON_SHA` in the three
+   wrappers. `python3 tools/embeddings/sync_pins.py --check` must print
+   `pins current`.
 5. agikee reviews that commit. Run the operator tests (see "Tests" below).
 
 The identity you will type on every production command is:
@@ -124,8 +135,12 @@ sha256sum tools/embeddings/shadow_operator.py tools/embeddings/coverage_operator
 Each builder prints `{"bundleSha256":…,"executed":false}` and writes a
 `build-inputs-*.json` with `sourceWorktreeDirty`, which must be `false`.
 Record the three bundle SHAs and three wrapper SHAs; a reviewer checks them.
-Upload the three `.mjs` bundles and three `.py` wrappers to CloudShell
-(`~/waka-op/`) and re-run `sha256sum` there. They must match.
+Upload the three `.mjs` bundles, the three `*_operator.py` wrappers,
+`operator_common.py` and `operator-targets.json` to one CloudShell folder
+(`~/waka-op/`) and re-run `sha256sum` there. They must match. A wrapper whose
+shared files differ refuses with `common_guard` or `targets_guard`. Each
+wrapper re-reads the bundle immediately before running it and executes a
+private copy of exactly the verified bytes.
 
 Generate a fresh UUID for every invocation: `python3 -c 'import uuid;print(uuid.uuid4())'`.
 
@@ -174,14 +189,17 @@ chmod 600 m.json; sha256sum m.json
 
 A wrong key order or extra field refuses before any SQL (`canonical_json_required`,
 `schema_preflight` or child `identity`), so a mistake is safe, just annoying.
-`expiresAt` must be in the future: at most 2 hours ahead for C1, 24 hours for C0.
+`expiresAt` must be in the future: at most 6 hours ahead for production D0/D1
+manifests, 2 hours for C1, 24 hours for C0. If you wait at a confirmation
+prompt until the manifest has under 20 seconds left (6 seconds for C1), the
+tool refuses before the child starts.
 
 ## 4. D0: count what D1 would read (read only, us-west-2 shell)
 
 `d0.json` (also used for D1, so set D1's caps now):
 
 ```json
-{"version":"embedding2-shadow-v1","accountId":"<ACCOUNT_UUID>","profiles":[{"id":"<PROFILE_UUID>","epoch":"0"}],"targetSpace":"waka.embedding.gemini-2.text-retrieval.v1.768.raw","approvedDbSha256":"<PRODUCTION_DB_SHA>","expiresAt":"<ISO, a few hours ahead>","maxInventoryCells":200,"maxCellsPerInvocation":20,"maxRequests":200,"maxFormattedInputBytes":2000000,"maxDurationMs":60000,"operationalAllowanceUsd":1}
+{"version":"embedding2-shadow-v1","accountId":"<ACCOUNT_UUID>","profiles":[{"id":"<PROFILE_UUID>","epoch":"0"}],"targetSpace":"waka.embedding.gemini-2.text-retrieval.v1.768.raw","approvedDbSha256":"<PRODUCTION_DB_SHA>","expiresAt":"<ISO, at most 6h ahead>","maxInventoryCells":200,"maxCellsPerInvocation":20,"maxRequests":200,"maxFormattedInputBytes":2000000,"maxDurationMs":60000,"operationalAllowanceUsd":1}
 ```
 
 ```sh
@@ -198,7 +216,8 @@ with counts of saves, signals, public saves, text bytes, native and Embedding2
 vectors, pending cells and unknown attempts. No words, IDs or vectors.
 Use the counts to size the D1 caps: cells ≈ saves + public saves + signals;
 bytes ≈ the three byte totals plus a few percent for prefixes. If
-`unknown_attempts` is not 0, stop and get a review.
+`unknown_attempts` is not 0, stop and get a review. D0 is read only: if it
+fails, it is safe to run D0 again with a new invocation UUID.
 
 ## 5. D1: prepare, then the paid backfill (us-west-2 shell)
 
@@ -209,6 +228,10 @@ counts show your caps are wrong, write a new manifest and run D0 again.
 `--mode D1_prepare` and a new invocation UUID. It prints a production notice on
 stderr and asks you to type `D1_prepare production <first 12 of MANIFEST_SHA>`.
 Success: `"mode":"D1_prepare","inventoryCells":"…","newCells":…,"providerCalls":0`.
+If D1_prepare fails after its child started, run D0 to inspect before anything
+else. D1_prepare only adds missing rows and keeps existing work versions, so
+running it again on the same manifest with a new UUID is safe once D0 looks
+right.
 
 **5b. D1** (paid). Same command with `--mode D1`, a new invocation UUID, and
 your caps:
@@ -220,13 +243,26 @@ your caps:
 Before anything is sent, it prints the attested identity, the cell/request/byte
 caps, the worst-case spend, the data notice and the worker's privacy flags, and
 asks you to type `D1 production <first 12 of MANIFEST_SHA>`. Each invocation
-embeds at most `maxCellsPerInvocation` cells within about a minute, so repeat
-5b with a new invocation UUID (and a new confirmation) until `completedCells`
-is 0. The ledger caps hold across all those invocations.
+embeds at most `maxCellsPerInvocation` cells within about a minute.
 
-Success: `"mode":"D1","completedCells":N,"generatedThisInvocation":N,"ledger":{"requests":"…","bytes":"…","unresolved":"0"}`.
-Stop at the first refusal, unknown or nonzero `unresolved`; see the recovery
-table. D1 never retries automatically.
+Success: `"mode":"D1","completedCells":N,"generatedThisInvocation":N,"ledger":{"requests":"…","bytes":"…","unresolved":"0"}`
+with `"passed":true`.
+
+Only after a **successful** invocation with `unresolved` `"0"`, repeat 5b with
+a new invocation UUID (and a new confirmation) until `completedCells` is 0.
+The ledger caps hold across all those invocations. After **any** other D1
+output (a refusal after `childStarted`, a timeout, a nonzero `unresolved`,
+`once`/`already_attempted`): do not run D1 again. Run C0 (step 6) with
+`reconcileManifestHash` set to this D1 manifest. Continue D1 only if
+`unresolvedAttempts.total` is 0; otherwise the attempt needs a separate
+reviewed recovery. D1 never retries automatically.
+
+`R1_signal` in production renews one known-failed signal's work metadata and
+sends **no** worker wake (the production wake would drain every account's
+backlog). The signal is embedded on the next ordinary worker event: one
+embedding call of at most 48,000 input bytes plus its ordinary derivation,
+under the existing count limits and outside any D1 cap. It asks its own typed
+confirmation.
 
 ## 6. C0: verify coverage (read only, us-east-1 shell)
 
@@ -285,6 +321,11 @@ notice and asks you to type `C1 production <first 12 of OPERATION_SHA>`, then
 runs one transaction capped at 5 s (PG17 `transaction_timeout`) inside a 6 s
 child. Success: `"passed":true,"mode":"C1","outcome":"activated","profiles":N`.
 One C1 operation runs **once**: its once marker is keyed by the operation hash.
+If C1 prints anything other than success **and** `"sqlMayHaveStarted":true`
+(including `deadline`, `child_unknown`, a timeout or a missing receipt), the
+activation may have committed. Never run C1 again; reconcile (recovery table).
+Only a refusal with `"sqlMayHaveStarted":false` (`"outcome":"not_started"`)
+means nothing ran; fix the cause and run it again.
 
 ## 8. Verify afterwards (read only)
 
@@ -338,36 +379,50 @@ runbook too.
 ## Stopping and resuming
 
 - You can stop between any two commands. Nothing chains automatically.
-- Resume D1 with the **same manifest** and a **new invocation UUID**; its
-  ledger caps continue. A new manifest starts a new cap.
-- Every confirmation answer other than the exact phrase refuses before the
-  child starts; nothing is written and you can rerun with a new UUID.
-- If a manifest expires, write a new one (new hash, new caps).
+- Resume D1 with the **same manifest** and a **new invocation UUID** only when
+  the last D1 invocation succeeded with `unresolved` `"0"`, or a C0 with
+  `reconcileManifestHash` shows `unresolvedAttempts.total` 0. Its ledger caps
+  continue. A new manifest starts a new cap.
+- A confirmation answer other than the exact phrase, or no interactive
+  terminal, refuses before the child starts (`sqlMayHaveStarted:false`, no
+  `childStarted`). Nothing was written; run the same command again (D0/D1:
+  with a new UUID).
+- If a manifest expires, write a new one (new hash, new caps). Run C0 first if
+  the old one ever had a failed D1 invocation.
 - C1 cannot be resumed or rerun. After any uncertain C1, reconcile (below).
 
 ## Recovery truth table
 
+"Before the child" means the output has no `childStarted` and (for C1)
+`"sqlMayHaveStarted":false`. Those are safe to fix and redo. Everything else
+is the second half of the table.
+
 | What you see | What it means | What to do |
 | --- | --- | --- |
 | `production_unpinned` | Step 1 not done in this source | Do step 1, review, rebuild |
+| `common_guard`, `targets_guard`, `source_guard` | Uploaded files do not match the reviewed hashes | Re-upload the reviewed files; recheck `sha256sum` |
 | `production_identity` / `target_identity` | Typed identity is not the exact pinned string | Retype it; if the worker changed, step 1 again |
-| `pinned_fingerprint_guard`, `manifest`, `operation` | Manifest carries another DB fingerprint | Fix the manifest |
+| `pin_collision`, `pinned_fingerprint_guard`, `manifest`, `operation` | Manifest carries another target's fingerprint | Fix the manifest |
+| `production_expiry`, `expiry`, `approval_expired` (before the child) | Manifest too long or expired | New manifest |
 | `native_region` / `native_region_guard` | Shell is in the wrong region | Open CloudShell in us-west-2 (D0/D1) or us-east-1 (C0/C1) |
 | `account`, `runtime`, `identity_guard`, `independent_fingerprint`, `topology` | AWS session or worker is not the reviewed production target | Stop. Check the AWS account, role and worker; do not substitute values |
+| `production_data_collection_must_deny` | Worker does not deny OpenRouter data collection | Stop; reviewed config change first |
 | `confirmation_required` | Not an interactive terminal | Run it interactively in CloudShell |
-| `confirmation_refused` | Phrase did not match | Rerun with a new UUID and type the phrase shown |
+| `confirmation_refused` | Phrase did not match | Run the same command again and type the phrase shown |
 | `production_caps_required`, `caps_incomplete`, `caps_invalid` | D1 caps missing or out of range | Pass all four caps |
 | `manifest_exceeds_cap`, `spend_exceeds_cap` | Manifest asks for more than your caps | Lower the manifest, or raise the cap knowingly |
-| `once` / `already_attempted` | This manifest+invocation (or this C1 operation) already ran | Use a new UUID (D0/D1/C0). For C1, reconcile |
-| D1 `busy` | Another writer holds the profile lock | Wait, rerun with a new UUID |
-| D1 `budget` | Inventory exceeds `maxInventoryCells` | New manifest with a larger, reviewed cap |
-| D1 refused/`unresolved` > 0, or `writeOutcomeMayNeedReconciliation:true` | A paid attempt's outcome may be unknown | Stop. Run C0 with `reconcileManifestHash`; any unknown attempt needs a separate reviewed recovery. Never just rerun D1 to "fix" it |
-| D1 definite HTTP failure on one signal | Known failed attempt | `R1_signal` manifest (adds `signalRecovery`), reviewed; asks its own confirmation and wakes the worker once |
-| C0 `complete:false` | Some cell lacks a current vector | More D1, then C0 again |
+| `once` / `already_attempted` on D0 or C0 | That read invocation already ran | New invocation UUID |
+| `once` / `already_attempted` on D1 | That paid invocation already ran, outcome possibly unknown | Do not rerun. C0 with `reconcileManifestHash`; continue only at `unresolvedAttempts.total` 0 |
+| `once` on C1 | That operation already ran | Never rerun. Reconcile (last row) |
+| D0 or C0 failed after `childStarted` | Read only; nothing written | Run it again with a new invocation UUID |
+| D1_prepare failed after `childStarted` | Metadata may be partly or fully written | Run D0; then D1_prepare again on the same manifest |
+| D1 failed after `childStarted`, any timeout, or `unresolved` > 0 | A paid attempt's outcome may be unknown | Stop. C0 with `reconcileManifestHash`; any reserved/received/unknown attempt needs a separate reviewed recovery. Never rerun D1 to "fix" it |
+| D1 definite HTTP failure on one signal | Known failed attempt | `R1_signal` manifest (adds `signalRecovery`), reviewed; own confirmation; no wake in production |
+| R1_signal failed after `childStarted` | Metadata may be renewed | Do not rerun. Run C0 and inspect that signal's work before any further step |
+| C0 `complete:false` | Some cell lacks a current vector | More D1 (if its last run succeeded), then C0 again |
 | C0 `unresolvedAttempts.total > 0` | An attempt is still reserved/received/unknown | Do not C1. Get the attempt reviewed |
-| C1 `stale`, `coverage`, `scope` | Something changed since C0 (for example a new save) | More D1 if needed, fresh C0, new C1 operation |
-| C1 `busy`, `deadline`, `unsupported_deadline` | Locks contended, or server lacks PG17 timeout | Nothing activated. New operation later |
-| C1 `childExit` nonzero, `deadline`, `outcome:"unknown"`, missing receipt | The commit may or may not have happened | **Never rerun C1.** Write an `embedding-cutover-read-v1` operation wrapping the unchanged intent and its `intentSha256`, and run it: `after` = activated; `before_or_in_flight` = not visible yet, read again later; `hold` = mixed, stop and review |
+| C1 refused with `"sqlMayHaveStarted":false` | Nothing ran | Fix the cause. If the cause is staleness, refresh C0 and write a new C1 operation |
+| C1 anything else: `deadline`, `child_unknown`, `childExit` nonzero, `busy`/`stale`/`coverage` after the child started, timeout, missing receipt | The commit may or may not have happened | **Never rerun C1.** Run an `embedding-cutover-read-v1` operation for the unchanged intent: `after` = activated; `before_or_in_flight` = not visible yet, read again later; `hold` = mixed, stop and review. Only after a reconcile says `before_or_in_flight` on a later read and the original can no longer be running may a **new** C1 operation (fresh C0, new hash) be prepared, with review |
 
 A read operation looks like
 `{"version":"embedding-cutover-read-v1","intent":<unchanged c1.json>,"intentSha256":"<sha256 of c1.json>","approvedDbSha256":"<PRODUCTION_DB_SHA>","expiresAt":"<new ISO>","maxDurationMs":5000}`
@@ -379,6 +434,7 @@ It is read only and asks no confirmation.
 Hermetic, no AWS, DB, or provider keys:
 
 ```sh
+python3 tools/embeddings/sync_pins.py --check
 python3 -m unittest tools/embeddings/test_operator.py tools/embeddings/test_coverage_operator.py tools/embeddings/test_cutover_operator.py
 pnpm --filter @waka/api exec vitest run --config vitest.unit.config.ts --maxWorkers=3 \
   src/lib/embedding-coverage-cli.test.ts src/lib/embedding-cutover-cli.test.ts \
