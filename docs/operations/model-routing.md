@@ -117,11 +117,11 @@ without recounting the approved monitoring cost envelope.
   `google/gemini-embedding-2`. It preserves the exact input format and 768
   finite nonzero raw dimensions. It keeps its own namespace. Historical
   Embedding 001 rows remain subject to ordinary retention and erasure.
-  Runtime never selects that space. Missing or unsupported Embedding2
-  coverage leaves lexical chat available and holds work that needs
-  semantic comparisons. Production existing profiles need independently
-  verified coverage and an atomic activation; new enrollment alone does
-  not prove it.
+  Lexical chat remains available when a profile lacks the approved Embedding2
+  policy. Saves and review answers that need semantic comparisons keep their
+  original queue request and retry budget while they wait. After enrollment,
+  the next ordinary worker run can resume them. Activating an existing
+  production profile requires independently verified coverage.
 
 ## Dev acceptance and rollback
 
