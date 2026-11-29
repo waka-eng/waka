@@ -1049,11 +1049,14 @@ const topOfMindSynthesisResponseSchema: ResponseSchema = {
   required: ["entries"],
 };
 
-/* ACROSS TIME (phase 4): the first and latest save dates, and the earliest
-   and latest save when they are months apart (both are in the saves block). */
-function renderSignalSpan(signal: TopOfMindSynthesisInput['signals'][number]): string {
+/* ACROSS TIME (phase 4): the earliest and latest save of a signal whose saves
+   are at least 60 days apart (both are in the saves block). Rendered only in
+   the change draft's prompt. Dates are the UTC day of the save: a day of
+   timezone drift is immaterial across a span of two months or more, and the
+   writer is told never to narrate dates. */
+function renderSignalSpan(signal: TopOfMindSynthesisInput['signals'][number], angle: TopOfMindSynthesisInput['angle']): string {
   const span = signal.span;
-  if (!span) return '';
+  if (!span || angle !== 'change' || !span.early || !span.recent) return '';
   const day = (value: Date) => value.toISOString().slice(0, 10);
   const point = (label: string, row: { saveId: string } | undefined) => row ? `\n${label}: save ${row.saveId}` : '';
   return `\nsaved from ${day(span.firstSavedAt)} to ${day(span.latestSavedAt)}${point('earliest', span.early)}${point('latest', span.recent)}`;
@@ -1119,7 +1122,11 @@ function buildTopOfMindSynthesisPrompt(input: TopOfMindSynthesisInput): string {
               ? `\ncontested with: ${signal.contestedWithIds.join(", ")}`
               : "";
           const origins = signal.inspirationIds ? `\nsaves behind it: ${signal.inspirationIds.join(', ')}` : '';
-          return `id: ${signal.id}${owner}${origins}\nstatus: ${signal.status??(input.provisional?'emerging':'active')}\nconfidence: ${signal.confidence} | evidence: ${signal.evidenceCount} | last evidence: ${recency}${shape}${contested}${renderSignalSpan(signal)}\nstatement: ${signal.statement}`;
+          // Pulled in only to cite a distant group's save: compact, and cited only with that group.
+          if (signal.citedForGroups?.length) {
+            return `id: ${signal.id}${origins}\ncited only with group ${signal.citedForGroups.join(' or ')}, never alone\nstatement: ${signal.statement}`;
+          }
+          return `id: ${signal.id}${owner}${origins}\nstatus: ${signal.status??(input.provisional?'emerging':'active')}\nconfidence: ${signal.confidence} | evidence: ${signal.evidenceCount} | last evidence: ${recency}${shape}${contested}${renderSignalSpan(signal, input.angle)}\nstatement: ${signal.statement}`;
         })
         .join("\n\n"),
     ),
@@ -1209,7 +1216,7 @@ function buildTopOfMindSynthesisPrompt(input: TopOfMindSynthesisInput): string {
        rather than three near-copies. The angle is a place to look first,
        never permission to invent what the saves do not show. */
     const distant = groups.length > 0;
-    const spans = input.signals.some(signal => signal.span?.early && signal.span.recent);
+    const spans = input.angle === 'change' && input.signals.some(signal => signal.span?.early && signal.span.recent);
     const look = {
       cross_context: distant
         ? 'one of the distant groups: choose the group whose saves, read together, reveal what no single save says (the same behaviour mirrored at work and at home, a plain phrase that carries more weight than its words, a habit answered months later) and explain what it reveals as the lead, citing that group\'s signals. If no group holds a real shape, a pairing of saves from DIFFERENT contexts or months apart that does'
@@ -1550,10 +1557,7 @@ Score every candidate from 1 (absent) to 5 (strong) on each criterion:
   one save scores 1.
 - connective: joins saves that look unrelated on the surface under one shape.
   A pairing from different contexts (work and family, a hobby) or months
-  apart that shares an unspoken pattern scores highest. When distant groups
-  are supplied, a candidate that explains what one group's saves reveal
-  together, and that those saves support, scores 5 here and high on
-  surprising; one that only names the shared hook does not.
+  apart that shares an unspoken pattern scores highest.
 - tension: finds a pull between two saves, or a change of attention.
 - evidenced: every part points back to the saves it cites.
 - confident: says the shape plainly as an observation. Hedging, or an insight
@@ -1594,7 +1598,10 @@ export function buildTopOfMindJudgeRequest(input: TopOfMindJudgeInput): Generate
       `\nReturn exactly ${input.candidates.length} verdicts, using every zero-based index once.` }] },
     contents: [{ role: 'user', parts: [{ text:
       `Required language: ${input.preferredLocale === 'ko-KR' ? 'Korean (ko-KR)' : 'English (en-US)'}\n` +
-      fence('reading_candidates', JSON.stringify({ candidates, saves: input.saves, ...(input.groups?.length ? { distantGroups: input.groups } : {}) })) }] }],
+      fence('reading_candidates', JSON.stringify({ candidates, saves: input.saves, ...(input.groups?.length ? { distantGroups: input.groups } : {}) })) +
+      // Phase 4, only when groups were supplied: without them the request is #550's exactly.
+      (input.groups?.length ? '\nThe distantGroups are saves far apart in a life or in time that the writer was asked to read together. ' +
+        "A candidate that explains what one group's saves reveal together, and that those saves support, scores 5 on connective and high on surprising; one that only names the shared hook does not." : '') }] }],
     generationConfig: { temperature: 0, maxOutputTokens: 1600, responseMimeType: 'application/json',
       responseSchema: { ...topOfMindJudgeSchema, properties: { candidates: { ...topOfMindJudgeSchema.properties!.candidates!,
         minItems: input.candidates.length, maxItems: input.candidates.length } } } },

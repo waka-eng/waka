@@ -7,9 +7,9 @@
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { approveReadingReview } from '../../test/helpers/top-of-mind-review.js';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
-import { buildTopOfMindSynthesisRequest } from '../queue/gemini.js';
+import { buildTopOfMindJudgeRequest, buildTopOfMindSynthesisRequest } from '../queue/gemini.js';
 import { refreshTopOfMindForProfile, TOP_OF_MIND_SAVE_CHARS, TOP_OF_MIND_SAVE_LIMIT } from './top-of-mind-synthesis.js';
-import { TOP_OF_MIND_MAX_MODEL_CALLS } from './top-of-mind-harness.js';
+import { readingLeadKey, TOP_OF_MIND_MAX_MODEL_CALLS } from './top-of-mind-harness.js';
 import type { ModelProvider, TopOfMindJudgeInput, TopOfMindJudgeResult, TopOfMindSynthesisInput } from './model-provider.js';
 
 let t: TestDatabase;
@@ -97,14 +97,20 @@ it('puts the far-apart rubric and dinner saves side by side for the writer, pull
     expect(across).toContain(`cite: ${group.signalIds.join(', ')}`);
     // Each save is rendered once: the rubric sits in its group, not again among the others.
     expect(across.split(`save ${saves.rubric} (signals:`).length - 1).toBe(1);
-    // Across time: the grading signal's saves span July to November.
-    const teach = first.signals.find(row => row.id === signals.teach)!;
-    expect(teach.span).toMatchObject({ firstSavedAt: new Date('2026-07-01T09:00:00Z'), latestSavedAt: new Date('2026-11-20T09:00:00Z'),
-      early: { saveId: saves.rubric }, recent: { saveId: saves.class3 } });
-    expect(across).toContain(`earliest: save ${saves.rubric}`);
-    expect(ids.has(saves.class3!)).toBe(true);
-    // The judge reads the groups it is scoring against.
-    expect(provider.judgeTopOfMindCandidates.mock.calls[0]![0].groups!.some(row => row.saveIds.includes(saves.home!))).toBe(true);
+    // A first reading writes no change lead, so no span is reserved or shown.
+    expect(first.signals.every(row => row.span === undefined)).toBe(true);
+    expect(across).not.toContain('earliest: save');
+    // The pulled signal is citation-only: compact, standing only on the group saves it covers.
+    const family = first.signals.find(row => row.id === signals.family)!;
+    expect(family.citedForGroups!.length).toBeGreaterThanOrEqual(1);
+    const familyGroups = family.citedForGroups!.map(index => first.distantGroups![index - 1]!);
+    for (const id of family.inspirationIds!) expect(familyGroups.some(row => row.saveIds.includes(id))).toBe(true);
+    expect(across).toContain(`id: ${signals.family}\nsaves behind it: ${family.inspirationIds!.join(', ')}\ncited only with group`);
+    // The judge reads the groups and every save in them.
+    const judged = provider.judgeTopOfMindCandidates.mock.calls[0]![0];
+    expect(judged.groups!.some(row => row.saveIds.includes(saves.home!))).toBe(true);
+    const judgedSaves = new Set(judged.saves.map(row => row.id));
+    for (const row of first.distantGroups!) for (const id of row.saveIds) expect(judgedSaves.has(id)).toBe(true);
     const logged = JSON.parse(info.mock.calls.find(call => call[0] === '[top-of-mind] publication assessment')![1] as string);
     // No new model calls: within #550's cap, two candidates and one critique.
     expect(logged.modelCalls.total).toBeLessThanOrEqual(TOP_OF_MIND_MAX_MODEL_CALLS);
@@ -137,6 +143,58 @@ it('asks the change lead what moved once a reading stands, and sends neither gro
     expect(call.distantGroups).toBeUndefined();
     expect(call.signals.every(row => row.span === undefined)).toBe(true);
   } finally { quiet.mockRestore(); }
+});
+
+it('rejects an entry that cites a pulled signal without the group it was pulled for', async () => {
+  const provider = recordedProvider();
+  provider.synthesizeTopOfMind.mockImplementation(async () => ({ entries: [{ type: 'pattern' as const, body: lead, citedSignalIds: [signals.family!, signals.run!] }] }));
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+  try {
+    await expect(refresh(provider)).rejects.toThrow();
+    const repair = provider.synthesizeTopOfMind.mock.calls.map(([call]) => call).find(call => call.revision)!;
+    expect(repair.revision!.reasons.join(' ')).toContain('cited only with group');
+    expect(JSON.stringify(warn.mock.calls)).toContain('pulled_alone');
+  } finally { warn.mockRestore(); info.mockRestore(); }
+});
+
+it('leaves the refresh exactly #550\'s when no distant group is offered: writer input, judge input and prompts', async () => {
+  // Saves that share nothing concrete: the selector finds no group.
+  await t.truncateAll();
+  const [account] = await t.sql`INSERT INTO accounts(email) VALUES ('plain@example.test') RETURNING id`;
+  const [profile] = await t.sql`INSERT INTO profiles(account_id,type,name,preferred_locale) VALUES (${account.id},'human','Plain','en-US') RETURNING id`;
+  profileId = profile.id as string;
+  for (const key of Object.keys(saves)) delete saves[key];
+  await addSave('a', '2026-03-01', 'Grandmother cooked by smell alone.');
+  await addSave('b', '2026-09-01', 'Cracked bowl mended with gold seams.');
+  await addSave('c', '2026-09-03', 'Trains leave platform nine hourly.');
+  await addSignal('one', 'Attention to cooking by feel.', ['a'], 'emerging');
+  await addSignal('two', 'Attention to mended objects.', ['b', 'c'], 'emerging');
+  await current();
+  const readOnce = async (distantGroups: boolean) => {
+    const provider = recordedProvider();
+    provider.synthesizeTopOfMind.mockImplementation(async (input: TopOfMindSynthesisInput) => ({ entries: [{ type: 'pattern' as const,
+      body: input.angle === 'tension' ? 'Smell and gold seams: you keep what is made by feel.' : 'A bowl and a kitchen, both trusted to the hand.',
+      citedSignalIds: [signals.one!, signals.two!] }] }));
+    const quiet = vi.spyOn(console, 'info').mockImplementation(() => {});
+    try {
+      await refreshTopOfMindForProfile({ profileId, reason: 'manual' }, { db: t.db as never, modelProvider: provider as unknown as ModelProvider, now, distantGroups });
+    } finally { quiet.mockRestore(); }
+    // Undo the version so both runs read the same state.
+    await t.sql`DELETE FROM top_of_minds WHERE profile_id=${profileId}`;
+    return { writes: provider.synthesizeTopOfMind.mock.calls.map(([call]) => call), judged: provider.judgeTopOfMindCandidates.mock.calls.map(([call]) => call) };
+  };
+  const off = await readOnce(false);
+  const on = await readOnce(true);
+  expect(on.writes[0]!.distantGroups).toBeUndefined();
+  expect(on.writes).toEqual(off.writes);
+  expect(on.judged).toEqual(off.judged);
+  expect(on.writes.map(buildTopOfMindSynthesisRequest)).toEqual(off.writes.map(buildTopOfMindSynthesisRequest));
+  expect(on.judged.map(buildTopOfMindJudgeRequest)).toEqual(off.judged.map(buildTopOfMindJudgeRequest));
+  const keys = (judged: TopOfMindJudgeInput[]) => judged.flatMap(call => call.candidates.map(row => readingLeadKey({ type: 'pattern', body: row.body, citedSignalIds: [] }, () => row.saveIds)));
+  expect(keys(on.judged)).toEqual(keys(off.judged));
+  expect(on.judged.length).toBeGreaterThan(0);
+  expect(on.writes.every(call => call.signals.every(row => row.span === undefined && row.citedForGroups === undefined))).toBe(true);
 });
 
 it('keeps the writer within the save budget when the archive is large, making room for the distant saves', async () => {

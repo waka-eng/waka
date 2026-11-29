@@ -757,10 +757,11 @@ them on purpose, deterministically and with no model call:
   already reaches two different saves, so pulled signals never turn an
   empty selection into a reading.
 - **Pool.** The newest `DISTANT_POOL_LIMIT` (200) owned, memory-included
-  saves, their category, and their stored vector when the profile's
-  embedding space is readable. Vectors only rank distance; nothing a vector
-  says reaches the writer. The pool's materials are read once and reused for
-  the reading's own material.
+  saves, read as text only (the person's words, reflection answers and ready
+  attachment readings), their category, and their stored vector when the
+  profile's embedding space is readable. Vectors only rank distance; nothing
+  a vector says reaches the writer. Full material is read only for the
+  offered groups' saves the selection had not already read.
 - **Only the person's own words.** Hooks are mined from what they typed,
   their reflection answers and the transcript of their own voice. The
   transcribed "Words:" line of a screenshot or photo counts at
@@ -769,14 +770,18 @@ them on purpose, deterministically and with no model call:
 - **Hooks.** What two saves concretely share: a phrase of two to four words
   with at least two content words at both ends ("watch what happens", "밥
   먹었어"; never "in the morning", never numbers alone), the same person (a
-  kinship or role word) or name (a capitalised word), a rare word or a clock
+  kinship or role word) or name (a word both saves capitalise mid-sentence,
+  never a day, month, language, common place or brand, and never a word the
+  pool also writes in lower case), a rare word or a clock
   time ("6:40"), a mirrored act from a small lexicon (hold, write, show,
   feed, 먹, 말, 보여주…), or the same register (both questions, both someone's
   words quoted; only when far apart in both context and time). Words are
   stemmed: English suffixes, and Korean particles and stacked endings only
   when the stem keeps two syllables (바다, 바지, 사과, 사고 stay whole; 아이가 and
   고양이를 become 아이 and 고양이) or is a common one-syllable noun or verb
-  stem (밥, 먹, 말…). 이, 아 and 야 are never stripped. Function words and
+  stem (밥, 먹, 말…). 이, 아 and 야 are never stripped, and nothing more comes
+  off once a strip reaches a person word or a whole noun (할머니가, 어머니께서,
+  아버지가 and 강아지가 meet 할머니, 어머니, 아버지 and 강아지). Function words and
   pronouns (내가, 아니, 있어요…) are not hooks. A hook held by many saves is a
   theme, not a hook, and is skipped (words in more than about 5% of the
   pool, phrases and people in more than 10%).
@@ -784,8 +789,11 @@ them on purpose, deterministically and with no model call:
   each save (no shared signal is far; ignored when the pool has only one
   signal), their categories, and embedding similarity (0.85 and above is the
   same context, 0.5 and below far), or, with no vectors, how few words
-  besides the hook they share (weighted lower). Each pair's distance is
-  measured once. A pair counts when context distance is at least
+  besides the hook they share (weighted lower). No shared words to measure
+  is no information, and reads as near, never far. Each pair's distance is
+  measured once. A pair weighs its hook as the weaker of its two saves holds
+  it (a phrase one wrote and the other only kept in a screenshot weighs as
+  kept). A pair counts when context distance is at least
   `DISTANT_MIN_CONTEXT` (0.5) or the saves are `DISTANT_MIN_DAYS` (21) or
   more apart. Score: hook weight (phrase highest, register lowest) × rarity
   × context × time; a third save holding the same hook and far from both
@@ -801,9 +809,12 @@ them on purpose, deterministically and with no model call:
   measured on all of its saves; nothing is cited through a loosely "nearest"
   signal, because the reviewer reads only the cited signals' saves. A group
   whose save repeats another offered save's material is not offered. Only
-  the offered groups pull signals, and they join the selection before the
-  material is read, so every gate and the reviewer see them like any other.
-  A pulled forming interest makes the reading provisional.
+  the offered groups pull signals, and a pulled signal is citation-only: it
+  stands only on the group saves it covers, takes no turn in choosing the
+  writer's saves, is shown in a compact "cited only with group N" form, and
+  an entry citing it without every signal of that group is rejected
+  (`pulled_alone`, with plain feedback for the one repair). A pulled forming
+  interest makes the reading provisional.
 - **Budget.** The offered groups' saves are reserved first within the same
   `TOP_OF_MIND_SAVE_LIMIT` (24), at most `DISTANT_SAVE_LIMIT` (10) of them;
   lower-priority saves make room. In the prompt each group's saves are shown
@@ -815,18 +826,26 @@ Of #550's two leads, the cross-context lead is told to start from one of
 these groups and explain what its saves, read together, reveal that no
 single one says; when no group holds a real shape, any pairing across
 contexts or months. The hook is a clue, never the reading. The judge reads
-the groups too.
+the groups too, with the material of every save in them, and is told what a
+group explanation earns only when groups were supplied.
 
-**Across time.** Each signal carries when its saves were first and last
-kept. When those are `TIME_SPAN_MIN_DAYS` (60) or more apart, the earliest
-and latest save are reserved among the writer's saves, after the groups' and
-at most `TIME_SPAN_SAVE_LIMIT` (4) in all, counted once across signals, and
-the signal names them. Because they are in the saves block, the judge reads
-them as evidence too, so a change named from them is not scored as
-invented. The change lead (#550 writes it when a reading is visible) is told
-to read those two together and name what moved, or what stayed while
-everything around it moved. Neither groups nor spans are sent on the
-maintain path.
+**With no offered group the refresh is #550's exactly**: the same writer
+input, saves, prompts, judge request and lead keys, which a test pins
+against the same refresh with distant groups switched off
+(`distantGroups: false`).
+
+**Across time.** Only beside offered groups, and only when #550's change
+lead will actually be written (a reading is visible, the full harness runs
+and its two drafts fit the budget): never on a first reading, the single
+call path or the maintain path. Then a signal whose earliest and latest save
+are `TIME_SPAN_MIN_DAYS` (60) or more apart names both, and they are read
+among the writer's saves (reserved after the groups', at most
+`TIME_SPAN_SAVE_LIMIT` (4) in all, counted once across signals), so the
+judge reads them as evidence too. The span line is rendered only in the
+change lead's prompt, which is told to read the two together and name what
+moved, or what stayed while everything around it moved. Dates are the UTC
+day of each save: across 60 days or more a day of timezone drift is
+immaterial, and the writer never narrates dates.
 
 **What the instruction asks.** It leads with what the reading is for (a
 perceptive friend naming the shape across the saves that the person has not

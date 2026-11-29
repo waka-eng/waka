@@ -22,13 +22,14 @@
  * never the reading: the writer is asked what the group reveals that no
  * single save says, and every downstream gate still applies.
  */
-import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
-import { inspirationEmbeddings, inspirations } from '../db/index.js';
+import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { attachments, inspirationEmbeddings, inspirations, reflections } from '../db/index.js';
+import { effectiveAttachmentStatus, effectiveAttachmentText } from './attachment-material.js';
 import type { EmbeddingIndexPolicy } from './embedding-policy.js';
 import { cosineSimilarity } from '../scoring/vector.js';
 import { embeddingInSpace, readableEmbeddingSpace } from './embedding-provider.js';
 import type { getDb } from './db.js';
-import { loadSaveMaterials, splitImageReading, type SaveMaterial } from './save-material.js';
+import { splitImageReading, type SaveMaterial } from './save-material.js';
 
 type Db = Pick<ReturnType<typeof getDb>, 'select'>;
 
@@ -110,12 +111,19 @@ const KO_ENDINGS = ['었어요', '았어요', '였어요', '했어요', '습니�
   '지', '고', '네', '죠', '게', '서', '자', '래', '며'];
 const HANGUL = /^[가-힣]+$/u;
 const LATIN = /^[a-z][a-z']*$/u;
+/* Nouns that end in what looks like an ending (할머니, 아버지, 강아지): once a
+   strip reaches one of these, or a person word, nothing more comes off. */
+const KO_WHOLE = new Set(['강아지', '송아지', '망아지', '할머니', '어머니', '아버지', '할아버지', '외할머니', '외할아버지', '시어머니', '시아버지',
+  '언니', '누나', '형님', '고모', '이모', '삼촌', '조카', '아저씨', '아주머니', '아줌마', '바지', '치마', '모자', '의자', '과자', '가지', '편지', '사과',
+  '사고', '바다', '나무', '구두', '머리', '다리', '허리', '자리', '거리', '소리', '우리', '요리', '고기', '아기', '아이', '고양이']);
 
 /** Light, deterministic stemming: English suffixes, Korean particles and endings. */
 export function stemToken(token: string): string {
   if (HANGUL.test(token)) {
     let stem = token;
     const strippable = (suffix: string) => {
+      // Checked at every stage: a person word or a whole noun keeps its last syllable.
+      if (PEOPLE.has(stem) || KO_WHOLE.has(stem)) return false;
       if (!stem.endsWith(suffix) || stem.length <= suffix.length) return false;
       const rest = stem.slice(0, -suffix.length);
       return rest.length >= 2 || KO_ONE_SYLLABLE.has(rest);
@@ -171,14 +179,26 @@ const ACTIONS = new Set(['hold', 'carry', 'write', 'say', 'tell', 'show', 'ask',
 
 interface Hook { key: string; kind: DistantHookKind; value: string; weight: number }
 
+/* Capitalised words that are never a person's name: days, months, languages,
+   common places and brands. A capitalised word the pool also writes in lower
+   case ("Square" beside "square") is not a name either. */
+const NOT_NAMES = new Set(`monday tuesday wednesday thursday friday saturday sunday january february march april may june july august
+september october november december english korean spanish french japanese chinese german italian portuguese
+korea seoul busan jeju america usa us uk england london paris tokyo japan china mexico california york brooklyn queens manhattan
+texas canada europe asia africa google apple amazon instagram facebook youtube netflix spotify iphone ipad mac kakaotalk kakao naver
+tiktok twitter uber lyft starbucks costco target walmart zoom slack whatsapp gmail christmas easter thanksgiving god`.split(/\s+/u));
+
 const HOOK_WEIGHT: Record<DistantHookKind, number> = { phrase: 3, person: 1.8, word: 1.5, action: 1.2, register: 0.6 };
 /** Words a person kept in a screenshot but did not write count, more weakly. */
 export const SEEN_WORDS_WEIGHT = 0.6;
 
 /** Every hook one save offers, keyed so two saves sharing a key share the hook. */
-function hooksOf(own: readonly string[], seen: readonly string[] = []): { hooks: Map<string, Hook>; content: Set<string> } {
+function hooksOf(own: readonly string[], seen: readonly string[] = []): { hooks: Map<string, Hook>; content: Set<string>; lower: Set<string> } {
   const hooks = new Map<string, Hook>();
   const content = new Set<string>();
+  // Words this save writes in lower case, to tell a name from a common noun.
+  const lower = new Set<string>();
+  for (const text of [...own, ...seen]) for (const word of text.match(/(?<![\p{L}])\p{Ll}[\p{Ll}']*/gu) ?? []) lower.add(word);
   let factor = 1;
   const add = (hook: Hook) => {
     const weighted = { ...hook, weight: hook.weight * factor };
@@ -210,10 +230,12 @@ function hooksOf(own: readonly string[], seen: readonly string[] = []): { hooks:
         else if (meaningful(token.stem)) add({ key: `word:${token.stem}`, kind: 'word', value: token.raw, weight: HOOK_WEIGHT.word });
       }
     }
-    // Names: a capitalised word that does not open a sentence.
+    // Names: a capitalised word in the middle of a sentence, never a day,
+    // month, language, place or brand. Keyed apart from person words so
+    // both saves must have capitalised it mid-sentence.
     for (const match of text.matchAll(/(?<=[\p{Ll}\p{N},;:]\s+)(\p{Lu}\p{Ll}{2,})/gu)) {
       const raw = match[1]!.toLowerCase();
-      if (!EN_STOP.has(raw)) add({ key: `person:${stemToken(raw)}`, kind: 'person', value: match[1]!, weight: HOOK_WEIGHT.person });
+      if (!EN_STOP.has(raw) && !NOT_NAMES.has(raw)) add({ key: `name:${raw}`, kind: 'person', value: match[1]!, weight: HOOK_WEIGHT.person });
     }
   }
   factor = 1;
@@ -222,7 +244,7 @@ function hooksOf(own: readonly string[], seen: readonly string[] = []): { hooks:
   if (/["“”「」『』]|\b(?:said|says|told me|asked me)\b|(?:라고|이라고|하셨|말했|물었)/u.test(joined)) {
     add({ key: 'register:quoted', kind: 'register', value: "both carry someone's words", weight: HOOK_WEIGHT.register });
   }
-  return { hooks, content };
+  return { hooks, content, lower };
 }
 
 /* --------------------------------------------------------------- distance */
@@ -261,10 +283,15 @@ function contextDistance(base: PairBase, hookStems: ReadonlySet<string>): number
     let hook = 0;
     for (const stem of hookStems) if (base.shared.has(stem)) hook++;
     const union = base.union - hook;
-    fixed += 0.5 * (union ? 1 - (base.shared.size - hook) / union : 0.5); weight += 0.5;
+    // No words besides the hook is no information, and no information is
+    // not distance: it reads as near (below DISTANT_MIN_CONTEXT).
+    fixed += 0.5 * (union ? 1 - (base.shared.size - hook) / union : NO_EVIDENCE_DISTANCE); weight += 0.5;
   }
   return fixed / weight;
 }
+
+/** The distance read from no evidence at all: below `DISTANT_MIN_CONTEXT`. */
+const NO_EVIDENCE_DISTANCE = 0.25;
 
 const daysBetween = (a: DistantSave, b: DistantSave) => Math.abs(a.createdAt.getTime() - b.createdAt.getTime()) / MS_PER_DAY;
 
@@ -276,7 +303,7 @@ export function describeGap(days: number): string {
   return `${years} year${years === 1 ? '' : 's'} apart`;
 }
 
-interface Prepared { save: DistantSave; hooks: Map<string, Hook>; content: Set<string> }
+interface Prepared { save: DistantSave; hooks: Map<string, Hook>; content: Set<string>; lower: Set<string> }
 
 function hookStemsOf(hook: Hook): Set<string> {
   return new Set(hook.key.slice(hook.key.indexOf(':') + 1).split(' '));
@@ -323,6 +350,9 @@ export function selectDistantGroups(saves: readonly DistantSave[], options: { li
       if (list) list.push(row); else holders.set(key, [row]);
     }
   }
+  // A capitalised word the pool also writes in lower case is a common noun.
+  const lowerAnywhere = new Set(prepared.flatMap(row => [...row.lower]));
+  for (const key of [...holders.keys()]) if (key.startsWith('name:') && lowerAnywhere.has(key.slice(5))) holders.delete(key);
   const pool = prepared.length;
   const ceiling = (kind: DistantHookKind) => kind === 'register' ? 12
     : kind === 'action' ? Math.max(4, Math.ceil(pool * 0.2))
@@ -343,10 +373,10 @@ export function selectDistantGroups(saves: readonly DistantSave[], options: { li
   for (const [key, rows] of holders) {
     const citable = rows.filter(row => row.save.signalIds.length > 0);
     if (citable.length < 2) continue;
-    const hook = citable[0]!.hooks.get(key)!;
-    if (rows.length > ceiling(hook.kind)) continue;
-    if (hook.kind === 'phrase' && key.split(' ').length < (phraseByHolders.get(keyOf(rows)) ?? 0)) continue;
-    const stems = hookStemsOf(hook);
+    const shape = citable[0]!.hooks.get(key)!;
+    if (rows.length > ceiling(shape.kind)) continue;
+    if (shape.kind === 'phrase' && key.split(' ').length < (phraseByHolders.get(keyOf(rows)) ?? 0)) continue;
+    const stems = hookStemsOf(shape);
     // Rarer hooks are stronger evidence that the two saves truly meet.
     const rarity = 1 + Math.log(pool / rows.length) / Math.log(Math.max(pool, 2));
     for (let i = 0; i < citable.length; i++) {
@@ -357,7 +387,10 @@ export function selectDistantGroups(saves: readonly DistantSave[], options: { li
         const far = context >= DISTANT_MIN_CONTEXT || days >= DISTANT_MIN_DAYS;
         if (!far) continue;
         // A register alone is weak: only both far in context and in time.
-        if (hook.kind === 'register' && !(context >= 0.75 && days >= 30)) continue;
+        if (shape.kind === 'register' && !(context >= 0.75 && days >= 30)) continue;
+        // The hook weighs what it weighs in THIS pair: the weaker of the two
+        // saves' sources (a phrase one wrote and one only kept in a screenshot).
+        const hook = { ...shape, weight: Math.min(a.hooks.get(key)!.weight, b.hooks.get(key)!.weight) };
         const time = Math.min(1, days / 120);
         const score = hook.weight * rarity * (0.4 + context) * (0.7 + time);
         const pairKey = `${a.save.id}|${b.save.id}`;
@@ -384,7 +417,9 @@ export function selectDistantGroups(saves: readonly DistantSave[], options: { li
     }
     if (!third) return pair;
     const members = [...pair.members, third.row].sort((a, b) => a.save.createdAt.getTime() - b.save.createdAt.getTime() || a.save.id.localeCompare(b.save.id));
-    return { members, hook: pair.hook, score: pair.score * 1.15, days: third.days, context: Math.min(pair.context, third.context) };
+    // The triad's hook weighs what its weakest holder gives it.
+    const weight = Math.min(pair.hook.weight, third.row.hooks.get(pair.hook.key)!.weight);
+    return { members, hook: { ...pair.hook, weight }, score: pair.score * 1.15 * (weight / pair.hook.weight), days: third.days, context: Math.min(pair.context, third.context) };
   });
 
   candidates.sort((a, b) => b.score - a.score || keyOf(a.members).localeCompare(keyOf(b.members)) || a.hook.key.localeCompare(b.hook.key));
@@ -415,8 +450,9 @@ export function selectDistantGroups(saves: readonly DistantSave[], options: { li
 
 export interface DistantPool {
   saves: Array<Omit<DistantSave, 'signalIds'>>;
-  /** Full materials for the pool, so the refresh does not read them twice. */
-  materials: Map<string, SaveMaterial>;
+  /** The texts each save contributes to duplicate checks (`saveSourceTexts`'s
+   * set), so a re-saved copy is recognised without the full material. */
+  sourceTexts: Map<string, string[]>;
 }
 
 /**
@@ -426,7 +462,7 @@ export interface DistantPool {
  * (`SEEN_WORDS_WEIGHT`): kept, not written. Never the app's onboarding
  * question, a link's title or page, or a model's description of an image.
  */
-export function ownWords(material: SaveMaterial): Pick<DistantSave, 'texts' | 'seen'> {
+export function ownWords(material: Pick<SaveMaterial, 'text' | 'reflections' | 'attachments'>): Pick<DistantSave, 'texts' | 'seen'> {
   const texts = [
     ...(material.text ? [material.text] : []),
     ...material.reflections.map(row => row.answer),
@@ -441,34 +477,50 @@ export function ownWords(material: SaveMaterial): Pick<DistantSave, 'texts' | 's
 }
 
 /**
- * The newest `DISTANT_POOL_LIMIT` owned, memory-included saves with the
- * person's own words, their category, and their stored vector when the
- * profile's embedding space is readable. Reads only; no model call. Vectors
- * only rank distance here, so a stale vector costs a ranking, never a fact:
- * nothing a vector says reaches the writer.
+ * The newest `DISTANT_POOL_LIMIT` owned, memory-included saves, read as text
+ * only: the person's words, their reflection answers and ready attachment
+ * readings (for the own-words rule and the duplicate check), the category,
+ * and the stored vector when the profile's embedding space is readable. No
+ * titles, prompts or rendering; the refresh reads full material only for the
+ * saves of the groups it offers. Reads only; no model call. Vectors only
+ * rank distance, so a stale vector costs a ranking, never a fact.
  */
 export async function loadDistantPool(db: Db, profileId: string, policy?: EmbeddingIndexPolicy, limit = DISTANT_POOL_LIMIT): Promise<DistantPool> {
-  const rows = await db.select({ id: inspirations.id, category: inspirations.category, createdAt: inspirations.createdAt })
+  const rows = await db.select({ id: inspirations.id, text: inspirations.text, category: inspirations.category, createdAt: inspirations.createdAt })
     .from(inspirations)
     .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt)))
     .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(limit);
-  if (!rows.length) return { saves: [], materials: new Map() };
+  if (!rows.length) return { saves: [], sourceTexts: new Map() };
   const ids = rows.map(row => row.id);
   const space = readableEmbeddingSpace(policy);
-  const [materials, vectors] = await Promise.all([
-    loadSaveMaterials(db, profileId, ids),
+  const [answers, media, vectors] = await Promise.all([
+    db.select({ id: reflections.inspirationId, answer: reflections.answer }).from(reflections)
+      .where(and(eq(reflections.profileId, profileId), inArray(reflections.inspirationId, ids), eq(reflections.skipped, false)))
+      .orderBy(asc(reflections.createdAt), asc(reflections.id)),
+    db.select({ id: attachments.inspirationId, type: attachments.type, text: effectiveAttachmentText, status: effectiveAttachmentStatus }).from(attachments)
+      .where(and(eq(attachments.profileId, profileId), inArray(attachments.inspirationId, ids)))
+      .orderBy(asc(attachments.id)),
     space ? db.select({ id: inspirationEmbeddings.inspirationId, vector: inspirationEmbeddings.embedding }).from(inspirationEmbeddings)
       .where(and(eq(inspirationEmbeddings.profileId, profileId), inArray(inspirationEmbeddings.inspirationId, ids),
         eq(inspirationEmbeddings.inputScope, 'personal'), eq(inspirationEmbeddings.model, space.model), eq(inspirationEmbeddings.dimensions, space.dimensions)))
       : Promise.resolve([] as Array<{ id: string; vector: number[] }>),
   ]);
+  const lite = new Map(rows.map(row => [row.id, { text: row.text, reflections: [] as Array<{ question: string; answer: string }>,
+    attachments: [] as SaveMaterial['attachments'] }]));
+  for (const row of answers) if (row.id && row.answer) lite.get(row.id)?.reflections.push({ question: '', answer: row.answer });
+  for (const row of media) {
+    if (!row.id) continue;
+    lite.get(row.id)?.attachments.push({ type: row.type, text: row.status === 'ready' && row.text ? row.text : null, title: null, hostname: null, name: null });
+  }
   const byId = new Map(vectors.filter(row => space && embeddingInSpace(row.vector, space.dimensions, space)).map(row => [row.id, row.vector]));
-  const saves = rows.flatMap(row => {
-    const material = materials.get(row.id);
-    if (!material) return [];
-    return [{ id: row.id, createdAt: row.createdAt, category: row.category, ...ownWords(material), vector: byId.get(row.id) ?? null }];
+  const sourceTexts = new Map<string, string[]>();
+  const saves = rows.map(row => {
+    const material = lite.get(row.id)!;
+    sourceTexts.set(row.id, [...(material.text ? [material.text] : []), ...material.reflections.map(answer => answer.answer),
+      ...material.attachments.flatMap(item => item.text ? [item.text] : [])]);
+    return { id: row.id, createdAt: row.createdAt, category: row.category, ...ownWords(material), vector: byId.get(row.id) ?? null };
   });
-  return { saves, materials };
+  return { saves, sourceTexts };
 }
 
 export interface CitedDistantGroup extends DistantGroup {

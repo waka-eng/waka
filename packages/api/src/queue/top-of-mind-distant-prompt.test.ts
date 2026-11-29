@@ -32,7 +32,10 @@ describe('the distant groups block', () => {
     expect(twice).toContain('save s1 (shown in group 1)');
   });
 
-  it('gives each signal its span, and asks the change draft what moved', () => {
+  it('renders the span only in the change draft, and asks it what moved', () => {
+    expect(text({ ...base, angle: 'cross_context' })).not.toContain('earliest: save');
+    expect(text({ ...base })).not.toContain('earliest: save');
+    expect(text({ ...base, angle: 'change', signals: base.signals.map(row => ({ ...row, span: undefined })) })).toContain('look first for where the attention has moved');
     const prompt = text({ ...base, angle: 'change' });
     expect(prompt).toContain('saved from 2026-03-01 to 2026-09-01\nearliest: save s3\nlatest: save s1');
     expect(prompt).toContain('look first for what moved');

@@ -132,7 +132,8 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
 
   const judgeInput = (rows: Viable[]): TopOfMindJudgeInput => {
     const candidates = rows.map(row => judgeCandidate(row.lead, savesFor));
-    const ids = [...new Set(candidates.flatMap(row => row.saveIds))];
+    // Phase 4: the judge reads every save of every supplied group, not only those a lead cites.
+    const ids = [...new Set([...candidates.flatMap(row => row.saveIds), ...(input.distantGroups ?? []).flatMap(group => group.saveIds)])];
     const material = new Map((input.saves ?? []).map(save => [save.id, save.material]));
     return {
       preferredLocale: input.preferredLocale,

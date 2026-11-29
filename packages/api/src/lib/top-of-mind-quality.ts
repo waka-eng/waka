@@ -357,6 +357,7 @@ function feedbackFor(code: string, locale: SupportedLocale): string {
       return 'Cite only signal ids from the supplied list, and only signals whose saves really carry the entry.';
     case 'unresolved_conflict': return 'A contested signal may appear only in a tension that cites both of its sides.';
     case 'human_choice': return 'Do not repeat wording the person dismissed or already kept.';
+    case 'pulled_alone': return 'A signal marked "cited only with group N" may be cited only together with every other signal listed for that group.';
     case 'language': return `Write every body, belief and prompt in natural ${language}.`;
     case 'single_source': return 'Connect at least two different saves in each entry; signals from one save count as one.';
     case 'copied_source': return 'Do not copy a sentence from a save. Use your own words, with at most one quote of eight words or fewer.';

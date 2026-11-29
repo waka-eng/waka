@@ -171,6 +171,50 @@ describe('Korean stems keep two syllables', () => {
   });
 });
 
+describe('Korean people words keep their last syllable', () => {
+  it.each([['할머니', '할머니가'], ['어머니', '어머니께서'], ['아버지', '아버지가'], ['강아지', '강아지가']])('%s and %s meet', (bare, inflected) => {
+    expect(stemToken(bare)).toBe(bare);
+    expect(stemToken(inflected)).toBe(bare);
+  });
+});
+
+describe('names', () => {
+  const rows = (word: string) => [
+    save('2026-01-05', 'work', 'sig-a', `We talked on ${word} about the launch plan.`),
+    save('2026-07-05', 'home', 'sig-b', `Dinner with the cousins, and ${word} came up again.`),
+  ];
+  it.each(['Monday', 'January', 'Instagram', 'Seoul'])('%s is never a name', word => {
+    expect(selectDistantGroups(rows(word)).some(group => group.reason.includes('same name'))).toBe(false);
+  });
+  it('is a name only when both saves capitalise it mid-sentence and the pool never writes it in lower case', () => {
+    expect(selectDistantGroups(rows('Lupe')).some(group => group.reason.includes('same name "Lupe"'))).toBe(true);
+    const lower = [...rows('Square'), save('2026-08-01', 'shop', 'sig-c', 'Bought a square tile for the hall.')];
+    expect(selectDistantGroups(lower).some(group => group.reason.includes('same name'))).toBe(false);
+    const opening = [save('2026-01-05', 'work', 'sig-a', 'Lupe called about the launch plan.'), rows('Lupe')[1]!];
+    expect(selectDistantGroups(opening).some(group => group.reason.includes('same name'))).toBe(false);
+  });
+});
+
+describe('pairs are scored as their two saves hold the hook', () => {
+  it('a phrase one wrote and the other only kept in a screenshot weighs as kept', () => {
+    const text = 'Leave it better than you found it.';
+    const mixed = [save('2026-01-05', 'work', 'sig-a', text), { ...save('2026-06-05', 'home', 'sig-b', ''), texts: [], seen: [text] }];
+    const seenOnly = mixed.map(row => ({ ...row, texts: [], seen: [text] }));
+    expect(selectDistantGroups(mixed)[0]!.score).toBe(selectDistantGroups(seenOnly)[0]!.score);
+  });
+});
+
+describe('no information is not distance', () => {
+  it('never pairs near-identical saves from the same days, with or without other evidence', () => {
+    const twin = 'Watch what happens when the tide goes out.';
+    expect(selectDistantGroups([save('2026-05-01', 'x', 's', twin), save('2026-05-02', 'x', 's', twin)])).toEqual([]);
+    const bare = (id: string, date: string) => ({ id, createdAt: new Date(`${date}T09:00:00Z`), category: null, texts: [twin], signalIds: ['s'] });
+    expect(selectDistantGroups([bare('a', '2026-05-01'), bare('b', '2026-05-02')])).toEqual([]);
+    // Three weeks or more apart, the same words may meet across time.
+    expect(selectDistantGroups([bare('a', '2026-05-01'), bare('b', '2026-06-01')]).length).toBeGreaterThan(0);
+  });
+});
+
 describe('what a hook is mined from', () => {
   it('needs two content words in a phrase: "in the morning" is not a hook', () => {
     const rows = [
@@ -279,8 +323,10 @@ describe('time spans', () => {
     expect(describeSignalSpan(['late', 'early', 'mid'], materials, new Set(['early', 'late']))).toEqual({
       firstSavedAt: materials.get('early')!.createdAt, latestSavedAt: materials.get('late')!.createdAt,
       early: { saveId: 'early' }, recent: { saveId: 'late' } });
-    expect(describeSignalSpan(['late', 'early'], materials, new Set(['late']))).toEqual({ firstSavedAt: materials.get('early')!.createdAt, latestSavedAt: materials.get('late')!.createdAt });
-    expect(describeSignalSpan(['late', 'near'], materials, new Set(['late', 'near']))).toEqual({ firstSavedAt: materials.get('late')!.createdAt, latestSavedAt: materials.get('near')!.createdAt });
+    // One end unread, or a span of weeks (or one day): no span at all.
+    expect(describeSignalSpan(['late', 'early'], materials, new Set(['late']))).toBeUndefined();
+    expect(describeSignalSpan(['late', 'near'], materials, new Set(['late', 'near']))).toBeUndefined();
+    expect(describeSignalSpan(['late'], materials, new Set(['late']))).toBeUndefined();
     expect(describeSignalSpan(['missing'], materials, new Set())).toBeUndefined();
   });
 

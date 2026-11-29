@@ -176,11 +176,12 @@ export interface TopOfMindSynthesisSignal {
    */
   timeShape?: string;
   /**
-   * ACROSS TIME (insight goal, phase 4): when the saves behind this signal
-   * were first and last kept, and, when those are months apart, the earliest
-   * and the latest save, so the change candidate can name what moved. Both
-   * named saves are always in `saves` (reserved inside its budget), so the
-   * judge reads them too. Personal passes only; never on the maintain path.
+   * ACROSS TIME (insight goal, phase 4): the earliest and the latest save
+   * behind this signal when they are 60 or more days apart, so the change
+   * candidate can name what moved. Set only when distant groups are offered
+   * and the change candidate will run; both saves are in `saves` (reserved
+   * inside its budget), so the judge reads them too. Rendered only in the
+   * change draft's prompt.
    */
   span?: {
     firstSavedAt: Date;
@@ -188,6 +189,12 @@ export interface TopOfMindSynthesisSignal {
     early?: { saveId: string };
     recent?: { saveId: string };
   };
+  /**
+   * Set when this signal was pulled outside the selection only to cite a
+   * distant group's save: the 1-based groups it may be cited with. It brings
+   * no material of its own and an entry may cite it only with that group.
+   */
+  citedForGroups?: number[];
 }
 
 /**

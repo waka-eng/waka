@@ -68,7 +68,7 @@ import { acquireTopOfMindArtifactLock } from "./top-of-mind-family-lock.js";
 import { loadSaveMaterials, renderSaveMaterial, saveSourceTexts, type SaveMaterial } from './save-material.js';
 import { citeDistantGroups, loadDistantPool, selectDistantGroups, type CitedDistantGroup } from './distant-pairs.js';
 import { distinctReadingOrigins, readingFeedback, readingQualityIssue, readingSourceFingerprint, reviewReadingEntries, type TopOfMindQualityContext } from './top-of-mind-quality.js';
-import { ReadingCallBudget, readingLeadKey, writeReading, type WrittenReading } from './top-of-mind-harness.js';
+import { ReadingCallBudget, readingLeadKey, TOP_OF_MIND_CANDIDATES, writeReading, type WrittenReading } from './top-of-mind-harness.js';
 
 type WakaDb = ReturnType<typeof getDb>;
 type WakaTx = Parameters<Parameters<WakaDb["transaction"]>[0]>[0];
@@ -192,6 +192,8 @@ export interface TopOfMindRefreshDependencies {
   experimentalNoveltyReview?: boolean;
   /** false: write once, no candidate harness (a queue retry after a failed attempt). */
   harness?: boolean;
+  /** false: no distant groups (phase 4); the refresh is exactly #550's. */
+  distantGroups?: boolean;
   /** Worker claim fence, inside the final transaction after input validation. */
   beforeCommit?: (tx: Pick<WakaTx, "select">) => Promise<void>;
   onPublished?: (tx: WakaTx, publication: { profileId: string; result: BackgroundJobResult }) => Promise<void>;
@@ -211,6 +213,8 @@ export interface TopOfMindRefreshResult {
 
 interface SelectedSignal {
   id: string;
+  /** Pulled outside the selection only to cite these distant groups (1-based). */
+  citedForGroups?: number[];
   statement: string;
   status: 'active' | 'emerging';
   confidence: number;
@@ -579,12 +583,15 @@ function hasNewIndependentSaves(evidence: readonly ConfidenceEvidence[], boundar
 async function loadReadingQualityContext(db: WakaTx, profileId: string,
   locale: TopOfMindQualityContext['locale'], selection: SelectionOutcome,
   current: LiveArtifactSnapshot | null,
-  /** Materials already read in this snapshot (the distant pool): not read again. */
-  known: ReadonlyMap<string, SaveMaterial> = new Map()): Promise<TopOfMindQualityContext> {
+  /** Materials already read in this snapshot: not read again. */
+  known: ReadonlyMap<string, SaveMaterial> = new Map(),
+  /** A pulled signal stands only on the group saves it was pulled to cite. */
+  onlyOrigins: ReadonlyMap<string, readonly string[]> = new Map()): Promise<TopOfMindQualityContext> {
   const signalIds = new Set([...selection.signals.map(row => row.id),
     ...(current?.entries.flatMap(entry => entry.citedSignalIds) ?? [])]);
   const signalOrigins = new Map([...signalIds].map(id => [id,
-    [...new Set((selection.evidence.get(id) ?? []).flatMap(row => row.lineage?.originIds ?? []))]]));
+    [...new Set((selection.evidence.get(id) ?? []).flatMap(row => row.lineage?.originIds ?? []))]
+      .filter(origin => !onlyOrigins.has(id) || onlyOrigins.get(id)!.includes(origin))]));
   const ids = [...new Set([...signalOrigins.values()].flat())];
   const sourceTexts = new Map<string, string[]>();
   if (!ids.length) return { locale, signalOrigins, sourceTexts, materials: new Map() };
@@ -616,9 +623,14 @@ export function chooseReadingSaves(
   chars = TOP_OF_MIND_SAVE_CHARS,
   /** Read first, within `limit`: the distant groups' saves. */
   reserved: readonly string[] = [],
+  /** Signals pulled only to cite a group: they label their saves but take no turns. */
+  citationOnly: ReadonlyArray<{ id: string }> = [],
 ): NonNullable<TopOfMindSynthesisInput['saves']> {
   const materials = context.materials ?? new Map();
   const cites = new Map<string, string[]>();
+  for (const signal of citationOnly) {
+    for (const id of new Set(context.signalOrigins.get(signal.id) ?? [])) if (materials.has(id)) cites.set(id, [...(cites.get(id) ?? []), signal.id]);
+  }
   const queues = selectedSignals.map(signal => {
     const ids = [...new Set(context.signalOrigins.get(signal.id) ?? [])].filter(id => materials.has(id));
     for (const id of ids) cites.set(id, [...(cites.get(id) ?? []), signal.id]);
@@ -658,19 +670,28 @@ export const TIME_SPAN_MIN_DAYS = 60;
 /** At most this many of the writer's saves are reserved for those earliest and latest saves. */
 export const TIME_SPAN_SAVE_LIMIT = 4;
 
-interface DistantPlan { groups: CitedDistantGroup[]; pulled: SelectedSignal[]; saveIds: string[]; materials: ReadonlyMap<string, SaveMaterial> }
-const NO_DISTANT: DistantPlan = { groups: [], pulled: [], saveIds: [], materials: new Map() };
+interface DistantPlan {
+  groups: CitedDistantGroup[];
+  pulled: SelectedSignal[];
+  /** The group saves each pulled signal was pulled to cite. */
+  pulledOrigins: Map<string, string[]>;
+  saveIds: string[];
+  /** Full materials of the offered groups' saves the selection had not read. */
+  materials: ReadonlyMap<string, SaveMaterial>;
+}
+const NO_DISTANT: DistantPlan = { groups: [], pulled: [], pulledOrigins: new Map(), saveIds: [], materials: new Map() };
 
 /**
- * DISTANT SAVES THAT MEET, for one refresh. Reads the newest saves (bounded),
- * maps each to the standing signals that cover it, picks the distant groups
- * (`selectDistantGroups`) and offers those every save of which a selected
- * signal, or one of at most `DISTANT_EXTRA_SIGNALS` pulled standing signals,
- * covers, within `DISTANT_SAVE_LIMIT` saves. Only the offered groups pull
- * signals. Reads only; no model call.
+ * DISTANT SAVES THAT MEET, for one refresh. Reads the newest saves as text
+ * only (bounded), maps each to the standing signals that cover it, picks the
+ * distant groups (`selectDistantGroups`) and offers those every save of which
+ * a selected signal, or one of at most `DISTANT_EXTRA_SIGNALS` pulled standing
+ * signals, covers, within `DISTANT_SAVE_LIMIT` saves. Only the offered groups
+ * pull signals, and a pulled signal stands only on the group saves it covers.
+ * Full material is read only for the offered groups' saves. No model call.
  */
 async function findDistantGroups(db: WakaTx, profileId: string, selection: SelectionOutcome,
-  policy: EmbeddingIndexPolicy | undefined): Promise<DistantPlan> {
+  policy: EmbeddingIndexPolicy | undefined, known: ReadonlyMap<string, SaveMaterial>): Promise<DistantPlan> {
   const coverOf = (rows: readonly SelectedSignal[]) => {
     const cover = new Map<string, string[]>();
     for (const row of rows) {
@@ -686,13 +707,20 @@ async function findDistantGroups(db: WakaTx, profileId: string, selection: Selec
   const pool = await loadDistantPool(db, profileId, policy);
   const groups = selectDistantGroups(pool.saves.map(save => ({ ...save,
     signalIds: [...new Set([...(selected.get(save.id) ?? []), ...(pullable.get(save.id) ?? [])])] })));
-  const printOf = (id: string) => {
-    const material = pool.materials.get(id);
-    return (material ? readingSourceFingerprint(saveSourceTexts(material)) : null) ?? `save:${id}`;
-  };
+  const printOf = (id: string) => readingSourceFingerprint(pool.sourceTexts.get(id) ?? []) ?? `save:${id}`;
   const cited = citeDistantGroups(groups, { selected, pullable }, { maxExtra: DISTANT_EXTRA_SIGNALS, maxSaves: DISTANT_SAVE_LIMIT, printOf });
+  if (!cited.groups.length) return NO_DISTANT;
   const byId = new Map(selection.pullable.map(row => [row.id, row]));
-  return { groups: cited.groups, pulled: cited.pulled.map(id => byId.get(id)!), saveIds: cited.saveIds, materials: pool.materials };
+  const pulledOrigins = new Map<string, string[]>();
+  const pulled = cited.pulled.map(id => {
+    const forGroups = cited.groups.flatMap((group, index) => group.signalIds.includes(id) ? [index + 1] : []);
+    pulledOrigins.set(id, [...new Set(cited.groups.flatMap(group => group.signalIds.includes(id) ? group.saveIds : []))]
+      .filter(save => (pullable.get(save) ?? []).includes(id)));
+    return { ...byId.get(id)!, citedForGroups: forGroups };
+  });
+  const missing = cited.saveIds.filter(id => !known.has(id));
+  const materials = missing.length ? await loadSaveMaterials(db, profileId, missing) : new Map<string, SaveMaterial>();
+  return { groups: cited.groups, pulled, pulledOrigins, saveIds: cited.saveIds, materials };
 }
 
 /** A signal's earliest and latest save, when they are `TIME_SPAN_MIN_DAYS` or more apart. */
@@ -705,18 +733,18 @@ export function signalSpanEnds(origins: readonly string[], materials: ReadonlyMa
 }
 
 /**
- * ACROSS TIME: when a signal's saves were first and last kept and, when those
- * are months apart and both are among the saves the writer reads (reserved
- * inside the same budget, `TIME_SPAN_SAVE_LIMIT`), which they are. The
- * judge reads the same saves, so a change named from them is evidenced.
+ * ACROSS TIME: a signal's earliest and latest save, when they are months
+ * apart and both are among the saves the writer reads (reserved inside the
+ * same budget, `TIME_SPAN_SAVE_LIMIT`). The judge reads the same saves, so a
+ * change named from them is evidenced.
  */
 export function describeSignalSpan(origins: readonly string[], materials: ReadonlyMap<string, SaveMaterial>,
   shown: ReadonlySet<string>): TopOfMindSynthesisSignal['span'] {
   const ends = signalSpanEnds(origins, materials);
-  if (!ends) return undefined;
-  const span: NonNullable<TopOfMindSynthesisSignal['span']> = { firstSavedAt: ends.first.createdAt, latestSavedAt: ends.last.createdAt };
-  if (!ends.months || !shown.has(ends.first.id) || !shown.has(ends.last.id)) return span;
-  return { ...span, early: { saveId: ends.first.id }, recent: { saveId: ends.last.id } };
+  // Only a span of months, with both ends among the saves read: never a
+  // same-day or same-week pair dressed as a change.
+  if (!ends?.months || !shown.has(ends.first.id) || !shown.has(ends.last.id)) return undefined;
+  return { firstSavedAt: ends.first.createdAt, latestSavedAt: ends.last.createdAt, early: { saveId: ends.first.id }, recent: { saveId: ends.last.id } };
 }
 
 /** The earliest and latest saves of the strongest signals whose saves span months, at most `limit`. */
@@ -1319,14 +1347,17 @@ export async function refreshTopOfMindForProfile(
        turn a selection without two saves into a reading. Only the groups
        offered pull signals in; their material is read once. */
     const maintaining = isMaintaining(liveBefore, input.reason, newMaterial);
-    const distant = !maintaining && distinctReadingOrigins(chosenSignals.signals.map(row => row.id), chosenQuality) >= 2
-      ? await findDistantGroups(tx, input.profileId, chosenSignals, revision.embeddingPolicy) : NO_DISTANT;
+    const distant = deps.distantGroups !== false && !maintaining && distinctReadingOrigins(chosenSignals.signals.map(row => row.id), chosenQuality) >= 2
+      ? await findDistantGroups(tx, input.profileId, chosenSignals, revision.embeddingPolicy, chosenQuality.materials ?? new Map()) : NO_DISTANT;
     const selection: SelectionOutcome = distant.pulled.length ? { ...chosenSignals, signals: [...chosenSignals.signals, ...distant.pulled],
       // A pulled forming interest makes the reading provisional like any other.
       provisional: chosenSignals.provisional || distant.pulled.some(row => row.status === 'emerging') } : chosenSignals;
+    const known = new Map([...distant.materials, ...(chosenQuality.materials ?? new Map())]);
     const quality = distant.pulled.length
-      ? await loadReadingQualityContext(tx, input.profileId, preferredLocale, selection, liveBefore, new Map([...distant.materials, ...(chosenQuality.materials ?? new Map())]))
-      : chosenQuality;
+      ? await loadReadingQualityContext(tx, input.profileId, preferredLocale, selection, liveBefore, known, distant.pulledOrigins)
+      : distant.materials.size ? { ...chosenQuality, materials: known,
+        sourceTexts: new Map([...chosenQuality.sourceTexts, ...[...distant.materials].map(([id, material]) => [id, saveSourceTexts(material)] as const)]) }
+        : chosenQuality;
     return { revision, preferredLocale, selection, liveBefore, quality, newMaterial, materialAsOf, distant };
   }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
   if (!snapshot) return { status: 'nothing_to_synthesize', topOfMindId: null, version: 0,
@@ -1407,12 +1438,32 @@ export async function refreshTopOfMindForProfile(
      priority saves make room for them. Neither is offered on the maintain
      path. A group whose saves did not all make it is not offered. */
   const maintain = isMaintaining(liveBefore, input.reason, newMaterial);
+  const liveVisible = (liveBefore?.entries ?? []).some(entry => entry.dismissedAt === null);
+  const fullHarness = deps.harness !== false && !maintain;
+  /* Spans only when the change draft will actually be written (#550 writes
+     it with a reading visible, on the full harness, when its two drafts fit
+     the budget) and only beside offered groups: with no groups the refresh
+     is #550's exactly. */
+  const changeRuns = fullHarness && liveVisible && Boolean(provider.judgeTopOfMindCandidates) &&
+    budget.remaining() - publicationReserve >= TOP_OF_MIND_CANDIDATES + 1;
   const groupSaves = selected.length && !maintain ? distant.saveIds : [];
-  const spanSaves = selected.length && !maintain
-    ? reserveSpanSaves(selected.map(row => row.id), quality.signalOrigins, quality.materials ?? new Map(), groupSaves) : [];
-  const readerSaves = chooseReadingSaves(selected, quality, TOP_OF_MIND_SAVE_LIMIT, TOP_OF_MIND_SAVE_CHARS, [...groupSaves, ...spanSaves]);
-  const readerSaveIds = new Set(readerSaves.map(save => save.id));
+  const pulledIds = new Set(distant.pulled.map(row => row.id));
+  const turnTakers = selected.filter(row => !pulledIds.has(row.id));
+  const citationOnly = selected.filter(row => pulledIds.has(row.id));
+  const spanSaves = groupSaves.length && changeRuns
+    ? reserveSpanSaves(turnTakers.map(row => row.id), quality.signalOrigins, quality.materials ?? new Map(), groupSaves) : [];
+  let readerSaves = chooseReadingSaves(turnTakers, quality, TOP_OF_MIND_SAVE_LIMIT, TOP_OF_MIND_SAVE_CHARS, [...groupSaves, ...spanSaves], citationOnly);
+  let readerSaveIds = new Set(readerSaves.map(save => save.id));
   const offeredGroups = groupSaves.length ? distant.groups.filter(group => group.saveIds.every(id => readerSaveIds.has(id))) : [];
+  if (!offeredGroups.length && (groupSaves.length || spanSaves.length)) {
+    // Nothing offered after all: read exactly what #550 reads.
+    readerSaves = chooseReadingSaves(turnTakers, quality);
+    readerSaveIds = new Set(readerSaves.map(save => save.id));
+  }
+  // A span is shown when both its saves are read, whether reserved for it or for a group.
+  const spansShown = offeredGroups.length > 0 && changeRuns;
+  /* A pulled signal is cited only with the group it was pulled for. */
+  const pulledFor = new Map(distant.pulled.map(row => [row.id, offeredGroups.filter(group => group.signalIds.includes(row.id))]));
   const savesFor = (entry: TopOfMindSynthesisEntry) =>
     [...new Set(entry.citedSignalIds.flatMap(id => quality.signalOrigins.get(id) ?? []))].filter(id => readerSaveIds.has(id));
 
@@ -1434,6 +1485,9 @@ export async function refreshTopOfMindForProfile(
       // Assembly never publishes these words as a machine entry. Do not
       // let a dismissed proposal or retyped human choice manufacture novelty.
       if (humanBodies.has(entry.body)) { note('human_choice'); report?.('checks', 'human_choice', { entryIndex }); return false; }
+      const alone = entry.citedSignalIds.some(id => pulledFor.has(id) &&
+        !pulledFor.get(id)!.some(group => group.signalIds.every(other => entry.citedSignalIds.includes(other))));
+      if (alone && !publishedWording.has(publishedKey(entry))) { note('pulled_alone'); report?.('checks', 'pulled_alone', { entryIndex }); return false; }
       // Words already published (returned unchanged, as a maintained reading
       // does) are judged by the rules they were written under.
       return readingQualityIssue(entry, quality, detail => {
@@ -1492,8 +1546,10 @@ export async function refreshTopOfMindForProfile(
      write may say nothing meaningfully changed (noChange) and keep the
      reading. A queue retry after a failed attempt also takes the single
      write, so a failing refresh never spends the whole budget again. */
-  const liveVisible = (liveBefore?.entries ?? []).some(entry => entry.dismissedAt === null);
-  const fullHarness = deps.harness !== false && !maintain;
+  const spanOf = (signalId: string) => {
+    const span = describeSignalSpan(quality.signalOrigins.get(signalId) ?? [], quality.materials ?? new Map(), readerSaveIds);
+    return span ? { span } : {};
+  };
   const synthesisInput: TopOfMindSynthesisInput | null = selected.length === 0 ? null : {
     ...(maintain ? { maintain: true } : {}),
     recentFeedback: await loadRecentFeedback(db, input.profileId),
@@ -1508,7 +1564,8 @@ export async function refreshTopOfMindForProfile(
       evidenceCount: signal.evidenceCount,
       lastEvidenceAt: signal.lastEvidenceAt,
       timeShape: signal.timeShape ?? undefined,
-      ...(maintain ? {} : { span: describeSignalSpan(quality.signalOrigins.get(signal.id) ?? [], quality.materials ?? new Map(), readerSaveIds) }),
+      ...(spansShown && !pulledIds.has(signal.id) ? spanOf(signal.id) : {}),
+      ...(pulledIds.has(signal.id) && offeredGroups.length ? { citedForGroups: offeredGroups.flatMap((group, index) => group.signalIds.includes(signal.id) ? [index + 1] : []) } : {}),
       contestedWithIds: signal.contestedWithIds,
       inspirationIds: [...(quality.signalOrigins.get(signal.id) ?? [])],
     })),
