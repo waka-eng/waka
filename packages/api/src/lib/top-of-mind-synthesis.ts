@@ -583,6 +583,9 @@ async function loadReadingQualityContext(db: WakaTx, profileId: string,
   return { locale, signalOrigins, sourceTexts, materials };
 }
 
+/** How much earlier than the live version's commit new material is counted from. */
+export const TOP_OF_MIND_MATERIAL_MARGIN_MINUTES = 15;
+
 /** The writer's view of the material: at most this many saves per refresh. */
 export const TOP_OF_MIND_SAVE_LIMIT = 24;
 /** And at most this many characters of each, rendered by `renderSaveMaterial`. */
@@ -1185,7 +1188,13 @@ export async function refreshTopOfMindForProfile(
        maintained, never rewritten from scratch. */
     const [live] = liveBefore ? await tx.select({ createdAt: topOfMinds.createdAt }).from(topOfMinds)
       .where(eq(topOfMinds.id, liveBefore.id)).limit(1) : [];
-    const since = live?.createdAt ?? null;
+    /* The live version's createdAt is its commit, later than the read it was
+       written from by however long the model calls took; a save committed in
+       that gap would look old. Until the version records its own snapshot
+       time (a material_as_of column, blocked on migration numbering), the
+       comparison starts TOP_OF_MIND_MATERIAL_MARGIN_MINUTES earlier: it errs
+       toward the full harness, never toward missing new material. */
+    const since = live ? new Date(live.createdAt.getTime() - TOP_OF_MIND_MATERIAL_MARGIN_MINUTES * 60_000) : null;
     const [verdict] = since ? await tx.select({ id: feedback.id }).from(feedback)
       .where(and(eq(feedback.profileId, input.profileId), sql`${feedback.createdAt} > ${since.toISOString()}::timestamptz`)).limit(1) : [];
     const newMaterial = since === null || Boolean(verdict) ||
@@ -1241,6 +1250,9 @@ export async function refreshTopOfMindForProfile(
   let approvedPrevious = new Set(priorCandidates.map(entryKey));
   const keptWording = (entry: TopOfMindSynthesisEntry) => lockedBefore.some(kept => kept.type === entry.type && kept.body === entry.body);
   const humanBodies = new Set((liveBefore?.entries ?? []).filter(isHumanTouched).map(entry => entry.body));
+  const publishedKey = (entry: { type: string; body: string; belief?: string | null; prompt?: string | null }) =>
+    JSON.stringify([entry.type, entry.body, entry.belief ?? null, entry.prompt ?? null]);
+  const publishedWording = new Set((liveBefore?.entries ?? []).filter(entry => !isHumanTouched(entry)).map(publishedKey));
   const contested = new Map(selected.map(signal=>[signal.id,signal.contestedWithIds??[]]));
   const selectedStatements = new Map(selected.map(signal=>[signal.id,signal.statement]));
   const selectedIds = new Set(selected.map((signal) => signal.id));
@@ -1277,10 +1289,12 @@ export async function refreshTopOfMindForProfile(
       // Assembly never publishes these words as a machine entry. Do not
       // let a dismissed proposal or retyped human choice manufacture novelty.
       if (humanBodies.has(entry.body)) { note('human_choice'); report?.('checks', 'human_choice', { entryIndex }); return false; }
+      // Words already published (returned unchanged, as a maintained reading
+      // does) are judged by the rules they were written under.
       return readingQualityIssue(entry, quality, detail => {
         note(detail.reason, detail.tokens);
         report?.('checks', detail.reason, { entryIndex, fields: detail.fields, distinctOrigins: detail.distinctOrigins });
-      }) === null;
+      }, { style: !publishedWording.has(publishedKey(entry)) }) === null;
     });
     return { validated, kept, reasons };
   };
@@ -1334,9 +1348,12 @@ export async function refreshTopOfMindForProfile(
      reading. A queue retry after a failed attempt also takes the single
      write, so a failing refresh never spends the whole budget again. */
   const liveVisible = (liveBefore?.entries ?? []).some(entry => entry.dismissedAt === null);
-  const fullHarness = deps.harness !== false && (!liveVisible || input.reason === 'manual' || newMaterial);
+  // Maintaining is a fact about the material, never about a retry: a retried
+  // first reading or new-material refresh still has to write entries.
+  const maintain = liveVisible && input.reason !== 'manual' && !newMaterial;
+  const fullHarness = deps.harness !== false && !maintain;
   const synthesisInput: TopOfMindSynthesisInput | null = selected.length === 0 ? null : {
-    ...(fullHarness ? {} : { maintain: true }),
+    ...(maintain ? { maintain: true } : {}),
     recentFeedback: await loadRecentFeedback(db, input.profileId),
     provisional,
     profileId: input.profileId,

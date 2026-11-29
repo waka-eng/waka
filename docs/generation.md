@@ -777,11 +777,23 @@ what was written (`isUnchanged`), never by the model.
 a manual refresh, or new material since the live version was written (a save,
 new evidence on a selected signal, or a verdict newer than it). Otherwise the
 refresh only maintains the reading: one write (`maintain`) that may answer
-`noChange` and keep the reading as it is, then the usual review. Always
+`noChange` and keep the reading as it is, then the usual review. Maintaining
+is decided by the material alone (a visible reading, not manual, nothing new);
+a queue retry never turns it on. Words a maintained reply returns unchanged
+are judged by the rules they were published under. New material is counted
+from `TOP_OF_MIND_MATERIAL_MARGIN_MINUTES` (15) before the live version's
+commit, because the commit lands later than the read it was written from by
+the length of the model calls; this errs toward the full harness. A
+`material_as_of` column on the version would make it exact; it needs a
+migration numbered 0099 (0098 belongs to PR #545), which the dense migration
+journal gate cannot accept until 0098 has landed. Always
 emitting something is for the first reading only; a later empty reply keeps
 the current reading without a retry. A queue retry after a failed attempt
-(`lastError` set) also takes the single write, so a failing refresh never
-spends the whole call budget again on every attempt.
+(`lastError` set) for the same request version also takes the single write,
+so a failing refresh never spends the whole call budget again on every
+attempt. The job records which request version ran the harness
+(`harnessRequestVersion` in its payload); a new save or signal coalesced onto
+a failed pending row raises the request version and gets the full harness.
 
 **The harness** (`packages/api/src/lib/top-of-mind-harness.ts`, `writeReading`):
 
@@ -864,11 +876,15 @@ Publication first checks the English/Korean script of each generated body and
 optional field, current distinct original support, copying and dashes. Copying
 (`copiesSource`) allows one quoted span of the person's own words (a quote
 found in a save) of at most `READING_QUOTE_MAX_WORDS` (8) words; a second
-such quote, or a longer one, is a copy. Other quoted text, such as a title the
+such quote of `READING_QUOTE_MIN_WORDS` (3) words or more, or any longer than
+eight, is a copy. Single quoted words ("home", "work") are vocabulary and do
+not count. Published text skips this quote-count rule. Other quoted text, such as a title the
 saves do not contain, is not limited. The allowed quote never counts toward
 copying: a field is a copy when one run shared with a single source is more
 than `READING_COPY_MAX_SHARE` (0.6) of what it says outside that quote, so a
-short prompt that is mostly the allowed quote passes. The rule it replaced rejected any 24
+short prompt that is mostly the allowed quote passes, and own text shorter
+than `READING_COPY_MIN_OWN_CHARS` (12) normalised characters left around the
+quote is not measured. The rule it replaced rejected any 24
 shared normalised letters, about five words, so the person could never be
 quoted. A dash used as punctuation (em dash, en dash, a spaced hyphen) rejects
 the field; hyphenated words, numeric ranges (8–10) and quoted words are fine. Two more voice gates send an entry back
@@ -877,7 +893,9 @@ for the one retry: a stock phrase (`usesStockPhrase`: "these saves suggest",
 readings, a sentence-final formal ending (a syllable with the ㅂ final before
 니다: 습니다, 입니다, 됩니다, 갑니다; never a verb like 다니다) or one of the
 banned words 영감, 시그널, 신호, 노트, 간직, 리뷰, 당신, 메모리 as a whole word,
-alone or with a particle (노트를, 당신은; never 노트북, 신호등 or 코드리뷰)
+alone, plural, inflected as a 하다 verb or followed by a particle (노트를,
+노트들에, 당신은, 간직해요, 간직한, 리뷰하고); never a compound such as 노트북,
+신호등, 코드리뷰 or 리뷰어
 (`koreanStyleViolations`, the founder's Korean copy rule). Text inside quotation
 marks is the person's own and is not judged by these gates. The retry's
 feedback names the exact offending token. The Korean closing check in the
@@ -984,8 +1002,8 @@ recording saved without typed words counts: a save is read when its rendering
 carries anything, and one still being read is skipped until it is ready. An
 attachment's enrichment finishing `ready` asks for the hunch the capture could
 not: only for an app save with no typed words, while no reading is live, under
-its own key (`generate_hunch:…:enriched:…`), and never again once that job
-exists, so a second attachment or a re-read never re-runs a finished hunch.
+its own key (`generate_hunch:…:enriched:…`), inserted only (a conflict
+does nothing), so a concurrent or later enrichment never resets or re-runs it.
 
 ### 4. What code enforces after the model answers
 
@@ -1657,6 +1675,7 @@ The authoritative values. Machine-checked against code — see
 | `COMEBACK_SATURATION_DAYS` | 90 | Gap length where the bonus saturates |
 | `COMEBACK_MAX_RETURN_AGE_DAYS` | 14 | A return older than this is just history |
 | `TOP_OF_MIND_SAVE_LIMIT` | 24 | Supporting saves the reading writer reads per refresh |
+| `TOP_OF_MIND_MATERIAL_MARGIN_MINUTES` | 15 | New material counts from this long before the live version's commit |
 | `TOP_OF_MIND_SAVE_CHARS` | 400 | Characters of each save the writer reads, rendered by `renderSaveMaterial` |
 
 ### Layer 3 — the reading harness and its gates (`packages/api/src/lib/top-of-mind-harness.ts`, `packages/api/src/lib/top-of-mind-quality.ts`)
@@ -1666,6 +1685,8 @@ The authoritative values. Machine-checked against code — see
 | `TOP_OF_MIND_CANDIDATES` | 3 | Angled candidate readings written before the judge chooses |
 | `TOP_OF_MIND_MAX_MODEL_CALLS` | 9 | Every model call one refresh may make, counted and logged |
 | `READING_QUOTE_MAX_WORDS` | 8 | One quoted span of the person's words per entry, at most this long |
+| `READING_QUOTE_MIN_WORDS` | 3 | Quotes shorter than this do not count toward the one-quote limit |
+| `READING_COPY_MIN_OWN_CHARS` | 12 | With the quote removed, less own text than this is not measured |
 | `READING_COPY_MAX_SHARE` | 0.6 | An entry is a copy when one source sentence is more than this share of it |
 | `REVIEW_SOURCE_CHARS` | 1600 | Characters of one original the publication reviewer reads |
 

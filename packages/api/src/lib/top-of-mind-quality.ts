@@ -41,6 +41,10 @@ export function readingMatchesLocale(text: string, locale: SupportedLocale): boo
 export const READING_QUOTE_MAX_WORDS = 8;
 /** An entry is a copy when one source makes up more than this share of it. */
 export const READING_COPY_MAX_SHARE = 0.6;
+/** Quotes shorter than this many words do not count toward the one-quote limit. */
+export const READING_QUOTE_MIN_WORDS = 3;
+/** With the allowed quote removed, fewer normalised characters than this are not measured. */
+export const READING_COPY_MIN_OWN_CHARS = 12;
 
 const QUOTED_SPAN = /"([^"]+)"|“([^”]+)”|‘([^’]+)’|「([^」]+)」|『([^』]+)』/gu;
 const inner = (match: RegExpMatchArray | string[]) => (match.slice(1).find(Boolean) ?? '').trim();
@@ -92,19 +96,25 @@ function sharesRun(candidate: string, passage: string, need: number): boolean {
  * The rule this replaced rejected any 24-letter overlap (about five words),
  * so the person could never be quoted at all. (insight goal, 2026-11-28)
  */
-export function copiesSource(text: string, sources: readonly string[]): boolean {
+export function copiesSource(text: string, sources: readonly string[], options: { quoteRule?: boolean } = {}): boolean {
   if (!normalize(text)) return true;
   const originals = sources.map(normalize).filter(Boolean);
   const theirs = quotedSpans(text).filter(quote => {
     const words = normalize(quote);
     return words.length > 0 && originals.some(original => original.includes(words));
   });
-  if (theirs.length > 1 || theirs.some(quote => wordCount(quote) > READING_QUOTE_MAX_WORDS)) return true;
+  /* Only a quote of READING_QUOTE_MIN_WORDS or more is "the" quote: single
+     words such as "home" and "work" are vocabulary, not stitching. The
+     quote-count rule is new (2026-11-28) and skipped for published text. */
+  const counted = theirs.filter(quote => wordCount(quote) >= READING_QUOTE_MIN_WORDS);
+  if (options.quoteRule !== false && (counted.length > 1 || theirs.some(quote => wordCount(quote) > READING_QUOTE_MAX_WORDS))) return true;
   const own = normalize(text.replace(QUOTED_SPAN, (span: string, ...groups: unknown[]) => {
     const words = (groups.slice(0, 5).find((group): group is string => typeof group === 'string' && group.length > 0) ?? '').trim();
     return theirs.includes(words) ? ' ' : span;
   }));
-  // A field that is only the allowed quote copies nothing beyond it.
+  // Too little of its own left to measure: what remains is a few words
+  // around the person's quote, not a copied sentence.
+  if (own.length < READING_COPY_MIN_OWN_CHARS && own.length < normalize(text).length) return false;
   if (!own) return false;
   const need = Math.floor(own.length * READING_COPY_MAX_SHARE) + 1;
   return originals.some(original => original.includes(own) || sharesRun(own, original, need));
@@ -146,7 +156,11 @@ export function usesStockPhrase(text: string): boolean {
  */
 export const KOREAN_BANNED_WORDS = ['영감', '시그널', '신호', '노트', '간직', '리뷰', '당신', '메모리'] as const;
 const KOREAN_PARTICLES = '(?:이에요|예요|이라는|라는|이야|이죠|에서|에게|에는|에도|에선|으로|처럼|보다|이랑|이나|마다|까지|부터|이라|와의|과의|을|를|이|가|은|는|에|께|와|과|도|만|로|의|랑|나|야|죠)?';
-const KOREAN_BANNED = new RegExp(`(?<![\\p{L}\\p{N}])(?:${KOREAN_BANNED_WORDS.join('|')})${KOREAN_PARTICLES}(?![\\p{L}\\p{N}])`, 'gu');
+/* Plural 들, then a 하다 inflection (간직해요, 간직한, 리뷰하고, 간직했던), then a
+   particle. Anything else straight after the word makes another word: a
+   compound such as 노트북 or 신호등 is not the banned word. */
+const KOREAN_INFLECTION = '(?:들)?(?:(?:하|해|했|한|할|함|합|히)[가-힣]*)?';
+const KOREAN_BANNED = new RegExp(`(?<![\\p{L}\\p{N}])(?:${KOREAN_BANNED_WORDS.join('|')})${KOREAN_INFLECTION}${KOREAN_PARTICLES}(?![\\p{L}\\p{N}])`, 'gu');
 const HANGUL_BASE = 0xac00;
 const JONGSEONG_BIEUP = 17;
 const hasBieupFinal = (syllable: string | undefined) => {
@@ -219,7 +233,7 @@ options: { style?: boolean } = {}): ReadingQualityRejection['reason'] | null {
   }
   if (distinctReadingOrigins(entry.citedSignalIds, context) < 2) return reject('single_source', []);
   const sources = [...context.sourceTexts.values()].flat();
-  const copied = fields.filter(field => copiesSource(entry[field]!, sources));
+  const copied = fields.filter(field => copiesSource(entry[field]!, sources, { quoteRule: style }));
   if (copied.length) return reject('copied_source', copied);
   if (!style) return null;
   const dashed = fields.filter(field => usesDash(entry[field]!));

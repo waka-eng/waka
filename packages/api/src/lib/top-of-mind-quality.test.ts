@@ -328,6 +328,23 @@ describe('quotation detection', () => {
     expect(koreanStyleViolations('관심이 길찾기로 옮겨갑니다. 그래서 됩니다')).toEqual(['옮겨갑니다', '됩니다']);
     expect(koreanStyleViolations('작은 선택이 많습니다!')).toEqual(['많습니다']);
   });
+  it('catches plural and 하다 forms of the banned words, and still allows compounds', () => {
+    expect(koreanStyleViolations('노트들에 같은 질문이 있어요.')).toEqual(['노트들에']);
+    expect(koreanStyleViolations('오래 간직해요.')).toEqual(['간직해요']);
+    expect(koreanStyleViolations('간직한 물건과 간직하고 싶은 말, 간직할 이유.')).toEqual(['간직한', '간직하고', '간직할']);
+    expect(koreanStyleViolations('친구 글을 리뷰하고 나면 조용해져요.')).toEqual(['리뷰하고']);
+    expect(koreanStyleViolations('당신들은 늘 그래요.')).toEqual(['당신들은']);
+    for (const fine of ['노트북을 열어요.', '신호등 앞이에요.', '코드리뷰를 끝냈어요.', '리뷰어의 말이 남아요.']) expect(koreanStyleViolations(fine), fine).toEqual([]);
+  });
+  it('counts only quotes of three or more words, and skips the quote rule for published text', () => {
+    const sources = ['I left work early and went home.', 'Home is where the plants are. I bring work home anyway.'];
+    expect(copiesSource('You keep "home" and "work" in separate rooms of the week.', sources)).toBe(false);
+    const two = 'You keep "left work early" and "bring work home" in one week of the year.';
+    expect(copiesSource(two, sources)).toBe(true);
+    expect(copiesSource(two, sources, { quoteRule: false })).toBe(false);
+    // With the quote removed, a few words around it are not measured.
+    expect(copiesSource('So, "I left work early".', sources)).toBe(false);
+  });
   it('names the exact offending token in the retry feedback, and never logs it', () => {
     const ko = { ...context, locale: 'ko-KR' as const };
     const rejected = vi.fn();

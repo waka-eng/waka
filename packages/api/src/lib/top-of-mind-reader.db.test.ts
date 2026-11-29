@@ -185,3 +185,40 @@ it('keeps the current reading verbatim when a new generation fails, even if it p
   // The writer was told the exact phrase to change on its one retry.
   expect(failing.synthesizeTopOfMind.mock.calls[1]![0].revision!.reasons.join(' ')).toContain('"These saves suggest"');
 });
+
+/* Code review, 2026-11-28: a queue retry only skips the harness; it never
+   turns on maintaining, so a retried first reading still writes entries. */
+it('keeps requiring entries on a retried first reading and a retried new-material refresh', async () => {
+  const first = recordedProvider();
+  await refresh(first, { harness: false });
+  expect(first.synthesizeTopOfMind.mock.calls[0]![0].maintain).toBeUndefined();
+  const [save] = await t.sql`INSERT INTO inspirations(profile_id,text,kind) VALUES (${profileId},'Stopped weighing the flour.','note') RETURNING id`;
+  await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id) VALUES (${profileId},${profileId},${signalIds[0]},${save.id})`;
+  await current();
+  const retried = recordedProvider();
+  await refresh(retried, { reason: 'signals_changed', now: dayLater(), harness: false });
+  expect(retried.synthesizeTopOfMind).toHaveBeenCalledOnce();
+  expect(retried.synthesizeTopOfMind.mock.calls[0]![0].maintain).toBeUndefined();
+});
+
+it('keeps a maintained Korean reading that predates the voice gates', async () => {
+  await t.sql`UPDATE profiles SET preferred_locale='ko-KR' WHERE id=${profileId}`;
+  const formal = '손맛을 믿는 할머니와 금으로 메운 그릇에서 같은 마음을 보고 있습니다.';
+  const dashed = '고친 그릇과 냄새로 하는 요리 — 계획보다 손을 믿어요.';
+  await refresh(recordedProvider({ judge: false, reply: () => ({ entries: [
+    { type: 'pattern', body: '손맛을 믿는 할머니와 금으로 메운 그릇에서 같은 마음을 봐요.', citedSignalIds: signalIds },
+    { type: 'tension', body: '고친 그릇과 냄새로 하는 요리, 계획보다 손을 믿어요.', citedSignalIds: signalIds }] }) }));
+  await t.sql`UPDATE top_of_mind_entries SET body=CASE WHEN type='pattern' THEN ${formal} ELSE ${dashed} END
+    WHERE top_of_mind_id IN (SELECT id FROM top_of_minds WHERE profile_id=${profileId} AND status='live')`;
+  await t.sql`UPDATE top_of_mind_entry_signals c SET entry_body_revision=e.body_revision FROM top_of_mind_entries e WHERE e.id=c.entry_id`;
+  for (const reply of [
+    () => ({ entries: [{ type: 'pattern' as const, body: formal, citedSignalIds: signalIds }, { type: 'tension' as const, body: dashed, citedSignalIds: signalIds }] }),
+    () => ({ noChange: true, entries: [] }),
+  ]) {
+    const maintained = recordedProvider({ judge: false, reply });
+    const result = await refresh(maintained, { reason: 'signals_changed', now: dayLater() });
+    expect(result.reason).toBe('no_change');
+    expect(maintained.synthesizeTopOfMind.mock.calls[0]![0].maintain).toBe(true);
+    expect((await liveBodies()).map(row => row.body)).toEqual([formal, dashed]);
+  }
+});

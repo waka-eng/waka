@@ -4,7 +4,7 @@
  * through the queue's own connection, pointed at the test schema. */
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
-import { enqueueHunchAfterEnrichment } from './queue.js';
+import { claimReadingHarness, enqueueHunchAfterEnrichment, enqueueTopOfMindRefresh } from './queue.js';
 
 let t: TestDatabase, originalUrl: string, profileId: string, saveId: string;
 beforeAll(async () => {
@@ -38,4 +38,21 @@ it('asks nothing once a reading shows something', async () => {
   await t.sql`INSERT INTO top_of_mind_entries(top_of_mind_id,type,body) VALUES (${reading!.id},'pattern','A reading.')`;
   expect(await enqueueHunchAfterEnrichment(profileId, saveId)).toBeNull();
   expect(await jobs()).toEqual([]);
+});
+
+/* A new request coalesced onto a failed pending refresh keeps that row's
+   last_error; it must still get the full harness (code review, 2026-11-28). */
+it('lets only a retry of the same request version skip the reading harness', async () => {
+  await enqueueTopOfMindRefresh(profileId, 'signals_changed', t.db as never);
+  const read = async () => {
+    const [row] = await t.sql`SELECT id, request_version::text AS "requestVersion", last_error AS "lastError", payload FROM background_jobs WHERE type='refresh_top_of_mind' AND profile_id=${profileId}`;
+    return row as unknown as Parameters<typeof claimReadingHarness>[0];
+  };
+  expect(await claimReadingHarness(await read())).toBe(true);
+  await t.sql`UPDATE background_jobs SET last_error='publication checks', status='pending' WHERE type='refresh_top_of_mind'`;
+  expect(await claimReadingHarness(await read())).toBe(false);
+  await enqueueTopOfMindRefresh(profileId, 'signals_changed', t.db as never);
+  const coalesced = await read();
+  expect(coalesced.lastError).toBe('publication checks');
+  expect(await claimReadingHarness(coalesced)).toBe(true);
 });
