@@ -190,7 +190,7 @@ import { isSupportedLocale } from "./locales.js";
 import { loadReflectionQuestionContext } from './reflection-question-context.js';
 import { hasLiveReading, hunchWindowIds, writeHunchForProfile } from './hunches.js';
 import { writeSaveReaction } from './save-reactions.js';
-import { drainIntroductionFollowUps, introductionsAvailable, matchIntroductionsForProfile, type FollowUp } from './introductions.js';
+import { introductionsAvailable, matchIntroductionsForProfile, sweepIntroductionPasses, type FollowUp } from './introductions.js';
 import { loadReviewQuestionContext } from './review-dialogue-context.js';
 import { reconcilePrinciplesAfterSignalLoss, refreshPrinciplesForProfile } from "./principle-generation.js";
 import { tendSignalGarden } from "./signal-gardener.js";
@@ -873,15 +873,16 @@ export async function enqueueIntroductionMatch(followUp: FollowUp,
 }
 
 
-/** Readiness marks (migration 0100's triggers) become match passes. Flag
- * gated; a failure is logged and the marks stay for the next drain. */
-const drainIntroductionFollowUpsLogged = async () => {
+/** The scheduled run's readiness sweep: match passes for consenting people
+ * whose meaning is ready, in a bounded batch. Flag gated; a failure is
+ * logged and the next scheduled run tries again. */
+export async function sweepIntroductionPassesLogged(): Promise<number> {
   if (!introductionsAvailable()) return 0;
-  return drainIntroductionFollowUps(getDb(), (followUp, tx) => enqueueIntroductionMatch(followUp, tx)).catch((error: unknown) => {
-    console.error("[introductions] follow-up drain failed; marks kept for the next drain", safeErrorDiagnostic(error));
+  return sweepIntroductionPasses(getDb(), (followUp, tx) => enqueueIntroductionMatch(followUp, tx)).catch((error: unknown) => {
+    console.error("[introductions] readiness sweep deferred", safeErrorDiagnostic(error));
     return 0;
   });
-};
+}
 
 /* The after-save question (AFTER_SAVE_REFLECTION_ID, 2026-11-26) went when
    the save reaction took its place (2026-11-28); nothing asks it. A
@@ -1089,10 +1090,6 @@ export async function drainBackgroundJobs(
     failed: 0,
     deferred: 0,
   };
-
-  /* A consenting person whose meaning just became matchable is looked at
-     again; a real drain only, and with the flag off it reads nothing. */
-  if (!options.store) await drainIntroductionFollowUpsLogged();
 
   let deferrals = 0;
   let processed = 0;

@@ -1,9 +1,11 @@
 -- INTRODUCTIONS ON THE FOUNDER'S PRIVACY RULE (2026-11-29). The rows written
 -- under 0097 carried each side's raw principle words; the feature was never
 -- on, and those words are exactly what the new rule forbids keeping, so every
--- old row and mark is deleted before the table changes shape. Principles no
--- longer take part at all: their triggers go, and so does the old erasure
--- trigger (replaced below).
+-- old row is deleted before the table changes shape. Principles no
+-- longer take part at all: their triggers go, the old erasure trigger is
+-- replaced below, and the mark table they fed (introduction_followups) is
+-- dropped: a scheduled sweep finds people ready to match instead, and no
+-- trigger on anyone's saves, signals or vectors takes part.
 --
 -- CONSENT IS ASKED AGAIN. What an introduction is, and the words that ask
 -- for it, changed: every old answer is deleted, so everyone is asked anew
@@ -14,7 +16,6 @@ DROP FUNCTION IF EXISTS "principle_introductions_follow"();--> statement-breakpo
 DROP TRIGGER IF EXISTS "profiles_withdraw_from_introductions" ON "profiles";--> statement-breakpoint
 DROP FUNCTION IF EXISTS "withdraw_profile_from_introductions"();--> statement-breakpoint
 DELETE FROM "introductions";--> statement-breakpoint
-DELETE FROM "introduction_followups";--> statement-breakpoint
 DELETE FROM "introduction_consents";--> statement-breakpoint
 CREATE TABLE "introduction_messages" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
@@ -36,13 +37,15 @@ CREATE TABLE "introduction_theme_vectors" (
 	CONSTRAINT "introduction_theme_vectors_pkey" PRIMARY KEY("theme_key","space")
 );
 --> statement-breakpoint
+ALTER TABLE "introduction_followups" DISABLE ROW LEVEL SECURITY;--> statement-breakpoint
+DROP TABLE "introduction_followups" CASCADE;--> statement-breakpoint
 ALTER TABLE "introductions" DROP CONSTRAINT "introductions_status_check";--> statement-breakpoint
 ALTER TABLE "introductions" DROP CONSTRAINT "introductions_answer_check";--> statement-breakpoint
 ALTER TABLE "introductions" DROP CONSTRAINT "introductions_principle_a_fk";
 --> statement-breakpoint
 ALTER TABLE "introductions" DROP CONSTRAINT "introductions_principle_b_fk";
 --> statement-breakpoint
-ALTER TABLE "introduction_consents" ADD COLUMN "meaning_ready" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "introduction_consents" ADD COLUMN "last_pass_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "introductions" ADD COLUMN "theme_key" text;--> statement-breakpoint
 ALTER TABLE "introductions" ADD COLUMN "hello_a_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "introductions" ADD COLUMN "hello_b_at" timestamp with time zone;--> statement-breakpoint
@@ -69,9 +72,9 @@ ALTER TABLE "introductions" ADD CONSTRAINT "introductions_ended_check" CHECK (("
 ALTER TABLE "introductions" ADD CONSTRAINT "introductions_theme_check" CHECK ("introductions"."theme_key" IS NULL OR char_length("introductions"."theme_key") BETWEEN 1 AND 64);--> statement-breakpoint
 ALTER TABLE "introductions" ADD CONSTRAINT "introductions_answer_check" CHECK (("introductions"."answer_a" IS NULL OR "introductions"."answer_a" = 'yes') AND ("introductions"."answer_b" IS NULL OR "introductions"."answer_b" = 'yes'));
 --> statement-breakpoint
--- THE MATCHING SPACE, IN ONE PLACE. The matcher (lib/introductions.ts) and
--- the readiness triggers below read the space, its policy and the minimum
--- number of signals from these functions; introductions.db.test.ts holds
+-- THE MATCHING SPACE, IN ONE PLACE. The matcher and the readiness sweep
+-- (lib/introductions.ts) read the space, its policy, the minimum number of
+-- signals, the document prefix and the vector size from these functions; introductions.db.test.ts holds
 -- them equal to EMBEDDING_2_SPACE, EMBEDDING_2_CANDIDATE_POLICY and
 -- MIN_SIGNALS.
 CREATE OR REPLACE FUNCTION "introduction_space"() RETURNS text LANGUAGE sql IMMUTABLE AS $$ SELECT 'waka.embedding.gemini-2.text-retrieval.v1.768.raw'::text $$;--> statement-breakpoint
@@ -159,77 +162,4 @@ BEGIN
 END;
 $$;--> statement-breakpoint
 CREATE TRIGGER "profiles_erase_from_introductions" BEFORE DELETE ON "profiles"
-  FOR EACH ROW EXECUTE FUNCTION "introductions_on_profile_erased"();--> statement-breakpoint
--- A CONSENTING PERSON WHOSE MEANING JUST BECAME MATCHABLE is marked for a
--- match pass once, when it BECOMES matchable: `meaning_ready` on their
--- consent row holds what was last seen, so a crossing from below is noticed
--- once however many rows or transactions carried it, and dropping below
--- resets it. The person's own introductions lock (the one lib/introductions.ts
--- takes, hashtextextended of the id with the WAKA seed) is taken BEFORE
--- counting, so two transactions crossing together serialise, and the second
--- counts with the first's vector committed.
-CREATE OR REPLACE FUNCTION "introduction_refresh_ready"(who uuid) RETURNS void LANGUAGE plpgsql AS $$
-DECLARE
-  was boolean;
-  now_ready boolean;
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM "introduction_consents" c WHERE c."profile_id" = who AND c."enabled") THEN RETURN; END IF;
-  PERFORM pg_advisory_xact_lock(hashtextextended(who::text, 1463897921));
-  SELECT c."meaning_ready" INTO was FROM "introduction_consents" c WHERE c."profile_id" = who AND c."enabled";
-  IF NOT FOUND THEN RETURN; END IF;
-  now_ready := "introduction_enrolled"(who) AND "introduction_meaning_count"(who) >= "introduction_min_signals"();
-  IF now_ready IS DISTINCT FROM was THEN
-    UPDATE "introduction_consents" SET "meaning_ready" = now_ready WHERE "profile_id" = who;
-    IF now_ready THEN
-      INSERT INTO "introduction_followups" ("profile_id") VALUES (who) ON CONFLICT ("profile_id") DO NOTHING;
-    END IF;
-  END IF;
-END;
-$$;--> statement-breakpoint
--- UPDATE: row level and narrow (UPDATE OF the columns that can change what
--- counts, and a WHEN that the value really changed), so unrelated updates
--- cost nothing. Postgres allows no transition tables with column lists.
-CREATE OR REPLACE FUNCTION "introductions_ready_row"() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-  PERFORM "introduction_refresh_ready"(NEW."profile_id");
-  RETURN NULL;
-END;
-$$;--> statement-breakpoint
--- INSERT and DELETE: statement level, once per person touched.
-CREATE OR REPLACE FUNCTION "introductions_ready_inserted"() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE r record;
-BEGIN
-  FOR r IN SELECT DISTINCT n."profile_id" AS who FROM new_rows n
-      JOIN "introduction_consents" c ON c."profile_id" = n."profile_id" AND c."enabled" ORDER BY 1 LOOP
-    PERFORM "introduction_refresh_ready"(r.who);
-  END LOOP;
-  RETURN NULL;
-END;
-$$;--> statement-breakpoint
-CREATE OR REPLACE FUNCTION "introductions_ready_deleted"() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE r record;
-BEGIN
-  FOR r IN SELECT DISTINCT o."profile_id" AS who FROM old_rows o
-      JOIN "introduction_consents" c ON c."profile_id" = o."profile_id" AND c."enabled" ORDER BY 1 LOOP
-    PERFORM "introduction_refresh_ready"(r.who);
-  END LOOP;
-  RETURN NULL;
-END;
-$$;--> statement-breakpoint
-CREATE TRIGGER "signals_introductions_ready" AFTER UPDATE OF "status", "statement" ON "signals"
-  FOR EACH ROW WHEN (OLD."status" IS DISTINCT FROM NEW."status" OR OLD."statement" IS DISTINCT FROM NEW."statement")
-  EXECUTE FUNCTION "introductions_ready_row"();--> statement-breakpoint
-CREATE TRIGGER "signals_introductions_ready_delete" AFTER DELETE ON "signals"
-  REFERENCING OLD TABLE AS old_rows FOR EACH STATEMENT EXECUTE FUNCTION "introductions_ready_deleted"();--> statement-breakpoint
-CREATE TRIGGER "signal_embeddings_introductions_ready_insert" AFTER INSERT ON "signal_embeddings"
-  REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION "introductions_ready_inserted"();--> statement-breakpoint
-CREATE TRIGGER "signal_embeddings_introductions_ready_update" AFTER UPDATE OF "input_hash", "model", "dimensions" ON "signal_embeddings"
-  FOR EACH ROW WHEN ((OLD."input_hash", OLD."model", OLD."dimensions") IS DISTINCT FROM (NEW."input_hash", NEW."model", NEW."dimensions"))
-  EXECUTE FUNCTION "introductions_ready_row"();--> statement-breakpoint
-CREATE TRIGGER "signal_embeddings_introductions_ready_delete" AFTER DELETE ON "signal_embeddings"
-  REFERENCING OLD TABLE AS old_rows FOR EACH STATEMENT EXECUTE FUNCTION "introductions_ready_deleted"();--> statement-breakpoint
-CREATE TRIGGER "profile_embedding_indexes_introductions_ready_insert" AFTER INSERT ON "profile_embedding_indexes"
-  REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION "introductions_ready_inserted"();--> statement-breakpoint
-CREATE TRIGGER "profile_embedding_indexes_introductions_ready_update" AFTER UPDATE OF "active_space", "active_threshold_policy" ON "profile_embedding_indexes"
-  FOR EACH ROW WHEN ((OLD."active_space", OLD."active_threshold_policy") IS DISTINCT FROM (NEW."active_space", NEW."active_threshold_policy"))
-  EXECUTE FUNCTION "introductions_ready_row"();
+  FOR EACH ROW EXECUTE FUNCTION "introductions_on_profile_erased"();

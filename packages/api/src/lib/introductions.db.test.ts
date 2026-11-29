@@ -21,7 +21,7 @@ import { EMBEDDING_2_CANDIDATE_POLICY } from "./embedding-policy.js";
 import { INTRODUCTION_THEMES, writeIntroductionLine } from "./introduction-themes.js";
 import { readFileSync } from "node:fs";
 import { MIN_SIGNALS } from "./introduction-meaning.js";
-import { drainIntroductionFollowUps, INTRODUCTION_WINDOW_DAYS, lapseIntroductions, matchIntroductionsForProfile, MESSAGES_PER_MINUTE, readIntroductionState, type FollowUp, type MatchOptions } from "./introductions.js";
+import { INTRODUCTION_WINDOW_DAYS, SWEEP_RETRY_HOURS, sweepIntroductionPasses, lapseIntroductions, matchIntroductionsForProfile, MESSAGES_PER_MINUTE, readIntroductionState, type FollowUp, type MatchOptions } from "./introductions.js";
 import { keeperKeyMayPass, type AuthEnv } from "./middleware.js";
 
 let t: TestDatabase, sequence = 0;
@@ -215,34 +215,42 @@ describe("matching on meaning only", () => {
     expect(later).toHaveBeenCalledWith({ profileId: a.profileId, key: "week", runAfter: new Date(new Date(oldest!.at as Date).getTime() + 7 * 86_400_000 + 60_000) });
   });
 
-  it("a consenting person is marked once, as their counted vectors cross the minimum, and when they become enrolled", async () => {
-    const p = await person("Soon");
-    await consent(p);
-    await meaning(p, THEMES.slice(0, MIN_SIGNALS - 1));
-    expect(await t.sql`SELECT 1 FROM introduction_followups`, "not ready yet").toHaveLength(0);
-    await meaning(p, THEMES.slice(MIN_SIGNALS - 1, MIN_SIGNALS));
-    expect((await t.sql`SELECT profile_id FROM introduction_followups`).map((row) => row.profile_id)).toEqual([p.profileId]);
+  it("the scheduled sweep queues a pass for each consenting person whose meaning is ready, once per window, in a batch", async () => {
+    const ready = await person("Ready"); await meaning(ready, THEMES); await consent(ready);
+    const thin = await person("Thin"); await meaning(thin, THEMES.slice(0, MIN_SIGNALS - 1)); await consent(thin);
+    const stale = await person("Stale"); await meaning(stale, THEMES); await consent(stale);
+    await t.sql`UPDATE signals SET statement = statement || ' changed' WHERE profile_id = ${stale.profileId}`;
+    const quiet = await person("Never asked"); await meaning(quiet, THEMES);
+    const off = await person("Off"); await meaning(off, THEMES); await consent(off, false);
     const queued: FollowUp[] = [];
-    expect(await drainIntroductionFollowUps(t.db as never, async (f) => { queued.push(f); })).toBe(1);
-    expect(queued).toEqual([{ profileId: p.profileId, key: "ready" }]);
-    await meaning(p, ["food"]);
-    expect(await t.sql`SELECT 1 FROM introduction_followups`, "above the minimum already: no new mark").toHaveLength(0);
+    const enqueue = async (f: FollowUp) => { queued.push(f); };
+    expect(await sweepIntroductionPasses(t.db as never, enqueue)).toBe(1);
+    expect(queued).toEqual([{ profileId: ready.profileId, key: "sweep" }]);
+    expect((await t.sql`SELECT last_pass_at FROM introduction_consents WHERE profile_id = ${ready.profileId}`)[0]!.last_pass_at).not.toBeNull();
+    expect(await sweepIntroductionPasses(t.db as never, enqueue), "tried within the window: not again").toBe(0);
+    await t.sql`UPDATE introduction_consents SET last_pass_at = now() - ${`${SWEEP_RETRY_HOURS + 1} hours`}::interval`;
+    expect(await sweepIntroductionPasses(t.db as never, enqueue)).toBe(1);
+    for (let i = 0; i < 3; i += 1) { const p = await person(`More ${i}`); await meaning(p, THEMES); await consent(p); }
+    queued.length = 0;
+    expect(await sweepIntroductionPasses(t.db as never, enqueue, { batch: 2 }), "bounded").toBe(2);
+  });
 
-    /* A vector that is not current (its statement changed) does not count. */
-    const q = await person("Stale"); await consent(q);
-    await meaning(q, THEMES.slice(0, MIN_SIGNALS - 1));
-    await t.sql`UPDATE signals SET statement = statement || ' changed' WHERE profile_id = ${q.profileId}`;
-    await meaning(q, ["food"]);
-    expect(await t.sql`SELECT 1 FROM introduction_followups WHERE profile_id = ${q.profileId}`).toHaveLength(0);
+  it("the sweep skips anyone with an introduction open or past this week's limit", async () => {
+    const { a, b } = await pair();
+    expect(await match(a)).toBe("matched");
+    await t.sql`UPDATE introduction_consents SET last_pass_at = NULL`;
+    const queued: FollowUp[] = [];
+    await sweepIntroductionPasses(t.db as never, async (f) => { queued.push(f); });
+    expect(queued.map((f) => f.profileId)).not.toContain(a.profileId);
+    expect(queued.map((f) => f.profileId)).not.toContain(b.profileId);
+  });
 
-    /* Enrolment arriving after the vectors marks them. */
-    const r = await person("Later"); await consent(r);
-    await meaning(r, THEMES);
-    await t.sql`DELETE FROM introduction_followups`;
-    await t.sql`UPDATE profile_embedding_indexes SET active_space = 'gemini-embedding-001', active_threshold_policy = 'gemini-embedding-001.thresholds.v1', active_epoch = 0 WHERE profile_id = ${r.profileId}`;
-    expect(await t.sql`SELECT 1 FROM introduction_followups`).toHaveLength(0);
-    await enableFixtureEmbedding2(t, r.profileId);
-    expect((await t.sql`SELECT profile_id FROM introduction_followups`).map((row) => row.profile_id)).toEqual([r.profileId]);
+  it("no trigger on saves, signals, vectors or enrolment takes part in introductions", async () => {
+    const triggers = await t.sql`SELECT c.relname AS tbl, tg.tgname AS name FROM pg_trigger tg JOIN pg_class c ON c.oid = tg.tgrelid
+      WHERE NOT tg.tgisinternal AND c.relnamespace = current_schema()::regnamespace
+        AND c.relname IN ('signals', 'signal_embeddings', 'profile_embedding_indexes', 'inspirations', 'principles')
+        AND tg.tgname ILIKE '%introduction%'`;
+    expect(triggers).toEqual([]);
   });
 
   it("the space, policy, minimum, prefix and size live in one place, equal to the code's", async () => {
@@ -254,49 +262,6 @@ describe("matching on meaning only", () => {
     expect(volatility!.v, "STABLE").toBe("s");
   });
 
-  it("two transactions crossing together: the second waits for the first and counts its vector", async () => {
-    const p = await person("Together");
-    await consent(p);
-    await meaning(p, THEMES.slice(0, 1));
-    const extra: Array<{ id: string; statement: string }> = [];
-    for (const n of [1, 2]) {
-      const statement = `Together ${n} ${p.profileId.slice(0, 8)}`;
-      const [sig] = await t.sql`INSERT INTO signals(profile_id,statement) VALUES (${p.profileId},${statement}) RETURNING id`;
-      for (let i = 0; i < 3; i += 1) {
-        const [ins] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${p.profileId},${`Together note ${n}.${i} ${p.profileId}`}) RETURNING id`;
-        await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id) VALUES (${p.profileId},${p.profileId},${sig!.id},${ins!.id})`;
-      }
-      await t.sql`UPDATE signals SET status = 'active' WHERE id = ${sig!.id}`;
-      extra.push({ id: sig!.id as string, statement });
-    }
-    expect(await t.sql`SELECT 1 FROM introduction_followups`, "one vector: not ready").toHaveLength(0);
-    const insertVector = (x: { id: string; statement: string }, key: string) => (tx: typeof t.sql) => tx`INSERT INTO signal_embeddings(profile_id,signal_id,model,dimensions,input_hash,embedding)
-      VALUES (${p.profileId},${x.id},${EMBEDDING_2_SPACE.id},${DIM},${hashEmbedding2Input(x.statement, "RETRIEVAL_DOCUMENT")},${JSON.stringify(along(themeIndex(key), 0.05))}::jsonb)`;
-    const first = t.sql.begin(async (tx) => { await insertVector(extra[0]!, "learning")(tx as never); await new Promise((r) => setTimeout(r, 300)); });
-    await new Promise((r) => setTimeout(r, 80));
-    const second = t.sql.begin(async (tx) => { await insertVector(extra[1]!, "music")(tx as never); });
-    await Promise.all([first, second]);
-    expect((await t.sql`SELECT profile_id FROM introduction_followups`).map((row) => row.profile_id), "neither alone crossed; together they did").toEqual([p.profileId]);
-  });
-
-  it("one statement activating many signals crosses the minimum once, counted right", async () => {
-    const p = await person("All at once");
-    await consent(p);
-    await enableFixtureEmbedding2(t, p.profileId);
-    for (const [n, key] of THEMES.entries()) {
-      const statement = `Batch ${n} of ${p.profileId.slice(0, 8)}`;
-      const [sig] = await t.sql`INSERT INTO signals(profile_id,statement) VALUES (${p.profileId},${statement}) RETURNING id`;
-      for (let i = 0; i < 3; i += 1) {
-        const [ins] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${p.profileId},${`Batch note ${n}.${i} ${p.profileId}`}) RETURNING id`;
-        await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id) VALUES (${p.profileId},${p.profileId},${sig!.id},${ins!.id})`;
-      }
-      await t.sql`INSERT INTO signal_embeddings(profile_id,signal_id,model,dimensions,input_hash,embedding)
-        VALUES (${p.profileId},${sig!.id},${EMBEDDING_2_SPACE.id},${DIM},${hashEmbedding2Input(statement, "RETRIEVAL_DOCUMENT")},${JSON.stringify(along(themeIndex(key), 0.05))}::jsonb)`;
-    }
-    expect(await t.sql`SELECT 1 FROM introduction_followups`, "emerging signals do not count").toHaveLength(0);
-    await t.sql`UPDATE signals SET status = 'active' WHERE profile_id = ${p.profileId}`;
-    expect((await t.sql`SELECT profile_id FROM introduction_followups`).map((row) => row.profile_id)).toEqual([p.profileId]);
-  });
 });
 
 describe("the structural name guard on the production path", () => {

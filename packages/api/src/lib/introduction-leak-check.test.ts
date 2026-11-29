@@ -2,7 +2,7 @@
  * Pure: no database, no model. */
 import { describe, expect, it } from "vitest";
 
-import { checkIntroductionLine, checkThemeLine, indexMaterial, namePartsOf, themeTouchesName, type RawMaterial } from "./introduction-leak-check.js";
+import { checkIntroductionLine, checkThemeLine, indexMaterial, namePartsOf, nameStem, themeTouchesName, type RawMaterial } from "./introduction-leak-check.js";
 import { centroid, closeness, cosine, preparePerson, prepareThemes, sayableTheme, themeHolderCounts } from "./introduction-meaning.js";
 import { POOL_LIMIT, VECTORS_PER_PERSON } from "./introductions.js";
 import { DEFAULT_INTRODUCTIONS_K, INTRODUCTION_THEMES, introductionsK, writeIntroductionLine } from "./introduction-themes.js";
@@ -148,6 +148,17 @@ describe("the structural name guard, run on the theme at the match", () => {
     expect(themeTouchesName("freedom", namePartsOf(["Dom"])), "freedom does not hold a short part").toBe(false);
     expect(themeTouchesName("freedom", namePartsOf(["Freedoms"])), "a long part holding the theme word").toBe(true);
     expect(themeTouchesName("music", namePartsOf(["Music"])), "whole word equality, any length").toBe(true);
+  });
+
+  it("matches a short Latin part to a theme word's simple stem, and nothing looser", () => {
+    for (const [name, theme] of [["Cook", "food"], ["Read", "reading"], ["Book", "reading"], ["Hand", "making-by-hand"]] as const) {
+      expect(themeTouchesName(theme, namePartsOf([name])), `${name} blocks ${theme}`).toBe(true);
+    }
+    for (const [name, theme] of [["Han", "starting-over"], ["Chan", "starting-over"], ["Son", "seasons"], ["Tim", "outdoors"],
+      ["Art", "starting-over"], ["Dom", "freedom"]] as const) {
+      expect(themeTouchesName(theme, namePartsOf([name])), `${name} does not block ${theme}`).toBe(false);
+    }
+    expect(["cooking", "reading", "books", "hands", "change", "seasons"].map(nameStem)).toEqual(["cook", "read", "book", "hand", "change", "season"]);
   });
 
   it("lets every theme through for ordinary names", () => {

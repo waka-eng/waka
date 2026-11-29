@@ -153,8 +153,8 @@ const passAt = (profileId: string | null, key: string, at?: Date): FollowUp[] =>
    by the very key that is locked, and no rows. So no two paths ever take
    two locks in opposite orders. Nothing takes a person's lock after a row. */
 /* A person's lock: one 64 bit advisory key, hashtextextended(id, WAKA's
-   seed), the same key migration 0100's readiness function takes. Several are
-   taken in the order of the key itself. */
+   seed). Several are taken in the order of the key itself. No trigger takes
+   one: only the acts, the consent switch and the matcher's insert here. */
 const LOCK_SEED = 1463897921; /* "WAKA" */
 const lockPeople = async (tx: Pick<Db, "execute">, ...ids: Array<string | null>) => {
   const wanted = [...new Set(ids.filter((x): x is string => Boolean(x)))];
@@ -215,8 +215,8 @@ const byHandle = (profileId: string, handle: string) => or(
 const involves = (profileId: string) => or(eq(introductions.profileAId, profileId), eq(introductions.profileBId, profileId));
 
 /* The space, its policy, the minimum and what counts as a current vector
-   live in ONE place, migration 0100's SQL functions, which the readiness
-   triggers read too; introductions.db.test.ts holds them equal to
+   live in ONE place, migration 0100's SQL functions, which the readiness sweep
+   reads too; introductions.db.test.ts holds them equal to
    EMBEDDING_2_SPACE, EMBEDDING_2_CANDIDATE_POLICY and MIN_SIGNALS. */
 const ENROLLED = (who: SQL) => sql`introduction_enrolled(${who})`;
 /** Whether this person's meaning can be matched at all: enrolled, with enough counted vectors. */
@@ -322,7 +322,6 @@ export async function setIntroductionConsent(db: Db, profileId: string, enabled:
     await tx.insert(introductionConsents).values({ profileId, enabled })
       .onConflictDoUpdate({ target: introductionConsents.profileId, set: { enabled, updatedAt: sql`now()` } });
     if (enabled) return passAt(profileId, "now");
-    await tx.update(introductionConsents).set({ meaningReady: false }).where(eq(introductionConsents.profileId, profileId));
     return (await closeEverythingOpen(tx, profileId)).filter((f) => f.profileId !== profileId);
   });
 }
@@ -496,26 +495,42 @@ export async function sendIntroductionMessage(db: Db, profileId: string, handle:
 }
 
 // ---------------------------------------------------------------------------
-// Readiness marks (migration 0100's triggers) become match passes
+// The readiness sweep (on the scheduled run): people ready to match get a pass
 // ---------------------------------------------------------------------------
 
+/** A person is tried again by the sweep no sooner than this after their last pass. */
+export const SWEEP_RETRY_HOURS = 20;
+/** How many passes one sweep queues. */
+export const SWEEP_BATCH = 200;
+
 /**
- * Turn the marks the readiness triggers leave (a consenting person whose
- * meaning just became matchable) into ordinary match passes. Bounded and
- * skip locked; the marks are taken and the jobs written in ONE transaction,
- * so a failure leaves every mark for the next drain. Ids only.
+ * Queue match passes for consenting, enrolled people with enough counted
+ * vectors, nothing open, under this week's limit, and not tried within
+ * `SWEEP_RETRY_HOURS`, oldest tried first, in a bounded batch. Each chosen
+ * person's `last_pass_at` is set in the same transaction as their job is
+ * queued. Reads only ids and counts; takes no person lock and fires no
+ * trigger anywhere else. Flag gated by the caller.
  */
-export async function drainIntroductionFollowUps(db: Db,
-  enqueue: (followUp: FollowUp, tx: Pick<Db, "execute">) => Promise<unknown>): Promise<number> {
-  const [marked] = (await db.execute(sql`SELECT EXISTS (SELECT 1 FROM introduction_followups) AS "any"`)) as unknown as Array<{ any: boolean }>;
-  if (!marked?.any) return 0;
+export async function sweepIntroductionPasses(db: Db, enqueue: (followUp: FollowUp, tx: Pick<Db, "execute">) => Promise<unknown>,
+  options: { batch?: number; perWeek?: number } = {}): Promise<number> {
+  const perWeek = options.perWeek ?? INTRODUCTIONS_PER_WEEK;
   return db.transaction(async (tx) => {
-    const rows = (await tx.execute(sql`
-      DELETE FROM introduction_followups WHERE profile_id IN (
-        SELECT profile_id FROM introduction_followups ORDER BY created_at LIMIT 100 FOR UPDATE SKIP LOCKED)
-      RETURNING profile_id AS "profileId"`)) as unknown as Array<{ profileId: string }>;
-    for (const row of rows) await enqueue({ profileId: row.profileId, key: "ready" }, tx);
-    return rows.length;
+    const due = (await tx.execute(sql`
+      SELECT c.profile_id AS "profileId" FROM introduction_consents c JOIN profiles p ON p.id = c.profile_id
+       WHERE c.enabled AND p.type = 'human' AND p.account_id IS NOT NULL
+         AND (c.last_pass_at IS NULL OR c.last_pass_at < now() - ${sql.raw(`interval '${SWEEP_RETRY_HOURS} hours'`)})
+         AND ${ENROLLED(sql`c.profile_id`)}
+         AND NOT ${OPEN_FOR(sql`c.profile_id`)}
+         AND ${OFFERED_THIS_WEEK(sql`c.profile_id`)} < ${perWeek}
+         AND introduction_meaning_count(c.profile_id) >= introduction_min_signals()
+       ORDER BY c.last_pass_at NULLS FIRST, c.profile_id
+       LIMIT ${options.batch ?? SWEEP_BATCH}
+       FOR UPDATE OF c SKIP LOCKED`)) as unknown as Array<{ profileId: string }>;
+    if (!due.length) return 0;
+    await tx.execute(sql`UPDATE introduction_consents SET last_pass_at = now()
+      WHERE profile_id IN (${sql.join(due.map((row) => sql`${row.profileId}::uuid`), sql`, `)})`);
+    for (const row of due) await enqueue({ profileId: row.profileId, key: "sweep" }, tx);
+    return due.length;
   });
 }
 
@@ -581,6 +596,7 @@ export async function matchIntroductionsForProfile(db: Db, profileId: string, op
      WHERE p.id = ${profileId}::uuid AND p.type = 'human' AND p.account_id IS NOT NULL`)) as unknown as Array<{
       accountId: string; locale: string; consenting: boolean | null; enrolled: boolean; free: boolean; offered: number; oldestThisWeek: Date | string | null }>;
   if (!me?.consenting) return done("not_consenting", { lapsed });
+  await db.execute(sql`UPDATE introduction_consents SET last_pass_at = now() WHERE profile_id = ${profileId}::uuid`);
   if (!me.enrolled) return done("not_ready", { lapsed });
   if (!me.free) return done("busy", { lapsed });
   if (me.offered >= perWeek) {

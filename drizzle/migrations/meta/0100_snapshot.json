@@ -1,5 +1,5 @@
 {
-  "id": "b4a23259-b338-4072-80d2-8b2edbb4277b",
+  "id": "7f440af4-8b97-47c6-b62e-85187aae481e",
   "prevId": "372db9ce-ce96-4d93-a44d-fe39cfd9c7a4",
   "version": "7",
   "dialect": "postgresql",
@@ -10017,12 +10017,11 @@
           "notNull": true,
           "default": false
         },
-        "meaning_ready": {
-          "name": "meaning_ready",
-          "type": "boolean",
+        "last_pass_at": {
+          "name": "last_pass_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true,
-          "default": false
+          "notNull": false
         },
         "answered_at": {
           "name": "answered_at",
@@ -10044,46 +10043,6 @@
         "introduction_consents_profile_id_profiles_id_fk": {
           "name": "introduction_consents_profile_id_profiles_id_fk",
           "tableFrom": "introduction_consents",
-          "tableTo": "profiles",
-          "columnsFrom": [
-            "profile_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.introduction_followups": {
-      "name": "introduction_followups",
-      "schema": "",
-      "columns": {
-        "profile_id": {
-          "name": "profile_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "introduction_followups_profile_id_profiles_id_fk": {
-          "name": "introduction_followups_profile_id_profiles_id_fk",
-          "tableFrom": "introduction_followups",
           "tableTo": "profiles",
           "columnsFrom": [
             "profile_id"

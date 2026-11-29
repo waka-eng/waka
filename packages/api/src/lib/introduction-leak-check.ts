@@ -158,10 +158,18 @@ export function namePartsOf(names: readonly string[]): string[] {
   return [...parts];
 }
 
-/* Latin name parts shorter than this match a theme word only whole: Han,
-   Son, Tim, Art and Dom must never block change, seasons, time, start or
-   freedom. */
+/* Latin name parts shorter than this match a theme word only whole, or as
+   the word's simple stem: Han, Son, Tim, Art and Dom never block change,
+   seasons, time, start or freedom, while Cook, Read, Book and Hand block
+   cooking, reading, books and hands. */
 const CONTAINED_PART_MIN = 5;
+/** The simple stem the short name rule compares: -ing, -ed, -es, -er or -s off. */
+export function nameStem(word: string): string {
+  if (word.length > 5 && word.endsWith("ing")) return word.slice(0, -3);
+  if (word.length > 4 && /(ed|es|er)$/u.test(word)) return word.slice(0, -2);
+  if (word.length > 3 && word.endsWith("s")) return word.slice(0, -1);
+  return word;
+}
 /* A theme word this long is looked for INSIDE a name part (naturelover
    holds nature). Everyday words are never looked for. */
 const CONTAINING_WORD_MIN = 4;
@@ -183,6 +191,8 @@ export function themeTouchesName(themeKey: string, nameParts: readonly string[])
     for (const part of nameParts) {
       if (word === part) return true;
       const hangulPart = hasHangul(part);
+      /* a short Latin part, the theme word's stem */
+      if (!hangulPart && !hangulWord && part.length >= 3 && part.length < CONTAINED_PART_MIN && nameStem(word) === part) return true;
       /* the theme word holds the name part */
       if (hangulPart ? [...part].length >= 2 : part.length >= CONTAINED_PART_MIN) {
         if (word.includes(part)) return true;

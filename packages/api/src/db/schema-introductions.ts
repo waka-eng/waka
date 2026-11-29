@@ -24,9 +24,6 @@
  *   - `introduction_theme_vectors`: WAKA's own theme phrases (never anyone's
  *     words) embedded in the matching space, with the model that embedded
  *     them. Nothing personal.
- *   - `introduction_followups`: people to look at again (a consenting person
- *     whose meaning just became matchable), written by migration 0100's
- *     triggers and drained into ordinary queue jobs. Ids only.
  *
  * A DECLINE LOOKS EXACTLY LIKE SILENCE. Not now before both approved marks
  * only the decliner's side (`declined_x_at`); the other side's view does not
@@ -46,11 +43,10 @@ import { profiles } from "./schema-profiles";
 export const introductionConsents = pgTable("introduction_consents", {
   profileId: uuid("profile_id").primaryKey().references(() => profiles.id, { onDelete: "cascade" }),
   enabled: boolean("enabled").notNull().default(false),
-  /** Whether this person's meaning was matchable at the last change the
-      readiness triggers saw (migration 0100): a mark is made only when it
-      turns true, so a crossing is noticed once, however many rows or
-      transactions carried it. Written only by those triggers. */
-  meaningReady: boolean("meaning_ready").notNull().default(false),
+  /** When a match pass last ran for this person. The scheduled sweep
+      (`sweepIntroductionPasses`) queues a pass only for someone not tried
+      recently, so it never asks twice for the same person in a window. */
+  lastPassAt: timestamp("last_pass_at", { withTimezone: true }),
   /** When the person first answered the ask, either way. It never repeats. */
   answeredAt: timestamp("answered_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -141,7 +137,3 @@ export const introductionThemeVectors = pgTable("introduction_theme_vectors", {
   pk: primaryKey({ columns: [table.themeKey, table.space], name: "introduction_theme_vectors_pkey" }),
 }));
 
-export const introductionFollowups = pgTable("introduction_followups", {
-  profileId: uuid("profile_id").primaryKey().references(() => profiles.id, { onDelete: "cascade" }),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
