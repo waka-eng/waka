@@ -8,6 +8,8 @@
  *   POST /api/introductions/:id/answer         { answer: "yes", line } (Send) | { answer: "no" } (Not now)
  *   POST /api/introductions/:id/end            { off? }   Not now later on, or End and turn off introductions
  *   POST /api/introductions/:id/dismiss        the ended state was read
+ *   GET  /api/introductions/:id/messages       the anonymous chat
+ *   POST /api/introductions/:id/messages       { body }
  *
  * A PERSON'S OWN, NEVER AN AGENT'S. Every route sits behind
  * `humanSessionsOnly`, which refuses agent-bound and key-scoped (MCP, keeper
@@ -25,8 +27,11 @@ import {
   dismissIntroduction,
   endIntroduction,
   introductionsAvailable,
+  listIntroductionMessages,
+  MESSAGE_MAX_LENGTH,
   previewIntroduction,
   readIntroductionState,
+  sendIntroductionMessage,
   setIntroductionConsent,
   type FollowUp,
 } from "../lib/introductions.js";
@@ -39,6 +44,7 @@ const answerSchema = z.union([
   z.object({ answer: z.literal("no") }).strict(),
 ]);
 const endSchema = z.object({ off: z.boolean().optional() }).strict();
+const messageSchema = z.object({ body: z.string().min(1).max(MESSAGE_MAX_LENGTH * 2) }).strict();
 const NOT_AVAILABLE = { error: "Introductions are not available" } as const;
 const NOT_FOUND = { error: "Introduction not found" } as const;
 
@@ -122,6 +128,29 @@ export function createIntroductionRoutes(deps: IntroductionRouteDependencies = {
     if (result === "missing") return c.json(NOT_FOUND, 404);
     if (available()) await askForMatch([{ profileId: me(c), key: "now" }]);
     return c.json({ dismissed: true });
+  });
+
+  routes.get("/:id/messages", async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const handle = handleOf(c);
+    if (!handle) return c.json({ error: "Invalid introduction" }, 400);
+    const messages = await listIntroductionMessages(getDatabase(), me(c), handle);
+    if (!messages) return c.json(NOT_FOUND, 404);
+    return c.json({ messages });
+  });
+
+  routes.post("/:id/messages", async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const handle = handleOf(c);
+    const body = await readBody(c, messageSchema);
+    if (!handle || !body) return c.json({ error: "Invalid message" }, 400);
+    const sent = await sendIntroductionMessage(getDatabase(), me(c), handle, body.body);
+    if (!sent.ok) {
+      if (sent.status === 429) return c.json({ error: "Too many messages. Wait a moment." }, 429);
+      if (sent.status === 400) return c.json({ error: "Invalid message" }, 400);
+      return c.json(NOT_FOUND, 404);
+    }
+    return c.json(sent.message, 201);
   });
 
   return routes;

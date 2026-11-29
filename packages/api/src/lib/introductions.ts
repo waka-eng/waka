@@ -343,6 +343,53 @@ export async function dismissIntroduction(db: Db, profileId: string, handle: str
 }
 
 // ---------------------------------------------------------------------------
+// The anonymous chat
+// ---------------------------------------------------------------------------
+
+export interface IntroductionMessageView { id: string; mine: boolean; body: string; at: string }
+
+async function sharedRowFor(db: Pick<Db, "select" | "execute">, profileId: string, handle: string): Promise<Row | null> {
+  const [row] = await db.select().from(introductions).where(byHandle(profileId, handle)).limit(1);
+  if (!row) return null;
+  const [consent] = await db.select({ enabled: introductionConsents.enabled }).from(introductionConsents)
+    .where(eq(introductionConsents.profileId, profileId)).limit(1);
+  return consent?.enabled && sideState(row, profileId, await dbNow(db)) === "shared" ? row : null;
+}
+
+/** The chat, oldest first, as "mine" or not: never a profile, never a name. */
+export async function listIntroductionMessages(db: Pick<Db, "select" | "execute">, profileId: string, handle: string):
+  Promise<IntroductionMessageView[] | null> {
+  const row = await sharedRowFor(db, profileId, handle);
+  if (!row) return null;
+  const side = sideOf(row, profileId);
+  const recent = await db.select().from(introductionMessages).where(eq(introductionMessages.introductionId, row.id))
+    .orderBy(desc(introductionMessages.createdAt), desc(introductionMessages.id)).limit(MESSAGES_SHOWN);
+  return recent.reverse().map((m) => ({ id: m.id, mine: m.side === side, body: m.body, at: m.createdAt.toISOString() }));
+}
+
+export type SendOutcome = { ok: true; message: IntroductionMessageView } | { ok: false; status: 400 | 404 | 429 };
+
+export async function sendIntroductionMessage(db: Db, profileId: string, handle: string, text: string): Promise<SendOutcome> {
+  const body = text.trim();
+  if (!body || body.length > MESSAGE_MAX_LENGTH) return { ok: false, status: 400 };
+  return db.transaction(async (tx): Promise<SendOutcome> => {
+    /* The row lock, not the global one: ending takes FOR UPDATE on the same
+       row, so a message never lands after an end. The trigger in migration
+       0100 refuses it beneath this either way. */
+    const [locked] = await tx.select().from(introductions).where(byHandle(profileId, handle)).for("update").limit(1);
+    if (!locked) return { ok: false, status: 404 };
+    const row = await sharedRowFor(tx, profileId, handle);
+    if (!row) return { ok: false, status: 404 };
+    const side = sideOf(row, profileId);
+    const [recent] = (await tx.execute(sql`SELECT count(*)::int AS n FROM introduction_messages
+      WHERE introduction_id = ${row.id}::uuid AND side = ${side} AND created_at > now() - interval '1 minute'`)) as unknown as Array<{ n: number }>;
+    if ((recent?.n ?? 0) >= MESSAGES_PER_MINUTE) return { ok: false, status: 429 };
+    const [message] = await tx.insert(introductionMessages).values({ introductionId: row.id, side, body }).returning();
+    return { ok: true, message: { id: message!.id, mine: true, body: message!.body, at: message!.createdAt.toISOString() } };
+  });
+}
+
+// ---------------------------------------------------------------------------
 // The matcher (the `match_introductions` job)
 // ---------------------------------------------------------------------------
 
