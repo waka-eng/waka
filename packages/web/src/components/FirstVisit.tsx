@@ -101,7 +101,9 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
   const passkeys = useMemo(() => config.passkeys && browserSupportsWebAuthn(), [config.passkeys]);
   const flavor = useMemo(() => passkeyFlavor(typeof navigator === 'undefined' ? '' : navigator.userAgent), []);
   const turnstile = config.admission.mode === 'turnstile';
-  const atLimit = saves.length >= config.limits.saves;
+  /* With the first visit switched off, a guest can still keep what it
+     saved, and cannot save more. */
+  const atLimit = saves.length >= config.limits.saves || !config.saving;
 
   const finish = useCallback((viewer: ApiViewer) => {
     adoptViewer(viewer);
@@ -111,9 +113,9 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
   const askToRemember = useCallback(() => {
     speak(say('firstVisitRemember'), [
       { label: say('firstVisitRememberYes'), onPress: () => { setSheetError(null); setSheet('keep'); } },
-      ...(savesRef.current.length < config.limits.saves ? [{ label: say('firstVisitRememberNotYet'), onPress: () => speak(say('firstVisitMore')) }] : []),
+      ...(config.saving && savesRef.current.length < config.limits.saves ? [{ label: say('firstVisitRememberNotYet'), onPress: () => speak(say('firstVisitMore')) }] : []),
     ]);
-  }, [config.limits.saves, say, speak]);
+  }, [config.limits.saves, config.saving, say, speak]);
 
   /* ═══ WHERE THE VISIT STANDS WHEN THE PAGE OPENS ═══════════════════════
      A link from an email, a Google round trip that came back refused, a
@@ -134,10 +136,24 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
     }
     if (token) {
       speak(say('firstVisitOpeningLink'));
-      void completeEmailLink(token).then(finish).catch((reason: unknown) => {
+      const linkFailed = (reason: unknown) => {
         const code = reason instanceof ApiError ? reason.code : undefined;
         speak(say(code === 'link_other_browser' ? 'firstVisitLinkOtherDevice' : code === 'guest_gone' ? 'firstVisitGone'
           : code === 'email_taken' ? 'firstVisitEmailTaken' : reason instanceof ApiError && reason.status === 0 ? 'loginNetworkError' : 'firstVisitLinkUsed'));
+      };
+      void completeEmailLink(token).then(finish).catch((reason: unknown) => {
+        /* A SIGN IN LINK OPENED IN ANOTHER BROWSER NEVER SIGNS IN BY
+           ITSELF: it names the account (masked) and waits to be asked, so a
+           link someone else sent cannot quietly put this browser in their
+           account. */
+        if (reason instanceof ApiError && reason.code === 'link_confirm' && reason.confirmEmail) {
+          speak(formatMessage(locale, 'firstVisitConfirmLink', { email: reason.confirmEmail }), [
+            { label: say('loginTab'), onPress: () => { speak(say('firstVisitOpeningLink')); void completeEmailLink(token, true).then(finish).catch(linkFailed); } },
+            { label: say('firstVisitNotMe'), onPress: () => speak(say('firstVisitHello'), [{ label: say('firstVisitShowMe'), onPress: () => showMe() }]) },
+          ]);
+          return;
+        }
+        linkFailed(reason);
       });
     } else if (error) {
       speak(say(keepErrorKey(error) ?? oauthErrorMessageKey(error) ?? 'oauthFallback'));
@@ -147,7 +163,7 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
         if (!alive.current) return;
         const restored = page.inspirations.slice().reverse().map((row) => ({ id: row.id, label: saveLabel(row.textPreview, say('worldBarKeepScreenshot')) }));
         setSaves(restored);
-        if (!token && !error) { if (restored.length >= REMEMBER_EVERY) askToRemember(); else speak(say('firstVisitAsk')); }
+        if (!token && !error) { if (restored.length >= REMEMBER_EVERY || !config.saving) askToRemember(); else speak(say('firstVisitAsk')); }
       }).catch(() => { if (!token && !error) speak(say('firstVisitAsk')); });
     } else if (!token && !error) {
       speak(say('firstVisitHello'), [{ label: say('firstVisitShowMe'), onPress: () => showMe() }]);
@@ -283,7 +299,13 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
     if (keeping && password.length < 8) { setSheetError(formatMessage(locale, 'loginPasswordMin', { count: 8 })); return; }
     setBusy(true); setSheetError(null);
     try {
-      if (keeping) { await keepNameFirst(); finish(await keepWithPassword(address, password)); }
+      if (keeping) {
+        await keepNameFirst();
+        await keepWithPassword(address, password);
+        setSheet(null); setPassword('');
+        speak(formatMessage(locale, 'firstVisitSentKeep', { email: address }),
+          [{ label: say('firstVisitDifferentEmail'), onPress: () => setSheet('keep-password') }]);
+      }
       else { const viewer = await login({ email: address, password }); navigate(resolveRedirect(location, viewer.account.id), { replace: true }); }
     } catch (reason) {
       if (!keeping && reason instanceof ApiError && reason.status === 401) setSheetError(say('loginInvalidCredentials'));
@@ -329,7 +351,7 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
         </div>
       ) : null}
 
-      {begun ? (
+      {begun && config.saving ? (
         <div className="waka-home-bar waka-first-bar">
           <div className="waka-home-bar-row">
             {wide ? (
@@ -354,7 +376,7 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
               onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void savePicture(file); }} />
           </div>
         </div>
-      ) : (
+      ) : begun ? null : (
         <button type="button" className="waka-first-quiet" onClick={openWays}>{say('firstVisitBeenHere')}</button>
       )}
 
@@ -388,7 +410,7 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
           {passkeys ? <button type="button" className="waka-first-lit" disabled={busy} onClick={() => void withPasskey(true)}><PasskeyMark />{passkeyWord}</button> : null}
           <GoogleWay locale={locale} lit={!passkeys} disabled={busy} onPress={() => void withGoogle(true)} />
           {config.emailLink ? <button type="button" className="waka-first-text" onClick={() => { setSheetError(null); setSheet('keep-email'); }}>{say('firstVisitEmailLink')}</button> : null}
-          <button type="button" className="waka-first-text waka-first-text--quiet" onClick={() => { setSheetError(null); setSheet('keep-password'); }}>{say('firstVisitUsePassword')}</button>
+          {config.emailLink ? <button type="button" className="waka-first-text waka-first-text--quiet" onClick={() => { setSheetError(null); setSheet('keep-password'); }}>{say('firstVisitUsePassword')}</button> : null}
         </Sheet>
       ) : null}
 

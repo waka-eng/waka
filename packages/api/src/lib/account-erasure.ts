@@ -69,6 +69,14 @@ type WakaDb = ReturnType<typeof getDb>;
 export interface EraseAccountDependencies {
   db?: WakaDb;
   deleteAttachmentObjects?: (keys: string[]) => Promise<void>;
+  /**
+   * ERASE ONLY WHILE THIS HOLDS (the guest sweep: still a guest, and its
+   * week is up). Read with the account row locked, once before any stored
+   * object is deleted and again inside the final transaction before any row
+   * is, so an account that stopped qualifying (a guest kept a moment before)
+   * loses nothing. False: the erasure does nothing and returns false.
+   */
+  eligible?: (tx: Pick<WakaDb, 'select'>) => Promise<boolean>;
 }
 
 function attachmentBucketName(): string {
@@ -116,9 +124,18 @@ async function deleteAttachmentObjectsFromS3(keys: string[]): Promise<void> {
 export async function eraseAccount(
   accountId: string,
   deps: EraseAccountDependencies = {},
-): Promise<void> {
+): Promise<boolean> {
   const db = deps.db ?? getDb();
   let removedJobPayloads: unknown[] = [];
+  let refused = false;
+  if (deps.eligible) {
+    const eligible = deps.eligible;
+    const ok = await db.transaction(async (tx) => {
+      const [locked] = await tx.select({ id: accounts.id }).from(accounts).where(eq(accounts.id, accountId)).for('update');
+      return Boolean(locked) && await eligible(tx);
+    });
+    if (!ok) return false;
+  }
 
   const readAttachmentKeys = async (reader: Pick<WakaDb, 'select'>, profileIds: string[]): Promise<string[]> => {
     if (!profileIds.length) return [];
@@ -147,6 +164,7 @@ export async function eraseAccount(
     // during the final SQL pass. No network request runs under these locks.
     const [account] = await tx.select({ id: accounts.id }).from(accounts).where(eq(accounts.id, accountId)).for('update');
     if (!account) return [];
+    if (deps.eligible && !await deps.eligible(tx)) { refused = true; return []; }
     const currentProfiles = await tx.select({ id: profiles.id }).from(profiles)
       .where(eq(profiles.accountId, accountId)).orderBy(asc(profiles.id)).for('update');
     const profileIds = currentProfiles.map(row => row.id);
@@ -297,7 +315,8 @@ export async function eraseAccount(
   };
   for (let pass = 0; ; pass += 1) {
     const pendingKeys = await eraseRowsWithRetry();
-    if (!pendingKeys.length) { await cancelBackgroundJobWakes(removedJobPayloads); return; }
+    if (refused) return false;
+    if (!pendingKeys.length) { await cancelBackgroundJobWakes(removedJobPayloads); return true; }
     // Ongoing uploads must not create an unbounded HTTP request. Preserve
     // the entire SQL inventory on failure so the owner can retry erasure.
     if (pass >= 2) throw new Error('Attachments changed during account erasure; retry deletion');

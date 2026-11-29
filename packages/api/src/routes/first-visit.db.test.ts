@@ -80,15 +80,26 @@ async function guest(browser = new Browser()) {
 async function saveWords(browser: Browser, text: string) {
   return browser.send('POST', '/api/inspirations', { text }, { 'Idempotency-Key': randomUUID() });
 }
+const tokenIn = (link: string) => new URL(link).searchParams.get('link')!;
+/** Keep by password: the address is proven by the link it is sent, opened
+    in the same browser, before the password is set. */
+async function keepByPassword(browser: Browser, email: string, password = 'synthetic-password') {
+  const asked = await browser.post('/api/auth/keep/password', { email, password });
+  expect(await asked.json()).toEqual({ sent: true });
+  const message = localEmailOutbox.at(-1)!;
+  expect(message.to).toBe(email);
+  return browser.post('/api/auth/email-link/complete', { token: tokenIn(message.link) });
+}
 
 describe('with the flag off, today\'s door is the only door', () => {
   it('says so and answers 404 on every first visit route', async () => {
     vi.stubEnv('WAKA_FIRST_VISIT', '0');
     const browser = new Browser();
     expect(await (await browser.get('/api/auth/first-visit')).json()).toEqual({ enabled: false });
-    for (const path of ['/api/auth/guest', '/api/auth/email-link', '/api/auth/passkey/sign-in/options', '/api/auth/email-link/complete']) {
+    for (const path of ['/api/auth/guest', '/api/auth/passkey/sign-in/options']) {
       expect((await browser.post(path, {})).status).toBe(404);
     }
+    expect((await browser.post('/api/auth/email-link', { email: 'a@example.test', intent: 'sign_in' })).status).toBe(404);
     expect((await browser.get('/api/auth/signup-admission?flow=guest')).status).toBe(400);
     expect(await t.sql`SELECT id FROM accounts`).toHaveLength(0);
   });
@@ -187,7 +198,7 @@ describe('a first visit', () => {
     const kept = await guest(new Browser());
     await t.sql`UPDATE accounts SET guest_expires_at = now() - interval '1 minute' WHERE id=${account.id}`;
     expect((await browser.get('/api/auth/me')).status).toBe(401);
-    const swept = await sweepExpiredGuests(state.db, new Date(), (id) => eraseAccount(id, { db: state.db, deleteAttachmentObjects: async () => {} }));
+    const swept = await sweepExpiredGuests(state.db, new Date(), (id, eligible) => eraseAccount(id, { db: state.db, deleteAttachmentObjects: async () => {}, eligible }));
     expect(swept).toBe(1);
     expect(await t.sql`SELECT id FROM accounts WHERE id=${account.id}`).toHaveLength(0);
     expect(await t.sql`SELECT id FROM inspirations`).toHaveLength(0);
@@ -201,8 +212,9 @@ describe('a first visit', () => {
     vi.stubEnv('PUBLIC_WEB_URL', 'https://dev.waka.im');
     const { browser, profile } = await guest(new Browser('https://dev.waka.im'));
     expect(await t.sql`SELECT profile_id FROM profile_embedding_indexes WHERE profile_id=${profile.id}`).toHaveLength(1);
-    const kept = await browser.post('/api/auth/keep/password', { email: `${randomUUID()}@example.test`, password: 'synthetic-password' });
-    expect(kept.status).toBe(200);
+    const device = new SoftAuthenticator('dev.waka.im', 'https://dev.waka.im');
+    const { options } = await (await browser.post('/api/auth/passkey/register/options', {})).json() as any;
+    expect((await browser.post('/api/auth/passkey/register/verify', { response: device.register(options) })).status).toBe(200);
     expect(await t.sql`SELECT profile_id FROM profile_embedding_indexes WHERE profile_id=${profile.id}`).toHaveLength(1);
   });
 });
@@ -214,7 +226,7 @@ describe('keeping it', () => {
     expect((await browser.send('PATCH', '/api/auth/guest/profile', { name: '윤지', preferredLocale: 'ko-KR' })).status).toBe(200);
     const guestToken = browser.cookies.get('waka_session')!;
     const email = `${randomUUID()}@example.test`;
-    const kept = await browser.post('/api/auth/keep/password', { email, password: 'synthetic-password' });
+    const kept = await keepByPassword(browser, email);
     expect(kept.status).toBe(200);
     const body = await kept.json() as any;
     expect(body.profile).toMatchObject({ id: profile.id, name: '윤지', preferredLocale: 'ko-KR' });
@@ -229,23 +241,41 @@ describe('keeping it', () => {
     expect(await (await browser.post('/api/auth/keep/password', { email: `${randomUUID()}@example.test`, password: 'synthetic-password' })).json()).toMatchObject({ code: 'not_guest' });
   });
 
-  it('never into an address that already has an account', async () => {
+  it('sets no password before the address is proven: the asking alone changes nothing', async () => {
+    const { browser, account } = await guest();
+    expect((await browser.post('/api/auth/keep/password', { email: `${randomUUID()}@example.test`, password: 'synthetic-password' })).status).toBe(200);
+    expect(await t.sql`SELECT password_hash, guest_expires_at IS NOT NULL AS guest FROM accounts WHERE id=${account.id}`).toEqual([{ password_hash: null, guest: true }]);
+  });
+
+  it('never into an address that already has an account, and never says so before the mailbox does', async () => {
     const email = `${randomUUID()}@example.test`;
     expect((await new Browser().post('/api/auth/signup', { email, password: 'synthetic-password' })).status).toBe(201);
     const { browser } = await guest();
-    const taken = await browser.post('/api/auth/keep/password', { email, password: 'synthetic-password' });
+    /* the answer to the asking is the same as for a free address */
+    const taken = await keepByPassword(browser, email);
     expect(taken.status).toBe(409);
+    expect(await taken.json()).toMatchObject({ code: 'email_taken' });
     expect(await (await browser.get('/api/auth/me')).json()).toMatchObject({ account: { guest: true } });
+    expect((await browser.post('/api/auth/email-link/complete', { token: tokenIn(localEmailOutbox.at(-1)!.link) })).status).toBe(400);
     expect((await browser.post('/api/auth/keep/password', { email: 'someone@waka.invalid', password: 'synthetic-password' })).status).toBe(400);
+  });
+
+  it('is tried a few times per guest, not forever', async () => {
+    const { browser } = await guest();
+    for (let i = 0; i < 3; i += 1) expect((await browser.post('/api/auth/keep/password', { email: `${randomUUID()}@example.test`, password: 'synthetic-password' })).status).toBe(200);
+    expect((await browser.post('/api/auth/keep/password', { email: `${randomUUID()}@example.test`, password: 'synthetic-password' })).status).toBe(429);
   });
 
   it('once, when two keeps race', async () => {
     const { browser, account } = await guest();
+    for (let i = 0; i < 2; i += 1) await browser.post('/api/auth/keep/password', { email: `${randomUUID()}@example.test`, password: 'synthetic-password' });
+    const [first, second] = localEmailOutbox.map((message) => tokenIn(message.link));
     const [a, b] = await Promise.all([
-      browser.post('/api/auth/keep/password', { email: `${randomUUID()}@example.test`, password: 'synthetic-password' }),
-      browser.post('/api/auth/keep/password', { email: `${randomUUID()}@example.test`, password: 'synthetic-password' }),
+      browser.post('/api/auth/email-link/complete', { token: first }),
+      browser.post('/api/auth/email-link/complete', { token: second }),
     ]);
-    expect([a.status, b.status].sort()).toEqual([200, 410]);
+    /* the first keep ends the guest session, and the link bound to it with it */
+    expect([a.status, b.status].filter((status) => status === 200)).toHaveLength(1);
     const [row] = await t.sql`SELECT guest_expires_at FROM accounts WHERE id=${account.id}`;
     expect(row.guest_expires_at).toBeNull();
     expect(await t.sql`SELECT s.id FROM sessions s JOIN profiles p ON p.id=s.profile_id WHERE p.account_id=${account.id}`).toHaveLength(1);
@@ -283,7 +313,6 @@ describe('an email link', () => {
     expect((await new Browser().post('/api/auth/signup', { email, password: 'synthetic-password' })).status).toBe(201);
     return email;
   }
-  const tokenIn = (link: string) => new URL(link).searchParams.get('link')!;
 
   it('signs a returning person in once, from a POST, and answers the same for an unknown address', async () => {
     const email = await account();
@@ -303,6 +332,23 @@ describe('an email link', () => {
     expect((await new Browser().post('/api/auth/email-link/complete', { token })).status).toBe(400);
   });
 
+  it('opened in another browser, names the account and waits to be asked (no login CSRF)', async () => {
+    const email = await account();
+    await new Browser().post('/api/auth/email-link', { email, intent: 'sign_in' });
+    const token = tokenIn(localEmailOutbox[0]!.link);
+    const elsewhere = new Browser();
+    const asked = await elsewhere.post('/api/auth/email-link/complete', { token });
+    expect(asked.status).toBe(409);
+    const body = await asked.json() as any;
+    expect(body.code).toBe('link_confirm');
+    expect(body.email).toMatch(/^.•+@example\.test$/);
+    expect(body.email).not.toBe(email);
+    expect(elsewhere.cookies.has('waka_session')).toBe(false);
+    const confirmed = await elsewhere.post('/api/auth/email-link/complete', { token, confirm: true });
+    expect(confirmed.status).toBe(200);
+    expect(await (await elsewhere.get('/api/auth/me')).json()).toMatchObject({ account: { email } });
+  });
+
   it('is limited per address', async () => {
     const email = await account();
     for (let i = 0; i < 3; i += 1) expect((await new Browser().post('/api/auth/email-link', { email, intent: 'sign_in' })).status).toBe(200);
@@ -313,7 +359,7 @@ describe('an email link', () => {
     const email = await account();
     await new Browser().post('/api/auth/email-link', { email, intent: 'sign_in' });
     await t.sql`UPDATE email_link_tokens SET created_at = now() - interval '1 hour', expires_at = now() - interval '1 second'`;
-    expect((await new Browser().post('/api/auth/email-link/complete', { token: tokenIn(localEmailOutbox[0]!.link) })).status).toBe(400);
+    expect((await new Browser().post('/api/auth/email-link/complete', { token: tokenIn(localEmailOutbox[0]!.link), confirm: true })).status).toBe(400);
   });
 
   it('keeps a first visit only in the browser that asked, once', async () => {
@@ -332,12 +378,14 @@ describe('an email link', () => {
     expect((await browser.post('/api/auth/email-link/complete', { token })).status).toBe(400);
   });
 
-  it('will not keep into an address that has an account', async () => {
+  it('will not keep into an address that has an account, and tells only the mailbox', async () => {
     const email = await account();
     const { browser } = await guest();
-    expect((await browser.post('/api/auth/email-link', { email, intent: 'keep' })).status).toBe(409);
+    expect(await (await browser.post('/api/auth/email-link', { email, intent: 'keep' })).json()).toEqual({ sent: true });
     expect((await new Browser().post('/api/auth/email-link', { email, intent: 'keep' })).status).toBe(409);
-    expect(localEmailOutbox).toHaveLength(0);
+    const done = await browser.post('/api/auth/email-link/complete', { token: tokenIn(localEmailOutbox[0]!.link) });
+    expect(await done.json()).toMatchObject({ code: 'email_taken' });
+    expect(await (await browser.get('/api/auth/me')).json()).toMatchObject({ account: { guest: true } });
   });
 });
 
@@ -394,8 +442,9 @@ describe('a passkey', () => {
     expect(kept.status).toBe(200);
     expect(await kept.json()).toMatchObject({ account: { id: account.id, guest: false, email: '' }, profile: { id: profile.id, name: 'Yunji' } });
     expect(await t.sql`SELECT credential_id FROM account_passkeys`).toEqual([{ credential_id: b64(device.id) }]);
-    /* The same registration again: its challenge is spent. */
-    expect((await browser.post('/api/auth/passkey/register/verify', { response: created })).status).toBe(400);
+    /* The same registration again: this browser is no guest now, and the challenge is spent. */
+    expect((await browser.post('/api/auth/passkey/register/verify', { response: created })).status).toBe(409);
+    expect(await t.sql`SELECT id FROM webauthn_challenges WHERE purpose = 'register'`).toHaveLength(0);
 
     const returning = new Browser();
     const signIn = (await (await returning.post('/api/auth/passkey/sign-in/options', {})).json() as any).options;
@@ -434,5 +483,69 @@ describe('a passkey', () => {
     const second = (await (await new Browser().post('/api/auth/passkey/sign-in/options', {})).json() as any).options;
     device.counter = 3;
     expect((await new Browser().post('/api/auth/passkey/sign-in/verify', { response: device.assert(second) })).status).toBe(401);
+  });
+});
+
+describe('the review fixes', () => {
+  it('consumes a real Turnstile admission for a guest (flow guest, verifier faked)', async () => {
+    vi.stubEnv('WAKA_STAGE', 'development');
+    vi.stubEnv('SST_RESOURCE_App', '{"name":"waka","stage":"development"}');
+    vi.stubEnv('PUBLIC_WEB_URL', 'https://dev.waka.im');
+    vi.stubEnv('WAKA_SIGNUP_ADMISSION', 'turnstile');
+    vi.stubEnv('WAKA_TURNSTILE_SITE_KEY', 'synthetic-site-key-0001');
+    vi.stubEnv('WAKA_TURNSTILE_SECRET', 'synthetic-secret-key-0001');
+    const browser = new Browser('https://dev.waka.im');
+    expect((await browser.post('/api/auth/guest', {})).status).toBe(403);
+    const { nonce } = await (await browser.post('/api/auth/signup-admission/nonce', { flow: 'guest' })).json() as { nonce: string };
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, hostname: 'dev.waka.im', action: 'signup', cdata: nonce,
+      challenge_ts: new Date().toISOString() }), { status: 200 })));
+    expect(await (await browser.post('/api/auth/signup-admission', { flow: 'guest', nonce, token: 'synthetic-turnstile-token' })).json()).toEqual({ verified: true });
+    const made = await browser.post('/api/auth/guest', {});
+    expect(made.status).toBe(201);
+    expect(await t.sql`SELECT flow, state FROM signup_admissions`).toEqual([{ flow: 'guest', state: 'consumed' }]);
+    /* the grant is spent: a second guest from a fresh browser needs its own */
+    expect((await new Browser('https://dev.waka.im').post('/api/auth/guest', {})).status).toBe(403);
+  });
+
+  it('counts every unknown source as one bucket, with its own cap', async () => {
+    vi.stubEnv('WAKA_GUEST_UNKNOWN_SOURCE_DAY', '2');
+    await guest(); await guest(new Browser());
+    expect(await (await new Browser().post('/api/auth/guest', {})).json()).toMatchObject({ code: 'guest_capacity' });
+  });
+
+  it('with the flag turned off, a guest can still keep, but not save', async () => {
+    const { browser } = await guest();
+    expect((await saveWords(browser, 'Saved while it was on.')).status).toBe(201);
+    vi.stubEnv('WAKA_FIRST_VISIT', '0');
+    expect((await saveWords(browser, 'After.')).status).toBe(403);
+    expect(await (await browser.get('/api/auth/first-visit')).json()).toMatchObject({ enabled: true, saving: false });
+    expect((await browser.get('/api/inspirations')).status).toBe(200);
+    expect(await (await new Browser().get('/api/auth/first-visit')).json()).toEqual({ enabled: false });
+    const kept = await keepByPassword(browser, `${randomUUID()}@example.test`);
+    expect(kept.status).toBe(200);
+    expect(await t.sql`SELECT text FROM inspirations`).toEqual([{ text: 'Saved while it was on.' }]);
+  });
+
+  it('erases nothing of a guest that stopped qualifying', async () => {
+    const { browser, account } = await guest();
+    expect((await keepByPassword(browser, `${randomUUID()}@example.test`)).status).toBe(200);
+    const erased = await eraseAccount(account.id, { db: state.db, deleteAttachmentObjects: async () => { throw new Error('no object may be touched'); },
+      eligible: async () => false });
+    expect(erased).toBe(false);
+    expect(await t.sql`SELECT id FROM accounts WHERE id=${account.id}`).toHaveLength(1);
+  });
+
+  it('makes passkeys only to keep, lists them, and never removes the last way in', async () => {
+    const owner = new Browser();
+    expect((await owner.post('/api/auth/signup', { email: `${randomUUID()}@example.test`, password: 'synthetic-password' })).status).toBe(201);
+    expect(await (await owner.post('/api/auth/passkey/register/options', {})).json()).toMatchObject({ code: 'not_guest' });
+    const { browser } = await guest();
+    const device = new SoftAuthenticator();
+    const { options } = await (await browser.post('/api/auth/passkey/register/options', {})).json() as any;
+    expect((await browser.post('/api/auth/passkey/register/verify', { response: device.register(options) })).status).toBe(200);
+    const listed = await (await browser.get('/api/auth/passkeys')).json() as { passkeys: Array<{ id: string }> };
+    expect(listed.passkeys).toHaveLength(1);
+    expect(await (await browser.send('DELETE', `/api/auth/passkeys/${listed.passkeys[0]!.id}`, {})).json()).toMatchObject({ code: 'last_way_in' });
+    expect(await (await owner.get('/api/auth/passkeys')).json()).toEqual({ passkeys: [] });
   });
 });

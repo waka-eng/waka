@@ -29,21 +29,23 @@
  */
 import { and, eq, isNull, TransactionRollbackError } from 'drizzle-orm';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 
 import { accountPasskeys, accounts, profiles } from '../db/index.js';
-import { hashPassword } from '../lib/auth.js';
+import { hashPassword, wantsSecureCookie } from '../lib/auth.js';
 import { getDb } from '../lib/db.js';
 import { databaseSqlState } from '../lib/error-diagnostics.js';
-import { emailLinkAvailable, emailLinkMessage, emailLinkSender, EmailLinkLimitError, mintEmailLink, readEmailLink, spendEmailLink } from '../lib/email-link.js';
+import { browserNonceHash, EMAIL_LINK_BROWSER_COOKIE, EMAIL_LINK_MS, emailLinkAvailable, emailLinkMessage, emailLinkSender, EmailLinkLimitError, maskEmail, mintEmailLink, newBrowserNonce, readEmailLink, spendEmailLink } from '../lib/email-link.js';
 import {
   cookieSession, firstVisitEnabled, firstVisitStage, GUEST_TTL_MS, GuestCapacityError, guestLimits, guestPlaceholderEmail,
-  issueBrowserSession, isReservedEmail, keepGuestAccount, requestSourceHash, reserveGuestStart,
+  issueBrowserSession, isPlaceholderEmail, isReservedEmail, keepGuestAccount, requestSource, reserveGuestStart, type KeepOutcome,
 } from '../lib/first-visit.js';
 import { DEFAULT_LOCALE, normalizeSupportedLocale, supportedLocaleSchema } from '../lib/locales.js';
 import { judgeLoginThrottle, readLoginThrottle, recordLoginFailure, readRequestOrigin, resolveLoginSource } from '../lib/login-throttle.js';
-import { requireAuth, type AuthEnv } from '../lib/middleware.js';
+import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
+import type { AuthenticatedSession } from '../lib/session.js';
 import { insertHumanProfile } from '../lib/new-human-profile.js';
 import { passkeyRegistrationOptions, passkeyRelyingParty, passkeySignInOptions, verifyPasskeyRegistration, verifyPasskeySignIn } from '../lib/passkeys.js';
 import { passwordFitsByteLimit, passwordIsWellFormed, PASSWORD_MAX_BYTES } from '../lib/password-policy.js';
@@ -64,6 +66,8 @@ const browserOnly: MiddlewareHandler = async (c, next) => {
 };
 const small = bodyLimit({ maxSize: 4096, onError: (c) => c.json({ error: 'Request is too large' }, 413) });
 const ceremony = bodyLimit({ maxSize: 32_768, onError: (c) => c.json({ error: 'Request is too large' }, 413) });
+/* A guest made while the flag was on may still keep after it goes off, so
+   the routes a keep needs are not behind `enabled`; they need a guest. */
 const guestOnly: MiddlewareHandler<AuthEnv> = async (c, next) => {
   if (!c.get('session').guest) return c.json({ error: 'This is for a first visit only', code: 'not_guest' }, 409);
   await next();
@@ -103,12 +107,16 @@ function keepFailure(c: Context, reason: 'gone' | 'taken') {
 export const firstVisitRoutes = new Hono<AuthEnv>();
 
 /* What this stage offers, so the door can choose its face. Always answers. */
-firstVisitRoutes.get('/first-visit', (c) => {
+firstVisitRoutes.get('/first-visit', async (c) => {
   c.header('Cache-Control', 'no-store, private');
-  if (!firstVisitEnabled()) return c.json({ enabled: false as const });
+  const on = firstVisitEnabled();
+  /* Off, a guest made while it was on still sees its visit, to keep it. */
+  const keeping = !on && (await cookieSession(c))?.session.guest === true;
+  if (!on && !keeping) return c.json({ enabled: false as const });
   const admission = signupConfiguration();
   return c.json({
     enabled: true as const,
+    saving: on,
     passkeys: passkeyRelyingParty(c) !== null,
     emailLink: emailLinkAvailable(),
     admission: admission.mode === 'turnstile' ? { mode: 'turnstile' as const, siteKey: admission.siteKey, action: 'signup' as const } : { mode: admission.mode },
@@ -118,9 +126,10 @@ firstVisitRoutes.get('/first-visit', (c) => {
 
 /**
  * BEGIN A FIRST VISIT. Bounded before anything can cost a model call: the
- * human check (when the stage has one), guests per source and per stage,
- * all in the creation transaction. A browser that is already a guest gets
- * its own guest back; one already signed in is not made a guest.
+ * human check (when the stage has one), guests per source (an unknown
+ * source is one shared bucket) and per stage, all in the creation
+ * transaction. A browser that is already a guest gets its own guest back;
+ * one already signed in is not made a guest.
  */
 firstVisitRoutes.post('/guest', enabled, browserOnly, small, async (c) => {
   const body = await readBody(c, z.object({ preferredLocale: supportedLocaleSchema.optional() }).strict());
@@ -142,7 +151,7 @@ firstVisitRoutes.post('/guest', enabled, browserOnly, small, async (c) => {
   try {
     profileId = await db.transaction(async (tx) => {
       await consumeSignupAdmission(tx, admission, 'guest');
-      await reserveGuestStart(tx, { stage: firstVisitStage(), sourceHash: requestSourceHash(c) });
+      await reserveGuestStart(tx, { stage: firstVisitStage(), source: requestSource(c) });
       const [account] = await tx.insert(accounts).values({ email: guestPlaceholderEmail(), passwordHash: null, guestExpiresAt: expiresAt })
         .returning({ id: accounts.id });
       /* THE SAME NEW HUMAN PROFILE SIGNUP MAKES, so Embedding 2 enrolment
@@ -167,7 +176,7 @@ firstVisitRoutes.post('/guest', enabled, browserOnly, small, async (c) => {
 
 /* The name and language a guest chose, at the keep (or before it). No
    regeneration is asked for: a guest has nothing to regenerate. */
-firstVisitRoutes.patch('/guest/profile', enabled, browserOnly, small, requireAuth, guestOnly, async (c) => {
+firstVisitRoutes.patch('/guest/profile', browserOnly, small, requireAuth, guestOnly, async (c) => {
   const body = await readBody(c, z.object({ name: nameSchema.optional(), preferredLocale: supportedLocaleSchema.optional() }).strict());
   if (!body) return c.json({ error: 'Invalid request' }, 400);
   const session = c.get('session');
@@ -177,29 +186,136 @@ firstVisitRoutes.patch('/guest/profile', enabled, browserOnly, small, requireAut
   return c.json(await identityBody(session.profile.id));
 });
 
-/* KEEP WITH A PASSWORD: the quiet fallback. The address is believed exactly
-   as `/signup` believes it (nothing in this repo proves an address by mail);
-   the guest already passed the human check when it began. */
-firstVisitRoutes.post('/keep/password', enabled, browserOnly, small, requireAuth, guestOnly, async (c) => {
-  const body = await readBody(c, z.object({ email: emailSchema, password: newPasswordSchema }).strict());
-  if (!body) return c.json({ error: 'Check the email and password (at least 8 characters)', code: 'invalid' }, 400);
-  const session = c.get('session');
-  const db = getDb();
-  const [taken] = await db.select({ id: accounts.id }).from(accounts).where(eq(accounts.email, body.email)).limit(1);
-  if (taken) return keepFailure(c, 'taken');
-  const passwordHash = await hashPassword(body.password);
+/* ═══ EMAIL LINKS ═══════════════════════════════════════════════════════ */
+const linksHere: MiddlewareHandler = async (c, next) => {
+  if (!emailLinkAvailable()) return c.json(NOT_HERE, 404);
+  await next();
+};
+
+/**
+ * Write a keep link for a guest (with the password it chose, if any) and
+ * send it to the address. ANSWERED THE SAME WHETHER OR NOT THE ADDRESS HAS
+ * AN ACCOUNT: the only one who learns that is whoever opens the mail,
+ * which is the address's owner. A password is set only when the link
+ * proves the address, so nobody can plant a password on an address they
+ * do not read (the pre-account hijack).
+ */
+async function sendKeepLink(c: Context<AuthEnv>, session: AuthenticatedSession, email: string, passwordHash: string | null) {
+  const origin = webOrigin(c);
+  if (!origin) return c.json(NOT_HERE, 404);
+  let token: string;
   try {
-    const outcome = await db.transaction(async (tx) => {
-      const kept = await keepGuestAccount(tx, { accountId: session.account.id, sessionId: session.sessionId, email: body.email, passwordHash });
-      if (kept.kept) await issueBrowserSession(c, { profileId: kept.profileId, email: kept.email }, tx);
-      return kept;
-    });
-    if (!outcome.kept) return keepFailure(c, outcome.reason);
-    return c.json(await identityBody(outcome.profileId), 200);
+    token = await mintEmailLink(getDb(), { email, intent: 'keep', sessionId: session.sessionId, source: requestSource(c), passwordHash });
   } catch (error) {
-    if (databaseSqlState(error) === '23505') return keepFailure(c, 'taken');
+    if (error instanceof EmailLinkLimitError) { c.header('Retry-After', '3600'); return c.json({ error: 'Too many links asked for. Wait a while and try again.', code: 'email_link_limit' }, 429); }
     throw error;
   }
+  await emailLinkSender()!(emailLinkMessage({ to: email, link: `${origin}/login?link=${encodeURIComponent(token)}`, intent: 'keep', locale: session.profile.preferredLocale }));
+  return c.json({ sent: true });
+}
+
+/* KEEP WITH A PASSWORD: the quiet fallback, and it proves the address
+   first. The password waits on the link's row (hashed) until the link is
+   opened in this browser; only then is it set. */
+firstVisitRoutes.post('/keep/password', linksHere, browserOnly, small, requireAuth, guestOnly, async (c) => {
+  const body = await readBody(c, z.object({ email: emailSchema, password: newPasswordSchema }).strict());
+  if (!body) return c.json({ error: 'Check the email and password (at least 8 characters)', code: 'invalid' }, 400);
+  return sendKeepLink(c, c.get('session'), body.email, await hashPassword(body.password));
+});
+
+firstVisitRoutes.post('/email-link', linksHere, browserOnly, small, async (c) => {
+  const body = await readBody(c, z.object({ email: emailSchema, intent: z.enum(['sign_in', 'keep']), preferredLocale: supportedLocaleSchema.optional() }).strict());
+  if (!body) return c.json({ error: 'Check the email address', code: 'invalid' }, 400);
+  const current = await cookieSession(c);
+  if (body.intent === 'keep') {
+    if (!current?.session.guest) return c.json({ error: 'This is for a first visit only', code: 'not_guest' }, 409);
+    return sendKeepLink(c, current.session, body.email, null);
+  }
+  if (!firstVisitEnabled()) return c.json(NOT_HERE, 404);
+  const origin = webOrigin(c);
+  if (!origin) return c.json(NOT_HERE, 404);
+  const db = getDb();
+  /* Bound to this browser: a link opened anywhere else asks first. A
+     browser asking again keeps its nonce, so its earlier links still open. */
+  const held = getCookie(c, EMAIL_LINK_BROWSER_COOKIE);
+  const heldHash = browserNonceHash(held);
+  const browser = held && heldHash ? { nonce: held, hash: heldHash } : newBrowserNonce();
+  let token: string;
+  try {
+    token = await mintEmailLink(db, { email: body.email, intent: 'sign_in', sessionId: null, source: requestSource(c), browserHash: browser.hash });
+  } catch (error) {
+    if (error instanceof EmailLinkLimitError) { c.header('Retry-After', '3600'); return c.json({ error: 'Too many links asked for. Wait a while and try again.', code: 'email_link_limit' }, 429); }
+    throw error;
+  }
+  setCookie(c, EMAIL_LINK_BROWSER_COOKIE, browser.nonce, { path: '/api/auth', httpOnly: true, secure: wantsSecureCookie(), sameSite: 'Lax', maxAge: EMAIL_LINK_MS / 1000 });
+  const [account] = await db.select({ id: accounts.id }).from(accounts)
+    .where(and(eq(accounts.email, body.email), isNull(accounts.guestExpiresAt))).limit(1);
+  if (account) await emailLinkSender()!(emailLinkMessage({ to: body.email, link: `${origin}/login?link=${encodeURIComponent(token)}`, intent: 'sign_in',
+    locale: normalizeSupportedLocale(body.preferredLocale ?? DEFAULT_LOCALE) }));
+  return c.json({ sent: true });
+});
+
+/**
+ * SPEND A LINK, from the page it opened (a POST, so a scanner's GET of the
+ * link spends nothing). The row is locked, checked and spent in one
+ * transaction.
+ *
+ *   keep     only in the guest browser that asked; checked before anything
+ *            is spent, so the right browser can still use it. An address
+ *            that has an account meanwhile is told so (to whoever reads
+ *            that mailbox, which is its owner), and the link is spent.
+ *   sign in  in the browser that asked, at once. Anywhere else it never
+ *            signs in by itself: it answers with the account's address,
+ *            masked, and signs in only when asked again with `confirm`, so
+ *            a link someone else sends you cannot quietly put you in their
+ *            account (login CSRF).
+ */
+firstVisitRoutes.post('/email-link/complete', linksHere, browserOnly, small, async (c) => {
+  const body = await readBody(c, z.object({ token: z.string().max(64), confirm: z.literal(true).optional() }).strict());
+  if (!body) return c.json({ error: 'This link has expired or was used. Ask for a new one.', code: 'link_used' }, 400);
+  const db = getDb();
+  const current = await cookieSession(c);
+  const here = browserNonceHash(getCookie(c, EMAIL_LINK_BROWSER_COOKIE));
+  type Done = { ok: true; profileId: string } | { ok: false; status: 400 | 403 | 409 | 410; code: string; error: string; email?: string };
+  const used: Done = { ok: false, status: 400, code: 'link_used', error: 'This link has expired or was used. Ask for a new one.' };
+  const done: Done = await db.transaction(async (tx): Promise<Done> => {
+    const row = await readEmailLink(tx, body.token);
+    if (!row) return used;
+    if (row.intent === 'keep') {
+      if (!current?.session.guest || current.session.sessionId !== row.sessionId) {
+        return { ok: false, status: 403, code: 'link_other_browser', error: 'Open this link on the device where you saved.' };
+      }
+      if (!await spendEmailLink(tx, row.tokenHash)) return used;
+      /* In a savepoint: an address taken in the same instant (23505) still
+         leaves the link spent and says so, rather than aborting the spend. */
+      let kept: KeepOutcome;
+      try {
+        kept = await tx.transaction((inner) => keepGuestAccount(inner, { accountId: current.session.account.id, sessionId: current.session.sessionId,
+          email: row.email, ...(row.passwordHash ? { passwordHash: row.passwordHash } : {}) }));
+      } catch (error) {
+        if (databaseSqlState(error) !== '23505') throw error;
+        kept = { kept: false, reason: 'taken' };
+      }
+      if (!kept.kept) return kept.reason === 'taken'
+        ? { ok: false, status: 409, code: 'email_taken', error: 'An account with this email already exists' }
+        : { ok: false, status: 410, code: 'guest_gone', error: 'This first visit has ended. Start again.' };
+      await issueBrowserSession(c, { profileId: kept.profileId, email: kept.email }, tx);
+      return { ok: true, profileId: kept.profileId };
+    }
+    const [account] = await tx.select({ profileId: profiles.id, email: accounts.email }).from(accounts)
+      .innerJoin(profiles, and(eq(profiles.accountId, accounts.id), eq(profiles.type, 'human')))
+      .where(and(eq(accounts.email, row.email), isNull(accounts.guestExpiresAt))).limit(1);
+    if (!account) { await spendEmailLink(tx, row.tokenHash); return used; }
+    if ((!here || here !== row.browserHash) && !body.confirm) {
+      return { ok: false, status: 409, code: 'link_confirm', error: 'Confirm the account to sign in to.', email: maskEmail(account.email) };
+    }
+    if (!await spendEmailLink(tx, row.tokenHash)) return used;
+    await issueBrowserSession(c, { profileId: account.profileId, email: account.email }, tx);
+    return { ok: true, profileId: account.profileId };
+  });
+  if (!done.ok) return c.json({ error: done.error, code: done.code, ...(done.email ? { email: done.email } : {}) }, done.status);
+  deleteCookie(c, EMAIL_LINK_BROWSER_COOKIE, { path: '/api/auth' });
+  return c.json(await identityBody(done.profileId));
 });
 
 /* ═══ PASSKEYS ═══════════════════════════════════════════════════════════ */
@@ -207,33 +323,29 @@ const passkeysHere: MiddlewareHandler = async (c, next) => {
   if (!passkeyRelyingParty(c)) return c.json(NOT_HERE, 404);
   await next();
 };
-/* A person at a browser, never a key or an agent: a passkey is a way into
-   the whole account. A guest may make one (that is how it keeps). */
-const personAtBrowser: MiddlewareHandler<AuthEnv> = async (c, next) => {
-  const session = c.get('session');
-  if (session.profile.type !== 'human' || session.keyScoped) return c.json({ error: 'Only the account holder can add a passkey' }, 403);
-  await next();
-};
 
-firstVisitRoutes.post('/passkey/register/options', enabled, passkeysHere, browserOnly, small, requireAuth, personAtBrowser, async (c) => {
+/* A PASSKEY IS MADE ONLY TO KEEP A FIRST VISIT, by the guest itself, at a
+   browser (a guest session is a cookie, never a bearer token). An existing
+   account cannot add one here: a way into a whole account is not something
+   a session alone may mint without a fresh proof, and that re-proof is not
+   built. So every passkey on an account was made by the person who kept
+   it, and every one is listed and removable below. */
+firstVisitRoutes.post('/passkey/register/options', passkeysHere, browserOnly, small, requireAuth, guestOnly, async (c) => {
   const session = c.get('session');
   const db = getDb();
-  if (session.guest) {
-    const body = await readBody(c, z.object({ name: nameSchema.optional(), preferredLocale: supportedLocaleSchema.optional() }).strict());
-    if (!body) return c.json({ error: 'Invalid request' }, 400);
-    /* Only one passkey can keep a first visit; a second ask finds it kept. */
-    if (body.name !== undefined || body.preferredLocale) {
-      await db.update(profiles).set({ ...(body.name !== undefined ? { name: body.name } : {}),
-        ...(body.preferredLocale ? { preferredLocale: body.preferredLocale } : {}), updatedAt: new Date() })
-        .where(eq(profiles.id, session.profile.id));
-    }
+  const body = await readBody(c, z.object({ name: nameSchema.optional(), preferredLocale: supportedLocaleSchema.optional() }).strict());
+  if (!body) return c.json({ error: 'Invalid request' }, 400);
+  if (body.name !== undefined || body.preferredLocale) {
+    await db.update(profiles).set({ ...(body.name !== undefined ? { name: body.name } : {}),
+      ...(body.preferredLocale ? { preferredLocale: body.preferredLocale } : {}), updatedAt: new Date() })
+      .where(eq(profiles.id, session.profile.id));
   }
   const [profile] = await db.select({ name: profiles.name }).from(profiles).where(eq(profiles.id, session.profile.id)).limit(1);
   const options = await passkeyRegistrationOptions(db, passkeyRelyingParty(c)!, { accountId: session.account.id, sessionId: session.sessionId, name: profile?.name ?? '' });
   return c.json({ options });
 });
 
-firstVisitRoutes.post('/passkey/register/verify', enabled, passkeysHere, browserOnly, ceremony, requireAuth, personAtBrowser, async (c) => {
+firstVisitRoutes.post('/passkey/register/verify', passkeysHere, browserOnly, ceremony, requireAuth, guestOnly, async (c) => {
   const body = await readBody(c, z.object({ response: z.record(z.string(), z.unknown()) }).strict());
   if (!body) return c.json({ error: 'Invalid request' }, 400);
   const session = c.get('session');
@@ -244,16 +356,14 @@ firstVisitRoutes.post('/passkey/register/verify', enabled, passkeysHere, browser
     const outcome = await db.transaction(async (tx) => {
       await tx.insert(accountPasskeys).values({ accountId: session.account.id, credentialId: verified.credentialId, publicKey: new Uint8Array(verified.publicKey),
         signCount: verified.counter, transports: verified.transports, backedUp: verified.backedUp });
-      if (!session.guest) return { kept: true as const, profileId: session.profile.id, email: session.account.email, rotated: false };
       const kept = await keepGuestAccount(tx, { accountId: session.account.id, sessionId: session.sessionId });
       if (!kept.kept) { tx.rollback(); return kept; }
       await issueBrowserSession(c, { profileId: kept.profileId, email: kept.email }, tx);
-      return { ...kept, rotated: true };
+      return kept;
     });
     if (!outcome.kept) return keepFailure(c, outcome.reason);
-    return c.json(await identityBody(outcome.profileId), outcome.rotated ? 200 : 201);
+    return c.json(await identityBody(outcome.profileId), 200);
   } catch (error) {
-    /* drizzle's rollback() throws on purpose; the outcome was 'gone' */
     if (error instanceof TransactionRollbackError) return keepFailure(c, 'gone');
     if (databaseSqlState(error) === '23505') return c.json({ error: 'This passkey is saved already', code: 'passkey_exists' }, 409);
     throw error;
@@ -261,7 +371,7 @@ firstVisitRoutes.post('/passkey/register/verify', enabled, passkeysHere, browser
 });
 
 firstVisitRoutes.post('/passkey/sign-in/options', enabled, passkeysHere, browserOnly, small, async (c) => {
-  const options = await passkeySignInOptions(getDb(), passkeyRelyingParty(c)!);
+  const options = await passkeySignInOptions(getDb(), passkeyRelyingParty(c)!, requestSource(c));
   if (!options) { c.header('Retry-After', '60'); return c.json({ error: 'Too many sign in attempts. Wait a minute and try again.' }, 429); }
   return c.json({ options });
 });
@@ -285,86 +395,32 @@ firstVisitRoutes.post('/passkey/sign-in/verify', enabled, passkeysHere, browserO
   return c.json(await identityBody(row.profileId));
 });
 
-/* ═══ EMAIL LINKS ═══════════════════════════════════════════════════════ */
-const linksHere: MiddlewareHandler = async (c, next) => {
-  if (!emailLinkAvailable()) return c.json(NOT_HERE, 404);
-  await next();
-};
-
-firstVisitRoutes.post('/email-link', enabled, linksHere, browserOnly, small, async (c) => {
-  const body = await readBody(c, z.object({ email: emailSchema, intent: z.enum(['sign_in', 'keep']), preferredLocale: supportedLocaleSchema.optional() }).strict());
-  if (!body) return c.json({ error: 'Check the email address', code: 'invalid' }, 400);
-  const origin = webOrigin(c);
-  if (!origin) return c.json(NOT_HERE, 404);
-  const db = getDb();
-  const current = await cookieSession(c);
-  let sessionId: string | null = null;
-  let send = false;
-  let locale = normalizeSupportedLocale(body.preferredLocale ?? DEFAULT_LOCALE);
-  if (body.intent === 'keep') {
-    if (!current?.session.guest) return c.json({ error: 'This is for a first visit only', code: 'not_guest' }, 409);
-    /* As `/signup` does, an address that already has an account is said so
-       here: keeping into it would be taking it over. */
-    const [taken] = await db.select({ id: accounts.id }).from(accounts).where(eq(accounts.email, body.email)).limit(1);
-    if (taken) return keepFailure(c, 'taken');
-    sessionId = current.session.sessionId;
-    locale = current.session.profile.preferredLocale;
-    send = true;
-  } else {
-    const [account] = await db.select({ id: accounts.id }).from(accounts)
-      .where(and(eq(accounts.email, body.email), isNull(accounts.guestExpiresAt))).limit(1);
-    send = Boolean(account);
-  }
-  let token: string;
-  try {
-    token = await mintEmailLink(db, { email: body.email, intent: body.intent, sessionId, sourceHash: requestSourceHash(c) });
-  } catch (error) {
-    if (error instanceof EmailLinkLimitError) { c.header('Retry-After', '3600'); return c.json({ error: 'Too many links asked for. Wait a while and try again.', code: 'email_link_limit' }, 429); }
-    throw error;
-  }
-  const link = `${origin}/login?link=${encodeURIComponent(token)}`;
-  if (send) await emailLinkSender()!(emailLinkMessage({ to: body.email, link, intent: body.intent, locale }));
-  return c.json({ sent: true });
+/* THE PASSKEYS ON THIS ACCOUNT, and taking one away. A person at a
+   browser (never a key or an agent); not behind the flag, because a
+   passkey outlives it. The last way in is never removed: an account with
+   no password, no Google and no address keeps its last passkey. */
+firstVisitRoutes.get('/passkeys', requireAuth, humanSessionsOnly, async (c) => {
+  c.header('Cache-Control', 'no-store, private');
+  const rows = await getDb().select({ id: accountPasskeys.id, createdAt: accountPasskeys.createdAt, lastUsedAt: accountPasskeys.lastUsedAt,
+    backedUp: accountPasskeys.backedUp }).from(accountPasskeys).where(eq(accountPasskeys.accountId, c.get('session').account.id))
+    .orderBy(accountPasskeys.createdAt);
+  return c.json({ passkeys: rows.map((row) => ({ id: row.id, createdAt: row.createdAt.toISOString(), lastUsedAt: row.lastUsedAt?.toISOString() ?? null, synced: row.backedUp })) });
 });
-
-/**
- * SPEND A LINK, from the page it opened (a POST, so a scanner's GET of the
- * link spends nothing). The row is locked, checked and spent in one
- * transaction; a keep link is checked against the guest session in THIS
- * browser before anything is spent, so the right browser can still use it.
- */
-firstVisitRoutes.post('/email-link/complete', enabled, linksHere, browserOnly, small, async (c) => {
-  const body = await readBody(c, z.object({ token: z.string().max(64) }).strict());
-  if (!body) return c.json({ error: 'This link has expired or was used. Ask for a new one.', code: 'link_used' }, 400);
-  const db = getDb();
-  const current = await cookieSession(c);
-  type Done = { ok: true; profileId: string } | { ok: false; status: 400 | 403 | 409 | 410; code: string; error: string };
-  const done: Done = await db.transaction(async (tx): Promise<Done> => {
-    const row = await readEmailLink(tx, body.token);
-    if (!row) return { ok: false, status: 400, code: 'link_used', error: 'This link has expired or was used. Ask for a new one.' };
-    if (row.intent === 'keep') {
-      if (!current?.session.guest || current.session.sessionId !== row.sessionId) {
-        return { ok: false, status: 403, code: 'link_other_browser', error: 'Open this link on the device where you saved.' };
-      }
-      if (!await spendEmailLink(tx, row.tokenHash)) return { ok: false, status: 400, code: 'link_used', error: 'This link has expired or was used. Ask for a new one.' };
-      const kept = await keepGuestAccount(tx, { accountId: current.session.account.id, sessionId: current.session.sessionId, email: row.email });
-      if (!kept.kept) return kept.reason === 'taken'
-        ? { ok: false, status: 409, code: 'email_taken', error: 'An account with this email already exists' }
-        : { ok: false, status: 410, code: 'guest_gone', error: 'This first visit has ended. Start again.' };
-      await issueBrowserSession(c, { profileId: kept.profileId, email: kept.email }, tx);
-      return { ok: true, profileId: kept.profileId };
-    }
-    if (!await spendEmailLink(tx, row.tokenHash)) return { ok: false, status: 400, code: 'link_used', error: 'This link has expired or was used. Ask for a new one.' };
-    const [account] = await tx.select({ profileId: profiles.id, email: accounts.email }).from(accounts)
-      .innerJoin(profiles, and(eq(profiles.accountId, accounts.id), eq(profiles.type, 'human')))
-      .where(and(eq(accounts.email, row.email), isNull(accounts.guestExpiresAt))).limit(1);
-    if (!account) return { ok: false, status: 400, code: 'link_used', error: 'This link has expired or was used. Ask for a new one.' };
-    await issueBrowserSession(c, { profileId: account.profileId, email: account.email }, tx);
-    return { ok: true, profileId: account.profileId };
+firstVisitRoutes.delete('/passkeys/:id', browserOnly, requireAuth, humanSessionsOnly, async (c) => {
+  const id = c.req.param('id');
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return c.json({ error: 'Not found' }, 404);
+  const accountId = c.get('session').account.id;
+  const outcome = await getDb().transaction(async (tx) => {
+    const [account] = await tx.select({ email: accounts.email, passwordHash: accounts.passwordHash, googleSub: accounts.googleSub })
+      .from(accounts).where(eq(accounts.id, accountId)).for('update');
+    const keys = await tx.select({ id: accountPasskeys.id }).from(accountPasskeys).where(eq(accountPasskeys.accountId, accountId));
+    if (!account || !keys.some((key) => key.id === id)) return 'missing' as const;
+    const otherWayIn = account.passwordHash !== null || account.googleSub !== null || !isPlaceholderEmail(account.email) || keys.length > 1;
+    if (!otherWayIn) return 'last' as const;
+    await tx.delete(accountPasskeys).where(and(eq(accountPasskeys.id, id), eq(accountPasskeys.accountId, accountId)));
+    return 'removed' as const;
   });
-  /* A keep that cannot happen (the address was taken meanwhile, the visit
-     ended) still spends its link: it could never succeed, and a link is
-     never worth a second look. */
-  if (!done.ok) return c.json({ error: done.error, code: done.code }, done.status);
-  return c.json(await identityBody(done.profileId));
+  if (outcome === 'missing') return c.json({ error: 'Not found' }, 404);
+  if (outcome === 'last') return c.json({ error: 'This passkey is the only way into this account', code: 'last_way_in' }, 409);
+  return c.json({ ok: true });
 });

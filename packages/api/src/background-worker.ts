@@ -97,7 +97,7 @@ async function runScheduledSweeps(now=new Date()){
   catch(error){recordOperationalFault('maintenance');console.warn('[staged-attachment-sweep] failed',safeErrorDiagnostic(error));}
   /* A first visit never kept is erased after its week, whether or not the
      flag is still on: a guest made while it was on must not outlive it. */
-  try{const swept=await sweepExpiredGuests(getDb(),now,accountId=>eraseAccount(accountId));if(swept)console.info('[guest-sweep]',JSON.stringify({swept}));}
+  try{const swept=await sweepExpiredGuests(getDb(),now,(accountId,eligible)=>eraseAccount(accountId,{eligible}));if(swept)console.info('[guest-sweep]',JSON.stringify({swept}));}
   catch(error){recordOperationalFault('maintenance');console.warn('[guest-sweep] failed',safeErrorDiagnostic(error));}
   try {
     for (let pass=0;pass<10;pass++) {

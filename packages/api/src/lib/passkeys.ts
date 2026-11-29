@@ -37,8 +37,11 @@ import type { getDb } from './db.js';
 
 type Db = ReturnType<typeof getDb>;
 const CHALLENGE_MS = 5 * 60 * 1000;
-/** Live sign-in challenges the whole stage may hold at once. */
+/** Live sign-in challenges the whole stage may hold at once, and one
+    source may: the unknown bucket (no declared proxy chain) is shared. */
 const OPEN_SIGN_IN_CEILING = 5000;
+const OPEN_PER_SOURCE = 20;
+const OPEN_PER_UNKNOWN_SOURCE = 200;
 
 export interface RelyingParty { id: string; origin: string; name: string }
 
@@ -77,13 +80,13 @@ export function signedChallenge(response: { response?: { clientDataJSON?: unknow
   }
 }
 
-async function storeChallenge(db: Db, input: { challenge: string; purpose: 'register' | 'sign_in'; sessionId: string | null }) {
+async function storeChallenge(db: Db, input: { challenge: string; purpose: 'register' | 'sign_in'; sessionId: string | null; sourceHash?: string }) {
   /* Bounded pruning of what can no longer be answered. */
   await db.execute(sql`DELETE FROM webauthn_challenges WHERE id IN (SELECT id FROM webauthn_challenges
     WHERE expires_at < now() ORDER BY expires_at LIMIT 500)`);
   await db.insert(webauthnChallenges).values({
     challengeHash: digest(input.challenge), challenge: input.challenge, purpose: input.purpose,
-    sessionId: input.sessionId, expiresAt: new Date(Date.now() + CHALLENGE_MS),
+    sessionId: input.sessionId, sourceHash: input.sourceHash ?? null, expiresAt: new Date(Date.now() + CHALLENGE_MS),
   });
 }
 
@@ -137,13 +140,14 @@ export async function verifyPasskeyRegistration(db: Db, rp: RelyingParty, input:
   }
 }
 
-export async function passkeySignInOptions(db: Db, rp: RelyingParty) {
-  const [open] = await db.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM webauthn_challenges WHERE purpose = 'sign_in' AND expires_at > now()`);
-  if ((open?.n ?? 0) >= OPEN_SIGN_IN_CEILING) return null;
+export async function passkeySignInOptions(db: Db, rp: RelyingParty, source: { hash: string; known: boolean }) {
+  const [open] = await db.execute<{ n: number; mine: number }>(sql`SELECT count(*)::int AS n,
+    count(*) FILTER (WHERE source_hash = ${source.hash})::int AS mine FROM webauthn_challenges WHERE purpose = 'sign_in' AND expires_at > now()`);
+  if ((open?.n ?? 0) >= OPEN_SIGN_IN_CEILING || (open?.mine ?? 0) >= (source.known ? OPEN_PER_SOURCE : OPEN_PER_UNKNOWN_SOURCE)) return null;
   /* Discoverable credentials: the browser offers the person's own passkey
      for this site, so no address is asked for and none is revealed. */
   const options = await generateAuthenticationOptions({ rpID: rp.id, userVerification: 'required', allowCredentials: [] });
-  await storeChallenge(db, { challenge: options.challenge, purpose: 'sign_in', sessionId: null });
+  await storeChallenge(db, { challenge: options.challenge, purpose: 'sign_in', sessionId: null, sourceHash: source.hash });
   return options;
 }
 

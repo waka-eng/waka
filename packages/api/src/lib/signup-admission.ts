@@ -134,7 +134,7 @@ export function readSignupGrant(c:Context,flow:SignupFlow):SignupGrant|null{
 export async function beginSignupCreation(db:Db,grant:SignupGrant|null,flow:SignupFlow){if(!grant)return;
  await fenced(db,async tx=>{
   await capacity(tx,grant.config,flow,true);
-  const rows=await tx.execute(sql`UPDATE signup_admissions SET state='creating',creation_started_at=clock_timestamp() WHERE nonce_hash=${grant.nonceHash} AND stage=${grant.config.stage} AND flow=${flow} AND state=${flow==='google'?'oauth_bound':'verified'} AND expires_at>clock_timestamp() AND (${flow}='password' OR (oauth_state_hash=${grant.proof.oauth?digest(grant.proof.oauth.state):null} AND oauth_pkce_hash=${grant.proof.oauth?digest(grant.proof.oauth.pkce):null})) RETURNING nonce_hash`);
+  const rows=await tx.execute(sql`UPDATE signup_admissions SET state='creating',creation_started_at=clock_timestamp() WHERE nonce_hash=${grant.nonceHash} AND stage=${grant.config.stage} AND flow=${flow} AND state=${flow==='google'?'oauth_bound':'verified'} AND expires_at>clock_timestamp() AND (${flow}<>'google' OR (oauth_state_hash=${grant.proof.oauth?digest(grant.proof.oauth.state):null} AND oauth_pkce_hash=${grant.proof.oauth?digest(grant.proof.oauth.pkce):null})) RETURNING nonce_hash`);
   if(rows.length!==1)throw new SignupAdmissionError('signup_admission_used');
  });
 }
@@ -166,7 +166,7 @@ export async function consumeSignupAdmission(tx:Tx,grant:SignupGrant|null,flow:S
  await tx.execute(sql`SET LOCAL lock_timeout='100ms'`);
  const [lock]=await tx.execute<{locked:boolean}>(sql`SELECT pg_try_advisory_xact_lock(hashtextextended(${LOCK},0)) AS locked`);if(!lock?.locked)throw new SignupAdmissionError('signup_busy',429,1);
  const rows=await tx.execute(sql`UPDATE signup_admissions SET state='consumed',consumed_at=clock_timestamp(),creation_started_at=coalesce(creation_started_at,clock_timestamp()) WHERE nonce_hash=${grant.nonceHash} AND stage=${grant.config.stage} AND flow=${flow} AND state='creating' AND expires_at>clock_timestamp()
- AND (${flow}='password' OR (oauth_state_hash=${grant.proof.oauth?digest(grant.proof.oauth.state):null} AND oauth_pkce_hash=${grant.proof.oauth?digest(grant.proof.oauth.pkce):null})) RETURNING nonce_hash`);
+ AND (${flow}<>'google' OR (oauth_state_hash=${grant.proof.oauth?digest(grant.proof.oauth.state):null} AND oauth_pkce_hash=${grant.proof.oauth?digest(grant.proof.oauth.pkce):null})) RETURNING nonce_hash`);
  if(rows.length!==1)throw new SignupAdmissionError('signup_admission_used');
 }
 export function signupAdmissionResponse(c:Context,error:unknown){

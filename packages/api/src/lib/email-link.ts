@@ -73,24 +73,30 @@ export class EmailLinkLimitError extends Error { constructor() { super('email_li
  * Write one link row (counted whether or not anything is sent), under the
  * limits. Returns the raw token, which exists only in the message.
  */
-export async function mintEmailLink(db: Db, input: { email: string; intent: EmailLinkIntent; sessionId: string | null; sourceHash: string | null },
+export async function mintEmailLink(db: Db, input: { email: string; intent: EmailLinkIntent; sessionId: string | null;
+  source: { hash: string; known: boolean }; browserHash?: string | null; passwordHash?: string | null },
   env: Record<string, string | undefined> = process.env): Promise<string> {
   const perAddress = readLimit(env, 'WAKA_EMAIL_LINK_PER_ADDRESS_HOUR', 3);
-  const perSource = readLimit(env, 'WAKA_EMAIL_LINK_PER_SOURCE_HOUR', 10);
+  /* every request whose source is unknown shares one bucket, with its own cap */
+  const perSource = input.source.known ? readLimit(env, 'WAKA_EMAIL_LINK_PER_SOURCE_HOUR', 10) : readLimit(env, 'WAKA_EMAIL_LINK_UNKNOWN_SOURCE_HOUR', 30);
   const perStage = readLimit(env, 'WAKA_EMAIL_LINK_PER_STAGE_HOUR', 200);
+  /* a first visit tries to keep a few times, not forever */
+  const perGuest = readLimit(env, 'WAKA_EMAIL_LINK_PER_GUEST_HOUR', 3);
   const token = randomBytes(32).toString('base64url');
   await db.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('waka.email-link', 0))`);
     await tx.execute(sql`DELETE FROM email_link_tokens WHERE token_hash IN (SELECT token_hash FROM email_link_tokens
       WHERE created_at < now() - interval '1 day' ORDER BY created_at LIMIT 500)`);
-    const [counts] = await tx.execute<{ address: number; source: number; stage: number }>(sql`SELECT
+    const [counts] = await tx.execute<{ address: number; source: number; stage: number; guest: number }>(sql`SELECT
         count(*) FILTER (WHERE email = ${input.email})::int AS address,
-        count(*) FILTER (WHERE ${input.sourceHash}::text IS NOT NULL AND source_hash = ${input.sourceHash})::int AS source,
+        count(*) FILTER (WHERE source_hash = ${input.source.hash})::int AS source,
+        count(*) FILTER (WHERE ${input.sessionId}::uuid IS NOT NULL AND session_id = ${input.sessionId}::uuid)::int AS guest,
         count(*)::int AS stage
       FROM email_link_tokens WHERE created_at > now() - interval '1 hour'`);
-    if (!counts || counts.address >= perAddress || counts.source >= perSource || counts.stage >= perStage) throw new EmailLinkLimitError();
+    if (!counts || counts.address >= perAddress || counts.source >= perSource || counts.stage >= perStage || counts.guest >= perGuest) throw new EmailLinkLimitError();
     await tx.insert(emailLinkTokens).values({ tokenHash: digest(token), email: input.email, intent: input.intent,
-      sessionId: input.sessionId, sourceHash: input.sourceHash, expiresAt: new Date(Date.now() + EMAIL_LINK_MS) });
+      sessionId: input.sessionId, sourceHash: input.source.hash, browserHash: input.browserHash ?? null, passwordHash: input.passwordHash ?? null,
+      expiresAt: new Date(Date.now() + EMAIL_LINK_MS) });
   });
   return token;
 }
@@ -100,13 +106,13 @@ export async function mintEmailLink(db: Db, input: { email: string; intent: Emai
 export async function readEmailLink(tx: Pick<Db, 'select'>, token: string) {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
   const [row] = await tx.select({ tokenHash: emailLinkTokens.tokenHash, email: emailLinkTokens.email, intent: emailLinkTokens.intent,
-    sessionId: emailLinkTokens.sessionId }).from(emailLinkTokens)
+    sessionId: emailLinkTokens.sessionId, browserHash: emailLinkTokens.browserHash, passwordHash: emailLinkTokens.passwordHash }).from(emailLinkTokens)
     .where(and(eq(emailLinkTokens.tokenHash, digest(token)), isNull(emailLinkTokens.consumedAt), gt(emailLinkTokens.expiresAt, new Date())))
     .for('update');
   return row ? { ...row, intent: row.intent as EmailLinkIntent } : null;
 }
 export async function spendEmailLink(tx: Pick<Db, 'update'>, tokenHash: string): Promise<boolean> {
-  const spent = await tx.update(emailLinkTokens).set({ consumedAt: new Date() })
+  const spent = await tx.update(emailLinkTokens).set({ consumedAt: new Date(), passwordHash: null })
     .where(and(eq(emailLinkTokens.tokenHash, tokenHash), isNull(emailLinkTokens.consumedAt))).returning({ tokenHash: emailLinkTokens.tokenHash });
   return spent.length === 1;
 }
@@ -121,4 +127,20 @@ export function emailLinkMessage(input: { to: string; link: string; intent: Emai
     : [input.intent === 'keep' ? 'Open this link and WAKA will remember what you saved.' : 'Open this link to sign in to WAKA.',
         input.link, 'It works once, for 15 minutes. If you did not ask for it, you can ignore this email.'];
   return { to: input.to, subject, text: lines.join('\n\n'), link: input.link };
+}
+
+/** The nonce a sign in link is bound to: random, in an httpOnly cookie of
+    the browser that asked, its SHA-256 on the link's row. */
+export const EMAIL_LINK_BROWSER_COOKIE = 'waka_email_link';
+export function newBrowserNonce(): { nonce: string; hash: string } {
+  const nonce = randomBytes(32).toString('base64url');
+  return { nonce, hash: digest(nonce) };
+}
+export function browserNonceHash(nonce: string | undefined): string | null {
+  return nonce && /^[A-Za-z0-9_-]{43}$/.test(nonce) ? digest(nonce) : null;
+}
+/** An address as a confirmation may show it: enough to recognise, not to read. */
+export function maskEmail(email: string): string {
+  const [local = '', domain = ''] = email.split('@');
+  return `${local.slice(0, 1)}${'•'.repeat(Math.max(1, Math.min(6, local.length - 1)))}@${domain}`;
 }

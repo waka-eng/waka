@@ -2,8 +2,8 @@
  * database, no network. The db suite (`first-visit.db.test.ts`) proves the
  * same doors shut through the real middleware. */
 import { describe, expect, it } from 'vitest';
-import { guestMayPass } from './middleware.js';
-import { guestLimits, guestPlaceholderEmail, isPlaceholderEmail, isReservedEmail } from './first-visit.js';
+import { guestMayKeep, guestMayPass } from './middleware.js';
+import { guestLimits, guestPlaceholderEmail, isPlaceholderEmail, isReservedEmail, sourceBucket } from './first-visit.js';
 import { emailLinkAvailable, emailLinkMessage } from './email-link.js';
 
 const id = '7f0c4b9e-1f7a-4f0e-9d3c-2a6b8c1d0e5f';
@@ -91,5 +91,23 @@ describe('limits and the local sender', () => {
       expect(message.text.replace('http://localhost/login?link=x', '')).not.toMatch(/[‒–—―−]|\s-\s/u);
       if (locale === 'ko-KR') expect(message.text).not.toMatch(/니다|당신|영감|노트|메모리/u);
     }
+  });
+});
+
+describe('with the flag off, a guest may only keep', () => {
+  it.each([['GET', '/api/auth/me'], ['GET', '/api/inspirations'], ['PATCH', '/api/auth/guest/profile'], ['POST', '/api/auth/keep/password'],
+    ['POST', '/api/auth/passkey/register/options']])('lets %s %s through', (method, path) => expect(guestMayKeep(method, path)).toBe(true));
+  it.each([['POST', '/api/inspirations'], ['GET', `/api/inspirations/${id}/reaction`], ['POST', '/api/attachments/presign']])('refuses %s %s', (method, path) =>
+    expect(guestMayKeep(method, path)).toBe(false));
+});
+
+describe('where a request came from', () => {
+  it('counts an IPv6 address by its /64, and an IPv4 address whole', () => {
+    expect(sourceBucket('2001:db8:1:2:aaaa:bbbb:cccc:dddd')).toBe('2001:db8:1:2::/64');
+    expect(sourceBucket('2001:db8:1:2::9')).toBe(sourceBucket('2001:0db8:0001:0002:ffff::1'));
+    expect(sourceBucket('2001:db8::1')).toBe('2001:db8:0:0::/64');
+    expect(sourceBucket('[2001:db8:1:3::1]')).not.toBe(sourceBucket('2001:db8:1:2::1'));
+    expect(sourceBucket('::ffff:203.0.113.9')).toBe('203.0.113.9');
+    expect(sourceBucket('203.0.113.9')).toBe('203.0.113.9');
   });
 });

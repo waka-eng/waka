@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { accounts, agentKeys, cliLoginCodes, keeperKeys, mobileLoginCodes, sessions } from "../db/index.js";
+import { accountPasskeys, accounts, agentKeys, cliLoginCodes, keeperKeys, mobileLoginCodes, sessions } from "../db/index.js";
 
 const mockState = vi.hoisted(() => ({
   db: undefined as any,
@@ -308,7 +308,7 @@ describe("linking a Google identity to an account that had a password", () => {
     await callbackRequest();
 
     expect(db.transaction).toHaveBeenCalledOnce();
-    expect(db.deleteCalls.map((call: { table: unknown }) => call.table)).toEqual([sessions, cliLoginCodes, mobileLoginCodes]);
+    expect(db.deleteCalls.map((call: { table: unknown }) => call.table)).toEqual([sessions, cliLoginCodes, mobileLoginCodes, accountPasskeys]);
     for (const table of [keeperKeys, agentKeys]) {
       expect(db.setCalls.find((call: { table: unknown }) => call.table === table)?.values.revokedAt).toBeInstanceOf(Date);
     }

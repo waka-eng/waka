@@ -26,7 +26,7 @@ import { keepErrorKey, moteSpots, passkeyFlavor, saveLabel, writtenSave } from '
 import { t } from '../src/lib/locales';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const config = { enabled: true as const, passkeys: false, emailLink: true, admission: { mode: 'off' as const }, limits: { saves: 12 } };
+const config = { enabled: true as const, saving: true, passkeys: false, emailLink: true, admission: { mode: 'off' as const }, limits: { saves: 12 } };
 const viewer = (guest: boolean): ApiViewer => ({
   account: { id: 'a1', email: guest ? '' : 'p@example.test', onboardingCompletedAt: guest ? null : '2026-11-29T00:00:00Z', isAdmin: false, guest },
   profile: { id: 'p1', accountId: 'a1', type: 'human', name: '', avatarUrl: null, preferredLocale: 'en-US', publicHandle: null, publicProfileEnabled: false, publicTopOfMindEnabled: false },
@@ -89,10 +89,10 @@ describe('a new person', () => {
     expect(said()).toBe('A one chair studio. Small on purpose?');
   });
 
-  it('after three saves asks to remember them, and keeping with a password lands home', async () => {
+  it('after three saves asks to remember them, and keeping with a password sends the proving link', async () => {
     vi.useFakeTimers();
     vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: 'none' });
-    vi.mocked(keepWithPassword).mockResolvedValue(viewer(false));
+    vi.mocked(keepWithPassword).mockResolvedValue({ sent: true });
     await open();
     await press(t('en-US', 'firstVisitShowMe'));
     for (const words of ['One', 'Two', 'Three']) {
@@ -114,8 +114,9 @@ describe('a new person', () => {
     await submit();
     expect(updateGuestProfile).toHaveBeenCalledWith({ name: 'Yunji', preferredLocale: 'ko-KR' });
     expect(keepWithPassword).toHaveBeenCalledWith('yunji@example.test', 'synthetic-password');
-    expect(auth.adoptViewer).toHaveBeenLastCalledWith(viewer(false));
-    expect(at).toBe('/');
+    /* the password waits for the address to be proven by the link */
+    expect(said()).toBe(t('ko-KR', 'firstVisitSentKeep').replace('{email}', 'yunji@example.test'));
+    expect(at).toBe('/login');
   });
 
   it('comes back to a guest who reloaded, and says plainly when an address already has an account', async () => {
@@ -145,6 +146,28 @@ describe('a new person', () => {
     await act(async () => {});
     expect(completeEmailLink).toHaveBeenCalledWith('SYNTHETICtokenSYNTHETICtokenSYNTHETICtoken12');
     expect(at).toBe('/');
+  });
+
+  it('never signs in by itself from a link opened in another browser: it names the account and waits', async () => {
+    vi.mocked(completeEmailLink).mockRejectedValueOnce(new ApiError({ status: 409, message: 'x', code: 'link_confirm', confirmEmail: 'y•••@example.test' }))
+      .mockResolvedValueOnce(viewer(false));
+    await open('/login?link=SYNTHETICtokenSYNTHETICtokenSYNTHETICtoken12');
+    await act(async () => {});
+    expect(said()).toBe(t('en-US', 'firstVisitConfirmLink').replace('{email}', 'y•••@example.test'));
+    expect(auth.adoptViewer).not.toHaveBeenCalled();
+    await press(t('en-US', 'loginTab'));
+    expect(completeEmailLink).toHaveBeenLastCalledWith('SYNTHETICtokenSYNTHETICtokenSYNTHETICtoken12', true);
+    expect(at).toBe('/');
+  });
+
+  it('with the first visit switched off, a guest can keep but not save', async () => {
+    auth.account = { id: 'a1', guest: true };
+    vi.mocked(fetchInspirationPage).mockResolvedValue({ inspirations: [{ id: 'x', textPreview: 'Saved before' }] } as never);
+    await open('/login', { saving: false });
+    await act(async () => {});
+    expect(host.querySelector('.waka-home-bar')).toBeNull();
+    expect(said()).toBe(t('en-US', 'firstVisitRemember'));
+    expect([...host.querySelectorAll('.waka-first-acts button')].map((one) => one.textContent)).toEqual([t('en-US', 'firstVisitRememberYes')]);
   });
 
   it('says where a keep link opens when it was opened somewhere else', async () => {

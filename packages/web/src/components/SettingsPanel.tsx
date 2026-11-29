@@ -8,6 +8,7 @@ import { checkedNativeApiOrigin } from "../lib/platform/api-origin";
 import { fetchProfiles, type ApiOwnedProfile } from "../lib/api/profiles";
 import { fetchSessions, revokeSession, type ApiSession } from "../lib/api/sessions";
 import { fetchIntroductions, setIntroductionConsent } from "../lib/api/introductions";
+import { listPasskeys, removePasskey, type ApiPasskey } from "../lib/api/first-visit";
 import { INTRODUCTIONS_CHANGED } from "../lib/introductions";
 import { supportedLocales } from "../lib/i18n";
 import { formatMessage, t, type SupportedLocale } from "../lib/locales";
@@ -184,6 +185,7 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
           <span className="waka-account-failed" role="alert">{say("profileSaveError")}</span>
         ) : null}
       </section>
+      <PasskeysControl locale={props.locale} />
       <section className="waka-settings-section waka-settings-block" aria-label={say("profileChangePassword")}>
         <div className="waka-settings-list">{groups}</div>
       </section>
@@ -415,6 +417,44 @@ function IntroductionsControl({ locale }: { locale: SupportedLocale }): JSX.Elem
       <p className="waka-settings-note">{t(locale, "introSettingsFine")}</p>
       {failed ? <p className="waka-account-failed" role="alert">{t(locale, "introChangeFailed")}</p> : null}
     </div>
+  );
+}
+
+/**
+ * THE PASSKEYS ON THIS ACCOUNT, shown and removable, so a way in nobody
+ * remembers making is never left standing unseen. Absent when there are
+ * none. The last way into an account (no password, no Google, no address)
+ * is refused by the server, and said so here. No dates: states render,
+ * numerals never.
+ */
+function PasskeysControl({ locale }: { locale: SupportedLocale }): JSX.Element | null {
+  const [keys, setKeys] = useState<ApiPasskey[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [problem, setProblem] = useState<"last" | "failed" | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    void listPasskeys(controller.signal).then((body) => setKeys(body.passkeys)).catch(() => undefined);
+    return () => controller.abort();
+  }, []);
+  if (!keys?.length) return null;
+  const remove = (id: string) => {
+    setBusy(id); setProblem(null);
+    void removePasskey(id).then(() => setKeys((now) => (now ?? []).filter((key) => key.id !== id)))
+      .catch((reason: unknown) => setProblem(reason instanceof ApiError && reason.code === "last_way_in" ? "last" : "failed"))
+      .finally(() => setBusy(null));
+  };
+  return (
+    <section className="waka-settings-section waka-settings-block" aria-label={t(locale, "settingsPasskeys")}>
+      <div className="waka-settings-list">
+        {keys.map((key) => (
+          <div key={key.id} className="waka-account-field waka-settings-fact">
+            <span>{t(locale, key.synced ? "settingsPasskeySynced" : "settingsPasskeyHere")}</span>
+            <button type="button" className="waka-settings-row" disabled={busy !== null} onClick={() => remove(key.id)}>{t(locale, "settingsPasskeyRemove")}</button>
+          </div>
+        ))}
+      </div>
+      {problem ? <p className="waka-account-failed" role="alert">{t(locale, problem === "last" ? "settingsPasskeyLast" : "settingsPasskeyFailed")}</p> : null}
+    </section>
   );
 }
 

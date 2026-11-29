@@ -934,5 +934,13 @@
   "firstVisitPasskeyFailed": "잘 안 됐어요. 다른 방법으로 해 주세요.",
   "firstVisitBusy": "지금 새로 오신 분이 많아요. 조금 뒤에 다시 와 주세요.",
   "firstVisitSaveFailed": "남기지 못했어요. 다시 해 주세요.",
-  "firstVisitTooManyLinks": "링크를 너무 많이 요청했어요. 조금 뒤에 다시 해 주세요."
+  "firstVisitTooManyLinks": "링크를 너무 많이 요청했어요. 조금 뒤에 다시 해 주세요.",
+  "firstVisitConfirmLink": "{email} 계정으로 로그인하는 링크예요. 본인이 맞나요?",
+  "firstVisitNotMe": "제가 아니에요",
+  "settingsPasskeys": "패스키",
+  "settingsPasskeySynced": "키체인에 있는 패스키",
+  "settingsPasskeyHere": "한 기기에만 있는 패스키",
+  "settingsPasskeyRemove": "지우기",
+  "settingsPasskeyLast": "이 계정에 들어오는 방법이 이 패스키뿐이라 남겨 둘게요.",
+  "settingsPasskeyFailed": "패스키를 지우지 못했어요. 다시 해 주세요."
 }

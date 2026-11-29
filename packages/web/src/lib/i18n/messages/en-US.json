@@ -934,5 +934,13 @@
   "firstVisitPasskeyFailed": "That did not work. Try another way.",
   "firstVisitBusy": "WAKA is busy with new visitors. Try again a little later.",
   "firstVisitSaveFailed": "That did not save. Try again.",
-  "firstVisitTooManyLinks": "Too many links asked for. Wait a while and try again."
+  "firstVisitTooManyLinks": "Too many links asked for. Wait a while and try again.",
+  "firstVisitConfirmLink": "This link signs in to {email}. Is that you?",
+  "firstVisitNotMe": "Not me",
+  "settingsPasskeys": "Passkeys",
+  "settingsPasskeySynced": "Passkey in your keychain",
+  "settingsPasskeyHere": "Passkey on one device",
+  "settingsPasskeyRemove": "Remove",
+  "settingsPasskeyLast": "This passkey is the only way into this account, so it stays.",
+  "settingsPasskeyFailed": "Couldn’t remove the passkey. Try again."
 }

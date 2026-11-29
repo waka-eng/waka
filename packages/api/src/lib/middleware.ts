@@ -21,6 +21,7 @@ import { looksLikeAgentKey, lookupAgentKeySession } from "./agent-key-auth.js";
 import { looksLikeKeeperKey, lookupKeeperKeySession } from "./keeper-key-auth.js";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "./auth.js";
 import { type AuthenticatedSession, lookupSession } from "./session.js";
+import { firstVisitEnabled } from "./first-visit.js";
 import type { getDb } from "./db.js";
 
 export interface AuthEnv {
@@ -122,6 +123,23 @@ const GUEST_ROUTES: Array<[string, RegExp]> = [
 export function guestMayPass(method: string, path: string): boolean {
   return GUEST_ROUTES.some(([allowed, route]) => allowed === method && route.test(path));
 }
+/**
+ * WITH THE FIRST VISIT TURNED OFF, A GUEST MAY STILL KEEP. Nobody loses
+ * what they saved because a flag moved: a guest made while it was on can
+ * still read its own saves, name itself and keep them (a passkey here; an
+ * email link and Google through their own routes) for its remaining days.
+ * It can no longer save, so nothing new reaches a model.
+ */
+const KEEPING_ROUTES: Array<[string, RegExp]> = [
+  ["GET", /^\/api\/auth\/me$/],
+  ["GET", /^\/api\/inspirations$/],
+  ["PATCH", /^\/api\/auth\/guest\/profile$/],
+  ["POST", /^\/api\/auth\/keep\/password$/],
+  ["POST", /^\/api\/auth\/passkey\/register\/(?:options|verify)$/],
+];
+export function guestMayKeep(method: string, path: string): boolean {
+  return KEEPING_ROUTES.some(([allowed, route]) => allowed === method && route.test(path));
+}
 
 export const requireAuth: MiddlewareHandler<AuthEnv> = async (c, next) => {
   const read = readToken(c);
@@ -156,7 +174,8 @@ export const requireAuth: MiddlewareHandler<AuthEnv> = async (c, next) => {
   }
   /* A first visit rides the browser's cookie only, and asks only for what
      its list names. */
-  if (session.guest && (read.source !== "cookie" || !guestMayPass(c.req.method, c.req.path))) {
+  if (session.guest && (read.source !== "cookie" || !guestMayPass(c.req.method, c.req.path)
+    || (!firstVisitEnabled() && !guestMayKeep(c.req.method, c.req.path)))) {
     return c.json({ error: "Keep what you saved to do this.", code: "guest_scope" }, 403);
   }
   c.set("session", session);

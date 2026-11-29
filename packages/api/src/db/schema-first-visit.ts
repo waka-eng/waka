@@ -76,11 +76,15 @@ export const webauthnChallenges = pgTable('webauthn_challenges', {
   sessionId: uuid('session_id').references(() => sessions.id, { onDelete: 'cascade' }),
   /** the raw challenge, base64url, needed to verify; useless once deleted */
   challenge: text('challenge').notNull(),
+  /** sign in only: where it was asked from (HMAC; the unknown bucket when the
+      proxy chain is not declared), so one source cannot hold them all open */
+  sourceHash: text('source_hash'),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   uniqueIndex('webauthn_challenges_hash_unique').on(t.challengeHash),
   index('webauthn_challenges_expiry_idx').on(t.expiresAt),
+  index('webauthn_challenges_source_idx').on(t.sourceHash, t.expiresAt),
   check('webauthn_challenges_shape', sql`${t.purpose} IN ('register','sign_in')
     AND (${t.purpose} = 'sign_in') = (${t.sessionId} IS NULL)
     AND ${t.challengeHash} ~ '^[0-9a-f]{64}$' AND ${t.expiresAt} > ${t.createdAt}`),
@@ -93,6 +97,12 @@ export const emailLinkTokens = pgTable('email_link_tokens', {
   /** keep only: the guest session that asked, and the only one that may open it */
   sessionId: uuid('session_id').references(() => sessions.id, { onDelete: 'cascade' }),
   sourceHash: text('source_hash'),
+  /** sign in only: SHA-256 of a nonce cookie set in the browser that asked.
+      A link opened anywhere else asks before it signs anyone in. */
+  browserHash: text('browser_hash'),
+  /** keep by password only: the bcrypt hash of the password chosen, set on
+      the account only once the link proves the address; cleared on use */
+  passwordHash: text('password_hash'),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   consumedAt: timestamp('consumed_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -103,5 +113,7 @@ export const emailLinkTokens = pgTable('email_link_tokens', {
   check('email_link_tokens_shape', sql`${t.intent} IN ('sign_in','keep')
     AND (${t.intent} = 'keep') = (${t.sessionId} IS NOT NULL)
     AND ${t.tokenHash} ~ '^[0-9a-f]{64}$' AND (${t.sourceHash} IS NULL OR ${t.sourceHash} ~ '^[0-9a-f]{64}$')
+    AND (${t.passwordHash} IS NULL OR ${t.intent} = 'keep')
+    AND (${t.browserHash} IS NULL OR ${t.browserHash} ~ '^[0-9a-f]{64}$')
     AND ${t.expiresAt} > ${t.createdAt}`),
 ]);

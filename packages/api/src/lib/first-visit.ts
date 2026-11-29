@@ -61,6 +61,8 @@ export function guestLimits(env: Record<string, string | undefined> = process.en
     savesPerGuest: readLimit(env, 'WAKA_GUEST_SAVES', 12, 50),
     reactionsPerGuest: readLimit(env, 'WAKA_GUEST_REACTIONS', 8, 50),
     perSourceDay: readLimit(env, 'WAKA_GUEST_PER_SOURCE_DAY', 5, 100),
+    /* every request whose source is unknown, together */
+    unknownSourceDay: readLimit(env, 'WAKA_GUEST_UNKNOWN_SOURCE_DAY', 50, 1000),
     perStageHour: readLimit(env, 'WAKA_GUEST_PER_STAGE_HOUR', 60, 1000),
     perStageDay: readLimit(env, 'WAKA_GUEST_PER_STAGE_DAY', 300, 5000),
   };
@@ -85,15 +87,29 @@ export function isReservedEmail(email: string): boolean {
 }
 
 /* ═══ WHERE A REQUEST CAME FROM, WITHOUT KEEPING THE ADDRESS ════════════
-   The same source the login throttle counts (null where the proxy chain is
-   not declared, which is an honest "unknown", never a guess), stored only
-   as an HMAC under the app secret. */
-export function requestSourceHash(c: Context): string | null {
-  const source = resolveLoginSource(readRequestOrigin(c));
-  if (!source) return null;
+   The same source the login throttle counts, stored only as an HMAC under
+   the app secret. An IPv6 address is counted by its /64, the block one
+   household or one machine is handed, so rotating within it buys nothing.
+   Where the proxy chain is not declared the source is unknown, and every
+   unknown request shares ONE bucket with its own conservative cap: never
+   unlimited, never a guess at someone's address. */
+export function sourceBucket(address: string): string {
+  let value = address.trim().toLowerCase().replace(/^\[|\]$/g, '').replace(/%.*$/, '');
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(value);
+  if (mapped) value = mapped[1]!;
+  if (!value.includes(':')) return value;
+  const [head = '', tail = ''] = value.split('::');
+  const left = head ? head.split(':') : [], right = value.includes('::') && tail ? tail.split(':') : [];
+  const groups = value.includes('::') ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right] : value.split(':');
+  return `${groups.slice(0, 4).map((part) => (parseInt(part || '0', 16) || 0).toString(16)).join(':')}::/64`;
+}
+export interface RequestSource { hash: string; known: boolean }
+export function requestSource(c: Context): RequestSource {
+  const address = resolveLoginSource(readRequestOrigin(c));
   const secret = process.env.JWT_SECRET ?? process.env.AUTH_SECRET;
   if (!secret) throw new Error('JWT_SECRET (or AUTH_SECRET) is not set');
-  return createHmac('sha256', secret).update(`waka.first-visit.source\0${source}`).digest('hex');
+  const bucket = address ? sourceBucket(address) : 'unknown';
+  return { hash: createHmac('sha256', secret).update(`waka.first-visit.source\0${bucket}`).digest('hex'), known: Boolean(address) };
 }
 
 /** The browser's own session, read from its cookie only (a guest never
@@ -133,7 +149,7 @@ export class GuestCapacityError extends Error {
  * transaction, under one lock so two visitors cannot both take the last
  * slot. Throws `GuestCapacityError` when either is full.
  */
-export async function reserveGuestStart(tx: Tx, input: { stage: string; sourceHash: string | null }): Promise<void> {
+export async function reserveGuestStart(tx: Tx, input: { stage: string; source: RequestSource }): Promise<void> {
   const limits = guestLimits();
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('waka.first-visit.guests', 0))`);
   const [stage] = await tx.execute<{ hour: number; day: number }>(sql`SELECT
@@ -142,15 +158,13 @@ export async function reserveGuestStart(tx: Tx, input: { stage: string; sourceHa
     FROM guest_starts WHERE stage = ${input.stage} AND created_at > clock_timestamp() - interval '1 day'`);
   if (!stage || stage.hour >= limits.perStageHour) throw new GuestCapacityError(3600);
   if (stage.day >= limits.perStageDay) throw new GuestCapacityError(86400);
-  if (input.sourceHash) {
-    const [source] = await tx.execute<{ day: number }>(sql`SELECT count(*)::int AS day FROM guest_starts
-      WHERE source_hash = ${input.sourceHash} AND created_at > clock_timestamp() - interval '1 day'`);
-    if (!source || source.day >= limits.perSourceDay) throw new GuestCapacityError(86400);
-  }
+  const [source] = await tx.execute<{ day: number }>(sql`SELECT count(*)::int AS day FROM guest_starts
+    WHERE source_hash = ${input.source.hash} AND created_at > clock_timestamp() - interval '1 day'`);
+  if (!source || source.day >= (input.source.known ? limits.perSourceDay : limits.unknownSourceDay)) throw new GuestCapacityError(86400);
   /* Bounded pruning: a count only ever needs the last day. */
   await tx.execute(sql`DELETE FROM guest_starts WHERE id IN (SELECT id FROM guest_starts
     WHERE created_at < clock_timestamp() - interval '2 days' ORDER BY created_at LIMIT 500)`);
-  await tx.insert(guestStarts).values({ stage: input.stage, sourceHash: input.sourceHash });
+  await tx.insert(guestStarts).values({ stage: input.stage, sourceHash: input.source.hash });
 }
 
 export type KeepOutcome = { kept: true; profileId: string; email: string } | { kept: false; reason: 'gone' | 'taken' };
@@ -221,22 +235,21 @@ export async function keepGuestAccount(tx: Tx, input: {
 /**
  * THE WEEK IS UP: erase every guest that was never kept. Each erasure is
  * the account erasure every person gets (`eraseAccount`: stored objects
- * first, then one cascading delete), so nothing a guest saved outlives it.
- * A guest kept a moment before is skipped: the expiry is read again at the
- * delete, and a keep clears it under the same row lock.
+ * first, then one cascading delete), told to proceed only while the account
+ * is STILL an expired guest, read under its row lock before the objects and
+ * again before the rows. A keep and an expiry cannot both hold, so a guest
+ * kept a moment before loses nothing.
  */
 export async function sweepExpiredGuests(db: Db, now: Date,
-  erase: (accountId: string) => Promise<void>, limit = 200): Promise<number> {
+  erase: (accountId: string, eligible: (tx: Pick<Db, 'select'>) => Promise<boolean>) => Promise<boolean>, limit = 200): Promise<number> {
   const due = await db.select({ id: accounts.id }).from(accounts)
     .where(and(isNotNull(accounts.guestExpiresAt), lte(accounts.guestExpiresAt, now)))
     .orderBy(asc(accounts.guestExpiresAt)).limit(limit);
   let erased = 0;
   for (const row of due) {
-    const [still] = await db.select({ id: accounts.id }).from(accounts)
-      .where(and(eq(accounts.id, row.id), isNotNull(accounts.guestExpiresAt), lte(accounts.guestExpiresAt, now))).limit(1);
-    if (!still) continue;
-    await erase(row.id);
-    erased += 1;
+    const eligible = async (tx: Pick<Db, 'select'>) => (await tx.select({ id: accounts.id }).from(accounts)
+      .where(and(eq(accounts.id, row.id), isNotNull(accounts.guestExpiresAt), lte(accounts.guestExpiresAt, new Date()))).limit(1)).length === 1;
+    if (await erase(row.id, eligible)) erased += 1;
   }
   return erased;
 }

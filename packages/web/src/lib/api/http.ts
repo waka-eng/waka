@@ -56,6 +56,9 @@ export class ApiError extends Error {
   /** A chat send refused as `attachment_not_ready` names the attachment ids
       the server no longer has staged, so the composer can drop just those. */
   readonly missingAttachmentIds?: string[];
+  /** A sign in link opened in another browser names its account, masked,
+      and waits to be confirmed (`link_confirm`). */
+  readonly confirmEmail?: string;
 
   constructor(input: {
     status: number;
@@ -63,6 +66,7 @@ export class ApiError extends Error {
     fieldErrors?: ApiFieldErrors;
     code?: string;
     missingAttachmentIds?: string[];
+    confirmEmail?: string;
   }) {
     super(input.message);
     this.name = "ApiError";
@@ -70,6 +74,7 @@ export class ApiError extends Error {
     this.fieldErrors = input.fieldErrors;
     this.code = input.code;
     if (input.missingAttachmentIds) this.missingAttachmentIds = input.missingAttachmentIds;
+    if (input.confirmEmail) this.confirmEmail = input.confirmEmail;
   }
 }
 
@@ -253,8 +258,10 @@ export async function writeJson<T>(
       details?: ApiFieldErrors;
       code?: string;
       missingAttachmentIds?: unknown;
+      email?: unknown;
     };
     const missingAttachmentIds = idList(errorBody.missingAttachmentIds);
+    const confirmEmail = errorBody.code === 'link_confirm' && typeof errorBody.email === 'string' ? errorBody.email.slice(0, 254) : undefined;
     throw new ApiError({
       status: res.status,
       message:
@@ -263,6 +270,7 @@ export async function writeJson<T>(
       fieldErrors: errorBody.details,
       code: typeof errorBody.code === 'string' ? errorBody.code : undefined,
       ...(missingAttachmentIds ? { missingAttachmentIds } : {}),
+      ...(confirmEmail ? { confirmEmail } : {}),
     });
   }
 

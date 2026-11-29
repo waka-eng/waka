@@ -43,7 +43,7 @@ import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 
-import { accounts, agentKeys, cliLoginCodes, keeperKeys, mobileLoginCodes, profiles, sessions } from "../db/index.js";
+import { accountPasskeys, accounts, agentKeys, cliLoginCodes, keeperKeys, mobileLoginCodes, profiles, sessions } from "../db/index.js";
 import {
   buildSessionCookie,
   signSessionToken,
@@ -685,6 +685,8 @@ export async function handleGoogleCallback(c: Context): Promise<Response> {
           await tx.update(agentKeys).set({ revokedAt: now }).where(and(inArray(agentKeys.profileId, ownedProfiles), isNull(agentKeys.revokedAt)));
           await tx.delete(cliLoginCodes).where(inArray(cliLoginCodes.profileId, ownedProfiles));
           await tx.delete(mobileLoginCodes).where(inArray(mobileLoginCodes.profileId, ownedProfiles));
+          /* and any passkey the unproven credential's holder could have made */
+          await tx.delete(accountPasskeys).where(eq(accountPasskeys.accountId, found.id));
           await tx.update(profiles).set({
             publicHandle: null,
             publicProfileEnabled: false,
