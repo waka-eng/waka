@@ -498,40 +498,65 @@ export async function sendIntroductionMessage(db: Db, profileId: string, handle:
 // The readiness sweep (on the scheduled run): people ready to match get a pass
 // ---------------------------------------------------------------------------
 
-/** A person is tried again by the sweep no sooner than this after their last pass. */
-export const SWEEP_RETRY_HOURS = 20;
-/** How many passes one sweep queues. */
-export const SWEEP_BATCH = 200;
+/**
+ * A person is tried again by the sweep no sooner than this after their last
+ * pass. THE SWEEP RUNS ON THE DAILY SCHEDULED RUN (`BackgroundJobDrain`,
+ * rate(1 day), which is daily on purpose: no idle polling of the database),
+ * so the window is a day; every eligible person is queued on each run.
+ */
+export const SWEEP_RETRY_HOURS = 24;
+/** How many people one sweep query reads at a time; it loops until done. */
+export const SWEEP_BATCH = 500;
+/** The most time one sweep spends before leaving the rest for the next run. */
+const SWEEP_BUDGET_MS = 60_000;
+const RETRY_SQL = sql.raw(`interval '${SWEEP_RETRY_HOURS} hours'`);
 
 /**
  * Queue match passes for consenting, enrolled people with enough counted
  * vectors, nothing open, under this week's limit, and not tried within
- * `SWEEP_RETRY_HOURS`, oldest tried first, in a bounded batch. Each chosen
- * person's `last_pass_at` is set in the same transaction as their job is
- * queued. Reads only ids and counts; takes no person lock and fires no
- * trigger anywhere else. Flag gated by the caller.
+ * `SWEEP_RETRY_HOURS`, oldest tried first, in batches until none are left
+ * (or the time budget runs out).
+ *
+ * NO LOCK IS HELD WHILE A JOB IS WRITTEN. Candidates are read without
+ * locking; each is then claimed by one short statement (setting
+ * `last_pass_at` only if still unclaimed), and its job is written on its
+ * own. A person erased meanwhile simply has no claim, or their job's write
+ * fails its foreign key and they are skipped. Any other failure propagates
+ * to the scheduled run, which records it as a maintenance fault.
  */
-export async function sweepIntroductionPasses(db: Db, enqueue: (followUp: FollowUp, tx: Pick<Db, "execute">) => Promise<unknown>,
-  options: { batch?: number; perWeek?: number } = {}): Promise<number> {
+export async function sweepIntroductionPasses(db: Db, enqueue: (followUp: FollowUp) => Promise<unknown>,
+  options: { batch?: number; perWeek?: number; budgetMs?: number } = {}): Promise<number> {
   const perWeek = options.perWeek ?? INTRODUCTIONS_PER_WEEK;
-  return db.transaction(async (tx) => {
-    const due = (await tx.execute(sql`
+  const until = Date.now() + (options.budgetMs ?? SWEEP_BUDGET_MS);
+  let queued = 0;
+  for (;;) {
+    const due = (await db.execute(sql`
       SELECT c.profile_id AS "profileId" FROM introduction_consents c JOIN profiles p ON p.id = c.profile_id
        WHERE c.enabled AND p.type = 'human' AND p.account_id IS NOT NULL
-         AND (c.last_pass_at IS NULL OR c.last_pass_at < now() - ${sql.raw(`interval '${SWEEP_RETRY_HOURS} hours'`)})
+         AND (c.last_pass_at IS NULL OR c.last_pass_at < now() - ${RETRY_SQL})
          AND ${ENROLLED(sql`c.profile_id`)}
          AND NOT ${OPEN_FOR(sql`c.profile_id`)}
          AND ${OFFERED_THIS_WEEK(sql`c.profile_id`)} < ${perWeek}
          AND introduction_meaning_count(c.profile_id) >= introduction_min_signals()
        ORDER BY c.last_pass_at NULLS FIRST, c.profile_id
-       LIMIT ${options.batch ?? SWEEP_BATCH}
-       FOR UPDATE OF c SKIP LOCKED`)) as unknown as Array<{ profileId: string }>;
-    if (!due.length) return 0;
-    await tx.execute(sql`UPDATE introduction_consents SET last_pass_at = now()
-      WHERE profile_id IN (${sql.join(due.map((row) => sql`${row.profileId}::uuid`), sql`, `)})`);
-    for (const row of due) await enqueue({ profileId: row.profileId, key: "sweep" }, tx);
-    return due.length;
-  });
+       LIMIT ${options.batch ?? SWEEP_BATCH}`)) as unknown as Array<{ profileId: string }>;
+    if (!due.length) return queued;
+    for (const { profileId } of due) {
+      const claimed = await db.execute(sql`UPDATE introduction_consents SET last_pass_at = now()
+        WHERE profile_id = ${profileId}::uuid AND enabled AND (last_pass_at IS NULL OR last_pass_at < now() - ${RETRY_SQL})
+        RETURNING profile_id`);
+      if (!claimed.length) continue;
+      try {
+        await enqueue({ profileId, key: "sweep" });
+        queued += 1;
+      } catch (error) {
+        /* Erased between the claim and the job: nothing to do for them. */
+        if ((error as { code?: string } | null)?.code === "23503") continue;
+        throw error;
+      }
+    }
+    if (Date.now() >= until) return queued;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -596,7 +621,6 @@ export async function matchIntroductionsForProfile(db: Db, profileId: string, op
      WHERE p.id = ${profileId}::uuid AND p.type = 'human' AND p.account_id IS NOT NULL`)) as unknown as Array<{
       accountId: string; locale: string; consenting: boolean | null; enrolled: boolean; free: boolean; offered: number; oldestThisWeek: Date | string | null }>;
   if (!me?.consenting) return done("not_consenting", { lapsed });
-  await db.execute(sql`UPDATE introduction_consents SET last_pass_at = now() WHERE profile_id = ${profileId}::uuid`);
   if (!me.enrolled) return done("not_ready", { lapsed });
   if (!me.free) return done("busy", { lapsed });
   if (me.offered >= perWeek) {
@@ -638,7 +662,13 @@ export async function matchIntroductionsForProfile(db: Db, profileId: string, op
     .filter((pick) => pick.score >= MATCH_FLOOR)
     .sort((x, y) => y.score - x.score || x.person.profileId.localeCompare(y.person.profileId))
     .slice(0, TRIES);
-  if (!ranked.length) return done("none", { candidates: people.length - 1, lapsed });
+  /* From here the pass evaluated matching: `last_pass_at` is recorded, inside
+     the job's ownership check, so a stale or superseded job records nothing. */
+  const evaluated = () => db.transaction(async (tx) => {
+    await markPassed(tx, profileId);
+    await options.beforeCommit?.(tx);
+  });
+  if (!ranked.length) { await evaluated(); return done("none", { candidates: people.length - 1, lapsed }); }
 
   const writeLine = options.writeLine ?? writeIntroductionLine;
   const order = INTRODUCTION_THEMES.map((theme) => theme.key);
@@ -679,8 +709,12 @@ export async function matchIntroductionsForProfile(db: Db, profileId: string, op
       return done("matched", { candidates: people.length - 1, theme: Boolean(theme), line: Boolean(kept), refused, guarded, k, lapsed });
     }
   }
+  await evaluated();
   return done("none", { candidates: people.length - 1, lapsed });
 }
+
+const markPassed = (tx: Pick<Db, "execute">, profileId: string) =>
+  tx.execute(sql`UPDATE introduction_consents SET last_pass_at = now() WHERE profile_id = ${profileId}::uuid`);
 
 /** Each person's current active-signal vectors in the space, the most recent first. Vectors only. */
 async function readVectors(db: Pick<Db, "execute">, ids: string[]): Promise<Map<string, Vector[]>> {
@@ -842,6 +876,7 @@ async function insertPair(db: Db, profileId: string, otherId: string, themeKey: 
       RETURNING id, created_at AS "createdAt"`)) as unknown as Array<{ id: string; createdAt: Date | string }>;
     if (!inserted.length) { await options.beforeCommit?.(tx); return "none" as const; }
     const row = inserted[0]!;
+    await markPassed(tx, profileId);
     const lapse = new Date(new Date(row.createdAt).getTime() + WINDOW_MS + 60_000);
     await options.onMatched?.(tx, [a, b].flatMap((id) => passAt(id, `lapse:${row.id}`, lapse)));
     await options.beforeCommit?.(tx);

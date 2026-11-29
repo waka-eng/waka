@@ -160,8 +160,9 @@ export function namePartsOf(names: readonly string[]): string[] {
 
 /* Latin name parts shorter than this match a theme word only whole, or as
    the word's simple stem: Han, Son, Tim, Art and Dom never block change,
-   seasons, time, start or freedom, while Cook, Read, Book and Hand block
-   cooking, reading, books and hands. */
+   seasons, time, start or freedom, while Cook, Read, Book, Hand, Rose, Hope,
+   Make and Run block cooking, reading, books, hands, roses, hopes, making
+   and running. */
 const CONTAINED_PART_MIN = 5;
 /** The simple stem the short name rule compares: -ing, -ed, -es, -er or -s off. */
 export function nameStem(word: string): string {
@@ -169,6 +170,23 @@ export function nameStem(word: string): string {
   if (word.length > 4 && /(ed|es|er)$/u.test(word)) return word.slice(0, -2);
   if (word.length > 3 && word.endsWith("s")) return word.slice(0, -1);
   return word;
+}
+
+/**
+ * Whether a short Latin name part is a theme word's simple stem. A part that
+ * ends in a silent e is compared without it, against the stem with or
+ * without its own e (Rose/roses, Hope/hopes, Make/making); a part without
+ * one is compared against the stem and the stem with a doubled final
+ * consonant undone (Run/running). A part without an e is never compared to a
+ * stem that lost one, so Tim never blocks time.
+ */
+export function shortPartIsStem(part: string, word: string): boolean {
+  const stem = nameStem(word);
+  if (part.endsWith("e")) {
+    const bare = part.slice(0, -1);
+    return bare === stem || bare === stem.replace(/e$/u, "");
+  }
+  return part === stem || part === stem.replace(/([b-df-hj-np-tv-z])\1$/u, "$1");
 }
 /* A theme word this long is looked for INSIDE a name part (naturelover
    holds nature). Everyday words are never looked for. */
@@ -192,7 +210,7 @@ export function themeTouchesName(themeKey: string, nameParts: readonly string[])
       if (word === part) return true;
       const hangulPart = hasHangul(part);
       /* a short Latin part, the theme word's stem */
-      if (!hangulPart && !hangulWord && part.length >= 3 && part.length < CONTAINED_PART_MIN && nameStem(word) === part) return true;
+      if (!hangulPart && !hangulWord && part.length >= 3 && part.length < CONTAINED_PART_MIN && shortPartIsStem(part, word)) return true;
       /* the theme word holds the name part */
       if (hangulPart ? [...part].length >= 2 : part.length >= CONTAINED_PART_MIN) {
         if (word.includes(part)) return true;

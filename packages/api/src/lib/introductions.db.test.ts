@@ -232,7 +232,38 @@ describe("matching on meaning only", () => {
     expect(await sweepIntroductionPasses(t.db as never, enqueue)).toBe(1);
     for (let i = 0; i < 3; i += 1) { const p = await person(`More ${i}`); await meaning(p, THEMES); await consent(p); }
     queued.length = 0;
-    expect(await sweepIntroductionPasses(t.db as never, enqueue, { batch: 2 }), "bounded").toBe(2);
+    expect(await sweepIntroductionPasses(t.db as never, enqueue, { batch: 1 }), "batches loop until everyone is queued").toBe(3);
+  });
+
+  it("the sweep holds no lock while writing a job: an erasure mid sweep is skipped, any other failure propagates", async () => {
+    const a = await person("Erased midway"); await meaning(a, THEMES); await consent(a);
+    const b = await person("Stays"); await meaning(b, THEMES); await consent(b);
+    const queued: string[] = [];
+    const count = await sweepIntroductionPasses(t.db as never, async (f) => {
+      /* Another connection can take the consent row at once: nothing holds it. */
+      await t.sql`SELECT 1 FROM introduction_consents WHERE profile_id = ${f.profileId} FOR UPDATE NOWAIT`;
+      if (f.profileId === a.profileId) {
+        await t.sql`DELETE FROM profiles WHERE id = ${a.profileId}`;
+        throw Object.assign(new Error("insert violates foreign key"), { code: "23503" });
+      }
+      queued.push(f.profileId);
+    });
+    expect(count).toBe(1);
+    expect(queued).toEqual([b.profileId]);
+    await t.sql`UPDATE introduction_consents SET last_pass_at = NULL`;
+    await expect(sweepIntroductionPasses(t.db as never, async () => { throw new Error("queue down"); })).rejects.toThrow("queue down");
+  });
+
+  it("records last_pass_at only for a pass that evaluated matching, inside the job's ownership check", async () => {
+    const lone = await person("Lone"); await meaning(lone, THEMES); await consent(lone);
+    const passed = async () => (await t.sql`SELECT last_pass_at FROM introduction_consents WHERE profile_id = ${lone.profileId}`)[0]!.last_pass_at;
+    const thin = await person("Thin"); await meaning(thin, THEMES.slice(0, 1)); await consent(thin);
+    expect(await match(thin)).toBe("not_ready");
+    expect((await t.sql`SELECT last_pass_at FROM introduction_consents WHERE profile_id = ${thin.profileId}`)[0]!.last_pass_at).toBeNull();
+    await expect(match(lone, { beforeCommit: async () => { throw new Error("superseded"); } })).rejects.toThrow("superseded");
+    expect(await passed(), "a stale job records nothing").toBeNull();
+    expect(await match(lone)).toBe("none");
+    expect(await passed()).not.toBeNull();
   });
 
   it("the sweep skips anyone with an introduction open or past this week's limit", async () => {

@@ -2,7 +2,7 @@
  * Pure: no database, no model. */
 import { describe, expect, it } from "vitest";
 
-import { checkIntroductionLine, checkThemeLine, indexMaterial, namePartsOf, nameStem, themeTouchesName, type RawMaterial } from "./introduction-leak-check.js";
+import { checkIntroductionLine, checkThemeLine, indexMaterial, namePartsOf, nameStem, shortPartIsStem, themeTouchesName, type RawMaterial } from "./introduction-leak-check.js";
 import { centroid, closeness, cosine, preparePerson, prepareThemes, sayableTheme, themeHolderCounts } from "./introduction-meaning.js";
 import { POOL_LIMIT, VECTORS_PER_PERSON } from "./introductions.js";
 import { DEFAULT_INTRODUCTIONS_K, INTRODUCTION_THEMES, introductionsK, writeIntroductionLine } from "./introduction-themes.js";
@@ -159,6 +159,12 @@ describe("the structural name guard, run on the theme at the match", () => {
       expect(themeTouchesName(theme, namePartsOf([name])), `${name} does not block ${theme}`).toBe(false);
     }
     expect(["cooking", "reading", "books", "hands", "change", "seasons"].map(nameStem)).toEqual(["cook", "read", "book", "hand", "change", "season"]);
+    for (const [part, word] of [["rose", "roses"], ["hope", "hopes"], ["make", "making"], ["run", "running"], ["cook", "cooking"]] as const) {
+      expect(shortPartIsStem(part, word), `${part} / ${word}`).toBe(true);
+    }
+    for (const [part, word] of [["han", "change"], ["chan", "change"], ["son", "seasons"], ["tim", "time"], ["art", "starting"], ["dom", "freedom"]] as const) {
+      expect(shortPartIsStem(part, word), `${part} / ${word}`).toBe(false);
+    }
   });
 
   it("lets every theme through for ordinary names", () => {

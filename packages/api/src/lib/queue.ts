@@ -873,15 +873,13 @@ export async function enqueueIntroductionMatch(followUp: FollowUp,
 }
 
 
-/** The scheduled run's readiness sweep: match passes for consenting people
- * whose meaning is ready, in a bounded batch. Flag gated; a failure is
- * logged and the next scheduled run tries again. */
-export async function sweepIntroductionPassesLogged(): Promise<number> {
+/** The scheduled run's readiness sweep: match passes for every consenting
+ * person whose meaning is ready. Flag gated. A failure is NOT swallowed
+ * here: it reaches `runScheduledSweeps`, which records a maintenance fault
+ * like every other sweep's. */
+export async function sweepIntroductionPassesScheduled(): Promise<number> {
   if (!introductionsAvailable()) return 0;
-  return sweepIntroductionPasses(getDb(), (followUp, tx) => enqueueIntroductionMatch(followUp, tx)).catch((error: unknown) => {
-    console.error("[introductions] readiness sweep deferred", safeErrorDiagnostic(error));
-    return 0;
-  });
+  return sweepIntroductionPasses(getDb(), (followUp) => enqueueIntroductionMatch(followUp));
 }
 
 /* The after-save question (AFTER_SAVE_REFLECTION_ID, 2026-11-26) went when
