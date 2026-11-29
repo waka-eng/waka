@@ -1,0 +1,144 @@
+/**
+ * One persona through the CURRENT production path, on a disposable schema.
+ *
+ * The runner inserts each fictional save and its fixture attachment text in a
+ * disposable schema, then calls the production derivation and final reading
+ * refresh. The supplied embedding client keeps local runs independent of
+ * hosted enrollment. The production branch generates final Top of Mind
+ * readings; it has no early-hunch writer.
+ */
+import type { TestDatabase } from '../../packages/api/test/helpers/db.js';
+import type { Persona, PersonaSave } from '../../packages/api/test/fixtures/wow-personas/index.js';
+import { saveWords } from '../../packages/api/test/fixtures/wow-personas/index.js';
+import type { ModelProvider } from '../../packages/api/src/lib/model-provider.js';
+import type { JudgedReading, JudgedSave, ReadingJudgeInput } from '../../packages/api/src/lib/wow-judge.js';
+import { deriveSignalsForInspiration } from '../../packages/api/src/lib/signal-derivation.js';
+import { refreshTopOfMindForProfile } from '../../packages/api/src/lib/top-of-mind-synthesis.js';
+
+type EmbeddingClient = { readonly model: string; readonly dimensions?: number; embed(input: string): Promise<number[]> };
+
+export interface PipelineResult {
+  readings: ReadingJudgeInput[];
+  notes: string[];
+  signals: Array<{ statement: string; status: string; evidence: number }>;
+}
+
+export function buildPersonaJudgeInput(
+  persona: Pick<Persona, 'locale' | 'truths' | 'phrases'>,
+  reading: JudgedReading,
+  saves: JudgedSave[],
+): ReadingJudgeInput {
+  let phrases = persona.phrases;
+  if (reading.path === 'hunch') {
+    const availableWords = saves.map(save => save.words.normalize('NFKC').toLowerCase());
+    phrases = phrases.filter(phrase => {
+      const normalized = phrase.normalize('NFKC').toLowerCase();
+      return availableWords.some(words => words.includes(normalized));
+    });
+  }
+  return { locale: persona.locale, saves, reading, truths: persona.truths, phrases };
+}
+
+const INSPIRATION_KIND: Record<PersonaSave['kind'], string> = {
+  note: 'note', onboarding: 'note', screenshot: 'image', link: 'link', voice: 'audio',
+};
+
+export function errorLine(error: unknown): string {
+  const text = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  // Never let a key or connection string ride out in a message.
+  return text.replace(/(?:sk|or)-[A-Za-z0-9_-]{8,}/gu, '[redacted]').replace(/postgres(?:ql)?:\/\/\S+/gu, '[redacted]').slice(0, 300);
+}
+
+async function insertSave(t: TestDatabase, profileId: string, save: PersonaSave): Promise<string> {
+  const text = save.text ?? '';
+  const [row] = await t.sql`
+    INSERT INTO inspirations (profile_id, text, kind, created_at, updated_at)
+    VALUES (${profileId}, ${text}, ${INSPIRATION_KIND[save.kind]}, ${save.at}::timestamptz, ${save.at}::timestamptz)
+    RETURNING id`;
+  const id = row!.id as string;
+  if (save.kind === 'screenshot') {
+    await t.sql`
+      INSERT INTO attachments (profile_id, inspiration_id, type, url, name, content_type, enrichment_status, enrichment_kind, enrichment_text, enrichment_updated_at, created_at)
+      VALUES (${profileId}, ${id}, 'image', ${`https://attachments.invalid/${save.name ?? 'image.png'}`}, ${save.name ?? 'image.png'}, 'image/png',
+        'ready', 'image_description', ${`Words: ${save.words}\nImage: ${save.scene}`}, ${save.at}::timestamptz, ${save.at}::timestamptz)`;
+  } else if (save.kind === 'link') {
+    const hostname = new URL(save.url).hostname;
+    await t.sql`
+      INSERT INTO attachments (profile_id, inspiration_id, type, url, final_url, hostname, title, enrichment_status, enrichment_kind, enrichment_text, enrichment_updated_at, created_at)
+      VALUES (${profileId}, ${id}, 'link', ${save.url}, ${save.url}, ${hostname}, ${save.title},
+        'ready', 'page_body', ${`${save.title}\n\n${save.excerpt}`}, ${save.at}::timestamptz, ${save.at}::timestamptz)`;
+  } else if (save.kind === 'voice') {
+    await t.sql`
+      INSERT INTO attachments (profile_id, inspiration_id, type, url, name, content_type, enrichment_status, enrichment_kind, enrichment_text, enrichment_updated_at, created_at)
+      VALUES (${profileId}, ${id}, 'audio', 'https://attachments.invalid/voice.webm', 'voice.webm', 'audio/webm',
+        'ready', 'audio_transcription', ${save.transcript}, ${save.at}::timestamptz, ${save.at}::timestamptz)`;
+  }
+  return id;
+}
+
+export async function runPersonaPipeline(t: TestDatabase, persona: Persona, deps: {
+  provider: ModelProvider; embeddingClient: EmbeddingClient;
+  /** The refresh's publication assessment lines, by profile id (counts and labels only). */
+  assessments?: ReadonlyMap<string, Record<string, unknown>>;
+}): Promise<PipelineResult> {
+  const notes: string[] = [];
+  const ordered = [...persona.saves].sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
+  const saves: JudgedSave[] = ordered.map((save, index) => ({ ref: `S${index + 1}`, at: save.at, kind: save.kind, words: save.kind === 'onboarding' ? save.text : saveWords(save) }));
+  const refById = new Map<string, string>();
+  const [account] = await t.sql`INSERT INTO accounts (email) VALUES (${`${persona.id}@reading-eval.test`}) RETURNING id`;
+  const [profile] = await t.sql`
+    INSERT INTO profiles (account_id, type, name, preferred_locale) VALUES (${account!.id}, 'human', ${persona.name}, ${persona.locale}) RETURNING id`;
+  const profileId = profile!.id as string;
+  const readings: ReadingJudgeInput[] = [];
+
+  for (const [index, save] of ordered.entries()) {
+    const id = await insertSave(t, profileId, save);
+    refById.set(id, saves[index]!.ref);
+    try {
+      const result = await deriveSignalsForInspiration({ inspirationId: id, reason: 'created' }, {
+        db: t.db as never, modelProvider: deps.provider, embeddingClient: deps.embeddingClient, now: new Date(save.at),
+      });
+      if (result.status !== 'derived') notes.push(`derivation ${saves[index]!.ref}: ${result.status}`);
+    } catch (error) {
+      notes.push(`derivation ${saves[index]!.ref} failed: ${errorLine(error)}`);
+    }
+  }
+
+  const last = ordered.at(-1);
+  try {
+    const result = await refreshTopOfMindForProfile({ profileId, reason: 'manual' }, {
+      db: t.db as never, modelProvider: deps.provider, now: new Date(new Date(last?.at ?? Date.now()).getTime() + 3_600_000),
+    });
+    if (result.status !== 'versioned' || result.entryCount === 0) notes.push(`top of mind: ${result.status}, ${result.entryCount} entries`);
+    if (result.droppedCitations) notes.push(`top of mind dropped ${result.droppedCitations} citations`);
+    const assessment = deps.assessments?.get(profileId);
+    const harness = assessment?.harness as { chosen?: string; candidates?: number; viable?: number; score?: number | null } | null | undefined;
+    const calls = (assessment?.modelCalls as { total?: number } | undefined)?.total;
+    if (harness) notes.push(`reading harness: chose ${harness.chosen}, ${harness.candidates} candidates, ${harness.viable} viable, judge score ${harness.score ?? "n/a"}, ${calls ?? "?"} model calls`);
+    else if (assessment) notes.push(`reading harness: not used, ${calls ?? "?"} model calls`);
+  } catch (error) {
+    notes.push(`top of mind failed: ${errorLine(error)}`);
+  }
+
+  const entries = await t.sql`
+    SELECT e.id, e.type, e.body, e.belief
+    FROM top_of_mind_entries e JOIN top_of_minds m ON m.id = e.top_of_mind_id
+    WHERE m.profile_id = ${profileId} AND m.status = 'live' AND e.dismissed_at IS NULL
+    ORDER BY e.sort_order, e.id`;
+  for (const entry of entries) {
+    const cited = await t.sql`
+      SELECT DISTINCT ev.inspiration_id FROM top_of_mind_entry_signals es
+      JOIN signal_evidence ev ON ev.signal_id = es.signal_id
+      WHERE es.entry_id = ${entry.id}`;
+    const text = [entry.body as string, entry.belief as string | null].filter(Boolean).join(' ');
+    readings.push(buildPersonaJudgeInput(persona, { path: 'top_of_mind', entryType: entry.type as string, text,
+      citedRefs: [...new Set(cited.map(row => refById.get(row.inspiration_id as string) ?? '?'))].sort((a, b) => Number(a.slice(1)) - Number(b.slice(1))) }, saves));
+  }
+
+  const signalRows = await t.sql`
+    SELECT s.statement, s.status, count(ev.id)::int AS evidence FROM signals s
+    LEFT JOIN signal_evidence ev ON ev.signal_id = s.id
+    WHERE s.profile_id = ${profileId} GROUP BY s.id ORDER BY count(ev.id) DESC, s.statement`;
+  const signals = signalRows.map(row => ({ statement: row.statement as string, status: row.status as string, evidence: row.evidence as number }));
+  return { readings, notes, signals };
+}
