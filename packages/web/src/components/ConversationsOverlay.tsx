@@ -38,6 +38,7 @@ import { DialogSurface } from "./DialogSurface";
 import { SurfaceHeader, type BackKind } from "./SurfaceHeader";
 import { t, type SupportedLocale } from "../lib/locales";
 import { dateWords, timeOf } from "../lib/words";
+import { textLang } from "../lib/text-lang";
 import { useListFilters, useListScroll, type ListViewState } from '../lib/list-view-state';
 
 type Phase = "loading" | "ready" | "failed";
@@ -296,7 +297,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, backKin
                             which conversation this is, and a leading blank
                             line or a stray backtick spends that recognition
                             on punctuation. */}
-                        <span className="waka-list-lead">
+                        <span className="waka-list-lead" lang={textLang(lead(row))}>
                           {lead(row) || say("worldConversationNew")}
                         </span>
                         {/* THE SECOND LINE IS THE ONE THAT DECIDES IT, the

@@ -765,10 +765,10 @@ a:focus-visible {
   line-height: 1.6;
   letter-spacing: 0;
 }
-.login-card:lang(ko) {
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-}
+/* `.login-card:lang(ko) { word-break: keep-all; overflow-wrap: anywhere }`
+   stood here. Both declarations are inherited now from `[lang|="ko"]` in
+   `global.css`, which `<html lang="ko-KR">` carries, so the door, onboarding
+   and every other surface wrap Korean the same way. */
 .login-card:lang(ko) .btn-google span {
   text-transform: none;
 }
@@ -1123,6 +1123,17 @@ body .login-shell {
 }
 body .login-shell .login-card {
   padding-inline: 0;
+}
+/* A TITLE WITH NO SUBTITLE STILL STANDS APART FROM ITS FORM (craft audit,
+   2026-11-29). The door's subtitle carries the 28px that separates the
+   heading from what follows it. The set-up step has a title and no
+   subtitle, so "Let's get you set up." sat 4px above "Your name", closer to
+   the first label than the two fields are to each other (12px). The same
+   28 the subtitle gives, given by the title when it stands alone. ONLY on
+   the set-up step (code review): the door has a subtitle, and a sign-in
+   error banner there must not open a second 28 under the title. */
+body .login-shell .login-card--setup > .login-title + :is(.login-form, .form-error) {
+  margin-top: var(--sp-28);
 }
 body .login-shell .field-label,
 body .login-shell .login-tabs button,

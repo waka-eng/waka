@@ -37,9 +37,10 @@
   color: var(--onb-ink);
   font-family: Jost, Pretendard, sans-serif;
   font-weight: 400;
-  /* Korean breaks between words, never inside one. */
-  word-break: keep-all;
-  overflow-wrap: anywhere;
+  /* Korean breaks between words, never inside one: inherited from
+     `[lang|="ko"]` in `global.css`, the same rule the door wears, so
+     onboarding and the door wrap alike (no longer said here for every
+     language, where it also held Japanese and long URLs on one line). */
   display: flex;
   justify-content: center;
 }
@@ -129,7 +130,7 @@
 .onb button.onb-skip {
   position: absolute; z-index: 3; top: calc(var(--sp-12) + env(safe-area-inset-top)); right: max(var(--sp-4), env(safe-area-inset-right));
   min-height: 44px; min-width: 44px; padding: 0 var(--sp-12); border: 0; background: none;
-  color: var(--onb-ink-quiet); font-size: 15px; cursor: pointer;
+  color: var(--onb-ink-quiet); font-size: var(--t-body); cursor: pointer;
 }
 .onb button.onb-skip:hover, .onb button.onb-skip:focus-visible { color: var(--onb-white); }
 .onb-intro--leaving .onb-skip { opacity: 0; transition: opacity 250ms ease; }
@@ -182,8 +183,8 @@
 .onb-bit-face { padding: var(--sp-12); transition: opacity 250ms ease; }
 .onb-intro:not([data-beat="0"]) .onb-bit-face { opacity: 0; }
 .onb-bit-face p { margin: 0; font-size: 11px; color: var(--onb-ink-quiet); white-space: nowrap; }
-.onb-bit-face .onb-pile-meta { margin-top: var(--sp-10); font-size: 10px; color: var(--onb-ink-faint); }
-.onb-bit-shot { height: 50px; margin: -2px -2px 0; border-radius: 6px; background: #34404e; }
+.onb-bit-face .onb-pile-meta { margin-top: var(--sp-10); font-size: var(--t-label); color: var(--onb-ink-faint); }
+.onb-bit-shot { height: 50px; margin: calc(-1 * var(--sp-2)) calc(-1 * var(--sp-2)) 0; border-radius: 6px; background: #34404e; }
 .onb-bit-wave { height: 14px; margin-top: var(--sp-8); background: repeating-linear-gradient(90deg, #4a4c53 0 2px, transparent 2px 5px); }
 .onb-glyphs { opacity: 0; transition: opacity 300ms ease; }
 .onb-glyphs[data-on] { opacity: 1; transition-delay: 300ms; }
@@ -263,7 +264,7 @@
   border: 0;
   background: none;
   color: var(--onb-white);
-  font-size: 16px;
+  font-size: var(--t-input);
   cursor: pointer;
 }
 .onb .onb-go:disabled { color: var(--onb-ink-faint); cursor: default; }
@@ -344,7 +345,7 @@
   justify-content: flex-start;
   padding-inline: var(--sp-16) var(--sp-8);
   color: var(--onb-ink-soft);
-  font-size: 16px;
+  font-size: var(--t-input);
   text-align: left;
 }
 .onb-choice--field > span { overflow: hidden; text-overflow: ellipsis; }
@@ -386,7 +387,7 @@
   align-items: center;
   justify-content: space-between;
   height: 44px;
-  margin-left: -10px;
+  margin-left: calc(-1 * var(--sp-10));
 }
 .onb-note-tools { display: flex; align-items: center; }
 .onb-icon-btn {
@@ -406,7 +407,7 @@
   border: 0;
   background: none;
   color: var(--onb-white);
-  font-size: 16px;
+  font-size: var(--t-input);
   cursor: pointer;
 }
 .onb .onb-word-btn:disabled,
@@ -436,13 +437,21 @@
   padding-left: var(--sp-12);
   border-left: 2px solid var(--onb-ink);
 }
-.onb-said-words { margin: 0; font-size: 17px; line-height: 1.45; max-height: 22dvh; overflow-y: auto; }
+/* WHAT YOU SAID IS SET AT THE SIZE YOU TYPE (craft audit, 2026-11-29).
+   Founder, 2026-11-10: "I hate how the text font and size changes once I
+   click done", which is why `--t-writing` exists, one size for writing
+   typed or spoken. The onboarding transcript was 17px over a 16px note box
+   on the same step, so the words jumped a pixel between voice and keys. */
+.onb-said-words { margin: 0; font-size: var(--t-writing); line-height: 1.45; max-height: 22dvh; overflow-y: auto; }
+/* The caret is sized from the words it follows (code review): 18px tall and
+   3px down was drawn for the old 17px transcript; at `--t-writing` it stood
+   taller than the letters. In ems it follows whatever size the words are. */
 .onb-caret {
   display: inline-block;
   width: 2px;
-  height: 18px;
-  margin-left: 2px;
-  vertical-align: -3px;
+  height: 1.1em;
+  margin-left: var(--sp-2);
+  vertical-align: -0.18em;
   background: var(--onb-ink);
   animation: onb-blink 1s steps(1) infinite;
 }
@@ -522,7 +531,7 @@
   right: var(--sp-12);
   z-index: 4;
   margin: 0;
-  padding: 2px var(--sp-8);
+  padding: var(--sp-2) var(--sp-8);
   border: 1px solid var(--onb-ink-faint, #6f6b63);
   border-radius: 999px;
   font-size: var(--t-meta);

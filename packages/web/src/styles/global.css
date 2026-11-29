@@ -188,6 +188,39 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* KOREAN BREAKS BETWEEN WORDS, NEVER INSIDE ONE — ON EVERY SURFACE
+   (craft audit, 2026-11-29). The rule was written twice, on the door
+   (`.login-card:lang(ko)`) and on onboarding (`.onb`), and nowhere else, so
+   the saves sheet, chats, Principles and every saved sentence still cut
+   Korean mid-word: "앞 / 으로", "준 / 다." at 390.
+
+   SCOPED TO KOREAN, NOT TO THE PAGE (code review, 2026-11-29). `keep-all`
+   on `body` would also hold Chinese and Japanese, which have no spaces to
+   break at, and a Korean word glued to a URL, on one unbreakable line. So it
+   sits on whatever carries a Korean `lang`: `<html lang="ko-KR">` for a
+   Korean interface, and any saved sentence `textLang()` reads as Korean in
+   an English one. An attribute selector rather than `:lang()`, so it is set
+   once on the carrier and INHERITED, instead of being re-applied to every
+   descendant over its own rules.
+
+   `anywhere` rather than `break-word`: a word wider than its line, an email
+   or a URL, still breaks, and because `anywhere` counts toward min-content
+   a flex or grid item can shrink to its column instead of overflowing it. */
+[lang|="ko"] {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* NO ELEMENT IS BOLDER THAN THE PRODUCT (craft audit, 2026-11-29). Every
+   stylesheet sets 300, 400 or 500, and nothing else; an element nobody gave
+   a weight to took the browser's `bold`, 700, which is how the legal pages'
+   headings came out heavier than anything the app prints. Headings and the
+   emphasis elements start at the product's heaviest step instead. `:where`
+   so this has no specificity and any class that names a weight wins. */
+:where(h1, h2, h3, h4, h5, h6, strong, b, th, dt) {
+  font-weight: 500;
+}
+
 body {
   min-height: 100vh;
   position: relative;

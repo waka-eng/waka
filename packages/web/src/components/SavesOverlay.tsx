@@ -85,6 +85,7 @@ import { finishInspirationDelete, readAfterInspirationDeletes, trackInspirationD
 import { wordsCanStand } from "../lib/note-words";
 import { useListFilters, useListScroll, type ListViewState } from '../lib/list-view-state';
 import { useArchiveSearch } from '../lib/use-archive-search';
+import { textLang } from "../lib/text-lang";
 
 type Phase = "loading" | "ready" | "failed";
 /** How long a note's full-text read may take before it is a failed read. */
@@ -1792,7 +1793,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                   return (
                     <li key={item.id} className="waka-shelf-row">
                       <span className="waka-shelf-words">
-                        <span className="waka-list-lead">{lead || item.attachmentName || say("worldDeletedAttachmentOnly")}</span>
+                        <span className="waka-list-lead" lang={textLang(lead)}>{lead || item.attachmentName || say("worldDeletedAttachmentOnly")}</span>
                         <span className="waka-list-meta">
                           <span className="waka-list-date">
                             {formatMessage(locale, "worldDeletedWhen", { date: dateWords(Date.parse(item.deletedAt), now, locale) })}
@@ -1918,7 +1919,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                     const wordless = onlyAttachments(row.preview, row.attachments);
                     const shown = wordless ? picture?.line ?? null : lead;
                     const body = <>
-                          {shown ? <span className="waka-list-lead">{shown}</span> : <span className="sr-only">{lead}</span>}
+                          {shown ? <span className="waka-list-lead" lang={textLang(shown)}>{shown}</span> : <span className="sr-only">{lead}</span>}
                           <span className="waka-list-meta">
                             {/* WHICH ONE THIS IS, AND IT IS A NAME RATHER THAN
                                 A MEASUREMENT. Founder, on the reference's
