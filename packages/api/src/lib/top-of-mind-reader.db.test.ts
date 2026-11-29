@@ -89,6 +89,9 @@ it('writes from the saves themselves, including a photo with no typed words, wit
     const logged = JSON.parse(assessment[1] as string);
     expect(logged.modelCalls).toEqual({ total: 4, limit: TOP_OF_MIND_MAX_MODEL_CALLS, candidate: 2, critique: 1, revise: 0, select: 0, review: 1, retry: 0 });
     expect(logged.harness).toMatchObject({ chosen: 'candidate', candidates: 2, viable: 1 });
+    // Why it surfaced: the winning angle, its scores and its save ids, never wording.
+    expect(logged.harness.surfaced).toMatchObject({ angle: 'cross_context', revised: false, beat: [] });
+    expect(logged.harness.surfaced.saveIds.every((id: string) => saveIds.includes(id))).toBe(true);
     expect(JSON.stringify(info.mock.calls)).not.toContain('grandmother');
   } finally { info.mockRestore(); }
   expect((await liveBodies()).map(row => row.body)).toEqual([lead]);

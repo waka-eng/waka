@@ -78,7 +78,7 @@ import {conversationUsesSavedSources} from '../lib/conversation-corrections.js';
 import {fence} from '../lib/prompt-fence.js';
 import {KOREAN_BANNED_WORDS,breaksKoreanStyle,usesDash,usesStockPhrase} from '../lib/top-of-mind-quality.js';
 import {MAX_INSPIRATION_ATTACHMENTS} from '../lib/inspiration-attachment-input.js';
-import {FIRST_PRINCIPLE_DIRECT_QUOTE_MIN,FIRST_PRINCIPLE_EXCERPT_LIMITS,PRINCIPLE_COMPARISON_LIMITS,PRINCIPLE_GROUNDING_LIMITS,PRINCIPLE_INPUT_LIMITS,renderPrincipleDistillContext,renderPrincipleGroundingContext} from '../lib/principle-input.js';
+import {FIRST_PRINCIPLE_DIRECT_QUOTE_MIN,FIRST_PRINCIPLE_EXCERPT_LIMITS,PRINCIPLE_COMPARISON_LIMITS,PRINCIPLE_DISTILL_CONTEXT_MAX,PRINCIPLE_GROUNDING_LIMITS,PRINCIPLE_INPUT_LIMITS,PRINCIPLE_SAVE_LIMITS,renderPrincipleDistillContext,renderPrincipleGroundingContext} from '../lib/principle-input.js';
 
 import { topOfMindEntryTypeValues } from "../db/index.js";
 import {callOpenRouter,GOOGLE_AI_STUDIO_ROUTING} from '../lib/openrouter-http.js';
@@ -1654,6 +1654,12 @@ making commitments is allowed; specific project/tool names are not required.
 
 Five tests. Propose a candidate only when ALL hold:
 1. Context-free: no proper nouns, no amounts, no dates, no project names.
+   But in the person's own nouns: when their saves are shown, name at least
+   one ordinary concrete thing from the cited saves (an object, a place, an
+   act or a phrase they used: the stairs, a handwritten list, the long way
+   home), so they recognize the rule as theirs. A rule that would fit
+   anyone ("stay true to yourself", "embrace growth", "trust the process")
+   is a horoscope, not a principle. Use no dashes as punctuation.
 2. Directive: it prescribes the next choice ("prefer X over Y", "before X,
    require Y") — never a description of the person. Second-person facts like
    "You keep choosing..." are the INPUT patterns, not the output.
@@ -1733,8 +1739,10 @@ that expresses both the choice and its scope. Preserve qualifications like
 person's wording, an aspiration into a default, or an incidental second
 save into corroboration. Abstain on unresolved conflicts in the offered saves.
 A Top of Mind reading is not required for this path.
-Do not echo a reading or a standing Principle. Use the requested Locale
-and keep the statement under 200 characters. Abstain when neither the
+Do not echo a reading or a standing Principle. Say the default in the
+person's own nouns: name a concrete thing from the cited saves, never a
+rule that would fit anyone, and use no dashes as punctuation. Use the
+requested Locale and keep the statement under 200 characters. Abstain when neither the
 statements nor their linked excerpts support a specific repeatable default.
 `.trim();
 
@@ -1758,7 +1766,7 @@ export function principleDistillInstruction(input: Pick<DistillPrinciplesInput, 
     ? input.ordinaryAvailable ? FIRST_OR_ORDINARY_PRINCIPLE_DISTILL_SYSTEM_INSTRUCTION : FIRST_PRINCIPLE_DISTILL_SYSTEM_INSTRUCTION
     : PRINCIPLE_DISTILL_SYSTEM_INSTRUCTION;
   if (input.preferredLocale !== 'ko-KR') return instruction;
-  return instruction + '\n원칙 문장은 스스로 메모장에 적어 둘 법한 자연스러운 한국어로 쓰세요. 주어가 분명하면 생략하고, 실제로 어떤 선택을 하는지 일상의 말로 표현하세요. 원문보다 강한 다짐이나 남에게 하는 충고로 바꾸지 마세요. 근거로 인용하는 구절은 번역하거나 다듬지 말고 원문 그대로 두세요.';
+  return instruction + '\n원칙 문장은 스스로 메모장에 적어 둘 법한 자연스러운 한국어로 쓰세요. 주어가 분명하면 생략하고, 실제로 어떤 선택을 하는지 일상의 말로 표현하세요. 저장한 것에 나오는 구체적인 말(물건, 장소, 행동)을 하나 이상 넣고, 문장을 「니다」로 끝내지 마세요. 원문보다 강한 다짐이나 남에게 하는 충고로 바꾸지 마세요. 근거로 인용하는 구절은 번역하거나 다듬지 말고 원문 그대로 두세요.';
 }
 
 const firstPrincipleDirectEvidence = z.object({
@@ -1802,7 +1810,8 @@ function principleDistillResponseSchema(first: boolean, firstOnly: boolean): Res
 export function buildPrincipleDistillRequest(input: DistillPrinciplesInput): GenerateContentRequest {
   const prompt=renderPrincipleDistillContext(input);
   if(input.signals.length>PRINCIPLE_INPUT_LIMITS.signals||input.currentPrinciples.length>PRINCIPLE_INPUT_LIMITS.standingContext||
-    input.currentEntries.length>PRINCIPLE_INPUT_LIMITS.entries||prompt.length>PRINCIPLE_INPUT_LIMITS.characters)
+    input.currentEntries.length>PRINCIPLE_INPUT_LIMITS.entries||(input.saves?.length??0)>PRINCIPLE_SAVE_LIMITS.saves||
+    prompt.length>(input.saves?.length||input.repair?.length?PRINCIPLE_DISTILL_CONTEXT_MAX:PRINCIPLE_INPUT_LIMITS.characters))
     throw new ModelDidNotAnswerError("principle input bounds");
   const firstOnly = input.firstPrinciple === true && !input.ordinaryAvailable;
   return {

@@ -40,7 +40,9 @@ import { selectIndependentEvidence } from './signal-lifecycle.js';
 import {loadSignalEvidence} from './review-evidence.js';
 import { loadOwnedReadingOriginals, READING_ORIGINAL_LIMIT } from './reading-originals.js';
 import { readingSourceFingerprint } from './top-of-mind-quality.js';
-import {FIRST_PRINCIPLE_EXCERPT_LIMITS,PRINCIPLE_COMPARISON_LIMITS,PRINCIPLE_GROUNDING_LIMITS,PRINCIPLE_INPUT_LIMITS,selectPrincipleInput,renderPrincipleDistillContext,renderPrincipleGroundingContext} from './principle-input.js';
+import {FIRST_PRINCIPLE_EXCERPT_LIMITS,PRINCIPLE_COMPARISON_LIMITS,PRINCIPLE_GROUNDING_LIMITS,PRINCIPLE_INPUT_LIMITS,PRINCIPLE_SAVE_LIMITS,selectPrincipleInput,renderPrincipleDistillContext,renderPrincipleGroundingContext} from './principle-input.js';
+import { principleRepairNote, principleVoiceIssue, type PrincipleVoiceIssue } from './principle-quality.js';
+import { hasSaveMaterial, loadSaveMaterials, renderSaveMaterial, saveSourceTexts } from './save-material.js';
 import {parseDistilledPrinciples,parsePrincipleRelation,parsePrincipleGrounding,principleDistillInstruction,principleGroundingInstruction,PRINCIPLE_RELATION_JUDGE_SYSTEM_INSTRUCTION,PRINCIPLE_GROUNDING_SYSTEM_INSTRUCTION} from '../queue/gemini.js';
 import {principleMaterialKey} from './principle-material-key.js';
 import {principleWork} from './principle-work.js';
@@ -48,6 +50,7 @@ import {OPENROUTER_GENERATION_MODEL} from './openrouter-http.js';
 import { writePrincipleStatementChain } from "./statement-chains.js";
 import {
   getDefaultModelProvider,
+  type DistillPrinciplesInput,
   type ModelProvider,
   type FirstPrincipleDirectEvidence,
   type PrincipleCandidate,
@@ -414,6 +417,63 @@ async function addGroundingOriginals(
   return exposed;
 }
 
+/**
+ * THE SAVES BEHIND THE SIGNALS (insight goal, phase 5, 2026-11-28).
+ * Distillation read only signal statements, so a principle could never be
+ * said in the person's own nouns. Each offered signal now brings its earliest
+ * and latest direct saves, rendered by `renderSaveMaterial` as the reader's
+ * are, interleaved so one signal cannot fill the budget, within their own
+ * character budget (never at a signal's expense). A save already shown as a
+ * first-Principle excerpt is not shown twice. One owned SELECT under the
+ * captured revision. Returns, per signal, the save ids and texts it showed,
+ * for the noun gate and the why-it-surfaced line.
+ */
+async function addDistillSaves(
+  db: WakaDb,
+  revision: GenerationRevision,
+  input: DistillPrinciplesInput,
+  evidence: ReadonlyMap<string, Pick<CitationEvidence,'originalIds'>>,
+  firstById: ReadonlyMap<string, FirstPrincipleSignal>,
+  excerpted: ReadonlySet<string>,
+): Promise<Map<string, { saveIds: string[]; texts: string[] }>> {
+  const shown = new Map<string, { saveIds: string[]; texts: string[] }>();
+  const note = (signalId: string, saveId: string | null, texts: readonly string[]) => {
+    const row = shown.get(signalId) ?? { saveIds: [], texts: [] };
+    if (saveId && !row.saveIds.includes(saveId)) row.saveIds.push(saveId);
+    row.texts.push(...texts);
+    shown.set(signalId, row);
+  };
+  // A first-Principle excerpt is a save the writer already reads.
+  for (const excerpt of input.firstSaveExcerpts ?? []) for (const id of excerpt.signalIds) note(id, null, [excerpt.text]);
+  const linked = new Map<string, string[]>();
+  for (const offset of [0, 1]) {
+    for (const signal of input.signals) {
+      const ids = evidence.get(signal.id)?.originalIds ?? firstById.get(signal.id)?.origins.map(origin => origin.id) ?? [];
+      const id = ids[offset];
+      if (!id || excerpted.has(id) || (!linked.has(id) && linked.size === PRINCIPLE_SAVE_LIMITS.saves)) continue;
+      linked.set(id, [...new Set([...(linked.get(id) ?? []), signal.id])]);
+    }
+  }
+  if (!linked.size) return shown;
+  const materials = await db.transaction(async tx => {
+    const current = await readGenerationRevision(tx, { profileId: revision.profileId });
+    if (current?.revision !== revision.revision) throw new Error('Generation inputs changed; retry current inputs');
+    return loadSaveMaterials(tx, revision.profileId, [...linked.keys()]);
+  }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
+  const budget = renderPrincipleDistillContext(input).length + PRINCIPLE_SAVE_LIMITS.promptCharacters;
+  const saves: NonNullable<DistillPrinciplesInput['saves']> = [];
+  for (const [id, signalIds] of linked) {
+    const material = materials.get(id);
+    if (!material || !hasSaveMaterial(material)) continue;
+    saves.push({ signalIds, material: renderSaveMaterial(material, PRINCIPLE_SAVE_LIMITS.saveCharacters) });
+    // Whole saves only: one that does not fit is left out, never cut further.
+    if (renderPrincipleDistillContext({ ...input, saves }).length > budget) { saves.pop(); continue; }
+    for (const signalId of signalIds) note(signalId, id, saveSourceTexts(material));
+  }
+  if (saves.length) input.saves = saves;
+  return shown;
+}
+
 export async function refreshPrinciplesForProfile(
   input: { profileId: string },
   deps: PrincipleGenerationDependencies = {},
@@ -530,6 +590,8 @@ export async function refreshPrinciplesForProfile(
     }
     if (firstSaveExcerpts.length) distillInput.firstSaveExcerpts = firstSaveExcerpts;
   }
+  const shownSaves = await addDistillSaves(db, revision, distillInput, evidence, firstById,
+    new Set([...firstSources.values()].map(source => source.origin.id)));
   const billingProfileId=deps.billingProfileId??input.profileId;
   // The grounding contract changed. Completed job publications still short-circuit
   // above; unfinished work must not reuse a verdict on the old input.
@@ -540,7 +602,8 @@ export async function refreshPrinciplesForProfile(
     prompts:[principleDistillInstruction(distillInput),PRINCIPLE_RELATION_JUDGE_SYSTEM_INSTRUCTION,PRINCIPLE_GROUNDING_SYSTEM_INSTRUCTION],context:renderPrincipleDistillContext(distillInput),material:principleMaterialKey(material),distillInput,
     standing:existing.map(row=>({id:row.id,statement:row.statement,revision:String(row.statementRevision),rank:row.rank,state:row.state,origin:row.origin,locked:row.lockedAt!==null,supported:row.supportCurrent,conflictsWithId:row.conflictsWithId}))})).digest('hex');
   const work=principleWork({db,profileId:input.profileId,billingProfileId,inputHash,revision,jobId:deps.jobId,beforeProgress:deps.beforeProgress});
-  const distilled=await work.run('distill',()=>provider.distillPrinciples(distillInput),value=>({candidates:parseDistilledPrinciples(value,distillInput).candidates.slice(0,PRINCIPLE_MAX_CANDIDATES_PER_RUN)}));
+  const distill=(request:DistillPrinciplesInput)=>(value:unknown)=>({candidates:parseDistilledPrinciples(value,request).candidates.slice(0,PRINCIPLE_MAX_CANDIDATES_PER_RUN)});
+  const distilled=await work.run('distill',()=>provider.distillPrinciples(distillInput),distill(distillInput));
   const recordPublication=async(tx:WakaTx,result:RefreshPrinciplesResult)=>{
     if(deps.jobId)await tx.insert(principleGenerationSteps).values({profileId:input.profileId,billingProfileId,jobId:deps.jobId,inputHash,stepKey:'publication',kind:'publication',status:'ready',response:result,finishedAt:new Date()});
     await tx.update(principleGenerationSteps).set({response:null}).where(and(eq(principleGenerationSteps.profileId,input.profileId),eq(principleGenerationSteps.kind,'model')));
@@ -549,46 +612,78 @@ export async function refreshPrinciplesForProfile(
   const result: RefreshPrinciplesResult = { ...none, status: "no_candidates" };
   const activeIds = new Set(distillInput.signals.map((row) => row.id));
 
-  const candidates = distilled.candidates.slice(0, PRINCIPLE_MAX_CANDIDATES_PER_RUN);
   let valid: PrincipleCandidate[] = [];
-  let firstCandidate: PrincipleCandidate|undefined;
-  let firstOriginals: ReturnType<typeof assignFirstPrincipleOrigins> = null;
-  let firstDirect: DirectEvidence | undefined;
-  for (const candidate of candidates) {
-    const statement = candidate.statement.trim();
-    const cited = [...new Set(candidate.citedSignalIds)];
+  // Set inside `screen`; the casts keep TypeScript from narrowing them to their initial values.
+  let firstCandidate = undefined as PrincipleCandidate|undefined;
+  let firstOriginals = null as ReturnType<typeof assignFirstPrincipleOrigins>;
+  let firstDirect = undefined as DirectEvidence | undefined;
+  /* IN THE PERSON'S OWN NOUNS (insight goal, phase 5). A candidate that
+     clears the structural checks must also reuse a concrete word from the
+     saves shown behind its cited signals and pass the reader's voice gates.
+     Returns what those gates refused. */
+  const screen=(candidates:PrincipleCandidate[])=>{
+    const refused:Array<{candidate:PrincipleCandidate;issue:PrincipleVoiceIssue}>=[];
+    for (const candidate of candidates.slice(0, PRINCIPLE_MAX_CANDIDATES_PER_RUN)) {
+      const statement = candidate.statement.trim();
+      const cited = [...new Set(candidate.citedSignalIds)];
 
-    const verdict = computeCitationEligibility(
-      cited.map((id) => evidence.get(id)!).filter(Boolean),
-      now,
-    );
-    const ordinaryCandidate=ordinary&&verdict.eligible&&cited.every(id=>evidence.has(id));
-    let assigned: ReturnType<typeof assignFirstPrincipleOrigins> = null;
-    let direct: DirectEvidence | undefined;
-    if (first && !ordinaryCandidate && !firstCandidate) {
-      if (cited.length===FIRST_PRINCIPLE_SIGNAL_COUNT) {
-        assigned=assignFirstPrincipleOrigins(cited.flatMap(id=>firstById.has(id)?[firstById.get(id)!]:[]));
-      } else if (cited.length===1 && candidate.directEvidence) {
-        const source=firstSources.get(candidate.directEvidence.sourceNumber);
-        if (source?.signalIds.includes(cited[0]!) && source.text.includes(candidate.directEvidence.quote)) {
-          assigned=[{signalId:cited[0]!,origin:source.origin}];
-          direct={...candidate.directEvidence,source};
+      const verdict = computeCitationEligibility(
+        cited.map((id) => evidence.get(id)!).filter(Boolean),
+        now,
+      );
+      const ordinaryCandidate=ordinary&&verdict.eligible&&cited.every(id=>evidence.has(id));
+      let assigned: ReturnType<typeof assignFirstPrincipleOrigins> = null;
+      let direct: DirectEvidence | undefined;
+      if (first && !ordinaryCandidate && !firstCandidate) {
+        if (cited.length===FIRST_PRINCIPLE_SIGNAL_COUNT) {
+          assigned=assignFirstPrincipleOrigins(cited.flatMap(id=>firstById.has(id)?[firstById.get(id)!]:[]));
+        } else if (cited.length===1 && candidate.directEvidence) {
+          const source=firstSources.get(candidate.directEvidence.sourceNumber);
+          if (source?.signalIds.includes(cited[0]!) && source.text.includes(candidate.directEvidence.quote)) {
+            assigned=[{signalId:cited[0]!,origin:source.origin}];
+            direct={...candidate.directEvidence,source};
+          }
         }
       }
+      if (
+        statement.length === 0 ||
+        statement.length > PRINCIPLE_MAX_STATEMENT_LENGTH ||
+        cited.some(id=>!activeIds.has(id)) ||
+        (!ordinaryCandidate && !assigned)
+      ) {
+        result.dropped += 1;
+        continue;
+      }
+      const issue=principleVoiceIssue(statement,cited.flatMap(id=>shownSaves.get(id)?.texts??[]),preferredLocale);
+      if (issue) {
+        refused.push({candidate,issue});
+        result.dropped += 1;
+        continue;
+      }
+      const accepted={ ...candidate, statement, citedSignalIds: cited };
+      valid.push(accepted);
+      if(assigned){firstCandidate=accepted;firstOriginals=assigned;firstDirect=direct;}
     }
-    if (
-      statement.length === 0 ||
-      statement.length > PRINCIPLE_MAX_STATEMENT_LENGTH ||
-      cited.some(id=>!activeIds.has(id)) ||
-      (!ordinaryCandidate && !assigned)
-    ) {
-      result.dropped += 1;
-      continue;
+    return refused;
+  };
+  const refused=screen(distilled.candidates);
+  /* ONE REPAIR, only when the voice gates refused everything that was
+     otherwise sound: the reasons (controlled codes, each refused statement
+     and its own offending words) go back once; what still fails is dropped.
+     The only model call this phase adds. */
+  let repairRefused:typeof refused|null=null;
+  if(!valid.length&&refused.length){
+    const notes:string[]=[];
+    for(const [index,{candidate,issue}] of refused.entries()){
+      const line=`${principleRepairNote(index,issue)} It said: "${candidate.statement.trim().slice(0,PRINCIPLE_MAX_STATEMENT_LENGTH)}"`;
+      if([...notes,line].join('\n').length>PRINCIPLE_SAVE_LIMITS.repairCharacters)break;
+      notes.push(line);
     }
-    const accepted={ ...candidate, statement, citedSignalIds: cited };
-    valid.push(accepted);
-    if(assigned){firstCandidate=accepted;firstOriginals=assigned;firstDirect=direct;}
+    const repairInput:DistillPrinciplesInput={...distillInput,repair:notes};
+    const repaired=await work.run('distill:repair',()=>provider.distillPrinciples(repairInput),distill(repairInput));
+    repairRefused=screen(repaired.candidates);
   }
+  const voiceCounts=(rows:typeof refused)=>rows.reduce<Record<string,number>>((counts,{issue})=>({...counts,[issue.reason]:(counts[issue.reason]??0)+1}),{});
   if(valid.length){
     const citedIds=new Set(valid.flatMap(row=>row.citedSignalIds));
     const groundingInput: PrincipleGroundingInput = {preferredLocale,signals:distillInput.signals.filter(row=>citedIds.has(row.id)).map(row=>({id:row.id,statement:row.statement})),
@@ -612,6 +707,14 @@ export async function refreshPrinciplesForProfile(
       valid=valid.filter((_,index)=>{const supported=grounding.assessments[index]!.supported;if(!supported)result.dropped++;return supported;});
     }
   }
+  /* WHY IT SURFACED (Mithril brief): counts and ids only, never wording.
+     Which gates refused what, whether the repair ran, and for each candidate
+     still standing the signals and the shown saves it rests on. */
+  console.info('[principles] distillation assessment',JSON.stringify({profileId:input.profileId,mode:material.mode,
+    signals:distillInput.signals.length,saves:distillInput.saves?.length??0,excerpts:distillInput.firstSaveExcerpts?.length??0,
+    proposed:distilled.candidates.length,voiceRefused:voiceCounts(refused),repaired:repairRefused!==null,
+    ...(repairRefused?{repairRefused:voiceCounts(repairRefused)}:{}),dropped:result.dropped,
+    standing:valid.map(row=>({citedSignalIds:row.citedSignalIds,saveIds:[...new Set(row.citedSignalIds.flatMap(id=>shownSaves.get(id)?.saveIds??[]))]}))}));
   if(valid.some(candidate=>candidate!==firstCandidate))valid=valid.filter(candidate=>candidate!==firstCandidate);
   const useFirst=valid[0]!==undefined&&valid[0]===firstCandidate;
   if (valid.length === 0) {

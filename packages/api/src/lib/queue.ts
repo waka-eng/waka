@@ -1352,7 +1352,7 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       const save = readString(job.payload, "inspirationId"), after = readString(job.payload, "afterHunchId");
       if (!save && !after) return dropPoisonPayload(job);
       const provider = await getDefaultModelProvider();
-      await writeHunchForProfile(getDb(), provider, { profileId: job.profileId, ...(save ? { newestId: save } : {}),
+      await writeHunchForProfile(getDb(), provider, { profileId: job.profileId, ...(save ? { newestId: save, askedAt: coerceDate(job.createdAt) } : {}),
         beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
       return;
     }

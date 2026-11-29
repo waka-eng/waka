@@ -1709,7 +1709,9 @@ export async function refreshTopOfMindForProfile(
     rejected, meaningfullyChanged: reviewedChange ?? null, canPublish: generationFailure === null,
     // Counts and labels only: never wording, reasons or source text.
     modelCalls: { total: budget.total, limit: budget.limit, ...budget.calls },
-    harness: harness ? { chosen: harness.chosen, candidates: harness.candidates, viable: harness.viable, score: harness.score } : null,
+    harness: harness ? { chosen: harness.chosen, candidates: harness.candidates, viable: harness.viable, score: harness.score,
+      // Why it surfaced: angles, six scores and save ids, never wording.
+      surfaced: harness.surfaced } : null,
     saves: readerSaves.length, distantGroups: offeredGroups.length }));
 
   const written = await db.transaction(async (tx) => {

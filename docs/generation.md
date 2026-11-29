@@ -1000,6 +1000,11 @@ two calls. Maintaining a current reading without material changes can still
 use one write and one review. Failed calls count toward the same cap. The
 pre-commit assessment log records counts by step, the chosen path, viable
 leads and the winning score. It contains no wording, reasons or source text.
+It also carries why the reading surfaced (`surfaced`, 2026-11-28): the
+winning draft's angle and whether it was the revision, its six judge scores,
+the angle and six scores of each draft it beat in its last comparison, and
+the save ids its lead rests on. Angles, scores and ids only, never wording;
+the eval prints it per persona as a "why it surfaced" line.
 Distant groups and the time spans add no model call: they are input and
 prompt work, read in the refresh's snapshot transaction. The assessment log
 also counts the distant groups offered.
@@ -1158,6 +1163,11 @@ attachment's enrichment finishing `ready` asks for the hunch the capture could
 not: only for an app save with no typed words, while no reading is live, under
 its own key (`generate_hunch:…:enriched:…`), inserted only (a conflict
 does nothing), so a concurrent or later enrichment never resets or re-runs it.
+A save's job is dropped as overtaken only when the newer save's own hunch job
+will read everything (it is still pending or running, or it ran after this
+job was asked). A newer save that asks for nothing (an agent's save, a save
+whose job failed for good, a photo read before its job could see the older
+save) no longer silences the hunch until the person's next app save.
 
 ### 4. What code enforces after the model answers
 
@@ -1739,9 +1749,38 @@ does not wait for midnight. Rooms use their own signals and top-of-mind
 versions. Every room signal must still pass the wall's current-member and
 visibility checks; principle reads expose only those signal statements.
 
+**In the person's own nouns (insight goal, phase 5, 2026-11-28).**
+Distillation used to read only signal statements, so a Principle could only
+be the self-help that fits anyone. Each offered signal now brings its earliest
+and latest direct saves, rendered by the shared `renderSaveMaterial` exactly
+as the reader's are (dates, the question answered, their words, reflections,
+image words and scene, link and page, recording), fenced, interleaved across
+signals so one cannot fill the space, at most 12 saves of at most 300
+characters each, in their own 4,200-character budget beside the signal
+budget (a save never pushes out a signal; one that does not fit is left out
+whole). A save a first review already reads as an excerpt is not shown twice.
+The instruction asks for at least one ordinary concrete thing from the cited
+saves, while the context test still bars proper nouns, amounts and dates.
+Then a deterministic gate in the reader's style (`principle-quality.ts`): a
+candidate that clears the structural checks must reuse at least one concrete
+word from the saves shown behind its cited signals (`reusesConcreteSourceWord`,
+silent across scripts and when nothing concrete was shown), and must carry no
+dash, none of the reading's stock phrases nor the self-help tells ("stay true
+to yourself", "trust the process", "embrace growth"), and for Korean no
+formal 니다 ending or retired word. When the gates refuse every otherwise sound
+candidate, ONE repair call (`distill:repair`, cached and fenced like every
+step, in its own 900-character note budget) carries the reasons from
+controlled codes with each refused statement and its own offending words;
+what still fails is dropped. No other model call is added. A pre-grounding
+log line (`[principles] distillation assessment`) records why a Principle
+surfaced: the mode, signals, saves and excerpts shown, candidates proposed,
+refusals by gate, whether the repair ran, and for each candidate still
+standing its cited signal ids and the save ids behind them. Counts and ids
+only, never wording.
+
 Distillation input is separately bounded: at most 48 signals, 24 standing
 Principles as advisory context, seven current entries and 16,000 serialized
-context characters. Current reading signals get up to half the signal space;
+context characters, plus the saves' and repair notes' own budgets above. Current reading signals get up to half the signal space;
 established evidence fills the remainder. Whole items are omitted to fit, never
 rewritten or truncated. The provider boundary rejects oversized inputs. The
 24-item standing-context limit does not remove any Principle from the subsequent

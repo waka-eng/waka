@@ -11,7 +11,7 @@
  * the creature says, and no more hunches are written.
  */
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { hunches, inspirations, profiles, signalEvidence, signals, topOfMindEntries, topOfMinds } from '../db/index.js';
+import { backgroundJobs, hunches, inspirations, profiles, signalEvidence, signals, topOfMindEntries, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
 import { hasSaveMaterial, loadSaveMaterials, renderSaveMaterial } from './save-material.js';
 import { isSupportedLocale } from './locales.js';
@@ -67,18 +67,39 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string):
 }
 
 /**
+ * Whether the newest save's own hunch job reads everything this job would:
+ * still to run, or run after this one was asked (`askedAt`, the job's
+ * creation). Without `askedAt`, any finished run counts.
+ */
+async function newerJobCovers(db: Pick<Db, 'select'>, profileId: string, newestId: string, askedAt?: Date): Promise<boolean> {
+  const [row] = await db.select({ id: backgroundJobs.id }).from(backgroundJobs)
+    .where(and(eq(backgroundJobs.profileId, profileId), eq(backgroundJobs.type, 'generate_hunch'),
+      sql`${backgroundJobs.payload}->>'inspirationId' = ${newestId}`,
+      askedAt
+        ? sql`(${backgroundJobs.status} IN ('pending', 'running') OR (${backgroundJobs.status} = 'succeeded' AND ${backgroundJobs.startedAt} >= ${askedAt.toISOString()}::timestamptz))`
+        : sql`${backgroundJobs.status} IN ('pending', 'running', 'succeeded')`)).limit(1);
+  return Boolean(row);
+}
+
+/**
  * Writes one hunch, or nothing. `newestId` (a save's job) is dropped when a
- * newer save has arrived, since that save's own job reads everything again.
- * The commit re-checks that no reading went live meanwhile, then replaces any
- * pending hunch with the new one.
+ * newer save has arrived whose own job reads everything again. The commit
+ * re-checks that no reading went live meanwhile, then replaces any pending
+ * hunch with the new one.
  */
 export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider, 'writeHunch'>, input: {
-  profileId: string; newestId?: string; beforeCommit?: (tx: Tx) => Promise<void>;
+  profileId: string; newestId?: string; askedAt?: Date; beforeCommit?: (tx: Tx) => Promise<void>;
 }): Promise<'written' | 'skipped'> {
   if (!provider.writeHunch || await hasLiveReading(db, input.profileId)) return 'skipped';
   const material = await loadHunchInput(db, input.profileId);
   if (!material) return 'skipped';
-  if (input.newestId && material.saves[0]!.id !== input.newestId) return 'skipped';
+  /* NEVER SILENCED BY A SAVE THAT DOES NOT ASK (2026-11-28). A newer save
+     made this job redundant only if that save asks for its own hunch. An
+     agent's save, a save from another surface, a photo whose read failed, or
+     a newer save whose job failed for good asks nothing, and dropping here
+     left the person with no hunch until their next app save. */
+  const newest = material.saves[0]!.id;
+  if (input.newestId && newest !== input.newestId && await newerJobCovers(db, input.profileId, newest, input.askedAt)) return 'skipped';
   const result = await provider.writeHunch(material);
   return db.transaction(async (tx) => {
     await input.beforeCommit?.(tx);

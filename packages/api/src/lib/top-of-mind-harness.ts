@@ -8,6 +8,7 @@
 import type {
   ModelProvider,
   TopOfMindCandidateAngle,
+  TopOfMindJudgeCriterion,
   TopOfMindJudgeInput,
   TopOfMindJudgeResult,
   TopOfMindSynthesisEntry,
@@ -65,6 +66,23 @@ export interface WriteReadingOptions {
   publicationReserve: number;
 }
 
+/**
+ * WHY IT SURFACED (insight goal, Mithril brief, 2026-11-28): which draft won,
+ * which it beat in its last comparison, and on which of the six criteria.
+ * Angles, scores and save ids only, never wording, so it may be logged
+ * beside the publication assessment and shown per persona by the eval.
+ */
+export interface SurfacedRecord {
+  /** The winning draft's angle (a revision keeps its draft's); null for a single write. */
+  angle: TopOfMindCandidateAngle | null;
+  revised: boolean;
+  /** The winner's six scores, when a judge scored it. */
+  scores: Record<TopOfMindJudgeCriterion, number> | null;
+  beat: Array<{ angle: TopOfMindCandidateAngle | null; revised: boolean; scores: Record<TopOfMindJudgeCriterion, number> }>;
+  /** The saves the winning lead rests on. */
+  saveIds: string[];
+}
+
 export interface WrittenReading {
   result: TopOfMindSynthesisResult;
   /** Which path produced the result, for the refresh's log line. */
@@ -73,6 +91,7 @@ export interface WrittenReading {
   viable: number;
   /** Totals of the six scores of the published lead, when a judge scored it. */
   score: number | null;
+  surfaced: SurfacedRecord;
   /** Private comparison identities used only to keep known rejected claims
    * out of another draft or the unscored publication repair. */
   rejectedLeadKeys: ReadonlySet<string>;
@@ -104,6 +123,12 @@ export function readingLeadKey(entry: TopOfMindSynthesisEntry, savesFor: WriteRe
   return JSON.stringify([words(body), words(belief), words(prompt), [...new Set(saveIds)].sort()]);
 }
 
+interface Ranked {
+  candidate: Viable;
+  verdict: TopOfMindJudgeResult['candidates'][number];
+  score: number;
+}
+
 interface Viable {
   result: TopOfMindSynthesisResult;
   lead: TopOfMindSynthesisEntry;
@@ -119,7 +144,9 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
   if (discretionary() < 1) throw new ReadingCallBudgetError();
   if (!readingDraftsRun({ hasJudge: Boolean(judge), budget, publicationReserve })) {
     const result = await budget.spend('candidate', () => provider.synthesizeTopOfMind(input));
-    return { result, chosen: 'single', candidates: 1, viable: check(result).lead ? 1 : 0, score: null, rejectedLeadKeys };
+    const lead = check(result).lead;
+    return { result, chosen: 'single', candidates: 1, viable: lead ? 1 : 0, score: null, rejectedLeadKeys,
+      surfaced: { angle: null, revised: false, scores: null, beat: [], saveIds: lead ? [...new Set(savesFor(lead))] : [] } };
   }
 
   // readingDraftsRun answered for the judge: it is there from here on.
@@ -143,8 +170,19 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
     if (candidate && !byLead.has(candidate.key)) byLead.set(candidate.key, candidate);
   }
   const viable = [...byLead.values()];
-  const finish = (result: TopOfMindSynthesisResult, chosen: WrittenReading['chosen'], score: number | null = null): WrittenReading =>
-    ({ result, chosen, candidates: written.length, viable: viable.length, score, rejectedLeadKeys });
+  const revisions = new Set<TopOfMindSynthesisResult>();
+  /* The comparison that decided, for the why-it-surfaced record: the winner
+     is the row holding `result`, the rest are what it beat. */
+  let decided: Ranked[] = [];
+  const finish = (result: TopOfMindSynthesisResult, chosen: WrittenReading['chosen'], score: number | null = null): WrittenReading => {
+    const winner = decided.find(row => row.candidate.result === result);
+    const lead = winner?.candidate.lead ?? viable.find(row => row.result === result)?.lead ?? check(result).lead;
+    const label = (row: TopOfMindSynthesisResult) => ({ angle: angleOf.get(row) ?? null, revised: revisions.has(row) });
+    return { result, chosen, candidates: written.length, viable: viable.length, score, rejectedLeadKeys,
+      surfaced: { ...label(result), scores: winner ? { ...winner.verdict.scores } : null,
+        beat: decided.filter(row => row !== winner).map(row => ({ ...label(row.candidate.result), scores: { ...row.verdict.scores } })),
+        saveIds: lead ? [...new Set(savesFor(lead))] : [] } };
+  };
   // Preserve the deterministic reasons for the existing publication repair.
   if (!viable.length) return finish(written[0]!, 'candidate');
 
@@ -163,7 +201,7 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
     };
   };
 
-  const rank = (rows: Viable[], result: TopOfMindJudgeResult) => {
+  const rank = (rows: Viable[], result: TopOfMindJudgeResult): Ranked[] => {
     for (const verdict of result.candidates) {
       if (verdict.inventsFacts) rejectedLeadKeys.add(rows[verdict.index]!.key);
     }
@@ -176,6 +214,7 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
   let ranked;
   try {
     ranked = rank(viable, await budget.spend('critique', () => judgeNow(judgeInput(viable))));
+    decided = ranked;
   } catch (error) {
     // A judge outage costs the revision, not the reading.
     console.warn('[top-of-mind] candidate judge unavailable', JSON.stringify({ step: 'critique', error: error instanceof Error ? error.name : 'unknown' }));
@@ -194,6 +233,10 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
     const angle = input.distantGroups?.length ? angleOf.get(candidate.result) : undefined;
     const result = await budget.spend('revise', () => provider.synthesizeTopOfMind({ ...input,
       revision: { draft: candidate.result.entries, reasons, ...(angle ? { angle } : {}) } }));
+    // A revision keeps its draft's angle in the record.
+    const draftAngle = angleOf.get(candidate.result);
+    if (draftAngle) angleOf.set(result, draftAngle);
+    revisions.add(result);
     revised = assess(result);
   } catch (error) {
     console.warn('[top-of-mind] revision unavailable', JSON.stringify({ step: 'revise', error: error instanceof Error ? error.name : 'unknown' }));
@@ -203,7 +246,9 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
 
   try {
     const compared = [candidate, revised];
-    const [winner] = rank(compared, await budget.spend('select', () => judgeNow(judgeInput(compared))));
+    const selected = rank(compared, await budget.spend('select', () => judgeNow(judgeInput(compared))));
+    const [winner] = selected;
+    if (winner) decided = selected;
     if (winner) return finish(winner.candidate.result, winner.candidate === revised ? 'revision' : 'candidate', winner.score);
     const fallback = ranked.find(row => !rejectedLeadKeys.has(row.candidate.key));
     return fallback ? finish(fallback.candidate.result, 'candidate', fallback.score) : finish(candidate.result, 'abstained');

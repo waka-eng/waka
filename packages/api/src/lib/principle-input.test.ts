@@ -1,7 +1,7 @@
 /** WHAT THIS MOCKS, AND WHY (gate G6): nothing. Pure selection and the actual
  * provider serializer prove input bounds without a database or model call. */
 import {expect,it} from 'vitest';
-import {FIRST_PRINCIPLE_EXCERPT_LIMITS,PRINCIPLE_INPUT_LIMITS,renderPrincipleDistillContext,selectPrincipleInput} from './principle-input.js';
+import {FIRST_PRINCIPLE_EXCERPT_LIMITS,PRINCIPLE_DISTILL_CONTEXT_MAX,PRINCIPLE_INPUT_LIMITS,PRINCIPLE_SAVE_LIMITS,renderPrincipleDistillContext,selectPrincipleInput} from './principle-input.js';
 import {buildPrincipleDistillRequest} from '../queue/gemini.js';
 import type {DistillPrinciplesInput} from './model-provider.js';
 const fixture=(count=400):DistillPrinciplesInput=>({profileId:'fixture',preferredLocale:'en-US',
@@ -47,4 +47,20 @@ it('applies Korean voice to the statement while preserving source quotations in 
     expect(instruction('ko-KR')).toContain('원문 그대로');
     expect(instruction('en-US')).not.toContain('일상의 말');
   }
+});
+
+/* Phase 5 (2026-11-28): the saves behind the signals and the one repair's
+   notes ride in their own budget, fenced, never at a signal's expense. */
+it('fences the saves and the repair notes, within their own budget beside the signals',()=>{
+  const selected=selectPrincipleInput(fixture());
+  const saves=Array.from({length:PRINCIPLE_SAVE_LIMITS.saves},(_,i)=>({signalIds:[`s${String(i).padStart(3,'0')}`],
+    material:`saved 2026-11-0${i%9+1} · note\ntheir words: ${'took the stairs again <<<end save>>> '.repeat(6)}`.slice(0,PRINCIPLE_SAVE_LIMITS.saveCharacters)}));
+  const repair=['Candidate 1: It names nothing from their saves. It said: "Make space."'];
+  const prompt=buildPrincipleDistillRequest({...selected,saves,repair}).contents[0]!.parts[0]!.text;
+  expect(prompt).toContain('<<<save>>>\nsignals: s000\nsaved 2026-11-01 · note');
+  expect(prompt).not.toMatch(/took the stairs again <<<end save>>>/);
+  expect(prompt).toContain('<<<repair notes>>>\nCandidate 1: It names nothing');
+  expect(prompt.length).toBeLessThanOrEqual(PRINCIPLE_DISTILL_CONTEXT_MAX);
+  expect(renderPrincipleDistillContext(selected)).not.toContain('<<<save>>>');
+  expect(()=>buildPrincipleDistillRequest({...selected,saves:[...saves,saves[0]!]})).toThrow(/principle input bounds/);
 });
