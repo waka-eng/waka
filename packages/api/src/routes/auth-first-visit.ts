@@ -36,15 +36,15 @@ import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 
 import { accountPasskeys, accounts, profiles } from '../db/index.js';
-import { hashPassword } from '../lib/auth.js';
+import { hashPassword, wantsSecureCookie } from '../lib/auth.js';
 import { getDb } from '../lib/db.js';
 import { databaseSqlState } from '../lib/error-diagnostics.js';
 import {
   cookieSession, firstVisitStage, GUEST_TTL_MS, GuestCapacityError, guestLimits, guestPlaceholderEmail,
-  guestCapacityRefusal, guestCreationReady, issueBrowserSession, isPlaceholderEmail, isReservedEmail, keepGuestAccount, requestSource, reserveGuestStart,
+  guestCapacityRefusal, guestCreationReady, issueBrowserSession, isReservedEmail, keepGuestAccount, requestSource, reserveGuestStart,
 } from '../lib/first-visit.js';
 import { DEFAULT_LOCALE, supportedLocaleSchema } from '../lib/locales.js';
-import { judgeLoginThrottle, readLoginThrottle, readRequestOrigin, recordLoginFailure, resolveLoginSource } from '../lib/login-throttle.js';
+import { buildLoginDeviceCookie, judgeLoginThrottle, mintLoginDeviceCredential, readLoginThrottle, readRequestOrigin, recordLoginFailure, resolveLoginSource } from '../lib/login-throttle.js';
 import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
 import { insertHumanProfile } from '../lib/new-human-profile.js';
 import { passkeyRegistrationOptions, passkeyRelyingParty, passkeySignInOptions, verifyPasskeyRegistration, verifyPasskeySignIn } from '../lib/passkeys.js';
@@ -123,8 +123,8 @@ firstVisitRoutes.get('/first-visit', async (c) => {
 
 /**
  * BEGIN A FIRST VISIT. Bounded before anything can cost a model call: the
- * human check (when the stage has one), guests per source (an unknown
- * source is one shared bucket) and per stage, all in the creation
+ * human check (when the stage has one), guests per source (a deployed
+ * stage that cannot tell sources apart makes none) and per stage, all in the creation
  * transaction. A browser that is already a guest gets its own guest back;
  * one already signed in is not made a guest.
  */
@@ -136,7 +136,7 @@ firstVisitRoutes.post('/guest', enabled, browserOnly, small, async (c) => {
   if (current) return c.json({ error: 'You are signed in already', code: 'signed_in' }, 409);
 
   const db = getDb();
-  const source = requestSource(c, { allowUnknown: false });
+  const source = requestSource(c);
   if (!source) return sourceUnknown(c);
   const busy = (error: GuestCapacityError) => {
     c.header('Retry-After', String(error.retryAfterSeconds));
@@ -201,19 +201,17 @@ firstVisitRoutes.patch('/guest/profile', browserOnly, small, requireAuth, guestO
  * address for its real owner the password goes with everything it minted
  * (`lib/account-reproof.ts`): nobody keeps a planted password past the
  * owner's first Google sign in. An address that already has an account is
- * said so, as `/signup` says it; failing that way is charged to this guest's
- * own budget (the login throttle), so a guest cannot sweep addresses.
+ * said so, as `/signup` says it, and nothing more: the keep matches signup,
+ * and never reads or spends the login throttle's budgets. Like signup, it
+ * recognises this browser for the new address (the login device credential).
  */
 firstVisitRoutes.post('/keep/password', browserOnly, small, requireAuth, guestOnly, async (c) => {
   const body = await readBody(c, z.object({ email: emailSchema, password: newPasswordSchema }).strict());
   if (!body) return c.json({ error: 'Check the email and password (at least 8 characters)', code: 'invalid' }, 400);
   const session = c.get('session');
   const db = getDb();
-  const reading = await readLoginThrottle(db, { identifier: `keep:${session.sessionId}`, source: resolveLoginSource(readRequestOrigin(c)), deviceId: null });
-  const verdict = judgeLoginThrottle(reading);
-  if (verdict.refused) { c.header('Retry-After', String(verdict.retryAfterSeconds)); return c.json({ error: 'Too many attempts. Wait a few minutes and try again.', code: 'keep_wait' }, 429); }
   const [taken] = await db.select({ id: accounts.id }).from(accounts).where(eq(accounts.email, body.email)).limit(1);
-  if (taken) { await recordLoginFailure(db, reading); return keepFailure(c, 'taken'); }
+  if (taken) return keepFailure(c, 'taken');
   const passwordHash = await hashPassword(body.password);
   try {
     const outcome = await db.transaction(async (tx) => {
@@ -221,10 +219,12 @@ firstVisitRoutes.post('/keep/password', browserOnly, small, requireAuth, guestOn
       if (kept.kept) await issueBrowserSession(c, { profileId: kept.profileId, email: kept.email }, tx);
       return kept;
     });
-    if (!outcome.kept) { if (outcome.reason === 'taken') await recordLoginFailure(db, reading); return keepFailure(c, outcome.reason); }
+    if (!outcome.kept) return keepFailure(c, outcome.reason);
+    /* recognise this browser from the moment the account exists, as /signup does */
+    c.header('Set-Cookie', buildLoginDeviceCookie(mintLoginDeviceCredential(body.email), { secure: wantsSecureCookie() }), { append: true });
     return c.json(await identityBody(outcome.profileId), 200);
   } catch (error) {
-    if (databaseSqlState(error) === '23505') { await recordLoginFailure(db, reading); return keepFailure(c, 'taken'); }
+    if (databaseSqlState(error) === '23505') return keepFailure(c, 'taken');
     throw error;
   }
 });
@@ -308,7 +308,7 @@ firstVisitRoutes.post('/passkey/sign-in/verify', passkeysHere, browserOnly, cere
 /* THE PASSKEYS ON THIS ACCOUNT, and taking one away. A person at a
    browser (never a key or an agent); not behind the flag, because a
    passkey outlives it. The last way in is never removed: an account with
-   no password, no Google and no address keeps its last passkey. */
+   no password and no Google keeps its last passkey. */
 firstVisitRoutes.get('/passkeys', requireAuth, humanSessionsOnly, async (c) => {
   c.header('Cache-Control', 'no-store, private');
   const rows = await getDb().select({ id: accountPasskeys.id, createdAt: accountPasskeys.createdAt, lastUsedAt: accountPasskeys.lastUsedAt,
@@ -325,7 +325,9 @@ firstVisitRoutes.delete('/passkeys/:id', browserOnly, requireAuth, humanSessions
       .from(accounts).where(eq(accounts.id, accountId)).for('update');
     const keys = await tx.select({ id: accountPasskeys.id }).from(accountPasskeys).where(eq(accountPasskeys.accountId, accountId));
     if (!account || !keys.some((key) => key.id === id)) return 'missing' as const;
-    const otherWayIn = account.passwordHash !== null || account.googleSub !== null || !isPlaceholderEmail(account.email) || keys.length > 1;
+    /* A way back in is a password, Google, or another passkey. An address
+       alone is not one: nothing in this repo can mail a link to it. */
+    const otherWayIn = account.passwordHash !== null || account.googleSub !== null || keys.length > 1;
     if (!otherWayIn) return 'last' as const;
     await tx.delete(accountPasskeys).where(and(eq(accountPasskeys.id, id), eq(accountPasskeys.accountId, accountId)));
     return 'removed' as const;

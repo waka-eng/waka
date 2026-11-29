@@ -24,6 +24,11 @@ export function validateStageOptions(env) {
   if(zdr&&!['0','1'].includes(zdr))throw Error('Invalid WAKA_OPENROUTER_REQUIRE_ZDR');
   for(const key of ['WAKA_OPERATIONS_ALERT_TOPIC_ARN','WAKA_ALERT_SNS_TOPIC_ARN'])if(env[key]&&!/^arn:aws:sns:us-west-2:\d{12}:[A-Za-z0-9_-]{1,256}$/.test(env[key]))throw Error(`Invalid ${key}`);
   // Topology remains deliberately unattested; do not synthesize a hop count.
+  // WAKA_TRUSTED_PROXY_HOPS may be set ONLY where the API's Function URL is
+  // not publicly reachable (AWS_IAM auth with CloudFront Origin Access
+  // Control): otherwise a caller going around CloudFront writes the very
+  // X-Forwarded-For the count trusts. The production release audit refuses
+  // it on a public origin (checks.proxyHopsBehindPrivateOrigin). Default unset.
   if(env.WAKA_TRUSTED_PROXY_HOPS&&!/^\d+$/.test(env.WAKA_TRUSTED_PROXY_HOPS))throw Error('Invalid WAKA_TRUSTED_PROXY_HOPS');
 }
 export function redactedStageInventory(stage,current,additions={}) {

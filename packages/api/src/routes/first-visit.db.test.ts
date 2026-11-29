@@ -257,13 +257,34 @@ describe('keeping it', () => {
     expect((await browser.post('/api/auth/keep/password', { email: 'someone@waka.invalid', password: 'synthetic-password' })).status).toBe(400);
   });
 
-  it('cannot sweep addresses: a guest hitting taken ones runs out of tries', async () => {
+  it('matches /signup: a taken address is said so, never throttled, and the keep recognises this browser like signup', async () => {
     const taken: string[] = [];
-    for (let i = 0; i < 11; i += 1) { const email = `${randomUUID()}@example.test`; taken.push(email); await t.sql`INSERT INTO accounts(email) VALUES (${email})`; }
+    for (let i = 0; i < 12; i += 1) { const email = `${randomUUID()}@example.test`; taken.push(email); await t.sql`INSERT INTO accounts(email) VALUES (${email})`; }
     const { browser } = await guest();
-    for (const email of taken.slice(0, 10)) expect((await keepByPassword(browser, email)).status).toBe(409);
-    expect((await keepByPassword(browser, taken[10]!)).status).toBe(429);
-    expect((await keepByPassword(browser, `${randomUUID()}@example.test`)).status).toBe(429);
+    for (const email of taken) expect((await keepByPassword(browser, email)).status).toBe(409);
+    expect(await t.sql`SELECT count(*)::int AS n FROM login_failures`).toEqual([{ n: 0 }]);
+    const email = `${randomUUID()}@example.test`;
+    const kept = await keepByPassword(browser, email);
+    expect(kept.status).toBe(200);
+    expect(kept.headers.getSetCookie().some((cookie) => cookie.startsWith('waka_login_device='))).toBe(true);
+  });
+
+  it('when the real owner proves the address with Google, takes back every room seat and introduction the planted password set up', async () => {
+    const email = `${randomUUID()}@example.test`;
+    const { browser, account, profile } = await guest();
+    expect((await keepByPassword(browser, email)).status).toBe(200);
+    const [other] = await t.sql`INSERT INTO accounts(email) VALUES (${`${randomUUID()}@example.test`}) RETURNING id`;
+    const [otherProfile] = await t.sql`INSERT INTO profiles(account_id, type, name) VALUES (${other.id}, 'human', 'Other') RETURNING id`;
+    const [group] = await t.sql`INSERT INTO groups(name, join_code, created_by_profile_id) VALUES ('Synthetic room', ${randomUUID().slice(0, 8)}, ${profile.id}) RETURNING id`;
+    await t.sql`INSERT INTO group_members(group_id, profile_id, role) VALUES (${group.id}, ${profile.id}, 'owner')`;
+    await t.sql`INSERT INTO group_members(group_id, profile_id, role) VALUES (${group.id}, ${otherProfile.id}, 'member')`;
+    await t.sql`INSERT INTO introduction_consents(profile_id, enabled) VALUES (${profile.id}, true)`;
+    expect((await googleSignIn(new Browser(), email)).status).toBe(302);
+    expect(await t.sql`SELECT profile_id FROM group_members WHERE group_id=${group.id}`).toEqual([{ profile_id: otherProfile.id }]);
+    expect(await t.sql`SELECT role::text FROM group_members WHERE profile_id=${otherProfile.id}`).toEqual([{ role: 'owner' }]);
+    expect(await t.sql`SELECT kind::text FROM group_membership_events WHERE profile_id=${profile.id}`).toEqual([{ kind: 'left' }]);
+    expect(await t.sql`SELECT profile_id FROM introduction_consents WHERE profile_id=${profile.id}`).toEqual([]);
+    expect(await t.sql`SELECT password_hash FROM accounts WHERE id=${account.id}`).toEqual([{ password_hash: null }]);
   });
 
   it('marks a password keep unproven, so the address\'s real owner signing in with Google drops a planted password', async () => {
@@ -463,12 +484,6 @@ describe('the review fixes', () => {
     expect((await new Browser('https://dev.waka.im').post('/api/auth/guest', {})).status).toBe(403);
   });
 
-  it('counts every unknown source as one bucket, with its own cap', async () => {
-    vi.stubEnv('WAKA_GUEST_UNKNOWN_SOURCE_DAY', '2');
-    await guest(); await guest(new Browser());
-    expect(await (await new Browser().post('/api/auth/guest', {})).json()).toMatchObject({ code: 'guest_capacity' });
-  });
-
   it('with the flag turned off, a guest can still keep, but not save', async () => {
     const { browser } = await guest();
     expect((await saveWords(browser, 'Saved while it was on.')).status).toBe(201);
@@ -502,6 +517,11 @@ describe('the review fixes', () => {
     const listed = await (await browser.get('/api/auth/passkeys')).json() as { passkeys: Array<{ id: string }> };
     expect(listed.passkeys).toHaveLength(1);
     expect(await (await browser.send('DELETE', `/api/auth/passkeys/${listed.passkeys[0]!.id}`, {})).json()).toMatchObject({ code: 'last_way_in' });
+    /* a real address alone is not a way back in: nothing can mail it a link */
+    await t.sql`UPDATE accounts SET email = ${`${randomUUID()}@example.test`} WHERE id IN (SELECT account_id FROM account_passkeys)`;
+    expect(await (await browser.send('DELETE', `/api/auth/passkeys/${listed.passkeys[0]!.id}`, {})).json()).toMatchObject({ code: 'last_way_in' });
+    await t.sql`UPDATE accounts SET password_hash = 'x' WHERE id IN (SELECT account_id FROM account_passkeys)`;
+    expect((await browser.send('DELETE', `/api/auth/passkeys/${listed.passkeys[0]!.id}`, {})).status).toBe(200);
     expect(await (await owner.get('/api/auth/passkeys')).json()).toEqual({ passkeys: [] });
   });
 });

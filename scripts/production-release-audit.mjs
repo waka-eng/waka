@@ -60,6 +60,15 @@ export function auditProductionRelease({outputs,expected,read}){
   checks.signupAdmissionIsolated=checks.signupAdmissionIsolated===true&&checks[role+'Identity']===true&&checks[role+'StageProduction']===true;
  }
  const a=environments.api??{};
+ /* A proxy hop count is believed only where the caller cannot go around the
+    proxy: set on a stage, the API's Function URL must not be publicly
+    reachable (AWS_IAM auth, CloudFront Origin Access Control), or anyone can
+    write the X-Forwarded-For the count trusts. Unset (the default) passes. */
+ checks.proxyHopsBehindPrivateOrigin=(()=>{
+  if(a.WAKA_TRUSTED_PROXY_HOPS===undefined||a.WAKA_TRUSTED_PROXY_HOPS==='')return true;
+  let url;try{url=read(['lambda','get-function-url-config','--function-name',outputs.apiFunctionName]);}catch{return false;}
+  return url?.AuthType==='AWS_IAM';
+ })();
  checks.workerPointer=a.WAKA_BACKGROUND_WORKER_FUNCTION===outputs.backgroundWorkerFunctionName;
  checks.outputStoresPreserved=outputs.attachmentsBucket===expected.attachments&&outputs.vaultBucket===expected.vault;
  const notifications=read(['s3api','get-bucket-notification-configuration','--bucket',expected.attachments]);

@@ -61,8 +61,6 @@ export function guestLimits(env: Record<string, string | undefined> = process.en
     savesPerGuest: readLimit(env, 'WAKA_GUEST_SAVES', 12, 50),
     reactionsPerGuest: readLimit(env, 'WAKA_GUEST_REACTIONS', 8, 50),
     perSourceDay: readLimit(env, 'WAKA_GUEST_PER_SOURCE_DAY', 5, 100),
-    /* every request whose source is unknown, together */
-    unknownSourceDay: readLimit(env, 'WAKA_GUEST_UNKNOWN_SOURCE_DAY', 50, 1000),
     perStageHour: readLimit(env, 'WAKA_GUEST_PER_STAGE_HOUR', 60, 1000),
     perStageDay: readLimit(env, 'WAKA_GUEST_PER_STAGE_DAY', 300, 5000),
   };
@@ -90,11 +88,11 @@ export function isReservedEmail(email: string): boolean {
    The same source the login throttle counts, stored only as an HMAC under
    the app secret. An IPv6 address is counted by its /64, the block one
    household or one machine is handed, so rotating within it buys nothing.
-   Where the proxy chain is not declared the source is unknown, and every
-   unknown request shares ONE bucket with its own conservative cap: never
-   unlimited, never a guess at someone's address. */
+   Where the proxy chain is not attested the source is unknown: a deployed
+   stage then makes no guests, never a guess at someone's address, and a
+   local stack counts only against the stage. */
 export { sourceBucket } from './login-throttle.js';
-export interface RequestSource { hash: string; known: boolean }
+export interface RequestSource { hash: string | null }
 
 function localStack(env: Record<string, string | undefined>): boolean {
   return !env.SST_RESOURCE_App && env.NODE_ENV !== 'production' && ['local', 'test', undefined].includes(env.WAKA_STAGE);
@@ -104,8 +102,7 @@ function localStack(env: Record<string, string | undefined>): boolean {
  * attests its proxy chain (`WAKA_TRUSTED_PROXY_HOPS`, a stage option, unset
  * by default), or it cannot count guests per source, and then it makes NO
  * guests rather than pool every visitor into one bucket. Sign in and
- * keeping never depend on it: passkey challenges are stateless, and email
- * links fall back to one capped shared bucket.
+ * keeping never depend on it: passkey challenges are stateless.
  */
 export function sourceDeclared(env: Record<string, string | undefined> = process.env): boolean {
   if (localStack(env)) return true;
@@ -123,17 +120,14 @@ export function guestCreationReady(env: Record<string, string | undefined> = pro
   return firstVisitEnabled(env) && sourceDeclared(env);
 }
 /**
- * WHERE A REQUEST CAME FROM, as one key (`RequestSource`). Where the stage
- * cannot tell (no attested proxy hops on a deployed stage, or a request the
- * chain does not cover), `allowUnknown` decides: false (making guests)
- * answers null and the caller refuses; true answers the one
- * shared unknown bucket, which has its own cap. A local stack always shares
- * that bucket.
+ * WHERE A REQUEST CAME FROM, as one key: the HMAC of its source bucket, or
+ * `{ hash: null }` on a local stack that cannot say (counted against the
+ * stage only). Null where a deployed stage cannot say: the caller refuses.
  */
-export function requestSource(c: Context, options: { allowUnknown: boolean }): RequestSource | null {
+export function requestSource(c: Context): RequestSource | null {
   const address = resolveLoginSource(readRequestOrigin(c));
-  if (!address && !options.allowUnknown && !localStack(process.env)) return null;
-  return { hash: createHmac('sha256', getJwtSecret()).update(`waka.first-visit.source\0${address ?? 'unknown'}`).digest('hex'), known: Boolean(address) };
+  if (!address) return localStack(process.env) ? { hash: null } : null;
+  return { hash: createHmac('sha256', getJwtSecret()).update(`waka.first-visit.source\0${address}`).digest('hex') };
 }
 
 /** The browser's own session, read from its cookie only (a guest never
@@ -186,9 +180,11 @@ async function countGuestStarts(tx: Pick<Db, 'execute'>, input: { stage: string;
     FROM guest_starts WHERE stage = ${input.stage} AND created_at > clock_timestamp() - interval '1 day'`);
   if (!stage || stage.hour >= limits.perStageHour) throw new GuestCapacityError(3600);
   if (stage.day >= limits.perStageDay) throw new GuestCapacityError(86400);
-  const [source] = await tx.execute<{ day: number }>(sql`SELECT count(*)::int AS day FROM guest_starts
-    WHERE source_hash = ${input.source.hash} AND created_at > clock_timestamp() - interval '1 day'`);
-  if (!source || source.day >= (input.source.known ? limits.perSourceDay : limits.unknownSourceDay)) throw new GuestCapacityError(86400);
+  if (input.source.hash) {
+    const [source] = await tx.execute<{ day: number }>(sql`SELECT count(*)::int AS day FROM guest_starts
+      WHERE source_hash = ${input.source.hash} AND created_at > clock_timestamp() - interval '1 day'`);
+    if (!source || source.day >= limits.perSourceDay) throw new GuestCapacityError(86400);
+  }
 }
 export async function reserveGuestStart(tx: Tx, input: { stage: string; source: RequestSource }): Promise<void> {
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('waka.first-visit.guests', 0))`);

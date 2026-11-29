@@ -18,9 +18,10 @@
  * under the account's row lock, before the caller mints the session it is
  * about to hand out.
  */
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 
-import { accountPasskeys, accounts, agentKeys, cliLoginCodes, keeperKeys, mobileLoginCodes, profiles, sessions } from '../db/index.js';
+import { accountPasskeys, accounts, agentKeys, cliLoginCodes, groupMembers, groupMembershipEvents, groupTopOfMindAffirmations, groupTopOfMindProposals, keeperKeys, mobileLoginCodes, profiles, sessions, signalShares } from '../db/index.js';
+import { revokeIntroductionConsent } from './introductions.js';
 import type { getDb } from './db.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -37,6 +38,17 @@ export async function applyReproof(tx: Tx, accountId: string, current: { passwor
     .where(eq(accounts.id, accountId));
   if (wipe) {
     const ownedProfiles = tx.select({ id: profiles.id }).from(profiles).where(eq(profiles.accountId, accountId));
+    const ownedIds = (await tx.select({ id: profiles.id }).from(profiles).where(eq(profiles.accountId, accountId))).map((row) => row.id);
+    /* WHAT THE UNPROVEN CREDENTIAL SET UP ACROSS ACCOUNTS goes too, in this
+       transaction: every room seat it took (a 'left' mark on the room's
+       ledger, its open proposals and its stances on open ones withdrawn,
+       ownership handed to the longest-standing other member, the signals
+       it shared into rooms), and its introduction consent with its open
+       matches. Within the account (sibling agents' read grants) nothing
+       crosses to anyone else, and the keys that could use them are revoked
+       below. */
+    await leaveEveryGroup(tx, ownedIds);
+    await revokeIntroductionConsent(tx, ownedIds);
     await tx.delete(sessions).where(inArray(sessions.profileId, ownedProfiles));
     await tx.update(keeperKeys).set({ revokedAt: now }).where(and(inArray(keeperKeys.profileId, ownedProfiles), isNull(keeperKeys.revokedAt)));
     await tx.update(agentKeys).set({ revokedAt: now }).where(and(inArray(agentKeys.profileId, ownedProfiles), isNull(agentKeys.revokedAt)));
@@ -47,4 +59,28 @@ export async function applyReproof(tx: Tx, accountId: string, current: { passwor
       .where(eq(profiles.accountId, accountId));
   }
   return wipe;
+}
+
+async function leaveEveryGroup(tx: Tx, profileIds: string[]): Promise<void> {
+  if (!profileIds.length) return;
+  const seats = await tx.select({ id: groupMembers.id, groupId: groupMembers.groupId, profileId: groupMembers.profileId, role: groupMembers.role })
+    .from(groupMembers).where(inArray(groupMembers.profileId, profileIds));
+  if (!seats.length) {
+    await tx.delete(signalShares).where(inArray(signalShares.profileId, profileIds));
+    return;
+  }
+  await tx.insert(groupMembershipEvents).values(seats.map((seat) => ({ groupId: seat.groupId, profileId: seat.profileId, kind: 'left' as const })));
+  const openProposals = tx.select({ id: groupTopOfMindProposals.id }).from(groupTopOfMindProposals).where(eq(groupTopOfMindProposals.status, 'open'));
+  await tx.delete(groupTopOfMindAffirmations).where(and(inArray(groupTopOfMindAffirmations.profileId, profileIds),
+    inArray(groupTopOfMindAffirmations.proposalId, openProposals)));
+  await tx.delete(groupTopOfMindProposals).where(and(inArray(groupTopOfMindProposals.proposedByProfileId, profileIds), eq(groupTopOfMindProposals.status, 'open')));
+  const leaving = new Set(profileIds);
+  for (const groupId of new Set(seats.filter((seat) => seat.role === 'owner').map((seat) => seat.groupId))) {
+    const roll = await tx.select({ id: groupMembers.id, profileId: groupMembers.profileId }).from(groupMembers)
+      .where(eq(groupMembers.groupId, groupId)).orderBy(asc(groupMembers.createdAt), asc(groupMembers.id));
+    const heir = roll.find((row) => !leaving.has(row.profileId));
+    if (heir) await tx.update(groupMembers).set({ role: 'owner' }).where(eq(groupMembers.id, heir.id));
+  }
+  await tx.delete(signalShares).where(inArray(signalShares.profileId, profileIds));
+  await tx.delete(groupMembers).where(inArray(groupMembers.profileId, profileIds));
 }

@@ -79,13 +79,16 @@ function makeDb(selectResults: unknown[][]) {
   const select = vi.fn(() => {
     const chain: any = {};
     chain.from = vi.fn(() => chain);
-    chain.where = vi.fn(() => ({
+    /* awaited without a limit (the re-proof's own reads: the account's
+       profiles, its room seats), it answers nothing */
+    chain.where = vi.fn(() => Object.assign(Promise.resolve([]), {
       limit: vi.fn(() => {
         const result: any = Promise.resolve(selectResults.shift() ?? []);
         result.for = vi.fn(() => result);
         return result;
       }),
     }));
+    chain.orderBy = vi.fn(() => Promise.resolve([]));
     return chain;
   });
 
@@ -126,7 +129,7 @@ function makeDb(selectResults: unknown[][]) {
     return { where: vi.fn(async () => undefined) };
   });
 
-  const db: any = { select, update, insert, delete: del, setCalls, insertCalls, deleteCalls };
+  const db: any = { select, update, insert, delete: del, execute: vi.fn(async () => []), setCalls, insertCalls, deleteCalls };
   db.transaction = vi.fn(async (work: (tx: typeof db) => Promise<unknown>) => work(db));
   return db;
 }

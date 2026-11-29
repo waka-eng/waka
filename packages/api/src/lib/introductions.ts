@@ -56,7 +56,7 @@
  * job does nothing.
  */
 import { createHash } from "node:crypto";
-import { and, asc, desc, eq, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 
 import { introductionConsents, introductionMessages, introductions } from "../db/index.js";
 import type { IntroductionSide } from "../db/index.js";
@@ -335,6 +335,22 @@ async function closeEverythingOpen(tx: Tx, profileId: string): Promise<FollowUp[
   const followUps: FollowUp[] = [];
   for (const row of rows) followUps.push(...await closeSide(tx, row, profileId));
   return followUps;
+}
+
+/**
+ * A CREDENTIAL NOBODY PROVED HAS ITS CONSENT TAKEN BACK (`account-reproof.ts`):
+ * everything it has open is closed from its side, exactly as turning
+ * introductions off does, and the consent row is deleted, so the address's
+ * real owner is asked afresh rather than inheriting a yes they never gave.
+ * Inside the caller's transaction, under each person's lock. The other
+ * sides freed by it are found by the daily readiness sweep.
+ */
+export async function revokeIntroductionConsent(tx: Tx, profileIds: string[]): Promise<void> {
+  for (const profileId of profileIds) {
+    await lockPeople(tx, profileId);
+    await closeEverythingOpen(tx, profileId);
+  }
+  if (profileIds.length) await tx.delete(introductionConsents).where(inArray(introductionConsents.profileId, profileIds));
 }
 
 export type ActOutcome =
