@@ -2748,7 +2748,12 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    */
   flex: none;
   gap: var(--sp-8);
-  margin-bottom: var(--sp-24);
+  /* NO MARGIN UNDER IT (founder, 2026-11-28: "too much spacing between the
+     all-courier AI and the previous seven days"). It carried 24px from before
+     `.waka-over--archive` had a column gap, and that stacked with the gap and
+     the first chapter's own top margin: 65px from the tab words to the first
+     heading against 21px from the search to the tabs. The column's gap is the
+     space between its children; this row adds none of its own. */
   padding-bottom: var(--sp-4);
   overflow-x: auto;
   overscroll-behavior-x: contain;
@@ -2854,16 +2859,26 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 .waka-list {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-32);
+  /* Chapter to chapter: a step more than row to row, no more (2026-11-28).
+     At 32 the last row's words sat 44px above the next heading against 27px
+     between rows, so each heading floated between two groups instead of
+     opening its own. */
+  gap: var(--sp-24);
 }
 
 .waka-list-chapter {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-12);
+  /* The heading sits closer to its rows than the rows sit to each other, so
+     it reads as theirs. */
+  gap: var(--sp-8);
 }
-/* Room between the search and the first heading (founder, 2026-11-26). */
+/* Room between the search and the first heading (founder, 2026-11-26). When
+   the category tabs stand between them the full 16 stacked under them left
+   the gap below the tabs three times the one above (2026-11-28); 8 clears
+   the chosen tab's underline by about what the search clears the tabs by. */
 .waka-list > .waka-list-chapter:first-child { margin-top: var(--sp-16); }
+.waka-tabs + .waka-list > .waka-list-chapter:first-child { margin-top: var(--sp-8); }
 
 /* THE CHAPTER HEADING IS NOT AN EYEBROW. The reference sets these at full
    title weight, and it is right: they are the landmarks you scroll to, and
