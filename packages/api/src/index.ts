@@ -163,7 +163,7 @@ app.route("/api/inspiration-days", createInspirationDaysRoutes());
 // Layer 3 — the one live artifact per profile, and its version chain.
 app.route("/api/top-of-mind", topOfMindRoutes);
 app.route("/api/hunch", hunchRoutes);
-// Introductions between two consenting people: principles only, never saves.
+// Introductions between two consenting people: meaning only, never anyone's words.
 app.route("/api/introductions", introductionRoutes);
 
 // Reader verdicts that teach the next regeneration.
