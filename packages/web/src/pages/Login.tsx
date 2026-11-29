@@ -1,7 +1,7 @@
 /**
  * /login page.
  *
- * Hosts two forms behind a tab toggle:
+ * Hosts two forms behind one switch ("New here? Create account"):
  *   - <SignupForm />  → POST /auth/signup (create account)
  *   - <LoginForm />   → POST /auth/login  (sign in to existing account)
  *
@@ -28,8 +28,9 @@
  *     the one rule on this page with security consequences and it needs to
  *     be somewhere a test can execute it.
  *
- * WHAT STAYED, AND WHY IT IS ONE THING. The two forms and the tab toggle
- * read as one flow: the footer link flips the tab, the tab swaps the form,
+ * WHAT STAYED, AND WHY IT IS ONE THING. The two forms and the switch read
+ * as one flow: the switch under the Google way flips the face and the face
+ * swaps the form,
  * and the two forms deliberately validate DIFFERENTLY — signup enforces the
  * password floor, login refuses to, so that an account created under an
  * older policy can still sign in.
@@ -45,8 +46,9 @@
  * different on purpose.
  */
 
-import { useEffect, useRef, useState } from "react";
-import type { FormEvent, KeyboardEvent } from "react";
+import { useEffect, useState } from "react";
+import "../styles/door.css";
+import type { FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { SurfaceHeader } from "../components/SurfaceHeader";
 import { LegalLinks } from "../components/LegalLinks";
@@ -562,6 +564,22 @@ function OrDivider({ locale = readStoredLocale() }: { locale?: SupportedLocale }
 // Page shell
 // ---------------------------------------------------------------------------
 
+/** A wide window holds a larger creature (164 against a phone's 140). The
+    body is drawn at its size rather than scaled, so the size is chosen here. */
+const WIDE_DOOR = "(min-width: 720px)";
+function useWideDoor(): boolean {
+  const query = (): boolean => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(WIDE_DOOR).matches;
+  const [wide, setWide] = useState(query);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return undefined;
+    const list = window.matchMedia(WIDE_DOOR);
+    const update = (): void => setWide(list.matches);
+    list.addEventListener?.("change", update);
+    return () => list.removeEventListener?.("change", update);
+  }, []);
+  return wide;
+}
+
 type Mode = "login" | "signup";
 
 /**
@@ -578,8 +596,6 @@ export default function LoginPage(): JSX.Element {
   const location = useLocation();
   // A browser handoff chooses the visible tab only; it carries no proof.
   const [mode, setMode] = useState<Mode>(()=>new URLSearchParams(location.search).get('signup')==='1'?'signup':'login');
-  const loginTabRef = useRef<HTMLButtonElement>(null);
-  const signupTabRef = useRef<HTMLButtonElement>(null);
   const [locale, setLocale] = useState<SupportedLocale>(() => {
     const params = new URLSearchParams(location.search);
     const hint = params.get("preferredLocale");
@@ -625,42 +641,34 @@ export default function LoginPage(): JSX.Element {
   const [returning] = useState(hasSignedInHere);
   const headline = t(locale, mode === "login" ? (returning ? "loginWelcome" : "loginWelcomeFirst") : "loginBegin");
 
-  const activateLoginTab = (): void => {
-    setMode("login");
-    loginTabRef.current?.focus();
-  };
+  /* ONE SWITCH BETWEEN THE TWO WAYS IN (sign-in board, 2026-11-28). The
+     tab pair asked a person to read two labels to learn which face they
+     were on; one sentence says it and offers the other. The switch keeps
+     focus, since it stays where it was pressed and its words change. */
+  const [switched, setSwitched] = useState(false);
+  const flip = (): void => { setSwitched(true); setMode((now) => (now === "login" ? "signup" : "login")); };
 
-  const activateSignupTab = (): void => {
-    setMode("signup");
-    signupTabRef.current?.focus();
-  };
-
-  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
-    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
-      return;
-    }
-
-    event.preventDefault();
-
-    if (event.key === "Home") {
-      activateLoginTab();
-    } else if (event.key === "End") {
-      activateSignupTab();
-    } else if (event.key === "ArrowLeft") {
-      if (event.currentTarget.id === "login-tab-login") {
-        activateSignupTab();
-      } else {
-        activateLoginTab();
-      }
-    } else if (event.currentTarget.id === "login-tab-signup") {
-      activateLoginTab();
-    } else {
-      activateSignupTab();
-    }
-  };
-
+  /* THE CREATURE ANSWERS THE PERSON, AND ONLY THE PERSON. Focus in a field
+     opens its light, each keystroke brightens it once, a submit settles it.
+     Read off events that bubble from the forms, so neither form carries any
+     of this and their validation is untouched. Nothing here runs on its own. */
+  const [focused, setFocused] = useState(false);
+  const [typed, setTyped] = useState(0);
+  const [settled, setSettled] = useState(0);
+  const wide = useWideDoor();
   return (
-    <main className="login-shell">
+    <main
+      className="login-shell waka-door"
+      data-focus={focused ? "" : undefined}
+      data-typed={typed ? String(typed % 2) : undefined}
+      data-settled={settled ? String(settled % 2) : undefined}
+      data-switched={switched ? "" : undefined}
+      onFocus={(event) => { if (event.target instanceof HTMLInputElement) setFocused(true); }}
+      onBlur={(event) => { if (event.target instanceof HTMLInputElement) setFocused(false); }}
+      onInput={(event) => { if (event.target instanceof HTMLInputElement) setTyped((n) => n + 1); }}
+      onSubmit={() => setSettled((n) => n + 1)}
+    >
+      <div className="waka-door-bloom" aria-hidden="true" />
       {/* BACK TO WHAT THEY WERE READING, as the shared header's "<" (nav
           system): see `wayBackFrom` for why this is the only arrival this
           page can honestly offer a way out of, and why most visitors
@@ -682,17 +690,21 @@ export default function LoginPage(): JSX.Element {
             thing here, and it is lit. See `.waka-companion`, which is sized
             to its own falloff precisely so it can be dropped into a page
             like this one. */}
-        <Companion size={88} />
+        {/* LARGER NOW (sign-in board): the creature is the first thing anybody
+            meets, and at 88 it read as an icon above a form. */}
+        <div className="waka-door-hero">
+          <Companion size={wide ? 164 : 140} />
+        </div>
         {/* ONE THING SAID ONCE (craft audit, 2026-11-26). The door said
             "WAKA" over the title, then the title, then a subtitle restating
             the title's promise. The eyebrow went (the creature and the tab's
             name already say where you are), and the subtitle stays only
             under "Welcome.", where it is the one line saying what this is;
             "Start saving what moves you." is that line already. */}
-        <h1 id="login-title" className="login-title">
+        <h1 id="login-title" key={`title-${mode}`} className="login-title waka-door-arrive">
           {headline}
         </h1>
-        {!returning && mode === "login" && <p className="login-subtitle">{t(locale, "loginProductDescription")}</p>}
+        {!returning && mode === "login" && <p className="login-subtitle waka-door-arrive">{t(locale, "loginProductDescription")}</p>}
 
         {/* THE DOOR SAYS WHY IT IS THE DOOR.
             A person whose network is down is bounced here by `RequireAuth`
@@ -725,52 +737,7 @@ export default function LoginPage(): JSX.Element {
           </div>
         ) : null}
 
-        <div
-          className="login-tabs"
-          role="tablist"
-          aria-label={t(locale, "loginTabAria")}
-        >
-          <button
-            ref={loginTabRef}
-            type="button"
-            role="tab"
-            id="login-tab-login"
-            aria-selected={mode === "login"}
-            aria-controls="login-tabpanel"
-            tabIndex={mode === "login" ? 0 : -1}
-            className={
-              "login-tab" + (mode === "login" ? " login-tab--active" : "")
-            }
-            onClick={() => setMode("login")}
-            onKeyDown={handleTabKeyDown}
-          >
-            {t(locale, "loginTab")}
-          </button>
-          <button
-            ref={signupTabRef}
-            type="button"
-            role="tab"
-            id="login-tab-signup"
-            aria-selected={mode === "signup"}
-            aria-controls="login-tabpanel"
-            tabIndex={mode === "signup" ? 0 : -1}
-            className={
-              "login-tab" + (mode === "signup" ? " login-tab--active" : "")
-            }
-            onClick={() => setMode("signup")}
-            onKeyDown={handleTabKeyDown}
-          >
-            {t(locale, "signupTab")}
-          </button>
-        </div>
-
-        <div
-          id="login-tabpanel"
-          role="tabpanel"
-          aria-labelledby={
-            mode === "login" ? "login-tab-login" : "login-tab-signup"
-          }
-        >
+        <div id="login-panel" key={`panel-${mode}`} className="waka-door-panel waka-door-arrive">
           {mode === "login" ? (
             <LoginForm locale={locale} />
           ) : (
@@ -801,6 +768,9 @@ export default function LoginPage(): JSX.Element {
 
         <GoogleSignInButton locale={locale} returnTo={resolveRedirect(location)} needsVerification={oauthErrorCode === "signup_verification_required" || oauthErrorCode === "signup_admission_used" || oauthErrorCode === "signup_busy" || oauthErrorCode === "signup_closed"} />
         {(!returning || mode === "signup") && <p className="field-hint login-google-hint">{t(locale, "loginGoogleDataUse")}</p>}
+        <button type="button" id="login-switch" className="waka-door-switch" aria-controls="login-panel" onClick={flip}>
+          {t(locale, mode === "login" ? "loginSwitchNewHere" : "loginSwitchHaveAccount")} <b>{t(locale, mode === "login" ? "signupTab" : "loginTab")}</b>
+        </button>
         <LegalLinks locale={locale} />
 
         {/* BACK TO WHAT THEY WERE READING — see `wayBackFrom` for why this is

@@ -251,7 +251,8 @@ describe("auth boundary", () => {
     const container = await renderAuthRoutes({ initialPath: "/login" });
 
     expect(container.textContent).toContain("Welcome");
-    expect(container.querySelector("#login-tab-login")?.textContent).toBe("Sign in");
+    expect(container.querySelector('button[type="submit"]')?.textContent).toBe("Sign in");
+    expect(container.querySelector("#login-switch")?.textContent).toBe("New here? Create account");
     expect(container.textContent).not.toContain("PROTECTED HOME DATA");
   });
 
@@ -273,55 +274,38 @@ describe("auth boundary", () => {
     expect(container.querySelector(".login-subtitle")).toBeNull();
   });
 
-  it("supports expected keyboard navigation for login and signup tabs", async () => {
+  /* THE TAB PAIR BECAME ONE SWITCH (sign-in board, 2026-11-28): "New here?
+     Create account" and back. It is a native button, so Enter and Space
+     press it the way a click does; what this holds is that the press swaps
+     the face, the control names the panel it swaps, and focus stays on the
+     control the keyboard pressed. */
+  it("switches between sign in and create account with one keyboard reachable control", async () => {
     vi.mocked(fetchCurrentViewer).mockResolvedValue(null);
 
     const container = await renderAuthRoutes({ initialPath: "/login" });
-    const loginTab = container.querySelector<HTMLButtonElement>("#login-tab-login");
-    const signupTab = container.querySelector<HTMLButtonElement>("#login-tab-signup");
+    const toggle = () => container.querySelector<HTMLButtonElement>("#login-switch");
 
-    expect(container.querySelector("#login-tabpanel")?.getAttribute("aria-labelledby")).toBe("login-tab-login");
-    expect(loginTab?.getAttribute("aria-selected")).toBe("true");
-    expect(loginTab?.tabIndex).toBe(0);
-    expect(signupTab?.tabIndex).toBe(-1);
+    expect(toggle()?.tagName).toBe("BUTTON");
+    expect(toggle()?.getAttribute("type")).toBe("button");
+    expect(toggle()?.getAttribute("aria-controls")).toBe("login-panel");
+    expect(container.querySelector("#login-panel")).not.toBeNull();
+    expect(toggle()?.textContent).toBe("New here? Create account");
 
-    await act(async () => {
-      loginTab?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
-    });
+    toggle()?.focus();
+    await act(async () => { toggle()?.click(); });
     await flushReactWork();
 
-    expect(container.querySelector("#login-tabpanel")?.getAttribute("aria-labelledby")).toBe("login-tab-signup");
-    expect(container.querySelector<HTMLButtonElement>("#login-tab-signup")?.getAttribute("aria-selected")).toBe("true");
-    expect(container.querySelector<HTMLButtonElement>("#login-tab-signup")?.tabIndex).toBe(0);
-    expect(document.activeElement).toBe(container.querySelector("#login-tab-signup"));
-    expect(container.textContent).toContain("Create account");
+    expect(container.textContent).toContain("Start saving what moves you.");
+    expect(container.querySelector('button[type="submit"]')?.textContent).toBe("Create account");
+    expect(toggle()?.textContent).toBe("Have an account? Sign in");
+    expect(document.activeElement).toBe(toggle());
 
-    await act(async () => {
-      signupTab?.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
-    });
+    await act(async () => { toggle()?.click(); });
     await flushReactWork();
 
-    expect(container.querySelector("#login-tabpanel")?.getAttribute("aria-labelledby")).toBe("login-tab-login");
-    expect(container.querySelector<HTMLButtonElement>("#login-tab-login")?.getAttribute("aria-selected")).toBe("true");
-    expect(document.activeElement).toBe(container.querySelector("#login-tab-login"));
-
-    await act(async () => {
-      loginTab?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
-    });
-    await flushReactWork();
-
-    expect(container.querySelector("#login-tabpanel")?.getAttribute("aria-labelledby")).toBe("login-tab-signup");
-    expect(container.querySelector<HTMLButtonElement>("#login-tab-signup")?.getAttribute("aria-selected")).toBe("true");
-    expect(document.activeElement).toBe(container.querySelector("#login-tab-signup"));
-
-    await act(async () => {
-      signupTab?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
-    });
-    await flushReactWork();
-
-    expect(container.querySelector("#login-tabpanel")?.getAttribute("aria-labelledby")).toBe("login-tab-login");
-    expect(container.querySelector<HTMLButtonElement>("#login-tab-login")?.getAttribute("aria-selected")).toBe("true");
-    expect(document.activeElement).toBe(container.querySelector("#login-tab-login"));
+    expect(container.querySelector('button[type="submit"]')?.textContent).toBe("Sign in");
+    expect(toggle()?.textContent).toBe("New here? Create account");
+    expect(document.activeElement).toBe(toggle());
   });
 
   it("asks only email and password at the door", async () => {
@@ -331,10 +315,10 @@ describe("auth boundary", () => {
     vi.mocked(fetchCurrentViewer).mockResolvedValue(null);
 
     const container = await renderAuthRoutes({ initialPath: "/login" });
-    const signupTab = container.querySelector<HTMLButtonElement>("#login-tab-signup");
+    const toSignup = container.querySelector<HTMLButtonElement>("#login-switch");
 
     await act(async () => {
-      signupTab?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      toSignup?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
     await flushReactWork();
 
