@@ -334,7 +334,8 @@ describe('quotation detection', () => {
     expect(koreanStyleViolations('간직한 물건과 간직하고 싶은 말, 간직할 이유.')).toEqual(['간직한', '간직하고', '간직할']);
     expect(koreanStyleViolations('친구 글을 리뷰하고 나면 조용해져요.')).toEqual(['리뷰하고']);
     expect(koreanStyleViolations('당신들은 늘 그래요.')).toEqual(['당신들은']);
-    for (const fine of ['노트북을 열어요.', '신호등 앞이에요.', '코드리뷰를 끝냈어요.', '리뷰어의 말이 남아요.']) expect(koreanStyleViolations(fine), fine).toEqual([]);
+    for (const fine of ['노트북을 열어요.', '신호등 앞이에요.', '코드리뷰를 끝냈어요.', '리뷰어의 말이 남아요.', '신호해석을 배워요.', '메모리할당을 고쳐요.']) expect(koreanStyleViolations(fine), fine).toEqual([]);
+    for (const caught of ['오래 간직하고 싶어요.', '간직해요.', '간직했던 사진이에요.']) expect(koreanStyleViolations(caught).length, caught).toBeGreaterThan(0);
   });
   it('counts only quotes of three or more words, and skips the quote rule for published text', () => {
     const sources = ['I left work early and went home.', 'Home is where the plants are. I bring work home anyway.'];

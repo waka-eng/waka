@@ -159,7 +159,10 @@ const KOREAN_PARTICLES = '(?:이에요|예요|이라는|라는|이야|이죠|에
 /* Plural 들, then a 하다 inflection (간직해요, 간직한, 리뷰하고, 간직했던), then a
    particle. Anything else straight after the word makes another word: a
    compound such as 노트북 or 신호등 is not the banned word. */
-const KOREAN_INFLECTION = '(?:들)?(?:(?:하|해|했|한|할|함|합|히)[가-힣]*)?';
+/* After the 하다 syllable only verb endings follow (간직해요, 간직하고, 간직했던),
+   never a noun syllable: 신호해석 and 메모리할당 are other words (code review,
+   2026-11-28). */
+const KOREAN_INFLECTION = '(?:들)?(?:(?:하|해|했|한|할|함|합|히)(?:[고는요서며면지던게다니기도여어아었았겠]{0,3}))?';
 const KOREAN_BANNED = new RegExp(`(?<![\\p{L}\\p{N}])(?:${KOREAN_BANNED_WORDS.join('|')})${KOREAN_INFLECTION}${KOREAN_PARTICLES}(?![\\p{L}\\p{N}])`, 'gu');
 const HANGUL_BASE = 0xac00;
 const JONGSEONG_BIEUP = 17;
