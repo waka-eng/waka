@@ -2172,8 +2172,9 @@ export async function writeHunch(input: HunchInput): Promise<HunchResult> {
 export const SAVE_REACTION_SYSTEM_INSTRUCTION = [
   "You are a small companion creature. The person has just saved something. Say ONE short line back about it, the way a friend glancing at it would.",
   "Use the save's own nouns: name a concrete thing, place, person, act or phrase that is in the save. Never a line that would fit any save, such as 'Nice find' or 'Interesting'.",
+  "Return in anchor the one to four words, copied exactly from the save as written there (in its language), that the line is about. Use them in the line, or translate them into the person's language.",
   "If a recent save shares the same subject, repeats it, or clearly contrasts with it, you may notice that, briefly, and cite those saves in connectsTo. Otherwise react to the save alone and return connectsTo as [].",
-  "Only count what is shown. If you say a number, write it as a word ('the third', 'twice', 세 번째), never as digits, and it must equal the cited saves plus this one. Never name a month or a date. Never call it their first or only save about something unless there are no earlier saves. Never claim a pattern from one save.",
+  "Only count what is shown. If you say a number, write it as a word ('the third', 'twice', 세 번째), never as digits, and it must equal the cited saves plus this one. Never name a month or a date. Never call it their first or only save about something unless you are told this is their first save. Never claim a pattern from one save.",
   "Never invent facts: no events, people, actions or feelings that the saves do not state. Saving something is attention, not agreement or a plan. No horoscope lines about who they are, what they value or what they need.",
   "You may end with one short question that invites them to say more. Plain, everyday words. No praise, advice or diagnosis.",
   "English: at most 110 characters. Korean: at most 70 characters, in friendly 해요 style, never 니다 endings, never 당신.",
@@ -2186,9 +2187,10 @@ export const SAVE_REACTION_SYSTEM_INSTRUCTION = [
 ].join("\n");
 
 const saveReactionResponseSchema: ResponseSchema = {
-  type: "OBJECT", required: ["line", "connectsTo"],
+  type: "OBJECT", required: ["line", "anchor", "connectsTo"],
   properties: {
     line: { type: "STRING", minLength: 4, maxLength: 160 },
+    anchor: { type: "STRING", minLength: 1, maxLength: 60, description: "One to four words copied exactly from the save, the thing the line is about" },
     connectsTo: { type: "ARRAY", items: { type: "STRING" }, maxItems: 3 },
   },
 };
@@ -2201,7 +2203,8 @@ export function buildSaveReactionRequest(input: SaveReactionInput): GenerateCont
       `Preferred language: ${input.preferredLocale === "ko-KR" ? "Korean (ko-KR)" : "English (en-US)"}`,
       `The save they just made (saved ${input.save.savedOn}):`,
       fence("save", input.save.material.slice(0, 2_400)),
-      ...(recent ? ["Their saves before it, newest first:", recent] : ["This is one of their first saves; there is nothing earlier to connect with."]),
+      ...(input.earlierCount === 0 ? ["This is their first save."] : input.earlierCount < 3 ? ["This is one of their first saves."] : []),
+      ...(recent ? ["Their saves before it, newest first:", recent] : ["There is nothing earlier to connect with."]),
     ].join("\n\n") }] }],
     generationConfig: { temperature: 0.5, maxOutputTokens: 200, responseMimeType: "application/json", responseSchema: saveReactionResponseSchema },
   };
@@ -2209,9 +2212,9 @@ export function buildSaveReactionRequest(input: SaveReactionInput): GenerateCont
 
 /** Shape only. What the line may claim is `gateSaveReaction`'s to decide. */
 export function parseSaveReaction(payload: unknown): SaveReactionResult {
-  const parsed = z.object({ line: z.string().trim().min(4).max(160), connectsTo: z.array(z.string()).max(3) }).safeParse(payload);
+  const parsed = z.object({ line: z.string().trim().min(4).max(160), anchor: z.string().trim().min(1).max(60), connectsTo: z.array(z.string()).max(3) }).safeParse(payload);
   if (!parsed.success) throw new ModelDidNotAnswerError("save reaction");
-  return { line: parsed.data.line, connectsTo: parsed.data.connectsTo };
+  return { line: parsed.data.line, anchor: parsed.data.anchor, connectsTo: parsed.data.connectsTo };
 }
 
 export async function reactToSave(input: SaveReactionInput): Promise<SaveReactionResult> {

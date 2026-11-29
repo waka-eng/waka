@@ -278,13 +278,16 @@ export function registerCaptureRoutes(
            A save with something still to be read (a picture, a link, a
            recording) is answered once that read lands instead, so the line
            sees it (`enqueueSaveReactionAfterRead`). */
-        /* Only for the person's own wall, from the person at the app (an
-           "app" source is a person's session; a key-scoped one is an MCP
-           config file, with no bubble to answer in): a save written into an
-           agent's memory is not theirs to be answered about. */
-        if (parsed.data.text.trim() && source === "app" && !session.keyScoped && target.profileId === session.profile.id
-          && !insertedAttachments.some((row) => row.enrichmentStatus === "pending")) {
-          await enqueueSaveReaction(target.profileId, inserted.id, tx);
+        /* DECIDED ONCE, HERE (code review round 3): only the person at
+           the app, on their own wall. An agent session sending source
+           "app" and a keeper key (an MCP config file, no bubble to answer
+           in) never get one, and nothing after a read can start one this
+           did not decide on. */
+        const personAtApp = !session.keyScoped && session.profile.type === "human";
+        if (personAtApp && source === "app" && target.profileId === session.profile.id) {
+          const reading = insertedAttachments.some((row) => row.enrichmentStatus === "pending");
+          if (reading) await enqueueSaveReaction(target.profileId, inserted.id, tx, { waitingForRead: true });
+          else if (parsed.data.text.trim()) await enqueueSaveReaction(target.profileId, inserted.id, tx);
         }
         const saved={inspirationId:inserted.id,reflectionId:null,processing:processing.receipt};
         return {...saved,response:origin?await readSavedInspiration(tx,target.profileId,saved):{inspiration:{...serializeInspirationDetail(inserted,{attachments:insertedAttachments.map(serializeAttachment),reflections:insertedReflections}),conversationOrigin:null},processing:processing.receipt}};

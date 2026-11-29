@@ -49,6 +49,11 @@ export async function loadSaveReactionInput(db: Reader, profileId: string, inspi
       .where(and(eq(inspirations.profileId, profileId), eq(inspirations.id, inspirationId), isNull(inspirations.memoryExcludedAt))).limit(1),
   ]);
   if (!profile || !own) return null;
+  /* "One of their first saves" is decided from every earlier save, read or
+     not, never from the excerpts that happened to be offered. */
+  const earlierThanThis = or(lt(inspirations.createdAt, own.createdAt), and(eq(inspirations.createdAt, own.createdAt), lt(inspirations.id, own.id)));
+  const [{ earlierCount }] = await db.select({ earlierCount: sql<number>`count(*)::int` }).from(inspirations)
+    .where(and(eq(inspirations.profileId, profileId), ne(inspirations.id, inspirationId), earlierThanThis)) as [{ earlierCount: number }];
   const recent = await db.select({ id: inspirations.id }).from(inspirations)
     .where(and(eq(inspirations.profileId, profileId), ne(inspirations.id, inspirationId), isNull(inspirations.memoryExcludedAt),
       or(lt(inspirations.createdAt, own.createdAt), and(eq(inspirations.createdAt, own.createdAt), lt(inspirations.id, own.id)))))
@@ -63,6 +68,7 @@ export async function loadSaveReactionInput(db: Reader, profileId: string, inspi
   const input: SaveReactionInput = {
     preferredLocale: isSupportedLocale(profile.preferredLocale) ? profile.preferredLocale : 'en-US',
     save: { id: save.id, savedOn: day(save.createdAt), material: renderSaveMaterial(save, SAVE_REACTION_MATERIAL_CHARS) },
+    earlierCount,
     recent: recent.flatMap(row => {
       const earlier = materials.get(row.id);
       const excerpt = earlier ? saveExcerpt(earlier) : '';
@@ -97,7 +103,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
     console.warn('[save-reaction] no line; the bubble keeps "Saved"', { reason: error instanceof Error ? error.name : 'unknown' });
     return 'failed';
   }
-  const gated = gateSaveReaction(result, { ground: loaded.ground, voice: loaded.voice, preferredLocale: loaded.input.preferredLocale, recent: loaded.input.recent });
+  const gated = gateSaveReaction(result, { ground: loaded.ground, voice: loaded.voice, preferredLocale: loaded.input.preferredLocale, recent: loaded.input.recent, earlierCount: loaded.input.earlierCount });
   if (!gated) return 'refused';
   return db.transaction(async (tx) => {
     await input.beforeCommit?.(tx);

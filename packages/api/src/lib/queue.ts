@@ -733,43 +733,45 @@ export function saveReactionJobKey(profileId: string, inspirationId: string): st
   return `react_to_save:${profileId}:${inspirationId}`;
 }
 
-/** One line back to a save (founder, 2026-11-28). A single attempt: the
- * bubble waits seconds, so a retry minutes later would spend a second call
- * on a line nobody is waiting for. */
+/** How long a save's reaction waits for its attachments to be read: the
+ * same day the late line may still be said (`LATE_LINE_WINDOW_MS`). A wait
+ * that runs out wakes the job past its staleness, so it settles unspent. */
+const SAVE_REACTION_READ_WAIT_MS = 24 * 60 * 60 * 1000;
+
+/** One line back to a save (founder, 2026-11-28), decided ONCE, at save
+ * time, by the caller (code review round 3): the person at the app, on
+ * their own wall. A save with something still to read is enqueued WAITING
+ * for that read (`waitingForRead`, due a day out) and woken by
+ * `enqueueSaveReactionAfterRead`; nothing else may start one. A single
+ * attempt: a retry minutes later would spend a second call on a line
+ * nobody is waiting for. */
 export async function enqueueSaveReaction(profileId: string, inspirationId: string,
-  transaction: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> {
-  return enqueueKeyedJob({ profileId, type: "react_to_save", payload: { inspirationId },
-    idempotencyKey: saveReactionJobKey(profileId, inspirationId), maxAttempts: 1 }, transaction);
+  transaction: Pick<ReturnType<typeof getDb>, "execute">, options: { waitingForRead?: boolean } = {}): Promise<EnqueueResult> {
+  return enqueueKeyedJob({ profileId, type: "react_to_save", payload: { inspirationId, ...(options.waitingForRead ? { waitingForRead: true } : {}) },
+    idempotencyKey: saveReactionJobKey(profileId, inspirationId), maxAttempts: 1,
+    ...(options.waitingForRead ? { runAfter: new Date(Date.now() + SAVE_REACTION_READ_WAIT_MS) } : {}) }, transaction);
 }
 
-/** After a read, a reaction is asked only for a save this recent: the same
- * day the late line may still be said (`LATE_LINE_WINDOW_MS`). */
-const SAVE_REACTION_AFTER_READ_HOURS = 24;
-
-/** A save with an attachment (a screenshot, a link, a recording, with or
- * without a caption) gets its line once what was read off it has landed:
- * the line should see the picture, not only the caption. Called inside the
- * enrichment commit, it enqueues only when the save is the person's own,
- * has no reaction yet, nothing of it is still being read, and there is
- * something to react to (their words, or something read). */
+/** The read a waiting reaction was waiting for has landed: wake it, once
+ * nothing of the save is still being read. Only a job the save itself
+ * decided on (`waitingForRead`) is woken, so an agent's save, a keeper
+ * key's, a backfill or a re-read of an old save never starts one; a job
+ * already woken or run is never touched again. Called inside the enrichment
+ * commit; the commit's own wake starts the worker. */
 export async function enqueueSaveReactionAfterRead(profileId: string, inspirationId: string,
-  transaction: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult | null> {
+  transaction: Pick<ReturnType<typeof getDb>, "execute">): Promise<boolean> {
   const rows = await transaction.execute(sql`
-    SELECT 1 FROM inspirations i
-    WHERE i.profile_id = ${profileId}::uuid AND i.id = ${inspirationId}::uuid
-      AND i.source = 'app' AND i.memory_excluded_at IS NULL
-      -- the person's own wall, a save from the last day (never a backfill
-      -- or a re-read of an old save), and never a second job for it
-      AND EXISTS (SELECT 1 FROM profiles p WHERE p.id = i.profile_id AND p.type = 'human')
-      AND i.created_at > now() - (${SAVE_REACTION_AFTER_READ_HOURS} || ' hours')::interval
-      AND NOT EXISTS (SELECT 1 FROM background_jobs j WHERE j.idempotency_key = ${saveReactionJobKey(profileId, inspirationId)})
-      AND NOT EXISTS (SELECT 1 FROM save_reactions r WHERE r.profile_id = i.profile_id AND r.inspiration_id = i.id)
-      AND NOT EXISTS (SELECT 1 FROM attachments a WHERE a.profile_id = i.profile_id AND a.inspiration_id = i.id
+    UPDATE background_jobs AS j
+    SET run_after = now(), payload = j.payload - 'waitingForRead', request_version = j.request_version + 1, updated_at = now()
+    WHERE j.idempotency_key = ${saveReactionJobKey(profileId, inspirationId)} AND j.profile_id = ${profileId}::uuid
+      AND j.status = 'pending'::background_job_status AND j.payload->>'waitingForRead' = 'true'
+      -- a save of the last day, still in memory: never a re-read of an old one
+      AND EXISTS (SELECT 1 FROM inspirations i WHERE i.profile_id = j.profile_id AND i.id = ${inspirationId}::uuid
+        AND i.memory_excluded_at IS NULL AND i.created_at > now() - (${SAVE_REACTION_READ_WAIT_MS / 1000} || ' seconds')::interval)
+      AND NOT EXISTS (SELECT 1 FROM attachments a WHERE a.profile_id = j.profile_id AND a.inspiration_id = ${inspirationId}::uuid
         AND a.enrichment_status = 'pending'::attachment_enrichment_status)
-      AND (btrim(i.text) <> '' OR EXISTS (SELECT 1 FROM attachments a WHERE a.profile_id = i.profile_id AND a.inspiration_id = i.id
-        AND a.type IN ('image', 'link', 'audio') AND (a.enrichment_status = 'ready'::attachment_enrichment_status OR nullif(btrim(coalesce(a.title, '')), '') IS NOT NULL)))`);
-  if (!(rows as unknown as unknown[]).length) return null;
-  return enqueueSaveReaction(profileId, inspirationId, transaction);
+    RETURNING j.id`);
+  return (rows as unknown as unknown[]).length > 0;
 }
 
 /** A new hunch that must honour the Not quite on `hunchId`. */
@@ -1338,9 +1340,11 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
     case "react_to_save": {
       const save = readString(job.payload, "inspirationId");
       if (!save) return dropPoisonPayload(job);
-      /* Nobody waits for a line this late (a backlog after an outage):
-         settled without a model call. */
-      if (Date.now() - coerceDate(job.createdAt).getTime() > SAVE_REACTION_STALE_MS) return;
+      /* Nobody waits for a line this late (a backlog after an outage, or a
+         read that never landed): settled without a model call. Measured
+         from when it became due, so a job woken by its read is fresh. */
+      if ((job.payload as Record<string, unknown> | null)?.waitingForRead === true) return;
+      if (Date.now() - Math.max(coerceDate(job.createdAt).getTime(), coerceDate(job.runAfter).getTime()) > SAVE_REACTION_STALE_MS) return;
       const provider = await getDefaultModelProvider();
       await writeSaveReaction(getDb(), provider, { profileId: job.profileId, inspirationId: save,
         beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
@@ -1857,7 +1861,7 @@ function rankedRunnableJobs(nowIso: string,overdueBeforeIso?:string) {
       candidate.profile_id,
       (candidate.status = 'running'::background_job_status) AS reclaimed,
       (candidate.type = 'react_to_save'::background_job_type
-        AND candidate.created_at > ${nowIso}::timestamptz - (${SAVE_REACTION_FRESH_SECONDS} || ' seconds')::interval) AS waited_on,
+        AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${SAVE_REACTION_FRESH_SECONDS} || ' seconds')::interval) AS waited_on,
       turn.last_started,
       candidate.run_after,
       candidate.created_at

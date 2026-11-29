@@ -139,7 +139,7 @@ it.each([
    line it said, bound to the save it said it about. */
 it('opens the chat with the reaction as its first message, bound to the save', async () => {
   vi.mocked(prepareConversationOpening).mockResolvedValue({ available: true, provenance: 'application', quote: 'Glued the chair myself.', ask: REACTION, sources: [],
-    binding: { version: 1, locale: 'en-US', kind: 'source', source: { kind: 'inspiration', id: 'new-save', hash: 'synthetic-current-proof' }, why: false, supports: [], reaction: true, hash: '1'.repeat(64) } });
+    binding: { version: 1, locale: 'en-US', kind: 'source', source: { kind: 'inspiration', id: 'new-save', hash: 'synthetic-current-proof' }, why: false, supports: [], reaction: 'a'.repeat(64), hash: '1'.repeat(64) } });
   world = await mountWorld(FACTS); await settle();
   await saveWords('Glued the chair myself.');
   await settle(400, 6);
@@ -212,7 +212,7 @@ it('waits for a captioned screenshot\'s line as long as for a bare one', async (
 it('opens the chat about a screenshot on its reaction, bound to the save', async () => {
   vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'ready', line: SHOT_REACTION, connectsTo: [] });
   vi.mocked(prepareConversationOpening).mockClear().mockResolvedValue({ available: true, provenance: 'application', quote: '', wordless: true, ask: SHOT_REACTION, sources: [],
-    binding: { version: 1, locale: 'en-US', kind: 'source', source: { kind: 'inspiration', id: 'new-save', hash: 'synthetic-current-proof' }, why: false, supports: [], reaction: true, hash: '1'.repeat(64) } });
+    binding: { version: 1, locale: 'en-US', kind: 'source', source: { kind: 'inspiration', id: 'new-save', hash: 'synthetic-current-proof' }, why: false, supports: [], reaction: 'a'.repeat(64), hash: '1'.repeat(64) } });
   world = await mountWorld(FACTS); await settle();
   await saveWords('SCREENSHOT');
   await settle(400, 4);
@@ -250,7 +250,7 @@ it('does not say it again on a later visit, once it has been said', async () => 
 it('opens the chat on the late line, bound to its save', async () => {
   vi.mocked(fetchUnsaidReaction).mockResolvedValueOnce(LATE).mockResolvedValue(null);
   vi.mocked(prepareConversationOpening).mockClear().mockResolvedValue({ available: true, provenance: 'application', quote: LATE.text, ask: LATE.line, sources: [],
-    binding: { version: 1, locale: 'en-US', kind: 'source', source: { kind: 'inspiration', id: LATE.inspirationId, hash: 'synthetic-current-proof' }, why: false, supports: [], reaction: true, hash: '1'.repeat(64) } });
+    binding: { version: 1, locale: 'en-US', kind: 'source', source: { kind: 'inspiration', id: LATE.inspirationId, hash: 'synthetic-current-proof' }, why: false, supports: [], reaction: 'a'.repeat(64), hash: '1'.repeat(64) } });
   world = await mountWorld(FACTS); await settle();
   await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act[data-invites="chat"]')!.click());
   for (let i = 0; i < 20 && !world.container.querySelector('.chat-message'); i++) await settle();

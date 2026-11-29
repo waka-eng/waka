@@ -11,15 +11,34 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import type { AuthEnv } from './middleware.js';
 import { setDefaultModelProviderForTests, type ModelProvider, type SaveReactionInput, type SaveReactionResult } from './model-provider.js';
-import { drainBackgroundJobs } from './queue.js';
+import { drainBackgroundJobs, enqueueSaveReaction } from './queue.js';
 import { createInspirationsRoutes } from '../routes/inspirations.js';
 import { loadSaveReactionInput, writeSaveReaction } from './save-reactions.js';
-import { gateSaveReaction } from './save-reaction-gates.js';
+import { gateSaveReaction, lineIsKorean } from './save-reaction-gates.js';
 import { enrichAttachment } from './signal-enrichment.js';
 import { prepareConversationOpening, projectConversationOpening, resolveConversationOpening } from './conversation-opening.js';
 
 let t: TestDatabase, originalUrl: string, sequence = 0;
-const react = vi.fn<(input: SaveReactionInput) => Promise<SaveReactionResult>>();
+/* The recorded model answer. A case that is not about the anchor leaves it
+   out, and the fake fills it the way the prompt asks: the first word of the
+   line (or its Korean stem) that the save itself says. */
+type Answer = Omit<SaveReactionResult, 'anchor'> & { anchor?: string };
+const react = vi.fn<(input: SaveReactionInput) => Promise<Answer>>();
+function anchored(input: SaveReactionInput, answer: Answer): SaveReactionResult {
+  if (answer.anchor !== undefined) return answer as SaveReactionResult;
+  const said = input.save.material.toLowerCase();
+  const filler = new Set(['another', 'about', 'that', 'this', 'what', 'your', 'with', 'again', 'still', 'small', 'purpose', 'there', 'their', 'one']);
+  for (const token of (answer.line.match(/[\p{L}\p{N}]+/gu) ?? []).filter(word => !filler.has(word.toLowerCase()))) {
+    const korean = /[\uac00-\ud7a3]/u.test(token);
+    for (let end = token.length; end >= (korean ? 2 : 4); end -= 1) {
+      const stem = token.slice(0, end);
+      if (new RegExp(`(?<![\\p{L}\\p{N}'’-])${stem}${korean ? '' : '(?![\\p{L}\\p{N}\'’-])'}`, 'iu').test(said)) return { ...answer, anchor: stem };
+      if (!korean) break;
+    }
+  }
+  return { ...answer, anchor: '' };
+}
+const provider = { reactToSave: async (input: SaveReactionInput) => anchored(input, await react(input)) };
 
 beforeAll(async () => {
   t = await createTestDatabase();
@@ -31,7 +50,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await t.truncateAll(); react.mockReset();
   /* Only the reaction is under test; every other job the save asks for waits. */
-  setDefaultModelProviderForTests({ reactToSave: react } as unknown as ModelProvider);
+  setDefaultModelProviderForTests(provider as unknown as ModelProvider);
 });
 afterAll(async () => { setDefaultModelProviderForTests(null); process.env.DB_CONNECTION_URL = originalUrl; await t?.cleanup(); });
 
@@ -108,7 +127,7 @@ describe('a save gets one line back', () => {
     const b = await save(p.profileId, 'Quit notes from a founder who left to build.', '2026-10-20T12:00:00Z');
     const now = await save(p.profileId, 'Another founder story about leaving to build.', '2026-11-28T12:00:00Z');
     react.mockResolvedValue({ line: "Another one about leaving to build. That's the third.", connectsTo: [b, a] });
-    expect(await writeSaveReaction(t.db as never, { reactToSave: react }, { profileId: p.profileId, inspirationId: now })).toBe('written');
+    expect(await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: now })).toBe('written');
     expect(await p.reaction(now)).toEqual({ phase: 'ready', line: "Another one about leaving to build. That's the third.", connectsTo: [b, a] });
   });
 
@@ -117,7 +136,7 @@ describe('a save gets one line back', () => {
     const a = await save(p.profileId, 'Thinking about leaving to build my own thing.', '2026-10-03T12:00:00Z');
     const now = await save(p.profileId, 'A founder story about leaving to build.', '2026-11-28T12:00:00Z');
     react.mockResolvedValue({ line: "Another one about leaving to build. That's the third.", connectsTo: [a] });
-    expect(await writeSaveReaction(t.db as never, { reactToSave: react }, { profileId: p.profileId, inspirationId: now })).toBe('written');
+    expect(await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: now })).toBe('written');
     expect((await p.reaction(now)).line).toBe('Another one about leaving to build.');
   });
 
@@ -147,7 +166,7 @@ describe('a save gets one line back', () => {
     const id = await save(p.profileId, 'A studio with one chair.', '2026-11-28T12:00:00Z');
     for (const connectsTo of [[id], [theirs]]) {
       react.mockResolvedValueOnce({ line: 'Another studio with chairs?', connectsTo });
-      expect(await writeSaveReaction(t.db as never, { reactToSave: react }, { profileId: p.profileId, inspirationId: id })).toBe('refused');
+      expect(await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: id })).toBe('refused');
     }
   });
 
@@ -155,7 +174,7 @@ describe('a save gets one line back', () => {
     const p = await person();
     react.mockResolvedValue({ line: 'A one-chair studio. Small on purpose?', connectsTo: [] });
     const id = await p.saveWords('A studio with one chair in it, rented by the hour.');
-    await t.sql`UPDATE background_jobs SET created_at = now() - interval '11 minutes' WHERE type='react_to_save'`;
+    await t.sql`UPDATE background_jobs SET created_at = now() - interval '11 minutes', run_after = now() - interval '11 minutes' WHERE type='react_to_save'`;
     const pass = await runReactions();
     expect(pass.failed).toBe(0);
     expect(react).not.toHaveBeenCalled();
@@ -173,11 +192,33 @@ describe('a save gets one line back', () => {
     expect(await p.reaction(id)).toEqual({ phase: 'none' });
   });
 
-  it('asks nothing for a save with no words', async () => {
+  it('decides at save time, and a save with something to read waits for it instead of asking now', async () => {
     const p = await person();
     const response = await p.app.request('/api/inspirations', { method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': randomUUID() },
       body: JSON.stringify({ text: '', attachments: [{ type: 'link', url: 'https://example.test/a' }] }) });
     expect(response.status).toBe(201);
+    expect(await t.sql`SELECT payload->>'waitingForRead' AS waiting, run_after > now() + interval '1 hour' AS later FROM background_jobs WHERE type='react_to_save'`)
+      .toEqual([{ waiting: 'true', later: true }]);
+    await runReactions();
+    expect(react).not.toHaveBeenCalled();
+  });
+
+  /* 1 (code review round 3): only the person at the app, on their own wall.
+     An agent session sending source "app", and a keeper key, never react. */
+  it('never reacts to a save by an agent session sending source "app", or by a keeper key', async () => {
+    const p = await person();
+    const [agent] = await t.sql`INSERT INTO profiles(account_id,type,name) SELECT account_id,'agent','Helper' FROM profiles WHERE id=${p.profileId} RETURNING id, account_id`;
+    for (const session of [
+      { profile: { id: agent.id as string, accountId: agent.account_id as string, type: 'agent', name: 'Helper', preferredLocale: 'en-US' } },
+      { profile: { id: p.profileId, accountId: agent.account_id as string, type: 'human', name: 'Owner', preferredLocale: 'en-US' }, keyScoped: true },
+    ]) {
+      const app = new Hono<AuthEnv>();
+      app.route('/api/inspirations', createInspirationsRoutes({ getDatabase: () => t.db as never, authMiddleware: async (c, next) => {
+        c.set('session', { sessionId: randomUUID(), account: { id: agent.account_id as string, email: 'react@example.test' }, ...session } as never); await next(); } }));
+      const response = await app.request('/api/inspirations', { method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': randomUUID() },
+        body: JSON.stringify({ text: 'A studio with one chair in it.', source: 'app' }) });
+      expect(response.status, JSON.stringify(session)).toBe(201);
+    }
     expect(await t.sql`SELECT 1 FROM background_jobs WHERE type='react_to_save'`).toHaveLength(0);
   });
 
@@ -186,12 +227,12 @@ describe('a save gets one line back', () => {
     const a = await save(p.profileId, 'A studio with two chairs.', '2026-11-01T12:00:00Z');
     const id = await save(p.profileId, 'A studio with one chair.', '2026-11-28T12:00:00Z');
     react.mockResolvedValue({ line: 'Another studio, one chair this time?', connectsTo: [a] });
-    await writeSaveReaction(t.db as never, { reactToSave: react }, { profileId: p.profileId, inspirationId: id });
+    await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: id });
     expect(await t.sql`SELECT 1 FROM save_reactions`).toHaveLength(1);
     await t.sql`DELETE FROM inspirations WHERE id=${a}`;
     expect(await t.sql`SELECT 1 FROM save_reactions`).toHaveLength(0);
     react.mockResolvedValue({ line: 'One chair. Small on purpose?', connectsTo: [] });
-    await writeSaveReaction(t.db as never, { reactToSave: react }, { profileId: p.profileId, inspirationId: id });
+    await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: id });
     await t.sql`UPDATE inspirations SET text='A studio with no chairs.' WHERE id=${id}`;
     expect(await t.sql`SELECT 1 FROM save_reactions`).toHaveLength(0);
   });
@@ -200,7 +241,7 @@ describe('a save gets one line back', () => {
     const p = await person();
     const id = await save(p.profileId, 'A studio with one chair.', '2026-11-28T12:00:00Z');
     react.mockImplementation(async () => { await t.sql`UPDATE inspirations SET text='A garden.' WHERE id=${id}`; return { line: 'One chair. Small on purpose?', connectsTo: [] }; });
-    expect(await writeSaveReaction(t.db as never, { reactToSave: react }, { profileId: p.profileId, inspirationId: id })).toBe('skipped');
+    expect(await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: id })).toBe('skipped');
   });
 });
 
@@ -213,13 +254,17 @@ describe('a screenshot or a link saved without words', () => {
         VALUES (${profileId},${row.id},${item.type},${item.url},${item.type === 'image' ? `owned/${randomUUID()}.png` : null},${item.type === 'image' ? 'image/png' : null},'pending') RETURNING id`;
       ids.push(a.id as string);
     }
+    /* What the capture decided for the person at the app on their own
+       wall: a reaction waiting for the read. */
+    await enqueueSaveReaction(profileId, row.id as string, t.db as never, { waitingForRead: true });
     return { id: row.id as string, attachmentIds: ids };
   }
   const screenshot = async () => ({ result: { status: 'ready' as const, kind: 'image_description' as const, reason: null,
     text: 'Words: Rent a studio with one chair. Work alone.\nImage: A phone screenshot of a post with a small white room.' } });
   const page = async () => ({ result: { status: 'ready' as const, kind: 'page_body' as const, reason: null, text: 'A guide to renting a tiny studio by the hour.' },
     link: { title: 'The one chair studio', hostname: 'example.test', siteName: 'Example' } });
-  const jobs = async (id: string) => t.sql`SELECT status::text FROM background_jobs WHERE type='react_to_save' AND payload->>'inspirationId'=${id}`;
+  /* A job that has been asked (not one still waiting for its read). */
+  const jobs = async (id: string) => t.sql`SELECT status::text FROM background_jobs WHERE type='react_to_save' AND payload->>'inspirationId'=${id} AND NOT (payload ? 'waitingForRead')`;
 
   it('asks once the picture is read, and reacts to its words, not a raw quote of them', async () => {
     const p = await person();
@@ -253,7 +298,7 @@ describe('a screenshot or a link saved without words', () => {
     await runReactions();
     expect(await p.reaction(s.id)).toMatchObject({ phase: 'ready' });
     /* A later read (a retried attachment) finds the line and spends nothing. */
-    expect(await writeSaveReaction(t.db as never, { reactToSave: react }, { profileId: p.profileId, inspirationId: s.id })).toBe('skipped');
+    expect(await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: s.id })).toBe('skipped');
     expect(react).toHaveBeenCalledTimes(1);
   });
 
@@ -266,11 +311,13 @@ describe('a screenshot or a link saved without words', () => {
     expect(await p.reaction(s.id)).toEqual({ phase: 'none' });
   });
 
-  it('asks nothing when nothing could be read, or for a save that had words', async () => {
+  it('spends nothing when nothing could be read off a picture', async () => {
     const p = await person();
     const s = await wordless(p.profileId, [{ type: 'image', url: 'synthetic-photo' }]);
     await enrichAttachment(s.attachmentIds[0]!, { db: t.db as never, readAttachment: async () => ({ result: { status: 'unavailable' as const, reason: 'unreadable' } }) });
-    expect(await jobs(s.id)).toHaveLength(0);
+    await runReactions();
+    expect(react).not.toHaveBeenCalled();
+    expect(await t.sql`SELECT 1 FROM save_reactions`).toHaveLength(0);
   });
 
   /* A CAPTIONED save with something still to read is answered after the
@@ -296,6 +343,8 @@ describe('a screenshot or a link saved without words', () => {
     const s = await wordless(p.profileId, [{ type: 'image', url: 'synthetic-photo' }]);
     expect(await p.reaction(s.id)).toEqual({ phase: 'pending' });
     await enrichAttachment(s.attachmentIds[0]!, { db: t.db as never, readAttachment: async () => ({ result: { status: 'unavailable' as const, reason: 'unreadable' } }) });
+    await runReactions();
+    expect(react).not.toHaveBeenCalled();
     expect(await p.reaction(s.id)).toEqual({ phase: 'none' });
   });
 
@@ -313,7 +362,7 @@ describe('a screenshot or a link saved without words', () => {
     const worded = await save(p.profileId, 'A studio with one chair.', new Date().toISOString());
     const [answer] = await t.sql`INSERT INTO reflections(profile_id,inspiration_id,question,answer) VALUES (${p.profileId},${worded},'Why?','I want quiet') RETURNING id`;
     react.mockResolvedValue({ line: 'One chair, for quiet. Small on purpose?', connectsTo: [] });
-    await writeSaveReaction(t.db as never, { reactToSave: react }, { profileId: p.profileId, inspirationId: worded });
+    await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: worded });
     expect(await t.sql`SELECT 1 FROM save_reactions WHERE inspiration_id=${worded}`).toHaveLength(1);
     await t.sql`UPDATE reflections SET answer='I want company' WHERE id=${answer.id}`;
     expect(await t.sql`SELECT 1 FROM save_reactions WHERE inspiration_id=${worded}`, 'an edited answer kept the old line').toHaveLength(0);
@@ -325,7 +374,7 @@ describe('a screenshot or a link saved without words', () => {
     await enrichAttachment(s.attachmentIds[0]!, { db: t.db as never, readAttachment: screenshot });
     await t.sql`DELETE FROM background_jobs`;
     react.mockImplementation(async () => { await t.sql`UPDATE attachments SET transcript_correction='Rent a garden plot.' WHERE id=${s.attachmentIds[0]!}`; return { line: 'A studio with one chair. Work alone?', connectsTo: [] }; });
-    expect(await writeSaveReaction(t.db as never, { reactToSave: react }, { profileId: p.profileId, inspirationId: s.id })).toBe('skipped');
+    expect(await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: s.id })).toBe('skipped');
   });
 
   /* LANGUAGE (code review): the person's own words decide, else their
@@ -339,7 +388,7 @@ describe('a screenshot or a link saved without words', () => {
         text: 'Words: Rent a studio with one chair. 의자 작업실.\nImage: A post.' } }) });
       await t.sql`DELETE FROM background_jobs`;
       react.mockReset().mockResolvedValue({ line, connectsTo: [] });
-      expect(await writeSaveReaction(t.db as never, { reactToSave: react }, { profileId: p.profileId, inspirationId: s.id }), `${locale}: ${line}`).toBe(kept ? 'written' : 'refused');
+      expect(await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: s.id }), `${locale}: ${line}`).toBe(kept ? 'written' : 'refused');
     }
   });
 
@@ -349,7 +398,7 @@ describe('a screenshot or a link saved without words', () => {
     await t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,s3_key,content_type,enrichment_status,enrichment_kind,enrichment_text)
       VALUES (${p.profileId},${id},'image','x','owned/x.png','image/png','ready','image_description','Words: 혼자 쓰는 작업실 의자.\nImage: A room.')`;
     react.mockResolvedValue({ line: '의자 하나뿐인 작업실이네요?', connectsTo: [] });
-    expect(await writeSaveReaction(t.db as never, { reactToSave: react }, { profileId: p.profileId, inspirationId: id })).toBe('refused');
+    expect(await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: id })).toBe('refused');
   });
 
   it('opens a chat on the reaction to a picture with no words of its own', async () => {
@@ -411,10 +460,11 @@ describe('a line that landed after they moved on (founder, 2026-11-28)', () => {
 
 describe('review of dec49174', () => {
   const shot = (text: string) => async () => ({ result: { status: 'ready' as const, kind: 'image_description' as const, reason: null, text } });
-  async function picture(profileId: string, text = '') {
+  async function picture(profileId: string, text = '', decided = true) {
     const [row] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${profileId},${text}) RETURNING id`;
     const [a] = await t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,s3_key,content_type,enrichment_status)
       VALUES (${profileId},${row.id},'image','x',${`owned/${randomUUID()}.png`},'image/png','pending') RETURNING id`;
+    if (decided) await enqueueSaveReaction(profileId, row.id as string, t.db as never, { waitingForRead: true });
     return { id: row.id as string, attachmentId: a.id as string };
   }
   const jobsFor = (id: string) => t.sql`SELECT 1 FROM background_jobs WHERE type='react_to_save' AND payload->>'inspirationId'=${id}`;
@@ -422,13 +472,13 @@ describe('review of dec49174', () => {
   /* 1. A Korean line about an English-described picture or tweet translates
      its nouns, so the noun check does not apply across languages. */
   it.each([
-    ['a photo described in English', 'Words: none\nImage: A small white room with one wooden chair by a window.', '창가에 의자 하나만 둔 방이네요. 일부러 비워 둔 거예요?'],
-    ['an English tweet screenshot', 'Words: Quit your job and build the thing.\nImage: A screenshot of a tweet.', '회사 그만두고 만들라는 말이네요. 마음이 끌렸어요?'],
-  ])('gives a Korean speaker a Korean line about %s', async (_name, reading, line) => {
+    ['a photo described in English', 'Words: none\nImage: A small white room with one wooden chair by a window.', '창가에 의자 하나만 둔 방이네요. 일부러 비워 둔 거예요?', 'wooden chair'],
+    ['an English tweet screenshot', 'Words: Quit your job and build the thing.\nImage: A screenshot of a tweet.', '회사 그만두고 만들라는 말이네요. 마음이 끌렸어요?', 'Quit your job'],
+  ])('gives a Korean speaker a Korean line about %s', async (_name, reading, line, anchor) => {
     const p = await person('ko-KR');
     const s = await picture(p.profileId);
     await enrichAttachment(s.attachmentId, { db: t.db as never, readAttachment: shot(reading) });
-    react.mockResolvedValue({ line, connectsTo: [] });
+    react.mockResolvedValue({ line, anchor, connectsTo: [] });
     await runReactions();
     expect((await p.reaction(s.id)).line).toBe(line);
   });
@@ -446,7 +496,8 @@ describe('review of dec49174', () => {
   it('asks nothing for a save into an agent\'s wall, at save time or after a read', async () => {
     const p = await person();
     const [agent] = await t.sql`INSERT INTO profiles(account_id,type,name) SELECT account_id,'agent','Helper' FROM profiles WHERE id=${p.profileId} RETURNING id`;
-    const s = await picture(agent.id as string);
+    /* The capture decided nothing for an agent's wall. */
+    const s = await picture(agent.id as string, '', false);
     await enrichAttachment(s.attachmentId, { db: t.db as never, readAttachment: shot('Words: Rent a studio with one chair.\nImage: A post.') });
     expect(await jobsFor(s.id)).toHaveLength(0);
   });
@@ -457,7 +508,8 @@ describe('review of dec49174', () => {
     const old = await picture(p.profileId);
     await t.sql`UPDATE inspirations SET created_at = now() - interval '30 hours' WHERE id=${old.id}`;
     await enrichAttachment(old.attachmentId, { db: t.db as never, readAttachment: shot('Words: Rent a studio with one chair.\nImage: A post.') });
-    expect(await jobsFor(old.id), 'an old save was answered on a re-read').toHaveLength(0);
+    expect(await t.sql`SELECT 1 FROM background_jobs WHERE type='react_to_save' AND payload->>'inspirationId'=${old.id} AND NOT (payload ? 'waitingForRead')`,
+      'an old save was answered on a re-read').toHaveLength(0);
 
     const s = await picture(p.profileId);
     await enrichAttachment(s.attachmentId, { db: t.db as never, readAttachment: shot('Words: Rent a studio with one chair.\nImage: A post.') });
@@ -486,7 +538,7 @@ describe('review of dec49174', () => {
     react.mockResolvedValue({ line: 'Two chairs in a studio. Company?', connectsTo: [] });
     await t.sql`DELETE FROM background_jobs`;
     await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line) VALUES (${p.profileId},${s.id},'Placeholder studio chair?') ON CONFLICT DO NOTHING`;
-    expect(await writeSaveReaction(t.db as never, { reactToSave: react }, { profileId: p.profileId, inspirationId: s.id })).toBe('skipped');
+    expect(await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: s.id })).toBe('skipped');
     expect((await p.reaction(s.id)).line).toBe('One chair in a studio. Small on purpose?');
   });
 });
@@ -494,43 +546,133 @@ describe('review of dec49174', () => {
 describe('the gate, word by word', () => {
   const recent = [{ id: randomUUID(), savedOn: '2026-11-20' }];
   it('allows a banned word only when that same word is in the save', () => {
-    expect(gateSaveReaction({ line: 'A song called Memory. Still playing it?', connectsTo: [] }, { ground: 'Memory, from Cats, on repeat.', recent: [] })?.line)
+    expect(gateSaveReaction({ anchor: 'Memory', line: 'A song called Memory. Still playing it?', connectsTo: [] }, { ground: 'Memory, from Cats, on repeat.', recent: [] })?.line)
       .toBe('A song called Memory. Still playing it?');
-    expect(gateSaveReaction({ line: 'Memory on repeat. A note to self?', connectsTo: [] }, { ground: 'Memory, from Cats, on repeat.', recent: [] })).toBeNull();
+    expect(gateSaveReaction({ anchor: 'Memory', line: 'Memory on repeat. A note to self?', connectsTo: [] }, { ground: 'Memory, from Cats, on repeat.', recent: [] })).toBeNull();
   });
   it('reads a sentence-initial month name as a name, and drops a month said mid-sentence', () => {
-    expect(gateSaveReaction({ line: 'April in the window seat. A slow read?', connectsTo: [] }, { ground: 'April reading in the window seat.', recent: [] })?.line)
+    expect(gateSaveReaction({ anchor: 'window seat', line: 'April in the window seat. A slow read?', connectsTo: [] }, { ground: 'April reading in the window seat.', recent: [] })?.line)
       .toBe('April in the window seat. A slow read?');
-    expect(gateSaveReaction({ line: 'A window seat. Saved since October?', connectsTo: [] }, { ground: 'Reading in the window seat.', recent: [] })?.line)
+    expect(gateSaveReaction({ anchor: 'window seat', line: 'A window seat. Saved since October?', connectsTo: [] }, { ground: 'Reading in the window seat.', recent: [] })?.line)
       .toBe('A window seat.');
   });
   it('drops a "first" claim when earlier saves exist, and keeps it for a first save', () => {
-    expect(gateSaveReaction({ line: 'A window seat. Your first one about reading?', connectsTo: [] }, { ground: 'Reading in the window seat.', recent })?.line).toBe('A window seat.');
-    expect(gateSaveReaction({ line: 'A window seat. Your first one about reading?', connectsTo: [] }, { ground: 'Reading in the window seat.', recent: [] })?.line)
+    expect(gateSaveReaction({ anchor: 'window seat', line: 'A window seat. Your first one about reading?', connectsTo: [] }, { ground: 'Reading in the window seat.', recent })?.line).toBe('A window seat.');
+    expect(gateSaveReaction({ anchor: 'window seat', line: 'A window seat. Your first one about reading?', connectsTo: [] }, { ground: 'Reading in the window seat.', recent: [] })?.line)
       .toBe('A window seat. Your first one about reading?');
   });
   it('never says a numeral, except quoted from the save', () => {
-    expect(gateSaveReaction({ line: 'A window seat. 3 saves like it?', connectsTo: [] }, { ground: 'Reading in the window seat.', recent })?.line).toBe('A window seat.');
-    expect(gateSaveReaction({ line: 'Window seat, "chapter 12" again?', connectsTo: [recent[0]!.id] }, { ground: 'Chapter 12 in the window seat.', recent })?.line)
+    expect(gateSaveReaction({ anchor: 'window seat', line: 'A window seat. 3 saves like it?', connectsTo: [] }, { ground: 'Reading in the window seat.', recent })?.line).toBe('A window seat.');
+    expect(gateSaveReaction({ anchor: 'window seat', line: 'Window seat, "chapter 12" again?', connectsTo: [recent[0]!.id] }, { ground: 'Chapter 12 in the window seat.', recent })?.line)
       .toBe('Window seat, "chapter 12" again?');
+  });
+});
+
+describe('code review round 3', () => {
+  const g = (line: string, anchor: string, ground: string, extra: Partial<Parameters<typeof gateSaveReaction>[1]> = {}, connectsTo: string[] = []) =>
+    gateSaveReaction({ line, anchor, connectsTo }, { ground, recent: [], ...extra })?.line ?? null;
+
+  /* 2. The anchor is the specificity guarantee. */
+  it('keeps a line only with an anchor copied from the save, about something, and used in the line', () => {
+    const ground = 'Rented a studio with one wooden chair.';
+    expect(g('A one-chair studio. Small on purpose?', 'studio', ground)).toBe('A one-chair studio. Small on purpose?');
+    expect(g('A lovely thing to keep. Tell me more?', '', ground), 'no anchor').toBeNull();
+    expect(g('A lovely thing to keep. Tell me more?', 'garden', ground), 'an anchor the save does not say').toBeNull();
+    expect(g('A lovely thing to keep. Tell me more?', 'with one', ground), 'an anchor of filler words').toBeNull();
+    expect(g('A lovely thing to keep. Tell me more?', 'wooden chair', ground), 'an anchor the line never uses').toBeNull();
+    expect(g('Wooden chairs, rented by the hour?', 'wooden chair', ground), 'a plural uses it').toBe('Wooden chairs, rented by the hour?');
+    expect(g('A studio for one. Small on purpose?', 'stud', ground), 'part of a word is not a word').toBeNull();
+  });
+
+  /* 3. A line's language, judged without what it quotes. */
+  it('reads "\'Blade Runner 2049\' 포스터 멋지네요?" as a Korean line, and keeps it for a Korean speaker', () => {
+    expect(lineIsKorean("'Blade Runner 2049' 포스터 멋지네요?", 'Blade Runner 2049')).toBe(true);
+    expect(g("'Blade Runner 2049' 포스터 멋지네요?", 'Blade Runner 2049', 'Blade Runner 2049 poster on the wall', { voice: '', preferredLocale: 'ko-KR' }))
+      .toBe("'Blade Runner 2049' 포스터 멋지네요?");
+  });
+
+  /* 4. Korean month words. */
+  it('drops a Korean month word the save does not say', () => {
+    const ground = '혼자 쓰는 작업실에 의자 하나만 두었어요.';
+    expect(g('작업실이네요. 시월부터 모았어요?', '작업실', ground)).toBe('작업실이네요.');
+    expect(g('작업실이네요. 유월에 시작했어요?', '작업실', ground)).toBe('작업실이네요.');
+  });
+
+  /* 5. Exemptions on word boundaries. */
+  it('never lets a longer word unlock a banned or counted one', () => {
+    expect(g('작업실 노트네요?', '작업실', '노트북 위의 작업실 사진')).toBeNull();
+    expect(g('A studio note to self?', 'studio', 'A keynote about the studio.')).toBeNull();
+    expect(g('A second-hand chair. Your second chair?', 'second-hand chair', 'Bought a second-hand chair.')).toBe('A second-hand chair.');
+  });
+
+  /* 7. A count only in a counting sense. */
+  it('does not read "a second look" or "네 가지고" as a count', () => {
+    expect(g('A window seat. Worth a second look?', 'window seat', 'Reading in the window seat.')).toBe('A window seat. Worth a second look?');
+    expect(g('네 가지고 있던 작업실 같아요.', '작업실', '혼자 쓰는 작업실에 의자 하나만 두었어요.')).toBe('네 가지고 있던 작업실 같아요.');
+    expect(g('작업실이네요. 세 번째예요.', '작업실', '혼자 쓰는 작업실에 의자 하나만 두었어요.'), 'a real count still counts').toBe('작업실이네요.');
+  });
+
+  /* 6. "First" is decided from every earlier save, read or not. */
+  it('drops "your first one" when earlier saves exist, though none could be offered as excerpts', async () => {
+    const p = await person();
+    for (let i = 0; i < 8; i += 1) {
+      const [row] = await t.sql`INSERT INTO inspirations(profile_id,text,created_at) VALUES (${p.profileId},'',now() - interval '1 hour') RETURNING id`;
+      await t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,enrichment_status) VALUES (${p.profileId},${row.id},'link',${`https://example.test/${i}`},'pending')`;
+    }
+    const id = await save(p.profileId, 'Reading in the window seat.', new Date().toISOString());
+    const loaded = await loadSaveReactionInput(t.db as never, p.profileId, id);
+    expect(loaded?.input.recent, 'unread saves have no excerpt to offer').toEqual([]);
+    expect(loaded?.input.earlierCount).toBe(8);
+    react.mockResolvedValue({ line: 'A window seat. Your first one about reading?', anchor: 'window seat', connectsTo: [] });
+    expect(await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: id })).toBe('written');
+    expect((await p.reaction(id)).line).toBe('A window seat.');
+  });
+
+  /* 8. Deleting a cited save removes what quotes it, said or not; a chat
+     opened on that line still opens, on the save alone. */
+  it('forgets a said line that cited a deleted save, and its chat opens without it', async () => {
+    const p = await person();
+    const a = await save(p.profileId, 'A studio with two chairs.', new Date(Date.now() - 3_600_000).toISOString());
+    const id = await save(p.profileId, 'A studio with one chair.', new Date().toISOString());
+    react.mockResolvedValue({ line: 'Another studio, one chair this time?', anchor: 'studio', connectsTo: [a] });
+    expect(await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: id })).toBe('written');
+    await t.sql`UPDATE save_reactions SET shown_at = now() WHERE inspiration_id=${id}`;
+    const binding = await prepareConversationOpening(t.db as never, p.profileId, { locale: 'en-US', text: 'A studio with one chair.', source: { kind: 'inspiration', id, reaction: true } });
+    expect(await projectConversationOpening(t.db as never, p.profileId, binding)).toMatchObject({ available: true, ask: 'Another studio, one chair this time?' });
+    await t.sql`DELETE FROM inspirations WHERE id=${a}`;
+    expect(await t.sql`SELECT 1 FROM save_reactions`, 'a said line still quotes a deleted save').toHaveLength(0);
+    const after = await projectConversationOpening(t.db as never, p.profileId, binding);
+    expect(after).toMatchObject({ available: true, quote: 'A studio with one chair.' });
+    expect(after).not.toHaveProperty('ask');
+  });
+
+  it('forgets a said line that cited a save taken out of memory', async () => {
+    const p = await person();
+    const a = await save(p.profileId, 'A studio with two chairs.', new Date(Date.now() - 3_600_000).toISOString());
+    const id = await save(p.profileId, 'A studio with one chair.', new Date().toISOString());
+    react.mockResolvedValue({ line: 'Another studio, one chair this time?', anchor: 'studio', connectsTo: [a] });
+    await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: id });
+    await t.sql`UPDATE save_reactions SET shown_at = now() WHERE inspiration_id=${id}`;
+    await t.sql`UPDATE inspirations SET memory_excluded_at = now() WHERE id=${a}`;
+    expect(await t.sql`SELECT 1 FROM save_reactions`).toHaveLength(0);
   });
 });
 
 describe('the gate, in Korean', () => {
   const ground = '혼자 쓰는 작업실에 의자 하나만 두었어요.';
   it('keeps a plain 해요 line that reuses the save\'s words', () => {
-    expect(gateSaveReaction({ line: '의자 하나뿐인 작업실이네요. 일부러 작게 했어요?', connectsTo: [] }, { ground, recent: [] })?.line)
+    expect(gateSaveReaction({ anchor: '작업실', line: '의자 하나뿐인 작업실이네요. 일부러 작게 했어요?', connectsTo: [] }, { ground, recent: [] })?.line)
       .toBe('의자 하나뿐인 작업실이네요. 일부러 작게 했어요?');
   });
   it.each(['작업실에 대한 영감이네요.', '의자 하나의 작업실입니다.', '당신의 작업실이네요?', '작업실 노트네요.', 'A one-chair studio?'])('refuses %s', line => {
-    expect(gateSaveReaction({ line, connectsTo: [] }, { ground, recent: [] })).toBeNull();
+    expect(gateSaveReaction({ anchor: '작업실', line, connectsTo: [] }, { ground, recent: [] })).toBeNull();
   });
   it('drops a Korean count the saves do not back', () => {
     const recent = [{ id: randomUUID(), savedOn: '2026-10-05' }];
-    expect(gateSaveReaction({ line: '또 작업실 이야기네요. 세 번째예요.', connectsTo: [recent[0]!.id] }, { ground, recent })?.line).toBe('또 작업실 이야기네요.');
-    expect(gateSaveReaction({ line: '또 작업실 이야기네요. 두 번째예요.', connectsTo: [recent[0]!.id] }, { ground, recent })?.line).toBe('또 작업실 이야기네요. 두 번째예요.');
+    expect(gateSaveReaction({ anchor: '작업실', line: '또 작업실 이야기네요. 세 번째예요.', connectsTo: [recent[0]!.id] }, { ground, recent })?.line).toBe('또 작업실 이야기네요.');
+    expect(gateSaveReaction({ anchor: '작업실', line: '또 작업실 이야기네요. 두 번째예요.', connectsTo: [recent[0]!.id] }, { ground, recent })?.line).toBe('또 작업실 이야기네요. 두 번째예요.');
     /* No time zone is known, so a month is never said (code review). */
-    expect(gateSaveReaction({ line: '또 작업실 이야기네요. 10월부터 두 번째예요.', connectsTo: [recent[0]!.id] }, { ground, recent })?.line).toBe('또 작업실 이야기네요.');
+    expect(gateSaveReaction({ anchor: '작업실', line: '또 작업실 이야기네요. 10월부터 두 번째예요.', connectsTo: [recent[0]!.id] }, { ground, recent })?.line).toBe('또 작업실 이야기네요.');
   });
 });
 
@@ -541,14 +683,17 @@ describe('a chat opened on the reaction', () => {
     const selection = { locale: 'en-US' as const, text: 'A studio with one chair.', source: { kind: 'inspiration' as const, id, reaction: true as const } };
     expect(await prepareConversationOpening(t.db as never, p.profileId, selection), 'a reaction that was never written').toBeNull();
     react.mockResolvedValue({ line: 'One chair. Small on purpose?', connectsTo: [] });
-    await writeSaveReaction(t.db as never, { reactToSave: react }, { profileId: p.profileId, inspirationId: id });
+    await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: id });
     const binding = await prepareConversationOpening(t.db as never, p.profileId, selection);
-    expect(binding).toMatchObject({ kind: 'source', reaction: true, source: { kind: 'inspiration', id } });
+    expect(binding).toMatchObject({ kind: 'source', reaction: expect.stringMatching(/^[a-f0-9]{64}$/), source: { kind: 'inspiration', id } });
     expect(JSON.stringify(binding)).not.toContain('Small on purpose');
     expect(await projectConversationOpening(t.db as never, p.profileId, binding)).toMatchObject({ available: true, quote: 'A studio with one chair.', ask: 'One chair. Small on purpose?' });
     expect(await resolveConversationOpening(t.db as never, p.profileId, binding, { display: false })).toMatchObject({ available: true, ask: 'One chair. Small on purpose?' });
     await t.sql`UPDATE save_reactions SET line='One chair. Different words?' WHERE inspiration_id=${id}`;
-    expect(await projectConversationOpening(t.db as never, p.profileId, binding), 'a rewritten line under the old proof').toMatchObject({ available: false });
+    /* A line that no longer matches is not said; the chat still opens on the save. */
+    const drifted = await projectConversationOpening(t.db as never, p.profileId, binding);
+    expect(drifted, 'a rewritten line under the old proof').toMatchObject({ available: true, quote: 'A studio with one chair.' });
+    expect(drifted).not.toHaveProperty('ask');
     expect(await prepareConversationOpening(t.db as never, p.profileId, { ...selection, source: { ...selection.source, question: 'worldInspirationReviewQuestion' } })).toBeNull();
   });
 });

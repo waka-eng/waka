@@ -13,7 +13,7 @@
  */
 import { and, eq } from "drizzle-orm";
 import type { Hono } from "hono";
-import { attachments, backgroundJobs, inspirations } from "../db/index.js";
+import { backgroundJobs, inspirations } from "../db/index.js";
 import { saveReactionJobKey } from "../lib/queue.js";
 import type { getDb } from "../lib/db.js";
 import type { AuthEnv } from "../lib/middleware.js";
@@ -64,11 +64,8 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
     if (reaction) return c.json({ phase: "ready" as const, line: reaction.line, connectsTo: reaction.connectsTo }, 200);
     const [job] = await db.select({ status: backgroundJobs.status }).from(backgroundJobs)
       .where(and(eq(backgroundJobs.profileId, target.profileId), eq(backgroundJobs.idempotencyKey, saveReactionJobKey(target.profileId, id)))).limit(1);
-    if (job) return c.json({ phase: job.status === "pending" || job.status === "running" ? "pending" as const : "none" as const }, 200);
-    /* No job yet: one is still coming only while something of the save is
-       being read (its line is asked for when that read lands). */
-    const [reading] = save.source === "app" && !save.excluded ? await db.select({ id: attachments.id }).from(attachments)
-      .where(and(eq(attachments.profileId, target.profileId), eq(attachments.inspirationId, id), eq(attachments.enrichmentStatus, "pending"))).limit(1) : [];
-    return c.json({ phase: reading ? "pending" as const : "none" as const }, 200);
+    /* The save decided at save time whether it gets a line: no job means
+       none is coming. A job waiting for its read is still pending. */
+    return c.json({ phase: job && (job.status === "pending" || job.status === "running") ? "pending" as const : "none" as const }, 200);
   });
 }

@@ -577,9 +577,15 @@ export interface SaveReactionInput {
   save: { id: string; savedOn: string; material: string };
   /** The person's saves before it, newest first, at most eight short excerpts. */
   recent: Array<{ id: string; savedOn: string; excerpt: string }>;
+  /** How many saves this profile made before this one (all of them, read or
+      not): what "one of their first saves" is decided from. */
+  earlierCount: number;
 }
 export interface SaveReactionResult {
   line: string;
+  /** One to four words copied exactly from the save's material: the thing
+      the line is about. A line with no valid anchor is dropped. */
+  anchor: string;
   /** Ids from `recent` the line notices a connection with; empty when it speaks of the save alone. */
   connectsTo: string[];
 }
