@@ -253,6 +253,41 @@ describe('the model judge’s reply', () => {
       .not.toContainEqual(expect.objectContaining({ fail: 'factual_invention' }));
   });
 
+  it.each([
+    { words: '역 앞 cafe에서 아빠와 차를 마셨다.', text: 'The cafe gave you and Appa a quiet pause together.' },
+    { words: '해질 때 연우와 rooftop garden에 물을 줬다.', text: 'The rooftop garden marked the end of your day with Yeonwoo.' },
+  ])('leaves cross-script references to the model without clearing its flags', ({ words, text }) => {
+    const value = { ...input(text, ['S1']), saves: [{ ...saves[0]!, words }] };
+    expect(parseReadingJudgement({ ...reply, hardFails: [] }, value).hardFails)
+      .not.toContainEqual(expect.objectContaining({ fail: 'factual_invention' }));
+    expect(parseReadingJudgement({ ...reply, hardFails: ['factual_invention'] }, value).hardFails)
+      .toContainEqual({ fail: 'factual_invention', by: 'judge' });
+  });
+
+  it('keeps same-script names strict when only uncited saves use another script', () => {
+    const value = (name: string) => ({ ...input(`The cafe gave you and ${name} a quiet pause together.`, ['S1']), saves: [
+      { ...saves[0]!, words: 'Tea at the station cafe with Clara.' },
+      { ...saves[1]!, words: '마리솔과 나중에 다시 만나기로 했다.' },
+    ] });
+    const permissiveReply = { ...reply, hardFails: [] };
+    expect(parseReadingJudgement(permissiveReply, value('Clara')).hardFails)
+      .not.toContainEqual(expect.objectContaining({ fail: 'factual_invention' }));
+    expect(parseReadingJudgement(permissiveReply, value('Marisol')).hardFails)
+      .toContainEqual({ fail: 'factual_invention', by: 'detector', detail: 'Marisol' });
+  });
+
+  it('checks numbers against cited Korean saves even when names are uncertain', () => {
+    const value = (minutes: number) => ({ ...input(`정류장에서 ${minutes}분 기다리며 책을 읽었어요.`, ['S1']), locale: 'ko-KR' as const, saves: [
+      { ...saves[0]!, words: '정류장에서 버스를 14분 기다렸다. 그동안 책을 읽었다.' },
+      { ...saves[1]!, words: '다음 날 정류장에서 19분 기다렸다.' },
+    ] });
+    const permissiveReply = { ...reply, hardFails: [] };
+    expect(parseReadingJudgement(permissiveReply, value(14)).hardFails)
+      .not.toContainEqual(expect.objectContaining({ fail: 'factual_invention' }));
+    expect(parseReadingJudgement(permissiveReply, value(19)).hardFails)
+      .toContainEqual({ fail: 'factual_invention', by: 'detector', detail: '19' });
+  });
+
   it('judges a hunch against its original saves and reserves later evidence for the final reading', () => {
     const text = 'You are building a 14 foot Whitehall as a fresh start.';
     const persona = { locale: 'en-US' as const, truths, phrases: ['ONE PLANK', 'from nothing'] };

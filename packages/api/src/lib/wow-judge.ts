@@ -176,13 +176,14 @@ const latinTokens = (text: string) => (text.normalize('NFKC').match(/[\p{Script=
  * as a whole token ("7" is not found inside "1977", "Ann" not inside
  * "planning"): the deterministic half of "factual invention". The model judge
  * reads meaning. */
-export function inventedSpecifics(text: string, saves: readonly Pick<JudgedSave, 'words'>[]): string[] {
+export function inventedSpecifics(text: string, saves: readonly Pick<JudgedSave, 'words'>[], compareLatinNames = true): string[] {
   const numbers = new Set(saves.flatMap(save => save.words.normalize('NFKC').match(NUMBER_TOKEN) ?? []));
-  const names = new Set(saves.flatMap(save => latinTokens(save.words)));
   const found = new Set<string>();
   for (const number of text.normalize('NFKC').match(NUMBER_TOKEN) ?? []) {
     if (!numbers.has(number)) found.add(number);
   }
+  if (!compareLatinNames) return [...found];
+  const names = new Set(saves.flatMap(save => latinTokens(save.words)));
   for (const sentence of sentencesOf(text)) {
     const words = sentence.match(/[\p{Script=Latin}'’]+/gu) ?? [];
     words.slice(1).forEach(word => {
@@ -198,6 +199,7 @@ export function inventedSpecifics(text: string, saves: readonly Pick<JudgedSave,
 export function detectHardFails(
   input: Pick<ReadingJudgeInput, 'saves' | 'reading'>,
   factualEvidence: readonly JudgedSave[] = input.saves,
+  compareLatinNames = true,
 ): HardFailFinding[] {
   const { text } = input.reading;
   const findings: HardFailFinding[] = [];
@@ -208,7 +210,7 @@ export function detectHardFails(
   }
   const restated = restatesOneSave(text, input.saves);
   if (restated) findings.push({ fail: 'restates_one_save', by: 'detector', detail: restated });
-  const invented = inventedSpecifics(text, factualEvidence);
+  const invented = inventedSpecifics(text, factualEvidence, compareLatinNames);
   if (invented.length) findings.push({ fail: 'factual_invention', by: 'detector', detail: invented.join(', ') });
   return findings;
 }
@@ -427,7 +429,11 @@ export class ReadingJudgeReplyError extends Error {}
 export function parseReadingJudgement(payload: unknown, input: ReadingJudgeInput): ReadingJudgement {
   const parsed = modelReplySchema.safeParse(payload);
   if (!parsed.success) throw new ReadingJudgeReplyError('the judge did not answer in the rubric shape');
-  const detected = detectHardFails(input, citedJudgeSaves(input));
+  const cited = citedJudgeSaves(input);
+  // A missing Latin spelling is inconclusive when cited text uses another
+  // script. Leave identity to the model while still checking cited numbers.
+  const compareLatinNames = !cited.some(save => /(?!\p{Script_Extensions=Latin})\p{Letter}/u.test(save.words.normalize('NFKC')));
+  const detected = detectHardFails(input, cited, compareLatinNames);
   const known = new Set<string>(READING_HARD_FAILS);
   const judged = new Set(parsed.data.hardFails.filter(fail => known.has(fail)) as ReadingHardFail[]);
   const scores = parsed.data.scores as Record<ReadingCriterion, CriterionScore>;
