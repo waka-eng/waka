@@ -95,6 +95,7 @@ import { VIGNETTE, mix, rgbCss } from "./sprites";
 import type { Measured } from "./measured";
 import { ANTICIPATE_MS, ANTICIPATE_SQ, HOP_MS, hopLift } from "../character/hop";
 import { FLOURISH_SETTLE_MS, FlourishPlayer } from "../character/flourish";
+import { SETTLE_IN_MS, glowAt, glowRamp, type GlowRamp } from "../character/walk";
 import { BODY_TIERS, EYE_INK, EYE_LON, EYE_R, EYE_SHUT, FLARE_REACH, FLARE_SECONDS, FLARE_SPREAD, FACE_R, GAZE_LAT, GLASS_MAGNIFY, NUB_DIM, NUB_LIT, NUB_LON, NUB_R_DIM, NUB_R_LIT, NUB_X, NUB_Y, THINK_EYE_X, THINK_EYE_Y, THINK_SQUINT, bodyPath, drawGlasses, glassLenses } from "../character/raster";
 import { agentBeing, OWNER_BEING, unit, type Being } from "../character/body";
 import { hasDial, hasSky, spaceKey, type Space } from "../space-kinds";
@@ -745,6 +746,19 @@ export interface SimApi {
    * starts from the body waits on this, so it starts from a body at rest.
    */
   settleMoves: (done?: () => void) => void;
+  /**
+   * The walk home has just handed the creature back, drawn in the rest pose
+   * at `creatureAt`. The world's next frame is that same rest pose, and its
+   * idle (bob, breath, lean, gaze, its own light and the aura) comes back
+   * over `SETTLE_IN_MS` instead of all in one frame (`character/walk.ts`).
+   */
+  settleIn: () => void;
+  /**
+   * A walk into Principles has just taken the body (the walk draws it now).
+   * The world goes on painting its glow alone, fading over `SETTLE_IN_MS`,
+   * so the light goes down the curve `settleIn` brings it back up.
+   */
+  settleOut: () => void;
   /**
    * Where the reading panel should sit beside the focused orb — and, only if
    * the orb would otherwise be off-screen or behind the panel, a camera nudge
@@ -1955,6 +1969,17 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       flourishes: new FlourishPlayer(),
       /** Waiting on the moves to land (`settleMoves`). */
       landed: [] as Array<{ tell: () => void; backstop: number }>,
+      /* THE GLOW'S HAND OVERS (`SimApi.settleIn` / `settleOut`): a ramp of
+         how much of its life and light the world shows, from what it was
+         showing to all (walk home) or none (walk in); null once it lands.
+         `glowShown` is the strength last painted (0 while nothing of it is),
+         so a ramp always starts where the eye is; `glowX`/`glowY` are where
+         the body last stood in the world, bob, hop and move included, which
+         is where a glow left behind stays while it fades. */
+      glowRamp: null as GlowRamp | null,
+      glowShown: 1,
+      glowX: 0,
+      glowY: 0,
       /* STEPPING ASIDE: `aside` is where it wants to be (0 or a raise in
          px, negative is up), `asideNow` where it is, eased. */
       aside: 0,
@@ -4124,6 +4149,19 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
        */
       const lit = auraLit();
       const bodyLit = clamp01(0.55 + lit * 0.45);
+      /* HANDED BACK AT REST (`SimApi.settleIn`, `character/walk.ts`). The
+         walk home ends on the rest pose, fully lit and with no aura, so at
+         `settle` 0 every idle term below is zero and the body is at full
+         light, and they all come back together as it rises to 1. */
+      const glowNow = performance.now();
+      if (companion.glowRamp && glowNow - companion.glowRamp.at >= SETTLE_IN_MS) companion.glowRamp = null;
+      const ramp = companion.glowRamp;
+      const glow = glowAt(ramp, glowNow);
+      /* The body back without a walk home (a close with no walk): it is
+         simply there, as it always was, and nothing is still fading. */
+      const settle = !asideRef.current && ramp && ramp.to === 0 ? 1 : glow;
+      if (!asideRef.current && ramp && ramp.to === 0) companion.glowRamp = null;
+      const shownLit = lerp(1, bodyLit, settle);
       /* Whose form it is wearing where the camera is right now — the body, the
          silhouette its features clip to, and the halo, all from one place so
          they can never disagree about which being is on screen. */
@@ -4173,13 +4211,51 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
          `.jar--aside` simply does not paint the bubble. Its ground, its
          vignette and its dust keep drawing, which is the whole point: they
          are what the page is standing on now. */
+      /* the aura: layered pastel blooms at different radii, drifting on
+         slow independent orbits. Additive, so it reads as emitted light.
+         `strength` scales it as a whole: 1 at home, rising after the walk
+         home hands the creature back and falling as a walk takes it away. */
+      const paintAura = (x: number, y: number, strength: number) => {
+        ctx!.globalCompositeOperation = "lighter";
+        const auraR = companion.size * lerp(1.25, 2.1, lit) * (1 + companion.flare * FLARE_SPREAD);
+        for (let i = 0; i < 4; i++) {
+          const ph = t * (0.16 + i * 0.05) + i * 1.9;
+          const off = view.reduced ? 0 : companion.size * 0.08;
+          const rr = auraR * (0.72 + i * 0.11);
+          /* multiply on paper tints rather than emits, so it needs more of the
+             halo to carry the same reading of "inspired" */
+          ctx!.globalAlpha = lerp(0.1, 0.55, lit) * (0.55 - i * 0.08) * strength;
+          ctx!.drawImage(
+            wear.aura[i],
+            x + Math.cos(ph) * off - rr,
+            y + Math.sin(ph) * off - rr,
+            rr * 2,
+            rr * 2,
+          );
+        }
+      };
+      /* ═══ AND THE LIGHT GOES WITH IT, NOT OFF ═══════════════════════════
+         A walk into Principles takes the body at once (the walk draws it from
+         here on), but the body is all it draws: the glow used to vanish in
+         that same frame. So for `SETTLE_IN_MS` after `SimApi.settleOut` the
+         world keeps painting the glow alone, where the creature stands, and
+         lets it go down the settle curve the walk home brings it back up. */
+      if (asideRef.current) {
+        const fading = ramp && ramp.to === 0 ? glow : 0;
+        if (fading > 0) {
+          paintAura(companion.glowX, companion.glowY, fading);
+          ctx!.globalCompositeOperation = "source-over";
+          ctx!.globalAlpha = 1;
+        }
+        companion.glowShown = fading;
+      }
       if (!asideRef.current && companion.y - cam.y > -companion.size * 2 && companion.y - cam.y < view.h + companion.size * 2) {
         /* the bob rides its own integrated phase: while the companion leads
            it quickens toward a walk, and at rest it is the hover it was */
         /* THE FLOAT BECOMES A TICK. A sine is how something alive hovers; a
            machine's body arrives on frames. Same amplitude, same rate — only
            the resolution of the movement changes, which is the whole idea. */
-        const bobRaw = view.reduced ? 0 : Math.sin(companion.bobPh) * 4 * stir.amp;
+        const bobRaw = view.reduced ? 0 : Math.sin(companion.bobPh) * 4 * stir.amp * settle;
         /* the step grows with how far into the machine's mind we are: one
            pixel of quantisation at the boundary, four at the far side */
         const bobStep = 1 + mech * 3;
@@ -4256,11 +4332,11 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
            bloom; this is the body, and a body may act.) */
         const sq = view.reduced
           ? 0
-          : Math.sin(companion.bobPh + 1.5) *
+          : (Math.sin(companion.bobPh + 1.5) *
               0.022 *
               Math.max(MOOD_BOB_FLOOR, 1 + companion.mood * MOOD_BOB) -
             companion.pitch * PITCH_STRETCH +
-            companion.ant +
+            companion.ant) * settle +
             (move?.sq ?? 0);
         const bw = companion.size * (1 + sq) * (move?.sx ?? 1);
         const bh = companion.size * (1 - sq) * (move?.sy ?? 1);
@@ -4290,28 +4366,16 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
            here rather than in a document because the next person to put
            the two screenshots side by side will reach for exactly this
            number. */
-        const auraR = companion.size * lerp(1.25, 2.1, lit) * (1 + companion.flare * FLARE_SPREAD);
-        for (let i = 0; i < 4; i++) {
-          const ph = t * (0.16 + i * 0.05) + i * 1.9;
-          const off = view.reduced ? 0 : companion.size * 0.08;
-          const rr = auraR * (0.72 + i * 0.11);
-          /* multiply on paper tints rather than emits, so it needs more of the
-             halo to carry the same reading of "inspired" */
-          ctx!.globalAlpha = lerp(0.1, 0.55, lit) * (0.55 - i * 0.08);
-          ctx!.drawImage(
-            wear.aura[i],
-            charSX + Math.cos(ph) * off - rr,
-            cyC + Math.sin(ph) * off - rr,
-            rr * 2,
-            rr * 2,
-          );
-        }
+        paintAura(charSX, cyC, settle);
+        companion.glowShown = settle;
+        companion.glowX = charSX;
+        companion.glowY = cyC;
 
         /* one mote on its way to the sky: the message, made of light */
         if (!view.reduced) {
           for (let i = 0; i < 4; i++) {
             if (riseA[i] <= 0) continue;
-            ctx!.globalAlpha = clamp01(riseA[i]) * 0.55;
+            ctx!.globalAlpha = clamp01(riseA[i]) * 0.55 * settle;
             ctx!.drawImage(pal.mote, charSX + riseX[i] - 3.5, cyC + riseY[i] - 3.5, 7, 7);
           }
         }
@@ -4327,7 +4391,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
           for (let i = 0; i < 10; i++) {
             if (upA[i] <= 0) continue;
             upDrawn++;
-            ctx!.globalAlpha = upA[i] * 0.5;
+            ctx!.globalAlpha = upA[i] * 0.5 * settle;
             ctx!.drawImage(pal.mote, charSX + upX[i] - 3, cyC + upY[i] - 3, 6, 6);
           }
         }
@@ -4363,10 +4427,10 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         const thinkLean = companion.thinkNow * (THINK_TILT + Math.sin(now / THINK_SWAY_MS) * THINK_SWAY);
         const lean = view.reduced
           ? 0
-          : clamp(companion.off / DRAG_LEAD_PX, -1, 1) * 0.045 +
+          : (clamp(companion.off / DRAG_LEAD_PX, -1, 1) * 0.045 +
             clamp(companion.pitch, -1, 1) * 0.02 +
             companion.attendHold +
-            thinkLean;
+            thinkLean) * settle;
         const turn = lean + (move?.rot ?? 0);
         if (turn !== 0) ctx!.rotate(turn);
 
@@ -4399,8 +4463,8 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
            dead — the nubs are anatomy, so there is no state in which they are
            not painted — and the constant was the only thing still implying
            otherwise. */
-        const nubR = companion.size * lerp(NUB_R_DIM, NUB_R_LIT, bodyLit);
-        const nubRgb = mix(NUB_DIM, NUB_LIT, bodyLit);
+        const nubR = companion.size * lerp(NUB_R_DIM, NUB_R_LIT, shownLit);
+        const nubRgb = mix(NUB_DIM, NUB_LIT, shownLit);
         const nubFront = rgbCss(nubRgb, 1);
         /* the far side of a form is darker than the near side */
         const nubBack = rgbCss(mix(nubRgb, [0, 0, 0], 0.15), 1);
@@ -4476,6 +4540,14 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
           ctx!.globalAlpha = formMix;
           ctx!.drawImage(wear.body[bodyTier], -bw / 2, -bh / 2, bw, bh);
           ctx!.globalAlpha = 1;
+        } else if (settle < 1 && bodyTier !== BODY_TIERS - 1) {
+          /* HANDED BACK FULLY LIT, the way the walk drew it, and down to its
+             own tier as the idle comes in: the same opaque ground under a
+             fade as the dissolve above, so the body is never see-through. */
+          ctx!.drawImage(wear.body[BODY_TIERS - 1], -bw / 2, -bh / 2, bw, bh);
+          ctx!.globalAlpha = settle;
+          ctx!.drawImage(wear.body[bodyTier], -bw / 2, -bh / 2, bw, bh);
+          ctx!.globalAlpha = 1;
         } else {
           ctx!.drawImage(wear.body[bodyTier], -bw / 2, -bh / 2, bw, bh);
         }
@@ -4522,9 +4594,14 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
            the yaw is a longitude one: it moves them across the face, and it
            foreshortens as it approaches the pole. Independent of the yaw
            term, so a diagonal composes rather than fights. */
-        const lat = clamp(-companion.pitch * PITCH_LOOK + companion.eyeY * GAZE_LAT, -0.9, 0.9);
+        /* Handed back, the eyes come home with the walk and drift again with
+           the rest of the idle; a blink waits for the same settle. */
+        const gazeX = companion.eyeX * settle;
+        const gazeY = companion.eyeY * settle;
+        const blinkNow = companion.blink * settle;
+        const lat = clamp((-companion.pitch * PITCH_LOOK + companion.eyeY * GAZE_LAT) * settle, -0.9, 0.9);
         const cosLat = Math.cos(lat);
-        const eyY = -bh * 0.06 + Math.sin(lat) * bh * FACE_R + companion.eyeY;
+        const eyY = -bh * 0.06 + Math.sin(lat) * bh * FACE_R + gazeY;
         /* WHERE THE LENSES SIT, worked out before the eyes so their tint can
            go UNDER them. A lens sits where its eye RESTS, not where it looks:
            glasses stay on the face while the eyes move behind them. */
@@ -4543,9 +4620,9 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
           const ca = Math.cos(a);
           if (ca <= 0) continue;
           /* at the edge a blink is a flicker, so it is suppressed there */
-          const eh = (ca < 0.3 ? 1 : Math.max(EYE_SHUT, 1 - companion.blink)) * lerp(1, THINK_SQUINT, companion.thinkNow);
+          const eh = (ca < 0.3 ? 1 : Math.max(EYE_SHUT, 1 - blinkNow)) * lerp(1, THINK_SQUINT, companion.thinkNow);
           ctx!.globalAlpha = clamp01(ca / Math.sin(0.25));
-          const ex = Math.sin(a) * bw * FACE_R * cosLat + companion.eyeX * ca;
+          const ex = Math.sin(a) * bw * FACE_R * cosLat + gazeX * ca;
           if (formMachine) {
             /*
              * A MACHINE'S EYE IS MADE OF CELLS, AND SO IS ITS BLINK.
@@ -4573,7 +4650,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
             const cx = bw / MACHINE_CELLS;
             const cy = bh / MACHINE_CELLS;
             const wC = Math.max(1, Math.round(2 * Math.max(ca * cosLat, 0.5)));
-            const shut = ca >= 0.3 && companion.blink > 0.5;
+            const shut = ca >= 0.3 && blinkNow > 0.5;
             const hC = shut ? 1 : Math.max(1, Math.round(2 * Math.max(cosLat, 0.5)));
             ctx!.fillRect(
               Math.round((ex - (wC * cx) / 2) / cx) * cx,
@@ -5159,7 +5236,8 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
 
       // Route restoration and profile travel still need to reach their rest
       // edge under an open page. Ambient drift does not need another frame.
-      if (covered && resting() && gesture.snapAt <= 0) {
+      /* A glow still fading after a walk took the body needs its frames. */
+      if (covered && resting() && gesture.snapAt <= 0 && !(companion.glowRamp && performance.now() - companion.glowRamp.at < SETTLE_IN_MS)) {
         clock.running = false;
         cancelAnimationFrame(clock.raf);
         return;
@@ -5982,6 +6060,19 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
           y: box.top + companion.y + companion.lift + companion.asideNow - cam.y + (move?.lift ?? 0),
           size: companion.size,
         };
+      },
+      /* Both ramps start from what was last painted, never from 1 or 0, so
+         a walk begun within `SETTLE_IN_MS` of the other one carries the
+         glow on from where it is. */
+      settleIn: () => {
+        if (view.reduced) return;
+        companion.glowRamp = glowRamp(companion.glowShown, 1, performance.now());
+        wake();
+      },
+      settleOut: () => {
+        if (view.reduced) return;
+        companion.glowRamp = glowRamp(companion.glowShown, 0, performance.now());
+        wake();
       },
       stepAside: (on: boolean) => {
         /* Up by most of a body: enough to clear a question asked beneath it

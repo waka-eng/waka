@@ -9,6 +9,7 @@ import { PrinciplesGround } from "./PrinciplesGround";
 import { Companion, type CompanionHandle } from "./Companion";
 import { TimelessSky } from "./TimelessSky";
 import { CrossingCompanion, type CreatureSpot } from "./CrossingCompanion";
+import { SETTLE_IN_MS } from "../character/walk";
 import { readProfileText, writeProfileText } from "../lib/profile-storage";
 import { createFeedback, fetchPrinciples, type ApiPrinciple } from "../lib/api";
 import { formatMessage, t, type SupportedLocale } from "../lib/locales";
@@ -66,7 +67,9 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
   /** The walk finished; on the way out, the page may go. Names the crossing
       it finished, so Home lets go of that one and never of a newer crossing
       (the opposite way) that replaced it meanwhile. */
-  onCrossed?: (crossed: { going: "in" | "out"; home: CreatureSpot | null } | null) => void;
+  /** `walked` is true only when a walk was drawn to its end: a crossing let
+      go without one (no spot to walk from, a turn round) hands nothing back. */
+  onCrossed?: (crossed: { going: "in" | "out"; home: CreatureSpot | null } | null, walked?: boolean) => void;
 }): JSX.Element {
   const say = useCallback((key: Parameters<typeof t>[1]) => t(locale, key), [locale]);
   /* Android's back and iOS's edge swipe still close the page, now that no
@@ -106,6 +109,15 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
      same object for the whole stay, so finishing a walk never restarts it. */
   const [walk, setWalk] = useState(() => (crossing?.home ? { ...crossing, from: crossing.home } : null));
   const [walking, setWalking] = useState(walk !== null);
+  /* THE PAGE CREATURE'S LIGHT COMES UP ONCE, AS THE WALK IN HANDS IT OVER,
+     and the class goes with the settle: a creature laid out later (the
+     principles arriving, the seats filling) is not lit up again. */
+  const [lightIn, setLightIn] = useState(false);
+  useEffect(() => {
+    if (!lightIn) return undefined;
+    const done = window.setTimeout(() => setLightIn(false), SETTLE_IN_MS);
+    return () => window.clearTimeout(done);
+  }, [lightIn]);
   /** Which crossing the walk on screen is for: what its end lets go of. */
   const walkFor = useRef(crossing);
   /** A walk home was turned round before the creature left the page: the
@@ -213,7 +225,7 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
   }, [load]);
 
   return (
-    <div className={`waka-page waka-page--timeless${walking && walk ? ` waka-page--crossing waka-page--crossing-${walk.going}` : ""}`}>
+    <div className={`waka-page waka-page--timeless${walking && walk ? ` waka-page--crossing waka-page--crossing-${walk.going}` : ""}${lightIn ? " waka-page--crossed" : ""}`}>
       {/* TIME PASSING, ONCE, AS YOU ARRIVE — see `TimelessSky`. While the
           creature walks, the sky is what moves past it. */}
       <TimelessSky travel={walk ? { dir: walk.going === "in" ? 1 : -1, going: walk.going } : null} />
@@ -234,7 +246,8 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
               if (page) setHeldAt({ dx: walk.from.x - page.x, dy: walk.from.y - page.y, scale: walk.from.size / page.size });
             }
             setWalking(false);
-            onCrossed?.(walkFor.current);
+            if (walk.going === "in") setLightIn(true);
+            onCrossed?.(walkFor.current, true);
           }}
         />
       ) : null}

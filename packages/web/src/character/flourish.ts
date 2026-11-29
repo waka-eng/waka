@@ -9,7 +9,7 @@
  * next line plays one of these, never the one it played last. Each is a pure
  * function of time through it, read by the world's loop.
  */
-import { clamp01 } from "../lib/num";
+import { clamp01, smoothstep } from "../lib/num";
 import { hopLift } from "./hop";
 
 export const FLOURISHES = [
@@ -82,8 +82,12 @@ export function flourishPose(kind: Flourish, t: number, size: number): FlourishP
       /* a quick excited shiver */
       return pose({ dx: Math.sin(u * Math.PI * 16) * size * 0.025 * fade, sq: Math.sin(u * Math.PI * 16) * 0.02 * fade });
     case "float":
-      /* drifts up slowly, holds, and sinks back like a balloon let go */
-      return pose({ lift: -Math.pow(arc(u), 0.6) * size * 0.3, rot: Math.sin(u * Math.PI * 2) * 0.06 });
+      /* drifts up slowly, holds, and sinks back like a balloon let go. The
+         hold is a smoothstep of the arc, flat at the top and still at both
+         ends: it was `pow(arc, 0.6)`, whose slope is infinite at 0 and 1, so
+         the balloon dropped its last 6px in one frame and hit the ground
+         (founder, 2026-11-28: "super abrupt and not natural"). */
+      return pose({ lift: -smoothstep(arc(u)) * size * 0.3, rot: Math.sin(u * Math.PI * 2) * 0.06 });
     case "stretch": {
       /* a long sleepy stretch up, then a relaxed squish */
       const up = u < 0.55 ? arc(u / 1.1) : arc(0.5) * (1 - (u - 0.55) / 0.45);
@@ -159,7 +163,6 @@ export const FLOURISH_LAYERS = 3;
 export const FLOURISH_SETTLE_MS = 240;
 
 const TURN = Math.PI * 2;
-const smoothstep = (u: number) => u * u * (3 - 2 * u);
 /** The moves that turn the body all the way round, and which way (+1 is the twirl's way). */
 const WHOLE_TURN: Partial<Record<Flourish, 1 | -1>> = { twirl: 1, backflip: -1 };
 
