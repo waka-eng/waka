@@ -15,7 +15,7 @@
  *   --label=name           report name (default: fake or live)
  *   --judge=heuristic      force the lexical judge (live default is the model judge)
  *   --embeddings=hash      live only: skip the live embedding road
- *   --max-calls=n          live only: refuse to make more than n model calls (default 800)
+ *   --max-calls=n          live only: at most n paid calls in all: pipeline, judge and embedding (default 800)
  *   --out=dir              report directory (default work/wow-eval)
  *
  * SAFETY, in order:
@@ -93,20 +93,32 @@ const selected = requested ? personas.filter(persona => requested.includes(perso
 const label = flag('label') ?? (live ? 'live' : 'fake');
 if (!/^[a-z0-9-]+$/u.test(label)) refuse('--label may use a to z, 0 to 9 and hyphens only');
 
-/** Counts and caps every model call in live mode. A Proxy, so an optional
- * method the provider lacks stays absent: the reading harness only runs its
- * three candidates when `judgeTopOfMindCandidates` exists. */
-function capped(provider: ModelProvider, limit: number): { provider: ModelProvider; calls: () => number } {
-  let calls = 0;
-  const wrapped = new Proxy(provider, { get(target, key, receiver) {
+/**
+ * ONE CAP FOR EVERY PAID CALL. `--max-calls` bounds pipeline model calls,
+ * reading-judge calls and live embedding calls together, and the report
+ * counts each kind separately. A call over the cap throws before it is sent.
+ */
+type CallKind = 'pipeline' | 'judge' | 'embedding';
+const callCounts: Record<CallKind, number> = { pipeline: 0, judge: 0, embedding: 0 };
+let callLimit = Number.POSITIVE_INFINITY;
+function spendCall(kind: CallKind): void {
+  const total = callCounts.pipeline + callCounts.judge + callCounts.embedding;
+  if (total >= callLimit) throw new Error(`call cap of ${callLimit} reached (pipeline ${callCounts.pipeline}, judge ${callCounts.judge}, embedding ${callCounts.embedding})`);
+  callCounts[kind] += 1;
+}
+
+/** A Proxy, so an optional method the provider lacks stays absent: the
+ * reading harness only runs its three candidates when
+ * `judgeTopOfMindCandidates` exists. */
+function capped(provider: ModelProvider): ModelProvider {
+  return new Proxy(provider, { get(target, key, receiver) {
     const value = Reflect.get(target, key, receiver);
     if (typeof value !== 'function') return value;
     return async (...input: unknown[]) => {
-      if (++calls > limit) throw new Error(`model call cap of ${limit} reached`);
+      spendCall('pipeline');
       return (value as (...a: unknown[]) => unknown).apply(target, input);
     };
   } });
-  return { provider: wrapped, calls: () => calls };
 }
 
 async function liveEmbeddingClient() {
@@ -117,31 +129,35 @@ async function liveEmbeddingClient() {
   const real = new OpenRouterEmbedding2Candidate();
   /* Renamed so derivation takes the plain matching path: the Model2 path needs
      a claimed queue request, which is the enrollment this eval steps around. */
-  return { client: { model: 'reading-eval-embedding2-proxy', dimensions: real.dimensions, embed: (input: string) => real.embed(input) },
+  return { client: { model: 'reading-eval-embedding2-proxy', dimensions: real.dimensions,
+    embed: (input: string) => { spendCall('embedding'); return real.embed(input); } },
     name: 'embedding2 via OpenRouter (proxy space)' };
 }
 
 const startedAt = new Date().toISOString();
 let pipelineName: string, judgeName: string;
-let provider: ModelProvider, calls: () => number = () => 0;
+let provider: ModelProvider;
 let embedding: { client: ReturnType<typeof createFakeEmbeddingClient> | { model: string; dimensions: number; embed(input: string): Promise<number[]> }; name: string };
 let judge: Awaited<ReturnType<typeof createStrongestReadingJudge>>;
 
 if (live) {
   const { getDefaultModelProvider } = await import('../../packages/api/src/lib/model-provider.js');
   const { configuredGenerationProvider } = await import('../../packages/api/src/lib/model-routing.js');
-  const limit = Number(flag('max-calls') ?? '800');
-  if (!Number.isInteger(limit) || limit < 1) refuse('--max-calls must be a positive integer');
+  callLimit = Number(flag('max-calls') ?? '800');
+  if (!Number.isInteger(callLimit) || callLimit < 1) refuse('--max-calls must be a positive integer');
   /* Production's road unless the runner chose another: deployed stages take
      WAKA_GENERATION_PROVIDER and the task models from infra/model-profile.json. */
   const { default: profile } = await import('../../infra/model-profile.json', { with: { type: 'json' } });
   process.env.WAKA_GENERATION_PROVIDER ||= profile.WAKA_GENERATION_PROVIDER;
   let real: ModelProvider;
   try { real = await getDefaultModelProvider(); } catch (error) { refuse(error instanceof Error ? error.message : 'the model provider is not configured'); }
-  const wrapped = capped(real, limit);
-  provider = wrapped.provider; calls = wrapped.calls;
+  provider = capped(real);
   embedding = await liveEmbeddingClient();
-  judge = flag('judge') === 'heuristic' ? createHeuristicReadingJudge() : await createStrongestReadingJudge();
+  if (flag('judge') === 'heuristic') judge = createHeuristicReadingJudge();
+  else {
+    const model = await createStrongestReadingJudge();
+    judge = { name: model.name, judge: input => { spendCall('judge'); return model.judge(input); } };
+  }
   pipelineName = `production provider (${configuredGenerationProvider()}), embeddings: ${embedding.name}`;
 } else {
   provider = createFakeModelProvider();
@@ -160,23 +176,23 @@ scoped.searchParams.set('options', `-c search_path=${database.schemaName}`);
 process.env.DB_CONNECTION_URL = scoped.toString();
 
 const runs: PersonaRun[] = [];
-let judgeCalls = 0;
 try {
   for (const persona of selected) {
     console.log(`[eval:wow] ${persona.id}: ${persona.saves.length} saves`);
     const result = await runPersonaPipeline(database, persona, { provider, embeddingClient: embedding.client, assessments });
-    const readings = [];
+    const readings: PersonaRun['readings'] = [];
+    const unjudged: NonNullable<PersonaRun['unjudged']> = [];
     for (const reading of result.readings) {
       try {
-        judgeCalls += 1;
         const judgement = await judge.judge({ locale: persona.locale, saves: result.saves, reading, truths: persona.truths, phrases: persona.phrases });
         readings.push({ reading, judgement });
       } catch (error) {
-        result.notes.push(`judge failed on a ${reading.path}: ${errorLine(error)}`);
+        // Written but not scored: kept, shown and counted, never a zero.
+        unjudged.push({ reading, error: errorLine(error) });
       }
     }
     runs.push({ personaId: persona.id, name: persona.name, locale: persona.locale, saveCount: persona.saves.length,
-      truths: persona.truths.map(({ id, claim }) => ({ id, claim })), readings, pipelineNotes: result.notes, signals: result.signals });
+      truths: persona.truths.map(({ id, claim }) => ({ id, claim })), readings, unjudged, pipelineNotes: result.notes, signals: result.signals });
   }
 } finally {
   await database.cleanup();
@@ -191,10 +207,13 @@ const outDir = resolve(flag('out') ?? 'work/wow-eval');
 mkdirSync(outDir, { recursive: true });
 const stamp = live ? `-${startedAt.replace(/[:.]/gu, '-')}` : '';
 const base = resolve(outDir, `${label}${stamp}`);
-writeFileSync(`${base}.json`, `${JSON.stringify({ meta, summary, runs, modelCalls: calls(), judgeCalls }, null, 2)}\n`);
-writeFileSync(`${base}.md`, `${renderReadingReport(meta, runs, summary)}\n`);
+const calls = { ...callCounts, limit: Number.isFinite(callLimit) ? callLimit : null };
+writeFileSync(`${base}.json`, `${JSON.stringify({ meta, summary, runs, calls }, null, 2)}\n`);
+const callLine = `Calls: ${calls.pipeline} pipeline, ${calls.judge} judge, ${calls.embedding} embedding${calls.limit ? ` (cap ${calls.limit})` : ''}.`;
+writeFileSync(`${base}.md`, `${renderReadingReport(meta, runs, summary)}\n${live ? `\n${callLine}\n` : ''}`);
 
-console.log(`[eval:wow] ${summary.readingCount} readings, ${summary.passedCount} passed hard fails, mean total ${summary.meanTotal ?? 'n/a'}, recall@truth ${summary.recallAtTruth}`);
+console.log(`[eval:wow] ${summary.readingCount} readings judged, ${summary.unjudgedCount} unjudged, ${summary.passedCount} passed hard fails, mean total ${summary.meanTotal ?? 'n/a'}, recall@truth ${summary.recallAtTruth}`);
 if (summary.personasWithoutReading.length) console.log(`[eval:wow] no reading for: ${summary.personasWithoutReading.join(', ')}`);
-if (live) console.log(`[eval:wow] model calls: ${calls()} pipeline, ${judgeCalls} judge`);
+if (summary.personasUnjudged.length) console.log(`[eval:wow] readings written but none judged for: ${summary.personasUnjudged.join(', ')}`);
+if (live) console.log(`[eval:wow] ${callLine}`);
 console.log(`[eval:wow] report: ${base}.md`);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readingQualityIssue, readingSpecificityIssue, reusesConcreteSourceWord, reviewReadingEntries, type TopOfMindQualityContext } from './top-of-mind-quality.js';
+import { hangulVerbForm, readingQualityIssue, readingSpecificityIssue, reusesConcreteSourceWord, reviewReadingEntries, sameStem, type TopOfMindQualityContext } from './top-of-mind-quality.js';
 import { buildTopOfMindReviewRequest } from '../queue/gemini.js';
 import { goodReadings, horoscopeReadings, type SpecificReadingFixture } from '../../test/fixtures/specific-readings.js';
 import type { TopOfMindReviewInput } from './model-provider.js';
@@ -115,5 +115,38 @@ describe('the slips go to the reviewer', () => {
     const request = buildTopOfMindReviewRequest(sent!);
     expect(request.systemInstruction!.parts[0]!.text).toContain('specific: would a stranger reading this entry recognise THIS person');
     expect(request.contents[0]!.parts[0]!.text).toContain(fixture.reading);
+  });
+});
+
+describe('the concrete-word pre-check, at its edges', () => {
+  it('calls a reading generic when its saves hold no concrete word at all', () => {
+    expect(reusesConcreteSourceWord('You keep the Whitehall plans close.', [])).toBe(false);
+    expect(reusesConcreteSourceWord('You keep the Whitehall plans close.', ['the and of', '...'])).toBe(false);
+  });
+
+  it('does not treat a text with no letters as Korean, or exempt it', () => {
+    expect(reusesConcreteSourceWord('...', ['엄마 가게 냉장고가 또 고장났대.'])).toBe(false);
+    expect(reusesConcreteSourceWord('2026', ['엄마 가게 냉장고가 또 고장났대.'])).toBe(false);
+  });
+
+  it('exempts only a reading whose script really differs from its saves', () => {
+    expect(reusesConcreteSourceWord('엄마의 가게와 협탁이 같은 이야기예요.', ['Ordered the Whitehall plans.'])).toBe(true);
+    expect(reusesConcreteSourceWord('You value growth.', ['Ordered the Whitehall plans.', '엄마 가게'])).toBe(false);
+  });
+
+  it('reads a common verb form as no word at all, so a Korean horoscope is generic', () => {
+    expect(hangulVerbForm('있었어요')).toBe(true);
+    expect(hangulVerbForm('하윤이')).toBe(false);
+    expect(reusesConcreteSourceWord('당신은 늘 무언가를 찾고 있었어요', ['어제도 거기 있었어요. 하고 싶은 게 많았다.'])).toBe(false);
+    expect(reusesConcreteSourceWord('영도대교를 건너면 숨이 막혀요', ['영도는 다리 건너는 순간부터 숨이 막혀.'])).toBe(true);
+  });
+
+  it('matches a Latin stem only across an inflection, not a shared prefix', () => {
+    expect(sameStem('hospital', 'hospitals')).toBe(true);
+    expect(sameStem('refasten', 'refastening')).toBe(true);
+    expect(sameStem('steady', 'steadiest')).toBe(true);
+    expect(sameStem('understand', 'underwater')).toBe(false);
+    expect(sameStem('interesting', 'internet')).toBe(false);
+    expect(sameStem('present', 'presentation')).toBe(false);
   });
 });

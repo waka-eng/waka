@@ -35,7 +35,7 @@
 import { z } from 'zod';
 
 import { fence } from './prompt-fence.js';
-import { copiesSource, readingWords, reusesConcreteSourceWord, sameStem } from './top-of-mind-quality.js';
+import { copiesSource, readingWords, reusesConcreteSourceWord, sameStem, usesDash } from './top-of-mind-quality.js';
 import type { SupportedLocale } from './locales.js';
 
 export const READING_CRITERIA = ['specific', 'surprising', 'connective', 'tension_or_change', 'evidenced', 'confident'] as const;
@@ -97,17 +97,25 @@ export interface ReadingJudgement {
 // Deterministic hard-fail detectors
 // ---------------------------------------------------------------------------
 
-/** The repo's copy rule (`no-dashes-in-copy.test.ts`): an em or en dash, or a
- * spaced hyphen standing in for punctuation. Hyphenated words are fine. */
-const DASH_PUNCTUATION = /[—–]|\s[-‐‑]\s|^[-‐‑]\s/mu;
-
+/** The publication gate's own dash rule (`usesDash` in top-of-mind-quality.ts),
+ * so the eval and production can never disagree about a dash. */
 export function usesDashPunctuation(text: string): boolean {
-  return DASH_PUNCTUATION.test(text);
+  return usesDash(text);
 }
 
 /** A check tag after a claim ("..., am I close?") is not a question in place
  * of a claim: the hunch is worded that way on purpose (insight goal, phase 3). */
 const CHECK_TAG = /(?:[,.]\s*|\s+)(?:am i close|am i right|is that (?:right|close|it)|does that (?:fit|sound right)|right|맞(?:아요|나요|죠|을까요|지|니)|가까워요|가까운가요|어때요|그렇죠)\s*[?？]\s*$/iu;
+
+/** What is left after a check tag is still a question when it opens with an
+ * interrogative or an inverted auxiliary, or ends in a Korean question ending. */
+const LATIN_QUESTION_OPENING = /^(?:do|does|did|is|are|was|were|am|what|why|how|when|where|who|whom|whose|which|can|could|will|would|should|shall|have|has|had|may|might|must|isn['’]t|aren['’]t|don['’]t|doesn['’]t|didn['’]t|won['’]t|wouldn['’]t|can['’]t)\b/iu;
+const HANGUL_QUESTION_ENDING = /(?:까|까요|나요|니|냐|가요|는지|은지|을까|ㄹ까|은가|는가|던가|어요\s*아니면|죠)\s*[,.]?\s*$/u;
+
+export function readsAsQuestion(text: string): boolean {
+  const trimmed = text.trim();
+  return LATIN_QUESTION_OPENING.test(trimmed) || HANGUL_QUESTION_ENDING.test(trimmed);
+}
 
 function sentencesOf(text: string): string[] {
   return text.normalize('NFKC').split(/(?<=[.!?。！？])\s+|\n+/u).map(part => part.trim()).filter(Boolean);
@@ -123,7 +131,8 @@ export function questionInsteadOfInsight(text: string): boolean {
     const claim = sentence.replace(CHECK_TAG, '').trim();
     // A bare tag ("Am I close?") after a declarative sentence is fine; the
     // declarative sentence already returned false above.
-    return claim === sentence.trim() || claim.length === 0 || /[?？]\s*$/u.test(claim);
+    // "Are you leaving, right?" is still only a question once the tag is gone.
+    return claim === sentence.trim() || claim.length === 0 || /[?？]\s*$/u.test(claim) || readsAsQuestion(claim);
   });
 }
 
@@ -154,18 +163,26 @@ export function restatesOneSave(text: string, saves: readonly Pick<JudgedSave, '
 
 /** Numbers and mid-sentence capitalised names no save contains: the
  * deterministic half of "factual invention". The model judge reads meaning. */
+const NUMBER_TOKEN = /\d+(?:[.,]\d+)?/gu;
+const latinTokens = (text: string) => (text.normalize('NFKC').match(/\p{Script=Latin}+/gu) ?? []).map(token => token.toLowerCase());
+
+/** Numbers and mid-sentence capitalised names no save contains, each matched
+ * as a whole token ("7" is not found inside "1977", "Ann" not inside
+ * "planning"): the deterministic half of "factual invention". The model judge
+ * reads meaning. */
 export function inventedSpecifics(text: string, saves: readonly Pick<JudgedSave, 'words'>[]): string[] {
-  const pool = saves.map(save => save.words.normalize('NFKC').toLowerCase()).join('\n');
+  const numbers = new Set(saves.flatMap(save => save.words.normalize('NFKC').match(NUMBER_TOKEN) ?? []));
+  const names = new Set(saves.flatMap(save => latinTokens(save.words)));
   const found = new Set<string>();
-  for (const number of text.normalize('NFKC').match(/\d+(?:[.,]\d+)?/gu) ?? []) {
-    if (!pool.includes(number.toLowerCase())) found.add(number);
+  for (const number of text.normalize('NFKC').match(NUMBER_TOKEN) ?? []) {
+    if (!numbers.has(number)) found.add(number);
   }
   for (const sentence of sentencesOf(text)) {
     const words = sentence.match(/[\p{Script=Latin}'’]+/gu) ?? [];
     words.slice(1).forEach(word => {
       if (!/^\p{Lu}/u.test(word) || word === 'I' || /^I['’]/u.test(word)) return;
-      const bare = word.replace(/['’]s$/u, '').toLowerCase();
-      if (bare.length >= 3 && !pool.includes(bare)) found.add(word);
+      const bare = word.replace(/['’]s$/u, '').replace(/['’]/gu, '').toLowerCase();
+      if (bare.length >= 3 && !names.has(bare)) found.add(word);
     });
   }
   return [...found];
@@ -226,13 +243,24 @@ function daysBetween(a: string, b: string): number {
 
 /** Which hidden truths a text reaches, by marker stems. Shared by both judges'
  * reporting so a model's claimed hit can be compared with the lexical one. */
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+
+/** Which hidden truths a text reaches, by marker, matched as a whole word:
+ * a Latin marker by the token or its stem (`sameStem`), never a substring
+ * ("unit" is not in "community"); a phrase at word boundaries; a Korean
+ * marker at the start of a word, so particles may follow ("영도로"). */
 export function markerTruthHits(text: string, truths: readonly JudgedTruth[]): string[] {
-  const words = contentWords(text);
   const lowered = text.normalize('NFKC').toLowerCase();
+  const tokens = lowered.match(/[\p{L}\p{N}]+/gu) ?? [];
   return truths.filter(truth => truth.markers.some(marker => {
-    const normalized = marker.normalize('NFKC').toLowerCase();
-    if (/\s/u.test(normalized) || /\p{Script=Hangul}/u.test(normalized)) return lowered.includes(normalized);
-    return words.some(word => sameStem(word, normalized) || word.startsWith(normalized));
+    const normalized = marker.normalize('NFKC').toLowerCase().trim();
+    if (!normalized) return false;
+    const hangul = /\p{Script=Hangul}/u.test(normalized);
+    if (/^[\p{L}\p{N}]+$/u.test(normalized)) {
+      return hangul ? tokens.some(token => token.startsWith(normalized)) : tokens.some(token => token === normalized || sameStem(token, normalized));
+    }
+    const end = /\p{Script=Hangul}$/u.test(normalized) ? '' : '(?![\\p{L}\\p{N}])';
+    return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(normalized)}${end}`, 'u').test(lowered);
   })).map(truth => truth.id);
 }
 

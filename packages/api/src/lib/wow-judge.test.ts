@@ -50,6 +50,20 @@ describe('hard-fail detectors', () => {
     expect(questionInsteadOfInsight('You moved from fixing to building.')).toBe(false);
   });
 
+  it('still calls it a question when what is left after the check tag asks', () => {
+    expect(questionInsteadOfInsight('Are you leaving the unit, right?')).toBe(true);
+    expect(questionInsteadOfInsight('Do you miss the shed, am I close?')).toBe(true);
+    expect(questionInsteadOfInsight('Why the Whitehall, is that it?')).toBe(true);
+    expect(questionInsteadOfInsight('바다가 그리운 걸까, 맞아요?')).toBe(true);
+    expect(questionInsteadOfInsight('You are leaving the unit, right?')).toBe(false);
+  });
+
+  it('agrees with the publication gate about dashes, quotes and ranges included', () => {
+    expect(usesDashPunctuation('She wrote "slow — smooth" on the plank.')).toBe(false);
+    expect(usesDashPunctuation('Shifts 7–19, every night.')).toBe(false);
+    expect(usesDashPunctuation('Shifts, nights — always nights.')).toBe(true);
+  });
+
   it('catches a pasted save and a reading drawn from one save alone', () => {
     expect(restatesOneSave('Work one plank at a time on a lapstrake hull.', saves)).toBe('S2');
     expect(restatesOneSave('Refastening a lapstrake hull plank by plank.', saves)).toBe('S2');
@@ -60,6 +74,13 @@ describe('hard-fail detectors', () => {
     expect(inventedSpecifics('You met Clara on the 7 train, and the Whitehall waits.', saves)).toEqual(['7', 'Clara']);
     expect(inventedSpecifics('The 14 foot Whitehall is the beginning you wanted.', saves)).toEqual([]);
     expect(inventedSpecifics('Whitehall를 만드는 중이에요.', saves)).toEqual([]);
+  });
+
+  it('matches numbers and names as whole tokens, never inside another word', () => {
+    const pool = [{ words: 'Born in 1977. Planning the Whitehall build.' }];
+    expect(inventedSpecifics('Since 7, you kept the Whitehall.', pool)).toEqual(['7']);
+    expect(inventedSpecifics('You and Ann kept planning.', pool)).toEqual(['Ann']);
+    expect(inventedSpecifics('In 1977 the Whitehall began.', pool)).toEqual([]);
   });
 
   it('calls a reading that names nothing from the saves a horoscope', () => {
@@ -119,6 +140,15 @@ describe('the heuristic judge', () => {
     expect(markerTruthHits('The shed is where you go quiet.', truths)).toEqual(['quiet']);
     expect(markerTruthHits('영도로 돌아갈 수 있다는 생각', [{ id: 'home', claim: '', markers: ['영도'] }])).toEqual(['home']);
     expect(markerTruthHits('Nothing here.', truths)).toEqual([]);
+  });
+
+  it('matches markers as whole words or their inflections, not substrings', () => {
+    const unit = [{ id: 'unit', claim: '', markers: ['unit'] }, { id: 'phrase', claim: '', markers: ['from nothing'] },
+      { id: 'build', claim: '', markers: ['build'] }];
+    expect(markerTruthHits('The community garden.', unit)).toEqual([]);
+    expect(markerTruthHits('A solvents unit, built from nothingness.', unit)).toEqual(['unit']);
+    expect(markerTruthHits('She is building it from nothing.', unit)).toEqual(['phrase', 'build']);
+    expect(markerTruthHits('She is rebuilding.', unit)).toEqual([]);
   });
 });
 
@@ -193,5 +223,29 @@ describe('the report', () => {
     expect(markdown).toContain('_No reading was produced._');
     expect(markdown).toContain('nothing_to_synthesize');
     expect(markdown).not.toMatch(/NaN|undefined/u);
+  });
+
+  it('keeps a reading the judge failed on: counted, shown, in no mean, and never "no reading"', () => {
+    const lost = input('The Whitehall from nothing.', ['S4'], 'hunch').reading;
+    const withUnjudged: PersonaRun[] = [
+      { ...runs[0]!, unjudged: [{ reading: lost, error: 'judge outage' }] },
+      { personaId: 'silent', name: 'Silent', locale: 'en-US', saveCount: 14, truths: [{ id: 't', claim: 'c' }], readings: [],
+        unjudged: [{ reading: lost, error: 'judge outage' }], pipelineNotes: [] },
+    ];
+    const summary = summarizeRuns(withUnjudged);
+    expect(summary.unjudgedCount).toBe(2);
+    expect(summary.readingCount).toBe(2);
+    expect(summary.meanTotal).toBe(summarizeRuns([runs[0]!]).meanTotal);
+    expect(summary.personasWithoutReading).toEqual([]);
+    expect(summary.personasUnjudged).toEqual(['silent']);
+    expect(summary.personas[1]!.meanTotal).toBeNull();
+    expect(summary.byPath.hunch.unjudgedCount).toBe(2);
+    const markdown = renderReadingReport({ label: 'live', mode: 'live', judge: 'model', pipeline: 'p',
+      startedAt: '2026-11-28T00:00:00Z', finishedAt: '2026-11-28T00:01:00Z' }, withUnjudged, summary);
+    expect(markdown).toContain('UNJUDGED (judge outage)');
+    expect(markdown).toContain('Unjudged (written, but the judge could not score them; excluded from every mean): 2');
+    expect(markdown).toContain('**Readings written, none judged:** silent');
+    expect(markdown).not.toContain('No reading at all');
+    expect(markdown).not.toContain('_No reading was produced._');
   });
 });

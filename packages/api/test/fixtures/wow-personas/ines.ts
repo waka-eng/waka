@@ -65,7 +65,7 @@ export const ines: Persona = {
   ],
   truths: [
     { id: 'money-for-others', claim: 'Almost none of her money saves are for herself: her brother\'s FAFSA and CSS profile, her tía\'s quarterly estimates, her mom\'s phone plan. She is the person who translates systems for her family.',
-      markers: ['Mateo', 'FAFSA', 'tía', 'quarterly', 'phone plan', 'translat', 'family', 'for others'] },
+      markers: ['Mateo', 'FAFSA', 'tía', 'quarterly', 'phone plan', 'translate', 'translator', 'translating', 'family', 'for others'] },
     { id: 'beauty-held-off', claim: 'She keeps saving beautiful architecture (Arrieta\'s pink wall, Coyoacán courtyards, limewashed rooms) and each time sets it aside as "not for me" or "for later". Beauty is something she lets herself look at but not want.',
       markers: ['not for me', 'for later', 'pink', 'Arrieta', 'courtyard', 'look at', 'allow'] },
     { id: 'two-halves-meet', claim: 'Over the months she moves from "just pass the CPA" to sketching the taqueria\'s dining room, measuring it, picking a pink paint and building an M.Arch portfolio around it: the numbers and the design become one project.',

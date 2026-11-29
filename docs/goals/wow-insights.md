@@ -127,9 +127,12 @@ dropdb waka_wow_test
 ```
 
 `--personas=maren,jiho` runs a subset; `--judge=heuristic` skips the model judge;
-`--max-calls=n` caps pipeline calls (default 800); `--embeddings=hash` skips the live
+`--max-calls=n` caps every paid call together, pipeline, judge and live embedding
+(default 800), and the report counts each kind; `--embeddings=hash` skips the live
 embedding road. Live mode takes the production provider from `infra/model-profile.json`
-unless `WAKA_GENERATION_PROVIDER` is set.
+unless `WAKA_GENERATION_PROVIDER` is set. A reading the judge could not score stays in
+the report as unjudged: counted and shown, kept out of every mean, and a persona whose
+readings were all unjudged is never reported as having no reading.
 
 **Safety.** The runner refuses a `DB_CONNECTION_URL` whose host is not localhost, makes
 its own schema and drops it. It never loads an env file and never prints a key. `--live`
@@ -148,8 +151,8 @@ falling to "no reading" is visible).
 It **cannot** tell you whether a reading is good. The fake client writes readings by
 string rules, and the heuristic judge scores words, not meaning: it never awards
 `surprising` above 1, and its recall@truth only matches marker words. Its baseline on
-the eight personas (2026-11-28, after #548: 16 readings, mean total 6.38, recall@truth
-0.16, every refresh through the harness) is a
+the eight personas (2026-11-28, after #548 and the stricter word matching: 16 readings,
+mean total 6.19, recall@truth 0.16, every refresh through the harness) is a
 plumbing number. Do not compare it with a live number, and do not tune prompts against
 it. Only a live run, judged by the model, measures wow.
 
@@ -227,6 +230,42 @@ measured by the same judge.
 
 Done when: the hunch's live mean total is within 2 points of the reading's, and every
 persona with 12 or more saves gets a hunch and a reading.
+
+### Planned alongside Phases 4 and 5
+
+Three items motivated by the founder's "lessons from Mithril" brief. Each is measured on
+the live eval before it ships, like everything else here.
+
+**Structured evidence for the verifier.** The publication reviewer and the candidate
+judge read each candidate's saves as free text blocks today. Give them each claim
+instead, with the saves it rests on and the exact phrase taken from each, so a check is
+"does this phrase support this claim" rather than "does this block support this
+paragraph".
+
+Done when: on the live eval, `evidenced` rises and `factual_invention` falls, with no
+drop in mean total.
+
+**A "why it surfaced" log.** Per refresh, record which candidate won, which candidates
+it beat, and on which of the six criteria: counts, scores, candidate angles and save
+ids only, never wording, like the publication assessment line today. It serves tuning
+first (which angle wins, which criterion decides), and later explaining a reading to the
+person ("this one, over the others, because it joins your ferry saves to the ward").
+
+Done when: every live refresh writes one such record, the eval report shows it per
+persona, and a test pins that no generated or saved words reach it.
+
+**Cheapest-passing-model routing.** Once the eval is trustworthy (the Phase 0
+hand-scoring gate has passed), try the cheaper model per step: the hunch, the
+publication reviewer, the critique, the selection. Keep the cheaper model wherever the
+live scores hold, and the stronger one wherever they drop.
+
+Done when: each of those four steps has a recorded live comparison and a routing
+decision in `infra/model-profile.json`, with the numbers in this file.
+
+**Not adopted: a reserve price that surfaces nothing.** The brief's reserve price, below
+which nothing is shown, conflicts with the founder's no-gatekeeping rule: saving is the
+person's signal, and the top of mind always says something. A reserve price may only
+choose WHICH line wins a moment, never whether WAKA speaks.
 
 ## Rules that hold throughout
 

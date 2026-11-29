@@ -39,7 +39,8 @@ export interface PersonaTruth {
   id: string;
   /** What a perceptive friend would say, in plain words. */
   claim: string;
-  /** Words a reading that found this would likely use (any one counts). */
+  /** Words a reading that found this would likely use (any one counts). Whole
+   * words: a Latin marker matches its inflections, a Korean one may take a particle. */
   markers: string[];
 }
 

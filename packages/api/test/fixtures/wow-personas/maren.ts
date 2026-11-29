@@ -55,7 +55,7 @@ export const maren: Persona = {
     { id: 'steady-doubt', claim: 'Others call her steady and she does not believe them; she passed on the charge nurse job because she thinks her steadiness is hidden panic.',
       markers: ['steady', 'charge', 'calm', 'fall apart', 'panic'] },
     { id: 'end-to-beginning', claim: 'Over the months she moves from repairing and being there when things go wrong to starting things: building a Whitehall from plans, applying to midwifery to be there at the beginning.',
-      markers: ['beginning', 'midwif', 'Whitehall', 'from nothing', 'build', 'start'] },
+      markers: ['beginning', 'midwife', 'midwifery', 'Whitehall', 'from nothing', 'build', 'start'] },
     { id: 'fixing-vs-being-there', claim: 'She fixes things for people instead of simply being with them, and is learning to just stay (the rocking chair, holding her niece).',
       markers: ['rocking chair', 'just stay', 'being there', 'fixing', 'niece'] },
   ],

@@ -26,6 +26,12 @@ export interface PersonaRun {
   saveCount: number;
   truths: Array<{ id: string; claim: string }>;
   readings: JudgedReadingRow[];
+  /**
+   * Readings the pipeline wrote that the judge could not score (an outage, a
+   * reply outside the rubric). They were produced, so they are counted and
+   * shown, and kept out of every score mean rather than scored as zero.
+   */
+  unjudged?: Array<{ reading: JudgedReading; error: string }>;
   /** What the production path did instead of producing a reading, and errors. */
   pipelineNotes: string[];
   /** Signals the derivation left behind, for diagnosis. */
@@ -39,7 +45,10 @@ export interface PersonaSummary {
   name: string;
   locale: string;
   saveCount: number;
+  /** Judged readings: the ones every mean below is taken over. */
   readingCount: number;
+  /** Produced but not judged; never in a mean. */
+  unjudgedCount: number;
   passedCount: number;
   criteria: CriterionMeans;
   /** Mean of the 0 to 12 totals over this persona's readings, null with none. */
@@ -54,15 +63,19 @@ export interface PersonaSummary {
 export interface ReadingReportSummary {
   personas: PersonaSummary[];
   readingCount: number;
+  unjudgedCount: number;
   passedCount: number;
   /** Over readings, not personas: each reading weighs the same. */
   criteria: CriterionMeans;
   meanTotal: number | null;
   /** Mean over personas, so a persona with no reading pulls it down. */
   recallAtTruth: number;
+  /** Personas the pipeline wrote nothing for: no reading, judged or not. */
   personasWithoutReading: string[];
+  /** Personas whose readings exist but none could be judged. */
+  personasUnjudged: string[];
   hardFails: Record<ReadingHardFail, number>;
-  byPath: Record<JudgedReading['path'], { readingCount: number; meanTotal: number | null; passedCount: number }>;
+  byPath: Record<JudgedReading['path'], { readingCount: number; unjudgedCount: number; meanTotal: number | null; passedCount: number }>;
 }
 
 const round = (value: number) => Math.round(value * 100) / 100;
@@ -89,6 +102,7 @@ export function summarizePersona(run: PersonaRun): PersonaSummary {
   return {
     personaId: run.personaId, name: run.name, locale: run.locale, saveCount: run.saveCount,
     readingCount: run.readings.length,
+    unjudgedCount: run.unjudged?.length ?? 0,
     passedCount: run.readings.filter(row => !readingFailed(row.judgement)).length,
     criteria: criterionMeans(run.readings),
     meanTotal: mean(run.readings.map(row => row.judgement.total)),
@@ -102,19 +116,23 @@ export function summarizePersona(run: PersonaRun): PersonaSummary {
 export function summarizeRuns(runs: readonly PersonaRun[]): ReadingReportSummary {
   const personas = runs.map(summarizePersona);
   const rows = runs.flatMap(run => run.readings);
+  const unjudged = runs.flatMap(run => run.unjudged ?? []);
   const byPath = Object.fromEntries((['top_of_mind', 'hunch'] as const).map(path => {
     const subset = rows.filter(row => row.reading.path === path);
-    return [path, { readingCount: subset.length, meanTotal: mean(subset.map(row => row.judgement.total)),
+    return [path, { readingCount: subset.length, unjudgedCount: unjudged.filter(row => row.reading.path === path).length,
+      meanTotal: mean(subset.map(row => row.judgement.total)),
       passedCount: subset.filter(row => !readingFailed(row.judgement)).length }];
   })) as ReadingReportSummary['byPath'];
   return {
     personas,
     readingCount: rows.length,
+    unjudgedCount: unjudged.length,
+    personasUnjudged: personas.filter(persona => persona.readingCount === 0 && persona.unjudgedCount > 0).map(persona => persona.personaId),
     passedCount: rows.filter(row => !readingFailed(row.judgement)).length,
     criteria: criterionMeans(rows),
     meanTotal: mean(rows.map(row => row.judgement.total)),
     recallAtTruth: mean(personas.map(persona => persona.recallAtTruth)) ?? 0,
-    personasWithoutReading: personas.filter(persona => persona.readingCount === 0).map(persona => persona.personaId),
+    personasWithoutReading: personas.filter(persona => persona.readingCount === 0 && persona.unjudgedCount === 0).map(persona => persona.personaId),
     hardFails: countFails(rows),
     byPath,
   };
@@ -143,11 +161,14 @@ export function renderReadingReport(meta: ReadingReportMeta, runs: readonly Pers
       '> The numbers prove the harness runs end to end. They say nothing about whether a real reading is good.', '');
   }
   lines.push('## Overall', '');
-  lines.push(`- Readings: ${summary.readingCount}, passed hard fails: ${summary.passedCount}`);
+  lines.push(`- Readings judged: ${summary.readingCount}, passed hard fails: ${summary.passedCount}`);
+  lines.push(`- Unjudged (written, but the judge could not score them; excluded from every mean): ${summary.unjudgedCount}`);
   lines.push(`- Mean total (0 to 12): ${cell(summary.meanTotal)}`);
   lines.push(`- Recall@truth (mean over personas): ${summary.recallAtTruth.toFixed(2)}`);
-  lines.push(`- Top of mind: ${summary.byPath.top_of_mind.readingCount} readings, mean ${cell(summary.byPath.top_of_mind.meanTotal)}; hunch: ${summary.byPath.hunch.readingCount}, mean ${cell(summary.byPath.hunch.meanTotal)}`);
+  const pathLine = (row: ReadingReportSummary['byPath']['hunch']) => `${row.readingCount} judged${row.unjudgedCount ? ` (+${row.unjudgedCount} unjudged)` : ''}, mean ${cell(row.meanTotal)}`;
+  lines.push(`- Top of mind: ${pathLine(summary.byPath.top_of_mind)}; hunch: ${pathLine(summary.byPath.hunch)}`);
   if (summary.personasWithoutReading.length) lines.push(`- **No reading at all:** ${summary.personasWithoutReading.join(', ')}`);
+  if (summary.personasUnjudged.length) lines.push(`- **Readings written, none judged:** ${summary.personasUnjudged.join(', ')}`);
   lines.push('');
   lines.push(`| criterion | mean |`, `| --- | --- |`);
   for (const criterion of READING_CRITERIA) lines.push(`| ${criterion} | ${cell(summary.criteria[criterion])} |`);
@@ -156,10 +177,10 @@ export function renderReadingReport(meta: ReadingReportMeta, runs: readonly Pers
   for (const fail of READING_HARD_FAILS) lines.push(`| ${fail} | ${summary.hardFails[fail]} |`);
   lines.push('');
   lines.push('## Per persona', '');
-  lines.push(`| persona | locale | saves | readings | passed | ${READING_CRITERIA.join(' | ')} | total | recall@truth |`);
-  lines.push(`| ${['---', '---', '---', '---', '---', ...READING_CRITERIA.map(() => '---'), '---', '---'].join(' | ')} |`);
+  lines.push(`| persona | locale | saves | judged | unjudged | passed | ${READING_CRITERIA.join(' | ')} | total | recall@truth |`);
+  lines.push(`| ${['---', '---', '---', '---', '---', '---', ...READING_CRITERIA.map(() => '---'), '---', '---'].join(' | ')} |`);
   for (const persona of summary.personas) {
-    lines.push(`| ${persona.name} (${persona.personaId}) | ${persona.locale} | ${persona.saveCount} | ${persona.readingCount} | ${persona.passedCount} | ${READING_CRITERIA.map(criterion => cell(persona.criteria[criterion])).join(' | ')} | ${cell(persona.meanTotal)} | ${persona.recallAtTruth.toFixed(2)} |`);
+    lines.push(`| ${persona.name} (${persona.personaId}) | ${persona.locale} | ${persona.saveCount} | ${persona.readingCount} | ${persona.unjudgedCount} | ${persona.passedCount} | ${READING_CRITERIA.map(criterion => cell(persona.criteria[criterion])).join(' | ')} | ${cell(persona.meanTotal)} | ${persona.recallAtTruth.toFixed(2)} |`);
   }
   lines.push('');
   for (const run of runs) {
@@ -168,7 +189,12 @@ export function renderReadingReport(meta: ReadingReportMeta, runs: readonly Pers
     if (run.pipelineNotes.length) {
       lines.push('Pipeline notes:', ...run.pipelineNotes.map(note => `- ${note}`), '');
     }
-    if (!run.readings.length) lines.push('_No reading was produced._', '');
+    if (!run.readings.length && !run.unjudged?.length) lines.push('_No reading was produced._', '');
+    for (const row of run.unjudged ?? []) {
+      lines.push(`**${row.reading.path === 'hunch' ? 'Hunch' : `Reading (${row.reading.entryType ?? 'entry'})`}**, UNJUDGED (${escapeCell(row.error)})`, '');
+      lines.push(`> ${escapeCell(row.reading.text)}`, '');
+      lines.push(`Cites: ${row.reading.citedRefs.join(', ') || 'nothing'}. Not scored, and in no mean.`, '');
+    }
     for (const row of run.readings) {
       const { judgement, reading } = row;
       const verdict = readingFailed(judgement) ? `FAILED (${judgement.hardFails.map(finding => `${finding.fail}${finding.detail ? `: ${finding.detail}` : ''} [${finding.by}]`).join('; ')})` : 'passed';
