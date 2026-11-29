@@ -184,3 +184,10 @@ export function signupAdmissionResponse(c:Context,error:unknown){
  }
  return c.json({error:'New account setup could not finish. Sign in to check an earlier attempt, or try verification again later.',code:e.code},e.status);
 }
+/** A creation refused AFTER its slot was taken, for a reason that is not
+ * the grant's (the first visit's own capacity): the grant goes back to
+ * 'verified', so the same human check can try again. Never for a consumed
+ * grant, and only while it is in date. */
+export async function restoreSignupAdmission(db:Db,grant:SignupGrant|null,flow:SignupFlow){if(!grant)return;
+ await db.execute(sql`UPDATE signup_admissions SET state='verified',creation_started_at=NULL WHERE nonce_hash=${grant.nonceHash} AND stage=${grant.config.stage} AND flow=${flow} AND state='creating' AND consumed_at IS NULL AND expires_at>clock_timestamp()`);
+}

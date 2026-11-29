@@ -74,9 +74,17 @@ export class EmailLinkLimitError extends Error { constructor() { super('email_li
  * limits. Returns the raw token, which exists only in the message.
  */
 export async function mintEmailLink(db: Db, input: { email: string; intent: EmailLinkIntent; sessionId: string | null;
-  source: { hash: string; known: boolean }; browserHash?: string | null; passwordHash?: string | null },
+  source: { hash: string; known: boolean }; browserHash?: string | null; passwordHash?: string | null;
+  /** the owner asking again (their own browser's nonce, or their session):
+      the per address caps never lock an owner out of their own mail */
+  trusted?: boolean },
   env: Record<string, string | undefined> = process.env): Promise<string> {
-  const perAddress = readLimit(env, 'WAKA_EMAIL_LINK_PER_ADDRESS_HOUR', 3);
+  /* PER ADDRESS FROM ONE SOURCE, and per address from everywhere at a
+     higher cap: a stranger rotating sources cannot use up the owner's
+     links quickly, and the owner's own browser is never counted against
+     them at all (`trusted`). */
+  const perAddress = readLimit(env, 'WAKA_EMAIL_LINK_PER_ADDRESS_SOURCE_HOUR', 3);
+  const perAddressAll = readLimit(env, 'WAKA_EMAIL_LINK_PER_ADDRESS_HOUR', 20);
   /* every request whose source is unknown shares one bucket, with its own cap */
   const perSource = input.source.known ? readLimit(env, 'WAKA_EMAIL_LINK_PER_SOURCE_HOUR', 10) : readLimit(env, 'WAKA_EMAIL_LINK_UNKNOWN_SOURCE_HOUR', 30);
   const perStage = readLimit(env, 'WAKA_EMAIL_LINK_PER_STAGE_HOUR', 200);
@@ -87,13 +95,16 @@ export async function mintEmailLink(db: Db, input: { email: string; intent: Emai
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('waka.email-link', 0))`);
     await tx.execute(sql`DELETE FROM email_link_tokens WHERE token_hash IN (SELECT token_hash FROM email_link_tokens
       WHERE created_at < now() - interval '1 day' ORDER BY created_at LIMIT 500)`);
-    const [counts] = await tx.execute<{ address: number; source: number; stage: number; guest: number }>(sql`SELECT
-        count(*) FILTER (WHERE email = ${input.email})::int AS address,
+    await clearExpiredLinkPasswords(tx);
+    const [counts] = await tx.execute<{ address: number; addressAll: number; source: number; stage: number; guest: number }>(sql`SELECT
+        count(*) FILTER (WHERE email = ${input.email} AND source_hash = ${input.source.hash})::int AS address,
+        count(*) FILTER (WHERE email = ${input.email})::int AS "addressAll",
         count(*) FILTER (WHERE source_hash = ${input.source.hash})::int AS source,
         count(*) FILTER (WHERE ${input.sessionId}::uuid IS NOT NULL AND session_id = ${input.sessionId}::uuid)::int AS guest,
         count(*)::int AS stage
       FROM email_link_tokens WHERE created_at > now() - interval '1 hour'`);
-    if (!counts || counts.address >= perAddress || counts.source >= perSource || counts.stage >= perStage || counts.guest >= perGuest) throw new EmailLinkLimitError();
+    const addressFull = !input.trusted && (counts!.address >= perAddress || counts!.addressAll >= perAddressAll);
+    if (!counts || addressFull || counts.source >= perSource || counts.stage >= perStage || counts.guest >= perGuest) throw new EmailLinkLimitError();
     await tx.insert(emailLinkTokens).values({ tokenHash: digest(token), email: input.email, intent: input.intent,
       sessionId: input.sessionId, sourceHash: input.source.hash, browserHash: input.browserHash ?? null, passwordHash: input.passwordHash ?? null,
       expiresAt: new Date(Date.now() + EMAIL_LINK_MS) });
@@ -103,8 +114,9 @@ export async function mintEmailLink(db: Db, input: { email: string; intent: Emai
 
 /** A token's row, if it is well formed, unspent and in date. Read under a
     row lock inside `tx`, so the caller decides and spends in one step. */
-export async function readEmailLink(tx: Pick<Db, 'select'>, token: string) {
+export async function readEmailLink(tx: Pick<Db, 'select' | 'execute'>, token: string) {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
+  await clearExpiredLinkPasswords(tx);
   const [row] = await tx.select({ tokenHash: emailLinkTokens.tokenHash, email: emailLinkTokens.email, intent: emailLinkTokens.intent,
     sessionId: emailLinkTokens.sessionId, browserHash: emailLinkTokens.browserHash, passwordHash: emailLinkTokens.passwordHash }).from(emailLinkTokens)
     .where(and(eq(emailLinkTokens.tokenHash, digest(token)), isNull(emailLinkTokens.consumedAt), gt(emailLinkTokens.expiresAt, new Date())))
@@ -143,4 +155,32 @@ export function browserNonceHash(nonce: string | undefined): string | null {
 export function maskEmail(email: string): string {
   const [local = '', domain = ''] = email.split('@');
   return `${local.slice(0, 1)}${'•'.repeat(Math.max(1, Math.min(6, local.length - 1)))}@${domain}`;
+}
+
+/** A pending password never outlives its link: cleared the moment the
+    link is spent (`spendEmailLink`), and for an expired link here, on every
+    new link and by the daily sweep. */
+export async function clearExpiredLinkPasswords(db: Pick<Db, 'execute'>): Promise<number> {
+  const rows = await db.execute(sql`UPDATE email_link_tokens SET password_hash = NULL WHERE password_hash IS NOT NULL AND expires_at <= now() RETURNING token_hash`);
+  return (rows as unknown as unknown[]).length;
+}
+
+/** Whether this browser (its nonce) has asked for a link to this address
+    before: then it is the owner asking again, not a stranger. */
+export async function browserAskedFor(db: Pick<Db, 'select'>, email: string, browserHash: string): Promise<boolean> {
+  const [row] = await db.select({ tokenHash: emailLinkTokens.tokenHash }).from(emailLinkTokens)
+    .where(and(eq(emailLinkTokens.email, email), eq(emailLinkTokens.browserHash, browserHash))).limit(1);
+  return Boolean(row);
+}
+
+/**
+ * SENT WITHOUT WAITING, for every address alike: the answer to the asking
+ * returns before any mail is handed over, so how long it takes says
+ * nothing about whether an account exists.
+ */
+export function sendInBackground(sender: EmailLinkSender, message: EmailLinkMessage | null): void {
+  if (!message) return;
+  void Promise.resolve().then(() => sender(message)).catch(() => {
+    console.warn('[email-link] a link could not be handed to the sender');
+  });
 }

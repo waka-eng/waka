@@ -3,7 +3,7 @@
  * same doors shut through the real middleware. */
 import { describe, expect, it } from 'vitest';
 import { guestMayKeep, guestMayPass } from './middleware.js';
-import { guestLimits, guestPlaceholderEmail, isPlaceholderEmail, isReservedEmail, sourceBucket } from './first-visit.js';
+import { firstVisitDeploymentProblem, guestLimits, guestPlaceholderEmail, isPlaceholderEmail, isReservedEmail, sourceBucket, sourceDeclared } from './first-visit.js';
 import { emailLinkAvailable, emailLinkMessage } from './email-link.js';
 
 const id = '7f0c4b9e-1f7a-4f0e-9d3c-2a6b8c1d0e5f';
@@ -96,8 +96,8 @@ describe('limits and the local sender', () => {
 
 describe('with the flag off, a guest may only keep', () => {
   it.each([['GET', '/api/auth/me'], ['GET', '/api/inspirations'], ['PATCH', '/api/auth/guest/profile'], ['POST', '/api/auth/keep/password'],
-    ['POST', '/api/auth/passkey/register/options']])('lets %s %s through', (method, path) => expect(guestMayKeep(method, path)).toBe(true));
-  it.each([['POST', '/api/inspirations'], ['GET', `/api/inspirations/${id}/reaction`], ['POST', '/api/attachments/presign']])('refuses %s %s', (method, path) =>
+    ['POST', '/api/auth/passkey/register/options'], ['GET', `/api/inspirations/${id}/reaction`], ['GET', `/api/attachments/${id}/preview-image`]])('lets %s %s through', (method, path) => expect(guestMayKeep(method, path)).toBe(true));
+  it.each([['POST', '/api/inspirations'], ['POST', '/api/attachments/presign'], ['GET', `/api/inspirations/${id}`]])('refuses %s %s', (method, path) =>
     expect(guestMayKeep(method, path)).toBe(false));
 });
 
@@ -109,5 +109,19 @@ describe('where a request came from', () => {
     expect(sourceBucket('[2001:db8:1:3::1]')).not.toBe(sourceBucket('2001:db8:1:2::1'));
     expect(sourceBucket('::ffff:203.0.113.9')).toBe('203.0.113.9');
     expect(sourceBucket('203.0.113.9')).toBe('203.0.113.9');
+  });
+});
+
+describe('a deployed stage must say how to tell visitors apart', () => {
+  const deployed = { WAKA_STAGE: 'production', SST_RESOURCE_App: '{"name":"waka","stage":"production"}' };
+  it('fails closed without declared proxy hops, and says so at startup', () => {
+    expect(sourceDeclared(deployed)).toBe(false);
+    expect(firstVisitDeploymentProblem({ ...deployed, WAKA_FIRST_VISIT: '1' })).toMatch(/WAKA_TRUSTED_PROXY_HOPS/);
+    expect(firstVisitDeploymentProblem({ ...deployed, WAKA_FIRST_VISIT: '1', WAKA_TRUSTED_PROXY_HOPS: '1' })).toBeNull();
+    expect(firstVisitDeploymentProblem(deployed)).toBeNull();
+  });
+  it('lets a local stack share one bucket', () => {
+    expect(sourceDeclared({ WAKA_STAGE: 'local' })).toBe(true);
+    expect(sourceDeclared({})).toBe(true);
   });
 });

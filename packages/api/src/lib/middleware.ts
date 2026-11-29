@@ -133,6 +133,12 @@ export function guestMayPass(method: string, path: string): boolean {
 const KEEPING_ROUTES: Array<[string, RegExp]> = [
   ["GET", /^\/api\/auth\/me$/],
   ["GET", /^\/api\/inspirations$/],
+  /* what the keep sheet and the bubble show: the lines already said back,
+     and the pictures saved */
+  ["GET", /^\/api\/inspirations\/reactions\/unsaid$/],
+  ["GET", new RegExp(`^/api/inspirations/${UUID_PART}/reaction$`)],
+  ["POST", new RegExp(`^/api/inspirations/${UUID_PART}/reaction/said$`)],
+  ["GET", new RegExp(`^/api/attachments/${UUID_PART}/(?:url|preview-image)$`)],
   ["PATCH", /^\/api\/auth\/guest\/profile$/],
   ["POST", /^\/api\/auth\/keep\/password$/],
   ["POST", /^\/api\/auth\/passkey\/register\/(?:options|verify)$/],

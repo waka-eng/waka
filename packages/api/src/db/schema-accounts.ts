@@ -33,18 +33,17 @@ export const accounts = pgTable(
     /** bcrypt hash. Nullable so OAuth-only accounts are valid. */
     passwordHash: text("password_hash"),
     /*
-     * THERE IS NO `email_verified_at`, AND ADDING ONE BACK NEEDS A DECISION
-     * MADE FIRST — see drizzle/migrations/0010_the_address_stays_unproven.sql.
-     *
-     * An address proven by password signup was tracked here and gated joining
-     * a group. No mail transport was ever wired, so no account could prove
-     * anything and every account that predated the feature was locked out of
-     * joining. The owner dropped the requirement rather than wire a provider.
-     * Reintroducing the column without a working provider recreates that.
-     *
-     * This is NOT the Google `email_verified` claim, which is a different
-     * thing and still enforced — routes/auth-google.ts.
+     * WHEN THE ADDRESS WAS LAST PROVEN, or null if it never was (2026-11-29,
+     * the coordinator's decision for the first visit; this reverses the
+     * column's removal in drizzle/migrations/0010_the_address_stays_unproven.sql
+     * ONLY as a record, and gates nothing a person does: joining, saving and
+     * signing in never read it). Set by Google (`email_verified`), and by an
+     * email link opened by its recipient (sign in, or keeping a first visit).
+     * Read by one thing: `reproveAccountEmail` in `lib/account-reproof.ts`,
+     * which drops an unproven password when the address is proven, and
+     * leaves a proven account's password alone.
      */
+    emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
 
     /**
      * Google OIDC "sub" claim — the immutable subject identifier. Google's

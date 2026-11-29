@@ -104,12 +104,45 @@ export function sourceBucket(address: string): string {
   return `${groups.slice(0, 4).map((part) => (parseInt(part || '0', 16) || 0).toString(16)).join(':')}::/64`;
 }
 export interface RequestSource { hash: string; known: boolean }
-export function requestSource(c: Context): RequestSource {
+
+function localStack(env: Record<string, string | undefined>): boolean {
+  return !env.SST_RESOURCE_App && env.NODE_ENV !== 'production' && ['local', 'test', undefined].includes(env.WAKA_STAGE);
+}
+/**
+ * WHETHER THIS STAGE CAN TELL ONE VISITOR FROM ANOTHER. A deployed stage
+ * must declare its proxy chain (`WAKA_TRUSTED_PROXY_HOPS`), or it cannot
+ * count per source; and then the first visit's per-source limits FAIL
+ * CLOSED (no guests, no email links, no passkey sign in prompts) rather than
+ * pool every visitor into one bucket. Only a local stack shares one bucket.
+ */
+export function sourceDeclared(env: Record<string, string | undefined> = process.env): boolean {
+  if (localStack(env)) return true;
+  const hops = env.WAKA_TRUSTED_PROXY_HOPS;
+  return hops !== undefined && /^\d+$/.test(hops.trim());
+}
+/** Said once at startup (`index.ts`) and by the audit test: what stops
+    this stage's first visit from working, or null. */
+export function firstVisitDeploymentProblem(env: Record<string, string | undefined> = process.env): string | null {
+  if (env.WAKA_FIRST_VISIT !== '1') return null;
+  return sourceDeclared(env) ? null : 'WAKA_FIRST_VISIT is on but WAKA_TRUSTED_PROXY_HOPS is not declared: new guests, email links and passkey sign in prompts are refused until it is.';
+}
+/** Guests may be made: the flag is on and visitors can be told apart. */
+export function guestCreationReady(env: Record<string, string | undefined> = process.env): boolean {
+  return firstVisitEnabled(env) && sourceDeclared(env);
+}
+/** Null where the source cannot be known on a deployed stage: the caller refuses. */
+export function requestSource(c: Context): RequestSource | null {
   const address = resolveLoginSource(readRequestOrigin(c));
+  if (!address && !localStack(process.env)) return null;
   const secret = process.env.JWT_SECRET ?? process.env.AUTH_SECRET;
   if (!secret) throw new Error('JWT_SECRET (or AUTH_SECRET) is not set');
   const bucket = address ? sourceBucket(address) : 'unknown';
   return { hash: createHmac('sha256', secret).update(`waka.first-visit.source\0${bucket}`).digest('hex'), known: Boolean(address) };
+}
+/** The login throttle's source, counted the same way (IPv6 by /64). */
+export function throttleSource(c: Context): string | null {
+  const address = resolveLoginSource(readRequestOrigin(c));
+  return address ? sourceBucket(address) : null;
 }
 
 /** The browser's own session, read from its cookie only (a guest never
@@ -149,9 +182,13 @@ export class GuestCapacityError extends Error {
  * transaction, under one lock so two visitors cannot both take the last
  * slot. Throws `GuestCapacityError` when either is full.
  */
-export async function reserveGuestStart(tx: Tx, input: { stage: string; source: RequestSource }): Promise<void> {
+/** The same counts, read without reserving, before a human check's grant
+    is spent: a full stage refuses while the grant is still good. */
+export async function guestCapacityRefusal(db: Pick<Db, 'execute'>, input: { stage: string; source: RequestSource }): Promise<GuestCapacityError | null> {
+  try { await countGuestStarts(db, input); return null; } catch (error) { if (error instanceof GuestCapacityError) return error; throw error; }
+}
+async function countGuestStarts(tx: Pick<Db, 'execute'>, input: { stage: string; source: RequestSource }): Promise<void> {
   const limits = guestLimits();
-  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('waka.first-visit.guests', 0))`);
   const [stage] = await tx.execute<{ hour: number; day: number }>(sql`SELECT
       count(*) FILTER (WHERE created_at > clock_timestamp() - interval '1 hour')::int AS hour,
       count(*)::int AS day
@@ -161,6 +198,10 @@ export async function reserveGuestStart(tx: Tx, input: { stage: string; source: 
   const [source] = await tx.execute<{ day: number }>(sql`SELECT count(*)::int AS day FROM guest_starts
     WHERE source_hash = ${input.source.hash} AND created_at > clock_timestamp() - interval '1 day'`);
   if (!source || source.day >= (input.source.known ? limits.perSourceDay : limits.unknownSourceDay)) throw new GuestCapacityError(86400);
+}
+export async function reserveGuestStart(tx: Tx, input: { stage: string; source: RequestSource }): Promise<void> {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('waka.first-visit.guests', 0))`);
+  await countGuestStarts(tx, input);
   /* Bounded pruning: a count only ever needs the last day. */
   await tx.execute(sql`DELETE FROM guest_starts WHERE id IN (SELECT id FROM guest_starts
     WHERE created_at < clock_timestamp() - interval '2 days' ORDER BY created_at LIMIT 500)`);
@@ -191,6 +232,8 @@ export async function keepGuestAccount(tx: Tx, input: {
   email?: string;
   passwordHash?: string;
   googleSub?: string;
+  /** the address was just proven (Google, or a link opened by its reader) */
+  verified?: boolean;
 }): Promise<KeepOutcome> {
   const now = new Date();
   const [account] = await tx.select({ id: accounts.id, email: accounts.email, guestExpiresAt: accounts.guestExpiresAt })
@@ -217,6 +260,7 @@ export async function keepGuestAccount(tx: Tx, input: {
     email,
     ...(input.passwordHash ? { passwordHash: input.passwordHash } : {}),
     ...(input.googleSub ? { googleSub: input.googleSub } : {}),
+    ...(input.verified && input.email ? { emailVerifiedAt: now } : {}),
     guestExpiresAt: null,
     /* THE FIRST VISIT WAS THE ONBOARDING (founder: "the onboarding
        experience needs to come first"): the person met the creature, saved,

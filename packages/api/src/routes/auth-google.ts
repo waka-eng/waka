@@ -39,11 +39,11 @@
 import {bindGoogleSignup,readGoogleSignupGrant,beginSignupCreation,consumeSignupAdmission,SignupAdmissionError} from "../lib/signup-admission.js";
 import {insertHumanProfile} from "../lib/new-human-profile.js";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 
-import { accountPasskeys, accounts, agentKeys, cliLoginCodes, keeperKeys, mobileLoginCodes, profiles, sessions } from "../db/index.js";
+import { accounts, profiles } from "../db/index.js";
 import {
   buildSessionCookie,
   signSessionToken,
@@ -54,7 +54,8 @@ import { isSupportedLocale, type SupportedLocale } from "../lib/locales.js";
 import { databaseSqlState } from "../lib/error-diagnostics.js";
 import { createSessionRow, describeUserAgent } from "../lib/session.js";
 import { MOBILE_BINDING_COOKIE, readMobileBinding, issueMobileCode, mobileCallback } from '../lib/mobile-handoff.js';
-import { cookieSession, firstVisitEnabled, keepGuestAccount, type KeepOutcome } from "../lib/first-visit.js";
+import { cookieSession, keepGuestAccount, type KeepOutcome } from "../lib/first-visit.js";
+import { applyReproof } from "../lib/account-reproof.js";
 import type { AuthenticatedSession } from "../lib/session.js";
 import {
   getGoogleClientId,
@@ -106,13 +107,14 @@ function keepMac(state: string, sessionId: string): string {
 }
 async function bindGoogleKeep(c: Context, state: string): Promise<void> {
   deleteCookie(c, KEEP_COOKIE_NAME, { path: "/" });
-  if (c.req.query("keep") !== "1" || !firstVisitEnabled() || c.req.query("mobile") === "1") return;
+  /* not behind the first visit's flag: a guest made while it was on can
+     always keep what it saved (2026-11-29) */
+  if (c.req.query("keep") !== "1" || c.req.query("mobile") === "1") return;
   const current = await cookieSession(c);
   if (!current?.session.guest) return;
   setCookie(c, KEEP_COOKIE_NAME, `${current.session.sessionId}.${keepMac(state, current.session.sessionId)}`, tempCookieOptions());
 }
 async function readGoogleKeep(c: Context, state: string): Promise<AuthenticatedSession | null> {
-  if (!firstVisitEnabled()) return null;
   const raw = getCookie(c, KEEP_COOKIE_NAME);
   if (!raw || raw.length > 200) return null;
   const [sessionId, mac, ...rest] = raw.split(".");
@@ -586,7 +588,7 @@ export async function handleGoogleCallback(c: Context): Promise<Response> {
     let kept: KeepOutcome;
     try {
       kept = await db.transaction(async (tx) => {
-        const outcome = await keepGuestAccount(tx, { accountId: keeping.account.id, sessionId: keeping.sessionId, email: normalizedEmail, googleSub: claims.sub });
+        const outcome = await keepGuestAccount(tx, { accountId: keeping.account.id, sessionId: keeping.sessionId, email: normalizedEmail, googleSub: claims.sub, verified: true });
         if (outcome.kept && claims.picture) {
           await tx.update(profiles).set({ avatarUrl: claims.picture, updatedAt: new Date() })
             .where(and(eq(profiles.id, outcome.profileId), isNull(profiles.avatarUrl)));
@@ -610,6 +612,9 @@ export async function handleGoogleCallback(c: Context): Promise<Response> {
 
   if (bySub.length > 0) {
     const found = bySub[0]!;
+    /* Google has proven the address again; an address it proves is a
+       proven address (`lib/account-reproof.ts`). Nothing else changes. */
+    await db.update(accounts).set({ emailVerifiedAt: new Date() }).where(and(eq(accounts.id, found.id), isNull(accounts.emailVerifiedAt)));
     identity = {
       accountId: found.id,
       email: found.email,
@@ -666,34 +671,13 @@ export async function handleGoogleCallback(c: Context): Promise<Response> {
       const linked = await db.transaction(async (tx) => {
         // Re-read under a lock so concurrent callbacks cannot revoke the
         // first callback's new session using a stale password snapshot.
-        const [current] = await tx.select({ passwordHash: accounts.passwordHash, googleSub: accounts.googleSub })
+        const [current] = await tx.select({ passwordHash: accounts.passwordHash, googleSub: accounts.googleSub, emailVerifiedAt: accounts.emailVerifiedAt })
           .from(accounts).where(eq(accounts.id, found.id)).limit(1).for("update");
         if (!current || current.googleSub && current.googleSub !== claims.sub) return false;
-        const hadPassword = current.googleSub === null && current.passwordHash !== null;
-        const now = new Date();
-        await tx.update(accounts).set({
-          googleSub: claims.sub,
-          ...(hadPassword ? { passwordHash: null } : {}),
-          updatedAt: now,
-        }).where(eq(accounts.id, found.id));
-        if (hadPassword) {
-          // Revoke every credential derived from the unverified password,
-          // including codes that could mint sessions. Commit with the link.
-          const ownedProfiles = tx.select({ id: profiles.id }).from(profiles).where(eq(profiles.accountId, found.id));
-          await tx.delete(sessions).where(inArray(sessions.profileId, ownedProfiles));
-          await tx.update(keeperKeys).set({ revokedAt: now }).where(and(inArray(keeperKeys.profileId, ownedProfiles), isNull(keeperKeys.revokedAt)));
-          await tx.update(agentKeys).set({ revokedAt: now }).where(and(inArray(agentKeys.profileId, ownedProfiles), isNull(agentKeys.revokedAt)));
-          await tx.delete(cliLoginCodes).where(inArray(cliLoginCodes.profileId, ownedProfiles));
-          await tx.delete(mobileLoginCodes).where(inArray(mobileLoginCodes.profileId, ownedProfiles));
-          /* and any passkey the unproven credential's holder could have made */
-          await tx.delete(accountPasskeys).where(eq(accountPasskeys.accountId, found.id));
-          await tx.update(profiles).set({
-            publicHandle: null,
-            publicProfileEnabled: false,
-            publicTopOfMindEnabled: false,
-            updatedAt: now,
-          }).where(eq(profiles.accountId, found.id));
-        }
+        /* The address is proven by Google now: an unproven password goes
+           with everything it could mint (`lib/account-reproof.ts`, shared
+           with the email link's sign in). */
+        await applyReproof(tx, found.id, current, new Date(), { googleSub: claims.sub });
         return true;
       }).catch(error => {
         if (databaseSqlState(error) === '23505') return false;
@@ -723,6 +707,7 @@ export async function handleGoogleCallback(c: Context): Promise<Response> {
               // No password — OAuth-only until the person sets one.
               passwordHash: null,
               googleSub: claims.sub,
+              emailVerifiedAt: new Date(),
             })
             .returning({ id: accounts.id, email: accounts.email });
 

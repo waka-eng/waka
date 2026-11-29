@@ -63,6 +63,14 @@ import { createMcpReadRoutes } from "./routes/mcp-reads.js";
 import { recordMcpReads } from "./lib/mcp-reads.js";
 import { hunchRoutes } from "./routes/hunches.js";
 import { introductionRoutes } from "./routes/introductions.js";
+import { firstVisitDeploymentProblem } from "./lib/first-visit.js";
+
+/* Said once, at startup, when the first visit is switched on somewhere it
+   cannot tell visitors apart (it then refuses rather than pooling them). */
+{
+  const problem = firstVisitDeploymentProblem();
+  if (problem) console.warn('[first-visit]', problem);
+}
 
 export const app = new Hono();
 app.onError((error, c) => {

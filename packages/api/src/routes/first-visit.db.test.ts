@@ -24,7 +24,7 @@ vi.mock('../lib/google-oauth.js', () => ({
 }));
 import { app } from '../index.js';
 import { eraseAccount } from '../lib/account-erasure.js';
-import { localEmailOutbox } from '../lib/email-link.js';
+import { clearExpiredLinkPasswords, localEmailOutbox } from '../lib/email-link.js';
 import { sweepExpiredGuests } from '../lib/first-visit.js';
 import { setDefaultModelProviderForTests, type ModelProvider } from '../lib/model-provider.js';
 import { drainBackgroundJobs } from '../lib/queue.js';
@@ -51,7 +51,9 @@ afterAll(async () => { await t?.cleanup(); });
 /** One browser: a cookie jar, the page's origin, JSON in and out. */
 class Browser {
   cookies = new Map<string, string>();
-  constructor(public origin = WEB) {}
+  /** set on a deployed stage, which counts visitors by their address */
+  forwarded: string | null = null;
+  constructor(public origin = WEB) { if (origin !== WEB) this.forwarded = '203.0.113.7'; }
   header() { return [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; '); }
   take(response: Response) {
     for (const cookie of response.headers.getSetCookie()) {
@@ -63,7 +65,7 @@ class Browser {
     return response;
   }
   async send(method: string, path: string, body?: unknown, extra: Record<string, string> = {}) {
-    const headers: Record<string, string> = { Origin: this.origin, ...extra };
+    const headers: Record<string, string> = { Origin: this.origin, ...(this.forwarded ? { 'X-Forwarded-For': this.forwarded } : {}), ...extra };
     if (this.cookies.size) headers.Cookie = this.header();
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     return this.take(await app.request(path, { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}), redirect: 'manual' }));
@@ -91,15 +93,14 @@ async function keepByPassword(browser: Browser, email: string, password = 'synth
   return browser.post('/api/auth/email-link/complete', { token: tokenIn(message.link) });
 }
 
-describe('with the flag off, today\'s door is the only door', () => {
-  it('says so and answers 404 on every first visit route', async () => {
+describe('with the flag off, no guest is made, and nobody is locked out', () => {
+  it('makes no guest, and every way back in still answers', async () => {
     vi.stubEnv('WAKA_FIRST_VISIT', '0');
     const browser = new Browser();
     expect(await (await browser.get('/api/auth/first-visit')).json()).toEqual({ enabled: false });
-    for (const path of ['/api/auth/guest', '/api/auth/passkey/sign-in/options']) {
-      expect((await browser.post(path, {})).status).toBe(404);
-    }
-    expect((await browser.post('/api/auth/email-link', { email: 'a@example.test', intent: 'sign_in' })).status).toBe(404);
+    expect((await browser.post('/api/auth/guest', {})).status).toBe(404);
+    expect((await browser.post('/api/auth/passkey/sign-in/options', {})).status).toBe(200);
+    expect((await browser.post('/api/auth/email-link', { email: 'a@example.test', intent: 'sign_in' })).status).toBe(200);
     expect((await browser.get('/api/auth/signup-admission?flow=guest')).status).toBe(400);
     expect(await t.sql`SELECT id FROM accounts`).toHaveLength(0);
   });
@@ -210,6 +211,7 @@ describe('a first visit', () => {
     vi.stubEnv('SST_RESOURCE_App', '{"name":"waka","stage":"development"}');
     vi.stubEnv('WAKA_ENROLL_NEW_EMPTY_HUMAN_EMBEDDING_2', '1');
     vi.stubEnv('PUBLIC_WEB_URL', 'https://dev.waka.im');
+    vi.stubEnv('WAKA_TRUSTED_PROXY_HOPS', '1');
     const { browser, profile } = await guest(new Browser('https://dev.waka.im'));
     expect(await t.sql`SELECT profile_id FROM profile_embedding_indexes WHERE profile_id=${profile.id}`).toHaveLength(1);
     const device = new SoftAuthenticator('dev.waka.im', 'https://dev.waka.im');
@@ -494,6 +496,7 @@ describe('the review fixes', () => {
     vi.stubEnv('WAKA_SIGNUP_ADMISSION', 'turnstile');
     vi.stubEnv('WAKA_TURNSTILE_SITE_KEY', 'synthetic-site-key-0001');
     vi.stubEnv('WAKA_TURNSTILE_SECRET', 'synthetic-secret-key-0001');
+    vi.stubEnv('WAKA_TRUSTED_PROXY_HOPS', '1');
     const browser = new Browser('https://dev.waka.im');
     expect((await browser.post('/api/auth/guest', {})).status).toBe(403);
     const { nonce } = await (await browser.post('/api/auth/signup-admission/nonce', { flow: 'guest' })).json() as { nonce: string };
@@ -547,5 +550,99 @@ describe('the review fixes', () => {
     expect(listed.passkeys).toHaveLength(1);
     expect(await (await browser.send('DELETE', `/api/auth/passkeys/${listed.passkeys[0]!.id}`, {})).json()).toMatchObject({ code: 'last_way_in' });
     expect(await (await owner.get('/api/auth/passkeys')).json()).toEqual({ passkeys: [] });
+  });
+});
+
+describe('round two', () => {
+  async function account(password = 'synthetic-password') {
+    const email = `${randomUUID()}@example.test`;
+    const owner = new Browser();
+    expect((await owner.post('/api/auth/signup', { email, password })).status).toBe(201);
+    return { email, owner };
+  }
+
+  it('an email link proving an address drops a password nobody proved, and every session it minted', async () => {
+    const { email, owner } = await account();
+    const reader = new Browser();
+    await reader.post('/api/auth/email-link', { email, intent: 'sign_in' });
+    expect((await reader.post('/api/auth/email-link/complete', { token: tokenIn(localEmailOutbox.at(-1)!.link) })).status).toBe(200);
+    expect(await t.sql`SELECT password_hash, email_verified_at IS NOT NULL AS verified FROM accounts WHERE email=${email}`).toEqual([{ password_hash: null, verified: true }]);
+    expect((await owner.get('/api/auth/me')).status).toBe(401);
+    expect((await reader.get('/api/auth/me')).status).toBe(200);
+  });
+
+  it('a proven address keeps its password: kept by a link, then Google signs in', async () => {
+    const { browser, account: kept } = await guest();
+    const email = `${randomUUID()}@example.test`;
+    expect((await keepByPassword(browser, email)).status).toBe(200);
+    expect(await t.sql`SELECT email_verified_at IS NOT NULL AS verified FROM accounts WHERE id=${kept.id}`).toEqual([{ verified: true }]);
+    const google = new Browser();
+    const start = await google.get('/api/auth/google/login');
+    const oauthState = new URL(start.headers.get('Location')!).searchParams.get('state')!;
+    const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ id_token: `${encode({ alg: 'none' })}.${encode({ iss: 'https://accounts.google.com',
+      aud: 'test-google-client', exp: Math.floor(Date.now() / 1000) + 60, sub: `google-${email}`, email, email_verified: true })}.signature` }), { status: 200 })));
+    expect((await google.get(`/api/auth/google/callback?code=c&state=${oauthState}`)).status).toBe(302);
+    const [row] = await t.sql`SELECT password_hash, google_sub FROM accounts WHERE id=${kept.id}`;
+    expect(row.password_hash).not.toBeNull();
+    expect(row.google_sub).toBe(`google-${email}`);
+    expect((await browser.get('/api/auth/me')).status).toBe(200);
+  });
+
+  it('a stranger cannot use up an owner\'s links: the cap is per source, and the owner\'s own browser is never held', async () => {
+    const { email } = await account();
+    const owner = new Browser();
+    for (let i = 0; i < 5; i += 1) expect((await owner.post('/api/auth/email-link', { email, intent: 'sign_in' })).status).toBe(200);
+    const stranger = new Browser();
+    expect((await stranger.post('/api/auth/email-link', { email, intent: 'sign_in' })).status).toBe(429);
+  });
+
+  it('a full stage refuses before the human check is spent, so the same check works on a retry', async () => {
+    vi.stubEnv('WAKA_STAGE', 'development');
+    vi.stubEnv('SST_RESOURCE_App', '{"name":"waka","stage":"development"}');
+    vi.stubEnv('WAKA_TRUSTED_PROXY_HOPS', '1');
+    vi.stubEnv('PUBLIC_WEB_URL', 'https://dev.waka.im');
+    vi.stubEnv('WAKA_SIGNUP_ADMISSION', 'turnstile');
+    vi.stubEnv('WAKA_TURNSTILE_SITE_KEY', 'synthetic-site-key-0001');
+    vi.stubEnv('WAKA_TURNSTILE_SECRET', 'synthetic-secret-key-0001');
+    vi.stubEnv('WAKA_GUEST_PER_STAGE_HOUR', '1');
+    await t.sql`INSERT INTO guest_starts(stage, source_hash) VALUES ('development', NULL)`;
+    const browser = new Browser('https://dev.waka.im');
+    const { nonce } = await (await browser.post('/api/auth/signup-admission/nonce', { flow: 'guest' })).json() as { nonce: string };
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, hostname: 'dev.waka.im', action: 'signup', cdata: nonce,
+      challenge_ts: new Date().toISOString() }), { status: 200 })));
+    await browser.post('/api/auth/signup-admission', { flow: 'guest', nonce, token: 'synthetic-turnstile-token' });
+    expect(await (await browser.post('/api/auth/guest', {})).json()).toMatchObject({ code: 'guest_capacity' });
+    expect(await t.sql`SELECT state FROM signup_admissions`).toEqual([{ state: 'verified' }]);
+    vi.stubEnv('WAKA_GUEST_PER_STAGE_HOUR', '5');
+    expect((await browser.post('/api/auth/guest', {})).status).toBe(201);
+  });
+
+  it('a deployed stage that cannot tell visitors apart makes no guest and sends no link', async () => {
+    vi.stubEnv('WAKA_STAGE', 'development');
+    vi.stubEnv('SST_RESOURCE_App', '{"name":"waka","stage":"development"}');
+    vi.stubEnv('PUBLIC_WEB_URL', 'https://dev.waka.im');
+    const browser = new Browser('https://dev.waka.im');
+    expect(await (await browser.get('/api/auth/first-visit')).json()).toEqual({ enabled: false });
+    expect((await browser.post('/api/auth/guest', {})).status).toBe(404);
+    expect(await (await browser.post('/api/auth/passkey/sign-in/options', {})).json()).toMatchObject({ code: 'source_unknown' });
+  });
+
+  it('never keeps a pending password past its link', async () => {
+    const { browser } = await guest();
+    await browser.post('/api/auth/keep/password', { email: `${randomUUID()}@example.test`, password: 'synthetic-password' });
+    expect(await t.sql`SELECT count(*)::int AS n FROM email_link_tokens WHERE password_hash IS NOT NULL`).toEqual([{ n: 1 }]);
+    await t.sql`UPDATE email_link_tokens SET created_at = now() - interval '20 minutes', expires_at = now() - interval '1 second'`;
+    expect(await clearExpiredLinkPasswords(state.db)).toBe(1);
+    expect(await t.sql`SELECT count(*)::int AS n FROM email_link_tokens WHERE password_hash IS NOT NULL`).toEqual([{ n: 0 }]);
+  });
+
+  it('with the flag off, a guest still hears its lines and sees its pictures', async () => {
+    const { browser } = await guest();
+    const saved = await saveWords(browser, 'Kept before the switch.');
+    const id = (await saved.json() as any).inspiration.id;
+    vi.stubEnv('WAKA_FIRST_VISIT', '0');
+    expect((await browser.get(`/api/inspirations/${id}/reaction`)).status).toBe(200);
+    expect((await browser.get('/api/inspirations/reactions/unsaid')).status).toBe(200);
   });
 });
