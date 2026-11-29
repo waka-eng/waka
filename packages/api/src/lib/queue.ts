@@ -1,5 +1,7 @@
 import {indexEmbeddingSource,EmbeddingIndexNeedsRetry} from './embedding-indexer.js';
 import {EMBEDDING_2_SPACE} from './embedding-2-space.js';
+import {EmbeddingPolicyWait,embeddingPolicyWaitBlocked} from './embedding-policy-wait.js';
+import {EmbeddingProviderUnavailableError} from './embedding-provider.js';
 /**
  * Postgres is the queue.
  *
@@ -330,6 +332,7 @@ export interface BackgroundJobStore {
   /** Put a claimed job back to sleep until `until` — a hold, not a failure:
       the claim's attempt is handed back and no error is recorded. */
   holdJob(job: BackgroundJob, until: Date, reason?: 'support' | 'cadence'): Promise<void>;
+  holdForEmbeddingPolicy?(job: ClaimedBackgroundJob, retainClaimMeter: boolean): Promise<void>;
 }
 
 // ---------------------------------------------------------------------------
@@ -967,6 +970,11 @@ export async function drainBackgroundJobs(
       if (await store.markSucceeded(job, completion ?? null)) result.succeeded += 1;
     } catch (err) {
       const recovered = job.terminalRecoveryVersion === job.requestVersion.toString();
+      if (err instanceof EmbeddingPolicyWait && store.holdForEmbeddingPolicy) {
+        await store.holdForEmbeddingPolicy(job, err.retainClaimMeter);
+        result.held += 1;
+        continue;
+      }
       if (err instanceof BackgroundJobHeldError && !(recovered && processorEntered)) {
         if (err.reason === 'support') await store.holdJob(job, err.heldUntil, 'support');
         else await store.holdJob(job, err.heldUntil);
@@ -1315,10 +1323,12 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
     case "index_embedding": {
       const payload=job.payload;
       if(!payload||typeof payload!=='object'||Array.isArray(payload))return dropPoisonPayload(job);
-      const row=payload as Record<string,unknown>;
+      // Wakes travel on the queue row for cancellation; they are not source input.
+      const {pendingWake,leaseWake,...row}=payload as Record<string,unknown>;
       if(Object.keys(row).sort().join('|')!=='sourceId|sourceKind|space'||!['inspiration','signal'].includes(String(row.sourceKind))||typeof row.sourceId!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(row.sourceId)||row.space!==EMBEDDING_2_SPACE.id)return dropPoisonPayload(job);
       const db=getDb();
-      await indexEmbeddingSource(db,{profileId:job.profileId,sourceKind:row.sourceKind as 'inspiration'|'signal',sourceId:row.sourceId,space:row.space},{beforeCommit:tx=>assertBackgroundJobOwnership(tx,job,true)});
+      const indexed=await indexEmbeddingSource(db,{profileId:job.profileId,sourceKind:row.sourceKind as 'inspiration'|'signal',sourceId:row.sourceId,space:row.space},{beforeCommit:tx=>assertBackgroundJobOwnership(tx,job,true)});
+      if(indexed.status==='inactive')throw new EmbeddingPolicyWait();
       // A public source has two scoped cells. One bounded call per claim;
       // remaining current work earns a normal metered rerun, not a loop here.
       await db.transaction(async tx=>{
@@ -1539,6 +1549,7 @@ function runnableBackgroundJobPredicate(nowIso: string,overdueBeforeIso?:string,
     -- worker must leave it queued, not claim it and spend unsupported retries.
     -- Peek and claim share this predicate, including stale-lease reclamation.
     AND ${row}.type::text IN (${sql.join(backgroundJobTypeValues.map((type) => sql`${type}`), sql`, `)})
+    AND NOT ${embeddingPolicyWaitBlocked(alias)}
     ${process.env.AWS_LAMBDA_FUNCTION_NAME ? sql`AND ${signalDerivationSlotAvailable(sql`${nowIso}::timestamptz`,alias)}` : sql``}
     ${overdueBeforeIso?sql`AND ${backgroundJobDueTime(alias)}<=${overdueBeforeIso}::timestamptz`:sql``}
   `;
@@ -1760,6 +1771,7 @@ async function deferAccountBacklogForBudget(
         AND profile.account_id = ${input.accountId}::uuid
         AND job.status = 'pending'::background_job_status
         AND job.run_after <= ${input.now.toISOString()}::timestamptz
+        AND NOT ${embeddingPolicyWaitBlocked('job')}
         -- retired room work is settled at the head, never pushed back
         AND NOT ${retiredGroupWork(sql`job`)}
       RETURNING job.id
@@ -1812,6 +1824,7 @@ async function claimNextBackgroundJob(now = new Date(), overdueBefore?: Date, ca
     UPDATE background_jobs AS job
     SET
       status = 'running'::background_job_status,
+      payload = CASE WHEN jsonb_typeof(job.payload) = 'object' THEN job.payload - 'embeddingPolicyWaitVersion' ELSE job.payload END,
       attempts = job.attempts + 1,
       rerun_requested = false,
       result = NULL,
@@ -1952,6 +1965,28 @@ async function holdBackgroundJob(job: BackgroundJob, until: Date, reason: 'suppo
   `);
 }
 
+/** Hand the fenced attempt back. Keep any earlier runs and also this run
+ * if a save already assessed support. Review model spends are metered
+ * separately at dispatch and are never deleted by this transition. */
+async function holdForEmbeddingPolicy(job: ClaimedBackgroundJob, retainClaimMeter: boolean): Promise<void> {
+  const lockedAt = coerceNullableDate(job.lockedAt)?.toISOString() ?? null;
+  await getDb().execute(sql`
+    WITH held AS (
+      UPDATE background_jobs SET status = 'pending', locked_at = NULL, started_at = NULL,
+        attempts = attempts - 1, rerun_requested = false, updated_at = now(),
+        payload = payload || jsonb_build_object('embeddingPolicyWaitVersion', ${job.requestVersion.toString()}::text)
+      WHERE id = ${job.id}::uuid AND profile_id = ${job.profileId}::uuid AND status = 'running'
+        AND locked_at = ${lockedAt}::timestamptz AND attempts = ${job.attempts}
+        AND request_version >= ${job.requestVersion.toString()}::bigint
+      RETURNING id
+    )
+    DELETE FROM background_job_runs run WHERE run.job_id IN (SELECT id FROM held)
+      AND NOT ${retainClaimMeter}
+      AND run.request_version = ${job.requestVersion.toString()}::bigint
+      AND run.attempt = ${job.attempts} AND run.started_at = ${lockedAt}::timestamptz
+  `);
+}
+
 async function markJobFailedOrPending(
   job: BackgroundJob,
   err: unknown,
@@ -2040,6 +2075,7 @@ export async function hasNearTermBackgroundJobRetry(
         AS hint(id uuid, profile_id uuid, attempts integer, updated_at timestamptz, run_after timestamptz)
         ON job.id=hint.id AND job.profile_id=hint.profile_id
       WHERE job.status='pending' AND job.locked_at IS NULL AND job.last_error IS NOT NULL
+        AND NOT ${embeddingPolicyWaitBlocked('job')}
         AND job.attempts=hint.attempts AND job.attempts<job.max_attempts
         AND (job.attempts>0 OR job.payload->'lockDeferral'->>'requestVersion'=job.request_version::text)
         AND job.updated_at=hint.updated_at AND job.run_after=hint.run_after
@@ -2075,6 +2111,7 @@ export async function hasNearTermRequestedReading(wakes:BackgroundJobWakeReferen
     SELECT 1 FROM background_jobs job JOIN jsonb_to_recordset(${hints}::jsonb)
       AS hint(id uuid,profile_id uuid,request_version bigint) ON job.id=hint.id AND job.profile_id=hint.profile_id
     WHERE job.type::text='refresh_top_of_mind' AND job.status='pending' AND job.locked_at IS NULL
+      AND NOT ${embeddingPolicyWaitBlocked('job')}
       AND job.attempts<job.max_attempts AND job.request_version>=hint.request_version AND job.completed_version<job.request_version
       AND job.run_after<=${new Date(now.getTime()+120000).toISOString()}::timestamptz
   ) AS pending`);
@@ -2089,6 +2126,7 @@ export async function hasNearTermRequestedReading(wakes:BackgroundJobWakeReferen
  * process-wide singleton.
  */
 export const postgresBackgroundJobStore: BackgroundJobStore = {
+  holdForEmbeddingPolicy,
   headOfQueue: readBackgroundJobQueueHead,
   claimNext: claimNextBackgroundJob,
   usageForAccount: readAccountModelUsage,
@@ -2157,6 +2195,7 @@ function isRetryableProviderResponse(error: unknown): boolean {
 
 /** Persist decision-relevant categories and HTTP status, never messages. */
 function jobFailureDiagnostic(error: unknown): string {
+  if (error instanceof EmbeddingProviderUnavailableError && error.code === 'invalid_configuration') return 'model_configuration';
   if (error instanceof MalformedModelOutputError) return 'malformed_model_output';
   if (error instanceof EmbeddingIndexNeedsRetry) return `embedding_${error.code}`;
   if (error instanceof BackgroundJobHeldError) return 'recovered_work_held';
@@ -2173,6 +2212,7 @@ function jobFailureDiagnostic(error: unknown): string {
 }
 
 function failureDisposition(error: unknown, budgetSpent: boolean): 'retryable' | 'exhausted' | 'permanent' | 'ambiguous' {
+  if (error instanceof EmbeddingProviderUnavailableError && error.code === 'invalid_configuration') return 'permanent';
   if (error instanceof EmbeddingIndexNeedsRetry) {
     if (error.code === 'publication_pending') {
       const state = databaseSqlState(error);
