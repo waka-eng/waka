@@ -37,10 +37,13 @@ body .login-shell.waka-door {
      about 6.4:1 against #0b1120, so every line of text here clears 4.5:1. */
   --door-quiet: rgba(242, 236, 225, 0.66);
   --door-faint: rgba(242, 236, 225, 0.58);
-  /* THE RING OF LIGHT a keyboard sees on whatever it reached: a bright rim
-     with a dark gap inside it, well past 3:1 against the ground and against
-     every pebble. */
-  --door-rim: 0 0 0 2px #0b1120, 0 0 0 4px rgba(255, 242, 220, 0.92), 0 0 22px rgba(255, 242, 220, 0.28);
+  /* THE LIGHT A KEYBOARD SEES on whatever it reached. Not a white border:
+     the founder's ruling in `layers.css` ("never show this white border
+     ANYWHERE") stands, and the unlayered `:focus-visible { outline: none }`
+     there beats any outline here anyway. So focus is the thing lighting up:
+     a soft rim of moonlight and its glow. The rim's 0.6 over the ground
+     measures about 6:1, so the change clears 3:1. */
+  --door-rim: 0 0 0 2px rgba(255, 242, 220, 0.6), 0 0 18px 2px rgba(255, 242, 220, 0.35);
   background: linear-gradient(180deg, #0e1526 0%, #0b1120 55%, #090e1a 100%);
   /* the bloom is wider than a phone; it is light, so it is clipped rather
      than given a scrollbar */
@@ -263,6 +266,17 @@ body .login-shell.waka-door .field-input[aria-invalid="true"] {
     inset 0 0 0 1.5px rgba(255, 242, 220, 0.62),
     0 0 20px rgba(255, 242, 220, 0.1);
 }
+/* FOCUS BEATS REFUSED (code review, 2026-11-29): a refused field the person
+   returns to shows the focus rim at full strength, and keeps an outer band
+   of light so it still reads as the one that was refused. Written after the
+   refused rule and one step more specific, so it wins either way. */
+body .login-shell.waka-door .field-input[aria-invalid="true"]:focus {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 240, 0.2),
+    inset 0 0 0 1.5px rgba(255, 242, 220, 0.85),
+    0 0 0 3px rgba(255, 242, 220, 0.16),
+    0 0 26px rgba(255, 242, 220, 0.16);
+}
 
 /* ---------- the verb: a light pebble ---------- */
 body .login-shell.waka-door .login-card .btn-doorway {
@@ -283,8 +297,35 @@ body .login-shell.waka-door .login-card .btn-doorway {
   /* the spring back: released, it overshoots a little and lands */
   transition: transform 480ms var(--ease-float), box-shadow 320ms var(--ease-settle), opacity 240ms var(--ease-settle);
 }
-body .login-shell.waka-door .login-card .btn-doorway:focus-visible,
-body .login-shell.waka-door .login-card .btn-google:focus-visible,
+/* ON THE TWO PEBBLES THE FOCUS LIGHT IS ITS OWN LAYER (code review,
+   2026-11-29). Their hover and press redraw the pebble's own shadows; a rim
+   written into the same `box-shadow` vanished under the hand. On `::after`
+   it composes with whatever the pebble is doing. */
+body .login-shell.waka-door .login-card .btn-doorway,
+body .login-shell.waka-door .login-card .btn-google {
+  position: relative;
+}
+body .login-shell.waka-door .login-card .btn-doorway::after,
+body .login-shell.waka-door .login-card .btn-google::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: var(--door-rim);
+  transition: opacity 240ms var(--ease-settle);
+}
+body .login-shell.waka-door .login-card .btn-doorway:focus-visible::after,
+body .login-shell.waka-door .login-card .btn-google:focus-visible::after {
+  opacity: 1;
+}
+/* and keyboard focus never dims the verb (chrome.css's 0.88 is for the
+   flat doorway's hover; here the light answers instead) */
+body .login-shell.waka-door .login-card .btn-doorway:focus-visible:not(:disabled),
+body .login-shell.waka-door .login-card .btn-doorway:hover:not(:disabled) {
+  opacity: 1;
+}
 body .login-shell.waka-door .waka-door-switch:focus-visible,
 body .login-shell.waka-door .login-card .waka-legal-links a:focus-visible,
 body .login-shell.waka-door .waka-companion-press:focus-visible {
@@ -307,13 +348,18 @@ body .login-shell.waka-door .login-card .btn-doorway:active:not(:disabled) {
     0 0 28px rgba(255, 242, 220, 0.4),
     0 0 70px rgba(255, 242, 220, 0.18);
 }
-/* a pebble that cannot be pressed yet is a dimmer pebble, its word still read */
+/* A PEBBLE THAT CANNOT BE PRESSED YET IS A DIMMER PEBBLE, ITS WORD STILL
+   READ. chrome.css's rule for the doorway: "DISABLED DIMS THE FILL, NEVER THE
+   LABEL". No opacity on the element, so "Signing in…" keeps full ink; the
+   fill steps down to #8c867b, where #11131a reads at about 5.1:1. */
 body .login-shell.waka-door .login-card .btn-doorway:disabled {
-  opacity: 0.5;
+  opacity: 1;
   background:
-    radial-gradient(70% 90% at 50% 0%, rgba(255, 255, 250, 0.4), transparent 70%),
-    radial-gradient(120% 140% at 50% 30%, #ece2cf, #d8ccb5);
+    radial-gradient(70% 90% at 50% 0%, rgba(255, 255, 250, 0.16), transparent 70%),
+    #8c867b;
   color: #11131a;
+  box-shadow: 0 0 1px 1px rgba(140, 134, 123, 0.6), 0 0 14px rgba(255, 242, 220, 0.08);
+  cursor: progress;
 }
 
 /* ---------- or ---------- */

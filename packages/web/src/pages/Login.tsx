@@ -130,6 +130,10 @@ interface SignupFormProps {
   /** the page around the form follows the choice — picking 한국어 must flip
       the whole surface, not just the fields inside the border */
   onLocaleChange?: (locale: SupportedLocale) => void;
+  /** Told once the form has passed its own checks and the request starts,
+      so the door's creature settles only for a real submit, never for a
+      refusal. Says nothing about the outcome and changes nothing in it. */
+  onSubmitting?: () => void;
 }
 
 export function SignupForm(props:SignupFormProps = {}):JSX.Element{
@@ -138,6 +142,7 @@ export function SignupForm(props:SignupFormProps = {}):JSX.Element{
 function PasswordForm({
   locale: shellLocale = readStoredLocale(),
   admissionOff=false,
+  onSubmitting,
 }: SignupFormProps&{admissionOff?:boolean}): JSX.Element {
   const navigate = useNavigate();
   const location = useLocation();
@@ -200,6 +205,7 @@ function PasswordForm({
     }
 
     setSubmitting(true);
+    onSubmitting?.();
     setFormError(null);
     setFieldErrors({});
     try {
@@ -351,7 +357,7 @@ interface LoginValues {
 
 const EMPTY_LOGIN: LoginValues = { email: "", password: "" };
 
-export function LoginForm({ locale = readStoredLocale() }: { locale?: SupportedLocale } = {}): JSX.Element {
+export function LoginForm({ locale = readStoredLocale(), onSubmitting }: { locale?: SupportedLocale; onSubmitting?: () => void } = {}): JSX.Element {
   const navigate = useNavigate();
   const location = useLocation();
   const { login } = useAuth();
@@ -406,6 +412,7 @@ export function LoginForm({ locale = readStoredLocale() }: { locale?: SupportedL
     }
 
     setSubmitting(true);
+    onSubmitting?.();
     setFormError(null);
     setWrongCredentials(false);
     setFieldErrors({});
@@ -634,7 +641,9 @@ export default function LoginPage(): JSX.Element {
   const headline = t(locale, mode === "login" ? (returning ? "loginWelcome" : "loginWelcomeFirst") : "loginBegin");
 
   /* THE CREATURE ANSWERS THE PERSON, AND ONLY THE PERSON. Focus in a field
-     opens its light, each keystroke brightens it once, a submit settles it.
+     opens its light, each keystroke brightens it once, and a submit that
+     really starts (the form's own checks passed) settles it. A refusal gets
+     no motion: the words say what is wrong and the creature stays still.
      Read off events that bubble from the forms, so neither form carries any
      of this and their validation is untouched. Nothing here runs on its own.
 
@@ -684,7 +693,7 @@ export default function LoginPage(): JSX.Element {
       onFocus={lightFocus}
       onBlur={askFocusSoon}
       onInput={(event) => { if (event.target instanceof HTMLInputElement) pulse("typed"); }}
-      onSubmit={() => { pulse("settled"); askFocusSoon(); }}
+      onSubmit={askFocusSoon}
     >
       <div className="waka-door-bloom" aria-hidden="true" />
       {/* BACK TO WHAT THEY WERE READING, as the shared header's "<" (nav
@@ -757,10 +766,11 @@ export default function LoginPage(): JSX.Element {
 
         <div id="login-panel" role="group" aria-labelledby="login-title" key={`panel-${mode}`} className="waka-door-panel waka-door-arrive">
           {mode === "login" ? (
-            <LoginForm locale={locale} />
+            <LoginForm locale={locale} onSubmitting={() => pulse("settled")} />
           ) : (
             <SignupForm
               locale={locale}
+              onSubmitting={() => pulse("settled")}
               onLocaleChange={(next) => {
                 setLocale(next);
                 /* remembered, so the sign-in face and the next visit speak it

@@ -312,6 +312,35 @@ describe("auth boundary", () => {
     expect(document.activeElement).toBe(container.querySelector("#login-title"));
   });
 
+  /* THE CREATURE SETTLES FOR A SUBMIT, NOT FOR A REFUSAL (code review,
+     2026-11-29). An empty form is refused by the page itself and gets no
+     motion; a filled one starts the request and the creature settles. */
+  it("settles the creature only when the request really starts", async () => {
+    vi.mocked(fetchCurrentViewer).mockResolvedValue(null);
+    vi.mocked(login).mockReturnValue(new Promise(() => undefined));
+
+    const container = await renderAuthRoutes({ initialPath: "/login" });
+    const shell = () => container.querySelector<HTMLElement>("main.waka-door");
+    const form = () => container.querySelector<HTMLFormElement>("form")!;
+
+    await act(async () => { form().requestSubmit(); });
+    await flushReactWork();
+    expect(container.textContent).toContain("Email is required");
+    expect(shell()?.dataset.settled, "a refusal moved the creature").toBeUndefined();
+    expect(login).not.toHaveBeenCalled();
+
+    const set = (name: string, value: string) => {
+      const input = form().querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    await act(async () => { set("email", "settle@example.test"); set("password", "synthetic-only"); });
+    await act(async () => { form().requestSubmit(); });
+    await flushReactWork();
+    expect(login).toHaveBeenCalledOnce();
+    expect(shell()?.dataset.settled).toBe("1");
+  });
+
   it("asks only email and password at the door", async () => {
     // The pre-submit selector is BACK (founder, 2026-08-31, reversing
     // 2026-08-22): the choice drives what language the memory itself is
