@@ -135,44 +135,61 @@ const rawTokensOf = (text: string): string[] => normalize(text).toLowerCase().ma
 
 /**
  * The parts of a name nothing WAKA writes may carry: the whole name, each
- * word of it (a Latin name's tokens, an email name split at its dots and
- * dashes), and for a Korean name every two syllable piece, which covers the
- * given name after a one syllable family name (김지수 is called 지수) and a
- * two syllable family name (남궁). Latin parts under three letters are kept
- * for equality only (see `themeTouchesName`).
+ * word of it (a Latin name's tokens; an email name or handle split at dots,
+ * dashes AND letter/digit boundaries, so nature92 gives nature), and for a
+ * Korean name every two syllable piece, which covers the given name after a
+ * one syllable family name (김지수 is called 지수) and a two syllable family
+ * name (남궁).
  */
 export function namePartsOf(names: readonly string[]): string[] {
   const parts = new Set<string>();
   for (const name of names) {
-    const tokens = rawTokensOf(name);
-    const whole = tokens.join("");
+    const words = rawTokensOf(name);
+    const whole = words.join("");
     if (whole.length >= 2) parts.add(whole);
-    for (const token of tokens) {
-      if (token.length >= 2) parts.add(token);
-      if (!hasHangul(token)) continue;
-      const syllables = [...token];
+    for (const word of words) {
+      if (word.length >= 2) parts.add(word);
+      for (const piece of word.match(/\p{L}+|\p{N}+/gu) ?? []) if (piece.length >= 2) parts.add(piece);
+      if (!hasHangul(word)) continue;
+      const syllables = [...word];
       for (let i = 0; i + 2 <= syllables.length; i += 1) parts.add(syllables.slice(i, i + 2).join(""));
     }
   }
   return [...parts];
 }
 
+/* Latin name parts shorter than this match a theme word only whole: Han,
+   Son, Tim, Art and Dom must never block change, seasons, time, start or
+   freedom. */
+const CONTAINED_PART_MIN = 5;
+/* A theme word this long is looked for INSIDE a name part (naturelover
+   holds nature). Everyday words are never looked for. */
+const CONTAINING_WORD_MIN = 4;
+
 /**
  * THE STRUCTURAL NAME GUARD, run at the match on the theme itself: true when
  * any word of the theme, in either language (as written and with particles
- * off), equals or contains a part of either person's name. Such a theme is
- * never named for them (김자연 never reads 자연과 계절; 김하루 never reads
- * 하루를 보내는 방식의 자유).
+ * off), equals a part of either person's name, contains a long enough part,
+ * or is itself contained in a part. Such a theme is never named for them
+ * (김자연 never reads 자연과 계절; 김하루 never reads 하루를 보내는 방식의 자유;
+ * nature92@ and naturelover@ never read nature and the seasons).
  */
 export function themeTouchesName(themeKey: string, nameParts: readonly string[]): boolean {
   const theme = introductionTheme(themeKey);
   if (!theme) return true;
   const words = new Set([...rawTokensOf(theme.en), ...rawTokensOf(theme.ko), ...tokensOf(theme.en), ...tokensOf(theme.ko)]);
   for (const word of words) {
+    const hangulWord = hasHangul(word);
     for (const part of nameParts) {
       if (word === part) return true;
-      const containable = hasHangul(part) ? [...part].length >= 2 : part.length >= 3;
-      if (containable && word.includes(part)) return true;
+      const hangulPart = hasHangul(part);
+      /* the theme word holds the name part */
+      if (hangulPart ? [...part].length >= 2 : part.length >= CONTAINED_PART_MIN) {
+        if (word.includes(part)) return true;
+      }
+      /* the name part holds the theme word */
+      const long = hangulWord ? [...word].length >= 2 : word.length >= CONTAINING_WORD_MIN && !COMMON.has(word);
+      if (long && part.includes(word)) return true;
     }
   }
   return false;

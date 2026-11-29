@@ -46,6 +46,11 @@ import { profiles } from "./schema-profiles";
 export const introductionConsents = pgTable("introduction_consents", {
   profileId: uuid("profile_id").primaryKey().references(() => profiles.id, { onDelete: "cascade" }),
   enabled: boolean("enabled").notNull().default(false),
+  /** Whether this person's meaning was matchable at the last change the
+      readiness triggers saw (migration 0100): a mark is made only when it
+      turns true, so a crossing is noticed once, however many rows or
+      transactions carried it. Written only by those triggers. */
+  meaningReady: boolean("meaning_ready").notNull().default(false),
   /** When the person first answered the ask, either way. It never repeats. */
   answeredAt: timestamp("answered_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

@@ -1,5 +1,5 @@
 {
-  "id": "5bebf3df-80c1-4dcf-868f-f879bc411af2",
+  "id": "b4a23259-b338-4072-80d2-8b2edbb4277b",
   "prevId": "372db9ce-ce96-4d93-a44d-fe39cfd9c7a4",
   "version": "7",
   "dialect": "postgresql",
@@ -10012,6 +10012,13 @@
         },
         "enabled": {
           "name": "enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "meaning_ready": {
+          "name": "meaning_ready",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,

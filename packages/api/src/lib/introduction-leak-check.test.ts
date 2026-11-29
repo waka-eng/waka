@@ -133,6 +133,23 @@ describe("the structural name guard, run on the theme at the match", () => {
     expect(themeTouchesName("seasons", namePartsOf(["Okja", "okja"]))).toBe(false);
   });
 
+  it("finds a theme word inside an email name or handle, split at digits or joined", () => {
+    expect(namePartsOf(["nature92"])).toEqual(expect.arrayContaining(["nature92", "nature", "92"]));
+    expect(themeTouchesName("seasons", namePartsOf(["nature92"])), "nature92@").toBe(true);
+    expect(themeTouchesName("seasons", namePartsOf(["naturelover"])), "naturelover@").toBe(true);
+    expect(themeTouchesName("music", namePartsOf(["dj_musicbox"]))).toBe(true);
+  });
+
+  it("matches short Latin parts only whole, in both directions", () => {
+    for (const [name, theme] of [["Han", "starting-over"], ["Son", "seasons"], ["Tim", "quiet-alone"], ["Art", "starting-over"],
+      ["Dom", "freedom"], ["Tim Han", "seasons"]] as const) {
+      expect(themeTouchesName(theme, namePartsOf([name])), `${name} / ${theme}`).toBe(false);
+    }
+    expect(themeTouchesName("freedom", namePartsOf(["Dom"])), "freedom does not hold a short part").toBe(false);
+    expect(themeTouchesName("freedom", namePartsOf(["Freedoms"])), "a long part holding the theme word").toBe(true);
+    expect(themeTouchesName("music", namePartsOf(["Music"])), "whole word equality, any length").toBe(true);
+  });
+
   it("lets every theme through for ordinary names", () => {
     const parts = namePartsOf(["Yunji Chung", "Jun Park", "김지수", "이하은", "yunji.chung", "okja"]);
     expect(INTRODUCTION_THEMES.filter((theme) => themeTouchesName(theme.key, parts)).map((theme) => theme.key)).toEqual([]);

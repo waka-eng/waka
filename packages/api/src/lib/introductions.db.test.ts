@@ -147,7 +147,7 @@ describe("consent and the flag", () => {
 
   it("migration 0100 resets every consent, so everyone opts in again under the new copy", () => {
     expect(MIGRATION).toMatch(/DELETE FROM "introduction_consents";/);
-    expect(MIGRATION).not.toMatch(/UPDATE "introduction_consents"/);
+    expect(MIGRATION).not.toMatch(/UPDATE "introduction_consents" SET "enabled"/);
     expect(MIGRATION).toMatch(/DELETE FROM "introductions";/);
   });
 
@@ -252,6 +252,31 @@ describe("matching on meaning only", () => {
       prefix: EMBEDDING_2_SPACE.documentPrefix, dims: EMBEDDING_2_SPACE.dimensions });
     const [volatility] = await t.sql`SELECT provolatile AS v FROM pg_proc WHERE proname = 'introduction_vector_counts' AND pronamespace = current_schema()::regnamespace`;
     expect(volatility!.v, "STABLE").toBe("s");
+  });
+
+  it("two transactions crossing together: the second waits for the first and counts its vector", async () => {
+    const p = await person("Together");
+    await consent(p);
+    await meaning(p, THEMES.slice(0, 1));
+    const extra: Array<{ id: string; statement: string }> = [];
+    for (const n of [1, 2]) {
+      const statement = `Together ${n} ${p.profileId.slice(0, 8)}`;
+      const [sig] = await t.sql`INSERT INTO signals(profile_id,statement) VALUES (${p.profileId},${statement}) RETURNING id`;
+      for (let i = 0; i < 3; i += 1) {
+        const [ins] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${p.profileId},${`Together note ${n}.${i} ${p.profileId}`}) RETURNING id`;
+        await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id) VALUES (${p.profileId},${p.profileId},${sig!.id},${ins!.id})`;
+      }
+      await t.sql`UPDATE signals SET status = 'active' WHERE id = ${sig!.id}`;
+      extra.push({ id: sig!.id as string, statement });
+    }
+    expect(await t.sql`SELECT 1 FROM introduction_followups`, "one vector: not ready").toHaveLength(0);
+    const insertVector = (x: { id: string; statement: string }, key: string) => (tx: typeof t.sql) => tx`INSERT INTO signal_embeddings(profile_id,signal_id,model,dimensions,input_hash,embedding)
+      VALUES (${p.profileId},${x.id},${EMBEDDING_2_SPACE.id},${DIM},${hashEmbedding2Input(x.statement, "RETRIEVAL_DOCUMENT")},${JSON.stringify(along(themeIndex(key), 0.05))}::jsonb)`;
+    const first = t.sql.begin(async (tx) => { await insertVector(extra[0]!, "learning")(tx as never); await new Promise((r) => setTimeout(r, 300)); });
+    await new Promise((r) => setTimeout(r, 80));
+    const second = t.sql.begin(async (tx) => { await insertVector(extra[1]!, "music")(tx as never); });
+    await Promise.all([first, second]);
+    expect((await t.sql`SELECT profile_id FROM introduction_followups`).map((row) => row.profile_id), "neither alone crossed; together they did").toEqual([p.profileId]);
   });
 
   it("one statement activating many signals crosses the minimum once, counted right", async () => {

@@ -152,11 +152,16 @@ const passAt = (profileId: string | null, key: string, at?: Date): FollowUp[] =>
    takes them in too. The matcher's insert takes both people's locks, sorted
    by the very key that is locked, and no rows. So no two paths ever take
    two locks in opposite orders. Nothing takes a person's lock after a row. */
-const LOCK_SPACE = 0x57414b41; /* "WAKA": the advisory lock's first key, for introductions only */
-const personKey = (id: string) => Number.parseInt(id.replace(/-/g, "").slice(0, 8), 16) | 0;
+/* A person's lock: one 64 bit advisory key, hashtextextended(id, WAKA's
+   seed), the same key migration 0100's readiness function takes. Several are
+   taken in the order of the key itself. */
+const LOCK_SEED = 1463897921; /* "WAKA" */
 const lockPeople = async (tx: Pick<Db, "execute">, ...ids: Array<string | null>) => {
-  const keys = [...new Set(ids.filter((x): x is string => Boolean(x)).map(personKey))].sort((x, y) => x - y);
-  for (const key of keys) await tx.execute(sql`SELECT pg_advisory_xact_lock(${LOCK_SPACE}::int, ${key}::int)`);
+  const wanted = [...new Set(ids.filter((x): x is string => Boolean(x)))];
+  if (!wanted.length) return;
+  const keys = (await tx.execute(sql`SELECT DISTINCT hashtextextended(x, ${LOCK_SEED}) AS k
+    FROM unnest(${sql.raw("ARRAY[")}${sql.join(wanted.map((id) => sql`${id}`), sql`, `)}${sql.raw("]::text[]")}) AS x ORDER BY 1`)) as unknown as Array<{ k: string }>;
+  for (const { k } of keys) await tx.execute(sql`SELECT pg_advisory_xact_lock(${k}::bigint)`);
 };
 /** Every row this person has open (and `also`), locked in id order. */
 const lockRows = (tx: Pick<Db, "execute">, profileId: string, also?: string) => tx.execute(sql`
@@ -317,12 +322,13 @@ export async function setIntroductionConsent(db: Db, profileId: string, enabled:
     await tx.insert(introductionConsents).values({ profileId, enabled })
       .onConflictDoUpdate({ target: introductionConsents.profileId, set: { enabled, updatedAt: sql`now()` } });
     if (enabled) return passAt(profileId, "now");
+    await tx.update(introductionConsents).set({ meaningReady: false }).where(eq(introductionConsents.profileId, profileId));
     return (await closeEverythingOpen(tx, profileId)).filter((f) => f.profileId !== profileId);
   });
 }
 
 async function closeEverythingOpen(tx: Tx, profileId: string): Promise<FollowUp[]> {
-  await lockRows(tx, profileId);
+  /* One ordered SELECT ... FOR UPDATE: every open row, in id order. */
   const rows = await tx.select().from(introductions)
     .where(and(involves(profileId), sql`${introductions.endedAt} IS NULL AND ${introductions.lapsedAt} IS NULL`))
     .orderBy(asc(introductions.id)).for("update");
@@ -428,15 +434,19 @@ export async function dismissIntroduction(db: Db, profileId: string, handle: str
  * and its line (and any message) is erased. Run at the start of every match
  * pass, and a pass is queued for both sides at the window's end.
  */
-export async function lapseIntroductions(db: Pick<Db, "execute">): Promise<number> {
-  const lapsed = (await db.execute(sql`UPDATE introductions i SET lapsed_at = now(), updated_at = now()
-     WHERE i.lapsed_at IS NULL AND i.ended_at IS NULL AND NOT coalesce(${BOTH_APPROVED_SQL}, false)
-       AND i.created_at <= now() - ${WINDOW_SQL}
-     RETURNING id`)) as unknown as Array<{ id: string }>;
-  if (lapsed.length) {
-    await db.execute(sql`DELETE FROM introduction_messages WHERE introduction_id IN (${sql.join(lapsed.map((row) => sql`${row.id}::uuid`), sql`, `)})`);
-  }
-  return lapsed.length;
+export async function lapseIntroductions(db: Db): Promise<number> {
+  return db.transaction(async (tx) => {
+    /* The eligible rows locked first, in id order, as every path locks them. */
+    const due = (await tx.execute(sql`SELECT i.id FROM introductions i
+       WHERE i.lapsed_at IS NULL AND i.ended_at IS NULL AND NOT coalesce(${BOTH_APPROVED_SQL}, false)
+         AND i.created_at <= now() - ${WINDOW_SQL}
+       ORDER BY i.id FOR UPDATE`)) as unknown as Array<{ id: string }>;
+    if (!due.length) return 0;
+    const ids = sql.join(due.map((row) => sql`${row.id}::uuid`), sql`, `);
+    await tx.execute(sql`UPDATE introductions SET lapsed_at = now(), updated_at = now() WHERE id IN (${ids})`);
+    await tx.execute(sql`DELETE FROM introduction_messages WHERE introduction_id IN (${ids})`);
+    return due.length;
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -621,11 +631,14 @@ export async function matchIntroductionsForProfile(db: Db, profileId: string, op
   /* THE STRUCTURAL NAME GUARD, on the production path: a theme any word of
      which equals or contains a part of either person's name is never
      named for them, whatever the line checks below would find. */
-  const myNames = await readNames(db, profileId);
+  /* Every name this pass may need, read once. */
+  const names = await readNames(db, [profileId, ...ranked.map((pick) => pick.person.profileId)]);
+  const myNames = names.get(profileId) ?? [];
   let guarded = 0;
   for (const pick of ranked) {
     const theirs = byId.get(pick.person.profileId)!;
-    const parts = namePartsOf([...myNames, ...await readNames(db, theirs.id)]);
+    const theirNames = names.get(theirs.id) ?? [];
+    const parts = namePartsOf([...myNames, ...theirNames]);
     const theme = sayableTheme(mePrepared, pick.person, order, counts, k, (key) => {
       if (!themeTouchesName(key, parts)) return true;
       guarded += 1;
@@ -636,8 +649,8 @@ export async function matchIntroductionsForProfile(db: Db, profileId: string, op
     let kept: string | null = theme;
     let refused: LeakReason | "unreadable" | null = null;
     if (theme) {
-      if (myMaterial === undefined) myMaterial = await readMaterialIndex(db, profileId);
-      const theirMaterial = await readMaterialIndex(db, theirs.id);
+      if (myMaterial === undefined) myMaterial = await readMaterialIndex(db, profileId, myNames);
+      const theirMaterial = await readMaterialIndex(db, theirs.id, theirNames);
       for (const locale of ["en", "ko"] as const) {
         const line = writeLine(theme, locale);
         const verdict = !line ? { ok: false as const, reason: "unreadable" as const }
@@ -737,7 +750,7 @@ const MATERIAL_LIMIT = 50_000;
  * embedding index work), each of which holds ids, hashes or copies of the
  * text already read above.
  */
-export async function readRawMaterial(db: Pick<Db, "execute">, profileId: string): Promise<RawMaterial | null> {
+export async function readRawMaterial(db: Pick<Db, "execute">, profileId: string, names: readonly string[]): Promise<RawMaterial | null> {
   const id = sql`${profileId}::uuid`;
   /* `s`: stored structure (JSON, link titles and addresses), compared like
      everything else but never read for names (its capitals are a title's). */
@@ -775,20 +788,22 @@ export async function readRawMaterial(db: Pick<Db, "execute">, profileId: string
     ) material WHERE t IS NOT NULL AND t <> '' LIMIT ${MATERIAL_LIMIT + 1}`)) as unknown as Array<{ t: string; s: boolean }>;
   if (rows.length > MATERIAL_LIMIT) return null;
   return { texts: rows.filter((row) => !row.s).map((row) => row.t), structured: rows.filter((row) => row.s).map((row) => row.t),
-    names: await readNames(db, profileId) };
+    names };
 }
 
-/** A person's names: profile name, public handle, and the email's local part. */
-async function readNames(db: Pick<Db, "execute">, profileId: string): Promise<string[]> {
+/** Each person's names, in one query: profile name, public handle, and the email's local part. */
+async function readNames(db: Pick<Db, "execute">, profileIds: readonly string[]): Promise<Map<string, string[]>> {
+  const ids = sql.join(profileIds.map((id) => sql`${id}::uuid`), sql`, `);
   const rows = (await db.execute(sql`
-    SELECT p.name AS n FROM profiles p WHERE p.id = ${profileId}::uuid
-    UNION ALL SELECT p.public_handle FROM profiles p WHERE p.id = ${profileId}::uuid
-    UNION ALL SELECT split_part(a.email, '@', 1) FROM profiles p JOIN accounts a ON a.id = p.account_id WHERE p.id = ${profileId}::uuid`)) as unknown as Array<{ n: string | null }>;
-  return rows.map((row) => row.n ?? "").filter(Boolean);
+    SELECT p.id, unnest(ARRAY[p.name, p.public_handle, split_part(a.email, '@', 1)]) AS n
+      FROM profiles p LEFT JOIN accounts a ON a.id = p.account_id WHERE p.id IN (${ids})`)) as unknown as Array<{ id: string; n: string | null }>;
+  const out = new Map<string, string[]>();
+  for (const row of rows) if (row.n) out.set(row.id, [...(out.get(row.id) ?? []), row.n]);
+  return out;
 }
 
-async function readMaterialIndex(db: Pick<Db, "execute">, profileId: string): Promise<MaterialIndex | null> {
-  const material = await readRawMaterial(db, profileId);
+async function readMaterialIndex(db: Pick<Db, "execute">, profileId: string, names: readonly string[]): Promise<MaterialIndex | null> {
+  const material = await readRawMaterial(db, profileId, names);
   return material ? indexMaterial(material) : null;
 }
 
