@@ -40,6 +40,7 @@ import { legalPaths } from "./components/LegalLinks";
 import { MobileShell } from './components/MobileShell';
 import { AnalyticsNavigation } from './components/AnalyticsNavigation';
 import { startAnalytics } from './lib/analytics';
+import { installPebbles } from './lib/pebble';
 import { applyDocumentLocale, readStoredLocale } from './lib/locales';
 if (import.meta.env.VITE_BUILD_TARGET === 'mobile') void import('./styles/mobile-fonts.css');
 // FIRST, ALWAYS: declares the layer order every other stylesheet relies on.
@@ -153,6 +154,8 @@ function ProtectedHome() {
 applyDocumentLocale(readStoredLocale());
 installPreloadRecovery();
 startAnalytics();
+// Every pebble answers a press with light and a spring (`lib/pebble.ts`).
+installPebbles();
 
 const root = document.getElementById("root");
 if (!root) {
