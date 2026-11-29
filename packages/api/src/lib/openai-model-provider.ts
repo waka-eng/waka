@@ -2,7 +2,7 @@
 import {
   buildSignalExtractionRequest,parseSignalCandidates,buildSignalSupportRequest,parseSignalSupport,
   buildSignalMatchJudgementRequest,parseSignalMatchJudgement,buildTopOfMindSynthesisRequest,parseTopOfMindSynthesis,
-  buildTopOfMindReviewRequest,parseTopOfMindReview,buildTopOfMindComparisonRequest,applyTopOfMindComparison,
+  buildTopOfMindReviewRequest,parseTopOfMindReview,buildTopOfMindComparisonRequest,applyTopOfMindComparison,buildTopOfMindJudgeRequest,parseTopOfMindJudge,
   buildPrincipleDistillRequest,parseDistilledPrinciples,buildPrincipleGroundingRequest,parsePrincipleGrounding,
   buildPrincipleRelationRequest,parsePrincipleRelation,buildDeclarationRouteRequest,parseDeclarationRoute,
   buildReflectionQuestionRequest,parseReflectionQuestion,buildReviewQuestionRequest,parseReviewQuestion,
@@ -61,6 +61,7 @@ export function createOpenAiModelProvider():ModelProvider {
       if(!input.comparison)return reviewed;
       return ask('judge','top-of-mind comparison','top_of_mind_comparison',buildTopOfMindComparisonRequest(input,reviewed),value=>applyTopOfMindComparison(input,reviewed,value));
     },
+    judgeTopOfMindCandidates:input=>ask('review','top-of-mind judge','top_of_mind_judge',buildTopOfMindJudgeRequest(input),value=>parseTopOfMindJudge(value,input)),
     distillPrinciples:input=>ask('principles','principle distillation','principles',buildPrincipleDistillRequest(input),value=>parseDistilledPrinciples(value,input),()=>({candidates:[]}),
       input.firstPrinciple?firstPrincipleOutput:undefined),
     assessPrincipleGrounding:input=>ask('principles','principle grounding','principle_grounding',buildPrincipleGroundingRequest(input),value=>parsePrincipleGrounding(value,input)),

@@ -704,33 +704,161 @@ Carry checks include current standing disputes outside this pass's selection.
 Its optional machine belief may repeat the body or an exact cited statement,
 but cannot add a second stronger inference; human-owned fields remain exact.
 
-### 3. Synthesis: one call, the whole artifact
+### 3. Synthesis: the reader sees the saves, and a bounded harness writes
 
-`synthesizeTopOfMind` receives the selected signals — each carrying its
-**time shape**, the pattern's life worded deterministically from the
-evidence dates ("held for 4 months; last fed 2 weeks ago", "returning
-after 5 weeks quiet", "new this week"), so the model can tell an anchor
-from an arrival and name a comeback as one — the currently supported live entries,
-every **locked or pinned** entry, recent feedback (newest first, with the
-person's own correction text), and the provisional flag. The prompt
-forbids narrating the metadata itself: time chooses what leads and how
-firmly each thing is said, and never appears as dates or counts in the
-artifact. It returns the
-**entire artifact** — at most `MAX_TOP_OF_MIND_ENTRIES` (7) entries, each
-typed (`pattern`, `tension`, `question`, `hypothesis`, `action`), each
-citing signal ids — or an explicit `noChange`.
+**What the writer reads.** `synthesizeTopOfMind` receives the selected
+signals, the **supporting saves themselves**, the currently supported live
+entries, every **locked or pinned** entry, recent feedback (newest first,
+with the person's own correction text), and the provisional flag. Until
+2026-11-28 the writer saw only signal statements, never a save; only the
+reviewer saw originals. Now the signals are the index and citation layer and
+the saves are the material:
 
-The first supplied signal is the selected leading focus unless a human-kept
-entry already leads. It must still participate in a supported connection across
-different inspirations; unrelated material must not be forced together. The
-prompt requests fresh wording, never a quoted inspiration or signal. A saved event or workshop does not prove attendance,
-completion or a repeated habit; the prompt preserves that distinction. These
-are synthesis constraints, not new ranking weights or eligibility thresholds.
+- Each signal carries its **time shape**, the pattern's life worded
+  deterministically from the evidence dates ("held for 4 months; last fed 2
+  weeks ago", "returning after 5 weeks quiet", "new this week"), and the ids
+  of the saves behind it. The prompt forbids narrating dates or counts.
+- `chooseReadingSaves` picks at most `TOP_OF_MIND_SAVE_LIMIT` (24) of those
+  saves: signals take turns, strongest first; within a signal the save behind
+  the most selected signals comes first, then the newest; a re-saved copy of
+  the same material is read once. They are shown newest first, each with its
+  id and the signals it supports.
+- Each save is rendered by `renderSaveMaterial` (`packages/api/src/lib/save-material.ts`)
+  in at most `TOP_OF_MIND_SAVE_CHARS` (400) characters: its date and kind, the
+  person's words, their reflections, an
+  image's "Words:" line and what it shows, a link's title and page excerpt,
+  the start of a recording. The person's words are spent first. The same
+  renderer serves the candidate judge, the publication reviewer (at
+  `REVIEW_SOURCE_CHARS`, 1,600) so the reviewer sees the writer’s sources. All of it is fenced as data.
+
+**What the instruction asks.** It leads with what the reading is for (a
+perceptive friend naming the shape across the saves that the person has not
+put into words), then the six things a reading that lands does (specific,
+surprising, connective, tension or change, evidenced, confident), then the
+voice: each entry at most about 50 words; the lead names what the saves share
+and what it might mean, and a shape line of twelve words or fewer is
+optional; the opening varies (never a bare list of three things as a habit);
+no stock phrases ("These saves suggest", "taking shape", "is moving from X to
+Y"); look across contexts (the same behaviour at work and at home, a plain
+phrase that carries more than its words, a change over months); dissolve, never
+stack (the **trace test**: if a reader can tell which single save a sentence
+came from, rewrite it); plain words; no dashes as punctuation; insights are
+statements, never questions; at most one quote of the person's own words per
+entry, eight words or fewer, in quotation marks. Three invented gold examples
+with their source saves and two anti-examples (a stacked summary, a horoscope)
+close it. Facts stay strict: never an invented event, person, place, action,
+habit or outcome; a saved event or workshop does not prove attendance; saving
+is attention, not endorsement. Interpretation is the job: the shape need not
+appear in any save, but every save it cites must point toward it. The first
+supplied signal is the selected leading focus unless a human-kept entry
+already leads.
+
+It returns the **entire artifact**: at least one entry and at most
+`MAX_TOP_OF_MIND_ENTRIES` (7), each typed (`pattern`, `tension`, `question`,
+`hypothesis`, `action`) and citing signal ids. There is no `noChange` field
+and no "return none" branch any more: the old prompt pulled toward returning
+the current entries unchanged twice, once as its final instruction, and told
+the model to return `entries=[]` when unsure. The current reading is shown as
+context, not a default. Whether the board moved is decided by code comparing
+what was written (`isUnchanged`), never by the model.
+
+**When the harness runs.** The full harness below runs for a first reading,
+a manual refresh, or new material since the live version was written (a save,
+new evidence on a selected signal, or a verdict newer than it). Otherwise the
+refresh only maintains the reading: one write (`maintain`) that may answer
+`noChange` and keep the reading as it is, then the usual review. Maintaining
+is decided by the material alone (a visible reading, not manual, nothing new);
+a queue retry never turns it on. Words a maintained reply returns unchanged
+are judged by the rules they were published under. New material is counted
+from when the live version's material was read: each version records its
+snapshot's start in `top_of_minds.material_as_of` (migration `0095_reading_material_as_of`), because
+its commit lands later than that read by the length of the model calls and a
+save in that gap is new. Versions written before the column fall back to
+their commit time. Always
+emitting something is for the first reading only; a later empty reply keeps
+the current reading without a retry. A queue retry after a failed attempt
+(`lastError` set) for the same request version also takes the single write,
+so a failing refresh never spends the whole call budget again on every
+attempt. The job records which request version ran the harness
+(`harnessRequestVersion` in its payload); a new save or signal coalesced onto
+a failed pending row raises the request version and gets the full harness.
+
+**The harness** (`packages/api/src/lib/top-of-mind-harness.ts`, `writeReading`):
+
+1. `TOP_OF_MIND_CANDIDATES` (2) drafts use the synthesize route. One looks
+   for a connection across contexts. The second looks for tension on a first
+   reading or for change when a prior reading is visible. The change draft
+   gets the same new saves and prior entries as the cross-context draft.
+   Angled drafts use temperature 0.6 where supported. Other synthesis stays
+   at 0. One failed draft leaves the other eligible.
+2. The deterministic gates check citations, contested pairs, dismissed
+   wording, language, two distinct saves, copying and dashes. Only the first
+   surviving machine entry of each draft is offered to the judge. Equivalent
+   lead wording and evidence are judged once.
+3. One `judgeTopOfMindCandidates` call scores viable leads on six criteria,
+   using the rendered saves behind them. A fact flag excludes the lead from
+   selection. Among unflagged leads the highest total wins, with cross-context
+   first on an exact tie.
+4. The writer can revise a lead once when there is concrete feedback and two
+   optional calls fit after the publication reserve. A revision with an
+   equivalent judge-visible lead and evidence keeps the original without
+   another choice call.
+5. When the lead genuinely differs, the judge chooses between the original
+   and the revision. A tie keeps the original. If both are flagged, an
+   earlier unflagged alternative can still go through publication review.
+   With no eligible lead, the refresh abstains and can use its one repair.
+
+A judge outage costs the revision, not the reading: the first viable
+candidate goes on. A provider without a judge (the recorded clients most tests
+use) writes one candidate, the old shape.
+
+**The publication reviewer** then reviews the chosen artifact's machine
+entries, with carried prior entries, exactly as before; it keeps the hard fact
+checks. `grounded` now means no invented facts (events, people, places,
+actions, habits, outcomes, quoted phrases); interpretation is permitted when
+the cited saves point toward it. Its last line, which used to be "Be
+conservative when uncertain", is now conservative about facts only. It also
+returns one short `problem` sentence when a check fails.
+
+**One retry, with the reasons.** When every machine entry is rejected by the
+gates, judge or reviewer, or the first reply is empty, the writer is called once
+more with the rejected draft and the reasons fenced in: the gates' plain
+instructions (`readingFeedback`, built only from controlled codes) and the
+reviewer's `problem` sentences. Its answer goes through every gate and a
+second review. A flagged machine claim cannot re-enter as a secondary entry or
+an equivalent repair. The earlier reading is still reviewed against current
+support. If the repair leaves the same fallback alone, its review is reused
+within that material snapshot. Human-kept wording remains protected.
+Before 2026-11-28 a rejection
+failed the job and the queue
+retried with the same input and no reasons, which mostly wrote the same
+rejected reading. Still rejected, the job fails through the queue's bounded
+retries as before. Still empty, the current reading stands (`no_change`), and
+with no reading yet nothing is written at all.
+
+**The model-call budget.** One refresh can make at most
+`TOP_OF_MIND_MAX_MODEL_CALLS` (8) calls. Ordinary refreshes reserve three calls
+before drafting for publication review, one repair write and review of the
+repair. With the experimental comparison and prior machine entries, five calls
+are reserved because each review may require a second call. That leaves the
+two drafts and their critique, with the optional revision and choice skipped.
+A successful new reading with no revision uses four calls, down from five
+before the third draft was removed. A completed distinct revision adds
+two calls. Maintaining a current reading without material changes can still
+use one write and one review. Failed calls count toward the same cap. The
+pre-commit assessment log records counts by step, the chosen path, viable
+leads and the winning score. It contains no wording, reasons or source text.
+
+Routing: the synthesize route writes candidates, the revision and the retry
+(Sol, medium effort, in the reviewed profile); the reviewer and the judge run
+on the strong model too (`WAKA_MODEL_TOP_OF_MIND_REVIEW`, Sol at low effort,
+in `infra/model-profile.json`; on OpenRouter they default to the synthesize
+model unless that setting names another). Everything stays behind the
+`ModelProvider` abstraction; `judgeTopOfMindCandidates` is an optional method.
 
 Whole-artifact on purpose: a model asked to patch entries reasons about
 diffs it cannot see, and every incremental variant of this call drifted into
-appending. Temperature 0, schema-constrained, everything user-originated
-fenced as data.
+appending. Schema-constrained, everything user-originated fenced as data.
 
 **The language of the artifact.** Every entry is written in the profile's
 `preferred_locale` (`en-US` or `ko-KR` — the person chooses at signup and can
@@ -744,7 +872,35 @@ the language the capture itself was written in, because a signal quotes the
 person's own vocabulary back to them.
 
 Publication first checks the English/Korean script of each generated body and
-optional field, current distinct original support, and normalized copying. A
+optional field, current distinct original support, copying and dashes. Copying
+(`copiesSource`) allows one quoted span of the person's own words (a quote
+found in a save) of at most `READING_QUOTE_MAX_WORDS` (8) words; a second
+such quote of `READING_QUOTE_MIN_WORDS` (3) words or more, or any longer than
+eight, is a copy. Single quoted words ("home", "work") are vocabulary and do
+not count. Published text skips this quote-count rule. Other quoted text, such as a title the
+saves do not contain, is not limited. The allowed quote never counts toward
+copying: a field is a copy when one run shared with a single source is more
+than `READING_COPY_MAX_SHARE` (0.6) of what it says outside that quote, so a
+short prompt that is mostly the allowed quote passes, and own text shorter
+than `READING_COPY_MIN_OWN_CHARS` (12) normalised characters left around the
+quote is not measured. The rule it replaced rejected any 24
+shared normalised letters, about five words, so the person could never be
+quoted. A dash used as punctuation (em dash, en dash, a spaced hyphen) rejects
+the field; hyphenated words, numeric ranges (8–10) and quoted words are fine. Two more voice gates send an entry back
+for the one retry: a stock phrase (`usesStockPhrase`: "these saves suggest",
+"taking shape", "is moving from X to Y" and a few kin), and, for Korean
+readings, a sentence-final formal ending (a syllable with the ㅂ final before
+니다: 습니다, 입니다, 됩니다, 갑니다; never a verb like 다니다) or one of the
+banned words 영감, 시그널, 신호, 노트, 간직, 리뷰, 당신, 메모리 as a whole word,
+alone, plural, inflected as a 하다 verb or followed by a particle (노트를,
+노트들에, 당신은, 간직해요, 간직한, 리뷰하고); never a compound such as 노트북,
+신호등, 코드리뷰 or 리뷰어
+(`koreanStyleViolations`, the founder's Korean copy rule). Text inside quotation
+marks is the person's own and is not judged by these gates. The retry's
+feedback names the exact offending token. The Korean closing check in the
+prompt states the same rule. These voice gates judge newly written text only:
+carried entries are checked by the rules they were published under, so a
+standing reading is replaced when a new one passes, never emptied by them. A
 separate model review then checks the actual language and meaning of new and
 carried machine entries together. French/Spanish in English mode, mostly-English
 Korean, unsupported motives or habits, unilateral conclusions from contradictory
@@ -755,8 +911,10 @@ to the connection; its IDs are checked against current profile-owned evidence.
 A proposal that repeats dismissed words or changes the type of human-kept
 words is removed before review, matching what assembly can actually publish.
 It cannot masquerade as new machine material. An entirely refused proposal
-fails through the existing retry path. An approved first machine entry may
-fill a truly empty reading even if synthesis incorrectly says `noChange`.
+gets the one retry with reasons above, then fails through the existing retry
+path. An approved first machine entry may fill a truly empty reading even if a
+recorded client says `noChange` (the field is still parsed, and honoured as a
+hint, for providers that send it).
 A human-only reading already carries meaning, so its no-change hint remains
 respected; existing human words and flags remain exact.
 
@@ -775,8 +933,8 @@ permits supported abstractions across originals while preserving observations,
 expectations and measured outcomes as different kinds of evidence; a shared
 topic or a hedge cannot establish an unobserved causal benefit.
 It is not enabled by any route, worker or
-environment setting. The live accuracy gate failed, so normal refreshes still
-rely on synthesis's `noChange` hint and exact persisted-content comparison.
+environment setting. The live accuracy gate failed, so normal refreshes rely
+on exact persisted-content comparison.
 The experimental comparison uses at most one additional judge call, capped at
 1,800 output tokens, with only derived entries and no original source text.
 It adds no DB queries or schedules. See the fixed rubric and measured gate in
@@ -801,15 +959,16 @@ rejected counts and the meaningful-change decision (null when not compared)
 without claiming the artifact has been published. Neither
 source text nor generated wording is included in these diagnostics.
 
-This adds at most one review call per refresh, using the configured judge model
-(Flash 1017 by default) and the existing job budget/retries. It reviews at most
+The review is one call per write (two with the retry), counted in the
+refresh's model-call budget (a review with the experimental comparison
+counts as two real calls) and the existing job budget/retries. It reviews at most
 14 entries (seven proposed, seven carried), four originals per entry and 1,600
 characters per original, deduplicating originals across entries. The source
 window takes turns across cited signals before filling with extra witnesses of
 one signal, so a well-evidenced first signal cannot hide the others. Truncation is
-explicit: missing text cannot be assumed to support a conclusion. Synthesis
-still reads signals; only the publication reviewer receives bounded original
-excerpts. All source text is fenced as data. Human-kept wording bypasses machine
+explicit: missing text cannot be assumed to support a conclusion. The writer,
+the judge and the reviewer read the same `renderSaveMaterial` rendering at
+their own bounds. All source text is fenced as data. Human-kept wording bypasses machine
 review and remains exact. The review is a model judgment, not mathematical proof
 of entailment; a live English/Korean evaluation covers these failure cases in
 `packages/api/test/top-of-mind-review-eval.test.ts`.
@@ -819,8 +978,9 @@ uses the queue's bounded retries. It cannot record a successful empty reading or
 replace a valid current reading. Still-valid prior machine entries and human
 choices survive; invalid prior wording/support is pruned under the same revision
 and worker fences before retry. A reviewer outage publishes no proposed text and
-leaves the currently supported, deterministically checked fallback. A genuine
-empty model reply remains a valid outcome. Existing versions are not rewritten
+leaves the currently supported, deterministically checked fallback. An empty
+reply is retried once and then keeps the current reading; it is never written
+as an empty first reading. Existing versions are not rewritten
 in a migration: these checks take effect on the next refresh.
 
 Both language-setting routes lock and read the current profile, then save its
@@ -1496,6 +1656,21 @@ The authoritative values. Machine-checked against code — see
 | `COMEBACK_MIN_DORMANT_DAYS` | 21 | Minimum gap for a return to count |
 | `COMEBACK_SATURATION_DAYS` | 90 | Gap length where the bonus saturates |
 | `COMEBACK_MAX_RETURN_AGE_DAYS` | 14 | A return older than this is just history |
+| `TOP_OF_MIND_SAVE_LIMIT` | 24 | Supporting saves the reading writer reads per refresh |
+| `TOP_OF_MIND_SAVE_CHARS` | 400 | Characters of each save the writer reads, rendered by `renderSaveMaterial` |
+
+### Layer 3 — the reading harness and its gates (`packages/api/src/lib/top-of-mind-harness.ts`, `packages/api/src/lib/top-of-mind-quality.ts`)
+
+| Constant | Value | One line |
+|---|---|---|
+| `MAX_TOP_OF_MIND_JUDGE_CANDIDATES` | 4 | Most lead entries one reading-judge call scores |
+| `TOP_OF_MIND_CANDIDATES` | 2 | Angled candidate readings written before the judge chooses |
+| `TOP_OF_MIND_MAX_MODEL_CALLS` | 8 | Every model call one refresh may make, counted and logged |
+| `READING_QUOTE_MAX_WORDS` | 8 | One quoted span of the person's words per entry, at most this long |
+| `READING_QUOTE_MIN_WORDS` | 3 | Quotes shorter than this do not count toward the one-quote limit |
+| `READING_COPY_MIN_OWN_CHARS` | 12 | With the quote removed, less own text than this is not measured |
+| `READING_COPY_MAX_SHARE` | 0.6 | An entry is a copy when one source sentence is more than this share of it |
+| `REVIEW_SOURCE_CHARS` | 1600 | Characters of one original the publication reviewer reads |
 
 ### Layer 4 — principles (`packages/api/src/lib/principle-generation.ts`)
 
