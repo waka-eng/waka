@@ -5,7 +5,7 @@ Status: Phases 1 to 5 built on design/meeting-1120 (2026-11-26), not yet deploye
 | Phase | State |
 | --- | --- |
 | 1. Every reading shows its saves | Built: "From n inspirations" opens exactly those saves. |
-| 2. Specific or silent | Built: the reviewer's `specific` verdict rejects horoscopes; fixture set of real readings still to write. |
+| 2. Specific or silent | Built: the reviewer's `specific` verdict rejects horoscopes. Fixture set written (`packages/api/test/fixtures/specific-readings.ts`, 20 good, 20 horoscopes, English and Korean). The concrete-word pre-check (`readingSpecificityIssue`) passes all 20 good and catches 15 of 20 horoscopes; the 5 that echo a save's word go to the reviewer. Not yet wired into `readingQualityIssue`: 26 orchestration tests publish placeholder bodies it would reject. |
 | 3. A hunch from the first saves | Built: `hunches` table and `generate_hunch` job (migration 0096), onboarding answers keep their question. Not yet tried against a live model. |
 | 4. Not quite rewrites it | Built for readings and hunches: the bar takes the answer, "Rethinking", the new line lands. |
 | 5. The moment | Built: the first principle's reveal, and the weekly card (`GET /api/top-of-mind/week`) shared as a story image. |
