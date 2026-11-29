@@ -285,10 +285,9 @@ it does not roll back activated profiles or authorize erasing vectors/ledger.
 ## Receipts and signals
 
 Each wrapper writes its final receipt to a private 0600 file under
-`~/receipts/` before printing it, and the child's raw receipt to a file beside
+`~/receipts/` (a real directory it owns, fsynced) before printing it, and the child's raw receipt to a file beside
 it (child stdout/stderr never go to pipes). D0/D1/C0 children run in their own
-session and are never killed: Ctrl-C, hangup or termination is recorded and
-the child finishes; a second Ctrl-C abandons the wait (outcome unknown). The
-C1 child shares the wrapper's process group, so signals end it, and it is
-killed and reaped at 6 s; C1's timing guarantee is the database's
-`transaction_timeout = 5s`, not process liveness.
+session and are never killed. Once a child starts, the wrapper ignores
+Ctrl-C, hangup and termination, always waits (C1's child is killed and reaped
+at 6 s), writes the receipt and exits; there is no abandon. C1's timing
+guarantee is the database's `transaction_timeout = 5s`, not process liveness.

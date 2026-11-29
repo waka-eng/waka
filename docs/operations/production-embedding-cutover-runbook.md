@@ -100,12 +100,20 @@ per account). Those calls are not covered by the D1 cap.
 - **Keep each shell session open for a whole account.** Once markers live in
   that shell's `/tmp`. If a session ends, its markers are gone; that never
   makes a rerun safe. Decide from receipt files, not from missing markers.
-- **Receipt files.** Every wrapper prints `receipt file: ~/receipts/<tool>-<time>-<pid>.json`
-  on stderr when it starts and again when it ends, and writes its final
-  receipt there (mode 0600, never replaced) **before** printing it. The
-  child's own raw receipt goes to `…child-1-stdout.json` beside it. Read and
-  keep these files; they survive a closed terminal. Copy the ones you need by
-  hand between the two shells (each region has its own `~/receipts/`).
+- **Receipt files.** At start every wrapper prints `receipt will be written to:
+  ~/receipts/<tool>-<time>-<pid>.json` on stderr. At the end it writes its
+  final receipt there (mode 0600, never replaced, flushed to disk) **before**
+  printing it, then prints `receipt file: <path>`. If the file could not be
+  written it prints `receipt file NOT written (…)`: keep the printed line
+  instead. The child's own raw receipt goes to `…child-1-stdout.json` beside
+  it. `~/receipts` must be a real directory you own (not a symlink). Read and
+  keep these files; copy the ones you need by hand between the two shells
+  (each region has its own `~/receipts/`).
+- **Ctrl-C does nothing during a run.** Before the tool starts its child, a
+  Ctrl-C, hangup or termination stops it at once (nothing started). Once the
+  child starts, the wrapper ignores them, always waits for the child (D0, D1
+  and C0 up to their deadlines; C1 is killed and reaped at 6 s), writes the
+  receipt and exits. To stop early, wait for it to finish.
 
 ## 1. Pin the production identity (one reviewed commit)
 
@@ -315,16 +323,10 @@ below).
 
 After **any** other D1 output (failure after `childStarted`, `interrupted`, a
 timeout, a nonzero `unresolved`, `once`/`already_attempted`), **or no output at
-all** (a second Ctrl-C, a closed or disconnected shell, a Python traceback), do not run
-D1 again yet. Signals never kill the child: it runs in its own session and
-finishes its bounded work (at most 60 s). The **first** Ctrl-C, a hangup or a
-termination only asks the wrapper to stop after the child; it then writes and
-prints the child's receipt with `signalsDuringChild`. A **second** Ctrl-C
-abandons the wait and writes `"code":"abandoned"`: the outcome is unknown and
-the child may still be finishing; it still writes its own
-`…child-1-stdout.json` when done. If nothing was printed, read the receipt
-file; if there is none, treat it the same way. Wait at least two minutes,
-then:
+all** (a closed or disconnected shell, a Python traceback), do not run D1
+again yet. Read the receipt file first; if there is none, read the child's
+`…child-1-stdout.json`; if neither exists, treat the outcome as unknown. Wait
+at least two minutes, then:
 Copy `SHADOW_MANIFEST_SHA` to the east shell and run C0 (step 8) with
 `reconcileManifestHash` set to it:
 
@@ -452,11 +454,12 @@ operation hash.
 The timing guarantee comes from the database, not from the process: C1's
 transaction sets `transaction_timeout = 5s` as its first statement, so a C1
 transaction that began can never commit more than 5 s after it began. The
-child also shares the wrapper's process group, so a Ctrl-C or a hangup reaches
-it directly and ends it, and the wrapper kills and reaps it at 6 s (or on a
-second Ctrl-C) as an extra safeguard. Any of those is an unknown outcome:
-reconcile. Wait at least **60 seconds** after the C1 command started before
-acting on a `before_or_in_flight` reconcile.
+wrapper ignores Ctrl-C and hangups while the child runs, waits, and kills and
+reaps the child at 6 s as an extra safeguard (an unknown outcome: reconcile).
+Before acting on a `before_or_in_flight` reconcile, wait at least **60
+seconds** counted from the C1 receipt file's modification time
+(`ls -l --time-style=full-iso ~/receipts/cutover-…json`), or from when the
+wrapper exited if there is no receipt file.
 
 | C1 output | Meaning | Next |
 | --- | --- | --- |
@@ -479,7 +482,7 @@ hash and a new UUID. It is read only and asks no confirmation.
 | --- | --- | --- |
 | `after` | Activated | Step 10 |
 | `moved_not_activated` | Not activated, and it can no longer be: the profile is still native at the intent's epoch, but its generation or frontier moved on, or ordinary activity created its control row (saves, signals). Source writers and generation updates cannot move while a C1 holds its barrier | Re-run the step 4 query. If the profile now has saves or signals (for example an `empty` intent outrun by a first save), take the full path from **D1_prepare** (step 6a, which sets the building space), then D1, C0 and a new `covered` C1. Otherwise fresh C0 (step 8), then a **new** `c1.json` |
-| `before_or_in_flight` | Exactly the before-state: not visible yet, or never ran | A C1 transaction commits within 5 s of beginning or never (PG17 `transaction_timeout`). Once 60 s have passed since the C1 command started, read once more; if still `before_or_in_flight`, it did not activate: prepare a new C1 from a fresh C0 |
+| `before_or_in_flight` | Exactly the before-state: not visible yet, or never ran | A C1 transaction commits within 5 s of beginning or never (PG17 `transaction_timeout`). Once 60 s have passed since the C1 receipt file was written (or the wrapper exited), read once more; if still `before_or_in_flight`, it did not activate: prepare a new C1 from a fresh C0 |
 | `hold` | Genuinely inconsistent (for example building space or coverage changed, or mixed profiles) | Stop and get a review |
 
 ## 10. Verify afterwards (read only)
@@ -554,12 +557,13 @@ this runbook too.
 | What you see | What it means | What to do |
 | --- | --- | --- |
 | `production_unpinned` | Step 1 not done in this source | Do step 1, review, rebuild |
+| `receipts_dir_unsafe` | `~/receipts` is a symlink, not a directory, or not yours | Fix `~/receipts` (a plain directory you own); nothing started |
 | `common_guard`, `targets_guard`, `source_guard` | Files in this shell do not match the reviewed hashes | Re-upload to this shell; recheck `sha256sum` |
 | child `identity` on a production target right away | Bundle built from a dirty tree, or wrong pin | Rebuild from a clean tree (`productionCapable:true`) |
 | `production_identity` / `target_identity` | Typed identity is not the exact pinned string | Retype it; if the worker changed, step 1 again |
 | `pin_collision`, `pinned_fingerprint_guard`, `manifest`, `operation` | Manifest carries another target's fingerprint | Fix the manifest |
 | `production_expiry`, `expiry`, `approval_expired` (before the child) | Manifest too long or expired | New manifest |
-| `abandoned`, `child_deadline_child_may_still_run`, `abandoned_child_may_still_run` (D0, D1, C0) | The wrapper stopped waiting; the child was never killed and may still be finishing | Wait two minutes. D1: C0 with `reconcileManifestHash`. D0/C0: run again with a new UUID |
+| `child_deadline_child_may_still_run` (D0, D1, C0) | The child passed the wrapper's deadline; it was never killed and may still be finishing (its own `…child-1-stdout.json` appears when it does) | Wait two minutes. D1: C0 with `reconcileManifestHash`. D0/C0: run again with a new UUID |
 | `native_region` / `native_region_guard` | Wrong shell | West shell for D0/D1, east shell for C0/C1 |
 | `account`, `app`, `runtime`, `independent_fingerprint`, `topology` | AWS session, worker or DB is not the reviewed production target | Stop. Check the account, role and worker; never substitute values |
 | `AccessDenied…`, `ExpiredToken`, `ThrottlingException`, `aws_read_refused`, `aws_json` | An AWS read failed (nothing was started) | Fix credentials/permissions; run the same command again |
