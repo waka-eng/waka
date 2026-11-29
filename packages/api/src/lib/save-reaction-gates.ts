@@ -46,12 +46,20 @@ const hangulShare = (text: string) => {
 
 const DASH = /[‒–—―−]|\s-\s|--|^-|-$/u;
 const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;
-/* Copy rules (feedback_plain_product_copy, the Korean word list). */
-const BANNED_EN = /\bnotes?\b|\bsignals?\b|\bmemory\b/i;
-const BANNED_KO = /영감|시그널|신호|노트|간직|리뷰|당신|메모리|니다(?=[\s.?!,]|$)|니까(?=[\s.?!]|$)/u;
+/* Copy rules (feedback_plain_product_copy, the Korean word list). A banned
+   WORD is allowed only when that same word is in the save itself (a song
+   called "Memory"); the formal endings never are. */
+const BANNED_WORDS = /\bnotes?\b|\bsignals?\b|\bmemory\b|영감|시그널|신호|노트|간직|리뷰|당신|메모리/giu;
+const FORMAL_KO = /니다(?=[\s.?!,]|$)|니까(?=[\s.?!]|$)/u;
+/* "First" or "only" as a claim about their saves: true only of a first save. */
+const FIRST_CLAIM = /\b(?:your|the|my) (?:first|only) (?:one|save|time|inspiration)\b|\bfirst time\b|\bfor the first\b|처음(?:으로|이에요|이네요|이죠| 저장)|첫 번째|첫 저장/iu;
+/* A quoted span: what may carry the save's own digits. */
+const QUOTED = /"[^"]*"|“[^”]*”|'[^']*'|‘[^’]*’|「[^」]*」/gu;
 /* A line about who they are, not about what they saved. */
 const HOROSCOPE = /\byou(?:'re| are) (?:someone|a person|the kind|the type)\b|\byou (?:value|crave|need|long for|seek)\b|\bdeep down\b|\byour (?:soul|true self|inner)\b|당신은|마음 깊은 곳/iu;
 const GENERIC = /^(?:nice|great|cool|interesting|love (?:it|this)|good (?:one|find)|what a find)[.!?]*$/i;
+/* The same in Korean: praise and nothing else. */
+const GENERIC_KO = /^(?:와[,!]?\s*)?(?:멋진|좋은|예쁜|재밌는|흥미로운|멋지네요|좋네요|예쁘네요|재밌네요|흥미롭네요)[가-힣\s]{0,8}[.!?]*$/u;
 
 const ORDINALS: Record<string, number> = { second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10 };
 const CARDINALS: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
@@ -79,9 +87,12 @@ function countsIn(sentence: string): Array<{ token: string; n: number; strict: b
 
 function monthsIn(sentence: string): Array<{ token: string; month: number }> {
   const found: Array<{ token: string; month: number }> = [];
-  for (const m of sentence.matchAll(/\b(january|february|march|april|may|june|july|august|september|october|november|december)\b/giu)) {
-    /* "may" is also a verb; only a capitalised May is a month. */
-    if (m[1]!.toLowerCase() === 'may' && m[1] !== 'May') continue;
+  /* Only a capitalised month word is a month, and at the start of a
+     sentence only when a day follows it: "April" and "May" are names and
+     verbs too ("May I ask?"). */
+  for (const m of sentence.matchAll(/\b(January|February|March|April|May|June|July|August|September|October|November|December)\b/gu)) {
+    const initial = sentence.slice(0, m.index).trim() === '';
+    if (initial && !/^\s+\d/u.test(sentence.slice(m.index! + m[0].length))) continue;
     found.push({ token: m[0], month: MONTHS.indexOf(m[1]!.toLowerCase()) + 1 });
   }
   for (const m of sentence.matchAll(/(\d{1,2})월/gu)) found.push({ token: m[0], month: Number(m[1]) });
@@ -121,10 +132,10 @@ const sentences = (line: string) => line.split(/(?<=[.!?？。])\s+/u).map(part 
  */
 export function gateSaveReaction(result: { line: string; connectsTo: string[] }, context: SaveReactionGateContext): GatedSaveReaction | null {
   let line = result.line.replace(/\s+/g, ' ').trim().replace(/^["“'‘](.*)["”'’]$/u, '$1').trim();
-  if (!line || DASH.test(line) || UUID.test(line) || HOROSCOPE.test(line) || GENERIC.test(line)) return null;
+  if (!line || DASH.test(line) || UUID.test(line) || HOROSCOPE.test(line) || GENERIC.test(line) || GENERIC_KO.test(line)) return null;
   const groundLower = context.ground.toLowerCase();
-  if (BANNED_EN.test(line) && !BANNED_EN.test(context.ground)) return null;
-  if (BANNED_KO.test(line)) return null;
+  if (FORMAL_KO.test(line)) return null;
+  for (const m of line.matchAll(BANNED_WORDS)) if (!groundLower.includes(m[0].toLowerCase())) return null;
 
   const offered = new Map(context.recent.map(row => [row.id.toLowerCase(), row.savedOn]));
   const cited = [...new Set(result.connectsTo.map(id => id.toLowerCase()))];
@@ -138,6 +149,12 @@ export function gateSaveReaction(result: { line: string; connectsTo: string[] },
       && !(n === total || !strict && cited.length > 0 && n === cited.length))) return false;
     if (monthsIn(sentence).some(({ token }) => !groundLower.includes(token.toLowerCase()))) return false;
     if (!cited.length && RECURS.test(sentence) && !RECURS.test(context.ground)) return false;
+    /* "Your first one about X" is true only when nothing came before it. */
+    if (FIRST_CLAIM.test(sentence) && !FIRST_CLAIM.test(context.ground) && (context.recent.length > 0 || cited.length > 0)) return false;
+    /* NUMERALS NEVER (founder law): counts are words ("the third", 세 번째).
+       A digit stands only inside a quoted span copied from the save. */
+    const unquoted = sentence.replace(QUOTED, span => groundLower.includes(span.slice(1, -1).toLowerCase()) ? '' : span);
+    if (/\p{Nd}/u.test(unquoted)) return false;
     return true;
   });
   line = kept.join(' ');
@@ -155,6 +172,11 @@ export function gateSaveReaction(result: { line: string; connectsTo: string[] },
     if (saveShare > 0.5 && !korean) return null;
     if (saveShare < 0.05 && korean) return null;
   } else if (context.preferredLocale && korean !== (context.preferredLocale === 'ko-KR')) return null;
-  if (!sharesANoun(line, context.ground)) return null;
+  /* ITS OWN NOUNS, IN ITS OWN LANGUAGE. A Korean line about an English
+     screenshot or a picture described in English cannot reuse their words
+     (it translates them), so the noun check applies only when the line and
+     what it rests on share a language; the other gates still hold. */
+  const groundKorean = hangulShare(context.ground) > 0.3;
+  if (korean === groundKorean && !sharesANoun(line, context.ground)) return null;
   return { line, connectsTo: cited };
 }

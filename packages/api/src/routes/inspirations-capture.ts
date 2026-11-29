@@ -278,7 +278,12 @@ export function registerCaptureRoutes(
            A save with something still to be read (a picture, a link, a
            recording) is answered once that read lands instead, so the line
            sees it (`enqueueSaveReactionAfterRead`). */
-        if (parsed.data.text.trim() && source === "app" && !insertedAttachments.some((row) => row.enrichmentStatus === "pending")) {
+        /* Only for the person's own wall, from the person at the app (an
+           "app" source is a person's session; a key-scoped one is an MCP
+           config file, with no bubble to answer in): a save written into an
+           agent's memory is not theirs to be answered about. */
+        if (parsed.data.text.trim() && source === "app" && !session.keyScoped && target.profileId === session.profile.id
+          && !insertedAttachments.some((row) => row.enrichmentStatus === "pending")) {
           await enqueueSaveReaction(target.profileId, inserted.id, tx);
         }
         const saved={inspirationId:inserted.id,reflectionId:null,processing:processing.receipt};

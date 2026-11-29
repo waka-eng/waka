@@ -742,6 +742,10 @@ export async function enqueueSaveReaction(profileId: string, inspirationId: stri
     idempotencyKey: saveReactionJobKey(profileId, inspirationId), maxAttempts: 1 }, transaction);
 }
 
+/** After a read, a reaction is asked only for a save this recent: the same
+ * day the late line may still be said (`LATE_LINE_WINDOW_MS`). */
+const SAVE_REACTION_AFTER_READ_HOURS = 24;
+
 /** A save with an attachment (a screenshot, a link, a recording, with or
  * without a caption) gets its line once what was read off it has landed:
  * the line should see the picture, not only the caption. Called inside the
@@ -754,6 +758,11 @@ export async function enqueueSaveReactionAfterRead(profileId: string, inspiratio
     SELECT 1 FROM inspirations i
     WHERE i.profile_id = ${profileId}::uuid AND i.id = ${inspirationId}::uuid
       AND i.source = 'app' AND i.memory_excluded_at IS NULL
+      -- the person's own wall, a save from the last day (never a backfill
+      -- or a re-read of an old save), and never a second job for it
+      AND EXISTS (SELECT 1 FROM profiles p WHERE p.id = i.profile_id AND p.type = 'human')
+      AND i.created_at > now() - (${SAVE_REACTION_AFTER_READ_HOURS} || ' hours')::interval
+      AND NOT EXISTS (SELECT 1 FROM background_jobs j WHERE j.idempotency_key = ${saveReactionJobKey(profileId, inspirationId)})
       AND NOT EXISTS (SELECT 1 FROM save_reactions r WHERE r.profile_id = i.profile_id AND r.inspiration_id = i.id)
       AND NOT EXISTS (SELECT 1 FROM attachments a WHERE a.profile_id = i.profile_id AND a.inspiration_id = i.id
         AND a.enrichment_status = 'pending'::attachment_enrichment_status)

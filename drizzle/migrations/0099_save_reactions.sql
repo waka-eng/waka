@@ -15,11 +15,13 @@ ALTER TABLE "save_reactions" ADD CONSTRAINT "save_reactions_line_length_check" C
 ALTER TABLE "save_reactions" ADD CONSTRAINT "save_reactions_connects_check" CHECK (cardinality("connects_to") <= 3 AND NOT ("inspiration_id" = ANY("connects_to")));--> statement-breakpoint
 -- A reaction quotes what it rests on: when its own save's words or question
 -- change, or it leaves memory, the line goes; and so does any line that
--- noticed a connection to a save that is deleted, edited or excluded.
+-- noticed a connection to a save that is deleted, edited or excluded, while
+-- that line has not been said yet (a said line may be bound to a chat; it
+-- stays until its own save changes).
 CREATE OR REPLACE FUNCTION "forget_save_reactions_citing_inspiration"() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   DELETE FROM "save_reactions" WHERE "profile_id" = OLD."profile_id"
-    AND ("inspiration_id" = OLD."id" OR OLD."id" = ANY("connects_to"));
+    AND ("inspiration_id" = OLD."id" OR (OLD."id" = ANY("connects_to") AND "shown_at" IS NULL));
   RETURN NULL;
 END;
 $$;--> statement-breakpoint
@@ -32,11 +34,13 @@ CREATE TRIGGER "inspirations_forget_save_reactions_on_edit" AFTER UPDATE OF "tex
 --> statement-breakpoint
 -- And the line goes when what it saw changes: what was read off one of the
 -- save's attachments (its words fixed, a transcript corrected, a re-read),
--- an attachment removed, or one of its answers edited or removed.
+-- an attachment removed, or one of its answers edited or removed. Only a
+-- line not yet said: a said line may be bound to a chat, so it stays until
+-- the save's own words change.
 CREATE OR REPLACE FUNCTION "forget_save_reactions_on_material"() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF OLD."inspiration_id" IS NOT NULL THEN
-    DELETE FROM "save_reactions" WHERE "profile_id" = OLD."profile_id" AND "inspiration_id" = OLD."inspiration_id";
+    DELETE FROM "save_reactions" WHERE "profile_id" = OLD."profile_id" AND "inspiration_id" = OLD."inspiration_id" AND "shown_at" IS NULL;
   END IF;
   RETURN NULL;
 END;

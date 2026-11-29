@@ -120,9 +120,10 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
         .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, gated.connectsTo), isNull(inspirations.memoryExcludedAt))).for('share');
       if (cited.length !== gated.connectsTo.length) return 'skipped';
     }
-    await tx.insert(saveReactions).values({ profileId: input.profileId, inspirationId: input.inspirationId, line: gated.line, connectsTo: gated.connectsTo })
-      .onConflictDoUpdate({ target: [saveReactions.profileId, saveReactions.inspirationId], set: { line: gated.line, connectsTo: gated.connectsTo, createdAt: new Date() } });
-    return 'written';
+    /* Never replace a stored line: it may have been said, or bound to a chat. */
+    const written = await tx.insert(saveReactions).values({ profileId: input.profileId, inspirationId: input.inspirationId, line: gated.line, connectsTo: gated.connectsTo })
+      .onConflictDoNothing().returning({ id: saveReactions.inspirationId });
+    return written.length ? 'written' : 'skipped';
   });
 }
 

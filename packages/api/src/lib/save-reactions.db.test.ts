@@ -409,6 +409,113 @@ describe('a line that landed after they moved on (founder, 2026-11-28)', () => {
   });
 });
 
+describe('review of dec49174', () => {
+  const shot = (text: string) => async () => ({ result: { status: 'ready' as const, kind: 'image_description' as const, reason: null, text } });
+  async function picture(profileId: string, text = '') {
+    const [row] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${profileId},${text}) RETURNING id`;
+    const [a] = await t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,s3_key,content_type,enrichment_status)
+      VALUES (${profileId},${row.id},'image','x',${`owned/${randomUUID()}.png`},'image/png','pending') RETURNING id`;
+    return { id: row.id as string, attachmentId: a.id as string };
+  }
+  const jobsFor = (id: string) => t.sql`SELECT 1 FROM background_jobs WHERE type='react_to_save' AND payload->>'inspirationId'=${id}`;
+
+  /* 1. A Korean line about an English-described picture or tweet translates
+     its nouns, so the noun check does not apply across languages. */
+  it.each([
+    ['a photo described in English', 'Words: none\nImage: A small white room with one wooden chair by a window.', '창가에 의자 하나만 둔 방이네요. 일부러 비워 둔 거예요?'],
+    ['an English tweet screenshot', 'Words: Quit your job and build the thing.\nImage: A screenshot of a tweet.', '회사 그만두고 만들라는 말이네요. 마음이 끌렸어요?'],
+  ])('gives a Korean speaker a Korean line about %s', async (_name, reading, line) => {
+    const p = await person('ko-KR');
+    const s = await picture(p.profileId);
+    await enrichAttachment(s.attachmentId, { db: t.db as never, readAttachment: shot(reading) });
+    react.mockResolvedValue({ line, connectsTo: [] });
+    await runReactions();
+    expect((await p.reaction(s.id)).line).toBe(line);
+  });
+
+  it('still refuses Korean praise and nothing else, across languages', async () => {
+    const p = await person('ko-KR');
+    const s = await picture(p.profileId);
+    await enrichAttachment(s.attachmentId, { db: t.db as never, readAttachment: shot('Words: none\nImage: A beach at dusk.') });
+    react.mockResolvedValue({ line: '멋진 사진이네요!', connectsTo: [] });
+    await runReactions();
+    expect(await p.reaction(s.id)).toEqual({ phase: 'none' });
+  });
+
+  /* 2. Only the person's own wall. */
+  it('asks nothing for a save into an agent\'s wall, at save time or after a read', async () => {
+    const p = await person();
+    const [agent] = await t.sql`INSERT INTO profiles(account_id,type,name) SELECT account_id,'agent','Helper' FROM profiles WHERE id=${p.profileId} RETURNING id`;
+    const s = await picture(agent.id as string);
+    await enrichAttachment(s.attachmentId, { db: t.db as never, readAttachment: shot('Words: Rent a studio with one chair.\nImage: A post.') });
+    expect(await jobsFor(s.id)).toHaveLength(0);
+  });
+
+  /* 3. Never for an old save, and never a second job. */
+  it('asks nothing after a read of a save older than a day, or one that already had its job', async () => {
+    const p = await person();
+    const old = await picture(p.profileId);
+    await t.sql`UPDATE inspirations SET created_at = now() - interval '30 hours' WHERE id=${old.id}`;
+    await enrichAttachment(old.attachmentId, { db: t.db as never, readAttachment: shot('Words: Rent a studio with one chair.\nImage: A post.') });
+    expect(await jobsFor(old.id), 'an old save was answered on a re-read').toHaveLength(0);
+
+    const s = await picture(p.profileId);
+    await enrichAttachment(s.attachmentId, { db: t.db as never, readAttachment: shot('Words: Rent a studio with one chair.\nImage: A post.') });
+    react.mockResolvedValue({ line: 'One chair in a studio. Small on purpose?', connectsTo: [] });
+    await runReactions();
+    const calls = react.mock.calls.length;
+    /* A second picture read later on the same save (a retried read). */
+    const [late] = await t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,s3_key,content_type,enrichment_status)
+      VALUES (${p.profileId},${s.id},'image','y',${`owned/${randomUUID()}.png`},'image/png','pending') RETURNING id`;
+    await enrichAttachment(late.id as string, { db: t.db as never, readAttachment: shot('Words: Another post.\nImage: A desk.') });
+    await runReactions();
+    expect(react.mock.calls.length, 'a second job ran for the same save').toBe(calls);
+  });
+
+  /* 4 and 5. A said line stays through a re-read; a rerun never replaces it. */
+  it('keeps a line already said when the picture is read again, and never replaces a stored line', async () => {
+    const p = await person();
+    const s = await picture(p.profileId);
+    await enrichAttachment(s.attachmentId, { db: t.db as never, readAttachment: shot('Words: Rent a studio with one chair.\nImage: A post.') });
+    react.mockResolvedValue({ line: 'One chair in a studio. Small on purpose?', connectsTo: [] });
+    await runReactions();
+    await t.sql`UPDATE save_reactions SET shown_at = now() WHERE inspiration_id=${s.id}`;
+    await t.sql`UPDATE attachments SET transcript_correction='Rent a studio with two chairs.', transcript_revision=transcript_revision+1 WHERE id=${s.attachmentId}`;
+    expect((await p.reaction(s.id)).line, 'a said line went with a re-read').toBe('One chair in a studio. Small on purpose?');
+    await t.sql`UPDATE save_reactions SET shown_at = NULL WHERE inspiration_id=${s.id}`;
+    react.mockResolvedValue({ line: 'Two chairs in a studio. Company?', connectsTo: [] });
+    await t.sql`DELETE FROM background_jobs`;
+    await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line) VALUES (${p.profileId},${s.id},'Placeholder studio chair?') ON CONFLICT DO NOTHING`;
+    expect(await writeSaveReaction(t.db as never, { reactToSave: react }, { profileId: p.profileId, inspirationId: s.id })).toBe('skipped');
+    expect((await p.reaction(s.id)).line).toBe('One chair in a studio. Small on purpose?');
+  });
+});
+
+describe('the gate, word by word', () => {
+  const recent = [{ id: randomUUID(), savedOn: '2026-11-20' }];
+  it('allows a banned word only when that same word is in the save', () => {
+    expect(gateSaveReaction({ line: 'A song called Memory. Still playing it?', connectsTo: [] }, { ground: 'Memory, from Cats, on repeat.', recent: [] })?.line)
+      .toBe('A song called Memory. Still playing it?');
+    expect(gateSaveReaction({ line: 'Memory on repeat. A note to self?', connectsTo: [] }, { ground: 'Memory, from Cats, on repeat.', recent: [] })).toBeNull();
+  });
+  it('reads a sentence-initial month name as a name, and drops a month said mid-sentence', () => {
+    expect(gateSaveReaction({ line: 'April in the window seat. A slow read?', connectsTo: [] }, { ground: 'April reading in the window seat.', recent: [] })?.line)
+      .toBe('April in the window seat. A slow read?');
+    expect(gateSaveReaction({ line: 'A window seat. Saved since October?', connectsTo: [] }, { ground: 'Reading in the window seat.', recent: [] })?.line)
+      .toBe('A window seat.');
+  });
+  it('drops a "first" claim when earlier saves exist, and keeps it for a first save', () => {
+    expect(gateSaveReaction({ line: 'A window seat. Your first one about reading?', connectsTo: [] }, { ground: 'Reading in the window seat.', recent })?.line).toBe('A window seat.');
+    expect(gateSaveReaction({ line: 'A window seat. Your first one about reading?', connectsTo: [] }, { ground: 'Reading in the window seat.', recent: [] })?.line)
+      .toBe('A window seat. Your first one about reading?');
+  });
+  it('never says a numeral, except quoted from the save', () => {
+    expect(gateSaveReaction({ line: 'A window seat. 3 saves like it?', connectsTo: [] }, { ground: 'Reading in the window seat.', recent })?.line).toBe('A window seat.');
+    expect(gateSaveReaction({ line: 'Window seat, "chapter 12" again?', connectsTo: [recent[0]!.id] }, { ground: 'Chapter 12 in the window seat.', recent })?.line)
+      .toBe('Window seat, "chapter 12" again?');
+  });
+});
+
 describe('the gate, in Korean', () => {
   const ground = '혼자 쓰는 작업실에 의자 하나만 두었어요.';
   it('keeps a plain 해요 line that reuses the save\'s words', () => {
