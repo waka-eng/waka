@@ -1,4 +1,5 @@
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, type HTMLAttributes, type KeyboardEvent } from "react";
+import { keyboardUp } from "../lib/use-page-follows-keyboard";
 
 interface DialogSurfaceProps extends HTMLAttributes<HTMLDivElement> {
   onClose: () => void;
@@ -218,11 +219,14 @@ export const DialogSurface = forwardRef<HTMLDivElement, DialogSurfaceProps>(func
       node.dataset.visualViewport = 'true';
       /* A keyboard is up where the visible part is much shorter than the
          layout viewport (iOS): a bar riding it sits closer to the keys. */
-      if (window.innerHeight - viewport.height > 120) node.dataset.keyboard = '1'; else delete node.dataset.keyboard;
+      if (keyboardUp(viewport)) node.dataset.keyboard = '1'; else delete node.dataset.keyboard;
     };
     update(); viewport.addEventListener('resize', update); viewport.addEventListener('scroll', update);
+    /* Focus into or out of a field is the other half of "a keyboard is up". */
+    document.addEventListener('focusin', update); document.addEventListener('focusout', update);
     return () => {
       viewport.removeEventListener('resize', update); viewport.removeEventListener('scroll', update);
+      document.removeEventListener('focusin', update); document.removeEventListener('focusout', update);
       delete node.dataset.visualViewport; delete node.dataset.keyboard;
       node.style.removeProperty('--dialog-visible-height'); node.style.removeProperty('--dialog-visible-top');
     };

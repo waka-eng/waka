@@ -531,8 +531,12 @@ it('opens on a second picture, a picture that leads, a quote, or "Open as a page
   await act(async () => root.render(<></>));
   props.text = 'A thought'; await mount();
   expect(open()).toBe(false);
-  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Open as a page"]')!.click());
+  const opener = host.querySelector<HTMLButtonElement>('[aria-label="Open as a page"]')!;
+  opener.focus();
+  await act(async () => opener.click());
   expect(open(), '"Open as a page" did not open it').toBe(true);
+  /* Pressed from the keyboard, focus goes back into the words, not to nothing. */
+  expect(document.activeElement?.tagName, 'focus was lost with the opener').toBe('TEXTAREA');
   expect(props.onText, 'opening wrote into the words').not.toHaveBeenCalled();
   expect(host.querySelector('[aria-label="Open as a page"]'), 'the opener stayed on the open page').toBeNull();
 });

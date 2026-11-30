@@ -237,18 +237,6 @@ const FIELD_EDGE = 6;
 /* The creature's fade under a page (see `presence`). */
 const PRESENCE_MS = 260;
 const PRESENCE_SINK_PX = 8;
-/** Scales every `globalAlpha` set on `ctx` by `k` until the returned undo
-    runs, so a body drawn in many passes fades as one. Where the context has
-    no such property (a test double), it does nothing. */
-function fadeAlpha(ctx: CanvasRenderingContext2D, k: number): () => void {
-  const real = typeof CanvasRenderingContext2D === "undefined" ? undefined : Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, "globalAlpha");
-  if (!real?.get || !real.set || !(ctx instanceof CanvasRenderingContext2D)) return () => {};
-  const { get, set } = real;
-  Object.defineProperty(ctx, "globalAlpha", { configurable: true, get() { return (get.call(this) as number) / k; }, set(v: number) { set.call(this, v * k); } });
-  ctx.globalAlpha = 1;
-  return () => { delete (ctx as { globalAlpha?: number }).globalAlpha; ctx.globalAlpha = 1; };
-}
-
 export const SELF_WALL_NAME = "Me";
 
 /**
@@ -1313,8 +1301,14 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
     const root = measured.root.current;
     const canvas = measured.canvas.current;
     if (!root || !canvas || !inspirations || !agents) return undefined;
-    const ctx = canvas.getContext("2d");
+    /* `let`, not `const`, for one reason: while the creature fades under a
+       page its body is drawn onto `fadeLayer` (the same passes, unchanged)
+       and laid on the world at its presence, so a body drawn in many passes
+       fades as one. Every other line draws on the screen's own context. */
+    let ctx = canvas.getContext("2d");
     if (!ctx) return undefined;
+    const screen = ctx;
+    let fadeLayer: HTMLCanvasElement | null = null;
 
     /* ONE FIELD, BUILT ONCE, WHOLE. What you kept and what your agents kept
        live in the same ground — that is the whole of the direction, and it is
@@ -2010,6 +2004,9 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
          vanishing in one frame, and Back brings it up the same way. */
       presence: 1,
       presenceAt: 0,
+      presenceTo: 1,
+      /* the walk home from Principles hands the body back whole, no fade */
+      handBack: false,
       /* when a page last covered it: the loop holds for the fade by time,
          so a frame that never draws cannot hold it */
       coveredAt: 0,
@@ -4291,14 +4288,21 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
          lets it go down the settle curve the walk home brings it back up. */
       {
         const to = asideRef.current ? 0 : 1;
-        /* A walk takes the body this frame (it draws it from here on), so
-           only a page lets it fade; reduced motion is the final look at once. */
-        if (view.reduced || (asideRef.current && ramp && ramp.to === 0)) companion.presence = to;
+        /* By real elapsed time, from the frame the target changed (a loop
+           that slept under a page starts its fade-in from there, not from
+           the last frame it drew). A walk takes the body this frame (it draws
+           it from here on) and the walk home hands it back whole
+           (`settleIn`), so only a page lets it fade; reduced motion is the
+           final look at once. */
+        if (to !== companion.presenceTo) { companion.presenceTo = to; companion.presenceAt = now; }
+        if (companion.handBack) {
+          if (!asideRef.current) { companion.presence = 1; companion.handBack = false; }
+        } else if (view.reduced || (asideRef.current && ramp && ramp.to === 0)) companion.presence = to;
         else {
-          const step = Math.min(Math.max(now - companion.presenceAt, 0), 50) / PRESENCE_MS;
+          const step = Math.max(now - companion.presenceAt, 0) / PRESENCE_MS;
           companion.presence = to > companion.presence ? Math.min(1, companion.presence + step) : Math.max(0, companion.presence - step);
+          companion.presenceAt = now;
         }
-        companion.presenceAt = now;
       }
       if (asideRef.current && companion.presence <= 0) {
         const fading = ramp && ramp.to === 0 ? glow : 0;
@@ -4313,7 +4317,28 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       if (present > 0 && companion.y - cam.y > -companion.size * 2 && companion.y - cam.y < view.h + companion.size * 2) {
         /* Partly present: every alpha the body sets is scaled by how present
            it is, and it settles a few px down as it goes. */
-        const faded = present < 1 ? fadeAlpha(ctx!, present) : null;
+        let faded: (() => void) | null = null;
+        if (present < 1) {
+          fadeLayer ??= document.createElement("canvas");
+          if (fadeLayer.width !== screen.canvas.width || fadeLayer.height !== screen.canvas.height) { fadeLayer.width = screen.canvas.width; fadeLayer.height = screen.canvas.height; }
+          const layer = fadeLayer.getContext("2d");
+          if (layer) {
+            layer.setTransform(1, 0, 0, 1, 0, 0);
+            layer.clearRect(0, 0, fadeLayer.width, fadeLayer.height);
+            layer.setTransform(screen.getTransform());
+            ctx = layer;
+            const drawn = fadeLayer;
+            faded = () => {
+              ctx = screen;
+              screen.save();
+              screen.setTransform(1, 0, 0, 1, 0, 0);
+              screen.globalCompositeOperation = "source-over";
+              screen.globalAlpha = present;
+              screen.drawImage(drawn, 0, 0);
+              screen.restore();
+            };
+          }
+        }
         /* the bob rides its own integrated phase: while the companion leads
            it quickens toward a walk, and at rest it is the hover it was */
         /* THE FLOAT BECOMES A TICK. A sine is how something alive hovers; a
@@ -5302,7 +5327,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       // Route restoration and profile travel still need to reach their rest
       // edge under an open page. Ambient drift does not need another frame.
       /* A glow still fading after a walk took the body needs its frames. */
-      if (covered && resting() && gesture.snapAt <= 0 && !(companion.presence > 0 && performance.now() - companion.coveredAt < PRESENCE_MS * 2) && !(companion.glowRamp && performance.now() - companion.glowRamp.at < SETTLE_IN_MS)) {
+      if (covered && resting() && gesture.snapAt <= 0 && (companion.presence <= 0 || performance.now() - companion.coveredAt > PRESENCE_MS * 4) && !(companion.glowRamp && performance.now() - companion.glowRamp.at < SETTLE_IN_MS)) {
         clock.running = false;
         cancelAnimationFrame(clock.raf);
         return;
@@ -6133,6 +6158,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       settleIn: () => {
         if (view.reduced) return;
         companion.glowRamp = glowRamp(companion.glowShown, 1, performance.now());
+        companion.handBack = true;
         wake();
       },
       settleOut: () => {

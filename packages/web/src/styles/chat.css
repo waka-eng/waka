@@ -1357,8 +1357,10 @@
 .chat-page[data-paper] .chat-creature .chat-past:is(:hover, :focus-visible) { color: var(--ink); }
 .chat-page[data-paper] .chat-scroll {
   scrollbar-gutter: auto;
-  /* The newest just above the pill, as chats read; the oldest fade softly
-     under the creature at the top. */
+}
+/* The newest just above the pill, as chats read; once scrolled, the older
+   messages fade softly under the creature at the top. */
+.chat-page[data-paper] .chat-scroll[data-scrolled] {
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, black var(--sp-48));
   mask-image: linear-gradient(to bottom, transparent 0, black var(--sp-48));
 }

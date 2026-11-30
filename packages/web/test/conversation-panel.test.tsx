@@ -151,6 +151,8 @@ it.each([
   if(state==='a send not confirmed'){await type('Did this arrive?');await click('Send');await tick(0);expect(host.textContent).toContain('Couldn’t confirm it was sent');}
   const back=host.querySelector<HTMLButtonElement>('footer.chat-composer .chat-bar > .chat-back-now');
   expect(back,`no way out while ${state}`).toBeTruthy();
+  /* Nothing to write into: no field and no empty pill, only Back (review). */
+  if(state==='loading'||state==='gone'||state==='unreadable')expect(host.querySelector('footer.chat-composer textarea, footer.chat-composer .chat-pill'),`a field while ${state}`).toBeNull();
   await act(async()=>back!.click());expect(close).toHaveBeenCalledOnce();
 });
 it('keeps Back to now in the bar while the opening it was asked from is read',async()=>{
@@ -1019,6 +1021,12 @@ it('puts the mic in the send arrow\'s place on a phone until there are words, an
     expect(more.getAttribute('aria-label')).toBe('More');
     await act(async()=>more.click());
     expect([...host.querySelectorAll('.chat-more-menu [role="menuitem"]')].map(node=>node.textContent)).toEqual(['Add file']);
+    /* Pressing the item does not take focus first, so the menu is still
+       there for its click (review). */
+    const down=new MouseEvent('mousedown',{bubbles:true,cancelable:true});
+    host.querySelector('.chat-more-menu [role="menuitem"]')!.dispatchEvent(down);
+    expect(down.defaultPrevented,'the item\'s press moved focus before its click').toBe(true);
+    expect(host.querySelector('.chat-more-menu'),'the menu closed before its item was clicked').toBeTruthy();
     await act(async()=>host.querySelector('.chat-more-menu')!.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));
     expect(host.querySelector('.chat-more-menu'),'Escape did not close the menu').toBeNull();
   }finally{

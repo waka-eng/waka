@@ -799,7 +799,7 @@ export function InspirationComposer(props: {
                     then, so the menu's first item is always one you can see). */}
                 {narrow ? <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); attach.current?.camera(); }}><HomeActionIcon kind="camera" />{say('worldComposeCamera')}</button> : null}
                 <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); void pasteFromClipboard(); }}><HomeActionIcon kind="paste" />{say('worldComposePaste')}</button>
-                {opened ? null : <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); setOpened(true); }}><HomeActionIcon kind="expand" />{say('worldComposeOpenPage')}</button>}
+                {opened ? null : <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); page.current?.focus(); setOpened(true); }}><HomeActionIcon kind="expand" />{say('worldComposeOpenPage')}</button>}
                 <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); page.current?.add('link'); }}><HomeActionIcon kind="link" />{say('worldComposeSlashLink')}</button>
                 <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); attach.current?.files(); }}><HomeActionIcon kind="file" />{say('worldComposeSlashFile')}</button>
                 <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); page.current?.add('quote'); }}><HomeActionIcon kind="quote" />{say('worldComposeSlashQuote')}</button>
@@ -815,7 +815,7 @@ export function InspirationComposer(props: {
         {/* OPEN AS A PAGE, on a desk, while it is a quick paper (a phone has
             it in More). It only opens the page; the words and caret stay. */}
         {opened || !props.noteBar ? null : <button type="button" className="waka-dock-tool waka-compose-desk" aria-label={say('worldComposeOpenPage')} disabled={blocked}
-          onMouseDown={event => event.preventDefault()} onClick={() => setOpened(true)}><HomeActionIcon kind="expand" /></button>}
+          onMouseDown={event => event.preventDefault()} onClick={() => { page.current?.focus(); setOpened(true); }}><HomeActionIcon kind="expand" /></button>}
         {props.noteBar?.save}
       </>} />}
     </div>

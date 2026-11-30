@@ -39,13 +39,16 @@ it.each(['Inspirations', 'Chats'])('parks the covered canvas on %s and resumes w
      now (design E1), and Home is the list's labelled Back. */
   const tab = (name: string) => ({ click: () => name === 'Home' ? closeOverlay(world.container) : pressDockRow(world.container, name) });
   draw.mockClear(); features.mockClear();
+  const laid = vi.fn(context.drawImage) as unknown as typeof context.drawImage;
+  context.drawImage = laid;
   await tab(label).click();
   await world.step(120);
   expect(draw).toHaveBeenCalled(); // Clear the old creature before sleeping.
   /* THE BODY FADES, THEN THE WORLD PARKS (founder, 2026-11-30: opening a
      page must not remove the creature abruptly): it is drawn while it
      settles back over `PRESENCE_MS`, and not once after. */
-  expect(features, 'the creature vanished in one frame instead of fading').toHaveBeenCalled();
+  /* (its body is drawn on a layer and laid on the world at its presence) */
+  expect(vi.mocked(laid).mock.calls.some(([source]) => source instanceof HTMLCanvasElement), 'the creature vanished in one frame instead of fading').toBe(true);
   draw.mockClear(); features.mockClear();
   const schedule = vi.spyOn(globalThis, 'requestAnimationFrame');
   await world.step(600);

@@ -219,6 +219,8 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const onScroll=()=>{
     const node=body.current;if(!node)return;
     nearBottom.current=node.scrollHeight-node.scrollTop-node.clientHeight<80;
+    /* The soft top fade only once something has scrolled under it. */
+    node.toggleAttribute('data-scrolled',node.scrollTop>4);
     scrollSnapshot.current={key:scrollKey,raw:JSON.stringify({top:node.scrollTop,nearBottom:nearBottom.current,...(conversationRef.current?.messageWindowStart!==undefined?{messageWindowStart:conversationRef.current.messageWindowStart}:{})})};
     if(scrollWrite.current===null)scrollWrite.current=window.requestAnimationFrame(()=>{scrollWrite.current=null;flushScroll();});
   };
@@ -1164,8 +1166,10 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                    onClick={()=>void save()}>{draft?.pending?say('worldConversationRetry'):<HomeActionIcon kind="send"/>}</button>}
             </>}>
             {/* THE WORDS, INSIDE THE PILL: they grow upward with what is
-                  typed (six lines, then they scroll). */}
-              <label className="chat-input-label"><span>{say('worldConversationMessage')}</span><textarea ref={editor} autoFocus={!mobile} maxLength={4000} rows={1} aria-label={say('worldConversationMessage')} placeholder={say('worldConversationWriteHere')} value={draft?.pending?'':draft?.content??''} disabled={busy||draft?.pending} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.altKey&&(!mobile||event.metaKey||event.ctrlKey)&&!event.nativeEvent.isComposing&&event.nativeEvent.keyCode!==229&&!event.repeat){event.preventDefault();void save();}}} onChange={event=>edit(event.target.value)}/></label>
+                  typed (six lines, then they scroll). Only where there is
+                  something to write into: loading, unreadable or gone, the
+                  row is Back and the notice, with no field. */}
+              {canCompose?<label className="chat-input-label"><span>{say('worldConversationMessage')}</span><textarea ref={editor} autoFocus={!mobile} maxLength={4000} rows={1} aria-label={say('worldConversationMessage')} placeholder={say('worldConversationWriteHere')} value={draft?.pending?'':draft?.content??''} disabled={busy||draft?.pending} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.altKey&&(!mobile||event.metaKey||event.ctrlKey)&&!event.nativeEvent.isComposing&&event.nativeEvent.keyCode!==229&&!event.repeat){event.preventDefault();void save();}}} onChange={event=>edit(event.target.value)}/></label>:null}
           </ChatBar>}
         {/* "CHECK IF IT WAS SENT" WENT (founder, 2026-11-12: "never write
             that"). A save that was not confirmed is read back by the chat
@@ -1207,12 +1211,21 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
 function ChatMore({locale,disabled,onFile}:{locale:SupportedLocale;disabled:boolean;onFile:()=>void}):JSX.Element{
   const [open,setOpen]=useState(false);
   const say=(key:Parameters<typeof t>[1])=>t(locale,key);
-  return <span className="chat-more" onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setOpen(false);}}
+  const here=useRef<HTMLSpanElement>(null);
+  /* A press outside closes it; a press on its item does not move focus
+     first (the item keeps the click), and Tab away closes it too. */
+  useEffect(()=>{
+    if(!open)return undefined;
+    const outside=(event:PointerEvent)=>{if(!here.current?.contains(event.target as Node))setOpen(false);};
+    document.addEventListener('pointerdown',outside);
+    return()=>document.removeEventListener('pointerdown',outside);
+  },[open]);
+  return <span ref={here} className="chat-more" onBlur={event=>{if(event.relatedTarget&&!event.currentTarget.contains(event.relatedTarget as Node))setOpen(false);}}
     onKeyDown={event=>{if(event.key==='Escape'&&open){event.preventDefault();event.stopPropagation();setOpen(false);}}}>
     <button type="button" className="waka-dock-tool" aria-label={say('worldComposeMore')} aria-haspopup="menu" aria-expanded={open} disabled={disabled}
       onClick={()=>setOpen(value=>!value)}><HomeActionIcon kind="more"/></button>
     {open?<span className="chat-more-menu" role="menu">
-      <button type="button" role="menuitem" autoFocus onClick={()=>{setOpen(false);onFile();}}><HomeActionIcon kind="file"/>{say('worldAddFile')}</button>
+      <button type="button" role="menuitem" autoFocus onMouseDown={event=>event.preventDefault()} onClick={()=>{setOpen(false);onFile();}}><HomeActionIcon kind="file"/>{say('worldAddFile')}</button>
     </span>:null}
   </span>;
 }

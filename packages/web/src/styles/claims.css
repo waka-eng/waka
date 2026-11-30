@@ -9786,8 +9786,8 @@ body .jar-seek.jar-inspiration-composer[data-jar-chrome][data-visual-viewport] {
    so opening the page changes what the bar holds, not where it is. */
 .jar-seek.jar-inspiration-composer .jar-composer-body > .waka-note-bar {
   order: 3; flex: none; align-self: center; position: relative; isolation: isolate; box-sizing: border-box;
-  display: flex; align-items: center; width: auto; max-width: var(--bar-width); height: var(--bar-height); min-height: 0;
-  margin: var(--sp-16) 0 var(--bar-bottom); padding: 0 var(--sp-10); border-radius: var(--bar-radius);
+  display: flex; align-items: center; width: auto; max-width: var(--bar-width); min-height: var(--bar-height);
+  margin: var(--sp-16) 0 var(--bar-bottom); padding: var(--sp-10); border-radius: var(--bar-radius);
   background: var(--mat-raised); box-shadow: var(--mat-raised-shadow);
 }
 .jar-seek.jar-inspiration-composer .jar-composer-body > .waka-note-bar::before {

@@ -225,7 +225,7 @@ describe("the glow fades as a walk takes the body, both ways", () => {
     expect(sim.match(/wear\.aura\[i\]/g)?.length).toBe(1);
     expect(sim).toMatch(/paintAura\(charSX, cyC, settle\)/);
     /* by time, so a frame that never draws (no palette yet) cannot hold it */
-    expect(sim).toMatch(/covered && resting\(\) && gesture\.snapAt <= 0 && !\(companion\.presence > 0 && performance\.now\(\) - companion\.coveredAt < PRESENCE_MS \* 2\) && !\(companion\.glowRamp && performance\.now\(\) - companion\.glowRamp\.at < SETTLE_IN_MS\)/);
+    expect(sim).toMatch(/covered && resting\(\) && gesture\.snapAt <= 0 && \(companion\.presence <= 0 \|\| performance\.now\(\) - companion\.coveredAt > PRESENCE_MS \* 4\) && !\(companion\.glowRamp && performance\.now\(\) - companion\.glowRamp\.at < SETTLE_IN_MS\)/);
     expect(sim).toMatch(/if \(companion\.glowRamp && glowNow - companion\.glowRamp\.at >= SETTLE_IN_MS\) companion\.glowRamp = null;/);
     const home = read("pages/Home.tsx");
     expect(home).toMatch(/const walkingIn = principlesCrossing\?\.going === 'in';\s*useLayoutEffect\(\(\) => \{ if \(walkingIn\) simApiRef\.current\?\.settleOut\(\); \}, \[walkingIn\]\);/);

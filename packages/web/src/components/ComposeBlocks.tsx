@@ -127,6 +127,8 @@ export interface ComposeBlocksProps {
 export interface ComposeActions {
   /** A quote or a link on a new line at the caret (an empty line takes it). */
   add: (choice: 'quote' | 'link') => void;
+  /** Focus back into the words, at the caret they last had. */
+  focus: () => void;
 }
 
 /**
@@ -337,6 +339,13 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
       if (start === end) { fill(choice, { start, end }); return; }
       /* A line with words keeps them; the new line goes under it. */
       fill(choice, { start: end + 1, end: end + 1 }, text.slice(0, end) + '\n' + text.slice(end));
+    },
+    focus: () => {
+      const found = blockAt(blocks, Math.min(caret.current, live.current.length));
+      const node = found ? fields.current.get(found.index) : undefined;
+      if (!found || !node) return;
+      node.focus({ preventScroll: true });
+      node.setSelectionRange(found.local, found.local);
     },
   }));
 

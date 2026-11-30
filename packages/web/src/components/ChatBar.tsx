@@ -34,6 +34,8 @@ export function ChatBar(props: { locale: SupportedLocale; onBack?: () => void; t
   children?: ReactNode }): JSX.Element {
   return <div className={`chat-bar${props.className ? ` ${props.className}` : ''}`}>
     {props.onBack ? <button type="button" className="chat-back-now" onClick={props.onBack}>{t(props.locale, 'worldGoBack')}</button> : null}
-    <NoteBar className="chat-pill" above={props.above} tools={props.tools} action={props.action}>{props.children}</NoteBar>
+    {/* No pill with nothing in it: a chat that cannot be written to (loading,
+        unreadable, gone) stands on Back alone. */}
+    {props.children || props.action ? <NoteBar className="chat-pill" above={props.above} tools={props.tools} action={props.action}>{props.children}</NoteBar> : null}
   </div>;
 }
