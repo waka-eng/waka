@@ -32,6 +32,16 @@ it('keeps where the media sit beside the words, and lifts a first-version draft\
   const marked = { ...newInspirationDraft(`Title\n\uFFFC${photo}\nwords`), revision: 1, media };
   await writeInspirationDraft(scope, marked, 0);
   expect(await loadInspirationDraft(scope, marked.id)).toMatchObject({ text: 'Title\nwords', placements: [{ afterChar: 5, ids: [photo] }] });
+  /* ...and written back where it is stored, once, at the same revision. */
+  const raw = await new Promise<{ text: string; revision: number; placements?: unknown }>((resolve, reject) => {
+    const open = indexedDB.open('waka-inspiration-drafts');
+    open.onsuccess = () => {
+      const all = open.result.transaction('drafts').objectStore('drafts').getAll();
+      all.onsuccess = () => { open.result.close(); resolve((all.result as { id: string; text: string; revision: number; placements?: unknown }[]).find(row => row.id === marked.id)!); };
+      all.onerror = () => reject(all.error);
+    };
+  });
+  expect(raw).toMatchObject({ text: 'Title\nwords', revision: 1, placements: [{ afterChar: 5, ids: [photo] }] });
 });
 it('treats a draft whose media did not survive as empty, marks and placements included', async () => {
   const gone = '22222222-2222-4222-8222-222222222222';

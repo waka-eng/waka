@@ -90,7 +90,17 @@ export interface ComposeBlocksProps {
   text: string;
   /** Where each picture, recording and file is drawn (device-only, never in `text`). */
   placements?: Placement[];
-  onPlacements: (placements: Placement[]) => void;
+  /** Changes where the media sit, as a reducer over the draft's CURRENT
+      placements and words (the draft store applies it), so a change to the
+      words between this render and the update cannot be overwritten. */
+  onPlacements: (update: (placements: Placement[], text: string) => Placement[]) => void;
+  /** Writes into the draft's CURRENT words (never words read before an
+      await): `update` gets them and returns the new words and caret, or
+      null to write nothing. */
+  onTextFrom?: (update: (text: string) => { text: string; caret: number } | null) => void;
+  /** Which draft this page is: an answer that arrives after it changed is
+      dropped. */
+  draftKey?: string;
   media: InspirationDraftMedia[];
   locale: SupportedLocale;
   /** Input is not taken right now (a save in flight, the store opening). */
@@ -136,9 +146,27 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
   const mediaIds = props.media.filter(item => !item.id.startsWith('text-link:')).map(item => item.id).join(' ');
   const livePlacements = useMemo(() => prunePlacements(props.placements, new Set(mediaIds.split(' ').filter(Boolean))), [props.placements, mediaIds]);
   const blocks = useMemo(() => composeBlocks(props.text, livePlacements, typing), [props.text, livePlacements, typing]);
-  const fields = useRef(new Map<number, HTMLTextAreaElement>());
-  /** Fields whose height must be measured after this render. */
-  const resize = useRef(new Set<HTMLTextAreaElement>());
+  /* ═══ ONE STABLE REF PER FIELD (code review, 2026-11-30) ═══════════════
+     A ref callback written inline is a new function each render, so React
+     detached and re-attached every field on every keystroke. Each field's
+     key gets one callback, kept; `byIndex` maps this render's block order
+     onto them. */
+  const nodes = useRef(new Map<string, HTMLTextAreaElement>());
+  const refs = useRef(new Map<string, (node: HTMLTextAreaElement | null) => void>());
+  const refFor = (key: string) => {
+    let ref = refs.current.get(key);
+    if (!ref) { ref = node => { if (node) nodes.current.set(key, node); else nodes.current.delete(key); }; refs.current.set(key, ref); }
+    return ref;
+  };
+  const byIndex = useRef(new Map<number, string>());
+  byIndex.current = new Map();
+  const fields = { current: { get: (index: number) => { const key = byIndex.current.get(index); return key === undefined ? undefined : nodes.current.get(key); },
+    keys: () => byIndex.current.keys(), values: () => nodes.current.values() } };
+  /** What each field held when it was last measured. */
+  const measured = useRef(new Map<string, string>());
+  const mounted = useRef(true);
+  useEffect(() => () => { mounted.current = false; }, []);
+  const linkAsk = useRef(0);
   const caret = useRef(props.text.length);
   const pending = useRef<number | null>(null);
   const [slash, setSlash] = useState<{ active: number } | null>(null);
@@ -159,21 +187,26 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
      text is not touched for it. */
   const known = useRef<Set<string> | null>(null);
   const live = useRef(props.text); live.current = props.text;
-  const placementsNow = useRef(props.placements); placementsNow.current = props.placements;
+  const draftKey = useRef(props.draftKey); draftKey.current = props.draftKey;
+  const readOnlyNow = useRef(props.readOnly); readOnlyNow.current = props.readOnly;
   useEffect(() => {
     const ids = mediaIds.split(' ').filter(Boolean);
     if (!known.current) { known.current = new Set(ids); return; }
     const before = known.current;
-    const placed = placedMediaIds(placementsNow.current);
-    const arrived = ids.filter(id => !before.has(id) && !placed.has(id));
+    const arrivedNow = ids.filter(id => !before.has(id));
     const gone = [...before].some(id => !ids.includes(id));
     known.current = new Set(ids);
-    let next = placementsNow.current ?? [];
-    if (gone) next = prunePlacements(next, new Set(ids));
-    /* THE PEN STAYS WHERE IT WAS: pictures go in after the line being
+    if (!gone && !arrivedNow.length) return;
+    const at = caret.current, liveIds = new Set(ids);
+    /* AGAINST THE DRAFT AS IT IS WHEN APPLIED, not as this render saw it.
+       THE PEN STAYS WHERE IT WAS: pictures go in after the line being
        written (above an empty one), and the caret does not move. */
-    if (arrived.length) next = placeMedia(live.current, caret.current, arrived, next);
-    if (gone || arrived.length) props.onPlacements(next);
+    props.onPlacements((current, text) => {
+      const placed = placedMediaIds(current);
+      const arrived = arrivedNow.filter(id => !placed.has(id));
+      const kept = gone ? prunePlacements(current, liveIds) : current;
+      return arrived.length ? placeMedia(text, Math.min(at, text.length), arrived, kept) : kept;
+    });
   }, [mediaIds]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* THE CARET FOLLOWS THE TEXT ACROSS FIELDS. An edit that splits or joins
@@ -183,8 +216,13 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
     /* ONE OWNER OF EVERY FIELD'S HEIGHT, AND ONLY THE FIELDS THAT CHANGED
        are measured: the one being typed in, and any just drawn. A change
        of width re-measures all of them (the observer below). */
-    for (const node of resize.current) fit(node);
-    resize.current.clear();
+    for (const [key, node] of nodes.current) {
+      /* A field is measured when what it holds changed, for any reason (a
+         keystroke, dictation, a share, a re-split), or when it is new. */
+      if (measured.current.get(key) === node.value && node.style.height) continue;
+      measured.current.set(key, node.value); fit(node);
+    }
+    for (const key of measured.current.keys()) if (!nodes.current.has(key)) measured.current.delete(key);
     const at = pending.current;
     if (at === null) return;
     pending.current = null;
@@ -206,7 +244,7 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
     const observer = new ResizeObserver(() => {
       if (node.clientWidth === width) return;
       width = node.clientWidth;
-      for (const field of fields.current.values()) fit(field);
+      for (const [key, field] of nodes.current) { measured.current.set(key, field.value); fit(field); }
     });
     observer.observe(node);
     return () => observer.disconnect();
@@ -267,18 +305,32 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
       const reading = navigator.clipboard?.readText?.();
       if (!reading) { replace('https://', 'https://'.length); return; }
       /* The line is made room for now; the link lands when the clipboard
-         answers, AT THE CARET IN THE TEXT AS IT IS THEN (code review: a
-         rewrite from the text before the await threw away whatever was
-         typed meanwhile). A refusal adds nothing. */
+         answers (code review, 2026-11-30), and only if nothing has moved
+         on: the same press is still the latest, this page is still open on
+         the same draft, and nothing is being saved. It is written into the
+         draft's words AS THEY ARE THEN (`onTextFrom`), at the caret, never
+         from words read before the await. A refusal adds nothing. */
       replace('', 0);
+      const ask = ++linkAsk.current, draft = draftKey.current;
       void reading.then(value => {
+        if (!mounted.current || ask !== linkAsk.current || draftKey.current !== draft || readOnlyNow.current) return;
         const url = linkLineUrl(value.trim()) ? value.trim() : null;
         const put = url ? `${url}\n` : 'https://';
-        const text = live.current, at = Math.min(caret.current, text.length);
-        const start = text.lastIndexOf('\n', at - 1) + 1;
-        const end = text.indexOf('\n', at) === -1 ? text.length : text.indexOf('\n', at);
-        if (text.slice(start, end).trim()) write(text.slice(0, end) + '\n' + put + text.slice(end), end + 1 + (url ? url.length + 1 : put.length));
-        else write(text.slice(0, start) + put + text.slice(end), start + (url ? url.length + 1 : put.length));
+        const into = (text: string) => {
+          const at = Math.min(caret.current, text.length);
+          const start = text.lastIndexOf('\n', at - 1) + 1;
+          const end = text.indexOf('\n', at) === -1 ? text.length : text.indexOf('\n', at);
+          return text.slice(start, end).trim()
+            ? { text: text.slice(0, end) + '\n' + put + text.slice(end), caret: end + 1 + put.length }
+            : { text: text.slice(0, start) + put + text.slice(end), caret: start + put.length };
+        };
+        if (props.onTextFrom) props.onTextFrom(text => {
+          if (!mounted.current || draftKey.current !== draft || readOnlyNow.current) return null;
+          const next = into(text);
+          caret.current = next.caret; pending.current = next.caret;
+          return next;
+        });
+        else { const next = into(live.current); write(next.text, next.caret); }
       }, () => undefined);
       return;
     }
@@ -407,13 +459,10 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
       const placeholder = asTitle ? say('worldComposeTitlePlaceholder')
         : kind === 'title' ? (props.text ? undefined : say('worldComposeBodyPlaceholder'))
         : index === firstBody && bodyEmpty && titled ? say('worldComposeBodyPlaceholder') : undefined;
+      byIndex.current.set(index, key);
       return <div key={key} className="waka-compose-block">
         <textarea
-          ref={node => {
-            if (!node) { fields.current.delete(index); return; }
-            if (fields.current.get(index) !== node) resize.current.add(node);
-            fields.current.set(index, node);
-          }}
+          ref={refFor(key)}
           /* THE FIRST FIELD IS STILL THE NOTEPAD'S FIELD to everything that
              finds it by name (`jar-mouth-field`, `jar-composer-text`): Home's
              focus and caret, the share that lands in the notepad, the tests
@@ -428,7 +477,6 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
           onFocus={event => { assignRef(props.inputRef, event.currentTarget); }}
           onSelect={event => { caret.current = editBlock(props.text, block, event.currentTarget.value, event.currentTarget.selectionStart).caret - (kind === 'tail' ? 1 : 0); }}
           onChange={event => {
-            resize.current.add(event.target);
             const edited = editBlock(props.text, block, event.target.value, event.target.selectionStart ?? event.target.value.length);
             write(edited.text, edited.caret);
           }}

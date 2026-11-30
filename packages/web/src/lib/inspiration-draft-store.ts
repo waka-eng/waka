@@ -110,12 +110,19 @@ export function newInspirationDraft(text = ''): InspirationDraft {
 }
 export async function loadInspirationDraft(scope: ProfileStorageScope, id?: string): Promise<InspirationDraft | null> {
   const owner = ownerKey(scope);
-  return transaction('readonly', (store, done, fail) => {
+  /* Rows a first-version page left with U+FFFC marks in their words, as
+     stored, with the words and placements they read as now. */
+  const legacy: StoredDraft[] = [];
+  const found = await transaction<InspirationDraft | null>('readonly', (store, done, fail) => {
     const request = id ? store.get(`${owner}:${id}`) : store.index('owner').getAll(owner);
     request.onsuccess = () => {
       try {
-        const rows = (id ? [request.result] : request.result as unknown[]).map(value => readStored(value, owner))
-          .filter((row): row is StoredDraft => Boolean(row && !row.savedInspirationId && (id || row.text.trim() || row.linkText?.trim() || row.media.length || row.recordingCandidate)));
+        const raw = (id ? [request.result] : request.result as unknown[]);
+        const rows = raw.map(value => {
+          const row = readStored(value, owner);
+          if (row && (value as StoredDraft).text !== row.text) legacy.push({ ...(value as StoredDraft), text: row.text, placements: row.placements });
+          return row;
+        }).filter((row): row is StoredDraft => Boolean(row && !row.savedInspirationId && (id || row.text.trim() || row.linkText?.trim() || row.media.length || row.recordingCandidate)));
         rows.sort((a, b) => b.updatedAt - a.updatedAt);
         const row = rows[0];
         done(row ? { id: row.id, revision: row.revision, text: row.text, linkText:row.linkText ?? '', media: row.media, placements: row.placements ?? [], updatedAt: row.updatedAt,
@@ -123,6 +130,22 @@ export async function loadInspirationDraft(scope: ProfileStorageScope, id?: stri
       } catch (reason) { fail(reason instanceof Error ? reason : new Error('Unverifiable draft')); }
     };
   });
+  /* ═══ MIGRATED AT THE SOURCE, ONCE (code review, 2026-11-30) ═══════════
+     The lifted words are written back before anything else can read the
+     row, so no later settle, restore or other tab ever meets a mark. Same
+     revision: the words the person wrote did not change. A row changed
+     since is left to the next load. */
+  if (legacy.length) await transaction<void>('readwrite', (store, done) => {
+    for (const row of legacy) {
+      const check = store.get(row.key);
+      check.onsuccess = () => {
+        const now = check.result as StoredDraft | undefined;
+        if (now && now.revision === row.revision && now.text !== row.text) store.put({ ...now, text: row.text, placements: row.placements });
+      };
+    }
+    done(undefined);
+  }).catch(() => undefined);
+  return found;
 }
 /** Compare-and-swap prevents another tab's newer words/files being overwritten. */
 export async function writeInspirationDraft(scope: ProfileStorageScope, draft: InspirationDraft, previousRevision: number): Promise<void> {

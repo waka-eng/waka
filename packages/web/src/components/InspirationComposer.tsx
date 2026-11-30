@@ -308,7 +308,11 @@ export function InspirationComposer(props: {
   text: string; media: InspirationDraftMedia[]; locale: SupportedLocale;
   /** Where the page draws each picture, recording and file (the draft's
       device-only `placements`; never in `text`). */
-  placements?: Placement[]; onPlacements?: (placements: Placement[]) => void;
+  placements?: Placement[]; onPlacements?: (update: (placements: Placement[], text: string) => Placement[]) => void;
+  /** Writes into the draft's current words (see `ComposeBlocks`). */
+  onTextFrom?: (update: (text: string) => { text: string; caret: number } | null) => void;
+  /** The draft's identity, so a late answer for another draft is dropped. */
+  draftKey?: string;
   linkText: string; onLinkText: (value:string)=>void;
   ready: boolean; fileDraftsAvailable: boolean; busy: boolean; error: string; uploadingId: string | null;
   save: ReturnType<typeof useAuthoredSave>; recording: ReturnType<typeof useAudioRecording>;
@@ -598,7 +602,7 @@ export function InspirationComposer(props: {
         The words, an optional big first line once it is a page, and every
         picture, link, recording and file where it was added. See
         `ComposeBlocks` and `lib/compose-blocks.ts`. */}
-    {props.listening ? null : <ComposeBlocks text={props.text} media={props.media} placements={props.placements} onPlacements={props.onPlacements ?? (() => undefined)} locale={props.locale} readOnly={blocked}
+    {props.listening ? null : <ComposeBlocks text={props.text} media={props.media} placements={props.placements} onPlacements={props.onPlacements ?? (() => undefined)} onTextFrom={props.onTextFrom} draftKey={props.draftKey} locale={props.locale} readOnly={blocked}
       titled={titled} actions={page}
       inputRef={props.inputRef} onText={props.onText} onKeyDown={props.onKeyDown}
       onFiles={files => { if (!blocked) props.onFiles(files); }}

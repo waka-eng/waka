@@ -7,7 +7,14 @@ import { profileStorageKey, readProfileText, writeProfileText, type ProfileStora
 import { forgetLegacyMarks, remapPlacements, type Placement } from './compose-blocks';
 
 /** The text journal's words, without a mark the first writing page left there. */
-const journal = (scope: ProfileStorageScope | null) => forgetLegacyMarks(readProfileText(scope, 'draft'));
+/* A mark found there is taken out AT THE SOURCE, once, the moment it is
+   read (code review, 2026-11-30): a settle or restore that reads the
+   journal later never meets one. */
+const journal = (scope: ProfileStorageScope | null) => {
+  const raw = readProfileText(scope, 'draft'), clean = forgetLegacyMarks(raw);
+  if (clean !== raw) writeProfileText(scope, 'draft', clean);
+  return clean;
+};
 
 /** Failed durable writes stay queued for explicit retry. CAS conflicts never
  * overwrite another tab's words or files. `error` is a catalogue key (see
@@ -79,8 +86,15 @@ export function useInspirationDraft(scope: ProfileStorageScope | null) {
     if (!supported.current) { setError('worldDraftFilesUnavailable'); return false; }
     return true;
   }, [change]);
-  const setPlacements = useCallback((placements: Placement[]) => {
-    change(current => ({ ...current, placements }));
+  /* ═══ ONE REDUCER FOR WHERE THE MEDIA SIT (code review, 2026-11-30) ═══
+     Applied to the draft as it is NOW, with its current words, the same way
+     `setText` remaps them: an update computed from an older render cannot
+     undo a remap that happened in between. */
+  const updatePlacements = useCallback((update: (placements: Placement[], text: string) => Placement[]) => {
+    const current = live.current;
+    const placements = update(current.placements ?? [], current.text);
+    if (placements === current.placements) return;
+    change(draft => ({ ...draft, placements: draft === current ? placements : update(draft.placements ?? [], draft.text) }));
   }, [change]);
   const setLinkText = useCallback((linkText:string) => {
     if (live.current.linkText === linkText) return;
@@ -215,5 +229,5 @@ export function useInspirationDraft(scope: ProfileStorageScope | null) {
     try { if (key) sessionStorage.setItem(key, stored.id); } catch { /* owner-index recovery */ }
     return true;
   }, []);
-  return { draft: loadedPointer === pointer ? draft : seed, current: live, ready: ready && loadedPointer === pointer, available, error, setText, setMedia, setPlacements, setLinkText, setRecordingCandidate, chooseRecording, flush, settle, fork, discard, startFresh, resumeLatest };
+  return { draft: loadedPointer === pointer ? draft : seed, current: live, ready: ready && loadedPointer === pointer, available, error, setText, setMedia, updatePlacements, setLinkText, setRecordingCandidate, chooseRecording, flush, settle, fork, discard, startFresh, resumeLatest };
 }

@@ -10962,7 +10962,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
           onChooseRecording={useNew => { composerDraft.chooseRecording(useNew); setMouthNote(''); void composerDraft.flush().catch(reason => sayMouthProblem(draftProblem(reason))); }}
           locale={locale} ready={composerDraft.ready} fileDraftsAvailable={composerDraft.available} busy={preparingInspiration || checkingFiles}
           uploadingId={uploadingMediaId} error={mouthNote || (composerDraft.error ? say(composerDraft.error) : '')}
-          placements={composerDraft.draft.placements} onPlacements={composerDraft.setPlacements}
+          placements={composerDraft.draft.placements} onPlacements={composerDraft.updatePlacements} draftKey={composerDraft.draft.id}
+          onTextFrom={update => {
+            /* The draft's words as they are now (dictation may have added
+               some since the press that asked for this). */
+            const next = update(composerDraft.current.current.text);
+            if (!next) return;
+            mouthCaretRef.current = next.caret; draftRef.current = next.text; setDraft(next.text); setMouthNote('');
+          }}
           save={inspirationSave} recording={recording} inputRef={mouthFieldRef}
           onText={(text, caret) => { mouthCaretRef.current = caret; draftRef.current = text; setDraft(text); setMouthNote(''); }}
           onFiles={files => { void addInspirationFiles(files); }}

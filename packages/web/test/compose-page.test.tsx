@@ -12,7 +12,7 @@
  * holds the clipboard's answer back. `ComposeBlocks` runs unchanged under a
  * wrapper that holds the draft the way the draft store does.
  */
-import { act, useState } from 'react';
+import { act, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -102,11 +102,18 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi
 
 /* Holds the draft as the draft store does: words, and where the media sit,
    moved through every edit to the words (`useInspirationDraft.setText`). */
-function Page({ initial, media }: { initial: string; media: InspirationDraftMedia[] }) {
+let speak: (words: string) => void = () => undefined;
+function Page({ initial, media, readOnly = false, draftKey = 'draft-1' }: { initial: string; media: InspirationDraftMedia[]; readOnly?: boolean; draftKey?: string }) {
   const [draft, setDraft] = useState<{ text: string; placements: Placement[] }>({ text: initial, placements: [] });
-  return <div className="jar-inspiration-composer"><ComposeBlocks text={draft.text} placements={draft.placements} media={media} locale="en-US" readOnly={false}
-    onPlacements={next => { placed.push(next); setDraft(current => ({ ...current, placements: next })); }}
-    onText={next => { texts.push(next); setDraft(current => ({ text: next, placements: remapPlacements(current.text, next, current.placements) })); }}
+  const now = useRef(draft); now.current = draft;
+  const writeText = (next: string) => { texts.push(next); now.current = { text: next, placements: remapPlacements(now.current.text, next, now.current.placements) }; setDraft(now.current); };
+  /* Dictation, as the page sees it: words appended to the draft from outside. */
+  speak = words => act(() => writeText(`${now.current.text}${words}`)) as unknown as void;
+  return <div className="jar-inspiration-composer"><ComposeBlocks text={draft.text} placements={draft.placements} media={media} locale="en-US" readOnly={readOnly}
+    draftKey={draftKey}
+    onPlacements={update => { const next = update(now.current.placements, now.current.text); placed.push(next); now.current = { ...now.current, placements: next }; setDraft(now.current); }}
+    onTextFrom={update => { const next = update(now.current.text); if (next) writeText(next.text); }}
+    onText={next => writeText(next)}
     onKeyDown={onKeyDown} onFiles={onFiles} onSlash={onSlash}
     removeLinkLabel={site => `Remove the link to ${site}`}
     renderMedia={item => <li className="jar-tile" title={item.name}>{item.type === 'image' ? <img alt={item.name} /> : item.name}</li>} /></div>;
@@ -253,6 +260,40 @@ describe('the page, drawn', () => {
     await act(async () => { refuse(); await Promise.resolve(); await Promise.resolve(); });
     expect(texts.length, 'a refused clipboard wrote something').toBe(cleared);
     expect(cleared).toBeGreaterThan(before);
+  });
+
+  /* Code review, 2026-11-30: the clipboard's answer is written into the
+     draft's words as they are when it lands, and only while it is still
+     the same draft, open, and not being saved. */
+  it('keeps words dictated while the clipboard was asked, and writes nothing once a save began', async () => {
+    let answer!: (value: string) => void;
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { readText: () => new Promise<string>(resolve => { answer = resolve; }) } });
+    await show('A title\nfirst');
+    await type(fields()[1]!, 'first\n/');
+    await act(async () => { [...host.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(node => node.textContent === 'Link')!.click(); });
+    speak('and what I said aloud');
+    await act(async () => { answer('https://example.com/a'); await Promise.resolve(); });
+    expect(texts.at(-1), 'the dictated words were lost').toBe('A title\nfirst\nand what I said aloud\nhttps://example.com/a\n');
+
+    await show('A title\nfirst');
+    await type(fields()[1]!, 'first\n/');
+    await act(async () => { [...host.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(node => node.textContent === 'Link')!.click(); });
+    /* Save pressed: the page is read-only while it is in flight. */
+    await act(async () => root.render(<Page key={shown} initial="" media={[]} readOnly />));
+    const before = texts.length;
+    await act(async () => { answer('https://example.com/b'); await Promise.resolve(); });
+    expect(texts.length, 'a link was written after Save').toBe(before);
+  });
+
+  /* Code review, 2026-11-30: a field is measured whenever what it holds
+     changes, typed or not (dictation, a share). */
+  it('re-measures a field whose words changed without a keystroke', async () => {
+    Object.defineProperty(HTMLTextAreaElement.prototype, 'scrollHeight', { configurable: true, get() { return (this as HTMLTextAreaElement).value.split('\n').length * 32; } });
+    try {
+      await show('A title\none');
+      speak('\ntwo\nthree');
+      expect(fields()[1]!.style.height).toBe('96px');
+    } finally { delete (HTMLTextAreaElement.prototype as { scrollHeight?: number }).scrollHeight; }
   });
 
   it('hands pasted files to the same callback as the bar', async () => {
