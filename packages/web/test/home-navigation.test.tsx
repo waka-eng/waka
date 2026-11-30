@@ -1157,11 +1157,13 @@ it('steps a saved note back to its list by its "<", then the list home by "Back 
 });
 
 
-/* A SPARK AT THE RIGHT EDGE (founder, 2026-11-12): home says Principles lie
+/* A STAR AT THE CREATURE'S RIGHT (founder, 2026-11-12; beside the creature
+   since 2026-11-30, as Principles' is at its left): home says Principles lie
    to the right with one small light, level with the creature; a press goes
    there. It stands on home, always, even before a first principle (founder,
-   2026-11-19: "yes always shown"). */
-it('shows a spark at the right edge on home that walks to Principles, even with none yet', async () => {
+   2026-11-19: "yes always shown"). Its place is pinned in
+   `principles-ground.test.tsx`, beside the star it mirrors. */
+it("shows a star at the creature's right on home that walks to Principles, even with none yet", async () => {
   world = await mountWorld(FACTS, { routerTools: <RouterTools/> }); await settle();
   const spark = world.container.querySelector<HTMLButtonElement>('.waka-principles-spark');
   expect(spark, 'home has no spark toward Principles').not.toBeNull();

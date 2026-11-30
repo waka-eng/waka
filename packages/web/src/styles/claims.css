@@ -68,6 +68,12 @@
      waiting for a narrower window. */
   --waka-corner: 44px;
 
+  /* The page column's measure (`.waka-over`). Named because two things
+     stand on it: the column itself, and home's star, which stands as far
+     right of the creature as Principles' star, at that column's left edge,
+     stands left of it (`.waka-principles-spark`). */
+  --waka-measure: 650px;
+
   /**
    * AN OPAQUE RAISED SURFACE.
    *
@@ -1535,7 +1541,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
      both columns of sentences about you, so they are the same column, and
      the four dock destinations now differ in what they hold rather than in
      how wide they are. */
-  width: min(650px, 100%);
+  width: min(var(--waka-measure), 100%);
   /* The room takes the height its ground leaves it and scrolls inside that,
      rather than claiming a fraction of the window and floating in the rest. */
   flex: 1 1 auto;
@@ -8946,13 +8952,25 @@ button.waka-days-light:focus-visible { outline: 1px solid color-mix(in srgb, var
 /* ═══ THE STAR THAT SAYS PRINCIPLES ARE TO THE RIGHT (founder, 2026-11-28,
    choosing "8. Star with sparkles", then "i like star without the dots"; a
    cut asterisk the day before, a four-point spark from 2026-11-12) ═══ A
-   plump star of the creature's light, set in from the edge where the spark sat, on the
-   creature's own line (`--jar-char-mid`, the same value the creature's
-   press sits on). The same mark sits on Principles' left and walks home.
-   The 44px press holds the whole mark, so the mark is what takes the tap. */
+   plump star of the creature's light on the creature's own line
+   (`--jar-char-mid`, the same value the creature's press sits on). The same
+   mark sits on Principles' left and walks home. The 44px press holds the
+   whole mark, so the mark is what takes the tap.
+
+   BESIDE THE CREATURE, AS PRINCIPLES' IS (founder, 2026-11-30, of
+   Principles: "I like how the star is near the creature here, let's do the
+   same for the main page"). It stood at the window's right edge, which on a
+   desk is 600px from the creature. Principles' star stands at its column's
+   left edge (`.waka-principles-spark--home`), so this one stands with its
+   right edge on the mirror of that line: the creature's middle (the
+   window's, as `.jar-char-press` is) plus half the column's inner width,
+   the measure less its 24px padding each side (`.waka-over`). On a phone
+   the column is the page less its one 16px gutter (`.waka-page` at 700 and
+   under), so the star keeps that gutter from the edge. The same distance
+   from the creature on both screens, at every width. */
 .waka-principles-spark {
   position: absolute; z-index: 3;
-  right: max(var(--sp-20), env(safe-area-inset-right, 0px));
+  right: calc(50% - (min(var(--waka-measure), 100%) - 2 * var(--sp-24)) / 2);
   top: var(--jar-char-mid, 50%); transform: translateY(-50%);
   display: flex; align-items: center; justify-content: center;
   width: var(--waka-corner); height: var(--waka-corner); padding: 0;
@@ -8970,6 +8988,13 @@ button.waka-days-light:focus-visible { outline: 1px solid color-mix(in srgb, var
   position: absolute; z-index: 2; top: auto; right: auto; left: 0;
   bottom: calc(var(--being-box, 0px) / 2 - var(--being, 0px) * 1.22);
   transform: translateY(50%);
+}
+/* MEASURED (2026-11-30, Chromium, against Principles' star in the same
+   build): 700px is the page gutter's own breakpoint, where the column stops
+   filling the page. Star centre to creature centre, home and Principles: 157
+   and 157 at 390, 182 and 182 at 440, 279 and 279 at 1280. */
+@media (max-width: 700px) {
+  .waka-principles-spark:not(.waka-principles-spark--home) { right: max(var(--sp-16), env(safe-area-inset-right, 0px)); }
 }
 /* With no creature yet (loading, a failed load) it heads the page alone. */
 .waka-principles-home-row { display: flex; min-height: var(--waka-corner); }

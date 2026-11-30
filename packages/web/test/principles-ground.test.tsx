@@ -378,3 +378,25 @@ it("heads a page with no creature yet with the star, so the way home is there", 
   ));
   expect(document.querySelector(".waka-principles-home-row > .waka-principles-spark--home")?.getAttribute("aria-label")).toBe("Home");
 });
+
+/* HOME'S STAR MIRRORS THIS ONE (founder, 2026-11-30: "I like how the star is
+   near the creature here, let's do the same for the main page"). This star
+   stands at its column's left edge; home's stands with its right edge on the
+   mirror of that line, from the same measure, so the two are the same
+   distance from the creature at every width, never a number of its own. */
+it("stands home's star as far right of the creature as this one stands left", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { dirname, resolve } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const claims = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../src/styles/claims.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const flat = (text: string) => text.replace(/\s+/g, " ");
+  /* The column and the star read one measure. */
+  expect(flat(claims.match(/\.waka-over\s*\{([^}]*)\}/)?.[1] ?? ""), "the column has its own measure again").toMatch(/width: min\(var\(--waka-measure\), 100%\)/);
+  /* Home's star: the creature's middle plus half the column's inner width. */
+  const home = flat(claims.match(/\.waka-principles-spark\s*\{([^}]*)\}/)?.[1] ?? "");
+  expect(home, "home's star is back at the window's edge").toContain("right: calc(50% - (min(var(--waka-measure), 100%) - 2 * var(--sp-24)) / 2)");
+  expect(home).toContain("top: var(--jar-char-mid, 50%)");
+  /* On a phone the column is the page less its one gutter, so the star keeps that gutter. */
+  expect(flat(claims), "the phone's star left the page's gutter").toMatch(/@media \(max-width: 700px\) \{ \.waka-principles-spark:not\(\.waka-principles-spark--home\) \{ right: max\(var\(--sp-16\), env\(safe-area-inset-right, 0px\)\); \} \}/);
+  expect(flat(claims), "the phone's page gutter changed under the star").toMatch(/@media \(max-width: 700px\) \{ \.waka-over:not\(\.waka-over--note\) \{ padding-inline: 0; \} \.waka-page:not\(\.waka-page--note\) \{ padding-inline: max\(var\(--sp-16\), env\(safe-area-inset-left\)\) max\(var\(--sp-16\), env\(safe-area-inset-right\)\);/);
+});
