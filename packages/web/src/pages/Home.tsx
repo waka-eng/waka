@@ -12467,24 +12467,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
             focusFirst={false}
             escapeLeavesAsModal={false}
             onClose={backPage}>
-            {/* THE SHARED HEADER (nav system): "<" Close to home, or Back to
-                Past chats when the chat was opened from there; nothing in the
-                middle (founder, 2026-11-10: "remove the text chat in the
-                middle", a screen reader still hears it); "Past chats" the
-                one word on the right (founder). The
-                "<" and Escape are the same handler, `backPage`. */}
-            <SurfaceHeader locale={locale} gesture={viewNavigation.href}
-              back={{ kind: 'close', onBack: backPage }}
-              srTitle={say('worldConversationTitle')}
-              right={viewNavigation.view?.sharePrinciple || !hasOtherChats(talkId) ? undefined : <button type="button" className="waka-surface-act"
-                onClick={() => {
-                  /* "<" IS ALWAYS HOME between a chat and Past chats (founder,
-                     2026-11-12: "regardless how many times you do that the
-                     back button should always go back to home"), so the list
-                     is not told where it came from. */
-                  chatSwap.current = true;
-                  openOverHome('conversations');
-                }}>{say('worldPastChats')}</button>} />
+            {/* NO HEADER, NO CORNER X (founder, 2026-11-30: "I don't like how
+                the close of the chat is on the top left when most actions are
+                usually in the center or towards the bottom"). The way out is
+                "Back to now" in the chat's own bar; Escape and the platform's
+                back call the same `backPage`. "Past chats" is the quiet word
+                under the creature, and still goes home on its own "Back to
+                now" (founder, 2026-11-12: "regardless how many times you do
+                that the back button should always go back to home"). */}
             <ConversationPanel key={`${owner}:${talkId??'new'}:${viewNavigation.view.principleId??''}`}
               scope={conversationScope} id={talkId}
               initialPrincipleId={!talkId&&viewNavigation.view.principleId?viewNavigation.view.principleId:undefined}
@@ -12495,6 +12485,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
                    review, 2026-11-12). */
                 sources: chatOpener.current.whyOf ? whyFor(chatOpener.current.whyOf) : chatOpener.current.sources } : undefined}
               onHistory={()=>{chatSwap.current=true;openOverHome('conversations');}}
+              onClose={backPage} gesture={viewNavigation.href}
+              onPastChats={viewNavigation.view?.sharePrinciple || !hasOtherChats(talkId) ? undefined : () => { chatSwap.current = true; openOverHome('conversations'); }}
               /* The bar's middle group, lent for the mic and the ＋. */
               onCreated={row=>{if(row.profileId===conversationScope.profileId)committedTalk.current={owner,row};if(chatOpener.current&&chatOpener.current.id===null&&talkId===null)chatOpener.current={...chatOpener.current,id:row.id};}}
               /* `replace` on the new-to-id hop so dismissing does not land

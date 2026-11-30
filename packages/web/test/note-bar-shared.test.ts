@@ -25,7 +25,13 @@ it('renders the same note bar, attach pair and listening view in the notepad and
 
 it('keeps one look for the bar: no chat-only copy of its field or box', () => {
   const chat = read('src', 'styles', 'chat.css');
-  expect(chat, 'chat.css styles the note bar on its own').not.toMatch(/\.waka-note-bar/);
+  /* THE CHAT WEARS THE SAVE PAGE'S FLOATING PILL (2026-11-30): chat.css may
+     place the bar (`.chat-bar`) on the `--compose-*` tokens the save page's
+     own pill is drawn from, but never keeps a copy of the old in-bar field. */
+  expect(chat, 'chat.css styles the note bar\'s field on its own').not.toMatch(/\.waka-note-bar(?:\[data-field\]|[^{,]*textarea|-field)/);
+  for (const rule of chat.matchAll(/\.waka-note-bar[^{]*\{([^}]*)\}/g)) {
+    expect(rule[1], 'the chat\'s bar invents a colour the save page does not use').not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i);
+  }
   expect(read('src', 'components', 'ConversationPanel.tsx'), 'the chat dresses the bar in its old box').not.toMatch(/<NoteBar[^>]*className="chat-composer-body"/);
 });
 

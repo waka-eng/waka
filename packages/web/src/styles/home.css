@@ -4450,7 +4450,10 @@
      the fix is NOT to give the old gutter a job: the two side columns that
      used to fill it were deleted on 2026-10-10 for a recorded reason — "so
      many different buttons that I have no idea what its supposed to do". */
-  width: min(650px, 100%);
+  /* THE WHOLE WINDOW, ON THE NIGHT (2026-11-30): "no boxes around the
+     page". The chat's column (`--chat-measure`, chat.css) centres inside it;
+     the scroller is the window's width so its edge is the window's. */
+  width: 100%;
   height: auto;
   /* THE PAGE'S HEIGHT IS THE CAP (founder, 2026-11-09: "so much wasted space
      at bottom"). 88dvh was a sheet's cap, from before a chat was a page, and

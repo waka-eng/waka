@@ -795,6 +795,7 @@
   "worldDaysLegend": "빛 하나가 메모를 남긴 하루예요",
   "worldDaysEarlier": "지난 달",
   "worldDaysBackToNow": "지금으로 돌아가기",
+  "worldBackToNow": "지금으로 돌아가기",
   "worldDaysLights": "{month}에 메모를 남긴 날",
   "worldSearchRefreshFailed": "새로 불러오지 못했어요. 이전 결과를 보여 드려요.",
   "worldReadingDetailsFailed": "불러오지 못했어요. 다시 시도해 주세요.",

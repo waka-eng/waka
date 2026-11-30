@@ -504,7 +504,12 @@ describe("every surface has a way out you can see", () => {
 
     /* A chat's "<" closes it, home, however it was reached (2026-11-12). */
     expect(code(home), "a chat's \"<\" goes back to Past chats again").not.toMatch(/openOverHome\('conversations'\); return; \}\s*closePage\(\); return;/);
-    expect(code(home), "a chat lost its Past chats, top-right").toMatch(/right=\{[^}]*<button type="button" className="waka-surface-act"/);
+    /* NO CORNER ON A CHAT (founder, 2026-11-30: "I don't like how the close
+       of the chat is on the top left"): its way out is "Back to now" in its
+       own bar, on the same `backPage`, and Past chats is the quiet word
+       under the creature. */
+    expect(code(home), "a chat's Back to now is not its Escape").toMatch(/<ConversationPanel[\s\S]{0,1600}onClose=\{backPage\}/);
+    expect(code(home), "a chat lost its Past chats").toMatch(/onPastChats=\{[^\n]*openOverHome\('conversations'\)/);
 
     /* A CHAT LENDS NOTHING TO THE BAR: it writes into the notepad's own
        note bar (`NoteBar`, 2026-11-08), so no slot and no dock under it. */

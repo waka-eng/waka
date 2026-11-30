@@ -546,7 +546,7 @@ export async function pressHomeBar(container: HTMLElement, label: string): Promi
 
 /** The bar's rows. */
 function dockRows(container: HTMLElement): HTMLButtonElement[] {
-  return [...container.querySelectorAll<HTMLButtonElement>(".waka-surface-back, .waka-surface-right button, .waka-home-bar button")];
+  return [...container.querySelectorAll<HTMLButtonElement>(".waka-surface-back, .waka-surface-right button, .chat-past, .chat-back-now, .waka-home-bar button")];
 }
 
 /**
@@ -558,9 +558,10 @@ function dockRows(container: HTMLElement): HTMLButtonElement[] {
  * place the route moved.
  */
 const MOVED: Record<string, "archive" | "chats"> = { Inspirations: "archive", Chats: "chats" };
-/** A chat's list door is its top-right "Past chats" (2026-11-08), not a bar row. */
+/** A chat's list door is "Past chats" under its creature (2026-11-30; top
+    right from 2026-11-08), not a bar row. */
 async function pressPastChatsAside(container: HTMLElement): Promise<boolean> {
-  const aside = container.querySelector<HTMLButtonElement>(".waka-surface-right .waka-surface-act");
+  const aside = container.querySelector<HTMLButtonElement>(".chat-past");
   if (!aside) return false;
   await act(async () => aside.click());
   return true;
@@ -675,11 +676,11 @@ function dockClose(container: HTMLElement): HTMLButtonElement | null {
  */
 export async function chatField(container: HTMLElement): Promise<HTMLTextAreaElement> {
   for (let turn = 0; turn < 40; turn += 1) {
-    const field = container.querySelector<HTMLTextAreaElement>(".chat-composer .waka-note-bar textarea");
+    const field = container.querySelector<HTMLTextAreaElement>(".chat-composer .chat-paper textarea");
     if (field) return field;
     await act(async () => { await Promise.resolve(); });
   }
-  throw new Error("the chat's own field never arrived (.chat-composer .waka-note-bar textarea)");
+  throw new Error("the chat's own field never arrived (.chat-composer .chat-paper textarea)");
 }
 
 /**
@@ -758,9 +759,9 @@ export async function chooseFromMenu(container: HTMLElement, label: string): Pro
 export async function pressChatCorner(container: HTMLElement): Promise<void> {
   if (!container.querySelector(".waka-home-bar")) await closeOverlay(container);
   /* NO DIRECT DOOR FROM HOME SINCE 2026-11-08: the round Chat is the way in,
-     and the chat page carries Past chats, top right. */
+     and the chat page carries Past chats under its creature (2026-11-30). */
   await pressHomeBar(container, "Chat");
-  await pressWhenItAppears(container, ".waka-surface-right .waka-surface-act", "the chat page's Past chats, top right");
+  await pressWhenItAppears(container, ".chat-past", "the chat page's Past chats, under the creature");
 }
 
 /**
@@ -785,8 +786,9 @@ export async function closeOverlay(container: HTMLElement): Promise<void> {
   for (let turn = 0; turn < 4; turn += 1) {
     /* THE SHARED HEADER'S "<" (nav system): the topmost one on screen. */
     const back = [...container.querySelectorAll<HTMLButtonElement>(".waka-surface-back")].at(-1) ?? null;
-    /* THE DAYS CARD (2026-11-30) has no header: "Back to now" at its foot. */
-    const now = back ? null : container.querySelector<HTMLButtonElement>(".waka-days-now");
+    /* THE DAYS CARD, A CHAT AND THE CHATS LIST (2026-11-30) have no header:
+       "Back to now" at their foot. */
+    const now = back ? null : container.querySelector<HTMLButtonElement>(".waka-days-now, .chat-back-now");
     if (container.querySelector(".waka-home-bar") && !back && !now) return;
     if (back) await act(async () => back.click());
     else if (now) await act(async () => now.click());
