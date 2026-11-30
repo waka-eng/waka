@@ -22,15 +22,26 @@
   /* the warm light everything is made of, and the night under it */
   --mat-warm: var(--moon-warm);
   --mat-catch: color-mix(in srgb, var(--moon-warm) 45%, white);
-  --mat-night: color-mix(in srgb, var(--moon-ground) 96%, var(--moon-warm));
+  /* ═══ BARELY A LIFT (founder, 2026-11-29, on the saves sheet: "too bright
+     imo"; earlier, "the first ground lift was too bright ... match by eye
+     against the world, not by token values") ═══ Every surface below read
+     as a flat light grey slab over the night: measured on the sheet at
+     1280, the world 7/10/16, the sheet's body 17/19/25, its top 32 and its
+     search 56. A surface sits only just above the world now; what says it is
+     there is its top edge catching light and its shadow, not a grey fill.
+     The fills, the catch-light and the wells came down together, here, so
+     every surface wearing the material (the saves sheet, the week's card,
+     principles' cards, the bar, menus, wells) changes as one. The cream
+     bubble is not this material and is untouched: it is the light. */
+  --mat-night: color-mix(in srgb, var(--moon-ground) 98.5%, var(--moon-warm));
 
   /* A RAISED PEBBLE: the bar's pill, the Chat circle, anything held up. */
   --mat-raised-light:
     radial-gradient(130% 160% at 50% -20%,
-      color-mix(in srgb, var(--mat-warm) 10%, transparent),
-      color-mix(in srgb, var(--mat-warm) 5.5%, transparent) 30%,
-      color-mix(in srgb, var(--mat-warm) 3.5%, transparent) 55%,
-      color-mix(in srgb, var(--mat-warm) 2.5%, transparent));
+      color-mix(in srgb, var(--mat-warm) 7%, transparent),
+      color-mix(in srgb, var(--mat-warm) 3.5%, transparent) 30%,
+      color-mix(in srgb, var(--mat-warm) 2%, transparent) 55%,
+      color-mix(in srgb, var(--mat-warm) 1.5%, transparent));
   --mat-raised-ground: color-mix(in srgb, var(--mat-night) 86%, transparent);
   --mat-raised: var(--mat-raised-light), var(--mat-raised-ground);
   --mat-raised-shadow:
@@ -42,16 +53,16 @@
      pooled at the foot, a rim. Drawn on `::before`. */
   --mat-catch-light:
     radial-gradient(70% 46% at 50% 0%,
-      color-mix(in srgb, var(--mat-catch) 11%, transparent),
-      color-mix(in srgb, var(--mat-catch) 6%, transparent) 30%,
-      color-mix(in srgb, var(--mat-catch) 3%, transparent) 55%,
+      color-mix(in srgb, var(--mat-catch) 5%, transparent),
+      color-mix(in srgb, var(--mat-catch) 2.5%, transparent) 30%,
+      color-mix(in srgb, var(--mat-catch) 1%, transparent) 55%,
       transparent 80%),
     radial-gradient(120% 90% at 50% 120%,
-      color-mix(in srgb, var(--mat-warm) 3.5%, transparent),
+      color-mix(in srgb, var(--mat-warm) 1.5%, transparent),
       transparent 60%);
   --mat-rim:
-    inset 0 0 0 1px color-mix(in srgb, var(--mat-warm) 4.5%, transparent),
-    inset 0 2px 6px color-mix(in srgb, var(--mat-catch) 6%, transparent);
+    inset 0 0 0 1px color-mix(in srgb, var(--mat-warm) 3.5%, transparent),
+    inset 0 2px 6px color-mix(in srgb, var(--mat-catch) 5%, transparent);
   /* the moonlight line along a top edge, fading out at both ends */
   --mat-moonline: linear-gradient(90deg, transparent,
     color-mix(in srgb, var(--mat-catch) 36%, transparent) 50%, transparent);
@@ -59,10 +70,10 @@
   /* A HELD CARD: Principles' cards and any card on the night. */
   --mat-card:
     linear-gradient(180deg,
-      color-mix(in srgb, var(--mat-warm) 7.5%, transparent),
-      color-mix(in srgb, var(--mat-warm) 4.5%, transparent) 40%,
-      color-mix(in srgb, var(--mat-warm) 3%, transparent) 70%),
-    color-mix(in srgb, var(--mat-warm) 1.2%, transparent);
+      color-mix(in srgb, var(--mat-warm) 4%, transparent),
+      color-mix(in srgb, var(--mat-warm) 2.2%, transparent) 40%,
+      color-mix(in srgb, var(--mat-warm) 1.2%, transparent) 70%),
+    color-mix(in srgb, var(--mat-warm) 0.5%, transparent);
   --mat-card-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--mat-warm) 12%, transparent),
     inset 0 -12px 24px color-mix(in srgb, black 14%, transparent),
@@ -72,20 +83,20 @@
   /* A SHEET from the foot: the sky shows through it. */
   --mat-sheet:
     linear-gradient(180deg,
-      color-mix(in srgb, var(--mat-warm) 7.5%, transparent),
-      color-mix(in srgb, var(--mat-warm) 3%, transparent) 26%,
-      color-mix(in srgb, var(--mat-warm) 1.5%, transparent) 60%),
+      color-mix(in srgb, var(--mat-warm) 3%, transparent),
+      color-mix(in srgb, var(--mat-warm) 1%, transparent) 26%,
+      color-mix(in srgb, var(--mat-warm) 0.4%, transparent) 60%),
     color-mix(in srgb, var(--mat-night) 82%, transparent);
   --mat-sheet-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--mat-warm) 12%, transparent),
     0 -18px 60px color-mix(in srgb, var(--moon-ground) 60%, transparent),
     0 -4px 50px color-mix(in srgb, var(--mat-warm) 4.5%, transparent);
 
-  /* A WELL: a field set into a surface. */
+  /* A WELL: a field set into a surface, a whisper above it, not a pill. */
   --mat-well:
     radial-gradient(100% 140% at 50% 0%,
-      color-mix(in srgb, var(--mat-warm) 7%, transparent),
-      color-mix(in srgb, var(--mat-warm) 4%, transparent));
+      color-mix(in srgb, var(--mat-warm) 3.5%, transparent),
+      color-mix(in srgb, var(--mat-warm) 2%, transparent));
   --mat-well-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--mat-warm) 8%, transparent),
     inset 0 -6px 12px color-mix(in srgb, black 12%, transparent);

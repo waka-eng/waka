@@ -100,8 +100,12 @@
    * a warm bias reads as paper under a lamp. The grain this world already
    * paints over everything does the texture half for free, which is why this
    * reference transfers at all.
+   *
+   * 7% CAME DOWN TO 4.5% (founder, 2026-11-29, "too bright imo", with the
+   * shared material in `material.css`): the menus and Settings read as a
+   * grey slab over the night. Still separated by value, only just.
    */
-  --waka-raised: color-mix(in srgb, var(--bg) 93%, var(--moon-warm) 7%);
+  --waka-raised: color-mix(in srgb, var(--bg) 95.5%, var(--moon-warm) 4.5%);
 
   /* THE TOOTH WAS TRIED HERE AND TURNED DOWN, 2026-10-11. A grain over
      every surface was the first answer to "how do I make the overall product
@@ -5777,7 +5781,9 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    a step lighter than the card, rounded, rows inset inside it. */
 .waka-account .waka-settings-block > .waka-settings-list {
   padding-inline: 0; border-radius: var(--sp-14); overflow: hidden;
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  /* 5% to 3.5% with the panel's own lift (2026-11-29, "too bright"): a
+     group is a whisper above the panel, as a well is above a sheet. */
+  background: color-mix(in srgb, var(--ink) 3.5%, transparent);
 }
 /* THE WHOLE ROW ANSWERS A HOVER (founder, 2026-11-27: "only certain parts
    change color upon hover"): rows span the panel edge to edge, their words
