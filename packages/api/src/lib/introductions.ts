@@ -62,7 +62,7 @@ import { introductionConsents, introductionMessages, introductions } from "../db
 import type { IntroductionSide } from "../db/index.js";
 import type { getDb } from "./db.js";
 import { EMBEDDING_2_SPACE } from "./embedding-2-space.js";
-import { databaseSqlState, safeErrorDiagnostic } from "./error-diagnostics.js";
+import { isTransportFailure, safeErrorDiagnostic } from "./error-diagnostics.js";
 import { checkThemeLine, indexMaterial, namePartsOf, themeTouchesName, type LeakReason, type MaterialIndex, type RawMaterial } from "./introduction-leak-check.js";
 import { closeness, MATCH_FLOOR, MIN_SIGNALS, preparePerson, prepareThemes, sayableTheme, themeHolderCounts, type Vector } from "./introduction-meaning.js";
 import { INTRODUCTION_THEMES, introductionsK, themeEmbeddingInput, writeIntroductionLine, type LineLocale } from "./introduction-themes.js";
@@ -515,20 +515,6 @@ const RETRY_SQL = sql.raw(`interval '${SWEEP_RETRY_HOURS} hours'`);
 
 export interface SweepResult { queued: number; skipped: number; failed: number }
 
-/* The database itself was lost, as the shared diagnostic classifies it: a
-   transport failure (a reset, refused or closed connection, wrapped or not),
-   a connection class 08 state, or the server shutting down (57P01 to 57P03).
-   No person's pass is to blame, so the sweep stops and the run records one
-   fault. Anything else, a statement timeout (57014) or an error with no code
-   at all included, is that person's failure. */
-const SHUTDOWN_STATES = new Set(["57P01", "57P02", "57P03"]);
-const databaseLost = (error: unknown): boolean => {
-  const failure = safeErrorDiagnostic(error);
-  if (failure.category === "transport") return true;
-  const state = databaseSqlState(error);
-  if (failure.category === "database" && failure.code !== undefined && state === undefined) return true;
-  return state !== undefined && (state.startsWith("08") || SHUTDOWN_STATES.has(state));
-};
 
 /**
  * Queue match passes for consenting, enrolled people with enough counted
@@ -581,11 +567,17 @@ export async function sweepIntroductionPasses(db: Db, enqueue: (followUp: Follow
         });
         if (queued) result.queued += 1; else result.skipped += 1;
       } catch (error) {
-        if (databaseLost(error)) throw error;
+        /* Diagnosed once. The database itself lost (isTransportFailure: a
+           connection error, class 08, a server shutdown) is no person's
+           fault: the sweep stops and the run records one fault. Anything
+           else, a statement timeout or an error with no code included, is
+           this person's. */
+        const failure = safeErrorDiagnostic(error);
+        if (isTransportFailure(failure)) throw error;
         errored.push(profileId);
-        if (databaseSqlState(error) === "23503") { result.skipped += 1; continue; }
+        if (failure.category === "database" && failure.code === "23503") { result.skipped += 1; continue; }
         result.failed += 1;
-        console.error("[introductions] sweep could not queue a pass", JSON.stringify({ profileId, error: safeErrorDiagnostic(error) }));
+        console.error("[introductions] sweep could not queue a pass", JSON.stringify({ profileId, error: failure }));
       }
     }
   }

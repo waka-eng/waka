@@ -302,7 +302,7 @@ describe("matching on meaning only", () => {
     expect((await sweepIntroductionPasses(t.db as never, async (f) => {
       if (f.profileId === first) throw Object.assign(new Error("canceling statement"), { code: "57014" });
       throw new Error("no code");
-    })).failed).toBe(4);
+    })).failed, "every due person failed on their own").toBe(people.length);
     quiet.mockRestore();
   });
 
