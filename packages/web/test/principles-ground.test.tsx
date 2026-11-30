@@ -378,3 +378,77 @@ it("heads a page with no creature yet with the star, so the way home is there", 
   ));
   expect(document.querySelector(".waka-principles-home-row > .waka-principles-spark--home")?.getAttribute("aria-label")).toBe("Home");
 });
+
+/* HOME'S STAR MIRRORS THIS ONE (founder, 2026-11-30: "I like how the star is
+   near the creature here, let's do the same for the main page"). This star
+   stands at its column's left edge; home's stands with its right edge on the
+   mirror of that line, from the same measure, so the two are the same
+   distance from the creature at every width, never a number of its own. */
+it("stands home's star as far right of the creature as this one stands left", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { dirname, resolve } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const claims = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../src/styles/claims.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  /* Every rule for a selector, and the custom properties its declarations read. */
+  const reads = (selector: string, property: string): Set<string> => {
+    const found = new Set<string>();
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    for (const match of claims.matchAll(new RegExp(`(?:^|[{},])\\s*${escaped}\\s*\\{([^}]*)\\}`, "g"))) {
+      for (const declaration of match[1]!.split(";")) {
+        const [name, ...value] = declaration.split(":");
+        if (name?.trim() !== property) continue;
+        let text = value.join(":");
+        /* A property the rule defines for itself counts as what it reads. */
+        for (const local of match[1]!.matchAll(/(--[\w-]+)\s*:([^;]*)/g)) text = text.replaceAll(`var(${local[1]})`, local[2]!);
+        for (const token of text.matchAll(/var\((--[\w-]+)/g)) found.add(token[1]!);
+      }
+    }
+    return found;
+  };
+  /* ONE SOURCE: the page's gutter, the column's measure and its padding are
+     tokens the page and the column read themselves, and the star reads the
+     same three, so moving any of them moves the star with the column. */
+  const page = reads(".waka-page", "padding-inline");
+  const column = new Set([...reads(".waka-over", "width"), ...reads(".waka-over", "padding")]);
+  const star = reads(".waka-principles-spark", "right");
+  expect(page, "the page's gutter is not the shared token").toContain("--waka-gutter");
+  expect(column, "the column's measure is not the shared token").toContain("--waka-measure");
+  expect(column, "the column's padding is not the shared token").toContain("--waka-column-pad");
+  for (const token of ["--waka-gutter", "--waka-measure", "--waka-column-pad"]) {
+    expect(star, `home's star does not read ${token}, so it can drift from the column`).toContain(token);
+  }
+  expect(reads(".waka-principles-spark", "top"), "home's star left the creature's line").toContain("--jar-char-mid");
+  /* Each side's gutter takes that side's inset, as the page's does. */
+  const starRule = claims.match(/(?:^|[{},])\s*\.waka-principles-spark\s*\{([^}]*)\}/)?.[1] ?? "";
+  for (const side of ["left", "right"]) expect(starRule, `home's star ignores the ${side} inset the page keeps`).toContain(`safe-area-inset-${side}`);
+  /* No width of its own: the phone's values are the tokens', never a second
+     rule for the star. */
+  expect(claims, "home's star has its own breakpoint again").not.toMatch(/@media[^{]*\{\s*\.waka-principles-spark[^{]*\{[^}]*\bright\s*:/);
+  /* BEFORE ANY PRINCIPLE (2026-11-30): the ground's row shrank to the
+     creature's light square, wider than a phone's column, and the star at
+     its left was cut in half. The row is the column's width. */
+  expect(claims.match(/\.waka-ground-hero\s*\{([^}]*)\}/)?.[1] ?? "", "the empty page's row shrinks to the creature's light again").toMatch(/align-self:\s*stretch/);
+  /* THE LIGHT NEVER WIDENS THE PAGE: both rows clip it across only, and
+     where that is not known Principles' column hides its sideways overflow. */
+  for (const row of [".waka-ground-hero", ".waka-held-hero"]) {
+    expect(claims.match(new RegExp(`\\${row}\\s*\\{([^}]*)\\}`))?.[1] ?? "", `${row}'s light widens the page again`).toMatch(/overflow-x:\s*clip/);
+  }
+  expect(claims, "no fallback where overflow-x: clip is unknown").toMatch(/@supports not \(overflow-x: clip\)\s*\{\s*\.waka-over\.waka-over--principles\s*\{\s*overflow-x:\s*hidden/);
+  await act(async () => root.render(
+    <PrinciplesOverlay locale="en-US" profileId={PROFILE} title="Principles" onClose={() => {}} onOpen={() => {}} />,
+  ));
+  expect(document.querySelector(".waka-over.waka-over--principles"), "Principles' column lost the class its fallback hangs on").not.toBeNull();
+});
+
+it("stands the star in the empty page's row too, the column's row and not the creature's light", async () => {
+  vi.mocked(fetchPrinciples).mockResolvedValue([]);
+  vi.mocked(fetchSignals).mockResolvedValue([]);
+  await act(async () => root.render(
+    <PrinciplesOverlay locale="en-US" profileId={PROFILE} title="Principles" onClose={() => {}} onOpen={() => {}} onNewSave={() => {}} />,
+  ));
+  const star = document.querySelector<HTMLElement>(".waka-principles-spark--home");
+  const row = star?.closest<HTMLElement>(".waka-ground-hero");
+  expect(row, "the star is not in the empty page's creature row").not.toBeNull();
+  expect(row!.parentElement?.classList.contains("waka-ground"), "the row left the ground").toBe(true);
+  expect(row!.querySelector(".waka-ground-being")).not.toBeNull();
+});
