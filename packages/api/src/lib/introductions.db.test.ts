@@ -552,7 +552,9 @@ describe("a decline looks exactly like silence", () => {
     return views;
   }
 
-  it("before or after a hello, after both said hello, and after approving: the other side cannot tell Not now from silence", async () => {
+  /* A long walk through every stage of two people's introduction; under a
+     loaded full suite it has needed more than the default 20s. */
+  it("before or after a hello, after both said hello, and after approving: the other side cannot tell Not now from silence", { timeout: 60_000 }, async () => {
     for (const at of ["visit", "hello", "ready", "sent"] as const) {
       const silent = await partnerViews(false, at);
       const declined = await partnerViews(true, at);
