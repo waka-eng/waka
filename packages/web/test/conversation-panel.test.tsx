@@ -993,7 +993,8 @@ it('admits the optimistic message and stable wait cue before a delayed save ackn
 it('stands the creature in the middle asking, and settles it at the top once something is sent',async()=>{
   await act(async()=>root.render(<ConversationPanel key="empty" scope={scope} id={null} locale="en-US" onChoose={choose} onClose={vi.fn()}/>));await tick(0);
   expect(host.querySelector('.chat-creature[data-empty] .chat-creature-says')?.textContent,'the empty chat does not ask').toBe('What’s on your mind?');
-  expect(host.querySelector('footer.chat-composer .chat-bar > .chat-pill textarea'),'the words are not in the pill').toBeTruthy();
+  /* The question is asked once, by the creature; the field only says where to write. */
+  expect(host.querySelector('footer.chat-composer .chat-bar > .chat-pill textarea')?.getAttribute('placeholder'),'the pill asks the question again').toBe('Write here');
   await type('Something');await click('Send');await tick(0);
   expect(host.querySelector('.chat-creature')?.hasAttribute('data-empty'),'the creature stayed in the middle after a send').toBe(false);
   expect(host.querySelector('.chat-creature-says'),'the bubble stayed over the transcript').toBeNull();

@@ -1521,16 +1521,14 @@
   position: relative; z-index: 1;
 }
 .chat-page[data-paper] .chat-creature[data-settling] { transition: transform var(--compose-ease); }
-/* Past chats keeps its own size while the row is drawn up around it. */
-.chat-page[data-paper] .chat-creature[data-empty] .chat-past { scale: calc(1 / 1.5); }
 .chat-page[data-paper] .chat-creature[data-empty] {
-  transform: translateY(calc(var(--chat-height, 100dvh) * 0.5 - var(--sp-32))) scale(1.5);
+  transform: translateY(calc(var(--chat-height, 100dvh) * 0.5 - var(--sp-96)));
 }
 .chat-page[data-paper] .chat-creature-says {
-  position: absolute; bottom: calc(100% - var(--sp-16)); left: 50%; translate: -50% 0; z-index: 2; box-sizing: border-box;
-  width: max-content; max-width: min(22ch, 70vw); margin: 0; padding: var(--sp-10) var(--sp-16);
-  border-radius: 18px; background: var(--bubble-fill, color-mix(in srgb, var(--moon-warm) 84%, var(--moon-ground)));
-  color: var(--waka-on-light); font-family: var(--waka-face); font-size: var(--t-meta); line-height: var(--bubble-lh); text-align: center;
+  position: absolute; bottom: calc(100% - var(--sp-48)); left: 50%; translate: -50% 0; z-index: 2; box-sizing: border-box;
+  width: max-content; max-width: min(22ch, 80vw); margin: 0; padding: var(--sp-14) var(--sp-22);
+  border-radius: 24px; background: var(--bubble-fill, color-mix(in srgb, var(--moon-warm) 84%, var(--moon-ground)));
+  color: var(--waka-on-light); font-family: var(--waka-face); font-size: var(--bubble-text); line-height: var(--bubble-lh); text-align: center;
   box-shadow: 0 12px 30px color-mix(in srgb, black 35%, transparent);
   animation: waka-soft-in var(--dur-fade) var(--ease-settle) backwards;
 }

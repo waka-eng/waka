@@ -817,7 +817,10 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
           "Past chats" is the one quiet word under it, when there are others. */}
       <div className="chat-creature" data-empty={empty?'1':undefined} data-settling={settling?'1':undefined}>
         {empty?<p className="chat-creature-says">{opener?.ask??say('worldConversationFirst')}</p>:null}
-        <Companion size={mobile?40:48} label="WAKA" thinking={creatureThinking}/>
+        {/* DRAWN AT THE SIZE IT IS SEEN (2026-11-30): the empty chat's larger
+            creature is the canvas body at that size, never a small one
+            scaled up, so it is as crisp as home's. */}
+        <Companion size={empty?(mobile?60:72):(mobile?40:48)} label="WAKA" thinking={creatureThinking}/>
         {onPastChats?<button type="button" className="chat-past" onClick={onPastChats}>{say('worldPastChats')}</button>:null}
       </div>
       {error?<div className="chat-notice" role="alert">{error} {limitReached
@@ -1162,7 +1165,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             </>}>
             {/* THE WORDS, INSIDE THE PILL: they grow upward with what is
                   typed (six lines, then they scroll). */}
-              <label className="chat-input-label"><span>{say('worldConversationMessage')}</span><textarea ref={editor} autoFocus={!mobile} maxLength={4000} rows={1} aria-label={say('worldConversationMessage')} placeholder={say('worldConversationFirst')} value={draft?.pending?'':draft?.content??''} disabled={busy||draft?.pending} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.altKey&&(!mobile||event.metaKey||event.ctrlKey)&&!event.nativeEvent.isComposing&&event.nativeEvent.keyCode!==229&&!event.repeat){event.preventDefault();void save();}}} onChange={event=>edit(event.target.value)}/></label>
+              <label className="chat-input-label"><span>{say('worldConversationMessage')}</span><textarea ref={editor} autoFocus={!mobile} maxLength={4000} rows={1} aria-label={say('worldConversationMessage')} placeholder={say('worldConversationWriteHere')} value={draft?.pending?'':draft?.content??''} disabled={busy||draft?.pending} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.altKey&&(!mobile||event.metaKey||event.ctrlKey)&&!event.nativeEvent.isComposing&&event.nativeEvent.keyCode!==229&&!event.repeat){event.preventDefault();void save();}}} onChange={event=>edit(event.target.value)}/></label>
           </ChatBar>}
         {/* "CHECK IF IT WAS SENT" WENT (founder, 2026-11-12: "never write
             that"). A save that was not confirmed is read back by the chat
