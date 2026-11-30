@@ -68,11 +68,15 @@
      waiting for a narrower window. */
   --waka-corner: 44px;
 
-  /* The page column's measure (`.waka-over`). Named because two things
-     stand on it: the column itself, and home's star, which stands as far
-     right of the creature as Principles' star, at that column's left edge,
-     stands left of it (`.waka-principles-spark`). */
+  /* THE PAGE'S COLUMN, IN THREE NUMBERS: its measure, the page's gutter
+     each side of it (`.waka-page`) and the column's own padding inside it
+     (`.waka-over`). Named because two things stand on them: the page and
+     its column, and home's star, which stands as far right of the creature
+     as Principles' star, at the column's inner left edge, stands left of it
+     (`.waka-principles-spark`). A phone's values are set once, below. */
   --waka-measure: 650px;
+  --waka-gutter: var(--sp-20);
+  --waka-column-pad: var(--sp-24);
 
   /**
    * AN OPAQUE RAISED SURFACE.
@@ -220,6 +224,13 @@
      24px reads as a soft object. Controls keep their own smaller radius —
      a button that round becomes a pill and starts shouting. */
   --waka-r-surface: 24px;
+}
+/* ONE GUTTER ON A PHONE, NOT TWO: the page's 16 and no column padding of
+   its own (see the rule that reads them, "ONE GUTTER ON A PHONE").
+   MEASURED there: 700 is where the 650px column stops touching the page's
+   sides (list text 16px in at 320 to 680, 25 at 700, 49.5 at 701). */
+@media (max-width: 700px) {
+  :root { --waka-gutter: var(--sp-16); --waka-column-pad: 0px; }
 }
 
 /**
@@ -1305,7 +1316,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
      product read `safe-area-inset-left/right`, so on a phone turned sideways
      the page's edge ran under the camera housing. The gutter is at least
      the inset on each side. */
-  padding-inline: max(var(--sp-20), env(safe-area-inset-left)) max(var(--sp-20), env(safe-area-inset-right));
+  padding-inline: max(var(--waka-gutter), env(safe-area-inset-left)) max(var(--waka-gutter), env(safe-area-inset-right));
   /* THE GROUND, NOT A FILM OVER IT. A scrim says "the thing behind is still
      the thing you are in, and this is on top of it" — true of a dialog, and
      the exact opposite of what a room is. The notepad already stands on
@@ -1548,7 +1559,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: var(--sp-24) var(--sp-24) 0;
+  padding: var(--sp-24) var(--waka-column-pad) 0;
 }
 
 /* ═══ THE SAME PAGE THE NOTEPAD IS ═══════════════════════════════════════
@@ -7138,6 +7149,14 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   overflow-x: clip;
   margin: var(--sp-8) 0 var(--sp-16);
 }
+/* WHERE `clip` IS NOT KNOWN (Safari before 16) the rows above spill as they
+   did, so Principles' column hides its own sideways overflow instead. Only
+   across: the column already scrolls up and down (`overflow: auto`), so
+   nothing above or below the creature is cut, and at the column's edge the
+   light is all but gone. */
+@supports not (overflow-x: clip) {
+  .waka-over.waka-over--principles { overflow-x: hidden; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .waka-page--crossing-in .waka-over,
@@ -7913,11 +7932,14 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    all 44 → 16; at 700 the 650px column has just stopped filling the page
    (centred at 25, text at 49 before) and this rule's last width gives 25;
    701 and up are unchanged (49.5 at 701, 83 at 768, 211 at 1024). 700 is
-   where the column stops touching the page's sides, not a picked width. */
+   where the column stops touching the page's sides, not a picked width.
+   The values are the root's (`--waka-gutter`, `--waka-column-pad`, set for
+   a phone once there); this rule only holds them over the column variants
+   written between here and the base rules. */
 @media (max-width: 700px) {
-  .waka-over:not(.waka-over--note) { padding-inline: 0; }
+  .waka-over:not(.waka-over--note) { padding-inline: var(--waka-column-pad); }
   .waka-page:not(.waka-page--note) {
-    padding-inline: max(var(--sp-16), env(safe-area-inset-left)) max(var(--sp-16), env(safe-area-inset-right));
+    padding-inline: max(var(--waka-gutter), env(safe-area-inset-left)) max(var(--waka-gutter), env(safe-area-inset-right));
   }
 }
 }
@@ -8983,14 +9005,17 @@ button.waka-days-light:focus-visible { outline: 1px solid color-mix(in srgb, var
    desk is 600px from the creature. Principles' star stands at its column's
    left edge (`.waka-principles-spark--home`), so this one stands with its
    right edge on the mirror of that line: the creature's middle (the
-   window's, as `.jar-char-press` is) plus half the column's inner width,
-   the measure less its 24px padding each side (`.waka-over`). On a phone
-   the column is the page less its one 16px gutter (`.waka-page` at 700 and
-   under), so the star keeps that gutter from the edge. The same distance
-   from the creature on both screens, at every width. */
+   window's, as `.jar-char-press` is) plus half the column's inner width.
+   Read from the edge, that is where the column lands in the page: the
+   page's gutter, half of what the measure leaves of the page between its
+   gutters, and the column's own padding, each from the tokens the page and
+   the column read themselves (`--waka-gutter`, `--waka-measure`,
+   `--waka-column-pad`). The same distance from the creature on both
+   screens, at every width. */
 .waka-principles-spark {
+  --gutter: max(var(--waka-gutter), env(safe-area-inset-right, 0px));
   position: absolute; z-index: 3;
-  right: calc(50% - (min(var(--waka-measure), 100%) - 2 * var(--sp-24)) / 2);
+  right: calc(var(--gutter) + (100% - 2 * var(--gutter) - min(var(--waka-measure), 100% - 2 * var(--gutter))) / 2 + var(--waka-column-pad));
   top: var(--jar-char-mid, 50%); transform: translateY(-50%);
   display: flex; align-items: center; justify-content: center;
   width: var(--waka-corner); height: var(--waka-corner); padding: 0;
@@ -9008,13 +9033,6 @@ button.waka-days-light:focus-visible { outline: 1px solid color-mix(in srgb, var
   position: absolute; z-index: 2; top: auto; right: auto; left: 0;
   bottom: calc(var(--being-box, 0px) / 2 - var(--being, 0px) * 1.22);
   transform: translateY(50%);
-}
-/* MEASURED (2026-11-30, Chromium, against Principles' star in the same
-   build): 700px is the page gutter's own breakpoint, where the column stops
-   filling the page. Star centre to creature centre, home and Principles: 157
-   and 157 at 390, 182 and 182 at 440, 279 and 279 at 1280. */
-@media (max-width: 700px) {
-  .waka-principles-spark:not(.waka-principles-spark--home) { right: max(var(--sp-16), env(safe-area-inset-right, 0px)); }
 }
 /* With no creature yet (loading, a failed load) it heads the page alone. */
 .waka-principles-home-row { display: flex; min-height: var(--waka-corner); }

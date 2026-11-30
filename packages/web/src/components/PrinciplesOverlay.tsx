@@ -285,7 +285,7 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
           own close control cannot also trap Tab; that combination is the
           only one where there is no way out at all. */}
       <DialogSurface
-        className="waka-over"
+        className="waka-over waka-over--principles"
         aria-label={title}
         modal={false}
         onClose={onClose}

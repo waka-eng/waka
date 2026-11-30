@@ -389,31 +389,52 @@ it("stands home's star as far right of the creature as this one stands left", as
   const { dirname, resolve } = await import("node:path");
   const { fileURLToPath } = await import("node:url");
   const claims = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../src/styles/claims.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  const flat = (text: string) => text.replace(/\s+/g, " ");
-  /* The column and the star read one measure. */
-  expect(flat(claims.match(/\.waka-over\s*\{([^}]*)\}/)?.[1] ?? ""), "the column has its own measure again").toMatch(/width: min\(var\(--waka-measure\), 100%\)/);
-  /* Home's star: the creature's middle plus half the column's inner width. */
-  const home = flat(claims.match(/\.waka-principles-spark\s*\{([^}]*)\}/)?.[1] ?? "");
-  expect(home, "home's star is back at the window's edge").toContain("right: calc(50% - (min(var(--waka-measure), 100%) - 2 * var(--sp-24)) / 2)");
-  expect(home).toContain("top: var(--jar-char-mid, 50%)");
-  /* On a phone the column is the page less its one gutter, so the star keeps that gutter. */
-  expect(flat(claims), "the phone's star left the page's gutter").toMatch(/@media \(max-width: 700px\) \{ \.waka-principles-spark:not\(\.waka-principles-spark--home\) \{ right: max\(var\(--sp-16\), env\(safe-area-inset-right, 0px\)\); \} \}/);
-  /* BEFORE ANY PRINCIPLE (2026-11-30): the ground's row shrank to the
-     creature's light square, 440px, wider than a 390 phone's column, and
-     began 25px off screen with the star cut in half at its left. The row
-     is stretched to the column, so the star stands where the cards' row
-     puts it, at the same distance as home's. */
-  expect(flat(claims.match(/\.waka-ground-hero\s*\{([^}]*)\}/)?.[1] ?? ""), "the empty page's row shrinks to the creature's light again").toMatch(/align-self: stretch/);
-  expect(flat(claims.match(/\.waka-ground\s*\{([^}]*)\}/)?.[1] ?? ""), "the ground no longer centres its children; the row's stretch needs re-checking").toMatch(/align-items: center/);
-  /* THE LIGHT NEVER WIDENS THE PAGE (2026-11-30): the creature's light
-     square is wider than a phone's column, and spilled into a sideways
-     scroll (75px at 390 on the empty page, 5px over the cards). Both rows
-     clip it across; measured in Chromium, every scroller's width equals
-     its box at 390, 440 and 1280 on home and both Principles pages. */
-  for (const row of ["waka-ground-hero", "waka-held-hero"]) {
-    expect(flat(claims.match(new RegExp(`\\.${row}\\s*\\{([^}]*)\\}`))?.[1] ?? ""), `${row}'s light widens the page again`).toMatch(/overflow-x: clip/);
+  /* Every rule for a selector, and the custom properties its declarations read. */
+  const reads = (selector: string, property: string): Set<string> => {
+    const found = new Set<string>();
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    for (const match of claims.matchAll(new RegExp(`(?:^|[{},])\\s*${escaped}\\s*\\{([^}]*)\\}`, "g"))) {
+      for (const declaration of match[1]!.split(";")) {
+        const [name, ...value] = declaration.split(":");
+        if (name?.trim() !== property) continue;
+        let text = value.join(":");
+        /* A property the rule defines for itself counts as what it reads. */
+        for (const local of match[1]!.matchAll(/(--[\w-]+)\s*:([^;]*)/g)) text = text.replaceAll(`var(${local[1]})`, local[2]!);
+        for (const token of text.matchAll(/var\((--[\w-]+)/g)) found.add(token[1]!);
+      }
+    }
+    return found;
+  };
+  /* ONE SOURCE: the page's gutter, the column's measure and its padding are
+     tokens the page and the column read themselves, and the star reads the
+     same three, so moving any of them moves the star with the column. */
+  const page = reads(".waka-page", "padding-inline");
+  const column = new Set([...reads(".waka-over", "width"), ...reads(".waka-over", "padding")]);
+  const star = reads(".waka-principles-spark", "right");
+  expect(page, "the page's gutter is not the shared token").toContain("--waka-gutter");
+  expect(column, "the column's measure is not the shared token").toContain("--waka-measure");
+  expect(column, "the column's padding is not the shared token").toContain("--waka-column-pad");
+  for (const token of ["--waka-gutter", "--waka-measure", "--waka-column-pad"]) {
+    expect(star, `home's star does not read ${token}, so it can drift from the column`).toContain(token);
   }
-  expect(flat(claims), "the phone's page gutter changed under the star").toMatch(/@media \(max-width: 700px\) \{ \.waka-over:not\(\.waka-over--note\) \{ padding-inline: 0; \} \.waka-page:not\(\.waka-page--note\) \{ padding-inline: max\(var\(--sp-16\), env\(safe-area-inset-left\)\) max\(var\(--sp-16\), env\(safe-area-inset-right\)\);/);
+  expect(reads(".waka-principles-spark", "top"), "home's star left the creature's line").toContain("--jar-char-mid");
+  /* No width of its own: the phone's values are the tokens', never a second
+     rule for the star. */
+  expect(claims, "home's star has its own breakpoint again").not.toMatch(/@media[^{]*\{\s*\.waka-principles-spark[^{]*\{[^}]*\bright\s*:/);
+  /* BEFORE ANY PRINCIPLE (2026-11-30): the ground's row shrank to the
+     creature's light square, wider than a phone's column, and the star at
+     its left was cut in half. The row is the column's width. */
+  expect(claims.match(/\.waka-ground-hero\s*\{([^}]*)\}/)?.[1] ?? "", "the empty page's row shrinks to the creature's light again").toMatch(/align-self:\s*stretch/);
+  /* THE LIGHT NEVER WIDENS THE PAGE: both rows clip it across only, and
+     where that is not known Principles' column hides its sideways overflow. */
+  for (const row of [".waka-ground-hero", ".waka-held-hero"]) {
+    expect(claims.match(new RegExp(`\\${row}\\s*\\{([^}]*)\\}`))?.[1] ?? "", `${row}'s light widens the page again`).toMatch(/overflow-x:\s*clip/);
+  }
+  expect(claims, "no fallback where overflow-x: clip is unknown").toMatch(/@supports not \(overflow-x: clip\)\s*\{\s*\.waka-over\.waka-over--principles\s*\{\s*overflow-x:\s*hidden/);
+  await act(async () => root.render(
+    <PrinciplesOverlay locale="en-US" profileId={PROFILE} title="Principles" onClose={() => {}} onOpen={() => {}} />,
+  ));
+  expect(document.querySelector(".waka-over.waka-over--principles"), "Principles' column lost the class its fallback hangs on").not.toBeNull();
 });
 
 it("stands the star in the empty page's row too, the column's row and not the creature's light", async () => {
