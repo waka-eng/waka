@@ -103,7 +103,7 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi
 /* Holds the draft as the draft store does: words, and where the media sit,
    moved through every edit to the words (`useInspirationDraft.setText`). */
 let speak: (words: string) => void = () => undefined;
-function Page({ initial, media, readOnly = false, draftKey = 'draft-1', restoreCaret }: { initial: string; media: InspirationDraftMedia[]; readOnly?: boolean; draftKey?: string; restoreCaret?: number }) {
+function Page({ initial, media, readOnly = false, draftKey = 'draft-1', restoreCaret, dropTextFrom = false }: { initial: string; media: InspirationDraftMedia[]; readOnly?: boolean; draftKey?: string; restoreCaret?: number; dropTextFrom?: boolean }) {
   const [draft, setDraft] = useState<{ text: string; placements: Placement[] }>({ text: initial, placements: [] });
   const now = useRef(draft); now.current = draft;
   const writeText = (next: string) => { texts.push(next); now.current = { text: next, placements: remapPlacements(now.current.text, next, now.current.placements) }; setDraft(now.current); };
@@ -112,7 +112,7 @@ function Page({ initial, media, readOnly = false, draftKey = 'draft-1', restoreC
   return <div className="jar-inspiration-composer"><ComposeBlocks text={draft.text} placements={draft.placements} media={media} locale="en-US" readOnly={readOnly}
     draftKey={draftKey} restoreCaret={restoreCaret}
     onPlacements={update => { const next = update(now.current.placements, now.current.text); placed.push(next); now.current = { ...now.current, placements: next }; setDraft(now.current); }}
-    onTextFrom={update => { const next = update(now.current.text); if (next) writeText(next.text); }}
+    onTextFrom={update => { if (dropTextFrom) return; const next = update(now.current.text); if (next) writeText(next.text); }}
     onText={next => writeText(next)}
     onKeyDown={onKeyDown} onFiles={onFiles} onSlash={onSlash}
     removeLinkLabel={site => `Remove the link to ${site}`}
@@ -382,6 +382,31 @@ describe('the page, drawn', () => {
     const tail = host.querySelector<HTMLTextAreaElement>('[data-tail]');
     expect(tail, 'no field after the link').not.toBeNull();
     expect(tail!.getAttribute('placeholder')).toBe('What stayed with you?');
+  });
+
+  /* Code review, 2026-11-30: a caret move asked for with words the owner
+     never wrote is forgotten, so a later render cannot take focus for it. */
+  it('forgets a link\'s caret move when the owner drops the words, and never takes focus later', async () => {
+    let answer!: (value: string) => void;
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { readText: () => new Promise<string>(resolve => { answer = resolve; }) } });
+    await act(async () => root.render(<Page key={shown += 1} initial={'A title\nfirst'} media={[]} dropTextFrom />));
+    await type(fields()[1]!, 'first\n/');
+    await act(async () => { [...host.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(node => node.textContent === 'Link')!.click(); });
+    await act(async () => { answer('https://example.com/dropped'); await Promise.resolve(); });
+    /* Somewhere that is not a field (a button), so only the forgetting guards it. */
+    const elsewhere = document.createElement('button'); document.body.append(elsewhere);
+    await act(async () => elsewhere.focus());
+    speak(' and more');
+    speak(' and more again');
+    expect(document.activeElement, 'a later render took focus for the dropped link').toBe(elsewhere);
+    elsewhere.remove();
+  });
+
+  /* Links are never placed: a draft holding one re-mounts without writing
+     a place for it. */
+  it('writes no place for a link the draft holds', async () => {
+    await act(async () => root.render(<Page key={shown += 1} initial="words" media={[{ id: 'link-1', type: 'link', url: 'https://example.com/x' }]} />));
+    expect(placed, 'a place was written for a link').toEqual([]);
   });
 
   it('hands pasted files to the same callback as the bar', async () => {

@@ -143,7 +143,10 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
   /* MEDIA IDS, NOT THE MEDIA ARRAY: the array is a new object on every
      keystroke (the draft is rebuilt), its ids change only when a file
      arrives or leaves. */
-  const mediaIds = props.media.filter(item => !item.id.startsWith('text-link:')).map(item => item.id).join(' ');
+  /* Links are never placed (the store's one-time reading leaves them
+     unplaced on purpose; a link in the words is its own card), so they are
+     not media this page places: a re-mount never writes a place for one. */
+  const mediaIds = props.media.filter(item => !item.id.startsWith('text-link:') && item.type !== 'link').map(item => item.id).join(' ');
   const livePlacements = useMemo(() => prunePlacements(props.placements, new Set(mediaIds.split(' ').filter(Boolean))), [props.placements, mediaIds]);
   const blocks = useMemo(() => composeBlocks(props.text, livePlacements, typing), [props.text, livePlacements, typing]);
   /* ═══ ONE STABLE REF PER FIELD (code review, 2026-11-30) ═══════════════
@@ -176,6 +179,10 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
   const placeAway = useRef<number | null>(props.restoreCaret ?? null);
   const pending = useRef<number | null>(null);
   const forced = useRef(false);
+  /** A caret move already waited one render for its words. */
+  const waited = useRef(false);
+  /** The words as they were when the caret move was asked for. */
+  const pendingFrom = useRef<string | null>(null);
   const page = useRef<HTMLDivElement>(null);
   /* ONE MEASURE: what a field holds and how it is drawn; one refit for a
      field, and one for all of them (the layout effect, the width observer
@@ -194,7 +201,7 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
        pull focus from wherever the person has gone since. */
     caret.current = at;
     pending.current = fromControl || page.current?.contains(document.activeElement) ? at : null;
-    forced.current = fromControl;
+    forced.current = fromControl; pendingFrom.current = props.text; waited.current = false;
     const line = text.lastIndexOf('\n', at - 1) + 1;
     setTyping(linkLineUrl(text.slice(line, text.indexOf('\n', at) === -1 ? text.length : text.indexOf('\n', at))) ? line : null);
     setSlash(slashAt(text, at) ? { active: 0 } : null);
@@ -260,13 +267,23 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
     const at = pending.current;
     if (at === null) return;
     /* The words this caret is in have not reached the page yet: next render. */
-    if (at > props.text.length) return;
+    /* The caret move was asked for with new words. A render that still shows
+       the words as they were before means the owner dropped the update: the
+       move is forgotten, so no later render takes focus for it. Words not on
+       the page yet (a render before the owner's) wait one render. */
+    if (props.text === pendingFrom.current || (at > props.text.length && waited.current)) {
+      pending.current = null; forced.current = false; waited.current = false; pendingFrom.current = null;
+      return;
+    }
+    if (at > props.text.length) { waited.current = true; return; }
+    waited.current = false; pendingFrom.current = null;
     pending.current = null;
+    const wasForced = forced.current; forced.current = false;
     /* Never from somewhere the person has gone since: another field (the
        link field), or, for an edit not made by a control, a menu. */
     const away = document.activeElement && document.activeElement !== document.body && !page.current?.contains(document.activeElement);
     const typingElsewhere = away && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement!.tagName);
-    if (typingElsewhere || (away && !forced.current)) return;
+    if (typingElsewhere || (away && !wasForced)) return;
     const found = blockAt(blocks, at);
     if (!found) return;
     const node = fields.current.get(found.index);
@@ -368,7 +385,7 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
           if (!mounted.current || draftKey.current !== draft || readOnlyNow.current) return null;
           const next = into(text);
           /* A link from a control: the caret goes to the line after its card. */
-          caret.current = next.caret; pending.current = next.caret; forced.current = true;
+          caret.current = next.caret; pending.current = next.caret; forced.current = true; pendingFrom.current = text; waited.current = false;
           return next;
         });
         else { const next = into(live.current); write(next.text, next.caret, true); }

@@ -520,14 +520,16 @@ it('leaves by Later in the bar, just before Save, which keeps the draft', async 
 
 it('holds Paste, Link, File and Quote in a phone\'s More', async () => {
   props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
-  props.text = 'A line'; await mount();
+  props.text = 'A line';
+  /* The owner writes the words in the same turn, as Home does. */
+  props.onText = vi.fn((text: string) => { props.text = text; root.render(<InspirationComposer {...props} />); });
+  await mount();
   await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="More"]')!.click());
   const items = [...host.querySelectorAll<HTMLButtonElement>('.waka-compose-more-menu [role="menuitem"]')];
   expect(items.map(node => node.textContent)).toEqual(['Paste', 'Link', 'File', 'Quote']);
   await act(async () => items[3]!.click());
   expect(props.onText).toHaveBeenLastCalledWith('A line\n> ', 9);
   /* From a control, the caret goes into the line it made (code review). */
-  props.text = 'A line\n> '; await mount();
   expect((document.activeElement as HTMLElement | null)?.classList.contains('waka-compose-field--quote'), 'the caret is not in the new quote').toBe(true);
   expect(host.querySelector('.waka-compose-more-menu'), 'More stayed open').toBeNull();
 });
