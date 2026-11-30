@@ -209,12 +209,17 @@ async function renderAuthRoutes({
               path: "/login",
               element: loginElement,
             }),
+            /* Public now: signed out it is onboarding's first screen. */
             createElement(Route, {
               path: "/onboarding",
+              element: createElement("main", null, "ONBOARDING"),
+            }),
+            createElement(Route, {
+              path: "/days",
               element: createElement(
                 RequireAuth,
                 null,
-                createElement("main", null, "ONBOARDING"),
+                createElement("main", null, "DAYS DATA"),
               ),
             }),
             createElement(Route, {
@@ -245,124 +250,79 @@ async function renderAuthRoutes({
 }
 
 describe("auth boundary", () => {
-  it("keeps the login page reachable and visible for unauthenticated visitors", async () => {
+  /* THE DOOR IS NOT AN ENTRY ANY MORE (founder, 2026-11-30). `/login` is
+     the calm sign-in beat that onboarding's first screen opens: the creature
+     says "Welcome back.", the ways are pebbles, and email and password unfold
+     in place. There is no Create account here: making an account is the last
+     beat of onboarding, which "New here? Begin" returns to. */
+  it("keeps the sign-in beat reachable for unauthenticated visitors", async () => {
     vi.mocked(fetchCurrentViewer).mockResolvedValue(null);
 
     const container = await renderAuthRoutes({ initialPath: "/login" });
 
-    expect(container.textContent).toContain("Welcome");
-    expect(container.querySelector('button[type="submit"]')?.textContent).toBe("Sign in");
-    expect(container.querySelector("#login-switch")?.textContent).toBe("New here? Create account");
+    expect(container.querySelector("h1")?.textContent).toBe("Welcome back.");
+    expect(container.textContent).toContain("Continue with Google");
+    expect(container.textContent).toContain("New here? Begin");
+    expect(container.textContent).not.toContain("Create account");
+    expect(container.querySelector('button[type="submit"]'), "the fields come first again").toBeNull();
     expect(container.textContent).not.toContain("PROTECTED HOME DATA");
   });
 
-  /* Audit f2afcbe2: "Welcome back." greeted people arriving for the first
-     time. Only a browser that has been signed in before is told it is back. */
-  it("greets a first visit plainly and a returning browser as a return", async () => {
+  it("unfolds email and password in place, and folds them back", async () => {
     vi.mocked(fetchCurrentViewer).mockResolvedValue(null);
-    window.localStorage.removeItem("waka.auth.seenHere");
-    let container = await renderAuthRoutes({ initialPath: "/login" });
-    expect(container.querySelector("#login-title")?.textContent).toBe("Welcome.");
-    expect(container.querySelector(".login-subtitle")?.textContent).toContain("WAKA finds patterns");
-    expect(container.textContent).toContain("Google account ID and verified email");
-    expect(container.querySelector('[href="/legal/privacy"]')).not.toBeNull();
-    await act(async () => mountedRoot?.unmount()); mountedRoot = null; container.remove();
-
-    window.localStorage.setItem("waka.auth.seenHere", "1");
-    container = await renderAuthRoutes({ initialPath: "/login" });
-    expect(container.querySelector("#login-title")?.textContent).toBe("Welcome back.");
-    expect(container.querySelector(".login-subtitle")).toBeNull();
-  });
-
-  /* THE TAB PAIR BECAME ONE SWITCH (sign-in board, 2026-11-28): "New here?
-     Create account" and back. It is a native button, so Enter and Space
-     press it the way a click does; what this holds is that the press swaps
-     the face, the control names the panel it swaps, the panel is named by
-     the heading, and focus moves to that heading so the new face is
-     announced (code review, 2026-11-29). */
-  it("switches between sign in and create account with one keyboard reachable control", async () => {
-    vi.mocked(fetchCurrentViewer).mockResolvedValue(null);
-
     const container = await renderAuthRoutes({ initialPath: "/login" });
-    const toggle = () => container.querySelector<HTMLButtonElement>("#login-switch");
+    const button = (name: string) => [...container.querySelectorAll("button")].find((node) => node.textContent === name);
 
-    expect(toggle()?.tagName).toBe("BUTTON");
-    expect(toggle()?.getAttribute("type")).toBe("button");
-    expect(toggle()?.getAttribute("aria-controls")).toBe("login-panel");
-    expect(container.querySelector("#login-panel")?.getAttribute("aria-labelledby")).toBe("login-title");
-    expect(toggle()?.textContent).toBe("New here? Create account");
-
-    toggle()?.focus();
-    await act(async () => { toggle()?.click(); });
+    await act(async () => { button("Use email and password")?.click(); });
     await flushReactWork();
-
-    expect(container.textContent).toContain("Start saving what moves you.");
-    expect(container.querySelector('button[type="submit"]')?.textContent).toBe("Create account");
-    expect(toggle()?.textContent).toBe("Have an account? Sign in");
-    expect(document.activeElement).toBe(container.querySelector("#login-title"));
-    expect(document.activeElement?.textContent).toBe("Start saving what moves you.");
-
-    toggle()?.focus();
-
-    await act(async () => { toggle()?.click(); });
-    await flushReactWork();
-
+    expect(container.querySelector('input[name="email"]')).not.toBeNull();
     expect(container.querySelector('button[type="submit"]')?.textContent).toBe("Sign in");
-    expect(toggle()?.textContent).toBe("New here? Create account");
-    expect(document.activeElement).toBe(container.querySelector("#login-title"));
+
+    await act(async () => { button("Fewer options")?.click(); });
+    await flushReactWork();
+    expect(container.querySelector('input[name="email"]')).toBeNull();
+    expect(button("Use email and password")).toBeDefined();
   });
 
-  /* THE CREATURE SETTLES FOR A SUBMIT, NOT FOR A REFUSAL (code review,
-     2026-11-29). An empty form is refused by the page itself and gets no
-     motion; a filled one starts the request and the creature settles. */
-  it("settles the creature only when the request really starts", async () => {
+  it("honours returnTo after signing in with email and password", async () => {
     vi.mocked(fetchCurrentViewer).mockResolvedValue(null);
-    vi.mocked(login).mockReturnValue(new Promise(() => undefined));
-
-    const container = await renderAuthRoutes({ initialPath: "/login" });
-    const shell = () => container.querySelector<HTMLElement>("main.waka-door");
-    const form = () => container.querySelector<HTMLFormElement>("form")!;
-
-    await act(async () => { form().requestSubmit(); });
+    vi.mocked(login).mockResolvedValue(cachedViewer);
+    const container = await renderAuthRoutes({ initialPath: "/login?returnTo=%2Fdays" });
+    await act(async () => { [...container.querySelectorAll("button")].find((node) => node.textContent === "Use email and password")?.click(); });
     await flushReactWork();
-    expect(container.textContent).toContain("Email is required");
-    expect(shell()?.dataset.settled, "a refusal moved the creature").toBeUndefined();
-    expect(login).not.toHaveBeenCalled();
-
+    const form = container.querySelector<HTMLFormElement>("form")!;
     const set = (name: string, value: string) => {
-      const input = form().querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+      const input = form.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
       input.dispatchEvent(new Event("input", { bubbles: true }));
     };
-    await act(async () => { set("email", "settle@example.test"); set("password", "synthetic-only"); });
-    await act(async () => { form().requestSubmit(); });
+    await act(async () => { set("email", "cached@example.com"); set("password", "synthetic-only"); });
+    await act(async () => { form.requestSubmit(); });
     await flushReactWork();
-    expect(login).toHaveBeenCalledOnce();
-    expect(shell()?.dataset.settled).toBe("1");
+    await flushReactWork();
+    expect(container.textContent).toContain("DAYS DATA");
   });
 
-  it("asks only email and password at the door", async () => {
-    // The pre-submit selector is BACK (founder, 2026-08-31, reversing
-    // 2026-08-22): the choice drives what language the memory itself is
-    // written in, so it belongs before the first keep.
+  /* An existing account that signs in is not onboarded again. */
+  it("sends an onboarded account that signs in home, not to onboarding", async () => {
     vi.mocked(fetchCurrentViewer).mockResolvedValue(null);
-
+    vi.mocked(login).mockResolvedValue(cachedViewer);
     const container = await renderAuthRoutes({ initialPath: "/login" });
-    const toSignup = container.querySelector<HTMLButtonElement>("#login-switch");
-
-    await act(async () => {
-      toSignup?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
+    await act(async () => { [...container.querySelectorAll("button")].find((node) => node.textContent === "Use email and password")?.click(); });
     await flushReactWork();
-
-    expect(container.textContent).toContain("Start saving what moves you.");
-    expect(container.textContent).toContain("Continue with Google");
-    /* EMAIL AND PASSWORD ONLY (founder, 2026-11-26): the name and language
-       are asked by onboarding's set-up step, not at the door. */
-    expect(container.querySelector('select[name="preferredLocale"]'), "the language came back to the door").toBeNull();
-    expect(container.querySelector('input[name="name"]'), "the name came back to the door").toBeNull();
-    expect(container.querySelector('input[name="email"]')).not.toBeNull();
-    expect(container.querySelector('input[name="password"]')).not.toBeNull();
+    const form = container.querySelector<HTMLFormElement>("form")!;
+    for (const [name, value] of [["email", "cached@example.com"], ["password", "synthetic-only"]] as const) {
+      const input = form.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    }
+    await act(async () => { form.requestSubmit(); });
+    await flushReactWork();
+    await flushReactWork();
+    expect(container.textContent).toContain("PROTECTED HOME DATA");
+    expect(container.textContent).not.toContain("ONBOARDING");
   });
 
   it("renders the standalone SignupForm with email and password only", async () => {
@@ -378,15 +338,24 @@ describe("auth boundary", () => {
     expect(container.textContent).toContain("Create account");
   });
 
-  it("clears the cache and routes home visitors to login when /auth/me returns nobody", async () => {
+  /* A VISITOR WHO SIMPLY ARRIVES MEETS ONBOARDING (founder, 2026-11-30), not
+     the sign-in beat; a link that needs an account still goes to sign in. */
+  it("clears the cache and lands a visitor at / on onboarding when /auth/me returns nobody", async () => {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(cachedViewer));
     vi.mocked(fetchCurrentViewer).mockResolvedValue(null);
 
     const container = await renderAuthRoutes({ initialPath: "/" });
 
-    expect(container.querySelector("#login-title")).not.toBeNull();
+    expect(container.textContent).toContain("ONBOARDING");
     expect(container.textContent).not.toContain("PROTECTED HOME DATA");
     expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  it("sends a deep link that needs an account to the sign-in beat", async () => {
+    vi.mocked(fetchCurrentViewer).mockResolvedValue(null);
+    const container = await renderAuthRoutes({ initialPath: "/days" });
+    expect(container.querySelector("h1")?.textContent).toBe("Welcome back.");
+    expect(container.textContent).not.toContain("DAYS DATA");
   });
 
   it("does not treat a cached viewer as authenticated when initial /auth/me fails", async () => {
@@ -395,7 +364,7 @@ describe("auth boundary", () => {
 
     const container = await renderAuthRoutes({ initialPath: "/" });
 
-    expect(container.querySelector("#login-title")).not.toBeNull();
+    expect(container.textContent).toContain("ONBOARDING");
     expect(container.textContent).not.toContain("PROTECTED HOME DATA");
     expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
   });

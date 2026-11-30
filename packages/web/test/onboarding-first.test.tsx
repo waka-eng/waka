@@ -1,0 +1,303 @@
+// @vitest-environment jsdom
+/**
+ * ONBOARDING FIRST, SIGN UP AS ITS LAST BEAT (founder, 2026-11-30).
+ *
+ * A signed-out visitor lands on onboarding's first screen, whose quiet foot
+ * line is the only way to the sign-in beat. The three answers are held on
+ * the device (IndexedDB) and nothing is sent before an account exists; once
+ * one does, they go up exactly once as the first three inspirations, by
+ * their own request ids, and the device copy is cleared only after the
+ * server confirmed every one.
+ *
+ * WHAT THIS MOCKS, AND WHY: `lib/api`, the layer under the pages (no server),
+ * and `lib/first-read`, the model's first reading (no model; it never answers);
+ * IndexedDB is `fake-indexeddb`, the real store's real code runs against it.
+ * The real AuthProvider, RequireAuth, router, Welcome, sign-in beat and the
+ * signed-in onboarding page run.
+ */
+import "fake-indexeddb/auto";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { RequireAuth } from "../src/components/RequireAuth";
+import { Welcome } from "../src/components/onboarding/Welcome";
+import { createInspiration, fetchCurrentViewer, fetchInspirationSnapshot, signup, updateAuthProfile, type ApiViewer } from "../src/lib/api";
+import { AuthProvider, useAuth } from "../src/lib/auth-context";
+import { clearHeldAnswers, heldClaimPending, holdAnswer, markHeldClaim, readHeldAnswers } from "../src/lib/held-answers";
+import LoginPage from "../src/pages/Login";
+import OnboardingPage from "../src/pages/Onboarding";
+
+vi.mock("../src/lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/lib/api")>();
+  return {
+    ...actual,
+    fetchCurrentViewer: vi.fn(),
+    signup: vi.fn(),
+    login: vi.fn(),
+    updateAuthProfile: vi.fn(),
+    fetchInspirationSnapshot: vi.fn(),
+    fetchInspirationPage: vi.fn(async () => ({ inspirations: [] })),
+    createInspiration: vi.fn(),
+    fetchFirstVisitConfiguration: vi.fn(async () => ({ enabled: false, passkeys: false })),
+    fetchAppleWays: vi.fn(async () => null),
+    fetchSignupAdmission: vi.fn(async () => ({ mode: "off" })),
+  };
+});
+vi.mock("../src/lib/first-read", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../src/lib/first-read")>(),
+  requestFirstRead: vi.fn(() => new Promise(() => undefined)),
+}));
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+function viewer(input: { name?: string; done?: string | null } = {}): ApiViewer {
+  return {
+    account: { id: "acc-1", email: "mina@example.test", onboardingCompletedAt: input.done ?? null, isAdmin: false },
+    profile: { id: "prof-1", accountId: "acc-1", type: "human", name: input.name ?? "", avatarUrl: null,
+      preferredLocale: "en-US", publicHandle: null, publicProfileEnabled: false, publicTopOfMindEnabled: false },
+  };
+}
+
+/* The route main.tsx serves at /onboarding: Welcome signed out, the
+   signed-in onboarding behind the guard otherwise. */
+function OnboardingRoute(): JSX.Element {
+  const { isAuthenticated, isLoading } = useAuth();
+  if (isLoading) return <main>LOADING</main>;
+  if (!isAuthenticated) return <Welcome />;
+  return <RequireAuth><OnboardingPage /></RequireAuth>;
+}
+
+let root: Root | null = null;
+let container: HTMLDivElement | null = null;
+let current: ApiViewer | null = null;
+let serverSaves = new Map<string, string>();
+
+async function flush(): Promise<void> {
+  for (let i = 0; i < 12; i += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+}
+async function settle(ms: number): Promise<void> {
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
+  await flush();
+}
+async function render(path: string): Promise<HTMLDivElement> {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  await act(async () => {
+    root!.render(
+      <MemoryRouter initialEntries={[path]}>
+        <AuthProvider>
+          <Routes>
+            <Route path="/onboarding" element={<OnboardingRoute />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/" element={<RequireAuth><main>HOME</main></RequireAuth>} />
+          </Routes>
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+  });
+  await flush();
+  return container;
+}
+function unmount(): void {
+  act(() => root?.unmount());
+  container?.remove();
+  root = null; container = null;
+}
+function button(label: string): HTMLButtonElement {
+  const found = [...container!.querySelectorAll("button")].find((node) => node.textContent?.trim() === label || node.getAttribute("aria-label") === label);
+  if (!found) throw new Error(`No control named ${label}: ${container!.textContent}`);
+  return found;
+}
+async function press(label: string): Promise<void> {
+  await act(async () => { button(label).click(); });
+  await flush();
+}
+function setField(selector: string, value: string): void {
+  const node = container!.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector)!;
+  const proto = node instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  act(() => { Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(node, value); node.dispatchEvent(new Event("input", { bubbles: true })); });
+}
+async function holdThree(): Promise<void> {
+  for (let index = 0; index < 3; index += 1) {
+    await holdAnswer({ index, requestId: `00000000-0000-4000-8000-00000000000${index}`, text: `answer ${index + 1}`, prompt: `question ${index + 1}`, media: [], heldAt: Date.now() });
+  }
+}
+const sentRequestIds = () => vi.mocked(createInspiration).mock.calls.map(([, options]) => options?.requestId);
+
+beforeEach(async () => {
+  window.localStorage.clear();
+  await clearHeldAnswers();
+  current = null;
+  serverSaves = new Map();
+  vi.mocked(fetchCurrentViewer).mockImplementation(async () => current);
+  vi.mocked(updateAuthProfile).mockImplementation(async (input) => {
+    current = viewer({ name: input.name, done: input.completeOnboarding ? "2026-11-30T00:00:00.000Z" : current?.account.onboardingCompletedAt ?? null });
+    return current;
+  });
+  vi.mocked(fetchInspirationSnapshot).mockImplementation(async () => ({ profileId: "prof-1", total: serverSaves.size, fingerprint: null }));
+  /* the server's idempotency: one row per request id, per profile */
+  vi.mocked(createInspiration).mockImplementation(async (input, options) => {
+    const key = options!.requestId!;
+    if (!serverSaves.has(key)) serverSaves.set(key, `insp-${serverSaves.size + 1}`);
+    return { id: serverSaves.get(key)!, profileId: "prof-1", text: input.text, kind: input.kind ?? "note", source: "app" } as never;
+  });
+});
+afterEach(() => {
+  unmount();
+  vi.clearAllMocks();
+});
+
+describe("a signed-out visitor", () => {
+  it("lands on onboarding's first screen, which carries the only sign-in line", async () => {
+    const page = await render("/");
+    expect(page.textContent).toContain("Hi. I’m WAKA.");
+    expect(page.textContent).toContain("How many things have you saved and never looked at again?");
+    expect(button("Begin")).toBeDefined();
+    expect(button("Sign in if you have an account")).toBeDefined();
+    expect(page.textContent).not.toContain("Create account");
+    expect(page.querySelector(".onb-skip"), "Skip on the first screen").toBeNull();
+  });
+
+  it("opens the sign-in beat from that line, and Back returns to the first screen", async () => {
+    const page = await render("/onboarding");
+    await press("Sign in if you have an account");
+    expect(page.querySelector("h1")?.textContent).toBe("Welcome back.");
+    expect(page.textContent).toContain("Use email and password");
+    await act(async () => { page.querySelector<HTMLButtonElement>(".waka-surface-back")!.click(); });
+    await flush();
+    expect(page.textContent).toContain("Hi. I’m WAKA.");
+  });
+
+  it("answers without an account: the answer is held on the device and nothing is sent", async () => {
+    const page = await render("/onboarding");
+    await press("Begin");
+    await press("Skip");
+    await settle(400);
+    expect(page.textContent).toContain("Tell me one thing that’s stuck with you lately.");
+    await press("Save an inspiration");
+    setField("textarea", "The garden is a letter to next spring.");
+    await press("Save");
+    await settle(2200);
+    expect(createInspiration).not.toHaveBeenCalled();
+    expect(signup).not.toHaveBeenCalled();
+    const held = await readHeldAnswers();
+    expect(held.map((row) => [row.index, row.text, row.prompt])).toEqual([[0, "The garden is a letter to next spring.", "Tell me one thing that’s stuck with you lately."]]);
+    expect(page.textContent).toContain("Tell me about a conversation you keep thinking about.");
+  });
+
+  it("keeps held answers, pictures included, across a reload and resumes at the next question", async () => {
+    const picture = new Blob([new Uint8Array([137, 80, 78, 71, 1, 2, 3])], { type: "image/png" });
+    await holdAnswer({ index: 0, requestId: "00000000-0000-4000-8000-000000000000", text: "", prompt: "question 1", media: [{ type: "image", name: "a.png", blob: picture }], heldAt: Date.now() });
+    const [row] = await readHeldAnswers();
+    expect(row!.media[0]!.blob.type).toBe("image/png");
+    expect([...new Uint8Array(await row!.media[0]!.blob.arrayBuffer())]).toEqual([137, 80, 78, 71, 1, 2, 3]);
+
+    const page = await render("/onboarding");
+    await settle(300);
+    expect(page.textContent).toContain("Tell me about a conversation you keep thinking about.");
+  });
+
+  it("after the third answer asks to remember; Not now returns to the first screen and keeps the answers", async () => {
+    await holdThree();
+    const page = await render("/onboarding");
+    await press("Begin");
+    await settle(400);
+    expect(page.textContent).toContain("Want me to remember this?");
+    await press("Not now");
+    await settle(300);
+    expect(page.textContent).toContain("Hi. I’m WAKA.");
+    expect(await readHeldAnswers()).toHaveLength(3);
+  });
+});
+
+describe("making the account keeps the answers, exactly once", () => {
+  it("signs up by email from remember, uploads the three by their own ids, clears the device, then asks the name", async () => {
+    await holdThree();
+    vi.mocked(signup).mockImplementation(async () => { current = viewer(); return current; });
+    const page = await render("/onboarding");
+    await press("Begin");
+    await settle(400);
+    await press("Use email and password");
+    setField('input[name="email"]', "mina@example.test");
+    setField('input[name="password"]', "gardenletter");
+    await act(async () => { page.querySelector<HTMLFormElement>("form")!.requestSubmit(); });
+    await flush();
+    await settle(300);
+
+    expect(signup).toHaveBeenCalledOnce();
+    expect(sentRequestIds()).toEqual(["00000000-0000-4000-8000-000000000000", "00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"]);
+    expect(vi.mocked(createInspiration).mock.calls.map(([input]) => input.prompt)).toEqual(["question 1", "question 2", "question 3"]);
+    expect(await readHeldAnswers()).toEqual([]);
+    expect(heldClaimPending()).toBe(false);
+    expect(page.querySelector("#onboarding-title")?.textContent).toBe("I’ll remember. What should I call you?");
+
+    /* a reload, or Google's redirect landing back here: nothing is sent again */
+    unmount();
+    await render("/onboarding");
+    await settle(300);
+    expect(createInspiration).toHaveBeenCalledTimes(3);
+    expect(serverSaves.size).toBe(3);
+  });
+
+  it("a returning redirect with the answers still held replays the same ids, never new saves", async () => {
+    await holdThree();
+    current = viewer({ name: "Mina" });
+    /* the first trip saved two, then the page went away before clearing */
+    await createInspiration({ text: "answer 1", kind: "note", source: "app" }, { profile: "prof-1", requestId: "00000000-0000-4000-8000-000000000000" });
+    await createInspiration({ text: "answer 2", kind: "note", source: "app" }, { profile: "prof-1", requestId: "00000000-0000-4000-8000-000000000001" });
+    vi.mocked(createInspiration).mockClear();
+    await render("/onboarding");
+    await settle(300);
+    expect(serverSaves.size).toBe(3);
+    expect(await readHeldAnswers()).toEqual([]);
+  });
+
+  it("a failed upload keeps the answers on the device and a retry finishes with the same ids", async () => {
+    await holdThree();
+    current = viewer({ name: "Mina" });
+    let failOnce = true;
+    const accept = vi.mocked(createInspiration).getMockImplementation()!;
+    vi.mocked(createInspiration).mockImplementation(async (input, options) => {
+      if (options?.requestId?.endsWith("1") && failOnce) { failOnce = false; throw new Error("network"); }
+      return accept(input, options);
+    });
+    const page = await render("/onboarding");
+    await settle(300);
+    expect(page.textContent).toContain("Your saves didn’t reach WAKA yet. They are still on this device.");
+    expect(await readHeldAnswers()).toHaveLength(3);
+    expect((await readHeldAnswers())[0]!.saved?.inspirationId).toBe("insp-1");
+
+    await press("Try again");
+    await settle(300);
+    expect(sentRequestIds()).toEqual([
+      "00000000-0000-4000-8000-000000000000",
+      "00000000-0000-4000-8000-000000000001",
+      "00000000-0000-4000-8000-000000000001",
+      "00000000-0000-4000-8000-000000000002",
+    ]);
+    expect(serverSaves.size).toBe(3);
+    expect(await readHeldAnswers()).toEqual([]);
+    expect(page.textContent).toContain("Thinking…");
+  });
+
+  it("an account that already existed receives the answers and goes home, not through onboarding", async () => {
+    await holdThree();
+    markHeldClaim();
+    current = viewer({ name: "Mina", done: "2026-01-01T00:00:00.000Z" });
+    const page = await render("/onboarding");
+    await settle(300);
+    expect(serverSaves.size).toBe(3);
+    expect(page.textContent).toContain("HOME");
+    expect(heldClaimPending()).toBe(false);
+  });
+
+  it("an existing account that simply signs in skips onboarding", async () => {
+    current = viewer({ name: "Mina", done: "2026-01-01T00:00:00.000Z" });
+    const page = await render("/onboarding");
+    expect(page.textContent).toContain("HOME");
+    expect(createInspiration).not.toHaveBeenCalled();
+  });
+});

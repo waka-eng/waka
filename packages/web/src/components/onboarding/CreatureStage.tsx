@@ -182,7 +182,10 @@ export function CreatureStage({ children, fading = false }: { children: ReactNod
   /* Keep standing in the slot as the layout around it changes. */
   useEffect(() => {
     if (!claim) return undefined;
-    const watched = [claim.node, claim.node.parentElement, claim.node.closest(".onb-stage")].filter(Boolean) as Element[];
+    /* the stage's other children too: ways unfolding under a centred column
+       move the slot without resizing anything the slot is inside */
+    const column = claim.node.closest(".onb-stage");
+    const watched = [claim.node, claim.node.parentElement, column, ...Array.from(column?.children ?? [])].filter(Boolean) as Element[];
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => follow());
     watched.forEach((node) => observer?.observe(node));
     window.addEventListener("resize", follow);

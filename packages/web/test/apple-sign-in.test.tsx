@@ -86,12 +86,20 @@ describe('the button on the door', () => {
   });
 });
 
-it('sits above Google on the door, at least as prominent', async () => {
+it('sits above Google on the sign-in beat, at least as prominent', async () => {
   await render(createElement(LoginPage));
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-  const apple = host.querySelector('button.btn-apple'), google = [...host.querySelectorAll('button.btn-google')].find((button) => button.textContent === t('en-US', 'loginGoogleContinue'));
+  const apple = host.querySelector('button.onb-peb--apple'), google = [...host.querySelectorAll('button.onb-peb')].find((button) => button.textContent === t('en-US', 'loginGoogleContinue'));
   expect(apple && google).toBeTruthy();
   expect(apple!.compareDocumentPosition(google!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('is not on the sign-in beat when the stage has no Apple', async () => {
+  configAnswer = () => new Response(JSON.stringify({ error: 'Not found' }), { status: 404 });
+  await render(createElement(LoginPage));
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  expect(host.querySelector('button.onb-peb--apple')).toBeNull();
+  expect(host.textContent).toContain(t('en-US', 'loginGoogleContinue'));
 });
 
 describe("Apple's codes on the door", () => {

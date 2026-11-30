@@ -82,13 +82,26 @@ function flyInto(from: HTMLElement | null, to: { x: number; y: number }): void {
 
 const WAVE = [10, 18, 26, 14, 22, 30, 16, 24, 12, 20, 28, 14, 10];
 
-export function OnboardingQuestion({ locale, index, profileId, calling, onTouched, onSaved, simulate = false }: {
+/** An answer given before any account exists, for the device to hold
+    (`lib/held-answers.ts`). Nothing in it has been sent anywhere. */
+export interface AnswerToHold {
+  requestId: string;
+  text: string;
+  prompt: string;
+  media: Array<{ type: "image" | "audio"; name?: string; blob: Blob }>;
+}
+
+export function OnboardingQuestion({ locale, index, profileId, calling, onTouched, onSaved, simulate = false, hold }: {
   locale: SupportedLocale;
+  /** Signed out: the answer is held on this device instead of saved, and
+      handed back as though it had been. No model reads it (none can). */
+  hold?: (answer: AnswerToHold) => Promise<void>;
   /** Dev preview: nothing is uploaded or saved; the answer is handed back as
       though it had been (`lib/onboarding-preview.ts`). */
   simulate?: boolean;
   index: number;
-  profileId: string;
+  /** Absent while signed out (`hold` takes the answer instead). */
+  profileId: string | null;
   /** The bar glows until the person first touches it. */
   calling: boolean;
   onTouched: () => void;
@@ -233,6 +246,22 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
       receive({ id: `preview-${index}`, profileId, text: words, kind, source: "app" } as ApiInspiration);
       return;
     }
+    if (hold) {
+      try {
+        const words = text.trim();
+        const media: AnswerToHold["media"] = [];
+        if (photo) media.push({ type: "image", ...(photo.file.name ? { name: photo.file.name.slice(0, 255) } : {}), blob: photo.file });
+        if (audio) media.push({ type: "audio", name: audio.name, blob: audio });
+        await hold({ requestId: requestId.current, text: words, prompt: say(question.ask), media });
+        setSaving(false);
+        receive({ id: `held-${index}`, profileId: "", text: words, kind: "note", source: "app" } as ApiInspiration);
+      } catch {
+        setError(say("worldComposerSaveFailed"));
+        setSaving(false);
+      }
+      return;
+    }
+    if (!profileId) { setSaving(false); return; }
     try {
       const media: InspirationDraftMedia[] = [];
       const files = new Map<string, Blob>();
@@ -277,8 +306,8 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
   const listenBar = (
     <div className="onb-pill onb-listen" role="group" aria-label={say(question.ask)}>
       {!listening && !hasAnswer ? (
-        <button type="button" className="onb-icon-btn" aria-label={say("onboardingChooseAnother")} onClick={backToChoice}>
-          <Glyph kind="close" size={18} />
+        <button type="button" className="onb-text-act" aria-label={say("onboardingChooseAnother")} onClick={backToChoice}>
+          {say("onboardingOtherWays")}
         </button>
       ) : null}
       <div className={`onb-wave${listening ? " onb-wave--on" : ""}`} role="img" aria-label={listening ? say("onboardingListening") : undefined}
@@ -317,10 +346,10 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
           </div>
           <div ref={photoRef} className="onb-photo">
             <img src={photo.url} alt="" />
-            <button type="button" className="onb-icon-btn" aria-label={say("onboardingPhotoRemove")} disabled={saving} onClick={backToChoice}>
-              <Glyph kind="close" size={18} />
-            </button>
           </div>
+          <button type="button" className="onb-text-act onb-photo-remove" disabled={saving} onClick={backToChoice}>
+            {say("onboardingPhotoRemove")}
+          </button>
           {voiceOn || audio ? said : null}
           <div className="onb-grow" />
           {voiceOn ? (
@@ -409,8 +438,8 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
               <div className="onb-note-row">
                 <span className="onb-note-tools">
                   {!text.trim() ? (
-                    <button type="button" className="onb-icon-btn" aria-label={say("onboardingChooseAnother")} onClick={backToChoice}>
-                      <Glyph kind="close" size={18} />
+                    <button type="button" className="onb-text-act" aria-label={say("onboardingChooseAnother")} onClick={backToChoice}>
+                      {say("onboardingOtherWays")}
                     </button>
                   ) : null}
                   <button type="button" className="onb-icon-btn" aria-label={say("onboardingSayInstead")} disabled={saving}

@@ -1,0 +1,217 @@
+/**
+ * ═══ THE TWO WAYS IN, IN ONBOARDING'S OWN MATERIAL ═══════════════════════
+ *
+ * Founder, 2026-11-30: "I really want the experience to be going through the
+ * onboarding first and the sign up should be more like an extension of the
+ * existing onboarding experience. I hate the current design." The door
+ * (fields first, Create account as a switch) is gone as an entry. What
+ * replaces it is two beats of the same scene, the creature as the only voice:
+ *
+ *   SIGN IN ("Welcome back.")  reached only from the quiet line at the foot
+ *     of the first screen, or by a link that needs an account. Apple (where
+ *     the stage has it), Google, a passkey where this stage and browser can
+ *     use one, and email and password unfolding in place.
+ *
+ *   REMEMBER ("Want me to remember this?")  the last beat of onboarding,
+ *     after the third answer. The same ways make an account; the answers held
+ *     on this device go up the moment it exists (`lib/held-upload.ts`).
+ *
+ * Errors and cancellations change the creature's line, never add a banner.
+ * Nothing here has an X: the acts are words (Fewer options, Not now).
+ */
+import { useEffect, useState, type ReactNode } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+
+import { AppleSignInButton, appleErrorMessageKey, appleNeedsVerification } from "../AppleSignIn";
+import { DoorWaysBack } from "../DoorWaysBack";
+import { GoogleSignInButton, oauthErrorMessageKey } from "../GoogleSignIn";
+import { LegalLinks } from "../LegalLinks";
+import { SurfaceHeader } from "../SurfaceHeader";
+import { LoginForm, SignupForm } from "../../pages/Login";
+import { ApiError, fetchFirstVisitConfiguration } from "../../lib/api";
+import { useAuth } from "../../lib/auth-context";
+import { markHeldClaim } from "../../lib/held-answers";
+import { t, type MessageKey, type SupportedLocale } from "../../lib/locales";
+import { isMobileBuild } from "../../lib/platform";
+import { resolveRedirect } from "../../lib/sign-in-destination";
+import { CreatureSlot } from "./CreatureStage";
+import { SayBubble } from "./SayBubble";
+
+/** Where an account made on "remember" goes: back into onboarding, which
+    uploads the held answers and then asks the name. */
+const REMEMBERED_AT = "/onboarding";
+
+const CANCELLED = new Set(["oauth_denied", "apple_oauth_denied"]);
+const GOOGLE_VERIFY = new Set(["signup_verification_required", "signup_admission_used", "signup_busy", "signup_closed"]);
+
+/** What an OAuth code that came back on the URL says, as a catalogue key. */
+function oauthLine(code: string | null): MessageKey | null {
+  if (!code) return null;
+  return appleErrorMessageKey(code) ?? oauthErrorMessageKey(code);
+}
+
+/** The code the API sent back (`?error=`), read once and taken off the URL. */
+export function useReturnedError(): string | null {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [code, setCode] = useState(() => new URLSearchParams(location.search).get("error"));
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const error = params.get("error");
+    if (!error) return;
+    setCode(error);
+    params.delete("error");
+    const search = params.toString();
+    navigate({ pathname: location.pathname, search: search ? `?${search}` : "", hash: location.hash }, { replace: true, state: location.state });
+  }, [location.pathname, location.search, location.hash, location.state, navigate]);
+  return code;
+}
+
+/** Whether this stage offers a passkey sign in (the API says so). */
+function usePasskeysHere(): boolean {
+  const [passkeys, setPasskeys] = useState(false);
+  useEffect(() => {
+    /* the installed app has no passkey ceremony (`DoorWaysBack`): nothing to ask */
+    if (isMobileBuild) return undefined;
+    const controller = new AbortController();
+    void fetchFirstVisitConfiguration(controller.signal).then((config) => setPasskeys(config.passkeys === true)).catch(() => undefined);
+    return () => controller.abort();
+  }, []);
+  return passkeys;
+}
+
+/** The creature and what it says, above the ways. */
+function Said({ line, note, sayKey }: { line: string; note?: string | null; sayKey: string }): JSX.Element {
+  return (
+    <div className="onb-entry-top">
+      <div className="onb-entry-room">
+        <SayBubble say={sayKey} className="onb-entry-bubble">
+          <h1>{line}</h1>
+          {note ? <p className="onb-say-note" role="status">{note}</p> : null}
+        </SayBubble>
+      </div>
+      <div className="onb-tail-gap" />
+      <CreatureSlot size="large" />
+    </div>
+  );
+}
+
+/** Email and password, folded into one quiet line until asked for. */
+function Unfolding({ locale, open, onOpen, onClose, children }: {
+  locale: SupportedLocale; open: boolean; onOpen: () => void; onClose: () => void; children: ReactNode;
+}): JSX.Element {
+  if (!open) return <button type="button" className="onb-quiet" onClick={onOpen}>{t(locale, "entryUseEmail")}</button>;
+  return (
+    <div className="onb-unfold">
+      {children}
+      <button type="button" className="onb-quiet" onClick={onClose}>{t(locale, "entryFewerOptions")}</button>
+    </div>
+  );
+}
+
+/* ═══ SIGN IN ═══════════════════════════════════════════════════════════ */
+export function SignInScreen({ locale }: { locale: SupportedLocale }): JSX.Element {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { serverUnreachable } = useAuth();
+  const code = useReturnedError();
+  const passkeys = usePasskeysHere();
+  const [open, setOpen] = useState(false);
+  const returnTo = resolveRedirect(location);
+  const cancelled = code !== null && CANCELLED.has(code);
+  const line = cancelled ? t(locale, "entryCancelled") : t(locale, "loginWelcome");
+  const errorKey = cancelled ? "entryCancelledNote" : oauthLine(code);
+  const note = errorKey ? t(locale, errorKey) : serverUnreachable ? t(locale, "loginNetworkError") : null;
+  return (
+    <main className="onb onb--lift onb-entry">
+      <SurfaceHeader locale={locale} className="onb-entry-head" back={{ kind: "back", onBack: () => navigate("/onboarding") }} />
+      <div className="onb-stage">
+        <Said sayKey={`signin-${code ?? ""}`} line={line} note={note} />
+        <div className="onb-ways">
+          <AppleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--apple" needsVerification={appleNeedsVerification(code)} />
+          <GoogleSignInButton locale={locale} returnTo={returnTo} className="onb-peb" needsVerification={code !== null && GOOGLE_VERIFY.has(code)} />
+          <DoorWaysBack locale={locale} passkeys={passkeys} className="onb-peb" />
+          <Unfolding locale={locale} open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)}>
+            <LoginForm locale={locale} />
+          </Unfolding>
+          <button type="button" className="onb-quiet" onClick={() => navigate("/onboarding")}>
+            {t(locale, "entryNewHere")}
+          </button>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+/* ═══ REMEMBER = SIGN UP ═════════════════════════════════════════════════ */
+export function RememberScreen({ locale, returnedError, onNotNow }: {
+  locale: SupportedLocale;
+  /** An OAuth code that came back from a way pressed here. */
+  returnedError: string | null;
+  onNotNow: () => void;
+}): JSX.Element {
+  const navigate = useNavigate();
+  const { login } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [taken, setTaken] = useState<{ email: string; password: string } | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
+  const [signInError, setSignInError] = useState<MessageKey | null>(null);
+  const code = returnedError;
+  const cancelled = code !== null && CANCELLED.has(code);
+
+  const line = taken ? t(locale, "entryEmailTaken") : cancelled ? t(locale, "entryCancelled") : t(locale, "onboardingRememberAsk");
+  const noteKey: MessageKey | null = signInError ?? (taken ? "entryEmailTakenNote" : cancelled ? "entryRememberCancelledNote" : oauthLine(code) ?? "onboardingRememberNote");
+
+  const signInInstead = async () => {
+    if (!taken || signingIn) return;
+    setSigningIn(true); setSignInError(null);
+    markHeldClaim();
+    try {
+      await login(taken);
+      navigate(REMEMBERED_AT, { replace: true });
+    } catch (reason) {
+      setSignInError(reason instanceof ApiError && reason.status === 401 ? "loginInvalidCredentials" : "loginNetworkError");
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  return (
+    <main className="onb onb--lift onb-entry">
+      <div className="onb-stage">
+        <Said sayKey={`remember-${taken ? "taken" : code ?? ""}`} line={line} note={t(locale, noteKey)} />
+        <div className="onb-ways">
+          {taken ? (
+            <>
+              <button type="button" className="onb-peb onb-peb--lit" disabled={signingIn} onClick={() => { void signInInstead(); }}>
+                {t(locale, signingIn ? "loginSigningIn" : "entrySignInInstead")}
+              </button>
+              <button type="button" className="onb-quiet" onClick={() => { setTaken(null); setSignInError(null); }}>{t(locale, "onboardingOtherWays")}</button>
+            </>
+          ) : (
+            <>
+              {/* Apple and Google leave the page; the claim is marked first, so
+                  whatever account comes back, the answers follow it. */}
+              <div className="onb-ways-one" onClickCapture={() => markHeldClaim()}>
+                <AppleSignInButton locale={locale} returnTo={REMEMBERED_AT} className="onb-peb onb-peb--apple" needsVerification={appleNeedsVerification(code)} />
+              </div>
+              <div className="onb-ways-one" onClickCapture={() => markHeldClaim()}>
+                <GoogleSignInButton locale={locale} returnTo={REMEMBERED_AT} className="onb-peb"
+                  needsVerification={code !== null && GOOGLE_VERIFY.has(code)} />
+              </div>
+              <Unfolding locale={locale} open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)}>
+                <SignupForm locale={locale} destination={REMEMBERED_AT} submitLabel="onboardingRememberEmail"
+                  onSubmitting={() => markHeldClaim()} onEmailTaken={(credentials) => setTaken(credentials)} />
+              </Unfolding>
+              <div className="onb-not-now">
+                <button type="button" className="onb-quiet" onClick={onNotNow}>{t(locale, "onboardingNotNow")}</button>
+                <span className="onb-not-now-note">{t(locale, "onboardingNotNowNote")}</span>
+              </div>
+              <LegalLinks locale={locale} />
+            </>
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}

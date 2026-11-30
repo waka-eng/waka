@@ -23,7 +23,7 @@ import { isMobileBuild } from '../lib/platform';
 import { resolveRedirect } from '../lib/sign-in-destination';
 import { PasskeyMark } from './PasskeyMark';
 
-export function DoorWaysBack({ locale, passkeys: offered }: { locale: SupportedLocale; passkeys: boolean }): JSX.Element | null {
+export function DoorWaysBack({ locale, passkeys: offered, className = 'btn-google' }: { locale: SupportedLocale; passkeys: boolean; className?: string }): JSX.Element | null {
   const navigate = useNavigate();
   const location = useLocation();
   const { adoptViewer } = useAuth();
@@ -48,7 +48,7 @@ export function DoorWaysBack({ locale, passkeys: offered }: { locale: SupportedL
   return (
     <>
       {failed ? <div className="form-error" role="status">{t(locale, 'firstVisitPasskeyFailed')}</div> : null}
-      <button type="button" className="btn-google" disabled={busy} onClick={withPasskey}>
+      <button type="button" className={className} disabled={busy} onClick={withPasskey}>
         <PasskeyMark />
         <span>{t(locale, PASSKEY_LABEL[passkeyFlavor(navigator.userAgent)])}</span>
       </button>

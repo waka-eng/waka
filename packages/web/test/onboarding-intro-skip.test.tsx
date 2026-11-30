@@ -46,6 +46,6 @@ it("steps forward on a swipe left and back on a swipe right", async () => {
   expect(beat(), "a small move stepped").toBe("1");
   await act(async () => { pointer("pointerdown", 100); pointer("pointerup", 220); });
   expect(beat(), "a swipe right did not step back").toBe("0");
-  for (let i = 0; i < 3; i += 1) await act(async () => host.querySelector<HTMLButtonElement>(".onb-go")!.click());
+  for (let i = 0; i < 3; i += 1) await act(async () => host.querySelector<HTMLButtonElement>(".onb-intro-foot .onb-peb")!.click());
   expect(host.querySelector(".onb-skip"), "Skip stood beside Start").toBeNull();
 });

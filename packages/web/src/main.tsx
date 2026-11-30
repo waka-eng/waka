@@ -31,7 +31,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { RequireAuth } from "./components/RequireAuth";
 import { ShareArrival } from "./components/ShareArrival";
 import { SurfaceBoundary } from "./components/SurfaceBoundary";
-import { AuthProvider } from "./lib/auth-context";
+import { AuthProvider, useAuth } from "./lib/auth-context";
 import { ArchiveRecordingBoundary } from "./lib/archive-recording-boundary";
 import { installPreloadRecovery } from "./lib/preload-recovery";
 import { LoadingHome } from "./components/LoadingHome";
@@ -78,6 +78,10 @@ import "./styles/material.css";
 import "./styles/door.css";
 // The first visit wears the same material; scoped to `.waka-first`.
 import "./styles/first-visit.css";
+// Onboarding's material: the first screen anybody sees, and the sign-in beat
+// on `/login`, which the eager login page draws before onboarding's own
+// chunk could bring it.
+import "./styles/onboarding.css";
 
 /*
   THE WORLD IS HOME.
@@ -101,6 +105,7 @@ const HomePage = lazy(() => import("./pages/Home"));
 // Login stays eager so the first screen adds no extra module round trip.
 const Days = lazy(() => import("./pages/Days").then(module => ({ default: module.Days })));
 const OnboardingPage = lazy(() => import("./pages/Onboarding"));
+const WelcomePage = lazy(() => import("./components/onboarding/Welcome").then((module) => ({ default: module.Welcome })));
 const PublicProfilePage = lazy(() => import("./pages/PublicProfile"));
 const LegalDocument = lazy(() => import("./pages/LegalDocument"));
 const MobileChecks = import.meta.env.VITE_BUILD_TARGET === 'mobile' && import.meta.env.VITE_MOBILE_DIAGNOSTICS === '1' ? lazy(() => import('./pages/MobileChecks')) : null;
@@ -149,6 +154,18 @@ function ProtectedHome() {
   );
 }
 
+
+/**
+ * ONBOARDING COMES BEFORE THE ACCOUNT (founder, 2026-11-30). Signed out, it
+ * is the first screen anybody sees (`Welcome`, answers held on the device);
+ * signed in, it is the onboarding it always was, behind the guard.
+ */
+function OnboardingRoute() {
+  const { isAuthenticated, isLoading } = useAuth();
+  if (isLoading) return <LoadingHome />;
+  if (!isAuthenticated) return <Suspense fallback={<LoadingHome />}><WelcomePage /></Suspense>;
+  return <RequireAuth><Suspense fallback={<LoadingHome />}><OnboardingPage /></Suspense></RequireAuth>;
+}
 
 /* Before React mounts, so a stylesheet that never arrives cannot cost the
    screen that needed it. See lib/preload-recovery.ts for why this is narrow
@@ -219,16 +236,7 @@ ReactDOM.createRoot(root).render(
           <Route path="/principles" element={<Navigate to="/?open=principles" replace />} />
           <Route path="/days" element={<RequireAuth><SurfaceBoundary surface="your days"><Suspense fallback={<LoadingHome />}><Days /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/:handle" element={<SurfaceBoundary surface="a public page"><Suspense fallback={<LoadingHome />}><PublicProfilePage /></Suspense></SurfaceBoundary>} />
-          <Route
-            path="/onboarding"
-            element={
-              <RequireAuth>
-                <SurfaceBoundary surface="onboarding">
-                  <Suspense fallback={<LoadingHome />}><OnboardingPage /></Suspense>
-                </SurfaceBoundary>
-              </RequireAuth>
-            }
-          />
+          <Route path="/onboarding" element={<SurfaceBoundary surface="onboarding"><OnboardingRoute /></SurfaceBoundary>} />
           {/* ═══ `/profile` IS GONE, AND SO IS THE IDEA OF IT ═══════════
               Founder: "I want all setting-related stuff to be only
               accessible through the drop down and not be its own thing."

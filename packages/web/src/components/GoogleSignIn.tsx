@@ -101,7 +101,9 @@ export function GoogleSignInButton({
   locale = readStoredLocale(),
   returnTo = DEFAULT_REDIRECT,
   needsVerification = false,
+  className = "btn-google",
 }: {
+  className?: string;
   disabled?: boolean;
   locale?: SupportedLocale;
   returnTo?: string;
@@ -138,7 +140,7 @@ export function GoogleSignInButton({
     {needsVerification && <SignupAdmission flow="google" locale={locale}/>}
     <button
       type="button"
-      className="btn-google"
+      className={className}
       onClick={handleClick}
       disabled={disabled || starting}
       aria-label={t(locale, "loginGoogleContinue")}

@@ -54,7 +54,8 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { createConversation } from "../lib/api/conversations";
 import { fetchInspirationPage, fetchInspirationSnapshot, type ApiInspiration } from "../lib/api";
 import { Companion } from "../components/Companion";
-import { CreatureStage } from "../components/onboarding/CreatureStage";
+import { CreatureSlot, CreatureStage } from "../components/onboarding/CreatureStage";
+import { SayBubble } from "../components/onboarding/SayBubble";
 import { pendingShare, renewShare } from "../components/ShareArrival";
 import { OnboardingIntro } from "../components/onboarding/OnboardingIntro";
 import { OnboardingQuestion } from "../components/onboarding/OnboardingQuestion";
@@ -82,6 +83,8 @@ import {
 } from "../lib/onboarding-progress";
 import { onboardingPreviewRequested } from "../lib/onboarding-preview";
 import { safeInAppPath } from '../lib/sign-in-destination';
+import { forgetHeldClaim, readHeldAnswers } from "../lib/held-answers";
+import { uploadHeldAnswers } from "../lib/held-upload";
 import "../styles/onboarding.css";
 
 function safeRedirect(from: unknown): string {
@@ -106,6 +109,9 @@ function lineOf(locale: SupportedLocale, words: string, attachment?: "image" | "
 type Phase =
   | { kind: "loading" }
   | { kind: "unreachable" }
+  /* the answers held on this device going up as the first three saves */
+  | { kind: "keeping" }
+  | { kind: "keepFailed" }
   | OnboardingStep
   | { kind: "reveal"; reading: string };
 
@@ -131,16 +137,40 @@ export default function OnboardingPage(): JSX.Element {
 
   /* WHERE THIS PERSON IS — the server's count of their saves, and the two
      marks this browser keeps. See `lib/onboarding-progress.ts`. */
+  /* ANSWERS HELD ON THIS DEVICE GO UP FIRST (`lib/held-upload.ts`): they
+     were given before the account existed, and they ARE its first three
+     saves. Idempotent per answer, so a reload or a returning redirect
+     replays rather than duplicates; the device copy is cleared only after
+     the server confirmed every one. An account that already existed (met
+     from "remember") then goes home: it is not onboarded twice. */
+  const [kept, setKept] = useState(false);
   useEffect(() => {
     if (!profileId || !accountId) return;
     if (preview) { setPhase({ kind: "intro" }); return; }
     const controller = new AbortController();
     setPhase({ kind: "loading" });
-    fetchInspirationSnapshot(profileId, controller.signal).then((snapshot) => {
+    void (async () => {
+      const held = await readHeldAnswers();
+      if (controller.signal.aborted) return;
+      if (held.length) {
+        setPhase({ kind: "keeping" });
+        try { await uploadHeldAnswers(profileId); }
+        catch { if (!controller.signal.aborted) setPhase({ kind: "keepFailed" }); return; }
+        if (controller.signal.aborted) return;
+        setKept(true);
+      }
+      if (account?.onboardingCompletedAt) {
+        forgetHeldClaim();
+        leaveOnboardingFor("/");
+        navigate("/", { replace: true });
+        return;
+      }
+      forgetHeldClaim();
+      const snapshot = await fetchInspirationSnapshot(profileId, controller.signal);
       if (controller.signal.aborted) return;
       savedCount.current = snapshot.total;
       setPhase(onboardingStep({ saved: snapshot.total, marker: readOnboardingMarker(accountId), hasName: Boolean(profile?.name.trim()) }));
-    }, () => { if (!controller.signal.aborted) setPhase({ kind: "unreachable" }); });
+    })().catch(() => { if (!controller.signal.aborted) setPhase({ kind: "unreachable" }); });
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profileId, accountId, attempt]);
@@ -264,7 +294,7 @@ export default function OnboardingPage(): JSX.Element {
        coming back; a browser that keeps nothing (private mode, blocked site
        data) would read "not named" straight back and ask the name forever —
        and onboarding is mandatory, so that is a person stuck at the door. */
-    return <NameStep onNamed={() => setPhase(onboardingStep({ saved: savedCount.current, marker: { ...readOnboardingMarker(accountId), named: true }, hasName: true }))} />;
+    return <NameStep kept={kept} onNamed={() => setPhase(onboardingStep({ saved: savedCount.current, marker: { ...readOnboardingMarker(accountId), named: true }, hasName: true }))} />;
   }
   if (phase.kind === "intro") {
     return <OnboardingIntro locale={locale} onDone={() => { if (!preview) writeOnboardingMarker(accountId, { introSeen: true }); setPhase({ kind: "question", index: 0 }); }} />;
@@ -286,19 +316,19 @@ export default function OnboardingPage(): JSX.Element {
     <main className="onb">
       <div className="onb-stage onb-wait">
         <Companion size={88} />
-        {phase.kind === "unreachable" ? (
+        {phase.kind === "unreachable" || phase.kind === "keepFailed" ? (
           <>
-            <p className="onb-hint" role="alert">{say("onboardingLoadFailed")}</p>
+            <p className="onb-hint" role="alert">{say(phase.kind === "keepFailed" ? "onboardingKeepFailed" : "onboardingLoadFailed")}</p>
             <button type="button" className="onb-go" onClick={() => setAttempt((value) => value + 1)}>{say("worldRetry")}</button>
           </>
-        ) : null}
+        ) : phase.kind === "keeping" ? <p className="onb-hint" role="status">{say("onboardingKeeping")}</p> : null}
       </div>
     </main>
   );
   }
 }
 
-function NameStep({ onNamed }: { onNamed: () => void }): JSX.Element {
+function NameStep({ onNamed, kept = false }: { onNamed: () => void; kept?: boolean }): JSX.Element {
   const { account, profile, logout, updateProfile } = useAuth();
   const [name, setName] = useState(profile?.name ?? "");
   const [preferredLocale, setPreferredLocale] = useState<SupportedLocale>(() =>
@@ -335,100 +365,67 @@ function NameStep({ onNamed }: { onNamed: () => void }): JSX.Element {
   }
 
   return (
-    /* THE DOOR'S OWN MATERIAL (founder, 2026-11-29: the set-up step still
-       wore the old form, hard outlined boxes and a native select). This is
-       the screen right after the door, so it is the door: the same shell,
-       bloom, hero, soft filled fields and light pebble (`door.css`), not a
-       copy of them. */
-    <main className="login-shell waka-door">
-      <div className="waka-door-bloom" aria-hidden="true" />
-      <section className="login-card login-card--setup" aria-labelledby="onboarding-title">
-        {/* THE SAME COMPANION THE DOOR HAS. These two screens are one
-            sequence — you sign up and land here — and the creature
-            appearing on the first and not the second would read as the
-            product losing interest the moment you are through. See the
-            long note at the same line in `Login.tsx`. */}
-        <div className="waka-door-hero"><Companion size={88} /></div>
-        {/* STRIPPED: the "Welcome to WAKA" eyebrow over the title and the
-            subtitle under it; the fields are labelled. Founder, 2026-11-12:
-            "strip all unnecessary descriptive text across the experience". */}
-        <h1 id="onboarding-title" className="login-title">
-          {t(locale, "onboardingTitle")}
-        </h1>
-        {error ? <div className="form-error" role="alert">{error}</div> : null}
-        <form className="login-form" onSubmit={handleSubmit} noValidate>
-          <label className="field">
-            <span className="field-label">{t(locale, "profileNickname")}</span>
-            <input
-              className="field-input"
-              type="text"
-              name="name"
-              autoComplete="name"
-              value={name}
-              disabled={submitting}
-              required
-              onChange={(event) => setName(event.currentTarget.value)}
-            />
-          </label>
-          {/* The language the memory itself gets written in — see the note at
-              the top of the file for why it is here and why it was not.
-              It changes the page under the hand that changed it: `locale` IS
-              this value, so the labels, the subtitle and the submit all speak
-              the choice immediately. A language control that leaves the screen
-              it is on in the old language is a control you have to trust
-              rather than see. */}
-          {/* TWO LANGUAGES, SO TWO PEBBLES, not a native select with its
-              chevron jammed at the edge: the door's own quiet pebble
-              (`.btn-google`), the chosen one lit. A radio group, so the
-              keyboard and a screen reader hear one choice of two. */}
-          <div className="field">
-            <span className="field-label" id="onboarding-language">{t(locale, "profileLanguageLabel")}</span>
-            <div className="waka-door-choices" role="radiogroup" aria-labelledby="onboarding-language"
-              onKeyDown={(event) => {
-                /* A radio group's arrows move the choice, as a native one's do. */
-                if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
-                event.preventDefault();
-                const codes = supportedLocales.map((option) => option.code);
-                const step = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1;
-                const next = codes[(codes.indexOf(preferredLocale) + step + codes.length) % codes.length] as SupportedLocale;
-                setPreferredLocale(next);
-                event.currentTarget.querySelector<HTMLButtonElement>(`[lang="${next}"]`)?.focus();
-              }}>
-              {supportedLocales.map((option) => (
-                <button key={option.code} type="button" role="radio" className="btn-google"
-                  aria-checked={preferredLocale === option.code} disabled={submitting}
-                  tabIndex={preferredLocale === option.code ? 0 : -1}
-                  lang={option.code}
-                  onClick={() => setPreferredLocale(option.code as SupportedLocale)}>
-                  {option.nativeLabel}
-                </button>
-              ))}
-            </div>
+    /* IN ONBOARDING'S OWN MATERIAL (founder, 2026-11-30, the onboarding
+       first board): the creature asks, in its bubble, right after it said
+       it will remember. The same creature that hopped through every step
+       stands here (`CreatureSlot`); the field is a soft well, the language
+       two quiet words, Continue the one lit pebble. The name is required:
+       finishing onboarding sends it, and the server refuses an empty one. */
+    <main className="onb onb--lift onb-entry">
+      <div className="onb-stage">
+        <div className="onb-entry-top">
+          <div className="onb-entry-room">
+            <SayBubble say={`name-${locale}`} className="onb-entry-bubble">
+              <h1 id="onboarding-title">{t(locale, kept ? "onboardingNameAskKept" : "onboardingNameAsk")}</h1>
+              {error ? <p className="onb-say-note" role="alert">{error}</p> : null}
+            </SayBubble>
           </div>
-          <button className="btn-primary btn-doorway" type="submit" disabled={submitting}>
+          <div className="onb-tail-gap" />
+          <CreatureSlot size="large" />
+        </div>
+        <form className="onb-ways onb-name-form" onSubmit={handleSubmit} noValidate aria-labelledby="onboarding-title">
+          <label className="onb-well-label">
+            <span className="sr-only">{t(locale, "profileNickname")}</span>
+            <input className="onb-well" type="text" name="name" autoComplete="name" value={name} disabled={submitting} required
+              placeholder={t(locale, "profileNickname")} onChange={(event) => setName(event.currentTarget.value)} />
+          </label>
+          {/* The language the memory itself gets written in, chosen here
+              (the only door a Google or Apple account passes); it relabels
+              this screen the moment it is pressed. A radio group, so the
+              keyboard and a screen reader hear one choice of two. */}
+          <div className="onb-lang onb-lang--inline" role="radiogroup" aria-label={t(locale, "profileLanguageLabel")}
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+              event.preventDefault();
+              const codes = supportedLocales.map((option) => option.code);
+              const step = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1;
+              const next = codes[(codes.indexOf(preferredLocale) + step + codes.length) % codes.length] as SupportedLocale;
+              setPreferredLocale(next);
+              event.currentTarget.querySelector<HTMLButtonElement>(`[lang="${next}"]`)?.focus();
+            }}>
+            {supportedLocales.map((option) => (
+              <button key={option.code} type="button" role="radio" lang={option.code}
+                className={`onb-lang-choice${preferredLocale === option.code ? " onb-lang-choice--on" : ""}`}
+                aria-checked={preferredLocale === option.code} disabled={submitting}
+                tabIndex={preferredLocale === option.code ? 0 : -1}
+                onClick={() => setPreferredLocale(option.code as SupportedLocale)}>
+                {option.nativeLabel}
+              </button>
+            ))}
+          </div>
+          <button className="onb-peb onb-peb--lit" type="submit" disabled={submitting}>
             {submitting ? t(locale, "profileSaving") : t(locale, "onboardingContinue")}
           </button>
-        </form>
-        {/* THE WAY OUT, one press, named for what it actually does. */}
-        <p className="login-footer">
+          {/* THE WAY OUT, one press, named for what it actually does. */}
           {alreadySetUp ? (
-            <Link className="login-link" to="/">
-              {t(locale, "profileBackHome")}
-            </Link>
+            <Link className="onb-quiet" to="/">{t(locale, "profileBackHome")}</Link>
           ) : (
-            <button
-              type="button"
-              className="login-link"
-              disabled={submitting}
-              onClick={() => {
-                void logout();
-              }}
-            >
+            <button type="button" className="onb-quiet" disabled={submitting} onClick={() => { void logout(); }}>
               {t(locale, "signOut")}
             </button>
           )}
-        </p>
-      </section>
+        </form>
+      </div>
     </main>
   );
 }
