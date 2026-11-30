@@ -74,7 +74,9 @@
  *             material.css (the one material every surface wears, imported
  *             after all but door.css, so at equal weight it wins on surfaces)
  *             door.css:1 (the sign-in door's own material, imported by
- *             `main.tsx` after this file so it cannot declare the order)
+ *             `main.tsx` after this file so it cannot declare the order),
+ *             first-visit.css:1 (the first visit's own, scoped to
+ *             `.waka-first` and imported right after door.css)
  *   register  system.css:432 (1 rule, see below)
  *   base      motion.css (the motion tokens on `:root`; its `@property`
  *             and opacity-only `@keyframes` sit outside any layer, as

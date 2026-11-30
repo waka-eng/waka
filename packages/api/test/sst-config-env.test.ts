@@ -335,3 +335,8 @@ it("adds a host-only security policy to the public router without changing its o
   expect(sstConfig.slice(start, end)).toContain("includeSubdomains: false");
   expect(sstConfig.slice(start, end)).toContain("preload: false");
 });
+
+it('never forwards a proxy hop count to a deployed function (refused until the API origin is locked to CloudFront)',()=>{
+ expect(sstConfig).not.toContain('WAKA_TRUSTED_PROXY_HOPS');
+ expect(sstConfig).not.toContain('WAKA_ORIGIN_SECRET');
+});

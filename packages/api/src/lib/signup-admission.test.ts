@@ -9,7 +9,7 @@ afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();});
 it('closes missing/invalid production settings without throwing, and leaves local absence off',()=>{
  expect(signupConfiguration({})).toEqual({mode:'off'});expect(signupConfiguration({WAKA_STAGE:'production'})).toEqual({mode:'closed'});
  for(const patch of [{WAKA_SIGNUP_ADMISSION:'off'},{WAKA_TURNSTILE_SECRET:''},{WAKA_TURNSTILE_SITE_KEY:''},{PUBLIC_WEB_URL:'https://waka.im.evil.test'},{PUBLIC_WEB_URL:'https://waka.im/path'},{SST_RESOURCE_App:'private malformed'},{SST_RESOURCE_App:JSON.stringify({name:'waka',stage:'development'})},{WAKA_SIGNUP_VERIFY_HOUR:'0'},{WAKA_SIGNUP_CREATE_DAY:'201'},{WAKA_TURNSTILE_SECRET:'1x0000000000000000000000000000000AA'}])expect(signupConfiguration({...env,...patch})).toEqual({mode:'closed'});
- expect(ready().limits).toEqual({verifyHour:20,verifyDay:100,createHour:10,createDay:50});
+ expect(ready().limits).toEqual({verifyHour:20,verifyDay:100,createHour:10,createDay:50,guestVerifyHour:60,guestVerifyDay:300,guestCreateHour:40,guestCreateDay:200});
 });
 it('uses one fixed bounded POST without IP, redirect, retry or raw output',async()=>{
  const fetcher=vi.fn(async()=>new Response(JSON.stringify(valid()))),log=vi.spyOn(console,'log');

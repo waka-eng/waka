@@ -24,7 +24,16 @@ export function validateStageOptions(env) {
   if(zdr&&!['0','1'].includes(zdr))throw Error('Invalid WAKA_OPENROUTER_REQUIRE_ZDR');
   for(const key of ['WAKA_OPERATIONS_ALERT_TOPIC_ARN','WAKA_ALERT_SNS_TOPIC_ARN'])if(env[key]&&!/^arn:aws:sns:us-west-2:\d{12}:[A-Za-z0-9_-]{1,256}$/.test(env[key]))throw Error(`Invalid ${key}`);
   // Topology remains deliberately unattested; do not synthesize a hop count.
-  if(env.WAKA_TRUSTED_PROXY_HOPS&&!/^\d+$/.test(env.WAKA_TRUSTED_PROXY_HOPS))throw Error('Invalid WAKA_TRUSTED_PROXY_HOPS');
+  // WAKA_TRUSTED_PROXY_HOPS IS REFUSED ON EVERY DEPLOYED STAGE FOR NOW: the
+  // API's Function URL is publicly reachable, so a caller going around
+  // CloudFront writes the very X-Forwarded-For a hop count would trust. To
+  // enable it later: (1) give the Function URL AWS_IAM auth, (2) put
+  // CloudFront Origin Access Control in front of it, (3) restrict the
+  // function's resource policy so lambda:InvokeFunctionUrl is allowed only
+  // for that distribution (aws:SourceArn), then (4) lift this refusal and the
+  // production release audit's (checks.proxyHopsUnset) in the same change.
+  // The full prerequisite: docs/operations/first-visit-origin.md.
+  if(env.WAKA_TRUSTED_PROXY_HOPS)throw Error(/^\d+$/.test(env.WAKA_TRUSTED_PROXY_HOPS)?'WAKA_TRUSTED_PROXY_HOPS is refused on deployed stages until the API origin is private (see stage-env-policy.mjs)':'Invalid WAKA_TRUSTED_PROXY_HOPS');
 }
 export function redactedStageInventory(stage,current,additions={}) {
   const values={...current,...additions};

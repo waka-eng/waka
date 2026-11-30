@@ -56,7 +56,7 @@
  * job does nothing.
  */
 import { createHash } from "node:crypto";
-import { and, asc, desc, eq, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 
 import { introductionConsents, introductionMessages, introductions } from "../db/index.js";
 import type { IntroductionSide } from "../db/index.js";
@@ -335,6 +335,36 @@ async function closeEverythingOpen(tx: Tx, profileId: string): Promise<FollowUp[
   const followUps: FollowUp[] = [];
   for (const row of rows) followUps.push(...await closeSide(tx, row, profileId));
   return followUps;
+}
+
+/**
+ * A CREDENTIAL NOBODY PROVED HAS ITS CONSENT TAKEN BACK (`account-reproof.ts`):
+ * everything its profiles have open is closed from their side, exactly as
+ * turning introductions off does, and the consent rows are deleted, so the
+ * address's real owner is asked afresh rather than inheriting a yes they
+ * never gave. Inside the caller's transaction, in the one lock order every
+ * path here keeps: all the people's locks at once (sorted by key), then ONE
+ * ordered SELECT ... FOR UPDATE over every open row involving any of them.
+ * So the caller takes it before any other row work. Returns the follow ups
+ * for the partners it freed (never for the revoked profiles themselves),
+ * for the caller to queue in the same transaction.
+ */
+export async function revokeIntroductionConsent(tx: Tx, profileIds: string[]): Promise<FollowUp[]> {
+  const revoked = [...new Set(profileIds)];
+  if (!revoked.length) return [];
+  await lockPeople(tx, ...revoked);
+  const rows = await tx.select().from(introductions)
+    .where(and(or(inArray(introductions.profileAId, revoked), inArray(introductions.profileBId, revoked)),
+      sql`${introductions.endedAt} IS NULL AND ${introductions.lapsedAt} IS NULL`))
+    .orderBy(asc(introductions.id)).for("update");
+  const followUps: FollowUp[] = [];
+  for (const row of rows) {
+    const sides = [row.profileAId, row.profileBId].filter((id): id is string => Boolean(id) && revoked.includes(id!));
+    /* A row whose both sides are revoked and that both approved ends once. */
+    for (const profileId of bothApproved(row) ? sides.slice(0, 1) : sides) followUps.push(...await closeSide(tx, row, profileId));
+  }
+  await tx.delete(introductionConsents).where(inArray(introductionConsents.profileId, revoked));
+  return followUps.filter((f) => !revoked.includes(f.profileId));
 }
 
 export type ActOutcome =

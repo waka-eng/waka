@@ -60,6 +60,11 @@ export function auditProductionRelease({outputs,expected,read}){
   checks.signupAdmissionIsolated=checks.signupAdmissionIsolated===true&&checks[role+'Identity']===true&&checks[role+'StageProduction']===true;
  }
  const a=environments.api??{};
+ /* No proxy hop count in production yet: the Function URL is public, so the
+    X-Forwarded-For it would trust can be written by anyone going around
+    CloudFront. How to enable it once the origin is private is in
+    scripts/stage-env-policy.mjs. */
+ checks.proxyHopsUnset=a.WAKA_TRUSTED_PROXY_HOPS===undefined||a.WAKA_TRUSTED_PROXY_HOPS==='';
  checks.workerPointer=a.WAKA_BACKGROUND_WORKER_FUNCTION===outputs.backgroundWorkerFunctionName;
  checks.outputStoresPreserved=outputs.attachmentsBucket===expected.attachments&&outputs.vaultBucket===expected.vault;
  const notifications=read(['s3api','get-bucket-notification-configuration','--bucket',expected.attachments]);

@@ -259,6 +259,9 @@ const REGISTER: Record<string, string> = {
   signup: "RULED: the account's own end is deleteAccount, behind a typed confirmation",
   fetchSignupAdmission: "RULED: configured bootstrap issues a short-lived signed nonce cookie, not an account or memory write. Leave the surface or let the nonce expire; explicit retry gets a fresh nonce and never replays or refunds verification or creation claims.",
   changePassword: "RULED: the holder can change the password again with the current password. Revoked sessions require a fresh sign-in.",
+  /* THE FIRST VISIT'S PASSKEYS (2026-11-29). */
+  registerPasskey: "RULED: a passkey is a way back in, kept by the person's own device; for a first visit it is the keep itself, whose end is deleteAccount behind a typed confirmation. The passkey's own removal is the platform's (the keychain), where the private key lives.",
+  signInWithPasskey: "RULED: the way back is signing out, exactly as for login; the passkey proves a session and changes nothing else.",
   /* `endConnection` WENT WITH THE CONNECTIONS LIST (2026-10-11), and that
      leaves `login` without the partner it named. The honest reading is not
      that signing in has no way back — it is that ending a SESSION FROM

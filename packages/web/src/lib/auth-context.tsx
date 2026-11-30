@@ -109,6 +109,7 @@ function readCachedViewer(): ApiViewer | null {
             ? account.onboardingCompletedAt
             : null,
         isAdmin: account.isAdmin === true,
+        ...(account.guest === true ? { guest: true } : {}),
       },
       profile: {
         id: profile.id,
@@ -233,6 +234,9 @@ export interface AuthContextValue {
   updatePreferredLocale: (preferredLocale: SupportedLocale) => Promise<ApiViewer>;
   updateProfile: (input: UpdateProfileInput) => Promise<ApiViewer>;
   deleteAccount: () => Promise<void>;
+  /** Take a viewer the server just answered with (a first visit begun or
+      kept, a passkey sign in) as the session's own. */
+  adoptViewer: (next: ApiViewer) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -402,6 +406,11 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
     [applyViewer],
   );
 
+  const adoptViewer = useCallback((next: ApiViewer): void => {
+    setServerUnreachable(false);
+    applyViewer({ account: next.account, profile: next.profile });
+  }, [applyViewer]);
+
   const signup = useCallback(
     async (input: SignupRequest): Promise<ApiViewer> => {
       const startedAt = ++authMutationRef.current;
@@ -522,6 +531,7 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
       updatePreferredLocale,
       updateProfile,
       deleteAccount,
+      adoptViewer,
     }),
     [
       viewer,
@@ -534,6 +544,7 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
       updatePreferredLocale,
       updateProfile,
       deleteAccount,
+      adoptViewer,
     ],
   );
 

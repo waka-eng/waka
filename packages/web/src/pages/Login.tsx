@@ -46,7 +46,7 @@
  * different on purpose.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { useMediaQuery } from "../lib/use-media-query";
 import type { FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -57,7 +57,9 @@ import { Companion } from "../components/Companion";
 import {NativePasswordSignup,SignupAdmission} from "../components/SignupAdmission";
 import {isMobileBuild} from "../lib/platform";
 import { GoogleSignInButton, oauthErrorMessageKey } from "../components/GoogleSignIn";
-import { ApiError } from "../lib/api";
+import { DoorWaysBack } from "../components/DoorWaysBack";
+import { ApiError, fetchFirstVisitConfiguration, type FirstVisitConfiguration } from "../lib/api";
+import { firstVisitBuilt } from "../lib/first-visit";
 import type { LoginFieldErrors, SignupFieldErrors } from "../lib/api";
 import { hasSignedInHere, useAuth } from "../lib/auth-context";
 import { applyDocumentLocale, formatMessage, isSupportedLocale, readStoredLocale, t, writeStoredLocale } from "../lib/locales";
@@ -591,7 +593,54 @@ type Mode = "login" | "signup";
  * steady-state; new visitors flip the toggle once and the choice is sticky
  * for the lifetime of the page render.
  */
+/**
+ * ═══ THE FIRST VISIT COMES FIRST, WHEN IT IS ON ═══════════════════════
+ *
+ * Founder, 2026-11-29: "it requires them to create an account even before
+ * they know what they're getting themselves into." With the first visit on
+ * (built with `VITE_FIRST_VISIT=1` AND the API's `WAKA_FIRST_VISIT=1`), a
+ * new visitor meets the creature and saves before any account exists
+ * (`components/FirstVisit.tsx`), and a returning one finds a passkey,
+ * Google and a password there. With either flag off, or in the
+ * installed app, or on a stage that cannot check a human, this is today's
+ * door, unchanged, and a build without the flag never even asks.
+ */
+const FirstVisit = lazy(() => import("../components/FirstVisit").then((module) => ({ default: module.FirstVisit })));
 export default function LoginPage(): JSX.Element {
+  if (isMobileBuild) return <TodaysDoor passkeys={false} />;
+  return firstVisitBuilt ? <DoorOrFirstVisit /> : <DoorWithPasskeys />;
+}
+/* A build without the first visit still offers a returning person their
+   passkey: the door renders at once, and the passkey joins it when the API
+   says the stage has one. Aborted and asked again under StrictMode. */
+function DoorWithPasskeys(): JSX.Element {
+  const [passkeys, setPasskeys] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchFirstVisitConfiguration(controller.signal).then((config) => setPasskeys(config.passkeys === true)).catch(() => undefined);
+    return () => controller.abort();
+  }, []);
+  return <TodaysDoor passkeys={passkeys} />;
+}
+function DoorOrFirstVisit(): JSX.Element {
+  const { account, isLoading } = useAuth();
+  const [config, setConfig] = useState<FirstVisitConfiguration | null | undefined>(undefined);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchFirstVisitConfiguration(controller.signal).then(setConfig).catch(() => { if (!controller.signal.aborted) setConfig(null); });
+    return () => controller.abort();
+  }, []);
+  /* A neutral ground while both answers are out, so neither face flashes. */
+  if (config === undefined || isLoading) return <main className="waka-first" aria-busy="true" />;
+  if (!config?.enabled || config.admission.mode === "closed" || (account && !account.guest)) return <TodaysDoor passkeys={config?.passkeys === true} />;
+  return (
+    <Suspense fallback={<main className="waka-first" aria-busy="true" />}>
+      <FirstVisit config={config} locale={readStoredLocale()} />
+    </Suspense>
+  );
+}
+
+function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
   const location = useLocation();
   // A browser handoff chooses the visible face only; it carries no proof.
   const [mode, setMode] = useState<Mode>(()=>new URLSearchParams(location.search).get('signup')==='1'?'signup':'login');
@@ -801,6 +850,9 @@ export default function LoginPage(): JSX.Element {
             button is the same button, in the place an alternative goes. */}
         <OrDivider locale={locale} />
 
+        {/* A PASSKEY SIGNS IN ON THIS DOOR TOO, whatever the first visit's
+            flags say (`DoorWaysBack`). */}
+        <DoorWaysBack locale={locale} passkeys={passkeys} />
         <GoogleSignInButton locale={locale} returnTo={resolveRedirect(location)} needsVerification={oauthErrorCode === "signup_verification_required" || oauthErrorCode === "signup_admission_used" || oauthErrorCode === "signup_busy" || oauthErrorCode === "signup_closed"} />
         {(!returning || mode === "signup") && <p className="field-hint login-google-hint">{t(locale, "loginGoogleDataUse")}</p>}
         <LegalLinks locale={locale} />

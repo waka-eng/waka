@@ -125,7 +125,7 @@ export interface SessionPayload extends JWTPayload {
  * work. Throws loudly if neither is set — silently signing with an empty
  * secret would be a critical security bug.
  */
-function getJwtSecret(): string {
+export function getJwtSecret(): string {
   const secret = process.env.JWT_SECRET ?? process.env.AUTH_SECRET;
   if (!secret) {
     throw new Error(
@@ -192,6 +192,8 @@ export interface SessionCookieOptions {
    * see `wantsSecureCookie`.
    */
   secure?: boolean;
+  /** Shorter than the usual thirty days (a first visit's week). */
+  maxAgeSeconds?: number;
 }
 
 /**
@@ -239,7 +241,7 @@ export function buildSessionCookie(
     "Path=/",
     "HttpOnly",
     "SameSite=Lax",
-    `Max-Age=${SESSION_TTL_SECONDS}`,
+    `Max-Age=${Math.max(0, Math.min(SESSION_TTL_SECONDS, Math.floor(options.maxAgeSeconds ?? SESSION_TTL_SECONDS)))}`,
   ];
   if (secure) parts.push("Secure");
   return parts.join("; ");

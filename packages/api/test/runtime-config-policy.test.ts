@@ -20,8 +20,12 @@ it.each(['http://dev.waka.im','https://waka.im','https://dev.waka.im@evil.test',
 it.each([{NODE_ENV:'development'},{WAKA_INSECURE_COOKIES:'1'},{WAKA_STAGE:'production'},{WAKA_ENRICHMENT_ALLOWED_HOSTS:'127.0.0.1:8791'},{OPENROUTER_GENERATION_MODEL:'other/model'},{OPENROUTER_GENERATION_MODEL:'deepseek/deepseek-v4.1-flash'},{WAKA_TRUSTED_PROXY_HOPS:'-1'}])('rejects mismatched or unsafe runtime flags %#',override=>{
   expect(()=>verifyRuntimeConfiguration({api:{...env,...override},worker:env},'development')).toThrow();
 });
-it('accepts a declared proxy count without asserting the real network is attested',()=>{
-  expect(verifyRuntimeConfiguration({api:{...env,WAKA_TRUSTED_PROXY_HOPS:'1'},worker:env},'development')).toMatchObject({proxyTopologyDeclared:true,proxyTopologyVerified:false});
+it('refuses a declared proxy count on a deployed stage, on the API or the worker, while the API origin is public',()=>{
+  for(const hops of ['0','1']){
+    expect(()=>verifyRuntimeConfiguration({api:{...env,WAKA_TRUSTED_PROXY_HOPS:hops},worker:env},'development')).toThrow(/api trusted proxy hops are refused/);
+    expect(()=>verifyRuntimeConfiguration({api:env,worker:{...env,WAKA_TRUSTED_PROXY_HOPS:hops}},'development')).toThrow(/worker trusted proxy hops are refused/);
+  }
+  expect(verifyRuntimeConfiguration({api:env,worker:env},'development').proxyTopologyDeclared).toBe(false);
 });
 it('compares parsed origins rather than equivalent capitalization or trailing slashes',()=>{
   expect(verifyRuntimeConfiguration({api:{...env,PUBLIC_API_URL:'https://DEV.WAKA.IM/'},worker:env},'development').trustedOrigins).toBe(true);
