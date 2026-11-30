@@ -665,8 +665,8 @@ describe("the mouth while the dial is away from now", () => {
 
     const field = one(".jar-mouth-field");
     /* A quick note (2026-11-30): its one field invites the words; the title
-       comes when it opens into a page. */
-    expect(field.getAttribute("placeholder")).toBe("What caught you? Write as much as you like. Paste pictures or links, or type / for more.");
+       is never asked for (founder, 2026-11-30). */
+    expect(field.getAttribute("placeholder")).toBe("What caught you?");
     expect(document.activeElement).toBe(field);
   });
 

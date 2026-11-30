@@ -527,7 +527,7 @@ export function InspirationComposer(props: {
   /* The first line is a title only on the open page, and only when it is
      short enough to be one: a long first paragraph stays words. */
   const firstLine = props.text.split('\n')[0] ?? '';
-  const titled = opened && firstLine.length <= 80 && (props.text.includes('\n') || !firstLine);
+  const titled = opened && firstLine.trim().length > 0 && firstLine.length <= 80 && props.text.includes('\n');
   const page = useRef<ComposeActions>(null);
   const [more, setMore] = useState(false);
   const moreButton = useRef<HTMLButtonElement>(null), moreMenu = useRef<HTMLSpanElement>(null);
@@ -710,11 +710,8 @@ export function InspirationComposer(props: {
         error, so it is absent from every normal note. */}
     {props.draftConflict ? <button type="button" onClick={props.onForkDraft}>{say('worldComposerSeparateDraft')}</button> : null}
     </div>
-    {/* THE WHISPER, while it is a quick note: what makes it a page. */}
-    {opened || props.listening ? null : <p className="waka-compose-whisper">
-      <span className="waka-compose-whisper--desk">{say('worldComposeWhisper')}</span>
-      <span className="waka-compose-whisper--phone">{say('worldComposeWhisperPhone')}</span>
-    </p>}
+    {/* THE WHISPER UNDER THE BAR WENT (founder, 2026-11-30): the page opens
+        as it grows; nothing needs to say so. */}
     {/* ═══ THE NOTE BAR: ONE SMALL PILL, CENTRED UNDER THE WORDS ═════════
         The mic and the attach glyphs at its start, the transient state
         between, Keep at its end. Nothing in it fills. */}
@@ -769,7 +766,7 @@ export function InspirationComposer(props: {
             here. */}
         <button type="button" className="waka-compose-later waka-compose-desk" onClick={later}>{say('worldComposeLater')}</button>
         {opened ? null : <button type="button" className="waka-dock-tool waka-compose-desk" aria-label={say('worldComposeOpenPage')} disabled={blocked}
-            onMouseDown={event => event.preventDefault()} onClick={() => { setOpened(true); page.current?.addTitle(); }}><HomeActionIcon kind="expand" /></button>}
+            onMouseDown={event => event.preventDefault()} onClick={() => setOpened(true)}><HomeActionIcon kind="expand" /></button>}
         {props.noteBar.save}
       </> : null} />}
     </div>

@@ -132,10 +132,10 @@ it('opens straight into the words, under the moment and the way back',async()=>{
   /* The day, said as a person says it (2026-11-30): "Monday evening, Nov 30". */
   expect(host.querySelector('.waka-surface-title')?.textContent).toMatch(/^[A-Z][a-z]+ (morning|afternoon|evening|night), [A-Z][a-z]{2} \d+$/);
   /* A QUICK NOTE (2026-11-30, the J boards): one field, inviting the words.
-     The title comes when it opens into a page. */
+     Short, and nothing about a title (founder, 2026-11-30). */
   const fields = [...host.querySelectorAll('textarea')];
   expect(fields.map(field => field.getAttribute('aria-label'))).toEqual(['Save an inspiration']);
-  expect(fields.map(field => field.getAttribute('placeholder'))).toEqual(['What caught you? Write as much as you like. Paste pictures or links, or type / for more.']);
+  expect(fields.map(field => field.getAttribute('placeholder'))).toEqual(['What caught you?']);
   expect(document.activeElement).toBe(fields[0]);
   expect(props.onSubmit).not.toHaveBeenCalled();
 });
@@ -481,25 +481,29 @@ it('keeps a photo that cannot be drawn on the page, by name', async () => {
 
 /* ═══ A SMALL PAPER THAT OPENS INTO A PAGE (2026-11-30, the J boards) ═══════
    A quick note stays a paper; past about four lines, a second attachment, or
-   a press on "Open as a page" it opens, and stays open. Its first line
-   becomes a title only on the page. Later (in the header and on a desk's
+   a press on "Open as a page" it opens, and stays open. Nothing asks for a
+   title (founder, 2026-11-30); a short first line may be drawn larger on
+   the opened page, unasked. No whisper explains any of it. Later (in the header and on a desk's
    bar) keeps the draft and goes. */
 it('opens the quick paper into the page as it grows, and keeps it open', async () => {
   const noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
   props.media = []; props.text = 'The light on the river at 5:10.'; props.noteBar = noteBar; await mount();
   const body = () => host.querySelector('.jar-composer-body')!;
   expect(body().hasAttribute('data-open'), 'one line opened the page').toBe(false);
-  expect(host.querySelector('.waka-compose-whisper')?.textContent).toContain('Keep writing');
+  expect(host.textContent, 'a line explains the page').not.toMatch(/Keep writing|opens into a page/);
   expect(host.querySelector('.waka-compose-field--title'), 'a quick note has a title').toBeNull();
-  props.text = 'A title\none\ntwo\nthree\nfour'; await mount();
+  props.text = 'A first line\none\ntwo\nthree\nfour'; await mount();
   expect(body().hasAttribute('data-open'), 'five lines did not open the page').toBe(true);
-  expect(host.querySelector('.waka-compose-field--title')?.getAttribute('placeholder')).toBe('Give it a title');
-  expect(host.querySelector('.waka-compose-whisper'), 'the whisper stayed on the page').toBeNull();
+  const first = host.querySelector('.waka-compose-field--title');
+  expect(first, 'a short first line is not drawn larger on the page').not.toBeNull();
+  expect(first!.getAttribute('placeholder'), 'the page asks for a title').toBeNull();
+  expect(first!.getAttribute('aria-label'), 'the page labels a title').toBe('Save an inspiration');
+  expect(host.innerHTML, 'something asks for or names a title').not.toMatch(/[Gg]ive it a title|aria-label="Title"/);
   props.text = 'short again'; await mount();
   expect(body().hasAttribute('data-open'), 'the page folded back under somebody\'s hands').toBe(true);
 });
 
-it('opens on a second attachment, and "Open as a page" makes room for a title above the words', async () => {
+it('opens on a second attachment, and "Open as a page" opens it without touching the words', async () => {
   props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
   props.media = [{ id: 'a', type: 'image', name: 'a.png', blob: new Blob(['a'], { type: 'image/png' }) },
     { id: 'b', type: 'image', name: 'b.png', blob: new Blob(['b'], { type: 'image/png' }) }];
@@ -507,8 +511,9 @@ it('opens on a second attachment, and "Open as a page" makes room for a title ab
   expect(host.querySelector('.jar-composer-body')!.hasAttribute('data-open'), 'two pictures did not open the page').toBe(true);
   props.media = []; props.text = 'A thought'; await root.render(<></>); await mount();
   await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Open as a page"]')!.click());
-  expect(props.onText).toHaveBeenLastCalledWith('\nA thought', 0);
+  expect(props.onText, 'opening the page wrote into the words').not.toHaveBeenCalled();
   expect(host.querySelector('.jar-composer-body')!.hasAttribute('data-open')).toBe(true);
+  expect(host.querySelector('.waka-compose-field--title'), 'one line became a title').toBeNull();
 });
 
 it('leaves by Later, which keeps the draft, from the header and from a desk\'s bar', async () => {

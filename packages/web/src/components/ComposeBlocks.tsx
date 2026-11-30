@@ -125,8 +125,6 @@ export interface ComposeBlocksProps {
 export interface ComposeActions {
   /** A quote or a link on a new line at the caret (an empty line takes it). */
   add: (choice: 'quote' | 'link') => void;
-  /** Room for a title above the words, and the caret in it. */
-  addTitle: () => void;
 }
 
 /**
@@ -274,10 +272,6 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
       if (start === end) { fill(choice, { start, end }); return; }
       /* A line with words keeps them; the new line goes under it. */
       fill(choice, { start: end + 1, end: end + 1 }, text.slice(0, end) + '\n' + text.slice(end));
-    },
-    addTitle: () => {
-      const text = live.current;
-      write(text.startsWith('\n') ? text : '\n' + text, 0);
     },
   }));
 
@@ -460,8 +454,12 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
          and nothing waits under it until there is a second line. */
       if (!titled && kind === 'tail' && blocks.length === 2 && blocks[0]!.kind === 'title') return null;
       const asTitle = kind === 'title' && titled;
-      const placeholder = asTitle ? say('worldComposeTitlePlaceholder')
-        : kind === 'title' ? (props.text ? undefined : say('worldComposeBodyPlaceholder'))
+      /* NOTHING ASKS FOR A TITLE (founder, 2026-11-30: "give it a title
+         forces user to think about a title which isn't necessary"). A short
+         first line may be drawn larger on the opened page, unasked. */
+      /* An empty page invites the words in its first field, whatever
+         whitespace a draft left in it (a "\n" from an older page). */
+      const placeholder = kind === 'title' ? (props.text.trim() ? undefined : say('worldComposeBodyPlaceholder'))
         : index === firstBody && bodyEmpty && titled ? say('worldComposeBodyPlaceholder') : undefined;
       byIndex.current.set(index, key);
       return <div key={key} className="waka-compose-block">
@@ -474,7 +472,7 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
              its start, as it always was. */
           className={`waka-compose-field ${FIELD_CLASS[kind === 'title' && !titled ? 'text' : kind]}${index === editableIndexes[0] ? ' jar-mouth-field jar-composer-text' : ''}`}
           rows={1} value={block.value} readOnly={props.readOnly} spellCheck
-          aria-label={asTitle ? say('worldComposeTitle') : say('worldCaptureInspiration')}
+          aria-label={say('worldCaptureInspiration')}
           placeholder={placeholder}
           enterKeyHint={asTitle ? 'next' : undefined}
           data-tail={kind === 'tail' ? '' : undefined}

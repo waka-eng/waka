@@ -942,9 +942,7 @@
   "settingsPasskeyLast": "This passkey is the only way into this account, so it stays.",
   "settingsPasskeyFailed": "Couldn’t remove the passkey. Try again.",
   "firstVisitKeepWait": "Too many tries for now. Try again later.",
-  "worldComposeTitle": "Title",
-  "worldComposeTitlePlaceholder": "Give it a title",
-  "worldComposeBodyPlaceholder": "What caught you? Write as much as you like. Paste pictures or links, or type / for more.",
+  "worldComposeBodyPlaceholder": "What caught you?",
   "worldComposeSlashMenu": "Add to the page",
   "worldComposeSlashPicture": "Picture",
   "worldComposeSlashLink": "Link",
@@ -959,7 +957,5 @@
   "worldComposeLater": "Later",
   "worldComposeOpenPage": "Open as a page",
   "worldComposeAddLink": "Add a link",
-  "worldComposeMore": "More",
-  "worldComposeWhisper": "Keep writing, or add a title, and it opens into a page",
-  "worldComposeWhisperPhone": "Keep writing and it opens into a page"
+  "worldComposeMore": "More"
 }
