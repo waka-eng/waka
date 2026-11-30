@@ -12211,8 +12211,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
           chat write into the one `NoteBar`. */}
       {/* NOT OVER THE SHEET (founder, 2026-11-26: "hide buttons"): a sheet
           is its own surface, and the bar drawn on it cluttered its foot. */}
-      {phase === 'ready' && atNowView && !reviewing && !savedNoteOpen && !viewNavigation.view?.sharePrinciple ? (
-        <HomeBar locale={locale}
+      {/* AND UNDER SAVE AND A CHAT, STEPPED BACK (founder, 2026-11-30: "the
+          bottom bar should stay at the same exact placement"): the page's
+          own bar stands on this line, so this one stays to fade its contents
+          out where they are (and in again on Back), never reachable. */}
+      {phase === 'ready' && (atNowView || ((viewNavigation.view?.compose || viewNavigation.view?.conversationId) && !viewNavigation.view?.open && !viewNavigation.view?.principleId)) && !reviewing && !savedNoteOpen && !viewNavigation.view?.sharePrinciple ? (
+        <HomeBar locale={locale} away={backgroundHidden}
           /* THE SAME PILL ON AN AGENT'S WALL, saving into the agent (nav
              system: the Kept list's "Keep a thought" was the web's one way
              to keep into an agent, and it went for this). Drawn only where

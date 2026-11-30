@@ -216,11 +216,14 @@ export const DialogSurface = forwardRef<HTMLDivElement, DialogSurfaceProps>(func
       node.style.setProperty('--dialog-visible-height', `${viewport.height}px`);
       node.style.setProperty('--dialog-visible-top', `${viewport.offsetTop}px`);
       node.dataset.visualViewport = 'true';
+      /* A keyboard is up where the visible part is much shorter than the
+         layout viewport (iOS): a bar riding it sits closer to the keys. */
+      if (window.innerHeight - viewport.height > 120) node.dataset.keyboard = '1'; else delete node.dataset.keyboard;
     };
     update(); viewport.addEventListener('resize', update); viewport.addEventListener('scroll', update);
     return () => {
       viewport.removeEventListener('resize', update); viewport.removeEventListener('scroll', update);
-      delete node.dataset.visualViewport;
+      delete node.dataset.visualViewport; delete node.dataset.keyboard;
       node.style.removeProperty('--dialog-visible-height'); node.style.removeProperty('--dialog-visible-top');
     };
   }, [active]);

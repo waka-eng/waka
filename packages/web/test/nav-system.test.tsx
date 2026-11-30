@@ -184,7 +184,9 @@ describe('a chat and the chats list leave by Back to now at their foot', () => {
     expect(ways[0]!.textContent, `${what}: the way out does not say Back`).toBe('Back');
     expect(c().querySelector('.waka-page-back, .waka-stream-home, .waka-page-aside, .waka-sheet-back'), `${what}: an old way back came back`).toBeNull();
     expect(c().querySelector('.waka-corners'), `${what}: the corners stand over a surface that is not home`).toBeNull();
-    expect(c().querySelector('.waka-home-bar'), `${what}: the home bar stands on a page`).toBeNull();
+    /* Home's bar steps back under the page (founder, 2026-11-30: one bar line),
+       its contents faded and out of reach; never a second live bar. */
+    expect(c().querySelector('.waka-home-bar:not(.waka-home-bar--away), .waka-home-bar:not([inert])'), `${what}: the home bar stands live on a page`).toBeNull();
     if (title) expect(c().querySelector('.chat-list-title')?.textContent, `${what}: the title`).toMatch(title);
   });
 });

@@ -10,20 +10,30 @@
  * the two surfaces cannot drift, and one stylesheet rule set for both
  * (`.chat-bar` in chat.css), phone and keyboard included.
  *
+ * A CONVENTIONAL CHAT COMPOSER (founder, 2026-11-30, of the chat's quick
+ * paper with a separate bar under it: "Horrible and unconventional chatting
+ * experience"): ONE input pill on home's entry bar line (the shared `--bar-*`
+ * tokens in system.css), the words inside it with the tools and a send arrow
+ * at its end, growing upward with the words. "Back" is a quiet word on the
+ * same row, to the left of the pill, never in a corner. The chats list wears
+ * the same row: Back, then New chat in the pill's place.
+ *
  * ONE EXIT WORD EVERYWHERE (founder, 2026-11-30: the exits were "Later" on
  * the save page and "Back to now" here; "now" was confusing): "Back"
- * (돌아가기), the same quiet word in the same place, just before the bar's
- * primary act, on every width. Its accessible name is the word itself.
+ * (돌아가기), the same quiet word on the bar's line, on every width. Its accessible name is the word itself.
  */
 import type { ReactNode } from 'react';
 
 import { t, type SupportedLocale } from '../lib/locales';
 import { NoteBar } from './NoteBar';
 
-export function ChatBar(props: { locale: SupportedLocale; onBack?: () => void; tools?: ReactNode; action?: ReactNode; className?: string }): JSX.Element {
-  return <NoteBar className={`chat-bar${props.className ? ` ${props.className}` : ''}`} tools={props.tools}
-    action={<>
-      {props.onBack ? <button type="button" className="chat-back-now" onClick={props.onBack}>{t(props.locale, 'worldGoBack')}</button> : null}
-      {props.action}
-    </>} />;
+export function ChatBar(props: { locale: SupportedLocale; onBack?: () => void; tools?: ReactNode; action?: ReactNode; className?: string;
+  /** What rides on top of the words inside the pill (the attachment chips). */
+  above?: ReactNode;
+  /** The words: the field, inside the pill. */
+  children?: ReactNode }): JSX.Element {
+  return <div className={`chat-bar${props.className ? ` ${props.className}` : ''}`}>
+    {props.onBack ? <button type="button" className="chat-back-now" onClick={props.onBack}>{t(props.locale, 'worldGoBack')}</button> : null}
+    <NoteBar className="chat-pill" above={props.above} tools={props.tools} action={props.action}>{props.children}</NoteBar>
+  </div>;
 }

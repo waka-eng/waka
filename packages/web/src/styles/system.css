@@ -156,25 +156,37 @@
      nothing jumps as it opens; a short first line drawn larger. */
   --t-page-body: clamp(17px, 1.41vw, 18px);
   --t-page-title: clamp(30px, 2.8vw, 36px);
-  /* THE WRITING PAGE'S MATERIAL (2026-11-30, the J boards' own values): a
-     paper a step lighter than the night, lit along its top edge; the night
-     it floats on; the bar; and the one lit edge Save wears. */
-  --compose-page-ground: #141922;
-  --compose-night-desk: radial-gradient(900px 640px at 50% 40%, #161c27 0%, #0b0f16 60%, #070a0f 100%);
-  /* The quick paper (2026-11-30): a step lighter than the night, lit along
-     its top edge, and how it eases open into the page. */
+  /* THE WRITING PAGE'S MATERIAL (2026-11-30, the J boards' own values): the
+     quick paper a step lighter than the night, lit along its top edge, and
+     how it eases open into the page; its bar wears home's (`--bar-*`). */
   --compose-paper: linear-gradient(180deg, #1a202b 0%, #151a23 100%);
   --compose-paper-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 40px 100px rgba(0, 0, 0, 0.55), 0 0 110px rgba(236, 227, 210, 0.05);
   --compose-paper-shadow-phone: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 24px 60px rgba(0, 0, 0, 0.5);
   --compose-ease: 520ms var(--ease-settle);
-  --compose-bar: rgba(20, 26, 36, 0.92);
-  --compose-bar-open: rgba(28, 34, 45, 0.98);
-  --compose-bar-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 18px 40px rgba(0, 0, 0, 0.45);
-  --compose-bar-shadow-phone: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 12px 30px rgba(0, 0, 0, 0.45);
-  --compose-tool: rgba(239, 233, 222, 0.75);
-  --compose-later: rgba(239, 233, 222, 0.62);
-  --compose-quiet: rgba(239, 233, 222, 0.45);
-  --compose-faint: rgba(239, 233, 222, 0.35);
+  /* ═══ ONE BAR LINE (founder, 2026-11-30: "the bottom bar should stay at
+     the same exact placement as the save-an-inspiration entry bar on the
+     main screen") ═══ Home's entry bar, the save page's bar, a chat's input
+     row and the chats list's row all stand here: the same distance from the
+     foot (safe area included), the same 64px height, the same width rule,
+     centred, the same pill and the same raised material (`material.css`'s
+     `--mat-raised`, with its catch light on `::before`). Any other bar that
+     must sit on this line (the Days view's Back) uses these. On a phone with
+     the keyboard up the bar rides the keyboard, `--bar-bottom-keyboard` above
+     it: the one move allowed. */
+  --bar-bottom: calc(var(--sp-28) + env(safe-area-inset-bottom));
+  --bar-bottom-keyboard: var(--sp-8);
+  --bar-height: var(--sp-64);
+  --bar-width: min(560px, calc(100vw - var(--sp-32) - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  --bar-radius: var(--r-pill);
+  --bar-gap: var(--sp-8);
+  /* A PAGE OVER THE WORLD, NOT INSTEAD OF IT (founder, 2026-11-30: opening
+     save or chat must not swap to a different-looking screen): home's
+     ground, dust and vignette stay drawn behind, dimmed by its own ground. */
+  --page-veil: color-mix(in srgb, var(--moon-ground) 60%, transparent);
+  --compose-tool: var(--ink-soft);
+  --compose-later: var(--ink-soft);
+  --compose-quiet: var(--moon-faint);
+  --compose-faint: var(--moon-faint);
   --compose-rule: rgba(239, 233, 222, 0.12);
   --compose-edge: rgba(239, 233, 222, 0.25);
   --compose-glow: rgba(236, 227, 210, 0.12);

@@ -234,6 +234,21 @@ const FIELD_EDGE = 6;
  * One constant, because it was three copies before this and the axis, the
  * camera's resting wall and the eyebrow each had their own.
  */
+/* The creature's fade under a page (see `presence`). */
+const PRESENCE_MS = 260;
+const PRESENCE_SINK_PX = 8;
+/** Scales every `globalAlpha` set on `ctx` by `k` until the returned undo
+    runs, so a body drawn in many passes fades as one. Where the context has
+    no such property (a test double), it does nothing. */
+function fadeAlpha(ctx: CanvasRenderingContext2D, k: number): () => void {
+  const real = typeof CanvasRenderingContext2D === "undefined" ? undefined : Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, "globalAlpha");
+  if (!real?.get || !real.set || !(ctx instanceof CanvasRenderingContext2D)) return () => {};
+  const { get, set } = real;
+  Object.defineProperty(ctx, "globalAlpha", { configurable: true, get() { return (get.call(this) as number) / k; }, set(v: number) { set.call(this, v * k); } });
+  ctx.globalAlpha = 1;
+  return () => { delete (ctx as { globalAlpha?: number }).globalAlpha; ctx.globalAlpha = 1; };
+}
+
 export const SELF_WALL_NAME = "Me";
 
 /**
@@ -1989,6 +2004,15 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
          px, negative is up), `asideNow` where it is, eased. */
       aside: 0,
       asideNow: 0,
+      /* HOW PRESENT IT IS, 0..1 (founder, 2026-11-30: opening save or chat
+         must not swap to a different screen). A page opening over the world
+         lets the body fade and settle back over `PRESENCE_MS` instead of
+         vanishing in one frame, and Back brings it up the same way. */
+      presence: 1,
+      presenceAt: 0,
+      /* when a page last covered it: the loop holds for the fade by time,
+         so a frame that never draws cannot hold it */
+      coveredAt: 0,
       /* the two reasons it steps up, kept apart so neither undoes the other:
          a "why" asked beneath it, and a review sitting (`reviewLift`) */
       whyAside: 0,
@@ -4265,7 +4289,18 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
          that same frame. So for `SETTLE_IN_MS` after `SimApi.settleOut` the
          world keeps painting the glow alone, where the creature stands, and
          lets it go down the settle curve the walk home brings it back up. */
-      if (asideRef.current) {
+      {
+        const to = asideRef.current ? 0 : 1;
+        /* A walk takes the body this frame (it draws it from here on), so
+           only a page lets it fade; reduced motion is the final look at once. */
+        if (view.reduced || (asideRef.current && ramp && ramp.to === 0)) companion.presence = to;
+        else {
+          const step = Math.min(Math.max(now - companion.presenceAt, 0), 50) / PRESENCE_MS;
+          companion.presence = to > companion.presence ? Math.min(1, companion.presence + step) : Math.max(0, companion.presence - step);
+        }
+        companion.presenceAt = now;
+      }
+      if (asideRef.current && companion.presence <= 0) {
         const fading = ramp && ramp.to === 0 ? glow : 0;
         if (fading > 0) {
           paintAura(companion.glowX, companion.glowY, fading);
@@ -4274,7 +4309,11 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         }
         companion.glowShown = fading;
       }
-      if (!asideRef.current && companion.y - cam.y > -companion.size * 2 && companion.y - cam.y < view.h + companion.size * 2) {
+      const present = companion.presence * companion.presence * (3 - 2 * companion.presence);
+      if (present > 0 && companion.y - cam.y > -companion.size * 2 && companion.y - cam.y < view.h + companion.size * 2) {
+        /* Partly present: every alpha the body sets is scaled by how present
+           it is, and it settles a few px down as it goes. */
+        const faded = present < 1 ? fadeAlpha(ctx!, present) : null;
         /* the bob rides its own integrated phase: while the companion leads
            it quickens toward a walk, and at rest it is the hover it was */
         /* THE FLOAT BECOMES A TICK. A sine is how something alive hovers; a
@@ -4293,7 +4332,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         const hopT = companion.hopAt > 0 ? clamp01((performance.now() - companion.hopAt) / HOP_MS) : 0;
         const hop = hopLift(hopT, companion.size);
         const move = companion.flourishes.pose(performance.now(), companion.size);
-        const cyC = companion.y + bob + companion.lift + hop + (move?.lift ?? 0) + companion.asideNow;
+        const cyC = companion.y + bob + companion.lift + hop + (move?.lift ?? 0) + companion.asideNow + (1 - present) * PRESENCE_SINK_PX;
         /* THE TRAVELER'S PLACE. The companion is screen-anchored — it is the
            one who travels, so the layout slides under it — and during a
            transition it rides ahead of centre by charOff, near the leading
@@ -4710,6 +4749,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         drawNub(-NUB_LON, false);
         drawNub(NUB_LON, false);
         ctx!.restore();
+        faded?.();
       }
 
       /* pass 4 — the vignette. (The film grain used to be painted here too,
@@ -5262,7 +5302,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       // Route restoration and profile travel still need to reach their rest
       // edge under an open page. Ambient drift does not need another frame.
       /* A glow still fading after a walk took the body needs its frames. */
-      if (covered && resting() && gesture.snapAt <= 0 && !(companion.glowRamp && performance.now() - companion.glowRamp.at < SETTLE_IN_MS)) {
+      if (covered && resting() && gesture.snapAt <= 0 && !(companion.presence > 0 && performance.now() - companion.coveredAt < PRESENCE_MS * 2) && !(companion.glowRamp && performance.now() - companion.glowRamp.at < SETTLE_IN_MS)) {
         clock.running = false;
         cancelAnimationFrame(clock.raf);
         return;
@@ -6021,6 +6061,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         if (covered === value) return;
         covered = value;
         if (value) {
+          companion.coveredAt = performance.now();
           gesture.cursor = "";
           root!.style.cursor = "";
           if (gesture.down) dropPress();

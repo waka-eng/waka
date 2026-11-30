@@ -42,11 +42,15 @@ it.each(['Inspirations', 'Chats'])('parks the covered canvas on %s and resumes w
   await tab(label).click();
   await world.step(120);
   expect(draw).toHaveBeenCalled(); // Clear the old creature before sleeping.
-  expect(features).not.toHaveBeenCalled();
-  draw.mockClear();
+  /* THE BODY FADES, THEN THE WORLD PARKS (founder, 2026-11-30: opening a
+     page must not remove the creature abruptly): it is drawn while it
+     settles back over `PRESENCE_MS`, and not once after. */
+  expect(features, 'the creature vanished in one frame instead of fading').toHaveBeenCalled();
+  draw.mockClear(); features.mockClear();
   const schedule = vi.spyOn(globalThis, 'requestAnimationFrame');
   await world.step(600);
   expect(draw.mock.calls.length).toBe(0);
+  expect(features).not.toHaveBeenCalled();
   expect(schedule).not.toHaveBeenCalled();
   await tab('Home').click();
   await world.step(120);

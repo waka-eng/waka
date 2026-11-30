@@ -676,11 +676,11 @@ function dockClose(container: HTMLElement): HTMLButtonElement | null {
  */
 export async function chatField(container: HTMLElement): Promise<HTMLTextAreaElement> {
   for (let turn = 0; turn < 40; turn += 1) {
-    const field = container.querySelector<HTMLTextAreaElement>(".chat-composer .chat-paper textarea");
+    const field = container.querySelector<HTMLTextAreaElement>(".chat-composer .chat-pill textarea");
     if (field) return field;
     await act(async () => { await Promise.resolve(); });
   }
-  throw new Error("the chat's own field never arrived (.chat-composer .chat-paper textarea)");
+  throw new Error("the chat's own field never arrived (.chat-composer .chat-pill textarea)");
 }
 
 /**

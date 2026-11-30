@@ -703,8 +703,8 @@ it('gives a conversation the notepad\'s own note bar, and no dock under it', asy
   /* Founder, 2026-11-08: "make this bottom for chatting feel EXACTLY like
      [the notepad's note bar]. use the same code". */
   expect(world.container.querySelector('.chat-composer [data-note-bar="1"]'), 'the chat has no note bar').toBeTruthy();
-  /* The words on the save page's paper above it (2026-11-30). */
-  expect(world.container.querySelector('.chat-composer > .chat-paper textarea'), 'the chat does not write on its paper').toBeTruthy();
+  /* The words inside the one input pill (2026-11-30). */
+  expect(world.container.querySelector('.chat-composer .chat-bar > .chat-pill textarea'), 'the chat does not write in its pill').toBeTruthy();
   expect(world.container.querySelector('nav.waka-dock'), 'a dock stands under the chat\'s note bar').toBeNull();
 });
 
@@ -878,6 +878,11 @@ it('makes a new note from Inspiration, and its Close goes home with the draft ke
   expect(new URLSearchParams(location.search).get('compose')).toBe('1');
   expect(lit(), 'a new note lights a bar row, as if it were the archive').toBeNull();
   expect(close()?.textContent, 'a new note offers no Back').toBe('Back');
+  /* ONE BAR ON ONE LINE (founder, 2026-11-30): home's entry bar steps back
+     under the page (its contents fade where they are) and cannot be reached. */
+  const homeBar = world.container.querySelector('.waka-home-bar');
+  expect(homeBar?.classList.contains('waka-home-bar--away'), 'home\'s bar did not step back under the page').toBe(true);
+  expect(homeBar?.hasAttribute('inert'), 'home\'s bar can still be reached under the page').toBe(true);
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'half a thought');
     field!.dispatchEvent(new Event('input', { bubbles: true }));

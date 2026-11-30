@@ -7604,19 +7604,32 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    every other bar wears (`--waka-raised`). */
 .waka-home-bar {
   position: fixed; z-index: 60; left: 50%; transform: translateX(-50%);
-  bottom: calc(var(--sp-28) + env(safe-area-inset-bottom));
-  width: min(560px, calc(100vw - var(--sp-32) - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  bottom: var(--bar-bottom);
+  width: var(--bar-width);
   pointer-events: auto;
 }
-.waka-home-bar-row { display: flex; align-items: center; justify-content: center; gap: var(--sp-8); }
+.waka-home-bar-row { display: flex; align-items: center; justify-content: center; gap: var(--bar-gap); }
+/* WHILE A PAGE IS UP (save, a chat): the page's own bar stands on this
+   line, so this one's words and glyphs fade out where they are while its
+   pill holds until the page has faded in, and the eye reads one bar whose
+   contents changed. Back plays it the other way. Reduced motion: at once. */
+.waka-home-bar--away { pointer-events: none; }
+.waka-home-bar > :not(.waka-home-bar-row), .waka-home-bar-pill > *, .waka-home-bar-chat > * { transition: opacity var(--dur-fade) var(--ease-settle); }
+.waka-home-bar-pill, .waka-home-bar-chat { transition: visibility 0s; }
+.waka-home-bar--away > :not(.waka-home-bar-row), .waka-home-bar--away .waka-home-bar-pill > *, .waka-home-bar--away .waka-home-bar-chat > * { opacity: 0; }
+.waka-home-bar--away .waka-home-bar-pill, .waka-home-bar--away .waka-home-bar-chat { visibility: hidden; transition: visibility 0s var(--dur-fade); }
+@media (prefers-reduced-motion: reduce) {
+  .waka-home-bar > :not(.waka-home-bar-row), .waka-home-bar-pill > *, .waka-home-bar-chat > *,
+  .waka-home-bar--away .waka-home-bar-pill, .waka-home-bar--away .waka-home-bar-chat { transition: none; }
+}
 /* A BUTTON, NOT A FIELD (founder, 2026-11-10: "make this bar shorter so it
    doesn't feel like a text [field] like chat"). The pill hugs its words and
    two glyphs and stands centred beside Chat; the words are full ink with no
    trailing "…", so nothing about it says "type here". */
 .waka-home-bar-pill {
   flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--sp-2);
-  height: var(--sp-64); box-sizing: border-box; padding: var(--sp-6) var(--sp-8) var(--sp-6) var(--sp-6);
-  border-radius: var(--r-pill); background: var(--waka-raised);
+  height: var(--bar-height); box-sizing: border-box; padding: var(--sp-6) var(--sp-8) var(--sp-6) var(--sp-6);
+  border-radius: var(--bar-radius); background: var(--waka-raised);
   position: relative;
 }
 /* The pill's answer to a tap on the creature: its edge lights twice and
@@ -7648,7 +7661,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 .waka-home-bar-door svg, .waka-home-bar-chat svg { width: var(--sp-20); height: var(--sp-20); stroke-width: 1.6; }
 .waka-home-bar-door:disabled, .waka-home-bar-chat:disabled { opacity: .38; cursor: default; }
 .waka-home-bar-chat {
-  appearance: none; flex: none; width: var(--sp-64); height: var(--sp-64);
+  appearance: none; flex: none; width: var(--bar-height); height: var(--bar-height);
   display: flex; align-items: center; justify-content: center;
   padding: 0; border: 0; border-radius: 50%; background: var(--waka-raised); color: var(--ink); cursor: pointer;
   position: relative;
@@ -9749,7 +9762,7 @@ button.waka-days-light:focus-visible::after { opacity: 1; transition-delay: 400m
 body .jar-seek.jar-inspiration-composer[data-jar-chrome],
 body .jar-seek.jar-inspiration-composer[data-jar-chrome][data-visual-viewport] {
   padding: 0;
-  background: var(--compose-night-desk);
+  background: var(--page-veil);
 }
 .jar-seek.jar-inspiration-composer .jar-composer-body {
   display: flex; flex-direction: column; align-items: center; flex: 1 1 auto; min-height: 0;
@@ -9768,11 +9781,20 @@ body .jar-seek.jar-inspiration-composer[data-jar-chrome][data-visual-viewport] {
 /* THE BAR: one floating pill at the foot of the page. Its presses are dim
    glyphs; Later is a quiet word; Save is the outlined pebble with a lit
    edge, never filled. */
+/* ON HOME'S BAR LINE (`--bar-*`, system.css): the same distance from the
+   foot, height, width rule, pill and raised material as home's entry bar,
+   so opening the page changes what the bar holds, not where it is. */
 .jar-seek.jar-inspiration-composer .jar-composer-body > .waka-note-bar {
-  order: 2; flex: none; align-self: center; width: auto; max-width: calc(100% - var(--sp-20)); min-height: 0;
-  margin: var(--sp-16) 0 calc(var(--sp-28) + env(safe-area-inset-bottom)); padding: var(--sp-8); border-radius: 32px; background: var(--compose-bar);
-  box-shadow: var(--compose-bar-shadow);
+  order: 3; flex: none; align-self: center; position: relative; isolation: isolate; box-sizing: border-box;
+  display: flex; align-items: center; width: auto; max-width: var(--bar-width); height: var(--bar-height); min-height: 0;
+  margin: var(--sp-16) 0 var(--bar-bottom); padding: 0 var(--sp-10); border-radius: var(--bar-radius);
+  background: var(--mat-raised); box-shadow: var(--mat-raised-shadow);
 }
+.jar-seek.jar-inspiration-composer .jar-composer-body > .waka-note-bar::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  background: var(--mat-catch-light); box-shadow: var(--mat-rim);
+}
+.jar-seek.jar-inspiration-composer[data-keyboard] .jar-composer-body > .waka-note-bar { margin-bottom: var(--bar-bottom-keyboard); }
 .jar-seek.jar-inspiration-composer .waka-note-bar .waka-note-bar-row { display: flex; align-items: center; flex-wrap: nowrap; gap: var(--sp-4); min-height: 0; margin: 0; padding: 0; }
 .jar-seek.jar-inspiration-composer .waka-note-bar .waka-note-bar-tools { display: flex; align-items: center; gap: var(--sp-4); margin: 0; }
 .jar-seek.jar-inspiration-composer .waka-note-bar .waka-note-bar-tools::after {
@@ -9835,7 +9857,7 @@ body .jar-seek.jar-inspiration-composer[data-jar-chrome][data-visual-viewport] {
   content: ""; flex: 0 0 0; min-height: 0; transition: flex-grow var(--compose-ease), min-height var(--compose-ease);
 }
 .jar-seek.jar-inspiration-composer .jar-composer-body::before { order: 0; }
-.jar-seek.jar-inspiration-composer .jar-composer-body::after { order: 9; }
+.jar-seek.jar-inspiration-composer .jar-composer-body::after { order: 2; }
 .jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open])::before,
 .jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open])::after { flex-grow: 1; min-height: var(--sp-24); }
 .jar-seek.jar-inspiration-composer .waka-compose-paper {
@@ -9855,7 +9877,6 @@ body .jar-seek.jar-inspiration-composer[data-jar-chrome][data-visual-viewport] {
 .jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-paper .waka-compose-page {
   flex: 0 1 auto; padding-bottom: 0; min-height: calc(var(--t-page-body) * 1.6 * 2);
 }
-.jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) > .waka-note-bar { margin: var(--sp-20) 0 0; }
 @media (prefers-reduced-motion: reduce) {
   .jar-seek.jar-inspiration-composer .waka-compose-paper,
   .jar-seek.jar-inspiration-composer .waka-compose-paper::before,
@@ -9882,8 +9903,6 @@ body .jar-seek.jar-inspiration-composer[data-jar-chrome][data-visual-viewport] {
    Camera and More in place of Link and File (Paste inside More), so four
    tools, Later and Save fit at 390. 900 is the founder's stated break. */
 @media (max-width: 899px) {
-  body .jar-seek.jar-inspiration-composer[data-jar-chrome],
-  body .jar-seek.jar-inspiration-composer[data-jar-chrome][data-visual-viewport] { background: var(--compose-page-ground); }
   .jar-seek.jar-inspiration-composer .waka-compose-desk { display: none; }
   /* The quick paper on a phone: at the top with margins, the bar on the
      keyboard; no centring spaces. */
@@ -9894,6 +9913,7 @@ body .jar-seek.jar-inspiration-composer[data-jar-chrome][data-visual-viewport] {
   }
   .jar-seek.jar-inspiration-composer .waka-compose-paper::before { border-radius: 22px; box-shadow: var(--compose-paper-shadow-phone); }
   .jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) > .waka-note-bar { margin-top: auto; }
+  .jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-paper { order: 1; }
   /* Every press the same 44px box, its glyph centred, so the row is even. */
   .jar-seek.jar-inspiration-composer .waka-dock-tool.waka-compose-phone { display: inline-grid; place-items: center; }
   .jar-seek.jar-inspiration-composer .waka-compose-more.waka-compose-phone { display: inline-flex; }
@@ -9904,15 +9924,13 @@ body .jar-seek.jar-inspiration-composer[data-jar-chrome][data-visual-viewport] {
   /* ON THE KEYBOARD: the page is the visual viewport (below), so the foot
      of the column is the top of the keys; with them closed it sits on the
      safe area. */
-  .jar-seek.jar-inspiration-composer .jar-composer-body > .waka-note-bar {
-    align-self: stretch; width: auto; max-width: none; margin: var(--sp-8) var(--sp-10) calc(var(--sp-10) + env(safe-area-inset-bottom));
-    padding: var(--sp-6) var(--sp-8); border-radius: 30px; background: var(--compose-bar-open); box-shadow: var(--compose-bar-shadow-phone);
-  }
+  .jar-seek.jar-inspiration-composer .jar-composer-body > .waka-note-bar { width: var(--bar-width); padding: 0 var(--sp-6); }
   .jar-seek.jar-inspiration-composer .waka-note-bar .waka-note-bar-tools::after { display: none; }
   .jar-seek.jar-inspiration-composer .waka-note-bar .waka-note-bar-state { flex: 1 1 auto; }
   /* Later and Save at the row's end, the pebble inside the bar. */
-  .jar-seek.jar-inspiration-composer .waka-compose-back { margin-inline-start: auto; padding: 0 var(--sp-8); }
-  .jar-seek.jar-inspiration-composer .waka-note-bar .waka-compose-save.waka-dock-tool { padding: 0 var(--sp-18); }
+  .jar-seek.jar-inspiration-composer .waka-compose-back { margin-inline-start: auto; padding: 0 var(--sp-6); }
+  .jar-seek.jar-inspiration-composer .waka-note-bar .waka-note-bar-tools { gap: 0; }
+  .jar-seek.jar-inspiration-composer .waka-note-bar .waka-compose-save.waka-dock-tool { padding: 0 var(--sp-16); }
   .jar-seek.jar-inspiration-composer .waka-compose-page .jar-tile .jar-tile-x { opacity: 0.8; }
   .jar-seek.jar-inspiration-composer .waka-compose-pictures[data-count="3"] .jar-tile,
   .jar-seek.jar-inspiration-composer .waka-compose-pictures[data-count="2"] .jar-tile { height: calc(var(--sp-96) + var(--sp-56) - var(--sp-2)); }
