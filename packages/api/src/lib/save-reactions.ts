@@ -138,7 +138,22 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
 export async function readSaveReaction(db: Reader, profileId: string, inspirationId: string) {
   const [row] = await db.select({ line: saveReactions.line, connectsTo: saveReactions.connectsTo }).from(saveReactions)
     .where(and(eq(saveReactions.profileId, profileId), eq(saveReactions.inspirationId, inspirationId))).limit(1);
-  return row ?? null;
+  return row ? { ...row, connectsTo: await stillHeld(db, profileId, row.connectsTo) } : null;
+}
+
+/**
+ * ═══ A CITED SAVE IS SHOWN ONLY WHILE IT IS STILL THERE (code review,
+ * 2026-11-30) ═══ Home shows the first cited save as "Close to" and opens it
+ * on a press. A save deleted, or taken out of memory, since the line was
+ * written is not offered: the line keeps its words, the citation goes.
+ * Read in the order the line cited them.
+ */
+async function stillHeld(db: Reader, profileId: string, cited: readonly string[]): Promise<string[]> {
+  if (!cited.length) return [];
+  const held = await db.select({ id: inspirations.id }).from(inspirations)
+    .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, [...cited]), isNull(inspirations.memoryExcludedAt)));
+  const ids = new Set(held.map(row => row.id));
+  return cited.filter(id => ids.has(id));
 }
 
 /**
@@ -151,13 +166,13 @@ export async function readSaveReaction(db: Reader, profileId: string, inspiratio
 export const LATE_LINE_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export async function readUnsaidReaction(db: Reader, profileId: string, now = new Date()) {
-  const [row] = await db.select({ inspirationId: saveReactions.inspirationId, line: saveReactions.line, text: inspirations.text })
+  const [row] = await db.select({ inspirationId: saveReactions.inspirationId, line: saveReactions.line, connectsTo: saveReactions.connectsTo, text: inspirations.text })
     .from(saveReactions)
     .innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
     .where(and(eq(saveReactions.profileId, profileId), isNull(saveReactions.shownAt), isNull(inspirations.memoryExcludedAt),
       gt(inspirations.createdAt, new Date(now.getTime() - LATE_LINE_WINDOW_MS))))
     .orderBy(desc(saveReactions.createdAt), desc(saveReactions.inspirationId)).limit(1);
-  return row ?? null;
+  return row ? { ...row, connectsTo: await stillHeld(db, profileId, row.connectsTo) } : null;
 }
 
 /** It has been said: this line, and every older one not yet said, which is

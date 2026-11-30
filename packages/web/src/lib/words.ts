@@ -231,6 +231,26 @@ export function noteStamp(ms: number, T: number, locale: WordsLocale = "en-US"):
 }
 
 /**
+ * THE DAY A PAGE WAS BEGUN, SAID THE WAY A PERSON SAYS IT (2026-11-30).
+ *
+ * The writing page's date line: "Monday evening, Nov 30" on a desk, "Mon,
+ * Nov 30" in a phone's corner. A part of the day rather than a minute,
+ * because the page is a place you write in, not a log entry.
+ */
+export function pageDay(ms: number, locale: WordsLocale = "en-US", short = false): string {
+  const d = new Date(ms), hour = d.getHours();
+  const part = hour >= 5 && hour < 12 ? 0 : hour < 17 && hour >= 12 ? 1 : hour >= 17 && hour < 21 ? 2 : 3;
+  if (locale === "ko-KR") {
+    const day = `${d.getMonth() + 1}월 ${d.getDate()}일`;
+    const weekday = d.toLocaleDateString("ko-KR", { weekday: short ? "short" : "long" });
+    return short ? `${day} (${weekday})` : `${day} ${weekday} ${["아침", "오후", "저녁", "밤"][part]}`;
+  }
+  const month = d.toLocaleDateString("en-US", { month: "short" });
+  if (short) return `${d.toLocaleDateString("en-US", { weekday: "short" })}, ${month} ${d.getDate()}`;
+  return `${d.toLocaleDateString("en-US", { weekday: "long" })} ${["morning", "afternoon", "evening", "night"][part]}, ${month} ${d.getDate()}`;
+}
+
+/**
  * THE DAY AND THE MINUTE, COMPACT — a moment named inside a sentence.
  *
  * `noteStamp` is the line at the top of a note, and it

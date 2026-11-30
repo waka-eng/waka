@@ -98,8 +98,11 @@ it('puts Add photo and Add file directly on the note bar, with no ＋ menu', asy
   await openNotepad();
   const bar = world.container.querySelector<HTMLElement>('.waka-note-bar-row')!;
   expect(bar, 'the notepad has no note bar').toBeTruthy();
-  /* Save's own arrow (Save as draft) is the one menu the bar holds. */
-  expect(bar.querySelector('button[aria-haspopup="menu"]:not(.waka-save-more)'), 'the ＋ menu is back on the note bar').toBeNull();
+  /* The one menu the bar holds is a phone's More (2026-11-30, the J boards):
+     Link, File and Quote, which a phone's row has no room for. Photo and
+     File still open their choosers in one press. */
+  const menus = [...bar.querySelectorAll('button[aria-haspopup="menu"]')];
+  expect(menus.map(node => node.getAttribute('aria-label')), 'the ＋ menu is back on the note bar').toEqual(['More']);
   const photo = bar.querySelector<HTMLButtonElement>('button[aria-label="Add photo"]');
   const file = bar.querySelector<HTMLButtonElement>('button[aria-label="Add file"]');
   expect(photo?.querySelector('[data-home-action-icon="photo"]'), 'no photo press on the bar').toBeTruthy();
@@ -118,7 +121,7 @@ it('puts a chosen file on the shelf as a file tile and saves it as type file und
   await openNotepad();
   const pdf = new File(['%PDF-1.7 a lease'], 'Lease.pdf', { type: 'application/pdf' });
   await choose(accept => accept.includes('application/pdf'), pdf);
-  const tile = world.container.querySelector('.jar-shelf .jar-tile-file');
+  const tile = world.container.querySelector('.waka-compose-page .jar-tile-file');
   expect(tile, 'the file did not land on the note as a file tile').toBeTruthy();
   expect(tile!.textContent, 'the tile does not say the file\'s name').toContain('Lease.pdf');
   expect(tile!.querySelector('[data-home-action-icon="file"]'), 'the tile has no file glyph').toBeTruthy();
@@ -138,7 +141,7 @@ it('puts a chosen file on the shelf as a file tile and saves it as type file und
 it('an unnamed file is called "File" on its tile and saved with no name at all', async () => {
   await openNotepad();
   await choose(accept => accept.includes('application/pdf'), new File(['%PDF-1.7 a lease'], '', { type: 'application/pdf' }));
-  const tile = world.container.querySelector('.jar-shelf .jar-tile');
+  const tile = world.container.querySelector('.waka-compose-page .jar-tile');
   expect(tile?.getAttribute('title'), 'the unnamed file has no label on screen').toBe('File');
   const save = world.container.querySelector<HTMLButtonElement>('.waka-note-bar button.waka-dock-tool--keep');
   await act(async () => save!.click()); await settle();
@@ -149,7 +152,7 @@ it('an unnamed file is called "File" on its tile and saved with no name at all',
 it('marks a file the server would refuse before anything is uploaded', async () => {
   await openNotepad();
   await choose(accept => accept.includes('application/pdf'), new File(['MZ'], 'run.exe', { type: 'application/x-msdownload' }));
-  const tile = world.container.querySelector('.jar-shelf .jar-tile--wrong');
+  const tile = world.container.querySelector('.waka-compose-page .jar-tile--wrong');
   expect(tile, 'a refused file was not marked on the shelf').toBeTruthy();
   expect(tile!.querySelector('.jar-tile-x')?.getAttribute('title')).toBe('This kind of file can’t be added');
   expect(presignAttachment, 'a refused file was uploaded').not.toHaveBeenCalled();
@@ -168,4 +171,51 @@ it('gives a saved note open in the archive the same direct presses, and attaches
   /* A `.md` arrives with no type; the verdict's type is the one sent. */
   expect(vi.mocked(presignAttachment).mock.calls[0]![0]).toMatchObject({ filename: 'notes.md', contentType: 'text/markdown' });
   expect(vi.mocked(finalizeAttachment).mock.calls[0]![0]).toMatchObject({ type: 'file', inspirationId: 'kept', name: 'notes.md', contentType: 'text/markdown' });
+});
+
+/* ═══ THE WORDS ARE ONLY WORDS (code review, 2026-11-30) ════════════════════
+   A picture's place on the page used to be a U+FFFC line in the draft's
+   words, so home's resting box and the next save could carry it. Its place
+   is the draft's own `placements` now: Later goes home with the words as
+   written, and they come back as written. */
+it('goes home on Later with the words exactly as written beside a picture', async () => {
+  await openNotepad();
+  const field = world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'dusk on the hill');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await settle();
+  await choose(accept => accept.includes('image/png'), new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], 'hill.png', { type: 'image/png' }));
+  expect(world.container.querySelector('.waka-compose-pictures'), 'the picture is not on the page').not.toBeNull();
+  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-surface-back')!.click()); await settle();
+  expect(world.container.querySelector('.jar-inspiration-composer'), 'Later did not go home').toBeNull();
+  expect(world.container.textContent ?? '', 'a mark reached home').not.toContain('￼');
+  expect(localStorage.getItem(Object.keys(localStorage).find(key => key.endsWith(':draft')) ?? '') ?? '', 'the text journal holds a mark').not.toContain('￼');
+  const inspiration = [...world.container.querySelectorAll<HTMLButtonElement>('.waka-home-bar-door')].find(row => row.getAttribute('aria-label') === 'Save an inspiration')!;
+  await act(async () => inspiration.click()); await settle();
+  expect(world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')?.value).toBe('dusk on the hill');
+  expect(world.container.querySelector('.waka-compose-pictures'), 'the picture did not come back').not.toBeNull();
+});
+
+/* ONE OWNER OF A FIELD'S HEIGHT (code review, 2026-11-30): Home's own
+   autosize cleared the page field's height after every keystroke, so a
+   paragraph showed only its first lines. */
+it('shows every line of a paragraph written on the page', async () => {
+  Object.defineProperty(HTMLTextAreaElement.prototype, 'scrollHeight', { configurable: true, get() { return (this as HTMLTextAreaElement).value.split('\n').length * 32; } });
+  try {
+    await openNotepad();
+    const field = world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'one\ntwo\nthree\nfour');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await settle();
+    const fields = [...world.container.querySelectorAll<HTMLTextAreaElement>('.waka-compose-field')];
+    const paragraph = fields.find(node => node.value === 'two\nthree\nfour')!;
+    expect(paragraph, 'the paragraph is not one field').toBeTruthy();
+    expect(paragraph.style.height, 'the paragraph field lost its height').toBe('96px');
+  } finally {
+    delete (HTMLTextAreaElement.prototype as { scrollHeight?: number }).scrollHeight;
+  }
 });

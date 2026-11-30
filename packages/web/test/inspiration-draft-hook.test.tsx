@@ -10,6 +10,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useInspirationDraft } from '../src/lib/use-inspiration-draft';
 import { forkDraftAndClear } from '../src/lib/draft-problem';
 import { loadInspirationDraft, writeInspirationDraft } from '../src/lib/inspiration-draft-store';
+import { profileStorageKey } from '../src/lib/profile-storage';
+import { prunePlacements } from '../src/lib/compose-blocks';
 
 const scope = { accountId: 'draft-owner', profileId: 'draft-profile' };
 let hook: ReturnType<typeof useInspirationDraft>, root: Root, host: HTMLDivElement;
@@ -217,4 +219,45 @@ it('does not start fresh over an empty page', async () => {
   let fresh = true;
   await act(async () => { fresh = hook.startFresh(); });
   expect(fresh).toBe(false);
+});
+
+/* ═══ ONE REDUCER FOR WHERE THE MEDIA SIT (code review, 2026-11-30) ═══════
+   An update to the placements is applied to the draft as it is when it
+   lands: words changed in between (here, dictation adding a line above the
+   picture's line) move the picture, and the update does not undo that. */
+it('places media against the words as they are when the update lands, after a remap in between', async () => {
+  await act(async () => { hook.setText('first\nsecond'); });
+  const placement = (current: { afterChar: number; ids: string[] }[], text: string) =>
+    [...current, { afterChar: text.indexOf('second') + 'second'.length, ids: ['photo'] }];
+  await act(async () => {
+    hook.setText('zero\nfirst\nsecond');
+    hook.updatePlacements(placement);
+  });
+  expect(hook.draft.placements).toEqual([{ afterChar: 17, ids: ['photo'] }]);
+  await act(async () => { hook.setText('zero\nfirst\nsecond and more'); });
+  expect(hook.draft.placements, 'the text remap did not carry the picture').toEqual([{ afterChar: 26, ids: ['photo'] }]);
+});
+
+/* A first-version page's marks leave the text journal the moment it is read. */
+it('takes a first-version mark out of the text journal at once', async () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  const key = profileStorageKey(scope, 'draft')!;
+  await act(async () => root.unmount());
+  localStorage.setItem(key, `words\n￼${id}`);
+  host.remove(); host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  await act(async () => root.render(<Harness />));
+  await vi.waitFor(async () => { await act(async () => undefined); expect(hook.ready).toBe(true); });
+  expect(Object.values(localStorage).join('\n'), 'a mark stayed in the journal').not.toContain('￼');
+});
+
+/* A no-op update to where the media sit writes nothing (code review,
+   2026-11-30): a picture removed that had no place must not bump the
+   draft's revision (each bump is a durable write, and a CAS step). */
+it('writes nothing when a placement update changes nothing', async () => {
+  await act(async () => { hook.setText('words'); });
+  const revision = hook.draft.revision;
+  await act(async () => { hook.updatePlacements(current => prunePlacements(current, new Set())); });
+  expect(hook.draft.revision, 'a no-op bumped the revision').toBe(revision);
+  await act(async () => { hook.updatePlacements(current => [...current]); });
+  expect(hook.draft.revision).toBe(revision);
 });

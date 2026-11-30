@@ -84,8 +84,14 @@ function expectOneHeader(what: string, { homeBar = false } = {}) {
   expect(backs, `${what}: not exactly one "<"`).toHaveLength(1);
   const glyph = backs[0]!;
   expect(head.firstElementChild, `${what}: the "<" is not on the left`).toBe(glyph);
-  expect(['Back', 'Close'], `${what}: the "<" is named ${glyph.getAttribute('aria-label')}`).toContain(glyph.getAttribute('aria-label'));
-  expect(seen(glyph), `${what}: a word is written beside the "<"`).toBe('');
+  /* THE WRITING PAGE'S WAY OUT IS A WORD (2026-11-30, the J boards):
+     "Later", in the same control, which keeps the draft. Every other "<"
+     is a glyph named Back or Close. */
+  if (glyph.dataset.back === 'later') expect(seen(glyph), `${what}: the page's way out does not say Later`).toBe('Later');
+  else {
+    expect(['Back', 'Close'], `${what}: the "<" is named ${glyph.getAttribute('aria-label')}`).toContain(glyph.getAttribute('aria-label'));
+    expect(seen(glyph), `${what}: a word is written beside the "<"`).toBe('');
+  }
   /* no "Back" or "Home" written anywhere in the row but the title */
   const row = head.cloneNode(true) as Element;
   row.querySelectorAll('.sr-only, .waka-surface-title').forEach(part => part.remove());
@@ -119,7 +125,7 @@ async function openAt(address: string) {
 }
 
 /* EVERY PAGE AND SHEET: [what, how to get there, its "<" name, its title, home bar under it]. */
-const SURFACES: Array<[string, () => Promise<void>, 'Back' | 'Close', RegExp | null, boolean]> = [
+const SURFACES: Array<[string, () => Promise<void>, 'Back' | 'Close' | null, RegExp | null, boolean]> = [
   /* The Kept list left this table on 2026-11-30: it is the days card, a
      dialog over the dimmed home with no header at all, left by "Back to now"
      at its foot. Held below, in its own describe. */
@@ -131,7 +137,8 @@ const SURFACES: Array<[string, () => Promise<void>, 'Back' | 'Close', RegExp | n
      moment alone. An agent's pages say whose. */
   /* The notepad's moment stands in its free top right corner (founder,
      2026-11-26: "put date on top right corner"), so its middle is empty. */
-  ['the notepad', () => openAt('/?compose=1'), 'Close', /^$/, false],
+  /* Its way out is the word Later (no aria-label: the word is its name). */
+  ['the notepad', () => openAt('/?compose=1'), null, /^$/, false],
   ['a saved note', openSavedNote, 'Back', /^[A-Z][a-z]{2} \d+, \d+:\d\d [AP]M$/, false],
   /* Principles' way home is the shared "<" on its own strip (founder,
      2026-11-26); it is tested in home-navigation. */
@@ -160,7 +167,7 @@ describe('every page and sheet draws the one header', () => {
     await openAt('/?compose=1');
     const right = headers()[0]!.querySelector('.waka-surface-right');
     expect(right?.querySelector('button'), 'the save flow offers a word top right').toBeNull();
-    expect(right?.querySelector('.waka-surface-when')?.textContent, 'the notepad\'s moment is not in its top right corner').toMatch(/^[A-Z][a-z]{2} \d+, \d+:\d\d [AP]M$/);
+    expect(right?.querySelector('.waka-surface-when')?.textContent, 'the notepad\'s day is not in its top right corner').toMatch(/^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d+$/);
     world!.unmount();
     await openAt('/?open=saves');
     expect(headers(), 'the days card grew a header, and with it a top right word').toHaveLength(0);

@@ -51,6 +51,10 @@ function share(text: string, url = '') {
 
 const bubbleText = () => world.container.querySelector('.jar-char-bubble')?.textContent ?? '';
 const field = () => world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text');
+/* THE PAGE, READ BACK AS ITS ONE TEXT (2026-11-30): the first line is the
+   title's field, and a url on a line of its own is drawn as a link card. */
+const page = () => [...world.container.querySelectorAll('.waka-compose-page textarea, .waka-compose-page .waka-compose-link-url')]
+  .map(node => node instanceof HTMLTextAreaElement ? node.value : node.textContent ?? '').filter(Boolean).join('\n');
 async function press(label: string) {
   const button = [...world.container.querySelectorAll<HTMLButtonElement>('button')].find(node => node.textContent?.trim() === label);
   expect(button, `no control named ${label}`).toBeTruthy();
@@ -67,7 +71,8 @@ it('offers the share in the bubble and leaves the notepad alone until asked', as
   expect(sessionStorage.getItem(SHARED_KEY), 'the share was left to be taken twice').toBeNull();
   expect(created.calls).toEqual([]);
   await press('Add words');
-  expect(field()!.value).toBe('a line someone sent me\nhttps://example.com/post');
+  expect(field()!.value).toBe('a line someone sent me');
+  expect(page()).toBe('a line someone sent me\nhttps://example.com/post');
   expect(created.calls, 'the share was saved without a press').toEqual([]);
 });
 
@@ -93,7 +98,9 @@ it('puts the share after what is already in the notepad, not over it', async () 
   share('https://example.com/later');
   world = await mountWorld(FACTS); await settle();
   await press('Add words');
-  expect(field()?.value).toBe('half a thought\n\nhttps://example.com/later');
+  /* The blank line between is the body's first (empty) line; the link is its card. */
+  expect(field()?.value).toBe('half a thought');
+  expect(world.container.querySelector('.waka-compose-link-url')?.textContent).toBe('https://example.com/later');
 });
 
 it('ignores a share left behind long ago', async () => {

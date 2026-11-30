@@ -30,6 +30,9 @@
      the world finally read in the same voice — see the note there for why
      they did not, and what the web build was actually rendering instead. */
   --waka-face: Jost, Pretendard, "Futura", "Century Gothic", sans-serif;
+  /* The dump-anything page's title and quotes only (2026-11-30, the chosen
+     mockups); see the withdrawn `--waka-read` below for why it is nowhere else. */
+  --waka-page-serif: Fraunces, Georgia, Pretendard, serif;
   /**
    * ═══ ONE FACE, AND A SERIF TRIED AND WITHDRAWN IN AN AFTERNOON ══════
    *
@@ -9481,5 +9484,278 @@ button.waka-days-light:focus-visible { outline: 1px solid color-mix(in srgb, var
 }
 @media (prefers-reduced-motion: reduce) {
   .jar-char-bubble-reaction { animation: none; }
+}
+}
+
+/* ═══ THE DUMP-ANYTHING PAGE (2026-11-30) ═════════════════════════════════
+   PLUMBING-LEVEL STYLES ONLY: the founder is choosing the composer's look
+   (J1 to J4) and this block is written to be replaced. It sets the page's
+   structure (a reading column, the big first line, pictures in a grid, a
+   link card, the "/" menu, the drop target) and the one behaviour that is
+   not a look: the tool row sits on a phone's keyboard. */
+@layer chrome {
+/* THE PAGE SCROLLS, THE ROW DOES NOT: the words take what the tool row
+   leaves, and scroll inside it, so the row stays at the foot (on a phone's
+   keyboard, see below) and never sits over a line being written. */
+.jar-seek.jar-inspiration-composer .jar-composer-body { overflow: hidden; }
+.jar-inspiration-composer .waka-compose-page {
+  display: flex; flex-direction: column; gap: var(--sp-12); flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  box-sizing: border-box; width: 100%; max-width: 40rem; margin-inline: auto; padding-bottom: var(--sp-24);
+}
+.jar-seek.jar-inspiration-composer .waka-compose-page .waka-compose-field {
+  /* min-height and max-height: the old single field's (`.jar-composer-text`,
+     which the first field still wears for the code that finds it) said 40vh. */
+  display: block; width: 100%; box-sizing: border-box; margin: 0; padding: 0; min-height: 0; max-height: none; height: auto;
+  border: 0; border-radius: 0; background: none; resize: none; overflow: hidden; outline: none;
+  color: var(--ink); font-family: var(--waka-face); font-weight: 300; font-size: var(--t-page-body); line-height: 1.7;
+}
+.jar-seek.jar-inspiration-composer .waka-compose-page .waka-compose-field::placeholder { color: var(--muted); font: inherit; letter-spacing: inherit; text-transform: none; }
+/* The first line, large, in the reading serif the chosen mockups set it in. */
+.jar-seek.jar-inspiration-composer .waka-compose-page .waka-compose-field--title {
+  font-family: var(--waka-page-serif); font-size: var(--t-page-title); line-height: 1.2;
+}
+.jar-seek.jar-inspiration-composer .waka-compose-page .waka-compose-field--quote {
+  padding-inline-start: var(--sp-20); box-shadow: inset 2px 0 0 var(--line);
+  font-family: var(--waka-page-serif); font-style: italic; font-size: var(--t-lead); line-height: 1.5;
+}
+.jar-inspiration-composer .waka-compose-pictures {
+  display: grid; gap: var(--sp-10); margin: 0; padding: 0; list-style: none;
+  grid-template-columns: repeat(var(--compose-across, 1), minmax(0, 1fr));
+}
+.jar-inspiration-composer .waka-compose-pictures[data-count="2"] { --compose-across: 2; }
+.jar-inspiration-composer .waka-compose-pictures[data-count="3"] { --compose-across: 3; }
+/* One picture alone is a whole image, soft-cornered, never cropped square. */
+.jar-inspiration-composer .waka-compose-pictures[data-count="1"] .jar-tile { aspect-ratio: auto; justify-self: start; width: fit-content; max-width: min(100%, 22rem); }
+.jar-inspiration-composer .waka-compose-pictures[data-count="1"] .jar-tile img { height: auto; max-height: min(340px, 50dvh); object-fit: contain; }
+.jar-inspiration-composer .waka-compose-pictures .jar-tile { border-radius: 16px; }
+.jar-inspiration-composer .waka-compose-things {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(96px, 100%), 1fr)); gap: var(--sp-10); margin: 0; padding: 0; list-style: none;
+}
+.jar-inspiration-composer .waka-compose-link { position: relative; display: flex; align-items: center; border-radius: 16px; background: var(--cell); }
+.jar-inspiration-composer .waka-compose-link-face {
+  display: flex; flex-direction: column; gap: var(--sp-4); flex: 1; min-width: 0; padding: var(--sp-14) var(--sp-16);
+  color: var(--ink); text-decoration: none;
+}
+.jar-inspiration-composer .waka-compose-link-site { font-size: var(--t-body); }
+.jar-inspiration-composer .waka-compose-link-url { overflow: hidden; color: var(--muted); font-size: var(--t-meta); text-overflow: ellipsis; white-space: nowrap; }
+.jar-inspiration-composer .waka-compose-x { flex: none; border: 0; background: none; color: var(--muted); }
+/* The menu floats under its line, over what follows (the bar included). */
+.jar-inspiration-composer .waka-compose-block { position: relative; }
+.jar-inspiration-composer .waka-compose-slash {
+  position: absolute; z-index: 5; top: 100%; left: 0;
+  display: flex; flex-direction: column; width: min(100%, 17.5rem); padding: var(--sp-8);
+  border-radius: 18px; background: var(--waka-raised);
+}
+.jar-inspiration-composer .waka-compose-slash[data-up] { top: auto; bottom: 100%; }
+.jar-inspiration-composer .waka-compose-slash-item {
+  display: flex; align-items: center; gap: var(--sp-12); min-height: var(--sp-44); padding: 0 var(--sp-12);
+  border: 0; border-radius: 12px; background: none; color: var(--muted); font-size: var(--t-body); text-align: start;
+}
+.jar-inspiration-composer .waka-compose-slash-item[data-active] { color: var(--ink); background: var(--cell); }
+.jar-inspiration-composer .waka-compose-drop {
+  position: absolute; z-index: 3; inset: var(--sp-16); display: grid; place-items: center; pointer-events: none;
+  border: 1.5px dashed var(--line); border-radius: 24px; color: var(--muted); font-size: var(--t-body);
+}
+.jar-inspiration-composer .waka-compose-mic { display: contents; }
+.jar-seek.jar-inspiration-composer .waka-compose-page .waka-compose-field--text { min-height: calc(var(--t-page-body) * 1.7); }
+/* "CLOSE TO" under the creature's reaction on home: the earlier save the
+   line noticed, as its picture or first words and its day. */
+.jar-char-bubble-close-to {
+  display: flex; align-items: center; gap: var(--sp-10); max-width: 100%; margin-top: var(--sp-8); padding: var(--sp-6) var(--sp-12) var(--sp-6) var(--sp-6);
+  border: 0; border-radius: 14px; background: color-mix(in srgb, currentColor 8%, transparent); color: inherit; font-size: var(--t-ui); text-align: start; cursor: pointer;
+}
+.jar-char-bubble-close-to-of { flex: none; opacity: .6; }
+.jar-char-bubble-close-to-photo { flex: none; width: 34px; height: 44px; overflow: hidden; border-radius: 7px; }
+.jar-char-bubble-close-to-photo img { width: 100%; height: 100%; object-fit: cover; }
+.jar-char-bubble-close-to-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jar-char-bubble-close-to-when { flex: none; opacity: .6; }
+/* ═══ THE TOOL ROW SITS ON THE KEYBOARD ═══════════════════════════════════
+   On a phone the layout viewport stays full height behind the on-screen
+   keyboard, so a page pinned to `inset: 0` puts its bar under the keys.
+   `DialogSurface` already tracks the VISUAL viewport for this surface; the
+   page takes that box instead, so its foot (the tool row) is the top of the
+   keyboard, and sits on the safe area when the keyboard is closed. The row
+   stays at the foot while the words scroll above it. */
+.jar-seek.jar-inspiration-composer[data-visual-viewport] {
+  top: var(--dialog-visible-top, 0px); bottom: auto; height: var(--dialog-visible-height, 100dvh); transform: none;
+}
+}
+
+/* ═══ THE PAPER AND THE PAGE (2026-11-30, the J boards the founder chose:
+   "a combination of 'A page to fill' and 'Paper on the night', with F's
+   bar, for both a quick thought and really writing, on mobile and
+   desktop") ═════════════════════════════════════════════════════════════
+   A quick thought is a small paper floating on the night, the bar under
+   it; past a quick thought the paper eases open into the page and the bar
+   docks at its foot. On a phone: Later and the day at the top, the paper
+   (or the whole page) under them, the bar on the keyboard. The paper's
+   values are the boards' own. */
+@layer chrome {
+body .jar-seek.jar-inspiration-composer[data-jar-chrome],
+body .jar-seek.jar-inspiration-composer[data-jar-chrome][data-visual-viewport] {
+  padding: 0;
+  background: var(--compose-night-desk);
+}
+.jar-seek.jar-inspiration-composer > .waka-compose-head:is(.waka-compose-head, #waka-surface-head) { display: none; }
+/* The header's way out is a word here: "Later", quiet, never boxed. */
+.waka-surface-back--word:is(.waka-surface-back--word, #waka-surface-head) {
+  width: auto; min-width: var(--sp-44); padding: 0 var(--sp-4); color: var(--compose-later); font-family: var(--waka-face); font-size: var(--t-body);
+}
+.jar-seek.jar-inspiration-composer .jar-composer-body {
+  display: flex; flex-direction: column; align-items: center; flex: 1 1 auto; min-height: 0;
+  width: 100%; max-width: none; margin: 0; padding: 0; overflow: hidden;
+}
+.jar-seek.jar-inspiration-composer .waka-compose-paper {
+  order: 1; box-sizing: border-box; display: flex; flex-direction: column; gap: var(--sp-16);
+  width: min(600px, calc(100% - var(--sp-28))); margin-top: max(var(--sp-24), 24vh); flex: 0 1 auto; min-height: 0;
+  padding: var(--sp-30) calc(var(--sp-32) + var(--sp-2)) var(--sp-26); border-radius: 24px;
+  background: var(--compose-paper);
+  box-shadow: var(--compose-paper-shadow);
+  /* MOTION EXPLAINS THE GROWTH: the paper widens, rises and lengthens from
+     where it is, so the page is visibly the same paper, opened. */
+  transition: width var(--compose-ease), margin-top var(--compose-ease), padding var(--compose-ease), flex-grow var(--compose-ease), border-radius var(--compose-ease);
+}
+.jar-seek.jar-inspiration-composer .jar-composer-body[data-open] .waka-compose-paper {
+  width: min(760px, calc(100% - var(--sp-28))); margin-top: var(--sp-36); flex-grow: 1; padding: var(--sp-48) var(--sp-64) var(--sp-24); border-radius: 26px;
+}
+.jar-seek.jar-inspiration-composer .waka-compose-paper .waka-compose-page {
+  flex: 0 1 auto; max-width: none; width: 100%; margin: 0; padding: 0; gap: var(--sp-16);
+}
+.jar-seek.jar-inspiration-composer .jar-composer-body[data-open] .waka-compose-page { flex: 1 1 auto; padding-bottom: var(--sp-24); gap: var(--sp-18); }
+.jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-page .waka-compose-field {
+  font-size: var(--t-page-quick); line-height: 1.55;
+}
+/* THE QUICK PAPER HUGS WHAT IS ON IT: at least two lines when empty, and
+   the empty line waiting under a picture takes no room until the caret is
+   in it. */
+.jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-page { min-height: calc(var(--t-page-quick) * 1.55 * 2); }
+.jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-block:has(> [data-tail]:not(:focus)) {
+  height: 0; margin-top: calc(-1 * var(--sp-16)); overflow: hidden;
+}
+.jar-seek.jar-inspiration-composer .waka-compose-day { color: var(--compose-quiet); font-size: var(--t-ui); }
+.jar-seek.jar-inspiration-composer .waka-compose-day--short { white-space: nowrap; }
+.jar-seek.jar-inspiration-composer .waka-compose-whisper {
+  order: 3; margin: var(--sp-18) 0 0; color: var(--compose-faint); font-size: var(--t-ui); text-align: center;
+}
+.jar-seek.jar-inspiration-composer .waka-compose-whisper--phone { display: none; }
+/* THE BAR: one floating pill, centred under the paper; docked at the foot
+   of the page once it opens. Its presses are dim glyphs; Save is the
+   outlined pebble with a lit edge, never filled. */
+.jar-seek.jar-inspiration-composer .jar-composer-body > .waka-note-bar {
+  order: 2; flex: none; align-self: center; width: auto; max-width: calc(100% - var(--sp-20)); min-height: 0;
+  margin: var(--sp-20) 0 0; padding: var(--sp-8); border-radius: 32px; background: var(--compose-bar);
+  box-shadow: var(--compose-bar-shadow);
+}
+.jar-seek.jar-inspiration-composer .jar-composer-body[data-open] > .waka-note-bar { margin: var(--sp-16) 0 var(--sp-28); }
+.jar-seek.jar-inspiration-composer .waka-note-bar .waka-note-bar-row { display: flex; align-items: center; flex-wrap: nowrap; gap: var(--sp-4); min-height: 0; }
+.jar-seek.jar-inspiration-composer .waka-note-bar .waka-note-bar-tools { display: flex; align-items: center; gap: var(--sp-4); margin: 0; }
+.jar-seek.jar-inspiration-composer .waka-note-bar .waka-note-bar-tools::after {
+  content: ""; width: 1px; height: var(--sp-22); margin: 0 var(--sp-6); background: var(--compose-rule);
+}
+.jar-seek.jar-inspiration-composer .waka-note-bar .waka-note-bar-state { flex: 0 1 auto; }
+.jar-seek.jar-inspiration-composer .waka-note-bar .waka-dock-tool:not(.waka-compose-save) {
+  width: var(--sp-44); height: var(--sp-44); min-width: var(--sp-44); min-height: var(--sp-44); padding: 0; border: 0; border-radius: 22px;
+  background: none; box-shadow: none; color: var(--compose-tool);
+}
+.jar-seek.jar-inspiration-composer .waka-note-bar .waka-dock-tool:not(.waka-compose-save) svg { width: var(--sp-20); height: var(--sp-20); }
+.jar-seek.jar-inspiration-composer .waka-note-bar .waka-dock-tool:not(.waka-compose-save):disabled { opacity: 0.4; }
+.jar-seek.jar-inspiration-composer .waka-note-bar .waka-compose-save.waka-dock-tool {
+  margin-inline-end: 0; width: auto; min-width: 0; height: var(--sp-44); min-height: var(--sp-44); padding: 0 var(--sp-24); border: 0; border-radius: 22px;
+  background: none; color: var(--ink); font-family: var(--waka-face); font-size: var(--t-body); font-weight: 400;
+  box-shadow: inset 0 0 0 1px var(--compose-edge), 0 0 22px var(--compose-glow);
+}
+.jar-seek.jar-inspiration-composer .waka-note-bar .waka-compose-save.waka-dock-tool:disabled { opacity: 0.45; box-shadow: inset 0 0 0 1px var(--compose-edge); }
+.jar-seek.jar-inspiration-composer .waka-compose-later {
+  min-height: var(--sp-44); padding: 0 var(--sp-16); border: 0; border-radius: 22px; background: none;
+  color: var(--compose-later); font-family: var(--waka-face); font-size: var(--t-body);
+}
+.jar-seek.jar-inspiration-composer .waka-compose-phone { display: none; }
+.jar-seek.jar-inspiration-composer .waka-compose-more { position: relative; }
+.jar-seek.jar-inspiration-composer .waka-compose-more-menu {
+  position: absolute; bottom: calc(100% + var(--sp-12)); left: 50%; transform: translateX(-50%); z-index: 6;
+  display: flex; flex-direction: column; min-width: 11rem; padding: var(--sp-8); border-radius: 18px; background: var(--waka-raised);
+}
+.jar-seek.jar-inspiration-composer .waka-compose-more-menu button:not(.waka-surface-back) {
+  display: flex; align-items: center; gap: var(--sp-12); min-height: var(--sp-44); padding: 0 var(--sp-12);
+  border: 0; border-radius: 12px; background: none; color: var(--ink); font-size: var(--t-body); text-align: start;
+}
+/* THE PICTURE'S ×: a small soft round mark, shown on hover or focus on a
+   desk and always there, quietly, on a phone. Its press stays 44px. */
+.jar-seek.jar-inspiration-composer .waka-compose-page .jar-tile .jar-tile-x {
+  top: 0; right: 0; width: var(--sp-44); height: var(--sp-44); min-width: var(--sp-44); min-height: var(--sp-44); padding: 0; border: 0; border-radius: 50%;
+  background: var(--compose-x);
+  color: var(--compose-x-ink); font-size: var(--t-input); line-height: 1; opacity: 0; transition: opacity 180ms var(--ease-settle);
+}
+.jar-seek.jar-inspiration-composer .waka-compose-page .jar-tile:hover .jar-tile-x,
+.jar-seek.jar-inspiration-composer .waka-compose-page .jar-tile:focus-within .jar-tile-x { opacity: 1; }
+.jar-seek.jar-inspiration-composer .waka-compose-pictures .jar-tile { border-radius: 12px; }
+.jar-seek.jar-inspiration-composer .jar-composer-body[data-open] .waka-compose-pictures[data-count="3"] .jar-tile,
+.jar-seek.jar-inspiration-composer .jar-composer-body[data-open] .waka-compose-pictures[data-count="2"] .jar-tile { aspect-ratio: auto; height: calc(var(--sp-96) + var(--sp-64)); }
+.jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-pictures { display: flex; gap: var(--sp-10); }
+.jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-pictures .jar-tile { width: var(--sp-96); height: calc(var(--sp-64) * 2); aspect-ratio: auto; max-width: none; }
+.jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-pictures .jar-tile img { height: 100%; max-height: none; object-fit: cover; }
+.jar-seek.jar-inspiration-composer .waka-compose-link { border-radius: 14px; background: var(--compose-card); }
+.jar-seek.jar-inspiration-composer .waka-compose-page .waka-compose-field--quote {
+  padding-inline-start: var(--sp-18); box-shadow: inset 2px 0 0 var(--compose-quote-rule); font-weight: 300; font-size: var(--t-lead);
+}
+
+/* MEASURED (Playwright, touch, 2026-11-30, at 1280x800, 440x956 and
+   390x844 with the keyboard emulated): the desk's floating paper and pill
+   leave 14px gutters at 628px and below, and the pill's four tools, Later
+   and Save do not fit a phone's keyboard row at all; under 900px the brief's
+   phone layout (Later and the day at the top, the bar on the keyboard)
+   takes over. 900 is the founder's stated break for this page. */
+@media (max-width: 899px) {
+  body .jar-seek.jar-inspiration-composer[data-jar-chrome],
+  body .jar-seek.jar-inspiration-composer[data-jar-chrome][data-visual-viewport] {
+    background: var(--compose-night-phone);
+  }
+  body .jar-seek.jar-inspiration-composer[data-jar-chrome][data-open],
+  body .jar-seek.jar-inspiration-composer[data-jar-chrome][data-visual-viewport][data-open] { background: var(--compose-page-ground); }
+  .jar-seek.jar-inspiration-composer > .waka-compose-head:is(.waka-compose-head, #waka-surface-head) {
+    display: grid; flex: none; box-sizing: border-box; width: 100%; height: auto; padding: calc(var(--sp-14) + env(safe-area-inset-top)) var(--sp-16) var(--sp-6);
+  }
+  .jar-seek.jar-inspiration-composer .waka-compose-day--long,
+  .jar-seek.jar-inspiration-composer .waka-compose-desk,
+  .jar-seek.jar-inspiration-composer .waka-compose-whisper--desk { display: none; }
+  /* Every press the same 44px box, its glyph centred, so the row is even. */
+  .jar-seek.jar-inspiration-composer .waka-dock-tool.waka-compose-phone { display: inline-grid; place-items: center; }
+  .jar-seek.jar-inspiration-composer .waka-compose-more.waka-compose-phone { display: inline-flex; }
+  .jar-seek.jar-inspiration-composer .waka-compose-whisper--phone { display: inline; }
+  .jar-seek.jar-inspiration-composer .waka-compose-paper {
+    width: calc(100% - var(--sp-28)); margin-top: var(--sp-6); padding: var(--sp-22) var(--sp-22) var(--sp-20); gap: var(--sp-14); border-radius: 22px;
+    box-shadow: var(--compose-paper-shadow-phone);
+  }
+  .jar-seek.jar-inspiration-composer .jar-composer-body[data-open] .waka-compose-paper {
+    width: 100%; margin-top: 0; padding: var(--sp-10) var(--sp-22) 0; border-radius: 0; background: none; box-shadow: none;
+  }
+  .jar-seek.jar-inspiration-composer .jar-composer-body[data-open] .waka-compose-page { gap: var(--sp-14); }
+  .jar-seek.jar-inspiration-composer .waka-compose-whisper { order: 2; margin-top: var(--sp-14); font-size: var(--t-meta); }
+  /* ON THE KEYBOARD: the page is the visual viewport (below), so the foot
+     of the column is the top of the keys; with them closed it sits on the
+     safe area. */
+  .jar-seek.jar-inspiration-composer .jar-composer-body > .waka-note-bar,
+  .jar-seek.jar-inspiration-composer .jar-composer-body[data-open] > .waka-note-bar {
+    order: 3; align-self: stretch; width: auto; max-width: none; margin: auto var(--sp-10) calc(var(--sp-10) + env(safe-area-inset-bottom));
+    padding: var(--sp-6) var(--sp-8); border-radius: 30px; box-shadow: var(--compose-bar-shadow-phone);
+  }
+  .jar-seek.jar-inspiration-composer .jar-composer-body[data-open] > .waka-note-bar { background: var(--compose-bar-open); }
+  .jar-seek.jar-inspiration-composer .waka-note-bar .waka-note-bar-row { gap: var(--sp-4); margin: 0; padding: 0; }
+  .jar-seek.jar-inspiration-composer .waka-note-bar .waka-note-bar-tools { gap: var(--sp-4); margin: 0; }
+  .jar-seek.jar-inspiration-composer .waka-note-bar .waka-note-bar-tools::after { display: none; }
+  .jar-seek.jar-inspiration-composer .waka-note-bar .waka-note-bar-state { flex: 1 1 auto; }
+  /* At the row's end, inside the bar: the shared bar leans its last press
+     12px out, which put the pebble's edge past the bar's. */
+  .jar-seek.jar-inspiration-composer .waka-note-bar .waka-compose-save.waka-dock-tool { margin-inline: auto 0; padding: 0 var(--sp-20); }
+  .jar-seek.jar-inspiration-composer .waka-compose-page .jar-tile .jar-tile-x { opacity: 0.8; }
+  .jar-seek.jar-inspiration-composer .jar-composer-body[data-open] .waka-compose-pictures[data-count="3"] .jar-tile,
+  .jar-seek.jar-inspiration-composer .jar-composer-body[data-open] .waka-compose-pictures[data-count="2"] .jar-tile { height: calc(var(--sp-96) + var(--sp-56) - var(--sp-2)); }
+  .jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-pictures .jar-tile { width: calc(var(--sp-88) + var(--sp-4)); height: calc(var(--sp-64) + var(--sp-56) + var(--sp-2)); }
+}
+@media (hover: none) {
+  .jar-seek.jar-inspiration-composer .waka-compose-page .jar-tile .jar-tile-x { opacity: 0.8; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jar-seek.jar-inspiration-composer .waka-compose-paper { transition: none; }
 }
 }

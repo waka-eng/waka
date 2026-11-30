@@ -1,7 +1,7 @@
 import type {OpeningSelection} from '../lib/conversation-opening';
 import { startJourney } from '../lib/journey-performance';
 import { ReadingBubbleText } from '../components/ReadingBubbleText';
-import { firstPhoto, onlyAttachments } from '../components/SavedPhoto';
+import { firstPhoto, onlyAttachments, SavedPhoto } from '../components/SavedPhoto';
 /**
  * WAKA — the world. Home, at `/`.
  *
@@ -108,7 +108,7 @@ import type { ApiSignalReviewEvidence } from '../lib/api/signals';
 import { InspirationAttachments } from '../components/InspirationAttachments';
 import type { InspirationDraftMedia } from '../lib/inspiration-draft-store';
 import type { CreateInspirationRequest } from '../lib/api';
-import { fetchSaveReaction, fetchUnsaidReaction, markReactionSaid, fetchWeeklyLine, type ApiWeeklyLine } from '../lib/api';
+import { fetchInspiration, fetchSaveReaction, fetchUnsaidReaction, markReactionSaid, fetchWeeklyLine, type ApiWeeklyLine } from '../lib/api';
 import { WeeklyCard } from '../components/WeeklyCard';
 import { IntroductionBubble, IntroductionChat, IntroductionPreview, IntroductionScene, introOnHome } from '../components/IntroductionVisit';
 import { useIntroductions } from '../lib/introductions';
@@ -5265,6 +5265,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      2026-11-09): Keep as draft or Discard, in the creature's bubble on the
      notepad (`LeaveAsk` in `InspirationComposer`). An empty note just leaves. */
   const [leaveAsking, setLeaveAsking] = useState(false);
+  const leaveAskingRef = useRef(leaveAsking); leaveAskingRef.current = leaveAsking;
   useEffect(() => { if (!mouthOpen) setLeaveAsking(false); }, [mouthOpen]);
   /* Forgotten by the two ways a note ends — kept, or folded away as a
      draft — and not by the notepad merely being closed, which it also is
@@ -5965,6 +5966,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     catch (reason) { sayMouthProblem(draftProblem(reason)); }
   };
 
+  const saveAsDraftRef = useRef(saveAsDraft); saveAsDraftRef.current = saveAsDraft;
   const onMouthKey = useCallback(
     (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
       /* The world's keyboard lives on `window` and claims the arrows, Escape
@@ -5974,9 +5976,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
       e.stopPropagation();
       if (e.key === "Escape") {
         e.preventDefault();
-        /* ESCAPE IS THE "<" (nav system R3): the same handler, so a note
-           with something in it asks Keep as draft / Discard here too. */
-        backPageRef.current();
+        /* ESCAPE IS LATER (2026-11-30, the J boards): it keeps the draft and
+           goes home, as the word "Later" does. A question already open is
+           put away instead. */
+        if (leaveAskingRef.current) { setLeaveAsking(false); return; }
+        saveAsDraftRef.current();
         return;
       }
       if (e.key !== "Enter") return;
@@ -6008,7 +6012,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
      growing line by line until it hits a ceiling. */
   useLayoutEffect(() => {
     const el = mouthFieldRef.current;
-    if (!el) return;
+    /* THE WRITING PAGE'S FIELDS SIZE THEMSELVES (`ComposeBlocks`, one owner):
+       clearing their height here hid every line after the first. */
+    if (!el || el.classList.contains('waka-compose-field')) return;
     if (mouthLong) {
       el.style.height = "";
       return;
@@ -6039,7 +6045,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
   useEffect(() => {
     if (!mouthOpen) return;
     const el = mouthFieldRef.current;
-    if (!el || document.activeElement === el) return;
+    /* A page field's caret is its own (`ComposeBlocks` puts it back). */
+    if (!el || document.activeElement === el || el.classList.contains('waka-compose-field')) return;
     el.focus();
     const at = Math.min(mouthCaretRef.current, el.value.length);
     el.setSelectionRange(at, at);
@@ -6445,7 +6452,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
      the words it read, as before. */
   /* Keyed on the save's beat as well as its id, so each "Saved" waits for
      its own line and never shows the one before it. */
-  const [saveReaction, setSaveReaction] = useState<{ id: string; beat: number; line: string | null; done: boolean } | null>(null);
+  /* `closeTo`: the earlier save the line itself noticed and cited
+     (`connectsTo`, checked by `gateSaveReaction` against the person's own
+     recent saves). See "CLOSE TO" below. */
+  const [saveReaction, setSaveReaction] = useState<{ id: string; beat: number; line: string | null; done: boolean; closeTo?: string | null } | null>(null);
   const keptMedia = Boolean(visibleInspiration && visibleInspiration.attachments.some(item => item.type === 'image' || item.type === 'link' || item.type === 'audio'));
   const reactTo = charSay === say('worldBubbleKept') && !standingAsAgent && !offline && visibleInspiration && !visibleInspiration.late && (visibleInspiration.own.trim() || keptMedia) ? visibleInspiration.id : null;
   useEffect(() => {
@@ -6458,7 +6468,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     lateAsked.current = false;
     setSaveReaction({ id: reactTo, beat, line: null, done: false });
     void (async () => {
-      let line: string | null = null;
+      let line: string | null = null, closeTo: string | null = null;
       try {
         let answer = await fetchSaveReaction(reactTo, profile);
         for (const wait of waits) {
@@ -6466,14 +6476,36 @@ const RETRY_READ_LIMIT_MS = 20_000;
           await new Promise(resolve => window.setTimeout(resolve, wait));
           if (live) answer = await fetchSaveReaction(reactTo, profile);
         }
-        if (answer.phase === 'ready') line = answer.line;
+        if (answer.phase === 'ready') { line = answer.line; closeTo = answer.connectsTo?.[0] ?? null; }
       } catch { /* the bubble keeps "Saved"; nothing generic stands in */ }
-      if (live) setSaveReaction({ id: reactTo, beat, line, done: true });
+      if (live) setSaveReaction({ id: reactTo, beat, line, done: true, closeTo });
     })();
     return () => { live = false; };
   }, [reactTo, keptSaves, keptMedia, memoryScope?.profileId]);
   const ownReaction = saveReaction && saveReaction.id === visibleInspiration?.id && saveReaction.beat === keptSaves ? saveReaction : null;
   const keptReaction = ownReaction?.line ?? null;
+  /* ═══ "CLOSE TO" (founder, 2026-11-30: "after it saves, the creature
+     reacts to it and says stuff like 'Oh, this is close to this'") ═══════
+     The reaction already knows: the one queued model call that wrote the
+     line may cite up to three of the person's last eight saves it noticed a
+     connection with, and `gateSaveReaction` keeps a citation only when the
+     line is grounded in it. So the bubble shows the first cited save under
+     the line, as its picture or first words and its day, and a press opens
+     it. Read with one plain GET of that save: no model is asked anything
+     here, and nothing is shown when the line cited nothing. */
+  const closeToId = ownReaction?.line && charSay === say('worldBubbleKept') ? ownReaction.closeTo ?? null : null;
+  const [closeTo, setCloseTo] = useState<{ id: string; words: string; photoId: string | null; capturedMs: number } | null>(null);
+  useEffect(() => {
+    if (!closeToId || closeTo?.id === closeToId) return undefined;
+    let live = true;
+    void fetchInspiration(closeToId, memoryScope?.profileId ? { profile: memoryScope.profileId } : {}).then(row => {
+      if (!live) return;
+      const detail = toInspirationDetail(row);
+      setCloseTo({ id: row.id, words: detail.preview, photoId: row.attachments?.find(item => item.type === 'image')?.id ?? null, capturedMs: detail.capturedMs });
+    }).catch(() => { /* a save gone since: the line stands alone */ });
+    return () => { live = false; };
+  }, [closeToId, memoryScope?.profileId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const closeToShown = closeToId && closeTo?.id === closeToId ? closeTo : null;
   /** Still looking for a picture's line: the bubble holds on "Saved". */
   const reactionPending = keptMedia && Boolean(reactTo) && !ownReaction?.done;
   /* ONCE SAID, NEVER AGAIN. A reaction the bubble said is marked on the
@@ -6511,7 +6543,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       setRecentInspiration({ owner, id: late.inspirationId, text: late.text, own: late.text, attachments: [], late: true });
       const beat = keptBeatRef.current + 1;
       setKeptSaves(beat);
-      setSaveReaction({ id: late.inspirationId, beat, line: late.line, done: true });
+      setSaveReaction({ id: late.inspirationId, beat, line: late.line, done: true, closeTo: late.connectsTo?.[0] ?? null });
       setCharSay(say('worldBubbleKept'));
     }).catch(() => { /* nothing to say; the next visit asks again */ });
     return () => { live = false; };
@@ -8144,24 +8176,15 @@ const RETRY_READ_LIMIT_MS = 20_000;
      save as draft option on this page. perhaps dropdown arrow next to save
      button and have save as draft as text") ═══ The arrow opens one word
      above it; the draft keeps the words and goes home. */
-  const [draftMenu, setDraftMenu] = useState(false);
-  useEffect(() => { if (!mouthOpen) setDraftMenu(false); }, [mouthOpen]);
+  /* ═══ THE SAVE PEBBLE (2026-11-30, the J boards) ═══ "Save" in words, an
+     outlined pebble with a lit edge, never filled and never the disk.
+     "Save as draft" under a chevron went with it: "Later", in the corner on
+     a phone and beside Save on the page, keeps the draft. */
   const noteBarSave = (
-    <span className="waka-save-split">
-      <button type="button" className="waka-dock-tool waka-dock-tool--keep waka-dock-save waka-note-bar-action"
-        aria-label={say('worldKeep')}
-        title={whyNotKeeping ? say(whyNotKeeping) : say('worldKeep')}
-        disabled={!composerCanKeep}
-        onClick={() => { void keepIt(); }}><HomeActionIcon kind="keep" /></button>
-      <button type="button" className="waka-save-more" aria-label={say('worldLeaveKeepDraft')} aria-haspopup="menu" aria-expanded={draftMenu}
-        disabled={!composerHasWords} onClick={() => setDraftMenu(open => !open)}>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6" /></svg>
-      </button>
-      {draftMenu ? <span className="waka-save-menu" role="menu"
-        onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setDraftMenu(false); } }}>
-        <button type="button" role="menuitem" autoFocus onClick={() => { setDraftMenu(false); saveAsDraft(); }}>{say('worldLeaveKeepDraft')}</button>
-      </span> : null}
-    </span>
+    <button type="button" className="waka-dock-tool waka-dock-tool--keep waka-dock-save waka-note-bar-action waka-compose-save"
+      aria-label={say('worldKeep')} title={whyNotKeeping ? say(whyNotKeeping) : undefined}
+      disabled={!composerCanKeep}
+      onClick={() => { void keepIt(); }}>{say('worldKeep')}</button>
   );
   const noteBarState = (<>
                 {/* (Dictation has no line here: while it listens the bar is
@@ -10510,6 +10533,19 @@ const RETRY_READ_LIMIT_MS = 20_000;
                      So a save with words is answered with a question, and
                      the act under it is the chat about it. */
                   charSay === say('worldBubbleKept') && keptReaction ? <span key={keptReaction} className="jar-char-bubble-reaction">{keptReaction}</span> : companionLine}</span>}
+                {charSay === say('worldBubbleKept') && keptReaction && closeToShown ? (
+                  <button type="button" className="jar-char-bubble-close-to" data-close-to={closeToShown.id}
+                    /* OPENS THAT SAVE, as the days card opens one: its own
+                       address (`?open=saves&note=`), so Back steps to the days
+                       and the browser's Back returns here. */
+                    onClick={() => { const nav = viewNavigationRef.current;
+                      nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', note: closeToShown.id, compose: false, conversationId: null }); }}>
+                    <span className="jar-char-bubble-close-to-of">{say('worldCloseTo')}</span>
+                    {closeToShown.photoId ? <SavedPhoto id={closeToShown.photoId} className="jar-char-bubble-close-to-photo" /> : null}
+                    <span className="jar-char-bubble-close-to-words">{closeToShown.words}</span>
+                    <span className="jar-char-bubble-close-to-when">{dateWords(closeToShown.capturedMs, Date.now(), locale)}</span>
+                  </button>
+                ) : null}
                 {/* ═══ CHAT WHEN THERE IS SOMETHING, SAVE WHEN THERE IS NOT ══
                     Founder, of "Quiet lately — Let's talk about it":
                     "determine when it's appropriate to say 'lets chat about
@@ -10926,6 +10962,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
           onChooseRecording={useNew => { composerDraft.chooseRecording(useNew); setMouthNote(''); void composerDraft.flush().catch(reason => sayMouthProblem(draftProblem(reason))); }}
           locale={locale} ready={composerDraft.ready} fileDraftsAvailable={composerDraft.available} busy={preparingInspiration || checkingFiles}
           uploadingId={uploadingMediaId} error={mouthNote || (composerDraft.error ? say(composerDraft.error) : '')}
+          placements={composerDraft.draft.placements} onPlacements={composerDraft.updatePlacements} draftKey={composerDraft.draft.id}
+          onTextFrom={update => {
+            /* The draft's words as they are now (dictation may have added
+               some since the press that asked for this). */
+            const next = update(composerDraft.current.current.text);
+            if (!next) return;
+            mouthCaretRef.current = next.caret; draftRef.current = next.text; setDraft(next.text); setMouthNote('');
+          }}
           save={inspirationSave} recording={recording} inputRef={mouthFieldRef}
           onText={(text, caret) => { mouthCaretRef.current = caret; draftRef.current = text; setDraft(text); setMouthNote(''); }}
           onFiles={files => { void addInspirationFiles(files); }}

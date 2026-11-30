@@ -33,14 +33,16 @@
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { DialogSurface } from './DialogSurface';
-import { Companion } from './Companion';
+import { SurfaceHeader, useNativeBack } from './SurfaceHeader';
+import { ComposeBlocks, type ComposeActions, type SlashChoice } from './ComposeBlocks';
+import { linkLineUrl, type Placement } from '../lib/compose-blocks';
+import { pageDay } from '../lib/words';
 import { NoteBar, NoteBarAttach } from './NoteBar';
 import { ListeningView } from './ListeningView';
 import type { Dictation } from '../lib/use-dictation';
 import { ReadWordsQuote, type ReadWords } from './ImageWords';
 import type { FixOutcome } from '../lib/use-image-words';
 import { HomeActionIcon } from './HomeActionIcon';
-import { NotePage } from './NotePage';
 import { AuthoredSaveNotice } from './AuthoredSaveNotice';
 import {inspirationWithPendingLink} from '../lib/inspiration-input';
 import { fileSizeWords } from '../lib/api/file-accept';
@@ -236,16 +238,12 @@ function MediaPreview({ item, recording = false, label, previewFailed }: { item:
 }
 export type { ReadWords } from './ImageWords';
 
-/** The creature, small, beside what it says. ALWAYS THE APP'S OWN
-    CHARACTER (founder: "all characters should be this app's real
-    character") — `Companion`, the grain-textured rest pose the login page
-    draws — never a figure drawn in CSS. */
-function CreatureLine({ children }: { children: ReactNode }) {
-  return <div className="waka-note-line">
-    <span className="waka-note-creature" aria-hidden="true"><Companion size={32} label="" pressable={false} /></span>
-    <p className="waka-note-says">{children}</p>
-  </div>;
-}
+/* ═══ NO CREATURE ON THIS PAGE (founder, 2026-11-30) ═══════════════════════
+   "The save should focus on saving. I don't want the creature to react to it
+   just yet." `CreatureLine` — the creature, small, saying "Want to say why?"
+   over a share that arrived — went: nothing on the save page speaks. The
+   creature answers a save on home, afterwards, with its one-line reaction
+   and the past save this one is close to. */
 
 /**
  * ═══ "<" ASKS, WHEN THERE IS SOMETHING TO LOSE ═══════════════════════════
@@ -299,37 +297,22 @@ function LeaveAsk({ question, keepLabel, discardLabel, stayLabel, failed, failed
   </div>;
 }
 
-/** The picture the note is about, as large as the page allows. */
-/* ═══ A PICTURE THAT CANNOT BE DRAWN IS NOT DRAWN LARGE (founder, 2026-11-09:
-   a restored draft's photo stood as "a big empty dark preview with an ×") ═══
-   A restored file the browser cannot decode (a HEIC outside Safari, a blob
-   the store gave back unreadable or empty) used to keep the whole 340px frame
-   with nothing in it. Now the frame says so (`onBroken`) and the page puts
-   that file on the shelf instead, as a named tile with its ×, so it is still
-   there to keep or remove and never a blank box. */
-function HeroPhoto({ item, name, removeLabel, disabled, onRemove, onBroken }: {
-  item: InspirationDraftMedia; name: string; removeLabel: string; disabled: boolean; onRemove: () => void;
-  onBroken: () => void;
-}) {
-  const [url, setUrl] = useState('');
-  const broken = useRef(onBroken); broken.current = onBroken;
-  useEffect(() => {
-    if (!item.blob) return;
-    const value = URL.createObjectURL(item.blob); setUrl(value);
-    return () => URL.revokeObjectURL(value);
-  }, [item.blob]);
-  return <figure className="waka-note-hero">
-    {url ? <img src={url} alt={name} onError={() => broken.current()} /> : null}
-    <button type="button" className="waka-note-hero-x" aria-label={removeLabel} disabled={disabled} onClick={onRemove}>
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" /></svg>
-    </button>
-  </figure>;
-}
+/* `HeroPhoto` WENT WITH THE DUMP-ANYTHING PAGE (2026-11-30): the first
+   picture no longer stands apart, large, with the rest on a shelf. Every
+   picture sits where it was added, several together as a grid, and one on
+   its own as a whole soft-cornered image (`ComposeBlocks`). */
 
 export function InspirationComposer(props: {
   owner?: string;
   noticeInDock?: boolean;
   text: string; media: InspirationDraftMedia[]; locale: SupportedLocale;
+  /** Where the page draws each picture, recording and file (the draft's
+      device-only `placements`; never in `text`). */
+  placements?: Placement[]; onPlacements?: (update: (placements: Placement[], text: string) => Placement[]) => void;
+  /** Writes into the draft's current words (see `ComposeBlocks`). */
+  onTextFrom?: (update: (text: string) => { text: string; caret: number } | null) => void;
+  /** The draft's identity, so a late answer for another draft is dropped. */
+  draftKey?: string;
   linkText: string; onLinkText: (value:string)=>void;
   ready: boolean; fileDraftsAvailable: boolean; busy: boolean; error: string; uploadingId: string | null;
   save: ReturnType<typeof useAuthoredSave>; recording: ReturnType<typeof useAudioRecording>;
@@ -446,20 +429,43 @@ export function InspirationComposer(props: {
   };
   const say = (key: Parameters<typeof t>[1]) => t(props.locale, key);
   const bodyRef = useRef<HTMLDivElement>(null);
-  /* THE HERO: the first picture that can be shown, shown large; anything
-     else (another photo, a recording, a file, one that needs attention)
-     stays on the shelf of tiles under it. */
-  const [broken, setBroken] = useState<ReadonlySet<string>>(() => new Set());
-  const hero = props.media.find(item => item.type === 'image' && item.blob && item.blob.size > 0 && !broken.has(item.id)
-    && !item.validationError && !item.uploadError) ?? null;
-  const shelf = hero ? props.media.filter(item => item !== hero) : props.media;
-  /* ═══ NO QUESTION OVER A PICTURE (founder, 2026-11-10) ═══════════════
-     "It's a chat that it's asking but my response is a note." The creature
-     asked "What about it stuck with you?" over every photo, a chat line
-     whose answer was never a chat reply. The page is a note: the picture,
-     and "Add a few words…" under it. A picture whose words could not be read
-     says nothing about that either (founder, 2026-11-12). */
-  const line = !hero && props.arrival ? say('worldShareArrived') : null;
+  /* The share that arrived from another app keeps its two acts; the
+     creature's question over it went (no creature on this page). */
+  const attach = useRef<{ photos: () => void; files: () => void }>(null);
+  const micBox = useRef<HTMLSpanElement>(null);
+  /* THE "/" MENU'S PICTURE, FILE AND VOICE are the bar's own presses,
+     pressed from the menu inside the same keystroke, so the chooser and
+     the microphone open exactly as they do from the bar. */
+  const slash = (choice: Exclude<SlashChoice, 'quote' | 'link'>) => {
+    if (blocked) return;
+    if (choice === 'picture') attach.current?.photos();
+    else if (choice === 'file') attach.current?.files();
+    else micBox.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.click();
+  };
+  /* PASTE AS A PRESS (phones, where a long-press is the only other way):
+     reads the clipboard when the browser allows it, pictures first; when
+     it does not, the field takes focus so the system paste is one press. */
+  const pasteFromClipboard = async () => {
+    const field = bodyRef.current?.querySelector<HTMLTextAreaElement>('.waka-compose-field:focus')
+      ?? [...(bodyRef.current?.querySelectorAll<HTMLTextAreaElement>('.waka-compose-field') ?? [])].pop();
+    try {
+      const items = await navigator.clipboard.read();
+      const files: File[] = [];
+      for (const item of items) for (const type of item.types) if (type.startsWith('image/')) {
+        const blob = await item.getType(type);
+        files.push(new File([blob], '', { type }));
+      }
+      if (files.length) { props.onFiles(files); return; }
+      const words = (await navigator.clipboard.readText()).trim();
+      if (words && field) {
+        field.focus();
+        const at = field.selectionStart, end = field.selectionEnd;
+        const data = new DataTransfer(); data.setData('text/plain', words);
+        const event = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true });
+        if (field.dispatchEvent(event)) { field.setRangeText(words, at, end, 'end'); field.dispatchEvent(new Event('input', { bubbles: true })); }
+      }
+    } catch { field?.focus(); }
+  };
   /* `invalidFiles` AND `empty` WENT WITH THE SAVE BUTTON. Both existed only
      to decide whether that button was there and whether it was pressable;
      the bar asks the same two questions now and asks them of the draft
@@ -503,7 +509,54 @@ export function InspirationComposer(props: {
      dragging out of the WINDOW gives a null `relatedTarget`, which
      `contains` reports as outside, so that case still clears. */
   const overheadOff = () => setOverhead(false);
-  return <DialogSurface className="jar-seek jar-inspiration-composer" modal={false} motion="modal" aria-label={say('worldCaptureInspiration')} onClose={props.onBack} escapeLeavesAsModal={false} data-jar-chrome="1"
+  /* ═══ A SMALL PAPER THAT OPENS INTO A PAGE (founder, 2026-11-30, the J
+     boards: "for both a quick thought and really writing") ═══════════════
+     A quick thought is a small paper floating on the night, with the bar
+     under it. It opens into the page once it is plainly more than a quick
+     thought: past about four lines, a second attachment, a quote or a link
+     card, or a press on "Open as a page" (which also makes room for a
+     title). Once open it stays open while the note is open; it never folds
+     back under somebody's hands. Motion carries the growth from where the
+     paper is (`claims.css`); with reduced motion it is simply there. */
+  const extras = props.media.filter(item => !item.id.startsWith('text-link:')).length;
+  const words = props.text;
+  const wordLines = words.split('\n');
+  const grown = wordLines.length > 4 || words.length > 220 || extras >= 2 || wordLines.some(line => line.startsWith('> ') || Boolean(linkLineUrl(line)));
+  const [opened, setOpened] = useState(grown);
+  useEffect(() => { if (grown) setOpened(true); }, [grown]);
+  /* The first line is a title only on the open page, and only when it is
+     short enough to be one: a long first paragraph stays words. */
+  const firstLine = props.text.split('\n')[0] ?? '';
+  const titled = opened && firstLine.length <= 80 && (props.text.includes('\n') || !firstLine);
+  const page = useRef<ComposeActions>(null);
+  const [more, setMore] = useState(false);
+  const moreButton = useRef<HTMLButtonElement>(null), moreMenu = useRef<HTMLSpanElement>(null);
+  /* ═══ MORE IS A MENU, AND BEHAVES LIKE ONE (code review, 2026-11-30) ═══
+     Opening it puts focus on its first item; Escape closes it (and only
+     it) and gives focus back to More; a press anywhere outside closes it. */
+  useEffect(() => {
+    if (!more) return undefined;
+    moreMenu.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+    const outside = (event: PointerEvent) => {
+      if (moreMenu.current?.contains(event.target as Node) || moreButton.current?.contains(event.target as Node)) return;
+      setMore(false);
+    };
+    document.addEventListener('pointerdown', outside, true);
+    return () => document.removeEventListener('pointerdown', outside, true);
+  }, [more]);
+  const later = () => { if (!discarding) props.onClose(); };
+  /** Whose page this is, when it is not the person's own, beside the day. */
+  /* THE SYSTEM'S BACK STILL ASKS. A phone's back gesture (Android's back,
+     iOS's edge swipe in the app) is a leave somebody did not choose by
+     pressing Later, so it keeps the old question: Save as draft, Discard or
+     Stay (`LeaveAsk`, through `onBack`). It is also where Discard lives now. */
+  useNativeBack(props.onBack, props.gesture ?? null);
+  const owner = (day: string) => props.owner ? `${props.owner} · ${day}` : day;
+  return <DialogSurface className="jar-seek jar-inspiration-composer" modal={false} motion="modal" aria-label={say('worldCaptureInspiration')}
+    /* ESCAPE IS LATER (2026-11-30): it keeps the draft and goes home, the same
+       as the word in the corner. */
+    onClose={asking ? stay : later} escapeLeavesAsModal={false} data-jar-chrome="1"
+    data-open={opened ? '1' : undefined}
     data-dropping={overhead ? '1' : undefined}
     onDragOver={event => {
       if (!event.dataTransfer.types.includes('Files')) return;
@@ -513,45 +566,64 @@ export function InspirationComposer(props: {
     onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) overheadOff(); }}
     onDragEnd={overheadOff}
     onDrop={event => { overheadOff(); if (event.dataTransfer.files.length) { event.preventDefault(); if (!blocked) props.onFiles([...event.dataTransfer.files]); } }}>
-    {/* ═══ THE TOP IS `NotePage`'S NOW, AND SO IS THE SAVED NOTE'S ═══════
-        Founder: "make sure that when I'm entering from create new
-        inspiration or my past inspiration, it's using the exact same
-        component, and I'm liking the new inspiration component a lot more."
-
-        The way back and the moment were written out here and again in
-        `SavesOverlay`, and the two copies had drifted apart in every
-        particular — see that component's header for the inventory. This
-        page is the one the founder prefers, so it is this page's chrome
-        that both now render.
-
-        Nothing trails the moment now: the "⋯" and its one item, Discard,
-        became the "<"'s question (see `LeaveAsk`). */}
-    <NotePage locale={props.locale} whenMs={when.current} owner={props.owner} back={{ kind: 'close', onBack: props.onBack }} gesture={props.gesture}>
-    <div ref={bodyRef} className="jar-composer-body" data-hero={hero ? '1' : undefined}>
-    {/* ═══ THE PICTURE IS THE POST (design E3) ═══════════════════════════════
-        A screenshot or photo stands large with the creature's question over
-        it; the note under it is optional. A share from another app (F5) is
-        asked about the same way. */}
-    {line ? <CreatureLine>{line}</CreatureLine> : null}
-    {props.arrival && !hero ? <div className="waka-note-arrival">
-      <button type="button" className="waka-note-arrival-act" onClick={() => bodyRef.current?.querySelector<HTMLTextAreaElement>('.jar-composer-text')?.focus()}>{say('worldShareAddNote')}</button>
+    {/* ═══ AND NOW IT SAYS SO (founder, 2026-11-30, choosing "Dump
+        anything") ═══ A soft dashed line over the whole page, with the one
+        sentence that says what it takes, while something is held over it
+        and only then. */}
+    {overhead ? <div className="waka-compose-drop" aria-hidden="true"><span>{say('worldComposeDrop')}</span></div> : null}
+    {/* ═══ NO CORNER X (2026-11-30) ═══ "Later" stands where the X stood on a
+        phone and keeps the draft; on a desk it is in the bar, and Escape is
+        Later too. The day is the page's own first line on a desk and the
+        phone's top corner: the shared header, whose way out says "Later"
+        here (`SurfaceHeader`'s 'later'), hidden on a desk where Later is in
+        the bar. */}
+    <SurfaceHeader className="waka-compose-head" locale={props.locale} back={{ kind: 'later', onBack: later }} gesture={null}
+      srTitle={owner(pageDay(when.current, props.locale))}
+      right={<span className="waka-surface-when waka-compose-day waka-compose-day--short" aria-hidden="true">{owner(pageDay(when.current, props.locale, true))}</span>} />
+    <div ref={bodyRef} className="jar-composer-body" data-open={opened ? '1' : undefined}>
+    {/* A PRESS ON THE PAPER'S EMPTY PART WRITES AT ITS END: the line waiting
+        under a picture takes no room until it is in use, so the paper
+        itself is where you tap to carry on. */}
+    <div className="waka-compose-paper" onMouseDown={event => {
+      if (event.target !== event.currentTarget && !(event.target as Element).classList?.contains('waka-compose-page')) return;
+      const fields = [...(bodyRef.current?.querySelectorAll<HTMLTextAreaElement>('.waka-compose-field') ?? [])];
+      const last = fields[fields.length - 1];
+      if (!last) return;
+      event.preventDefault(); last.focus(); last.setSelectionRange(last.value.length, last.value.length);
+    }}>
+    <span className="waka-compose-day waka-compose-day--long">{owner(pageDay(when.current, props.locale))}</span>
+    {/* A share from another app (F5) still offers its two acts. */}
+    {props.arrival && !props.media.some(item => item.type === 'image') ? <div className="waka-note-arrival">
+      <button type="button" className="waka-note-arrival-act" onClick={() => [...(bodyRef.current?.querySelectorAll<HTMLTextAreaElement>('.waka-compose-field') ?? [])].pop()?.focus()}>{say('worldShareAddNote')}</button>
       <button type="button" className="waka-note-arrival-act" disabled={blocked} onClick={submit}>{say('worldShareThatsAll')}</button>
     </div> : null}
-    {hero ? <HeroPhoto item={hero} name={attachmentLabel(props.locale, hero.type, hero.name)} disabled={blocked}
-      removeLabel={formatMessage(props.locale, 'worldComposerRemoveFile', { name: attachmentLabel(props.locale, hero.type, hero.name) })}
-      onRemove={() => props.onRemove(hero.id)}
-      onBroken={() => setBroken(previous => new Set(previous).add(hero.id))} /> : null}
-    {hero && props.readWords ? <ReadWordsQuote words={props.readWords} locale={props.locale} onFix={props.onFixReadWords} disabled={blocked} /> : null}
-    {/* ═══ THE WORDS ARE WRITTEN ON THE PAGE, NOT IN A BOX ════════════════
-        Founder, 2026-11-09: "notepad feels so 답답해." The words sat in a big
-        dark card, a box inside the page, with the tools along its foot. The
-        card went: you write straight on the page, in a readable column with
-        wide margins, and the tools float under it as one small pill. */}
-    {props.listening ? null : <textarea ref={props.inputRef} className="jar-mouth-field jar-composer-text" autoFocus rows={hero ? 1 : 4} value={props.text} readOnly={blocked}
-      aria-label={say('worldCaptureInspiration')}
-      placeholder={hero ? say('worldNotePlaceholder') : say('worldCapturePrompt')}
-      onChange={event => props.onText(event.target.value, event.target.selectionStart ?? event.target.value.length)} onKeyDown={props.onKeyDown}
-      onPaste={event => { if (event.clipboardData.files.length) { event.preventDefault(); if (!blocked) props.onFiles([...event.clipboardData.files]); } }} />}
+    {/* ═══ THE PAGE (founder, 2026-11-30: "a notion page where I really want
+        to fill it in", "make it easy to dump anything") ═══════════════════
+        The words, an optional big first line once it is a page, and every
+        picture, link, recording and file where it was added. See
+        `ComposeBlocks` and `lib/compose-blocks.ts`. */}
+    {props.listening ? null : <ComposeBlocks text={props.text} media={props.media} placements={props.placements} onPlacements={props.onPlacements ?? (() => undefined)} onTextFrom={props.onTextFrom} draftKey={props.draftKey} locale={props.locale} readOnly={blocked}
+      titled={titled} actions={page}
+      inputRef={props.inputRef} onText={props.onText} onKeyDown={props.onKeyDown}
+      onFiles={files => { if (!blocked) props.onFiles(files); }}
+      onSlash={slash}
+      removeLinkLabel={site => formatMessage(props.locale, 'worldComposeRemoveLink', { site })}
+      afterFirstPicture={props.readWords ? <ReadWordsQuote words={props.readWords} locale={props.locale} onFix={props.onFixReadWords} disabled={blocked} /> : null}
+      renderMedia={item => {
+        const name = attachmentLabel(props.locale, item.type, item.name);
+        return <MediaTile item={item} name={name} disabled={blocked}
+          recording={props.recording.phase !== 'idle'}
+          uploading={props.uploadingId === item.id}
+          removeLabel={formatMessage(props.locale, 'worldComposerRemoveFile', { name })}
+          retryLabel={formatMessage(props.locale, 'worldComposerRetryFile', { name })}
+          playLabel={formatMessage(props.locale, 'worldComposerPlayFile', { name })}
+          pauseLabel={formatMessage(props.locale, 'worldComposerPauseFile', { name })}
+          uploadFailedLabel={say('worldComposerUploadFailed')}
+          /* stored as a key; a draft from before that still holds a sentence */
+          problemLabel={!item.validationError ? '' : isMessageKey(item.validationError) ? say(item.validationError) : item.validationError}
+          onRemove={() => props.onRemove(item.id)}
+          onRetry={() => props.onRetryFile(item.id)} />;
+      }} />}
     {props.ready && !props.fileDraftsAvailable ? <p className="jar-composer-storage-note">{say('worldComposerFilesUnavailable')}</p> : null}
     {addingLink ? <div className="jar-composer-link">
       <input ref={linkInput} type="url" value={link} disabled={blocked} aria-label={say('worldPasteTheLink')} placeholder="https://" onChange={event => { event.target.setCustomValidity(''); props.onLinkText(event.target.value); }}
@@ -601,22 +673,7 @@ export function InspirationComposer(props: {
         from a `ul` with `list-style: none`, which this one has, so without
         it the group name above would be announced over three loose items
         rather than over a set of three. */}
-    {shelf.length ? <ul className="jar-shelf" role="list"
-      aria-label={say('worldComposerAttachments')}>{shelf.map(item => {
-      const name = attachmentLabel(props.locale, item.type, item.name);
-      return <MediaTile key={item.id} item={item} name={name} disabled={blocked}
-        recording={props.recording.phase !== 'idle'}
-        uploading={props.uploadingId === item.id}
-        removeLabel={formatMessage(props.locale, 'worldComposerRemoveFile', { name })}
-        retryLabel={formatMessage(props.locale, 'worldComposerRetryFile', { name })}
-        playLabel={formatMessage(props.locale, 'worldComposerPlayFile', { name })}
-        pauseLabel={formatMessage(props.locale, 'worldComposerPauseFile', { name })}
-        uploadFailedLabel={say('worldComposerUploadFailed')}
-        /* stored as a key; a draft from before that still holds a sentence */
-        problemLabel={!item.validationError ? '' : isMessageKey(item.validationError) ? say(item.validationError) : item.validationError}
-        onRemove={() => props.onRemove(item.id)}
-        onRetry={() => props.onRetryFile(item.id)} />;
-    })}</ul> : null}
+    {/* THE SHELF IS THE PAGE NOW: see `ComposeBlocks`. */}
     {/* ═══ AND THE TWO SENTENCES UNDER THE ROWS ARE IN THE BAR ══════════
         Founder: "states should show and disappear in the bottom bar only."
 
@@ -652,6 +709,12 @@ export function InspirationComposer(props: {
         button cannot live in a status line. It renders only with that
         error, so it is absent from every normal note. */}
     {props.draftConflict ? <button type="button" onClick={props.onForkDraft}>{say('worldComposerSeparateDraft')}</button> : null}
+    </div>
+    {/* THE WHISPER, while it is a quick note: what makes it a page. */}
+    {opened || props.listening ? null : <p className="waka-compose-whisper">
+      <span className="waka-compose-whisper--desk">{say('worldComposeWhisper')}</span>
+      <span className="waka-compose-whisper--phone">{say('worldComposeWhisperPhone')}</span>
+    </p>}
     {/* ═══ THE NOTE BAR: ONE SMALL PILL, CENTRED UNDER THE WORDS ═════════
         The mic and the attach glyphs at its start, the transient state
         between, Keep at its end. Nothing in it fills. */}
@@ -662,16 +725,54 @@ export function InspirationComposer(props: {
       cannotDiscard={discardUnavailable || !props.onDiscard}
       failed={discardFailed} failedLabel={say('worldDiscardInspirationFailed')}
       onKeep={props.onClose} onDiscard={() => { void discardNow(); }} onStay={stay} /> : null}
-    {props.listening ? <ListeningView locale={props.locale} words={props.text} onDone={props.listening.onDone} dictation={props.listening.dictation} /> : <NoteBar
+    {props.listening ? <ListeningView creature={false} locale={props.locale} words={props.text} onDone={props.listening.onDone} dictation={props.listening.dictation} /> : <NoteBar
+      /* ONE ROW, TWO SETS (2026-11-30, the J boards). A phone, in the order
+         it reaches for them: Photos, Camera, Voice, Paste, More (Link, File,
+         Quote), then Save. A desk: Photos, Voice, Link, File, then "Open as
+         a page" while it is a quick note, or Later once it is a page, then
+         Save. The stylesheet shows each set at its width; every press is
+         the same element on both. */
       tools={props.noteBar ? <>
-        {props.noteBar.mic}
         <NoteBarAttach photoLabel={say('worldAddPhoto')} fileLabel={say('worldAddFile')} disabled={blocked} multiple
+          cameraLabel={say('worldComposeCamera')} openers={attach} cameraClassName="waka-compose-phone" fileClassName="waka-compose-desk"
+          between={<>
+            <span ref={micBox} className="waka-compose-mic">{props.noteBar.mic}</span>
+            <button type="button" className="waka-dock-tool waka-compose-phone" aria-label={say('worldComposePaste')} disabled={blocked}
+              onMouseDown={event => event.preventDefault()} onClick={() => { void pasteFromClipboard(); }}><HomeActionIcon kind="paste" /></button>
+            <button type="button" className="waka-dock-tool waka-compose-desk" aria-label={say('worldComposeAddLink')} disabled={blocked}
+              onMouseDown={event => event.preventDefault()} onClick={() => page.current?.add('link')}><HomeActionIcon kind="link" /></button>
+            <span className="waka-compose-more waka-compose-phone">
+              <button ref={moreButton} type="button" className="waka-dock-tool" aria-label={say('worldComposeMore')} aria-haspopup="menu" aria-expanded={more} disabled={blocked}
+                onMouseDown={event => event.preventDefault()} onClick={() => setMore(open => !open)}><HomeActionIcon kind="more" /></button>
+              {more ? <span ref={moreMenu} className="waka-compose-more-menu" role="menu" aria-label={say('worldComposeMore')}
+                onKeyDown={event => {
+                  if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setMore(false); moreButton.current?.focus(); return; }
+                  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+                  event.preventDefault();
+                  const items = [...(moreMenu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])];
+                  const at = items.indexOf(document.activeElement as HTMLButtonElement);
+                  items[(at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+                }}>
+                <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); page.current?.add('link'); }}><HomeActionIcon kind="link" />{say('worldComposeSlashLink')}</button>
+                <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); attach.current?.files(); }}><HomeActionIcon kind="file" />{say('worldComposeSlashFile')}</button>
+                <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); page.current?.add('quote'); }}><HomeActionIcon kind="quote" />{say('worldComposeSlashQuote')}</button>
+              </span> : null}
+            </span>
+          </>}
           onPhotos={props.onFiles} onFiles={props.onDocuments} />
       </> : null}
       state={props.noteBar?.state}
-      action={props.noteBar?.save} />}
+      action={props.noteBar ? <>
+        {/* LATER IS ALWAYS IN REACH ON A DESK (Law 2): the board shows it
+            only once the page has opened, but the quick paper needs a visible
+            way out too, and the header that carries it on a phone is hidden
+            here. */}
+        <button type="button" className="waka-compose-later waka-compose-desk" onClick={later}>{say('worldComposeLater')}</button>
+        {opened ? null : <button type="button" className="waka-dock-tool waka-compose-desk" aria-label={say('worldComposeOpenPage')} disabled={blocked}
+            onMouseDown={event => event.preventDefault()} onClick={() => { setOpened(true); page.current?.addTitle(); }}><HomeActionIcon kind="expand" /></button>}
+        {props.noteBar.save}
+      </> : null} />}
     </div>
-    </NotePage>
     {/* THE PILL IN THE BOTTOM-LEFT CORNER IS GONE, AND SO IS THE CORNER.
         Founder, twice, about that corner — "I don't like this thing on the
         left" — and about the shape of the bottom of the screen: "this

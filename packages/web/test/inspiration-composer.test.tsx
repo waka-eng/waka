@@ -129,9 +129,14 @@ it('opens straight into the words, under the moment and the way back',async()=>{
   /* The one fact a blank page can state. Not asserted to an exact string —
      it is the clock — but it must be a real stamp rather than an empty node,
      which is what a missing `noteStamp` would leave behind. */
-  expect(host.querySelector('.waka-surface-title')?.textContent).toMatch(/\d{1,2}:\d{2}/);
-  expect(host.querySelector('textarea')?.getAttribute('aria-label')).toBe('Save an inspiration');
-  expect(document.activeElement).toBe(host.querySelector('textarea'));
+  /* The day, said as a person says it (2026-11-30): "Monday evening, Nov 30". */
+  expect(host.querySelector('.waka-surface-title')?.textContent).toMatch(/^[A-Z][a-z]+ (morning|afternoon|evening|night), [A-Z][a-z]{2} \d+$/);
+  /* A QUICK NOTE (2026-11-30, the J boards): one field, inviting the words.
+     The title comes when it opens into a page. */
+  const fields = [...host.querySelectorAll('textarea')];
+  expect(fields.map(field => field.getAttribute('aria-label'))).toEqual(['Save an inspiration']);
+  expect(fields.map(field => field.getAttribute('placeholder'))).toEqual(['What caught you? Write as much as you like. Paste pictures or links, or type / for more.']);
+  expect(document.activeElement).toBe(fields[0]);
   expect(props.onSubmit).not.toHaveBeenCalled();
 });
 /* ═══ AND THE AUDIENCE WENT WITH THE CONCEPT BEHIND IT ═══════════════════
@@ -190,14 +195,14 @@ it('labels unnamed photos, files and recordings by kind, in the reader\'s langua
     { id: 'a', type: 'audio', blob: new Blob(['a'], { type: 'audio/webm' }) },
   ];
   await mount();
-  /* The photo stands large as the note's picture (design E3); the rest are tiles. */
-  expect(host.querySelector('.waka-note-hero [aria-label="Remove Photo"]'), 'the photo is not the page\'s picture').toBeTruthy();
-  expect([...host.querySelectorAll('.jar-tile')].map(tile => tile.getAttribute('title'))).toEqual(['File', 'Recording']);
+  /* Every one is on the page, the picture first (2026-11-30: no picture
+     stands apart any more; they sit where they were added). */
+  expect([...host.querySelectorAll('.jar-tile')].map(tile => tile.getAttribute('title'))).toEqual(['Photo', 'File', 'Recording']);
   expect(host.querySelector('[aria-label="Remove Recording"]'), 'the recording\'s × does not say what it removes').toBeTruthy();
   expect(host.querySelector('[aria-label="Play Recording"]')).toBeTruthy();
   expect(props.media.every(item => item.name === undefined), 'a label was written into the draft').toBe(true);
   props.locale = 'ko-KR'; await mount();
-  expect([...host.querySelectorAll('.jar-tile')].map(tile => tile.getAttribute('title'))).toEqual(['파일', '녹음']);
+  expect([...host.querySelectorAll('.jar-tile')].map(tile => tile.getAttribute('title'))).toEqual(['사진', '파일', '녹음']);
 });
 /* ═══ WHICH FILE IS IN FLIGHT, SHOWN RATHER THAN COUNTED ═══════════════
    "Uploading file 1 of 1… Keep this window open." is gone. A person cannot
@@ -235,7 +240,7 @@ it('retains invalid/extra selections with removal controls and blocks saving unt
      answer and is enumerated in `keep-ready.test.ts`, and the sentence
      "Keep up to five attachments…" that used to appear here is on that
      control's `title` now rather than pushing the shelf down the page. */
-  expect(host.querySelectorAll('.jar-shelf > .jar-tile').length + host.querySelectorAll('.waka-note-hero').length).toBe(6);
+  expect(host.querySelectorAll('.waka-compose-page .jar-tile').length).toBe(6);
   /* THE ONE THAT IS WRONG SAYS SO, and only that one. A shelf where every
      tile is outlined would be no information at all. */
   expect(host.querySelectorAll('.jar-tile--wrong')).toHaveLength(1);
@@ -376,11 +381,12 @@ it('asks Save as draft or Discard in the bar\'s place, focuses the first act, an
     expect(props.onDiscard, 'Discard asked again or did nothing').toHaveBeenCalledTimes(1);
     expect(host.textContent).not.toContain('Its text and attachments will be removed');
 
-    /* Escape is the "<" (nav system R3): the page's one back handler, which
-       in Home puts an open question away (a second "<" is "I'm staying").
-       Focus goes back to the header's "<" when the question goes. */
+    /* Escape with the question open is staying (2026-11-30: Escape is Later
+       on the page itself, so the question is put away first, never answered
+       by a key). Focus goes back to the header's way out when it goes. */
     await act(async () => acts[1]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
-    expect(props.onBack).toHaveBeenCalledTimes(1);
+    expect(props.onStay).toHaveBeenCalledTimes(2);
+    expect(props.onClose, 'Escape on the question left the page').toHaveBeenCalledTimes(1);
     props.asking = false; await mount();
     expect(host.querySelector('.waka-note-ask')).toBeNull();
     expect(document.activeElement, 'focus did not go back to "<"').toBe(host.querySelector('.waka-surface-back'));
@@ -396,8 +402,8 @@ it('asks Save as draft or Discard in the bar\'s place, focuses the first act, an
     await act(async () => discardAct!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })));
     expect(document.activeElement, 'Tab left the card').toBe(keepAct);
     await act(async () => host.querySelector<HTMLElement>('.waka-note-ask-scrim')!.click());
-    /* Once from Stay above, once from the dim. */
-    expect(props.onStay).toHaveBeenCalledTimes(2);
+    /* Once from Stay above, once from Escape, once from the dim. */
+    expect(props.onStay).toHaveBeenCalledTimes(3);
   }
 });
 
@@ -416,43 +422,34 @@ it('keeps a failed discard on the page, says so, and blocks Discard during a pen
    under it. "The words I read" is a seam the reading API will fill: absent,
    nothing is drawn; ready, the words are quoted with Fix; unreadable, the
    creature asks which line stuck and says the save is safe either way. */
-it('makes a photo the page\'s picture, and draws the words it read only when they are given', async () => {
+it('draws a photo on the page, and the words it read under it only when they are given', async () => {
   props.media = [{ id: 'shot', type: 'image', name: 'Screenshot.png', blob: new Blob(['p'], { type: 'image/png' }) }];
   props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
   await mount();
-  expect(host.querySelector('.waka-note-hero img')?.getAttribute('alt')).toBe('Screenshot.png');
-  /* No question over the picture (founder, 2026-11-10: "it's a chat that
-     it's asking but my response is a note"): the picture, and a note under it. */
-  expect(host.querySelector('.waka-note-says'), 'the creature still asks over the photo').toBeNull();
+  expect(host.querySelector('.waka-compose-pictures[data-count="1"] img')?.getAttribute('alt')).toBe('Screenshot.png');
+  expect(host.querySelector('.waka-note-says'), 'something speaks over the photo').toBeNull();
   expect(host.textContent).not.toContain('The words I read');
-  expect(host.querySelector('textarea')?.getAttribute('placeholder')).toBe('Add a few words…');
-  /* No box (founder, 2026-11-09): the words are on the page, and the bar is
-     a pill of tools under them with no field of its own. */
+  /* No box: the words are on the page, and the bar holds no field. */
   expect(host.querySelector('.waka-note-bar textarea'), 'the words went back into a box').toBeNull();
-  expect(host.querySelector('.jar-composer-body > textarea.jar-composer-text')).not.toBeNull();
+  expect(host.querySelector('.waka-compose-page textarea.jar-composer-text')).not.toBeNull();
 
   const fix = vi.fn(async () => 'saved' as const);
   props.readWords = { status: 'ready', text: 'Nobody feels ready.' }; props.onFixReadWords = fix; await mount();
-  expect(host.querySelector('.waka-note-says')).toBeNull();
   expect(host.querySelector('.waka-note-read-text')?.textContent).toBe('“Nobody feels ready.”');
   await act(async () => host.querySelector<HTMLButtonElement>('.waka-note-read-act')!.click());
   await act(async () => host.querySelector<HTMLButtonElement>('.waka-note-read-act')!.click());
   expect(fix).toHaveBeenCalledWith('Nobody feels ready.');
-
-  /* Unreadable or retrying says nothing (founder, 2026-11-12: "don't write
-     this thing"): the photo plain, the plain placeholder, no question. */
   for (const status of ['unreadable', 'retrying'] as const) {
     props.readWords = { status }; await mount();
     expect(host.querySelector('.waka-note-read'), `${status} still drew a words line`).toBeNull();
-    expect(host.querySelector('.waka-note-hero')?.hasAttribute('data-blurred')).toBe(false);
-    expect(host.querySelector('textarea')?.getAttribute('placeholder')).toBe('Add a few words…');
   }
 });
 
 /* F5: a share from another app is asked about, and still waits for Save. */
 it('asks why about a shared link, with Add a note and That\'s all, and That\'s all saves', async () => {
   props.media = []; props.text = 'https://example.com/a'; props.arrival = true; await mount();
-  expect(host.querySelector('.waka-note-says')?.firstChild?.textContent).toBe('Want to say why?');
+  /* Nothing speaks on the save page (founder, 2026-11-30): the acts stay. */
+  expect(host.querySelector('.waka-note-says')).toBeNull();
   const acts = [...host.querySelectorAll<HTMLButtonElement>('.waka-note-arrival-act')];
   expect(acts.map(act => act.textContent)).toEqual(['Add words', 'Just save it']);
   expect(props.onSubmit).not.toHaveBeenCalled();
@@ -460,29 +457,97 @@ it('asks why about a shared link, with Add a note and That\'s all, and That\'s a
   expect(props.onSubmit).toHaveBeenCalledOnce();
 });
 
-/* Code review, 2026-11-08: the Companion beside the question became a
-   pressable button, so a focusable control sat inside an aria-hidden figure
-   — reachable by Tab, named nothing. Beside a line it is a picture. */
-it('keeps the creature beside the question out of the tab order', async () => {
+/* ═══ NO CREATURE ON THE SAVE PAGE (founder, 2026-11-30: "The save should
+   focus on saving. I don't want the creature to react to it just yet") ═══
+   Not over a share, not over a picture, not while listening. It answers a
+   save on home, afterwards (`kept-bubble.test.tsx`). */
+it('shows no creature anywhere on the save page, listening included', async () => {
   props.media = []; props.text = 'https://example.com/a'; props.arrival = true; await mount();
-  const figure = host.querySelector('.waka-note-creature')!;
-  expect(figure).toBeTruthy();
-  expect(figure.querySelector('button, [tabindex]:not([tabindex="-1"]), a[href]'), 'a focusable control hides inside the aria-hidden figure').toBeNull();
+  expect(host.querySelector('.waka-note-creature, .waka-note-says, .waka-listening-being')).toBeNull();
+  props.listening = { onDone: vi.fn() }; await mount();
+  expect(host.querySelector('.waka-listening'), 'the listening view did not open').not.toBeNull();
+  expect(host.querySelector('.waka-listening-being'), 'the creature listens on the save page').toBeNull();
 });
 
 /* A RESTORED PHOTO THE BROWSER CANNOT DRAW IS NOT A BLANK FRAME (founder,
-   2026-11-09: "a big empty dark preview with an ×"). It drops to the shelf
-   as a named tile, still there to keep or remove. */
-it('moves a photo that cannot be drawn off the large frame and onto the shelf, by name', async () => {
+   2026-11-09): it stays on the page as a named tile, to keep or remove. */
+it('keeps a photo that cannot be drawn on the page, by name', async () => {
   props.media = [{ id: 'restored', type: 'image', name: 'Restored.png', blob: new Blob(['not a picture'], { type: 'image/png' }) }];
   await mount();
-  const img = host.querySelector<HTMLImageElement>('.waka-note-hero img');
-  expect(img, 'the photo was not offered large first').not.toBeNull();
-  await act(async () => img!.dispatchEvent(new Event('error')));
-  expect(host.querySelector('.waka-note-hero'), 'the blank frame stayed').toBeNull();
-  expect(host.querySelector('.jar-shelf li')?.getAttribute('title')).toBe('Restored.png');
-  /* An empty blob is never drawn large in the first place. */
-  props.media = [{ id: 'empty', type: 'image', name: 'Empty.png', blob: new Blob([], { type: 'image/png' }) }];
-  await mount();
-  expect(host.querySelector('.waka-note-hero')).toBeNull();
+  await act(async () => host.querySelector('img')!.dispatchEvent(new Event('error')));
+  expect(host.querySelector('.waka-compose-page img')).toBeNull();
+  expect(host.querySelector('.waka-compose-page .jar-tile')?.getAttribute('title')).toBe('Restored.png');
+});
+
+/* ═══ A SMALL PAPER THAT OPENS INTO A PAGE (2026-11-30, the J boards) ═══════
+   A quick note stays a paper; past about four lines, a second attachment, or
+   a press on "Open as a page" it opens, and stays open. Its first line
+   becomes a title only on the page. Later (in the header and on a desk's
+   bar) keeps the draft and goes. */
+it('opens the quick paper into the page as it grows, and keeps it open', async () => {
+  const noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
+  props.media = []; props.text = 'The light on the river at 5:10.'; props.noteBar = noteBar; await mount();
+  const body = () => host.querySelector('.jar-composer-body')!;
+  expect(body().hasAttribute('data-open'), 'one line opened the page').toBe(false);
+  expect(host.querySelector('.waka-compose-whisper')?.textContent).toContain('Keep writing');
+  expect(host.querySelector('.waka-compose-field--title'), 'a quick note has a title').toBeNull();
+  props.text = 'A title\none\ntwo\nthree\nfour'; await mount();
+  expect(body().hasAttribute('data-open'), 'five lines did not open the page').toBe(true);
+  expect(host.querySelector('.waka-compose-field--title')?.getAttribute('placeholder')).toBe('Give it a title');
+  expect(host.querySelector('.waka-compose-whisper'), 'the whisper stayed on the page').toBeNull();
+  props.text = 'short again'; await mount();
+  expect(body().hasAttribute('data-open'), 'the page folded back under somebody\'s hands').toBe(true);
+});
+
+it('opens on a second attachment, and "Open as a page" makes room for a title above the words', async () => {
+  props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
+  props.media = [{ id: 'a', type: 'image', name: 'a.png', blob: new Blob(['a'], { type: 'image/png' }) },
+    { id: 'b', type: 'image', name: 'b.png', blob: new Blob(['b'], { type: 'image/png' }) }];
+  props.text = ''; await mount();
+  expect(host.querySelector('.jar-composer-body')!.hasAttribute('data-open'), 'two pictures did not open the page').toBe(true);
+  props.media = []; props.text = 'A thought'; await root.render(<></>); await mount();
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Open as a page"]')!.click());
+  expect(props.onText).toHaveBeenLastCalledWith('\nA thought', 0);
+  expect(host.querySelector('.jar-composer-body')!.hasAttribute('data-open')).toBe(true);
+});
+
+it('leaves by Later, which keeps the draft, from the header and from a desk\'s bar', async () => {
+  props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
+  props.text = 'Keep me'; await mount();
+  const laters = [...host.querySelectorAll<HTMLButtonElement>('button')].filter(node => node.textContent === 'Later');
+  expect(laters, 'Later is not in the header and the bar').toHaveLength(2);
+  for (const later of laters) await act(async () => later.click());
+  expect(props.onClose).toHaveBeenCalledTimes(2);
+  expect(props.onBack, 'Later asked instead of keeping').not.toHaveBeenCalled();
+  expect(host.querySelector('.waka-surface-back svg'), 'an X came back in the corner').toBeNull();
+});
+
+it('holds Link, File and Quote in a phone\'s More', async () => {
+  props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
+  props.text = 'A line'; await mount();
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="More"]')!.click());
+  const items = [...host.querySelectorAll<HTMLButtonElement>('.waka-compose-more-menu [role="menuitem"]')];
+  expect(items.map(node => node.textContent)).toEqual(['Link', 'File', 'Quote']);
+  await act(async () => items[2]!.click());
+  expect(props.onText).toHaveBeenLastCalledWith('A line\n> ', 9);
+  expect(host.querySelector('.waka-compose-more-menu'), 'More stayed open').toBeNull();
+});
+
+/* MORE IS A MENU (code review, 2026-11-30): focus goes into it, Escape closes
+   it and only it, a press outside closes it, and focus comes back to More. */
+it('moves focus into More, and Escape or a press outside closes only the menu', async () => {
+  props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
+  props.text = 'A line'; await mount();
+  const more = host.querySelector<HTMLButtonElement>('[aria-label="More"]')!;
+  await act(async () => more.click());
+  expect(document.activeElement?.textContent, 'focus did not move into the menu').toBe('Link');
+  await act(async () => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
+  expect(document.activeElement?.textContent).toBe('File');
+  await act(async () => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+  expect(host.querySelector('.waka-compose-more-menu'), 'Escape did not close the menu').toBeNull();
+  expect(props.onClose, 'Escape on the menu left the page').not.toHaveBeenCalled();
+  expect(document.activeElement, 'focus did not come back to More').toBe(more);
+  await act(async () => more.click());
+  await act(async () => host.querySelector('.waka-compose-paper')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+  expect(host.querySelector('.waka-compose-more-menu'), 'a press outside did not close the menu').toBeNull();
 });

@@ -32,7 +32,7 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
     const target = await resolveTargetProfile(db, c.get("session"), query.data.profile, "write");
     if (!target.ok) return c.json(target.body, target.status);
     const row = await readUnsaidReaction(db, target.profileId);
-    return c.json({ reaction: row ? { inspirationId: row.inspirationId, line: row.line, text: row.text } : null }, 200);
+    return c.json({ reaction: row ? { inspirationId: row.inspirationId, line: row.line, text: row.text, connectsTo: row.connectsTo } : null }, 200);
   });
 
   routes.post("/:id/reaction/said", async (c) => {
