@@ -560,7 +560,16 @@ export function InspirationComposer(props: {
       srTitle={owner(pageDay(when.current, props.locale))}
       right={<span className="waka-surface-when waka-compose-day waka-compose-day--short" aria-hidden="true">{owner(pageDay(when.current, props.locale, true))}</span>} />
     <div ref={bodyRef} className="jar-composer-body" data-open={opened ? '1' : undefined}>
-    <div className="waka-compose-paper">
+    {/* A PRESS ON THE PAPER'S EMPTY PART WRITES AT ITS END: the line waiting
+        under a picture takes no room until it is in use, so the paper
+        itself is where you tap to carry on. */}
+    <div className="waka-compose-paper" onMouseDown={event => {
+      if (event.target !== event.currentTarget && !(event.target as Element).classList?.contains('waka-compose-page')) return;
+      const fields = [...(bodyRef.current?.querySelectorAll<HTMLTextAreaElement>('.waka-compose-field') ?? [])];
+      const last = fields[fields.length - 1];
+      if (!last) return;
+      event.preventDefault(); last.focus(); last.setSelectionRange(last.value.length, last.value.length);
+    }}>
     <span className="waka-compose-day waka-compose-day--long">{owner(pageDay(when.current, props.locale))}</span>
     {/* A share from another app (F5) still offers its two acts. */}
     {props.arrival && !props.media.some(item => item.type === 'image') ? <div className="waka-note-arrival">

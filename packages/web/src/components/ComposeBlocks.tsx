@@ -164,7 +164,15 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
       text = pruneMediaMarks(text, keep);
       if (text !== live.current) at = Math.min(at, text.length);
     }
-    if (arrived.length) ({ text, caret: at } = placeMedia(text, at, arrived));
+    if (arrived.length) {
+      /* THE PEN STAYS WHERE IT WAS. Pictures go in under the line being
+         written and the caret stays on it, so writing carries on; only an
+         empty line, which the pictures take, moves it past them. */
+      const lineEnd = text.indexOf('\n', at) === -1 ? text.length : text.indexOf('\n', at);
+      const written = text.slice(text.lastIndexOf('\n', at - 1) + 1, lineEnd).length > 0;
+      const placed = placeMedia(text, at, arrived);
+      text = placed.text; at = written ? at : placed.caret;
+    }
     if (text !== live.current) { caret.current = at; pending.current = at; props.onText(text, at); }
   }, [props.media]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -382,6 +390,7 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
           aria-label={asTitle ? say('worldComposeTitle') : say('worldCaptureInspiration')}
           placeholder={placeholder}
           enterKeyHint={asTitle ? 'next' : undefined}
+          data-tail={kind === 'tail' ? '' : undefined}
           onFocus={event => { assignRef(props.inputRef, event.currentTarget); }}
           onSelect={event => { caret.current = editBlock(props.text, block, event.currentTarget.value, event.currentTarget.selectionStart).caret - (kind === 'tail' ? 1 : 0); }}
           onChange={event => {

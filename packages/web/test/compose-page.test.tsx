@@ -167,6 +167,8 @@ describe('the page, drawn', () => {
     await show('A title\nfirst line');
     await act(async () => root.render(<Page key={shown} initial="" media={[picture('p'), picture('q'), picture('r')]} />));
     expect(texts.at(-1)).toBe(`A title\nfirst line\n${MARK}p q r`);
+    /* The pen stays on the line being written. */
+    expect((document.activeElement as HTMLTextAreaElement | null)?.value).toBe('first line');
     expect(host.querySelector('.waka-compose-pictures')?.getAttribute('data-count')).toBe('3');
     expect([...host.querySelectorAll('.waka-compose-pictures img')].map(img => img.getAttribute('alt'))).toEqual(['p.png', 'q.png', 'r.png']);
     await act(async () => root.render(<Page key={shown} initial="" media={[picture('p'), picture('r')]} />));
