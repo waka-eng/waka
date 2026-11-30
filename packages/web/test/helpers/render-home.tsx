@@ -785,7 +785,10 @@ export async function closeOverlay(container: HTMLElement): Promise<void> {
      bar is back, never more than a few times; Escape for Principles. */
   for (let turn = 0; turn < 4; turn += 1) {
     /* THE SHARED HEADER'S "<" (nav system): the topmost one on screen. */
-    const back = [...container.querySelectorAll<HTMLButtonElement>(".waka-surface-back")].at(-1) ?? null;
+    /* The writing page has no header: its way out is Later in its bar
+       (founder, 2026-11-30: "make it part of the action bar"). */
+    const back = [...container.querySelectorAll<HTMLButtonElement>(".waka-surface-back")].at(-1)
+      ?? container.querySelector<HTMLButtonElement>(".jar-inspiration-composer .waka-compose-later");
     /* THE DAYS CARD, A CHAT AND THE CHATS LIST (2026-11-30) have no header:
        "Back to now" at their foot. */
     const now = back ? null : container.querySelector<HTMLButtonElement>(".waka-days-now, .chat-back-now");

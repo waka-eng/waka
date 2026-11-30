@@ -193,7 +193,7 @@ async function notepad(words: string): Promise<ReturnType<typeof dockPresses>> {
   expect(bar, "the notepad has no note bar").toBeTruthy();
   expect(bar?.querySelector(".waka-dock-save")?.getAttribute("aria-label")).toBe("Save");
   /* Its way out is the word Later (2026-11-30, the J boards), which keeps the draft. */
-  expect(world.container.querySelector(".waka-surface-back")?.textContent?.trim(), "the notepad has no Later").toBe("Later");
+  expect(world.container.querySelector(".waka-note-bar .waka-compose-later")?.textContent?.trim(), "the notepad has no Later").toBe("Later");
   return dockPresses();
 }
 
@@ -303,10 +303,10 @@ const ONLY_ON_THE_SAVED_NOTE = ["Delete", "Share this inspiration", "More"];
    filling a page. The saved note's editor is being rebuilt in parallel
    (the Days work); it takes them there, and these two entries go then. */
 /* AND THE PAGE'S OWN (2026-11-30, the J boards): Later replaced Save as
-   draft (a saved inspiration has no draft to keep); "Open as a page" opens
-   the quick paper; a desk's Link and a phone's More hold what a phone's row
-   has no room for. */
-const ONLY_ON_THE_NOTEPAD = ["Take a picture", "Paste", "Add a link", "More", "Later", "Open as a page"];
+   draft (a saved inspiration has no draft to keep); a desk's Link and a
+   phone's More (Paste, Link, File, Quote) hold what a phone's row has no
+   room for. */
+const ONLY_ON_THE_NOTEPAD = ["Take a picture", "Add a link", "More", "Later"];
 function comparable(row: ReturnType<typeof dockPresses>) {
   return row.filter((press) => !ONLY_ON_THE_SAVED_NOTE.includes(press.label ?? "") && !ONLY_ON_THE_NOTEPAD.includes(press.label ?? ""));
 }

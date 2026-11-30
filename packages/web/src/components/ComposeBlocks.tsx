@@ -222,8 +222,11 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
     for (const [key, node] of nodes.current) {
       /* A field is measured when what it holds changed, for any reason (a
          keystroke, dictation, a share, a re-split), or when it is new. */
-      if (measured.current.get(key) === node.value && node.style.height) continue;
-      measured.current.set(key, node.value); fit(node);
+      /* What it holds AND how it is drawn: a line that becomes the larger
+         first line changes size without changing a character. */
+      const state = `${node.className}\u0000${node.value}`;
+      if (measured.current.get(key) === state && node.style.height) continue;
+      measured.current.set(key, state); fit(node);
     }
     for (const key of measured.current.keys()) if (!nodes.current.has(key)) measured.current.delete(key);
     /* A field gone takes its ref callback with it. */
@@ -249,10 +252,15 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
     const observer = new ResizeObserver(() => {
       if (node.clientWidth === width) return;
       width = node.clientWidth;
-      for (const [key, field] of nodes.current) { measured.current.set(key, field.value); fit(field); }
+      for (const [key, field] of nodes.current) { measured.current.set(key, `${field.className}\u0000${field.value}`); fit(field); }
     });
     observer.observe(node);
-    return () => observer.disconnect();
+    /* A face that arrives after a field was measured changes its height
+       without changing its width or its words: measure again then. */
+    const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
+    const refit = () => { for (const [key, field] of nodes.current) { measured.current.set(key, `${field.className}\u0000${field.value}`); fit(field); } };
+    fonts?.addEventListener?.('loadingdone', refit);
+    return () => { observer.disconnect(); fonts?.removeEventListener?.('loadingdone', refit); };
   }, []);
 
   /* Where the page opens: an empty page at the title, a draft at its end. */

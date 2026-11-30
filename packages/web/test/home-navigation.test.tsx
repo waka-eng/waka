@@ -13,7 +13,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, openSavesSheet, chooseFromMenu, pressChatCorner, closeOverlay, keepBox, barShape, homeBarShape, pressDockRow, VIEWER_ID, type MountedWorld } from './helpers/render-home';
-import { pressesInTopRow } from './helpers/note-top-row';
+import { pressesAboveTheWords, pressesInTopRow } from './helpers/note-top-row';
 import { openNoteActions } from './helpers/note-actions';
 import { loadInspirations, loadInspiration, type InspirationDetail } from '../src/lib/data';
 import {deleteInspiration,listDeletedInspirations,restoreInspiration,fetchProfiles,fetchPrinciples,updatePrinciple,updateInspiration,type ApiPrinciple} from '../src/lib/api';
@@ -852,7 +852,8 @@ it('does not walk to Principles on → while a field has the key', async () => {
 /* A chat's Close is its bar's last row; the notepad's is the labelled Close
    in the corner, since its bar became the note bar (design E3). */
 const close = () => world.container.querySelector<HTMLButtonElement>('.waka-dock button.waka-dock-item--close')
-  ?? [...world.container.querySelectorAll<HTMLButtonElement>('.waka-surface-back')].find(node => node.getAttribute('aria-label') === 'Close' || node.dataset.back === 'later') ?? null;
+  ?? [...world.container.querySelectorAll<HTMLButtonElement>('.waka-surface-back')].find(node => node.getAttribute('aria-label') === 'Close')
+  ?? world.container.querySelector<HTMLButtonElement>('.jar-inspiration-composer .waka-compose-later');
 /* "<" ON A NOTE WITH SOMETHING IN IT ASKS (founder, 2026-11-09): Keep as
    draft or Discard, in the creature's bubble. */
 const askAct = (label: string) => [...world.container.querySelectorAll<HTMLButtonElement>('.waka-note-ask .waka-note-ask-act')].find(node => node.textContent?.trim() === label) ?? null;
@@ -936,7 +937,7 @@ it('keeps archive navigation outside the composer, and reaches chat history from
   /* NOTHING IN THE CORNER (2026-10-15): the archive's door is the first
      word of the note's own bar, not a word beside its date. */
   expect(world.container.querySelector('.jar-note-see-all, .jar-note-lead'), 'the archive door is back in the note\'s corner').toBeNull();
-  expect(pressesInTopRow(world.container), 'something pressable stands beside a new note\'s date').toEqual([]);
+  expect(pressesAboveTheWords(world.container), 'something pressable stands over a new note\'s words').toEqual([]);
   expect(row('Back'), 'archive navigation competes with saving').toBeUndefined();
   await act(async () => close()!.click()); await settle();
   await pressDockRow(world.container, 'Inspirations'); await settle();
@@ -1066,11 +1067,10 @@ it('gives a new note a labeled Save and separate Close, without archive navigati
     expect(bar.querySelector('textarea'), 'the words went back into the bar').toBeNull();
     expect(world.container.querySelector('.jar-composer-body .waka-compose-page textarea.jar-composer-text'), 'the words are not on the page').toBeTruthy();
     const presses = [...bar.querySelectorAll<HTMLButtonElement>('.waka-note-bar-row button')].map(node => node.getAttribute('aria-label') ?? node.textContent?.trim());
-    /* The phone's order (2026-11-30): Photos, Camera, Voice, Paste, File, Save. */
     /* Both widths' presses are in the row; the stylesheet shows a desk's
-       (Photos, Voice, Link, File, Later, Open as a page, Save) or a phone's
-       (Photos, Camera, Voice, Paste, More, Save). */
-    expect(presses).toEqual(['Add photo', 'Take a picture', 'Your voice', 'Paste', 'Add a link', 'More', 'Add file', 'Later', 'Open as a page', 'Save']);
+       (Photos, Voice, Link, File, Later, Save) or a phone's (Photos,
+       Camera, Voice, More with Paste, Link, File and Quote, Later, Save). */
+    expect(presses).toEqual(['Add photo', 'Take a picture', 'Your voice', 'Add a link', 'More', 'Add file', 'Later', 'Save']);
     expect(row('Back')).toBeUndefined();
     expect(close()?.textContent, 'the notepad has no Later apart from Save').toBe('Later');
     expect(world.container.querySelector('nav.waka-dock'), 'a dock stands under the note bar').toBeNull();

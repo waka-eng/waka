@@ -64,7 +64,7 @@ import { act, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { pressesInTopRow } from "./helpers/note-top-row";
+import { pressesAboveTheWords, pressesInTopRow } from "./helpers/note-top-row";
 import { InspirationComposer } from "../src/components/InspirationComposer";
 import { Archive } from "./helpers/archive";
 
@@ -197,29 +197,26 @@ function shape() {
   };
 }
 
-it("gives a new note and a saved one the same chrome in the same order", async () => {
+/* ═══ THE NEW NOTE LEFT THE SHARED HEADER (founder, 2026-11-30) ═══════════
+   "on mobile I don't like how Later is a button on the top left; make it
+   part of the action bar at the bottom", and the page itself became one
+   calm full-window column. So the two notes no longer share a top row: the
+   saved note keeps its header (its "<" back to the days, and its date), and
+   the new note has none at all, its day the first quiet line of its words
+   and its way out "Later" in its bar. What still holds for both: nothing
+   pressable stands beside or above the date. */
+it("puts nothing pressable above a new note's words, and keeps a saved note's header to its date", async () => {
   await newNote();
-  const fresh = shape();
+  expect(pressesAboveTheWords(host), "something pressable stands over a new note").toEqual([]);
+  expect(host.querySelector(".jar-inspiration-composer .waka-compose-day")?.textContent, "the new note has no day line").toBeTruthy();
+  expect(host.querySelector(".jar-note-lead, .jar-note-see-all"), "the archive door came back into the new note").toBeNull();
   await savedNote();
   const kept = shape();
-
-  /* The same chrome, with no exception: the one door the new note had for
-     a day lives in its bar now (2026-10-15, "never put something on any
-     corners"). */
-  expect(fresh).toEqual(kept);
-  /* Spelled out as well as compared, so a regression that breaks BOTH pages
-     identically still fails. `toEqual` alone would pass for two pages that
-     had each lost their date. */
-  expect(fresh.topPresses, "something pressable came back beside a new note's date").toEqual([]);
-  expect(fresh.leads, "the archive door came back into the new note's corner").toBe(0);
   expect(kept.topPresses, "something pressable appeared beside a saved note's date").toEqual([]);
   expect(kept.leads, "a saved note, already in the archive, grew a door to it").toBe(0);
-  /* What a sighted reader sees: the "<"'s name is said to a screen reader only. */
   const seen = host.cloneNode(true) as HTMLElement;
   seen.querySelectorAll(".sr-only").forEach((node) => node.remove());
   expect(seen.textContent, "a saved note says All inspirations").not.toContain("Back");
-  expect(fresh.whens).toBe(1);
-  expect(fresh.whenIndex).toBe(0);
 });
 
 /* ═══ THE DESTRUCTIVE VERB LEFT THE TOP ROW FOR THE BAR (2026-10-12) ══════
