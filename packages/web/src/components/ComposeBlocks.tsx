@@ -18,7 +18,7 @@
  * for it. Nothing else changes on screen (Law 6).
  */
 import { Fragment, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
-import { blockAt, composeBlocks, editBlock, isEditable, linkLineUrl, linkSite, placeMedia, placedMediaIds, prunePlacements, slashAt, type Placement,
+import { blockAt, caretMove, composeBlocks, editBlock, isEditable, linkLineUrl, linkSite, placeMedia, placedMediaIds, prunePlacements, slashAt, type Placement,
   type ComposeBlock, type EditableBlock } from '../lib/compose-blocks';
 import type { InspirationDraftMedia } from '../lib/inspiration-draft-store';
 import { t, type SupportedLocale } from '../lib/locales';
@@ -179,10 +179,14 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
   const placeAway = useRef<number | null>(props.restoreCaret ?? null);
   const pending = useRef<number | null>(null);
   const forced = useRef(false);
-  /** A caret move already waited one render for its words. */
-  const waited = useRef(false);
-  /** The words as they were when the caret move was asked for. */
+  /** Renders a caret move has waited for its words. */
+  const waited = useRef(0);
+  /** The words as they were when the caret move was asked for, and the
+      words it was asked for with (the same when it changes no words). */
   const pendingFrom = useRef<string | null>(null);
+  const pendingTo = useRef<string | null>(null);
+  /** How many renders a move waits for its words before it is forgotten. */
+  const MOVE_WAIT = 3;
   const page = useRef<HTMLDivElement>(null);
   /* ONE MEASURE: what a field holds and how it is drawn; one refit for a
      field, and one for all of them (the layout effect, the width observer
@@ -201,7 +205,7 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
        pull focus from wherever the person has gone since. */
     caret.current = at;
     pending.current = fromControl || page.current?.contains(document.activeElement) ? at : null;
-    forced.current = fromControl; pendingFrom.current = props.text; waited.current = false;
+    forced.current = fromControl; pendingFrom.current = props.text; pendingTo.current = text; waited.current = 0;
     const line = text.lastIndexOf('\n', at - 1) + 1;
     setTyping(linkLineUrl(text.slice(line, text.indexOf('\n', at) === -1 ? text.length : text.indexOf('\n', at))) ? line : null);
     setSlash(slashAt(text, at) ? { active: 0 } : null);
@@ -266,17 +270,19 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
     for (const key of refs.current.keys()) if (!nodes.current.has(key)) refs.current.delete(key);
     const at = pending.current;
     if (at === null) return;
-    /* The words this caret is in have not reached the page yet: next render. */
-    /* The caret move was asked for with new words. A render that still shows
-       the words as they were before means the owner dropped the update: the
-       move is forgotten, so no later render takes focus for it. Words not on
-       the page yet (a render before the owner's) wait one render. */
-    if (props.text === pendingFrom.current || (at > props.text.length && waited.current)) {
-      pending.current = null; forced.current = false; waited.current = false; pendingFrom.current = null;
-      return;
-    }
-    if (at > props.text.length) { waited.current = true; return; }
-    waited.current = false; pendingFrom.current = null;
+    /* ═══ A CARET MOVE LANDS WITH ITS WORDS (code review, 2026-11-30) ═══
+       It was asked for with words (`pendingTo`, the same as before when it
+       changes none). It is applied when the page shows them; while the page
+       still shows the words from before, it waits a few renders for them
+       (an intermediate render may come first); it is forgotten when they
+       never come, or when the page shows other words, so no later render
+       takes focus for it. */
+    const forget = () => { pending.current = null; forced.current = false; waited.current = 0; pendingFrom.current = null; pendingTo.current = null; };
+    const move = caretMove(props.text, pendingFrom.current, pendingTo.current, waited.current, MOVE_WAIT);
+    if (move === 'wait') { waited.current += 1; return; }
+    if (move === 'forget') { forget(); return; }
+    if (at > props.text.length) { forget(); return; }
+    waited.current = 0; pendingFrom.current = null; pendingTo.current = null;
     pending.current = null;
     const wasForced = forced.current; forced.current = false;
     /* Never from somewhere the person has gone since: another field (the
@@ -385,7 +391,7 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
           if (!mounted.current || draftKey.current !== draft || readOnlyNow.current) return null;
           const next = into(text);
           /* A link from a control: the caret goes to the line after its card. */
-          caret.current = next.caret; pending.current = next.caret; forced.current = true; pendingFrom.current = text; waited.current = false;
+          caret.current = next.caret; pending.current = next.caret; forced.current = true; pendingFrom.current = text; pendingTo.current = next.text; waited.current = 0;
           return next;
         });
         else { const next = into(live.current); write(next.text, next.caret, true); }

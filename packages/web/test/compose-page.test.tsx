@@ -18,8 +18,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ComposeBlocks, type SlashChoice } from '../src/components/ComposeBlocks';
-import { composeBlocks, editBlock, forgetLegacyMarks, liftLegacyMarks, placeMedia, placedMediaIds, prunePlacements, remapPlacements, slashAt,
+import { ComposeBlocks, type ComposeActions, type SlashChoice } from '../src/components/ComposeBlocks';
+import { caretMove, composeBlocks, editBlock, forgetLegacyMarks, liftLegacyMarks, placeMedia, placedMediaIds, prunePlacements, remapPlacements, slashAt,
   type EditableBlock, type Placement } from '../src/lib/compose-blocks';
 import type { InspirationDraftMedia } from '../src/lib/inspiration-draft-store';
 
@@ -78,6 +78,15 @@ describe('the page, read out of its words and where the media sit', () => {
     expect(forgetLegacyMarks(`${MARK} is a character`)).toBe(`${MARK} is a character`);
   });
 
+  /* Code review, 2026-11-30: a caret move lands with its words. */
+  it('applies a caret move with its words, waits a few renders for them, and forgets it otherwise', () => {
+    expect(caretMove('same', 'same', 'same', 0, 3), 'a move that changes no words did not apply').toBe('apply');
+    expect(caretMove('after', 'before', 'after', 0, 3)).toBe('apply');
+    expect(caretMove('before', 'before', 'after', 0, 3), 'a move did not wait for words still coming').toBe('wait');
+    expect(caretMove('before', 'before', 'after', 3, 3), 'a move waited for dropped words forever').toBe('forget');
+    expect(caretMove('other', 'before', 'after', 0, 3), 'a move landed in other words').toBe('forget');
+  });
+
   it('opens the "/" menu only for a "/" alone at the start of a line, with the caret after it', () => {
     expect(slashAt('a\n/', 3)).toEqual({ start: 2, end: 3 });
     expect(slashAt('/', 1)).toEqual({ start: 0, end: 1 });
@@ -103,8 +112,14 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi
 /* Holds the draft as the draft store does: words, and where the media sit,
    moved through every edit to the words (`useInspirationDraft.setText`). */
 let speak: (words: string) => void = () => undefined;
-function Page({ initial, media, readOnly = false, draftKey = 'draft-1', restoreCaret, dropTextFrom = false }: { initial: string; media: InspirationDraftMedia[]; readOnly?: boolean; draftKey?: string; restoreCaret?: number; dropTextFrom?: boolean }) {
+const pageActions: { current: ComposeActions | null } = { current: null };
+/* An owner whose words land late: `nudge` renders without them, `flush` writes them. */
+const late = { queued: null as string | null, nudge: () => undefined as void, flush: () => undefined as void };
+function Page({ initial, media, readOnly = false, draftKey = 'draft-1', restoreCaret, dropTextFrom = false, lateText = false }: { initial: string; media: InspirationDraftMedia[]; readOnly?: boolean; draftKey?: string; restoreCaret?: number; dropTextFrom?: boolean; lateText?: boolean }) {
   const [draft, setDraft] = useState<{ text: string; placements: Placement[] }>({ text: initial, placements: [] });
+  const [, setTick] = useState(0);
+  late.nudge = () => setTick(tick => tick + 1);
+  late.flush = () => { if (late.queued !== null) { const next = late.queued; late.queued = null; writeText(next); } };
   const now = useRef(draft); now.current = draft;
   const writeText = (next: string) => { texts.push(next); now.current = { text: next, placements: remapPlacements(now.current.text, next, now.current.placements) }; setDraft(now.current); };
   /* Dictation, as the page sees it: words appended to the draft from outside. */
@@ -113,7 +128,8 @@ function Page({ initial, media, readOnly = false, draftKey = 'draft-1', restoreC
     draftKey={draftKey} restoreCaret={restoreCaret}
     onPlacements={update => { const next = update(now.current.placements, now.current.text); placed.push(next); now.current = { ...now.current, placements: next }; setDraft(now.current); }}
     onTextFrom={update => { if (dropTextFrom) return; const next = update(now.current.text); if (next) writeText(next.text); }}
-    onText={next => writeText(next)}
+    onText={next => { if (lateText) late.queued = next; else writeText(next); }}
+    actions={pageActions}
     onKeyDown={onKeyDown} onFiles={onFiles} onSlash={onSlash}
     removeLinkLabel={site => `Remove the link to ${site}`}
     renderMedia={item => <li className="jar-tile" title={item.name}>{item.type === 'image' ? <img alt={item.name} /> : item.name}</li>} /></div>;
@@ -400,6 +416,17 @@ describe('the page, drawn', () => {
     speak(' and more again');
     expect(document.activeElement, 'a later render took focus for the dropped link').toBe(elsewhere);
     elsewhere.remove();
+  });
+
+  /* ...and words that arrive after a render in between still carry it. */
+  it('carries a control\'s caret move to words that arrive after a render in between', async () => {
+    await act(async () => root.render(<Page key={shown += 1} initial={'A line'} media={[]} lateText />));
+    late.flush();
+    await act(async () => { pageActions.current!.add('quote'); });
+    /* A render before the owner's words land. */
+    await act(async () => late.nudge());
+    await act(async () => late.flush());
+    expect((document.activeElement as HTMLElement | null)?.classList.contains('waka-compose-field--quote'), 'the caret did not land in the new quote').toBe(true);
   });
 
   /* Links are never placed: a draft holding one re-mounts without writing

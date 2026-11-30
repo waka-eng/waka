@@ -258,6 +258,19 @@ export function forgetLegacyMarks(text: string): string {
   return text.split('\n').filter(line => !/^\uFFFC[0-9a-f-]{36}(?: [0-9a-f-]{36})*$/i.test(line)).join('\n');
 }
 
+/**
+ * What a pending caret move does on this render: it was asked for when the
+ * words were `from`, with the words `to` (the same when it changes none).
+ * Applied when the page shows `to`; while the page still shows `from` it
+ * waits, up to `budget` renders, for the owner's words; anything else (the
+ * owner dropped them, or other words came) forgets it.
+ */
+export function caretMove(text: string, from: string | null, to: string | null, waited: number, budget: number): 'apply' | 'wait' | 'forget' {
+  if (to === null || text === to) return 'apply';
+  if (text === from && waited < budget) return 'wait';
+  return 'forget';
+}
+
 /** "/" alone at the start of a line opens the menu: the line it is on. */
 export function slashAt(text: string, caret: number): { start: number; end: number } | null {
   const lineStart = text.lastIndexOf('\n', caret - 1) + 1;
