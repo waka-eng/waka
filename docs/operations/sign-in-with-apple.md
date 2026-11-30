@@ -108,7 +108,13 @@ To turn Apple off on a stage, unset the variable and redeploy.
   (`applyReproof`). A relay address never links.
 - A new account takes the address Apple proved (relay included), or a
   placeholder nobody can receive at when there is none, or when a relay
-  address is already held by another account (never linked, never refused).
+  address is already held by another account (never linked, never refused;
+  decided by the insert itself, which retries once at the placeholder). A
+  first visit kept with such a relay address keeps at a placeholder too.
+- Neither Apple nor Google ever signs in to, or links onto, an unkept first
+  visit (a guest account).
+- If Apple's keys cannot be fetched, the person is told Apple is not
+  answering and to try again in a minute, never that their sign in was bad.
 - Password signup and keeping a first visit by password refuse a relay
   address, and say to use Continue with Apple for it.
 

@@ -9,40 +9,45 @@
  * WHAT GOT THROUGH BEFORE (security review of e647fd8a): `/.//evil.com/x`
  * parses against a base to the PATHNAME `//evil.com/x`, which passed an
  * origin check made against that base; resolved again against the web's
- * origin it became `https://evil.com/x`. So the rule is now checked twice:
+ * origin it became `https://evil.com/x`. So:
  *
- *   1. the raw value is refused when it holds a control character (a tab
- *      or newline a URL parser strips), a backslash (which parsers read as
- *      a slash), or does not begin with exactly one `/`;
- *   2. its normalized pathname, and that pathname percent-decoded, must not
- *      begin with `//` or `/\` (`/%2F%2Fevil.com` decodes to one);
- *   3. and the FINAL redirect (`providerLanding`) is built against the web
+ *   1. the raw value must begin with one `/`, and parse on a base origin;
+ *   2. its normalized PATHNAME (search and hash cannot move an origin, so
+ *      they are left alone) may hold no control character and no
+ *      backslash, and may not begin with `//` or `/\`, checked again after
+ *      each step of percent-decoding (`/%2F%2Fevil.com`). Decoding stops,
+ *      keeping the path as it is, when a step changes nothing or cannot
+ *      decode: `/tags/50%25off` and `/s/100%` are real destinations;
+ *   3. the FINAL redirect (`providerLanding`) is built against the web
  *      origin and must still be on it, or the person lands on `/`.
+ *
+ * `packages/web/src/lib/sign-in-destination.ts` holds the same rule.
  */
 export const POST_LOGIN_PATH = '/';
 
-function decodedFully(value: string): string | null {
-  let current = value;
-  for (let i = 0; i < 4; i++) {
+const LEADS_ELSEWHERE = /^[/\\]{2}/;
+/** Whether a normalized pathname could take a redirect off this origin. */
+export function pathnameLeadsElsewhere(pathname: string): boolean {
+  if (/[\\\u0000-\u001f\u007f]/.test(pathname)) return true;
+  let current = pathname;
+  for (let step = 0; step < 8; step++) {
+    if (LEADS_ELSEWHERE.test(current)) return true;
     let next: string;
-    try { next = decodeURIComponent(current); } catch { return null; }
-    if (next === current) return current;
+    try { next = decodeURIComponent(current); } catch { return false; }
+    if (next === current) return false;
     current = next;
   }
-  return null;
+  /* still decoding after eight layers: nobody links like that */
+  return true;
 }
-const leadsElsewhere = (path: string) => /^[/\\]{2}/.test(path) || /[\\\u0000-\u001f\u007f]/.test(path);
 
 /** An in-app path (pathname, search and hash) or `/`. Never `/login`. */
 export function safeReturnTo(value: string | null | undefined): string {
-  if (typeof value !== 'string' || !value || value.length > 2_048) return POST_LOGIN_PATH;
-  if (!value.startsWith('/') || leadsElsewhere(value)) return POST_LOGIN_PATH;
+  if (typeof value !== 'string' || !value || value.length > 2_048 || !value.startsWith('/') || LEADS_ELSEWHERE.test(value)) return POST_LOGIN_PATH;
   try {
     const internal = 'https://waka.invalid';
     const target = new URL(value, internal);
-    if (target.origin !== internal || target.pathname === '/login') return POST_LOGIN_PATH;
-    const decoded = decodedFully(target.pathname);
-    if (decoded === null || leadsElsewhere(target.pathname) || leadsElsewhere(decoded)) return POST_LOGIN_PATH;
+    if (target.origin !== internal || target.pathname === '/login' || pathnameLeadsElsewhere(target.pathname)) return POST_LOGIN_PATH;
     return `${target.pathname}${target.search}${target.hash}`;
   } catch { return POST_LOGIN_PATH; }
 }

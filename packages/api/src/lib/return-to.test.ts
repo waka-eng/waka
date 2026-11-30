@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { providerLanding, safeReturnTo } from './return-to.js';
 
 const HOSTILE_RETURNS = ['/.//evil.com', '/.//evil.com/x', '//evil.com', '/\\evil.com', '/%2F%2Fevil.com', '/%252F%252Fevil.com',
-  '\t//evil.com', '/\t/evil.com', '/\n/evil.com', 'https://evil.com', '/..//evil.com', '/a/../..//evil.com', '/%5Cevil.com'];
+  '\t//evil.com', '/\t/evil.com', '/\n/evil.com', 'https://evil.com', '/..//evil.com', '/a/../..//evil.com', '/%5Cevil.com', '/%2e%2e//evil.com'];
+const LEGIT = ['/saves?x=1#y', '/tags/50%25off', '/s/100%', '/search?q=a%5Cb', '/search?q=a\\b#x\ty'];
 const WEB = 'https://waka.im';
 
 describe('a provider sign in lands', () => {
@@ -12,6 +13,11 @@ describe('a provider sign in lands', () => {
     expect(safeReturnTo(value)).toBe('/');
     expect(new URL(providerLanding(value, WEB)).origin).toBe(WEB);
     expect(providerLanding(value, WEB)).toBe(`${WEB}/`);
+  });
+  it.each(LEGIT)('where the person was going for %j, unchanged', (value) => {
+    expect(safeReturnTo(value)).toBe(new URL(value, 'https://waka.invalid').href.slice('https://waka.invalid'.length));
+    expect(providerLanding(value, WEB).startsWith(`${WEB}/`)).toBe(true);
+    expect(safeReturnTo(value)).not.toBe('/');
   });
   it('where the person was going, when that is an in-app path', () => {
     expect(safeReturnTo('/saves?x=1#y')).toBe('/saves?x=1#y');

@@ -90,10 +90,12 @@ const KEYS_TTL_MS = 60 * 60 * 1000;
 const REFETCH_FLOOR_MS = 60 * 1000;
 let cachedKeys: { keys: Map<string, AppleJwk>; fetchedAt: number } | null = null;
 let lastFetchAt = 0;
+/** whether the last fetch of Apple's keys failed (so an unknown kid is Apple not answering, not a bad token) */
+let lastFetchFailed = false;
 let inflight: Promise<Map<string, AppleJwk>> | null = null;
 
 /** Tests start from an empty cache; nothing else calls this. */
-export function resetAppleKeyCache(): void { cachedKeys = null; lastFetchAt = 0; inflight = null; }
+export function resetAppleKeyCache(): void { cachedKeys = null; lastFetchAt = 0; lastFetchFailed = false; inflight = null; }
 
 async function fetchAppleKeys(fetcher: typeof fetch): Promise<Map<string, AppleJwk>> {
   lastFetchAt = Date.now();
@@ -135,9 +137,12 @@ async function appleKey(kid: string, fetcher: typeof fetch): Promise<AppleJwk> {
   if (!inflight) {
     if (Date.now() - lastFetchAt < REFETCH_FLOOR_MS) {
       if (held) return held;
-      throw new AppleTokenError(cachedKeys ? 'bad_signature' : 'keys_unavailable');
+      /* inside the minute after a failed fetch, a kid we do not hold may be
+         one Apple rotated in: Apple is not answering, the token is not bad */
+      throw new AppleTokenError(!cachedKeys || lastFetchFailed ? 'keys_unavailable' : 'bad_signature');
     }
-    inflight = fetchAppleKeys(fetcher).finally(() => { inflight = null; });
+    inflight = fetchAppleKeys(fetcher).then((keys) => { lastFetchFailed = false; return keys; },
+      (error: unknown) => { lastFetchFailed = true; throw error; }).finally(() => { inflight = null; });
   }
   let keys: Map<string, AppleJwk>;
   try { keys = await inflight; } catch (error) {
@@ -287,8 +292,9 @@ export async function useAppleNonce(db: Pick<Db, 'insert'>, raw: string, expires
 
 /** The daily sweep: used nonces past their expiry could not verify again. */
 export async function pruneUsedAppleNonces(db: Pick<Db, 'delete'>, now = new Date()): Promise<number> {
-  const rows = await db.delete(appleUsedNonces).where(lte(appleUsedNonces.expiresAt, now)).returning({ nonceHash: appleUsedNonces.nonceHash });
-  return rows.length;
+  /* counted from the command's own row count; nothing is read back */
+  const result = await db.delete(appleUsedNonces).where(lte(appleUsedNonces.expiresAt, now)) as unknown as { count?: number; rowCount?: number };
+  return result.rowCount ?? result.count ?? 0;
 }
 
 /** What a password signup or keep on a relay address is told: plainly, the way that works. */

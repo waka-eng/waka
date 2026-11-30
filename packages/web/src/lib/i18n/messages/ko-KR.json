@@ -22,7 +22,7 @@
   "appleDenied": "Apple 로그인을 취소했어요. 다시 시도하거나 다른 방법으로 로그인해 주세요.",
   "appleExpired": "로그인 시간이 지났어요. ‘Apple로 계속하기’를 다시 눌러 주세요.",
   "appleFailed": "Apple 로그인을 마치지 못했어요. 다시 시도해 주세요.",
-  "appleUnreachable": "Apple에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.",
+  "appleUnreachable": "Apple이 지금 응답하지 않아요. 잠시 후 다시 시도해 주세요.",
   "appleAccountConflict": "이 Apple ID로는 그 이메일의 계정을 열 수 없어요. 전에 쓰던 방법으로 로그인해 주세요.",
   "firstVisitAppleTaken": "이미 WAKA가 있는 Apple ID예요. Apple로 로그인해 주세요.",
   "firstVisitAppleEmailTaken": "이 이메일로 만든 계정이 이미 있어요. 그 계정으로 로그인해 주세요.",

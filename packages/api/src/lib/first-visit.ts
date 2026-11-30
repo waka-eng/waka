@@ -202,7 +202,8 @@ export async function reserveGuestStart(tx: Tx, input: { stage: string; source: 
   await tx.insert(guestStarts).values({ stage: input.stage, sourceHash: input.source.hash });
 }
 
-export type KeepOutcome = { kept: true; profileId: string; email: string } | { kept: false; reason: 'gone' | 'taken' };
+/** `by` says what another account already holds: a provider subject (checked first, so a match on both reads as the identity) or the address. */
+export type KeepOutcome = { kept: true; profileId: string; email: string } | { kept: false; reason: 'gone' } | { kept: false; reason: 'taken'; by: 'subject' | 'email' };
 
 /**
  * ═══ KEEPING A FIRST VISIT: THE SAME ACCOUNT, NO LONGER A GUEST ════════
@@ -238,20 +239,20 @@ export async function keepGuestAccount(tx: Tx, input: {
   const [asking] = await tx.select({ id: sessions.id }).from(sessions)
     .where(and(eq(sessions.id, input.sessionId), inArray(sessions.profileId, owned), gt(sessions.expiresAt, now))).for('update');
   if (!asking) return { kept: false, reason: 'gone' };
-  if (input.email) {
-    const [taken] = await tx.select({ id: accounts.id }).from(accounts)
-      .where(and(eq(accounts.email, input.email), ne(accounts.id, input.accountId))).limit(1);
-    if (taken) return { kept: false, reason: 'taken' };
-  }
   if (input.googleSub) {
     const [taken] = await tx.select({ id: accounts.id }).from(accounts)
       .where(and(eq(accounts.googleSub, input.googleSub), ne(accounts.id, input.accountId))).limit(1);
-    if (taken) return { kept: false, reason: 'taken' };
+    if (taken) return { kept: false, reason: 'taken', by: 'subject' };
   }
   if (input.appleSub) {
     const [taken] = await tx.select({ id: accounts.id }).from(accounts)
       .where(and(eq(accounts.appleSub, input.appleSub), ne(accounts.id, input.accountId))).limit(1);
-    if (taken) return { kept: false, reason: 'taken' };
+    if (taken) return { kept: false, reason: 'taken', by: 'subject' };
+  }
+  if (input.email) {
+    const [taken] = await tx.select({ id: accounts.id }).from(accounts)
+      .where(and(eq(accounts.email, input.email), ne(accounts.id, input.accountId))).limit(1);
+    if (taken) return { kept: false, reason: 'taken', by: 'email' };
   }
   /* A passkey-only keep has no address to give: the placeholder is renamed
      so it no longer reads as a guest's, and stays unreachable. */

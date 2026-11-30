@@ -41,6 +41,7 @@ const APPLE_ERROR_KEYS: Record<string, MessageKey> = {
   apple_oauth_denied: 'appleDenied',
   apple_state_expired: 'appleExpired',
   apple_token_exchange_failed: 'appleUnreachable',
+  apple_unavailable: 'appleUnreachable',
   apple_account_conflict: 'appleAccountConflict',
   apple_keep_account_exists: 'firstVisitAppleTaken',
   apple_keep_email_exists: 'firstVisitAppleEmailTaken',
@@ -116,7 +117,7 @@ export function AppleSignInButton({ locale = readStoredLocale(), returnTo = DEFA
       } catch (reason) {
         if (reason instanceof native.AppleSignInCancelled) return;
         const code = reason instanceof ApiError ? reason.code : undefined;
-        setError(code === 'account_conflict' ? 'appleAccountConflict' : code?.startsWith('signup_') ? 'signupNativeBrowserHint'
+        setError(code === 'account_conflict' ? 'appleAccountConflict' : code === 'apple_unavailable' ? 'appleUnreachable' : code?.startsWith('signup_') ? 'signupNativeBrowserHint'
           : reason instanceof ApiError && reason.status === 0 ? 'loginNetworkError' : 'appleFailed');
       }
     }).catch(() => setError('appleFailed')).finally(() => setBusy(false));

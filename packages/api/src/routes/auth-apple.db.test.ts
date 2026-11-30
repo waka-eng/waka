@@ -362,12 +362,63 @@ describe('nonces', () => {
     expect(await pruneUsedAppleNonces(state.db, new Date(Date.now() + 11 * 60_000))).toBe(1);
   });
   it('bind a web nonce to its round trip: another state cannot use it', async () => {
+    /* Everything but the binding agrees: the browser's state cookie and the
+       posted state are the FIRST trip's, while its nonce cookie and the
+       token's nonce are the SECOND trip's, validly signed and unused. Only
+       the nonce's binding to the second trip's state can refuse it. */
     const browser = new Browser();
     const first = await startApple(browser);
     const second = await startApple(browser);
-    /* the browser now holds the second trip; the first trip's nonce, signed into a token, is refused */
-    const token = apple.token(appleClaims({ sub: 'apple-bind', aud: SERVICES_ID, rawNonce: first.rawNonce }));
-    expect(errorOf(await finishApple(browser, { state: second.state, id_token: token }))).toBe('invalid_id_token');
+    browser.cookies.set('waka_apple_state', first.state);
+    const token = apple.token(appleClaims({ sub: 'apple-bind', aud: SERVICES_ID, rawNonce: second.rawNonce }));
+    expect(errorOf(await finishApple(browser, { state: first.state, id_token: token }))).toBe('state_expired');
+    expect(await accountBySub('apple-bind')).toBeUndefined();
+  });
+});
+
+describe('guests are never landed on', () => {
+  async function guestAccount() {
+    const browser = new Browser();
+    const response = await browser.send('POST', '/api/auth/guest', { json: {} });
+    expect(response.status).toBe(201);
+    return (await response.json() as { account: { id: string } }).account.id;
+  }
+  it('by an Apple subject match or an Apple link', async () => {
+    const id = await guestAccount();
+    await t.sql`UPDATE accounts SET apple_sub='apple-on-guest' WHERE id=${id}`;
+    expect(errorOf(await webSignIn(new Browser(), { sub: 'apple-on-guest', email: null }))).toBe('account_conflict');
+    const other = await guestAccount();
+    const email = `${randomUUID()}@example.test`;
+    await t.sql`UPDATE accounts SET email=${email} WHERE id=${other}`;
+    expect(errorOf(await webSignIn(new Browser(), { sub: 'apple-link-guest', email }))).toBe('account_conflict');
+    expect((await t.sql`SELECT apple_sub FROM accounts WHERE id=${other}`)[0].apple_sub).toBeNull();
+  });
+});
+
+describe('a relay address held by another account', () => {
+  it('keeps a first visit at a placeholder, never linking and never refusing', async () => {
+    const relayAddress = `${randomUUID()}@privaterelay.appleid.com`;
+    const [holder] = await t.sql`INSERT INTO accounts(email) VALUES(${relayAddress}) RETURNING id`;
+    const browser = new Browser();
+    const response = await browser.send('POST', '/api/auth/guest', { json: {} });
+    const { account } = await response.json() as { account: { id: string } };
+    expect((await webSignIn(browser, { sub: 'apple-relay-keep', email: relayAddress, relay: true }, { query: '?keep=1' })).status).toBe(303);
+    const kept = await accountBySub('apple-relay-keep');
+    expect(kept.id).toBe(account.id);
+    expect(kept.email).toMatch(/^apple-.*@waka\.invalid$/);
+    expect(kept.guest_expires_at).toBeNull();
+    expect((await t.sql`SELECT apple_sub FROM accounts WHERE id=${holder.id}`)[0].apple_sub).toBeNull();
+  });
+});
+
+describe('when Apple is not answering', () => {
+  it('says so in the app, rather than calling the token bad', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('down', { status: 503 })));
+    const raw = issueAppleNonce('native');
+    const response = await app.request('/api/auth/apple/native', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'capacitor://localhost' },
+      body: JSON.stringify({ appId: NATIVE_ID, nonce: raw, identityToken: apple.token(appleClaims({ sub: 'apple-down', aud: NATIVE_ID, rawNonce: raw })) }) });
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ code: 'apple_unavailable', error: 'Apple isn’t answering right now. Try again in a minute.' });
   });
 });
 
@@ -409,14 +460,14 @@ describe('erasure', () => {
 });
 
 describe('where a sign in lands (security review of e647fd8a: open redirect)', () => {
-  const hostile = ['/.//evil.com', '//evil.com', '/\\evil.com', '/%2F%2Fevil.com', '\t//evil.com', 'https://evil.com'];
+  const hostile = ['/.//evil.com', '//evil.com', '/\\evil.com', '/%2F%2Fevil.com', '/%2e%2e//evil.com', '\t//evil.com', 'https://evil.com'];
   it.each(hostile)('Apple lands %j on the web origin home', async (returnTo) => {
     const back = await webSignIn(new Browser(), { sub: `apple-${randomUUID()}`, email: null }, { query: `?returnTo=${encodeURIComponent(returnTo)}` });
     expect(back.status).toBe(303);
     expect(back.headers.get('Location')).toBe(`${WEB}/`);
   });
-  it('Apple lands an in-app path where the person was going', async () => {
-    const back = await webSignIn(new Browser(), { sub: 'apple-legit', email: null }, { query: `?returnTo=${encodeURIComponent('/saves?x=1#y')}` });
-    expect(back.headers.get('Location')).toBe(`${WEB}/saves?x=1#y`);
+  it.each(['/saves?x=1#y', '/tags/50%25off', '/s/100%'])('Apple lands the in-app path %j unchanged', async (returnTo) => {
+    const back = await webSignIn(new Browser(), { sub: `apple-${randomUUID()}`, email: null }, { query: `?returnTo=${encodeURIComponent(returnTo)}` });
+    expect(back.headers.get('Location')).toBe(`${WEB}${returnTo}`);
   });
 });

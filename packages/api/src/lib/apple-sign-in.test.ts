@@ -145,6 +145,17 @@ describe("Apple's keys, when Apple is slow or wrong", () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it('say Apple is unavailable, not that the token is bad, for a kid it does not hold just after a failed fetch', async () => {
+    await verify(apple.token(appleClaims({ sub: 's', aud: WEB_ID, rawNonce: RAW })));
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('down', { status: 503 })));
+    const rotated = new FakeApple('rotated-while-down');
+    vi.useFakeTimers({ now: Date.now() + 61_000, toFake: ['Date'] });
+    try {
+      expect(await reason(verify(rotated.token(appleClaims({ sub: 's', aud: WEB_ID, rawNonce: RAW }))))).toBe('keys_unavailable');
+      expect(await reason(verify(rotated.token(appleClaims({ sub: 's', aud: WEB_ID, rawNonce: RAW }))))).toBe('keys_unavailable');
+    } finally { vi.useRealTimers(); }
+  });
+
   it('refetch at most once a minute even when the cache is stale', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('down', { status: 503 })));
     expect(await reason(verify(apple.token(appleClaims({ sub: 's', aud: WEB_ID, rawNonce: RAW }))))).toBe('keys_unavailable');

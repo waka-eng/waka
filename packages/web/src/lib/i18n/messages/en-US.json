@@ -22,7 +22,7 @@
   "appleDenied": "Apple sign in was cancelled. Try again or use another way in.",
   "appleExpired": "That sign in took too long. Press “Continue with Apple” again.",
   "appleFailed": "Apple sign in didn’t finish. Try again.",
-  "appleUnreachable": "Couldn’t reach Apple. Try again in a moment.",
+  "appleUnreachable": "Apple isn’t answering right now. Try again in a minute.",
   "appleAccountConflict": "This Apple ID can’t open the account with that email. Sign in the way you did before.",
   "firstVisitAppleTaken": "That Apple ID already has a WAKA. Sign in with Apple instead.",
   "firstVisitAppleEmailTaken": "An account with this email already exists. Sign in to it instead.",

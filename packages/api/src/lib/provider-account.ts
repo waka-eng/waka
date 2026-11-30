@@ -23,6 +23,13 @@
  * whether the provider owns the avatar (Google re-reads its picture on every
  * sign in; Apple has none and leaves it alone).
  *
+ * NEITHER PROVIDER EVER LANDS ON A GUEST (an unkept first visit): a subject
+ * match or a link onto an account with `guest_expires_at` set is refused.
+ * Google's own callback never checked this before the resolver was shared
+ * (2026-11-29); it was unreachable there, since a guest's address is a
+ * `.invalid` placeholder and a keep clears the guest as it sets the subject,
+ * and it is now said for both instead of assumed.
+ *
  * The first visit's keep is not here: it needs the guest's browser, and
  * lives with each provider's route, through `keepGuestAccount`.
  */
@@ -31,7 +38,7 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import { accounts, profiles } from '../db/index.js';
 import { applyReproof } from './account-reproof.js';
 import type { getDb } from './db.js';
-import { databaseSqlState } from './error-diagnostics.js';
+import { databaseConstraint, databaseSqlState } from './error-diagnostics.js';
 import type { SupportedLocale } from './locales.js';
 import { insertHumanProfile } from './new-human-profile.js';
 import { beginSignupCreation, consumeSignupAdmission, SignupAdmissionError, type OAuthSignupFlow, type SignupGrant } from './signup-admission.js';
@@ -45,6 +52,10 @@ export interface ProviderIdentity {
   linkableEmail: string | null;
   /** the address a NEW account carries, and whether it is proven */
   newEmail: { address: string; verified: boolean };
+  /** when another account already holds `newEmail` (Apple's relay address:
+      never linked), the new account takes this placeholder instead of
+      being refused. Absent, that is a race and reads as one. */
+  placeholderWhenHeld?: string;
   /** a subject match re-proves the account's address: always, or only when the provider proved that same address */
   reproveOnSubject: 'always' | { sameAddress: string | null };
   name: string;
@@ -88,7 +99,7 @@ async function resolveHumanProfile(db: Db, accountId: string, input: Pick<Provid
 }
 
 async function bySubject(db: Db, identity: Pick<ProviderIdentity, 'provider' | 'sub'>) {
-  const [found] = await db.select({ id: accounts.id, email: accounts.email, emailVerifiedAt: accounts.emailVerifiedAt })
+  const [found] = await db.select({ id: accounts.id, email: accounts.email, emailVerifiedAt: accounts.emailVerifiedAt, guestExpiresAt: accounts.guestExpiresAt })
     .from(accounts).where(eq(subjectColumn(identity.provider), identity.sub)).limit(1);
   return found;
 }
@@ -99,6 +110,7 @@ export async function resolveProviderAccount(db: Db, identity: ProviderIdentity)
   /* 1. the immutable key */
   const known = await bySubject(db, identity);
   if (known) {
+    if (known.guestExpiresAt != null) return { ok: false, reason: 'account_conflict' };
     const reprove = identity.reproveOnSubject === 'always' || (identity.reproveOnSubject.sameAddress !== null && identity.reproveOnSubject.sameAddress === known.email);
     if (reprove) await db.update(accounts).set({ emailVerifiedAt: new Date() }).where(and(eq(accounts.id, known.id), isNull(accounts.emailVerifiedAt)));
     return { ok: true, accountId: known.id, email: known.email, profileId: await resolveHumanProfile(db, known.id, identity), created: false };
@@ -113,9 +125,9 @@ export async function resolveProviderAccount(db: Db, identity: ProviderIdentity)
       const linked = await db.transaction(async (tx) => {
         /* re-read under the lock so concurrent callbacks cannot act on a
            stale password or subject */
-        const [current] = await tx.select({ passwordHash: accounts.passwordHash, subject: column, emailVerifiedAt: accounts.emailVerifiedAt })
+        const [current] = await tx.select({ passwordHash: accounts.passwordHash, subject: column, emailVerifiedAt: accounts.emailVerifiedAt, guestExpiresAt: accounts.guestExpiresAt })
           .from(accounts).where(eq(accounts.id, byEmail.id)).limit(1).for('update');
-        if (!current || (current.subject && current.subject !== identity.sub)) return false;
+        if (!current || current.guestExpiresAt != null || (current.subject && current.subject !== identity.sub)) return false;
         await applyReproof(tx, byEmail.id, current, new Date(), { [field]: identity.sub });
         return true;
       }).catch((error) => {
@@ -135,18 +147,26 @@ export async function resolveProviderAccount(db: Db, identity: ProviderIdentity)
   } catch (error) {
     return { ok: false, reason: error instanceof SignupAdmissionError ? (error.code === 'signup_verify_required' ? 'signup_verification_required' : error.code) : 'signup_outcome_unknown' };
   }
+  const create = (email: { address: string; verified: boolean }) => db.transaction(async (tx) => {
+    await consumeSignupAdmission(tx, admission, identity.provider);
+    const [account] = await tx.insert(accounts).values({
+      email: email.address,
+      passwordHash: null,
+      [field]: identity.sub,
+      emailVerifiedAt: email.verified ? new Date() : null,
+    }).returning({ id: accounts.id, email: accounts.email });
+    const profile = await insertHumanProfile(tx, { accountId: account!.id, name: identity.name, avatarUrl: identity.avatarUrl ?? null, preferredLocale: identity.preferredLocale });
+    return { accountId: account!.id, email: account!.email, profileId: profile!.id };
+  });
   try {
-    const made = await db.transaction(async (tx) => {
-      await consumeSignupAdmission(tx, admission, identity.provider);
-      const [account] = await tx.insert(accounts).values({
-        email: identity.newEmail.address,
-        passwordHash: null,
-        [field]: identity.sub,
-        emailVerifiedAt: identity.newEmail.verified ? new Date() : null,
-      }).returning({ id: accounts.id, email: accounts.email });
-      const profile = await insertHumanProfile(tx, { accountId: account!.id, name: identity.name, avatarUrl: identity.avatarUrl ?? null, preferredLocale: identity.preferredLocale });
-      return { accountId: account!.id, email: account!.email, profileId: profile!.id };
-    });
+    let made;
+    try { made = await create(identity.newEmail); } catch (error) {
+      /* the address is held by another account, decided under the unique
+         index rather than by a read before it: retried once, at the
+         placeholder (the admission was rolled back with the failed insert) */
+      if (!identity.placeholderWhenHeld || databaseConstraint(error) !== 'account_email') throw error;
+      made = await create({ address: identity.placeholderWhenHeld, verified: false });
+    }
     return { ok: true, ...made, created: true };
   } catch (error) {
     if (databaseSqlState(error) === '23505') {

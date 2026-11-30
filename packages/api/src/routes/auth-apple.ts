@@ -28,20 +28,20 @@
  * 404 and the web hides the button.
  */
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { and, eq, or } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 
-import { accounts, profiles } from '../db/index.js';
+import { profiles } from '../db/index.js';
 import { appleConfiguration, appleAccountEmail, appleDisplayName, appleLinkableEmail, AppleTokenError, APPLE_AUTHORIZE_URL, APPLE_NONCE_SHAPE,
   appleNonceClaim, issueAppleNonce, readAppleNonce, useAppleNonce, verifyAppleIdentityToken, type AppleIdentity } from '../lib/apple-sign-in.js';
-import { resolveProviderAccount, type ProviderResolution } from '../lib/provider-account.js';
+import { resolveProviderAccount, type ProviderIdentity, type ProviderResolution } from '../lib/provider-account.js';
 import type { SignupGrant } from '../lib/signup-admission.js';
 import { getJwtSecret, wantsSecureCookie } from '../lib/auth.js';
 import { getDb } from '../lib/db.js';
-import { databaseSqlState } from '../lib/error-diagnostics.js';
+import { databaseConstraint, databaseSqlState } from '../lib/error-diagnostics.js';
 import { applePlaceholderEmail, cookieSession, issueBrowserSession, keepGuestAccount, type KeepOutcome } from '../lib/first-visit.js';
 import { getOAuthRedirectOrigin } from '../lib/google-oauth.js';
 import { POST_LOGIN_PATH, providerLanding, safeReturnTo } from '../lib/return-to.js';
@@ -200,7 +200,7 @@ appleAuthRoutes.post('/finish', formLimit, async (c) => {
 
   let identity: AppleIdentity;
   try { identity = await verifyAppleIdentityToken(fields.id_token, { audiences: [config.servicesId], rawNonce: nonce }); }
-  catch (error) { return failTo(error instanceof AppleTokenError && error.reason === 'keys_unavailable' ? 'token_exchange_failed' : 'invalid_id_token'); }
+  catch (error) { return failTo(error instanceof AppleTokenError && error.reason === 'keys_unavailable' ? 'unavailable' : 'invalid_id_token'); }
   const db = getDb();
   /* answered once: Apple signed it, so it is marked used; a second post of
      the same token finds it used */
@@ -210,28 +210,37 @@ appleAuthRoutes.post('/finish', formLimit, async (c) => {
   let signedIn: { profileId: string; email: string };
   const keeping = await readAppleKeep(c, state);
   if (keeping) {
+    /* Decided in the keep's own transaction, under its locks: which Apple
+       ID or address another account already holds is said plainly, and a
+       relay address held elsewhere (never linked) keeps at a placeholder
+       instead of refusing. */
     const address = appleAccountEmail(identity);
-    const [existing] = await db.select({ appleSub: accounts.appleSub }).from(accounts)
-      .where(address ? or(eq(accounts.appleSub, identity.sub), eq(accounts.email, address)) : eq(accounts.appleSub, identity.sub)).limit(1);
-    /* which one matched is said plainly: this Apple ID, or this address */
-    if (existing) return failTo(existing.appleSub === identity.sub ? 'keep_account_exists' : 'keep_email_exists');
-    let kept: KeepOutcome;
-    try {
-      kept = await db.transaction(async (tx) => {
-        const outcome = await keepGuestAccount(tx, { accountId: keeping.account.id, sessionId: keeping.sessionId,
-          email: address ?? applePlaceholderEmail(), appleSub: identity.sub, verified: address !== null });
-        if (outcome.kept && name) await tx.update(profiles).set({ name, updatedAt: new Date() }).where(and(eq(profiles.id, outcome.profileId), eq(profiles.name, '')));
-        return outcome;
-      });
-    } catch (error) {
-      if (databaseSqlState(error) === '23505') return failTo('keep_account_exists');
-      throw error;
+    const attempts = [address ?? applePlaceholderEmail(), ...(address && identity.privateRelay ? [applePlaceholderEmail()] : [])];
+    let kept: KeepOutcome | undefined;
+    for (const [index, email] of attempts.entries()) {
+      const last = index === attempts.length - 1;
+      try {
+        const outcome = await db.transaction(async (tx) => {
+          const result = await keepGuestAccount(tx, { accountId: keeping.account.id, sessionId: keeping.sessionId,
+            email, appleSub: identity.sub, verified: email === address });
+          if (result.kept && name) await tx.update(profiles).set({ name, updatedAt: new Date() }).where(and(eq(profiles.id, result.profileId), eq(profiles.name, '')));
+          return result;
+        });
+        if (!outcome.kept && outcome.reason === 'taken' && outcome.by === 'email' && !last) continue;
+        kept = outcome;
+        break;
+      } catch (error) {
+        if (databaseSqlState(error) !== '23505') throw error;
+        const byEmail = databaseConstraint(error) === 'account_email';
+        if (byEmail && !last) continue;
+        return failTo(byEmail ? 'keep_email_exists' : 'keep_account_exists');
+      }
     }
-    if (!kept.kept) return failTo(kept.reason === 'taken' ? 'keep_account_exists' : 'keep_guest_gone');
+    if (!kept?.kept) return failTo(kept?.reason === 'taken' ? (kept.by === 'email' ? 'keep_email_exists' : 'keep_account_exists') : 'keep_guest_gone');
     await wakeCommittedBackgroundJobs();
     signedIn = { profileId: kept.profileId, email: kept.email };
   } else {
-    const resolved = await resolveProviderAccount(db, await appleProviderIdentity(db, identity, { name, preferredLocale,
+    const resolved = await resolveProviderAccount(db, appleProviderIdentity(identity, { name, preferredLocale,
       admission: () => readOAuthSignupGrant(c, 'apple', state, nonce) }));
     if (!resolved.ok) return failTo(resolved.reason);
     signedIn = resolved;
@@ -261,17 +270,15 @@ function nameFromUser(raw: string | undefined): string {
  * account already holds: never linked, and never a reason to refuse, the new
  * account takes a placeholder instead. With nothing verified, a placeholder.
  */
-async function appleProviderIdentity(db: ReturnType<typeof getDb>, identity: AppleIdentity,
-  input: { name: string; preferredLocale?: SupportedLocale; admission: () => SignupGrant | null }) {
-  let address = appleAccountEmail(identity);
-  if (address && identity.privateRelay) {
-    const [held] = await db.select({ id: accounts.id }).from(accounts).where(eq(accounts.email, address)).limit(1);
-    if (held) address = null;
-  }
+function appleProviderIdentity(identity: AppleIdentity,
+  input: { name: string; preferredLocale?: SupportedLocale; admission: () => SignupGrant | null }): ProviderIdentity {
+  const address = appleAccountEmail(identity);
   return {
     provider: 'apple' as const, sub: identity.sub,
     linkableEmail: appleLinkableEmail(identity),
     newEmail: address ? { address, verified: true } : { address: applePlaceholderEmail(), verified: false },
+    /* a relay held by another account: decided by the insert, never linked */
+    ...(address && identity.privateRelay ? { placeholderWhenHeld: applePlaceholderEmail() } : {}),
     reproveOnSubject: { sameAddress: identity.emailVerified ? identity.email : null },
     name: input.name, preferredLocale: input.preferredLocale, admission: input.admission,
   };
@@ -321,11 +328,17 @@ appleAuthRoutes.post('/native', small, async (c) => {
   if (!nonceExpiry) return failed('state_expired');
   let identity: AppleIdentity;
   try { identity = await verifyAppleIdentityToken(input.identityToken, { audiences: [app], rawNonce: input.nonce }); }
-  catch (error) { return failed(error instanceof AppleTokenError && error.reason === 'keys_unavailable' ? 'apple_unavailable' : 'invalid_id_token'); }
+  catch (error) {
+    if (error instanceof AppleTokenError && error.reason === 'keys_unavailable') {
+      c.header('Retry-After', '60');
+      return c.json({ error: 'Apple isn’t answering right now. Try again in a minute.', code: 'apple_unavailable' }, 503);
+    }
+    return failed('invalid_id_token');
+  }
   const db = getDb();
   if (!(await useAppleNonce(db, input.nonce, nonceExpiry))) return failed('state_expired');
 
-  const resolved: ProviderResolution = await resolveProviderAccount(db, await appleProviderIdentity(db, identity, {
+  const resolved: ProviderResolution = await resolveProviderAccount(db, appleProviderIdentity(identity, {
     name: appleDisplayName(input.givenName, input.familyName),
     preferredLocale: input.preferredLocale,
     /* An installed app holds no browser grant: with signup admission on,

@@ -49,6 +49,11 @@ export function safeErrorDiagnostic(error: unknown): Failure {
   return { category: 'unexpected' };
 }
 
+/** Which known unique index a failure hit (`account_email`, `apple_identity`, ...), if any. */
+export function databaseConstraint(error: unknown): string | undefined {
+  return safeErrorDiagnostic(error).constraint;
+}
+
 export function databaseSqlState(error: unknown): string | undefined {
   const failure = safeErrorDiagnostic(error);
   return failure.category === 'database' && failure.code && sqlStates.has(failure.code) ? failure.code : undefined;

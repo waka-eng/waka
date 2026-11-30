@@ -37,31 +37,33 @@ export const DEFAULT_REDIRECT = "/";
 /* THE SAME RULE AS THE API'S (`packages/api/src/lib/return-to.ts`), after the
    security review of e647fd8a: `/.//evil.com` parses to the PATHNAME
    `//evil.com`, which a router or a second resolve turns into another
-   origin. So a control character (a tab or newline a parser strips) or a
-   backslash anywhere is refused, and so is a normalized pathname, raw or
-   percent-decoded (`/%2F%2Fevil.com`), that begins with two slashes. */
-const leadsElsewhere = (path: string) => /^[/\\]{2}/.test(path) || /[\\\u0000-\u001f\u007f]/.test(path);
-function decodedFully(value: string): string | null {
-  let current = value;
-  for (let i = 0; i < 4; i++) {
+   origin. So the normalized pathname (only: search and hash cannot move an
+   origin) may hold no control character and no backslash, and may not
+   begin with `//` or `/\`, checked after each step of percent-decoding.
+   Decoding stops, keeping the path, when a step changes nothing or cannot
+   decode: `/tags/50%25off` and `/s/100%` are real destinations. */
+const LEADS_ELSEWHERE = /^[/\\]{2}/;
+function pathnameLeadsElsewhere(pathname: string): boolean {
+  if (/[\\\u0000-\u001f\u007f]/.test(pathname)) return true;
+  let current = pathname;
+  for (let step = 0; step < 8; step++) {
+    if (LEADS_ELSEWHERE.test(current)) return true;
     let next: string;
-    try { next = decodeURIComponent(current); } catch { return null; }
-    if (next === current) return current;
+    try { next = decodeURIComponent(current); } catch { return false; }
+    if (next === current) return false;
     current = next;
   }
-  return null;
+  return true;
 }
 
 export function safeInAppPath(value: unknown): string | null {
-  if (typeof value !== "string" || !value.startsWith("/") || value.length > 2_048 || leadsElsewhere(value)) {
+  if (typeof value !== "string" || !value.startsWith("/") || value.length > 2_048 || LEADS_ELSEWHERE.test(value)) {
     return null;
   }
   try {
     const internalOrigin = "https://waka.invalid";
     const target = new URL(value, internalOrigin);
-    if (target.origin !== internalOrigin || target.pathname === "/login") return null;
-    const decoded = decodedFully(target.pathname);
-    if (decoded === null || leadsElsewhere(target.pathname) || leadsElsewhere(decoded)) return null;
+    if (target.origin !== internalOrigin || target.pathname === "/login" || pathnameLeadsElsewhere(target.pathname)) return null;
     return `${target.pathname}${target.search}${target.hash}`;
   } catch {
     return null;

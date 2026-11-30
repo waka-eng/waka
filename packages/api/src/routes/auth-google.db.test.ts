@@ -278,15 +278,27 @@ it('does not enroll an existing native Google login even with the future enrollm
 });
 
 describe('where a Google sign in lands (security review of e647fd8a: open redirect)', () => {
-  const hostile = ['/.//evil.com', '//evil.com', '/\\evil.com', '/%2F%2Fevil.com', '\t//evil.com', 'https://evil.com'];
+  const hostile = ['/.//evil.com', '//evil.com', '/\\evil.com', '/%2F%2Fevil.com', '/%2e%2e//evil.com', '\t//evil.com', 'https://evil.com'];
   it.each(hostile)('lands %j on the web origin home', async (returnTo) => {
     const oauth = await startGoogle(`/api/auth/google/login?returnTo=${encodeURIComponent(returnTo)}`);
     const back = await link(`${randomUUID()}@example.test`, oauth);
     expect(back.status).toBe(302);
     expect(back.headers.get('Location')).toBe('http://localhost:5173/');
   });
-  it('lands an in-app path where the person was going', async () => {
-    const oauth = await startGoogle(`/api/auth/google/login?returnTo=${encodeURIComponent('/saves?x=1#y')}`);
-    expect((await link(`${randomUUID()}@example.test`, oauth)).headers.get('Location')).toBe('http://localhost:5173/saves?x=1#y');
+  it.each(['/saves?x=1#y', '/tags/50%25off', '/s/100%'])('lands the in-app path %j unchanged', async (returnTo) => {
+    const oauth = await startGoogle(`/api/auth/google/login?returnTo=${encodeURIComponent(returnTo)}`);
+    expect((await link(`${randomUUID()}@example.test`, oauth)).headers.get('Location')).toBe(`http://localhost:5173${returnTo}`);
+  });
+});
+
+describe('a Google sign in never lands on a guest (shared resolver, 2026-11-29)', () => {
+  it('refuses a subject match or a link onto an unkept first visit', async () => {
+    const email = `${randomUUID()}@example.test`;
+    const [guest] = await t.sql`INSERT INTO accounts(email, google_sub, guest_expires_at) VALUES(${'guest-' + randomUUID() + '@waka.invalid'}, ${'google-' + email}, now() + interval '1 day') RETURNING id`;
+    expect(new URL((await link(email)).headers.get('Location')!).searchParams.get('error')).toBe('account_conflict');
+    const other = `${randomUUID()}@example.test`;
+    await t.sql`INSERT INTO accounts(email, guest_expires_at) VALUES(${other}, now() + interval '1 day')`;
+    expect(new URL((await link(other)).headers.get('Location')!).searchParams.get('error')).toBe('account_conflict');
+    expect(guest).toBeTruthy();
   });
 });
