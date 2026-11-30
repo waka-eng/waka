@@ -188,7 +188,7 @@ it('goes home on Later with the words exactly as written beside a picture', asyn
   await settle();
   await choose(accept => accept.includes('image/png'), new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], 'hill.png', { type: 'image/png' }));
   expect(world.container.querySelector('.waka-compose-pictures'), 'the picture is not on the page').not.toBeNull();
-  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-compose-later')!.click()); await settle();
+  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-compose-back')!.click()); await settle();
   expect(world.container.querySelector('.jar-inspiration-composer'), 'Later did not go home').toBeNull();
   expect(world.container.textContent ?? '', 'a mark reached home').not.toContain('￼');
   expect(localStorage.getItem(Object.keys(localStorage).find(key => key.endsWith(':draft')) ?? '') ?? '', 'the text journal holds a mark').not.toContain('￼');

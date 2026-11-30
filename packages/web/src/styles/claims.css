@@ -9791,7 +9791,7 @@ body .jar-seek.jar-inspiration-composer[data-jar-chrome][data-visual-viewport] {
   box-shadow: inset 0 0 0 1px var(--compose-edge), 0 0 22px var(--compose-glow);
 }
 .jar-seek.jar-inspiration-composer .waka-note-bar .waka-compose-save.waka-dock-tool:disabled { opacity: 0.45; box-shadow: inset 0 0 0 1px var(--compose-edge); }
-.jar-seek.jar-inspiration-composer .waka-compose-later {
+.jar-seek.jar-inspiration-composer .waka-compose-back {
   flex: none; min-height: var(--sp-44); padding: 0 var(--sp-12); border: 0; border-radius: 22px; background: none;
   color: var(--compose-later); font-family: var(--waka-face); font-size: var(--t-body);
 }
@@ -9861,7 +9861,7 @@ body .jar-seek.jar-inspiration-composer[data-jar-chrome][data-visual-viewport] {
   .jar-seek.jar-inspiration-composer .waka-note-bar .waka-note-bar-tools::after { display: none; }
   .jar-seek.jar-inspiration-composer .waka-note-bar .waka-note-bar-state { flex: 1 1 auto; }
   /* Later and Save at the row's end, the pebble inside the bar. */
-  .jar-seek.jar-inspiration-composer .waka-compose-later { margin-inline-start: auto; padding: 0 var(--sp-8); }
+  .jar-seek.jar-inspiration-composer .waka-compose-back { margin-inline-start: auto; padding: 0 var(--sp-8); }
   .jar-seek.jar-inspiration-composer .waka-note-bar .waka-compose-save.waka-dock-tool { padding: 0 var(--sp-18); }
   .jar-seek.jar-inspiration-composer .waka-compose-page .jar-tile .jar-tile-x { opacity: 0.8; }
   .jar-seek.jar-inspiration-composer .waka-compose-pictures[data-count="3"] .jar-tile,

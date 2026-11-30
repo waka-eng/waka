@@ -130,7 +130,7 @@ it('leaves by Back to now in its bar, the one way out it draws, and offers Past 
   expect(host.querySelector('.waka-surface-back, .waka-surface-head'),'a corner came back').toBeNull();
   const bar=host.querySelector('footer.chat-composer [data-note-bar="1"]')!;
   const back=bar.querySelector<HTMLButtonElement>('.chat-back-now');
-  expect(back?.textContent).toBe('Back to now');
+  expect(back?.textContent).toBe('Back');
   await act(async()=>back!.click());expect(close).toHaveBeenCalledOnce();
   await click('Past chats');expect(past).toHaveBeenCalledOnce();
   await act(async()=>root.render(<ConversationPanel key="close" scope={scope} id={id} locale="en-US" onChoose={choose}/>));

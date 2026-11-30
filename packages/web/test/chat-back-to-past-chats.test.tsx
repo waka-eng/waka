@@ -70,13 +70,13 @@ it('closes home from a chat and from Past chats, however many times they were sw
   for (let round = 0; round < 2; round += 1) {
     await act(async () => world!.container.querySelector<HTMLButtonElement>('.chat-past')!.click()); await settle();
     expect(open()).toBe('conversations');
-    expect(backName(), 'Past chats from a chat does not go back to now').toBe('Back to now');
+    expect(backName(), 'Past chats from a chat does not go back to now').toBe('Back');
     expect(world!.container.querySelector('.waka-surface-back'), 'a corner came back').toBeNull();
     const earlier = [...world.container.querySelectorAll<HTMLButtonElement>('.waka-list-row')].find(b => b.textContent?.includes('An earlier chat'));
     expect(earlier, 'Past chats lists no earlier chat').toBeTruthy();
     await act(async () => earlier!.click()); await settle();
     expect(location.pathname).toBe(`/chat/${CHAT}`);
-    expect(backName(), 'a chat from Past chats does not go back to now').toBe('Back to now');
+    expect(backName(), 'a chat from Past chats does not go back to now').toBe('Back');
   }
   await act(async () => back()!.click()); await settle();
   expect(location.pathname, 'Back to now left the chat up').not.toContain('/chat/');

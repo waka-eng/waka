@@ -818,8 +818,6 @@
   "worldMoreInspirations": "See more",
   "worldDaysLegend": "Each light is a day you saved",
   "worldDaysBack": "Back",
-  "worldBackToNow": "Back to now",
-  "worldBackToNowShort": "Back",
   "worldDaysLights": "Days you saved in {month}",
   "worldSearchRefreshFailed": "Couldn’t refresh. Showing earlier results.",
   "worldReadingDetailsFailed": "Couldn’t load this. Try again.",
@@ -978,8 +976,8 @@
   "worldComposePaste": "Paste",
   "worldComposeRemoveLink": "Remove the link to {site}",
   "worldCloseTo": "Close to",
-  "worldComposeLater": "Later",
   "worldComposeAddLink": "Add a link",
   "worldComposeMore": "More",
-  "worldComposeLeadPlaceholder": "Say something about it"
+  "worldComposeLeadPlaceholder": "Say something about it",
+  "worldGoBack": "Back"
 }

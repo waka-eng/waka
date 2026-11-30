@@ -656,7 +656,7 @@ it('closes a conversation by Back to now in its bar, with no corner X', async ()
      towards the bottom. Fix that."). */
   expect(world.container.querySelector('.waka-surface-back'), 'the corner X came back on the chat').toBeNull();
   const back = world.container.querySelector<HTMLButtonElement>('.chat-composer .chat-bar .chat-back-now');
-  expect(back?.textContent, 'the chat has no Back to now in its bar').toBe('Back to now');
+  expect(back?.textContent, 'the chat has no Back to now in its bar').toBe('Back');
   await act(async () => back!.click()); await settle();
   expect(location.pathname, 'Back to now left the conversation up').not.toContain('/chat/');
   expect(new URLSearchParams(location.search).get('open'), 'Back to now on a chat did not go home').toBeNull();
@@ -853,7 +853,7 @@ it('does not walk to Principles on → while a field has the key', async () => {
    in the corner, since its bar became the note bar (design E3). */
 const close = () => world.container.querySelector<HTMLButtonElement>('.waka-dock button.waka-dock-item--close')
   ?? [...world.container.querySelectorAll<HTMLButtonElement>('.waka-surface-back')].find(node => node.getAttribute('aria-label') === 'Close')
-  ?? world.container.querySelector<HTMLButtonElement>('.jar-inspiration-composer .waka-compose-later');
+  ?? world.container.querySelector<HTMLButtonElement>('.jar-inspiration-composer .waka-compose-back');
 /* "<" ON A NOTE WITH SOMETHING IN IT ASKS (founder, 2026-11-09): Keep as
    draft or Discard, in the creature's bubble. */
 const askAct = (label: string) => [...world.container.querySelectorAll<HTMLButtonElement>('.waka-note-ask .waka-note-ask-act')].find(node => node.textContent?.trim() === label) ?? null;
@@ -877,7 +877,7 @@ it('makes a new note from Inspiration, and its Close goes home with the draft ke
   expect(field, 'Inspiration did not open a new note').toBeTruthy();
   expect(new URLSearchParams(location.search).get('compose')).toBe('1');
   expect(lit(), 'a new note lights a bar row, as if it were the archive').toBeNull();
-  expect(close()?.textContent, 'a new note offers no Later').toBe('Later');
+  expect(close()?.textContent, 'a new note offers no Back').toBe('Back');
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'half a thought');
     field!.dispatchEvent(new Event('input', { bubbles: true }));
@@ -1070,9 +1070,9 @@ it('gives a new note a labeled Save and separate Close, without archive navigati
     /* Both widths' presses are in the row; the stylesheet shows a desk's
        (Photos, Voice, Link, File, Later, Save) or a phone's (Photos,
        Camera, Voice, More with Paste, Link, File and Quote, Later, Save). */
-    expect(presses).toEqual(['Add photo', 'Take a picture', 'Your voice', 'Add a link', 'More', 'Add file', 'Later', 'Save']);
+    expect(presses).toEqual(['Add photo', 'Take a picture', 'Your voice', 'Add a link', 'More', 'Add file', 'Back', 'Save']);
     expect(row('Back')).toBeUndefined();
-    expect(close()?.textContent, 'the notepad has no Later apart from Save').toBe('Later');
+    expect(close()?.textContent, 'the notepad has no Back apart from Save').toBe('Back');
     expect(world.container.querySelector('nav.waka-dock'), 'a dock stands under the note bar').toBeNull();
     const save = world.container.querySelector<HTMLButtonElement>('.waka-dock-save')!;
     expect(save.getAttribute('aria-label')).toBe('Save');

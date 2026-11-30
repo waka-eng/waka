@@ -123,7 +123,7 @@ describe('a chat writes on the save page\'s paper, and leaves by "Back to now" i
     expect(bar!.querySelector('textarea'), 'the words went back into the bar').toBeNull();
     const row = [...bar!.querySelector('.waka-note-bar-row')!.children].map(node => node.className);
     expect(row, 'the bar is not tools, then Back to now, then Send').toEqual(['waka-note-bar-tools', 'waka-note-bar-state', 'chat-back-now', expect.stringContaining('waka-note-bar-action')]);
-    expect(noteBarShape()).toEqual(['Add photo', 'Add file', 'Back to now', 'Send']);
+    expect(noteBarShape()).toEqual(['Add photo', 'Add file', 'Back', 'Send']);
     /* NO CORNER: no header, no X, nothing in the top corners. */
     expect(world!.container.querySelector('.waka-over--talk .waka-surface-head, .waka-over--talk .waka-surface-back'), 'a header came back over the chat').toBeNull();
     expect(world!.container.querySelectorAll('.chat-page textarea'), 'more than one message field').toHaveLength(1);
@@ -139,7 +139,7 @@ describe('a chat writes on the save page\'s paper, and leaves by "Back to now" i
       await aNewChat();
       expect(world!.container.querySelector('footer.chat-composer [data-note-bar="1"] button.waka-dock-tool.chat-dictate'), 'the bar has no mic').toBeTruthy();
       /* The save page's order: Photos, Voice, File. */
-      expect(noteBarShape()).toEqual(['Add photo', 'Your voice', 'Add file', 'Back to now', 'Send']);
+      expect(noteBarShape()).toEqual(['Add photo', 'Your voice', 'Add file', 'Back', 'Send']);
     } finally {
       delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
     }
@@ -191,7 +191,7 @@ describe('a chat writes on the save page\'s paper, and leaves by "Back to now" i
 
   it('closes the chat by Back to now and opens the chats list by Past chats, under the creature', async () => {
     await aNewChat();
-    expect(backToNow()?.textContent?.trim(), 'the chat has no Back to now in its bar').toBe('Back to now');
+    expect(backToNow()?.textContent?.trim(), 'the chat has no Back to now in its bar').toBe('Back');
     await act(async () => backToNow()!.click()); await settle();
     expect(location.pathname, 'Back to now left the chat up').not.toContain('/chat/');
     expect(open(), 'Back to now on a chat went somewhere other than home').toBeNull();
@@ -211,7 +211,7 @@ describe('a chat writes on the save page\'s paper, and leaves by "Back to now" i
     expect(list.getAttribute('data-motion'), 'Past chats faded in from a chat').toBeNull();
     expect(list.querySelector('textarea, .chat-paper, .chat-composer'), 'a chat composer stands on Past chats').toBeNull();
     /* Its bar is the chat's bar (`ChatBar`): Back to now and New chat, no tools. */
-    expect([...list.querySelectorAll<HTMLButtonElement>('.chat-bar button')].map(b => b.textContent?.trim())).toEqual(['Back to now', 'New chat']);
+    expect([...list.querySelectorAll<HTMLButtonElement>('.chat-bar button')].map(b => b.textContent?.trim())).toEqual(['Back', 'New chat']);
     expect(list.querySelector('.waka-surface-back'), 'the list kept a corner X').toBeNull();
     await act(async () => listBackToNow()!.click()); await settle();
     expect(open(), 'Past chats\' Back to now did not go home').toBeNull();

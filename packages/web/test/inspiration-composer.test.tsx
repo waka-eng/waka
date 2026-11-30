@@ -394,7 +394,7 @@ it('asks Save as draft or Discard in the bar\'s place, focuses the first act, an
     expect(props.onClose, 'Escape on the question left the page').toHaveBeenCalledTimes(1);
     props.asking = false; await mount();
     expect(host.querySelector('.waka-note-ask')).toBeNull();
-    expect(document.activeElement, 'focus did not go back to Later').toBe(host.querySelector('.waka-compose-later'));
+    expect(document.activeElement, 'focus did not go back to Later').toBe(host.querySelector('.waka-compose-back'));
 
     /* A tap on the dim is staying too, and Tab never leaves the card. */
     props.asking = true; await mount();
@@ -508,7 +508,7 @@ it('is one page that grows, with no state to open and nothing asking for a title
 it('leaves by Later in the bar, just before Save, which keeps the draft', async () => {
   props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
   props.text = 'Keep me'; await mount();
-  const laters = [...host.querySelectorAll<HTMLButtonElement>('button')].filter(node => node.textContent === 'Later');
+  const laters = [...host.querySelectorAll<HTMLButtonElement>('button')].filter(node => node.textContent === 'Back');
   expect(laters, 'Later is not once, in the bar').toHaveLength(1);
   expect(laters[0]!.closest('.waka-note-bar'), 'Later is not in the bar').not.toBeNull();
   expect(laters[0]!.nextElementSibling?.classList.contains('waka-dock-save'), 'Later is not just before Save').toBe(true);

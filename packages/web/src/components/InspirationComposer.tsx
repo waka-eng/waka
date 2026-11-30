@@ -417,10 +417,10 @@ export function InspirationComposer(props: {
   useEffect(() => {
     if (wasAsking.current && !asking) {
       setDiscardFailed(false);
-      /* Back to the way out the person can see: Later in the bar, or, while
+      /* Back to the way out the person can see: Back in the bar, or, while
          the listening view covers it, that view's Done; else the words. */
       (document.querySelector<HTMLElement>('.jar-inspiration-composer .waka-listening-done')
-        ?? document.querySelector<HTMLElement>('.jar-inspiration-composer .waka-compose-later')
+        ?? document.querySelector<HTMLElement>('.jar-inspiration-composer .waka-compose-back')
         ?? document.querySelector<HTMLElement>('.jar-inspiration-composer .waka-compose-field'))?.focus();
     }
     wasAsking.current = asking;
@@ -578,7 +578,7 @@ export function InspirationComposer(props: {
   /** Whose page this is, when it is not the person's own, beside the day. */
   /* THE SYSTEM'S BACK STILL ASKS. A phone's back gesture (Android's back,
      iOS's edge swipe in the app) is a leave somebody did not choose by
-     pressing Later, so it keeps the old question: Save as draft, Discard or
+     pressing Back, so it keeps the old question: Save as draft, Discard or
      Stay (`LeaveAsk`, through `onBack`). It is also where Discard lives now. */
   useNativeBack(props.onBack, props.gesture ?? null);
   const owner = (day: string) => props.owner ? `${props.owner} · ${day}` : day;
@@ -602,8 +602,8 @@ export function InspirationComposer(props: {
     {overhead ? <div className="waka-compose-drop" aria-hidden="true"><span>{say('worldComposeDrop')}</span></div> : null}
     {/* ═══ NOTHING IN THE CORNERS (founder, 2026-11-30: "on mobile I don't
         like how Later is a button on the top left; make it part of the
-        action bar at the bottom") ═══ The way out is "Later", in the bar,
-        just before Save, on a desk and a phone alike; Escape is Later too.
+        action bar at the bottom") ═══ The way out is "Back" (founder, 2026-11-30: one exit word everywhere; it was "Later"), in the bar,
+        just before Save, on a desk and a phone alike; Escape is Back too.
         The day is the column's own quiet first line. */}
     <div ref={bodyRef} className="jar-composer-body"
       onFocus={event => { if (event.target instanceof HTMLTextAreaElement && event.target.classList.contains('waka-compose-field')) lastField.current = event.target; }}>
@@ -775,7 +775,7 @@ export function InspirationComposer(props: {
                   items[(at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
                 }}>
                 {/* PASTE LIVES HERE ON A PHONE: at 390 the row has room for
-                    four tools, Later and Save, and no more. */}
+                    four tools, Back and Save, and no more. */}
                 {/* On the narrowest phones Camera moves in here too (the bar's is
                     hidden under 375px by the stylesheet; this item is drawn only
                     then, so the menu's first item is always one you can see). */}
@@ -791,8 +791,8 @@ export function InspirationComposer(props: {
       </> : null}
       state={props.noteBar?.state}
       action={<>
-        {/* LATER, the one way out, keeps the draft (Law 2: always in sight). */}
-        <button type="button" className="waka-compose-later" onClick={later}>{say('worldComposeLater')}</button>
+        {/* BACK, the one way out, keeps the draft (Law 2: always in sight). */}
+        <button type="button" className="waka-compose-back" onClick={later}>{say('worldGoBack')}</button>
         {props.noteBar?.save}
       </>} />}
     </div>

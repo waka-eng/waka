@@ -181,7 +181,7 @@ describe('a chat and the chats list leave by Back to now at their foot', () => {
     expect(c().querySelector('.waka-surface-back'), `${what}: a corner X came back`).toBeNull();
     const ways = c().querySelectorAll<HTMLButtonElement>('.chat-back-now');
     expect(ways, `${what}: not exactly one Back to now`).toHaveLength(1);
-    expect(ways[0]!.textContent, `${what}: the way out does not say Back to now`).toBe('Back to now');
+    expect(ways[0]!.textContent, `${what}: the way out does not say Back`).toBe('Back');
     expect(c().querySelector('.waka-page-back, .waka-stream-home, .waka-page-aside, .waka-sheet-back'), `${what}: an old way back came back`).toBeNull();
     expect(c().querySelector('.waka-corners'), `${what}: the corners stand over a surface that is not home`).toBeNull();
     expect(c().querySelector('.waka-home-bar'), `${what}: the home bar stands on a page`).toBeNull();
@@ -196,8 +196,8 @@ describe('the writing page', () => {
   it('has no header, and leaves by Later in its bar, as Escape does', async () => {
     await openAt('/?compose=1');
     expect(c().querySelector('.jar-inspiration-composer .waka-surface-head'), 'a header stands over the writing page').toBeNull();
-    const later = c().querySelector<HTMLButtonElement>('.jar-inspiration-composer .waka-note-bar .waka-compose-later');
-    expect(later?.textContent, 'Later is not in the bar').toBe('Later');
+    const later = c().querySelector<HTMLButtonElement>('.jar-inspiration-composer .waka-note-bar .waka-compose-back');
+    expect(later?.textContent, 'Later is not in the bar').toBe('Back');
     expect(later?.nextElementSibling?.classList.contains('waka-dock-save'), 'Later is not just before Save').toBe(true);
     await act(async () => later!.click()); await settle();
     const byLater = where();

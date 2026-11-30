@@ -1509,13 +1509,10 @@
   .waka-note-bar.chat-bar[data-note-bar] .waka-note-bar-row > .chat-pebble { padding: 0 var(--sp-20); }
 }
 /* MEASURED (Playwright, touch, 2026-11-30, at 360x780 and 390x844): with
-   "Send again" in Korean ("다시 보내기"), three 44px tools, "지금으로
-   돌아가기" and the pebble need 388px, so under 420px the way out says its
-   short word ("Back", "돌아가기"; its name stays the full phrase) and the
-   tools and pebble give up a little padding. */
+   "Send again" in Korean ("다시 보내기"), three 44px tools, the way out
+   ("Back", "돌아가기") and the pebble are tight below 420px, so the tools
+   and pebble give up a little padding there. */
 @media (max-width: 420px) {
-  .waka-note-bar.chat-bar[data-note-bar] .waka-note-bar-row > .chat-back-now > .chat-back-word { display: none; }
-  .waka-note-bar.chat-bar[data-note-bar] .waka-note-bar-row > .chat-back-now::after { content: attr(data-short); }
   .waka-note-bar.chat-bar[data-note-bar] .waka-note-bar-row > .chat-back-now { padding: 0 var(--sp-8); }
   .waka-note-bar.chat-bar[data-note-bar] .waka-note-bar-row > .chat-pebble { padding: 0 var(--sp-14); }
   .waka-note-bar.chat-bar[data-note-bar] .waka-note-bar-tools { gap: 0; }
