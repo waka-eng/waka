@@ -19,18 +19,19 @@
  * Errors and cancellations change the creature's line, never add a banner.
  * Nothing here has an X: the acts are words (Fewer options, Not now).
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { AppleSignInButton, appleErrorMessageKey, appleNeedsVerification } from "../AppleSignIn";
-import { DoorWaysBack } from "../DoorWaysBack";
+import { DoorWaysBack, usePasskeysHere } from "../DoorWaysBack";
 import { GoogleSignInButton, oauthErrorMessageKey } from "../GoogleSignIn";
 import { LegalLinks } from "../LegalLinks";
 import { useNativeBack } from "../SurfaceHeader";
 import { LoginForm, SignupForm } from "../../pages/Login";
-import { ApiError, fetchFirstVisitConfiguration } from "../../lib/api";
+import { ApiError } from "../../lib/api";
+import { useReturnedError } from "../../lib/returned-error";
 import { useAuth } from "../../lib/auth-context";
-import { markHeldClaim } from "../../lib/held-answers";
+import { forgetHeldClaim, startHeldClaim } from "../../lib/held-answers";
 import { t, type MessageKey, type SupportedLocale } from "../../lib/locales";
 import { isMobileBuild } from "../../lib/platform";
 import { resolveRedirect } from "../../lib/sign-in-destination";
@@ -50,36 +51,6 @@ function oauthLine(code: string | null): MessageKey | null {
   return appleErrorMessageKey(code) ?? oauthErrorMessageKey(code);
 }
 
-/** The code the API sent back (`?error=`), read once and taken off the URL. */
-export function useReturnedError(): string | null {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const [code, setCode] = useState(() => new URLSearchParams(location.search).get("error"));
-  useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    const error = params.get("error");
-    if (!error) return;
-    setCode(error);
-    params.delete("error");
-    const search = params.toString();
-    navigate({ pathname: location.pathname, search: search ? `?${search}` : "", hash: location.hash }, { replace: true, state: location.state });
-  }, [location.pathname, location.search, location.hash, location.state, navigate]);
-  return code;
-}
-
-/** Whether this stage offers a passkey sign in (the API says so). */
-function usePasskeysHere(): boolean {
-  const [passkeys, setPasskeys] = useState(false);
-  useEffect(() => {
-    /* the installed app has no passkey ceremony (`DoorWaysBack`): nothing to ask */
-    if (isMobileBuild) return undefined;
-    const controller = new AbortController();
-    void fetchFirstVisitConfiguration(controller.signal).then((config) => setPasskeys(config.passkeys === true)).catch(() => undefined);
-    return () => controller.abort();
-  }, []);
-  return passkeys;
-}
-
 /** The creature and what it says, above the ways. */
 function Said({ line, note, sayKey }: { line: string; note?: string | null; sayKey: string }): JSX.Element {
   return (
@@ -97,15 +68,23 @@ function Said({ line, note, sayKey }: { line: string; note?: string | null; sayK
 }
 
 /** Email and password, folded into one quiet line until asked for. */
+/* Once unfolded the fields stay mounted while folded (hidden), so folding
+   never throws away what was typed. */
 function Unfolding({ locale, open, onOpen, onClose, children }: {
   locale: SupportedLocale; open: boolean; onOpen: () => void; onClose: () => void; children: ReactNode;
 }): JSX.Element {
-  if (!open) return <button type="button" className="onb-quiet" onClick={onOpen}>{t(locale, "entryUseEmail")}</button>;
+  const [ever, setEver] = useState(open);
+  useEffect(() => { if (open) setEver(true); }, [open]);
   return (
-    <div className="onb-unfold">
-      {children}
-      <button type="button" className="onb-quiet" onClick={onClose}>{t(locale, "entryFewerOptions")}</button>
-    </div>
+    <>
+      {open ? null : <button type="button" className="onb-quiet" onClick={onOpen}>{t(locale, "entryUseEmail")}</button>}
+      {open || ever ? (
+        <div className="onb-unfold" hidden={!open}>
+          {children}
+          <button type="button" className="onb-quiet" onClick={onClose}>{t(locale, "entryFewerOptions")}</button>
+        </div>
+      ) : null}
+    </>
   );
 }
 
@@ -118,17 +97,32 @@ export function SignInScreen({ locale }: { locale: SupportedLocale }): JSX.Eleme
   const passkeys = usePasskeysHere();
   const [open, setOpen] = useState(false);
   const returnTo = resolveRedirect(location);
+  /* An ordinary sign in never takes answers held on this device: a claim
+     left by a remember beat this tab walked away from is dropped here. */
+  useEffect(() => { forgetHeldClaim(); }, []);
   /* NOTHING IN THE CORNERS (founder, 2026-11-30): no back arrow. The way
      back to the first screen is "New here? Begin" in the foot, Escape, and
      the platform's own back (the browser's, Android's button, the iOS edge
      swipe through `useNativeBack`). */
-  const toFirstScreen = () => navigate("/onboarding");
+  /* Back to the first screen keeps where this visit was going (`returnTo`,
+     the guard's `from`), so signing in from there still lands there. */
+  const toFirstScreen = () => navigate({ pathname: "/onboarding", search: location.search }, { state: location.state });
   useNativeBack(toFirstScreen, "/login");
+  /* ESCAPE NEVER TAKES WHAT WAS TYPED: inside a field it does nothing here,
+     with the fields unfolded it folds them (they stay filled), and only on
+     the bare ways does it go back. */
+  const escape = useRef({ open, toFirstScreen });
+  escape.current = { open, toFirstScreen };
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented) toFirstScreen(); };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && target.closest("input, textarea, select, [contenteditable='true']")) return;
+      if (escape.current.open) { setOpen(false); return; }
+      escape.current.toFirstScreen();
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const cancelled = code !== null && CANCELLED.has(code);
   const line = cancelled ? t(locale, "entryCancelled") : t(locale, "loginWelcome");
@@ -165,6 +159,7 @@ export function RememberScreen({ locale, returnedError, onNotNow }: {
   const { login } = useAuth();
   const [open, setOpen] = useState(false);
   const [taken, setTaken] = useState<{ email: string; password: string } | null>(null);
+  const [madeElsewhere, setMadeElsewhere] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const [signInError, setSignInError] = useState<MessageKey | null>(null);
   const code = returnedError;
@@ -176,7 +171,7 @@ export function RememberScreen({ locale, returnedError, onNotNow }: {
   const signInInstead = async () => {
     if (!taken || signingIn) return;
     setSigningIn(true); setSignInError(null);
-    markHeldClaim();
+    startHeldClaim();
     try {
       await login(taken);
       navigate(REMEMBERED_AT, { replace: true });
@@ -203,17 +198,28 @@ export function RememberScreen({ locale, returnedError, onNotNow }: {
             <>
               {/* Apple and Google leave the page; the claim is marked first, so
                   whatever account comes back, the answers follow it. */}
-              <div className="onb-ways-one" onClickCapture={() => markHeldClaim()}>
+              <div className="onb-ways-one" onClickCapture={() => startHeldClaim()}>
                 <AppleSignInButton locale={locale} returnTo={REMEMBERED_AT} className="onb-peb onb-peb--apple" needsVerification={appleNeedsVerification(code)} />
               </div>
-              <div className="onb-ways-one" onClickCapture={() => markHeldClaim()}>
+              <div className="onb-ways-one" onClickCapture={() => startHeldClaim()}>
                 <GoogleSignInButton locale={locale} returnTo={REMEMBERED_AT} className="onb-peb"
                   needsVerification={code !== null && GOOGLE_VERIFY.has(code)} />
               </div>
               <Unfolding locale={locale} open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)}>
-                <SignupForm locale={locale} destination={REMEMBERED_AT} submitLabel="onboardingRememberEmail"
-                  onSubmitting={() => markHeldClaim()} onEmailTaken={(credentials) => setTaken(credentials)} />
+                <SignupForm locale={locale} destination={REMEMBERED_AT} submitLabel="onboardingRememberEmail" handoffNote="onboardingHandoffNote"
+                  onSubmitting={() => startHeldClaim()} onEmailTaken={(credentials) => setTaken(credentials)} />
               </Unfolding>
+              {/* THE INSTALLED APP, WHEN THE ACCOUNT IS MADE IN THE BROWSER (the
+                  human check lives there). The answers cannot follow to the
+                  browser, so they stay in the app, the person is told so, and
+                  signing in here afterwards (a fresh claim) brings them in. */}
+              {isMobileBuild ? (
+                madeElsewhere ? (
+                  <LoginForm locale={locale} destination={REMEMBERED_AT} onSubmitting={() => startHeldClaim()} />
+                ) : (
+                  <button type="button" className="onb-quiet" onClick={() => setMadeElsewhere(true)}>{t(locale, "onboardingHandoffSignIn")}</button>
+                )
+              ) : null}
               <div className="onb-not-now">
                 <button type="button" className="onb-quiet" onClick={onNotNow}>{t(locale, "onboardingNotNow")}</button>
                 <span className="onb-not-now-note">{t(locale, "onboardingNotNowNote")}</span>

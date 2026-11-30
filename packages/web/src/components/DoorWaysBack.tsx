@@ -12,10 +12,10 @@
  * this device will show (Face ID, Touch ID, a passkey).
  */
 import { browserSupportsWebAuthn } from '@simplewebauthn/browser';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
-import { signInWithPasskey, type ApiViewer } from '../lib/api';
+import { fetchFirstVisitConfiguration, signInWithPasskey, type ApiViewer } from '../lib/api';
 import { useAuth } from '../lib/auth-context';
 import { PASSKEY_LABEL, passkeyFlavor } from '../lib/first-visit';
 import { t, type SupportedLocale } from '../lib/locales';
@@ -54,4 +54,17 @@ export function DoorWaysBack({ locale, passkeys: offered, className = 'btn-googl
       </button>
     </>
   );
+}
+
+/** Whether this stage offers a passkey sign in (the API says so). */
+export function usePasskeysHere(): boolean {
+  const [passkeys, setPasskeys] = useState(false);
+  useEffect(() => {
+    /* the installed app has no passkey ceremony (`DoorWaysBack`): nothing to ask */
+    if (isMobileBuild) return undefined;
+    const controller = new AbortController();
+    void fetchFirstVisitConfiguration(controller.signal).then((config) => setPasskeys(config.passkeys === true)).catch(() => undefined);
+    return () => controller.abort();
+  }, []);
+  return passkeys;
 }

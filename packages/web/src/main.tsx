@@ -30,6 +30,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import { RequireAuth } from "./components/RequireAuth";
 import { ShareArrival } from "./components/ShareArrival";
+import { HeldAnswersGuard } from "./components/HeldAnswersGuard";
 import { SurfaceBoundary } from "./components/SurfaceBoundary";
 import { AuthProvider, useAuth } from "./lib/auth-context";
 import { ArchiveRecordingBoundary } from "./lib/archive-recording-boundary";
@@ -194,6 +195,7 @@ ReactDOM.createRoot(root).render(
       */}
       <AuthProvider>
         <MobileShell />
+        <HeldAnswersGuard />
         <ArchiveRecordingBoundary>
         <Routes>
           {MobileChecks && <Route path="/mobile-check" element={<Suspense fallback={null}><MobileChecks /></Suspense>} />}

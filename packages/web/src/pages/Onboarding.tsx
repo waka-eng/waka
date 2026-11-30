@@ -83,7 +83,7 @@ import {
 } from "../lib/onboarding-progress";
 import { onboardingPreviewRequested } from "../lib/onboarding-preview";
 import { safeInAppPath } from '../lib/sign-in-destination';
-import { forgetHeldClaim, readHeldAnswers } from "../lib/held-answers";
+import { clearHeldAnswers, forgetHeldClaim, freshHeldClaim, readHeldAnswers } from "../lib/held-answers";
 import { uploadHeldAnswers } from "../lib/held-upload";
 import "../styles/onboarding.css";
 
@@ -116,7 +116,7 @@ type Phase =
   | { kind: "reveal"; reading: string };
 
 export default function OnboardingPage(): JSX.Element {
-  const { account, profile, updateProfile } = useAuth();
+  const { account, profile, updateProfile, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const state = location.state as { from?: unknown } | null;
@@ -137,20 +137,24 @@ export default function OnboardingPage(): JSX.Element {
 
   /* WHERE THIS PERSON IS — the server's count of their saves, and the two
      marks this browser keeps. See `lib/onboarding-progress.ts`. */
-  /* ANSWERS HELD ON THIS DEVICE GO UP FIRST (`lib/held-upload.ts`): they
-     were given before the account existed, and they ARE its first three
-     saves. Idempotent per answer, so a reload or a returning redirect
-     replays rather than duplicates; the device copy is cleared only after
-     the server confirmed every one. An account that already existed (met
-     from "remember") then goes home: it is not onboarded twice. */
+  /* ANSWERS HELD ON THIS DEVICE GO UP FIRST (`lib/held-upload.ts`), but ONLY
+     for an account that arrived with a fresh claim from this tab's remember
+     beat: without one this page never touches them (a shared device; see
+     `lib/held-answers.ts`). Idempotent per answer, so a reload or a returning
+     redirect replays rather than duplicates; the device copy is cleared only
+     after the server confirmed every one. An account that already existed
+     (met from "remember") then goes home: it is not onboarded twice. */
   const [kept, setKept] = useState(false);
+  /* "Start without these": the held answers are let go and onboarding goes on */
+  const skipHeld = useRef(false);
   useEffect(() => {
     if (!profileId || !accountId) return;
     if (preview) { setPhase({ kind: "intro" }); return; }
     const controller = new AbortController();
     setPhase({ kind: "loading" });
     void (async () => {
-      const held = await readHeldAnswers();
+      const claimed = freshHeldClaim() !== null && !skipHeld.current;
+      const held = claimed ? await readHeldAnswers() : [];
       if (controller.signal.aborted) return;
       if (held.length) {
         setPhase({ kind: "keeping" });
@@ -159,7 +163,7 @@ export default function OnboardingPage(): JSX.Element {
         if (controller.signal.aborted) return;
         setKept(true);
       }
-      if (account?.onboardingCompletedAt) {
+      if (account?.onboardingCompletedAt && claimed) {
         forgetHeldClaim();
         leaveOnboardingFor("/");
         navigate("/", { replace: true });
@@ -320,6 +324,17 @@ export default function OnboardingPage(): JSX.Element {
           <>
             <p className="onb-hint" role="alert">{say(phase.kind === "keepFailed" ? "onboardingKeepFailed" : "onboardingLoadFailed")}</p>
             <button type="button" className="onb-go" onClick={() => setAttempt((value) => value + 1)}>{say("worldRetry")}</button>
+            {/* NEVER STUCK: the answers can be let go and onboarding goes on
+                as for any new account, or the person can leave. */}
+            {phase.kind === "keepFailed" ? (
+              <>
+                <button type="button" className="onb-go" onClick={() => {
+                  skipHeld.current = true;
+                  void clearHeldAnswers().then(() => setAttempt((value) => value + 1));
+                }}>{say("onboardingKeepWithout")}</button>
+                <button type="button" className="onb-go" onClick={() => { void logout(); }}>{say("signOut")}</button>
+              </>
+            ) : null}
           </>
         ) : phase.kind === "keeping" ? <p className="onb-hint" role="status">{say("onboardingKeeping")}</p> : null}
       </div>

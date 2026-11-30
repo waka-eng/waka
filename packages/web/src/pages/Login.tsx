@@ -52,7 +52,7 @@ import type { FormEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { CreatureStage } from "../components/onboarding/CreatureStage";
 import { SignInScreen } from "../components/onboarding/EntryScreens";
-import { heldClaimPending } from "../lib/held-answers";
+import { useReturnedError } from "../lib/returned-error";
 import { SurfaceHeader } from "../components/SurfaceHeader";
 import { LegalLinks } from "../components/LegalLinks";
 
@@ -149,10 +149,13 @@ interface SignupFormProps {
   /** The address already has an account: the surface offers to sign in with
       what was typed instead (onboarding's "Sign in instead"). */
   onEmailTaken?: (credentials: { email: string; password: string }) => void;
+  /** In the installed app, what to say when the account must be made in the
+      browser (the human check); the remember beat says the answers stay. */
+  handoffNote?: MessageKey;
 }
 
 export function SignupForm(props:SignupFormProps = {}):JSX.Element{
- return isMobileBuild?<NativePasswordSignup locale={props.locale??readStoredLocale()}><PasswordForm {...props} admissionOff/></NativePasswordSignup>:<PasswordForm {...props}/>;
+ return isMobileBuild?<NativePasswordSignup locale={props.locale??readStoredLocale()} handoffNote={props.handoffNote}><PasswordForm {...props} admissionOff/></NativePasswordSignup>:<PasswordForm {...props}/>;
 }
 function PasswordForm({
   locale: shellLocale = readStoredLocale(),
@@ -640,14 +643,19 @@ const FirstVisit = lazy(() => import("../components/FirstVisit").then((module) =
  * other code builds URLs for, not entries anybody chooses.
  *
  * A way pressed on "Want me to remember this?" that comes back with an
- * error (`?error=`) belongs to that beat, not to sign in: it is sent back
- * into onboarding, where the held answers wait.
+ * error belongs to that beat, and says so by its OWN round trip: the API
+ * sends a failure to `/login?error=…&returnTo=/onboarding`, the returnTo the
+ * remember beat gave it. Only that sends the visitor back into onboarding;
+ * nothing held on the device decides where a sign in goes.
  */
 export default function LoginPage(): JSX.Element {
   const location = useLocation();
   const params = new URLSearchParams(location.search);
   if (params.get("signup") === "1" || params.get("mobile") === "1") return <TodaysDoor passkeys={false} />;
-  if (params.get("error") && heldClaimPending()) return <Navigate to={{ pathname: "/onboarding", search: location.search }} replace />;
+  const error = params.get("error");
+  if (error && safeInAppPath(params.get("returnTo")) === "/onboarding") {
+    return <Navigate to={{ pathname: "/onboarding", search: `?${new URLSearchParams({ error }).toString()}` }} replace />;
+  }
   if (firstVisitBuilt && !isMobileBuild) return <DoorOrFirstVisit />;
   return <SignIn />;
 }
@@ -700,24 +708,10 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
    * State, not derived-from-search-params, so the banner persists across the
    * URL cleanup. `useState` initializer reads search params lazily on mount.
    */
-  const [oauthErrorCode, setOAuthErrorCode] = useState(() => new URLSearchParams(location.search).get("error"));
+  const oauthErrorCode = useReturnedError();
   /* an `apple_*` code is Apple's to word; every other one is Google's */
   const oauthErrorKey = appleErrorMessageKey(oauthErrorCode) ?? oauthErrorMessageKey(oauthErrorCode);
   const oauthError = oauthErrorKey ? t(locale, oauthErrorKey) : null;
-
-  useEffect(() => {
-    // Native deep links can deliver an error after the login page mounted.
-    const params = new URLSearchParams(location.search);
-    const error = params.get("error");
-    if (!error) return;
-    setOAuthErrorCode(error);
-    params.delete("error");
-    const search = params.toString();
-    navigate(
-      { pathname: location.pathname, search: search ? `?${search}` : "" },
-      { replace: true, state: location.state },
-    );
-  }, [location.pathname, location.search, location.state, navigate]);
 
   /* "Welcome back." only to a browser that has been signed in before; a
      first visit is greeted without the claim that it is a return. */

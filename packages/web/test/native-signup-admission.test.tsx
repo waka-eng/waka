@@ -97,3 +97,8 @@ it('shows Korean field and capacity errors without rendering the API body', asyn
   expect(host.textContent).toContain(t('ko-KR','profilePasswordWait'));
   expect(host.textContent).not.toMatch(/SYNTHETIC_/);
 });
+it('tells the remember beat plainly that the answers stay in the app before handing off to the browser',async()=>{
+ await render(createElement(SignupForm,{locale:'en-US',handoffNote:'onboardingHandoffNote'}));
+ expect(host.textContent).toContain('Your answers stay in the app. Make your account in the browser, then come back and sign in here.');
+ expect(host.textContent).not.toContain(t('en-US','signupNativeBrowserHint'));
+});

@@ -8,18 +8,32 @@
  * nothing is sent to the server before an account exists (guest accounts
  * stay off on deployed stages), and no model reads them before then.
  *
+ * A SHARED DEVICE IS THE CASE THIS FILE IS SHAPED BY (code review of
+ * 1a6e3a45). The answers belong to whoever gave them, so:
+ *
+ *   - they go up ONLY to an account made or signed into from the remember
+ *     beat of the same visit: the CLAIM below, kept in this tab's
+ *     sessionStorage (which survives the same tab's trip to Google or Apple
+ *     and back, and nothing else) and good for an hour;
+ *   - they expire after a day, and are purged when read past it;
+ *   - signing out, or any account arriving WITHOUT a claim, clears them
+ *     (`HeldAnswersGuard`, `draft-eviction.ts`);
+ *   - a visitor who finds answers waiting is asked whether to continue them
+ *     or start fresh, never dropped into someone else's.
+ *
  * THE BYTES ARE STORED INLINE (an ArrayBuffer and its type), never as a
  * stored Blob: WKWebView can restore a Blob's metadata and lose its body after
- * a relaunch (`inspiration-draft-store.ts` says the same for drafts), and a
- * held answer has to survive a reload and a trip to Google and back.
+ * a relaunch (`inspiration-draft-store.ts` says the same for drafts).
  *
  * EACH ANSWER CARRIES ITS OWN REQUEST ID from the moment it is held, so the
  * upload after sign up is idempotent per account (`inspiration_save_requests`
- * is keyed by profile and request id): a reload, a second tab or a returning
- * redirect replays the same save instead of making a second one. The local
- * copy is cleared only after the server has confirmed every answer.
+ * is keyed by profile and request id).
  */
-import type { CreateInspirationRequest } from './api';
+
+/** How long held answers wait for an account. */
+export const HELD_FOR_MS = 24 * 60 * 60 * 1000;
+/** How long a claim, made on the remember beat, may wait for its account. */
+export const CLAIM_FOR_MS = 60 * 60 * 1000;
 
 export interface HeldMedia {
   type: 'image' | 'audio';
@@ -38,6 +52,7 @@ export interface HeldAnswer {
   media: HeldMedia[];
   /** Set once the server confirmed this answer for this profile. */
   saved?: { profileId: string; inspirationId: string };
+  /** When it was held; past `HELD_FOR_MS` it is purged. */
   heldAt: number;
 }
 interface StoredMedia extends Omit<HeldMedia, 'blob'> { bytes: ArrayBuffer; contentType: string }
@@ -69,28 +84,35 @@ async function transaction<T>(mode: IDBTransactionMode, work: (store: IDBObjectS
   });
 }
 
-function restore(row: unknown): HeldAnswer | null {
+function valid(row: unknown, now: number): row is StoredAnswer {
   const value = row as StoredAnswer | undefined;
-  if (!value || !Number.isSafeInteger(value.index) || value.index < 0 || value.index > 2 || typeof value.requestId !== 'string'
-    || typeof value.text !== 'string' || typeof value.prompt !== 'string' || !Array.isArray(value.media)) return null;
-  const media: HeldMedia[] = [];
-  for (const item of value.media) {
+  return Boolean(value && Number.isSafeInteger(value.index) && value.index >= 0 && value.index <= 2 && typeof value.requestId === 'string'
+    && typeof value.text === 'string' && typeof value.prompt === 'string' && Array.isArray(value.media)
+    && Number.isFinite(value.heldAt) && now - value.heldAt < HELD_FOR_MS && value.heldAt <= now + 60_000
     /* by tag, not instanceof: a structured clone may come from another realm */
-    if (Object.prototype.toString.call(item.bytes) !== '[object ArrayBuffer]' || typeof item.contentType !== 'string' || (item.type !== 'image' && item.type !== 'audio')) return null;
-    const { bytes, contentType, ...rest } = item;
-    media.push({ ...rest, blob: new Blob([bytes], { type: contentType }) });
-  }
-  return { ...value, media };
+    && value.media.every((item) => Object.prototype.toString.call(item.bytes) === '[object ArrayBuffer]' && typeof item.contentType === 'string'
+      && (item.type === 'image' || item.type === 'audio')));
+}
+function restore(value: StoredAnswer): HeldAnswer {
+  return { ...value, media: value.media.map(({ bytes, contentType, ...rest }) => ({ ...rest, blob: new Blob([bytes], { type: contentType }) })) };
 }
 
-/** Every held answer, in question order. Unreadable rows are left out. */
+/** Every held answer still within its day, in question order. Anything
+    expired or unreadable is deleted as it is found. */
 export async function readHeldAnswers(): Promise<HeldAnswer[]> {
   try {
-    const rows = await transaction<unknown[]>('readonly', (store, done) => {
-      const request = store.getAll();
-      request.onsuccess = () => done(request.result as unknown[]);
+    const now = Date.now();
+    const rows = await transaction<StoredAnswer[]>('readwrite', (store, done) => {
+      const kept: StoredAnswer[] = [];
+      const request = store.openCursor();
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) { done(kept); return; }
+        if (valid(cursor.value, now)) kept.push(cursor.value); else cursor.delete();
+        cursor.continue();
+      };
     });
-    return rows.map(restore).filter((row): row is HeldAnswer => Boolean(row)).sort((a, b) => a.index - b.index);
+    return rows.map(restore).sort((a, b) => a.index - b.index);
   } catch {
     return [];
   }
@@ -104,32 +126,59 @@ export async function holdAnswer(answer: HeldAnswer): Promise<void> {
   await transaction<void>('readwrite', (store, done) => { store.put({ ...answer, media } satisfies StoredAnswer); done(undefined); });
 }
 
-/** Record progress on one answer (an uploaded object, a confirmed save). */
-export async function updateHeldAnswer(index: number, patch: Partial<Pick<HeldAnswer, 'saved'>> & { media?: HeldMedia[] }): Promise<void> {
-  const current = (await readHeldAnswers()).find((row) => row.index === index);
-  if (!current) return;
-  await holdAnswer({ ...current, ...patch });
+/** Record progress on one answer in ONE readwrite transaction, on the
+    stored row as it is (no rehydrating its bytes): an uploaded object's
+    receipt, or the server's confirmation. */
+export async function patchHeldAnswer(index: number, patch: { uploaded?: { at: number; receipt: NonNullable<HeldMedia['uploaded']> }; saved?: HeldAnswer['saved'] }): Promise<void> {
+  await transaction<void>('readwrite', (store, done) => {
+    const request = store.get(index);
+    request.onsuccess = () => {
+      const row = request.result as StoredAnswer | undefined;
+      if (!row) { done(undefined); return; }
+      const media = patch.uploaded ? row.media.map((item, at) => (at === patch.uploaded!.at ? { ...item, uploaded: patch.uploaded!.receipt } : item)) : row.media;
+      store.put({ ...row, media, ...(patch.saved ? { saved: patch.saved } : {}) } satisfies StoredAnswer);
+      done(undefined);
+    };
+  });
 }
 
-/** Forget every held answer: only after the server confirmed them all. */
+/** Forget the answers confirmed for this profile, and only those. */
+export async function clearHeldAnswersSavedTo(profileId: string): Promise<void> {
+  await transaction<void>('readwrite', (store, done) => {
+    const request = store.openCursor();
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) { done(undefined); return; }
+      if ((cursor.value as StoredAnswer).saved?.profileId === profileId) cursor.delete();
+      cursor.continue();
+    };
+  });
+}
+
+/** Forget every held answer and any claim on them. */
 export async function clearHeldAnswers(): Promise<void> {
-  try { await transaction<void>('readwrite', (store, done) => { store.clear(); done(undefined); }); } catch { /* nothing held */ }
   forgetHeldClaim();
+  try { await transaction<void>('readwrite', (store, done) => { store.clear(); done(undefined); }); } catch { /* nothing held */ }
 }
 
-/* ═══ "REMEMBER THESE", ASKED FOR AND NOT YET DONE ═════════════════════════
-   Set the moment a person presses a way on "Want me to remember this?", read
-   synchronously by the route guard: an account that already exists (Google
-   that already had a WAKA, "Sign in instead") is let back onto /onboarding
-   just long enough to receive the answers, instead of being sent home with
-   them still on the device. */
+/* ═══ THE CLAIM: "REMEMBER THESE", ASKED FOR IN THIS TAB ════════════════════
+   Made the moment a person starts an account action on the remember beat
+   (Apple, Google, email, Sign in instead). sessionStorage, so it lives in
+   this tab only, survives the tab's own redirect through Google or Apple,
+   and is gone when the tab closes; an hour at most either way. Only an
+   account that arrives while it is fresh may receive the answers. */
 const CLAIM_KEY = 'waka.held.claim';
-export function markHeldClaim(): void { try { window.localStorage.setItem(CLAIM_KEY, '1'); } catch { /* the upload still runs for a new account */ } }
-export function heldClaimPending(): boolean { try { return window.localStorage.getItem(CLAIM_KEY) === '1'; } catch { return false; } }
-export function forgetHeldClaim(): void { try { window.localStorage.removeItem(CLAIM_KEY); } catch { /* nothing to forget */ } }
-
-/** What an answer is, as the create API names it. */
-export function heldKind(text: string, media: Array<{ type: 'image' | 'audio' }>): CreateInspirationRequest['kind'] {
-  if (!media.length) return 'note';
-  return media.length === 1 && !text.trim() ? media[0]!.type : 'mixed';
+export interface HeldClaim { nonce: string; createdAt: number }
+export function startHeldClaim(): void {
+  try { window.sessionStorage.setItem(CLAIM_KEY, JSON.stringify({ nonce: crypto.randomUUID(), createdAt: Date.now() } satisfies HeldClaim)); } catch { /* no claim: nothing will be uploaded */ }
 }
+export function freshHeldClaim(now = Date.now()): HeldClaim | null {
+  try {
+    const raw = window.sessionStorage.getItem(CLAIM_KEY);
+    const claim = raw ? JSON.parse(raw) as HeldClaim : null;
+    if (!claim || typeof claim.nonce !== 'string' || !Number.isFinite(claim.createdAt)) return null;
+    if (now - claim.createdAt > CLAIM_FOR_MS || claim.createdAt > now + 60_000) { forgetHeldClaim(); return null; }
+    return claim;
+  } catch { return null; }
+}
+export function forgetHeldClaim(): void { try { window.sessionStorage.removeItem(CLAIM_KEY); } catch { /* nothing to forget */ } }

@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {fetchSignupAdmission,fetchSignupAdmissionConfiguration,verifySignupAdmission,type SignupAdmissionConfiguration} from '../lib/api';
-import {t,type SupportedLocale} from '../lib/locales';
+import {t,type MessageKey,type SupportedLocale} from '../lib/locales';
 import {platformServices} from '../lib/platform';
 import {checkedNativeApiOrigin} from '../lib/platform/api-origin';
 type Turnstile={render:(container:HTMLElement,options:{sitekey:string;action:string;cData:string;size:'compact';callback:(token:string)=>void;'error-callback':()=>void;'expired-callback':()=>void})=>string;remove:(id:string)=>void};
@@ -17,7 +17,7 @@ function widget():Promise<Turnstile>{
 }
 /** WebView cookies intentionally stay separate. Only OFF may use the native
  * password form; configured human verification opens the trusted web surface. */
-export function NativePasswordSignup({locale,children}:{locale:SupportedLocale;children:React.ReactNode}){
+export function NativePasswordSignup({locale,children,handoffNote='signupNativeBrowserHint'}:{locale:SupportedLocale;children:React.ReactNode;handoffNote?:MessageKey}){
  const [mode,setMode]=useState<'loading'|'off'|'handoff'|'closed'>('loading'),[failed,setFailed]=useState(false),opening=useRef(false);
  useEffect(()=>{
   const controller=new AbortController();let stopped=false;
@@ -34,7 +34,7 @@ export function NativePasswordSignup({locale,children}:{locale:SupportedLocale;c
  }
  if(mode==='off')return <>{children}</>;
  return <div>
-  <p className="waka-settings-note" role="status">{t(locale,mode==='loading'?'signupVerificationChecking':mode==='handoff'&&!failed?'signupNativeBrowserHint':'signupVerificationUnavailable')}</p>
+  <p className="waka-settings-note" role="status">{t(locale,mode==='loading'?'signupVerificationChecking':mode==='handoff'&&!failed?handoffNote:'signupVerificationUnavailable')}</p>
   {mode==='handoff'&&<button type="button" className="btn-primary btn-doorway" onClick={()=>void open()}>{t(locale,'signupOpenBrowser')}</button>}
  </div>;
 }

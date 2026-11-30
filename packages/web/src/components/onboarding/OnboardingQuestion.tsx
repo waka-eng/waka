@@ -22,10 +22,10 @@
  */
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 
-import { createInspiration, type ApiInspiration, type CreateInspirationRequest } from "../../lib/api";
-import { DraftProblem, draftProblem } from "../../lib/draft-problem";
+import type { ApiInspiration } from "../../lib/api";
+import { draftProblem } from "../../lib/draft-problem";
 import type { InspirationDraftMedia } from "../../lib/inspiration-draft-store";
-import { uploadInspirationMedia } from "../../lib/inspiration-media-upload";
+import { saveAnswer, type AnswerMedia } from "../../lib/onboarding-save";
 import { inspectInspirationPhoto, PHOTO_ACCEPT } from "../../lib/inspiration-photo";
 import { t, type SupportedLocale } from "../../lib/locales";
 import type { MessageKey } from "../../lib/i18n";
@@ -246,13 +246,15 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
       receive({ id: `preview-${index}`, profileId, text: words, kind, source: "app" } as ApiInspiration);
       return;
     }
+    /* The answer as it stands: words, and any picture or clip (with the
+       receipt of an object already uploaded for it on a failed try). */
+    const words = text.trim();
+    const media: AnswerMedia[] = [];
+    if (photo) media.push({ type: "image", ...(photo.file.name ? { name: photo.file.name.slice(0, 255) } : {}), blob: photo.file, uploaded: uploaded.current.get(photo.file) });
+    if (audio) media.push({ type: "audio", name: audio.name, blob: audio, uploaded: uploaded.current.get(audio) });
     if (hold) {
       try {
-        const words = text.trim();
-        const media: AnswerToHold["media"] = [];
-        if (photo) media.push({ type: "image", ...(photo.file.name ? { name: photo.file.name.slice(0, 255) } : {}), blob: photo.file });
-        if (audio) media.push({ type: "audio", name: audio.name, blob: audio });
-        await hold({ requestId: requestId.current, text: words, prompt: say(question.ask), media });
+        await hold({ requestId: requestId.current, text: words, prompt: say(question.ask), media: media.map(({ uploaded: _receipt, ...item }) => item) });
         setSaving(false);
         receive({ id: `held-${index}`, profileId: "", text: words, kind: "note", source: "app" } as ApiInspiration);
       } catch {
@@ -263,26 +265,11 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
     }
     if (!profileId) { setSaving(false); return; }
     try {
-      const media: InspirationDraftMedia[] = [];
-      const files = new Map<string, Blob>();
-      if (photo) { files.set("photo", photo.file); media.push({ id: "photo", type: "image", ...(photo.file.name ? { name: photo.file.name.slice(0, 255) } : {}), blob: photo.file, uploaded: uploaded.current.get(photo.file) }); }
-      if (audio) { files.set("audio", audio); media.push({ id: "audio", type: "audio", name: audio.name, blob: audio, uploaded: uploaded.current.get(audio) }); }
-      const sent = await uploadInspirationMedia({
-        media, profileId, signal: controller.signal, assertCurrent: () => {}, uploading: () => {},
-        persist: async (id, update) => { const file = files.get(id); if (file && update.uploaded) uploaded.current.set(file, update.uploaded); },
+      /* THE SAME SAVE the held answers take after sign up (`saveAnswer`). */
+      const saved = await saveAnswer({
+        profileId, requestId: requestId.current, text: words, prompt: say(question.ask), media, signal: controller.signal,
+        onUploaded: (at, receipt) => { const blob = media[at]?.blob; if (blob) uploaded.current.set(blob, receipt); },
       });
-      const attachments: NonNullable<CreateInspirationRequest["attachments"]> = sent.map((item) => {
-        if (!item.uploaded || item.type === "link" || item.type === "file") throw new DraftProblem("worldComposerNotUploaded");
-        return { type: item.type, ...item.uploaded, ...(item.name ? { name: item.name } : {}) };
-      });
-      const words = text.trim();
-      const kind = !attachments.length ? "note" : attachments.length === 1 && !words ? attachments[0]!.type as "image" | "audio" : "mixed";
-      const saved = await createInspiration(
-        /* THE ANSWER KEEPS ITS QUESTION (insight goal, phase 3): the readings
-           and the first hunch read what was asked, not only what was said. */
-        { text: words, kind, source: "app", prompt: say(question.ask), ...(attachments.length ? { attachments } : {}) },
-        { profile: profileId, requestId: requestId.current },
-      );
       setSaving(false);
       receive(saved);
     } catch (reason) {

@@ -23,11 +23,12 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
-import { holdAnswer, readHeldAnswers, forgetHeldClaim } from "../../lib/held-answers";
+import { clearHeldAnswers, forgetHeldClaim, holdAnswer, readHeldAnswers } from "../../lib/held-answers";
+import { useReturnedError } from "../../lib/returned-error";
 import { ONBOARDING_QUESTIONS } from "../../lib/onboarding-progress";
 import { readStoredLocale, writeStoredLocale, type SupportedLocale } from "../../lib/locales";
 import { CreatureStage } from "./CreatureStage";
-import { RememberScreen, useReturnedError } from "./EntryScreens";
+import { RememberScreen } from "./EntryScreens";
 import { OnboardingIntro } from "./OnboardingIntro";
 import { OnboardingQuestion, type AnswerToHold } from "./OnboardingQuestion";
 
@@ -48,17 +49,17 @@ export function Welcome(): JSX.Element {
   /* a fresh intro each time it is returned to (Not now), from its first beat */
   const [introKey, setIntroKey] = useState(0);
 
-  /* WHAT THIS DEVICE ALREADY HOLDS. A reload mid-questions resumes at the
-     next question; three held answers wait behind Begin (or, coming back
-     from Apple or Google with an error, on "remember" again). */
+  /* WHAT THIS DEVICE ALREADY HOLDS (within its day). Whoever is here now
+     may not be who answered, so the first screen always comes first and
+     Begin asks: continue where you left off, or start fresh. Only a round
+     trip from this tab's own remember beat (an error on its returnTo, with
+     the answers all there) goes straight back to it. */
   useEffect(() => {
     let live = true;
     void readHeldAnswers().then((rows) => {
       if (!live) return;
       setHeld(rows.length);
-      if (rows.length >= ONBOARDING_QUESTIONS) setPhase(returnedError ? { kind: "remember" } : { kind: "intro" });
-      else if (rows.length > 0) setPhase({ kind: "question", index: rows.length });
-      else setPhase({ kind: "intro" });
+      setPhase(returnedError && rows.length >= ONBOARDING_QUESTIONS ? { kind: "remember" } : { kind: "intro" });
     });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -78,7 +79,8 @@ export function Welcome(): JSX.Element {
   function render(): JSX.Element {
     if (phase.kind === "intro") {
       return <OnboardingIntro key={introKey} locale={locale} onDone={afterIntro}
-        welcome={{ onLocale: chooseLocale, onSignIn: signIn, beginGoesOn: held > 0 }} />;
+        welcome={{ onLocale: chooseLocale, onSignIn: signIn, waiting: held > 0,
+          onFresh: () => { setHeld(0); void clearHeldAnswers(); } }} />;
     }
     if (phase.kind === "question") {
       return <OnboardingQuestion locale={locale} index={phase.index} profileId={null} calling={calling}
