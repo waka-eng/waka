@@ -1456,12 +1456,13 @@
 }
 .chat-page[data-paper] .waka-note-bar.chat-bar .waka-note-bar-row .waka-note-bar-action.chat-send--stop { padding: 0 var(--sp-18); color: var(--compose-tool); }
 .chat-page[data-paper] .waka-note-bar.chat-bar .waka-note-bar-row .waka-note-bar-action.chat-send--stop svg { width: var(--sp-18); height: var(--sp-18); }
-/* MOTION EXPLAINS WHERE IT CAME FROM: on opening, the paper rises out of the
-   bar beneath it. Only on opening (a page arriving with `data-motion`),
-   never while you write; with reduced motion it simply fades in. */
-.waka-over--talk[data-motion="modal"] .chat-page[data-paper] .chat-paper { animation: chat-paper-rise var(--dur-slow) var(--ease-settle) both; }
-@keyframes chat-paper-rise { from { opacity: 0; translate: 0 var(--sp-24); scale: 0.97; } to { opacity: 1; translate: none; scale: 1; } }
-@keyframes chat-paper-fade { from { opacity: 0; } to { opacity: 1; } }
+/* NOTHING RISES (founder, 2026-11-10: "I don't like the animation of things
+   that open from the bottom"): the chat fades in where it stands, by the
+   page's own `[data-motion="modal"]` fade, and with reduced motion it is
+   simply there. Nothing in it moves of its own. */
+@media (prefers-reduced-motion: reduce) {
+  .waka-page > .waka-over--talk[data-motion="modal"], .waka-page > .waka-over--chats[data-motion="modal"] { animation: none; }
+}
 
 /* THE LIST WEARS THE SAME ENDS: its title alone at the top, and the bar at
    its foot with "Back to now" and New chat. */
@@ -1500,8 +1501,5 @@
   .chat-page[data-paper] .waka-note-bar.chat-bar .waka-note-bar-row { justify-content: space-between; }
   .chat-page[data-paper] .chat-bar .chat-back-now { padding: 0 var(--sp-10); }
   .chat-page[data-paper] .waka-note-bar.chat-bar .waka-note-bar-row .waka-note-bar-action.chat-send { padding: 0 var(--sp-20); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .waka-over--talk[data-motion="modal"] .chat-page[data-paper] .chat-paper { animation: chat-paper-fade var(--dur-slow) var(--ease-settle) both; }
 }
 }
