@@ -397,7 +397,7 @@ it('starts Your voice from home on a blank page, not inside the kept draft', asy
   await openNotepad('xdfsdf');
   /* LATER KEEPS THE WORDS AND GOES (2026-11-30, the J boards): the way out
      of the page is the word Later, and it asks nothing. */
-  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-compose-later')!.click());
+  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-compose-back')!.click());
   await settle();
   expect(world.container.querySelector('.jar-inspiration-composer'), 'the notepad is still open').toBeFalsy();
   const voice = [...world.container.querySelectorAll<HTMLButtonElement>('.waka-home-bar-door')].find(row => row.getAttribute('aria-label') === 'Save your voice');

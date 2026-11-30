@@ -181,10 +181,12 @@ describe('a chat and the chats list leave by Back to now at their foot', () => {
     expect(c().querySelector('.waka-surface-back'), `${what}: a corner X came back`).toBeNull();
     const ways = c().querySelectorAll<HTMLButtonElement>('.chat-back-now');
     expect(ways, `${what}: not exactly one Back to now`).toHaveLength(1);
-    expect(ways[0]!.textContent, `${what}: the way out does not say Back to now`).toBe('Back to now');
+    expect(ways[0]!.textContent, `${what}: the way out does not say Back`).toBe('Back');
     expect(c().querySelector('.waka-page-back, .waka-stream-home, .waka-page-aside, .waka-sheet-back'), `${what}: an old way back came back`).toBeNull();
     expect(c().querySelector('.waka-corners'), `${what}: the corners stand over a surface that is not home`).toBeNull();
-    expect(c().querySelector('.waka-home-bar'), `${what}: the home bar stands on a page`).toBeNull();
+    /* Home's bar steps back under the page (founder, 2026-11-30: one bar line),
+       its contents faded and out of reach; never a second live bar. */
+    expect(c().querySelector('.waka-home-bar:not(.waka-home-bar--away), .waka-home-bar:not([inert])'), `${what}: the home bar stands live on a page`).toBeNull();
     if (title) expect(c().querySelector('.chat-list-title')?.textContent, `${what}: the title`).toMatch(title);
   });
 });
@@ -196,9 +198,10 @@ describe('the writing page', () => {
   it('has no header, and leaves by Later in its bar, as Escape does', async () => {
     await openAt('/?compose=1');
     expect(c().querySelector('.jar-inspiration-composer .waka-surface-head'), 'a header stands over the writing page').toBeNull();
-    const later = c().querySelector<HTMLButtonElement>('.jar-inspiration-composer .waka-note-bar .waka-compose-later');
-    expect(later?.textContent, 'Later is not in the bar').toBe('Later');
-    expect(later?.nextElementSibling?.classList.contains('waka-dock-save'), 'Later is not just before Save').toBe(true);
+    const later = c().querySelector<HTMLButtonElement>('.jar-inspiration-composer .waka-note-bar .waka-compose-back');
+    expect(later?.textContent, 'Later is not in the bar').toBe('Back');
+    const row = [...later!.parentElement!.children];
+    expect(row.indexOf(later!) < row.findIndex(node => node.classList.contains('waka-dock-save')), 'Back is not before Save').toBe(true);
     await act(async () => later!.click()); await settle();
     const byLater = where();
     world!.unmount(); world = undefined;

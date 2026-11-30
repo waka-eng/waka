@@ -676,11 +676,11 @@ function dockClose(container: HTMLElement): HTMLButtonElement | null {
  */
 export async function chatField(container: HTMLElement): Promise<HTMLTextAreaElement> {
   for (let turn = 0; turn < 40; turn += 1) {
-    const field = container.querySelector<HTMLTextAreaElement>(".chat-composer .chat-paper textarea");
+    const field = container.querySelector<HTMLTextAreaElement>(".chat-composer .chat-pill textarea");
     if (field) return field;
     await act(async () => { await Promise.resolve(); });
   }
-  throw new Error("the chat's own field never arrived (.chat-composer .chat-paper textarea)");
+  throw new Error("the chat's own field never arrived (.chat-composer .chat-pill textarea)");
 }
 
 /**
@@ -788,7 +788,7 @@ export async function closeOverlay(container: HTMLElement): Promise<void> {
     /* The writing page has no header: its way out is Later in its bar
        (founder, 2026-11-30: "make it part of the action bar"). */
     const back = [...container.querySelectorAll<HTMLButtonElement>(".waka-surface-back")].at(-1)
-      ?? container.querySelector<HTMLButtonElement>(".jar-inspiration-composer .waka-compose-later");
+      ?? container.querySelector<HTMLButtonElement>(".jar-inspiration-composer .waka-compose-back");
     /* THE DAYS CARD, A CHAT AND THE CHATS LIST (2026-11-30) have no header:
        "Back to now" at their foot. */
     const now = back ? null : container.querySelector<HTMLButtonElement>(".waka-days-now, .chat-back-now");

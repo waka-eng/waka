@@ -471,7 +471,9 @@ describe("every surface has a way out you can see", () => {
 
     // On the home at rest the home bar stands (design E1, `HomeBar`); every
     // page leaves by its header's "<".
-    expect(code(home)).toContain("atNowView && !reviewing && !savedNoteOpen");
+    expect(code(home)).toMatch(/\(atNowView \|\| \(making && !viewNavigation\.view\?\.open && !viewNavigation\.view\?\.principleId\)\) && !reviewing && !savedNoteOpen/);
+    /* and under save or a chat it is stepped back, never live */
+    expect(code(home)).toContain("<HomeBar locale={locale} away={backgroundHidden}");
 
     /* AND WHILE REVIEWING, THE WAY OUT IS "LATER" UNDER THE ANSWERS, OR THE
        CREATURE ITSELF (founder, 2026-11-29, over the corner's X): both, Esc

@@ -818,8 +818,6 @@
   "worldMoreInspirations": "더 보기",
   "worldDaysLegend": "빛 하나가 메모를 남긴 하루예요",
   "worldDaysBack": "돌아가기",
-  "worldBackToNow": "지금으로 돌아가기",
-  "worldBackToNowShort": "돌아가기",
   "worldDaysLights": "{month}에 메모를 남긴 날",
   "worldSearchRefreshFailed": "새로 불러오지 못했어요. 이전 결과를 보여 드려요.",
   "worldReadingDetailsFailed": "불러오지 못했어요. 다시 시도해 주세요.",
@@ -978,8 +976,10 @@
   "worldComposePaste": "붙여 넣기",
   "worldComposeRemoveLink": "{site} 링크 빼기",
   "worldCloseTo": "비슷한 메모",
-  "worldComposeLater": "나중에",
   "worldComposeAddLink": "링크 넣기",
   "worldComposeMore": "더 보기",
-  "worldComposeLeadPlaceholder": "이 사진에 대해 한마디"
+  "worldComposeLeadPlaceholder": "이 사진에 대해 한마디",
+  "worldGoBack": "돌아가기",
+  "worldComposeOpenPage": "페이지로 펼치기",
+  "worldConversationWriteHere": "여기에 적어 주세요"
 }

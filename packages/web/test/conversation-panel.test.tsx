@@ -128,9 +128,8 @@ it('leaves by Back to now in its bar, the one way out it draws, and offers Past 
   await act(async()=>root.render(<ConversationPanel key="close" scope={scope} id={id} locale="en-US" onChoose={choose} onClose={close} onPastChats={past}/>));
   await tick(0);
   expect(host.querySelector('.waka-surface-back, .waka-surface-head'),'a corner came back').toBeNull();
-  const bar=host.querySelector('footer.chat-composer [data-note-bar="1"]')!;
-  const back=bar.querySelector<HTMLButtonElement>('.chat-back-now');
-  expect(back?.textContent).toBe('Back to now');
+  const back=host.querySelector<HTMLButtonElement>('footer.chat-composer .chat-bar > .chat-back-now');
+  expect(back?.textContent).toBe('Back');
   await act(async()=>back!.click());expect(close).toHaveBeenCalledOnce();
   await click('Past chats');expect(past).toHaveBeenCalledOnce();
   await act(async()=>root.render(<ConversationPanel key="close" scope={scope} id={id} locale="en-US" onChoose={choose}/>));
@@ -150,8 +149,10 @@ it.each([
   const close=vi.fn(),at=await arrange();
   await act(async()=>root.render(<ConversationPanel key={state} scope={scope} id={at} locale="en-US" onChoose={choose} onClose={close}/>));await tick(0);
   if(state==='a send not confirmed'){await type('Did this arrive?');await click('Send');await tick(0);expect(host.textContent).toContain('Couldn’t confirm it was sent');}
-  const back=host.querySelector<HTMLButtonElement>('footer.chat-composer [data-note-bar="1"] .chat-back-now');
+  const back=host.querySelector<HTMLButtonElement>('footer.chat-composer .chat-bar > .chat-back-now');
   expect(back,`no way out while ${state}`).toBeTruthy();
+  /* Nothing to write into: no field and no empty pill, only Back (review). */
+  if(state==='loading'||state==='gone'||state==='unreadable')expect(host.querySelector('footer.chat-composer textarea, footer.chat-composer .chat-pill'),`a field while ${state}`).toBeNull();
   await act(async()=>back!.click());expect(close).toHaveBeenCalledOnce();
 });
 it('keeps Back to now in the bar while the opening it was asked from is read',async()=>{
@@ -928,7 +929,8 @@ it('opens with the home bubble\'s question and keeps it above the first answer',
   const opener='Want to chat about what’s on your mind?';
   stored.opening={provenance:'application',available:true,ask:opener,binding:{version:1,locale:'en-US',kind:'prompt',key:'worldCompanionChatPrompt',hash:'0'.repeat(64)}};
   await act(async()=>root.render(<ConversationPanel scope={scope} id={id} locale="en-US" onChoose={choose} opener={{ask:opener}}/>));
-  expect(host.querySelector('[data-provenance="application"] .chat-bubble')?.textContent).toBe(opener);
+  /* Empty, it is the creature's own bubble, in the middle (2026-11-30). */
+  expect(host.querySelector('.chat-creature[data-empty] .chat-creature-says')?.textContent).toBe(opener);
   expect(host.textContent).not.toContain('WAKA answers from what you saved.');
   await type('The move, mostly');await click('Send');
   const turns=[...host.querySelectorAll('.chat-message')];
@@ -985,4 +987,50 @@ it('admits the optimistic message and stable wait cue before a delayed save ackn
   scroll.scrollTop=80;await act(async()=>scroll.dispatchEvent(new Event('scroll',{bubbles:true})));height=1300;
   await act(async()=>acknowledge());expect(scroll.scrollTop).toBe(80);expect(host.querySelector('.chat-waiting')?.getAttribute('data-phase')).toBe('waiting');
   expect(host.querySelector('textarea')!.disabled).toBe(false);
+});
+
+/* ═══ A CONVENTIONAL CHAT (founder, 2026-11-30: "Horrible and unconventional
+   chatting experience") ═══ An empty chat is the creature in the middle,
+   asking in its bubble; the first message settles it at the top. */
+it('stands the creature in the middle asking, and settles it at the top once something is sent',async()=>{
+  await act(async()=>root.render(<ConversationPanel key="empty" scope={scope} id={null} locale="en-US" onChoose={choose} onClose={vi.fn()}/>));await tick(0);
+  expect(host.querySelector('.chat-creature[data-empty] .chat-creature-says')?.textContent,'the empty chat does not ask').toBe('What’s on your mind?');
+  /* The question is asked once, by the creature; the field only says where to write. */
+  expect(host.querySelector('footer.chat-composer .chat-bar > .chat-pill textarea')?.getAttribute('placeholder'),'the pill asks the question again').toBe('Write here');
+  await type('Something');await click('Send');await tick(0);
+  expect(host.querySelector('.chat-creature')?.hasAttribute('data-empty'),'the creature stayed in the middle after a send').toBe(false);
+  expect(host.querySelector('.chat-creature-says'),'the bubble stayed over the transcript').toBeNull();
+});
+
+/* On a phone the words keep their room: voice and send share one place,
+   and File waits in a small More. */
+it('puts the mic in the send arrow\'s place on a phone until there are words, and File in a small More',async()=>{
+  class StubRecognition{start():void{}stop():void{}abort():void{}}
+  (window as unknown as {SpeechRecognition?:unknown}).SpeechRecognition=StubRecognition;
+  const wide=window.matchMedia;
+  Object.defineProperty(window,'matchMedia',{configurable:true,value:(query:string)=>({matches:query.includes('max-width'),media:query,addEventListener(){},removeEventListener(){},addListener(){},removeListener(){},onchange:null,dispatchEvent:()=>false})});
+  try{
+    await act(async()=>root.render(<ConversationPanel key="phone" scope={scope} id={null} locale="en-US" onChoose={choose} onClose={vi.fn()}/>));await tick(0);
+    const pill=()=>host.querySelector('.chat-pill')!;
+    expect(pill().querySelector('.chat-dictate'),'no mic while there is nothing to send').toBeTruthy();
+    expect(pill().querySelector('.chat-send'),'an arrow with nothing to send').toBeNull();
+    await type('Words');
+    expect(pill().querySelector('.chat-send')?.getAttribute('aria-label')).toBe('Send');
+    expect(pill().querySelector('.chat-dictate'),'the mic stayed beside the arrow').toBeNull();
+    const more=pill().querySelector<HTMLButtonElement>('.chat-more > button')!;
+    expect(more.getAttribute('aria-label')).toBe('More');
+    await act(async()=>more.click());
+    expect([...host.querySelectorAll('.chat-more-menu [role="menuitem"]')].map(node=>node.textContent)).toEqual(['Add file']);
+    /* Pressing the item does not take focus first, so the menu is still
+       there for its click (review). */
+    const down=new MouseEvent('mousedown',{bubbles:true,cancelable:true});
+    host.querySelector('.chat-more-menu [role="menuitem"]')!.dispatchEvent(down);
+    expect(down.defaultPrevented,'the item\'s press moved focus before its click').toBe(true);
+    expect(host.querySelector('.chat-more-menu'),'the menu closed before its item was clicked').toBeTruthy();
+    await act(async()=>host.querySelector('.chat-more-menu')!.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));
+    expect(host.querySelector('.chat-more-menu'),'Escape did not close the menu').toBeNull();
+  }finally{
+    Object.defineProperty(window,'matchMedia',{configurable:true,value:wide});
+    delete (window as unknown as {SpeechRecognition?:unknown}).SpeechRecognition;
+  }
 });

@@ -70,13 +70,13 @@ it('closes home from a chat and from Past chats, however many times they were sw
   for (let round = 0; round < 2; round += 1) {
     await act(async () => world!.container.querySelector<HTMLButtonElement>('.chat-past')!.click()); await settle();
     expect(open()).toBe('conversations');
-    expect(backName(), 'Past chats from a chat does not go back to now').toBe('Back to now');
+    expect(backName(), 'Past chats from a chat does not go back to now').toBe('Back');
     expect(world!.container.querySelector('.waka-surface-back'), 'a corner came back').toBeNull();
     const earlier = [...world.container.querySelectorAll<HTMLButtonElement>('.waka-list-row')].find(b => b.textContent?.includes('An earlier chat'));
     expect(earlier, 'Past chats lists no earlier chat').toBeTruthy();
     await act(async () => earlier!.click()); await settle();
     expect(location.pathname).toBe(`/chat/${CHAT}`);
-    expect(backName(), 'a chat from Past chats does not go back to now').toBe('Back to now');
+    expect(backName(), 'a chat from Past chats does not go back to now').toBe('Back');
   }
   await act(async () => back()!.click()); await settle();
   expect(location.pathname, 'Back to now left the chat up').not.toContain('/chat/');
@@ -84,8 +84,8 @@ it('closes home from a chat and from Past chats, however many times they were sw
 });
 
 /* WHAT YOU CHAT ABOUT COMES FROM WAKA'S SIDE (founder, 2026-11-12): the
-   read's "Chat about this" opens a chat whose first turn is WAKA saying the
-   read, on the left; nothing is sent as you, and no chat is made until you
+   read's "Chat about this" opens a chat with WAKA saying the read (in its
+   own bubble while the chat is empty, 2026-11-30); nothing is sent as you, and no chat is made until you
    reply. */
 it('opens a read\'s chat on WAKA saying it, not on you sending it', async () => {
   world = await mountWorld(FACTS, { routerTools: <RouterTools /> }); await settle();
@@ -93,8 +93,9 @@ it('opens a read\'s chat on WAKA saying it, not on you sending it', async () => 
   expect(talk, 'the bubble offers no Chat about this').toBeTruthy();
   await act(async () => talk!.click()); await settle();
   expect(location.pathname).toBe('/chat/new');
-  const first = world.container.querySelector('.chat-message');
-  expect(first?.getAttribute('data-role'), 'the read came from your side').toBe('assistant');
-  expect(first?.textContent).toContain('You guard your quiet hours.');
+  /* Until you reply it is the creature's own bubble, in the middle
+     (founder, 2026-11-30); nothing on your side. */
+  expect(world.container.querySelector('.chat-creature[data-empty] .chat-creature-says')?.textContent, 'the creature does not say the read').toContain('You guard your quiet hours.');
+  expect(world.container.querySelector('.chat-message[data-role="user"]'), 'the read came from your side').toBeNull();
   expect(createConversation, 'a chat was made before you replied').not.toHaveBeenCalled();
 });

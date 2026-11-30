@@ -16,20 +16,22 @@ import { useLayoutEffect, useRef, type RefObject } from 'react';
  * stand on one rule; `onUpdate` is the panel's own follow-up (its height
  * variables and its pin to the latest message).
  */
+/** A KEYBOARD, NOT A PINCH. Pinch-zoom shrinks the visual viewport too (a
+    page pinned to a zoomed viewport would fight the zoom; review): a
+    keyboard leaves `scale` at 1, takes over 120px and has a field in focus
+    to type into. Shared with `DialogSurface` (a writing sheet's bar). */
+export function keyboardUp(viewport: VisualViewport): boolean {
+  const active = document.activeElement;
+  return Math.abs((viewport.scale ?? 1) - 1) < 0.01 && window.innerHeight - viewport.height > 120 &&
+    active instanceof HTMLElement && (active.isContentEditable || /^(TEXTAREA|INPUT|SELECT)$/.test(active.tagName));
+}
+
 export function usePageFollowsKeyboard(inside: RefObject<HTMLElement | null>, onUpdate?: (viewport: VisualViewport) => void): void {
   const follow = useRef(onUpdate); follow.current = onUpdate;
   useLayoutEffect(() => {
     const viewport = window.visualViewport, node = inside.current;
     if (!viewport || !node) return;
     const page = node.parentElement?.closest<HTMLElement>('.waka-page') ?? null;
-    /* A KEYBOARD, NOT A PINCH. Pinch-zoom shrinks the visual viewport too, and
-       pinning the page to a zoomed viewport would fight the zoom (review). A
-       keyboard leaves `scale` at 1 and has a field in focus to type into. */
-    const keyboardUp = () => {
-      const active = document.activeElement;
-      return Math.abs((viewport.scale ?? 1) - 1) < 0.01 && window.innerHeight - viewport.height > 120 &&
-        active instanceof HTMLElement && (active.isContentEditable || /^(TEXTAREA|INPUT|SELECT)$/.test(active.tagName));
-    };
     const release = () => {
       if (!page) return;
       page.style.removeProperty('top'); page.style.removeProperty('height'); page.style.removeProperty('bottom'); delete page.dataset.keyboard;
@@ -37,7 +39,7 @@ export function usePageFollowsKeyboard(inside: RefObject<HTMLElement | null>, on
     const update = () => {
       if (!Number.isFinite(viewport.height) || viewport.height <= 0 || !Number.isFinite(viewport.offsetTop)) return;
       if (page) {
-        if (keyboardUp()) { page.style.top = `${viewport.offsetTop}px`; page.style.height = `${viewport.height}px`; page.style.bottom = 'auto'; page.dataset.keyboard = '1'; }
+        if (keyboardUp(viewport)) { page.style.top = `${viewport.offsetTop}px`; page.style.height = `${viewport.height}px`; page.style.bottom = 'auto'; page.dataset.keyboard = '1'; }
         else release();
       }
       follow.current?.(viewport);

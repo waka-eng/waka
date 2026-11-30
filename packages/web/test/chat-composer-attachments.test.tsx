@@ -211,8 +211,8 @@ it('keeps the mic, photo and file in the panel\'s own note bar, with Send, under
     const bar=host.querySelector('footer.chat-composer [data-note-bar="1"]')!;
     expect(bar.querySelector('button.waka-dock-tool.chat-dictate'),'the mic is not on the note bar').toBeTruthy();
     expect(plus(bar),'photo is not on the note bar').toBeTruthy();
-    /* The words are on the save page's quick paper above the bar (2026-11-30). */
-    expect(host.querySelector('footer.chat-composer > .chat-paper textarea'),'the paper lost its field').toBeTruthy();
+    /* The words are inside the same pill (2026-11-30). */
+    expect(bar.querySelector('textarea'),'the pill lost its field').toBeTruthy();
     expect(bar.querySelector('button.chat-send'),'the bar lost its Send').toBeTruthy();
   }finally{delete (window as unknown as {SpeechRecognition?:unknown}).SpeechRecognition;}
 });
