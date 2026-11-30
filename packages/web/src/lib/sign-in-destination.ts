@@ -34,14 +34,34 @@ import type { Location } from "react-router-dom";
 
 export const DEFAULT_REDIRECT = "/";
 
+/* THE SAME RULE AS THE API'S (`packages/api/src/lib/return-to.ts`), after the
+   security review of e647fd8a: `/.//evil.com` parses to the PATHNAME
+   `//evil.com`, which a router or a second resolve turns into another
+   origin. So a control character (a tab or newline a parser strips) or a
+   backslash anywhere is refused, and so is a normalized pathname, raw or
+   percent-decoded (`/%2F%2Fevil.com`), that begins with two slashes. */
+const leadsElsewhere = (path: string) => /^[/\\]{2}/.test(path) || /[\\\u0000-\u001f\u007f]/.test(path);
+function decodedFully(value: string): string | null {
+  let current = value;
+  for (let i = 0; i < 4; i++) {
+    let next: string;
+    try { next = decodeURIComponent(current); } catch { return null; }
+    if (next === current) return current;
+    current = next;
+  }
+  return null;
+}
+
 export function safeInAppPath(value: unknown): string | null {
-  if (typeof value !== "string" || !value.startsWith("/") || value.length > 2_048) {
+  if (typeof value !== "string" || !value.startsWith("/") || value.length > 2_048 || leadsElsewhere(value)) {
     return null;
   }
   try {
     const internalOrigin = "https://waka.invalid";
     const target = new URL(value, internalOrigin);
     if (target.origin !== internalOrigin || target.pathname === "/login") return null;
+    const decoded = decodedFully(target.pathname);
+    if (decoded === null || leadsElsewhere(target.pathname) || leadsElsewhere(decoded)) return null;
     return `${target.pathname}${target.search}${target.hash}`;
   } catch {
     return null;

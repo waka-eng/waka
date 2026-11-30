@@ -1,7 +1,7 @@
 /** Only the database target and Google token exchange are replaced. Real
  * routes, credential issuance, authentication and SQL run on disposable PG. */
 import { createHash, randomUUID } from 'node:crypto';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import type { getDb } from '../lib/db.js';
 
@@ -275,4 +275,18 @@ it('does not enroll an existing native Google login even with the future enrollm
  vi.stubEnv('WAKA_ENROLL_NEW_EMPTY_HUMAN_EMBEDDING_2','1');vi.stubEnv('WAKA_STAGE','development');vi.stubEnv('SST_RESOURCE_App',JSON.stringify({name:'waka',stage:'development'}));
  expect((await link(email)).status).toBe(302);
  expect(await t.sql`SELECT e.profile_id FROM profile_embedding_indexes e JOIN profiles p ON p.id=e.profile_id JOIN accounts a ON a.id=p.account_id WHERE a.email=${email}`).toHaveLength(0);
+});
+
+describe('where a Google sign in lands (security review of e647fd8a: open redirect)', () => {
+  const hostile = ['/.//evil.com', '//evil.com', '/\\evil.com', '/%2F%2Fevil.com', '\t//evil.com', 'https://evil.com'];
+  it.each(hostile)('lands %j on the web origin home', async (returnTo) => {
+    const oauth = await startGoogle(`/api/auth/google/login?returnTo=${encodeURIComponent(returnTo)}`);
+    const back = await link(`${randomUUID()}@example.test`, oauth);
+    expect(back.status).toBe(302);
+    expect(back.headers.get('Location')).toBe('http://localhost:5173/');
+  });
+  it('lands an in-app path where the person was going', async () => {
+    const oauth = await startGoogle(`/api/auth/google/login?returnTo=${encodeURIComponent('/saves?x=1#y')}`);
+    expect((await link(`${randomUUID()}@example.test`, oauth)).headers.get('Location')).toBe('http://localhost:5173/saves?x=1#y');
+  });
 });

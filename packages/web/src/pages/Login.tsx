@@ -265,6 +265,8 @@ function PasswordForm({
           if (err.fieldErrors?.name?.length) fields.name = [t(locale, "loginNameTooLong")];
           setFieldErrors(fields);
           if (err.status === 409) setFormError(t(locale, "signupEmailTaken"));
+          /* a Hide My Email relay address is Apple's: the way in is Apple */
+          else if (err.code === "apple_relay_email") setFormError(t(locale, "signupAppleRelay"));
           else if (!Object.keys(fields).length) setFormError(t(locale, "signupInputInvalid"));
         }
       } else {

@@ -37,6 +37,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 
 import { accountPasskeys, accounts, profiles } from '../db/index.js';
+import { APPLE_RELAY_REFUSAL, isAppleRelayEmail } from '../lib/apple-sign-in.js';
 import { wakeCommittedBackgroundJobs } from '../lib/queue.js';
 import { hashPassword, wantsSecureCookie } from '../lib/auth.js';
 import { getDb } from '../lib/db.js';
@@ -217,6 +218,8 @@ firstVisitRoutes.patch('/guest/profile', browserOnly, small, requireAuth, guestO
 firstVisitRoutes.post('/keep/password', browserOnly, small, requireAuth, guestOnly, async (c) => {
   const body = await readBody(c, z.object({ email: emailSchema, password: newPasswordSchema }).strict());
   if (!body) return c.json({ error: 'Check the email and password (at least 8 characters)', code: 'invalid' }, 400);
+  /* a relay address is Apple's to prove, never a password's (`auth-password.ts`) */
+  if (isAppleRelayEmail(body.email)) return c.json(APPLE_RELAY_REFUSAL, 400);
   const session = c.get('session');
   const db = getDb();
   /* Every ask is reserved under this guest's own lock BEFORE the address is

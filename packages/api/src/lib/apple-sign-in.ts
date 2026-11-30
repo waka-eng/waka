@@ -17,9 +17,9 @@
  *   - `aud` is one of OUR client ids, and the right one for the path: the
  *     web's Services ID on the web, the installed app's bundle id in the app;
  *   - `exp` is still ahead, and `iat` is not in the future;
- *   - `nonce` is the SHA-256 of a nonce this server made for this one round
- *     trip (`apple_sign_in_nonces`), which is then deleted, so a captured
- *     token signs in nobody a second time.
+ *   - `nonce` is the SHA-256 of a nonce this server signed for this one
+ *     round trip, still in date, never used before (`apple_used_nonces`
+ *     records it once it is), so a captured token signs in nobody twice.
  *
  * WHAT APPLE DOES NOT PROMISE, and so what the account code never leans on:
  *   - a name, which Apple sends only the first time a person authorizes;
@@ -42,10 +42,11 @@
  * Unset (or nothing usable in it), Apple is off: the button is hidden and
  * every Apple route answers 404, which is what an unconfigured stage does.
  */
-import { createHash, createPublicKey, randomBytes, timingSafeEqual, verify as verifySignature, type JsonWebKey } from 'node:crypto';
-import { and, eq, gt, sql } from 'drizzle-orm';
+import { createHash, createHmac, createPublicKey, randomBytes, timingSafeEqual, verify as verifySignature, type JsonWebKey } from 'node:crypto';
+import { lte } from 'drizzle-orm';
 
-import { appleSignInNonces } from '../db/index.js';
+import { appleUsedNonces } from '../db/index.js';
+import { getJwtSecret } from './auth.js';
 import type { getDb } from './db.js';
 import { MOBILE_APP_IDS, type MobileAppId } from './mobile-handoff.js';
 
@@ -118,21 +119,29 @@ async function fetchAppleKeys(fetcher: typeof fetch): Promise<Map<string, AppleJ
   } finally { clearTimeout(timer); }
 }
 
-/** The key Apple signed with, from the cache when it is fresh and has it. */
+/**
+ * The key Apple signed with. A fresh cache that holds it answers at once.
+ * Otherwise the keys are fetched, with three rules:
+ *   - at most once a minute, WHATEVER the cache holds: a stream of tokens
+ *     naming invented kids must never become a stream of requests to Apple;
+ *   - one fetch at a time, shared by every caller waiting on it;
+ *   - when a fetch fails, a key already held (however old) still verifies
+ *     what it signed, and the calls inside the next minute use it at once
+ *     instead of each waiting on Apple again.
+ */
 async function appleKey(kid: string, fetcher: typeof fetch): Promise<AppleJwk> {
-  const fresh = cachedKeys && Date.now() - cachedKeys.fetchedAt < KEYS_TTL_MS;
-  const known = fresh ? cachedKeys!.keys.get(kid) : undefined;
-  if (known) return known;
-  /* An unknown kid may be a key Apple just rotated in, so the keys are
-     fetched again, but no more than once a minute: a stream of tokens with
-     invented kids must not become a stream of requests to Apple. */
-  if (fresh && Date.now() - lastFetchAt < REFETCH_FLOOR_MS) throw new AppleTokenError('bad_signature');
-  inflight ??= fetchAppleKeys(fetcher).finally(() => { inflight = null; });
+  const held = cachedKeys?.keys.get(kid);
+  if (held && Date.now() - cachedKeys!.fetchedAt < KEYS_TTL_MS) return held;
+  if (!inflight) {
+    if (Date.now() - lastFetchAt < REFETCH_FLOOR_MS) {
+      if (held) return held;
+      throw new AppleTokenError(cachedKeys ? 'bad_signature' : 'keys_unavailable');
+    }
+    inflight = fetchAppleKeys(fetcher).finally(() => { inflight = null; });
+  }
   let keys: Map<string, AppleJwk>;
   try { keys = await inflight; } catch (error) {
-    /* Apple unreachable: a key we already hold still verifies what it signed. */
-    const stale = cachedKeys?.keys.get(kid);
-    if (stale) return stale;
+    if (held) return held;
     throw error;
   }
   const key = keys.get(kid);
@@ -211,7 +220,7 @@ export async function verifyAppleIdentityToken(token: string, expected: { audien
     audience: claims.aud,
     email,
     emailVerified: email !== null && truthy(claims.email_verified),
-    privateRelay: email !== null && (truthy(claims.is_private_email) || email.endsWith(RELAY_DOMAIN)),
+    privateRelay: email !== null && (truthy(claims.is_private_email) || isAppleRelayEmail(email)),
   };
 }
 
@@ -237,27 +246,55 @@ export function appleDisplayName(given: unknown, family: unknown): string {
 // ---------------------------------------------------------------------------
 
 export type AppleNonceFlow = 'web' | 'native';
-const NONCE_TTL_MS = 10 * 60 * 1000;
-/** Live nonces a stage holds before it stops making more (each is a row an
-    unauthenticated caller could ask for). */
-const LIVE_NONCE_CEILING = 20_000;
-export class AppleNonceBusy extends Error { constructor() { super('apple_nonce_busy'); } }
+const NONCE_TTL_SECONDS = 10 * 60;
+const nonceMac = (body: string) => createHmac('sha256', getJwtSecret()).update(`waka.apple-nonce.v1\0${body}`).digest('base64url');
+const bindingOf = (bind: string) => createHash('sha256').update(bind).digest('base64url');
+export const APPLE_NONCE_SHAPE = /^[A-Za-z0-9_-]{1,400}\.[A-Za-z0-9_-]{43}$/;
 
-export async function issueAppleNonce(db: Db, flow: AppleNonceFlow): Promise<string> {
-  /* bounded pruning of what has lapsed, on the same path that adds */
-  await db.execute(sql`DELETE FROM apple_sign_in_nonces WHERE nonce_hash IN (SELECT nonce_hash FROM apple_sign_in_nonces
-    WHERE expires_at <= clock_timestamp() ORDER BY expires_at LIMIT 500)`);
-  const [live] = await db.select({ n: sql<number>`count(*)::int` }).from(appleSignInNonces).where(gt(appleSignInNonces.expiresAt, new Date()));
-  if ((live?.n ?? 0) >= LIVE_NONCE_CEILING) throw new AppleNonceBusy();
-  const raw = randomBytes(32).toString('base64url');
-  await db.insert(appleSignInNonces).values({ nonceHash: appleNonceClaim(raw), flow, expiresAt: new Date(Date.now() + NONCE_TTL_MS) });
-  return raw;
+/**
+ * A nonce for one sign in: signed by this server, naming its flow, its
+ * expiry and (on the web) the round trip's state. Stateless: nothing is
+ * written, so asking for one costs nothing to hold.
+ */
+export function issueAppleNonce(flow: AppleNonceFlow, bind?: string): string {
+  const body = Buffer.from(JSON.stringify({ f: flow, e: Math.floor(Date.now() / 1000) + NONCE_TTL_SECONDS,
+    r: randomBytes(18).toString('base64url'), ...(bind ? { b: bindingOf(bind) } : {}) })).toString('base64url');
+  return `${body}.${nonceMac(body)}`;
 }
 
-/** Deletes the nonce as it is read: true exactly once, while it is in date. */
-export async function consumeAppleNonce(db: Pick<Db, 'delete'>, rawNonce: string, flow: AppleNonceFlow): Promise<boolean> {
-  if (!/^[A-Za-z0-9_-]{43}$/.test(rawNonce)) return false;
-  const rows = await db.delete(appleSignInNonces).where(and(eq(appleSignInNonces.nonceHash, appleNonceClaim(rawNonce)),
-    eq(appleSignInNonces.flow, flow), gt(appleSignInNonces.expiresAt, new Date()))).returning({ nonceHash: appleSignInNonces.nonceHash });
+/** This server's own nonce, for this flow (and state), still in date: its
+    expiry, or null. Says nothing yet about whether it was used. */
+export function readAppleNonce(raw: string, flow: AppleNonceFlow, bind?: string): Date | null {
+  if (typeof raw !== 'string' || !APPLE_NONCE_SHAPE.test(raw)) return null;
+  const [body, mac] = raw.split('.') as [string, string];
+  const expected = Buffer.from(nonceMac(body)), given = Buffer.from(mac);
+  if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
+  try {
+    const claims = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as { f?: unknown; e?: unknown; b?: unknown };
+    if (claims.f !== flow || typeof claims.e !== 'number' || claims.e <= Date.now() / 1000 || claims.e > Date.now() / 1000 + NONCE_TTL_SECONDS + 30) return null;
+    if ((bind === undefined) !== (claims.b === undefined) || (bind !== undefined && claims.b !== bindingOf(bind))) return null;
+    return new Date(claims.e * 1000);
+  } catch { return null; }
+}
+
+/** Marks a nonce used, AFTER Apple signed it into a valid token: true the
+    first time, false for every use after (a replay). */
+export async function useAppleNonce(db: Pick<Db, 'insert'>, raw: string, expiresAt: Date): Promise<boolean> {
+  const rows = await db.insert(appleUsedNonces).values({ nonceHash: appleNonceClaim(raw), expiresAt })
+    .onConflictDoNothing().returning({ nonceHash: appleUsedNonces.nonceHash });
   return rows.length === 1;
+}
+
+/** The daily sweep: used nonces past their expiry could not verify again. */
+export async function pruneUsedAppleNonces(db: Pick<Db, 'delete'>, now = new Date()): Promise<number> {
+  const rows = await db.delete(appleUsedNonces).where(lte(appleUsedNonces.expiresAt, now)).returning({ nonceHash: appleUsedNonces.nonceHash });
+  return rows.length;
+}
+
+/** What a password signup or keep on a relay address is told: plainly, the way that works. */
+export const APPLE_RELAY_REFUSAL = { error: 'This address comes from Sign in with Apple. Use Continue with Apple for it.', code: 'apple_relay_email' } as const;
+
+/** A private relay address Apple makes for "Hide My Email". */
+export function isAppleRelayEmail(email: string): boolean {
+  return email.trim().toLowerCase().endsWith(RELAY_DOMAIN);
 }

@@ -22,7 +22,7 @@ vi.mock('../lib/google-oauth.js', () => ({
   getOAuthRedirectOrigin: () => 'http://localhost',
 }));
 import { app } from '../index.js';
-import { resetAppleKeyCache } from '../lib/apple-sign-in.js';
+import { issueAppleNonce, pruneUsedAppleNonces, resetAppleKeyCache } from '../lib/apple-sign-in.js';
 
 const WEB = 'http://localhost:3010';
 const API = 'http://localhost';
@@ -225,10 +225,16 @@ describe('on the web', () => {
   it('never links by a relay address, an unproven address, or over another Apple identity', async () => {
     const relayAddress = `${randomUUID()}@privaterelay.appleid.com`;
     const [relayOwner] = await t.sql`INSERT INTO accounts(email,password_hash) VALUES(${relayAddress},'$2a$04$syntheticsyntheticsyntheticsynthetiOOOOOOOOOOOOOOOOOOOO') RETURNING id`;
-    expect(errorOf(await webSignIn(new Browser(), { sub: 'apple-relay-attempt', email: relayAddress, relay: true }))).toBe('account_conflict');
+    /* never linked, never refused: the Apple ID gets its own account, at a placeholder */
+    const relayBrowser = new Browser();
+    expect((await webSignIn(relayBrowser, { sub: 'apple-relay-attempt', email: relayAddress, relay: true })).status).toBe(303);
     const [untouched] = await t.sql`SELECT apple_sub, password_hash FROM accounts WHERE id=${relayOwner.id}`;
     expect(untouched).toMatchObject({ apple_sub: null });
     expect(untouched.password_hash).not.toBeNull();
+    const made = await accountBySub('apple-relay-attempt');
+    expect(made.id).not.toBe(relayOwner.id);
+    expect(made.email).toMatch(/^apple-.*@waka\.invalid$/);
+    expect((await me(relayBrowser)).account.id).toBe(made.id);
 
     const owner = await passwordOwner();
     await webSignIn(new Browser(), { sub: 'apple-unverified', email: owner.email, verified: false });
@@ -270,6 +276,20 @@ describe('keeping a first visit', () => {
     expect(await me(other.browser)).toMatchObject({ account: { id: other.account.id, guest: true } });
   });
 
+  it('says when it is the address, not the Apple ID, that already has an account', async () => {
+    const owner = await passwordOwner();
+    const { browser, account } = await guest();
+    expect(errorOf(await webSignIn(browser, { sub: 'apple-new-keeper', email: owner.email }, { query: '?keep=1' }))).toBe('keep_email_exists');
+    expect(await me(browser)).toMatchObject({ account: { id: account.id, guest: true } });
+  });
+
+  it('refuses a relay address for a keep by password, pointing at Apple', async () => {
+    const { browser } = await guest();
+    const refused = await browser.send('POST', '/api/auth/keep/password', { json: { email: `${randomUUID()}@privaterelay.appleid.com`, password: 'synthetic-password' } });
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toMatchObject({ code: 'apple_relay_email' });
+  });
+
   it('keeps with a placeholder address when Apple sends none', async () => {
     const { browser, account } = await guest();
     await webSignIn(browser, { sub: 'apple-quiet', email: null }, { query: '?keep=1' });
@@ -308,8 +328,11 @@ describe('in the installed app', () => {
     const token = (aud: string, rawNonce = raw) => apple.token(appleClaims({ sub: 'apple-native', aud, rawNonce }));
     expect((await native({ appId: 'im.waka.app', nonce: raw, identityToken: token('im.waka.app') })).status).toBe(400);
     expect(await (await native({ appId: NATIVE_ID, nonce: raw, identityToken: token(SERVICES_ID) })).json()).toMatchObject({ code: 'invalid_id_token' });
-    const invented = 'i'.repeat(43);
-    expect(await (await native({ appId: NATIVE_ID, nonce: invented, identityToken: token(NATIVE_ID, invented) })).json()).toMatchObject({ code: 'state_expired' });
+    /* a nonce this server never signed, and one it signed for the web */
+    const forged = `${Buffer.from(JSON.stringify({ f: 'native', e: Math.floor(Date.now() / 1000) + 300, r: 'x' })).toString('base64url')}.${'i'.repeat(43)}`;
+    expect(await (await native({ appId: NATIVE_ID, nonce: forged, identityToken: token(NATIVE_ID, forged) })).json()).toMatchObject({ code: 'state_expired' });
+    const web = issueAppleNonce('web', 'some-state');
+    expect(await (await native({ appId: NATIVE_ID, nonce: web, identityToken: token(NATIVE_ID, web) })).json()).toMatchObject({ code: 'state_expired' });
     expect(await t.sql`SELECT id FROM accounts`).toHaveLength(0);
   });
 
@@ -323,6 +346,36 @@ describe('in the installed app', () => {
     expect(refused.status).toBe(403);
     expect(await refused.json()).toMatchObject({ code: 'signup_verify_required' });
     expect(await accountBySub('apple-brand-new')).toBeUndefined();
+  });
+});
+
+describe('nonces', () => {
+  it('write nothing when handed out, a row only once used, and the daily sweep clears them after expiry', async () => {
+    for (let i = 0; i < 5; i++) {
+      expect((await app.request('/api/auth/apple/nonce', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'capacitor://localhost' }, body: '{}' })).status).toBe(200);
+      await startApple(new Browser());
+    }
+    expect(await t.sql`SELECT * FROM apple_used_nonces`).toHaveLength(0);
+    await webSignIn(new Browser(), { sub: 'apple-nonce', email: null });
+    expect(await t.sql`SELECT * FROM apple_used_nonces`).toHaveLength(1);
+    expect(await pruneUsedAppleNonces(state.db, new Date())).toBe(0);
+    expect(await pruneUsedAppleNonces(state.db, new Date(Date.now() + 11 * 60_000))).toBe(1);
+  });
+  it('bind a web nonce to its round trip: another state cannot use it', async () => {
+    const browser = new Browser();
+    const first = await startApple(browser);
+    const second = await startApple(browser);
+    /* the browser now holds the second trip; the first trip's nonce, signed into a token, is refused */
+    const token = apple.token(appleClaims({ sub: 'apple-bind', aud: SERVICES_ID, rawNonce: first.rawNonce }));
+    expect(errorOf(await finishApple(browser, { state: second.state, id_token: token }))).toBe('invalid_id_token');
+  });
+});
+
+describe('a relay address and a password', () => {
+  it('is refused at password signup, pointing at Apple', async () => {
+    const refused = await new Browser().send('POST', '/api/auth/signup', { json: { email: `${randomUUID()}@privaterelay.appleid.com`, password: 'synthetic-password-123' } });
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toMatchObject({ code: 'apple_relay_email', error: expect.stringContaining('Continue with Apple') });
   });
 });
 
@@ -352,5 +405,18 @@ describe('erasure', () => {
     const [key] = await t.sql`INSERT INTO account_passkeys(account_id,credential_id,public_key)
       VALUES(${row.id},'synthetic-credential-0001',${Buffer.from('k')}) RETURNING id`;
     expect((await browser.send('DELETE', `/api/auth/passkeys/${key.id}`, { json: {} })).status).toBe(200);
+  });
+});
+
+describe('where a sign in lands (security review of e647fd8a: open redirect)', () => {
+  const hostile = ['/.//evil.com', '//evil.com', '/\\evil.com', '/%2F%2Fevil.com', '\t//evil.com', 'https://evil.com'];
+  it.each(hostile)('Apple lands %j on the web origin home', async (returnTo) => {
+    const back = await webSignIn(new Browser(), { sub: `apple-${randomUUID()}`, email: null }, { query: `?returnTo=${encodeURIComponent(returnTo)}` });
+    expect(back.status).toBe(303);
+    expect(back.headers.get('Location')).toBe(`${WEB}/`);
+  });
+  it('Apple lands an in-app path where the person was going', async () => {
+    const back = await webSignIn(new Browser(), { sub: 'apple-legit', email: null }, { query: `?returnTo=${encodeURIComponent('/saves?x=1#y')}` });
+    expect(back.headers.get('Location')).toBe(`${WEB}/saves?x=1#y`);
   });
 });

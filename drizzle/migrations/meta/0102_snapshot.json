@@ -1,5 +1,5 @@
 {
-  "id": "1973d257-147b-4769-bc4a-802cb6c401fe",
+  "id": "ed4adc7b-a8dd-437b-aeb5-8a5e8fc7fa44",
   "prevId": "f544e77d-b99d-4807-ac42-4c89ad9ea4cd",
   "version": "7",
   "dialect": "postgresql",
@@ -2411,8 +2411,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.apple_sign_in_nonces": {
-      "name": "apple_sign_in_nonces",
+    "public.apple_used_nonces": {
+      "name": "apple_used_nonces",
       "schema": "",
       "columns": {
         "nonce_hash": {
@@ -2421,20 +2421,14 @@
           "primaryKey": true,
           "notNull": true
         },
-        "flow": {
-          "name": "flow",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
         "expires_at": {
           "name": "expires_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
         },
-        "created_at": {
-          "name": "created_at",
+        "used_at": {
+          "name": "used_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
@@ -2442,8 +2436,8 @@
         }
       },
       "indexes": {
-        "apple_sign_in_nonces_expires_idx": {
-          "name": "apple_sign_in_nonces_expires_idx",
+        "apple_used_nonces_expires_idx": {
+          "name": "apple_used_nonces_expires_idx",
           "columns": [
             {
               "expression": "expires_at",
@@ -2463,9 +2457,9 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "apple_sign_in_nonces_shape": {
-          "name": "apple_sign_in_nonces_shape",
-          "value": "\"apple_sign_in_nonces\".\"nonce_hash\" ~ '^[0-9a-f]{64}$' AND \"apple_sign_in_nonces\".\"flow\" IN ('web','native') AND \"apple_sign_in_nonces\".\"expires_at\" > \"apple_sign_in_nonces\".\"created_at\""
+        "apple_used_nonces_shape": {
+          "name": "apple_used_nonces_shape",
+          "value": "\"apple_used_nonces\".\"nonce_hash\" ~ '^[0-9a-f]{64}$'"
         }
       },
       "isRLSEnabled": false

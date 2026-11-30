@@ -34,22 +34,24 @@ import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 
-import { accounts, profiles, sessions } from '../db/index.js';
-import { appleConfiguration, appleAccountEmail, appleDisplayName, AppleNonceBusy, AppleTokenError, APPLE_AUTHORIZE_URL,
-  appleNonceClaim, consumeAppleNonce, issueAppleNonce, verifyAppleIdentityToken, type AppleIdentity } from '../lib/apple-sign-in.js';
-import { resolveAppleAccount, type AppleResolution } from '../lib/apple-account.js';
-import { getJwtSecret, SESSION_TTL_SECONDS, signSessionToken, wantsSecureCookie } from '../lib/auth.js';
+import { accounts, profiles } from '../db/index.js';
+import { appleConfiguration, appleAccountEmail, appleDisplayName, appleLinkableEmail, AppleTokenError, APPLE_AUTHORIZE_URL, APPLE_NONCE_SHAPE,
+  appleNonceClaim, issueAppleNonce, readAppleNonce, useAppleNonce, verifyAppleIdentityToken, type AppleIdentity } from '../lib/apple-sign-in.js';
+import { resolveProviderAccount, type ProviderResolution } from '../lib/provider-account.js';
+import type { SignupGrant } from '../lib/signup-admission.js';
+import { getJwtSecret, wantsSecureCookie } from '../lib/auth.js';
 import { getDb } from '../lib/db.js';
 import { databaseSqlState } from '../lib/error-diagnostics.js';
 import { applePlaceholderEmail, cookieSession, issueBrowserSession, keepGuestAccount, type KeepOutcome } from '../lib/first-visit.js';
 import { getOAuthRedirectOrigin } from '../lib/google-oauth.js';
+import { POST_LOGIN_PATH, providerLanding, safeReturnTo } from '../lib/return-to.js';
 import { isSupportedLocale, supportedLocaleSchema, type SupportedLocale } from '../lib/locales.js';
-import { expectedMobileAppId, mobileBindingSchema } from '../lib/mobile-handoff.js';
+import { expectedMobileAppId, mobileBindingSchema, type MobileAppId } from '../lib/mobile-handoff.js';
 import { wakeCommittedBackgroundJobs } from '../lib/queue.js';
-import { hashSessionToken, type AuthenticatedSession } from '../lib/session.js';
+import type { AuthenticatedSession } from '../lib/session.js';
 import { bindOAuthSignup, readOAuthSignupGrant, signupAdmissionResponse, signupConfiguration, SignupAdmissionError } from '../lib/signup-admission.js';
 import { passwordRequestRefusal } from './auth-password.js';
-import { loadIdentity, serializeAccount, serializeProfile } from './auth-identity.js';
+import { mintMobileSession } from './auth-mobile.js';
 
 const NOT_HERE = { error: 'Not found' } as const;
 const STATE_COOKIE = 'waka_apple_state';
@@ -59,7 +61,6 @@ const LOCALE_COOKIE = 'waka_apple_locale';
 const KEEP_COOKIE = 'waka_apple_keep';
 const ROUND_TRIP_COOKIES = [STATE_COOKIE, NONCE_COOKIE, RETURN_TO_COOKIE, LOCALE_COOKIE, KEEP_COOKIE];
 const TTL_SECONDS = 10 * 60;
-const POST_LOGIN_PATH = '/';
 
 const tempCookie = () => ({ httpOnly: true, sameSite: 'Lax' as const, path: '/', secure: wantsSecureCookie(), maxAge: TTL_SECONDS });
 const clearRoundTrip = (c: Context) => { for (const name of ROUND_TRIP_COOKIES) deleteCookie(c, name, { path: '/' }); };
@@ -70,15 +71,7 @@ export function appleRedirectUri(): string {
 function webOrigin(): string {
   return process.env.PUBLIC_WEB_URL ?? process.env.WEB_URL ?? process.env.VITE_WEB_URL ?? 'http://localhost:5173';
 }
-/** The same rule as Google's: an in-app path, never another origin, never /login. */
-function safeReturnTo(value: string | null | undefined): string {
-  if (!value || value.length > 2_048 || !value.startsWith('/')) return POST_LOGIN_PATH;
-  try {
-    const internal = 'https://waka.invalid', target = new URL(value, internal);
-    if (target.origin !== internal || target.pathname === '/login') return POST_LOGIN_PATH;
-    return `${target.pathname}${target.search}${target.hash}`;
-  } catch { return POST_LOGIN_PATH; }
-}
+/* The destination rule is `lib/return-to.ts`, the one Google uses. */
 
 /* KEEPING A FIRST VISIT WITH APPLE: the guest session that asked, bound to
    this round trip's state under the app secret, exactly as Google's keep
@@ -124,12 +117,9 @@ appleAuthRoutes.get('/config', (c) => {
 appleAuthRoutes.get('/login', async (c) => {
   const config = appleConfiguration();
   if (!config?.servicesId) return c.json(NOT_HERE, 404);
-  let nonce: string;
-  try { nonce = await issueAppleNonce(getDb(), 'web'); } catch (error) {
-    if (error instanceof AppleNonceBusy) return c.redirect(new URL('/login?error=apple_busy', webOrigin()).toString(), 302);
-    throw error;
-  }
   const state = randomBytes(32).toString('base64url');
+  /* signed, bound to this state, and written nowhere until it is used */
+  const nonce = issueAppleNonce('web', state);
   clearRoundTrip(c);
   /* a NEW account needs the same human check Google's does, bound to this round trip */
   await bindOAuthSignup(c, () => getDb(), 'apple', state, nonce);
@@ -203,6 +193,8 @@ appleAuthRoutes.post('/finish', formLimit, async (c) => {
   const state = getCookie(c, STATE_COOKIE), nonce = getCookie(c, NONCE_COOKIE);
   if (!state || !nonce) return failTo('state_expired');
   if (!timingEqual(state, fields.state)) return failTo('state_mismatch');
+  const nonceExpiry = readAppleNonce(nonce, 'web', state);
+  if (!nonceExpiry) return failTo('state_expired');
   const [localeState, locale] = (getCookie(c, LOCALE_COOKIE) ?? '').split('.');
   const preferredLocale: SupportedLocale | undefined = localeState === state && isSupportedLocale(locale) ? locale : undefined;
 
@@ -210,17 +202,19 @@ appleAuthRoutes.post('/finish', formLimit, async (c) => {
   try { identity = await verifyAppleIdentityToken(fields.id_token, { audiences: [config.servicesId], rawNonce: nonce }); }
   catch (error) { return failTo(error instanceof AppleTokenError && error.reason === 'keys_unavailable' ? 'token_exchange_failed' : 'invalid_id_token'); }
   const db = getDb();
-  /* answered once: a second post of the same token finds no nonce */
-  if (!(await consumeAppleNonce(db, nonce, 'web'))) return failTo('state_expired');
+  /* answered once: Apple signed it, so it is marked used; a second post of
+     the same token finds it used */
+  if (!(await useAppleNonce(db, nonce, nonceExpiry))) return failTo('state_expired');
   const name = nameFromUser(fields.user);
 
   let signedIn: { profileId: string; email: string };
   const keeping = await readAppleKeep(c, state);
   if (keeping) {
     const address = appleAccountEmail(identity);
-    const [existing] = await db.select({ id: accounts.id }).from(accounts)
+    const [existing] = await db.select({ appleSub: accounts.appleSub }).from(accounts)
       .where(address ? or(eq(accounts.appleSub, identity.sub), eq(accounts.email, address)) : eq(accounts.appleSub, identity.sub)).limit(1);
-    if (existing) return failTo('keep_account_exists');
+    /* which one matched is said plainly: this Apple ID, or this address */
+    if (existing) return failTo(existing.appleSub === identity.sub ? 'keep_account_exists' : 'keep_email_exists');
     let kept: KeepOutcome;
     try {
       kept = await db.transaction(async (tx) => {
@@ -237,14 +231,14 @@ appleAuthRoutes.post('/finish', formLimit, async (c) => {
     await wakeCommittedBackgroundJobs();
     signedIn = { profileId: kept.profileId, email: kept.email };
   } else {
-    const resolved = await resolveAppleAccount(db, identity, { name, preferredLocale,
-      admission: () => readOAuthSignupGrant(c, 'apple', state, nonce) });
+    const resolved = await resolveProviderAccount(db, await appleProviderIdentity(db, identity, { name, preferredLocale,
+      admission: () => readOAuthSignupGrant(c, 'apple', state, nonce) }));
     if (!resolved.ok) return failTo(resolved.reason);
     signedIn = resolved;
   }
   clearRoundTrip(c);
   await issueBrowserSession(c, signedIn);
-  return c.redirect(new URL(returnTo, webOrigin()).toString(), 303);
+  return c.redirect(providerLanding(returnTo, webOrigin()), 303);
 });
 
 function timingEqual(a: string, b: string): boolean {
@@ -260,12 +254,35 @@ function nameFromUser(raw: string | undefined): string {
   } catch { return ''; }
 }
 
+/**
+ * What Apple proves, in the shared resolver's terms (`lib/provider-account.ts`).
+ * Only a verified address of the person's own links. A NEW account carries
+ * what Apple verified (a relay included), except a relay address another
+ * account already holds: never linked, and never a reason to refuse, the new
+ * account takes a placeholder instead. With nothing verified, a placeholder.
+ */
+async function appleProviderIdentity(db: ReturnType<typeof getDb>, identity: AppleIdentity,
+  input: { name: string; preferredLocale?: SupportedLocale; admission: () => SignupGrant | null }) {
+  let address = appleAccountEmail(identity);
+  if (address && identity.privateRelay) {
+    const [held] = await db.select({ id: accounts.id }).from(accounts).where(eq(accounts.email, address)).limit(1);
+    if (held) address = null;
+  }
+  return {
+    provider: 'apple' as const, sub: identity.sub,
+    linkableEmail: appleLinkableEmail(identity),
+    newEmail: address ? { address, verified: true } : { address: applePlaceholderEmail(), verified: false },
+    reproveOnSubject: { sameAddress: identity.emailVerified ? identity.email : null },
+    name: input.name, preferredLocale: input.preferredLocale, admission: input.admission,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // The installed app (iOS, ASAuthorization)
 // ---------------------------------------------------------------------------
 
 const small = bodyLimit({ maxSize: 12_288, onError: (c) => c.json({ error: 'Request is too large' }, 413) });
-function nativeApp(): string | null {
+function nativeApp(): MobileAppId | null {
   const config = appleConfiguration(), app = expectedMobileAppId();
   return config && app && config.nativeIds.includes(app) ? app : null;
 }
@@ -274,17 +291,14 @@ appleAuthRoutes.post('/nonce', small, async (c) => {
   if (!nativeApp()) return c.json(NOT_HERE, 404);
   const refused = passwordRequestRefusal(c);
   if (refused) return refused;
-  try { return c.json({ nonce: await issueAppleNonce(getDb(), 'native') }); }
-  catch (error) {
-    if (error instanceof AppleNonceBusy) { c.header('Retry-After', '60'); return c.json({ error: 'Too many sign ins right now. Try again in a minute.', code: 'apple_busy' }, 429); }
-    throw error;
-  }
+  /* signed and stateless: asking for one writes nothing */
+  return c.json({ nonce: issueAppleNonce('native') });
 });
 
 const nativeSchema = z.object({
   appId: mobileBindingSchema.shape.appId,
   identityToken: z.string().min(1).max(8192),
-  nonce: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  nonce: z.string().max(512).regex(APPLE_NONCE_SHAPE),
   givenName: z.string().max(100).nullish(),
   familyName: z.string().max(100).nullish(),
   preferredLocale: supportedLocaleSchema.optional(),
@@ -303,13 +317,15 @@ appleAuthRoutes.post('/native', small, async (c) => {
   if (input.appId !== app) return c.json({ error: 'Unexpected app identity' }, 400);
   const failed = (code: string) => c.json({ error: 'Apple sign in did not finish. Please try again.', code }, 401);
 
+  const nonceExpiry = readAppleNonce(input.nonce, 'native');
+  if (!nonceExpiry) return failed('state_expired');
   let identity: AppleIdentity;
   try { identity = await verifyAppleIdentityToken(input.identityToken, { audiences: [app], rawNonce: input.nonce }); }
   catch (error) { return failed(error instanceof AppleTokenError && error.reason === 'keys_unavailable' ? 'apple_unavailable' : 'invalid_id_token'); }
   const db = getDb();
-  if (!(await consumeAppleNonce(db, input.nonce, 'native'))) return failed('state_expired');
+  if (!(await useAppleNonce(db, input.nonce, nonceExpiry))) return failed('state_expired');
 
-  const resolved: AppleResolution = await resolveAppleAccount(db, identity, {
+  const resolved: ProviderResolution = await resolveProviderAccount(db, await appleProviderIdentity(db, identity, {
     name: appleDisplayName(input.givenName, input.familyName),
     preferredLocale: input.preferredLocale,
     /* An installed app holds no browser grant: with signup admission on,
@@ -318,7 +334,7 @@ appleAuthRoutes.post('/native', small, async (c) => {
       if (signupConfiguration().mode === 'off') return null;
       throw new SignupAdmissionError('signup_verify_required');
     },
-  });
+  }));
   if (!resolved.ok) {
     if (resolved.reason === 'account_conflict') return c.json({ error: 'This Apple ID cannot sign in to that account. Sign in another way.', code: 'account_conflict' }, 409);
     if (resolved.reason === 'upsert_failed') return failed('upsert_failed');
@@ -326,15 +342,7 @@ appleAuthRoutes.post('/native', small, async (c) => {
       resolved.reason === 'signup_capacity' || resolved.reason === 'signup_busy' ? 429 : resolved.reason === 'signup_outcome_unknown' ? 503 : 403));
   }
 
-  /* the same session the browser handoff's exchange mints (`auth-mobile.ts`) */
-  const result = await db.transaction(async (tx) => {
-    const token = await signSessionToken({ profileId: resolved.profileId, email: resolved.email });
-    await tx.insert(sessions).values({ profileId: resolved.profileId, tokenHash: await hashSessionToken(token),
-      deviceLabel: app === 'im.waka.app' ? 'WAKA mobile' : 'WAKA mobile (dev)',
-      expiresAt: new Date(Date.now() + SESSION_TTL_SECONDS * 1000) });
-    const viewer = await loadIdentity(tx, resolved.profileId);
-    if (!viewer) throw new Error('Identity changed during sign-in.');
-    return { token, account: serializeAccount(viewer.account), profile: serializeProfile(viewer.profile) };
-  });
+  /* the same session the browser handoff's exchange mints */
+  const result = await db.transaction((tx) => mintMobileSession(tx, resolved.profileId, resolved.email, app));
   return c.json(result);
 });

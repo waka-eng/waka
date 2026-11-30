@@ -35,6 +35,7 @@ import { z } from "zod";
 import {readSignupGrant,beginSignupCreation,consumeSignupAdmission,signupAdmissionResponse,SignupAdmissionError,type SignupGrant} from "../lib/signup-admission.js";
 import {insertHumanProfile} from "../lib/new-human-profile.js";
 import { isReservedEmail } from "../lib/first-visit.js";
+import { APPLE_RELAY_REFUSAL, isAppleRelayEmail } from "../lib/apple-sign-in.js";
 import { accounts, profiles, sessions } from "../db/index.js";
 import {
   buildSessionCookie,
@@ -228,6 +229,10 @@ export async function signupHandler(c: Context<AuthEnv>): Promise<Response> {
   }
 
   const { email, password, name, preferredLocale } = parsed.data;
+  /* A "Hide My Email" relay address is Apple's to prove. A password set on
+     one by anyone would sit on an address its Apple owner can never take
+     back by Apple (a relay never links), so it is refused here. */
+  if (isAppleRelayEmail(email)) return c.json(APPLE_RELAY_REFUSAL, 400);
   const db = getDb();
   let admission: SignupGrant | null;
   try {

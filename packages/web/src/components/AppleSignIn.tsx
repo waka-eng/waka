@@ -43,6 +43,7 @@ const APPLE_ERROR_KEYS: Record<string, MessageKey> = {
   apple_token_exchange_failed: 'appleUnreachable',
   apple_account_conflict: 'appleAccountConflict',
   apple_keep_account_exists: 'firstVisitAppleTaken',
+  apple_keep_email_exists: 'firstVisitAppleEmailTaken',
   apple_keep_guest_gone: 'firstVisitGone',
   apple_signup_verification_required: 'signupVerificationRequired',
   apple_signup_closed: 'signupVerificationUnavailable',

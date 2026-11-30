@@ -1,0 +1,12 @@
+/** WHAT THIS MOCKS, AND WHY: nothing. `safeInAppPath` is a pure function,
+ * and holds the same rule as the API's `lib/return-to.ts`. */
+import { describe, expect, it } from 'vitest';
+import { safeInAppPath } from '../src/lib/sign-in-destination';
+
+const HOSTILE = ['/.//evil.com', '/.//evil.com/x', '//evil.com', '/\\evil.com', '/%2F%2Fevil.com', '/%252F%252Fevil.com',
+  '\t//evil.com', '/\t/evil.com', '/\n/evil.com', 'https://evil.com', '/..//evil.com', '/%5Cevil.com'];
+
+describe('a sign in destination', () => {
+  it.each(HOSTILE)('refuses %j', (value) => { expect(safeInAppPath(value)).toBeNull(); });
+  it('keeps an in-app path', () => { expect(safeInAppPath('/saves?x=1#y')).toBe('/saves?x=1#y'); });
+});

@@ -4,20 +4,20 @@ import { check, index, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 /**
  * ═══ A SIGN IN WITH APPLE NONCE, ANSWERED ONCE ══════════════════════════
  *
- * Every Apple sign in starts here: the server makes a random nonce, keeps
- * only its SHA-256 (which is also exactly what Apple is asked to sign into
- * the identity token), and hands the raw value to the one who asked (a
- * cookie for the web, the response body for the installed app). The
- * identity token is accepted only together with the raw value, and the row
- * is deleted as it is used, so a captured token never signs in twice.
- * Ten minutes, no account, nothing a dump could replay.
+ * The nonce itself is stateless: an HMAC-signed value naming its flow (web
+ * or the app), its expiry and, on the web, the round trip's state
+ * (`lib/apple-sign-in.ts`). Nothing is written when one is handed out, so a
+ * caller with no session cannot fill anything. A row is written only once a
+ * nonce has been USED, which is after Apple signed its SHA-256 into a valid
+ * identity token: its hash, uniquely, so a second use of the same nonce is
+ * refused. The daily sweep deletes rows past the nonce's expiry, when the
+ * nonce could no longer verify anyway.
  */
-export const appleSignInNonces = pgTable('apple_sign_in_nonces', {
+export const appleUsedNonces = pgTable('apple_used_nonces', {
   nonceHash: text('nonce_hash').primaryKey(),
-  flow: text('flow').notNull(),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  usedAt: timestamp('used_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
-  index('apple_sign_in_nonces_expires_idx').on(table.expiresAt),
-  check('apple_sign_in_nonces_shape', sql`${table.nonceHash} ~ '^[0-9a-f]{64}$' AND ${table.flow} IN ('web','native') AND ${table.expiresAt} > ${table.createdAt}`),
+  index('apple_used_nonces_expires_idx').on(table.expiresAt),
+  check('apple_used_nonces_shape', sql`${table.nonceHash} ~ '^[0-9a-f]{64}$'`),
 ]);

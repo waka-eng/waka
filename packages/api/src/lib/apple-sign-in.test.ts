@@ -6,7 +6,8 @@ import { generateKeyPairSync } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appleClaims, FakeApple } from '../../test/helpers/apple.js';
 import {
-  appleAccountEmail, appleConfiguration, appleDisplayName, appleLinkableEmail, AppleTokenError, resetAppleKeyCache, verifyAppleIdentityToken,
+  appleAccountEmail, appleConfiguration, appleDisplayName, appleLinkableEmail, AppleTokenError, isAppleRelayEmail, issueAppleNonce, readAppleNonce,
+  resetAppleKeyCache, verifyAppleIdentityToken,
 } from './apple-sign-in.js';
 
 const WEB_ID = 'im.waka.signin';
@@ -121,6 +122,69 @@ describe("Apple's keys", () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('nope', { status: 503 })));
     expect(await reason(verify(apple.token(appleClaims({ sub: 's', aud: WEB_ID, rawNonce: RAW }))))).toBe('keys_unavailable');
   });
+});
+
+describe("Apple's keys, when Apple is slow or wrong", () => {
+  it('share one fetch between callers waiting at once', async () => {
+    const tokens = Array.from({ length: 5 }, () => apple.token(appleClaims({ sub: 's', aud: WEB_ID, rawNonce: RAW })));
+    await Promise.all(tokens.map((token) => verify(token)));
+    expect(apple.keyFetches).toBe(1);
+  });
+
+  it('use the keys already held at once after a failed fetch, without asking Apple again inside the minute', async () => {
+    await verify(apple.token(appleClaims({ sub: 's', aud: WEB_ID, rawNonce: RAW })));
+    const failing = vi.fn(async () => new Response('down', { status: 503 }));
+    vi.stubGlobal('fetch', failing);
+    vi.useFakeTimers({ now: Date.now() + 2 * 60 * 60 * 1000, toFake: ['Date'] });
+    try {
+      /* the cache is stale: one fetch is tried, fails, and the held key verifies */
+      await verify(apple.token(appleClaims({ sub: 's', aud: WEB_ID, rawNonce: RAW })));
+      expect(failing).toHaveBeenCalledTimes(1);
+      for (let i = 0; i < 5; i++) await verify(apple.token(appleClaims({ sub: 's', aud: WEB_ID, rawNonce: RAW })));
+      expect(failing).toHaveBeenCalledTimes(1);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('refetch at most once a minute even when the cache is stale', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('down', { status: 503 })));
+    expect(await reason(verify(apple.token(appleClaims({ sub: 's', aud: WEB_ID, rawNonce: RAW }))))).toBe('keys_unavailable');
+    const fetcher = apple.serveKeys();
+    expect(await reason(verify(apple.token(appleClaims({ sub: 's', aud: WEB_ID, rawNonce: RAW }))))).toBe('keys_unavailable');
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+});
+
+describe('a nonce', () => {
+  beforeEach(() => { vi.stubEnv('JWT_SECRET', 'synthetic-jwt-secret-for-apple-nonces-0123456789'); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it('is this server\'s, for one flow, and on the web for one state', () => {
+    const web = issueAppleNonce('web', 'state-a');
+    expect(readAppleNonce(web, 'web', 'state-a')).toBeInstanceOf(Date);
+    expect(readAppleNonce(web, 'web', 'state-b')).toBeNull();
+    expect(readAppleNonce(web, 'web')).toBeNull();
+    expect(readAppleNonce(web, 'native')).toBeNull();
+    const native = issueAppleNonce('native');
+    expect(readAppleNonce(native, 'native')).toBeInstanceOf(Date);
+    expect(readAppleNonce(native, 'native', 'state-a')).toBeNull();
+  });
+
+  it('is refused when tampered with, signed under another secret, or expired', () => {
+    const native = issueAppleNonce('native');
+    const [body, mac] = native.split('.');
+    const altered = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(body!, 'base64url').toString()), f: 'web' })).toString('base64url');
+    expect(readAppleNonce(`${altered}.${mac}`, 'web')).toBeNull();
+    vi.stubEnv('JWT_SECRET', 'another-synthetic-secret-entirely-0123456789');
+    expect(readAppleNonce(native, 'native')).toBeNull();
+    vi.stubEnv('JWT_SECRET', 'synthetic-jwt-secret-for-apple-nonces-0123456789');
+    vi.useFakeTimers({ now: Date.now() + 11 * 60 * 1000, toFake: ['Date'] });
+    try { expect(readAppleNonce(native, 'native')).toBeNull(); } finally { vi.useRealTimers(); }
+  });
+});
+
+it('knows a Hide My Email relay address', () => {
+  expect(isAppleRelayEmail('Abc@PrivateRelay.AppleID.com')).toBe(true);
+  expect(isAppleRelayEmail('abc@example.test')).toBe(false);
 });
 
 describe('the configuration', () => {

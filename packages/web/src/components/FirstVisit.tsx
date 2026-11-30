@@ -235,7 +235,7 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
   const keepNameFirst = () => updateGuestProfile({ name: name.trim(), preferredLocale: locale });
   const failedKeep = (reason: unknown) => {
     const code = reason instanceof ApiError ? reason.code : undefined;
-    setSheetError(say(code === 'email_taken' ? 'firstVisitEmailTaken' : code === 'guest_gone' ? 'firstVisitGone'
+    setSheetError(say(code === 'email_taken' ? 'firstVisitEmailTaken' : code === 'apple_relay_email' ? 'signupAppleRelay' : code === 'guest_gone' ? 'firstVisitGone'
       : code === 'keep_wait' ? 'firstVisitKeepWait' : reason instanceof ApiError && reason.status === 0 ? 'loginNetworkError'
         : reason instanceof ApiError && reason.status === 400 ? 'loginEmailCheck' : 'firstVisitPasskeyFailed'));
   };

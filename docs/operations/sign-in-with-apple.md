@@ -10,7 +10,7 @@ Apple stays off there: the button is hidden and every `/api/auth/apple/*`
 route answers 404, the way an unconfigured stage should.
 
 Code: `packages/api/src/lib/apple-sign-in.ts` (token checks, nonces, config),
-`packages/api/src/lib/apple-account.ts` (which account), `packages/api/src/routes/auth-apple.ts`
+`packages/api/src/lib/provider-account.ts` (which account, shared with Google), `packages/api/src/routes/auth-apple.ts`
 (routes), `packages/web/src/components/AppleSignIn.tsx`,
 `packages/web/src/lib/platform/apple-sign-in.ts`,
 `packages/mobile/ios/App/App/AppleSignInPlugin.swift`.
@@ -95,9 +95,11 @@ To turn Apple off on a stage, unset the variable and redeploy.
 - Every identity token: RS256 signature against
   `https://appleid.apple.com/auth/keys` (cached an hour), issuer
   `https://appleid.apple.com`, audience (the Services ID on the web, the app's
-  bundle id in the app), expiry, and a nonce. The nonce is made by the server
-  for one sign in, Apple signs its SHA-256 into the token, and the row in
-  `apple_sign_in_nonces` is deleted when used, so a token works once.
+  bundle id in the app), expiry, and a nonce. The nonce is stateless: signed
+  by the server (flow, ten minute expiry, and on the web the round trip's
+  state), so handing one out writes nothing. Apple signs its SHA-256 into the
+  token; only then is its hash written to `apple_used_nonces`, uniquely, so a
+  token works once. The daily sweep deletes rows past their expiry.
 - An account is found by `accounts.apple_sub` only. Apple sends the name once
   and may send no address on a later sign in.
 - An address links an existing account only when Apple marks it verified and
@@ -105,7 +107,10 @@ To turn Apple off on a stage, unset the variable and redeploy.
   unproven password and everything it minted, the same re-proof Google does
   (`applyReproof`). A relay address never links.
 - A new account takes the address Apple proved (relay included), or a
-  placeholder nobody can receive at when there is none.
+  placeholder nobody can receive at when there is none, or when a relay
+  address is already held by another account (never linked, never refused).
+- Password signup and keeping a first visit by password refuse a relay
+  address, and say to use Continue with Apple for it.
 
 ## Account deletion and token revocation
 

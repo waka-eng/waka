@@ -36,10 +36,10 @@
  *     them in as the attacker.
  */
 
-import {bindOAuthSignup,readOAuthSignupGrant,beginSignupCreation,consumeSignupAdmission,SignupAdmissionError} from "../lib/signup-admission.js";
-import {insertHumanProfile} from "../lib/new-human-profile.js";
+import {bindOAuthSignup,readOAuthSignupGrant} from "../lib/signup-admission.js";
+import { resolveProviderAccount } from "../lib/provider-account.js";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { and, eq, isNull, or, sql } from "drizzle-orm";
+import { and, eq, isNull, or } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 
@@ -56,7 +56,7 @@ import { databaseSqlState } from "../lib/error-diagnostics.js";
 import { createSessionRow, describeUserAgent } from "../lib/session.js";
 import { MOBILE_BINDING_COOKIE, readMobileBinding, issueMobileCode, mobileCallback } from '../lib/mobile-handoff.js';
 import { cookieSession, keepGuestAccount, type KeepOutcome } from "../lib/first-visit.js";
-import { applyReproof } from "../lib/account-reproof.js";
+import { POST_LOGIN_PATH as SHARED_POST_LOGIN_PATH, providerLanding, safeReturnTo } from "../lib/return-to.js";
 import { wakeCommittedBackgroundJobs } from "../lib/queue.js";
 import type { AuthenticatedSession } from "../lib/session.js";
 import {
@@ -139,25 +139,9 @@ const LOCALE_COOKIE_NAME = "waka_oauth_locale";
  * bounce back to /login (which would only happen if cookie-set somehow
  * failed, in which case the user sees the regular login form).
  */
-const POST_LOGIN_PATH = "/";
+const POST_LOGIN_PATH = SHARED_POST_LOGIN_PATH;
 
-function safeReturnTo(value: string | null | undefined): string {
-  if (!value || value.length > 2_048) return POST_LOGIN_PATH;
-  if (!value.startsWith("/")) return POST_LOGIN_PATH;
-  try {
-    // Parsing against a fixed origin catches protocol-relative paths and the
-    // backslash variant (`/\\host`) that URL parsers normalize into one. A
-    // prefix-only check looks safe but can still become a cross-origin redirect.
-    const internalOrigin = "https://waka.invalid";
-    const target = new URL(value, internalOrigin);
-    if (target.origin !== internalOrigin || target.pathname === "/login") {
-      return POST_LOGIN_PATH;
-    }
-    return `${target.pathname}${target.search}${target.hash}`;
-  } catch {
-    return POST_LOGIN_PATH;
-  }
-}
+/* `safeReturnTo` and the landing URL are `lib/return-to.ts`, shared with Apple. */
 
 /**
  * 10 minutes is the maximum window between the user clicking "Continue
@@ -282,57 +266,8 @@ function decodeIdToken(idToken: string): GoogleIdTokenClaims {
   return JSON.parse(json) as GoogleIdTokenClaims;
 }
 
-// ---------------------------------------------------------------------------
-// The human profile behind a Google identity
-// ---------------------------------------------------------------------------
-
-/**
- * Resolve the human profile a Google sign-in acts as, refreshing what Google
- * is authoritative about.
- *
- * The avatar is re-read on every sign-in (people change their Google photo
- * and expect it to follow); the name is only filled when the profile has
- * none, because a name edited in WAKA is the person's own choice and Google
- * must not overwrite it.
- *
- * The insert is a recovery path: an account gets its human profile in the
- * same transaction that creates it, so this only fires for a row that somehow
- * lost one — and a session with no profile to act as could authenticate while
- * owning nothing.
- */
-async function resolveHumanProfile(
-  db: ReturnType<typeof getDb>,
-  accountId: string,
-  claims: GoogleIdTokenClaims,
-): Promise<string> {
-  const existing = await db
-    .select({ id: profiles.id, name: profiles.name })
-    .from(profiles)
-    .where(and(eq(profiles.accountId, accountId), eq(profiles.type, "human")))
-    .limit(1);
-
-  const found = existing[0];
-  if (found) {
-    await db
-      .update(profiles)
-      .set({
-        avatarUrl: claims.picture ?? null,
-        name: found.name && found.name.length > 0 ? found.name : (claims.name ?? ""),
-        updatedAt: new Date(),
-      })
-      .where(eq(profiles.id, found.id));
-    return found.id;
-  }
-
-  return db.transaction(async tx=>{
-    // Serialize missing-human repair for this account. A concurrent winner is
-    // an existing profile and must never be enrolled by a later login.
-    await tx.execute(sql`SELECT id FROM accounts WHERE id=${accountId}::uuid FOR UPDATE`);
-    const [winner]=await tx.select({id:profiles.id}).from(profiles).where(and(eq(profiles.accountId,accountId),eq(profiles.type,"human"))).limit(1);
-    if(winner)return winner.id;
-    return (await insertHumanProfile(tx,{accountId,name:claims.name??"",avatarUrl:claims.picture??null})).id;
-  });
-}
+// The account and human profile behind a Google identity are resolved by
+// `lib/provider-account.ts`, shared with Apple.
 
 // ---------------------------------------------------------------------------
 // Router
@@ -604,151 +539,20 @@ export async function handleGoogleCallback(c: Context): Promise<Response> {
     identity = { accountId: keeping.account.id, email: kept.email, profileId: kept.profileId };
   } else {
 
-  // 1. Look up by google_sub first — this is the immutable identity key.
-  const bySub = await db
-    .select({ id: accounts.id, email: accounts.email })
-    .from(accounts)
-    .where(eq(accounts.googleSub, claims.sub))
-    .limit(1);
-
-  if (bySub.length > 0) {
-    const found = bySub[0]!;
-    /* Google has proven the address again; an address it proves is a
-       proven address (`lib/account-reproof.ts`). Nothing else changes. */
-    await db.update(accounts).set({ emailVerifiedAt: new Date() }).where(and(eq(accounts.id, found.id), isNull(accounts.emailVerifiedAt)));
-    identity = {
-      accountId: found.id,
-      email: found.email,
-      profileId: await resolveHumanProfile(db, found.id, claims),
-    };
-  } else {
-    // 2. No google_sub match — look up by email so we can link an existing
-    //    password-only account to this Google identity.
-    const byEmail = await db
-      .select({
-        id: accounts.id,
-        email: accounts.email,
-        googleSub: accounts.googleSub,
-        passwordHash: accounts.passwordHash,
-      })
-      .from(accounts)
-      .where(eq(accounts.email, normalizedEmail))
-      .limit(1);
-
-    if (byEmail.length > 0) {
-      const found = byEmail[0]!;
-      if (found.googleSub && found.googleSub !== claims.sub) {
-        // The same email is already linked to a *different* Google account.
-        // This should be impossible for real Google accounts (an email
-        // uniquely identifies a Google sub) but we refuse to silently
-        // overwrite the link rather than risk an account-takeover bug.
-        return failTo("account_conflict");
-      }
-      /**
-       * LINKING PROVES THE EMAIL. THE PASSWORD ON IT WAS NEVER PROVEN.
-       *
-       * This is the account pre-hijacking shape, and it worked here:
-       *
-       *   1. An attacker signs up with a password for victim@example.com.
-       *      Nothing verifies that address, so the account simply exists.
-       *   2. The victim later signs in with Google, which HAS verified the
-       *      address (`email_verified` is required above).
-       *   3. This branch finds the account by email, links the Google
-       *      identity, and hands the victim a session into it.
-       *   4. The attacker's password still works. They keep access to an
-       *      account that now accumulates the victim's memories, and every
-       *      inspiration, signal and group the victim adds is readable by
-       *      whoever set that password.
-       *
-       * Google has now proven who owns this address; the password holder
-       * never did. So the credential that was never proven is dropped, and
-       * every session standing on it goes with it — an attacker sitting in an
-       * open session would otherwise keep the access the password loss was
-       * meant to take away.
-       *
-       * Preserve owned material. Publication choices made by that old
-       * credential do not carry over to the verified owner.
-       */
-      const linked = await db.transaction(async (tx) => {
-        // Re-read under a lock so concurrent callbacks cannot revoke the
-        // first callback's new session using a stale password snapshot.
-        const [current] = await tx.select({ passwordHash: accounts.passwordHash, googleSub: accounts.googleSub, emailVerifiedAt: accounts.emailVerifiedAt })
-          .from(accounts).where(eq(accounts.id, found.id)).limit(1).for("update");
-        if (!current || current.googleSub && current.googleSub !== claims.sub) return false;
-        /* The address is proven by Google now: an unproven password goes
-           with everything it could mint (`lib/account-reproof.ts`, shared
-           with any later way of proving an address). */
-        await applyReproof(tx, found.id, current, new Date(), { googleSub: claims.sub });
-        return true;
-      }).catch(error => {
-        if (databaseSqlState(error) === '23505') return false;
-        throw error;
-      });
-      if (!linked) return failTo("account_conflict");
-      identity = {
-        accountId: found.id,
-        email: found.email,
-        profileId: await resolveHumanProfile(db, found.id, claims),
-      };
-    } else {
-      // 3. Brand-new identity. The account and the memory it owns are created
-      //    together: an account with no profile could sign in and own
-      //    nothing. Wrap the unique-violation case in case two callbacks
-      //    raced past both lookups above.
-      let admission;
-      try{admission=readOAuthSignupGrant(c,'google',stateFromUrl,pkceCookie);await beginSignupCreation(db,admission,'google');}
-      catch(error){return failTo(error instanceof SignupAdmissionError?error.code==='signup_verify_required'?'signup_verification_required':error.code:'signup_outcome_unknown');}
-      try {
-        identity = await db.transaction(async (tx) => {
-          await consumeSignupAdmission(tx,admission,'google');
-          const [account] = await tx
-            .insert(accounts)
-            .values({
-              email: normalizedEmail,
-              // No password — OAuth-only until the person sets one.
-              passwordHash: null,
-              googleSub: claims.sub,
-              emailVerifiedAt: new Date(),
-            })
-            .returning({ id: accounts.id, email: accounts.email });
-
-          const profile = await insertHumanProfile(tx,{
-            accountId:account!.id,name:claims.name??"",avatarUrl:claims.picture??null,preferredLocale,
-          });
-
-          return {
-            accountId: account!.id,
-            email: account!.email,
-            profileId: profile!.id,
-          };
-        });
-      } catch (err) {
-        const code = databaseSqlState(err);
-        if (code === "23505") {
-          // The losing side of a race against a concurrent OAuth login by
-          // the same identity. Re-read by google_sub and use whichever row
-          // the winner inserted.
-          const raced = await db
-            .select({ id: accounts.id, email: accounts.email })
-            .from(accounts)
-            .where(eq(accounts.googleSub, claims.sub))
-            .limit(1);
-          const winner = raced[0];
-          if (!winner) {
-            return failTo("upsert_failed");
-          }
-          identity = {
-            accountId: winner.id,
-            email: winner.email,
-            profileId: await resolveHumanProfile(db, winner.id, claims),
-          };
-        } else {
-          if(admission||err instanceof SignupAdmissionError)return failTo(err instanceof SignupAdmissionError?err.code:'signup_outcome_unknown');
-          throw err;
-        }
-      }
-    }
-  }
+  /* 1-3. by google_sub, else link a verified address through re-proof,
+     else an admitted new account (`lib/provider-account.ts`). Google's
+     address is always verified (required above), so it links; a subject
+     match re-proves the account's address, and Google owns the avatar. */
+  const resolved = await resolveProviderAccount(db, {
+    provider: 'google', sub: claims.sub,
+    linkableEmail: normalizedEmail,
+    newEmail: { address: normalizedEmail, verified: true },
+    reproveOnSubject: 'always',
+    name: claims.name ?? '', avatarUrl: claims.picture ?? null, preferredLocale,
+    admission: () => readOAuthSignupGrant(c, 'google', stateFromUrl, pkceCookie),
+  });
+  if (!resolved.ok) return failTo(resolved.reason);
+  identity = { accountId: resolved.accountId, email: resolved.email, profileId: resolved.profileId };
 
   }
 
@@ -795,7 +599,7 @@ export async function handleGoogleCallback(c: Context): Promise<Response> {
   // would then prefer the API origin for the redirect base.
   void getOAuthRedirectOrigin;
 
-  return c.redirect(new URL(returnTo, webOrigin).toString(), 302);
+  return c.redirect(providerLanding(returnTo, webOrigin), 302);
 }
 
 googleAuthRoutes.get("/callback", handleGoogleCallback);

@@ -113,6 +113,11 @@ describe("Apple's codes on the door", () => {
   it('tell a first visit an Apple ID already has a WAKA', () => {
     expect(keepErrorKey('apple_keep_account_exists')).toBe('firstVisitAppleTaken');
     expect(keepErrorKey('apple_keep_guest_gone')).toBe('firstVisitGone');
+    /* an Apple ID match and an address match are told apart */
+    expect(keepErrorKey('apple_keep_email_exists')).toBe('firstVisitAppleEmailTaken');
+    expect(t('en-US', 'firstVisitAppleTaken')).toBe('That Apple ID already has a WAKA. Sign in with Apple instead.');
+    expect(t('en-US', 'firstVisitAppleEmailTaken')).toBe('An account with this email already exists. Sign in to it instead.');
+    for (const key of ['firstVisitAppleTaken', 'firstVisitAppleEmailTaken', 'signupAppleRelay'] as const) for (const locale of ['en-US', 'ko-KR'] as const) expect(t(locale, key)).not.toMatch(/[—–]| - /);
   });
 });
 
