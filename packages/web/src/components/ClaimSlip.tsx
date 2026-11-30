@@ -110,6 +110,13 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
   const committing=useRef(false);
   const timer = useRef<number | null>(null);
   const still = prefersStillness();
+  /* AN ANSWER ON ITS WAY OUT IS FINISHED EVEN IF THE SLIP IS TAKEN AWAY
+     (code review, 2026-11-29: Yes, then Later inside the leave trip, asked
+     the same card again in the next sitting). The answer was sent at the
+     press; if the slip unmounts before its trip ends, the advance it owes
+     (`onLeft`) still happens, once the answer is known to have landed. */
+  const inFlight = useRef<{ answer: PickAnswer; accepted: boolean; gone: boolean; done: boolean } | null>(null);
+  const onLeftNow = useRef(onLeft); onLeftNow.current = onLeft;
 
   useEffect(() => {
     attempt.current++;
@@ -121,7 +128,13 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
     setLeaving(null);
     setSaving(false);setFailed(false);
   }, [id]);
-  useEffect(() => () => { attempt.current++;if (timer.current !== null) window.clearTimeout(timer.current); }, []);
+  useEffect(() => () => {
+    attempt.current++;if (timer.current !== null) window.clearTimeout(timer.current);
+    const pending = inFlight.current;
+    if (!pending || pending.done) return;
+    pending.gone = true;
+    if (pending.accepted) { pending.done = true; onLeftNow.current(pending.answer); }
+  }, []);
 
   const commit = useCallback((answer: PickAnswer) => {
     if (leaving || committing.current) return;
@@ -136,9 +149,10 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
     committing.current=true;
     const current=++attempt.current;
     let animationDone=still,accepted=false;
+    const flight={answer,accepted:false,gone:false,done:false};inFlight.current=flight;
     const advance=()=>{
-      if(current!==attempt.current||!animationDone||!accepted)return;
-      committing.current=false;setSaving(false);
+      if(current!==attempt.current||!animationDone||!accepted||flight.done)return;
+      flight.done=true;committing.current=false;setSaving(false);
       onLeft(answer);setLeaving(null);setDx(0);
     };
     setFailed(false);setLeaving(answer);
@@ -149,9 +163,10 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
     try{response=onAnswer(answer);}catch{response=false;}
     setSaving(Boolean(response&&typeof response==='object'));
     void Promise.resolve(response).then(result=>{
+      if(result!==false&&flight.gone&&!flight.done){flight.accepted=true;flight.done=true;onLeftNow.current(answer);return;}
       if(current!==attempt.current)return;
       if(result===false)throw new Error('Review answer was not saved');
-      accepted=true;setSaving(false);advance();
+      accepted=true;flight.accepted=true;setSaving(false);advance();
     }).catch(()=>{
       if(current!==attempt.current)return;
       if(timer.current!==null){window.clearTimeout(timer.current);timer.current=null;}

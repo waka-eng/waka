@@ -1763,9 +1763,6 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      The creature takes its glasses off as it goes (`think(false)` in the
      world: they lift and fade from wherever they are, then a blink). */
   const leaveReview = useCallback(() => { setReviewing(false); }, []);
-  /* Android's back and iOS's edge swipe leave the sitting as "Later" does;
-     with the corner X gone, nothing else carries them. */
-  useNativeBack(leaveReview, phase === 'ready' && reviewing ? `${viewNavigation.href}#questions` : null);
   /* THE SITTING ENDS WHEN THERE IS NOTHING LEFT TO ASK — after the last
      card's own goodbye (`worldSittingDone`), not on top of a "why not" the
      person is still answering. */
@@ -2477,39 +2474,97 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /** The dial's outer chrome. Measured, not guessed — see the resize path. */
   /* the way to the door, for the one case the world cannot answer itself */
   const navigate = useNavigate();
-  /* ═══ A SITTING IS A HISTORY ENTRY, SO BROWSER BACK IS "LATER" (founder,
-     2026-11-29) ═══ Opening a review pushes an entry at the same address,
-     marked `wakaReview`. Back off it leaves the sitting as Later does
-     (nothing answered). Leaving any other way (Later, the creature, Escape,
-     the last card answered, a chat opened from a card) leaves the sitting
-     first; the world then finds itself on a review entry with no review and
-     steps back off it, so no stale entry stays behind and no Back is
-     spent twice. */
+  /* ═══ A SITTING IS ONE HISTORY ENTRY, SO BROWSER BACK IS "LATER" (founder,
+     2026-11-29; rebuilt after code review the same day) ═══
+     - A sitting that starts pushes exactly one entry at the same address,
+       marked with that sitting's own id (`wakaReview`). Pages opened over
+       the sitting keep their own entries; nothing is pushed again.
+     - Back off THAT entry, with no page over the sitting, ends it as Later
+       does (nothing answered). With the why panel up, Back closes the panel
+       and the sitting stays (its entry is put back).
+     - Ending any other way pops the entry if it is the current one; a page
+       opened over the sitting in the same press (a chat from a card) keeps
+       its place, and the marker it leaves below is cleared when it is
+       landed on.
+     - An entry marked by a sitting that is not live (a reload, Forward,
+       Back onto an old one) only has its marker cleared, in place; the
+       world never traverses on its own, and an old id never closes a new
+       sitting. */
   const routerLocation = useLocation();
   const navigationType = useNavigationType();
-  const onReviewEntry = Boolean((routerLocation.state as { wakaReview?: boolean } | null)?.wakaReview);
-  const wasOnReviewEntry = useRef(onReviewEntry);
-  const reviewEntryNow = useRef({ reviewing: false, onEntry: onReviewEntry });
-  reviewEntryNow.current = { reviewing, onEntry: onReviewEntry };
+  const markOf = (state: unknown) => (state as { wakaReview?: unknown } | null)?.wakaReview;
+  const currentMark = markOf(routerLocation.state);
+  const sitting = useRef<{ id: string; entry: string | null; pushed: boolean } | null>(null);
+  const lastLocationKey = useRef(routerLocation.key);
+  const hereRef = useRef(routerLocation); hereRef.current = routerLocation;
+  const clearMark = useCallback(() => {
+    const here = hereRef.current;
+    const rest = { ...(here.state as object | null ?? {}) } as Record<string, unknown>;
+    delete rest.wakaReview;
+    navigate(here.pathname + here.search, { replace: true, state: rest });
+  }, [navigate]);
+  /* The sitting starts and ends with `reviewing`. */
+  const sittingWasLive = useRef(false);
+  const endedByBack = useRef(false);
+  const harvestWhyRef = useRef(harvestWhy); harvestWhyRef.current = harvestWhy;
   useEffect(() => {
-    const was = wasOnReviewEntry.current;
-    wasOnReviewEntry.current = onReviewEntry;
-    /* Back off the entry, not a page pushed over the sitting. */
-    if (reviewing && was && !onReviewEntry && navigationType === 'POP') { setReviewing(false); return; }
-    /* Not over an `?open=claims` link still being answered: its own replace
-       lands first, and the entry is pushed on the address it leaves. */
-    if (reviewing && !onReviewEntry && !was && phase === 'ready' && new URLSearchParams(routerLocation.search).get('open') !== 'claims') {
-      navigate(routerLocation.pathname + routerLocation.search, { state: { ...(routerLocation.state as object | null ?? {}), wakaReview: true } });
+    if (reviewing && !sittingWasLive.current) sitting.current = { id: crypto.randomUUID(), entry: null, pushed: false };
+    if (!reviewing && sittingWasLive.current) {
+      const ended = sitting.current;
+      sitting.current = null;
+      /* Ended by a Back off its own entry: the browser already moved. */
+      if (ended?.pushed && ended.entry !== null && !endedByBack.current) {
+        const id = window.setTimeout(() => {
+          if (markOf(hereRef.current.state) === ended.id) navigate(-1);
+        }, 0);
+        sittingWasLive.current = reviewing;
+        endedByBack.current = false;
+        return () => window.clearTimeout(id);
+      }
+      endedByBack.current = false;
+    }
+    sittingWasLive.current = reviewing;
+  }, [reviewing]);
+  /* Push the one entry, once the address has settled (an `?open=claims`
+     link answers itself with a replace first). */
+  useEffect(() => {
+    const live = sitting.current;
+    if (!reviewing || !live || live.pushed || phase !== 'ready') return;
+    if (new URLSearchParams(routerLocation.search).get('open') === 'claims') return;
+    live.pushed = true;
+    navigate(routerLocation.pathname + routerLocation.search, { state: { ...(routerLocation.state as object | null ?? {}), wakaReview: live.id } });
+  }, [reviewing, phase, routerLocation.key]);
+  /* Every landing: learn the sitting's entry, end it on a Back off it, and
+     clear any marker that is not the live sitting's. */
+  useEffect(() => {
+    const from = lastLocationKey.current;
+    lastLocationKey.current = routerLocation.key;
+    const live = sitting.current;
+    /* (a replace in place, as the view does, gives the same entry a new key) */
+    if (live && currentMark === live.id) live.entry = routerLocation.key;
+    if (live && live.entry !== null && navigationType === 'POP' && from === live.entry && currentMark !== live.id) {
+      if (harvestWhyRef.current) {
+        /* The why panel is the top layer: Back closes it, the sitting stays. */
+        setHarvestWhy(null);
+        live.entry = null;
+        navigate(routerLocation.pathname + routerLocation.search, { state: { ...(routerLocation.state as object | null ?? {}), wakaReview: live.id } });
+        return;
+      }
+      endedByBack.current = true;
+      setReviewing(false);
       return;
     }
-    /* Checked once the turn settles: a chat opened from a card leaves the
-       sitting and pushes its own page in the same press, and that page,
-       not this entry, is then on top (its Back lands here and steps off). */
-    if (!reviewing && onReviewEntry) {
-      const id = window.setTimeout(() => { if (!reviewEntryNow.current.reviewing && reviewEntryNow.current.onEntry) navigate(-1); }, 0);
-      return () => window.clearTimeout(id);
-    }
-  }, [reviewing, onReviewEntry, phase, navigationType, routerLocation.key]);
+    if (currentMark !== undefined && currentMark !== live?.id) clearMark();
+  }, [routerLocation.key]);
+  /** The sitting is the top layer: on its own entry, with no why panel. */
+  const sittingOnTop = reviewing && !harvestWhy && sitting.current !== null && currentMark === sitting.current.id;
+  /* Android's back and iOS's edge swipe leave the sitting as "Later" does,
+     but only when the sitting is the top layer; a page over it, or the why
+     panel, answers its own back alone. */
+  useNativeBack(leaveReview, phase === 'ready' && sittingOnTop ? `${viewNavigation.href}#questions` : null);
+  useNativeBack(() => setHarvestWhy(null), phase === 'ready' && reviewing && harvestWhy ? `${viewNavigation.href}#why` : null);
+  /* The why panel belongs to its sitting: it never outlives it. */
+  useEffect(() => { if (!reviewing && harvestWhy) setHarvestWhy(null); }, [reviewing, harvestWhy]);
   /* what actually went wrong, when it did — shown, not swallowed */
   const [failReason, setFailReason] = useState<string | null>(null);
   const dialRef = useRef<HTMLDivElement>(null);
@@ -7278,6 +7333,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
         /* The stand-in's "<" is the one on screen, so it answers first. */
         if (standInRef.current.standingIn && seek === null && !thingShare && !prov) { event.preventDefault(); event.stopPropagation(); standInRef.current.closePage(); }
         else if (reviewing && atNowView && nothingOpen && !harvestWhy) { event.preventDefault(); event.stopPropagation(); leaveReview(); }
+        /* With the why panel up, Escape closes the panel; the sitting stays. */
+        else if (reviewing && atNowView && nothingOpen && harvestWhy) { event.preventDefault(); event.stopPropagation(); setHarvestWhy(null); }
         /* A PRINCIPLE IN THE SKY: Escape is its "<", back to Principles. */
         else if (inSky && viewNavigationRef.current.view?.principleId && !principlesOpen && nothingOpen) {
           event.preventDefault(); event.stopPropagation(); backToPrinciplesRef.current();
@@ -10670,7 +10727,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 under the slip say it instead, and they are the controls for
                 anyone who does not drag. */}
             {/* ═══ WHY NOT — after a candidate was swiped away ═══════════ */}
-            {!mouthOpen && harvestWhy ? (
+            {reviewing && !mouthOpen && harvestWhy ? (
               <HarvestReasons
                 key={harvestWhy.candidate.id}
                 text={harvestWhy.candidate.text}

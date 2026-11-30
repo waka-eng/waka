@@ -2978,7 +2978,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
        Out of the sitting it comes back the same way. */
     function liftForReview() {
       companion.reviewLift = companion.thinking && companion.y > 0 ? Math.min(0, REVIEW_CREATURE_Y - companion.y) : 0;
-      companion.aside = companion.whyAside || companion.reviewLift;
+      companion.aside = Math.min(companion.whyAside, companion.reviewLift);
     }
     function measure() {
       const rect = root!.getBoundingClientRect();
@@ -3503,8 +3503,10 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
          already keeps it below the column, so a rail that hangs off the
          companion inherits that clearance instead of re-deriving it. */
       /* The line the bubble and the press stand on is where the creature is
-         going: up while a review sits under it (see `liftForReview`). */
-      root!.style.setProperty("--jar-char-mid", `${Math.round(companion.y + companion.reviewLift)}px`);
+         going: up while a review sits under it or a why is asked beneath it
+         (see `liftForReview`); the larger lift wins, drawn and published
+         alike. */
+      root!.style.setProperty("--jar-char-mid", `${Math.round(companion.y + companion.aside)}px`);
       /* the columns' DOM measures itself off these — one write per resize */
       root!.style.setProperty("--jar-vw", `${Math.round(view.w)}px`);
       root!.style.setProperty("--jar-vh", `${Math.round(view.h)}px`);
@@ -6101,14 +6103,15 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         /* Up by most of a body: enough to clear a question asked beneath it
            on a phone, measured at 390 × 844, and not so far that it leaves. */
         companion.whyAside = on ? -companion.size * 0.95 : 0;
-        companion.aside = companion.whyAside || companion.reviewLift;
+        companion.aside = Math.min(companion.whyAside, companion.reviewLift);
+        root?.style.setProperty("--jar-char-mid", `${Math.round(companion.y + companion.aside)}px`);
         wake();
       },
       think: (on: boolean) => {
         if (companion.thinking === on) return;
         companion.thinking = on;
         liftForReview();
-        root?.style.setProperty("--jar-char-mid", `${Math.round(companion.y + companion.reviewLift)}px`);
+        root?.style.setProperty("--jar-char-mid", `${Math.round(companion.y + companion.aside)}px`);
         /* Up and to one side, the way a person looks while weighing
            something — and back to you when it is done. */
         companion.eyeTX = on ? THINK_EYE_X : 0;

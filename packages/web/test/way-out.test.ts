@@ -476,7 +476,7 @@ describe("every surface has a way out you can see", () => {
     expect(code(home), "the sitting's way out lost its handler").toMatch(/const leaveReview = useCallback\(\(\) => \{ setReviewing\(false\); \}, \[\]\);/);
     expect(code(home), "the questions lost \"Later\"").toMatch(/reviewing && !mouthOpen && !harvestWhy \? \(\s*<button type="button" className="jar-pick-later" onClick=\{leaveReview\}>\{say\('worldReviewLater'\)\}<\/button>/);
     expect(code(home), "the creature is not the way out while it asks").toMatch(/reviewing && !harvestWhy \? \(\s*<button type="button" className="jar-char-press" aria-label=\{say\('worldReviewLeave'\)\}[\s\S]{0,160}onClick=\{leaveReview\}/);
-    expect(code(home), "the platform's back does not leave the sitting").toMatch(/useNativeBack\(leaveReview, phase === 'ready' && reviewing \?/);
+    expect(code(home), "the platform's back does not leave the sitting").toMatch(/useNativeBack\(leaveReview, phase === 'ready' && sittingOnTop \?/);
     expect(code(home), "the corner X came back to the questions").not.toMatch(/kind: 'close', onBack: \(\) => setReviewing\(false\)/);
     expect(code(home), "Esc no longer ends the review").toMatch(
       /* The stand-in page's own "<" may answer first (code review, 2026-11-13). */
