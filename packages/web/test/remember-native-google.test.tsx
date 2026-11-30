@@ -40,7 +40,7 @@ vi.mock("../src/lib/platform", () => ({
 vi.mock("../src/lib/platform/google-sign-in", () => ({
   noteNativeAuthorizationCallback: vi.fn(),
   hasNativeGoogleSignIn: f.pending,
-  completeNativeGoogleSignIn: f.complete,
+  completeNativeGoogleSignInFor: f.complete,
   cancelNativeGoogleSignIn: f.cancel,
   startNativeGoogleSignIn: f.start,
 }));
@@ -75,11 +75,24 @@ describe("the deep link back from the sheet", () => {
 
   it("a success from remember binds the returned account and stays on /onboarding", async () => {
     keepNative();
-    f.complete.mockResolvedValue("/onboarding");
+    f.complete.mockResolvedValue({ destination: "/onboarding", profileId: "prof-1" });
     f.refresh.mockResolvedValue({ account: { id: "acc-1" }, profile: { id: "prof-1" } });
     await mount();
     await act(async () => { f.link!("im.waka.app://auth/callback?code=c&state=s"); });
     await flush();
+    expect(currentKeep()).toEqual({ state: "for", profileId: "prof-1" });
+    expect(here).toBe("/onboarding");
+  });
+
+  it("a session that does not revalidate at once never ends the keep: it stays bound to the exchange's profile", async () => {
+    keepNative();
+    f.complete.mockResolvedValue({ destination: "/onboarding", profileId: "prof-1" });
+    f.refresh.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(null).mockResolvedValue({ account: { id: "acc-1" }, profile: { id: "prof-1" } });
+    await mount();
+    await act(async () => { f.link!("im.waka.app://auth/callback?code=c&state=s"); });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1500)); });
+    await flush();
+    expect(f.refresh).toHaveBeenCalledTimes(3);
     expect(currentKeep()).toEqual({ state: "for", profileId: "prof-1" });
     expect(here).toBe("/onboarding");
   });

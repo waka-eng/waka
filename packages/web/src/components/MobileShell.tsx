@@ -8,6 +8,15 @@ import { AuthorizationCancelled } from '../lib/platform/authorization';
 import { nativeLinkDestination } from '../lib/platform/navigation';
 import { currentKeep, endKeep, keepFor } from '../lib/onboarding-answers';
 
+/** The session was adopted; ask for it a few times before giving up the
+    asking (never the keep: onboarding waits for the session either way). */
+async function refreshWithPatience(refresh: () => Promise<unknown>, tries = 3): Promise<void> {
+  for (let attempt = 0; attempt < tries; attempt += 1) {
+    try { if (await refresh()) return; } catch { /* asked again below */ }
+    await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+  }
+}
+
 export function MobileShell() {
   const navigate = useNavigate();
   const navigation = useRef(navigate); navigation.current = navigate;
@@ -40,11 +49,14 @@ export function MobileShell() {
             void google.hasNativeGoogleSignIn().then(async pending => {
               if (pending) {
                 try {
-                  const destination = await google.completeNativeGoogleSignIn(raw);
-                  const viewer = await refreshAuth.current();
+                  const { destination, profileId } = await google.completeNativeGoogleSignInFor(raw);
                   /* started on onboarding's remember beat: the answers in
-                     memory go to exactly the account this sheet returned */
-                  if (viewer && currentKeep()?.state === 'native') keepFor(viewer.profile.id);
+                     memory go to exactly the profile this exchange signed in
+                     (onboarding compares it with the session, and says so
+                     if they differ). Bound before the session is asked, so
+                     a slow or failed revalidation never ends the keep. */
+                  if (currentKeep()?.state === 'native') keepFor(profileId);
+                  await refreshWithPatience(() => refreshAuth.current());
                   if (!stopped) navigation.current(destination);
                 } catch (error) {
                   await google.cancelNativeGoogleSignIn().catch(() => {});

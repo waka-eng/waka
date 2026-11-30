@@ -11,7 +11,7 @@ import { parseAppLink } from './links';
 
 const pendingKey = 'auth.authorization';
 interface PendingSignIn { attempt: AuthorizationAttempt; destination: string; }
-let consuming: Promise<string> | undefined;
+let consuming: Promise<{ destination: string; profileId: string }> | undefined;
 let liveAttemptVersion: number | undefined;
 let liveState: string | undefined, callbackReceived = false;
 const notify = () => window.dispatchEvent(new Event('waka:authorization-changed'));
@@ -68,7 +68,12 @@ export async function cancelNativeGoogleSignIn(): Promise<void> {
   notify();
   await Browser.close().catch(() => {});
 }
-export function completeNativeGoogleSignIn(callback: string): Promise<string> {
+export async function completeNativeGoogleSignIn(callback: string): Promise<string> {
+  return (await completeNativeGoogleSignInFor(callback)).destination;
+}
+/** The same exchange, also naming the profile the server signed in (so
+    onboarding's remember beat binds exactly that account). */
+export function completeNativeGoogleSignInFor(callback: string): Promise<{ destination: string; profileId: string }> {
   // Coalesce duplicate OS delivery while the first atomic server exchange is
   // in flight. The persisted app attempt remains until successful adoption.
   return consuming ??= (async () => {
@@ -91,6 +96,6 @@ export function completeNativeGoogleSignIn(callback: string): Promise<string> {
     liveState = undefined; callbackReceived = false; notify();
     await releaseDismissal();
     await Browser.close().catch(() => {});
-    return safeInAppPath(pending.destination) ?? DEFAULT_REDIRECT;
+    return { destination: safeInAppPath(pending.destination) ?? DEFAULT_REDIRECT, profileId: response.profile.id };
   })().finally(() => { consuming = undefined; });
 }

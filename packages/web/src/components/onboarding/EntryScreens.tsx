@@ -166,7 +166,11 @@ export function RememberScreen({ locale, onNotNow }: {
      back here on the address */
   const returned = useReturnedError();
   const [popupCode, setPopupCode] = useState<string | null>(null);
-  const code = popupCode ?? returned;
+  /* a new attempt clears what the last one came back with (the hook already
+     took it off the address) */
+  const [returnedDone, setReturnedDone] = useState(false);
+  const code = popupCode ?? (returnedDone ? null : returned);
+  const freshAttempt = () => { setPopupCode(null); setReturnedDone(true); };
 
   const signedIn = (viewer: ApiViewer) => keepFor(viewer.profile.id);
 
@@ -190,7 +194,7 @@ export function RememberScreen({ locale, onNotNow }: {
 
   /* Google or Apple on the web: a popup, opened on the press itself. */
   const viaPopup = (url: (returnTo: string) => string) => () => {
-    setPopupCode(null);
+    freshAttempt();
     const attempt = crypto.randomUUID();
     const popup = openAuthPopup(url(authDoneDestination(attempt)), attempt);
     if (!popup) { setPopupCode(CLOSED); return; }
@@ -241,11 +245,11 @@ export function RememberScreen({ locale, onNotNow }: {
               <GoogleSignInButton locale={locale} className="onb-peb" returnTo="/onboarding"
                 needsVerification={code !== null && GOOGLE_VERIFY.has(code)}
                 onPress={viaPopup((returnTo) => googleLoginUrl(returnTo, false, locale))}
-                onNativeStarted={() => { setPopupCode(null); keepNative(); }}
+                onNativeStarted={() => { freshAttempt(); keepNative(); }}
                 onNativeEnded={() => { if (currentKeep()?.state === "native") endKeep(); }} />
               <Unfolding locale={locale} open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)}>
                 <SignupForm locale={locale} submitLabel="onboardingRememberEmail" handoffNote="onboardingHandoffNote"
-                  onSubmitting={keepPending} onFailed={endKeep} onSignedIn={signedIn}
+                  onSubmitting={() => { freshAttempt(); keepPending(); }} onFailed={endKeep} onSignedIn={signedIn}
                   onEmailTaken={(credentials) => setTaken(credentials)} />
               </Unfolding>
               <div className="onb-not-now">

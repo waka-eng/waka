@@ -398,6 +398,23 @@ describe("Google and Apple from remember, in a popup", () => {
     return new URL(returnTo, window.location.origin).searchParams.get("attempt")!;
   };
 
+  it("opens each attempt in its own named window", async () => {
+    holdThree();
+    await render("/onboarding");
+    await settle(400);
+    await press("Continue with Google");
+    expect(String(vi.mocked(window.open).mock.calls[0]![1])).toBe(`waka-auth-${attemptOf()}`);
+  });
+
+  it("a new attempt clears what the last one came back with", async () => {
+    holdThree();
+    const page = await render("/onboarding?error=oauth_denied");
+    await settle(400);
+    expect(page.querySelector("h1")?.textContent).toBe("That didn’t finish. No problem.");
+    await press("Continue with Google");
+    expect(page.querySelector("h1")?.textContent).toBe("Want me to remember this?");
+  });
+
   it("opens Google in a popup to /auth/done; its message, from this origin and that popup, uploads once to the account", async () => {
     holdThree();
     const page = await render("/onboarding");
@@ -507,12 +524,24 @@ describe("the signed-in question holds its words only after the save itself fail
     void page;
   }
 
-  it("an ambiguous save failure (no answer, a 5xx) holds the words still; Other ways stays", async () => {
+  it("an ambiguous save failure holds the whole answer still until a retry of the same answer settles it", async () => {
     vi.mocked(createInspiration).mockRejectedValueOnce(new ApiError({ status: 503, message: "unavailable" }));
     const page = await render("/onboarding");
     await settle(300);
     await answerOnce(page);
     expect(page.querySelector<HTMLTextAreaElement>("textarea")!.readOnly).toBe(true);
+    expect(button("Use your voice").disabled, "the voice stayed open over a save that may have landed").toBe(true);
+    /* a retry whose media fail never unlocks it */
+    mediaUpload.fail = true;
+    await press("Save");
+    await settle(100);
+    expect(page.querySelector<HTMLTextAreaElement>("textarea")!.readOnly).toBe(true);
+    /* the same answer, retried, saves under the same id */
+    mediaUpload.fail = false;
+    await press("Save");
+    await settle(2500);
+    expect(sentRequestIds()).toHaveLength(2);
+    expect(sentRequestIds()[0]).toBe(sentRequestIds()[1]);
   });
 
   it("a media upload that failed saved nothing, so nothing is held still", async () => {

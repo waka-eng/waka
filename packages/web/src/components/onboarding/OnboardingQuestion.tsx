@@ -152,11 +152,11 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
      answer always keeps its id. */
   const triedWith = useRef<string | null>(null);
   const refused = useRef(false);
-  /* AFTER THE SAVE ITSELF FAILS AMBIGUOUSLY THE WORDS ARE HELD STILL: it may
-     have landed under its id, so they cannot be typed over or spoken into
-     until a retry settles it (saved, or definitely refused). An upload that
-     failed saved nothing and locks nothing; Remove and Other ways always
-     stay (a different answer then goes under a new id, `saveAnswer`). */
+  /* AFTER THE SAVE ITSELF FAILS AMBIGUOUSLY THE ANSWER IS HELD STILL: it may
+     have landed under its id, so nothing of it can change (words, voice,
+     Remove, Other ways) until a retry of the same answer settles it, saved
+     or definitely refused. An upload that failed saved nothing and locks
+     nothing. */
   const [unsettled, setUnsettled] = useState(false);
   const reachedSave = useRef(false);
   useEffect(() => {
@@ -218,8 +218,6 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
     if (listening) stopVoice();
     setMode("choose"); setVoiceOn(false); setAudio(null); setError("");
     if (photo) { setPhoto(null); }
-    /* a different answer now: it is no longer the one that may have landed */
-    setUnsettled(false);
   };
 
   const pickPhoto = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -304,7 +302,7 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
       refused.current = reason instanceof ApiError && reason.status >= 400 && reason.status < 500 && reason.code !== "save_request_conflict";
       /* only the SAVE failing ambiguously holds the answer still: a picture
          or clip that did not upload (or a refused presign) saved nothing */
-      setUnsettled(reachedSave.current && !refused.current);
+      if (reachedSave.current) setUnsettled(!refused.current);
       setError(say(draftProblem(reason, "worldComposerSaveFailed")));
       setSaving(false);
     }
@@ -325,7 +323,7 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
   const listenBar = (
     <div className="onb-pill onb-listen" role="group" aria-label={say(question.ask)}>
       {!listening && !hasAnswer ? (
-        <button type="button" className="onb-text-act" aria-label={say("onboardingChooseAnother")} onClick={backToChoice}>
+        <button type="button" className="onb-text-act" aria-label={say("onboardingChooseAnother")} disabled={unsettled} onClick={backToChoice}>
           {say("onboardingOtherWays")}
         </button>
       ) : null}
@@ -366,7 +364,7 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
           <div ref={photoRef} className="onb-photo">
             <img src={photo.url} alt="" />
           </div>
-          <button type="button" className="onb-text-act onb-photo-remove" disabled={saving} onClick={backToChoice}>
+          <button type="button" className="onb-text-act onb-photo-remove" disabled={saving || unsettled} onClick={backToChoice}>
             {say("onboardingPhotoRemove")}
           </button>
           {voiceOn || audio ? said : null}
@@ -457,7 +455,7 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
               <div className="onb-note-row">
                 <span className="onb-note-tools">
                   {!text.trim() ? (
-                    <button type="button" className="onb-text-act" aria-label={say("onboardingChooseAnother")} onClick={backToChoice}>
+                    <button type="button" className="onb-text-act" aria-label={say("onboardingChooseAnother")} disabled={unsettled} onClick={backToChoice}>
                       {say("onboardingOtherWays")}
                     </button>
                   ) : null}
