@@ -262,20 +262,6 @@ export function NoteTools(props: {
   return (
     <NoteBar className="waka-note-bar--saved"
       tools={<>
-      {props.dictate && props.recording.phase === "idle" ? (
-        <button type="button" className="waka-dock-tool" data-listen-mic="" disabled={busy || props.recordDisabled || props.dictate.listening}
-          aria-label={props.recordLabel}
-          onClick={props.dictate.start}><HomeActionIcon kind="record" /></button>
-      ) : supportedRecordingType() ? (
-        props.recording.phase === "idle" ? (
-          <button type="button" className="waka-dock-tool" disabled={busy || props.recordDisabled}
-            aria-label={props.recordLabel}
-            onClick={() => void props.recording.start()}><HomeActionIcon kind="record" /></button>
-        ) : (
-          /* The same Stop and clock the other states keep (above). */
-          stopClock
-        )
-      ) : null}
       {/* ═══ THE PHOTO BECAME ＋, HERE AS ON THE NOTEPAD (2026-10-16) ═════
           Founder: "the bar's PHOTO icon becomes ＋ … two rows: 'Add photo'
           and 'Add file'" — on a new note and on a saved one open in the
@@ -293,6 +279,22 @@ export function NoteTools(props: {
           pages stay one page. */}
       <button type="button" className="waka-dock-tool" aria-label={props.photoLabel}
         disabled={busy || props.recording.phase !== "idle"} onClick={() => photoInput.current?.click()}><HomeActionIcon kind="photo" /></button>
+      {/* THE VOICE AFTER THE PHOTO (2026-11-30), in the notepad's order:
+          Photos first, the order a phone reaches for them. */}
+      {props.dictate && props.recording.phase === "idle" ? (
+        <button type="button" className="waka-dock-tool" data-listen-mic="" disabled={busy || props.recordDisabled || props.dictate.listening}
+          aria-label={props.recordLabel}
+          onClick={props.dictate.start}><HomeActionIcon kind="record" /></button>
+      ) : supportedRecordingType() ? (
+        props.recording.phase === "idle" ? (
+          <button type="button" className="waka-dock-tool" disabled={busy || props.recordDisabled}
+            aria-label={props.recordLabel}
+            onClick={() => void props.recording.start()}><HomeActionIcon kind="record" /></button>
+        ) : (
+          /* The same Stop and clock the other states keep (above). */
+          stopClock
+        )
+      ) : null}
       <button type="button" className="waka-dock-tool" aria-label={props.fileLabel}
         disabled={busy || props.recording.phase !== "idle"} onClick={() => fileInput.current?.click()}><HomeActionIcon kind="file" /></button>
       <input ref={photoInput} type="file" hidden accept={PHOTO_ACCEPT}

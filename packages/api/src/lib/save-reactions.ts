@@ -151,7 +151,7 @@ export async function readSaveReaction(db: Reader, profileId: string, inspiratio
 export const LATE_LINE_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export async function readUnsaidReaction(db: Reader, profileId: string, now = new Date()) {
-  const [row] = await db.select({ inspirationId: saveReactions.inspirationId, line: saveReactions.line, text: inspirations.text })
+  const [row] = await db.select({ inspirationId: saveReactions.inspirationId, line: saveReactions.line, connectsTo: saveReactions.connectsTo, text: inspirations.text })
     .from(saveReactions)
     .innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
     .where(and(eq(saveReactions.profileId, profileId), isNull(saveReactions.shownAt), isNull(inspirations.memoryExcludedAt),

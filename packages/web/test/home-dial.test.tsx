@@ -664,7 +664,7 @@ describe("the mouth while the dial is away from now", () => {
     await layout.step(40);
 
     const field = one(".jar-mouth-field");
-    expect(field.getAttribute("placeholder")).toBe("Write an inspiration…");
+    expect(field.getAttribute("placeholder")).toBe("Give it a title");
     expect(document.activeElement).toBe(field);
   });
 

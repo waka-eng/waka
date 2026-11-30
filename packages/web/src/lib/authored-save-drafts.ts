@@ -1,3 +1,4 @@
+import { withoutMediaMarks } from './compose-blocks';
 /* THE REFLECTION HALF OF THIS MODULE IS GONE (2026-10-10):
    `ReflectionDraft`, `readReflectionDraft`, `settleReflectionDraft` and
    `restoreReflectionDraft`. Four functions whose whole job was to keep ONE
@@ -18,7 +19,9 @@
 /** Settle only the submitted draft. Throw on storage failure: removing its
  * pending identity before the draft clears could duplicate it after reload. */
 export function settleInspirationDraft(key: string | null, submitted: string, current: string): string {
-  const matches = (value: string) => value.trim() === submitted.trim();
+  /* Compared as saved: the page's placement marks never reach the server
+     (`lib/compose-blocks`), so a draft that differs only by them IS the save. */
+  const matches = (value: string) => withoutMediaMarks(value).trim() === withoutMediaMarks(submitted).trim();
   if (!key) throw new Error('No owned draft storage');
   const stored = localStorage.getItem(key) ?? '';
   const next = !matches(current) ? current : !matches(stored) ? stored : '';

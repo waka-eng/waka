@@ -150,6 +150,10 @@
      big"). The regular typing size, on the notepad, a saved note and the
      listening view alike, so Done drops what you said in without a jump. */
   --t-writing: var(--t-input);
+  /* THE DUMP-ANYTHING PAGE (2026-11-30): its words at a comfortable 19px on
+     a phone as on a desk, and its optional first line large. */
+  --t-page-body: 19px;
+  --t-page-title: clamp(28px, 5vw, 38px);
   /**
    * ═══ SIX STEPS BECAME THREE, AND THE DECISION WAS THE FOUNDER'S ═══════
    *

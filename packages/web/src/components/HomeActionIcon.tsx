@@ -87,7 +87,7 @@
    an act, so it is the plainest mark there is; `file` is a page with its
    corner folded — the shape both phone systems use for "a document" — and
    it stands beside a name on every tile, so it never has to carry one. */
-export function HomeActionIcon({kind,className}:{kind:'home'|'capture'|'chat'|'write'|'bubble'|'record'|'photo'|'plus'|'file'|'play'|'pause'|'keep'|'erase'|'send'|'stop'|'share'|'download'|'more'|'edit';className?:string}){
+export function HomeActionIcon({kind,className}:{kind:'home'|'capture'|'chat'|'write'|'bubble'|'record'|'photo'|'plus'|'file'|'play'|'pause'|'keep'|'erase'|'send'|'stop'|'share'|'download'|'more'|'edit'|'camera'|'paste'|'link'|'quote';className?:string}){
   return <svg className={className} data-home-action-icon={kind} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
     {kind==='capture'?<><path className="jar-spark-core" d="m12 5 1.8 5.2L19 12l-5.2 1.8L12 19l-1.8-5.2L5 12l5.2-1.8z" fill="currentColor" strokeWidth=".8"/>
         <g className="jar-spark-rays" strokeWidth="1.4"><path d="m3 3 2 2m14 14 2 2M3 21l2-2M19 5l2-2"/></g></>
@@ -117,6 +117,12 @@ export function HomeActionIcon({kind,className}:{kind:'home'|'capture'|'chat'|'w
       :kind==='write'?<path d="M4 6h16M4 12h16M4 18h10"/>
       :kind==='bubble'?<path d="M4 5h16v11H9l-5 4z"/>
       :kind==='plus'?<path d="M12 5v14M5 12h14"/>
+      /* `camera`, `paste`, `link` AND `quote` ARRIVED 2026-11-30 with the
+         dump-anything page: its tool row and its "/" menu. */
+      :kind==='camera'?<><path d="M4.5 8.5A1.5 1.5 0 0 1 6 7h2.2l1.4-2h4.8l1.4 2H18a1.5 1.5 0 0 1 1.5 1.5V17a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 17z"/><circle cx="12" cy="12.6" r="3.2"/></>
+      :kind==='paste'?<><rect x="6" y="5" width="12" height="15" rx="1.8"/><path d="M9.5 5V3.8h5V5"/><path d="M9 11h6M9 14.5h4"/></>
+      :kind==='link'?<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>
+      :kind==='quote'?<path d="M7 7h4v6H5V9a2 2 0 0 1 2-2zM15 7h4v6h-6V9a2 2 0 0 1 2-2z"/>
       :kind==='file'?<><path d="M13.8 3.5H7.5A1.5 1.5 0 0 0 6 5v14a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 18 19V7.7z"/><path d="M13.8 3.5v4.2H18"/></>
       :kind==='photo'?<><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="8.5" cy="10" r="1.6"/><path d="m4 17 4.5-4.5a2 2 0 0 1 2.8 0L16 17"/><path d="m14 15 1.6-1.6a2 2 0 0 1 2.8 0L20 15"/></>
       :<><path d="M20 11a3 3 0 0 1-3 3H9l-5 4V6a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3z"/><path d="M10 18h7l4 3v-5"/><path d="M8 8h8"/></>}

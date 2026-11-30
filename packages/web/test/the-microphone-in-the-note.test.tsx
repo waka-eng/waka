@@ -128,7 +128,9 @@ const bar = () => [...(world.container.querySelector('.waka-dock-state')?.childN
   .filter((node) => !(node instanceof HTMLElement && node.classList.contains('sr-only'))).map((node) => node.textContent).join('');
 const field = () => world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')!;
 /** The notepad's own slot in the dock: the microphone, then Stop. */
-const mic = () => world.container.querySelector<HTMLButtonElement>('.waka-dock-tool')!;
+/* BY ITS OWN MARK, not by being first: the notepad's row leads with
+   Photos and Camera now (2026-11-30), the order a phone reaches for them. */
+const mic = () => world.container.querySelector<HTMLButtonElement>('[data-listen-mic]')!;
 const engine = () => FakeEngine.all[FakeEngine.all.length - 1]!;
 /** The listening view (founder, 2026-11-08): what stands while the microphone is open. */
 const listening = () => world.container.querySelector<HTMLElement>('.waka-listening');
@@ -312,7 +314,9 @@ it('moves focus to Done while listening and back to the bar after, and does not 
   await act(async () => done().click()); await settle();
   /* The notepad's field takes focus when it returns (it always has: a new
      note opens ready to type); the mic is where focus goes otherwise. */
-  expect([mic(), field()], 'focus did not come back to the bar').toContain(document.activeElement);
+  /* Any of the page's fields counts (2026-11-30): a page that has words
+     opens at its end, under them, which is the body's field. */
+  expect([mic(), ...world.container.querySelectorAll('.waka-compose-field')], 'focus did not come back to the bar').toContain(document.activeElement);
 });
 
 it('does not splice a finished session\'s last words into the next one', async () => {

@@ -330,7 +330,7 @@ export async function fetchSaveReaction(id: string, options: ProfileScoped = {},
 
 /** A line that landed after the person moved on: the newest not yet said
     (founder, 2026-11-28). `text` is the save's own words, maybe empty. */
-export type UnsaidReaction = { inspirationId: string; line: string; text: string };
+export type UnsaidReaction = { inspirationId: string; line: string; text: string; connectsTo?: string[] };
 export async function fetchUnsaidReaction(options: ProfileScoped = {}, signal?: AbortSignal): Promise<UnsaidReaction | null> {
   return (await getJson<{ reaction: UnsaidReaction | null }>(apiPath(`/inspirations/reactions/unsaid${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read the reaction", signal)).reaction;
 }

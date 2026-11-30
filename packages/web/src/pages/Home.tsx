@@ -1,7 +1,7 @@
 import type {OpeningSelection} from '../lib/conversation-opening';
 import { startJourney } from '../lib/journey-performance';
 import { ReadingBubbleText } from '../components/ReadingBubbleText';
-import { firstPhoto, onlyAttachments } from '../components/SavedPhoto';
+import { firstPhoto, onlyAttachments, SavedPhoto } from '../components/SavedPhoto';
 /**
  * WAKA — the world. Home, at `/`.
  *
@@ -108,7 +108,7 @@ import type { ApiSignalReviewEvidence } from '../lib/api/signals';
 import { InspirationAttachments } from '../components/InspirationAttachments';
 import type { InspirationDraftMedia } from '../lib/inspiration-draft-store';
 import type { CreateInspirationRequest } from '../lib/api';
-import { fetchSaveReaction, fetchUnsaidReaction, markReactionSaid, fetchWeeklyLine, type ApiWeeklyLine } from '../lib/api';
+import { fetchInspiration, fetchSaveReaction, fetchUnsaidReaction, markReactionSaid, fetchWeeklyLine, type ApiWeeklyLine } from '../lib/api';
 import { WeeklyCard } from '../components/WeeklyCard';
 import { IntroductionBubble, IntroductionChat, IntroductionPreview, IntroductionScene, introOnHome } from '../components/IntroductionVisit';
 import { useIntroductions } from '../lib/introductions';
@@ -119,6 +119,7 @@ import { wordsCanStand } from '../lib/note-words';
 import { inspirationPreview } from '../lib/inspiration-preview';
 import { candidateSaveRequestId } from '../lib/harvest';
 import { inspirationInputMedia, inspirationLinks, inspirationWithPendingLink, removeInspirationLink } from '../lib/inspiration-input';
+import { withoutMediaMarks } from '../lib/compose-blocks';
 import { inspectInspirationPhoto, PHOTO_ACCEPT, PhotoRefused } from '../lib/inspiration-photo';
 import { uploadInspirationMedia } from '../lib/inspiration-media-upload';
 import { restoreInspirationDraft, settleInspirationDraft } from '../lib/authored-save-drafts';
@@ -5783,7 +5784,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
     || (preparingInspiration || inspirationSave.busy ? say('worldSaving') : '');
 
   const keepIt = useCallback(async () => {
-    let text = draftRef.current.trim();
+    /* THE PAGE'S PLACEMENT MARKS STAY ON THE DEVICE (`lib/compose-blocks`):
+       where a picture sat is the draft's business, never the saved words'. */
+    let text = withoutMediaMarks(draftRef.current).trim();
     const initialMedia = composerDraft.current.current.media;
     const pendingLink=composerDraft.current.current.linkText??'';
     try{text=inspirationWithPendingLink(text,pendingLink);}catch{setMouthNote(say('worldComposerInvalidLink'));return;}
@@ -6445,7 +6448,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
      the words it read, as before. */
   /* Keyed on the save's beat as well as its id, so each "Saved" waits for
      its own line and never shows the one before it. */
-  const [saveReaction, setSaveReaction] = useState<{ id: string; beat: number; line: string | null; done: boolean } | null>(null);
+  /* `closeTo`: the earlier save the line itself noticed and cited
+     (`connectsTo`, checked by `gateSaveReaction` against the person's own
+     recent saves). See "CLOSE TO" below. */
+  const [saveReaction, setSaveReaction] = useState<{ id: string; beat: number; line: string | null; done: boolean; closeTo?: string | null } | null>(null);
   const keptMedia = Boolean(visibleInspiration && visibleInspiration.attachments.some(item => item.type === 'image' || item.type === 'link' || item.type === 'audio'));
   const reactTo = charSay === say('worldBubbleKept') && !standingAsAgent && !offline && visibleInspiration && !visibleInspiration.late && (visibleInspiration.own.trim() || keptMedia) ? visibleInspiration.id : null;
   useEffect(() => {
@@ -6458,7 +6464,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     lateAsked.current = false;
     setSaveReaction({ id: reactTo, beat, line: null, done: false });
     void (async () => {
-      let line: string | null = null;
+      let line: string | null = null, closeTo: string | null = null;
       try {
         let answer = await fetchSaveReaction(reactTo, profile);
         for (const wait of waits) {
@@ -6466,14 +6472,36 @@ const RETRY_READ_LIMIT_MS = 20_000;
           await new Promise(resolve => window.setTimeout(resolve, wait));
           if (live) answer = await fetchSaveReaction(reactTo, profile);
         }
-        if (answer.phase === 'ready') line = answer.line;
+        if (answer.phase === 'ready') { line = answer.line; closeTo = answer.connectsTo?.[0] ?? null; }
       } catch { /* the bubble keeps "Saved"; nothing generic stands in */ }
-      if (live) setSaveReaction({ id: reactTo, beat, line, done: true });
+      if (live) setSaveReaction({ id: reactTo, beat, line, done: true, closeTo });
     })();
     return () => { live = false; };
   }, [reactTo, keptSaves, keptMedia, memoryScope?.profileId]);
   const ownReaction = saveReaction && saveReaction.id === visibleInspiration?.id && saveReaction.beat === keptSaves ? saveReaction : null;
   const keptReaction = ownReaction?.line ?? null;
+  /* ═══ "CLOSE TO" (founder, 2026-11-30: "after it saves, the creature
+     reacts to it and says stuff like 'Oh, this is close to this'") ═══════
+     The reaction already knows: the one queued model call that wrote the
+     line may cite up to three of the person's last eight saves it noticed a
+     connection with, and `gateSaveReaction` keeps a citation only when the
+     line is grounded in it. So the bubble shows the first cited save under
+     the line, as its picture or first words and its day, and a press opens
+     it. Read with one plain GET of that save: no model is asked anything
+     here, and nothing is shown when the line cited nothing. */
+  const closeToId = ownReaction?.line && charSay === say('worldBubbleKept') ? ownReaction.closeTo ?? null : null;
+  const [closeTo, setCloseTo] = useState<{ id: string; words: string; photoId: string | null; capturedMs: number } | null>(null);
+  useEffect(() => {
+    if (!closeToId || closeTo?.id === closeToId) return undefined;
+    let live = true;
+    void fetchInspiration(closeToId, memoryScope?.profileId ? { profile: memoryScope.profileId } : {}).then(row => {
+      if (!live) return;
+      const detail = toInspirationDetail(row);
+      setCloseTo({ id: row.id, words: detail.preview, photoId: row.attachments?.find(item => item.type === 'image')?.id ?? null, capturedMs: detail.capturedMs });
+    }).catch(() => { /* a save gone since: the line stands alone */ });
+    return () => { live = false; };
+  }, [closeToId, memoryScope?.profileId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const closeToShown = closeToId && closeTo?.id === closeToId ? closeTo : null;
   /** Still looking for a picture's line: the bubble holds on "Saved". */
   const reactionPending = keptMedia && Boolean(reactTo) && !ownReaction?.done;
   /* ONCE SAID, NEVER AGAIN. A reaction the bubble said is marked on the
@@ -6511,7 +6539,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       setRecentInspiration({ owner, id: late.inspirationId, text: late.text, own: late.text, attachments: [], late: true });
       const beat = keptBeatRef.current + 1;
       setKeptSaves(beat);
-      setSaveReaction({ id: late.inspirationId, beat, line: late.line, done: true });
+      setSaveReaction({ id: late.inspirationId, beat, line: late.line, done: true, closeTo: late.connectsTo?.[0] ?? null });
       setCharSay(say('worldBubbleKept'));
     }).catch(() => { /* nothing to say; the next visit asks again */ });
     return () => { live = false; };
@@ -9879,9 +9907,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
                     <button
                       type="button"
                       className={standingAsAgent ? 'waka-composer-send waka-composer-send--icon' : 'waka-composer-ask'}
-                      disabled={talking || !draft.trim()}
+                      disabled={talking || !withoutMediaMarks(draft).trim()}
                       aria-label={standingAsAgent ? say('worldComposerSendAria') : undefined}
-                      onClick={() => { void talkAbout({ id: '', text: draft.trim() }); }}
+                      onClick={() => { void talkAbout({ id: '', text: withoutMediaMarks(draft).trim() }); }}
                     >
                       {standingAsAgent ? (
                         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
@@ -10510,6 +10538,15 @@ const RETRY_READ_LIMIT_MS = 20_000;
                      So a save with words is answered with a question, and
                      the act under it is the chat about it. */
                   charSay === say('worldBubbleKept') && keptReaction ? <span key={keptReaction} className="jar-char-bubble-reaction">{keptReaction}</span> : companionLine}</span>}
+                {charSay === say('worldBubbleKept') && keptReaction && closeToShown ? (
+                  <button type="button" className="jar-char-bubble-close-to" data-close-to={closeToShown.id}
+                    onClick={() => { setSavesFocus({ label: say('worldCloseTo'), ids: [closeToShown.id] }); openOverHome('saves'); }}>
+                    <span className="jar-char-bubble-close-to-of">{say('worldCloseTo')}</span>
+                    {closeToShown.photoId ? <SavedPhoto id={closeToShown.photoId} className="jar-char-bubble-close-to-photo" /> : null}
+                    <span className="jar-char-bubble-close-to-words">{closeToShown.words}</span>
+                    <span className="jar-char-bubble-close-to-when">{dateWords(closeToShown.capturedMs, Date.now(), locale)}</span>
+                  </button>
+                ) : null}
                 {/* ═══ CHAT WHEN THERE IS SOMETHING, SAVE WHEN THERE IS NOT ══
                     Founder, of "Quiet lately — Let's talk about it":
                     "determine when it's appropriate to say 'lets chat about

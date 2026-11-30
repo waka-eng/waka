@@ -33,7 +33,8 @@
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { DialogSurface } from './DialogSurface';
-import { Companion } from './Companion';
+import { ComposeBlocks, type SlashChoice } from './ComposeBlocks';
+import { withoutMediaMarks } from '../lib/compose-blocks';
 import { NoteBar, NoteBarAttach } from './NoteBar';
 import { ListeningView } from './ListeningView';
 import type { Dictation } from '../lib/use-dictation';
@@ -236,16 +237,12 @@ function MediaPreview({ item, recording = false, label, previewFailed }: { item:
 }
 export type { ReadWords } from './ImageWords';
 
-/** The creature, small, beside what it says. ALWAYS THE APP'S OWN
-    CHARACTER (founder: "all characters should be this app's real
-    character") — `Companion`, the grain-textured rest pose the login page
-    draws — never a figure drawn in CSS. */
-function CreatureLine({ children }: { children: ReactNode }) {
-  return <div className="waka-note-line">
-    <span className="waka-note-creature" aria-hidden="true"><Companion size={32} label="" pressable={false} /></span>
-    <p className="waka-note-says">{children}</p>
-  </div>;
-}
+/* ═══ NO CREATURE ON THIS PAGE (founder, 2026-11-30) ═══════════════════════
+   "The save should focus on saving. I don't want the creature to react to it
+   just yet." `CreatureLine` — the creature, small, saying "Want to say why?"
+   over a share that arrived — went: nothing on the save page speaks. The
+   creature answers a save on home, afterwards, with its one-line reaction
+   and the past save this one is close to. */
 
 /**
  * ═══ "<" ASKS, WHEN THERE IS SOMETHING TO LOSE ═══════════════════════════
@@ -299,32 +296,10 @@ function LeaveAsk({ question, keepLabel, discardLabel, stayLabel, failed, failed
   </div>;
 }
 
-/** The picture the note is about, as large as the page allows. */
-/* ═══ A PICTURE THAT CANNOT BE DRAWN IS NOT DRAWN LARGE (founder, 2026-11-09:
-   a restored draft's photo stood as "a big empty dark preview with an ×") ═══
-   A restored file the browser cannot decode (a HEIC outside Safari, a blob
-   the store gave back unreadable or empty) used to keep the whole 340px frame
-   with nothing in it. Now the frame says so (`onBroken`) and the page puts
-   that file on the shelf instead, as a named tile with its ×, so it is still
-   there to keep or remove and never a blank box. */
-function HeroPhoto({ item, name, removeLabel, disabled, onRemove, onBroken }: {
-  item: InspirationDraftMedia; name: string; removeLabel: string; disabled: boolean; onRemove: () => void;
-  onBroken: () => void;
-}) {
-  const [url, setUrl] = useState('');
-  const broken = useRef(onBroken); broken.current = onBroken;
-  useEffect(() => {
-    if (!item.blob) return;
-    const value = URL.createObjectURL(item.blob); setUrl(value);
-    return () => URL.revokeObjectURL(value);
-  }, [item.blob]);
-  return <figure className="waka-note-hero">
-    {url ? <img src={url} alt={name} onError={() => broken.current()} /> : null}
-    <button type="button" className="waka-note-hero-x" aria-label={removeLabel} disabled={disabled} onClick={onRemove}>
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" /></svg>
-    </button>
-  </figure>;
-}
+/* `HeroPhoto` WENT WITH THE DUMP-ANYTHING PAGE (2026-11-30): the first
+   picture no longer stands apart, large, with the rest on a shelf. Every
+   picture sits where it was added, several together as a grid, and one on
+   its own as a whole soft-cornered image (`ComposeBlocks`). */
 
 export function InspirationComposer(props: {
   owner?: string;
@@ -446,20 +421,43 @@ export function InspirationComposer(props: {
   };
   const say = (key: Parameters<typeof t>[1]) => t(props.locale, key);
   const bodyRef = useRef<HTMLDivElement>(null);
-  /* THE HERO: the first picture that can be shown, shown large; anything
-     else (another photo, a recording, a file, one that needs attention)
-     stays on the shelf of tiles under it. */
-  const [broken, setBroken] = useState<ReadonlySet<string>>(() => new Set());
-  const hero = props.media.find(item => item.type === 'image' && item.blob && item.blob.size > 0 && !broken.has(item.id)
-    && !item.validationError && !item.uploadError) ?? null;
-  const shelf = hero ? props.media.filter(item => item !== hero) : props.media;
-  /* ═══ NO QUESTION OVER A PICTURE (founder, 2026-11-10) ═══════════════
-     "It's a chat that it's asking but my response is a note." The creature
-     asked "What about it stuck with you?" over every photo, a chat line
-     whose answer was never a chat reply. The page is a note: the picture,
-     and "Add a few words…" under it. A picture whose words could not be read
-     says nothing about that either (founder, 2026-11-12). */
-  const line = !hero && props.arrival ? say('worldShareArrived') : null;
+  /* The share that arrived from another app keeps its two acts; the
+     creature's question over it went (no creature on this page). */
+  const attach = useRef<{ photos: () => void; files: () => void }>(null);
+  const micBox = useRef<HTMLSpanElement>(null);
+  /* THE "/" MENU'S PICTURE, FILE AND VOICE are the bar's own presses,
+     pressed from the menu inside the same keystroke, so the chooser and
+     the microphone open exactly as they do from the bar. */
+  const slash = (choice: Exclude<SlashChoice, 'quote' | 'link'>) => {
+    if (blocked) return;
+    if (choice === 'picture') attach.current?.photos();
+    else if (choice === 'file') attach.current?.files();
+    else micBox.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.click();
+  };
+  /* PASTE AS A PRESS (phones, where a long-press is the only other way):
+     reads the clipboard when the browser allows it, pictures first; when
+     it does not, the field takes focus so the system paste is one press. */
+  const pasteFromClipboard = async () => {
+    const field = bodyRef.current?.querySelector<HTMLTextAreaElement>('.waka-compose-field:focus')
+      ?? [...(bodyRef.current?.querySelectorAll<HTMLTextAreaElement>('.waka-compose-field') ?? [])].pop();
+    try {
+      const items = await navigator.clipboard.read();
+      const files: File[] = [];
+      for (const item of items) for (const type of item.types) if (type.startsWith('image/')) {
+        const blob = await item.getType(type);
+        files.push(new File([blob], '', { type }));
+      }
+      if (files.length) { props.onFiles(files); return; }
+      const words = (await navigator.clipboard.readText()).trim();
+      if (words && field) {
+        field.focus();
+        const at = field.selectionStart, end = field.selectionEnd;
+        const data = new DataTransfer(); data.setData('text/plain', words);
+        const event = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true });
+        if (field.dispatchEvent(event)) { field.setRangeText(words, at, end, 'end'); field.dispatchEvent(new Event('input', { bubbles: true })); }
+      }
+    } catch { field?.focus(); }
+  };
   /* `invalidFiles` AND `empty` WENT WITH THE SAVE BUTTON. Both existed only
      to decide whether that button was there and whether it was pressable;
      the bar asks the same two questions now and asks them of the draft
@@ -526,32 +524,47 @@ export function InspirationComposer(props: {
 
         Nothing trails the moment now: the "⋯" and its one item, Discard,
         became the "<"'s question (see `LeaveAsk`). */}
+    {/* ═══ AND NOW IT SAYS SO (founder, 2026-11-30, choosing "Dump
+        anything") ═══ The page lighting under a held file was too quiet to
+        read as a promise: a soft dashed line over the whole page, with the
+        one sentence that says what it takes, while something is held over
+        it and only then. */}
+    {overhead ? <div className="waka-compose-drop" aria-hidden="true"><span>{say('worldComposeDrop')}</span></div> : null}
     <NotePage locale={props.locale} whenMs={when.current} owner={props.owner} back={{ kind: 'close', onBack: props.onBack }} gesture={props.gesture}>
-    <div ref={bodyRef} className="jar-composer-body" data-hero={hero ? '1' : undefined}>
-    {/* ═══ THE PICTURE IS THE POST (design E3) ═══════════════════════════════
-        A screenshot or photo stands large with the creature's question over
-        it; the note under it is optional. A share from another app (F5) is
-        asked about the same way. */}
-    {line ? <CreatureLine>{line}</CreatureLine> : null}
-    {props.arrival && !hero ? <div className="waka-note-arrival">
-      <button type="button" className="waka-note-arrival-act" onClick={() => bodyRef.current?.querySelector<HTMLTextAreaElement>('.jar-composer-text')?.focus()}>{say('worldShareAddNote')}</button>
+    <div ref={bodyRef} className="jar-composer-body">
+    {/* A share from another app (F5) still offers its two acts. */}
+    {props.arrival && !props.media.some(item => item.type === 'image') ? <div className="waka-note-arrival">
+      <button type="button" className="waka-note-arrival-act" onClick={() => [...(bodyRef.current?.querySelectorAll<HTMLTextAreaElement>('.waka-compose-field') ?? [])].pop()?.focus()}>{say('worldShareAddNote')}</button>
       <button type="button" className="waka-note-arrival-act" disabled={blocked} onClick={submit}>{say('worldShareThatsAll')}</button>
     </div> : null}
-    {hero ? <HeroPhoto item={hero} name={attachmentLabel(props.locale, hero.type, hero.name)} disabled={blocked}
-      removeLabel={formatMessage(props.locale, 'worldComposerRemoveFile', { name: attachmentLabel(props.locale, hero.type, hero.name) })}
-      onRemove={() => props.onRemove(hero.id)}
-      onBroken={() => setBroken(previous => new Set(previous).add(hero.id))} /> : null}
-    {hero && props.readWords ? <ReadWordsQuote words={props.readWords} locale={props.locale} onFix={props.onFixReadWords} disabled={blocked} /> : null}
-    {/* ═══ THE WORDS ARE WRITTEN ON THE PAGE, NOT IN A BOX ════════════════
-        Founder, 2026-11-09: "notepad feels so 답답해." The words sat in a big
-        dark card, a box inside the page, with the tools along its foot. The
-        card went: you write straight on the page, in a readable column with
-        wide margins, and the tools float under it as one small pill. */}
-    {props.listening ? null : <textarea ref={props.inputRef} className="jar-mouth-field jar-composer-text" autoFocus rows={hero ? 1 : 4} value={props.text} readOnly={blocked}
-      aria-label={say('worldCaptureInspiration')}
-      placeholder={hero ? say('worldNotePlaceholder') : say('worldCapturePrompt')}
-      onChange={event => props.onText(event.target.value, event.target.selectionStart ?? event.target.value.length)} onKeyDown={props.onKeyDown}
-      onPaste={event => { if (event.clipboardData.files.length) { event.preventDefault(); if (!blocked) props.onFiles([...event.clipboardData.files]); } }} />}
+    {/* ═══ THE PAGE (founder, 2026-11-30: "a notion page where I really want
+        to fill it in", "make it easy to dump anything") ═══════════════════
+        The date over it, an optional big first line, the words, and every
+        picture, link, recording and file where it was added. See
+        `ComposeBlocks` and `lib/compose-blocks.ts`. The tiles are the same
+        `MediaTile` the shelf used, so every label, retry and play press is
+        unchanged; they now sit in the words instead of under them. */}
+    {props.listening ? null : <ComposeBlocks text={props.text} media={props.media} locale={props.locale} readOnly={blocked}
+      inputRef={props.inputRef} onText={props.onText} onKeyDown={props.onKeyDown}
+      onFiles={files => { if (!blocked) props.onFiles(files); }}
+      onSlash={slash}
+      removeLinkLabel={site => formatMessage(props.locale, 'worldComposeRemoveLink', { site })}
+      afterFirstPicture={props.readWords ? <ReadWordsQuote words={props.readWords} locale={props.locale} onFix={props.onFixReadWords} disabled={blocked} /> : null}
+      renderMedia={item => {
+        const name = attachmentLabel(props.locale, item.type, item.name);
+        return <MediaTile item={item} name={name} disabled={blocked}
+          recording={props.recording.phase !== 'idle'}
+          uploading={props.uploadingId === item.id}
+          removeLabel={formatMessage(props.locale, 'worldComposerRemoveFile', { name })}
+          retryLabel={formatMessage(props.locale, 'worldComposerRetryFile', { name })}
+          playLabel={formatMessage(props.locale, 'worldComposerPlayFile', { name })}
+          pauseLabel={formatMessage(props.locale, 'worldComposerPauseFile', { name })}
+          uploadFailedLabel={say('worldComposerUploadFailed')}
+          /* stored as a key; a draft from before that still holds a sentence */
+          problemLabel={!item.validationError ? '' : isMessageKey(item.validationError) ? say(item.validationError) : item.validationError}
+          onRemove={() => props.onRemove(item.id)}
+          onRetry={() => props.onRetryFile(item.id)} />;
+      }} />}
     {props.ready && !props.fileDraftsAvailable ? <p className="jar-composer-storage-note">{say('worldComposerFilesUnavailable')}</p> : null}
     {addingLink ? <div className="jar-composer-link">
       <input ref={linkInput} type="url" value={link} disabled={blocked} aria-label={say('worldPasteTheLink')} placeholder="https://" onChange={event => { event.target.setCustomValidity(''); props.onLinkText(event.target.value); }}
@@ -601,22 +614,7 @@ export function InspirationComposer(props: {
         from a `ul` with `list-style: none`, which this one has, so without
         it the group name above would be announced over three loose items
         rather than over a set of three. */}
-    {shelf.length ? <ul className="jar-shelf" role="list"
-      aria-label={say('worldComposerAttachments')}>{shelf.map(item => {
-      const name = attachmentLabel(props.locale, item.type, item.name);
-      return <MediaTile key={item.id} item={item} name={name} disabled={blocked}
-        recording={props.recording.phase !== 'idle'}
-        uploading={props.uploadingId === item.id}
-        removeLabel={formatMessage(props.locale, 'worldComposerRemoveFile', { name })}
-        retryLabel={formatMessage(props.locale, 'worldComposerRetryFile', { name })}
-        playLabel={formatMessage(props.locale, 'worldComposerPlayFile', { name })}
-        pauseLabel={formatMessage(props.locale, 'worldComposerPauseFile', { name })}
-        uploadFailedLabel={say('worldComposerUploadFailed')}
-        /* stored as a key; a draft from before that still holds a sentence */
-        problemLabel={!item.validationError ? '' : isMessageKey(item.validationError) ? say(item.validationError) : item.validationError}
-        onRemove={() => props.onRemove(item.id)}
-        onRetry={() => props.onRetryFile(item.id)} />;
-    })}</ul> : null}
+    {/* THE SHELF IS THE PAGE NOW: see `ComposeBlocks`. */}
     {/* ═══ AND THE TWO SENTENCES UNDER THE ROWS ARE IN THE BAR ══════════
         Founder: "states should show and disappear in the bottom bar only."
 
@@ -662,10 +660,19 @@ export function InspirationComposer(props: {
       cannotDiscard={discardUnavailable || !props.onDiscard}
       failed={discardFailed} failedLabel={say('worldDiscardInspirationFailed')}
       onKeep={props.onClose} onDiscard={() => { void discardNow(); }} onStay={stay} /> : null}
-    {props.listening ? <ListeningView locale={props.locale} words={props.text} onDone={props.listening.onDone} dictation={props.listening.dictation} /> : <NoteBar
+    {props.listening ? <ListeningView creature={false} locale={props.locale} words={withoutMediaMarks(props.text)} onDone={props.listening.onDone} dictation={props.listening.dictation} /> : <NoteBar
+      /* ONE ROW, IN THE ORDER A PHONE REACHES FOR THEM (2026-11-30):
+         Photos, Camera, Voice, Paste, File, then Save at the end. On a phone
+         the row sits on the keyboard (see `--compose-keyboard` in the
+         stylesheet); on a desktop it is the same row under the page. */
       tools={props.noteBar ? <>
-        {props.noteBar.mic}
         <NoteBarAttach photoLabel={say('worldAddPhoto')} fileLabel={say('worldAddFile')} disabled={blocked} multiple
+          cameraLabel={say('worldComposeCamera')} openers={attach}
+          between={<>
+            <span ref={micBox} className="waka-compose-mic">{props.noteBar.mic}</span>
+            <button type="button" className="waka-dock-tool" aria-label={say('worldComposePaste')} disabled={blocked}
+              onMouseDown={event => event.preventDefault()} onClick={() => { void pasteFromClipboard(); }}><HomeActionIcon kind="paste" /></button>
+          </>}
           onPhotos={props.onFiles} onFiles={props.onDocuments} />
       </> : null}
       state={props.noteBar?.state}

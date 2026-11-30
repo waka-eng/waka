@@ -427,7 +427,8 @@ describe('a line that landed after they moved on (founder, 2026-11-28)', () => {
     const p = await person();
     await reacted(p, 'A studio with one chair.', 'One chair. Small on purpose?', hoursAgo(3));
     const newer = await reacted(p, 'A garden of herbs on a fire escape.', 'Herbs on a fire escape. Which ones?', hoursAgo(1));
-    expect(await unsaid(p)).toEqual({ inspirationId: newer, line: 'Herbs on a fire escape. Which ones?', text: 'A garden of herbs on a fire escape.' });
+    /* `connectsTo` rides along (2026-11-30): home shows the cited save as "Close to". */
+    expect(await unsaid(p)).toEqual({ inspirationId: newer, line: 'Herbs on a fire escape. Which ones?', text: 'A garden of herbs on a fire escape.', connectsTo: [] });
     expect((await said(p, newer)).status).toBe(200);
     expect(await unsaid(p), 'an older line came back after the newest was said').toBeNull();
     expect(await unsaid(p), 'a said line repeated').toBeNull();

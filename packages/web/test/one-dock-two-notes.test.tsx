@@ -297,7 +297,11 @@ const ONLY_ON_THE_SAVED_NOTE = ["Delete", "Share this inspiration", "More"];
 /** Both rows, with the one-sided presses taken out so the rest can be compared. */
 /* Save as draft is the notepad's alone (founder, 2026-11-26): a saved
    inspiration is already saved, so there is no draft to keep. */
-const ONLY_ON_THE_NOTEPAD = ["Save as draft"];
+/* Camera and Paste are the dump-anything page's (2026-11-30, founder:
+   "mobile is my biggest thing"): the tool row a phone reaches for while
+   filling a page. The saved note's editor is being rebuilt in parallel
+   (the Days work); it takes them there, and these two entries go then. */
+const ONLY_ON_THE_NOTEPAD = ["Save as draft", "Take a picture", "Paste"];
 function comparable(row: ReturnType<typeof dockPresses>) {
   return row.filter((press) => !ONLY_ON_THE_SAVED_NOTE.includes(press.label ?? "") && !ONLY_ON_THE_NOTEPAD.includes(press.label ?? ""));
 }

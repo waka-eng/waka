@@ -1068,9 +1068,10 @@ it('gives a new note a labeled Save and separate Close, without archive navigati
     /* NO BOX (founder, 2026-11-09): the words are on the page, the bar is a
        pill of tools under them. */
     expect(bar.querySelector('textarea'), 'the words went back into the bar').toBeNull();
-    expect(world.container.querySelector('.jar-composer-body > textarea.jar-composer-text'), 'the words are not on the page').toBeTruthy();
+    expect(world.container.querySelector('.jar-composer-body .waka-compose-page textarea.jar-composer-text'), 'the words are not on the page').toBeTruthy();
     const presses = [...bar.querySelectorAll<HTMLButtonElement>('.waka-note-bar-row button')].map(node => node.getAttribute('aria-label') ?? node.textContent?.trim());
-    expect(presses).toEqual(['Your voice', 'Add photo', 'Add file', 'Save', 'Save as draft']);
+    /* The phone's order (2026-11-30): Photos, Camera, Voice, Paste, File, Save. */
+    expect(presses).toEqual(['Add photo', 'Take a picture', 'Your voice', 'Paste', 'Add file', 'Save', 'Save as draft']);
     expect(row('Back')).toBeUndefined();
     expect(close()?.getAttribute('aria-label'), 'the notepad has no Close apart from Save').toBe('Close');
     expect(world.container.querySelector('nav.waka-dock'), 'a dock stands under the note bar').toBeNull();

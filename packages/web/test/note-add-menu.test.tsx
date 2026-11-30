@@ -118,7 +118,7 @@ it('puts a chosen file on the shelf as a file tile and saves it as type file und
   await openNotepad();
   const pdf = new File(['%PDF-1.7 a lease'], 'Lease.pdf', { type: 'application/pdf' });
   await choose(accept => accept.includes('application/pdf'), pdf);
-  const tile = world.container.querySelector('.jar-shelf .jar-tile-file');
+  const tile = world.container.querySelector('.waka-compose-page .jar-tile-file');
   expect(tile, 'the file did not land on the note as a file tile').toBeTruthy();
   expect(tile!.textContent, 'the tile does not say the file\'s name').toContain('Lease.pdf');
   expect(tile!.querySelector('[data-home-action-icon="file"]'), 'the tile has no file glyph').toBeTruthy();
@@ -138,7 +138,7 @@ it('puts a chosen file on the shelf as a file tile and saves it as type file und
 it('an unnamed file is called "File" on its tile and saved with no name at all', async () => {
   await openNotepad();
   await choose(accept => accept.includes('application/pdf'), new File(['%PDF-1.7 a lease'], '', { type: 'application/pdf' }));
-  const tile = world.container.querySelector('.jar-shelf .jar-tile');
+  const tile = world.container.querySelector('.waka-compose-page .jar-tile');
   expect(tile?.getAttribute('title'), 'the unnamed file has no label on screen').toBe('File');
   const save = world.container.querySelector<HTMLButtonElement>('.waka-note-bar button.waka-dock-tool--keep');
   await act(async () => save!.click()); await settle();
@@ -149,7 +149,7 @@ it('an unnamed file is called "File" on its tile and saved with no name at all',
 it('marks a file the server would refuse before anything is uploaded', async () => {
   await openNotepad();
   await choose(accept => accept.includes('application/pdf'), new File(['MZ'], 'run.exe', { type: 'application/x-msdownload' }));
-  const tile = world.container.querySelector('.jar-shelf .jar-tile--wrong');
+  const tile = world.container.querySelector('.waka-compose-page .jar-tile--wrong');
   expect(tile, 'a refused file was not marked on the shelf').toBeTruthy();
   expect(tile!.querySelector('.jar-tile-x')?.getAttribute('title')).toBe('This kind of file can’t be added');
   expect(presignAttachment, 'a refused file was uploaded').not.toHaveBeenCalled();

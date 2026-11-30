@@ -20,7 +20,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, pressHomeBar, type MountedWorld } from './helpers/render-home';
 import { bubbleStayMs, KEPT_STAY_MS, KEPT_WORDS_CAP_MS, LINE_STAY_MS } from '../src/lib/kept-bubble';
-import { ApiError, fetchSaveReaction, fetchUnsaidReaction, markReactionSaid } from '../src/lib/api';
+import { ApiError, fetchInspiration, fetchSaveReaction, fetchUnsaidReaction, markReactionSaid } from '../src/lib/api';
 import { prepareConversationOpening } from '../src/lib/api/conversations';
 import { IDBFactory } from 'fake-indexeddb';
 
@@ -40,6 +40,8 @@ vi.mock('../src/lib/api', async original => ({
   fetchPrinciples: vi.fn(async () => []),
   /* The creature's line back to this save: still being written, then ready. */
   fetchSaveReaction: vi.fn(),
+  /* The earlier save a line cites, read for its "Close to" (2026-11-30). */
+  fetchInspiration: vi.fn(),
   fetchUnsaidReaction: vi.fn(async () => null),
   markReactionSaid: vi.fn(async () => {}),
   fetchTheWeather: vi.fn(async () => ({ told: null, antechamber: [], days: [] })),
@@ -240,6 +242,37 @@ it('says a reaction that landed after they left, once, on the next visit home, a
 
 /* A line that lands after the bubble stopped looking is said once the
    bubble is free again, in the same visit (code review round 4). */
+/* ═══ "CLOSE TO" (founder, 2026-11-30: "after it saves, the creature reacts
+   to it and says stuff like 'Oh, this is close to this'") ═══ The line the
+   save's own queued job wrote may cite an earlier save; the bubble shows it
+   under the line, and a press opens it. One read of that save, nothing more. */
+it('shows the earlier save the reaction noticed, under the line, and opens it on a press', async () => {
+  const EARLIER = 'The moon on the lake, quiet again';
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'ready', line: 'The quiet again. Like the lake last week.', connectsTo: ['kept'] });
+  vi.mocked(fetchInspiration).mockReset().mockResolvedValue({ id: 'kept', profileId: 'profile-viewer', text: EARLIER, kind: 'note', source: 'app', visibility: 'private',
+    attachments: [], reflections: [], createdAt: new Date(Date.now() - 86_400_000).toISOString(), updatedAt: new Date().toISOString() } as never);
+  world = await mountWorld(FACTS); await settle();
+  await saveWords('Sat by the water.');
+  await settle(400, 6);
+  const chip = world.container.querySelector<HTMLButtonElement>('.jar-char-bubble-close-to');
+  expect(chip, 'the earlier save was not shown').not.toBeNull();
+  expect(chip!.textContent).toContain('Close to');
+  expect(chip!.textContent).toContain(EARLIER);
+  expect(vi.mocked(fetchInspiration).mock.calls.map(call => call[0]), 'it read more than the one save').toEqual(['kept']);
+  await act(async () => chip!.click()); await settle();
+  expect(world.container.querySelector('.jar-char-bubble-close-to'), 'the press did not open the save').toBeNull();
+});
+
+it('shows no "close to" when the line cited nothing', async () => {
+  vi.mocked(fetchInspiration).mockReset();
+  world = await mountWorld(FACTS); await settle();
+  await saveWords('Glued the chair myself.');
+  await settle(400, 6);
+  expect(bubble()).toBe(REACTION);
+  expect(world.container.querySelector('.jar-char-bubble-close-to')).toBeNull();
+  expect(vi.mocked(fetchInspiration)).not.toHaveBeenCalled();
+});
+
 it('offers a line that landed after the bubble gave up, later in the same visit', async () => {
   vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'pending' });
   vi.mocked(fetchUnsaidReaction).mockReset().mockResolvedValue(null);

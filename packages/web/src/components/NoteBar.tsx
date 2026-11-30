@@ -21,7 +21,7 @@
  * `above` is for what belongs to the words but is not them (a chat's chips).
  * The field is the caller's own element, so each keeps its keys and handlers.
  */
-import { useRef, type ReactNode } from 'react';
+import { useImperativeHandle, useRef, type ReactNode, type Ref } from 'react';
 
 import { FILE_ACCEPT } from '../lib/api/file-accept';
 import { PHOTO_ACCEPT } from '../lib/inspiration-photo';
@@ -72,8 +72,17 @@ export function NoteBarAttach(props: {
   disabled?: boolean;
   multiple?: boolean;
   title?: string;
+  /** The notepad's camera (2026-11-30): the phone's camera straight into
+      the same photo path. Absent: no camera press. */
+  cameraLabel?: string;
+  /** Presses that sit between the photo pair (the notepad's voice, paste). */
+  between?: ReactNode;
+  /** Opens the same choosers from somewhere else on the page (the "/" menu),
+      still inside that press's own gesture. */
+  openers?: Ref<{ photos: () => void; files: () => void }>;
 }): JSX.Element {
-  const photos = useRef<HTMLInputElement>(null), files = useRef<HTMLInputElement>(null);
+  const photos = useRef<HTMLInputElement>(null), files = useRef<HTMLInputElement>(null), camera = useRef<HTMLInputElement>(null);
+  useImperativeHandle(props.openers, () => ({ photos: () => photos.current?.click(), files: () => files.current?.click() }), []);
   const take = (handle?: (picked: File[]) => void) => (event: { target: HTMLInputElement }) => {
     const picked = [...event.target.files ?? []]; event.target.value = '';
     if (picked.length) handle?.(picked);
@@ -81,9 +90,13 @@ export function NoteBarAttach(props: {
   return <>
     <button type="button" className="waka-dock-tool" aria-label={props.photoLabel} title={props.title} disabled={props.disabled}
       onClick={() => photos.current?.click()}><HomeActionIcon kind="photo" /></button>
+    {props.cameraLabel ? <button type="button" className="waka-dock-tool" aria-label={props.cameraLabel} title={props.title} disabled={props.disabled}
+      onClick={() => camera.current?.click()}><HomeActionIcon kind="camera" /></button> : null}
+    {props.between}
     {props.onFiles ? <button type="button" className="waka-dock-tool" aria-label={props.fileLabel} title={props.title} disabled={props.disabled}
       onClick={() => files.current?.click()}><HomeActionIcon kind="file" /></button> : null}
     <input ref={photos} type="file" hidden multiple={props.multiple} accept={PHOTO_ACCEPT} onChange={take(props.onPhotos)} />
+    {props.cameraLabel ? <input ref={camera} type="file" hidden accept={PHOTO_ACCEPT} capture="environment" onChange={take(props.onPhotos)} /> : null}
     {props.onFiles ? <input ref={files} type="file" hidden multiple={props.multiple} accept={FILE_ACCEPT} onChange={take(props.onFiles)} /> : null}
   </>;
 }
