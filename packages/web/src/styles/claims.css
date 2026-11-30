@@ -2288,6 +2288,13 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
      home's stands right of it. The light still spills past both sides,
      centred, as it does over the cards. */
   align-self: stretch;
+  /* THE LIGHT NEVER WIDENS THE PAGE (2026-11-30). The creature's light
+     square is wider than a phone's column, so the column scrolled sideways
+     by what spilled past it (75px at 390, 50 at 440). Clipped across, only:
+     the light is all but gone by the column's edge (the gradient ends at
+     55% of the square), so nothing visible is cut, and it still rises and
+     falls past the row as before. */
+  overflow-x: clip;
   gap: var(--sp-16);
   padding-block-start: var(--sp-8);
 }
@@ -7126,6 +7133,9 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   position: relative;
   display: flex;
   justify-content: center;
+  /* Its light never widens the page either (5px at 390): see
+     `.waka-ground-hero`. */
+  overflow-x: clip;
   margin: var(--sp-8) 0 var(--sp-16);
 }
 

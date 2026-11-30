@@ -405,6 +405,14 @@ it("stands home's star as far right of the creature as this one stands left", as
      puts it, at the same distance as home's. */
   expect(flat(claims.match(/\.waka-ground-hero\s*\{([^}]*)\}/)?.[1] ?? ""), "the empty page's row shrinks to the creature's light again").toMatch(/align-self: stretch/);
   expect(flat(claims.match(/\.waka-ground\s*\{([^}]*)\}/)?.[1] ?? ""), "the ground no longer centres its children; the row's stretch needs re-checking").toMatch(/align-items: center/);
+  /* THE LIGHT NEVER WIDENS THE PAGE (2026-11-30): the creature's light
+     square is wider than a phone's column, and spilled into a sideways
+     scroll (75px at 390 on the empty page, 5px over the cards). Both rows
+     clip it across; measured in Chromium, every scroller's width equals
+     its box at 390, 440 and 1280 on home and both Principles pages. */
+  for (const row of ["waka-ground-hero", "waka-held-hero"]) {
+    expect(flat(claims.match(new RegExp(`\\.${row}\\s*\\{([^}]*)\\}`))?.[1] ?? ""), `${row}'s light widens the page again`).toMatch(/overflow-x: clip/);
+  }
   expect(flat(claims), "the phone's page gutter changed under the star").toMatch(/@media \(max-width: 700px\) \{ \.waka-over:not\(\.waka-over--note\) \{ padding-inline: 0; \} \.waka-page:not\(\.waka-page--note\) \{ padding-inline: max\(var\(--sp-16\), env\(safe-area-inset-left\)\) max\(var\(--sp-16\), env\(safe-area-inset-right\)\);/);
 });
 
