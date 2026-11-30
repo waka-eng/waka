@@ -119,7 +119,7 @@ describe("the material", () => {
     const masked = [...MATERIAL.matchAll(/([^{}]+)\{[^}]*mask-image:([^;]+);/g)];
     expect(masked.length).toBeGreaterThan(0);
     for (const [, selector, value] of masked) {
-      expect(selector!.trim()).toMatch(/^(\.waka-page--timeless > \.waka-over:has\(\.waka-ground-being\)|\.chat-scroll:has\(> \* \.chat-opening-beings\)),?/m);
+      expect(selector!.trim()).toMatch(/^(\.waka-page--timeless > \.waka-over:has\(\.waka-ground-being\)|\.chat-page\[data-paper\] \.chat-scroll),?/m);
       expect(value).toBe(" linear-gradient(to bottom, transparent 0, black 48px)");
     }
   });

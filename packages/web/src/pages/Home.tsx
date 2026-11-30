@@ -12426,7 +12426,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         viewState={listViews.chats}
         locale={locale} profileId={conversationScope.profileId}
         title={say('worldPastChats')}
-        onBack={backPage} backKind="close" gesture={viewNavigation.href}
+        onBack={backPage} gesture={viewNavigation.href}
         still={chatSwap.current}
         onOpen={id=>{ chatSwap.current = true; chatOpener.current = null; openTalk(id); }}/>:null}
 

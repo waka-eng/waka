@@ -495,7 +495,7 @@ describe("every surface has a way out you can see", () => {
     expect(back, "a list origin came back to the \"<\"").not.toMatch(/listOrigin/);
     expect(back, "Home on a list or Principles goes home, not one history step").toContain("closePage();");
     /* THE LISTS AND THE CHAT LEAVE BY THAT ONE HANDLER, "<" AND ESCAPE ALIKE. */
-    expect(code(home)).toMatch(/onBack=\{backPage\} backKind=/);
+    expect(code(home)).toMatch(/onBack=\{backPage\} gesture=/);
     expect(code(home), "the chat's Escape is not its \"<\"").toMatch(/data-way-out="talk"[\s\S]{0,120}onClose=\{backPage\}/);
 
     /* THE DOCK IS GONE (nav system R7): a saved note writes into the same
@@ -524,7 +524,9 @@ describe("every surface has a way out you can see", () => {
     const panel = code(readFileSync(join("src", "components", "ConversationPanel.tsx"), "utf8"));
     expect(panel, "the chat panel takes a bar slot again").not.toMatch(/dockSlot|CHAT_DOCK_SLOT/);
     expect(panel, "the chat panel no longer draws its own composer").toMatch(/<footer className="chat-composer">/);
-    expect(panel, "the chat no longer writes into the shared note bar").toMatch(/<NoteBar\b/);
+    /* Through `ChatBar`, the shared `NoteBar` with "Back to now" in it (2026-11-30). */
+    expect(panel, "the chat no longer writes into the shared note bar").toMatch(/<ChatBar\b/);
+    expect(code(readFileSync(join("src", "components", "ChatBar.tsx"), "utf8")), "ChatBar is not the shared note bar").toMatch(/<NoteBar\b/);
 
     /* THE PER-SURFACE CLAIMS, held to the same bar. A surface that says
        `data-way-out="x"` is asserting that the dock has a row called `x`;

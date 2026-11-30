@@ -1,0 +1,57 @@
+import { useLayoutEffect, useRef, type RefObject } from 'react';
+
+/**
+ * ═══ THE PAGE FOLLOWS THE KEYBOARD ON iOS (audit f2afcbe2, mob) ═════════════
+ *
+ * iOS does not shrink the LAYOUT viewport for its keyboard, so a page fixed to
+ * it keeps its foot (a chat's bar, the chats list's bar) under the keys. While
+ * a keyboard is up (the visual viewport is a keyboard's height shorter than
+ * the layout one, at scale 1, with a field in focus) the enclosing
+ * `.waka-page` is pinned to the visual viewport and marked `data-keyboard`,
+ * so its bar stands on the keys and drops the safe-area reserve under it.
+ * Android resizes the layout viewport with its keyboard and a desk has none,
+ * so for both the difference is ~0 and nothing is written.
+ *
+ * Lifted out of `ConversationPanel` (2026-11-30) so a chat and the chats list
+ * stand on one rule; `onUpdate` is the panel's own follow-up (its height
+ * variables and its pin to the latest message).
+ */
+export function usePageFollowsKeyboard(inside: RefObject<HTMLElement | null>, onUpdate?: (viewport: VisualViewport) => void): void {
+  const follow = useRef(onUpdate); follow.current = onUpdate;
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport, node = inside.current;
+    if (!viewport || !node) return;
+    const page = node.parentElement?.closest<HTMLElement>('.waka-page') ?? null;
+    /* A KEYBOARD, NOT A PINCH. Pinch-zoom shrinks the visual viewport too, and
+       pinning the page to a zoomed viewport would fight the zoom (review). A
+       keyboard leaves `scale` at 1 and has a field in focus to type into. */
+    const keyboardUp = () => {
+      const active = document.activeElement;
+      return Math.abs((viewport.scale ?? 1) - 1) < 0.01 && window.innerHeight - viewport.height > 120 &&
+        active instanceof HTMLElement && (active.isContentEditable || /^(TEXTAREA|INPUT|SELECT)$/.test(active.tagName));
+    };
+    const release = () => {
+      if (!page) return;
+      page.style.removeProperty('top'); page.style.removeProperty('height'); page.style.removeProperty('bottom'); delete page.dataset.keyboard;
+    };
+    const update = () => {
+      if (!Number.isFinite(viewport.height) || viewport.height <= 0 || !Number.isFinite(viewport.offsetTop)) return;
+      if (page) {
+        if (keyboardUp()) { page.style.top = `${viewport.offsetTop}px`; page.style.height = `${viewport.height}px`; page.style.bottom = 'auto'; page.dataset.keyboard = '1'; }
+        else release();
+      }
+      follow.current?.(viewport);
+    };
+    update();
+    viewport.addEventListener('resize', update); viewport.addEventListener('scroll', update);
+    /* Focus moving into or out of a field is the other half of "a keyboard is
+       up", and a viewport that has already settled fires no resize for it. */
+    const focus = () => update();
+    document.addEventListener('focusin', focus); document.addEventListener('focusout', focus);
+    return () => {
+      viewport.removeEventListener('resize', update); viewport.removeEventListener('scroll', update);
+      document.removeEventListener('focusin', focus); document.removeEventListener('focusout', focus);
+      release();
+    };
+  }, [inside]);
+}

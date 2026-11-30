@@ -558,8 +558,10 @@
     transparent min(100%, calc(77.8% * var(--waka-companion-spread, 1)))
   );
 }
+/* The chat's transcript fades out under the creature and Past chats instead
+   of cutting hard against them (review, 2026-11-30). */
 .waka-page--timeless > .waka-over:has(.waka-ground-being),
-.chat-scroll:has(> * .chat-opening-beings) {
+.chat-page[data-paper] .chat-scroll {
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, black 48px);
   mask-image: linear-gradient(to bottom, transparent 0, black 48px);
 }

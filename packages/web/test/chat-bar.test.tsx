@@ -209,7 +209,9 @@ describe('a chat writes on the save page\'s paper, and leaves by "Back to now" i
        Back to now goes home, however many times the two were swapped. */
     const list = world!.container.querySelector<HTMLElement>('.waka-over[data-jar-surface]')!;
     expect(list.getAttribute('data-motion'), 'Past chats faded in from a chat').toBeNull();
-    expect(list.querySelector('[data-note-bar], textarea'), 'a chat composer stands on Past chats').toBeNull();
+    expect(list.querySelector('textarea, .chat-paper, .chat-composer'), 'a chat composer stands on Past chats').toBeNull();
+    /* Its bar is the chat's bar (`ChatBar`): Back to now and New chat, no tools. */
+    expect([...list.querySelectorAll<HTMLButtonElement>('.chat-bar button')].map(b => b.textContent?.trim())).toEqual(['Back to now', 'New chat']);
     expect(list.querySelector('.waka-surface-back'), 'the list kept a corner X').toBeNull();
     await act(async () => listBackToNow()!.click()); await settle();
     expect(open(), 'Past chats\' Back to now did not go home').toBeNull();

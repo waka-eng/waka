@@ -1385,10 +1385,13 @@
 .chat-page[data-paper] .chat-bubble .chat-attachments:first-child { margin-top: 0; }
 .chat-page[data-paper] .chat-message[data-role="user"] .chat-bubble .chat-attachments { align-items: flex-start; margin-inline-start: 0; }
 .chat-page[data-paper] .chat-bubble .chat-attachment-photo { border-radius: 12px; background: var(--compose-card); }
-/* ONE PICTURE IS SHOWN WHOLE, at its own shape; several sit in the grid. */
+/* ONE PICTURE IS SHOWN WHOLE IN A BOX THAT NEVER CHANGES (review,
+   2026-11-30): its dimensions are not known before it loads, so the box is
+   fixed (4:3, at most 320px wide) from the first frame and the picture is
+   fitted inside it whole. Nothing under it moves when it arrives. */
 .chat-page[data-paper] .chat-bubble .chat-attachment-photos[data-cols="1"] { width: min(100%, 320px); }
-.chat-page[data-paper] .chat-bubble .chat-attachment-photos[data-cols="1"] .chat-attachment-photo[data-state="ready"] { aspect-ratio: auto; }
-.chat-page[data-paper] .chat-bubble .chat-attachment-photos[data-cols="1"] .chat-attachment-photo[data-state="ready"] .chat-attachment-image { height: auto; max-height: 50vh; object-fit: contain; }
+.chat-page[data-paper] .chat-bubble .chat-attachment-photos[data-cols="1"] .chat-attachment-photo { aspect-ratio: 4 / 3; }
+.chat-page[data-paper] .chat-bubble .chat-attachment-photos[data-cols="1"] .chat-attachment-image { width: 100%; height: 100%; object-fit: contain; }
 /* THE CREATURE SHOWS ITS THINKING AT THE TOP; the dots that said the same
    thing in the transcript step aside, and the sentence for a long wait stays. */
 .chat-page[data-paper] .chat-waiting { min-height: 0; margin-top: var(--sp-16); }
@@ -1398,7 +1401,7 @@
 /* THE FOOT: status lines, the quick paper, the bar. */
 .chat-page[data-paper] .chat-composer {
   box-sizing: border-box; display: flex; flex-direction: column; align-items: center;
-  width: 100%; max-width: none; margin: 0; padding: var(--sp-8) var(--sp-16) calc(var(--sp-24) + env(safe-area-inset-bottom));
+  width: 100%; max-width: none; margin: auto 0 0; padding: var(--sp-8) var(--sp-16) calc(var(--sp-24) + env(safe-area-inset-bottom));
   border: 0; background: none;
 }
 .chat-page[data-paper] .chat-composer > .chat-reply-status, .chat-page[data-paper] .chat-composer > .chat-recheck {
@@ -1420,42 +1423,47 @@
 .chat-page[data-paper] .chat-paper textarea::placeholder { color: var(--compose-quiet); }
 .chat-page[data-paper] .chat-paper:has(textarea:focus-visible) { box-shadow: var(--compose-paper-shadow-phone), 0 0 0 1px var(--compose-edge); }
 .chat-page[data-paper] .chat-paper .chat-chips { margin: 0 0 var(--sp-12); }
-/* THE BAR: the save page's floating pill. */
-.chat-page[data-paper] .waka-note-bar.chat-bar {
+/* ═══ THE BAR, ONE FOR A CHAT AND THE CHATS LIST (`ChatBar`) ═══════════════
+   The save page's floating pill: its tools at the start, "Back to now",
+   then the pebble (Send, or New chat), an outline with a lit edge, never
+   filled, brighter when it can be pressed. Unscoped to either surface, so
+   the phone and keyboard rules below hold for both. */
+.waka-note-bar.chat-bar[data-note-bar] {
   flex: none; align-self: center; width: auto; max-width: 100%; min-height: 0; margin: var(--sp-14) 0 0; padding: var(--sp-8);
   border: 0; border-radius: 32px; background: var(--compose-bar); box-shadow: var(--compose-bar-shadow);
 }
-.chat-page[data-paper] .waka-note-bar.chat-bar .waka-note-bar-row { display: flex; align-items: center; flex-wrap: nowrap; gap: var(--sp-4); min-height: 0; margin: 0; padding: 0; }
-.chat-page[data-paper] .waka-note-bar.chat-bar .waka-note-bar-tools { display: flex; align-items: center; gap: var(--sp-4); margin: 0; }
-.chat-page[data-paper] .waka-note-bar.chat-bar .waka-note-bar-tools::after {
+.waka-note-bar.chat-bar[data-note-bar] .waka-note-bar-row { display: flex; align-items: center; flex-wrap: nowrap; gap: var(--sp-4); min-height: 0; margin: 0; padding: 0; }
+.waka-note-bar.chat-bar[data-note-bar] .waka-note-bar-tools { display: flex; align-items: center; gap: var(--sp-4); margin: 0; }
+.waka-note-bar.chat-bar[data-note-bar] .waka-note-bar-tools:empty { display: none; }
+.waka-note-bar.chat-bar[data-note-bar] .waka-note-bar-tools:not(:empty)::after {
   content: ""; width: 1px; height: var(--sp-22); margin: 0 var(--sp-6); background: var(--compose-rule);
 }
-.chat-page[data-paper] .waka-note-bar.chat-bar .waka-note-bar-state:empty { display: none; }
-.chat-page[data-paper] .waka-note-bar.chat-bar .waka-note-bar-tools .waka-dock-tool {
+.waka-note-bar.chat-bar[data-note-bar] .waka-note-bar-state:empty { display: none; }
+.waka-note-bar.chat-bar[data-note-bar] .waka-note-bar-tools .waka-dock-tool {
   width: var(--sp-44); height: var(--sp-44); min-width: var(--sp-44); min-height: var(--sp-44); padding: 0; border: 0; border-radius: 22px;
   background: none; box-shadow: none; color: var(--compose-tool);
 }
-.chat-page[data-paper] .waka-note-bar.chat-bar .waka-note-bar-tools .waka-dock-tool svg { width: var(--sp-20); height: var(--sp-20); }
-.chat-page[data-paper] .waka-note-bar.chat-bar .waka-note-bar-tools .waka-dock-tool:disabled { opacity: 0.4; }
-.chat-page[data-paper] .chat-bar .chat-back-now, .waka-over--chats .chat-list-bar .chat-back-now {
-  flex: none; min-height: var(--sp-44); padding: 0 var(--sp-16); border: 0; border-radius: 22px; background: none;
+.waka-note-bar.chat-bar[data-note-bar] .waka-note-bar-tools .waka-dock-tool svg { width: var(--sp-20); height: var(--sp-20); }
+.waka-note-bar.chat-bar[data-note-bar] .waka-note-bar-tools .waka-dock-tool:disabled { opacity: 0.4; }
+.waka-note-bar.chat-bar[data-note-bar] .waka-note-bar-row > .chat-back-now {
+  flex: none; min-height: var(--sp-44); margin: 0; padding: 0 var(--sp-16); border: 0; border-radius: 22px; background: none;
   color: var(--compose-later); font-family: var(--waka-face); font-size: var(--t-body); font-weight: 400; white-space: nowrap;
 }
-.chat-page[data-paper] .chat-bar .chat-back-now:is(:hover, :focus-visible),
-.waka-over--chats .chat-list-bar .chat-back-now:is(:hover, :focus-visible) { color: var(--ink); }
-/* SEND IS THE PEBBLE: an outline with a lit edge, never filled; brighter
-   when there is something to send. */
-.chat-page[data-paper] .waka-note-bar.chat-bar .waka-note-bar-row .waka-note-bar-action.chat-send,
-.waka-over--chats .chat-list-bar .chat-list-new {
+.waka-note-bar.chat-bar[data-note-bar] .waka-note-bar-row > .chat-back-now:is(:hover, :focus-visible) { color: var(--ink); }
+.waka-note-bar.chat-bar[data-note-bar] .waka-note-bar-row > .chat-pebble {
   flex: none; width: auto; min-width: 0; height: var(--sp-44); min-height: var(--sp-44); margin: 0; padding: 0 var(--sp-24); border: 0; border-radius: 22px;
   background: none; color: var(--ink); font-family: var(--waka-face); font-size: var(--t-body); font-weight: 400; white-space: nowrap;
   box-shadow: inset 0 0 0 1px var(--compose-edge), 0 0 22px var(--compose-glow); opacity: 1;
 }
-.chat-page[data-paper] .waka-note-bar.chat-bar .waka-note-bar-row .waka-note-bar-action.chat-send:disabled {
-  opacity: 0.45; box-shadow: inset 0 0 0 1px var(--compose-edge); color: var(--ink);
-}
-.chat-page[data-paper] .waka-note-bar.chat-bar .waka-note-bar-row .waka-note-bar-action.chat-send--stop { padding: 0 var(--sp-18); color: var(--compose-tool); }
-.chat-page[data-paper] .waka-note-bar.chat-bar .waka-note-bar-row .waka-note-bar-action.chat-send--stop svg { width: var(--sp-18); height: var(--sp-18); }
+.waka-note-bar.chat-bar[data-note-bar] .waka-note-bar-row > .chat-pebble:disabled { opacity: 0.45; box-shadow: inset 0 0 0 1px var(--compose-edge); color: var(--ink); }
+.waka-note-bar.chat-bar[data-note-bar] .waka-note-bar-row > .chat-pebble.chat-send--stop { padding: 0 var(--sp-18); color: var(--compose-tool); }
+.waka-note-bar.chat-bar[data-note-bar] .waka-note-bar-row > .chat-pebble.chat-send--stop svg { width: var(--sp-18); height: var(--sp-18); }
+/* ON THE KEYBOARD the page is the visual viewport (`usePageFollowsKeyboard`
+   marks it `data-keyboard`), so the foot is the top of the keys: the
+   safe-area reserve under the bar belongs to a phone's home indicator, which
+   the keyboard covers, and goes. */
+.waka-page[data-keyboard] .chat-page[data-paper] .chat-composer { padding-bottom: var(--sp-10); }
+.waka-page[data-keyboard] > .waka-over--chats > .waka-note-bar.chat-bar[data-note-bar] { bottom: var(--sp-10); margin-bottom: var(--sp-10); }
 /* NOTHING RISES (founder, 2026-11-10: "I don't like the animation of things
    that open from the bottom"): the chat fades in where it stands, by the
    page's own `[data-motion="modal"]` fade, and with reduced motion it is
@@ -1464,17 +1472,17 @@
   .waka-page > .waka-over--talk[data-motion="modal"], .waka-page > .waka-over--chats[data-motion="modal"] { animation: none; }
 }
 
-/* THE LIST WEARS THE SAME ENDS: its title alone at the top, and the bar at
-   its foot with "Back to now" and New chat. */
+/* THE LIST WEARS THE SAME ENDS: its title alone at the top, and the same bar
+   at its foot with "Back to now" and New chat. */
+.waka-page.waka-page:has(> .waka-over--chats) { padding-top: 0; }
 .waka-page > .waka-over.waka-over--chats { padding-bottom: 0; }
 .waka-over--chats > .chat-list-title {
   margin: 0; padding-top: calc(var(--sp-16) + env(safe-area-inset-top)); color: var(--compose-quiet);
   font-family: var(--waka-face); font-size: var(--t-body); font-weight: 400; text-align: center;
 }
-.waka-over--chats > .chat-list-bar {
+.waka-over--chats > .waka-note-bar.chat-bar[data-note-bar] {
   position: sticky; bottom: calc(var(--sp-24) + env(safe-area-inset-bottom)); z-index: 2;
-  display: flex; align-items: center; gap: var(--sp-4); align-self: center; width: auto; margin: auto 0 calc(var(--sp-24) + env(safe-area-inset-bottom)); padding: var(--sp-8);
-  border-radius: 32px; background: var(--compose-bar); box-shadow: var(--compose-bar-shadow);
+  margin: auto 0 calc(var(--sp-24) + env(safe-area-inset-bottom));
 }
 
 /* MEASURED (Playwright, touch, 2026-11-30, at 390x844 with a 336px keyboard
@@ -1491,15 +1499,25 @@
   .chat-page[data-paper] .chat-creature { padding-top: calc(var(--sp-10) + env(safe-area-inset-top)); }
   .chat-page[data-paper] .chat-composer { padding: var(--sp-6) var(--sp-10) calc(var(--sp-10) + env(safe-area-inset-bottom)); }
   .chat-page[data-paper] .chat-paper { width: calc(100% - var(--sp-12)); }
-  /* ON THE KEYBOARD: the page is the visual viewport while one is up, so the
-     foot of the column is the top of the keys; the bar spans it, as the save
-     page's does. */
-  .chat-page[data-paper] .waka-note-bar.chat-bar {
+  .waka-over--chats > .waka-note-bar.chat-bar[data-note-bar] { bottom: calc(var(--sp-10) + env(safe-area-inset-bottom)); margin-bottom: calc(var(--sp-10) + env(safe-area-inset-bottom)); }
+  .waka-note-bar.chat-bar[data-note-bar] {
     align-self: stretch; margin-top: var(--sp-10); padding: var(--sp-6) var(--sp-8); border-radius: 30px; box-shadow: var(--compose-bar-shadow-phone);
   }
-  .chat-page[data-paper] .waka-note-bar.chat-bar .waka-note-bar-tools::after { display: none; }
-  .chat-page[data-paper] .waka-note-bar.chat-bar .waka-note-bar-row { justify-content: space-between; }
-  .chat-page[data-paper] .chat-bar .chat-back-now { padding: 0 var(--sp-10); }
-  .chat-page[data-paper] .waka-note-bar.chat-bar .waka-note-bar-row .waka-note-bar-action.chat-send { padding: 0 var(--sp-20); }
+  .waka-note-bar.chat-bar[data-note-bar] .waka-note-bar-tools:not(:empty)::after { display: none; }
+  .waka-note-bar.chat-bar[data-note-bar] .waka-note-bar-row { justify-content: space-between; }
+  .waka-note-bar.chat-bar[data-note-bar] .waka-note-bar-row > .chat-back-now { padding: 0 var(--sp-10); }
+  .waka-note-bar.chat-bar[data-note-bar] .waka-note-bar-row > .chat-pebble { padding: 0 var(--sp-20); }
+}
+/* MEASURED (Playwright, touch, 2026-11-30, at 360x780 and 390x844): with
+   "Send again" in Korean ("다시 보내기"), three 44px tools, "지금으로
+   돌아가기" and the pebble need 388px, so under 420px the way out says its
+   short word ("Back", "돌아가기"; its name stays the full phrase) and the
+   tools and pebble give up a little padding. */
+@media (max-width: 420px) {
+  .waka-note-bar.chat-bar[data-note-bar] .waka-note-bar-row > .chat-back-now > .chat-back-word { display: none; }
+  .waka-note-bar.chat-bar[data-note-bar] .waka-note-bar-row > .chat-back-now::after { content: attr(data-short); }
+  .waka-note-bar.chat-bar[data-note-bar] .waka-note-bar-row > .chat-back-now { padding: 0 var(--sp-8); }
+  .waka-note-bar.chat-bar[data-note-bar] .waka-note-bar-row > .chat-pebble { padding: 0 var(--sp-14); }
+  .waka-note-bar.chat-bar[data-note-bar] .waka-note-bar-tools { gap: 0; }
 }
 }

@@ -16,11 +16,17 @@ const read = (...path: string[]) => readFileSync(join(...path), 'utf8');
 it('renders the same note bar, attach pair and listening view in the notepad and in a chat', () => {
   for (const file of ['InspirationComposer.tsx', 'ConversationPanel.tsx']) {
     const source = read('src', 'components', file);
-    expect(source, `${file} does not import the shared note bar`).toMatch(/import \{\s*NoteBar,\s*NoteBarAttach\s*\} from ['"]\.\/NoteBar['"]/);
-    expect(source, `${file} does not render the note bar`).toMatch(/<NoteBar\b/);
+    expect(source, `${file} does not import the shared note bar`).toMatch(/import \{\s*(?:NoteBar,\s*)?NoteBarAttach\s*\} from ['"]\.\/NoteBar['"]/);
+    /* A chat (and the chats list) render it through `ChatBar` (2026-11-30),
+       which is the shared `NoteBar` with "Back to now" in it. */
+    expect(source, `${file} does not render the note bar`).toMatch(/<NoteBar\b|<ChatBar\b/);
     expect(source, `${file} does not attach through the shared pair`).toMatch(/<NoteBarAttach\b/);
     expect(source, `${file} does not listen through the shared view`).toMatch(/<ListeningView\b/);
   }
+  const bar = read('src', 'components', 'ChatBar.tsx');
+  expect(bar, 'ChatBar is not the shared note bar').toMatch(/import \{ NoteBar \} from '\.\/NoteBar'/);
+  expect(bar).toMatch(/<NoteBar\b/);
+  expect(read('src', 'components', 'ConversationsOverlay.tsx'), 'the chats list keeps a bar of its own').toMatch(/<ChatBar\b/);
 });
 
 it('keeps one look for the bar: no chat-only copy of its field or box', () => {
