@@ -18,8 +18,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ComposeBlocks, type SlashChoice } from '../src/components/ComposeBlocks';
-import { composeBlocks, editBlock, forgetLegacyMarks, liftLegacyMarks, placeMedia, placedMediaIds, prunePlacements, remapPlacements, slashAt,
+import { ComposeBlocks, type ComposeActions, type SlashChoice } from '../src/components/ComposeBlocks';
+import { caretMove, composeBlocks, editBlock, forgetLegacyMarks, liftLegacyMarks, placeMedia, placedMediaIds, prunePlacements, remapPlacements, slashAt,
   type EditableBlock, type Placement } from '../src/lib/compose-blocks';
 import type { InspirationDraftMedia } from '../src/lib/inspiration-draft-store';
 
@@ -78,6 +78,15 @@ describe('the page, read out of its words and where the media sit', () => {
     expect(forgetLegacyMarks(`${MARK} is a character`)).toBe(`${MARK} is a character`);
   });
 
+  /* Code review, 2026-11-30: a caret move lands with its words. */
+  it('applies a caret move with its words, waits a few renders for them, and forgets it otherwise', () => {
+    expect(caretMove('same', 'same', 'same', 0, 3), 'a move that changes no words did not apply').toBe('apply');
+    expect(caretMove('after', 'before', 'after', 0, 3)).toBe('apply');
+    expect(caretMove('before', 'before', 'after', 0, 3), 'a move did not wait for words still coming').toBe('wait');
+    expect(caretMove('before', 'before', 'after', 3, 3), 'a move waited for dropped words forever').toBe('forget');
+    expect(caretMove('other', 'before', 'after', 0, 3), 'a move landed in other words').toBe('forget');
+  });
+
   it('opens the "/" menu only for a "/" alone at the start of a line, with the caret after it', () => {
     expect(slashAt('a\n/', 3)).toEqual({ start: 2, end: 3 });
     expect(slashAt('/', 1)).toEqual({ start: 0, end: 1 });
@@ -103,17 +112,24 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi
 /* Holds the draft as the draft store does: words, and where the media sit,
    moved through every edit to the words (`useInspirationDraft.setText`). */
 let speak: (words: string) => void = () => undefined;
-function Page({ initial, media, readOnly = false, draftKey = 'draft-1' }: { initial: string; media: InspirationDraftMedia[]; readOnly?: boolean; draftKey?: string }) {
+const pageActions: { current: ComposeActions | null } = { current: null };
+/* An owner whose words land late: `nudge` renders without them, `flush` writes them. */
+const late = { queued: null as string | null, nudge: () => undefined as void, flush: () => undefined as void };
+function Page({ initial, media, readOnly = false, draftKey = 'draft-1', restoreCaret, dropTextFrom = false, lateText = false }: { initial: string; media: InspirationDraftMedia[]; readOnly?: boolean; draftKey?: string; restoreCaret?: number; dropTextFrom?: boolean; lateText?: boolean }) {
   const [draft, setDraft] = useState<{ text: string; placements: Placement[] }>({ text: initial, placements: [] });
+  const [, setTick] = useState(0);
+  late.nudge = () => setTick(tick => tick + 1);
+  late.flush = () => { if (late.queued !== null) { const next = late.queued; late.queued = null; writeText(next); } };
   const now = useRef(draft); now.current = draft;
   const writeText = (next: string) => { texts.push(next); now.current = { text: next, placements: remapPlacements(now.current.text, next, now.current.placements) }; setDraft(now.current); };
   /* Dictation, as the page sees it: words appended to the draft from outside. */
   speak = words => act(() => writeText(`${now.current.text}${words}`)) as unknown as void;
   return <div className="jar-inspiration-composer"><ComposeBlocks text={draft.text} placements={draft.placements} media={media} locale="en-US" readOnly={readOnly}
-    draftKey={draftKey}
+    draftKey={draftKey} restoreCaret={restoreCaret}
     onPlacements={update => { const next = update(now.current.placements, now.current.text); placed.push(next); now.current = { ...now.current, placements: next }; setDraft(now.current); }}
-    onTextFrom={update => { const next = update(now.current.text); if (next) writeText(next.text); }}
-    onText={next => writeText(next)}
+    onTextFrom={update => { if (dropTextFrom) return; const next = update(now.current.text); if (next) writeText(next.text); }}
+    onText={next => { if (lateText) late.queued = next; else writeText(next); }}
+    actions={pageActions}
     onKeyDown={onKeyDown} onFiles={onFiles} onSlash={onSlash}
     removeLinkLabel={site => `Remove the link to ${site}`}
     renderMedia={item => <li className="jar-tile" title={item.name}>{item.type === 'image' ? <img alt={item.name} /> : item.name}</li>} /></div>;
@@ -306,6 +322,118 @@ describe('the page, drawn', () => {
       speak('\ntwo\nthree');
       expect(fields()[1]!.style.height).toBe('96px');
     } finally { delete (HTMLTextAreaElement.prototype as { scrollHeight?: number }).scrollHeight; }
+  });
+
+  /* ═══ A PICTURE FIRST IS THE MAIN CHARACTER (founder, 2026-11-30) ═══════ */
+  it('leads with a picture put on an empty page, large, with the words invited under it', async () => {
+    await show('');
+    await act(async () => root.render(<Page key={shown} initial="" media={[picture('p')]} />));
+    const lead = host.querySelector('.waka-compose-lead img');
+    expect(lead?.getAttribute('alt'), 'the first picture does not lead').toBe('p.png');
+    const field = fields()[0]!;
+    expect(field.getAttribute('placeholder')).toBe('Say something about it');
+    expect(lead!.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING, 'the words are not under the picture').toBeTruthy();
+    expect(document.activeElement, 'the caret is not under the picture').toBe(field);
+    /* Words written later stay under it. */
+    await type(field, 'the light at 5:10');
+    expect(host.querySelector('.waka-compose-lead')!.compareDocumentPosition(fields()[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(fields()[0]!.getAttribute('placeholder')).toBeNull();
+  });
+
+  it('leads two as a large pair, and past two the first leads over a grid', async () => {
+    await show('');
+    await act(async () => root.render(<Page key={shown} initial="" media={[picture('p'), picture('q')]} />));
+    expect(host.querySelector('.waka-compose-pictures--lead')?.getAttribute('data-count')).toBe('2');
+    expect(host.querySelector('.waka-compose-lead')).toBeNull();
+    await show('');
+    await act(async () => root.render(<Page key={shown} initial="" media={[picture('p'), picture('q'), picture('r')]} />));
+    expect([...host.querySelectorAll('.waka-compose-lead img')].map(img => img.getAttribute('alt'))).toEqual(['p.png']);
+    expect([...host.querySelectorAll('.waka-compose-pictures img')].map(img => img.getAttribute('alt'))).toEqual(['q.png', 'r.png']);
+  });
+
+  it('does not lead with a picture that came after the words', async () => {
+    await show('A line first');
+    await act(async () => root.render(<Page key={shown} initial="" media={[picture('p')]} />));
+    expect(host.querySelector('.waka-compose-lead'), 'a picture after the words took the lead').toBeNull();
+    expect(host.querySelector('.waka-compose-pictures img')?.getAttribute('alt')).toBe('p.png');
+  });
+
+  /* Code review, 2026-11-30: the first field keeps one identity whatever it
+     is drawn as, so a picture arriving above it never re-mounts it. */
+  it('keeps the first field the same element when a picture comes to lead above it', async () => {
+    await show('');
+    const first = fields()[0]!;
+    await act(async () => root.render(<Page key={shown} initial="" media={[picture('p')]} />));
+    expect(host.querySelector('.waka-compose-lead'), 'the picture does not lead').not.toBeNull();
+    expect(fields()[0], 'the field was re-mounted under the picture').toBe(first);
+  });
+
+  /* Code review, 2026-11-30: a picture this page has not seen placed (one
+     added while it was away, a home-bar photo) is placed at the caret the
+     page remembers, never pushed to the front; and never while a save is in
+     flight, only once the page is writable again. */
+  it('places a picture that came while the page was away at the remembered caret, and never during a save', async () => {
+    await act(async () => root.render(<Page key={shown += 1} initial={'A line\nsecond line'} media={[picture('p')]} restoreCaret={6} readOnly />));
+    expect(placed, 'a placement was written during a save').toEqual([]);
+    await act(async () => root.render(<Page key={shown} initial={'A line\nsecond line'} media={[picture('p')]} restoreCaret={6} />));
+    expect(placed.at(-1), 'the picture was not placed at the remembered caret').toEqual([{ afterChar: 6, ids: ['p'] }]);
+  });
+
+  /* On an empty page, the same rule makes such a picture lead; typing never
+     demotes it, and the next picture joins it. */
+  it('turns what an empty page opened with into a lead that typing keeps and the next picture joins', async () => {
+    await act(async () => root.render(<Page key={shown += 1} initial="" media={[picture('p')]} />));
+    expect(placed.at(-1)).toEqual([{ afterChar: -1, ids: ['p'] }]);
+    await type(fields()[0]!, 'words under it');
+    expect(host.querySelector('.waka-compose-lead img')?.getAttribute('alt'), 'typing demoted the picture').toBe('p.png');
+    await type(fields()[0]!, '');
+    await act(async () => root.render(<Page key={shown} initial="" media={[picture('p'), picture('q')]} />));
+    expect([...host.querySelectorAll('.waka-compose-pictures--lead img')].map(img => img.getAttribute('alt')), 'the next picture did not join the lead').toEqual(['p.png', 'q.png']);
+  });
+
+  /* Code review, 2026-11-30: never a field of no height; after links and
+     pictures one line stays, inviting. */
+  it('keeps one visible field after a page of only a link, with the invitation', async () => {
+    await show('https://example.com/only');
+    const tail = host.querySelector<HTMLTextAreaElement>('[data-tail]');
+    expect(tail, 'no field after the link').not.toBeNull();
+    expect(tail!.getAttribute('placeholder')).toBe('What stayed with you?');
+  });
+
+  /* Code review, 2026-11-30: a caret move asked for with words the owner
+     never wrote is forgotten, so a later render cannot take focus for it. */
+  it('forgets a link\'s caret move when the owner drops the words, and never takes focus later', async () => {
+    let answer!: (value: string) => void;
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { readText: () => new Promise<string>(resolve => { answer = resolve; }) } });
+    await act(async () => root.render(<Page key={shown += 1} initial={'A title\nfirst'} media={[]} dropTextFrom />));
+    await type(fields()[1]!, 'first\n/');
+    await act(async () => { [...host.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(node => node.textContent === 'Link')!.click(); });
+    await act(async () => { answer('https://example.com/dropped'); await Promise.resolve(); });
+    /* Somewhere that is not a field (a button), so only the forgetting guards it. */
+    const elsewhere = document.createElement('button'); document.body.append(elsewhere);
+    await act(async () => elsewhere.focus());
+    speak(' and more');
+    speak(' and more again');
+    expect(document.activeElement, 'a later render took focus for the dropped link').toBe(elsewhere);
+    elsewhere.remove();
+  });
+
+  /* ...and words that arrive after a render in between still carry it. */
+  it('carries a control\'s caret move to words that arrive after a render in between', async () => {
+    await act(async () => root.render(<Page key={shown += 1} initial={'A line'} media={[]} lateText />));
+    late.flush();
+    await act(async () => { pageActions.current!.add('quote'); });
+    /* A render before the owner's words land. */
+    await act(async () => late.nudge());
+    await act(async () => late.flush());
+    expect((document.activeElement as HTMLElement | null)?.classList.contains('waka-compose-field--quote'), 'the caret did not land in the new quote').toBe(true);
+  });
+
+  /* Links are never placed: a draft holding one re-mounts without writing
+     a place for it. */
+  it('writes no place for a link the draft holds', async () => {
+    await act(async () => root.render(<Page key={shown += 1} initial="words" media={[{ id: 'link-1', type: 'link', url: 'https://example.com/x' }]} />));
+    expect(placed, 'a place was written for a link').toEqual([]);
   });
 
   it('hands pasted files to the same callback as the bar', async () => {

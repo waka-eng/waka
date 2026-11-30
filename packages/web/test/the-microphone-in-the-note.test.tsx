@@ -48,6 +48,7 @@
  * `useDictation` and the real `whyNotKept` all run.
  */
 import { act } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
@@ -140,8 +141,10 @@ const savesStarted = () => vi.mocked(fetchInspirationSaveRequest).mock.calls.len
 
 /** The notepad, reached the way a person reaches it: the bar's Inspiration,
     which since 2026-10-15 makes a new note in one press (the plus is gone). */
+let go: ReturnType<typeof useNavigate> | undefined;
+function RouterTools() { go = useNavigate(); return null; }
 async function openNotepad(words = ''): Promise<void> {
-  world = await mountWorld(FACTS); await settle();
+  world = await mountWorld(FACTS, { routerTools: <RouterTools /> }); await settle();
   const inspiration = [...world.container.querySelectorAll<HTMLButtonElement>('.waka-home-bar-door')]
     .find(row => row.getAttribute('aria-label') === 'Save an inspiration');
   expect(inspiration, 'the bar offers no Inspiration row').toBeTruthy();
@@ -212,11 +215,10 @@ it('releases the microphone when the notepad closes', async () => {
   const live = engine();
   expect(live.started).toBe(true);
 
-  /* "NOW" IS THE WAY OUT OF THE NOTEPAD — the bar's first row, which keeps
-     the words (`saveAsDraft`) and takes the page down. */
-  /* LATER KEEPS THE WORDS AND GOES (2026-11-30, the J boards): the way out
-     of the page is the word Later, and it asks nothing. */
-  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-surface-back')!.click());
+  /* THE PAGE GOES WHILE IT LISTENS: the bar (and Later in it) gives way to
+     the listening view, so the exit here is the browser's own Back, which
+     takes the page down like any other way out. */
+  await act(async () => go!('/'));
   await settle();
   expect(world.container.querySelector('.jar-inspiration-composer'), 'the notepad is still open').toBeFalsy();
   expect(live.started, 'the engine is still transcribing into a page nobody is looking at').toBe(false);
@@ -395,7 +397,7 @@ it('starts Your voice from home on a blank page, not inside the kept draft', asy
   await openNotepad('xdfsdf');
   /* LATER KEEPS THE WORDS AND GOES (2026-11-30, the J boards): the way out
      of the page is the word Later, and it asks nothing. */
-  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-surface-back')!.click());
+  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-compose-later')!.click());
   await settle();
   expect(world.container.querySelector('.jar-inspiration-composer'), 'the notepad is still open').toBeFalsy();
   const voice = [...world.container.querySelectorAll<HTMLButtonElement>('.waka-home-bar-door')].find(row => row.getAttribute('aria-label') === 'Save your voice');

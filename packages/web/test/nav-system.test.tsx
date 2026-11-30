@@ -89,11 +89,8 @@ function expectOneHeader(what: string, { homeBar = false } = {}) {
   /* THE WRITING PAGE'S WAY OUT IS A WORD (2026-11-30, the J boards):
      "Later", in the same control, which keeps the draft. Every other "<"
      is a glyph named Back or Close. */
-  if (glyph.dataset.back === 'later') expect(seen(glyph), `${what}: the page's way out does not say Later`).toBe('Later');
-  else {
-    expect(['Back', 'Close'], `${what}: the "<" is named ${glyph.getAttribute('aria-label')}`).toContain(glyph.getAttribute('aria-label'));
-    expect(seen(glyph), `${what}: a word is written beside the "<"`).toBe('');
-  }
+  expect(['Back', 'Close'], `${what}: the "<" is named ${glyph.getAttribute('aria-label')}`).toContain(glyph.getAttribute('aria-label'));
+  expect(seen(glyph), `${what}: a word is written beside the "<"`).toBe('');
   /* no "Back" or "Home" written anywhere in the row but the title */
   const row = head.cloneNode(true) as Element;
   row.querySelectorAll('.sr-only, .waka-surface-title').forEach(part => part.remove());
@@ -127,7 +124,7 @@ async function openAt(address: string) {
 }
 
 /* EVERY PAGE AND SHEET: [what, how to get there, its "<" name, its title, home bar under it]. */
-const SURFACES: Array<[string, () => Promise<void>, 'Back' | 'Close' | null, RegExp | null, boolean]> = [
+const SURFACES: Array<[string, () => Promise<void>, 'Back' | 'Close', RegExp | null, boolean]> = [
   /* The Kept list left this table on 2026-11-30: it is the days card, a
      dialog over the dimmed home with no header at all, left by "Back to now"
      at its foot. Held below, in its own describe. */
@@ -138,8 +135,6 @@ const SURFACES: Array<[string, () => Promise<void>, 'Back' | 'Close' | null, Reg
      moment alone. An agent's pages say whose. */
   /* The notepad's moment stands in its free top right corner (founder,
      2026-11-26: "put date on top right corner"), so its middle is empty. */
-  /* Its way out is the word Later (no aria-label: the word is its name). */
-  ['the notepad', () => openAt('/?compose=1'), null, /^$/, false],
   ['a saved note', openSavedNote, 'Back', /^[A-Z][a-z]{2} \d+, \d+:\d\d [AP]M$/, false],
   /* Principles' way home is the shared "<" on its own strip (founder,
      2026-11-26); it is tested in home-navigation. */
@@ -164,11 +159,6 @@ describe('every page and sheet draws the one header', () => {
   it('keeps Past chats under a chat\'s creature, and no word top right on the notepad or the list', async () => {
     await openAt('/chat/new');
     expect(c().querySelector('.chat-creature .chat-past')?.textContent).toBe('Past chats');
-    world!.unmount();
-    await openAt('/?compose=1');
-    const right = headers()[0]!.querySelector('.waka-surface-right');
-    expect(right?.querySelector('button'), 'the save flow offers a word top right').toBeNull();
-    expect(right?.querySelector('.waka-surface-when')?.textContent, 'the notepad\'s day is not in its top right corner').toMatch(/^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d+$/);
     world!.unmount();
     await openAt('/?open=saves');
     expect(headers(), 'the days card grew a header, and with it a top right word').toHaveLength(0);
@@ -199,6 +189,26 @@ describe('a chat and the chats list leave by Back to now at their foot', () => {
   });
 });
 
+/* ═══ THE WRITING PAGE: NOTHING IN THE CORNERS, LATER IN THE BAR (founder,
+   2026-11-30) ═══ It has no shared header; its one way out is "Later", just
+   before Save, and Escape goes exactly where Later goes. */
+describe('the writing page', () => {
+  it('has no header, and leaves by Later in its bar, as Escape does', async () => {
+    await openAt('/?compose=1');
+    expect(c().querySelector('.jar-inspiration-composer .waka-surface-head'), 'a header stands over the writing page').toBeNull();
+    const later = c().querySelector<HTMLButtonElement>('.jar-inspiration-composer .waka-note-bar .waka-compose-later');
+    expect(later?.textContent, 'Later is not in the bar').toBe('Later');
+    expect(later?.nextElementSibling?.classList.contains('waka-dock-save'), 'Later is not just before Save').toBe(true);
+    await act(async () => later!.click()); await settle();
+    const byLater = where();
+    world!.unmount(); world = undefined;
+    await openAt('/?compose=1');
+    const field = c().querySelector<HTMLElement>('.jar-inspiration-composer textarea')!;
+    await act(async () => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))); await settle();
+    expect(where(), 'Escape went somewhere Later does not').toBe(byLater);
+  });
+});
+
 /* ESCAPE IS THE "<": the same surface opened twice, left once by each, must
    land in the same place. */
 describe('Escape goes exactly where the "<" goes', () => {
@@ -206,7 +216,6 @@ describe('Escape goes exactly where the "<" goes', () => {
     ['a saved note (to its list)', openSavedNote],
     ['a chat opened from Past chats (home)', openChatFromPastChats],
     ['Past chats opened from a chat (home)', openPastChatsFromAChat],
-    ['an empty notepad (home)', () => openAt('/?compose=1')],
   ];
   it.each(CASES)('%s', async (what, open) => {
     await open();
@@ -284,6 +293,10 @@ describe('the source keeps one system', () => {
          And the chat's surface: its "Back to now" is in `ConversationPanel`'s
          own bar, which the surface renders (2026-11-30). */
       const exempt = path.endsWith('pages/Home.tsx') ? 2
+        /* The writing page has no header (founder, 2026-11-30: "make
+           [Later] part of the action bar at the bottom"); its way out is
+           Later in its bar, held below. */
+        : path.endsWith('components/InspirationComposer.tsx') ? 1
         /* Principles' way home is the star at its left edge, mirroring
            home's star at the right (founder, 2026-11-19). */
         : path.endsWith('components/PrinciplesOverlay.tsx') ? 1 : 0;

@@ -18,7 +18,7 @@
  * for it. Nothing else changes on screen (Law 6).
  */
 import { Fragment, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
-import { blockAt, composeBlocks, editBlock, isEditable, linkLineUrl, linkSite, placeMedia, placedMediaIds, prunePlacements, slashAt, type Placement,
+import { blockAt, caretMove, composeBlocks, editBlock, isEditable, linkLineUrl, linkSite, placeMedia, placedMediaIds, prunePlacements, slashAt, type Placement,
   type ComposeBlock, type EditableBlock } from '../lib/compose-blocks';
 import type { InspirationDraftMedia } from '../lib/inspiration-draft-store';
 import { t, type SupportedLocale } from '../lib/locales';
@@ -101,6 +101,8 @@ export interface ComposeBlocksProps {
   /** Which draft this page is: an answer that arrives after it changed is
       dropped. */
   draftKey?: string;
+  /** Where the caret was when this page was last on screen. */
+  restoreCaret?: number;
   media: InspirationDraftMedia[];
   locale: SupportedLocale;
   /** Input is not taken right now (a save in flight, the store opening). */
@@ -125,8 +127,6 @@ export interface ComposeBlocksProps {
 export interface ComposeActions {
   /** A quote or a link on a new line at the caret (an empty line takes it). */
   add: (choice: 'quote' | 'link') => void;
-  /** Room for a title above the words, and the caret in it. */
-  addTitle: () => void;
 }
 
 /**
@@ -143,7 +143,10 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
   /* MEDIA IDS, NOT THE MEDIA ARRAY: the array is a new object on every
      keystroke (the draft is rebuilt), its ids change only when a file
      arrives or leaves. */
-  const mediaIds = props.media.filter(item => !item.id.startsWith('text-link:')).map(item => item.id).join(' ');
+  /* Links are never placed (the store's one-time reading leaves them
+     unplaced on purpose; a link in the words is its own card), so they are
+     not media this page places: a re-mount never writes a place for one. */
+  const mediaIds = props.media.filter(item => !item.id.startsWith('text-link:') && item.type !== 'link').map(item => item.id).join(' ');
   const livePlacements = useMemo(() => prunePlacements(props.placements, new Set(mediaIds.split(' ').filter(Boolean))), [props.placements, mediaIds]);
   const blocks = useMemo(() => composeBlocks(props.text, livePlacements, typing), [props.text, livePlacements, typing]);
   /* ═══ ONE STABLE REF PER FIELD (code review, 2026-11-30) ═══════════════
@@ -170,10 +173,39 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const linkAsk = useRef(0);
   const caret = useRef(props.text.length);
+  /* Where media that came while the page was away is placed: the caret the
+     page last had, carried across its re-mounts by the owner
+     (`restoreCaret`). Used for that first placement only. */
+  const placeAway = useRef<number | null>(props.restoreCaret ?? null);
   const pending = useRef<number | null>(null);
+  const forced = useRef(false);
+  /** Renders a caret move has waited for its words. */
+  const waited = useRef(0);
+  /** The words as they were when the caret move was asked for, and the
+      words it was asked for with (the same when it changes no words). */
+  const pendingFrom = useRef<string | null>(null);
+  const pendingTo = useRef<string | null>(null);
+  /** How many renders a move waits for its words before it is forgotten. */
+  const MOVE_WAIT = 3;
+  const page = useRef<HTMLDivElement>(null);
+  /* ONE MEASURE: what a field holds and how it is drawn; one refit for a
+     field, and one for all of them (the layout effect, the width observer
+     and the font listener all use these). */
+  const measureKey = (node: HTMLTextAreaElement) => `${node.className}\u0000${node.value}`;
+  const refit = (key: string, node: HTMLTextAreaElement) => { measured.current.set(key, measureKey(node)); fit(node); };
+  const refitAll = () => { for (const [key, node] of nodes.current) refit(key, node); };
   const [slash, setSlash] = useState<{ active: number } | null>(null);
-  const write = (text: string, at: number) => {
-    caret.current = at; pending.current = at;
+  /* `fromControl`: the edit came from one of the page's own controls (the
+     bar, More, the "/" menu), so the caret goes into the line it made,
+     wherever focus stood when the control was pressed. */
+  const write = (text: string, at: number, fromControl = false) => {
+    /* The caret is carried to another field only for an edit made from a
+       field on this page (Enter in a quote, Backspace joining two lines):
+       never for a picture arriving or an answer landing later, which would
+       pull focus from wherever the person has gone since. */
+    caret.current = at;
+    pending.current = fromControl || page.current?.contains(document.activeElement) ? at : null;
+    forced.current = fromControl; pendingFrom.current = props.text; pendingTo.current = text; waited.current = 0;
     const line = text.lastIndexOf('\n', at - 1) + 1;
     setTyping(linkLineUrl(text.slice(line, text.indexOf('\n', at) === -1 ? text.length : text.indexOf('\n', at))) ? line : null);
     setSlash(slashAt(text, at) ? { active: 0 } : null);
@@ -193,13 +225,24 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
   const readOnlyNow = useRef(props.readOnly); readOnlyNow.current = props.readOnly;
   useEffect(() => {
     const ids = mediaIds.split(' ').filter(Boolean);
-    if (!known.current) { known.current = new Set(ids); return; }
+    /* ═══ WHAT CAME WHILE THIS PAGE WAS AWAY (code review, 2026-11-30) ═══
+       A stored draft's own media is placed when it is read (the draft
+       store's one-time reading). What this page has not seen placed yet
+       (a photo from the home bar, a recording made while the listening
+       view stood in for the page, a draft still loading when the page
+       opened) is placed like any arrival, at the caret the page remembers,
+       never pushed to the front. Never while a save is in flight: it waits
+       for the page to be writable, and no revision moves under a save. */
+    if (readOnlyNow.current) return;
+    /* The remembered caret answers only the first look after a mount. */
+    const awayAt = placeAway.current; placeAway.current = null;
+    if (!known.current) known.current = placedMediaIds(props.placements);
     const before = known.current;
     const arrivedNow = ids.filter(id => !before.has(id));
     const gone = [...before].some(id => !ids.includes(id));
     known.current = new Set(ids);
     if (!gone && !arrivedNow.length) return;
-    const at = caret.current, liveIds = new Set(ids);
+    const at = awayAt ?? caret.current, liveIds = new Set(ids);
     /* AGAINST THE DRAFT AS IT IS WHEN APPLIED, not as this render saw it.
        THE PEN STAYS WHERE IT WAS: pictures go in after the line being
        written (above an empty one), and the caret does not move. */
@@ -209,7 +252,7 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
       const kept = gone ? prunePlacements(current, liveIds) : current;
       return arrived.length ? placeMedia(text, Math.min(at, text.length), arrived, kept) : kept;
     });
-  }, [mediaIds]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mediaIds, props.readOnly]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* THE CARET FOLLOWS THE TEXT ACROSS FIELDS. An edit that splits or joins
      fields (Enter in a quote, a picture placed, Backspace at a field's
@@ -218,18 +261,35 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
     /* ONE OWNER OF EVERY FIELD'S HEIGHT, AND ONLY THE FIELDS THAT CHANGED
        are measured: the one being typed in, and any just drawn. A change
        of width re-measures all of them (the observer below). */
-    for (const [key, node] of nodes.current) {
-      /* A field is measured when what it holds changed, for any reason (a
-         keystroke, dictation, a share, a re-split), or when it is new. */
-      if (measured.current.get(key) === node.value && node.style.height) continue;
-      measured.current.set(key, node.value); fit(node);
-    }
+    /* A field is measured when what it holds or how it is drawn changed
+       (a keystroke, dictation, a share, the first line drawn larger), or
+       when it is new. */
+    for (const [key, node] of nodes.current) if (measured.current.get(key) !== measureKey(node) || !node.style.height) refit(key, node);
     for (const key of measured.current.keys()) if (!nodes.current.has(key)) measured.current.delete(key);
     /* A field gone takes its ref callback with it. */
     for (const key of refs.current.keys()) if (!nodes.current.has(key)) refs.current.delete(key);
     const at = pending.current;
     if (at === null) return;
+    /* ═══ A CARET MOVE LANDS WITH ITS WORDS (code review, 2026-11-30) ═══
+       It was asked for with words (`pendingTo`, the same as before when it
+       changes none). It is applied when the page shows them; while the page
+       still shows the words from before, it waits a few renders for them
+       (an intermediate render may come first); it is forgotten when they
+       never come, or when the page shows other words, so no later render
+       takes focus for it. */
+    const forget = () => { pending.current = null; forced.current = false; waited.current = 0; pendingFrom.current = null; pendingTo.current = null; };
+    const move = caretMove(props.text, pendingFrom.current, pendingTo.current, waited.current, MOVE_WAIT);
+    if (move === 'wait') { waited.current += 1; return; }
+    if (move === 'forget') { forget(); return; }
+    if (at > props.text.length) { forget(); return; }
+    waited.current = 0; pendingFrom.current = null; pendingTo.current = null;
     pending.current = null;
+    const wasForced = forced.current; forced.current = false;
+    /* Never from somewhere the person has gone since: another field (the
+       link field), or, for an edit not made by a control, a menu. */
+    const away = document.activeElement && document.activeElement !== document.body && !page.current?.contains(document.activeElement);
+    const typingElsewhere = away && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement!.tagName);
+    if (typingElsewhere || (away && !wasForced)) return;
     const found = blockAt(blocks, at);
     if (!found) return;
     const node = fields.current.get(found.index);
@@ -240,7 +300,6 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
     node.setSelectionRange(found.local, found.local);
   });
 
-  const page = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const node = page.current;
     if (!node || typeof ResizeObserver === 'undefined') return undefined;
@@ -248,10 +307,14 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
     const observer = new ResizeObserver(() => {
       if (node.clientWidth === width) return;
       width = node.clientWidth;
-      for (const [key, field] of nodes.current) { measured.current.set(key, field.value); fit(field); }
+      refitAll();
     });
     observer.observe(node);
-    return () => observer.disconnect();
+    /* A face that arrives after a field was measured changes its height
+       without changing its width or its words: measure again then. */
+    const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
+    fonts?.addEventListener?.('loadingdone', refitAll);
+    return () => { observer.disconnect(); fonts?.removeEventListener?.('loadingdone', refitAll); };
   }, []);
 
   /* Where the page opens: an empty page at the title, a draft at its end. */
@@ -275,10 +338,6 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
       /* A line with words keeps them; the new line goes under it. */
       fill(choice, { start: end + 1, end: end + 1 }, text.slice(0, end) + '\n' + text.slice(end));
     },
-    addTitle: () => {
-      const text = live.current;
-      write(text.startsWith('\n') ? text : '\n' + text, 0);
-    },
   }));
 
   const editableIndexes = blocks.flatMap((block, index) => isEditable(block) ? [index] : []);
@@ -300,7 +359,7 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
   const fill = (choice: SlashChoice, line: { start: number; end: number }, base = props.text) => {
     const replace = (value: string, caretAfter: number) => {
       const next = base.slice(0, line.start) + value + base.slice(line.end);
-      write(next, line.start + caretAfter);
+      write(next, line.start + caretAfter, true);
     };
     if (choice === 'quote') { replace('> ', 2); return; }
     if (choice === 'link') {
@@ -331,10 +390,11 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
         if (props.onTextFrom) props.onTextFrom(text => {
           if (!mounted.current || draftKey.current !== draft || readOnlyNow.current) return null;
           const next = into(text);
-          caret.current = next.caret; pending.current = next.caret;
+          /* A link from a control: the caret goes to the line after its card. */
+          caret.current = next.caret; pending.current = next.caret; forced.current = true; pendingFrom.current = text; pendingTo.current = next.text; waited.current = 0;
           return next;
         });
-        else { const next = into(live.current); write(next.text, next.caret); }
+        else { const next = into(live.current); write(next.text, next.caret, true); }
       }, () => undefined);
       return;
     }
@@ -409,9 +469,29 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
   const bodyEmpty = !blocks.some(block => (block.kind === 'text' && block.value.trim()) || block.kind === 'quote' || block.kind === 'link' || block.kind === 'media');
   const firstBody = blocks.findIndex(block => block.kind === 'text' || block.kind === 'tail');
 
-  const grid = (items: InspirationDraftMedia[], key: string) => {
+  /* ═══ A PICTURE FIRST IS THE MAIN CHARACTER (founder, 2026-11-30: "If the
+     user starts with the photo, it should make the photo the main
+     character") ═══ When a page's first content is a picture (put before
+     any words, or on a page with no words yet), it leads: drawn large and
+     whole at the top, its own shape; two lead together as a large pair;
+     past two, the first leads and the rest sit as a grid under it. The
+     words come under it, invited by their own line. */
+  const leadAt = blocks[0]?.kind === 'media' && blocks[0].ids.some(id => byId.get(id)?.type === 'image') ? 0 : -1;
+  /* Until the one-time placement above lands, what has no place is drawn
+     where it is about to be: leading. */
+  const looseLeads = leadAt < 0 && loose.some(item => item.type === 'image');
+  const leading = leadAt === 0 || looseLeads;
+  const grid = (items: InspirationDraftMedia[], key: string, lead = false) => {
     const pictures = items.filter(item => item.type === 'image');
     const rest = items.filter(item => item.type !== 'image');
+    const tiles = (list: InspirationDraftMedia[]) => list.map(item => <Fragment key={item.id}>{props.renderMedia(item)}</Fragment>);
+    if (lead && pictures.length) return <Fragment key={key}>
+      {pictures.length === 2
+        ? <ul className="waka-compose-pictures waka-compose-pictures--lead" role="list" data-count={2} aria-label={say('worldComposerAttachments')}>{tiles(pictures)}</ul>
+        : <ul className="waka-compose-lead" role="list" aria-label={say('worldComposerAttachments')}>{tiles(pictures.slice(0, 1))}</ul>}
+      {pictures.length > 2 ? <ul className="waka-compose-pictures" role="list" data-count={Math.min(pictures.length - 1, 3)} aria-label={say('worldComposerAttachments')}>{tiles(pictures.slice(1))}</ul> : null}
+      {rest.length ? <ul className="waka-compose-things" role="list" aria-label={say('worldComposerAttachments')}>{tiles(rest)}</ul> : null}
+    </Fragment>;
     return <Fragment key={key}>
       {pictures.length ? <ul className="waka-compose-pictures" role="list" data-count={Math.min(pictures.length, 3)} aria-label={say('worldComposerAttachments')}>
         {pictures.map(item => <Fragment key={item.id}>{props.renderMedia(item)}</Fragment>)}
@@ -429,22 +509,25 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
   const keyOf = (kind: string) => { const n = seen.get(kind) ?? 0; seen.set(kind, n + 1); return `${kind}#${n}`; };
   /* WHAT HAS NO PLACE YET (a share that arrived, an older draft) sits under
      the first line, where a picture-first page would put it. */
-  const looseGrid = loose.length ? <Fragment key="loose">{grid(loose, 'loose')}
+  const looseGrid = loose.length ? <Fragment key="loose">{grid(loose, 'loose', looseLeads)}
     {firstPicture < 0 && loose.some(item => item.type === 'image') ? props.afterFirstPicture : null}</Fragment> : null;
-  return <div ref={page} className="waka-compose-page">
-    {blocks[0]?.kind === 'title' ? null : looseGrid}
-    {blocks.flatMap((block, index) => [renderBlock(block, index), index === 0 && block.kind === 'title' ? looseGrid : null])}
+  return <div ref={page} className="waka-compose-page" data-lead={leading ? '1' : undefined}>
+    {looseGrid}
+    {blocks.map((block, index) => renderBlock(block, index))}
   </div>;
 
   function renderBlock(block: ComposeBlock, index: number) {
       /* The tail and the words that replace it are ONE field, so the first
          character typed under a picture (a Hangul jamo mid-composition
          included) never re-mounts the field it is being typed into. */
-      const key = keyOf(block.kind === 'tail' ? 'text' : block.kind);
+      /* THE FIRST FIELD IS ALWAYS 'first' (code review, 2026-11-30): a
+         picture arriving above it, or its line becoming the larger first
+         line, never re-mounts the field being typed in. */
+      const key = isEditable(block) && index === editableIndexes[0] ? 'first' : keyOf(block.kind === 'tail' ? 'text' : block.kind);
       if (block.kind === 'media') {
         const items = block.ids.flatMap(id => byId.get(id) ? [byId.get(id)!] : []);
         if (!items.length) return null;
-        return <Fragment key={key}>{grid(items, `g${key}`)}{index === firstPicture ? props.afterFirstPicture : null}</Fragment>;
+        return <Fragment key={key}>{grid(items, `g${key}`, index === leadAt)}{index === firstPicture ? props.afterFirstPicture : null}</Fragment>;
       }
       if (block.kind === 'link') {
         const site = linkSite(block.url);
@@ -460,9 +543,16 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
          and nothing waits under it until there is a second line. */
       if (!titled && kind === 'tail' && blocks.length === 2 && blocks[0]!.kind === 'title') return null;
       const asTitle = kind === 'title' && titled;
-      const placeholder = asTitle ? say('worldComposeTitlePlaceholder')
-        : kind === 'title' ? (props.text ? undefined : say('worldComposeBodyPlaceholder'))
-        : index === firstBody && bodyEmpty && titled ? say('worldComposeBodyPlaceholder') : undefined;
+      /* NOTHING ASKS FOR A TITLE (founder, 2026-11-30: "give it a title
+         forces user to think about a title which isn't necessary"). A short
+         first line may be drawn larger on the opened page, unasked. */
+      /* An empty page invites the words in its first field, whatever
+         whitespace a draft left in it (a "\n" from an older page). */
+      const placeholder = leading && index === editableIndexes[0] && !props.text.trim() ? say('worldComposeLeadPlaceholder')
+        : kind === 'title' ? (props.text.trim() ? undefined : say('worldComposeBodyPlaceholder'))
+        : index === firstBody && bodyEmpty && titled ? say('worldComposeBodyPlaceholder')
+        /* The one field on a page of links and pictures says it is one. */
+        : kind === 'tail' && editableIndexes.length === 1 ? say('worldComposeBodyPlaceholder') : undefined;
       byIndex.current.set(index, key);
       return <div key={key} className="waka-compose-block">
         <textarea
@@ -474,7 +564,7 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
              its start, as it always was. */
           className={`waka-compose-field ${FIELD_CLASS[kind === 'title' && !titled ? 'text' : kind]}${index === editableIndexes[0] ? ' jar-mouth-field jar-composer-text' : ''}`}
           rows={1} value={block.value} readOnly={props.readOnly} spellCheck
-          aria-label={asTitle ? say('worldComposeTitle') : say('worldCaptureInspiration')}
+          aria-label={say('worldCaptureInspiration')}
           placeholder={placeholder}
           enterKeyHint={asTitle ? 'next' : undefined}
           data-tail={kind === 'tail' ? '' : undefined}
@@ -486,7 +576,8 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
           }}
           onKeyDown={event => keyDown(event, block, index)}
           onPaste={event => paste(event, block)}
-          onBlur={() => { setSlash(null); }} />
+          /* Only the field the menu is open in closes it by losing focus. */
+          onBlur={() => { if (blockAt(blocks, caret.current)?.index === index) setSlash(null); }} />
         {slash && blockAt(blocks, caret.current)?.index === index ? <SlashMenu locale={props.locale} active={slash.active}
           onHover={active => setSlash({ active })} onPick={choice => pick(choice)} /> : null}
       </div>;

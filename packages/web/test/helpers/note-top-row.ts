@@ -55,3 +55,20 @@ export function pressesInTopRow(root: ParentNode): string[] {
     .filter((node) => !node.closest(".jar-note-verb, .waka-surface-right") && !node.classList.contains("waka-surface-back"))
     .map((node) => node.className || node.tagName.toLowerCase());
 }
+
+/**
+ * THE WRITING PAGE HAS NO TOP ROW AT ALL (founder, 2026-11-30: "make [Later]
+ * part of the action bar at the bottom"; nothing in the top corners). What a
+ * person could press above its words: anything pressable that comes before
+ * the day line, or a shared header on it. Empty is the answer wanted.
+ */
+export function pressesAboveTheWords(root: ParentNode): string[] {
+  const page = root.querySelector(".jar-inspiration-composer");
+  if (!page) return ["there is no writing page here"];
+  const day = page.querySelector(".waka-compose-day");
+  if (!day) return ["the page has no day line to read from"];
+  const head = page.querySelector(".waka-surface-head") ? ["a shared header stands over the page"] : [];
+  return [...head, ...[...page.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [role="button"]')]
+    .filter((node) => Boolean(day.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_PRECEDING) && !node.closest(".waka-compose-drop"))
+    .map((node) => node.getAttribute("aria-label") || node.textContent?.trim() || node.tagName.toLowerCase())];
+}

@@ -244,6 +244,8 @@ it('takes a first-version mark out of the text journal at once', async () => {
   const key = profileStorageKey(scope, 'draft')!;
   await act(async () => root.unmount());
   localStorage.setItem(key, `words\n￼${id}`);
+  /* A journal from before the one-time reading: not yet settled. */
+  localStorage.removeItem(profileStorageKey(scope, 'draftPageSettled')!);
   host.remove(); host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   await act(async () => root.render(<Harness />));
   await vi.waitFor(async () => { await act(async () => undefined); expect(hook.ready).toBe(true); });

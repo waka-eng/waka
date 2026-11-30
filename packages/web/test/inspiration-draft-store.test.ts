@@ -29,7 +29,8 @@ it('keeps where the media sit beside the words, and lifts a first-version draft\
   const placed = { ...newInspirationDraft('Title\nwords'), revision: 1, media, placements: [{ afterChar: 5, ids: [photo] }] };
   await writeInspirationDraft(scope, placed, 0);
   expect(await loadInspirationDraft(scope, placed.id)).toMatchObject({ text: 'Title\nwords', placements: [{ afterChar: 5, ids: [photo] }] });
-  const marked = { ...newInspirationDraft(`Title\n\uFFFC${photo}\nwords`), revision: 1, media };
+  /* A row from before the writing page's one-time reading: not settled. */
+  const marked = { ...newInspirationDraft(`Title\n\uFFFC${photo}\nwords`), revision: 1, media, pageSettled: false };
   await writeInspirationDraft(scope, marked, 0);
   expect(await loadInspirationDraft(scope, marked.id)).toMatchObject({ text: 'Title\nwords', placements: [{ afterChar: 5, ids: [photo] }] });
   /* ...and written back where it is stored, once, at the same revision. */
@@ -41,13 +42,33 @@ it('keeps where the media sit beside the words, and lifts a first-version draft\
       all.onerror = () => reject(all.error);
     };
   });
-  expect(raw).toMatchObject({ text: 'Title\nwords', revision: 1, placements: [{ afterChar: 5, ids: [photo] }] });
+  expect(raw).toMatchObject({ text: 'Title\nwords', revision: 1, placements: [{ afterChar: 5, ids: [photo] }], pageSettled: true });
+});
+/* "Open as a page" once wrote a bare line break at the start of the words. */
+it('drops one leading empty line an older page left, moving what sat after it up', async () => {
+  const photo = '33333333-3333-4333-8333-333333333333';
+  const media = [{ id: photo, type: 'image' as const, name: 'Photo.png', blob: new Blob(['p'], { type: 'image/png' }) }];
+  const draft = { ...newInspirationDraft('\nA thought\nmore'), revision: 1, media, placements: [{ afterChar: 10, ids: [photo] }], pageSettled: false };
+  await writeInspirationDraft(scope, draft, 0);
+  expect(await loadInspirationDraft(scope, draft.id)).toMatchObject({ text: 'A thought\nmore', placements: [{ afterChar: 9, ids: [photo] }] });
+  /* Once: a settled draft that begins with an empty line keeps it. */
+  const settled = { ...newInspirationDraft('\nwritten so'), revision: 1 };
+  await writeInspirationDraft(scope, settled, 0);
+  expect((await loadInspirationDraft(scope, settled.id))?.text, 'a settled draft was read again').toBe('\nwritten so');
+});
+/* Media an older draft holds with no place leads, once, as a placement. */
+it('makes the media of an unsettled draft with no place lead, written back once', async () => {
+  const photo = '44444444-4444-4444-8444-444444444444';
+  const media = [{ id: photo, type: 'image' as const, name: 'Photo.png', blob: new Blob(['p'], { type: 'image/png' }) }];
+  const draft = { ...newInspirationDraft('words'), revision: 1, media, pageSettled: false };
+  await writeInspirationDraft(scope, draft, 0);
+  expect(await loadInspirationDraft(scope, draft.id)).toMatchObject({ placements: [{ afterChar: -1, ids: [photo] }], pageSettled: true, revision: 1 });
 });
 it('treats a draft whose media did not survive as empty, marks and placements included', async () => {
   const gone = '22222222-2222-4222-8222-222222222222';
-  await writeInspirationDraft(scope, { ...newInspirationDraft(''), revision: 1, placements: [{ afterChar: -1, ids: [gone] }] }, 0);
+  await writeInspirationDraft(scope, { ...newInspirationDraft(''), revision: 1, placements: [{ afterChar: -1, ids: [gone] }], pageSettled: false }, 0);
   expect(await loadInspirationDraft(scope), 'a draft of nothing but a place came back').toBeNull();
-  await writeInspirationDraft(scope, { ...newInspirationDraft(`\uFFFC${gone}`), revision: 1 }, 0);
+  await writeInspirationDraft(scope, { ...newInspirationDraft(`\uFFFC${gone}`), revision: 1, pageSettled: false }, 0);
   expect(await loadInspirationDraft(scope), 'a mark for a lost picture came back as words').toBeNull();
 });
 it('recovers actual draft bytes and text for their account/profile only', async () => {

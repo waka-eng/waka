@@ -241,11 +241,34 @@ export function liftLegacyMarks(text: string, mediaIds: ReadonlySet<string>): { 
   return { text: kept.join('\n'), placements };
 }
 
+/**
+ * "Open as a page", for a while, made room for a title by writing a bare
+ * line break at the start of the words. Read on load, once: that one
+ * leading empty line goes, and what sat after it moves up with it.
+ */
+export function dropLeadingBlankLine(text: string, placements: readonly Placement[] = []): { text: string; placements: Placement[] } {
+  if (!text.startsWith('\n')) return { text, placements: [...placements] };
+  return { text: text.slice(1), placements: placements.map(placement => ({ ...placement, afterChar: placement.afterChar <= 0 ? -1 : placement.afterChar - 1 })) };
+}
+
 /** The text journal (`localStorage`) has no media to check marks against:
     a line that is U+FFFC and nothing but media ids (UUIDs) is a mark. */
 export function forgetLegacyMarks(text: string): string {
   if (!text.includes('\uFFFC')) return text;
   return text.split('\n').filter(line => !/^\uFFFC[0-9a-f-]{36}(?: [0-9a-f-]{36})*$/i.test(line)).join('\n');
+}
+
+/**
+ * What a pending caret move does on this render: it was asked for when the
+ * words were `from`, with the words `to` (the same when it changes none).
+ * Applied when the page shows `to`; while the page still shows `from` it
+ * waits, up to `budget` renders, for the owner's words; anything else (the
+ * owner dropped them, or other words came) forgets it.
+ */
+export function caretMove(text: string, from: string | null, to: string | null, waited: number, budget: number): 'apply' | 'wait' | 'forget' {
+  if (to === null || text === to) return 'apply';
+  if (text === from && waited < budget) return 'wait';
+  return 'forget';
 }
 
 /** "/" alone at the start of a line opens the menu: the line it is on. */
