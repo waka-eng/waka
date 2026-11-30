@@ -320,6 +320,18 @@ const SPEAK_GRACE_MS = 220;
 const LIT_MS = 1400;
 /** How long a tapped bubble stays before the creature goes back to what is on your mind. */
 const PROMPT_RETURN_MS = 6000;
+/** The week a moment falls in, named by its Sunday (local time). One name,
+    used both to ask whether the week was offered and to record that it was. */
+function weekKeyOf(at: Date = new Date()): string {
+  const sunday = new Date(at); sunday.setDate(sunday.getDate() - sunday.getDay());
+  return `${sunday.getFullYear()}-${sunday.getMonth() + 1}-${sunday.getDate()}`;
+}
+/** Runs once, when the element it stands in is first rendered. */
+function OnShown({ run }: { run: () => void }): null {
+  const ran = useRef(run); ran.current = run;
+  useEffect(() => { ran.current(); }, []);
+  return null;
+}
 /** How long "Saved" stands above the home bar after a save (design F3). */
 const BAR_SAVED_MS = 1800;
 /** How far the creature is pulled right, in CSS px, before the pull is the walk to Principles. */
@@ -1107,7 +1119,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const promptChoiceRef = useRef(promptChoice);
   /* YOUR WEEK, IN ONE LINE (insight goal, phase 5): offered by the creature
      as its own line, the one after the reading, and opened as a card. */
-  const [weekOffer, setWeekOffer] = useState<ApiWeeklyLine | null>(null);
+  /* The week's line, with the name of the week it was fetched for, so the
+     offer is recorded under that week and never under a later one. */
+  const [weekOffer, setWeekOffer] = useState<{ line: ApiWeeklyLine; week: string } | null>(null);
   const [weekCard, setWeekCard] = useState<ApiWeeklyLine | null>(null);
   /**
    * ═══ NOTHING SPEAKS WHILE THE CREATURE IS CHANGING FORM ════════════════
@@ -1779,7 +1793,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      instead of the reading, and only a reload brought the reading back,
      because the offer took the reading's place the moment it arrived). One
      more dot while there is a week to offer; the reading is always first. */
-  const offersWeek = weekOffer !== null && atWall.kind === 'self';
+  /* ONCE A WEEK, FROM SUNDAY (local time), and only on your own home, ready
+     and online: the same conditions the line is fetched under (see the
+     fetch, below), so an offer left over from before going offline or
+     walking to another wall is not a line. */
+  const weekScope = phase === 'ready' && atWall.kind === 'self' && !offline ? storageScope : null;
+  const offersWeek = weekOffer !== null && weekScope !== null;
   const promptLines = useMemo<CompanionPrompt[]>(() => ['reading', ...(offersWeek ? ['week' as const] : []),
     ...(canOfferReview ? ['review' as const] : []), 'activity', 'principles'], [canOfferReview, offersWeek]);
   const companionPrompt = promptChoice.scope !== promptScope || !promptLines.includes(promptChoice.kind)
@@ -2310,7 +2329,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      pointing at or has focus in is not taken from them, so the wait starts
      again instead. */
   useEffect(() => {
-    if (companionPrompt === 'reading' || !atNowView || reviewing) return;
+    if (companionPrompt === 'reading' || companionPrompt === 'week' || !atNowView || reviewing) return;
     let timer = 0;
     const arm = () => {
       timer = window.setTimeout(() => {
@@ -8011,25 +8030,39 @@ const RETRY_READ_LIMIT_MS = 20_000;
      MADE ONCE MEANS SEEN ONCE: the week is remembered as offered when its
      line is on screen (below), not when it is fetched, so a week whose dot
      nobody stepped to is still there on the next load of that week. */
-  const weekScope = phase === 'ready' && atWall.kind === 'self' && !offline ? storageScope : null;
   useEffect(() => {
     if (!weekScope) return undefined;
-    const sunday = new Date(); sunday.setDate(sunday.getDate() - sunday.getDay());
-    const weekKey = `${sunday.getFullYear()}-${sunday.getMonth() + 1}-${sunday.getDate()}`;
-    if (readProfileText(weekScope, 'week:offered') === weekKey) return undefined;
+    const week = weekKeyOf();
+    if (readProfileText(weekScope, 'week:offered') === week) return undefined;
     const ask = new AbortController();
-    void fetchWeeklyLine({ profile: weekScope.profileId }, ask.signal).then(week => {
-      if (!week || ask.signal.aborted) return;
-      setWeekOffer(week);
+    void fetchWeeklyLine({ profile: weekScope.profileId }, ask.signal).then(line => {
+      if (!line || ask.signal.aborted) return;
+      setWeekOffer({ line, week });
     }).catch(() => undefined);
     return () => ask.abort();
   }, [weekScope]);
-  const weekShown = companionPrompt === 'week';
+  /* Recorded by the bubble itself as it is first drawn (`OnShown` inside it),
+     under the week it was fetched for. */
+  const recordWeekShown = useCallback(() => {
+    if (weekScope && weekOffer) writeProfileText(weekScope, 'week:offered', weekOffer.week);
+  }, [weekScope, weekOffer]);
+  /* THE WEEK STAYS UNTIL THE PERSON MOVES ON. It does not go back to the
+     reading on the timer the other lines keep: a tap on the creature steps
+     on, and a tap anywhere else (not on the bubble, the creature or its
+     dots) puts the reading back. */
   useEffect(() => {
-    if (!weekShown || !weekScope) return;
-    const sunday = new Date(); sunday.setDate(sunday.getDate() - sunday.getDay());
-    writeProfileText(weekScope, 'week:offered', `${sunday.getFullYear()}-${sunday.getMonth() + 1}-${sunday.getDate()}`);
-  }, [weekShown, weekScope]);
+    if (companionPrompt !== 'week' || !atNowView || reviewing) return undefined;
+    const away = (event: PointerEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest('.jar-char-bubble, .jar-char-press, .jar-char-lines, .jar-canvas')) return;
+      speechEpoch += 1;
+      setCharSay('');
+      promptChoiceRef.current = { scope: promptScope, kind: 'reading' };
+      setPromptChoice(promptChoiceRef.current);
+    };
+    document.addEventListener('pointerdown', away, true);
+    return () => document.removeEventListener('pointerdown', away, true);
+  }, [companionPrompt, atNowView, reviewing, promptScope, setCharSay]);
   /* ═══ THE NOTE BAR'S PARTS (design E3, Writing, PhotoNote) ═══════════════
      They stood in the dock's middle group; the notepad draws them now, in a
      slim row UNDER its words so the words get the whole width — mic on the
@@ -9993,13 +10026,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
               Each is the person's own press answered, over the visit. */}
           <IntroductionPreview intro={intro} locale={locale} />
           <IntroductionChat intro={intro} locale={locale} />
-          {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'week' && weekOffer ? (
+          {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'week' && offersWeek && weekOffer ? (
             /* THE WEEK, ITS OWN LINE AFTER THE READING. */
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
+              <OnShown run={recordWeekShown} />
               <span className="jar-char-bubble-body">
                 <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldWeekOffer')} /></span>
                 <span className="jar-char-bubble-acts">
-                  <button type="button" className="jar-char-bubble-act" onClick={() => { setWeekCard(weekOffer); setWeekOffer(null); }}>{say('worldWeekSeeIt')}</button>
+                  <button type="button" className="jar-char-bubble-act" onClick={() => { setWeekCard(weekOffer.line); setWeekOffer(null); }}>{say('worldWeekSeeIt')}</button>
                 </span>
               </span>
             </div>

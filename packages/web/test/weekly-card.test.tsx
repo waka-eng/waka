@@ -76,6 +76,27 @@ it('opens on the reading, and the week is the next line, never in its place', as
   expect(dots().length, 'the week was offered again after it was seen').toBe(withWeek - 1);
 });
 
+it('keeps the week up until the person moves on, then the reading comes back', async () => {
+  READ.body = READING;
+  vi.mocked(fetchWeeklyLine).mockResolvedValue(WEEK);
+  world = await mountWorld(FACTS); await settle();
+  const timers = vi.spyOn(window, 'setTimeout');
+  try {
+    await toLine(1);
+    expect(weekOffer()).toBeTruthy();
+    /* No return timer is armed for the week (the other lines keep theirs). */
+    expect(timers.mock.calls.some(([, ms]) => ms === 6000), 'the week is put back on a timer').toBe(false);
+  } finally { timers.mockRestore(); }
+  /* A press on the bubble itself is not a way away. */
+  await act(async () => weekOffer()!.dispatchEvent(new Event('pointerdown', { bubbles: true })));
+  expect(weekOffer(), 'a press on the week put it away').toBeTruthy();
+  /* A press anywhere else puts the reading back. */
+  await act(async () => document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })));
+  await settle();
+  expect(weekOffer(), 'a press away left the week up').toBeUndefined();
+  expect(bubbles().some(text => text.includes(READING))).toBe(true);
+});
+
 it('keeps a week nobody stepped to for the next load of that week', async () => {
   READ.body = READING;
   vi.mocked(fetchWeeklyLine).mockResolvedValue(WEEK);

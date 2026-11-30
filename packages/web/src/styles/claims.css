@@ -2224,7 +2224,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   pointer-events: none;
 }
 
-.waka-page--timeless > :not(.waka-timeless, .waka-crossing-being, .waka-principles-spark--home) {
+.waka-page--timeless > :not(.waka-timeless, .waka-crossing-being) {
   position: relative;
   z-index: 1;
 }
@@ -2232,9 +2232,9 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    lane on its left so the star, fixed at the window's middle, never sat on
    a card; on a phone that put the cards right of the creature above them
    (App Store capture: "the cards sit right of centre"). The star now stands
-   on the creature's own line, as home's does (`PrinciplesOverlay`), above
-   every card, so the column keeps the page's usual, even gutters and is
-   centred under the creature on every width. */
+   in the creature's own row, as home's stands on its line
+   (`PrinciplesOverlay`), above every card, so the column keeps the page's
+   usual, even gutters and is centred under the creature on every width. */
 
 /* ═══ THE GROUND, BEFORE THE FIRST PRINCIPLE ═════════════════════════════
    Founder, 2026-10-15: "even the waiting time I wanted to have a very
@@ -7107,6 +7107,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 /* The creature above a list of principles: centred, a little room under it
    so the first card reads as something it is holding up. */
 .waka-held-hero {
+  position: relative;
   display: flex;
   justify-content: center;
   margin: var(--sp-8) 0 var(--sp-16);
@@ -8678,15 +8679,20 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   cursor: pointer; pointer-events: auto;
 }
 /* Principles' mark walks home (founder, 2026-11-19: "there should be the
-   same star on the left to go back"). Fixed on the window; its z-index
-   ranks it inside the page's own stacking context (`.waka-page` is fixed at
-   z 56), over the page's other children. Its `top` is the page creature's
-   middle, written by `PrinciplesOverlay` as an inline style; 50% stands
-   only while the page has no creature (loading, a failed load). */
+   same star on the left to go back"). IN THE CREATURE'S ROW, BY LAYOUT
+   (2026-11-29): at the row's left, level with the creature's body. The row
+   is the last thing the body sits in, so the body's middle is measured from
+   the row's foot: half its light's box (`--being-box`), less the 1.22 bodies
+   the body's own bottom margin pulls under the row (`.waka-ground-being`).
+   It scrolls with the creature and is never over a card. */
 .waka-principles-spark--home {
-  position: fixed; z-index: 57; top: 50%;
-  right: auto; left: max(var(--sp-20), env(safe-area-inset-left, 0px));
+  position: absolute; z-index: 2; top: auto; right: auto; left: 0;
+  bottom: calc(var(--being-box, 0px) / 2 - var(--being, 0px) * 1.22);
+  transform: translateY(50%);
 }
+/* With no creature yet (loading, a failed load) it heads the page alone. */
+.waka-principles-home-row { display: flex; min-height: var(--waka-corner); }
+.waka-principles-home-row > .waka-principles-spark--home { position: static; transform: none; }
 /* The mark and its glow. The glow is light drawn once, a soft disc behind
    the mark; only its opacity moves. The box takes no presses; the press is
    the button. */
