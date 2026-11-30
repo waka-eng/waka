@@ -54,8 +54,14 @@ export function InspirationReviewCard({item:initial,profileId,locale,more,onDone
     if(saving.current||changed)return false;
     saving.current=true;setBusy(true);setFailed(false);
     if(intent.current?.choice!==choice)intent.current={choice,id:crypto.randomUUID()};
-    try { await reviewInspiration(item,profileId,choice,intent.current.id);if(alive.current && choice!=='later')await onChanged(choice);return alive.current; }
-    catch(error){if(!alive.current)return false;setFailed(true);if(error instanceof ApiError&&error.status===409)setChanged(true);return false;}
+    /* THE ANSWER IS THE SERVER'S, NOT THE CARD'S MOUNT (code review,
+       2026-11-29): an answer that lands after the card was taken away (Yes,
+       then Later inside the leave trip) still resolves true, so the slip
+       finishes the card's advance and it is not asked again. The creature's
+       reply is only said while the card is still up. */
+    let saved=false;
+    try { await reviewInspiration(item,profileId,choice,intent.current.id);saved=true;if(alive.current && choice!=='later')await onChanged(choice);return true; }
+    catch(error){if(saved)return true;if(!alive.current)return false;setFailed(true);if(error instanceof ApiError&&error.status===409)setChanged(true);return false;}
     finally{saving.current=false;if(alive.current)setBusy(false);}
   }
   return <ClaimSlip id={`${item.id}:${item.reviewVersion}:${item.sourceRevision}`} tone="reading" label={say('worldInspirationReviewQuestion')}

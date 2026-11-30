@@ -15,7 +15,6 @@
  * Every case presses a real control and asserts what reached the server.
  */
 import { act } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { installCanvasStub, setViewport } from "./helpers/canvas-stub";
 import { apiMockFrom, dataMockFrom, diveIntoReview, mountWorld, VIEWER_ID, type MountedWorld } from "./helpers/render-home";
@@ -258,30 +257,17 @@ it("keeps the question open with its reason when letting go fails", async () => 
 });
 
 /* ═══ THE WHY PANEL IS THE TOP LAYER OVER ITS SITTING (code review,
-   2026-11-29) ═══ Browser Back and Escape close the panel first; the
-   sitting stays. The panel never shows without its sitting. */
-let whereNow: ReturnType<typeof useLocation>;
-let goNow: ReturnType<typeof useNavigate>;
-function WhereNow() { whereNow = useLocation(); goNow = useNavigate(); return null; }
-it("closes the why panel on Back and on Escape, and keeps the sitting", async () => {
-  vi.mocked(listHarvest).mockResolvedValue([CANDIDATE, SECOND] as never);
-  /* one more card after the two, so the sitting has something left to ask */
+   2026-11-29) ═══ Escape closes the panel first; the sitting stays. */
+it("closes the why panel on Escape, and keeps the sitting", async () => {
+  vi.mocked(listHarvest).mockResolvedValue([CANDIDATE] as never);
+  /* one more card after it, so the sitting has something left to ask */
   vi.mocked(listClaims).mockResolvedValue({ claims: [CLAIM], more: false } as never);
   vi.mocked(declineHarvest).mockResolvedValue(undefined);
-  world = await mountWorld(FACTS, { routerTools: <WhereNow /> });
+  world = await mountWorld(FACTS);
   await diveIntoReview(world.container, world.step);
-  await act(async () => { await new Promise((done) => setTimeout(done, 20)); });
   const why = () => world.container.querySelector(".jar-harvest-why");
   await act(async () => button("Not this").click()); await leaves();
   expect(why(), "the why panel did not open").not.toBeNull();
-  await act(async () => { goNow(-1); });
-  await act(async () => { await new Promise((done) => setTimeout(done, 20)); }); await world.step(4);
-  expect(why(), "Back left the why panel up").toBeNull();
-  expect(world.container.querySelector(".jar-pick"), "Back ended the sitting under the why panel").not.toBeNull();
-  expect((whereNow.state as { wakaReview?: string } | null)?.wakaReview, "the sitting lost its entry").toBeTruthy();
-  /* Escape, the same. */
-  await act(async () => button("Not this").click()); await leaves();
-  expect(why()).not.toBeNull();
   await act(async () => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
   expect(why(), "Escape left the why panel up").toBeNull();
   expect(world.container.querySelector(".jar-pick-later"), "Escape ended the sitting under the why panel").not.toBeNull();

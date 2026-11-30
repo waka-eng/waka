@@ -577,74 +577,20 @@ it('skips review when nothing waits and opens the selected principles flow', asy
   expect(walkedToPrinciples()).toBe(true);
 });
 
-/* ═══ A SITTING IS ONE HISTORY ENTRY, SO BROWSER BACK IS "LATER" (founder,
-   2026-11-29; rebuilt after code review) ═══ */
-const mark = () => (where.state as { wakaReview?: string } | null)?.wakaReview;
 const landed = async () => { await act(async () => { await new Promise((done) => setTimeout(done, 20)); }); await world.step(4); };
 
-it("pushes one entry per sitting; Back off it is Later, nothing answered; Later takes the entry with it", async () => {
-  vi.mocked(createFeedback).mockResolvedValue({} as Awaited<ReturnType<typeof createFeedback>>);
+/* WAKA's reading in a sitting sits on the low material, never a bright
+   slab: cream is the bubble's light (founder, 2026-11-29). And a sitting
+   leaves no entry in the browser's history (code review, 2026-11-29). */
+it("shows a reading on the low material, and a sitting marks no history entry", async () => {
   await mountQueue(CLAIM, SECOND);
-  await act(async () => { go("/?q=1"); }); await world.step(4);
-  const before = where.key;
   await diveIntoReview(world.container, world.step); await landed();
   expect(card(), "review did not open").toBeTruthy();
-  const first = mark();
-  expect(typeof first, "the sitting has no entry of its own").toBe("string");
-  /* WAKA's reading sits on the low material, never a bright slab. */
   expect(world.container.querySelector(".jar-pick.jar-pick--low"), "the reading is a bright slab again").not.toBeNull();
-  await act(async () => { go(-1); }); await landed();
-  expect(card(), "Back left the cards up").toBeNull();
-  expect(createFeedback, "Back answered the card").not.toHaveBeenCalled();
-  expect(where.key).toBe(before);
-  /* A new sitting has a new id; Later pops its entry, so the next Back is real. */
-  await diveIntoReview(world.container, world.step); await landed();
-  expect(mark(), "a new sitting reused the old id").not.toBe(first);
+  expect((where.state as { wakaReview?: unknown } | null)?.wakaReview, "a sitting marked the entry").toBeUndefined();
   await act(async () => { world.container.querySelector<HTMLButtonElement>(".jar-pick-later")!.click(); }); await landed();
   expect(card(), "Later left the cards up").toBeNull();
-  expect(mark(), "the sitting's entry stayed behind").toBeUndefined();
-  expect(where.key, "Later did not return to the entry it opened over").toBe(before);
-});
-
-it("closes only the page when Back is pressed on a page opened over the sitting", async () => {
-  await mountQueue(CLAIM, SECOND);
-  await diveIntoReview(world.container, world.step); await landed();
-  const entry = where.key;
-  await act(async () => { go("/?open=saves"); }); await landed();
-  await act(async () => { go(-1); }); await landed();
-  expect(where.key, "Back did not land on the sitting").toBe(entry);
-  expect(card(), "one Back from a page over the sitting ended the sitting").toBeTruthy();
-});
-
-it("only clears a stale sitting's marker on landing (reload, Forward), never steps on its own", async () => {
-  await mountQueue(CLAIM, SECOND);
-  await act(async () => { go("/?q=1"); }); await world.step(4);
-  const before = where.key;
-  /* An entry marked by a sitting that is not live, as after a reload. */
-  await act(async () => { go("/?q=2", { state: { wakaReview: "old-sitting" } }); }); await landed();
-  expect(where.search, "the world stepped off a stale entry on its own").toBe("?q=2");
-  expect(mark(), "the stale marker was left").toBeUndefined();
-  expect(card(), "a stale entry reopened a sitting").toBeNull();
-  await act(async () => { go(-1); }); await landed();
-  expect(where.key, "clearing the marker spent a history step").toBe(before);
-  /* Forward onto a sitting's entry after Later: no bounce, no sitting. */
-  await diveIntoReview(world.container, world.step); await landed();
-  await act(async () => { world.container.querySelector<HTMLButtonElement>(".jar-pick-later")!.click(); }); await landed();
-  const home = where.key;
-  await act(async () => { go(1); }); await landed();
-  expect(where.key, "Forward bounced back").not.toBe(home);
-  expect(mark()).toBeUndefined();
-  expect(card(), "Forward reopened a dead sitting").toBeNull();
-});
-
-it("keeps a new sitting open when it starts right after Later", async () => {
-  await mountQueue(CLAIM, SECOND);
-  await diveIntoReview(world.container, world.step); await landed();
-  await act(async () => { world.container.querySelector<HTMLButtonElement>(".jar-pick-later")!.click(); });
-  await diveIntoReview(world.container, world.step);
-  await landed(); await landed();
-  expect(card(), "the old sitting's pop closed the new one").toBeTruthy();
-  expect(typeof mark(), "the new sitting has no entry").toBe("string");
+  expect(where.pathname + where.search, "Later went somewhere").toBe("/");
 });
 
 /* Yes, then Later inside the card's leave trip: the answer landed, so the

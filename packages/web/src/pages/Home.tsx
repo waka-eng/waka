@@ -71,7 +71,7 @@ import { createConversation, listConversations } from "../lib/api/conversations"
 import { DialogSurface } from "../components/DialogSurface";
 import { SurfaceHeader, useNativeBack } from "../components/SurfaceHeader";
 import { PrincipleEvidence } from "../components/PrincipleEvidence";
-import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useViewNavigation } from '../lib/use-view-navigation';
 import { EMPTY_VIEW, readViewLocation, resolveViewWall, viewHref, type ViewLocation, type ViewOpen } from '../lib/view-location';
 import { InspirationSearch } from '../components/InspirationSearch';
@@ -2474,90 +2474,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /** The dial's outer chrome. Measured, not guessed — see the resize path. */
   /* the way to the door, for the one case the world cannot answer itself */
   const navigate = useNavigate();
-  /* ═══ A SITTING IS ONE HISTORY ENTRY, SO BROWSER BACK IS "LATER" (founder,
-     2026-11-29; rebuilt after code review the same day) ═══
-     - A sitting that starts pushes exactly one entry at the same address,
-       marked with that sitting's own id (`wakaReview`). Pages opened over
-       the sitting keep their own entries; nothing is pushed again.
-     - Back off THAT entry, with no page over the sitting, ends it as Later
-       does (nothing answered). With the why panel up, Back closes the panel
-       and the sitting stays (its entry is put back).
-     - Ending any other way pops the entry if it is the current one; a page
-       opened over the sitting in the same press (a chat from a card) keeps
-       its place, and the marker it leaves below is cleared when it is
-       landed on.
-     - An entry marked by a sitting that is not live (a reload, Forward,
-       Back onto an old one) only has its marker cleared, in place; the
-       world never traverses on its own, and an old id never closes a new
-       sitting. */
-  const routerLocation = useLocation();
-  const navigationType = useNavigationType();
-  const markOf = (state: unknown) => (state as { wakaReview?: unknown } | null)?.wakaReview;
-  const currentMark = markOf(routerLocation.state);
-  const sitting = useRef<{ id: string; entry: string | null; pushed: boolean } | null>(null);
-  const lastLocationKey = useRef(routerLocation.key);
-  const hereRef = useRef(routerLocation); hereRef.current = routerLocation;
-  const clearMark = useCallback(() => {
-    const here = hereRef.current;
-    const rest = { ...(here.state as object | null ?? {}) } as Record<string, unknown>;
-    delete rest.wakaReview;
-    navigate(here.pathname + here.search, { replace: true, state: rest });
-  }, [navigate]);
-  /* The sitting starts and ends with `reviewing`. */
-  const sittingWasLive = useRef(false);
-  const endedByBack = useRef(false);
-  const harvestWhyRef = useRef(harvestWhy); harvestWhyRef.current = harvestWhy;
-  useEffect(() => {
-    if (reviewing && !sittingWasLive.current) sitting.current = { id: crypto.randomUUID(), entry: null, pushed: false };
-    if (!reviewing && sittingWasLive.current) {
-      const ended = sitting.current;
-      sitting.current = null;
-      /* Ended by a Back off its own entry: the browser already moved. */
-      if (ended?.pushed && ended.entry !== null && !endedByBack.current) {
-        const id = window.setTimeout(() => {
-          if (markOf(hereRef.current.state) === ended.id) navigate(-1);
-        }, 0);
-        sittingWasLive.current = reviewing;
-        endedByBack.current = false;
-        return () => window.clearTimeout(id);
-      }
-      endedByBack.current = false;
-    }
-    sittingWasLive.current = reviewing;
-  }, [reviewing]);
-  /* Push the one entry, once the address has settled (an `?open=claims`
-     link answers itself with a replace first). */
-  useEffect(() => {
-    const live = sitting.current;
-    if (!reviewing || !live || live.pushed || phase !== 'ready') return;
-    if (new URLSearchParams(routerLocation.search).get('open') === 'claims') return;
-    live.pushed = true;
-    navigate(routerLocation.pathname + routerLocation.search, { state: { ...(routerLocation.state as object | null ?? {}), wakaReview: live.id } });
-  }, [reviewing, phase, routerLocation.key]);
-  /* Every landing: learn the sitting's entry, end it on a Back off it, and
-     clear any marker that is not the live sitting's. */
-  useEffect(() => {
-    const from = lastLocationKey.current;
-    lastLocationKey.current = routerLocation.key;
-    const live = sitting.current;
-    /* (a replace in place, as the view does, gives the same entry a new key) */
-    if (live && currentMark === live.id) live.entry = routerLocation.key;
-    if (live && live.entry !== null && navigationType === 'POP' && from === live.entry && currentMark !== live.id) {
-      if (harvestWhyRef.current) {
-        /* The why panel is the top layer: Back closes it, the sitting stays. */
-        setHarvestWhy(null);
-        live.entry = null;
-        navigate(routerLocation.pathname + routerLocation.search, { state: { ...(routerLocation.state as object | null ?? {}), wakaReview: live.id } });
-        return;
-      }
-      endedByBack.current = true;
-      setReviewing(false);
-      return;
-    }
-    if (currentMark !== undefined && currentMark !== live?.id) clearMark();
-  }, [routerLocation.key]);
-  /** The sitting is the top layer: on its own entry, with no why panel. */
-  const sittingOnTop = reviewing && !harvestWhy && sitting.current !== null && currentMark === sitting.current.id;
+  /* NO BROWSER HISTORY ENTRY FOR A SITTING (code review, 2026-11-29): the
+     way out is Later, the creature, Escape and the platform's back; the
+     browser's own Back behaves as it does on origin/dev.
+     The sitting is the top layer when no page is open over it (nothing is
+     being made, no list, no Principles, no open note) and no why panel. */
+  const sittingOnTop = reviewing && !harvestWhy && !viewNavigation.view?.open && !viewNavigation.view?.compose && !viewNavigation.view?.conversationId && !viewNavigation.view?.note;
   /* Android's back and iOS's edge swipe leave the sitting as "Later" does,
      but only when the sitting is the top layer; a page over it, or the why
      panel, answers its own back alone. */

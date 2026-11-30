@@ -78,11 +78,7 @@ export function useViewNavigation(scope: string | null) {
     const listHref = before ? viewHref({ ...before, note: null }) : null;
     const opensFromList = Boolean(nextNote && !options.replace && before?.open === 'saves' && !before.note && listHref === viewHref({ ...next, note: null }));
     const noteFrom = nextNote ? (opensFromList ? listHref! : options.replace && stored?.scope === current.scope ? stored.noteFrom : undefined) : undefined;
-    /* A review sitting's entry stays one when it is rewritten in place
-       (Home: "A SITTING IS A HISTORY ENTRY"). */
-    const reviewMark = (current.location.state as { wakaReview?: unknown } | null)?.wakaReview;
-    const keepsReview = options.replace && reviewMark !== undefined ? { wakaReview: reviewMark } : {};
-    current.navigate(to, { replace: options.replace, state: { ...keepsReview, wakaView: { scope: current.scope, query: options.query ?? '', ...(composerFrom ? { composerFrom } : {}),...(shareFrom?{shareFrom}:{}),...(conversationFrom?{conversationFrom}:{}),...(openFrom?{openFrom}:{}),...(noteFrom?{noteFrom}:{}) } } });
+    current.navigate(to, { replace: options.replace, state: { wakaView: { scope: current.scope, query: options.query ?? '', ...(composerFrom ? { composerFrom } : {}),...(shareFrom?{shareFrom}:{}),...(conversationFrom?{conversationFrom}:{}),...(openFrom?{openFrom}:{}),...(noteFrom?{noteFrom}:{}) } } });
   }, []);
   /**
    * PUTTING DOWN AN OPEN SAVED NOTE, onto the list it was opened over.
