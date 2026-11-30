@@ -300,6 +300,22 @@ describe('keeping it', () => {
     expect(await t.sql`SELECT count(*)::int AS n FROM guest_keep_attempts WHERE account_id=${account.id}`).toEqual([{ n: 10 }]);
   });
 
+  it('keeps even when asking for the first hunch fails', async () => {
+    await t.sql.unsafe(`CREATE FUNCTION refuse_hunch_jobs() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN IF NEW.type = 'generate_hunch' THEN RAISE EXCEPTION 'synthetic hunch enqueue failure'; END IF; RETURN NEW; END $$`);
+    await t.sql.unsafe(`CREATE TRIGGER refuse_hunch_jobs BEFORE INSERT ON background_jobs FOR EACH ROW EXECUTE FUNCTION refuse_hunch_jobs()`);
+    try {
+      const { browser, account } = await guest();
+      expect((await keepByPassword(browser, `${randomUUID()}@example.test`)).status).toBe(200);
+      expect(await t.sql`SELECT guest_expires_at FROM accounts WHERE id=${account.id}`).toEqual([{ guest_expires_at: null }]);
+      expect(await t.sql`SELECT id FROM background_jobs WHERE type = 'generate_hunch'`).toHaveLength(0);
+      expect((await browser.get('/api/auth/me')).status).toBe(200);
+    } finally {
+      await t.sql.unsafe(`DROP TRIGGER refuse_hunch_jobs ON background_jobs`);
+      await t.sql.unsafe(`DROP FUNCTION refuse_hunch_jobs()`);
+    }
+  });
+
   it('prunes asks past the hour, on the guest\'s next ask and in the daily sweep', async () => {
     const { browser, account } = await guest();
     await t.sql`INSERT INTO guest_keep_attempts(account_id, created_at) SELECT ${account.id}, now() - interval '2 hours' FROM generate_series(1, 10)`;

@@ -758,15 +758,23 @@ export function hunchJobKey(profileId: string): string {
  */
 export async function enqueueProfileHunch(profileId: string,
   transaction?: Pick<ReturnType<typeof getDb>, "execute" | "select">, options: { immediate?: boolean } = {}): Promise<EnqueueResult | null> {
-  if (await hasLiveReading(transaction ?? getDb(), profileId)) return null;
-  return upsertProfileHunch(profileId, transaction, options);
+  return askForProfileHunch(profileId, transaction ?? getDb(), options);
 }
 
-/* THE ONE PLACE a hunch is asked for, so the one place a first visit not
-   yet kept is refused one (`guest-profile.ts`): every path comes here. */
-async function upsertProfileHunch(profileId: string, transaction?: Pick<ReturnType<typeof getDb>, "execute">,
-  options: { immediate?: boolean } = {}): Promise<EnqueueResult | null> {
-  if (await profileIsGuest(transaction ?? getDb(), profileId)) return null;
+/* THE ONE PATH every hunch ask takes, cheapest refusal first: never for a
+   first visit not yet kept (`guest-profile.ts`), then not while a reading
+   is live, then (after an attachment read) only for a save the hunch would
+   read. */
+async function askForProfileHunch(profileId: string, db: Pick<ReturnType<typeof getDb>, "execute" | "select">,
+  options: { immediate?: boolean; forSave?: string } = {}): Promise<EnqueueResult | null> {
+  if (await profileIsGuest(db, profileId)) return null;
+  if (await hasLiveReading(db, profileId)) return null;
+  if (options.forSave && !(await hunchWindowIds(db as ReturnType<typeof getDb>, profileId)).includes(options.forSave)) return null;
+  return upsertProfileHunch(profileId, db, options);
+}
+
+function upsertProfileHunch(profileId: string, transaction?: Pick<ReturnType<typeof getDb>, "execute">,
+  options: { immediate?: boolean } = {}): Promise<EnqueueResult> {
   return enqueueKeyedJob({ profileId, type: "generate_hunch", payload: { burst: true }, idempotencyKey: hunchJobKey(profileId),
     runAfter: new Date(Date.now() + (options.immediate ? 0 : HUNCH_BURST_MS)), rerunAfterMs: HUNCH_BURST_MS,
     ...(options.immediate ? { pullEarlier: true } : {}) }, transaction);
@@ -787,10 +795,7 @@ export async function enqueueHunchAfterSave(profileId: string,
  * old one asks nothing.
  */
 export async function enqueueHunchAfterEnrichment(profileId: string, inspirationId: string): Promise<EnqueueResult | null> {
-  const db = getDb();
-  if (await hasLiveReading(db, profileId)) return null;
-  if (!(await hunchWindowIds(db, profileId)).includes(inspirationId)) return null;
-  return upsertProfileHunch(profileId);
+  return askForProfileHunch(profileId, getDb(), { forSave: inspirationId });
 }
 
 /** The one job a save's reaction is, by save. */

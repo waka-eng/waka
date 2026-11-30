@@ -264,8 +264,14 @@ export async function keepGuestAccount(tx: Tx, input: {
   if (!profile) throw new Error('A guest account without its human profile');
   /* NOW IT IS A PERSON'S MEMORY: one hunch is asked for at once, so their
      first home has a guess about what they saved (a guest is never asked
-     one). The caller wakes the worker once this commits. */
-  await enqueueProfileHunch(profile.id, tx, { immediate: true });
+     one). In a savepoint: the keep never fails because the ask did; it is
+     only a guess, and the next save asks again. The caller wakes the worker
+     once this commits. */
+  try {
+    await tx.transaction((inner) => enqueueProfileHunch(profile.id, inner, { immediate: true }));
+  } catch {
+    console.warn('[first-visit] the hunch after a keep could not be asked for; the keep stands');
+  }
   return { kept: true, profileId: profile.id, email };
 }
 
