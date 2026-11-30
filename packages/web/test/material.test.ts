@@ -59,13 +59,14 @@ describe("the material", () => {
   it("is worn by the bar, the sheets, the held cards and the bubble", () => {
     expect(rule(".waka-home-bar-pill,\n.waka-home-bar-chat")).toContain("background: var(--mat-raised)");
     expect(rule(".waka-week-sheet")).toContain("background: var(--mat-sheet)");
-    /* The inspirations days card (2026-11-30) is the night, barely warmed and
-       nearly opaque so the dimmed home stays behind it, and catches the
-       moonline on its top edge. */
+    /* The inspirations days (2026-11-30) are the night, barely warmed, and
+       fill the whole window: the founder took the card away ("This box makes
+       it very 답답해"), so no corners and no shadow come back. */
     const claims = read("claims.css");
     const card = claims.slice(claims.indexOf(".waka-over.waka-days-card {"), claims.indexOf("}", claims.indexOf(".waka-over.waka-days-card {")));
     expect(card).toContain("var(--mat-night)");
-    expect(card).toContain("inset 0 1px 0 color-mix(in srgb, var(--mat-warm) 7%, transparent)");
+    expect(card).toContain("width: 100%; height: 100%");
+    expect(card).toContain("border-radius: 0; box-shadow: none");
     expect(rule(".waka-held-card")).toContain("background: var(--mat-card)");
     expect(rule(".waka-held-card")).toContain("border: 0");
     /* The sentence sits in the middle of the LIT card: the shaded foot gets

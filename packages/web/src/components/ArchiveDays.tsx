@@ -110,57 +110,65 @@ export function goToDay(from: Element | null, key: string): void {
 }
 
 /**
+ * AN ELEMENT'S REAL HEIGHT, OBSERVED (Law 6), written as a custom property on
+ * the nearest `holder` around it (or the node itself), and removed again when
+ * the node goes. `offsetHeight`, not the bounding box: the days grow out of
+ * what opened them, and a transform mid-flight is not the layout height.
+ */
+export function useObservedHeight(node: HTMLElement | null, name: string, holder?: string): void {
+  useLayoutEffect(() => {
+    const on = node ? holder ? node.parentElement?.closest<HTMLElement>(holder) ?? null : node : null;
+    if (!node || !on) return undefined;
+    const write = () => on.style.setProperty(name, `${node.offsetHeight}px`);
+    write();
+    if (typeof ResizeObserver !== "function") return () => on.style.removeProperty(name);
+    const watch = new ResizeObserver(write);
+    watch.observe(node);
+    return () => { watch.disconnect(); on.style.removeProperty(name); };
+  }, [node, name, holder]);
+}
+
+/**
  * ═══ ON A PHONE, THE TOP STAYS (founder's phone board, 2026-11-30) ═══
  * The month you are in, its lights and the tag chips are pinned while the
- * thread scrolls under them; search is a glyph that opens into the field.
- * One block, fed the month the thread is showing (`onActiveMonth`).
+ * thread scrolls under them; search is a glyph beside the month that opens
+ * into the field. The pinned block itself, and the search, are the caller's
+ * (`SavesOverlay` keeps the field in one place in every layout); this is
+ * what goes in it, fed the month the thread is showing (`onActiveMonth`).
  */
-export function DaysPin({ month, now, locale, onDay, find, finding = false, chips }: {
+export function DaysPin({ month, now, locale, onDay, finding = false, chips }: {
   month: ArchiveMonth<Inspiration>;
   now: number;
   locale: SupportedLocale;
   onDay: (key: string) => void;
-  /** The search glyph, or the field it opened into. */
-  find: ReactNode;
   /** The field is open, and takes the month's place in the row. */
   finding?: boolean;
   chips: ReactNode;
 }): JSX.Element {
-  /* THE PIN'S REAL HEIGHT, observed (Law 6): a pressed day lands just under
-     it, so the thread's targets keep this much clear (`--days-pin-h`). */
-  const pin = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const node = pin.current, card = node?.closest<HTMLElement>(".waka-days-card");
-    if (!node || !card) return undefined;
-    const write = () => card.style.setProperty("--days-pin-h", `${Math.ceil(node.getBoundingClientRect().height)}px`);
-    write();
-    if (typeof ResizeObserver !== "function") return () => card.style.removeProperty("--days-pin-h");
-    const watch = new ResizeObserver(write);
-    watch.observe(node);
-    return () => { watch.disconnect(); card.style.removeProperty("--days-pin-h"); };
-  }, []);
   return (
-    <div className="waka-days-pin" ref={pin}>
-      <div className="waka-days-pin-row">
-        {finding ? null : <h3 className="waka-days-month-name">{monthWords(month.ms, now, locale)}</h3>}
-        {find}
-      </div>
+    <>
+      {finding ? null : <h3 className="waka-days-month-name">{monthWords(month.ms, now, locale)}</h3>}
       <MonthLights month={month} now={now} locale={locale} onDay={onDay} />
       {chips}
-    </div>
+    </>
   );
 }
 
-export function ArchiveDays({ rows, now, locale, onOpen, earlier, onEarlier, emptyNow = false, pinned = false, onActiveMonth }: {
+/** A month's name and lights, held under the top on a desk while its days
+    scroll; its height is the month's own (`--days-month-h` on its section),
+    so a day pressed in it lands just under it. */
+function HeldMonth({ children }: { children: ReactNode }): JSX.Element {
+  const [node, setNode] = useState<HTMLDivElement | null>(null);
+  useObservedHeight(node, "--days-month-h", ".waka-days-month");
+  return <div className="waka-days-month-top" ref={setNode}>{children}</div>;
+}
+
+export function ArchiveDays({ rows, now, locale, onOpen, emptyNow = false, pinned = false, onActiveMonth }: {
   /** Newest first, already filtered by whatever search or tag is on. */
   rows: readonly Inspiration[];
   now: number;
   locale: SupportedLocale;
   onOpen: (row: Inspiration) => void;
-  /** More of the archive is behind the server's cursor. */
-  earlier: boolean;
-  /** Read the next page of the archive. */
-  onEarlier: () => Promise<void> | void;
   /** Draw this month's strip, unlit, when there is nothing at all yet. */
   emptyNow?: boolean;
   /** A phone: each month's own name and lights give way to the pinned top
@@ -168,24 +176,9 @@ export function ArchiveDays({ rows, now, locale, onOpen, earlier, onEarlier, emp
   pinned?: boolean;
   onActiveMonth?: (key: string) => void;
 }): JSX.Element {
-  const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const months = useMemo<ArchiveMonth<Inspiration>[]>(() => emptyNow ? daysMonths(rows, now) : archiveMonths(rows, now), [rows, emptyNow, now]);
   const today = dayKey(now);
   const root = useRef<HTMLDivElement>(null);
-  /* "EARLIER MONTHS" PRESSED ON THE LAST MONTH LOADED reads the next page
-     and, when THAT read has finished, goes to the month it brought, if it
-     brought one. A read that failed, or brought only more of the same
-     month, ends the wait: a later page the thread loads on its own never
-     moves anybody (code review, 2026-11-30). */
-  const [settled, setSettled] = useState<{ after: string } | null>(null);
-  useEffect(() => {
-    if (!settled) return;
-    setSettled(null);
-    const at = months.findIndex((month) => month.key === settled.after);
-    const next = at >= 0 ? months[at + 1] : undefined;
-    if (next) goTo(root.current?.querySelector<HTMLElement>(`[data-month="${next.key}"] .waka-days-month-name`) ?? null);
-  }, [months, settled]);
-
   /* WHICH MONTH THE THREAD IS SHOWING, for the pinned top: the first month
      still reaching below the pin. Read on every scroll and resize,
      never once. */
@@ -207,34 +200,27 @@ export function ArchiveDays({ rows, now, locale, onOpen, earlier, onEarlier, emp
     return () => { scroller.removeEventListener("scroll", read); window.removeEventListener("resize", read); };
   }, [pinned, months]);
 
-  const toEarlier = (index: number) => {
-    const next = months[index + 1];
-    if (next) {
-      goTo(root.current?.querySelector<HTMLElement>(`[data-month="${next.key}"] .waka-days-month-name`) ?? null);
-      return;
-    }
-    const after = months[index]!.key;
-    void Promise.resolve(onEarlier()).catch(() => undefined).then(() => setSettled({ after }));
-  };
-
   return (
     <div className="waka-days-months" ref={root}>
       {months.map((month, index) => {
         const name = monthWords(month.ms, now, locale);
-        const more = Boolean(months[index + 1]) || earlier;
         return (
           <section key={month.key} className="waka-days-month" data-month={month.key} aria-label={name}>
             {/* On a phone the pin names the month the thread is in; where a new
                 month begins under it, a quiet word says so in the thread. */}
             {pinned && index > 0 ? <h3 className="waka-days-month-mark">{name}</h3> : null}
-            {pinned ? null : <>
+            {/* On a desk the month's name and its lights are held together
+                under the pinned search and chips while the month's days
+                scroll under them; scrolling on brings the next month up to
+                take its place (founder, 2026-11-30: "I do like the scrolling
+                experience ... let the user scroll", so no "Earlier months"). */}
+            {pinned ? null : <HeldMonth>
               <header className="waka-days-month-head">
-                <h3 className="waka-days-month-name" tabIndex={-1}>{name}</h3>
-                {more ? <button type="button" className="waka-days-earlier" onClick={() => toEarlier(index)}>{say("worldDaysEarlier")}</button> : null}
+                <h3 className="waka-days-month-name">{name}</h3>
               </header>
               <MonthLights month={month} now={now} locale={locale} legend={index === 0}
                 onDay={(key) => goToDay(root.current, key)} />
-            </>}
+            </HeldMonth>}
             {month.days.length ? (
               <div className="waka-days-thread">
                 {month.days.map((day) => (

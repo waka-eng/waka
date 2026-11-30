@@ -11,14 +11,18 @@
  *     real button), a quiet day is faint (not a control), today is marked;
  *     a busier day is a brighter step, and the strip prints NO numeral;
  *   - several saves on one day sit in that day's one row;
- *   - a lit day and "Earlier months" go where they say;
+ *   - a lit day goes where it says; scrolling, not a button, reaches older
+ *     months, and reading on never stalls with the end still in view;
+ *   - the top held while the thread scrolls is one element in every layout;
  *   - Escape, the dimmed home and "Back to now" each close it, once;
  *   - focus arrives inside, is held there, and goes home to the opener;
  *   - Korean reads as Korean.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/data` (the archive's rows are
- * fixtures; reading them is a network act) and the clock (`Date`, so "today"
- * is a known day). The archive mounts through `helpers/archive` (Home's
+ * fixtures; reading them is a network act), `lib/api` (only the server's
+ * search, read under a tag, for the same reason), `IntersectionObserver`
+ * (jsdom has none; the stand-in reports where the end of the thread is, as
+ * a browser does) and the clock (`Date`, so "today" is a known day). The archive mounts through `helpers/archive` (Home's
  * recorder provider, real); the real `SavesOverlay`, `ArchiveDays` and
  * `DialogSurface` run.
  */
@@ -35,10 +39,32 @@ const state = vi.hoisted(() => ({
      with a cursor: rows, or an error to throw. */
   older: null as null | Array<Record<string, unknown>> | Error,
   olderGate: null as null | Promise<void>,
+  /* Pages after the first, each read with the cursor `p<n>`, the next
+     cursor given while there is a page after it. */
+  pages: null as null | Array<Array<Record<string, unknown>>>,
+  reads: [] as Array<string | undefined>,
+  /* The server's search (a tag): pages read with `s<n>`. */
+  searchPages: [] as Array<Array<Record<string, unknown>>>,
+}));
+vi.mock('../src/lib/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/lib/api')>()),
+  fetchInspirationPage: async (options: { cursor?: string }) => {
+    const at = options.cursor ? Number(options.cursor.slice(1)) : 0;
+    const page = state.searchPages[at] ?? [];
+    const rows = page.map(row => ({ id: row.id, textPreview: row.preview, kind: null, source: 'human', createdAt: new Date(row.capturedMs as number).toISOString(), updatedAt: new Date(row.capturedMs as number).toISOString(), attachmentSummary: [], reflectionCount: 0, category: row.category }));
+    return { inspirations: rows, total: state.searchPages.flat().length, ...(at + 1 < state.searchPages.length ? { nextCursor: `s${at + 1}` } : {}) };
+  },
 }));
 vi.mock('../src/lib/data', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/data')>()),
   loadInspirations: async (_profile: unknown, options?: { page?: { cursor?: string } }) => {
+    state.reads.push(options?.page?.cursor);
+    if (state.pages) {
+      const cursor = options?.page?.cursor;
+      const at = cursor ? Number(cursor.slice(1)) : -1;
+      const rows = at < 0 ? state.rows : state.pages[at]!;
+      return { inspirations: rows, total: 99, short: false, ...(at + 1 < state.pages.length ? { nextCursor: `p${at + 1}` } : {}) };
+    }
     if (state.older && options?.page?.cursor) {
       await state.olderGate;
       if (state.older instanceof Error) throw state.older;
@@ -53,11 +79,28 @@ vi.mock('../src/lib/data', async (importOriginal) => ({
 const on = (month: number, day: number, hour = 12) => new Date(2026, month, day, hour).getTime();
 const save = (id: string, at: number, preview = `Words of ${id}`) => ({ id, preview, capturedMs: at, updatedMs: at, category: null, attachments: [], isPublic: false, kind: null, source: 'human', reflectionCount: 0 });
 
+/* THE END OF THE THREAD, WATCHED. jsdom has no IntersectionObserver; this
+   one answers as a browser does: observing reports where the end is NOW
+   (`endInView`), and `reach()` is the end scrolling into the margin. */
+const endInView = { value: false };
+const ends: EndWatch[] = [];
+class EndWatch {
+  private watched = new Set<Element>();
+  constructor(private readonly said: (entries: Array<{ isIntersecting: boolean; target: Element }>) => void) { ends.push(this); }
+  observe(node: Element) { this.watched.add(node); const now = endInView.value; queueMicrotask(() => { if (this.watched.has(node)) this.said([{ isIntersecting: now, target: node }]); }); }
+  unobserve(node: Element) { this.watched.delete(node); }
+  disconnect() { this.watched.clear(); }
+  takeRecords() { return []; }
+  reach() { for (const node of this.watched) this.said([{ isIntersecting: true, target: node }]); }
+}
+
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
-  state.older = null; state.olderGate = null;
+  state.older = null; state.olderGate = null; state.pages = null; state.reads = []; state.searchPages = [];
+  ends.length = 0; endInView.value = false;
+  vi.stubGlobal('IntersectionObserver', EndWatch);
   vi.setSystemTime(new Date(2026, 10, 30, 15));
   /* Oldest first, as the archive's reader hands them over. */
   state.rows = [
@@ -69,7 +112,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
-afterEach(async () => { await act(async () => root.unmount()); host.remove(); document.body.innerHTML = ''; vi.useRealTimers(); });
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); document.body.innerHTML = ''; vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 async function settle() { for (let turn = 0; turn < 10; turn += 1) await act(async () => { await Promise.resolve(); }); }
 async function show(props: Partial<Parameters<typeof Archive>[0]> = {}) {
@@ -138,13 +181,19 @@ describe('the thread', () => {
     expect(date.scrollIntoView).toHaveBeenCalled();
   });
 
-  it('goes to the month before on "Earlier months"', async () => {
+  it('has no "Earlier months": scrolling is the way between months', async () => {
+    /* Founder, 2026-11-30: "'Earlier months' is kind of ugly ... I do like
+       the scrolling experience, so maybe we don't even need it." */
     await show();
-    const earlier = month('2026-11').querySelector<HTMLButtonElement>('.waka-days-earlier')!;
-    expect(earlier.textContent).toBe('Earlier months');
-    await act(async () => earlier.click());
-    expect(document.activeElement).toBe(month('2026-10').querySelector('.waka-days-month-name'));
-    expect(month('2026-10').querySelector('.waka-days-earlier'), 'nothing is earlier than the first month').toBeNull();
+    expect(month('2026-10'), 'the month before is not on the thread').not.toBeNull();
+    expect(host.querySelector('.waka-days-earlier')).toBeNull();
+    expect(host.textContent).not.toContain('Earlier months');
+  });
+
+  it('says what a light is once, on the first month only', async () => {
+    await show();
+    expect(host.querySelectorAll('.waka-days-legend')).toHaveLength(1);
+    expect(month('2026-11').querySelector('.waka-days-legend')).not.toBeNull();
   });
 
   it('opens a save into its note on a press', async () => {
@@ -210,6 +259,112 @@ describe('closing, and focus', () => {
   });
 });
 
+describe('reading on as the thread nears its end (code review, 2026-11-30)', () => {
+  const october = [save('oct-12', on(9, 12))], september = [save('sep-4', on(8, 4))];
+
+  it('reads the next page when the end scrolls near, with no button pressed', async () => {
+    state.rows = state.rows.filter(row => String(row.id).startsWith('nov'));
+    state.pages = [october];
+    await show();
+    expect(month('2026-10'), 'read before the end came near').toBeNull();
+    const watch = ends.at(-1)!;
+    await act(async () => watch.reach()); await settle();
+    expect(month('2026-10'), 'the end came near and nothing was read').not.toBeNull();
+    expect(state.reads).toEqual([undefined, 'p0']);
+  });
+
+  it('keeps reading while a tall window still shows the end, and stops when there is no more', async () => {
+    state.rows = state.rows.filter(row => String(row.id).startsWith('nov'));
+    state.pages = [october, september];
+    endInView.value = true;
+    await show(); await settle();
+    expect(month('2026-10')).not.toBeNull();
+    expect(month('2026-09'), 'the end stayed in view and reading stalled').not.toBeNull();
+    expect(state.reads).toEqual([undefined, 'p0', 'p1']);
+  });
+
+  it('reaches older months under a tag that hides most of a page', async () => {
+    vi.useRealTimers();
+    state.rows = state.rows.map((row, at) => ({ ...row, category: at === 6 ? 'Walks' : 'Work' }));
+    state.searchPages = [[{ ...save('nov-29', on(10, 29)), category: 'Walks' }], [{ ...save('oct-2', on(9, 2)), category: 'Walks' }]];
+    await show();
+    endInView.value = true;
+    await act(async () => [...host.querySelectorAll<HTMLButtonElement>('.waka-tab')].find(tab => tab.textContent === 'Walks')!.click());
+    for (let turn = 0; turn < 20 && !host.querySelector('[data-month="2026-10"]'); turn += 1) await act(async () => { await new Promise(go => setTimeout(go, 50)); });
+    expect(month('2026-10'), 'one row under the tag, the end in view, and the older month never came').not.toBeNull();
+  });
+});
+
+describe('what is held at the top, in every layout (code review, 2026-11-30)', () => {
+  /* A media query that can be answered either way, and changed. */
+  function widths(phone: boolean) {
+    const lists = new Set<{ matches: boolean; said: Set<() => void> }>();
+    const was = window.matchMedia;
+    window.matchMedia = ((query: string) => {
+      const list = { matches: query.includes('max-width: 900px') && phone, said: new Set<() => void>(), media: query, query };
+      lists.add(list);
+      return { get matches() { return query.includes('max-width: 900px') && phone; }, media: query, onchange: null, dispatchEvent: () => false,
+        addEventListener: (_: string, go: () => void) => list.said.add(go), removeEventListener: (_: string, go: () => void) => list.said.delete(go),
+        addListener: (go: () => void) => list.said.add(go), removeListener: (go: () => void) => list.said.delete(go) };
+    }) as unknown as typeof window.matchMedia;
+    return {
+      set: async (next: boolean) => { phone = next; await act(async () => { for (const list of lists) for (const go of list.said) go(); }); },
+      restore: () => { window.matchMedia = was; },
+    };
+  }
+
+  it('keeps the same search field, focus and words across the phone width', async () => {
+    const width = widths(false);
+    try {
+      await show();
+      const input = host.querySelector<HTMLInputElement>('.waka-over-search')!;
+      input.focus();
+      await act(async () => { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!; set.call(input, 'walk'); input.dispatchEvent(new Event('input', { bubbles: true })); });
+      await width.set(true);
+      expect(host.querySelector('.waka-days-pin'), 'the phone\'s pin did not come').not.toBeNull();
+      expect(host.querySelector('.waka-over-search'), 'the field was remounted').toBe(input);
+      expect(document.activeElement).toBe(input);
+      await width.set(false);
+      expect(host.querySelector('.waka-over-search')).toBe(input);
+      expect(input.value).toBe('walk');
+    } finally { width.restore(); }
+  });
+
+  it('holds nothing of its own in Trash, on a phone or a desk: the shelf\'s head is held', async () => {
+    for (const phone of [true, false]) {
+      const width = widths(phone);
+      try {
+        await show({ viewState: { query: '', category: null, onShelf: true, scrollTop: 0 } });
+        const top = host.querySelector<HTMLElement>('.waka-days-top')!;
+        expect(top.className, `a held top in Trash (${phone ? 'phone' : 'desk'})`).toBe('waka-days-top');
+        expect(host.querySelector('.waka-days-card > .waka-days-shelf-head')).not.toBeNull();
+        await act(async () => root.render(<></>));
+      } finally { width.restore(); }
+    }
+  });
+
+  it('gives a row back its focus after its note, brought into view only as far as it needs', async () => {
+    let closeNote: (() => void) | null = null;
+    await show({ onNoteOpen: close => { closeNote = close; } });
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-save="nov-3a"]')!.click()); await settle();
+    const scrolled = vi.mocked(Element.prototype.scrollIntoView); scrolled.mockClear();
+    await act(async () => closeNote!()); await settle();
+    const row = host.querySelector('[data-save="nov-3a"]');
+    expect(document.activeElement).toBe(row);
+    expect(scrolled.mock.contexts.includes(row), 'focus came back to a row that may sit under the held top').toBe(true);
+    expect(scrolled.mock.calls.at(-1)?.[0]).toEqual({ block: 'nearest' });
+  });
+
+  it('holds each month\'s own name and lights, and measures each on its own month', async () => {
+    await show();
+    for (const key of ['2026-11', '2026-10']) {
+      const held = month(key).querySelector('.waka-days-month-top');
+      expect(held?.parentElement, `${key}'s held block is not its own`).toBe(month(key));
+      expect(month(key).style.getPropertyValue('--days-month-h'), `${key} carries no height of its own`).not.toBe('');
+    }
+  });
+});
+
 describe('in Korean', () => {
   it('names months, days and the legend in Korean', async () => {
     await show({ locale: 'ko-KR', title: '저장한 메모' });
@@ -217,7 +372,23 @@ describe('in Korean', () => {
     expect(host.querySelector('.waka-days-date')?.textContent).toBe('29일 (일)');
     expect(host.querySelector('.waka-days-legend')?.textContent).toBe('빛 하나가 메모를 남긴 하루예요');
     expect(host.querySelector('.waka-days-now')?.textContent).toBe('지금으로 돌아가기');
-    expect(host.querySelector('.waka-days-earlier')?.textContent).toBe('지난 달');
+  });
+});
+
+describe('on a desk, the whole window with its top held', () => {
+  it('holds search and chips at the top, and each month\'s name, lights and legend under them', async () => {
+    state.rows = state.rows.map((row, at) => ({ ...row, category: at % 2 ? 'Walks' : 'Work' }));
+    await show();
+    const top = host.querySelector<HTMLElement>('.waka-days-card > .waka-days-top')!;
+    expect(top, 'no held top on a desk').not.toBeNull();
+    expect(top.querySelector('.waka-over-search')).not.toBeNull();
+    expect(top.querySelector('.waka-tabs')).not.toBeNull();
+    expect(host.querySelectorAll('.waka-tabs'), 'the chips are said once').toHaveLength(1);
+    const held = month('2026-11').querySelector<HTMLElement>('.waka-days-month-top')!;
+    expect(held.querySelector('.waka-days-month-name')?.textContent).toBe('November');
+    expect(held.querySelectorAll('.waka-days-light')).toHaveLength(30);
+    expect(held.querySelector('.waka-days-legend')).not.toBeNull();
+    expect(host.querySelector('.waka-days-pin'), 'the phone\'s pin on a desk').toBeNull();
   });
 });
 
@@ -251,32 +422,16 @@ describe('on a phone (≤900px), the top is pinned', () => {
 });
 
 describe('code review, 2026-11-30', () => {
-  it('goes to the month "Earlier months" brought, only when its own read finishes with one', async () => {
+  it('reads older months at the end of the thread without moving anybody', async () => {
     state.rows = state.rows.filter(row => String(row.id).startsWith('nov'));
-    state.older = new Error('offline');
-    await show();
-    const earlier = month('2026-11').querySelector<HTMLButtonElement>('.waka-days-earlier')!;
-    earlier.focus();
-    await act(async () => earlier.click()); await settle();
-    expect(document.activeElement, 'a failed read moved focus').toBe(earlier);
-    /* A later read the person did not ask to jump for brings October: nothing moves. */
     state.older = [save('oct-12', on(9, 12))];
+    await show();
+    const row = host.querySelector<HTMLButtonElement>('.waka-list-row')!;
+    row.focus();
     const more = [...host.querySelectorAll<HTMLButtonElement>('.waka-search-more button')][0]!;
     await act(async () => more.click()); await settle();
     expect(month('2026-10'), 'the next page did not land').not.toBeNull();
-    expect(document.activeElement, 'an unrelated read jumped to the month it brought').not.toBe(month('2026-10').querySelector('.waka-days-month-name'));
-  });
-
-  it('jumps once the read it waited for brings the month before', async () => {
-    state.rows = state.rows.filter(row => String(row.id).startsWith('nov'));
-    state.older = [save('oct-12', on(9, 12))];
-    let release!: () => void;
-    state.olderGate = new Promise<void>(go => { release = go; });
-    await show();
-    await act(async () => month('2026-11').querySelector<HTMLButtonElement>('.waka-days-earlier')!.click()); await settle();
-    expect(host.querySelector('[data-month="2026-10"]')).toBeNull();
-    await act(async () => { release(); }); await settle();
-    expect(document.activeElement).toBe(month('2026-10').querySelector('.waka-days-month-name'));
+    expect(document.activeElement, 'reading on jumped to the month it brought').not.toBe(month('2026-10').querySelector('.waka-days-month-name'));
   });
 
   it('puts a row brought back from Trash on its own day, never at the end', () => {

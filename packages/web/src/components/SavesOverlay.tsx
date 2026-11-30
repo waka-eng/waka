@@ -42,7 +42,7 @@
 import { InspirationRelevanceControl } from "./InspirationRelevanceControl";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from "react";
 
-import { ArchiveDays, DaysPin, daysMonths, goToDay } from "./ArchiveDays";
+import { ArchiveDays, DaysPin, daysMonths, goToDay, useObservedHeight } from "./ArchiveDays";
 import { DialogSurface } from "./DialogSurface";
 import { NotePage } from "./NotePage";
 import { SurfaceHeader, useNativeBack } from "./SurfaceHeader";
@@ -550,17 +550,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
     void load(false);
   }, [load]);
 
-  /* A press while the thread's own read is in flight waits for THAT read
-     rather than returning at once, so "Earlier months" goes where the page
-     it was waiting for lands. */
-  const archiveReading = useRef<Promise<void> | null>(null);
-  const moreArchive = (): Promise<void> => {
-    if (archivePaging.current) return archiveReading.current ?? Promise.resolve();
-    const reading = readMoreArchive();
-    archiveReading.current = reading;
-    return reading;
-  };
-  const readMoreArchive = async () => {
+  const moreArchive = async () => {
     if (!archiveCursor || archivePaging.current || phase !== 'ready') return;
     const controller = archiveRequest.current;
     archivePaging.current = true; setArchiveMoreBusy(true); setArchiveMoreFailed(false);
@@ -1377,8 +1367,9 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
     return () => { window.clearInterval(id); document.removeEventListener("visibilitychange", seen); };
   }, []);
 
-  /* A LIGHT PRESSED, OR "EARLIER MONTHS" ON THE LAST MONTH, reads the next
-     page; the thread then goes to what it brought. */
+  /* More of the archive is behind the server's cursor: the end of the
+     thread reads it as it scrolls near (founder, 2026-11-30, dropping
+     "Earlier months": "let the user scroll"). */
   const earlierArchive = !searching && !shelfOn && !focus && Boolean(archiveCursor) && phase === 'ready';
   /* THE END OF THE THREAD READS THE NEXT PAGE as it scrolls into view, the
      button beside it staying for a keyboard and for a read that failed. */
@@ -1389,15 +1380,30 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
     if (searching) { if (search.phase === 'ready' && search.cursor && !search.moreBusy && !search.moreFailed && !search.refreshing) void search.more(); return; }
     if (earlierArchive && !archiveMoreBusy && !archiveMoreFailed) void moreArchive();
   };
+  const endWatch = useRef<IntersectionObserver | null>(null);
   useEffect(() => {
     const node = endOfList.current, scroller = listScroll.ref.current;
     if (!node || !scroller || typeof IntersectionObserver !== 'function') return undefined;
     const watch = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) readOn.current(); }, { root: scroller, rootMargin: '0px 0px 240px 0px' });
     watch.observe(node);
-    return () => watch.disconnect();
+    endWatch.current = watch;
+    return () => { watch.disconnect(); if (endWatch.current === watch) endWatch.current = null; };
     /* The end and its scroller are new nodes whenever the card remounts (a
        note opened and closed) or the list gives way to Trash. */
   }, [open, shelfOn, listScroll.ref]);
+  /* AN END STILL IN VIEW KEEPS READING (code review, 2026-11-30). The
+     observer only speaks when the end CROSSES its margin, so a tall window
+     over a short page, or a tag that hides most of a page, left the end
+     sitting in view with nothing to say, and the older months never came.
+     Each time a page lands, the read settles or the filter changes, the end
+     is looked at again (observing anew reports where it is now), and reading
+     goes on until the end is out of reach or there is nothing more. */
+  useEffect(() => {
+    const watch = endWatch.current, node = endOfList.current;
+    if (!watch || !node) return;
+    watch.unobserve(node);
+    watch.observe(node);
+  }, [rows.length, shown.length, phase, archiveCursor, archiveMoreBusy, search.phase, search.cursor, search.moreBusy, query, category]);
 
   useLayoutEffect(() => {
     if (open || !cameFrom.current) return;
@@ -1406,6 +1412,9 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
     if (!row) { if (phase === 'ready') cameFrom.current = null; return; }
     cameFrom.current = null;
     row.focus({ preventScroll: true });
+    /* Back where it was, unless that is under the held top: then just far
+       enough to be seen (the scroller's padding is the held top's height). */
+    row.scrollIntoView?.({ block: 'nearest' });
   });
 
   /* ═══ ON A PHONE (≤900px), THE TOP IS PINNED (founder's phone board,
@@ -1416,6 +1425,10 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
   const findOpen = !pinned || finding || Boolean(query);
   const pinMonths = useMemo(() => daysMonths(shown, now), [shown, now]);
   const pinMonth = pinMonths.find(month => month.key === activeMonth) ?? pinMonths[0]!;
+  /* Held on a desk too, but never in Trash, whose own head is held. */
+  const held = !narrow && !shelfOn;
+  const [heldTop, setHeldTop] = useState<HTMLDivElement | null>(null);
+  useObservedHeight(pinned || held ? heldTop : null, "--days-top-h", ".waka-days-card");
   const findField = (
               <div className="waka-over-find">
                   {/* Decorative in the exact sense `aria-hidden` is for: it says
@@ -1495,6 +1508,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                   ))}
                 </div>
   ) : null;
+
 
   return (
     <>
@@ -1720,19 +1734,22 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
         </div>
       ) : (
         <>
-          {/* THE DIMMED HOME CLOSES IT: a press on the world behind is a press
-              back to it. Hidden from a screen reader, which has "Back to now"
-              and Escape; a scrim is not a control. */}
+          {/* THE DIM UNDER IT, while it grows out of what opened it and
+              shrinks back. Now the days fill the whole window on a desk as on
+              a phone (founder, 2026-11-30), nothing of the home is left
+              uncovered to press, so the way out is never a press outside:
+              it is "Back to now", Escape and the platform's back. Hidden from
+              a screen reader; a scrim is not a control. */}
           <button type="button" ref={scrim} className="waka-days-scrim" tabIndex={-1} aria-hidden="true" onClick={backOut} />
           <div className="waka-page waka-page--days">
-            {/* ═══ A CARD OVER THE DIMMED HOME, NOT A DRAWER (founder,
-                2026-11-30): "not a bottom-up drawer but a modal because it
-                looks a little weird [on] desktop. But I also feel like just
-                the plain modals we had before are ugly." The chosen design is
+            {/* ═══ THE WHOLE WINDOW, NOT A CARD (founder, 2026-11-30, of the
+                820 by 704 card on a desk: "Just make it fill the whole page.
+                This box makes it very 답답해."). The chosen design is still
                 "C · Days": the archive read by month and day, a strip of day
-                lights, a thread. It is a real dialog: focus is held inside,
-                Escape, the dimmed home and "Back to now" close it, and focus
-                goes back to what opened it. No X in a corner. */}
+                lights, a thread, now on the night itself in a centred column.
+                It is a real dialog: focus is held inside, Escape and "Back to
+                now" close it, and focus goes back to what opened it. No X in
+                a corner. */}
             <DialogSurface
               {...listScroll}
               className="waka-over waka-over--archive waka-days-card"
@@ -1752,16 +1769,29 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                   {onClearFocus ? <button type="button" className="waka-over-unfocus" onClick={onClearFocus}>{say("worldBubbleSeeAll")}</button> : null}
                 </p>
               ) : null}
-              {pinned ? (
-                <DaysPin month={pinMonth} now={now} locale={locale} chips={chips} finding={findOpen}
-                  onDay={(key) => goToDay(listScroll.ref.current, key)}
-                  find={findOpen ? findField : (
-                    <button type="button" className="waka-days-find-open" aria-label={say("worldInspirationsSearch")} onClick={() => setFinding(true)}>
-                      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
-                    </button>
-                  )} />
-              ) : findField}
-
+              {/* ═══ THE TOP, HELD WHILE THE THREAD SCROLLS (founder, 2026-11-30).
+                  On a phone it is the pin: the month the thread is in, a search
+                  glyph that opens into the field, the lights and the chips. On a
+                  desk ("Just make it fill the whole page. This box makes it very
+                  답답해.") it is search and the chips, with each month's name and
+                  lights held just under them (`ArchiveDays`). In Trash nothing
+                  here is held: the shelf's own head, with its "<", is.
+                  ONE ELEMENT IN EVERY LAYOUT, its class switched, and the field
+                  always its first child, so crossing the phone width while
+                  typing never remounts the input (code review, 2026-11-30). */}
+              <div ref={setHeldTop} className={`waka-days-top${pinned ? " waka-days-pin" : held ? " waka-days-top--held" : ""}`}>
+                {findOpen ? findField : (
+                  <button type="button" className="waka-days-find-open" aria-label={say("worldInspirationsSearch")} onClick={() => setFinding(true)}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+                  </button>
+                )}
+                {/* NO ALL / DELETED TABS (founder, 2026-11-26): tabs stand only
+                    for real categories, and only while there are two. */}
+                {pinned ? (
+                  <DaysPin month={pinMonth} now={now} locale={locale} chips={chips} finding={findOpen}
+                    onDay={(key) => goToDay(listScroll.ref.current, key)} />
+                ) : chips}
+              </div>
               {restored ? <div className="waka-restore-notice">
                 <span role="status">{say('worldInspirationRestored')}</span>
                 <button type="button" disabled={openingRestored} onClick={() => {
@@ -1777,12 +1807,6 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                 {restoredOpenFailed ? <span role="alert">{say('worldNoteOpenFailed')}</span> : null}
               </div> : null}
               {shelfLoadFailed ? <p className="waka-over-status" role="alert">{say('worldDeletedLoadFailed')} <button type="button" onClick={() => void loadShelf()}>{say('worldRetry')}</button></p> : null}
-              {/* The row divides nothing until there are two things to divide into. */}
-              {/* NO ALL / DELETED TABS (founder, 2026-11-26: "i dont like all and
-                  deleted as categories like this ... taking up so much space").
-                  Trash is a row at the list's end; tabs stand only for real
-                  categories, and only while there are two. */}
-              {pinned ? null : chips}
 
               {shelfOn ? (
                 <div className="waka-list waka-shelf">
@@ -1857,7 +1881,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                 <>
                   {/* NOTHING YET STILL HAS A MONTH: this month's strip, unlit, and
                       the plain sentence under it. */}
-                  {pinned ? null : <ArchiveDays rows={[]} now={now} locale={locale} onOpen={pressNote} earlier={false} onEarlier={moreArchive} emptyNow />}
+                  {pinned ? null : <ArchiveDays rows={[]} now={now} locale={locale} onOpen={pressNote} emptyNow />}
                   <p className="waka-over-status">{say("worldInspirationsEmpty")}</p>
                 </>
               ) : shown.length === 0 ? (
@@ -1878,7 +1902,6 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                 </p>
               ) : (
                 <ArchiveDays rows={shown} now={now} locale={locale} onOpen={pressNote}
-                  earlier={earlierArchive} onEarlier={moreArchive}
                   pinned={pinned} onActiveMonth={setActiveMonth} />
               )}
               {shelfOn ? null : <div ref={endOfList} className="waka-days-end" aria-hidden="true" />}
