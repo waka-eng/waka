@@ -102,6 +102,51 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
      this, and it answers both where its body is drawn and how to bring it to
      rest (`CompanionHandle`). */
   const creature = useRef<CompanionHandle | null>(null);
+  /* ═══ THE STAR STANDS ON THE CREATURE'S LINE, AS HOME'S DOES ═══════════
+     Home's star sits at the right, level with the creature (`--jar-char-mid`);
+     this one is its mirror at the left. It sat at the window's middle
+     instead, so it landed beside the third card, and the cards' column kept
+     a 60px lane on the left to stay clear of it: the cards stood right of
+     the creature on a phone (App Store capture, 2026-11-29). Level with the
+     creature it is above every card, so the column is centred again.
+
+     MEASURED, AND KEPT MEASURED (Law 6): the creature's box is read again
+     whenever the page's layout can move it, at its resting place in the
+     column (a scroll does not move the star; nothing moves unless the person
+     moved it). With no creature on the page (loading, a failed load) the
+     star keeps the window's middle. */
+  const pageRoot = useRef<HTMLDivElement | null>(null);
+  const [markAt, setMarkAt] = useState<number | null>(null);
+  useEffect(() => {
+    const root = pageRoot.current;
+    if (!root) return undefined;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const being = root.querySelector<HTMLElement>(".waka-over .waka-ground-being");
+      const box = being?.getBoundingClientRect();
+      if (!being || !box?.height) { setMarkAt(null); return; }
+      const scrolled = being.closest<HTMLElement>(".waka-over")?.scrollTop ?? 0;
+      setMarkAt(Math.round(box.top + box.height / 2 + scrolled));
+    };
+    const soon = () => { if (!frame) frame = requestAnimationFrame(measure); };
+    const sizes = typeof ResizeObserver === "function" ? new ResizeObserver(soon) : null;
+    const watchBeings = () => root.querySelectorAll(".waka-over, .waka-ground-being").forEach(node => sizes?.observe(node));
+    const tree = new MutationObserver(() => { watchBeings(); soon(); });
+    tree.observe(root, { childList: true, subtree: true });
+    watchBeings();
+    /* the page's arrival lifts it 8px into place: read it where it lands */
+    root.addEventListener("animationend", soon);
+    window.addEventListener("resize", soon);
+    soon();
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      sizes?.disconnect();
+      tree.disconnect();
+      root.removeEventListener("animationend", soon);
+      window.removeEventListener("resize", soon);
+    };
+  }, []);
   const pageCreature = useCallback((): CreatureSpot | null => creature.current?.spot() ?? null, []);
   const pull = useRef<{ id: number; x: number; y: number } | null>(null);
   /* LATCHED. The walk in is decided once, on arrival; the walk out arrives
@@ -225,7 +270,7 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
   }, [load]);
 
   return (
-    <div className={`waka-page waka-page--timeless${walking && walk ? ` waka-page--crossing waka-page--crossing-${walk.going}` : ""}${lightIn ? " waka-page--crossed" : ""}`}>
+    <div ref={pageRoot} className={`waka-page waka-page--timeless${walking && walk ? ` waka-page--crossing waka-page--crossing-${walk.going}` : ""}${lightIn ? " waka-page--crossed" : ""}`}>
       {/* TIME PASSING, ONCE, AS YOU ARRIVE — see `TimelessSky`. While the
           creature walks, the sky is what moves past it. */}
       <TimelessSky travel={walk ? { dir: walk.going === "in" ? 1 : -1, going: walk.going } : null} />
@@ -275,6 +320,7 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
           here. */}
       {walking ? null : <button type="button" className="waka-principles-spark waka-principles-spark--home"
         aria-label={say("worldBackHome")} title={say("worldBackHome")} data-jar-interactive="1" onClick={onClose}
+        style={markAt === null ? undefined : { top: `${markAt}px` }}
         onKeyDown={event => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); onClose(); } }}>
         <PrinciplesAsterisk />
       </button>}

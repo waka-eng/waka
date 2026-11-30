@@ -493,6 +493,14 @@
   isolation: isolate;
   justify-content: center;
   min-height: 112px;
+  /* THE MIDDLE THE EYE SEES, NOT THE BOX'S (2026-11-29, App Store capture:
+     "the text sits low, empty space above the sentence"). The card's light
+     falls from the top and its foot is shaded (`--mat-card-shadow`'s inset
+     12px/24px dark), so the card reads shorter at the bottom than its box,
+     and a sentence centred in the box sat low in the card. The padding gives
+     the foot back what the shade takes: 16 above, as before, and 24 below,
+     so the sentence rises 4px to the middle of the lit card. */
+  padding-block: var(--sp-16) var(--sp-24);
   border: 0;
   border-radius: var(--r-surface-plump);
   background: var(--mat-card);

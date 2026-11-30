@@ -1101,12 +1101,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const posterSaidRef = useRef(new Map<string, string>());
   /** A requested activity line or a short confirmation/error from an action. */
   const [charSay, setCharSayNow] = useState("");
-  type CompanionPrompt = 'reading' | 'review' | 'activity' | 'principles';
+  type CompanionPrompt = 'reading' | 'week' | 'review' | 'activity' | 'principles';
   const promptScope = `${storageScope?.accountId ?? ''}:${spaceKey(atWall)}`;
   const [promptChoice, setPromptChoice] = useState<{ scope: string; kind: CompanionPrompt }>(() => ({ scope: promptScope, kind: 'reading' }));
   const promptChoiceRef = useRef(promptChoice);
-  /* YOUR WEEK, IN ONE LINE (insight goal, phase 5): offered once a week by
-     the creature in the reading's place, and opened as a card. */
+  /* YOUR WEEK, IN ONE LINE (insight goal, phase 5): offered by the creature
+     as its own line, the one after the reading, and opened as a card. */
   const [weekOffer, setWeekOffer] = useState<ApiWeeklyLine | null>(null);
   const [weekCard, setWeekCard] = useState<ApiWeeklyLine | null>(null);
   /**
@@ -1774,8 +1774,14 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* NO "YOU HAVE N SAVED" LINE (founder, 2026-11-26, from the simplicity
      audit): the handle and a reading's "From n inspirations" already open
      the list, so a third way in was one too many. */
-  const promptLines = useMemo<CompanionPrompt[]>(() => ['reading', ...(canOfferReview ? ['review' as const] : []),
-    'activity', 'principles'], [canOfferReview]);
+  /* THE WEEK IS THE LINE AFTER THE READING, never in its place (2026-11-29:
+     the first load of every week opened on "Your week, in one line. See it"
+     instead of the reading, and only a reload brought the reading back,
+     because the offer took the reading's place the moment it arrived). One
+     more dot while there is a week to offer; the reading is always first. */
+  const offersWeek = weekOffer !== null && atWall.kind === 'self';
+  const promptLines = useMemo<CompanionPrompt[]>(() => ['reading', ...(offersWeek ? ['week' as const] : []),
+    ...(canOfferReview ? ['review' as const] : []), 'activity', 'principles'], [canOfferReview, offersWeek]);
   const companionPrompt = promptChoice.scope !== promptScope || !promptLines.includes(promptChoice.kind)
     ? 'reading' : promptChoice.kind;
   promptChoiceRef.current = { scope: promptScope, kind: companionPrompt };
@@ -2248,9 +2254,6 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       dissolveTimer.current = null;
       endDissolve();
       setDissolving(false);
-      /* A tap moves past the week's offer; it was made once this week. It
-         goes here, after its own dissolve, not before it. */
-      setWeekOffer(null);
       breathe();
       const chosen = { scope: promptScope, kind };
       promptChoiceRef.current = chosen;
@@ -8004,7 +8007,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
 
   /* ONCE A WEEK, FROM SUNDAY (local time). The week is named by its Sunday;
      the offer is remembered per profile, so it is made once, and only when
-     the server has something true to say (`fetchWeeklyLine` is null else). */
+     the server has something true to say (`fetchWeeklyLine` is null else).
+     MADE ONCE MEANS SEEN ONCE: the week is remembered as offered when its
+     line is on screen (below), not when it is fetched, so a week whose dot
+     nobody stepped to is still there on the next load of that week. */
   const weekScope = phase === 'ready' && atWall.kind === 'self' && !offline ? storageScope : null;
   useEffect(() => {
     if (!weekScope) return undefined;
@@ -8014,11 +8020,16 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const ask = new AbortController();
     void fetchWeeklyLine({ profile: weekScope.profileId }, ask.signal).then(week => {
       if (!week || ask.signal.aborted) return;
-      writeProfileText(weekScope, 'week:offered', weekKey);
       setWeekOffer(week);
     }).catch(() => undefined);
     return () => ask.abort();
   }, [weekScope]);
+  const weekShown = companionPrompt === 'week';
+  useEffect(() => {
+    if (!weekShown || !weekScope) return;
+    const sunday = new Date(); sunday.setDate(sunday.getDate() - sunday.getDay());
+    writeProfileText(weekScope, 'week:offered', `${sunday.getFullYear()}-${sunday.getMonth() + 1}-${sunday.getDate()}`);
+  }, [weekShown, weekScope]);
   /* ═══ THE NOTE BAR'S PARTS (design E3, Writing, PhotoNote) ═══════════════
      They stood in the dock's middle group; the notepad draws them now, in a
      slim row UNDER its words so the words get the whole width — mic on the
@@ -9982,8 +9993,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
               Each is the person's own press answered, over the visit. */}
           <IntroductionPreview intro={intro} locale={locale} />
           <IntroductionChat intro={intro} locale={locale} />
-          {!introSays && weekOffer && readingPlaceFree ? (
-            /* THE WEEK, OFFERED IN THE READING'S PLACE, once. */
+          {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'week' && weekOffer ? (
+            /* THE WEEK, ITS OWN LINE AFTER THE READING. */
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body">
                 <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldWeekOffer')} /></span>
@@ -9993,7 +10004,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               </span>
             </div>
           ) : null}
-          {!introSays && !weekOffer && readingPlaceFree ? (
+          {!introSays && readingPlaceFree ? (
             <>
               {/* NOT ON AN AGENT'S WALL. Founder, pressing the creature over
                   there and being offered "Feeling inspired? Save one.":

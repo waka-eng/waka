@@ -342,3 +342,31 @@ it('names the creature over the ground for the creature', async () => {
   expect(being?.getAttribute('aria-label')).toBe('WAKA');
   expect(document.getElementById(being!.getAttribute('aria-describedby')!)?.textContent).toBe('Light up WAKA');
 });
+
+/* THE STAR STANDS ON THE CREATURE'S LINE, AND THE CARDS ARE CENTRED UNDER IT
+   (App Store capture, 2026-11-29: the cards sat right of centre, the star at
+   the left beside the third card). The star's top is the page creature's
+   middle, read from its box; the cards' column keeps no lane for it. */
+it("stands the home star level with the page's creature, and keeps no lane beside the cards", async () => {
+  vi.mocked(fetchPrinciples).mockResolvedValue([PRINCIPLE]);
+  const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return (this.classList.contains("waka-ground-being")
+      ? { top: 40, bottom: 130, left: 175, right: 265, width: 90, height: 90, x: 175, y: 40 }
+      : { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0 }) as DOMRect;
+  });
+  try {
+    await act(async () => root.render(
+      <PrinciplesOverlay locale="en-US" profileId={PROFILE} title="Principles" onClose={() => {}} onOpen={() => {}} />,
+    ));
+    await act(async () => { await new Promise(done => requestAnimationFrame(() => done(undefined))); });
+    expect(host.querySelector(".waka-held-hero .waka-ground-being")).not.toBeNull();
+    expect(document.querySelector<HTMLElement>(".waka-principles-spark--home")?.style.top, "the star is not on the creature's line").toBe("85px");
+  } finally {
+    rect.mockRestore();
+  }
+  const { readFileSync } = await import("node:fs");
+  const { dirname, resolve } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const claims = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../src/styles/claims.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  expect(claims, "the cards' column keeps a lane for the star again").not.toMatch(/\.waka-page\.waka-page--timeless \.waka-over\s*\{[^}]*padding-inline/);
+});

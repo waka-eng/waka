@@ -2224,24 +2224,13 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   position: relative;
   z-index: 1;
 }
-/* THE HOME MARK'S LANE STAYS CLEAR (code review, 2026-11-19; geometry
-   2026-11-28). The home press is 44px wide, set 20px in from the window's
-   left edge (or its safe-area line), so the lane is 20 to 64. The column
-   starts at the page's 16px phone gutter or, on a wide window, where the
-   650px measure centres. At 390 this padding is 60, putting the cards'
-   edge at 76, 12px past the press; at 1280 the column starts at 315 and the
-   padding stays 24. The left padding is whatever keeps the cards 12px past
-   the press, never under the usual 24px; the right keeps the usual 24px, as
-   nothing sits there (code review, 2026-11-28). 6px became 12 when the
-   cards became held light with a soft shadow (founder, 2026-11-28: the
-   star "sits on the seam" between the first two cards): the star is fixed
-   at the window's middle, so as the list scrolls it passes every seam, and
-   only the lane beside the cards keeps it off them. */
-/* Two classes on the page, so it outranks the phone's one-gutter rule
-   (`.waka-over:not(.waka-over--note)`, later in this layer). */
-.waka-page.waka-page--timeless .waka-over {
-  padding-inline: max(var(--sp-24), calc(max(var(--sp-20), env(safe-area-inset-left, 0px)) + var(--waka-corner) + var(--sp-12) - max(var(--sp-16), (100vw - 650px) / 2))) var(--sp-24);
-}
+/* NO LANE FOR THE HOME MARK (2026-11-29). The cards' column kept a 60px
+   lane on its left so the star, fixed at the window's middle, never sat on
+   a card; on a phone that put the cards right of the creature above them
+   (App Store capture: "the cards sit right of centre"). The star now stands
+   on the creature's own line, as home's does (`PrinciplesOverlay`), above
+   every card, so the column keeps the page's usual, even gutters and is
+   centred under the creature on every width. */
 
 /* ═══ THE GROUND, BEFORE THE FIRST PRINCIPLE ═════════════════════════════
    Founder, 2026-10-15: "even the waiting time I wanted to have a very
@@ -8685,7 +8674,9 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 /* Principles' mark walks home (founder, 2026-11-19: "there should be the
    same star on the left to go back"). Fixed on the window; its z-index
    ranks it inside the page's own stacking context (`.waka-page` is fixed at
-   z 56), over the page's other children. */
+   z 56), over the page's other children. Its `top` is the page creature's
+   middle, written by `PrinciplesOverlay` as an inline style; 50% stands
+   only while the page has no creature (loading, a failed load). */
 .waka-principles-spark--home {
   position: fixed; z-index: 57; top: 50%;
   right: auto; left: max(var(--sp-20), env(safe-area-inset-left, 0px));

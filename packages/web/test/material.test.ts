@@ -61,6 +61,9 @@ describe("the material", () => {
     expect(rule(".waka-page.waka-page--sheet,\n.waka-week-sheet")).toContain("background: var(--mat-sheet)");
     expect(rule(".waka-held-card")).toContain("background: var(--mat-card)");
     expect(rule(".waka-held-card")).toContain("border: 0");
+    /* The sentence sits in the middle of the LIT card: the shaded foot gets
+       more padding than the top (2026-11-29, "the text sits low"). */
+    expect(rule(".waka-held-card")).toContain("padding-block: var(--sp-16) var(--sp-24)");
     expect(rule(".jar-char-bubble-body")).toContain("radial-gradient(120% 95% at 50% 28%");
   });
 
