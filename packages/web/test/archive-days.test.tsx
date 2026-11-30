@@ -138,13 +138,19 @@ describe('the thread', () => {
     expect(date.scrollIntoView).toHaveBeenCalled();
   });
 
-  it('goes to the month before on "Earlier months"', async () => {
+  it('has no "Earlier months": scrolling is the way between months', async () => {
+    /* Founder, 2026-11-30: "'Earlier months' is kind of ugly ... I do like
+       the scrolling experience, so maybe we don't even need it." */
     await show();
-    const earlier = month('2026-11').querySelector<HTMLButtonElement>('.waka-days-earlier')!;
-    expect(earlier.textContent).toBe('Earlier months');
-    await act(async () => earlier.click());
-    expect(document.activeElement).toBe(month('2026-10').querySelector('.waka-days-month-name'));
-    expect(month('2026-10').querySelector('.waka-days-earlier'), 'nothing is earlier than the first month').toBeNull();
+    expect(month('2026-10'), 'the month before is not on the thread').not.toBeNull();
+    expect(host.querySelector('.waka-days-earlier')).toBeNull();
+    expect(host.textContent).not.toContain('Earlier months');
+  });
+
+  it('says what a light is once, on the first month only', async () => {
+    await show();
+    expect(host.querySelectorAll('.waka-days-legend')).toHaveLength(1);
+    expect(month('2026-11').querySelector('.waka-days-legend')).not.toBeNull();
   });
 
   it('opens a save into its note on a press', async () => {
@@ -217,7 +223,23 @@ describe('in Korean', () => {
     expect(host.querySelector('.waka-days-date')?.textContent).toBe('29일 (일)');
     expect(host.querySelector('.waka-days-legend')?.textContent).toBe('빛 하나가 메모를 남긴 하루예요');
     expect(host.querySelector('.waka-days-now')?.textContent).toBe('지금으로 돌아가기');
-    expect(host.querySelector('.waka-days-earlier')?.textContent).toBe('지난 달');
+  });
+});
+
+describe('on a desk, the whole window with its top held', () => {
+  it('holds search and chips at the top, and each month\'s name, lights and legend under them', async () => {
+    state.rows = state.rows.map((row, at) => ({ ...row, category: at % 2 ? 'Walks' : 'Work' }));
+    await show();
+    const top = host.querySelector<HTMLElement>('.waka-days-card > .waka-days-top')!;
+    expect(top, 'no held top on a desk').not.toBeNull();
+    expect(top.querySelector('.waka-over-search')).not.toBeNull();
+    expect(top.querySelector('.waka-tabs')).not.toBeNull();
+    expect(host.querySelectorAll('.waka-tabs'), 'the chips are said once').toHaveLength(1);
+    const held = month('2026-11').querySelector<HTMLElement>('.waka-days-month-top')!;
+    expect(held.querySelector('.waka-days-month-name')?.textContent).toBe('November');
+    expect(held.querySelectorAll('.waka-days-light')).toHaveLength(30);
+    expect(held.querySelector('.waka-days-legend')).not.toBeNull();
+    expect(host.querySelector('.waka-days-pin'), 'the phone\'s pin on a desk').toBeNull();
   });
 });
 
@@ -251,32 +273,16 @@ describe('on a phone (≤900px), the top is pinned', () => {
 });
 
 describe('code review, 2026-11-30', () => {
-  it('goes to the month "Earlier months" brought, only when its own read finishes with one', async () => {
+  it('reads older months at the end of the thread without moving anybody', async () => {
     state.rows = state.rows.filter(row => String(row.id).startsWith('nov'));
-    state.older = new Error('offline');
-    await show();
-    const earlier = month('2026-11').querySelector<HTMLButtonElement>('.waka-days-earlier')!;
-    earlier.focus();
-    await act(async () => earlier.click()); await settle();
-    expect(document.activeElement, 'a failed read moved focus').toBe(earlier);
-    /* A later read the person did not ask to jump for brings October: nothing moves. */
     state.older = [save('oct-12', on(9, 12))];
+    await show();
+    const row = host.querySelector<HTMLButtonElement>('.waka-list-row')!;
+    row.focus();
     const more = [...host.querySelectorAll<HTMLButtonElement>('.waka-search-more button')][0]!;
     await act(async () => more.click()); await settle();
     expect(month('2026-10'), 'the next page did not land').not.toBeNull();
-    expect(document.activeElement, 'an unrelated read jumped to the month it brought').not.toBe(month('2026-10').querySelector('.waka-days-month-name'));
-  });
-
-  it('jumps once the read it waited for brings the month before', async () => {
-    state.rows = state.rows.filter(row => String(row.id).startsWith('nov'));
-    state.older = [save('oct-12', on(9, 12))];
-    let release!: () => void;
-    state.olderGate = new Promise<void>(go => { release = go; });
-    await show();
-    await act(async () => month('2026-11').querySelector<HTMLButtonElement>('.waka-days-earlier')!.click()); await settle();
-    expect(host.querySelector('[data-month="2026-10"]')).toBeNull();
-    await act(async () => { release(); }); await settle();
-    expect(document.activeElement).toBe(month('2026-10').querySelector('.waka-days-month-name'));
+    expect(document.activeElement, 'reading on jumped to the month it brought').not.toBe(month('2026-10').querySelector('.waka-days-month-name'));
   });
 
   it('puts a row brought back from Trash on its own day, never at the end', () => {
