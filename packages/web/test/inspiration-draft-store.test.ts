@@ -43,6 +43,14 @@ it('keeps where the media sit beside the words, and lifts a first-version draft\
   });
   expect(raw).toMatchObject({ text: 'Title\nwords', revision: 1, placements: [{ afterChar: 5, ids: [photo] }] });
 });
+/* "Open as a page" once wrote a bare line break at the start of the words. */
+it('drops one leading empty line an older page left, moving what sat after it up', async () => {
+  const photo = '33333333-3333-4333-8333-333333333333';
+  const media = [{ id: photo, type: 'image' as const, name: 'Photo.png', blob: new Blob(['p'], { type: 'image/png' }) }];
+  const draft = { ...newInspirationDraft('\nA thought\nmore'), revision: 1, media, placements: [{ afterChar: 10, ids: [photo] }] };
+  await writeInspirationDraft(scope, draft, 0);
+  expect(await loadInspirationDraft(scope, draft.id)).toMatchObject({ text: 'A thought\nmore', placements: [{ afterChar: 9, ids: [photo] }] });
+});
 it('treats a draft whose media did not survive as empty, marks and placements included', async () => {
   const gone = '22222222-2222-4222-8222-222222222222';
   await writeInspirationDraft(scope, { ...newInspirationDraft(''), revision: 1, placements: [{ afterChar: -1, ids: [gone] }] }, 0);

@@ -241,6 +241,16 @@ export function liftLegacyMarks(text: string, mediaIds: ReadonlySet<string>): { 
   return { text: kept.join('\n'), placements };
 }
 
+/**
+ * "Open as a page", for a while, made room for a title by writing a bare
+ * line break at the start of the words. Read on load, once: that one
+ * leading empty line goes, and what sat after it moves up with it.
+ */
+export function dropLeadingBlankLine(text: string, placements: readonly Placement[] = []): { text: string; placements: Placement[] } {
+  if (!text.startsWith('\n')) return { text, placements: [...placements] };
+  return { text: text.slice(1), placements: placements.map(placement => ({ ...placement, afterChar: placement.afterChar <= 0 ? -1 : placement.afterChar - 1 })) };
+}
+
 /** The text journal (`localStorage`) has no media to check marks against:
     a line that is U+FFFC and nothing but media ids (UUIDs) is a mark. */
 export function forgetLegacyMarks(text: string): string {

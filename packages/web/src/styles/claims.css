@@ -9651,10 +9651,6 @@ body .jar-seek.jar-inspiration-composer[data-jar-chrome][data-visual-viewport] {
 .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-compose-page {
   flex: 1 1 auto; max-width: none; width: 100%; margin: 0; padding: 0 0 var(--sp-24); gap: var(--sp-18);
 }
-/* The empty line waiting under a picture takes no room until it is in use. */
-.jar-seek.jar-inspiration-composer .waka-compose-block:has(> [data-tail]:not(:focus)) {
-  height: 0; margin-top: calc(-1 * var(--sp-18)); overflow: hidden;
-}
 .jar-seek.jar-inspiration-composer .waka-compose-day { margin: 0; color: var(--compose-quiet); font-size: var(--t-ui); font-weight: 400; }
 /* THE BAR: one floating pill at the foot of the page. Its presses are dim
    glyphs; Later is a quiet word; Save is the outlined pebble with a lit
@@ -9742,7 +9738,6 @@ body .jar-seek.jar-inspiration-composer[data-jar-chrome][data-visual-viewport] {
     width: 100%; padding: calc(var(--sp-20) + env(safe-area-inset-top)) var(--sp-22) 0; gap: var(--sp-14);
   }
   .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-compose-page { gap: var(--sp-14); }
-  .jar-seek.jar-inspiration-composer .waka-compose-block:has(> [data-tail]:not(:focus)) { margin-top: calc(-1 * var(--sp-14)); }
   /* ON THE KEYBOARD: the page is the visual viewport (below), so the foot
      of the column is the top of the keys; with them closed it sits on the
      safe area. */
@@ -9753,14 +9748,23 @@ body .jar-seek.jar-inspiration-composer[data-jar-chrome][data-visual-viewport] {
   .jar-seek.jar-inspiration-composer .waka-note-bar .waka-note-bar-tools::after { display: none; }
   .jar-seek.jar-inspiration-composer .waka-note-bar .waka-note-bar-state { flex: 1 1 auto; }
   /* Later and Save at the row's end, the pebble inside the bar. */
-  .jar-seek.jar-inspiration-composer .waka-compose-later { margin-inline-start: auto; padding: 0 var(--sp-10); }
-  .jar-seek.jar-inspiration-composer .waka-note-bar .waka-compose-save.waka-dock-tool { padding: 0 var(--sp-20); }
+  .jar-seek.jar-inspiration-composer .waka-compose-later { margin-inline-start: auto; padding: 0 var(--sp-8); }
+  .jar-seek.jar-inspiration-composer .waka-note-bar .waka-compose-save.waka-dock-tool { padding: 0 var(--sp-18); }
   .jar-seek.jar-inspiration-composer .waka-compose-page .jar-tile .jar-tile-x { opacity: 0.8; }
   .jar-seek.jar-inspiration-composer .waka-compose-pictures[data-count="3"] .jar-tile,
   .jar-seek.jar-inspiration-composer .waka-compose-pictures[data-count="2"] .jar-tile { height: calc(var(--sp-96) + var(--sp-56) - var(--sp-2)); }
   .jar-seek.jar-inspiration-composer .waka-compose-lead .jar-tile img { max-height: 50vh; }
   .jar-seek.jar-inspiration-composer .waka-compose-pictures.waka-compose-pictures--lead[data-count="2"] .jar-tile { height: min(32vh, 16rem); }
 }
+/* MEASURED (Playwright, touch, 2026-11-30, at 360x780 and 390x844): Photos,
+   Camera, Voice and More (4 x 44px with 4px gaps), Later and the Save pebble
+   need 340px inside the bar's padding; at 360 the bar holds 324px. Under
+   375px Camera moves into More, so the row is Photos, Voice, More, Later,
+   Save, and every target stays 44px with the pebble inside. */
+@media (max-width: 374px) {
+  .jar-seek.jar-inspiration-composer .waka-dock-tool.waka-compose-camera { display: none; }
+}
+
 @media (hover: none) {
   .jar-seek.jar-inspiration-composer .waka-compose-page .jar-tile .jar-tile-x { opacity: 0.8; }
 }

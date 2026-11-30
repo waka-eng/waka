@@ -83,10 +83,10 @@ export function NoteBarAttach(props: {
   between?: ReactNode;
   /** Opens the same choosers from somewhere else on the page (the "/" menu),
       still inside that press's own gesture. */
-  openers?: Ref<{ photos: () => void; files: () => void }>;
+  openers?: Ref<{ photos: () => void; files: () => void; camera: () => void }>;
 }): JSX.Element {
   const photos = useRef<HTMLInputElement>(null), files = useRef<HTMLInputElement>(null), camera = useRef<HTMLInputElement>(null);
-  useImperativeHandle(props.openers, () => ({ photos: () => photos.current?.click(), files: () => files.current?.click() }), []);
+  useImperativeHandle(props.openers, () => ({ photos: () => photos.current?.click(), files: () => files.current?.click(), camera: () => camera.current?.click() }), []);
   const take = (handle?: (picked: File[]) => void) => (event: { target: HTMLInputElement }) => {
     const picked = [...event.target.files ?? []]; event.target.value = '';
     if (picked.length) handle?.(picked);

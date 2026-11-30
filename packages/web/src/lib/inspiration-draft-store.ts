@@ -1,6 +1,6 @@
 import { profileStorageKey, type ProfileStorageScope } from './profile-storage';
 import { isMobileBuild } from './platform';
-import { forgetLegacyMarks, liftLegacyMarks, type Placement } from './compose-blocks';
+import { dropLeadingBlankLine, forgetLegacyMarks, liftLegacyMarks, type Placement } from './compose-blocks';
 
 export interface InspirationDraftMedia {
   id: string;
@@ -99,7 +99,8 @@ function readStored(value: unknown, owner: string): StoredDraft | null {
      lines in the words; they leave the words here, once, as placements. */
   const lifted = liftLegacyMarks(row.text, new Set(media.map(item => item.id)));
   /* A mark naming media that did not survive (a failed write) is not words. */
-  const text = forgetLegacyMarks(lifted.text), placements = [...(row.placements ?? []), ...lifted.placements];
+  const opened = dropLeadingBlankLine(forgetLegacyMarks(lifted.text), [...(row.placements ?? []), ...lifted.placements]);
+  const text = opened.text, placements = opened.placements;
   const recordingCandidate = row.recordingCandidate ? restoreMedia(row.recordingCandidate) : row.recordingCandidate;
   if (recordingCandidate && (recordingCandidate.type !== 'audio' || typeof recordingCandidate.id !== 'string' ||
     (recordingCandidate.name !== undefined && typeof recordingCandidate.name !== 'string') || !(recordingCandidate.blob instanceof Blob))) throw new Error('Unverifiable recording draft');

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** WHAT THIS MOCKS, AND WHY (gate G6): `URL` supplies `URL.createObjectURL` and
- * `URL.revokeObjectURL` for jsdom's missing blob transport. Hook results
+ * `URL.revokeObjectURL` for jsdom's missing blob transport; `navigator` (its
+ * clipboard) for the one Paste case. Hook results
  * are passed as props; the composer, event handling and controls run unchanged.
  * `helpers/note-top-row` replaces nothing: it is a DOM query over the tree
  * this suite rendered itself, shared with `one-note.test.tsx` so the two ask
@@ -545,4 +546,27 @@ it('moves focus into More, and Escape or a press outside closes only the menu', 
   await act(async () => more.click());
   await act(async () => host.querySelector('.waka-compose-paper')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
   expect(host.querySelector('.waka-compose-more-menu'), 'a press outside did not close the menu').toBeNull();
+});
+
+/* Code review, 2026-11-30: Paste in More pastes where the person was
+   writing, though the menu took focus, and gives that field focus back. */
+it('pastes from More at the field and caret written in before the menu opened', async () => {
+  props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
+  props.media = []; props.text = 'before after'; await mount();
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { read: async () => [], readText: async () => 'PASTED ' } });
+  const field = host.querySelector<HTMLTextAreaElement>('.waka-compose-field')!;
+  await act(async () => { field.focus(); field.setSelectionRange(7, 7); });
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="More"]')!.click());
+  expect(document.activeElement?.getAttribute('role'), 'the menu did not take focus').toBe('menuitem');
+  await act(async () => { [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(node => node.textContent === 'Paste')!.click(); await Promise.resolve(); await Promise.resolve(); });
+  expect(props.onText).toHaveBeenLastCalledWith('before PASTEDafter', 13);
+  expect(document.activeElement, 'focus did not go back to the field').toBe(host.querySelector('.waka-compose-field'));
+});
+
+/* Code review, 2026-11-30: the leave question put away while dictation
+   listens gives focus to the listening view's Done, never to the page body. */
+it('returns focus to Done after the leave question while listening', async () => {
+  props.text = 'Keep me'; props.onStay = vi.fn(); props.listening = { onDone: vi.fn() }; props.asking = true; await mount();
+  props.asking = false; await mount();
+  expect(document.activeElement, 'focus fell to the page').toBe(host.querySelector('.waka-listening-done'));
 });

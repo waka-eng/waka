@@ -415,7 +415,11 @@ export function InspirationComposer(props: {
   useEffect(() => {
     if (wasAsking.current && !asking) {
       setDiscardFailed(false);
-      document.querySelector<HTMLButtonElement>('.waka-compose-later')?.focus();
+      /* Back to the way out the person can see: Later in the bar, or, while
+         the listening view covers it, that view's Done; else the words. */
+      (document.querySelector<HTMLElement>('.jar-inspiration-composer .waka-listening-done')
+        ?? document.querySelector<HTMLElement>('.jar-inspiration-composer .waka-compose-later')
+        ?? document.querySelector<HTMLElement>('.jar-inspiration-composer .waka-compose-field'))?.focus();
     }
     wasAsking.current = asking;
   }, [asking]);
@@ -431,7 +435,7 @@ export function InspirationComposer(props: {
   const bodyRef = useRef<HTMLDivElement>(null);
   /* The share that arrived from another app keeps its two acts; the
      creature's question over it went (no creature on this page). */
-  const attach = useRef<{ photos: () => void; files: () => void }>(null);
+  const attach = useRef<{ photos: () => void; files: () => void; camera: () => void }>(null);
   const micBox = useRef<HTMLSpanElement>(null);
   /* THE "/" MENU'S PICTURE, FILE AND VOICE are the bar's own presses,
      pressed from the menu inside the same keystroke, so the chooser and
@@ -445,9 +449,16 @@ export function InspirationComposer(props: {
   /* PASTE AS A PRESS (phones, where a long-press is the only other way):
      reads the clipboard when the browser allows it, pictures first; when
      it does not, the field takes focus so the system paste is one press. */
+  /* THE FIELD AND CARET A PASTE IS FOR (code review, 2026-11-30): the last
+     field written in and where its caret was, remembered when More opens,
+     before the menu takes focus. */
+  const lastField = useRef<HTMLTextAreaElement | null>(null);
+  const pasteTarget = useRef<{ field: HTMLTextAreaElement; start: number; end: number } | null>(null);
   const pasteFromClipboard = async () => {
-    const field = bodyRef.current?.querySelector<HTMLTextAreaElement>('.waka-compose-field:focus')
+    const target = pasteTarget.current?.field.isConnected ? pasteTarget.current : null;
+    const field = target?.field ?? bodyRef.current?.querySelector<HTMLTextAreaElement>('.waka-compose-field:focus')
       ?? [...(bodyRef.current?.querySelectorAll<HTMLTextAreaElement>('.waka-compose-field') ?? [])].pop();
+    if (field) { field.focus(); if (target) field.setSelectionRange(target.start, target.end); }
     try {
       const items = await navigator.clipboard.read();
       const files: File[] = [];
@@ -460,9 +471,19 @@ export function InspirationComposer(props: {
       if (words && field) {
         field.focus();
         const at = field.selectionStart, end = field.selectionEnd;
-        const data = new DataTransfer(); data.setData('text/plain', words);
-        const event = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true });
-        if (field.dispatchEvent(event)) { field.setRangeText(words, at, end, 'end'); field.dispatchEvent(new Event('input', { bubbles: true })); }
+        /* Through the page's own paste first (a link on an empty line becomes
+           its card); where a synthetic paste cannot be made, as text. */
+        let handled = false;
+        try {
+          const data = new DataTransfer(); data.setData('text/plain', words);
+          handled = !field.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+        } catch { handled = false; }
+        if (!handled) {
+          const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+          const next = field.value.slice(0, at) + words + field.value.slice(end);
+          set?.call(field, next); field.setSelectionRange(at + words.length, at + words.length);
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+        }
       }
     } catch { field?.focus(); }
   };
@@ -519,12 +540,23 @@ export function InspirationComposer(props: {
   const titled = firstLine.trim().length > 0 && firstLine.length <= 80 && props.text.includes('\n');
   const page = useRef<ComposeActions>(null);
   const [more, setMore] = useState(false);
+  /* Under 375px (see the stylesheet's MEASURED note), Camera is in More. */
+  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(max-width: 374px)').matches));
+  useEffect(() => {
+    const query = typeof window !== 'undefined' ? window.matchMedia?.('(max-width: 374px)') : undefined;
+    if (!query) return undefined;
+    const update = () => setNarrow(query.matches);
+    query.addEventListener?.('change', update);
+    return () => query.removeEventListener?.('change', update);
+  }, []);
   const moreButton = useRef<HTMLButtonElement>(null), moreMenu = useRef<HTMLSpanElement>(null);
   /* ═══ MORE IS A MENU, AND BEHAVES LIKE ONE (code review, 2026-11-30) ═══
      Opening it puts focus on its first item; Escape closes it (and only
      it) and gives focus back to More; a press anywhere outside closes it. */
   useEffect(() => {
     if (!more) return undefined;
+    const field = lastField.current;
+    pasteTarget.current = field?.isConnected ? { field, start: field.selectionStart, end: field.selectionEnd } : null;
     moreMenu.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
     const outside = (event: PointerEvent) => {
       if (moreMenu.current?.contains(event.target as Node) || moreButton.current?.contains(event.target as Node)) return;
@@ -564,7 +596,8 @@ export function InspirationComposer(props: {
         action bar at the bottom") ═══ The way out is "Later", in the bar,
         just before Save, on a desk and a phone alike; Escape is Later too.
         The day is the column's own quiet first line. */}
-    <div ref={bodyRef} className="jar-composer-body">
+    <div ref={bodyRef} className="jar-composer-body"
+      onFocus={event => { if (event.target instanceof HTMLTextAreaElement && event.target.classList.contains('waka-compose-field')) lastField.current = event.target; }}>
     {/* A PRESS ON THE PAPER'S EMPTY PART WRITES AT ITS END: the line waiting
         under a picture takes no room until it is in use, so the paper
         itself is where you tap to carry on. */}
@@ -715,7 +748,7 @@ export function InspirationComposer(props: {
          the same element on both. */
       tools={props.noteBar ? <>
         <NoteBarAttach photoLabel={say('worldAddPhoto')} fileLabel={say('worldAddFile')} disabled={blocked} multiple
-          cameraLabel={say('worldComposeCamera')} openers={attach} cameraClassName="waka-compose-phone" fileClassName="waka-compose-desk"
+          cameraLabel={say('worldComposeCamera')} openers={attach} cameraClassName="waka-compose-phone waka-compose-camera" fileClassName="waka-compose-desk"
           between={<>
             <span ref={micBox} className="waka-compose-mic">{props.noteBar.mic}</span>
             <button type="button" className="waka-dock-tool waka-compose-desk" aria-label={say('worldComposeAddLink')} disabled={blocked}
@@ -734,6 +767,10 @@ export function InspirationComposer(props: {
                 }}>
                 {/* PASTE LIVES HERE ON A PHONE: at 390 the row has room for
                     four tools, Later and Save, and no more. */}
+                {/* On the narrowest phones Camera moves in here too (the bar's is
+                    hidden under 375px by the stylesheet; this item is drawn only
+                    then, so the menu's first item is always one you can see). */}
+                {narrow ? <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); attach.current?.camera(); }}><HomeActionIcon kind="camera" />{say('worldComposeCamera')}</button> : null}
                 <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); void pasteFromClipboard(); }}><HomeActionIcon kind="paste" />{say('worldComposePaste')}</button>
                 <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); page.current?.add('link'); }}><HomeActionIcon kind="link" />{say('worldComposeSlashLink')}</button>
                 <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); attach.current?.files(); }}><HomeActionIcon kind="file" />{say('worldComposeSlashFile')}</button>

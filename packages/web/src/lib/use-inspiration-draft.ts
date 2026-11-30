@@ -4,12 +4,12 @@ import type { MessageKey } from './i18n';
 import { loadInspirationDraft, newInspirationDraft, settleInspirationMediaDraft, writeInspirationDraft,
   type InspirationDraft, type InspirationDraftMedia } from './inspiration-draft-store';
 import { profileStorageKey, readProfileText, writeProfileText, type ProfileStorageScope } from './profile-storage';
-import { forgetLegacyMarks, remapPlacements, samePlacements, type Placement } from './compose-blocks';
+import { dropLeadingBlankLine, forgetLegacyMarks, remapPlacements, samePlacements, type Placement } from './compose-blocks';
 
 /** The text journal's words, without a mark the first writing page left there. */
 /* Read without a mark a first-version page left there. Pure: the journal
    itself is cleaned once, in the load effect below. */
-const journal = (scope: ProfileStorageScope | null) => forgetLegacyMarks(readProfileText(scope, 'draft'));
+const journal = (scope: ProfileStorageScope | null) => dropLeadingBlankLine(forgetLegacyMarks(readProfileText(scope, 'draft'))).text;
 
 /** Failed durable writes stay queued for explicit retry. CAS conflicts never
  * overwrite another tab's words or files. `error` is a catalogue key (see
@@ -33,7 +33,7 @@ export function useInspirationDraft(scope: ProfileStorageScope | null) {
     /* A mark in the text journal is taken out AT THE SOURCE, once, before
        any settle or restore reads it (code review, 2026-11-30). */
     const raw = readProfileText(scope, 'draft');
-    if (forgetLegacyMarks(raw) !== raw) writeProfileText(scope, 'draft', forgetLegacyMarks(raw));
+    if (journal(scope) !== raw) writeProfileText(scope, 'draft', journal(scope));
     let preferred: string | undefined;
     try { preferred = pointer ? sessionStorage.getItem(pointer) ?? undefined : undefined; } catch { /* recover by owner */ }
     void loadInspirationDraft(scope, preferred).then((stored) => {

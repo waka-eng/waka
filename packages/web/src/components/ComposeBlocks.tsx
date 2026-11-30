@@ -169,9 +169,21 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
   const linkAsk = useRef(0);
   const caret = useRef(props.text.length);
   const pending = useRef<number | null>(null);
+  const page = useRef<HTMLDivElement>(null);
+  /* ONE MEASURE: what a field holds and how it is drawn; one refit for a
+     field, and one for all of them (the layout effect, the width observer
+     and the font listener all use these). */
+  const measureKey = (node: HTMLTextAreaElement) => `${node.className}\u0000${node.value}`;
+  const refit = (key: string, node: HTMLTextAreaElement) => { measured.current.set(key, measureKey(node)); fit(node); };
+  const refitAll = () => { for (const [key, node] of nodes.current) refit(key, node); };
   const [slash, setSlash] = useState<{ active: number } | null>(null);
   const write = (text: string, at: number) => {
-    caret.current = at; pending.current = at;
+    /* The caret is carried to another field only for an edit made from a
+       field on this page (Enter in a quote, Backspace joining two lines):
+       never for a picture arriving or an answer landing later, which would
+       pull focus from wherever the person has gone since. */
+    caret.current = at;
+    pending.current = page.current?.contains(document.activeElement) ? at : null;
     const line = text.lastIndexOf('\n', at - 1) + 1;
     setTyping(linkLineUrl(text.slice(line, text.indexOf('\n', at) === -1 ? text.length : text.indexOf('\n', at))) ? line : null);
     setSlash(slashAt(text, at) ? { active: 0 } : null);
@@ -191,7 +203,20 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
   const readOnlyNow = useRef(props.readOnly); readOnlyNow.current = props.readOnly;
   useEffect(() => {
     const ids = mediaIds.split(' ').filter(Boolean);
-    if (!known.current) { known.current = new Set(ids); return; }
+    if (!known.current) {
+      known.current = new Set(ids);
+      /* ═══ WHAT WAS ALREADY HERE LEADS, AS A PLACE (code review, 2026-11-30) ═══
+         Media a draft opens with and no place for (a share, a photo from the
+         home bar, an older draft) becomes a placement before the first line,
+         once, so typing can never demote it and the next picture joins it. */
+      const unplaced = ids.filter(id => !placedMediaIds(props.placements).has(id));
+      if (unplaced.length) props.onPlacements(current => {
+        const placed = placedMediaIds(current);
+        const still = unplaced.filter(id => !placed.has(id));
+        return still.length ? [{ afterChar: -1, ids: still }, ...current] : current;
+      });
+      return;
+    }
     const before = known.current;
     const arrivedNow = ids.filter(id => !before.has(id));
     const gone = [...before].some(id => !ids.includes(id));
@@ -207,9 +232,6 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
       const kept = gone ? prunePlacements(current, liveIds) : current;
       return arrived.length ? placeMedia(text, Math.min(at, text.length), arrived, kept) : kept;
     });
-    /* The field the caret was in may be re-drawn below a picture that now
-       leads; the caret is put back where the words say it is. */
-    if (arrivedNow.length) pending.current = at;
   }, [mediaIds]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* THE CARET FOLLOWS THE TEXT ACROSS FIELDS. An edit that splits or joins
@@ -219,21 +241,18 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
     /* ONE OWNER OF EVERY FIELD'S HEIGHT, AND ONLY THE FIELDS THAT CHANGED
        are measured: the one being typed in, and any just drawn. A change
        of width re-measures all of them (the observer below). */
-    for (const [key, node] of nodes.current) {
-      /* A field is measured when what it holds changed, for any reason (a
-         keystroke, dictation, a share, a re-split), or when it is new. */
-      /* What it holds AND how it is drawn: a line that becomes the larger
-         first line changes size without changing a character. */
-      const state = `${node.className}\u0000${node.value}`;
-      if (measured.current.get(key) === state && node.style.height) continue;
-      measured.current.set(key, state); fit(node);
-    }
+    /* A field is measured when what it holds or how it is drawn changed
+       (a keystroke, dictation, a share, the first line drawn larger), or
+       when it is new. */
+    for (const [key, node] of nodes.current) if (measured.current.get(key) !== measureKey(node) || !node.style.height) refit(key, node);
     for (const key of measured.current.keys()) if (!nodes.current.has(key)) measured.current.delete(key);
     /* A field gone takes its ref callback with it. */
     for (const key of refs.current.keys()) if (!nodes.current.has(key)) refs.current.delete(key);
     const at = pending.current;
     if (at === null) return;
     pending.current = null;
+    /* Never from somewhere the person has gone since (the link field, a menu). */
+    if (document.activeElement && document.activeElement !== document.body && !page.current?.contains(document.activeElement)) return;
     const found = blockAt(blocks, at);
     if (!found) return;
     const node = fields.current.get(found.index);
@@ -244,7 +263,6 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
     node.setSelectionRange(found.local, found.local);
   });
 
-  const page = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const node = page.current;
     if (!node || typeof ResizeObserver === 'undefined') return undefined;
@@ -252,15 +270,14 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
     const observer = new ResizeObserver(() => {
       if (node.clientWidth === width) return;
       width = node.clientWidth;
-      for (const [key, field] of nodes.current) { measured.current.set(key, `${field.className}\u0000${field.value}`); fit(field); }
+      refitAll();
     });
     observer.observe(node);
     /* A face that arrives after a field was measured changes its height
        without changing its width or its words: measure again then. */
     const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
-    const refit = () => { for (const [key, field] of nodes.current) { measured.current.set(key, `${field.className}\u0000${field.value}`); fit(field); } };
-    fonts?.addEventListener?.('loadingdone', refit);
-    return () => { observer.disconnect(); fonts?.removeEventListener?.('loadingdone', refit); };
+    fonts?.addEventListener?.('loadingdone', refitAll);
+    return () => { observer.disconnect(); fonts?.removeEventListener?.('loadingdone', refitAll); };
   }, []);
 
   /* Where the page opens: an empty page at the title, a draft at its end. */
@@ -336,7 +353,7 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
         if (props.onTextFrom) props.onTextFrom(text => {
           if (!mounted.current || draftKey.current !== draft || readOnlyNow.current) return null;
           const next = into(text);
-          caret.current = next.caret; pending.current = next.caret;
+          caret.current = next.caret;
           return next;
         });
         else { const next = into(live.current); write(next.text, next.caret); }
@@ -422,7 +439,9 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
      past two, the first leads and the rest sit as a grid under it. The
      words come under it, invited by their own line. */
   const leadAt = blocks[0]?.kind === 'media' && blocks[0].ids.some(id => byId.get(id)?.type === 'image') ? 0 : -1;
-  const looseLeads = leadAt < 0 && !props.text.trim() && placed.size === 0 && loose.some(item => item.type === 'image');
+  /* Until the one-time placement above lands, what has no place is drawn
+     where it is about to be: leading. */
+  const looseLeads = leadAt < 0 && loose.some(item => item.type === 'image');
   const leading = leadAt === 0 || looseLeads;
   const grid = (items: InspirationDraftMedia[], key: string, lead = false) => {
     const pictures = items.filter(item => item.type === 'image');
@@ -454,17 +473,19 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
      the first line, where a picture-first page would put it. */
   const looseGrid = loose.length ? <Fragment key="loose">{grid(loose, 'loose', looseLeads)}
     {firstPicture < 0 && loose.some(item => item.type === 'image') ? props.afterFirstPicture : null}</Fragment> : null;
-  const looseFirst = looseLeads || blocks[0]?.kind !== 'title';
   return <div ref={page} className="waka-compose-page" data-lead={leading ? '1' : undefined}>
-    {looseFirst ? looseGrid : null}
-    {blocks.flatMap((block, index) => [renderBlock(block, index), !looseFirst && index === 0 && block.kind === 'title' ? looseGrid : null])}
+    {looseGrid}
+    {blocks.map((block, index) => renderBlock(block, index))}
   </div>;
 
   function renderBlock(block: ComposeBlock, index: number) {
       /* The tail and the words that replace it are ONE field, so the first
          character typed under a picture (a Hangul jamo mid-composition
          included) never re-mounts the field it is being typed into. */
-      const key = keyOf(block.kind === 'tail' ? 'text' : block.kind);
+      /* THE FIRST FIELD IS ALWAYS 'first' (code review, 2026-11-30): a
+         picture arriving above it, or its line becoming the larger first
+         line, never re-mounts the field being typed in. */
+      const key = isEditable(block) && index === editableIndexes[0] ? 'first' : keyOf(block.kind === 'tail' ? 'text' : block.kind);
       if (block.kind === 'media') {
         const items = block.ids.flatMap(id => byId.get(id) ? [byId.get(id)!] : []);
         if (!items.length) return null;
@@ -491,7 +512,9 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
          whitespace a draft left in it (a "\n" from an older page). */
       const placeholder = leading && index === editableIndexes[0] && !props.text.trim() ? say('worldComposeLeadPlaceholder')
         : kind === 'title' ? (props.text.trim() ? undefined : say('worldComposeBodyPlaceholder'))
-        : index === firstBody && bodyEmpty && titled ? say('worldComposeBodyPlaceholder') : undefined;
+        : index === firstBody && bodyEmpty && titled ? say('worldComposeBodyPlaceholder')
+        /* The one field on a page of links and pictures says it is one. */
+        : kind === 'tail' && editableIndexes.length === 1 ? say('worldComposeBodyPlaceholder') : undefined;
       byIndex.current.set(index, key);
       return <div key={key} className="waka-compose-block">
         <textarea
@@ -515,7 +538,8 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
           }}
           onKeyDown={event => keyDown(event, block, index)}
           onPaste={event => paste(event, block)}
-          onBlur={() => { setSlash(null); }} />
+          /* Only the field the menu is open in closes it by losing focus. */
+          onBlur={() => { if (blockAt(blocks, caret.current)?.index === index) setSlash(null); }} />
         {slash && blockAt(blocks, caret.current)?.index === index ? <SlashMenu locale={props.locale} active={slash.active}
           onHover={active => setSlash({ active })} onPick={choice => pick(choice)} /> : null}
       </div>;

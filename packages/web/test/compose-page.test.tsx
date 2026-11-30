@@ -342,6 +342,38 @@ describe('the page, drawn', () => {
     expect(host.querySelector('.waka-compose-pictures img')?.getAttribute('alt')).toBe('p.png');
   });
 
+  /* Code review, 2026-11-30: the first field keeps one identity whatever it
+     is drawn as, so a picture arriving above it never re-mounts it. */
+  it('keeps the first field the same element when a picture comes to lead above it', async () => {
+    await show('');
+    const first = fields()[0]!;
+    await act(async () => root.render(<Page key={shown} initial="" media={[picture('p')]} />));
+    expect(host.querySelector('.waka-compose-lead'), 'the picture does not lead').not.toBeNull();
+    expect(fields()[0], 'the field was re-mounted under the picture').toBe(first);
+  });
+
+  /* Code review, 2026-11-30: media already in a draft with no place becomes
+     a leading placement, once; typing never demotes it, and the next picture
+     joins it. */
+  it('turns what a draft opened with into a lead that typing keeps and the next picture joins', async () => {
+    await act(async () => root.render(<Page key={shown += 1} initial="" media={[picture('p')]} />));
+    expect(placed.at(-1)).toEqual([{ afterChar: -1, ids: ['p'] }]);
+    await type(fields()[0]!, 'words under it');
+    expect(host.querySelector('.waka-compose-lead img')?.getAttribute('alt'), 'typing demoted the picture').toBe('p.png');
+    await type(fields()[0]!, '');
+    await act(async () => root.render(<Page key={shown} initial="" media={[picture('p'), picture('q')]} />));
+    expect([...host.querySelectorAll('.waka-compose-pictures--lead img')].map(img => img.getAttribute('alt')), 'the next picture did not join the lead').toEqual(['p.png', 'q.png']);
+  });
+
+  /* Code review, 2026-11-30: never a field of no height; after links and
+     pictures one line stays, inviting. */
+  it('keeps one visible field after a page of only a link, with the invitation', async () => {
+    await show('https://example.com/only');
+    const tail = host.querySelector<HTMLTextAreaElement>('[data-tail]');
+    expect(tail, 'no field after the link').not.toBeNull();
+    expect(tail!.getAttribute('placeholder')).toBe('What stayed with you?');
+  });
+
   it('hands pasted files to the same callback as the bar', async () => {
     await show();
     const file = new File(['p'], 'p.png', { type: 'image/png' });
