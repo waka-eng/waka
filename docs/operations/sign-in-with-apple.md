@@ -1,0 +1,139 @@
+# Sign in with Apple: what to set up in Apple Developer
+
+The iOS app offers Continue with Google, so App Review guideline 4.8 asks for an
+equivalent way in. Sign in with Apple is built as Google's peer everywhere
+Google appears: the door, the first visit's keep and ways back in, and the iOS
+app (Apple's own sheet). Android keeps Google only and draws no Apple button.
+
+Until the steps below are done and `WAKA_APPLE_CLIENT_IDS` is set for a stage,
+Apple stays off there: the button is hidden and every `/api/auth/apple/*`
+route answers 404, the way an unconfigured stage should.
+
+Code: `packages/api/src/lib/apple-sign-in.ts` (token checks, nonces, config),
+`packages/api/src/lib/apple-account.ts` (which account), `packages/api/src/routes/auth-apple.ts`
+(routes), `packages/web/src/components/AppleSignIn.tsx`,
+`packages/web/src/lib/platform/apple-sign-in.ts`,
+`packages/mobile/ios/App/App/AppleSignInPlugin.swift`.
+
+## 1. App IDs: turn on the capability
+
+In [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources/identifiers/list),
+for each app identifier:
+
+| App ID | Stage |
+| --- | --- |
+| `im.waka.app` | production |
+| `im.waka.app.dev` | development |
+
+1. Open the identifier, tick **Sign in with Apple**, and press **Edit** next to it.
+2. For `im.waka.app` choose **Enable as a primary App ID**.
+3. For `im.waka.app.dev` choose **Group with an existing primary App ID** and
+   pick `im.waka.app`.
+4. Save. Xcode's automatic signing then picks up the capability; if profiles
+   are managed by hand, regenerate the provisioning profiles for both IDs.
+
+Grouping matters: Apple gives a person the same identifier (`sub`) across every
+App ID and Services ID in one group. Without it, the same person signing in on
+the web and in the app would get two different WAKA accounts.
+
+The entitlement `com.apple.developer.applesignin = [Default]` is already in
+`packages/mobile/ios/App/App/App.entitlements`.
+
+## 2. Services ID: the web way
+
+1. Identifiers, **+**, **Services IDs**. Description `WAKA web`, identifier
+   `im.waka.web` (any reverse DNS name not used by an App ID works; this doc
+   assumes `im.waka.web`).
+2. Tick **Sign in with Apple**, press **Configure**:
+   - **Primary App ID**: `im.waka.app`.
+   - **Domains and Subdomains**: `waka.im`, `dev.waka.im`
+   - **Return URLs** (exactly, https, no trailing slash):
+     - `https://waka.im/api/auth/apple/callback`
+     - `https://dev.waka.im/api/auth/apple/callback`
+3. Save, then Continue and Register.
+
+Apple refuses `localhost` and plain http return URLs, so the web way cannot be
+tried on a local stack; the tests cover it with a local signing key instead.
+
+## 3. A key: not needed
+
+No Sign in with Apple private key is used. The web reads the identity token
+that Apple posts back and checks its signature against Apple's published keys;
+it never exchanges the authorization code. The app sends only its identity
+token. So there is no client secret to make, no team id or key id to set, and
+nothing to rotate.
+
+## 4. Environment values per stage
+
+One deploy variable, not a secret (these ids are public): a comma list of the
+web's Services ID and the stage's app bundle id. Exactly one entry may be a
+non app id (the Services ID).
+
+| Stage | GitHub variable | Value |
+| --- | --- | --- |
+| production | `WAKA_APPLE_CLIENT_IDS_PRODUCTION` | `im.waka.web,im.waka.app` |
+| development | `WAKA_APPLE_CLIENT_IDS_DEVELOPMENT` | `im.waka.web,im.waka.app.dev` |
+
+The deploy workflows pass it to `sst.config.ts` as `WAKA_APPLE_CLIENT_IDS`,
+which sets it on the API function only when it is present.
+`scripts/stage-env-policy.mjs` checks its shape before a deploy. For a manual
+deploy, export `WAKA_APPLE_CLIENT_IDS` with the same value before `sst deploy`.
+
+To turn Apple off on a stage, unset the variable and redeploy.
+
+## 5. Check it
+
+- `GET https://<stage>/api/auth/apple/config` answers `{"web":true,"native":true}`.
+- The door shows **Continue with Apple** above Google; it opens Apple's page,
+  and after agreeing you land signed in.
+- In the iOS app (a device or simulator signed in to an Apple ID), the button
+  opens Apple's sheet and signs in without leaving the app.
+- Settings, Apple ID, Sign in with Apple lists WAKA.
+
+## What the server checks and keeps
+
+- Every identity token: RS256 signature against
+  `https://appleid.apple.com/auth/keys` (cached an hour), issuer
+  `https://appleid.apple.com`, audience (the Services ID on the web, the app's
+  bundle id in the app), expiry, and a nonce. The nonce is made by the server
+  for one sign in, Apple signs its SHA-256 into the token, and the row in
+  `apple_sign_in_nonces` is deleted when used, so a token works once.
+- An account is found by `accounts.apple_sub` only. Apple sends the name once
+  and may send no address on a later sign in.
+- An address links an existing account only when Apple marks it verified and
+  it is not a private relay (`@privaterelay.appleid.com`). Linking drops an
+  unproven password and everything it minted, the same re-proof Google does
+  (`applyReproof`). A relay address never links.
+- A new account takes the address Apple proved (relay included), or a
+  placeholder nobody can receive at when there is none.
+
+## Account deletion and token revocation
+
+Deleting an account in the app works for Apple accounts as for every other:
+the account row, and with it `apple_sub`, is erased.
+
+**No Apple refresh or access token is ever stored**, so there is nothing to
+revoke at Apple on erasure. What that means for the person: WAKA still appears
+under their Apple ID's "Sign in with Apple" list until they remove it there,
+and if they sign in with Apple again, Apple gives the same identifier and WAKA
+makes a fresh, empty account (Apple will not resend the name).
+
+Apple's account deletion guidance asks apps that offer Sign in with Apple to
+revoke tokens through the REST API when an account is deleted. With no token
+held, there is no call to make; if App Review asks for it, the path is:
+
+1. make a Sign in with Apple key (Keys, **+**, tick Sign in with Apple, primary
+   App ID `im.waka.app`), and keep the `.p8` file, its key id and the team id;
+2. store them as SST secrets, and at sign in exchange the authorization code
+   for a refresh token (client secret: an ES256 JWT signed with that key);
+3. keep the refresh token encrypted on the account, and on erasure call
+   `https://appleid.apple.com/auth/revoke` before the row is deleted.
+
+That is a deliberate trade not taken today: it adds a long lived Apple
+credential per person to a database whose rule is to hold as little as it can.
+
+## Optional, later
+
+If WAKA ever emails people, register the sending domain under **Sign in with
+Apple for Email Communication** (Services, Configure), or mail to relay
+addresses will not arrive.

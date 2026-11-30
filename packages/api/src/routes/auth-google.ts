@@ -36,7 +36,7 @@
  *     them in as the attacker.
  */
 
-import {bindGoogleSignup,readGoogleSignupGrant,beginSignupCreation,consumeSignupAdmission,SignupAdmissionError} from "../lib/signup-admission.js";
+import {bindOAuthSignup,readOAuthSignupGrant,beginSignupCreation,consumeSignupAdmission,SignupAdmissionError} from "../lib/signup-admission.js";
 import {insertHumanProfile} from "../lib/new-human-profile.js";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
@@ -360,7 +360,7 @@ googleAuthRoutes.get("/login", async (c) => {
   const locale = c.req.query("preferredLocale");
   const codeVerifier = randomToken(32);
   const codeChallenge = await sha256Base64Url(codeVerifier);
-  await bindGoogleSignup(c,()=>getDb(),state,codeVerifier);
+  await bindOAuthSignup(c,()=>getDb(),'google',state,codeVerifier);
   await bindGoogleKeep(c, state);
 
   setCookie(c, STATE_COOKIE_NAME, state, tempCookieOptions());
@@ -696,7 +696,7 @@ export async function handleGoogleCallback(c: Context): Promise<Response> {
       //    nothing. Wrap the unique-violation case in case two callbacks
       //    raced past both lookups above.
       let admission;
-      try{admission=readGoogleSignupGrant(c,stateFromUrl,pkceCookie);await beginSignupCreation(db,admission,'google');}
+      try{admission=readOAuthSignupGrant(c,'google',stateFromUrl,pkceCookie);await beginSignupCreation(db,admission,'google');}
       catch(error){return failTo(error instanceof SignupAdmissionError?error.code==='signup_verify_required'?'signup_verification_required':error.code:'signup_outcome_unknown');}
       try {
         identity = await db.transaction(async (tx) => {

@@ -15,8 +15,9 @@
  * There are no email links here: nothing in this repo can send mail yet,
  * and they will be built as their own piece once a provider is chosen.
  *
- * Google keeps a first visit through its own flow (`auth-google.ts`, with
- * `keep=1`), because a provider redirect is not a fetch.
+ * Google and Apple keep a first visit through their own flows
+ * (`auth-google.ts`, `auth-apple.ts`, with `keep=1`), because a provider
+ * redirect is not a fetch.
  *
  * ALL OF IT IS BEHIND `WAKA_FIRST_VISIT=1` (`lib/first-visit.ts`): with the
  * flag off every route here answers 404, the configuration says
@@ -335,13 +336,13 @@ firstVisitRoutes.delete('/passkeys/:id', browserOnly, requireAuth, humanSessions
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return c.json({ error: 'Not found' }, 404);
   const accountId = c.get('session').account.id;
   const outcome = await getDb().transaction(async (tx) => {
-    const [account] = await tx.select({ email: accounts.email, passwordHash: accounts.passwordHash, googleSub: accounts.googleSub })
+    const [account] = await tx.select({ email: accounts.email, passwordHash: accounts.passwordHash, googleSub: accounts.googleSub, appleSub: accounts.appleSub })
       .from(accounts).where(eq(accounts.id, accountId)).for('update');
     const keys = await tx.select({ id: accountPasskeys.id }).from(accountPasskeys).where(eq(accountPasskeys.accountId, accountId));
     if (!account || !keys.some((key) => key.id === id)) return 'missing' as const;
-    /* A way back in is a password, Google, or another passkey. An address
+    /* A way back in is a password, Google, Apple, or another passkey. An address
        alone is not one: nothing in this repo can mail a link to it. */
-    const otherWayIn = account.passwordHash !== null || account.googleSub !== null || keys.length > 1;
+    const otherWayIn = account.passwordHash !== null || account.googleSub !== null || account.appleSub !== null || keys.length > 1;
     if (!otherWayIn) return 'last' as const;
     await tx.delete(accountPasskeys).where(and(eq(accountPasskeys.id, id), eq(accountPasskeys.accountId, accountId)));
     return 'removed' as const;

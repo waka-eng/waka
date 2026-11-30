@@ -77,6 +77,7 @@ export type { ApiFieldErrors, ApiProfileType, ProfileScoped } from "./http";
 
 export * from "./auth";
 export * from "./first-visit";
+export * from "./apple";
 export * from "./profiles";
 export * from "./sessions";
 export * from "./inspirations";

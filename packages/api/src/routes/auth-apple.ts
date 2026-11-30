@@ -1,0 +1,340 @@
+/**
+ * Sign in with Apple, a peer of Google (`auth-google.ts`) everywhere Google
+ * appears. Mounted under /api/auth/apple.
+ *
+ *   GET  /config     which Apple ways this stage offers (404 when none)
+ *   GET  /login      the web: cookies for this round trip, then Apple
+ *   POST /callback   the web: Apple's form post lands here, and is relayed
+ *   POST /finish     the web: the relayed post, read with this browser's cookies
+ *   POST /nonce      the installed app: a nonce for one native sign in
+ *   POST /native     the installed app: Apple's identity token, for a session
+ *
+ * WHY THE WEB HAS A RELAY. Apple returns a person's name and address only
+ * with `response_mode=form_post`: a cross-site POST from appleid.apple.com.
+ * A cross-site POST carries no SameSite=Lax cookie, so neither this round
+ * trip's state nor a first visit's session would arrive with it. /callback
+ * therefore reads nothing and decides nothing: it answers with a page that
+ * posts the same fields to /finish from our own origin, where the cookies
+ * do arrive, and everything is checked there. A forged post to /finish
+ * fails exactly where a forged Google callback fails: it has no state
+ * cookie matching its state, and no nonce Apple signed for this browser.
+ *
+ * The web never exchanges Apple's authorization code (that would need a
+ * client secret signed with a private key, and hand back a refresh token
+ * we would then hold): the identity token the post carries is verified
+ * against Apple's keys (`lib/apple-sign-in.ts`), and is the whole proof.
+ *
+ * Unconfigured (`WAKA_APPLE_CLIENT_IDS` unset), every route here answers
+ * 404 and the web hides the button.
+ */
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { and, eq, or } from 'drizzle-orm';
+import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import { z } from 'zod';
+
+import { accounts, profiles, sessions } from '../db/index.js';
+import { appleConfiguration, appleAccountEmail, appleDisplayName, AppleNonceBusy, AppleTokenError, APPLE_AUTHORIZE_URL,
+  appleNonceClaim, consumeAppleNonce, issueAppleNonce, verifyAppleIdentityToken, type AppleIdentity } from '../lib/apple-sign-in.js';
+import { resolveAppleAccount, type AppleResolution } from '../lib/apple-account.js';
+import { getJwtSecret, SESSION_TTL_SECONDS, signSessionToken, wantsSecureCookie } from '../lib/auth.js';
+import { getDb } from '../lib/db.js';
+import { databaseSqlState } from '../lib/error-diagnostics.js';
+import { applePlaceholderEmail, cookieSession, issueBrowserSession, keepGuestAccount, type KeepOutcome } from '../lib/first-visit.js';
+import { getOAuthRedirectOrigin } from '../lib/google-oauth.js';
+import { isSupportedLocale, supportedLocaleSchema, type SupportedLocale } from '../lib/locales.js';
+import { expectedMobileAppId, mobileBindingSchema } from '../lib/mobile-handoff.js';
+import { wakeCommittedBackgroundJobs } from '../lib/queue.js';
+import { hashSessionToken, type AuthenticatedSession } from '../lib/session.js';
+import { bindOAuthSignup, readOAuthSignupGrant, signupAdmissionResponse, signupConfiguration, SignupAdmissionError } from '../lib/signup-admission.js';
+import { passwordRequestRefusal } from './auth-password.js';
+import { loadIdentity, serializeAccount, serializeProfile } from './auth-identity.js';
+
+const NOT_HERE = { error: 'Not found' } as const;
+const STATE_COOKIE = 'waka_apple_state';
+const NONCE_COOKIE = 'waka_apple_nonce';
+const RETURN_TO_COOKIE = 'waka_apple_return_to';
+const LOCALE_COOKIE = 'waka_apple_locale';
+const KEEP_COOKIE = 'waka_apple_keep';
+const ROUND_TRIP_COOKIES = [STATE_COOKIE, NONCE_COOKIE, RETURN_TO_COOKIE, LOCALE_COOKIE, KEEP_COOKIE];
+const TTL_SECONDS = 10 * 60;
+const POST_LOGIN_PATH = '/';
+
+const tempCookie = () => ({ httpOnly: true, sameSite: 'Lax' as const, path: '/', secure: wantsSecureCookie(), maxAge: TTL_SECONDS });
+const clearRoundTrip = (c: Context) => { for (const name of ROUND_TRIP_COOKIES) deleteCookie(c, name, { path: '/' }); };
+
+export function appleRedirectUri(): string {
+  return `${getOAuthRedirectOrigin()}/api/auth/apple/callback`;
+}
+function webOrigin(): string {
+  return process.env.PUBLIC_WEB_URL ?? process.env.WEB_URL ?? process.env.VITE_WEB_URL ?? 'http://localhost:5173';
+}
+/** The same rule as Google's: an in-app path, never another origin, never /login. */
+function safeReturnTo(value: string | null | undefined): string {
+  if (!value || value.length > 2_048 || !value.startsWith('/')) return POST_LOGIN_PATH;
+  try {
+    const internal = 'https://waka.invalid', target = new URL(value, internal);
+    if (target.origin !== internal || target.pathname === '/login') return POST_LOGIN_PATH;
+    return `${target.pathname}${target.search}${target.hash}`;
+  } catch { return POST_LOGIN_PATH; }
+}
+
+/* KEEPING A FIRST VISIT WITH APPLE: the guest session that asked, bound to
+   this round trip's state under the app secret, exactly as Google's keep
+   is. Read back only from the same browser, still that guest. */
+function keepMac(state: string, sessionId: string): string {
+  return createHmac('sha256', getJwtSecret()).update(`waka.apple-keep\0${state}\0${sessionId}`).digest('base64url');
+}
+async function bindAppleKeep(c: Context, state: string): Promise<void> {
+  if (c.req.query('keep') !== '1') return;
+  const current = await cookieSession(c);
+  if (!current?.session.guest) return;
+  setCookie(c, KEEP_COOKIE, `${current.session.sessionId}.${keepMac(state, current.session.sessionId)}`, tempCookie());
+}
+async function readAppleKeep(c: Context, state: string): Promise<AuthenticatedSession | null> {
+  const raw = getCookie(c, KEEP_COOKIE);
+  if (!raw || raw.length > 200) return null;
+  const [sessionId, mac, ...rest] = raw.split('.');
+  if (!sessionId || !mac || rest.length) return null;
+  const expected = Buffer.from(keepMac(state, sessionId)), given = Buffer.from(mac);
+  if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
+  const current = await cookieSession(c);
+  return current?.session.guest && current.session.sessionId === sessionId ? current.session : null;
+}
+
+export const appleAuthRoutes = new Hono();
+appleAuthRoutes.use('*', async (c, next) => {
+  c.header('Cache-Control', 'no-store, private');
+  await next();
+});
+
+/* What this stage offers, so the door can choose whether to show Apple. */
+appleAuthRoutes.get('/config', (c) => {
+  const config = appleConfiguration();
+  if (!config) return c.json(NOT_HERE, 404);
+  const app = expectedMobileAppId();
+  return c.json({ web: config.servicesId !== null, native: app !== null && config.nativeIds.includes(app) });
+});
+
+// ---------------------------------------------------------------------------
+// The web
+// ---------------------------------------------------------------------------
+
+appleAuthRoutes.get('/login', async (c) => {
+  const config = appleConfiguration();
+  if (!config?.servicesId) return c.json(NOT_HERE, 404);
+  let nonce: string;
+  try { nonce = await issueAppleNonce(getDb(), 'web'); } catch (error) {
+    if (error instanceof AppleNonceBusy) return c.redirect(new URL('/login?error=apple_busy', webOrigin()).toString(), 302);
+    throw error;
+  }
+  const state = randomBytes(32).toString('base64url');
+  clearRoundTrip(c);
+  /* a NEW account needs the same human check Google's does, bound to this round trip */
+  await bindOAuthSignup(c, () => getDb(), 'apple', state, nonce);
+  await bindAppleKeep(c, state);
+  setCookie(c, STATE_COOKIE, state, tempCookie());
+  setCookie(c, NONCE_COOKIE, nonce, tempCookie());
+  setCookie(c, RETURN_TO_COOKIE, safeReturnTo(c.req.query('returnTo')), tempCookie());
+  const locale = c.req.query('preferredLocale');
+  if (isSupportedLocale(locale)) setCookie(c, LOCALE_COOKIE, `${state}.${locale}`, tempCookie());
+  const params = new URLSearchParams({
+    client_id: config.servicesId,
+    redirect_uri: appleRedirectUri(),
+    response_type: 'code id_token',
+    response_mode: 'form_post',
+    scope: 'name email',
+    state,
+    /* Apple signs this into the identity token; the raw value stays in the cookie */
+    nonce: appleNonceClaim(nonce),
+  });
+  return c.redirect(`${APPLE_AUTHORIZE_URL}?${params}`, 302);
+});
+
+const formLimit = bodyLimit({ maxSize: 16_384, onError: (c) => c.redirect(new URL('/login?error=apple_missing_code', webOrigin()).toString(), 303) });
+const RELAYED = ['state', 'id_token', 'user', 'error'] as const;
+async function readForm(c: Context): Promise<Partial<Record<(typeof RELAYED)[number], string>>> {
+  const mime = c.req.header('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase();
+  if (mime !== 'application/x-www-form-urlencoded') return {};
+  const body = new URLSearchParams(await c.req.text());
+  const out: Partial<Record<(typeof RELAYED)[number], string>> = {};
+  for (const name of RELAYED) { const value = body.get(name); if (value !== null && value.length <= 8192) out[name] = value; }
+  return out;
+}
+const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+
+/* Apple's post. Reads no cookie, writes nothing, decides nothing. */
+appleAuthRoutes.post('/callback', formLimit, async (c) => {
+  if (!appleConfiguration()?.servicesId) return c.json(NOT_HERE, 404);
+  const fields = await readForm(c);
+  const scriptNonce = randomBytes(16).toString('base64');
+  const inputs = Object.entries(fields).map(([name, value]) => `<input type="hidden" name="${name}" value="${escapeHtml(value!)}">`).join('');
+  c.header('Content-Security-Policy', `default-src 'none'; script-src 'nonce-${scriptNonce}'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`);
+  /* same-origin, not no-referrer: a form post under no-referrer sends
+     `Origin: null`, and /finish checks the Origin */
+  c.header('Referrer-Policy', 'same-origin');
+  c.header('X-Content-Type-Options', 'nosniff');
+  return c.html(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WAKA</title></head>`
+    + `<body style="background:#0e121e;color:#f2ece1;font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0">`
+    + `<form id="apple" method="post" action="/api/auth/apple/finish">${inputs}<noscript><button type="submit">Continue</button></noscript></form>`
+    + `<script nonce="${scriptNonce}">document.getElementById('apple').submit()</script></body></html>`);
+});
+
+/* The relayed post, from our own page, with this browser's cookies. */
+appleAuthRoutes.post('/finish', formLimit, async (c) => {
+  const config = appleConfiguration();
+  if (!config?.servicesId) return c.json(NOT_HERE, 404);
+  const returnTo = safeReturnTo(getCookie(c, RETURN_TO_COOKIE));
+  const failTo = (reason: string) => {
+    clearRoundTrip(c);
+    const target = new URL('/login', webOrigin());
+    /* every Apple code says it is Apple's, so the door words it as Apple
+       (and offers Apple's own human check), never as Google */
+    target.searchParams.set('error', `apple_${reason}`);
+    if (returnTo !== POST_LOGIN_PATH) target.searchParams.set('returnTo', returnTo);
+    return c.redirect(target.toString(), 303);
+  };
+  const origin = c.req.header('Origin');
+  if (origin !== undefined && origin !== new URL(getOAuthRedirectOrigin()).origin) return failTo('state_mismatch');
+  const fields = await readForm(c);
+  if (fields.error) return failTo('oauth_denied');
+  if (!fields.state || !fields.id_token) return failTo('missing_code');
+  const state = getCookie(c, STATE_COOKIE), nonce = getCookie(c, NONCE_COOKIE);
+  if (!state || !nonce) return failTo('state_expired');
+  if (!timingEqual(state, fields.state)) return failTo('state_mismatch');
+  const [localeState, locale] = (getCookie(c, LOCALE_COOKIE) ?? '').split('.');
+  const preferredLocale: SupportedLocale | undefined = localeState === state && isSupportedLocale(locale) ? locale : undefined;
+
+  let identity: AppleIdentity;
+  try { identity = await verifyAppleIdentityToken(fields.id_token, { audiences: [config.servicesId], rawNonce: nonce }); }
+  catch (error) { return failTo(error instanceof AppleTokenError && error.reason === 'keys_unavailable' ? 'token_exchange_failed' : 'invalid_id_token'); }
+  const db = getDb();
+  /* answered once: a second post of the same token finds no nonce */
+  if (!(await consumeAppleNonce(db, nonce, 'web'))) return failTo('state_expired');
+  const name = nameFromUser(fields.user);
+
+  let signedIn: { profileId: string; email: string };
+  const keeping = await readAppleKeep(c, state);
+  if (keeping) {
+    const address = appleAccountEmail(identity);
+    const [existing] = await db.select({ id: accounts.id }).from(accounts)
+      .where(address ? or(eq(accounts.appleSub, identity.sub), eq(accounts.email, address)) : eq(accounts.appleSub, identity.sub)).limit(1);
+    if (existing) return failTo('keep_account_exists');
+    let kept: KeepOutcome;
+    try {
+      kept = await db.transaction(async (tx) => {
+        const outcome = await keepGuestAccount(tx, { accountId: keeping.account.id, sessionId: keeping.sessionId,
+          email: address ?? applePlaceholderEmail(), appleSub: identity.sub, verified: address !== null });
+        if (outcome.kept && name) await tx.update(profiles).set({ name, updatedAt: new Date() }).where(and(eq(profiles.id, outcome.profileId), eq(profiles.name, '')));
+        return outcome;
+      });
+    } catch (error) {
+      if (databaseSqlState(error) === '23505') return failTo('keep_account_exists');
+      throw error;
+    }
+    if (!kept.kept) return failTo(kept.reason === 'taken' ? 'keep_account_exists' : 'keep_guest_gone');
+    await wakeCommittedBackgroundJobs();
+    signedIn = { profileId: kept.profileId, email: kept.email };
+  } else {
+    const resolved = await resolveAppleAccount(db, identity, { name, preferredLocale,
+      admission: () => readOAuthSignupGrant(c, 'apple', state, nonce) });
+    if (!resolved.ok) return failTo(resolved.reason);
+    signedIn = resolved;
+  }
+  clearRoundTrip(c);
+  await issueBrowserSession(c, signedIn);
+  return c.redirect(new URL(returnTo, webOrigin()).toString(), 303);
+});
+
+function timingEqual(a: string, b: string): boolean {
+  const x = Buffer.from(a), y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+}
+/** Apple's `user` field, sent on the first authorization only. */
+function nameFromUser(raw: string | undefined): string {
+  if (!raw) return '';
+  try {
+    const user = JSON.parse(raw) as { name?: { firstName?: unknown; lastName?: unknown } };
+    return appleDisplayName(user?.name?.firstName, user?.name?.lastName);
+  } catch { return ''; }
+}
+
+// ---------------------------------------------------------------------------
+// The installed app (iOS, ASAuthorization)
+// ---------------------------------------------------------------------------
+
+const small = bodyLimit({ maxSize: 12_288, onError: (c) => c.json({ error: 'Request is too large' }, 413) });
+function nativeApp(): string | null {
+  const config = appleConfiguration(), app = expectedMobileAppId();
+  return config && app && config.nativeIds.includes(app) ? app : null;
+}
+
+appleAuthRoutes.post('/nonce', small, async (c) => {
+  if (!nativeApp()) return c.json(NOT_HERE, 404);
+  const refused = passwordRequestRefusal(c);
+  if (refused) return refused;
+  try { return c.json({ nonce: await issueAppleNonce(getDb(), 'native') }); }
+  catch (error) {
+    if (error instanceof AppleNonceBusy) { c.header('Retry-After', '60'); return c.json({ error: 'Too many sign ins right now. Try again in a minute.', code: 'apple_busy' }, 429); }
+    throw error;
+  }
+});
+
+const nativeSchema = z.object({
+  appId: mobileBindingSchema.shape.appId,
+  identityToken: z.string().min(1).max(8192),
+  nonce: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  givenName: z.string().max(100).nullish(),
+  familyName: z.string().max(100).nullish(),
+  preferredLocale: supportedLocaleSchema.optional(),
+}).strict();
+
+appleAuthRoutes.post('/native', small, async (c) => {
+  const app = nativeApp();
+  if (!app) return c.json(NOT_HERE, 404);
+  const refused = passwordRequestRefusal(c);
+  if (refused) return refused;
+  let raw: unknown;
+  try { raw = await c.req.json(); } catch { return c.json({ error: 'Invalid sign-in request' }, 400); }
+  const parsed = nativeSchema.safeParse(raw);
+  if (!parsed.success) return c.json({ error: 'Invalid sign-in request' }, 400);
+  const input = parsed.data;
+  if (input.appId !== app) return c.json({ error: 'Unexpected app identity' }, 400);
+  const failed = (code: string) => c.json({ error: 'Apple sign in did not finish. Please try again.', code }, 401);
+
+  let identity: AppleIdentity;
+  try { identity = await verifyAppleIdentityToken(input.identityToken, { audiences: [app], rawNonce: input.nonce }); }
+  catch (error) { return failed(error instanceof AppleTokenError && error.reason === 'keys_unavailable' ? 'apple_unavailable' : 'invalid_id_token'); }
+  const db = getDb();
+  if (!(await consumeAppleNonce(db, input.nonce, 'native'))) return failed('state_expired');
+
+  const resolved: AppleResolution = await resolveAppleAccount(db, identity, {
+    name: appleDisplayName(input.givenName, input.familyName),
+    preferredLocale: input.preferredLocale,
+    /* An installed app holds no browser grant: with signup admission on,
+       a new account is made in the browser, as a password one is. */
+    admission: () => {
+      if (signupConfiguration().mode === 'off') return null;
+      throw new SignupAdmissionError('signup_verify_required');
+    },
+  });
+  if (!resolved.ok) {
+    if (resolved.reason === 'account_conflict') return c.json({ error: 'This Apple ID cannot sign in to that account. Sign in another way.', code: 'account_conflict' }, 409);
+    if (resolved.reason === 'upsert_failed') return failed('upsert_failed');
+    return signupAdmissionResponse(c, new SignupAdmissionError(resolved.reason === 'signup_verification_required' ? 'signup_verify_required' : resolved.reason,
+      resolved.reason === 'signup_capacity' || resolved.reason === 'signup_busy' ? 429 : resolved.reason === 'signup_outcome_unknown' ? 503 : 403));
+  }
+
+  /* the same session the browser handoff's exchange mints (`auth-mobile.ts`) */
+  const result = await db.transaction(async (tx) => {
+    const token = await signSessionToken({ profileId: resolved.profileId, email: resolved.email });
+    await tx.insert(sessions).values({ profileId: resolved.profileId, tokenHash: await hashSessionToken(token),
+      deviceLabel: app === 'im.waka.app' ? 'WAKA mobile' : 'WAKA mobile (dev)',
+      expiresAt: new Date(Date.now() + SESSION_TTL_SECONDS * 1000) });
+    const viewer = await loadIdentity(tx, resolved.profileId);
+    if (!viewer) throw new Error('Identity changed during sign-in.');
+    return { token, account: serializeAccount(viewer.account), profile: serializeProfile(viewer.profile) };
+  });
+  return c.json(result);
+});

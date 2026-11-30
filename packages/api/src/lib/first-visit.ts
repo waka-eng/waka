@@ -74,9 +74,15 @@ export function firstVisitStage(env: Record<string, string | undefined> = proces
    RFC 2606 reserves `.invalid`: nothing resolves there, so nothing is ever
    sent there, and no person or provider can prove they own one. Every
    address a person types is refused if it ends there (`isReservedEmail`). */
-const PLACEHOLDER = /^(?:guest|passkey)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}@waka\.invalid$/;
+const PLACEHOLDER = /^(?:guest|passkey|apple)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}@waka\.invalid$/;
 export function guestPlaceholderEmail(): string {
   return `guest-${randomUUID()}@waka.invalid`;
+}
+/** An Apple sign in that came with no usable address (none sent, or one
+    Apple did not mark verified): the account still needs a unique address,
+    and gets one nobody can receive at or prove. */
+export function applePlaceholderEmail(): string {
+  return `apple-${randomUUID()}@waka.invalid`;
 }
 export function isPlaceholderEmail(email: string): boolean {
   return PLACEHOLDER.test(email);
@@ -220,6 +226,7 @@ export async function keepGuestAccount(tx: Tx, input: {
   email?: string;
   passwordHash?: string;
   googleSub?: string;
+  appleSub?: string;
   /** the address was just proven (Google, or a link opened by its reader) */
   verified?: boolean;
 }): Promise<KeepOutcome> {
@@ -241,6 +248,11 @@ export async function keepGuestAccount(tx: Tx, input: {
       .where(and(eq(accounts.googleSub, input.googleSub), ne(accounts.id, input.accountId))).limit(1);
     if (taken) return { kept: false, reason: 'taken' };
   }
+  if (input.appleSub) {
+    const [taken] = await tx.select({ id: accounts.id }).from(accounts)
+      .where(and(eq(accounts.appleSub, input.appleSub), ne(accounts.id, input.accountId))).limit(1);
+    if (taken) return { kept: false, reason: 'taken' };
+  }
   /* A passkey-only keep has no address to give: the placeholder is renamed
      so it no longer reads as a guest's, and stays unreachable. */
   const email = input.email ?? account.email.replace(/^guest-/, 'passkey-');
@@ -248,6 +260,7 @@ export async function keepGuestAccount(tx: Tx, input: {
     email,
     ...(input.passwordHash ? { passwordHash: input.passwordHash } : {}),
     ...(input.googleSub ? { googleSub: input.googleSub } : {}),
+    ...(input.appleSub ? { appleSub: input.appleSub } : {}),
     ...(input.verified && input.email ? { emailVerifiedAt: now } : {}),
     guestExpiresAt: null,
     /* THE FIRST VISIT WAS THE ONBOARDING (founder: "the onboarding

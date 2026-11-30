@@ -1,0 +1,356 @@
+/** SIGN IN WITH APPLE, END TO END.
+ *
+ * WHAT THIS MOCKS, AND WHY: `getDb` selects a disposable schema; Apple's
+ * key endpoint is a stubbed `fetch` serving an RSA key made here
+ * (`test/helpers/apple.ts`), and every identity token is really signed with
+ * it, so the verifier runs exactly as it does against Apple. Nothing calls
+ * Apple: the stub refuses every other URL, which also proves erasure makes
+ * no Apple call. Routes, cookies, the form post relay, the nonce table,
+ * signup admission, the first visit's keep, re-proof and erasure run for
+ * real. All identities are synthetic. */
+import { randomUUID } from 'node:crypto';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
+import { appleClaims, appleNonceClaimFor, FakeApple } from '../../test/helpers/apple.js';
+import type { getDb } from '../lib/db.js';
+
+const state = vi.hoisted(() => ({ db: undefined as unknown as ReturnType<typeof getDb> }));
+vi.mock('../lib/db.js', () => ({ getDb: () => state.db }));
+vi.mock('../lib/google-oauth.js', () => ({
+  getGoogleClientId: () => 'test-google-client', getGoogleClientSecret: () => 'test-google-secret',
+  getGoogleRedirectUri: () => 'http://localhost/api/auth/google/callback',
+  getOAuthRedirectOrigin: () => 'http://localhost',
+}));
+import { app } from '../index.js';
+import { resetAppleKeyCache } from '../lib/apple-sign-in.js';
+
+const WEB = 'http://localhost:3010';
+const API = 'http://localhost';
+const SERVICES_ID = 'im.waka.signin';
+const NATIVE_ID = 'im.waka.app.dev';
+const apple = new FakeApple();
+let t: TestDatabase;
+beforeAll(async () => { t = await createTestDatabase(); state.db = t.db as ReturnType<typeof getDb>; });
+beforeEach(async () => {
+  await t.truncateAll();
+  resetAppleKeyCache();
+  apple.serveKeys();
+  vi.stubEnv('WAKA_APPLE_CLIENT_IDS', `${SERVICES_ID},${NATIVE_ID}`);
+  vi.stubEnv('WAKA_FIRST_VISIT', '1');
+  vi.stubEnv('WAKA_STAGE', 'test');
+  vi.stubEnv('WAKA_SIGNUP_ADMISSION', 'off');
+  vi.stubEnv('PUBLIC_WEB_URL', WEB);
+  vi.stubEnv('SST_RESOURCE_App', undefined);
+  vi.stubEnv('WAKA_TRUSTED_PROXY_HOPS', undefined);
+  vi.stubEnv('WAKA_MOBILE_FIXTURE_RUN', undefined);
+  vi.stubEnv('WAKA_ENROLL_NEW_EMPTY_HUMAN_EMBEDDING_2', '0');
+  vi.stubEnv('WAKA_BACKGROUND_JOB_AUTODRAIN', '0');
+});
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+afterAll(async () => { await t?.cleanup(); });
+
+/** One browser: a cookie jar and the page's origin. */
+class Browser {
+  cookies = new Map<string, string>();
+  header() { return [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; '); }
+  take(response: Response) {
+    for (const cookie of response.headers.getSetCookie()) {
+      const [pair, ...attributes] = cookie.split(';');
+      const [name, ...value] = pair!.trim().split('=');
+      if (attributes.some((part) => /^\s*max-age=0\s*$/i.test(part)) || value.join('=') === '') this.cookies.delete(name!);
+      else this.cookies.set(name!, value.join('='));
+    }
+    return response;
+  }
+  async send(method: string, path: string, init: { json?: unknown; form?: Record<string, string>; origin?: string } = {}) {
+    const headers: Record<string, string> = { Origin: init.origin ?? WEB };
+    if (this.cookies.size) headers.Cookie = this.header();
+    let body: string | undefined;
+    if (init.json !== undefined) { headers['Content-Type'] = 'application/json'; body = JSON.stringify(init.json); }
+    if (init.form) { headers['Content-Type'] = 'application/x-www-form-urlencoded'; body = new URLSearchParams(init.form).toString(); }
+    return this.take(await app.request(path, { method, headers, ...(body !== undefined ? { body } : {}), redirect: 'manual' }));
+  }
+  get(path: string) { return this.send('GET', path); }
+}
+
+/** Apple's side of the web round trip: the authorize redirect, the person
+    agreeing, Apple's cross-site form post (no cookies), our relay page,
+    and the browser posting it on to /finish. */
+async function startApple(browser: Browser, query = '') {
+  const start = await browser.get(`/api/auth/apple/login${query}`);
+  expect(start.status).toBe(302);
+  const location = new URL(start.headers.get('Location')!);
+  expect(location.origin + location.pathname).toBe('https://appleid.apple.com/auth/authorize');
+  const rawNonce = browser.cookies.get('waka_apple_nonce')!;
+  expect(location.searchParams.get('nonce')).toBe(appleNonceClaimFor(rawNonce));
+  expect(Object.fromEntries(location.searchParams)).toMatchObject({ client_id: SERVICES_ID, response_mode: 'form_post', scope: 'name email',
+    redirect_uri: `${API}/api/auth/apple/callback` });
+  return { state: location.searchParams.get('state')!, rawNonce };
+}
+async function finishApple(browser: Browser, fields: Record<string, string>) {
+  /* Apple's post: cross-site, so the browser sends no Lax cookie with it */
+  const relay = await app.request('/api/auth/apple/callback', { method: 'POST', redirect: 'manual',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: 'https://appleid.apple.com' }, body: new URLSearchParams({ ...fields, code: 'unused-code' }).toString() });
+  expect(relay.status).toBe(200);
+  expect(relay.headers.getSetCookie()).toEqual([]);
+  const html = await relay.text();
+  expect(html).not.toContain('unused-code');
+  const relayed = Object.fromEntries([...html.matchAll(/<input type="hidden" name="([a-z_]+)" value="([^"]*)">/g)]
+    .map(([, name, value]) => [name!, value!.replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))]));
+  expect(relayed).toEqual(fields);
+  return browser.send('POST', '/api/auth/apple/finish', { form: relayed, origin: API });
+}
+async function webSignIn(browser: Browser, identity: { sub: string; email?: string | null; verified?: boolean | string; relay?: boolean; aud?: string },
+  options: { query?: string; user?: unknown } = {}) {
+  const { state: oauthState, rawNonce } = await startApple(browser, options.query);
+  const idToken = apple.token(appleClaims({ aud: identity.aud ?? SERVICES_ID, rawNonce, ...identity }));
+  return finishApple(browser, { state: oauthState, id_token: idToken, ...(options.user ? { user: JSON.stringify(options.user) } : {}) });
+}
+const errorOf = (response: Response) => new URL(response.headers.get('Location')!).searchParams.get('error')?.replace(/^apple_/, '') ?? null;
+async function me(browser: Browser) { return (await browser.get('/api/auth/me')).json() as Promise<any>; }
+async function accountBySub(sub: string) { return (await t.sql`SELECT * FROM accounts WHERE apple_sub=${sub}`)[0]; }
+
+async function passwordOwner() {
+  const browser = new Browser();
+  const email = `${randomUUID()}@example.test`;
+  const signed = await browser.send('POST', '/api/auth/signup', { json: { email, password: 'synthetic-password-123', name: 'Owner' } });
+  expect(signed.status).toBe(201);
+  const { token } = await signed.json() as { token: string };
+  return { email, token, browser };
+}
+const bearer = (token: string) => app.request('/api/auth/me', { headers: { Authorization: `Bearer ${token}` } });
+
+describe('unconfigured', () => {
+  it('answers 404 on every Apple route, which is what hides the button', async () => {
+    vi.stubEnv('WAKA_APPLE_CLIENT_IDS', undefined);
+    const browser = new Browser();
+    for (const [method, path] of [['GET', '/api/auth/apple/config'], ['GET', '/api/auth/apple/login'], ['POST', '/api/auth/apple/callback'],
+      ['POST', '/api/auth/apple/finish'], ['POST', '/api/auth/apple/nonce'], ['POST', '/api/auth/apple/native']] as const) {
+      expect((await browser.send(method, path, method === 'POST' ? { json: {} } : {})).status, path).toBe(404);
+    }
+  });
+  it('says which ways this stage offers', async () => {
+    expect(await (await new Browser().get('/api/auth/apple/config')).json()).toEqual({ web: true, native: true });
+    vi.stubEnv('WAKA_APPLE_CLIENT_IDS', 'im.waka.app');
+    expect(await (await new Browser().get('/api/auth/apple/config')).json()).toEqual({ web: false, native: false });
+  });
+});
+
+describe('on the web', () => {
+  it('signs up with the name Apple sends once, then signs in by subject alone when no address comes back', async () => {
+    const browser = new Browser();
+    const email = `${randomUUID()}@example.test`;
+    const first = await webSignIn(browser, { sub: 'apple-1', email }, { query: '?preferredLocale=ko-KR&returnTo=%2Fsaved', user: { name: { firstName: 'Ada', lastName: 'Lovelace' } } });
+    expect(first.status).toBe(303);
+    expect(first.headers.get('Location')).toBe(`${WEB}/saved`);
+    const viewer = await me(browser);
+    expect(viewer).toMatchObject({ account: { email }, profile: { name: 'Ada Lovelace', preferredLocale: 'ko-KR' } });
+    const row = await accountBySub('apple-1');
+    expect(row).toMatchObject({ email, password_hash: null });
+    expect(row.email_verified_at).not.toBeNull();
+    expect(browser.cookies.has('waka_apple_state')).toBe(false);
+
+    const later = new Browser();
+    const back = await webSignIn(later, { sub: 'apple-1', email: null });
+    expect(back.status).toBe(303);
+    expect((await me(later)).account.id).toBe(viewer.account.id);
+    expect(await t.sql`SELECT id FROM accounts`).toHaveLength(1);
+  });
+
+  it('makes a relay address the new account address, and an unproven one a placeholder', async () => {
+    const relay = new Browser();
+    await webSignIn(relay, { sub: 'apple-relay', email: 'q1w2e3@privaterelay.appleid.com', relay: true });
+    expect((await me(relay)).account.email).toBe('q1w2e3@privaterelay.appleid.com');
+    const unproven = new Browser();
+    await webSignIn(unproven, { sub: 'apple-unproven', email: `${randomUUID()}@example.test`, verified: 'false' });
+    const row = await accountBySub('apple-unproven');
+    expect(row.email).toMatch(/^apple-[0-9a-f-]{36}@waka\.invalid$/);
+    expect(row.email_verified_at).toBeNull();
+  });
+
+  it('answers a token once: the same post replayed finds no nonce', async () => {
+    const browser = new Browser();
+    const { state: oauthState, rawNonce } = await startApple(browser);
+    const saved = new Map(browser.cookies);
+    const fields = { state: oauthState, id_token: apple.token(appleClaims({ sub: 'apple-replay', aud: SERVICES_ID, rawNonce, email: `${randomUUID()}@example.test` })) };
+    expect((await finishApple(browser, fields)).headers.get('Location')).toBe(`${WEB}/`);
+    const attacker = new Browser();
+    attacker.cookies = saved;
+    expect(errorOf(await finishApple(attacker, fields))).toBe('state_expired');
+    expect(await t.sql`SELECT * FROM sessions`).toHaveLength(1);
+  });
+
+  it('refuses a post without this browser\'s state, a different state, another audience, or a foreign origin', async () => {
+    const victim = new Browser();
+    const { state: oauthState, rawNonce } = await startApple(victim);
+    const token = apple.token(appleClaims({ sub: 'apple-csrf', aud: SERVICES_ID, rawNonce }));
+    expect(errorOf(await finishApple(new Browser(), { state: oauthState, id_token: token }))).toBe('state_expired');
+    expect(errorOf(await finishApple(victim, { state: 'x'.repeat(43), id_token: token }))).toBe('state_mismatch');
+    const again = await startApple(victim);
+    expect(errorOf(await finishApple(victim, { state: again.state, id_token: apple.token(appleClaims({ sub: 'apple-csrf', aud: NATIVE_ID, rawNonce: again.rawNonce })) }))).toBe('invalid_id_token');
+    const third = await startApple(victim);
+    const foreign = await victim.send('POST', '/api/auth/apple/finish', { origin: 'https://evil.example', form: { state: third.state,
+      id_token: apple.token(appleClaims({ sub: 'apple-csrf', aud: SERVICES_ID, rawNonce: third.rawNonce })) } });
+    expect(errorOf(foreign)).toBe('state_mismatch');
+    const cancelled = await startApple(victim);
+    const denied = await finishApple(victim, { state: cancelled.state, error: 'user_cancelled_authorize' });
+    /* every Apple code names Apple, so the door never words it as Google */
+    expect(new URL(denied.headers.get('Location')!).searchParams.get('error')).toBe('apple_oauth_denied');
+    expect(await t.sql`SELECT id FROM accounts`).toHaveLength(0);
+  });
+
+  it('links an existing account by a proven address, dropping the password nobody proved, as Google re-proof does', async () => {
+    const owner = await passwordOwner();
+    expect((await bearer(owner.token)).status).toBe(200);
+    const browser = new Browser();
+    expect((await webSignIn(browser, { sub: 'apple-owner', email: owner.email })).status).toBe(303);
+    const [row] = await t.sql`SELECT * FROM accounts WHERE email=${owner.email}`;
+    expect(row).toMatchObject({ apple_sub: 'apple-owner', password_hash: null });
+    expect(row.email_verified_at).not.toBeNull();
+    /* the session the unproven password minted is gone with it */
+    expect((await bearer(owner.token)).status).toBe(401);
+    expect((await me(browser)).account.id).toBe(row.id);
+  });
+
+  it('keeps the password on an account whose address was already proven', async () => {
+    const owner = await passwordOwner();
+    await t.sql`UPDATE accounts SET email_verified_at=now() WHERE email=${owner.email}`;
+    await webSignIn(new Browser(), { sub: 'apple-proven', email: owner.email });
+    const [row] = await t.sql`SELECT password_hash, apple_sub FROM accounts WHERE email=${owner.email}`;
+    expect(row.apple_sub).toBe('apple-proven');
+    expect(row.password_hash).not.toBeNull();
+    expect((await bearer(owner.token)).status).toBe(200);
+  });
+
+  it('never links by a relay address, an unproven address, or over another Apple identity', async () => {
+    const relayAddress = `${randomUUID()}@privaterelay.appleid.com`;
+    const [relayOwner] = await t.sql`INSERT INTO accounts(email,password_hash) VALUES(${relayAddress},'$2a$04$syntheticsyntheticsyntheticsynthetiOOOOOOOOOOOOOOOOOOOO') RETURNING id`;
+    expect(errorOf(await webSignIn(new Browser(), { sub: 'apple-relay-attempt', email: relayAddress, relay: true }))).toBe('account_conflict');
+    const [untouched] = await t.sql`SELECT apple_sub, password_hash FROM accounts WHERE id=${relayOwner.id}`;
+    expect(untouched).toMatchObject({ apple_sub: null });
+    expect(untouched.password_hash).not.toBeNull();
+
+    const owner = await passwordOwner();
+    await webSignIn(new Browser(), { sub: 'apple-unverified', email: owner.email, verified: false });
+    const [kept] = await t.sql`SELECT apple_sub, password_hash FROM accounts WHERE email=${owner.email}`;
+    expect(kept.apple_sub).toBeNull();
+    expect(kept.password_hash).not.toBeNull();
+    expect((await bearer(owner.token)).status).toBe(200);
+
+    const linked = await passwordOwner();
+    await webSignIn(new Browser(), { sub: 'apple-first', email: linked.email });
+    expect(errorOf(await webSignIn(new Browser(), { sub: 'apple-second', email: linked.email }))).toBe('account_conflict');
+    expect((await t.sql`SELECT apple_sub FROM accounts WHERE email=${linked.email}`)[0].apple_sub).toBe('apple-first');
+  });
+
+  it('asks a new account for the same human check as Google when the stage has one', async () => {
+    vi.stubEnv('WAKA_SIGNUP_ADMISSION', 'closed');
+    expect(errorOf(await webSignIn(new Browser(), { sub: 'apple-new', email: `${randomUUID()}@example.test` }))).toMatch(/^signup_/);
+    expect(await accountBySub('apple-new')).toBeUndefined();
+  });
+});
+
+describe('keeping a first visit', () => {
+  async function guest(browser = new Browser()) {
+    const response = await browser.send('POST', '/api/auth/guest', { json: {} });
+    expect(response.status).toBe(201);
+    return { browser, ...(await response.json() as { account: { id: string }; profile: { id: string } }) };
+  }
+
+  it('keeps the same account with Apple, and refuses an Apple identity that already has one', async () => {
+    const { browser, account, profile } = await guest();
+    const email = `${randomUUID()}@example.test`;
+    const back = await webSignIn(browser, { sub: 'apple-keeper', email }, { query: '?keep=1' });
+    expect(back.status).toBe(303);
+    expect(await me(browser)).toMatchObject({ account: { id: account.id, guest: false, email }, profile: { id: profile.id } });
+    expect((await accountBySub('apple-keeper')).id).toBe(account.id);
+
+    const other = await guest();
+    expect(errorOf(await webSignIn(other.browser, { sub: 'apple-keeper', email: null }, { query: '?keep=1' }))).toBe('keep_account_exists');
+    expect(await me(other.browser)).toMatchObject({ account: { id: other.account.id, guest: true } });
+  });
+
+  it('keeps with a placeholder address when Apple sends none', async () => {
+    const { browser, account } = await guest();
+    await webSignIn(browser, { sub: 'apple-quiet', email: null }, { query: '?keep=1' });
+    const row = await accountBySub('apple-quiet');
+    expect(row.id).toBe(account.id);
+    expect(row.email).toMatch(/^apple-.*@waka\.invalid$/);
+    expect(row.guest_expires_at).toBeNull();
+  });
+});
+
+describe('in the installed app', () => {
+  const native = (body: unknown) => app.request('/api/auth/apple/native', { method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'capacitor://localhost' }, body: JSON.stringify(body) });
+  async function nonce() {
+    const response = await app.request('/api/auth/apple/nonce', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'capacitor://localhost' }, body: '{}' });
+    expect(response.status).toBe(200);
+    return (await response.json() as { nonce: string }).nonce;
+  }
+
+  it('signs in natively with a session token, once per nonce', async () => {
+    const raw = await nonce();
+    const body = { appId: NATIVE_ID, nonce: raw, givenName: 'Grace', familyName: 'Hopper', preferredLocale: 'en-US',
+      identityToken: apple.token(appleClaims({ sub: 'apple-native', aud: NATIVE_ID, rawNonce: raw, email: `${randomUUID()}@example.test` })) };
+    const response = await native(body);
+    expect(response.status).toBe(200);
+    const signed = await response.json() as { token: string; profile: { name: string; type: string } };
+    expect(signed.profile).toMatchObject({ name: 'Grace Hopper', type: 'human' });
+    expect((await bearer(signed.token)).status).toBe(200);
+    const replay = await native(body);
+    expect(replay.status).toBe(401);
+    expect(await replay.json()).toMatchObject({ code: 'state_expired' });
+  });
+
+  it('refuses another app, the web audience, and a nonce it never issued', async () => {
+    const raw = await nonce();
+    const token = (aud: string, rawNonce = raw) => apple.token(appleClaims({ sub: 'apple-native', aud, rawNonce }));
+    expect((await native({ appId: 'im.waka.app', nonce: raw, identityToken: token('im.waka.app') })).status).toBe(400);
+    expect(await (await native({ appId: NATIVE_ID, nonce: raw, identityToken: token(SERVICES_ID) })).json()).toMatchObject({ code: 'invalid_id_token' });
+    const invented = 'i'.repeat(43);
+    expect(await (await native({ appId: NATIVE_ID, nonce: invented, identityToken: token(NATIVE_ID, invented) })).json()).toMatchObject({ code: 'state_expired' });
+    expect(await t.sql`SELECT id FROM accounts`).toHaveLength(0);
+  });
+
+  it('signs an existing Apple account in while new accounts wait for the browser check', async () => {
+    await webSignIn(new Browser(), { sub: 'apple-existing', email: `${randomUUID()}@example.test` });
+    vi.stubEnv('WAKA_SIGNUP_ADMISSION', 'closed');
+    const raw = await nonce();
+    expect((await native({ appId: NATIVE_ID, nonce: raw, identityToken: apple.token(appleClaims({ sub: 'apple-existing', aud: NATIVE_ID, rawNonce: raw })) })).status).toBe(200);
+    const fresh = await nonce();
+    const refused = await native({ appId: NATIVE_ID, nonce: fresh, identityToken: apple.token(appleClaims({ sub: 'apple-brand-new', aud: NATIVE_ID, rawNonce: fresh })) });
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ code: 'signup_verify_required' });
+    expect(await accountBySub('apple-brand-new')).toBeUndefined();
+  });
+});
+
+describe('erasure', () => {
+  it('erases an Apple account in the app, calls nobody, and a later Apple sign in starts a new account', async () => {
+    const browser = new Browser();
+    await webSignIn(browser, { sub: 'apple-leaving', email: `${randomUUID()}@example.test` });
+    const before = await accountBySub('apple-leaving');
+    const fetcher = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+    const calls = fetcher.mock.calls.length;
+    const erased = await browser.send('DELETE', '/api/auth/me', { json: { confirmation: 'DELETE' } });
+    expect(erased.status).toBe(200);
+    /* no refresh token is ever stored, so there is nothing to revoke at Apple */
+    expect(fetcher.mock.calls.length).toBe(calls);
+    expect(await accountBySub('apple-leaving')).toBeUndefined();
+    const returning = new Browser();
+    await webSignIn(returning, { sub: 'apple-leaving', email: null });
+    const after = await accountBySub('apple-leaving');
+    expect(after.id).not.toBe(before.id);
+    expect(after.email).toMatch(/@waka\.invalid$/);
+  });
+
+  it('counts Apple as a way back in, so the last passkey of an Apple account may go', async () => {
+    const browser = new Browser();
+    await webSignIn(browser, { sub: 'apple-passkey', email: `${randomUUID()}@example.test` });
+    const row = await accountBySub('apple-passkey');
+    const [key] = await t.sql`INSERT INTO account_passkeys(account_id,credential_id,public_key)
+      VALUES(${row.id},'synthetic-credential-0001',${Buffer.from('k')}) RETURNING id`;
+    expect((await browser.send('DELETE', `/api/auth/passkeys/${key.id}`, { json: {} })).status).toBe(200);
+  });
+});

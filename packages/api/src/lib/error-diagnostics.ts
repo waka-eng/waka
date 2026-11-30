@@ -8,6 +8,7 @@ const sqlStates = new Set([
 const constraints = new Map([
   ['accounts_email_unique_idx', 'account_email'],
   ['accounts_google_sub_unique_idx', 'google_identity'],
+  ['accounts_apple_sub_unique_idx', 'apple_identity'],
   ['profiles_public_handle_unique_idx', 'public_handle'],
 ] as const);
 /* Node's socket errors and every connection error postgres.js throws

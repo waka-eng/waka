@@ -1,6 +1,6 @@
 /** Stage configuration inventory. Secrets are accepted only from that stage;
  * neither the report nor the approved-default map contains secret values. */
-export const STAGE_OPTION_KEYS=['WAKA_OPENROUTER_DATA_COLLECTION','WAKA_OPENROUTER_REQUIRE_ZDR','WAKA_OPERATIONS_ALERT_TOPIC_ARN','WAKA_ALERT_SNS_TOPIC_ARN','WAKA_TRUSTED_PROXY_HOPS'];
+export const STAGE_OPTION_KEYS=['WAKA_OPENROUTER_DATA_COLLECTION','WAKA_OPENROUTER_REQUIRE_ZDR','WAKA_OPERATIONS_ALERT_TOPIC_ARN','WAKA_ALERT_SNS_TOPIC_ARN','WAKA_TRUSTED_PROXY_HOPS','WAKA_APPLE_CLIENT_IDS'];
 export function stageDefaults(stage) {
   if(!['production','development'].includes(stage))throw Error('Choose production or development');
   const origin=stage==='production'?'https://waka.im':'https://dev.waka.im';
@@ -22,6 +22,13 @@ export function validateStageOptions(env) {
   const collection=env.WAKA_OPENROUTER_DATA_COLLECTION,zdr=env.WAKA_OPENROUTER_REQUIRE_ZDR;
   if(collection&&collection!=='deny')throw Error('Invalid WAKA_OPENROUTER_DATA_COLLECTION');
   if(zdr&&!['0','1'].includes(zdr))throw Error('Invalid WAKA_OPENROUTER_REQUIRE_ZDR');
+  // Sign in with Apple's public client ids (docs/operations/sign-in-with-apple.md):
+  // reverse-DNS ids, comma separated, at most one that is not an app's bundle id.
+  if(env.WAKA_APPLE_CLIENT_IDS){
+    const ids=env.WAKA_APPLE_CLIENT_IDS.split(',').map(id=>id.trim());
+    if(ids.some(id=>!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?){1,8}$/.test(id))
+      ||ids.filter(id=>!['im.waka.app','im.waka.app.dev','im.waka.app.test'].includes(id)).length>1)throw Error('Invalid WAKA_APPLE_CLIENT_IDS');
+  }
   for(const key of ['WAKA_OPERATIONS_ALERT_TOPIC_ARN','WAKA_ALERT_SNS_TOPIC_ARN'])if(env[key]&&!/^arn:aws:sns:us-west-2:\d{12}:[A-Za-z0-9_-]{1,256}$/.test(env[key]))throw Error(`Invalid ${key}`);
   // Topology remains deliberately unattested; do not synthesize a hop count.
   // WAKA_TRUSTED_PROXY_HOPS IS REFUSED ON EVERY DEPLOYED STAGE FOR NOW: the

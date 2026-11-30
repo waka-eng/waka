@@ -53,6 +53,15 @@ export const accounts = pgTable(
      */
     googleSub: text("google_sub"),
 
+    /**
+     * Sign in with Apple's "sub" claim: the stable identifier Apple gives
+     * this person for this team. It is the ONLY key an Apple sign in is
+     * found by: Apple sends the name once, may hand out a private relay
+     * address, and may send no address at all on a later sign in
+     * (`lib/apple-sign-in.ts`). Nullable, unique when present.
+     */
+    appleSub: text("apple_sub"),
+
     onboardingCompletedAt: timestamp("onboarding_completed_at", { withTimezone: true }),
 
     /**
@@ -76,6 +85,7 @@ export const accounts = pgTable(
     // unique. Postgres allows multiple NULLs in a UNIQUE index, which is
     // exactly what email/password accounts need.
     googleSubUnique: uniqueIndex("accounts_google_sub_unique_idx").on(table.googleSub),
+    appleSubUnique: uniqueIndex("accounts_apple_sub_unique_idx").on(table.appleSub),
     /* The daily sweep reads only unkept first visits, oldest first. */
     guestExpiryIdx: index("accounts_guest_expiry_idx").on(table.guestExpiresAt).where(sql`${table.guestExpiresAt} IS NOT NULL`),
   }),

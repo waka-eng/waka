@@ -57,6 +57,7 @@ import { Companion } from "../components/Companion";
 import {NativePasswordSignup,SignupAdmission} from "../components/SignupAdmission";
 import {isMobileBuild} from "../lib/platform";
 import { GoogleSignInButton, oauthErrorMessageKey } from "../components/GoogleSignIn";
+import { AppleSignInButton, appleErrorMessageKey, appleNeedsVerification } from "../components/AppleSignIn";
 import { DoorWaysBack } from "../components/DoorWaysBack";
 import { ApiError, fetchFirstVisitConfiguration, type FirstVisitConfiguration } from "../lib/api";
 import { firstVisitBuilt } from "../lib/first-visit";
@@ -667,7 +668,8 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
    * URL cleanup. `useState` initializer reads search params lazily on mount.
    */
   const [oauthErrorCode, setOAuthErrorCode] = useState(() => new URLSearchParams(location.search).get("error"));
-  const oauthErrorKey = oauthErrorMessageKey(oauthErrorCode);
+  /* an `apple_*` code is Apple's to word; every other one is Google's */
+  const oauthErrorKey = appleErrorMessageKey(oauthErrorCode) ?? oauthErrorMessageKey(oauthErrorCode);
   const oauthError = oauthErrorKey ? t(locale, oauthErrorKey) : null;
 
   useEffect(() => {
@@ -853,6 +855,9 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
         {/* A PASSKEY SIGNS IN ON THIS DOOR TOO, whatever the first visit's
             flags say (`DoorWaysBack`). */}
         <DoorWaysBack locale={locale} passkeys={passkeys} />
+        {/* APPLE ABOVE GOOGLE: App Review asks that Sign in with Apple be at
+            least as prominent as any other provider (`AppleSignIn.tsx`). */}
+        <AppleSignInButton locale={locale} returnTo={resolveRedirect(location)} needsVerification={appleNeedsVerification(oauthErrorCode)} />
         <GoogleSignInButton locale={locale} returnTo={resolveRedirect(location)} needsVerification={oauthErrorCode === "signup_verification_required" || oauthErrorCode === "signup_admission_used" || oauthErrorCode === "signup_busy" || oauthErrorCode === "signup_closed"} />
         {(!returning || mode === "signup") && <p className="field-hint login-google-hint">{t(locale, "loginGoogleDataUse")}</p>}
         <LegalLinks locale={locale} />

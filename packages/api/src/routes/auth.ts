@@ -37,6 +37,7 @@
  *   `auth-password.ts`  POST /signup and POST /login, with the login throttle
  *   `auth-me.ts`        the four routes that act on the session you have
  *   `auth-google.ts`    the Google OAuth flow
+ *   `auth-apple.ts`     Sign in with Apple, on the web and in the iOS app
  *   `auth-cli.ts`       the CLI loopback flow
  *
  * The middleware moved up here from the individual handlers, which is a real
@@ -65,6 +66,7 @@ import { firstVisitRoutes } from "./auth-first-visit.js";
 import { guestCreationReady } from "../lib/first-visit.js";
 import { mobileAuthRoutes } from './auth-mobile.js';
 import { googleAuthRoutes, handleGoogleCallback } from "./auth-google.js";
+import { appleAuthRoutes } from "./auth-apple.js";
 import {
   eraseAccountHandler,
   meHandler,
@@ -143,6 +145,8 @@ export const authRoutes = new Hono<AuthEnv>();
 // Google OAuth client already has registered from kti-app.
 authRoutes.route("/google", googleAuthRoutes);
 authRoutes.get("/callback/google", handleGoogleCallback);
+/* Apple, a peer of Google; 404 throughout when unconfigured. */
+authRoutes.route("/apple", appleAuthRoutes);
 authRoutes.route("/cli", cliAuthRoutes);
 authRoutes.route('/mobile', mobileAuthRoutes);
 
@@ -156,7 +160,7 @@ authRoutes.route('/mobile', mobileAuthRoutes);
  */
 /* `guest` is the first visit's human check (`auth-first-visit.ts`), and
    exists only while that is on. */
-const admissionFlow=z.enum(['password','google','guest']).refine(flow=>flow!=='guest'||guestCreationReady());
+const admissionFlow=z.enum(['password','google','apple','guest']).refine(flow=>flow!=='guest'||guestCreationReady());
 const admissionPayload=z.object({flow:admissionFlow,nonce:z.string().length(43),token:z.string().min(1).max(2048)}).strict();
 authRoutes.get('/signup-admission',c=>{
  const flow=c.req.query('flow');if(!admissionFlow.safeParse(flow).success)return c.json({error:'Invalid verification request'},400);

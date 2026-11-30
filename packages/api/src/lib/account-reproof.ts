@@ -3,17 +3,17 @@
  *
  * The account pre-hijacking shape: someone signs up with a password for an
  * address they do not own (nothing proves an address at password signup),
- * and the real owner later proves the address (by Google) and is handed a session into an account whose password a stranger
+ * and the real owner later proves the address (by Google or Apple) and is handed a session into an account whose password a stranger
  * still knows. So when an address is proven for an account whose address
  * was NEVER proven before, the password on it is dropped, and with it every
  * credential it could have minted: sessions, standing keys, pending sign-in
  * codes, passkeys, and the publication choices that credential made.
  *
  * An account whose address was already proven (`email_verified_at`: a
- * Google sign in, or a first visit kept with Google) keeps its
+ * Google or Apple sign in, or a first visit kept with either) keeps its
  * password: the person who set it is the person who reads the mail.
  *
- * ONE HELPER, used by Google's link path today (and by any later way of
+ * ONE HELPER, used by Google's and Apple's link paths (and by any later way of
  * proving an address, such as an email link), in the caller's transaction,
  * under the account's row lock, before the caller mints the session it is
  * about to hand out.
@@ -44,7 +44,7 @@ export async function applyReproof(tx: Tx, accountId: string, current: { passwor
     for (const followUp of await revokeIntroductionConsent(tx, ownedIds)) await enqueueIntroductionMatch(followUp, tx);
   }
   /* one write to the account: what the caller proves (`also`, a Google
-     subject), the proof itself, and the password it drops */
+     or Apple subject), the proof itself, and the password it drops */
   await tx.update(accounts).set({ ...also, ...(wipe ? { passwordHash: null } : {}), emailVerifiedAt: current.emailVerifiedAt ?? now, updatedAt: now })
     .where(eq(accounts.id, accountId));
   if (wipe) {
