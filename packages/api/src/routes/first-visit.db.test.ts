@@ -31,6 +31,7 @@ import { issueSignInChallenge, usedChallengeExpiry } from '../lib/passkeys.js';
 import { setDefaultModelProviderForTests, type ModelProvider } from '../lib/model-provider.js';
 import { drainBackgroundJobs, enqueueHunchAfterEnrichment, enqueueProfileHunch } from '../lib/queue.js';
 import { writeHunchForProfile } from '../lib/hunches.js';
+import { lapseIntroductions } from '../lib/introductions.js';
 
 const WEB = 'http://localhost:3010';
 let t: TestDatabase;
@@ -342,6 +343,58 @@ describe('keeping it', () => {
     expect(await t.sql`SELECT kind::text FROM group_membership_events WHERE profile_id=${profile.id}`).toEqual([{ kind: 'left' }]);
     expect(await t.sql`SELECT profile_id FROM introduction_consents WHERE profile_id=${profile.id}`).toEqual([]);
     expect(await t.sql`SELECT password_hash FROM accounts WHERE id=${account.id}`).toEqual([{ password_hash: null }]);
+  });
+
+  /* The planted account's profile (an account holds one human profile, and
+     only humans are introduced) with open introductions to two partners. */
+  async function plantedIntroductions() {
+    const email = `${randomUUID()}@example.test`;
+    const { browser, account, profile } = await guest();
+    expect((await keepByPassword(browser, email)).status).toBe(200);
+    const partner = async () => {
+      const [other] = await t.sql`INSERT INTO accounts(email) VALUES (${`${randomUUID()}@example.test`}) RETURNING id`;
+      const [row] = await t.sql`INSERT INTO profiles(account_id, type, name) VALUES (${other.id}, 'human', 'Partner') RETURNING id`;
+      return row.id as string;
+    };
+    const [p1, p2] = [await partner(), await partner()];
+    for (const id of [profile.id, p1, p2]) await t.sql`INSERT INTO introduction_consents(profile_id, enabled) VALUES (${id}, true)`;
+    const open = async (mine: string, theirs: string, approved: boolean) => {
+      const [lo, hi] = [mine, theirs].sort();
+      const [row] = approved
+        ? await t.sql`INSERT INTO introductions(profile_a_id, profile_b_id, theme_key, answer_a, answer_b, answered_a_at, answered_b_at)
+            VALUES (${lo}, ${hi}, 'music', 'yes', 'yes', now(), now()) RETURNING id`
+        : await t.sql`INSERT INTO introductions(profile_a_id, profile_b_id, theme_key) VALUES (${lo}, ${hi}, 'music') RETURNING id`;
+      return row.id as string;
+    };
+    return { email, account, owned: [profile.id as string], partners: [p1, p2], open };
+  }
+
+  it('re-proof takes every open introduction in one lock order, never deadlocking a lapse running at once', async () => {
+    for (let round = 0; round < 3; round += 1) {
+      const { email, owned, partners, open } = await plantedIntroductions();
+      const stale = await open(owned[0]!, partners[0]!, false);
+      const fresh = await open(owned[0]!, partners[1]!, false);
+      await t.sql`UPDATE introductions SET created_at = now() - interval '30 days' WHERE id = ${stale}`;
+      const [signIn, lapsed] = await Promise.allSettled([googleSignIn(new Browser(), email), lapseIntroductions(state.db as never)]);
+      expect(signIn.status === 'fulfilled' ? signIn.value.status : String(signIn.reason)).toBe(302);
+      expect(lapsed.status === 'fulfilled' ? lapsed.value : String(lapsed.reason)).toBeLessThanOrEqual(1);
+      const rows = await t.sql`SELECT id, lapsed_at, declined_a_at, declined_b_at FROM introductions WHERE id IN (${stale}, ${fresh})`;
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      expect(byId.get(stale)!.lapsed_at ?? byId.get(stale)!.declined_a_at ?? byId.get(stale)!.declined_b_at).not.toBeNull();
+      expect(byId.get(fresh)!.declined_a_at ?? byId.get(fresh)!.declined_b_at).not.toBeNull();
+      expect(await t.sql`SELECT profile_id FROM introduction_consents WHERE profile_id IN ${t.sql(owned)}`).toEqual([]);
+    }
+  });
+
+  it('re-proof ends an introduction both approved and queues the partner a match pass in the same transaction', async () => {
+    vi.stubEnv('WAKA_INTRODUCTIONS', '1');
+    const { email, owned, partners, open } = await plantedIntroductions();
+    const shared = await open(owned[0]!, partners[0]!, true);
+    await open(owned[0]!, partners[1]!, false);
+    expect((await googleSignIn(new Browser(), email)).status).toBe(302);
+    expect((await t.sql`SELECT ended_at FROM introductions WHERE id = ${shared}`)[0]!.ended_at).not.toBeNull();
+    const passes = await t.sql`SELECT profile_id, payload->>'reason' AS reason FROM background_jobs WHERE type = 'match_introductions' ORDER BY profile_id`;
+    expect(passes).toEqual([{ profile_id: partners[0], reason: `ended:${shared}` }]);
   });
 
   it('marks a password keep unproven, so the address\'s real owner signing in with Google drops a planted password', async () => {

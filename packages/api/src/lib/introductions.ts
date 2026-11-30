@@ -339,18 +339,32 @@ async function closeEverythingOpen(tx: Tx, profileId: string): Promise<FollowUp[
 
 /**
  * A CREDENTIAL NOBODY PROVED HAS ITS CONSENT TAKEN BACK (`account-reproof.ts`):
- * everything it has open is closed from its side, exactly as turning
- * introductions off does, and the consent row is deleted, so the address's
- * real owner is asked afresh rather than inheriting a yes they never gave.
- * Inside the caller's transaction, under each person's lock. The other
- * sides freed by it are found by the daily readiness sweep.
+ * everything its profiles have open is closed from their side, exactly as
+ * turning introductions off does, and the consent rows are deleted, so the
+ * address's real owner is asked afresh rather than inheriting a yes they
+ * never gave. Inside the caller's transaction, in the one lock order every
+ * path here keeps: all the people's locks at once (sorted by key), then ONE
+ * ordered SELECT ... FOR UPDATE over every open row involving any of them.
+ * So the caller takes it before any other row work. Returns the follow ups
+ * for the partners it freed (never for the revoked profiles themselves),
+ * for the caller to queue in the same transaction.
  */
-export async function revokeIntroductionConsent(tx: Tx, profileIds: string[]): Promise<void> {
-  for (const profileId of profileIds) {
-    await lockPeople(tx, profileId);
-    await closeEverythingOpen(tx, profileId);
+export async function revokeIntroductionConsent(tx: Tx, profileIds: string[]): Promise<FollowUp[]> {
+  const revoked = [...new Set(profileIds)];
+  if (!revoked.length) return [];
+  await lockPeople(tx, ...revoked);
+  const rows = await tx.select().from(introductions)
+    .where(and(or(inArray(introductions.profileAId, revoked), inArray(introductions.profileBId, revoked)),
+      sql`${introductions.endedAt} IS NULL AND ${introductions.lapsedAt} IS NULL`))
+    .orderBy(asc(introductions.id)).for("update");
+  const followUps: FollowUp[] = [];
+  for (const row of rows) {
+    const sides = [row.profileAId, row.profileBId].filter((id): id is string => Boolean(id) && revoked.includes(id!));
+    /* A row whose both sides are revoked and that both approved ends once. */
+    for (const profileId of bothApproved(row) ? sides.slice(0, 1) : sides) followUps.push(...await closeSide(tx, row, profileId));
   }
-  if (profileIds.length) await tx.delete(introductionConsents).where(inArray(introductionConsents.profileId, profileIds));
+  await tx.delete(introductionConsents).where(inArray(introductionConsents.profileId, revoked));
+  return followUps.filter((f) => !revoked.includes(f.profileId));
 }
 
 export type ActOutcome =

@@ -23,6 +23,7 @@ import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { accountPasskeys, accounts, agentKeys, cliLoginCodes, keeperKeys, mobileLoginCodes, profiles, sessions } from '../db/index.js';
 import { leaveEveryGroup } from './group-departure.js';
 import { revokeIntroductionConsent } from './introductions.js';
+import { enqueueIntroductionMatch } from './queue.js';
 import type { getDb } from './db.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -33,22 +34,28 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 export async function applyReproof(tx: Tx, accountId: string, current: { passwordHash: string | null; emailVerifiedAt?: Date | null },
   now = new Date(), also: Partial<typeof accounts.$inferInsert> = {}): Promise<boolean> {
   const wipe = !current.emailVerifiedAt && current.passwordHash !== null && current.passwordHash !== undefined;
+  const ownedIds = wipe ? (await tx.select({ id: profiles.id }).from(profiles).where(eq(profiles.accountId, accountId))).map((row) => row.id) : [];
+  if (wipe) {
+    /* INTRODUCTIONS FIRST: their person locks come before any row this
+       transaction takes (besides the account row the caller already holds),
+       which is the order every introductions path keeps. The consent and
+       its open matches go, and each partner freed is asked for a match pass
+       in this transaction, as turning introductions off does. */
+    for (const followUp of await revokeIntroductionConsent(tx, ownedIds)) await enqueueIntroductionMatch(followUp, tx);
+  }
   /* one write to the account: what the caller proves (`also`, a Google
      subject), the proof itself, and the password it drops */
   await tx.update(accounts).set({ ...also, ...(wipe ? { passwordHash: null } : {}), emailVerifiedAt: current.emailVerifiedAt ?? now, updatedAt: now })
     .where(eq(accounts.id, accountId));
   if (wipe) {
-    const ownedIds = (await tx.select({ id: profiles.id }).from(profiles).where(eq(profiles.accountId, accountId))).map((row) => row.id);
-    /* WHAT THE UNPROVEN CREDENTIAL SET UP ACROSS ACCOUNTS goes too, in this
-       transaction: every room seat it took (a 'left' mark on the room's
+    /* WHAT ELSE THE UNPROVEN CREDENTIAL SET UP ACROSS ACCOUNTS goes too, in
+       this transaction: every room seat it took (a 'left' mark on the room's
        ledger, its open proposals and its stances on open ones withdrawn,
        ownership handed to the longest-standing other member, the signals
-       it shared into rooms), and its introduction consent with its open
-       matches. Within the account (sibling agents' read grants) nothing
-       crosses to anyone else, and the keys that could use them are revoked
-       below. */
+       it shared into rooms). Within the account (sibling agents' read
+       grants) nothing crosses to anyone else, and the keys that could use
+       them are revoked below. */
     await leaveEveryGroup(tx, ownedIds);
-    await revokeIntroductionConsent(tx, ownedIds);
     await tx.delete(sessions).where(inArray(sessions.profileId, ownedIds));
     await tx.update(keeperKeys).set({ revokedAt: now }).where(and(inArray(keeperKeys.profileId, ownedIds), isNull(keeperKeys.revokedAt)));
     await tx.update(agentKeys).set({ revokedAt: now }).where(and(inArray(agentKeys.profileId, ownedIds), isNull(agentKeys.revokedAt)));
