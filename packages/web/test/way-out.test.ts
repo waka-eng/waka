@@ -469,12 +469,18 @@ describe("every surface has a way out you can see", () => {
     // page leaves by its header's "<".
     expect(code(home)).toContain("atNowView && !reviewing && !savedNoteOpen");
 
-    /* AND WHILE REVIEWING, THE WAY OUT IS THE SHARED HEADER'S "<" (Close),
-       and Esc ends the sitting too. */
-    expect(code(home), "the questions lost their \"<\"").toMatch(/reviewing && !making[^\n]*\? <div className="waka-surface-strip">\s*<SurfaceHeader[\s\S]{0,160}kind: 'close', onBack: \(\) => setReviewing\(false\)/);
+    /* AND WHILE REVIEWING, THE WAY OUT IS "LATER" UNDER THE ANSWERS, OR THE
+       CREATURE ITSELF (founder, 2026-11-29, over the corner's X): both, Esc
+       and the platform's back all leave by one handler, which answers
+       nothing. */
+    expect(code(home), "the sitting's way out lost its handler").toMatch(/const leaveReview = useCallback\(\(\) => \{ setReviewing\(false\); \}, \[\]\);/);
+    expect(code(home), "the questions lost \"Later\"").toMatch(/reviewing && !mouthOpen && !harvestWhy \? \(\s*<button type="button" className="jar-pick-later" onClick=\{leaveReview\}>\{say\('worldReviewLater'\)\}<\/button>/);
+    expect(code(home), "the creature is not the way out while it asks").toMatch(/reviewing && !harvestWhy \? \(\s*<button type="button" className="jar-char-press" aria-label=\{say\('worldReviewLeave'\)\}[\s\S]{0,160}onClick=\{leaveReview\}/);
+    expect(code(home), "the platform's back does not leave the sitting").toMatch(/useNativeBack\(leaveReview, phase === 'ready' && reviewing \?/);
+    expect(code(home), "the corner X came back to the questions").not.toMatch(/kind: 'close', onBack: \(\) => setReviewing\(false\)/);
     expect(code(home), "Esc no longer ends the review").toMatch(
       /* The stand-in page's own "<" may answer first (code review, 2026-11-13). */
-      /if \(event\.key === 'Escape'\) \{[\s\S]{0,400}?if \(reviewing && atNowView && nothingOpen && !harvestWhy\) \{[^}]*setReviewing\(false\); \}/);
+      /if \(event\.key === 'Escape'\) \{[\s\S]{0,400}?if \(reviewing && atNowView && nothingOpen && !harvestWhy\) \{[^}]*leaveReview\(\); \}/);
 
     /* The labeled page control owns Back; the dock keeps tools and Close.
        Behavioral navigation tests cover edit commits and origin restoration. */

@@ -69,7 +69,7 @@ import { PrincipleRead } from "../components/PrincipleRead";
 import { publicWebOrigin } from '../lib/public-origins';
 import { createConversation, listConversations } from "../lib/api/conversations";
 import { DialogSurface } from "../components/DialogSurface";
-import { SurfaceHeader } from "../components/SurfaceHeader";
+import { SurfaceHeader, useNativeBack } from "../components/SurfaceHeader";
 import { PrincipleEvidence } from "../components/PrincipleEvidence";
 import { useNavigate } from "react-router-dom";
 import { useViewNavigation } from '../lib/use-view-navigation';
@@ -1757,6 +1757,15 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /** What the invitation counts: your agent's picks and WAKA's readings, both swiped the same way. */
   const toReview = harvestQueue.length + inspirationReviewQueue.length + claimQueue.length;
   const startReview = useCallback(() => { setReviewing(true); }, []);
+  /* LEAVING A SITTING UNANSWERED: "Later", a press of the creature, Escape,
+     the platform's back. Nothing is sent, so the card on screen stays due
+     and comes back in a later sitting; it is never a Not really or a Yes.
+     The creature takes its glasses off as it goes (`think(false)` in the
+     world: they lift and fade from wherever they are, then a blink). */
+  const leaveReview = useCallback(() => { setReviewing(false); }, []);
+  /* Android's back and iOS's edge swipe leave the sitting as "Later" does;
+     with the corner X gone, nothing else carries them. */
+  useNativeBack(leaveReview, phase === 'ready' && reviewing ? `${viewNavigation.href}#questions` : null);
   /* THE SITTING ENDS WHEN THERE IS NOTHING LEFT TO ASK — after the last
      card's own goodbye (`worldSittingDone`), not on top of a "why not" the
      person is still answering. */
@@ -7235,7 +7244,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       if (event.key === 'Escape') {
         /* The stand-in's "<" is the one on screen, so it answers first. */
         if (standInRef.current.standingIn && seek === null && !thingShare && !prov) { event.preventDefault(); event.stopPropagation(); standInRef.current.closePage(); }
-        else if (reviewing && atNowView && nothingOpen && !harvestWhy) { event.preventDefault(); event.stopPropagation(); setReviewing(false); }
+        else if (reviewing && atNowView && nothingOpen && !harvestWhy) { event.preventDefault(); event.stopPropagation(); leaveReview(); }
         /* A PRINCIPLE IN THE SKY: Escape is its "<", back to Principles. */
         else if (inSky && viewNavigationRef.current.view?.principleId && !principlesOpen && nothingOpen) {
           event.preventDefault(); event.stopPropagation(); backToPrinciplesRef.current();
@@ -9961,6 +9970,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
               {importLights.map(light => <span key={light.id} className="waka-import-light" style={{ ['--from-x' as string]: `${light.x}px` }} />)}
             </div>
           ) : null}
+          {/* WHILE IT ASKS, THE CREATURE IS THE WAY OUT (founder, 2026-11-29):
+              a press of it leaves the sitting as "Later" does, and it takes
+              its glasses off as it goes. */}
+          {!backgroundHidden && !mouthOpen && reviewing && !harvestWhy ? (
+            <button type="button" className="jar-char-press" aria-label={say('worldReviewLeave')} title={say('worldReviewLeave')}
+              data-jar-chrome="1" data-jar-interactive="1" onClick={leaveReview} />
+          ) : null}
           {/* Taps change the invitation on this profile; dragging right
               still opens Principles. The release click after a drag is ignored. */}
           {!backgroundHidden && !mouthOpen && !reviewing ? (
@@ -10035,6 +10051,18 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 <span className="jar-char-bubble-acts">
                   <button type="button" className="jar-char-bubble-act" onClick={() => { setWeekCard(weekOffer.line); setWeekOffer(null); }}>{say('worldWeekSeeIt')}</button>
                 </span>
+              </span>
+            </div>
+          ) : null}
+          {reviewing && !mouthOpen && !charSay && !turning && !harvestWhy && !harvestQueue[0] && inspirationReviewQueue[0] ? (
+            /* THE REVIEW'S QUESTION, IN THE CREATURE'S BUBBLE (founder,
+               2026-11-29). It is the creature asking, so it is said where
+               the creature speaks, over the save it is asking about
+               (`InspirationReviewCard`), and the answer's reply takes its
+               place. */
+            <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
+              <span className="jar-char-bubble-body">
+                <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldInspirationReviewQuestion')} /></span>
               </span>
             </div>
           ) : null}
@@ -10819,6 +10847,15 @@ const RETRY_READ_LIMIT_MS = 20_000;
                   </button>
                 ) : null}
               </ClaimSlip>
+            ) : null}
+            {/* ═══ LATER: THE WAY OUT OF A SITTING (founder, 2026-11-29,
+                choosing it over the corner's X) ═══ A quiet word under the
+                answers: ask me another time. Nothing is answered; the card
+                on screen stays due and is asked again in a later sitting.
+                The creature, a press of it, Escape and the platform's back
+                all leave the same way (`leaveReview`). */}
+            {reviewing && !mouthOpen && !harvestWhy ? (
+              <button type="button" className="jar-pick-later" onClick={leaveReview}>{say('worldReviewLater')}</button>
             ) : null}
             {/* ═══ AND THE SEAT DOES NOT SIT THERE EMPTY ═══════════════════
                 Founder, on a bordered box with nothing inside it: "there
@@ -12097,12 +12134,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
           surface that made this rule: "this should be its own page, so bottom
           navigation always visible." A conversation is a page like the rest
           of them now, so it keeps the bar like the rest of them. */}
-      {/* THE CREATURE'S QUESTIONS LEAVE BY THE SAME "<" (nav system): the
-          shared header, Close, and no title, because the creature's question
-          is the heading. The corners are hidden while it asks. */}
-      {phase === 'ready' && reviewing && !making && !listing && !principlesOpen && !savedNoteOpen ? <div className="waka-surface-strip">
-        <SurfaceHeader locale={locale} gesture={`${viewNavigation.href}#questions`}
-          back={{ kind: 'close', onBack: () => setReviewing(false) }} /></div> : null}
+      {/* THE CREATURE'S QUESTIONS HAVE NO CORNER X (founder, 2026-11-29):
+          the way out is "Later" under the answers, or the creature itself
+          (`leaveReview`). The corners are hidden while it asks. */}
       {/* A PAGE WHOSE OWNER IS NOT KNOWN YET still has its way out: the
           lists, a chat and Principles draw their own header once their scope
           is here, and until then this one stands in, Close to home. */}

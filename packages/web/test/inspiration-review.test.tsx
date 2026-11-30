@@ -207,3 +207,29 @@ it('never shows a file name beside a picture (code review, 2026-11-27)',async()=
   await open();
   expect(world.container.textContent).not.toContain('scan_0042.pdf');
 });
+
+/* ═══ THE SITTING'S WAY OUT IS "LATER", OR THE CREATURE (founder, 2026-11-29,
+   over the corner's X) ═══ The question is the creature's, in its bubble;
+   the card is the save itself, never a cream slab. Later leaves without an
+   answer, so the card stays due; the creature takes its glasses off. */
+it('asks in the creature\'s bubble, and leaves by Later or the creature without answering', async () => {
+  await open();
+  expect(world.container.querySelector('.jar-char-bubble')?.textContent, 'the question is not in the creature\'s bubble').toContain('Does this still matter to you?');
+  expect(world.container.querySelector('.jar-pick .waka-review-ask'), 'the question is loose above the card again').toBeNull();
+  expect(world.container.querySelector('.jar-pick.jar-pick--save'), 'the card is not the save').not.toBeNull();
+  expect(document.querySelector('.waka-surface-strip .waka-surface-back'), 'the corner X came back').toBeNull();
+  const think = vi.spyOn(sim(), 'think');
+  await act(async () => button('Later').click()); await settle();
+  expect(world.container.querySelector('.jar-pick-slip'), 'Later did not leave the sitting').toBeNull();
+  expect(reviewInspiration, 'Later answered the card').not.toHaveBeenCalled();
+  expect(think, 'the glasses stayed on').toHaveBeenLastCalledWith(false);
+  /* The card is still due: the next sitting asks it again, and the creature,
+     pressed while it asks, leaves the same way. */
+  await diveIntoReview(world.container, world.step);
+  expect(world.container.textContent).toContain(original.text);
+  const creature = world.container.querySelector<HTMLButtonElement>('.jar-char-press');
+  expect(creature?.getAttribute('aria-label')).toBe('Leave for now');
+  await act(async () => creature!.click()); await settle();
+  expect(world.container.querySelector('.jar-pick-slip'), 'the creature did not leave the sitting').toBeNull();
+  expect(reviewInspiration).not.toHaveBeenCalled();
+});

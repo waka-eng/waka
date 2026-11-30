@@ -8462,7 +8462,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    inspiration itself on the bubble's paper, big enough to read, the next
    card a darker sheet behind it. Dragged, it tilts toward its answer and a
    dark tag names it. A tap reads it all over the review. */
-.waka-review-ask { margin: 0 0 var(--sp-8); text-align: center; font-size: var(--t-lead); font-weight: 500; line-height: 1.35; color: var(--ink); }
+/* `.waka-review-ask` IS GONE: the question is the creature's, in its bubble. */
 .jar-pick--reading .jar-pick-slip {
   /* ONE PAPER, FIXED (founder, 2026-11-12: "this color is good, but the
      bright white is horrible"): the bubble's warm paper from the two root
@@ -8498,6 +8498,84 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 }
 /* The answer forming as you drag: a dark tag on the paper. */
 .jar-pick--reading .jar-pick-tag { background: var(--jar-deep); color: var(--ink); box-shadow: none; }
+/* ═══ A SAVE OF YOURS, UNDER REVIEW: THE SAVE IS THE OBJECT (founder,
+   2026-11-29, of the cream card: "ugly") ═══════════════════════════════
+   No cream slab: cream is the bubble's light, and the question is in the
+   bubble now. Words alone sit on the material every sheet and card wears,
+   only just above the night; a picture is shown whole, its corners soft,
+   lifted off the night by its own shadow and a breath of warm bloom, with
+   nothing around it. The date is small and quiet under it. */
+.jar-pick--save .jar-pick-slip {
+  isolation: isolate;
+  display: flex; flex-direction: column; gap: var(--sp-12);
+  padding: var(--sp-20) var(--sp-24) var(--sp-16);
+  border: 0; border-radius: var(--r-surface-plump);
+  background: var(--mat-card); box-shadow: var(--mat-card-shadow);
+  color: var(--ink); text-align: start;
+}
+.jar-pick--save .jar-pick-slip .jar-pick-statement { color: var(--ink); text-shadow: var(--glow-ink); }
+.jar-pick--save .jar-pick-slip .jar-pick-source { margin: 0; color: var(--ink-label); font-size: var(--t-meta); }
+.jar-pick--save .jar-pick-slip .waka-inspiration-review-action { color: var(--ink); }
+.jar-pick--save .jar-pick-behind {
+  inset: var(--sp-16) var(--sp-14) 0; border: 0; border-radius: var(--r-surface-plump);
+  background: var(--mat-card); opacity: 0.6;
+}
+/* A picture: the slip is the picture and the words under it, on the night. */
+.jar-pick--save-photo .jar-pick-slip { align-items: center; gap: var(--sp-8); padding: 0; background: none; box-shadow: none; text-align: center; }
+.jar-pick--save-photo .jar-pick-behind { display: none; }
+.jar-pick--save-photo .waka-saved-photo.waka-review-photo {
+  display: flex; align-items: center; justify-content: center;
+  width: auto; max-width: 100%; height: auto; max-height: none;
+  border-radius: var(--r-surface-plump); background: none; overflow: visible;
+}
+.jar-pick--save-photo .waka-saved-photo.waka-review-photo:empty { width: min(10rem, 100%); height: min(13svh, 160px); border-radius: var(--r-surface-plump); background: var(--mat-card); }
+.jar-pick--save-photo .waka-saved-photo.waka-review-photo > img {
+  display: block; width: auto; max-width: 100%; height: auto; max-height: min(13svh, 160px);
+  object-fit: contain; border-radius: var(--r-surface-plump);
+  box-shadow: 0 18px 44px color-mix(in srgb, black 45%, transparent), 0 0 48px color-mix(in srgb, var(--mat-warm) 7%, transparent);
+}
+/* SMALL ENOUGH TO STAY UNDER THE CREATURE: the block hangs from the bar and
+   stops at 46% of the window (`.jar-char-say`), so the picture is a short
+   one and its words one line; a tap on it reads it all. */
+.jar-pick--save-photo .jar-pick-slip .waka-inspiration-review-text { text-align: center; -webkit-line-clamp: 1; }
+/* A short window has less air under the creature. MEASURED 1280×800
+   (2026-11-29, the Mina review screenshots): the picture at 13svh reached
+   the creature's body; at 10svh it clears it. 860 is where 13svh's extra
+   height first meets the body at that layout. */
+@media (max-height: 860px) {
+  .jar-pick--save-photo .waka-saved-photo.waka-review-photo > img { max-height: 10svh; }
+  .jar-pick--save-photo .waka-saved-photo.waka-review-photo:empty { height: 10svh; }
+}
+/* THE ANSWERS ARE LIGHT, NEVER A FILL (the dreamy pass): words in the
+   quieter ink with a faint glow, full light under a pointer or the drag;
+   Chat about this is a raised pebble of the material, as the bar's is. */
+.jar-pick--save .jar-pick-act { color: var(--ink-soft); text-shadow: var(--glow-quiet); }
+.jar-pick--save .jar-pick-act:is(:hover, :focus-visible),
+.jar-pick--save.jar-pick--toward-keep .jar-pick-act--keep,
+.jar-pick--save.jar-pick--toward-not .jar-pick-act--not { color: white; text-shadow: var(--glow-lit); }
+.jar-pick--save .jar-pick-act--chat {
+  isolation: isolate; border: 0; color: var(--ink-soft);
+  background: var(--mat-raised); box-shadow: var(--mat-raised-shadow);
+}
+.jar-pick--save .jar-pick-act--chat svg { filter: var(--glow-glyph); }
+.jar-pick--save .jar-pick-act--chat:is(:hover, :focus-visible) { color: white; }
+/* While dragged, the save warms at its edge as the reading's slip does. */
+.jar-pick--save.jar-pick--toward-keep .jar-pick-slip {
+  box-shadow: var(--mat-card-shadow), 0 0 calc(36px * var(--near, 0)) color-mix(in srgb, var(--moon-warm) calc(18% * var(--near, 0)), transparent);
+}
+.jar-pick--save-photo.jar-pick--toward-keep .jar-pick-slip { box-shadow: none; }
+.jar-pick--save .jar-pick-tag { background: var(--mat-raised); color: var(--ink); box-shadow: var(--mat-raised-shadow); }
+
+/* LATER, THE SITTING'S WAY OUT: a quiet word under the answers, in the
+   interface sans, dim, lit under a pointer, never filled. */
+.jar-pick-later {
+  display: block; min-height: 36px; margin: 0 auto; padding: 0 var(--sp-16);
+  border: 0; background: none; color: var(--ink-label);
+  font-family: var(--waka-face); font-size: var(--t-meta); cursor: pointer;
+  transition: color 280ms var(--ease-settle), text-shadow 280ms var(--ease-settle);
+}
+.jar-pick-later:is(:hover, :focus-visible) { color: var(--ink); text-shadow: var(--glow-quiet); outline: none; }
+
 /* The middle seat: Chat about this, between the two answers. */
 .jar-pick-acts-middle { grid-column: 2; justify-self: center; }
 .jar-pick-act--chat {

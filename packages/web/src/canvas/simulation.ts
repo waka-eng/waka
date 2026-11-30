@@ -488,6 +488,8 @@ const THINK_BLINK = 1.6;
    (0.95) or an answer (0.72): settling in, not celebrating. How far above
    the face the lenses start, as a share of the body's height. */
 const THINK_EASE = 0.004;
+/** After the glasses lift off, the blink that brings the eyes back to you. */
+const THINK_OFF_BLINK_MS = 420;
 const THINK_FLARE = 0.45;
 const GLASS_DROP = 0.5;
 /* The thinking head: a cocked tilt (radians, toward the gaze) and a slow sway
@@ -6100,6 +6102,11 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
           /* and the gather releases into a little hop — settling in eagerly */
           companion.hopNext = true;
         }
+        /* AND IT BLINKS ONCE THE GLASSES ARE OFF (founder, 2026-11-29, on
+           leaving a sitting): the lift and fade above, from wherever they
+           were, then a blink, the eyes back on you. Never under reduced
+           motion; a later blink is only brought forward, never reset. */
+        if (!on && !view.reduced) companion.blinkAt = Math.min(companion.blinkAt, performance.now() + THINK_OFF_BLINK_MS);
         wake();
       },
       acknowledge: (moment: Moment = "touch") => {

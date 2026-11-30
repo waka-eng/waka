@@ -674,6 +674,8 @@
   "worldReviewWaiting": "I have a question for you.",
   "worldReviewDive": "Ask me",
   "worldReviewAnswerSaving": "Saving…",
+  "worldReviewLater": "Later",
+  "worldReviewLeave": "Leave for now",
   "worldReviewAnswerFailed": "Couldn’t save your answer. Try again.",
   "worldStillTrue": "Yes",
   "worldSourceChecking": "Loading…",

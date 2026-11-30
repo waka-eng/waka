@@ -306,9 +306,15 @@ it("does not offer partly from this slot at all", async () => {
    walked the world to Principles, leaving "Exit review mode" and no card. */
 it("does not walk to Principles when the creature is pulled while reviewing", async () => {
   await withClaims(CLAIM);
+  /* While it asks, the creature's press is the way out ("Leave for now",
+     founder 2026-11-29), never a pull to Principles: it takes no drag. */
   const creature = world.container.querySelector<HTMLElement>(".jar-char-press");
-  expect(creature, "the avatar must not intercept a review swipe").toBeNull();
-  await act(async () => { await world.step(); });
+  expect(creature?.getAttribute("aria-label"), "the creature is not the way out while it asks").toBe("Leave for now");
+  await act(async () => {
+    creature!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: 100, clientY: 300, pointerId: 1 }));
+    creature!.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: 260, clientY: 300, pointerId: 1 }));
+    await world.step();
+  });
   expect(world.container.querySelector(".waka-page--timeless"), "the pull walked to Principles mid-review").toBeNull();
   expect(statement()).toContain(CLAIM.statement);
 });
@@ -442,20 +448,21 @@ it("steps back out to Top of Mind on Escape", async () => {
   expect(invite(), "Escape should return to the reading, not another review invitation").toBeNull();
 });
 
-it("leaves the questions by the page's \"<\", with no bar while they are up", async () => {
-  /* The bar's "Exit review mode" was the one way out that was a sentence at
-     the bottom; the questions leave by the same "<" as every other page. */
+it("leaves the questions by Later, with no bar and no corner X while they are up", async () => {
+  /* The bar's "Exit review mode" went first, then the corner's X (founder,
+     2026-11-29): the questions leave by "Later" under the answers. */
   const bar = () => [...world.container.querySelectorAll<HTMLButtonElement>(".waka-dock .waka-dock-item, .waka-home-bar-row button")]
     .map((n) => n.getAttribute("aria-label") || n.textContent?.trim());
   await mountQueue(CLAIM, SECOND);
   expect(bar(), "the bar before review").toEqual(["Save an inspiration", "Save a screenshot", "Save your voice", "Chat"]);
   await diveIntoReview(world.container, world.step);
   expect(bar(), "the bar while reviewing").toEqual([]);
-  const back = world.container.querySelector<HTMLButtonElement>(".waka-surface-back")!;
-  expect(back.getAttribute("aria-label"), "the questions close to home").toBe("Close");
-  await act(async () => { back.click(); });
-  expect(card(), "the \"<\" left the cards up").toBeNull();
-  expect(invite(), "the \"<\" should return to the reading").toBeNull();
+  expect(world.container.querySelector(".waka-surface-back"), "the corner X came back").toBeNull();
+  const later = world.container.querySelector<HTMLButtonElement>(".jar-pick-later")!;
+  expect(later.textContent, "the questions have no Later").toBe("Later");
+  await act(async () => { later.click(); });
+  expect(card(), "Later left the cards up").toBeNull();
+  expect(invite(), "Later should return to the reading").toBeNull();
   expect(bar(), "the bar after review").toEqual(["Save an inspiration", "Save a screenshot", "Save your voice", "Chat"]);
 });
 

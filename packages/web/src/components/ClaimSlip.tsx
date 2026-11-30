@@ -60,8 +60,11 @@ export type PickAnswer = "keep" | "not";
    chat button (founder, 2026-10-15: "remove chat about it under the claim"). */
 interface Drag { pointerId: number; startX: number; startY: number; lastX: number; lastAt: number; velocity: number; moved: boolean }
 
-export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, failureLabel, header, more, children, onAnswer, onLeft, onOpen, middle }: {
+export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, failureLabel, header, more, children, onAnswer, onLeft, onOpen, middle, className }: {
   id: string;
+  /** A further class on the slip's root: what the slip holds, when that
+      changes its material (`jar-pick--save`, a save of yours). */
+  className?: string;
   /** A reading WAKA made of you (warm, plain) or a sentence your agent picked (cool, quoted). */
   tone: "reading" | "pick";
   /** What the slip says, for assistive technology. */
@@ -230,7 +233,7 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
        you are moving toward lights up and leans out. */
     <div
       ref={root}
-      className={`${tone === "reading" ? "jar-pick jar-pick--reading" : "jar-pick"}${(leaving ?? leaning) === "keep" ? " jar-pick--toward-keep" : (leaving ?? leaning) === "not" ? " jar-pick--toward-not" : ""}`}
+      className={`${tone === "reading" ? "jar-pick jar-pick--reading" : "jar-pick"}${className ? ` ${className}` : ""}${(leaving ?? leaning) === "keep" ? " jar-pick--toward-keep" : (leaving ?? leaning) === "not" ? " jar-pick--toward-not" : ""}`}
       data-moving={held || leaving ? "1" : undefined}
       aria-busy={saving||undefined}
       style={{ "--near": leaving ? 1 : progress } as CSSProperties}
