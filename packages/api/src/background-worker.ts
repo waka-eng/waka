@@ -22,7 +22,7 @@ import { armBackgroundJobLease, cancelBackgroundJobLease, cancelBackgroundJobWak
  * re-arming itself is a Lambda that runs until its timeout, every time.
  */
 
-import { runBackgroundJobWorker,readBackgroundJobRecoveryState,settleAbandonedExhaustedLeases,sweepBackgroundJobRuns,hasNearTermBackgroundJobRetry,readBackgroundJobWakeReferences,hasNearTermRequestedReading,collectReadingWakeReferences,type BackgroundJobRetryWake } from "./lib/queue.js";
+import { runBackgroundJobWorker,sweepIntroductionPassesScheduled,readBackgroundJobRecoveryState,settleAbandonedExhaustedLeases,sweepBackgroundJobRuns,hasNearTermBackgroundJobRetry,readBackgroundJobWakeReferences,hasNearTermRequestedReading,collectReadingWakeReferences,type BackgroundJobRetryWake } from "./lib/queue.js";
 import {QUEUE_RECOVERY_LIMITS,recordQueueRecovery} from './lib/queue-recovery.js';
 import {sweepDeletedShelf} from './lib/deleted-shelf.js';
 import {sweepMcpReads} from './lib/mcp-reads.js';
@@ -86,6 +86,11 @@ async function runScheduledSweeps(now=new Date()){
   catch(error){recordOperationalFault('maintenance');console.warn('[deleted-shelf-sweep] failed',safeErrorDiagnostic(error));}
   try{const swept=await sweepMcpReads(getDb(),now);if(swept)console.info('[mcp-read-sweep]',JSON.stringify({swept}));}
   catch(error){recordOperationalFault('maintenance');console.warn('[mcp-read-sweep] failed',safeErrorDiagnostic(error));}
+  /* Introductions: match passes for consenting people whose meaning became
+     ready (flag gated; nothing runs while introductions are off). */
+  try{const swept=await sweepIntroductionPassesScheduled();if(swept.queued||swept.skipped||swept.failed)console.info('[introductions-sweep]',JSON.stringify(swept));
+    if(swept.failed)recordOperationalFault('maintenance');}
+  catch(error){recordOperationalFault('maintenance');console.warn('[introductions-sweep] failed',safeErrorDiagnostic(error));}
   try{const swept=await sweepStaleStagedAttachments(getDb(),now,sweepAttachmentObjects);if(swept)console.info('[staged-attachment-sweep]',JSON.stringify({swept}));}
   catch(error){recordOperationalFault('maintenance');console.warn('[staged-attachment-sweep] failed',safeErrorDiagnostic(error));}
   try {

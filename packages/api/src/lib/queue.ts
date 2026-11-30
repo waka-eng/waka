@@ -1,7 +1,8 @@
 import {indexEmbeddingSource,EmbeddingIndexNeedsRetry} from './embedding-indexer.js';
+import {readEmbeddingIndexPolicy} from './embedding-index-coordination.js';
 import {EMBEDDING_2_SPACE} from './embedding-2-space.js';
 import {EmbeddingPolicyWait,embeddingPolicyWaitBlocked} from './embedding-policy-wait.js';
-import {EmbeddingProviderUnavailableError} from './embedding-provider.js';
+import {EmbeddingProviderUnavailableError,configuredEmbeddingClient} from './embedding-provider.js';
 /**
  * Postgres is the queue.
  *
@@ -189,7 +190,7 @@ import { isSupportedLocale } from "./locales.js";
 import { loadReflectionQuestionContext } from './reflection-question-context.js';
 import { hasLiveReading, hunchWindowIds, writeHunchForProfile } from './hunches.js';
 import { writeSaveReaction } from './save-reactions.js';
-import { introductionsAvailable, matchIntroductionsForProfile, type FollowUp } from './introductions.js';
+import { introductionsAvailable, matchIntroductionsForProfile, sweepIntroductionPasses, type FollowUp, type SweepResult } from './introductions.js';
 import { loadReviewQuestionContext } from './review-dialogue-context.js';
 import { reconcilePrinciplesAfterSignalLoss, refreshPrinciplesForProfile } from "./principle-generation.js";
 import { tendSignalGarden } from "./signal-gardener.js";
@@ -871,34 +872,15 @@ export async function enqueueIntroductionMatch(followUp: FollowUp,
     idempotencyKey: `match_introductions:${profileId}:${key}`, ...(runAfter ? { runAfter } : {}) }, transaction);
 }
 
-/**
- * Turn the marks migration 0097's principle triggers leave (a principle
- * withdrawn, or one becoming held for a consenting person) into ordinary
- * match passes, through the one enqueue path. Bounded and skip-locked, so
- * two drains never take the same mark. The marks are taken and the jobs
- * written in ONE transaction, so a failure leaves every mark in place for the
- * next drain. Called by the worker once per drain and once after principle
- * work; a cheap EXISTS outside any transaction makes the common case (no
- * marks) one indexed read.
- */
-export async function drainIntroductionFollowUps(db: ReturnType<typeof getDb> = getDb()): Promise<number> {
-  if (!introductionsAvailable()) return 0;
-  const [marked] = (await db.execute(sql`SELECT EXISTS (SELECT 1 FROM introduction_followups) AS "any"`)) as unknown as Array<{ any: boolean }>;
-  if (!marked?.any) return 0;
-  return db.transaction(async (tx) => {
-    const rows = (await tx.execute(sql`
-      DELETE FROM introduction_followups WHERE profile_id IN (
-        SELECT profile_id FROM introduction_followups ORDER BY created_at LIMIT 100 FOR UPDATE SKIP LOCKED)
-      RETURNING profile_id AS "profileId"`)) as unknown as Array<{ profileId: string }>;
-    for (const row of rows) await enqueueIntroductionMatch({ profileId: row.profileId, key: "followup" }, tx);
-    return rows.length;
-  });
+
+/** The scheduled run's readiness sweep: match passes for every consenting
+ * person whose meaning is ready. Flag gated. A failure of the sweep itself
+ * reaches `runScheduledSweeps`; a person who could not be queued is counted
+ * in `failed`, which it records as a maintenance fault. */
+export async function sweepIntroductionPassesScheduled(): Promise<SweepResult> {
+  if (!introductionsAvailable()) return { queued: 0, skipped: 0, failed: 0 };
+  return sweepIntroductionPasses(getDb(), (followUp, tx) => enqueueIntroductionMatch(followUp, tx));
 }
-/** The drain as the worker calls it: a failure is logged, and the marks stay. */
-const drainIntroductionFollowUpsLogged = () => drainIntroductionFollowUps().catch((error: unknown) => {
-  console.error("[introductions] follow-up drain failed; marks kept for the next drain", safeErrorDiagnostic(error));
-  return 0;
-});
 
 /* The after-save question (AFTER_SAVE_REFLECTION_ID, 2026-11-26) went when
    the save reaction took its place (2026-11-28); nothing asks it. A
@@ -1106,11 +1088,6 @@ export async function drainBackgroundJobs(
     failed: 0,
     deferred: 0,
   };
-
-  /* Introductions' marks become jobs here, so every principle path (routes,
-     reconciles, generation) reaches the queue without each remembering to.
-     A real drain only; flag off, it reads nothing. */
-  if (!options.store) await drainIntroductionFollowUpsLogged();
 
   let deferrals = 0;
   let processed = 0;
@@ -1435,12 +1412,18 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       return;
     }
     case "match_introductions": {
-      /* No model call: principle statements compared by word overlap. The
-         flag is read again here, so a job queued before it was turned off
-         does nothing. */
+      /* Meaning only: Embedding2 signal vectors, read as numbers. The one
+         model call is embedding WAKA's own theme phrases when one is missing
+         (never a person's words), through the policy bound client, so it is
+         metered like every other queue embedding. The flag is read again
+         here, so a job queued before it was turned off does nothing. */
+      const policy = await readEmbeddingIndexPolicy(getDb(), job.profileId);
+      const { client } = configuredEmbeddingClient({ timeoutMs: 10_000, exchangeTimeoutMs: 12_000 }, policy);
       await matchIntroductionsForProfile(getDb(), job.profileId, {
+        themeEmbedder: client ? { model: client.model, embed: (input) => client.embed(input, "RETRIEVAL_DOCUMENT") } : null,
         beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true),
         onMatched: async (tx, followUps) => { for (const followUp of followUps) await enqueueIntroductionMatch(followUp, tx); },
+        onLater: async (followUp) => { await enqueueIntroductionMatch(followUp); },
       });
       return;
     }
@@ -1494,11 +1477,6 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       await refreshPrinciplesForProfile({ profileId }, {jobId:job.id,billingProfileId:job.profileId,
         expectedMaterialKey:job.idempotencyKey?.startsWith(`refresh_principles:${profileId}:`)?job.idempotencyKey.slice(`refresh_principles:${profileId}:`.length):undefined,
         beforeProgress:tx=>assertBackgroundJobOwnership(tx,job,true),beforeCommit:tx=>assertBackgroundJobOwnership(tx,job,true)});
-      /* Introductions: a principle that became held (or was withdrawn) here
-         marked its consenting owner (migration 0097's trigger); turn marks
-         into match passes now rather than at the next drain. Flag-gated, no
-         model call, and it never fails the principle work it follows. */
-      await drainIntroductionFollowUpsLogged();
       return;
     }
     case "enrich_attachment": {
