@@ -54,8 +54,6 @@ import { CreatureStage } from "../components/onboarding/CreatureStage";
 import { SignInScreen } from "../components/onboarding/EntryScreens";
 import { useReturnedError } from "../lib/returned-error";
 import { discardHeldAnswers } from "../lib/onboarding-answers";
-import { returnPageAttempt } from "../lib/auth-popup";
-import { AuthDone } from "../components/AuthDone";
 import { SurfaceHeader } from "../components/SurfaceHeader";
 import { LegalLinks } from "../components/LegalLinks";
 
@@ -664,13 +662,10 @@ const FirstVisit = lazy(() => import("../components/FirstVisit").then((module) =
 export default function LoginPage(): JSX.Element {
   const location = useLocation();
   const params = new URLSearchParams(location.search);
-  /* A popup's return (`/login?error=…&returnTo=/auth/done?attempt=…`) only
-     reports and closes: a second signal beside `main.tsx`'s. */
-  const popupReturn = location.pathname === "/login" && returnPageAttempt(location.pathname, location.search) !== null;
   /* EVERY ORDINARY WAY IN lets onboarding's answers in memory go: an account
-     made from here was not asked for on the remember beat. */
-  useEffect(() => { if (!popupReturn) discardHeldAnswers(); }, [popupReturn]);
-  if (popupReturn) return <AuthDone />;
+     made from here was not asked for on the remember beat. (A popup's return
+     page never renders this: `main.tsx` boots `AuthDone` for it.) */
+  useEffect(() => { discardHeldAnswers(); }, []);
   if (params.get("signup") === "1" || params.get("mobile") === "1") return <TodaysDoor passkeys={false} />;
   if (firstVisitBuilt && !isMobileBuild) return <DoorOrFirstVisit />;
   return <SignIn />;

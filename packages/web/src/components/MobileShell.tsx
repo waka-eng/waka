@@ -8,13 +8,14 @@ import { AuthorizationCancelled } from '../lib/platform/authorization';
 import { nativeLinkDestination } from '../lib/platform/navigation';
 import { currentKeep, endKeep, keepFor } from '../lib/onboarding-answers';
 
-/** The session was adopted; ask for it a few times before giving up the
-    asking (never the keep: onboarding waits for the session either way). */
-async function refreshWithPatience(refresh: () => Promise<unknown>, tries = 3): Promise<void> {
-  for (let attempt = 0; attempt < tries; attempt += 1) {
-    try { if (await refresh()) return; } catch { /* asked again below */ }
-    await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+/** The session was adopted; ask for it a few times (never sleeping after
+    the last try, never past this shell's life). True once it answers. */
+async function refreshWithPatience(refresh: () => Promise<unknown>, stopped: () => boolean, tries = 3): Promise<boolean> {
+  for (let attempt = 0; attempt < tries && !stopped(); attempt += 1) {
+    try { if (await refresh()) return true; } catch { /* asked again below */ }
+    if (attempt < tries - 1) await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
   }
+  return false;
 }
 
 export function MobileShell() {
@@ -55,9 +56,14 @@ export function MobileShell() {
                      (onboarding compares it with the session, and says so
                      if they differ). Bound before the session is asked, so
                      a slow or failed revalidation never ends the keep. */
-                  if (currentKeep()?.state === 'native') keepFor(profileId);
-                  await refreshWithPatience(() => refreshAuth.current());
-                  if (!stopped) navigation.current(destination);
+                  const fromRemember = currentKeep()?.state === 'native';
+                  if (fromRemember) keepFor(profileId);
+                  await refreshWithPatience(() => refreshAuth.current(), () => stopped);
+                  /* From remember it stays on onboarding whatever the session
+                     said: there the upload runs, or (no session yet) the
+                     choices show with Try again. Never a guarded address,
+                     whose bounce to /login would let the answers go. */
+                  if (!stopped) navigation.current(fromRemember ? '/onboarding' : destination);
                 } catch (error) {
                   await google.cancelNativeGoogleSignIn().catch(() => {});
                   const reason = error instanceof AuthorizationCancelled && error.reason === 'cancelled' ? 'oauth_denied' : 'native_sign_in_failed';

@@ -68,10 +68,7 @@ export async function cancelNativeGoogleSignIn(): Promise<void> {
   notify();
   await Browser.close().catch(() => {});
 }
-export async function completeNativeGoogleSignIn(callback: string): Promise<string> {
-  return (await completeNativeGoogleSignInFor(callback)).destination;
-}
-/** The same exchange, also naming the profile the server signed in (so
+/** The exchange: where to go, and the profile the server signed in (so
     onboarding's remember beat binds exactly that account). */
 export function completeNativeGoogleSignInFor(callback: string): Promise<{ destination: string; profileId: string }> {
   // Coalesce duplicate OS delivery while the first atomic server exchange is

@@ -95,12 +95,15 @@ export function watchAuthPopups(handlers: { onDone: (error?: string) => void; on
     const known = attempts.get(data.attempt);
     if (!known || Date.now() > known.until) return;
     if (fromPopup !== undefined && fromPopup !== known.popup) return;
+    /* handled once: the second copy (channel or window) finds nothing */
     if (data.error) {
       if (data.attempt !== newest) return;
+      attempts.delete(data.attempt);
       settled = true;
       handlers.onDone(data.error);
       return;
     }
+    attempts.delete(data.attempt);
     finished = true;
     handlers.onDone();
   };
@@ -117,9 +120,8 @@ export function watchAuthPopups(handlers: { onDone: (error?: string) => void; on
   }, 500);
   return {
     start(attempt: string, popup: Window) {
-      /* the previous window is let go (its answer still counts for ten minutes) */
-      const previous = newest ? attempts.get(newest) : undefined;
-      if (previous && previous.popup !== popup) { try { previous.popup.close(); } catch { /* not ours to close */ } }
+      /* the previous window is no longer watched for closing, but left open:
+         its answer still counts for ten minutes */
       attempts.set(attempt, { popup, until: Date.now() + ATTEMPT_LIFE_MS });
       newest = attempt; finished = false; settled = false; closedSince = null;
     },

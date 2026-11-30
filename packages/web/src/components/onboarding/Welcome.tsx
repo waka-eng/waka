@@ -23,7 +23,10 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
-import { discardHeldAnswers, heldCount, holdAnswer } from "../../lib/onboarding-answers";
+import { currentKeep, discardHeldAnswers, heldCount, holdAnswer, useHeldAnswersVersion } from "../../lib/onboarding-answers";
+import { useAuth } from "../../lib/auth-context";
+import { t } from "../../lib/locales";
+import { CreatureSlot } from "./CreatureStage";
 import { ONBOARDING_QUESTIONS } from "../../lib/onboarding-progress";
 import { readStoredLocale, writeStoredLocale, type SupportedLocale } from "../../lib/locales";
 import { CreatureStage } from "./CreatureStage";
@@ -58,7 +61,35 @@ export function Welcome(): JSX.Element {
   /* the sign-in screen keeps any destination this visit was bounced with */
   const signIn = () => navigate({ pathname: "/login", search: location.search }, { state: location.state });
 
-  return <CreatureStage>{render()}</CreatureStage>;
+  /* AN ACCOUNT WAS MADE BUT THE SESSION HAS NOT ANSWERED YET (the app's
+     Google sheet adopted one; asking for it kept failing): the answers are
+     bound to it, so the choices show here, and Try again asks again. */
+  useHeldAnswersVersion();
+  const { refresh } = useAuth();
+  const [asking, setAsking] = useState(false);
+  const keep = currentKeep();
+
+  return <CreatureStage>{keep?.state === "for" ? waiting() : render()}</CreatureStage>;
+
+  function waiting(): JSX.Element {
+    const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+    return (
+      <main className="onb">
+        <div className="onb-stage onb-wait">
+          <CreatureSlot size="large" />
+          <p className="onb-hint" role="alert">{say("onboardingKeepFailed")}</p>
+          <button type="button" className="onb-go" disabled={asking} onClick={() => {
+            setAsking(true);
+            void refresh().catch(() => null).finally(() => setAsking(false));
+          }}>{say("worldRetry")}</button>
+          <button type="button" className="onb-go" disabled={asking} onClick={() => {
+            discardHeldAnswers();
+            setHeld(0); setIntroKey((key) => key + 1); setPhase({ kind: "intro" });
+          }}>{say("onboardingKeepWithout")}</button>
+        </div>
+      </main>
+    );
+  }
 
   function render(): JSX.Element {
     if (phase.kind === "intro") {

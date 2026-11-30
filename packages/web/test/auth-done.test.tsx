@@ -105,12 +105,32 @@ describe("the remember beat's watch", () => {
     watch.stop();
   }, 10_000);
 
-  it("a second attempt lets the first window go", () => {
-    const watch = watchAuthPopups({ onDone: vi.fn(), onClosed: vi.fn() });
+  it("a second attempt leaves the first window open, and its answer still counts", async () => {
+    const onDone = vi.fn();
+    const watch = watchAuthPopups({ onDone, onClosed: vi.fn() });
     const first = popup(false);
     watch.start("p1", first);
     watch.start("p2", popup(false));
-    expect(first.close).toHaveBeenCalled();
+    expect(first.close).not.toHaveBeenCalled();
+    send({ type: "waka-auth-done", attempt: "p1" });
+    await wait(50);
+    expect(onDone).toHaveBeenCalledOnce();
+    watch.stop();
+  });
+
+  it("each answer is taken once: its second copy (window and channel) is ignored", async () => {
+    const onDone = vi.fn();
+    const watch = watchAuthPopups({ onDone, onClosed: vi.fn() });
+    watch.start("d1", popup(false));
+    send({ type: "waka-auth-done", attempt: "d1", error: "oauth_denied" });
+    send({ type: "waka-auth-done", attempt: "d1", error: "oauth_denied" });
+    await wait(50);
+    expect(onDone).toHaveBeenCalledTimes(1);
+    watch.start("d2", popup(false));
+    send({ type: "waka-auth-done", attempt: "d2" });
+    send({ type: "waka-auth-done", attempt: "d2" });
+    await wait(50);
+    expect(onDone).toHaveBeenCalledTimes(2);
     watch.stop();
   });
 });

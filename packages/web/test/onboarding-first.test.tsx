@@ -21,7 +21,7 @@
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RequireAuth } from "../src/components/RequireAuth";
@@ -31,6 +31,7 @@ import { AuthProvider, useAuth } from "../src/lib/auth-context";
 import { currentKeep, discardHeldAnswers, heldAnswers, heldCount, holdAnswer, keepFor } from "../src/lib/onboarding-answers";
 import LoginPage from "../src/pages/Login";
 import OnboardingPage from "../src/pages/Onboarding";
+import { OnboardingQuestion } from "../src/components/onboarding/OnboardingQuestion";
 
 const indexedDBSeen = vi.hoisted(() => ({ open: vi.fn(), deleteDatabase: vi.fn() }));
 Object.defineProperty(globalThis, "indexedDB", { configurable: true, value: indexedDBSeen });
@@ -96,6 +97,9 @@ async function settle(ms: number): Promise<void> {
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
   await flush();
 }
+/* a way for a case to move the page, as MobileShell does */
+let goTo: ((to: string) => void) | null = null;
+function Mover(): null { const navigate = useNavigate(); goTo = (to) => navigate(to); return null; }
 async function render(path: string): Promise<HTMLDivElement> {
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -104,6 +108,7 @@ async function render(path: string): Promise<HTMLDivElement> {
     root!.render(
       <MemoryRouter initialEntries={[path]}>
         <AuthProvider>
+          <Mover />
           <Routes>
             <Route path="/onboarding" element={<OnboardingRoute />} />
             <Route path="/login" element={<LoginPage />} />
@@ -406,13 +411,16 @@ describe("Google and Apple from remember, in a popup", () => {
     expect(String(vi.mocked(window.open).mock.calls[0]![1])).toBe(`waka-auth-${attemptOf()}`);
   });
 
-  it("a new attempt clears what the last one came back with", async () => {
+  it("a new attempt clears what the last one came back with; a later arrival of the same error shows again", async () => {
     holdThree();
     const page = await render("/onboarding?error=oauth_denied");
     await settle(400);
     expect(page.querySelector("h1")?.textContent).toBe("That didn’t finish. No problem.");
     await press("Continue with Google");
     expect(page.querySelector("h1")?.textContent).toBe("Want me to remember this?");
+    await act(async () => { goTo!("/onboarding?error=oauth_denied"); });
+    await settle(200);
+    expect(page.querySelector("h1")?.textContent).toBe("That didn’t finish. No problem.");
   });
 
   it("opens Google in a popup to /auth/done; its message, from this origin and that popup, uploads once to the account", async () => {
@@ -462,6 +470,20 @@ describe("Google and Apple from remember, in a popup", () => {
     await press("Continue with Google");
     expect(page.textContent).toContain("The sign-in window closed. Try again.");
     expect(heldCount()).toBe(3);
+  });
+});
+
+describe("an account made but not yet answering", () => {
+  it("shows the choices on onboarding, and Try again asks for the session again, then uploads", async () => {
+    holdThree();
+    keepFor("prof-1");
+    const page = await render("/onboarding");
+    await settle(200);
+    expect(page.textContent).toContain("Your saves didn’t reach WAKA yet.");
+    current = viewer();
+    await press("Try again");
+    await settle(400);
+    expect(serverSaves.size).toBe(3);
   });
 });
 
@@ -542,6 +564,23 @@ describe("the signed-in question holds its words only after the save itself fail
     await settle(2500);
     expect(sentRequestIds()).toHaveLength(2);
     expect(sentRequestIds()[0]).toBe(sentRequestIds()[1]);
+  });
+
+  it("a new question starts unheld, whatever the last one was waiting on", async () => {
+    vi.mocked(createInspiration).mockRejectedValue(new ApiError({ status: 503, message: "unavailable" }));
+    container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
+    const question = (index: number) => <MemoryRouter><OnboardingQuestion locale="en-US" index={index} profileId="prof-1" calling={false} onTouched={() => undefined} onSaved={() => undefined} /></MemoryRouter>;
+    await act(async () => { root!.render(question(0)); });
+    await flush();
+    await press("Save an inspiration");
+    setField("textarea", "words");
+    await press("Save");
+    await settle(100);
+    expect(container.querySelector<HTMLTextAreaElement>("textarea")!.readOnly).toBe(true);
+    await act(async () => { root!.render(question(1)); });
+    await flush();
+    await press("Save an inspiration");
+    expect(container.querySelector<HTMLTextAreaElement>("textarea")!.readOnly).toBe(false);
   });
 
   it("a media upload that failed saved nothing, so nothing is held still", async () => {

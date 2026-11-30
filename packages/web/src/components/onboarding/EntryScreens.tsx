@@ -29,7 +29,7 @@ import { LegalLinks } from "../LegalLinks";
 import { useNativeBack } from "../SurfaceHeader";
 import { LoginForm, SignupForm } from "../../pages/Login";
 import { ApiError, type ApiViewer } from "../../lib/api";
-import { useReturnedError } from "../../lib/returned-error";
+import { useReturnedError, useReturnedErrorEvent } from "../../lib/returned-error";
 import { useAuth } from "../../lib/auth-context";
 import { currentKeep, endKeep, keepFor, keepNative, keepPending } from "../../lib/onboarding-answers";
 import { authDoneDestination, openAuthPopup, watchAuthPopups } from "../../lib/auth-popup";
@@ -164,13 +164,13 @@ export function RememberScreen({ locale, onNotNow }: {
   /* what the last way came back with: a popup's answer, or (the app's own
      Google sheet, which returns by a deep link) an error MobileShell sent
      back here on the address */
-  const returned = useReturnedError();
+  const returned = useReturnedErrorEvent();
   const [popupCode, setPopupCode] = useState<string | null>(null);
   /* a new attempt clears what the last one came back with (the hook already
-     took it off the address) */
-  const [returnedDone, setReturnedDone] = useState(false);
-  const code = popupCode ?? (returnedDone ? null : returned);
-  const freshAttempt = () => { setPopupCode(null); setReturnedDone(true); };
+     took it off the address); a later arrival, even of the same code, shows */
+  const [clearedSeq, setClearedSeq] = useState<number | null>(null);
+  const code = popupCode ?? (returned.seq === clearedSeq ? null : returned.code);
+  const freshAttempt = () => { setPopupCode(null); setClearedSeq(returned.seq); };
 
   const signedIn = (viewer: ApiViewer) => keepFor(viewer.profile.id);
 

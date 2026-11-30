@@ -97,6 +97,19 @@ describe("the deep link back from the sheet", () => {
     expect(here).toBe("/onboarding");
   });
 
+  it("when every revalidation fails it still stays on onboarding, never a guarded address", async () => {
+    keepNative();
+    f.complete.mockResolvedValue({ destination: "/days", profileId: "prof-1" });
+    f.refresh.mockRejectedValue(new Error("offline"));
+    await mount();
+    await act(async () => { f.link!("im.waka.app://auth/callback?code=c&state=s"); });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1500)); });
+    await flush();
+    expect(f.refresh).toHaveBeenCalledTimes(3);
+    expect(currentKeep()).toEqual({ state: "for", profileId: "prof-1" });
+    expect(here).toBe("/onboarding");
+  });
+
   it("a failure from remember ends the keep and returns to the remember beat with the error, not /login", async () => {
     keepNative();
     f.complete.mockRejectedValue(new Error("exchange failed"));

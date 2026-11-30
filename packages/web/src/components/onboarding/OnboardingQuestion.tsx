@@ -173,6 +173,7 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
     setMode("choose"); setText(""); setPhoto(null); setAudio(null); setVoiceOn(false); setError("");
     requestId.current = crypto.randomUUID();
     uploaded.current = new WeakMap();
+    setUnsettled(false); reachedSave.current = false; refused.current = false; triedWith.current = null;
   }, [index]);
 
   /* The first time this screen is shown it arrives in stages (the creature
