@@ -101,6 +101,8 @@ export interface ComposeBlocksProps {
   /** Which draft this page is: an answer that arrives after it changed is
       dropped. */
   draftKey?: string;
+  /** Where the caret was when this page was last on screen. */
+  restoreCaret?: number;
   media: InspirationDraftMedia[];
   locale: SupportedLocale;
   /** Input is not taken right now (a save in flight, the store opening). */
@@ -168,7 +170,12 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const linkAsk = useRef(0);
   const caret = useRef(props.text.length);
+  /* Where media that came while the page was away is placed: the caret the
+     page last had, carried across its re-mounts by the owner
+     (`restoreCaret`). Used for that first placement only. */
+  const placeAway = useRef<number | null>(props.restoreCaret ?? null);
   const pending = useRef<number | null>(null);
+  const forced = useRef(false);
   const page = useRef<HTMLDivElement>(null);
   /* ONE MEASURE: what a field holds and how it is drawn; one refit for a
      field, and one for all of them (the layout effect, the width observer
@@ -177,13 +184,17 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
   const refit = (key: string, node: HTMLTextAreaElement) => { measured.current.set(key, measureKey(node)); fit(node); };
   const refitAll = () => { for (const [key, node] of nodes.current) refit(key, node); };
   const [slash, setSlash] = useState<{ active: number } | null>(null);
-  const write = (text: string, at: number) => {
+  /* `fromControl`: the edit came from one of the page's own controls (the
+     bar, More, the "/" menu), so the caret goes into the line it made,
+     wherever focus stood when the control was pressed. */
+  const write = (text: string, at: number, fromControl = false) => {
     /* The caret is carried to another field only for an edit made from a
        field on this page (Enter in a quote, Backspace joining two lines):
        never for a picture arriving or an answer landing later, which would
        pull focus from wherever the person has gone since. */
     caret.current = at;
-    pending.current = page.current?.contains(document.activeElement) ? at : null;
+    pending.current = fromControl || page.current?.contains(document.activeElement) ? at : null;
+    forced.current = fromControl;
     const line = text.lastIndexOf('\n', at - 1) + 1;
     setTyping(linkLineUrl(text.slice(line, text.indexOf('\n', at) === -1 ? text.length : text.indexOf('\n', at))) ? line : null);
     setSlash(slashAt(text, at) ? { active: 0 } : null);
@@ -203,26 +214,24 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
   const readOnlyNow = useRef(props.readOnly); readOnlyNow.current = props.readOnly;
   useEffect(() => {
     const ids = mediaIds.split(' ').filter(Boolean);
-    if (!known.current) {
-      known.current = new Set(ids);
-      /* ═══ WHAT WAS ALREADY HERE LEADS, AS A PLACE (code review, 2026-11-30) ═══
-         Media a draft opens with and no place for (a share, a photo from the
-         home bar, an older draft) becomes a placement before the first line,
-         once, so typing can never demote it and the next picture joins it. */
-      const unplaced = ids.filter(id => !placedMediaIds(props.placements).has(id));
-      if (unplaced.length) props.onPlacements(current => {
-        const placed = placedMediaIds(current);
-        const still = unplaced.filter(id => !placed.has(id));
-        return still.length ? [{ afterChar: -1, ids: still }, ...current] : current;
-      });
-      return;
-    }
+    /* ═══ WHAT CAME WHILE THIS PAGE WAS AWAY (code review, 2026-11-30) ═══
+       A stored draft's own media is placed when it is read (the draft
+       store's one-time reading). What this page has not seen placed yet
+       (a photo from the home bar, a recording made while the listening
+       view stood in for the page, a draft still loading when the page
+       opened) is placed like any arrival, at the caret the page remembers,
+       never pushed to the front. Never while a save is in flight: it waits
+       for the page to be writable, and no revision moves under a save. */
+    if (readOnlyNow.current) return;
+    /* The remembered caret answers only the first look after a mount. */
+    const awayAt = placeAway.current; placeAway.current = null;
+    if (!known.current) known.current = placedMediaIds(props.placements);
     const before = known.current;
     const arrivedNow = ids.filter(id => !before.has(id));
     const gone = [...before].some(id => !ids.includes(id));
     known.current = new Set(ids);
     if (!gone && !arrivedNow.length) return;
-    const at = caret.current, liveIds = new Set(ids);
+    const at = awayAt ?? caret.current, liveIds = new Set(ids);
     /* AGAINST THE DRAFT AS IT IS WHEN APPLIED, not as this render saw it.
        THE PEN STAYS WHERE IT WAS: pictures go in after the line being
        written (above an empty one), and the caret does not move. */
@@ -232,7 +241,7 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
       const kept = gone ? prunePlacements(current, liveIds) : current;
       return arrived.length ? placeMedia(text, Math.min(at, text.length), arrived, kept) : kept;
     });
-  }, [mediaIds]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mediaIds, props.readOnly]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* THE CARET FOLLOWS THE TEXT ACROSS FIELDS. An edit that splits or joins
      fields (Enter in a quote, a picture placed, Backspace at a field's
@@ -250,9 +259,14 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
     for (const key of refs.current.keys()) if (!nodes.current.has(key)) refs.current.delete(key);
     const at = pending.current;
     if (at === null) return;
+    /* The words this caret is in have not reached the page yet: next render. */
+    if (at > props.text.length) return;
     pending.current = null;
-    /* Never from somewhere the person has gone since (the link field, a menu). */
-    if (document.activeElement && document.activeElement !== document.body && !page.current?.contains(document.activeElement)) return;
+    /* Never from somewhere the person has gone since: another field (the
+       link field), or, for an edit not made by a control, a menu. */
+    const away = document.activeElement && document.activeElement !== document.body && !page.current?.contains(document.activeElement);
+    const typingElsewhere = away && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement!.tagName);
+    if (typingElsewhere || (away && !forced.current)) return;
     const found = blockAt(blocks, at);
     if (!found) return;
     const node = fields.current.get(found.index);
@@ -322,7 +336,7 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
   const fill = (choice: SlashChoice, line: { start: number; end: number }, base = props.text) => {
     const replace = (value: string, caretAfter: number) => {
       const next = base.slice(0, line.start) + value + base.slice(line.end);
-      write(next, line.start + caretAfter);
+      write(next, line.start + caretAfter, true);
     };
     if (choice === 'quote') { replace('> ', 2); return; }
     if (choice === 'link') {
@@ -353,10 +367,11 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
         if (props.onTextFrom) props.onTextFrom(text => {
           if (!mounted.current || draftKey.current !== draft || readOnlyNow.current) return null;
           const next = into(text);
-          caret.current = next.caret;
+          /* A link from a control: the caret goes to the line after its card. */
+          caret.current = next.caret; pending.current = next.caret; forced.current = true;
           return next;
         });
-        else { const next = into(live.current); write(next.text, next.caret); }
+        else { const next = into(live.current); write(next.text, next.caret, true); }
       }, () => undefined);
       return;
     }

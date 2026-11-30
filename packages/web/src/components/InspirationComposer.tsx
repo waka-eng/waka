@@ -313,6 +313,8 @@ export function InspirationComposer(props: {
   onTextFrom?: (update: (text: string) => { text: string; caret: number } | null) => void;
   /** The draft's identity, so a late answer for another draft is dropped. */
   draftKey?: string;
+  /** Where the caret was when the page was last on screen. */
+  restoreCaret?: number;
   linkText: string; onLinkText: (value:string)=>void;
   ready: boolean; fileDraftsAvailable: boolean; busy: boolean; error: string; uploadingId: string | null;
   save: ReturnType<typeof useAuthoredSave>; recording: ReturnType<typeof useAudioRecording>;
@@ -453,12 +455,19 @@ export function InspirationComposer(props: {
      field written in and where its caret was, remembered when More opens,
      before the menu takes focus. */
   const lastField = useRef<HTMLTextAreaElement | null>(null);
-  const pasteTarget = useRef<{ field: HTMLTextAreaElement; start: number; end: number } | null>(null);
+  const pasteTarget = useRef<{ field: HTMLTextAreaElement; value: string; start: number; end: number } | null>(null);
   const pasteFromClipboard = async () => {
     const target = pasteTarget.current?.field.isConnected ? pasteTarget.current : null;
     const field = target?.field ?? bodyRef.current?.querySelector<HTMLTextAreaElement>('.waka-compose-field:focus')
       ?? [...(bodyRef.current?.querySelectorAll<HTMLTextAreaElement>('.waka-compose-field') ?? [])].pop();
-    if (field) { field.focus(); if (target) field.setSelectionRange(target.start, target.end); }
+    if (field) {
+      field.focus();
+      /* The remembered caret holds only while the field holds what it held
+         then; words changed since (dictation, another edit) put the paste at
+         its end rather than at an offset that now means something else. */
+      if (target && field.value === target.value) field.setSelectionRange(target.start, target.end);
+      else if (target) field.setSelectionRange(field.value.length, field.value.length);
+    }
     try {
       const items = await navigator.clipboard.read();
       const files: File[] = [];
@@ -556,7 +565,7 @@ export function InspirationComposer(props: {
   useEffect(() => {
     if (!more) return undefined;
     const field = lastField.current;
-    pasteTarget.current = field?.isConnected ? { field, start: field.selectionStart, end: field.selectionEnd } : null;
+    pasteTarget.current = field?.isConnected ? { field, value: field.value, start: field.selectionStart, end: field.selectionEnd } : null;
     moreMenu.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
     const outside = (event: PointerEvent) => {
       if (moreMenu.current?.contains(event.target as Node) || moreButton.current?.contains(event.target as Node)) return;
@@ -619,7 +628,7 @@ export function InspirationComposer(props: {
         The words, an optional big first line once it is a page, and every
         picture, link, recording and file where it was added. See
         `ComposeBlocks` and `lib/compose-blocks.ts`. */}
-    {props.listening ? null : <ComposeBlocks text={props.text} media={props.media} placements={props.placements} onPlacements={props.onPlacements ?? (() => undefined)} onTextFrom={props.onTextFrom} draftKey={props.draftKey} locale={props.locale} readOnly={blocked}
+    {props.listening ? null : <ComposeBlocks text={props.text} media={props.media} placements={props.placements} onPlacements={props.onPlacements ?? (() => undefined)} onTextFrom={props.onTextFrom} draftKey={props.draftKey} restoreCaret={props.restoreCaret} locale={props.locale} readOnly={blocked}
       titled={titled} actions={page}
       inputRef={props.inputRef} onText={props.onText} onKeyDown={props.onKeyDown}
       onFiles={files => { if (!blocked) props.onFiles(files); }}

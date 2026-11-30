@@ -103,14 +103,14 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi
 /* Holds the draft as the draft store does: words, and where the media sit,
    moved through every edit to the words (`useInspirationDraft.setText`). */
 let speak: (words: string) => void = () => undefined;
-function Page({ initial, media, readOnly = false, draftKey = 'draft-1' }: { initial: string; media: InspirationDraftMedia[]; readOnly?: boolean; draftKey?: string }) {
+function Page({ initial, media, readOnly = false, draftKey = 'draft-1', restoreCaret }: { initial: string; media: InspirationDraftMedia[]; readOnly?: boolean; draftKey?: string; restoreCaret?: number }) {
   const [draft, setDraft] = useState<{ text: string; placements: Placement[] }>({ text: initial, placements: [] });
   const now = useRef(draft); now.current = draft;
   const writeText = (next: string) => { texts.push(next); now.current = { text: next, placements: remapPlacements(now.current.text, next, now.current.placements) }; setDraft(now.current); };
   /* Dictation, as the page sees it: words appended to the draft from outside. */
   speak = words => act(() => writeText(`${now.current.text}${words}`)) as unknown as void;
   return <div className="jar-inspiration-composer"><ComposeBlocks text={draft.text} placements={draft.placements} media={media} locale="en-US" readOnly={readOnly}
-    draftKey={draftKey}
+    draftKey={draftKey} restoreCaret={restoreCaret}
     onPlacements={update => { const next = update(now.current.placements, now.current.text); placed.push(next); now.current = { ...now.current, placements: next }; setDraft(now.current); }}
     onTextFrom={update => { const next = update(now.current.text); if (next) writeText(next.text); }}
     onText={next => writeText(next)}
@@ -352,10 +352,20 @@ describe('the page, drawn', () => {
     expect(fields()[0], 'the field was re-mounted under the picture').toBe(first);
   });
 
-  /* Code review, 2026-11-30: media already in a draft with no place becomes
-     a leading placement, once; typing never demotes it, and the next picture
-     joins it. */
-  it('turns what a draft opened with into a lead that typing keeps and the next picture joins', async () => {
+  /* Code review, 2026-11-30: a picture this page has not seen placed (one
+     added while it was away, a home-bar photo) is placed at the caret the
+     page remembers, never pushed to the front; and never while a save is in
+     flight, only once the page is writable again. */
+  it('places a picture that came while the page was away at the remembered caret, and never during a save', async () => {
+    await act(async () => root.render(<Page key={shown += 1} initial={'A line\nsecond line'} media={[picture('p')]} restoreCaret={6} readOnly />));
+    expect(placed, 'a placement was written during a save').toEqual([]);
+    await act(async () => root.render(<Page key={shown} initial={'A line\nsecond line'} media={[picture('p')]} restoreCaret={6} />));
+    expect(placed.at(-1), 'the picture was not placed at the remembered caret').toEqual([{ afterChar: 6, ids: ['p'] }]);
+  });
+
+  /* On an empty page, the same rule makes such a picture lead; typing never
+     demotes it, and the next picture joins it. */
+  it('turns what an empty page opened with into a lead that typing keeps and the next picture joins', async () => {
     await act(async () => root.render(<Page key={shown += 1} initial="" media={[picture('p')]} />));
     expect(placed.at(-1)).toEqual([{ afterChar: -1, ids: ['p'] }]);
     await type(fields()[0]!, 'words under it');

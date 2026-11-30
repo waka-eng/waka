@@ -10963,6 +10963,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           locale={locale} ready={composerDraft.ready} fileDraftsAvailable={composerDraft.available} busy={preparingInspiration || checkingFiles}
           uploadingId={uploadingMediaId} error={mouthNote || (composerDraft.error ? say(composerDraft.error) : '')}
           placements={composerDraft.draft.placements} onPlacements={composerDraft.updatePlacements} draftKey={composerDraft.draft.id}
+          restoreCaret={mouthCaretRef.current}
           onTextFrom={update => {
             /* The draft's words as they are now (dictation may have added
                some since the press that asked for this). */

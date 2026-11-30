@@ -526,6 +526,9 @@ it('holds Paste, Link, File and Quote in a phone\'s More', async () => {
   expect(items.map(node => node.textContent)).toEqual(['Paste', 'Link', 'File', 'Quote']);
   await act(async () => items[3]!.click());
   expect(props.onText).toHaveBeenLastCalledWith('A line\n> ', 9);
+  /* From a control, the caret goes into the line it made (code review). */
+  props.text = 'A line\n> '; await mount();
+  expect((document.activeElement as HTMLElement | null)?.classList.contains('waka-compose-field--quote'), 'the caret is not in the new quote').toBe(true);
   expect(host.querySelector('.waka-compose-more-menu'), 'More stayed open').toBeNull();
 });
 
@@ -569,4 +572,19 @@ it('returns focus to Done after the leave question while listening', async () =>
   props.text = 'Keep me'; props.onStay = vi.fn(); props.listening = { onDone: vi.fn() }; props.asking = true; await mount();
   props.asking = false; await mount();
   expect(document.activeElement, 'focus fell to the page').toBe(host.querySelector('.waka-listening-done'));
+});
+
+/* ...and when the field's words changed after More opened (dictation, a
+   share), the paste goes at their end, not at an offset that now means
+   something else (code review, 2026-11-30). */
+it('pastes at the end of the field when its words changed after More opened', async () => {
+  props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
+  props.media = []; props.text = 'before after'; await mount();
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { read: async () => [], readText: async () => ' PASTED' } });
+  const field = host.querySelector<HTMLTextAreaElement>('.waka-compose-field')!;
+  await act(async () => { field.focus(); field.setSelectionRange(7, 7); });
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="More"]')!.click());
+  props.text = 'before after, and words said aloud'; await mount();
+  await act(async () => { [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(node => node.textContent === 'Paste')!.click(); await Promise.resolve(); await Promise.resolve(); });
+  expect(props.onText).toHaveBeenLastCalledWith('before after, and words said aloudPASTED', 40);
 });
