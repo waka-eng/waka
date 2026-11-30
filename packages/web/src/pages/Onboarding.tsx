@@ -83,8 +83,7 @@ import {
 } from "../lib/onboarding-progress";
 import { onboardingPreviewRequested } from "../lib/onboarding-preview";
 import { safeInAppPath } from '../lib/sign-in-destination';
-import { clearHeldAnswers, endPendingKeep, pendingKeep, readHeldAnswers } from "../lib/held-answers";
-import { uploadHeldAnswers } from "../lib/held-upload";
+import { currentKeep, discardHeldAnswers, endKeep, heldCount, keepFor, uploadKeptAnswers, useHeldAnswersVersion } from "../lib/onboarding-answers";
 import "../styles/onboarding.css";
 
 function safeRedirect(from: unknown): string {
@@ -139,14 +138,13 @@ export default function OnboardingPage(): JSX.Element {
 
   /* WHERE THIS PERSON IS — the server's count of their saves, and the two
      marks this browser keeps. See `lib/onboarding-progress.ts`. */
-  /* ANSWERS HELD IN THIS TAB GO UP FIRST (`lib/held-upload.ts`), but ONLY
-     while this tab has a pending keep from its remember beat: the account
-     here is the one that beat asked for (`HeldAnswersGuard` clears them on
-     any other account change). Idempotent per answer, so a reload or a
-     returning redirect replays rather than duplicates; the device copy is
-     cleared only after the server confirmed every one. An account that
-     already existed (met from "remember") then goes home: it is not
-     onboarded twice. */
+  /* ONBOARDING'S ANSWERS GO UP FIRST (`lib/onboarding-answers.ts`): from
+     this page's memory, and ONLY to the account the remember beat's own
+     action returned (`keepFor`). A keep still pending waits here for that
+     action's answer; a session whose profile is not the returned one is
+     told so, with the choices, and receives nothing. Idempotent per answer;
+     an account that already existed (met from "remember") then goes home:
+     it is not onboarded twice. */
   const [kept, setKept] = useState(false);
   /* An account that already existed, met from remember, goes home after. */
   const leaveHome = () => { leaveOnboardingFor("/"); navigate("/", { replace: true }); };
@@ -161,27 +159,34 @@ export default function OnboardingPage(): JSX.Element {
   const skipHeld = useRef(false);
   /* the upload in flight, so letting the answers go can stop it first */
   const uploadAbort = useRef<AbortController | null>(null);
+  /* The keep and the answers change as the remember beat's action answers. */
+  const heldVersion = useHeldAnswersVersion();
+  const keepNow = currentKeep();
+  const keepKey = keepNow ? (keepNow.state === "for" ? `for:${keepNow.profileId}` : keepNow.state) : "none";
+  /* Signing out or leaving this page stops an upload in flight. */
+  useEffect(() => () => { uploadAbort.current?.abort(); }, []);
   useEffect(() => {
     if (!profileId || !accountId) return;
     if (preview) { setPhase({ kind: "intro" }); return; }
     const controller = new AbortController();
     setPhase({ kind: "loading" });
     void (async () => {
-      if (!skipHeld.current && pendingKeep()) {
-        const rows = await readHeldAnswers();
+      const keep = skipHeld.current ? null : currentKeep();
+      if (keep && !heldCount()) endKeep();
+      else if (keep) {
+        /* the action has not answered yet: its answer re-runs this */
+        if (keep.state === "pending") { setPhase({ kind: "keeping" }); return; }
+        /* the app's own Google sheet: this account IS its answer */
+        if (keep.state === "native") { keepFor(profileId); return; }
+        if (keep.profileId !== profileId) { setPhase({ kind: "keepFailed" }); return; }
+        setPhase({ kind: "keeping" });
+        /* a Retry while it still runs joins it (single flight), keeping its stop */
+        const live = uploadAbort.current && !uploadAbort.current.signal.aborted ? uploadAbort.current : null;
+        const stop = live ?? (uploadAbort.current = new AbortController());
+        try { await uploadKeptAnswers(profileId, stop.signal); }
+        catch { if (!controller.signal.aborted && !stop.signal.aborted) setPhase({ kind: "keepFailed" }); return; }
+        setKept(true);
         if (controller.signal.aborted) return;
-        if (rows.length) {
-          setPhase({ kind: "keeping" });
-          /* a Retry while it still runs joins it (single flight), keeping its stop */
-          const live = uploadAbort.current && !uploadAbort.current.signal.aborted ? uploadAbort.current : null;
-          const stop = live ?? (uploadAbort.current = new AbortController());
-          try { await uploadHeldAnswers(profileId, rows, stop.signal); }
-          catch { if (!controller.signal.aborted && !stop.signal.aborted) setPhase({ kind: "keepFailed" }); return; }
-          if (controller.signal.aborted) return;
-          setKept(true);
-        } else {
-          endPendingKeep();
-        }
         if (account?.onboardingCompletedAt) { leaveHome(); return; }
       }
       const snapshot = await fetchInspirationSnapshot(profileId, controller.signal);
@@ -191,7 +196,8 @@ export default function OnboardingPage(): JSX.Element {
     })().catch(() => { if (!controller.signal.aborted) setPhase({ kind: "unreachable" }); });
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profileId, accountId, attempt]);
+  }, [profileId, accountId, attempt, keepKey]);
+  void heldVersion;
 
   /* LEAVING, and the one place onboarding is stamped done. The stamp and the
      move happen together, so the route guard never sees a finished account
@@ -348,9 +354,8 @@ export default function OnboardingPage(): JSX.Element {
                      its signal), then let the answers go */
                   skipHeld.current = true;
                   uploadAbort.current?.abort();
-                  void clearHeldAnswers().then(() => {
-                    if (account?.onboardingCompletedAt) leaveHome(); else setAttempt((value) => value + 1);
-                  });
+                  discardHeldAnswers();
+                  if (account?.onboardingCompletedAt) leaveHome(); else setAttempt((value) => value + 1);
                 }}>{say("onboardingKeepWithout")}</button>
                 <button type="button" className="onb-go" onClick={() => { void logout(); }}>{say("signOut")}</button>
               </>

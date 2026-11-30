@@ -14,7 +14,7 @@
  *
  *   REMEMBER ("Want me to remember this?")  the last beat of onboarding,
  *     after the third answer. The same ways make an account; the answers held
- *     on this device go up the moment it exists (`lib/held-upload.ts`).
+ *     in memory go up to it, and only to it (`lib/onboarding-answers.ts`).
  *
  * Errors and cancellations change the creature's line, never add a banner.
  * Nothing here has an X: the acts are words (Fewer options, Not now).
@@ -22,16 +22,17 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
-import { AppleSignInButton, appleErrorMessageKey, appleNeedsVerification } from "../AppleSignIn";
+import { AppleSignInButton, appleErrorMessageKey, appleLoginUrl, appleNeedsVerification } from "../AppleSignIn";
 import { DoorWaysBack, usePasskeysHere } from "../DoorWaysBack";
-import { GoogleSignInButton, oauthErrorMessageKey } from "../GoogleSignIn";
+import { GoogleSignInButton, googleLoginUrl, oauthErrorMessageKey } from "../GoogleSignIn";
 import { LegalLinks } from "../LegalLinks";
 import { useNativeBack } from "../SurfaceHeader";
 import { LoginForm, SignupForm } from "../../pages/Login";
-import { ApiError } from "../../lib/api";
+import { ApiError, type ApiViewer } from "../../lib/api";
 import { useReturnedError } from "../../lib/returned-error";
 import { useAuth } from "../../lib/auth-context";
-import { startPendingKeep } from "../../lib/held-answers";
+import { endKeep, keepFor, keepNative, keepPending } from "../../lib/onboarding-answers";
+import { authDoneDestination, listenForAuthDone, openAuthPopup } from "../../lib/auth-popup";
 import { t, type MessageKey, type SupportedLocale } from "../../lib/locales";
 import { isMobileBuild } from "../../lib/platform";
 import { resolveRedirect } from "../../lib/sign-in-destination";
@@ -142,40 +143,58 @@ export function SignInScreen({ locale }: { locale: SupportedLocale }): JSX.Eleme
   );
 }
 
-/* ═══ REMEMBER = SIGN UP ═════════════════════════════════════════════════ */
-export function RememberScreen({ locale, returnedError, onNotNow }: {
+/* ═══ REMEMBER = SIGN UP ═════════════════════════════════════════════════
+   NOTHING HERE NAVIGATES THE PAGE AWAY: the answers live only in this
+   page's memory (`onboarding-answers.ts`). Email and "Sign in instead" run
+   in the page; Google and Apple on the web run in a popup
+   (`lib/auth-popup.ts`); the app uses its own sheets. Each way marks the keep
+   pending as it starts, names the account its own result returned
+   (`keepFor`), and ends the keep on any other outcome. The signed-in
+   onboarding then uploads to exactly that account. */
+const CLOSED = "popup_closed";
+export function RememberScreen({ locale, onNotNow }: {
   locale: SupportedLocale;
-  /** An OAuth code that came back from a way pressed here. */
-  returnedError: string | null;
   onNotNow: () => void;
 }): JSX.Element {
-  const navigate = useNavigate();
-  const { login } = useAuth();
+  const { login, refresh } = useAuth();
   const [open, setOpen] = useState(false);
   const [taken, setTaken] = useState<{ email: string; password: string } | null>(null);
-  const [madeElsewhere, setMadeElsewhere] = useState(false);
-  /* Back into onboarding, where the held answers go up and the name is
-     asked. Each way marks the keep right before it starts (synchronous, so
-     it is set before Google or Apple takes the page): the account that comes
-     back is the one this tab asked for, and only it receives them. */
-  const REMEMBERED_AT = "/onboarding";
-  const claim = () => startPendingKeep();
   const [signingIn, setSigningIn] = useState(false);
   const [signInError, setSignInError] = useState<MessageKey | null>(null);
-  const code = returnedError;
-  const cancelled = code !== null && CANCELLED.has(code);
+  /* what the last Google or Apple popup came back with */
+  const [code, setCode] = useState<string | null>(null);
+  const stopListening = useRef<(() => void) | null>(null);
+  useEffect(() => () => { stopListening.current?.(); }, []);
 
+  const signedIn = (viewer: ApiViewer) => keepFor(viewer.profile.id);
+
+  /* Google or Apple on the web: a popup, opened on the press itself. */
+  const viaPopup = (url: (returnTo: string) => string) => () => {
+    stopListening.current?.();
+    setCode(null);
+    const attempt = crypto.randomUUID();
+    const popup = openAuthPopup(url(authDoneDestination(attempt)));
+    if (!popup) { setCode(CLOSED); return; }
+    keepPending();
+    stopListening.current = listenForAuthDone(attempt, popup, (error) => {
+      if (error) { endKeep(); setCode(error); return; }
+      /* who signed in is asked of the server, never read from the message */
+      void refresh().then((viewer) => { if (viewer) signedIn(viewer); else { endKeep(); setCode(CLOSED); } }, () => { endKeep(); setCode(CLOSED); });
+    }, () => { setCode(CLOSED); });
+  };
+
+  const cancelled = code !== null && (CANCELLED.has(code) || code === CLOSED);
   const line = taken ? t(locale, "entryEmailTaken") : cancelled ? t(locale, "entryCancelled") : t(locale, "onboardingRememberAsk");
-  const noteKey: MessageKey | null = signInError ?? (taken ? "entryEmailTakenNote" : cancelled ? "entryRememberCancelledNote" : oauthLine(code) ?? "onboardingRememberNote");
+  const noteKey: MessageKey = signInError ?? (taken ? "entryEmailTakenNote" : code === CLOSED ? "entryPopupClosed" : cancelled ? "entryRememberCancelledNote" : oauthLine(code) ?? "onboardingRememberNote");
 
   const signInInstead = async () => {
     if (!taken || signingIn) return;
     setSigningIn(true); setSignInError(null);
-    claim();
+    keepPending();
     try {
-      await login(taken);
-      navigate(REMEMBERED_AT, { replace: true });
+      signedIn(await login(taken));
     } catch (reason) {
+      endKeep();
       setSignInError(reason instanceof ApiError && reason.status === 401 ? "loginInvalidCredentials" : "loginNetworkError");
     } finally {
       setSigningIn(false);
@@ -196,30 +215,22 @@ export function RememberScreen({ locale, returnedError, onNotNow }: {
             </>
           ) : (
             <>
-              {/* Apple and Google leave the page; the claim is marked first, so
-                  whatever account comes back, the answers follow it. */}
-              <div className="onb-ways-one" onClickCapture={() => claim()}>
-                <AppleSignInButton locale={locale} returnTo={REMEMBERED_AT} className="onb-peb onb-peb--apple" needsVerification={appleNeedsVerification(code)} />
-              </div>
-              <div className="onb-ways-one" onClickCapture={() => claim()}>
-                <GoogleSignInButton locale={locale} returnTo={REMEMBERED_AT} className="onb-peb"
-                  needsVerification={code !== null && GOOGLE_VERIFY.has(code)} />
+              {/* Web: popups. App: its own sheets (Apple names its account
+                  directly; Google's answer comes by a deep link, so the next
+                  account in this page is it). */}
+              <AppleSignInButton locale={locale} className="onb-peb onb-peb--apple" needsVerification={appleNeedsVerification(code)}
+                onPress={isMobileBuild ? undefined : viaPopup((returnTo) => appleLoginUrl(returnTo, locale))}
+                onSignedIn={signedIn} onFailed={endKeep} />
+              <div className="onb-ways-one" onClickCapture={() => { if (isMobileBuild) keepNative(); }}>
+                <GoogleSignInButton locale={locale} className="onb-peb"
+                  needsVerification={code !== null && GOOGLE_VERIFY.has(code)}
+                  onPress={viaPopup((returnTo) => googleLoginUrl(returnTo, false, locale))} />
               </div>
               <Unfolding locale={locale} open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)}>
-                <SignupForm locale={locale} destination={REMEMBERED_AT} submitLabel="onboardingRememberEmail" handoffNote="onboardingHandoffNote"
-                  onSubmitting={() => claim()} onEmailTaken={(credentials) => setTaken(credentials)} />
+                <SignupForm locale={locale} submitLabel="onboardingRememberEmail" handoffNote="onboardingHandoffNote"
+                  onSubmitting={keepPending} onFailed={endKeep} onSignedIn={signedIn}
+                  onEmailTaken={(credentials) => setTaken(credentials)} />
               </Unfolding>
-              {/* THE INSTALLED APP, WHEN THE ACCOUNT IS MADE IN THE BROWSER (the
-                  human check lives there). The answers cannot follow to the
-                  browser, so they stay in the app, the person is told so, and
-                  signing in here afterwards (a fresh claim) brings them in. */}
-              {isMobileBuild ? (
-                madeElsewhere ? (
-                  <LoginForm locale={locale} destination={REMEMBERED_AT} onSubmitting={() => claim()} />
-                ) : (
-                  <button type="button" className="onb-quiet" onClick={() => setMadeElsewhere(true)}>{t(locale, "onboardingHandoffSignIn")}</button>
-                )
-              ) : null}
               <div className="onb-not-now">
                 <button type="button" className="onb-quiet" onClick={onNotNow}>{t(locale, "onboardingNotNow")}</button>
                 <span className="onb-not-now-note">{t(locale, "onboardingNotNowNote")}</span>

@@ -8,8 +8,8 @@
  *   1  the first intro beat, with the creature's hello, the language and
  *      the quiet sign-in line; Begin walks the other three beats (Skip works)
  *   2  the three questions, answered by writing, photo or voice. NO ACCOUNT
- *      EXISTS, so each answer is HELD ON THIS DEVICE (`lib/held-answers.ts`)
- *      and nothing is sent anywhere. No model reads them, so the creature
+ *      EXISTS, so each answer is HELD IN THIS PAGE'S MEMORY
+ *      (`lib/onboarding-answers.ts`) and nothing is stored or sent. No model reads them, so the creature
  *      says only its scripted lines.
  *   3  "Want me to remember this?": the ways to make an account. Not now
  *      lets the answers go and returns to the first screen.
@@ -20,11 +20,10 @@
  *
  * Guests are not made here: deployed stages keep the first visit off.
  */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
-import { clearHeldAnswers, countHeldAnswers, holdAnswer } from "../../lib/held-answers";
-import { useReturnedError } from "../../lib/returned-error";
+import { discardHeldAnswers, heldCount, holdAnswer } from "../../lib/onboarding-answers";
 import { ONBOARDING_QUESTIONS } from "../../lib/onboarding-progress";
 import { readStoredLocale, writeStoredLocale, type SupportedLocale } from "../../lib/locales";
 import { CreatureStage } from "./CreatureStage";
@@ -33,7 +32,6 @@ import { OnboardingIntro } from "./OnboardingIntro";
 import { OnboardingQuestion, type AnswerToHold } from "./OnboardingQuestion";
 
 type Phase =
-  | { kind: "loading" }
   | { kind: "intro" }
   | { kind: "question"; index: number }
   | { kind: "remember" };
@@ -41,32 +39,20 @@ type Phase =
 export function Welcome(): JSX.Element {
   const navigate = useNavigate();
   const location = useLocation();
-  const returnedError = useReturnedError();
   const [locale, setLocale] = useState<SupportedLocale>(readStoredLocale);
-  const [phase, setPhase] = useState<Phase>({ kind: "loading" });
-  const [held, setHeld] = useState(0);
+  /* WHAT THIS PAGE ALREADY HOLDS, in memory only (`onboarding-answers.ts`):
+     coming back to this screen in the same page resumes; a reload or a new
+     tab starts fresh. */
+  const [held, setHeld] = useState(heldCount);
+  const [phase, setPhase] = useState<Phase>(() => held >= ONBOARDING_QUESTIONS ? { kind: "remember" } : held > 0 ? { kind: "question", index: held } : { kind: "intro" });
   const [calling, setCalling] = useState(true);
   /* a fresh intro each time it is returned to (Not now), from its first beat */
   const [introKey, setIntroKey] = useState(0);
 
-  /* WHAT THIS TAB ALREADY HOLDS (`held-answers.ts`: answers belong to the
-     tab that gave them). A reload mid-questions resumes at the next one; all
-     three, and the remember beat asks again. Nothing carries across visits. */
-  useEffect(() => {
-    let live = true;
-    void countHeldAnswers().then((count) => {
-      if (!live) return;
-      setHeld(count);
-      setPhase(count >= ONBOARDING_QUESTIONS ? { kind: "remember" } : count > 0 ? { kind: "question", index: count } : { kind: "intro" });
-    });
-    return () => { live = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   const chooseLocale = (next: SupportedLocale) => { setLocale(next); writeStoredLocale(next); };
   const afterIntro = () => setPhase(held >= ONBOARDING_QUESTIONS ? { kind: "remember" } : { kind: "question", index: held });
   const hold = (index: number) => async (answer: AnswerToHold) => {
-    await holdAnswer({ index, requestId: answer.requestId, text: answer.text, prompt: answer.prompt, media: answer.media, heldAt: Date.now() });
+    holdAnswer({ index, requestId: answer.requestId, text: answer.text, prompt: answer.prompt, media: answer.media });
     setHeld((count) => Math.max(count, index + 1));
   };
   /* the sign-in screen keeps any destination this visit was bounced with */
@@ -85,10 +71,10 @@ export function Welcome(): JSX.Element {
         onSaved={() => setPhase(phase.index + 1 >= ONBOARDING_QUESTIONS ? { kind: "remember" } : { kind: "question", index: phase.index + 1 })} />;
     }
     if (phase.kind === "remember") {
-      return <RememberScreen locale={locale} returnedError={returnedError}
+      return <RememberScreen locale={locale}
         onNotNow={() => {
           /* "I'll let these go for now": the answers are forgotten */
-          void clearHeldAnswers();
+          discardHeldAnswers();
           setHeld(0); setIntroKey((key) => key + 1); setPhase({ kind: "intro" });
         }} />;
     }

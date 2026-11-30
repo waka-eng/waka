@@ -49,10 +49,13 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { useMediaQuery } from "../lib/use-media-query";
 import type { FormEvent } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { CreatureStage } from "../components/onboarding/CreatureStage";
 import { SignInScreen } from "../components/onboarding/EntryScreens";
 import { useReturnedError } from "../lib/returned-error";
+import { discardHeldAnswers } from "../lib/onboarding-answers";
+import { AUTH_DONE_PATH } from "../lib/auth-popup";
+import { AuthDone } from "../components/AuthDone";
 import { SurfaceHeader } from "../components/SurfaceHeader";
 import { LegalLinks } from "../components/LegalLinks";
 
@@ -64,7 +67,7 @@ import { AppleSignInButton, appleErrorMessageKey, appleNeedsVerification } from 
 import { DoorWaysBack } from "../components/DoorWaysBack";
 import { ApiError, fetchFirstVisitConfiguration, type FirstVisitConfiguration } from "../lib/api";
 import { firstVisitBuilt } from "../lib/first-visit";
-import type { LoginFieldErrors, SignupFieldErrors } from "../lib/api";
+import type { ApiViewer, LoginFieldErrors, SignupFieldErrors } from "../lib/api";
 import { hasSignedInHere, useAuth } from "../lib/auth-context";
 import { applyDocumentLocale, formatMessage, isSupportedLocale, readStoredLocale, t, writeStoredLocale } from "../lib/locales";
 import type { MessageKey, SupportedLocale } from "../lib/locales";
@@ -152,6 +155,12 @@ interface SignupFormProps {
   /** In the installed app, what to say when the account must be made in the
       browser (the human check); the remember beat says the answers stay. */
   handoffNote?: MessageKey;
+  /** The request was made and did not make an account (any refusal or
+      failure): the remember beat ends the keep it set for it. */
+  onFailed?: () => void;
+  /** The account exists: the surface takes it from here, in the page (the
+      remember beat uploads onboarding's answers to it), and nothing navigates. */
+  onSignedIn?: (viewer: ApiViewer) => void;
 }
 
 export function SignupForm(props:SignupFormProps = {}):JSX.Element{
@@ -164,6 +173,8 @@ function PasswordForm({
   destination,
   submitLabel = "loginCreateAccount",
   onEmailTaken,
+  onFailed,
+  onSignedIn,
 }: SignupFormProps&{admissionOff?:boolean}): JSX.Element {
   const navigate = useNavigate();
   const location = useLocation();
@@ -243,8 +254,10 @@ function PasswordForm({
       // AuthContext has already cached the user; the route guard on `/`
       // (or the user's pre-redirect destination) will see them as
       // authenticated on the very next render.
-      navigate(destination ?? resolveRedirect(location, created.account.id), { replace: true });
+      if (onSignedIn) onSignedIn(created);
+      else navigate(destination ?? resolveRedirect(location, created.account.id), { replace: true });
     } catch (err) {
+      onFailed?.();
       if (err instanceof ApiError) {
         /* STATUS 0 IS A DEAD CONNECTION, NOT AN ANSWER — and this branch is
            new because the door lost its own words to a fix made elsewhere.
@@ -380,7 +393,7 @@ interface LoginValues {
 
 const EMPTY_LOGIN: LoginValues = { email: "", password: "" };
 
-export function LoginForm({ locale = readStoredLocale(), onSubmitting, destination }: { locale?: SupportedLocale; onSubmitting?: () => void; destination?: string } = {}): JSX.Element {
+export function LoginForm({ locale = readStoredLocale(), onSubmitting, destination, onFailed, onSignedIn }: { locale?: SupportedLocale; onSubmitting?: () => void; destination?: string; onFailed?: () => void; onSignedIn?: (viewer: ApiViewer) => void } = {}): JSX.Element {
   const navigate = useNavigate();
   const location = useLocation();
   const { login } = useAuth();
@@ -441,8 +454,10 @@ export function LoginForm({ locale = readStoredLocale(), onSubmitting, destinati
     setFieldErrors({});
     try {
       const signedIn = await login({ email, password: values.password });
-      navigate(destination ?? resolveRedirect(location, signedIn.account.id), { replace: true });
+      if (onSignedIn) onSignedIn(signedIn);
+      else navigate(destination ?? resolveRedirect(location, signedIn.account.id), { replace: true });
     } catch (err) {
+      onFailed?.();
       if (err instanceof ApiError) {
         // A dead connection is not an answer from the server — see the same
         // branch in SignupForm above for why this exists and what it is
@@ -642,20 +657,23 @@ const FirstVisit = lazy(() => import("../components/FirstVisit").then((module) =
  * Google return that continues into the app (`?mobile=1`). Both are handoffs
  * other code builds URLs for, not entries anybody chooses.
  *
- * A way pressed on "Want me to remember this?" that comes back with an
- * error belongs to that beat, and says so by its OWN round trip: the API
- * sends a failure to `/login?error=…&returnTo=/onboarding`, the returnTo the
- * remember beat gave it. Only that sends the visitor back into onboarding;
- * nothing held on the device decides where a sign in goes.
+ * Google or Apple pressed on "Want me to remember this?" run in a popup
+ * (`lib/auth-popup.ts`); one that fails lands here inside that popup and
+ * only reports back (`AuthDone`).
  */
 export default function LoginPage(): JSX.Element {
   const location = useLocation();
   const params = new URLSearchParams(location.search);
-  if (params.get("signup") === "1" || params.get("mobile") === "1") return <TodaysDoor passkeys={false} />;
   const error = params.get("error");
-  if (error && safeInAppPath(params.get("returnTo"))?.split(/[?#]/)[0] === "/onboarding") {
-    return <Navigate to={{ pathname: "/onboarding", search: `?${new URLSearchParams({ error }).toString()}` }} replace />;
-  }
+  /* A Google or Apple popup from the remember beat that came back with an
+     error lands here (`/login?error=…&returnTo=/auth/done…`): it reports to
+     the page that opened it and closes (`AuthDone`). */
+  const fromPopup = safeInAppPath(params.get("returnTo"))?.split(/[?#]/)[0] === AUTH_DONE_PATH;
+  /* EVERY ORDINARY WAY IN lets onboarding's answers in memory go: an account
+     made from here was not asked for on the remember beat. */
+  useEffect(() => { if (!fromPopup) discardHeldAnswers(); }, [fromPopup]);
+  if (fromPopup) return <AuthDone error={error} />;
+  if (params.get("signup") === "1" || params.get("mobile") === "1") return <TodaysDoor passkeys={false} />;
   if (firstVisitBuilt && !isMobileBuild) return <DoorOrFirstVisit />;
   return <SignIn />;
 }

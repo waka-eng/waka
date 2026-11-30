@@ -2,7 +2,7 @@
  * ═══ ONE WAY AN ONBOARDING ANSWER BECOMES AN INSPIRATION ═════════════════
  *
  * Used by the question itself when signed in (`OnboardingQuestion`) and by
- * the upload of answers held on the device (`held-upload.ts`), so the two can
+ * the upload of answers held in memory (`onboarding-answers.ts`), so the two can
  * never save differently: the media go through `uploadInspirationMedia`, the
  * kind is computed one way, the question rides along as `prompt`, and the
  * request id is the answer's own.
@@ -12,12 +12,14 @@
  * second try names the same objects instead of new ones. An ambiguous
  * failure is reconciled inside `createInspiration` (`reconcileInspirationSave`).
  *
- * A 409 `save_request_conflict` MEANS DIFFERENT CONTENT under the same id:
- * never a success by itself. The save the id already made is fetched; if it
- * holds these same words and attachments it IS this answer, and is returned;
- * otherwise these words are saved under a new id (`onNewRequestId`), once.
+ * A 409 `save_request_conflict` MEANS DIFFERENT CONTENT under the same id: a
+ * definite refusal, never a success. These words are saved under a new id
+ * (`onNewRequestId`), once. It cannot loop with a dedupe: after an ambiguous
+ * failure the question locks its answer until a retry settles it
+ * (`OnboardingQuestion`), so an id that may have committed is never sent
+ * with other words; held answers cannot be edited at all.
  */
-import { ApiError, createInspiration, fetchInspiration, fetchInspirationSaveRequest, type ApiInspiration, type CreateInspirationRequest } from './api';
+import { ApiError, createInspiration, type ApiInspiration, type CreateInspirationRequest } from './api';
 import { DraftProblem } from './draft-problem';
 import type { InspirationDraftMedia } from './inspiration-draft-store';
 import { uploadInspirationMedia } from './inspiration-media-upload';
@@ -67,14 +69,6 @@ export async function saveAnswer(input: {
     return await createInspiration(body, { profile: input.profileId, requestId: input.requestId, signal });
   } catch (reason) {
     if (!(reason instanceof ApiError && reason.status === 409 && reason.code === 'save_request_conflict')) throw reason;
-    const earlier = await fetchInspirationSaveRequest(input.requestId, { profile: input.profileId }, signal);
-    const existing = await fetchInspiration(earlier.inspirationId, { profile: input.profileId }, signal);
-    const sameWords = (existing.text ?? '').trim() === words;
-    /* the served row does not name its stored objects, so media are compared
-       by what they are: the same count of the same kinds */
-    const kinds = (rows: Array<{ type: string }>) => rows.map((row) => row.type).sort().join(',');
-    const sameMedia = kinds(existing.attachments ?? []) === kinds(attachments);
-    if (sameWords && sameMedia) return existing;
     const fresh = crypto.randomUUID();
     await input.onNewRequestId?.(fresh);
     return createInspiration(body, { profile: input.profileId, requestId: fresh, signal });

@@ -3,19 +3,21 @@
  * ONBOARDING FIRST, SIGN UP AS ITS LAST BEAT (founder, 2026-11-30).
  *
  * A signed-out visitor lands on onboarding's first screen, whose quiet foot
- * line is the only way to the sign-in beat. The three answers are held on
- * the device (IndexedDB) and nothing is sent before an account exists; once
- * one does, they go up exactly once as the first three inspirations, by
- * their own request ids, and the device copy is cleared only after the
- * server confirmed every one.
+ * line is the only way to the sign-in beat. The three answers are held in
+ * this page's memory only (`lib/onboarding-answers.ts`): nothing is stored
+ * on the device or sent before an account exists. The remember beat's
+ * account actions never navigate the page away (email in-page, Google and
+ * Apple in a popup), and the answers go up exactly once, only to the account
+ * that action returned.
  *
- * WHAT THIS MOCKS, AND WHY: `lib/api`, the layer under the pages (no server),
- * and `lib/first-read`, the model's first reading (no model; it never answers);
- * IndexedDB is `fake-indexeddb`, the real store's real code runs against it.
- * The real AuthProvider, RequireAuth, router, Welcome, sign-in beat and the
- * signed-in onboarding page run.
+ * WHAT THIS MOCKS, AND WHY: `lib/api`, the layer under the pages (no
+ * server); `lib/first-read`, the model's first reading (no model; it never
+ * answers); `window.open` (no real popup in jsdom: the page itself stands in
+ * for it, so a message can name it as its source); and an `indexedDB`
+ * stand-in whose `open` is watched, to hold that nothing is written there.
+ * The real AuthProvider, RequireAuth, router, Welcome, sign-in beat, popup
+ * listener and the signed-in onboarding page run.
  */
-import "fake-indexeddb/auto";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -23,14 +25,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RequireAuth } from "../src/components/RequireAuth";
 import { Welcome } from "../src/components/onboarding/Welcome";
-import { createInspiration, fetchCurrentViewer, fetchInspirationSnapshot, login, signup, updateAuthProfile, type ApiViewer } from "../src/lib/api";
+import { ApiError, createInspiration, fetchCurrentViewer, fetchInspirationSnapshot, login, signup, updateAuthProfile, type ApiViewer } from "../src/lib/api";
 import { AuthProvider, useAuth } from "../src/lib/auth-context";
-import { HeldAnswersGuard } from "../src/components/HeldAnswersGuard";
-import { uploadHeldAnswers } from "../src/lib/held-upload";
-import { HELD_FOR_MS, KEEP_FOR_MS, clearHeldAnswers, holdAnswer, pendingKeep, readHeldAnswers, startPendingKeep } from "../src/lib/held-answers";
-import { ApiError, fetchInspiration, fetchInspirationSaveRequest } from "../src/lib/api";
+import { currentKeep, discardHeldAnswers, heldAnswers, heldCount, holdAnswer, keepFor } from "../src/lib/onboarding-answers";
 import LoginPage from "../src/pages/Login";
 import OnboardingPage from "../src/pages/Onboarding";
+
+const indexedDBSeen = vi.hoisted(() => ({ open: vi.fn(), deleteDatabase: vi.fn() }));
+Object.defineProperty(globalThis, "indexedDB", { configurable: true, value: indexedDBSeen });
 
 vi.mock("../src/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/lib/api")>();
@@ -46,8 +48,6 @@ vi.mock("../src/lib/api", async (importOriginal) => {
     fetchFirstVisitConfiguration: vi.fn(async () => ({ enabled: false, passkeys: false })),
     fetchAppleWays: vi.fn(async () => null),
     fetchSignupAdmission: vi.fn(async () => ({ mode: "off" })),
-    fetchInspirationSaveRequest: vi.fn(),
-    fetchInspiration: vi.fn(),
   };
 });
 vi.mock("../src/lib/first-read", async (importOriginal) => ({
@@ -94,7 +94,6 @@ async function render(path: string): Promise<HTMLDivElement> {
     root!.render(
       <MemoryRouter initialEntries={[path]}>
         <AuthProvider>
-          <HeldAnswersGuard />
           <Routes>
             <Route path="/onboarding" element={<OnboardingRoute />} />
             <Route path="/login" element={<LoginPage />} />
@@ -127,9 +126,9 @@ function setField(selector: string, value: string): void {
   const proto = node instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
   act(() => { Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(node, value); node.dispatchEvent(new Event("input", { bubbles: true })); });
 }
-async function holdThree(): Promise<void> {
+function holdThree(): void {
   for (let index = 0; index < 3; index += 1) {
-    await holdAnswer({ index, requestId: `00000000-0000-4000-8000-00000000000${index}`, text: `answer ${index + 1}`, prompt: `question ${index + 1}`, media: [], heldAt: Date.now() });
+    holdAnswer({ index, requestId: `00000000-0000-4000-8000-00000000000${index}`, text: `answer ${index + 1}`, prompt: `question ${index + 1}`, media: [] });
   }
 }
 const sentRequestIds = () => vi.mocked(createInspiration).mock.calls.map(([, options]) => options?.requestId);
@@ -137,7 +136,8 @@ const sentRequestIds = () => vi.mocked(createInspiration).mock.calls.map(([, opt
 beforeEach(async () => {
   window.localStorage.clear();
   window.sessionStorage.clear();
-  await clearHeldAnswers();
+  discardHeldAnswers();
+  indexedDBSeen.open.mockClear();
   current = null;
   serverSaves = new Map();
   vi.mocked(fetchCurrentViewer).mockImplementation(async () => current);
@@ -209,25 +209,26 @@ describe("a signed-out visitor", () => {
     await settle(2200);
     expect(createInspiration).not.toHaveBeenCalled();
     expect(signup).not.toHaveBeenCalled();
-    const held = await readHeldAnswers();
+    const held = heldAnswers();
     expect(held.map((row) => [row.index, row.text, row.prompt])).toEqual([[0, "The garden is a letter to next spring.", "Tell me one thing that’s stuck with you lately."]]);
     expect(page.textContent).toContain("Tell me about a conversation you keep thinking about.");
   });
 
-  it("keeps held answers, pictures included, across a reload of the tab and resumes at the next question", async () => {
-    const picture = new Blob([new Uint8Array([137, 80, 78, 71, 1, 2, 3])], { type: "image/png" });
-    await holdAnswer({ index: 0, requestId: "00000000-0000-4000-8000-000000000000", text: "", prompt: "question 1", media: [{ type: "image", name: "a.png", blob: picture }], heldAt: Date.now() });
-    const [row] = await readHeldAnswers();
-    expect(row!.media[0]!.blob.type).toBe("image/png");
-    expect([...new Uint8Array(await row!.media[0]!.blob.arrayBuffer())]).toEqual([137, 80, 78, 71, 1, 2, 3]);
-
+  it("comes back to the next question in the same page; a reload (a fresh page) starts fresh", async () => {
+    holdAnswer({ index: 0, requestId: "00000000-0000-4000-8000-000000000000", text: "first", prompt: "question 1", media: [] });
     const page = await render("/onboarding");
     await settle(400);
     expect(page.textContent).toContain("Tell me about a conversation you keep thinking about.");
+    /* nothing of it is anywhere a reload could find it */
+    expect(Object.keys(window.localStorage).filter((key) => key.includes("held"))).toEqual([]);
+    expect(Object.keys(window.sessionStorage).filter((key) => key.includes("held"))).toEqual([]);
+    vi.resetModules();
+    const fresh = await import("../src/lib/onboarding-answers");
+    expect(fresh.heldCount()).toBe(0);
   });
 
   it("after the third answer asks to remember; Not now lets the answers go and returns to the first screen", async () => {
-    await holdThree();
+    holdThree();
     const page = await render("/onboarding");
     await settle(400);
     expect(page.textContent).toContain("Want me to remember this?");
@@ -235,54 +236,89 @@ describe("a signed-out visitor", () => {
     await press("Not now");
     await settle(300);
     expect(page.textContent).toContain("Hi. I’m WAKA.");
-    expect(await readHeldAnswers()).toEqual([]);
+    expect(heldCount()).toBe(0);
+  });
+
+  it("opening the ordinary sign-in beat lets the answers go", async () => {
+    holdThree();
+    await render("/login");
+    await settle(100);
+    expect(heldCount()).toBe(0);
   });
 });
 
-describe("making the account from remember keeps the answers, exactly once", () => {
-  it("signs up by email from remember, uploads the three by their own ids, clears the tab, then asks the name", async () => {
-    await holdThree();
-    vi.mocked(signup).mockImplementation(async () => { current = viewer(); return current; });
-    const page = await render("/onboarding");
-    await settle(400);
+describe("making the account on remember keeps the answers, exactly once", () => {
+  async function signUpByEmail(page: HTMLDivElement): Promise<void> {
     await press("Use email and password");
     setField('input[name="email"]', "mina@example.test");
     setField('input[name="password"]', "gardenletter");
     await act(async () => { page.querySelector<HTMLFormElement>("form")!.requestSubmit(); });
     await flush();
     await settle(300);
+  }
+
+  it("signs up by email in the page, uploads the three by their own ids to that account, then asks the name", async () => {
+    holdThree();
+    vi.mocked(signup).mockImplementation(async () => { current = viewer(); return current; });
+    const page = await render("/onboarding");
+    await settle(400);
+    await signUpByEmail(page);
 
     expect(signup).toHaveBeenCalledOnce();
     expect(sentRequestIds()).toEqual(["00000000-0000-4000-8000-000000000000", "00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"]);
-    expect(vi.mocked(createInspiration).mock.calls.map(([input]) => input.prompt)).toEqual(["question 1", "question 2", "question 3"]);
-    expect(await readHeldAnswers()).toEqual([]);
-    expect(pendingKeep()).toBe(false);
+    expect(vi.mocked(createInspiration).mock.calls.map(([input, options]) => [input.prompt, options?.profile])).toEqual([["question 1", "prof-1"], ["question 2", "prof-1"], ["question 3", "prof-1"]]);
+    expect(heldCount()).toBe(0);
+    expect(currentKeep()).toBeNull();
     expect(page.querySelector("#onboarding-title")?.textContent).toBe("I’ll remember. What should I call you?");
-
-    /* a reload, or Google's redirect landing back here: nothing is sent again */
     unmount();
     await render("/onboarding");
     await settle(300);
     expect(createInspiration).toHaveBeenCalledTimes(3);
-    expect(serverSaves.size).toBe(3);
+    /* nothing of this ever touched IndexedDB */
+    expect(indexedDBSeen.open).not.toHaveBeenCalled();
   });
 
-  it("Google's redirect coming back (a session restored, the keep pending) uploads them; a replay never duplicates", async () => {
-    await holdThree();
-    startPendingKeep();
-    current = viewer({ name: "Mina" });
-    /* the first trip saved two, then the page went away before clearing */
-    await createInspiration({ text: "answer 1", kind: "note", source: "app" }, { profile: "prof-1", requestId: "00000000-0000-4000-8000-000000000000" });
-    await createInspiration({ text: "answer 2", kind: "note", source: "app" }, { profile: "prof-1", requestId: "00000000-0000-4000-8000-000000000001" });
-    await render("/onboarding");
+  it("a refused signup ends the keep and keeps the answers in the page", async () => {
+    holdThree();
+    vi.mocked(signup).mockRejectedValue(new ApiError({ status: 409, message: "taken" }));
+    const page = await render("/onboarding");
+    await settle(400);
+    await signUpByEmail(page);
+    expect(currentKeep()).toBeNull();
+    expect(page.textContent).toContain("That email already has a WAKA.");
+    expect(heldCount()).toBe(3);
+  });
+
+  it("Sign in instead signs in in the page and the answers go to that account; it already existed, so home", async () => {
+    holdThree();
+    vi.mocked(signup).mockRejectedValue(new ApiError({ status: 409, message: "taken" }));
+    vi.mocked(login).mockImplementation(async () => { current = viewer({ name: "Mina", done: "2026-01-01T00:00:00.000Z" }); return current; });
+    const page = await render("/onboarding");
+    await settle(400);
+    await signUpByEmail(page);
+    await press("Sign in instead");
     await settle(300);
     expect(serverSaves.size).toBe(3);
-    expect(await readHeldAnswers()).toEqual([]);
+    expect(page.textContent).toContain("HOME");
   });
 
-  it("a failed upload keeps the answers and a retry finishes with the same ids, past the hour", async () => {
-    await holdThree();
-    startPendingKeep();
+  it("a session whose profile is not the one the action returned receives nothing and is told so", async () => {
+    holdThree();
+    keepFor("prof-someone-else");
+    current = viewer({ name: "Mina" });
+    const page = await render("/onboarding");
+    await settle(300);
+    expect(createInspiration).not.toHaveBeenCalled();
+    expect(page.textContent).toContain("Your saves didn’t reach WAKA yet.");
+    await press("Start without these");
+    await settle(300);
+    expect(heldCount()).toBe(0);
+    expect(page.querySelector("#onboarding-title")?.textContent).toBe("What should I call you?");
+  });
+
+  it("a failed upload keeps the answers in the page and a retry finishes with the same ids", async () => {
+    holdThree();
+    keepFor("prof-1");
     current = viewer({ name: "Mina" });
     let failOnce = true;
     const accept = vi.mocked(createInspiration).getMockImplementation()!;
@@ -292,214 +328,112 @@ describe("making the account from remember keeps the answers, exactly once", () 
     });
     const page = await render("/onboarding");
     await settle(300);
-    expect(page.textContent).toContain("Your saves didn’t reach WAKA yet. They are still on this device.");
-    expect(await readHeldAnswers()).toHaveLength(3);
-    /* the upload began, so the hour no longer cuts it off */
-    expect(pendingKeep(Date.now() + KEEP_FOR_MS + 60_000)).toBe(true);
-
+    expect(page.textContent).toContain("Your saves didn’t reach WAKA yet.");
+    expect(heldCount()).toBe(3);
     await press("Try again");
     await settle(300);
-    expect(sentRequestIds().filter((id) => id.endsWith("1"))).toEqual(["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000001"]);
+    expect(sentRequestIds()).toEqual([
+      "00000000-0000-4000-8000-000000000000",
+      "00000000-0000-4000-8000-000000000001",
+      "00000000-0000-4000-8000-000000000001",
+      "00000000-0000-4000-8000-000000000002",
+    ]);
     expect(serverSaves.size).toBe(3);
-    expect(await readHeldAnswers()).toEqual([]);
+    expect(heldCount()).toBe(0);
     expect(page.textContent).toContain("Thinking…");
   });
 
-  it("an account that already existed receives the answers and goes home, not through onboarding", async () => {
-    await holdThree();
-    startPendingKeep();
-    current = viewer({ name: "Mina", done: "2026-01-01T00:00:00.000Z" });
-    const page = await render("/onboarding");
-    await settle(300);
-    expect(serverSaves.size).toBe(3);
-    expect(page.textContent).toContain("HOME");
-    expect(pendingKeep()).toBe(false);
-  });
-
-  it("a keep not started within the hour carries nothing", async () => {
-    startPendingKeep();
-    expect(pendingKeep()).toBe(true);
-    expect(pendingKeep(Date.now() + KEEP_FOR_MS + 1000)).toBe(false);
-  });
-
-  it("an existing account that simply signs in skips onboarding", async () => {
-    current = viewer({ name: "Mina", done: "2026-01-01T00:00:00.000Z" });
-    const page = await render("/onboarding");
-    expect(page.textContent).toContain("HOME");
-    expect(createInspiration).not.toHaveBeenCalled();
-  });
-});
-
-describe("a shared device: answers belong to the tab that gave them", () => {
-  it("A answers and leaves; B in another tab sees nothing and nothing is uploaded", async () => {
-    await holdThree();
-    /* B's tab: a new tab id */
-    window.sessionStorage.clear();
-    expect(await readHeldAnswers()).toEqual([]);
-    current = viewer({ name: "" });
-    const page = await render("/onboarding");
-    await settle(300);
-    expect(createInspiration).not.toHaveBeenCalled();
-    expect(page.querySelector("#onboarding-title")?.textContent).toBe("What should I call you?");
-  });
-
-  it("B signing in in the same tab (no keep from remember) clears A's answers and uploads nothing", async () => {
-    await holdThree();
-    vi.mocked(login).mockImplementation(async () => { current = viewer({ name: "B", done: "2026-01-01T00:00:00.000Z" }); return current; });
-    const page = await render("/login");
-    await press("Use email and password");
-    setField('input[name="email"]', "b@example.test");
-    setField('input[name="password"]', "bpassword");
-    await act(async () => { page.querySelector<HTMLFormElement>("form")!.requestSubmit(); });
-    await flush();
-    await settle(300);
-    expect(page.textContent).toContain("HOME");
-    expect(createInspiration).not.toHaveBeenCalled();
-    expect(await readHeldAnswers()).toEqual([]);
-  });
-
-  it("a session restored in the tab, a passkey or the first visit (an account simply arriving) clears them", async () => {
-    await holdThree();
-    current = viewer({ name: "B", done: "2026-01-01T00:00:00.000Z" });
-    await render("/");
-    await settle(300);
-    expect(createInspiration).not.toHaveBeenCalled();
-    expect(await readHeldAnswers()).toEqual([]);
-  });
-
-  it("an account change after A's session ends clears them, and signing out ends any keep", async () => {
-    current = viewer({ name: "A", done: "2026-01-01T00:00:00.000Z" });
-    const page = await render("/");
-    await settle(100);
-    expect(page.textContent).toContain("HOME");
-    await holdThree();
-    startPendingKeep();
-    current = null;
-    await act(async () => { window.dispatchEvent(new Event("waka:session-check")); });
-    await settle(300);
-    expect(await readHeldAnswers()).toEqual([]);
-    expect(pendingKeep()).toBe(false);
-  });
-
-  it("held answers expire after a day", async () => {
-    await holdAnswer({ index: 0, requestId: "00000000-0000-4000-8000-000000000000", text: "old", prompt: "q", media: [], heldAt: Date.now() - HELD_FOR_MS - 1000 });
-    await holdAnswer({ index: 1, requestId: "00000000-0000-4000-8000-000000000001", text: "new", prompt: "q", media: [], heldAt: Date.now() });
-    expect((await readHeldAnswers()).map((row) => row.text)).toEqual(["new"]);
-  });
-
-  it("an error on an ordinary sign in stays on sign in; only the remember round trip returns to it", async () => {
-    await holdThree();
-    let page = await render("/login?error=oauth_denied");
-    expect(page.querySelector("h1")?.textContent).toBe("That didn’t finish. No problem.");
-    expect(page.textContent).toContain("Use email and password");
-    unmount();
-    page = await render("/login?error=oauth_denied&returnTo=%2Fonboarding");
-    await settle(300);
-    expect(page.querySelector("h1")?.textContent).toBe("That didn’t finish. No problem.");
-    expect(page.textContent).toContain("Your saves are still here.");
-  });
-});
-
-describe("never stuck, never twice", () => {
-  it("a failed keep offers Start without these, which lets them go and carries on", async () => {
-    await holdThree();
-    startPendingKeep();
-    current = viewer();
-    vi.mocked(createInspiration).mockRejectedValue(new Error("network"));
-    const page = await render("/onboarding");
-    await settle(300);
-    expect(button("Try again")).toBeDefined();
-    expect(button("Sign out")).toBeDefined();
-    await press("Start without these");
-    await settle(300);
-    expect(await readHeldAnswers()).toEqual([]);
-    expect(pendingKeep()).toBe(false);
-    expect(page.querySelector("#onboarding-title")?.textContent).toBe("What should I call you?");
-  });
-
-  it("Start without these is not offered while the upload is still running normally", async () => {
-    await holdThree();
-    startPendingKeep();
-    current = viewer();
-    const accept = vi.mocked(createInspiration).getMockImplementation()!;
-    const waiting: Array<() => void> = [];
-    vi.mocked(createInspiration).mockImplementation((input, options) => new Promise((resolve) => { waiting.push(() => resolve(accept(input, options))); }));
-    const page = await render("/onboarding");
-    await settle(300);
-    expect(page.textContent).toContain("Keeping your saves…");
-    expect([...page.querySelectorAll("button")].some((node) => node.textContent === "Start without these")).toBe(false);
-    /* let it finish, so nothing runs on into the next case */
-    for (let i = 0; i < 3 && waiting.length; i += 1) { await act(async () => { waiting.shift()!(); }); await settle(50); }
-    expect(await readHeldAnswers()).toEqual([]);
-  });
-
-  it("letting them go mid-upload aborts the request in flight through its signal", async () => {
-    await holdThree();
-    startPendingKeep();
-    let seen: AbortSignal | undefined;
-    vi.mocked(createInspiration).mockImplementation((_input, options) => new Promise((_, reject) => {
-      seen = options?.signal;
-      options?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
-    }));
-    const stop = new AbortController();
-    const upload = uploadHeldAnswers("prof-1", await readHeldAnswers(), stop.signal);
-    await settle(50);
-    expect(seen?.aborted).toBe(false);
-    stop.abort();
-    await expect(upload).rejects.toThrow();
-    expect(seen?.aborted).toBe(true);
-    expect(createInspiration).toHaveBeenCalledTimes(1);
-  });
-
-  it("an account that already existed goes home on Start without these, not back through onboarding", async () => {
-    await holdThree();
-    startPendingKeep();
-    current = viewer({ name: "Mina", done: "2026-01-01T00:00:00.000Z" });
-    vi.mocked(createInspiration).mockRejectedValue(new Error("network"));
-    const page = await render("/onboarding");
-    await settle(300);
-    await press("Start without these");
-    await settle(300);
-    expect(page.textContent).toContain("HOME");
-    expect(await readHeldAnswers()).toEqual([]);
-  });
-
-  it("a 409 whose earlier save holds the same words is that save, found; no new save", async () => {
-    await holdThree();
-    startPendingKeep();
-    current = viewer({ name: "Mina" });
-    const accept = vi.mocked(createInspiration).getMockImplementation()!;
-    vi.mocked(createInspiration).mockImplementation(async (input, options) => {
-      if (options?.requestId?.endsWith("0")) throw new ApiError({ status: 409, code: "save_request_conflict", message: "conflict" });
-      return accept(input, options);
-    });
-    vi.mocked(fetchInspirationSaveRequest).mockResolvedValue({ inspirationId: "insp-earlier" } as never);
-    vi.mocked(fetchInspiration).mockResolvedValue({ id: "insp-earlier", text: "answer 1", attachments: [] } as never);
-    await render("/onboarding");
-    await settle(300);
-    expect(fetchInspiration).toHaveBeenCalledWith("insp-earlier", { profile: "prof-1" }, expect.anything());
-    expect(createInspiration).toHaveBeenCalledTimes(3);
-    expect(await readHeldAnswers()).toEqual([]);
-  });
-
-  it("a 409 whose earlier save holds different words is never a success: this answer goes under a new id", async () => {
-    await holdThree();
-    startPendingKeep();
+  it("a 409 conflict is never a success: the answer goes under a new id, once", async () => {
+    holdThree();
+    keepFor("prof-1");
     current = viewer({ name: "Mina" });
     const accept = vi.mocked(createInspiration).getMockImplementation()!;
     vi.mocked(createInspiration).mockImplementation(async (input, options) => {
       if (options?.requestId === "00000000-0000-4000-8000-000000000000") throw new ApiError({ status: 409, code: "save_request_conflict", message: "conflict" });
       return accept(input, options);
     });
-    vi.mocked(fetchInspirationSaveRequest).mockResolvedValue({ inspirationId: "insp-other" } as never);
-    vi.mocked(fetchInspiration).mockResolvedValue({ id: "insp-other", text: "something else", attachments: [] } as never);
     await render("/onboarding");
     await settle(300);
     const ids = sentRequestIds();
     expect(ids).toHaveLength(4);
     expect(ids[1]).not.toBe("00000000-0000-4000-8000-000000000000");
-    expect(vi.mocked(createInspiration).mock.calls[1]![0].text).toBe("answer 1");
     expect(serverSaves.size).toBe(3);
+  });
+
+  it("an account that simply signs in (no keep) skips onboarding and receives nothing", async () => {
+    holdThree();
+    current = viewer({ name: "Mina", done: "2026-01-01T00:00:00.000Z" });
+    const page = await render("/onboarding");
+    expect(page.textContent).toContain("HOME");
+    expect(createInspiration).not.toHaveBeenCalled();
+  });
+});
+
+describe("Google and Apple from remember, in a popup", () => {
+  let popupMessage: (data: unknown, origin?: string) => Promise<void>;
+  beforeEach(() => {
+    /* the page stands in for the popup window, so a message can name it */
+    vi.spyOn(window, "open").mockImplementation(() => window as unknown as Window);
+    popupMessage = async (data, origin = window.location.origin) => {
+      await act(async () => { window.dispatchEvent(new MessageEvent("message", { data, origin, source: window })); });
+      await flush();
+    };
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  const attemptOf = () => {
+    const url = String(vi.mocked(window.open).mock.calls.at(-1)![0]);
+    const returnTo = new URL(url, window.location.origin).searchParams.get("returnTo")!;
+    return new URL(returnTo, window.location.origin).searchParams.get("attempt")!;
+  };
+
+  it("opens Google in a popup to /auth/done; its message, from this origin and that popup, uploads once to the account", async () => {
+    holdThree();
+    const page = await render("/onboarding");
+    await settle(400);
+    await press("Continue with Google");
+    expect(window.open).toHaveBeenCalledOnce();
+    const url = String(vi.mocked(window.open).mock.calls[0]![0]);
+    expect(url).toContain("/auth/google/login");
+    expect(decodeURIComponent(url)).toContain("returnTo=/auth/done?attempt=");
+    expect(currentKeep()?.state).toBe("pending");
+    current = viewer();
+    await popupMessage({ type: "waka-auth-done", attempt: attemptOf() });
+    await settle(300);
+    expect(serverSaves.size).toBe(3);
+    expect(vi.mocked(createInspiration).mock.calls.every(([, options]) => options?.profile === "prof-1")).toBe(true);
+    expect(page.querySelector("#onboarding-title")?.textContent).toBe("I’ll remember. What should I call you?");
+    await popupMessage({ type: "waka-auth-done", attempt: attemptOf() });
+    await settle(100);
+    expect(createInspiration).toHaveBeenCalledTimes(3);
+  });
+
+  it("ignores a message from another origin, or for another attempt", async () => {
+    holdThree();
+    const page = await render("/onboarding");
+    await settle(400);
+    await press("Continue with Google");
+    current = viewer();
+    await popupMessage({ type: "waka-auth-done", attempt: attemptOf() }, "https://evil.example");
+    await popupMessage({ type: "waka-auth-done", attempt: "not-this-one" });
+    await settle(200);
+    expect(fetchCurrentViewer).toHaveBeenCalledTimes(1);
+    expect(createInspiration).not.toHaveBeenCalled();
+    expect(page.textContent).toContain("Want me to remember this?");
+  });
+
+  it("a cancelled popup ends the keep and says so; a blocked one says the window closed", async () => {
+    holdThree();
+    const page = await render("/onboarding");
+    await settle(400);
+    await press("Continue with Google");
+    await popupMessage({ type: "waka-auth-done", attempt: attemptOf(), error: "oauth_denied" });
+    expect(currentKeep()).toBeNull();
+    expect(page.querySelector("h1")?.textContent).toBe("That didn’t finish. No problem.");
+    vi.mocked(window.open).mockReturnValue(null);
+    await press("Continue with Google");
+    expect(page.textContent).toContain("The sign-in window closed. Try again.");
+    expect(heldCount()).toBe(3);
   });
 });
 

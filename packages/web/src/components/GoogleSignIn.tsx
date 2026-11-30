@@ -102,8 +102,12 @@ export function GoogleSignInButton({
   returnTo = DEFAULT_REDIRECT,
   needsVerification = false,
   className = "btn-google",
+  onPress,
 }: {
   className?: string;
+  /** Replaces the web trip (the remember beat opens it in a popup instead).
+      The installed app always uses its own sheet. */
+  onPress?: () => void;
   disabled?: boolean;
   locale?: SupportedLocale;
   returnTo?: string;
@@ -123,6 +127,7 @@ export function GoogleSignInButton({
   }, []);
   function handleClick(): void {
     if (disabled || starting) return;
+    if (onPress && !isMobileBuild) { onPress(); return; }
     if (isMobileBuild) {
       setStarting(true); setError(null);
       void import('../lib/platform/google-sign-in').then(module => module.startNativeGoogleSignIn(returnTo, locale))

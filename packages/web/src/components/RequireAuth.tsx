@@ -32,7 +32,7 @@ import { onboardingPreviewRequested } from "../lib/onboarding-preview";
 import { onboardingExit } from "../lib/onboarding-progress";
 import { safeInAppPath } from "../lib/sign-in-destination";
 import { firstVisitBuilt } from "../lib/first-visit";
-import { pendingKeep } from "../lib/held-answers";
+import { currentKeep } from "../lib/onboarding-answers";
 import { pendingShare } from "./ShareArrival";
 import { LoadingHome } from "./LoadingHome";
 
@@ -97,8 +97,8 @@ export function RequireAuth({ children, requireAdmin = false }: RequireAuthProps
      saves nothing and stamps nothing (`lib/onboarding-preview.ts`). */
   /* An account that already existed, met from "Want me to remember this?"
      (Google that already had a WAKA, Sign in instead), stays on onboarding
-     just long enough to receive the answers held on this device. */
-  if (account?.onboardingCompletedAt && location.pathname === "/onboarding" && !onboardingPreviewRequested(location.search) && !pendingKeep()) {
+     just long enough to receive the answers held in memory (`onboarding-answers.ts`). */
+  if (account?.onboardingCompletedAt && location.pathname === "/onboarding" && !onboardingPreviewRequested(location.search) && !currentKeep()) {
     /* Onboarding names where it is going before it stamps itself done (Talk
        about this opens a chat), so the stamp lands the person there rather
        than racing a second navigation to it. */

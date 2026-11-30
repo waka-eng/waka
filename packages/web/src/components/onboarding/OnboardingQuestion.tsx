@@ -83,7 +83,7 @@ function flyInto(from: HTMLElement | null, to: { x: number; y: number }): void {
 const WAVE = [10, 18, 26, 14, 22, 30, 16, 24, 12, 20, 28, 14, 10];
 
 /** An answer given before any account exists, for the device to hold
-    (`lib/held-answers.ts`). Nothing in it has been sent anywhere. */
+    (`lib/onboarding-answers.ts`, in memory). Nothing in it has been sent anywhere. */
 export interface AnswerToHold {
   requestId: string;
   text: string;
@@ -152,6 +152,11 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
      answer always keeps its id. */
   const triedWith = useRef<string | null>(null);
   const refused = useRef(false);
+  /* AFTER AN AMBIGUOUS FAILURE THE ANSWER IS HELD STILL: the save may have
+     landed under its id, so the words, picture and clip cannot change until
+     a retry settles it (saved, or definitely refused). That is what keeps an
+     edit from ever meeting its own earlier save as a conflict. */
+  const [unsettled, setUnsettled] = useState(false);
   useEffect(() => {
     const now = `${text}\u0000${photo?.url ?? ""}\u0000${audio ? `${audio.name}:${audio.size}` : ""}`;
     if (refused.current && triedWith.current !== null && triedWith.current !== now) {
@@ -287,9 +292,11 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
         onNewRequestId: (fresh) => { requestId.current = fresh; },
       });
       setSaving(false);
+      setUnsettled(false);
       receive(saved);
     } catch (reason) {
       refused.current = reason instanceof ApiError && reason.status >= 400 && reason.status < 500 && reason.code !== "save_request_conflict";
+      setUnsettled(!refused.current);
       setError(say(draftProblem(reason, "worldComposerSaveFailed")));
       setSaving(false);
     }
@@ -310,7 +317,7 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
   const listenBar = (
     <div className="onb-pill onb-listen" role="group" aria-label={say(question.ask)}>
       {!listening && !hasAnswer ? (
-        <button type="button" className="onb-text-act" aria-label={say("onboardingChooseAnother")} onClick={backToChoice}>
+        <button type="button" className="onb-text-act" aria-label={say("onboardingChooseAnother")} disabled={unsettled} onClick={backToChoice}>
           {say("onboardingOtherWays")}
         </button>
       ) : null}
@@ -318,7 +325,7 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
         aria-hidden={listening ? undefined : true}>
         {WAVE.map((height, at) => <span key={at} style={{ height, animationDelay: `${(at % 10) / 10}s` }} />)}
       </div>
-      <button type="button" className={`onb-mic${listening ? " onb-mic--on" : ""}`} disabled={finishing}
+      <button type="button" className={`onb-mic${listening ? " onb-mic--on" : ""}`} disabled={finishing || unsettled}
         aria-label={listening ? undefined : say("onboardingVoiceStart")}
         onClick={() => { touch(); if (listening) { stopVoice(); } else { startVoice(); } }}>
         {listening ? say("onboardingVoiceDone") : <Glyph kind="voice" size={22} />}
@@ -351,7 +358,7 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
           <div ref={photoRef} className="onb-photo">
             <img src={photo.url} alt="" />
           </div>
-          <button type="button" className="onb-text-act onb-photo-remove" disabled={saving} onClick={backToChoice}>
+          <button type="button" className="onb-text-act onb-photo-remove" disabled={saving || unsettled} onClick={backToChoice}>
             {say("onboardingPhotoRemove")}
           </button>
           {voiceOn || audio ? said : null}
@@ -369,9 +376,9 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
               {error || voiceProblem ? <p className="onb-error" role="status">{error || voiceProblem}</p> : null}
               <form className="onb-note" onSubmit={(event) => { event.preventDefault(); void save(); }}>
                 <textarea ref={area} rows={1} value={text} placeholder={say("onboardingNotePlaceholder")} aria-label={say("onboardingNotePlaceholder")}
-                  disabled={saving} onChange={(event) => setText(event.currentTarget.value)} />
+                  disabled={saving} readOnly={unsettled} onChange={(event) => setText(event.currentTarget.value)} />
                 <div className="onb-note-row">
-                  <button type="button" className="onb-icon-btn" aria-label={say("onboardingSayInstead")} disabled={saving}
+                  <button type="button" className="onb-icon-btn" aria-label={say("onboardingSayInstead")} disabled={saving || unsettled}
                     onClick={() => { touch(); setVoiceOn(true); startVoice(); }}>
                     <Glyph kind="voice" />
                   </button>
@@ -438,15 +445,15 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
             {error ? <p className="onb-error" role="alert">{error}</p> : null}
             <form className="onb-note" onSubmit={(event) => { event.preventDefault(); void save(); }}>
               <textarea ref={area} rows={2} value={text} placeholder={say("onboardingWritePlaceholder")} aria-label={say(question.ask)}
-                disabled={saving} onChange={(event) => setText(event.currentTarget.value)} />
+                disabled={saving} readOnly={unsettled} onChange={(event) => setText(event.currentTarget.value)} />
               <div className="onb-note-row">
                 <span className="onb-note-tools">
                   {!text.trim() ? (
-                    <button type="button" className="onb-text-act" aria-label={say("onboardingChooseAnother")} onClick={backToChoice}>
+                    <button type="button" className="onb-text-act" aria-label={say("onboardingChooseAnother")} disabled={unsettled} onClick={backToChoice}>
                       {say("onboardingOtherWays")}
                     </button>
                   ) : null}
-                  <button type="button" className="onb-icon-btn" aria-label={say("onboardingSayInstead")} disabled={saving}
+                  <button type="button" className="onb-icon-btn" aria-label={say("onboardingSayInstead")} disabled={saving || unsettled}
                     onClick={() => { touch(); setMode("voice"); startVoice(); }}>
                     <Glyph kind="voice" />
                   </button>

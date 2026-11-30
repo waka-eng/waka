@@ -23,7 +23,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { SignupAdmission } from './SignupAdmission';
-import { ApiError, apiPath, fetchAppleWays, type AppleWays } from '../lib/api';
+import { ApiError, apiPath, fetchAppleWays, type ApiViewer, type AppleWays } from '../lib/api';
 import { useAuth } from '../lib/auth-context';
 import { readStoredLocale, t, type MessageKey, type SupportedLocale } from '../lib/locales';
 import { isMobileBuild } from '../lib/platform';
@@ -95,8 +95,12 @@ export function AppleMark({ className = 'btn-apple__icon' }: { className?: strin
  * trip (the first visit uses it to save the guest's name first and to keep).
  */
 export function AppleSignInButton({ locale = readStoredLocale(), returnTo = DEFAULT_REDIRECT, needsVerification = false, disabled = false,
-  className = 'btn-apple', onPress }: {
+  className = 'btn-apple', onPress, onFailed, onSignedIn }: {
   locale?: SupportedLocale; returnTo?: string; needsVerification?: boolean; disabled?: boolean; className?: string; onPress?: () => void;
+  /** The app's own sheet ended without an account (cancelled or failed). */
+  onFailed?: () => void;
+  /** The app's own sheet made or found the account: the surface takes it from here. */
+  onSignedIn?: (viewer: ApiViewer) => void;
 }): JSX.Element | null {
   const shown = useAppleWay();
   const { refresh } = useAuth();
@@ -112,9 +116,10 @@ export function AppleSignInButton({ locale = readStoredLocale(), returnTo = DEFA
     void import('../lib/platform/apple-sign-in').then(async (native) => {
       try {
         const destination = await native.signInWithAppleNatively(returnTo, locale);
-        await refresh();
-        navigate(destination);
+        const viewer = await refresh();
+        if (onSignedIn && viewer) onSignedIn(viewer); else navigate(destination);
       } catch (reason) {
+        onFailed?.();
         if (reason instanceof native.AppleSignInCancelled) return;
         const code = reason instanceof ApiError ? reason.code : undefined;
         setError(code === 'account_conflict' ? 'appleAccountConflict' : code === 'apple_unavailable' ? 'appleUnreachable' : code?.startsWith('signup_') ? 'signupNativeBrowserHint'

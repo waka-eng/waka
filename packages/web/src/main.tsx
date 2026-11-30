@@ -30,7 +30,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import { RequireAuth } from "./components/RequireAuth";
 import { ShareArrival } from "./components/ShareArrival";
-import { HeldAnswersGuard } from "./components/HeldAnswersGuard";
+import { AuthDone } from "./components/AuthDone";
 import { SurfaceBoundary } from "./components/SurfaceBoundary";
 import { AuthProvider, useAuth } from "./lib/auth-context";
 import { ArchiveRecordingBoundary } from "./lib/archive-recording-boundary";
@@ -43,6 +43,7 @@ import { AnalyticsNavigation } from './components/AnalyticsNavigation';
 import { startAnalytics } from './lib/analytics';
 import { installPebbles } from './lib/pebble';
 import { applyDocumentLocale, readStoredLocale } from './lib/locales';
+import { forgetLegacyHeldStores } from './lib/onboarding-answers';
 if (import.meta.env.VITE_BUILD_TARGET === 'mobile') void import('./styles/mobile-fonts.css');
 // FIRST, ALWAYS: declares the layer order every other stylesheet relies on.
 // A @layer statement must precede the rules it orders, so this import cannot
@@ -173,6 +174,8 @@ function OnboardingRoute() {
    rather than a blanket ignore. */
 applyDocumentLocale(readStoredLocale());
 installPreloadRecovery();
+/* Onboarding's answers live in memory now; the stores that once held them go. */
+forgetLegacyHeldStores();
 startAnalytics();
 // Every pebble answers a press with light and a spring (`lib/pebble.ts`).
 installPebbles();
@@ -195,7 +198,6 @@ ReactDOM.createRoot(root).render(
       */}
       <AuthProvider>
         <MobileShell />
-        <HeldAnswersGuard />
         <ArchiveRecordingBoundary>
         <Routes>
           {MobileChecks && <Route path="/mobile-check" element={<Suspense fallback={null}><MobileChecks /></Suspense>} />}
@@ -212,6 +214,9 @@ ReactDOM.createRoot(root).render(
               of the sign-in gate: it only hands the share to this tab and
               steps to `/`, which signs in and onboards as usual. */}
           <Route path="/share" element={<ShareArrival />} />
+          {/* Where Google or Apple, opened in a popup from onboarding's
+              remember beat, land: it tells the page that opened it, and closes. */}
+          <Route path="/auth/done" element={<AuthDone />} />
           {/* THE ARCHIVE AND THE PRINCIPLES ARE NOT PAGES ANY MORE.
               Founder: "for your inspirations, after I click on it, I feel
               like I'm lost how to go back to the previous screen, and I
