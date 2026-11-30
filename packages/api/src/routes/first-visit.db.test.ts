@@ -590,7 +590,7 @@ describe('round two', () => {
       VALUES (${email}, '$2a$04$syntheticsyntheticsyntheticsynthetiOOOOOOOOOOOOOOOOOOOO', ${'google-' + email}, NULL, now() - interval '1 year') RETURNING id`;
     await t.sql`INSERT INTO profiles(account_id, type, name) VALUES (${old.id}, 'human', 'Old')`;
     /* the migration's own backfill, read from the file and run as written */
-    const sqlText = readFileSync(resolve(__dirname, '../../../../drizzle/migrations/0100_first_visit.sql'), 'utf8');
+    const sqlText = readFileSync(resolve(__dirname, '../../../../drizzle/migrations/0101_first_visit.sql'), 'utf8');
     const backfill = /UPDATE "accounts" SET "email_verified_at" = "created_at" WHERE "email_verified_at" IS NULL AND "google_sub" IS NOT NULL;/.exec(sqlText)![0];
     await t.sql.unsafe(backfill);
     expect(await t.sql`SELECT email_verified_at IS NOT NULL AS verified FROM accounts WHERE id=${old.id}`).toEqual([{ verified: true }]);
@@ -605,7 +605,7 @@ describe('round two', () => {
     const [old] = await t.sql`INSERT INTO accounts(email, password_hash, email_verified_at, created_at)
       VALUES (${email}, '$2a$04$syntheticsyntheticsyntheticsynthetiOOOOOOOOOOOOOOOOOOOO', NULL, now() - interval '1 year') RETURNING id`;
     await t.sql`INSERT INTO profiles(account_id, type, name) VALUES (${old.id}, 'human', 'Old')`;
-    const sqlText = readFileSync(resolve(__dirname, '../../../../drizzle/migrations/0100_first_visit.sql'), 'utf8');
+    const sqlText = readFileSync(resolve(__dirname, '../../../../drizzle/migrations/0101_first_visit.sql'), 'utf8');
     await t.sql.unsafe(/UPDATE "accounts" SET "email_verified_at" = "created_at" WHERE "email_verified_at" IS NULL AND "google_sub" IS NOT NULL;/.exec(sqlText)![0]);
     expect(await t.sql`SELECT email_verified_at FROM accounts WHERE id=${old.id}`).toEqual([{ email_verified_at: null }]);
     expect((await googleSignIn(new Browser(), email)).status).toBe(302);

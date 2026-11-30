@@ -708,6 +708,13 @@
       "when": 1795975506202,
       "tag": "0100_private_introductions",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1796012589688,
+      "tag": "0101_first_visit",
+      "breakpoints": true
     }
   ]
 }
