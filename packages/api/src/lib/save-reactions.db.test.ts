@@ -13,7 +13,7 @@ import type { AuthEnv } from './middleware.js';
 import { setDefaultModelProviderForTests, type ModelProvider, type SaveReactionInput, type SaveReactionResult } from './model-provider.js';
 import { drainBackgroundJobs, enqueueSaveReaction, settleReactionAfterFailedRead } from './queue.js';
 import { createInspirationsRoutes } from '../routes/inspirations.js';
-import { loadSaveReactionInput, writeSaveReaction } from './save-reactions.js';
+import { loadSaveReactionInput, readUnsaidReaction, writeSaveReaction } from './save-reactions.js';
 import { gateSaveReaction, lineIsKorean } from './save-reaction-gates.js';
 import { enrichAttachment } from './signal-enrichment.js';
 import { prepareConversationOpening, projectConversationOpening, resolveConversationOpening } from './conversation-opening.js';
@@ -129,6 +129,22 @@ describe('a save gets one line back', () => {
     react.mockResolvedValue({ line: "Another one about leaving to build. That's the third.", connectsTo: [b, a] });
     expect(await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: now })).toBe('written');
     expect(await p.reaction(now)).toEqual({ phase: 'ready', line: "Another one about leaving to build. That's the third.", connectsTo: [b, a] });
+  });
+
+  /* "Close to" opens the cited save (2026-11-30). The triggers already
+     forget a line whose cited save is deleted or taken out of memory; the
+     reads check again, so a citation that is not held now (here: written
+     after the save left memory, and one naming no save at all) is never
+     offered. The line keeps its words; the citation goes, in order. */
+  it('never offers a cited save that is not held now', async () => {
+    const p = await person();
+    const b = await save(p.profileId, 'Quit notes from a founder who left to build.', '2026-10-20T12:00:00Z');
+    const c = await save(p.profileId, 'A third story about leaving to build.', '2026-10-25T12:00:00Z');
+    const now = await save(p.profileId, 'Another founder story about leaving to build.', '2026-11-28T12:00:00Z');
+    await t.sql`UPDATE inspirations SET memory_excluded_at=now() WHERE id=${c}`;
+    await t.sql`INSERT INTO save_reactions (profile_id, inspiration_id, line, connects_to) VALUES (${p.profileId}, ${now}, 'Another one about leaving to build.', ${[c, randomUUID(), b]}::uuid[])`;
+    expect(await p.reaction(now)).toEqual({ phase: 'ready', line: 'Another one about leaving to build.', connectsTo: [b] });
+    expect((await readUnsaidReaction(t.db as never, p.profileId, new Date('2026-11-28T13:00:00Z')))?.connectsTo).toEqual([b]);
   });
 
   it('drops an invented count but keeps the rest of the line', async () => {

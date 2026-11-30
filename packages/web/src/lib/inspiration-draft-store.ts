@@ -1,5 +1,6 @@
 import { profileStorageKey, type ProfileStorageScope } from './profile-storage';
 import { isMobileBuild } from './platform';
+import { forgetLegacyMarks, liftLegacyMarks, type Placement } from './compose-blocks';
 
 export interface InspirationDraftMedia {
   id: string;
@@ -23,6 +24,10 @@ export interface InspirationDraft {
   text: string;
   linkText?: string;
   media: InspirationDraftMedia[];
+  /** Where the writing page draws each picture, recording and file: an
+      offset in `text` and the media after the line holding it. Device-only
+      (it is never sent), and never inside `text` (see `lib/compose-blocks`). */
+  placements?: Placement[];
   /** A replacement waits here until chosen; it is never uploaded as a second recording. */
   recordingCandidate?: InspirationDraftMedia | null;
   updatedAt: number;
@@ -88,10 +93,17 @@ function readStored(value: unknown, owner: string): StoredDraft | null {
   if (row.owner !== owner || typeof row.id !== 'string' || row.key !== `${owner}:${row.id}` || !Number.isSafeInteger(row.revision) ||
     typeof row.text !== 'string' || (row.linkText !== undefined && typeof row.linkText !== 'string') || !Array.isArray(row.media) || !Number.isFinite(row.updatedAt)) throw new Error('Unverifiable draft');
   const media = row.media.map(restoreMedia);
+  if (row.placements !== undefined && (!Array.isArray(row.placements) || row.placements.some(placement =>
+    !placement || !Number.isSafeInteger(placement.afterChar) || !Array.isArray(placement.ids) || placement.ids.some(id => typeof id !== 'string')))) throw new Error('Unverifiable draft placements');
+  /* A draft from the first writing page kept its picture places as U+FFFC
+     lines in the words; they leave the words here, once, as placements. */
+  const lifted = liftLegacyMarks(row.text, new Set(media.map(item => item.id)));
+  /* A mark naming media that did not survive (a failed write) is not words. */
+  const text = forgetLegacyMarks(lifted.text), placements = [...(row.placements ?? []), ...lifted.placements];
   const recordingCandidate = row.recordingCandidate ? restoreMedia(row.recordingCandidate) : row.recordingCandidate;
   if (recordingCandidate && (recordingCandidate.type !== 'audio' || typeof recordingCandidate.id !== 'string' ||
     (recordingCandidate.name !== undefined && typeof recordingCandidate.name !== 'string') || !(recordingCandidate.blob instanceof Blob))) throw new Error('Unverifiable recording draft');
-  return { ...row, media, recordingCandidate };
+  return { ...row, text, placements, media, recordingCandidate };
 }
 export function newInspirationDraft(text = ''): InspirationDraft {
   return { id: crypto.randomUUID(), revision: 0, text, media: [], updatedAt: Date.now() };
@@ -106,7 +118,7 @@ export async function loadInspirationDraft(scope: ProfileStorageScope, id?: stri
           .filter((row): row is StoredDraft => Boolean(row && !row.savedInspirationId && (id || row.text.trim() || row.linkText?.trim() || row.media.length || row.recordingCandidate)));
         rows.sort((a, b) => b.updatedAt - a.updatedAt);
         const row = rows[0];
-        done(row ? { id: row.id, revision: row.revision, text: row.text, linkText:row.linkText ?? '', media: row.media, updatedAt: row.updatedAt,
+        done(row ? { id: row.id, revision: row.revision, text: row.text, linkText:row.linkText ?? '', media: row.media, placements: row.placements ?? [], updatedAt: row.updatedAt,
           ...(row.recordingCandidate ? { recordingCandidate: row.recordingCandidate } : {}) } : null);
       } catch (reason) { fail(reason instanceof Error ? reason : new Error('Unverifiable draft')); }
     };

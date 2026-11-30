@@ -172,3 +172,50 @@ it('gives a saved note open in the archive the same direct presses, and attaches
   expect(vi.mocked(presignAttachment).mock.calls[0]![0]).toMatchObject({ filename: 'notes.md', contentType: 'text/markdown' });
   expect(vi.mocked(finalizeAttachment).mock.calls[0]![0]).toMatchObject({ type: 'file', inspirationId: 'kept', name: 'notes.md', contentType: 'text/markdown' });
 });
+
+/* ═══ THE WORDS ARE ONLY WORDS (code review, 2026-11-30) ════════════════════
+   A picture's place on the page used to be a U+FFFC line in the draft's
+   words, so home's resting box and the next save could carry it. Its place
+   is the draft's own `placements` now: Later goes home with the words as
+   written, and they come back as written. */
+it('goes home on Later with the words exactly as written beside a picture', async () => {
+  await openNotepad();
+  const field = world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'dusk on the hill');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await settle();
+  await choose(accept => accept.includes('image/png'), new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], 'hill.png', { type: 'image/png' }));
+  expect(world.container.querySelector('.waka-compose-pictures'), 'the picture is not on the page').not.toBeNull();
+  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-surface-back')!.click()); await settle();
+  expect(world.container.querySelector('.jar-inspiration-composer'), 'Later did not go home').toBeNull();
+  expect(world.container.textContent ?? '', 'a mark reached home').not.toContain('￼');
+  expect(localStorage.getItem(Object.keys(localStorage).find(key => key.endsWith(':draft')) ?? '') ?? '', 'the text journal holds a mark').not.toContain('￼');
+  const inspiration = [...world.container.querySelectorAll<HTMLButtonElement>('.waka-home-bar-door')].find(row => row.getAttribute('aria-label') === 'Save an inspiration')!;
+  await act(async () => inspiration.click()); await settle();
+  expect(world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')?.value).toBe('dusk on the hill');
+  expect(world.container.querySelector('.waka-compose-pictures'), 'the picture did not come back').not.toBeNull();
+});
+
+/* ONE OWNER OF A FIELD'S HEIGHT (code review, 2026-11-30): Home's own
+   autosize cleared the page field's height after every keystroke, so a
+   paragraph showed only its first lines. */
+it('shows every line of a paragraph written on the page', async () => {
+  Object.defineProperty(HTMLTextAreaElement.prototype, 'scrollHeight', { configurable: true, get() { return (this as HTMLTextAreaElement).value.split('\n').length * 32; } });
+  try {
+    await openNotepad();
+    const field = world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'one\ntwo\nthree\nfour');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await settle();
+    const fields = [...world.container.querySelectorAll<HTMLTextAreaElement>('.waka-compose-field')];
+    const paragraph = fields.find(node => node.value === 'two\nthree\nfour')!;
+    expect(paragraph, 'the paragraph is not one field').toBeTruthy();
+    expect(paragraph.style.height, 'the paragraph field lost its height').toBe('96px');
+  } finally {
+    delete (HTMLTextAreaElement.prototype as { scrollHeight?: number }).scrollHeight;
+  }
+});

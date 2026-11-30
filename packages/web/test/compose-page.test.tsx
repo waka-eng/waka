@@ -8,8 +8,9 @@
  * data model is unchanged (`lib/compose-blocks.ts`).
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `URL` (its `createObjectURL`) for jsdom's
- * missing blob transport. `ComposeBlocks` runs unchanged under a wrapper that
- * holds the text the way `Home` does.
+ * missing blob transport, and `navigator` (its clipboard) for one case that
+ * holds the clipboard's answer back. `ComposeBlocks` runs unchanged under a
+ * wrapper that holds the draft the way the draft store does.
  */
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -18,21 +19,25 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComposeBlocks, type SlashChoice } from '../src/components/ComposeBlocks';
-import { composeBlocks, editBlock, placeMedia, placedMediaIds, pruneMediaMarks, slashAt, withoutMediaMarks, type EditableBlock } from '../src/lib/compose-blocks';
+import { composeBlocks, editBlock, forgetLegacyMarks, liftLegacyMarks, placeMedia, placedMediaIds, prunePlacements, remapPlacements, slashAt,
+  type EditableBlock, type Placement } from '../src/lib/compose-blocks';
 import type { InspirationDraftMedia } from '../src/lib/inspiration-draft-store';
 
-const MARK = '￼';
+const MARK = '\uFFFC';
 
-describe('the page, read out of one text', () => {
-  it('reads a title, words, a quote, a link and a picture line', () => {
-    const text = `The river path\nSkipped dinner.\nWalked instead.\n> You don't have to make every walk productive.\nhttps://slowmornings.blog/one-thing\n${MARK}a b c`;
-    expect(composeBlocks(text).map(block => block.kind)).toEqual(['title', 'text', 'quote', 'link', 'media', 'tail']);
-    const [title, words, quote, link, media] = composeBlocks(text);
+describe('the page, read out of its words and where the media sit', () => {
+  it('reads a title, words, a quote, a link, and draws media between lines', () => {
+    const text = `The river path\nSkipped dinner.\nWalked instead.\n> You don't have to make every walk productive.\nhttps://slowmornings.blog/one-thing`;
+    const placements: Placement[] = [{ afterChar: text.length, ids: ['a', 'b', 'c'] }];
+    expect(composeBlocks(text, placements).map(block => block.kind)).toEqual(['title', 'text', 'quote', 'link', 'media', 'tail']);
+    const [title, words, quote, link, media] = composeBlocks(text, placements);
     expect(title).toMatchObject({ value: 'The river path' });
     expect(words).toMatchObject({ value: 'Skipped dinner.\nWalked instead.' });
     expect(quote).toMatchObject({ value: "You don't have to make every walk productive." });
     expect(link).toMatchObject({ url: 'https://slowmornings.blog/one-thing' });
     expect(media).toMatchObject({ ids: ['a', 'b', 'c'] });
+    /* Between two lines of a paragraph, the media split it into two fields. */
+    expect(composeBlocks('Title\none\ntwo', [{ afterChar: 9, ids: ['p'] }]).map(block => block.kind)).toEqual(['title', 'text', 'media', 'text']);
   });
 
   it('always leaves somewhere to write, and words typed there are body, never title', () => {
@@ -45,20 +50,32 @@ describe('the page, read out of one text', () => {
     expect(editBlock('x\n> said', quote, 'said so', 7).text).toBe('x\n> said so');
   });
 
-  it('places what arrives after the caret\'s line, all of one arrival on one line, and takes an empty line for it', () => {
-    expect(placeMedia('one\ntwo', 2, ['p', 'q'])).toEqual({ text: `one\n${MARK}p q\ntwo`, caret: 4 + 4 });
-    expect(placeMedia('one\n\ntwo', 4, ['p'])).toEqual({ text: `one\n${MARK}p\ntwo`, caret: 6 });
-    expect(placeMedia('', 0, ['p']).text).toBe(`${MARK}p`);
-    expect([...placedMediaIds(`a\n${MARK}p q\n${MARK}r`)]).toEqual(['p', 'q', 'r']);
+  it('places what arrives after the caret\'s line, all of one arrival together, above an empty line', () => {
+    expect(placeMedia('one\ntwo', 2, ['p', 'q'])).toEqual([{ afterChar: 3, ids: ['p', 'q'] }]);
+    expect(placeMedia('one\n\ntwo', 4, ['p'])).toEqual([{ afterChar: 3, ids: ['p'] }]);
+    expect(placeMedia('', 0, ['p'])).toEqual([{ afterChar: -1, ids: ['p'] }]);
+    expect([...placedMediaIds([{ afterChar: 1, ids: ['p', 'q'] }, { afterChar: 4, ids: ['r'] }])]).toEqual(['p', 'q', 'r']);
+    expect(prunePlacements([{ afterChar: 1, ids: ['p', 'q'] }, { afterChar: 4, ids: ['r'] }], new Set(['q']))).toEqual([{ afterChar: 1, ids: ['q'] }]);
   });
 
-  it('forgets removed media and never lets a placement line reach a save', () => {
-    expect(pruneMediaMarks(`a\n${MARK}p q\nb`, new Set(['q']))).toBe(`a\n${MARK}q\nb`);
-    expect(pruneMediaMarks(`a\n${MARK}p\nb`, new Set())).toBe('a\nb');
-    const same = 'nothing placed';
-    expect(pruneMediaMarks(same, new Set())).toBe(same);
-    expect(withoutMediaMarks(`Title\n${MARK}p q\nwords\n\n${MARK}r\n\nmore`)).toBe('Title\nwords\n\nmore');
-    expect(withoutMediaMarks('plain')).toBe('plain');
+  /* ═══ THE WORDS ARE ONLY WORDS (code review, 2026-11-30) ═══════════════ */
+  it('moves the media with every edit to the words, from wherever it came', () => {
+    const at: Placement[] = [{ afterChar: 9, ids: ['p'] }]; // after "dusk hill"
+    /* Dictation appends to the end: the words are kept, the picture stays. */
+    expect(remapPlacements('dusk hill', 'dusk hill and the river', at)).toEqual([{ afterChar: 23, ids: ['p'] }]);
+    expect(remapPlacements('dusk hill', 'dusk hill\nthe river', at)).toEqual([{ afterChar: 9, ids: ['p'] }]);
+    /* Typing before it moves it along; deleting across it lands it where the deletion was. */
+    expect(remapPlacements('dusk hill', 'a dusk hill', at)).toEqual([{ afterChar: 11, ids: ['p'] }]);
+    expect(remapPlacements('dusk hill', 'dusk', at)).toEqual([{ afterChar: 4, ids: ['p'] }]);
+    expect(remapPlacements('dusk hill', '', at)).toEqual([{ afterChar: 0, ids: ['p'] }]);
+  });
+
+  it('lifts a first-version draft\'s marks out of the words, and keeps a U+FFFC somebody wrote', () => {
+    const id = '11111111-1111-4111-8111-111111111111';
+    expect(liftLegacyMarks(`Title\n${MARK}${id}\nwords`, new Set([id]))).toEqual({ text: 'Title\nwords', placements: [{ afterChar: 5, ids: [id] }] });
+    expect(liftLegacyMarks(`a ${MARK} b`, new Set([id]))).toEqual({ text: `a ${MARK} b`, placements: [] });
+    expect(forgetLegacyMarks(`kept\n${MARK}${id}`)).toBe('kept');
+    expect(forgetLegacyMarks(`${MARK} is a character`)).toBe(`${MARK} is a character`);
   });
 
   it('opens the "/" menu only for a "/" alone at the start of a line, with the caret after it', () => {
@@ -71,6 +88,7 @@ describe('the page, read out of one text', () => {
 
 let host: HTMLDivElement, root: Root;
 let texts: string[];
+let placed: Placement[][];
 const onSlash = vi.fn<(choice: Exclude<SlashChoice, 'quote' | 'link'>) => void>();
 const onKeyDown = vi.fn();
 const onFiles = vi.fn();
@@ -78,14 +96,18 @@ beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.stubGlobal('URL', class extends URL { static createObjectURL() { return 'blob:x'; } static revokeObjectURL() {} });
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
-  texts = []; onSlash.mockReset(); onKeyDown.mockReset(); onFiles.mockReset();
+  texts = []; placed = []; onSlash.mockReset(); onKeyDown.mockReset(); onFiles.mockReset();
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
 
+/* Holds the draft as the draft store does: words, and where the media sit,
+   moved through every edit to the words (`useInspirationDraft.setText`). */
 function Page({ initial, media }: { initial: string; media: InspirationDraftMedia[] }) {
-  const [text, setText] = useState(initial);
-  return <div className="jar-inspiration-composer"><ComposeBlocks text={text} media={media} locale="en-US" readOnly={false}
-    onText={next => { texts.push(next); setText(next); }} onKeyDown={onKeyDown} onFiles={onFiles} onSlash={onSlash}
+  const [draft, setDraft] = useState<{ text: string; placements: Placement[] }>({ text: initial, placements: [] });
+  return <div className="jar-inspiration-composer"><ComposeBlocks text={draft.text} placements={draft.placements} media={media} locale="en-US" readOnly={false}
+    onPlacements={next => { placed.push(next); setDraft(current => ({ ...current, placements: next })); }}
+    onText={next => { texts.push(next); setDraft(current => ({ text: next, placements: remapPlacements(current.text, next, current.placements) })); }}
+    onKeyDown={onKeyDown} onFiles={onFiles} onSlash={onSlash}
     removeLinkLabel={site => `Remove the link to ${site}`}
     renderMedia={item => <li className="jar-tile" title={item.name}>{item.type === 'image' ? <img alt={item.name} /> : item.name}</li>} /></div>;
 }
@@ -166,14 +188,71 @@ describe('the page, drawn', () => {
   it('places pictures that arrive while it is open where the caret was, as a grid, and forgets removed ones', async () => {
     await show('A title\nfirst line');
     await act(async () => root.render(<Page key={shown} initial="" media={[picture('p'), picture('q'), picture('r')]} />));
-    expect(texts.at(-1)).toBe(`A title\nfirst line\n${MARK}p q r`);
+    /* THE WORDS ARE UNTOUCHED: where the pictures sit is the placements'. */
+    expect(texts, 'a picture wrote into the words').toEqual([]);
+    expect(placed.at(-1)).toEqual([{ afterChar: 18, ids: ['p', 'q', 'r'] }]);
     /* The pen stays on the line being written. */
     expect((document.activeElement as HTMLTextAreaElement | null)?.value).toBe('first line');
     expect(host.querySelector('.waka-compose-pictures')?.getAttribute('data-count')).toBe('3');
     expect([...host.querySelectorAll('.waka-compose-pictures img')].map(img => img.getAttribute('alt'))).toEqual(['p.png', 'q.png', 'r.png']);
     await act(async () => root.render(<Page key={shown} initial="" media={[picture('p'), picture('r')]} />));
-    expect(texts.at(-1)).toBe(`A title\nfirst line\n${MARK}p r`);
+    expect(texts).toEqual([]);
+    expect(placed.at(-1)).toEqual([{ afterChar: 18, ids: ['p', 'r'] }]);
     expect(host.querySelector('.waka-compose-pictures')?.getAttribute('data-count')).toBe('2');
+  });
+
+  /* Code review, 2026-11-30: a photo then dictation lost the words when
+     the photo's place was a line in them. Dictation writes the words; the
+     picture stays after the line it was put under. */
+  it('keeps the words dictation adds after a photo, and the photo where it was', async () => {
+    await show('A title\nfirst line');
+    await act(async () => root.render(<Page key={shown} initial="" media={[picture('p')]} />));
+    const field = host.querySelector<HTMLTextAreaElement>('.waka-compose-field--text')!;
+    await type(field, 'first line and what I said aloud');
+    expect(texts.at(-1)).toBe('A title\nfirst line and what I said aloud');
+    expect(placed.at(-1)).toEqual([{ afterChar: 18, ids: ['p'] }]);
+    expect(texts.join('')).not.toContain(MARK);
+  });
+
+  it('keeps a U+FFFC somebody typed or pasted as their words', async () => {
+    await show('A title\n');
+    await type(fields()[1]!, `a ${MARK} in the middle`);
+    expect(texts.at(-1)).toBe(`A title\na ${MARK} in the middle`);
+    expect(fields()[1]!.value).toBe(`a ${MARK} in the middle`);
+  });
+
+  it('sizes each field to all of its lines, the edited one as it is typed in', async () => {
+    const tall = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+    Object.defineProperty(HTMLTextAreaElement.prototype, 'scrollHeight', { configurable: true, get() { return (this as HTMLTextAreaElement).value.split('\n').length * 32; } });
+    try {
+      await show('A title\n');
+      await type(fields()[1]!, 'one\ntwo\nthree');
+      expect(fields()[1]!.style.height, 'a paragraph shows only some of its lines').toBe('96px');
+    } finally {
+      delete (HTMLTextAreaElement.prototype as { scrollHeight?: number }).scrollHeight;
+      if (tall) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', tall);
+    }
+  });
+
+  /* Code review, 2026-11-30: Link rewrote the page from the text before
+     the clipboard answered, dropping whatever was typed meanwhile. */
+  it('lands a link from the clipboard at the caret in the words as they are then, and adds nothing on refusal', async () => {
+    let answer!: (value: string) => void, refuse!: () => void;
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { readText: () => new Promise<string>((resolve, reject) => { answer = resolve; refuse = () => reject(new Error('denied')); }) } });
+    await show('A title\nfirst');
+    await type(fields()[1]!, 'first\n/');
+    await act(async () => { [...host.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(node => node.textContent === 'Link')!.click(); });
+    expect(texts.at(-1)).toBe('A title\nfirst\n');
+    await type(fields()[1]!, 'first, and more typed while it was asked\n');
+    await act(async () => { answer('https://example.com/later'); await Promise.resolve(); });
+    expect(texts.at(-1)).toBe('A title\nfirst, and more typed while it was asked\nhttps://example.com/later\n');
+    const before = texts.length;
+    await type(fields().at(-1)!, '/');
+    await act(async () => { [...host.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(node => node.textContent === 'Link')!.click(); });
+    const cleared = texts.length;
+    await act(async () => { refuse(); await Promise.resolve(); await Promise.resolve(); });
+    expect(texts.length, 'a refused clipboard wrote something').toBe(cleared);
+    expect(cleared).toBeGreaterThan(before);
   });
 
   it('hands pasted files to the same callback as the bar', async () => {

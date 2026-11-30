@@ -22,6 +22,24 @@ it('recovers an unfinished link even before it has been added to the note',async
   expect(await settleInspirationMediaDraft(scope,draft.id,1,'older-save')).toBe(false);
   expect((await loadInspirationDraft(scope))?.linkText).toBe('https://example.test/newer');
 });
+/* ═══ WHERE THE PICTURES SIT IS NOT IN THE WORDS (code review, 2026-11-30) ═══ */
+it('keeps where the media sit beside the words, and lifts a first-version draft\'s marks out of them', async () => {
+  const photo = '11111111-1111-4111-8111-111111111111';
+  const media = [{ id: photo, type: 'image' as const, name: 'Photo.png', blob: new Blob(['p'], { type: 'image/png' }) }];
+  const placed = { ...newInspirationDraft('Title\nwords'), revision: 1, media, placements: [{ afterChar: 5, ids: [photo] }] };
+  await writeInspirationDraft(scope, placed, 0);
+  expect(await loadInspirationDraft(scope, placed.id)).toMatchObject({ text: 'Title\nwords', placements: [{ afterChar: 5, ids: [photo] }] });
+  const marked = { ...newInspirationDraft(`Title\n\uFFFC${photo}\nwords`), revision: 1, media };
+  await writeInspirationDraft(scope, marked, 0);
+  expect(await loadInspirationDraft(scope, marked.id)).toMatchObject({ text: 'Title\nwords', placements: [{ afterChar: 5, ids: [photo] }] });
+});
+it('treats a draft whose media did not survive as empty, marks and placements included', async () => {
+  const gone = '22222222-2222-4222-8222-222222222222';
+  await writeInspirationDraft(scope, { ...newInspirationDraft(''), revision: 1, placements: [{ afterChar: -1, ids: [gone] }] }, 0);
+  expect(await loadInspirationDraft(scope), 'a draft of nothing but a place came back').toBeNull();
+  await writeInspirationDraft(scope, { ...newInspirationDraft(`\uFFFC${gone}`), revision: 1 }, 0);
+  expect(await loadInspirationDraft(scope), 'a mark for a lost picture came back as words').toBeNull();
+});
 it('recovers actual draft bytes and text for their account/profile only', async () => {
   const draft = { ...newInspirationDraft('My unfinished thought'), revision: 1,
     media: [{ id: 'audio-1', type: 'audio' as const, name: 'Recording.webm', blob: new Blob(['original bytes'], { type: 'audio/webm' }) }] };

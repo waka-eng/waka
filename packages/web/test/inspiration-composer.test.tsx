@@ -532,3 +532,22 @@ it('holds Link, File and Quote in a phone\'s More', async () => {
   expect(props.onText).toHaveBeenLastCalledWith('A line\n> ', 9);
   expect(host.querySelector('.waka-compose-more-menu'), 'More stayed open').toBeNull();
 });
+
+/* MORE IS A MENU (code review, 2026-11-30): focus goes into it, Escape closes
+   it and only it, a press outside closes it, and focus comes back to More. */
+it('moves focus into More, and Escape or a press outside closes only the menu', async () => {
+  props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
+  props.text = 'A line'; await mount();
+  const more = host.querySelector<HTMLButtonElement>('[aria-label="More"]')!;
+  await act(async () => more.click());
+  expect(document.activeElement?.textContent, 'focus did not move into the menu').toBe('Link');
+  await act(async () => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
+  expect(document.activeElement?.textContent).toBe('File');
+  await act(async () => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+  expect(host.querySelector('.waka-compose-more-menu'), 'Escape did not close the menu').toBeNull();
+  expect(props.onClose, 'Escape on the menu left the page').not.toHaveBeenCalled();
+  expect(document.activeElement, 'focus did not come back to More').toBe(more);
+  await act(async () => more.click());
+  await act(async () => host.querySelector('.waka-compose-paper')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+  expect(host.querySelector('.waka-compose-more-menu'), 'a press outside did not close the menu').toBeNull();
+});

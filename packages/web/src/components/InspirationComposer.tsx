@@ -35,7 +35,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type R
 import { DialogSurface } from './DialogSurface';
 import { SurfaceHeader, useNativeBack } from './SurfaceHeader';
 import { ComposeBlocks, type ComposeActions, type SlashChoice } from './ComposeBlocks';
-import { linkLineUrl, withoutMediaMarks } from '../lib/compose-blocks';
+import { linkLineUrl, type Placement } from '../lib/compose-blocks';
 import { pageDay } from '../lib/words';
 import { NoteBar, NoteBarAttach } from './NoteBar';
 import { ListeningView } from './ListeningView';
@@ -306,6 +306,9 @@ export function InspirationComposer(props: {
   owner?: string;
   noticeInDock?: boolean;
   text: string; media: InspirationDraftMedia[]; locale: SupportedLocale;
+  /** Where the page draws each picture, recording and file (the draft's
+      device-only `placements`; never in `text`). */
+  placements?: Placement[]; onPlacements?: (placements: Placement[]) => void;
   linkText: string; onLinkText: (value:string)=>void;
   ready: boolean; fileDraftsAvailable: boolean; busy: boolean; error: string; uploadingId: string | null;
   save: ReturnType<typeof useAuthoredSave>; recording: ReturnType<typeof useAudioRecording>;
@@ -512,7 +515,7 @@ export function InspirationComposer(props: {
      back under somebody's hands. Motion carries the growth from where the
      paper is (`claims.css`); with reduced motion it is simply there. */
   const extras = props.media.filter(item => !item.id.startsWith('text-link:')).length;
-  const words = withoutMediaMarks(props.text);
+  const words = props.text;
   const wordLines = words.split('\n');
   const grown = wordLines.length > 4 || words.length > 220 || extras >= 2 || wordLines.some(line => line.startsWith('> ') || Boolean(linkLineUrl(line)));
   const [opened, setOpened] = useState(grown);
@@ -523,6 +526,20 @@ export function InspirationComposer(props: {
   const titled = opened && firstLine.length <= 80 && (props.text.includes('\n') || !firstLine);
   const page = useRef<ComposeActions>(null);
   const [more, setMore] = useState(false);
+  const moreButton = useRef<HTMLButtonElement>(null), moreMenu = useRef<HTMLSpanElement>(null);
+  /* ═══ MORE IS A MENU, AND BEHAVES LIKE ONE (code review, 2026-11-30) ═══
+     Opening it puts focus on its first item; Escape closes it (and only
+     it) and gives focus back to More; a press anywhere outside closes it. */
+  useEffect(() => {
+    if (!more) return undefined;
+    moreMenu.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+    const outside = (event: PointerEvent) => {
+      if (moreMenu.current?.contains(event.target as Node) || moreButton.current?.contains(event.target as Node)) return;
+      setMore(false);
+    };
+    document.addEventListener('pointerdown', outside, true);
+    return () => document.removeEventListener('pointerdown', outside, true);
+  }, [more]);
   const later = () => { if (!discarding) props.onClose(); };
   /** Whose page this is, when it is not the person's own, beside the day. */
   /* THE SYSTEM'S BACK STILL ASKS. A phone's back gesture (Android's back,
@@ -581,7 +598,7 @@ export function InspirationComposer(props: {
         The words, an optional big first line once it is a page, and every
         picture, link, recording and file where it was added. See
         `ComposeBlocks` and `lib/compose-blocks.ts`. */}
-    {props.listening ? null : <ComposeBlocks text={props.text} media={props.media} locale={props.locale} readOnly={blocked}
+    {props.listening ? null : <ComposeBlocks text={props.text} media={props.media} placements={props.placements} onPlacements={props.onPlacements ?? (() => undefined)} locale={props.locale} readOnly={blocked}
       titled={titled} actions={page}
       inputRef={props.inputRef} onText={props.onText} onKeyDown={props.onKeyDown}
       onFiles={files => { if (!blocked) props.onFiles(files); }}
@@ -704,7 +721,7 @@ export function InspirationComposer(props: {
       cannotDiscard={discardUnavailable || !props.onDiscard}
       failed={discardFailed} failedLabel={say('worldDiscardInspirationFailed')}
       onKeep={props.onClose} onDiscard={() => { void discardNow(); }} onStay={stay} /> : null}
-    {props.listening ? <ListeningView creature={false} locale={props.locale} words={withoutMediaMarks(props.text)} onDone={props.listening.onDone} dictation={props.listening.dictation} /> : <NoteBar
+    {props.listening ? <ListeningView creature={false} locale={props.locale} words={props.text} onDone={props.listening.onDone} dictation={props.listening.dictation} /> : <NoteBar
       /* ONE ROW, TWO SETS (2026-11-30, the J boards). A phone, in the order
          it reaches for them: Photos, Camera, Voice, Paste, More (Link, File,
          Quote), then Save. A desk: Photos, Voice, Link, File, then "Open as
@@ -721,10 +738,17 @@ export function InspirationComposer(props: {
             <button type="button" className="waka-dock-tool waka-compose-desk" aria-label={say('worldComposeAddLink')} disabled={blocked}
               onMouseDown={event => event.preventDefault()} onClick={() => page.current?.add('link')}><HomeActionIcon kind="link" /></button>
             <span className="waka-compose-more waka-compose-phone">
-              <button type="button" className="waka-dock-tool" aria-label={say('worldComposeMore')} aria-haspopup="menu" aria-expanded={more} disabled={blocked}
+              <button ref={moreButton} type="button" className="waka-dock-tool" aria-label={say('worldComposeMore')} aria-haspopup="menu" aria-expanded={more} disabled={blocked}
                 onMouseDown={event => event.preventDefault()} onClick={() => setMore(open => !open)}><HomeActionIcon kind="more" /></button>
-              {more ? <span className="waka-compose-more-menu" role="menu"
-                onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setMore(false); } }}>
+              {more ? <span ref={moreMenu} className="waka-compose-more-menu" role="menu" aria-label={say('worldComposeMore')}
+                onKeyDown={event => {
+                  if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setMore(false); moreButton.current?.focus(); return; }
+                  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+                  event.preventDefault();
+                  const items = [...(moreMenu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])];
+                  const at = items.indexOf(document.activeElement as HTMLButtonElement);
+                  items[(at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+                }}>
                 <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); page.current?.add('link'); }}><HomeActionIcon kind="link" />{say('worldComposeSlashLink')}</button>
                 <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); attach.current?.files(); }}><HomeActionIcon kind="file" />{say('worldComposeSlashFile')}</button>
                 <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); page.current?.add('quote'); }}><HomeActionIcon kind="quote" />{say('worldComposeSlashQuote')}</button>

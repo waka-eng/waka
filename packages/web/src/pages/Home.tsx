@@ -119,7 +119,6 @@ import { wordsCanStand } from '../lib/note-words';
 import { inspirationPreview } from '../lib/inspiration-preview';
 import { candidateSaveRequestId } from '../lib/harvest';
 import { inspirationInputMedia, inspirationLinks, inspirationWithPendingLink, removeInspirationLink } from '../lib/inspiration-input';
-import { withoutMediaMarks } from '../lib/compose-blocks';
 import { inspectInspirationPhoto, PHOTO_ACCEPT, PhotoRefused } from '../lib/inspiration-photo';
 import { uploadInspirationMedia } from '../lib/inspiration-media-upload';
 import { restoreInspirationDraft, settleInspirationDraft } from '../lib/authored-save-drafts';
@@ -5785,9 +5784,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     || (preparingInspiration || inspirationSave.busy ? say('worldSaving') : '');
 
   const keepIt = useCallback(async () => {
-    /* THE PAGE'S PLACEMENT MARKS STAY ON THE DEVICE (`lib/compose-blocks`):
-       where a picture sat is the draft's business, never the saved words'. */
-    let text = withoutMediaMarks(draftRef.current).trim();
+    let text = draftRef.current.trim();
     const initialMedia = composerDraft.current.current.media;
     const pendingLink=composerDraft.current.current.linkText??'';
     try{text=inspirationWithPendingLink(text,pendingLink);}catch{setMouthNote(say('worldComposerInvalidLink'));return;}
@@ -6015,7 +6012,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
      growing line by line until it hits a ceiling. */
   useLayoutEffect(() => {
     const el = mouthFieldRef.current;
-    if (!el) return;
+    /* THE WRITING PAGE'S FIELDS SIZE THEMSELVES (`ComposeBlocks`, one owner):
+       clearing their height here hid every line after the first. */
+    if (!el || el.classList.contains('waka-compose-field')) return;
     if (mouthLong) {
       el.style.height = "";
       return;
@@ -6046,7 +6045,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
   useEffect(() => {
     if (!mouthOpen) return;
     const el = mouthFieldRef.current;
-    if (!el || document.activeElement === el) return;
+    /* A page field's caret is its own (`ComposeBlocks` puts it back). */
+    if (!el || document.activeElement === el || el.classList.contains('waka-compose-field')) return;
     el.focus();
     const at = Math.min(mouthCaretRef.current, el.value.length);
     el.setSelectionRange(at, at);
@@ -9902,9 +9902,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
                     <button
                       type="button"
                       className={standingAsAgent ? 'waka-composer-send waka-composer-send--icon' : 'waka-composer-ask'}
-                      disabled={talking || !withoutMediaMarks(draft).trim()}
+                      disabled={talking || !draft.trim()}
                       aria-label={standingAsAgent ? say('worldComposerSendAria') : undefined}
-                      onClick={() => { void talkAbout({ id: '', text: withoutMediaMarks(draft).trim() }); }}
+                      onClick={() => { void talkAbout({ id: '', text: draft.trim() }); }}
                     >
                       {standingAsAgent ? (
                         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
@@ -10962,6 +10962,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           onChooseRecording={useNew => { composerDraft.chooseRecording(useNew); setMouthNote(''); void composerDraft.flush().catch(reason => sayMouthProblem(draftProblem(reason))); }}
           locale={locale} ready={composerDraft.ready} fileDraftsAvailable={composerDraft.available} busy={preparingInspiration || checkingFiles}
           uploadingId={uploadingMediaId} error={mouthNote || (composerDraft.error ? say(composerDraft.error) : '')}
+          placements={composerDraft.draft.placements} onPlacements={composerDraft.setPlacements}
           save={inspirationSave} recording={recording} inputRef={mouthFieldRef}
           onText={(text, caret) => { mouthCaretRef.current = caret; draftRef.current = text; setDraft(text); setMouthNote(''); }}
           onFiles={files => { void addInspirationFiles(files); }}

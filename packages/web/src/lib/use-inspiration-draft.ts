@@ -4,15 +4,19 @@ import type { MessageKey } from './i18n';
 import { loadInspirationDraft, newInspirationDraft, settleInspirationMediaDraft, writeInspirationDraft,
   type InspirationDraft, type InspirationDraftMedia } from './inspiration-draft-store';
 import { profileStorageKey, readProfileText, writeProfileText, type ProfileStorageScope } from './profile-storage';
+import { forgetLegacyMarks, remapPlacements, type Placement } from './compose-blocks';
+
+/** The text journal's words, without a mark the first writing page left there. */
+const journal = (scope: ProfileStorageScope | null) => forgetLegacyMarks(readProfileText(scope, 'draft'));
 
 /** Failed durable writes stay queued for explicit retry. CAS conflicts never
  * overwrite another tab's words or files. `error` is a catalogue key (see
  * `lib/draft-problem`); empty is the success state. */
 export function useInspirationDraft(scope: ProfileStorageScope | null) {
   const pointer = profileStorageKey(scope, 'activeInspirationDraft');
-  const seed = useMemo(() => newInspirationDraft(readProfileText(scope, 'draft')), [pointer]);
+  const seed = useMemo(() => newInspirationDraft(journal(scope)), [pointer]);
   const [loadedPointer, setLoadedPointer] = useState(pointer);
-  const [draft, setDraft] = useState(() => newInspirationDraft(readProfileText(scope, 'draft')));
+  const [draft, setDraft] = useState(() => newInspirationDraft(journal(scope)));
   const [ready, setReady] = useState(false), [available, setAvailable] = useState(false), [error, setError] = useState<MessageKey | ''>('');
   const live = useRef(draft); live.current = loadedPointer === pointer ? draft : seed;
   const owner = useRef(scope); owner.current = scope;
@@ -29,7 +33,7 @@ export function useInspirationDraft(scope: ProfileStorageScope | null) {
     void loadInspirationDraft(scope, preferred).then((stored) => {
       if (!alive.current || generation.current !== epoch) return;
       supported.current = true; setAvailable(true);
-      const next = stored ?? newInspirationDraft(readProfileText(scope, 'draft'));
+      const next = stored ?? newInspirationDraft(journal(scope));
       live.current = next; setDraft(next);
       try { if (pointer) sessionStorage.setItem(pointer, next.id); } catch { /* owner-index recovery still works */ }
     }).catch(() => { /* text-only saves can still use the existing local journal */ })
@@ -65,12 +69,18 @@ export function useInspirationDraft(scope: ProfileStorageScope | null) {
   }, [pump]);
   const setText = useCallback((text: string) => {
     if (live.current.text === text) return;
-    writeProfileText(owner.current, 'draft', text); change(current => ({ ...current, text }));
+    /* WHERE THE PICTURES SIT FOLLOWS THE WORDS, whoever changed them: a
+       keystroke, dictation, a paste, a share (`remapPlacements`). */
+    writeProfileText(owner.current, 'draft', text);
+    change(current => ({ ...current, text, ...(current.placements?.length ? { placements: remapPlacements(current.text, text, current.placements) } : {}) }));
   }, [change]);
   const setMedia = useCallback((media: InspirationDraftMedia[]) => {
     change(current => ({ ...current, media }));
     if (!supported.current) { setError('worldDraftFilesUnavailable'); return false; }
     return true;
+  }, [change]);
+  const setPlacements = useCallback((placements: Placement[]) => {
+    change(current => ({ ...current, placements }));
   }, [change]);
   const setLinkText = useCallback((linkText:string) => {
     if (live.current.linkText === linkText) return;
@@ -136,7 +146,7 @@ export function useInspirationDraft(scope: ProfileStorageScope | null) {
     if (supported.current) await pump();
     if (!alive.current || generation.current !== epoch) return false;
     const previous = live.current;
-    const next: InspirationDraft = { ...previous, text: '', linkText: '', media: [], recordingCandidate: null,
+    const next: InspirationDraft = { ...previous, text: '', linkText: '', media: [], placements: [], recordingCandidate: null,
       revision: previous.revision + 1, updatedAt: Date.now() };
     if (supported.current) await writeInspirationDraft(scopeAtStart, next, previous.revision);
     if (!alive.current || generation.current !== epoch || live.current !== previous) return false;
@@ -205,5 +215,5 @@ export function useInspirationDraft(scope: ProfileStorageScope | null) {
     try { if (key) sessionStorage.setItem(key, stored.id); } catch { /* owner-index recovery */ }
     return true;
   }, []);
-  return { draft: loadedPointer === pointer ? draft : seed, current: live, ready: ready && loadedPointer === pointer, available, error, setText, setMedia, setLinkText, setRecordingCandidate, chooseRecording, flush, settle, fork, discard, startFresh, resumeLatest };
+  return { draft: loadedPointer === pointer ? draft : seed, current: live, ready: ready && loadedPointer === pointer, available, error, setText, setMedia, setPlacements, setLinkText, setRecordingCandidate, chooseRecording, flush, settle, fork, discard, startFresh, resumeLatest };
 }

@@ -345,3 +345,13 @@ it('gives a second save its own stay, though it says the same word', async () =>
   await settle(500, 10); // five seconds into the second, ten from the first
   expect(bubble(), 'the second "Saved" left on the first one\'s clock').toContain('Saved');
 });
+
+/* A U+FFFC somebody wrote is their words (code review, 2026-11-30): the
+   first writing page read one as a picture's mark and dropped it on save. */
+it('saves a U+FFFC somebody wrote as part of their words', async () => {
+  world = await mountWorld(FACTS); await settle();
+  await saveWords('a ￼ in the middle of a thought');
+  await settle(100, 4);
+  const { createInspiration } = await import('../src/lib/api');
+  expect(vi.mocked(createInspiration).mock.calls.at(-1)?.[0]).toMatchObject({ text: 'a ￼ in the middle of a thought' });
+});

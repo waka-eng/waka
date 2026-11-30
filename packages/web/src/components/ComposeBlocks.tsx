@@ -18,7 +18,7 @@
  * for it. Nothing else changes on screen (Law 6).
  */
 import { Fragment, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
-import { blockAt, composeBlocks, editBlock, isEditable, linkLineUrl, linkSite, placeMedia, placedMediaIds, pruneMediaMarks, slashAt,
+import { blockAt, composeBlocks, editBlock, isEditable, linkLineUrl, linkSite, placeMedia, placedMediaIds, prunePlacements, slashAt, type Placement,
   type ComposeBlock, type EditableBlock } from '../lib/compose-blocks';
 import type { InspirationDraftMedia } from '../lib/inspiration-draft-store';
 import { t, type SupportedLocale } from '../lib/locales';
@@ -26,6 +26,12 @@ import { HomeActionIcon } from './HomeActionIcon';
 
 export type SlashChoice = 'picture' | 'link' | 'voice' | 'quote' | 'file';
 const SLASH_CHOICES: readonly SlashChoice[] = ['picture', 'link', 'voice', 'quote', 'file'];
+
+/** A field exactly as tall as its words. */
+function fit(node: HTMLTextAreaElement) {
+  node.style.height = 'auto';
+  node.style.height = `${node.scrollHeight}px`;
+}
 
 function assignRef<T>(ref: Ref<T> | undefined, value: T | null) {
   if (!ref) return;
@@ -82,6 +88,9 @@ const FIELD_CLASS: Record<EditableBlock['kind'], string> = {
 
 export interface ComposeBlocksProps {
   text: string;
+  /** Where each picture, recording and file is drawn (device-only, never in `text`). */
+  placements?: Placement[];
+  onPlacements: (placements: Placement[]) => void;
   media: InspirationDraftMedia[];
   locale: SupportedLocale;
   /** Input is not taken right now (a save in flight, the store opening). */
@@ -121,15 +130,15 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
      card only once the caret has left the line (Enter, or a paste that
      brings its own line break), never under the fingers. */
   const [typing, setTyping] = useState<number | null>(null);
-  const blocks = useMemo(() => {
-    const raw = composeBlocks(props.text);
-    if (typing === null) return raw;
-    const hit = raw.findIndex(block => block.kind === 'link' && block.start === typing);
-    if (hit < 0) return raw;
-    /* Read that one line as words: re-split with the url line escaped. */
-    return composeBlocks(props.text.slice(0, typing) + '\u0000' + props.text.slice(typing)).map(block => unescape(block, typing));
-  }, [props.text, typing]);
+  /* MEDIA IDS, NOT THE MEDIA ARRAY: the array is a new object on every
+     keystroke (the draft is rebuilt), its ids change only when a file
+     arrives or leaves. */
+  const mediaIds = props.media.filter(item => !item.id.startsWith('text-link:')).map(item => item.id).join(' ');
+  const livePlacements = useMemo(() => prunePlacements(props.placements, new Set(mediaIds.split(' ').filter(Boolean))), [props.placements, mediaIds]);
+  const blocks = useMemo(() => composeBlocks(props.text, livePlacements, typing), [props.text, livePlacements, typing]);
   const fields = useRef(new Map<number, HTMLTextAreaElement>());
+  /** Fields whose height must be measured after this render. */
+  const resize = useRef(new Set<HTMLTextAreaElement>());
   const caret = useRef(props.text.length);
   const pending = useRef<number | null>(null);
   const [slash, setSlash] = useState<{ active: number } | null>(null);
@@ -150,37 +159,32 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
      text is not touched for it. */
   const known = useRef<Set<string> | null>(null);
   const live = useRef(props.text); live.current = props.text;
+  const placementsNow = useRef(props.placements); placementsNow.current = props.placements;
   useEffect(() => {
-    const ids = props.media.filter(item => !item.id.startsWith('text-link:')).map(item => item.id);
+    const ids = mediaIds.split(' ').filter(Boolean);
     if (!known.current) { known.current = new Set(ids); return; }
     const before = known.current;
-    const placed = placedMediaIds(live.current);
+    const placed = placedMediaIds(placementsNow.current);
     const arrived = ids.filter(id => !before.has(id) && !placed.has(id));
-    const gone = [...before].filter(id => !ids.includes(id));
+    const gone = [...before].some(id => !ids.includes(id));
     known.current = new Set(ids);
-    let text = live.current, at = caret.current;
-    if (gone.length) {
-      const keep = new Set([...placedMediaIds(text)].filter(id => !gone.includes(id)));
-      text = pruneMediaMarks(text, keep);
-      if (text !== live.current) at = Math.min(at, text.length);
-    }
-    if (arrived.length) {
-      /* THE PEN STAYS WHERE IT WAS. Pictures go in under the line being
-         written and the caret stays on it, so writing carries on; only an
-         empty line, which the pictures take, moves it past them. */
-      const lineEnd = text.indexOf('\n', at) === -1 ? text.length : text.indexOf('\n', at);
-      const written = text.slice(text.lastIndexOf('\n', at - 1) + 1, lineEnd).length > 0;
-      const placed = placeMedia(text, at, arrived);
-      text = placed.text; at = written ? at : placed.caret;
-    }
-    if (text !== live.current) { caret.current = at; pending.current = at; props.onText(text, at); }
-  }, [props.media]); // eslint-disable-line react-hooks/exhaustive-deps
+    let next = placementsNow.current ?? [];
+    if (gone) next = prunePlacements(next, new Set(ids));
+    /* THE PEN STAYS WHERE IT WAS: pictures go in after the line being
+       written (above an empty one), and the caret does not move. */
+    if (arrived.length) next = placeMedia(live.current, caret.current, arrived, next);
+    if (gone || arrived.length) props.onPlacements(next);
+  }, [mediaIds]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* THE CARET FOLLOWS THE TEXT ACROSS FIELDS. An edit that splits or joins
      fields (Enter in a quote, a picture placed, Backspace at a field's
      start) re-draws them; the caret is put back where the text says it is. */
   useLayoutEffect(() => {
-    for (const node of fields.current.values()) { node.style.height = 'auto'; node.style.height = `${node.scrollHeight}px`; }
+    /* ONE OWNER OF EVERY FIELD'S HEIGHT, AND ONLY THE FIELDS THAT CHANGED
+       are measured: the one being typed in, and any just drawn. A change
+       of width re-measures all of them (the observer below). */
+    for (const node of resize.current) fit(node);
+    resize.current.clear();
     const at = pending.current;
     if (at === null) return;
     pending.current = null;
@@ -193,6 +197,20 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
     node.focus({ preventScroll: false });
     node.setSelectionRange(found.local, found.local);
   });
+
+  const page = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = page.current;
+    if (!node || typeof ResizeObserver === 'undefined') return undefined;
+    let width = node.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (node.clientWidth === width) return;
+      width = node.clientWidth;
+      for (const field of fields.current.values()) fit(field);
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
 
   /* Where the page opens: an empty page at the title, a draft at its end. */
   const opened = useRef(false);
@@ -246,10 +264,22 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
     if (choice === 'link') {
       /* A link on the clipboard is pasted as its card; otherwise the line
          waits for one to be typed or pasted. */
-      const put = (url: string | null) => url ? replace(`${url}\n`, url.length + 1) : replace('https://', 'https://'.length);
       const reading = navigator.clipboard?.readText?.();
-      if (!reading) { put(null); return; }
-      void reading.then(value => put(linkLineUrl(value.trim()) ? value.trim() : null), () => put(null));
+      if (!reading) { replace('https://', 'https://'.length); return; }
+      /* The line is made room for now; the link lands when the clipboard
+         answers, AT THE CARET IN THE TEXT AS IT IS THEN (code review: a
+         rewrite from the text before the await threw away whatever was
+         typed meanwhile). A refusal adds nothing. */
+      replace('', 0);
+      void reading.then(value => {
+        const url = linkLineUrl(value.trim()) ? value.trim() : null;
+        const put = url ? `${url}\n` : 'https://';
+        const text = live.current, at = Math.min(caret.current, text.length);
+        const start = text.lastIndexOf('\n', at - 1) + 1;
+        const end = text.indexOf('\n', at) === -1 ? text.length : text.indexOf('\n', at);
+        if (text.slice(start, end).trim()) write(text.slice(0, end) + '\n' + put + text.slice(end), end + 1 + (url ? url.length + 1 : put.length));
+        else write(text.slice(0, start) + put + text.slice(end), start + (url ? url.length + 1 : put.length));
+      }, () => undefined);
       return;
     }
     replace('', 0);
@@ -316,7 +346,7 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
     write(edited.text, edited.caret);
   };
 
-  const placed = placedMediaIds(props.text);
+  const placed = placedMediaIds(livePlacements);
   const byId = new Map(props.media.map(item => [item.id, item]));
   const loose = props.media.filter(item => !item.id.startsWith('text-link:') && !placed.has(item.id));
   const firstPicture = blocks.findIndex(block => block.kind === 'media' && block.ids.some(id => byId.get(id)?.type === 'image'));
@@ -345,7 +375,7 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
      the first line, where a picture-first page would put it. */
   const looseGrid = loose.length ? <Fragment key="loose">{grid(loose, 'loose')}
     {firstPicture < 0 && loose.some(item => item.type === 'image') ? props.afterFirstPicture : null}</Fragment> : null;
-  return <div className="waka-compose-page">
+  return <div ref={page} className="waka-compose-page">
     {blocks[0]?.kind === 'title' ? null : looseGrid}
     {blocks.flatMap((block, index) => [renderBlock(block, index), index === 0 && block.kind === 'title' ? looseGrid : null])}
   </div>;
@@ -379,7 +409,11 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
         : index === firstBody && bodyEmpty && titled ? say('worldComposeBodyPlaceholder') : undefined;
       return <div key={key} className="waka-compose-block">
         <textarea
-          ref={node => { if (node) fields.current.set(index, node); else fields.current.delete(index); }}
+          ref={node => {
+            if (!node) { fields.current.delete(index); return; }
+            if (fields.current.get(index) !== node) resize.current.add(node);
+            fields.current.set(index, node);
+          }}
           /* THE FIRST FIELD IS STILL THE NOTEPAD'S FIELD to everything that
              finds it by name (`jar-mouth-field`, `jar-composer-text`): Home's
              focus and caret, the share that lands in the notepad, the tests
@@ -394,6 +428,7 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
           onFocus={event => { assignRef(props.inputRef, event.currentTarget); }}
           onSelect={event => { caret.current = editBlock(props.text, block, event.currentTarget.value, event.currentTarget.selectionStart).caret - (kind === 'tail' ? 1 : 0); }}
           onChange={event => {
+            resize.current.add(event.target);
             const edited = editBlock(props.text, block, event.target.value, event.target.selectionStart ?? event.target.value.length);
             write(edited.text, edited.caret);
           }}
@@ -404,13 +439,4 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
           onHover={active => setSlash({ active })} onPick={choice => pick(choice)} /> : null}
       </div>;
   }
-}
-
-/** Undo the one-character escape `ComposeBlocks` uses to keep the line
-    being typed as words: offsets after it shift back by one. */
-function unescape(block: ComposeBlock, at: number): ComposeBlock {
-  const shift = (n: number) => (n > at ? n - 1 : n);
-  const next = { ...block, start: shift(block.start), end: shift(block.end) } as ComposeBlock;
-  if ('value' in next && typeof next.value === 'string') (next as { value: string }).value = next.value.replace('\u0000', '');
-  return next;
 }
