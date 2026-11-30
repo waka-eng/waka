@@ -490,13 +490,24 @@ it('keeps a photo that cannot be drawn on the page, by name', async () => {
    one page that grows. Nothing asks for a title; a short first line, when
    more follows, is drawn larger, unasked. No whisper explains anything.
    Later, in the bar just before Save, keeps the draft and goes. */
-it('is one page that grows, with no state to open and nothing asking for a title', async () => {
+/* ═══ THE QUICK PAPER, AGAIN (founder, 2026-11-30: "I did like the previous
+   version because it let me feel like I could just type a very quick
+   thought") ═══ It starts quick; it opens into the page as it grows, on a
+   second attachment, a quote or link card, a picture that leads, or "Open
+   as a page"; it stays open for that draft. Nothing asks for a title and
+   no whisper explains it. */
+it('starts as a quick paper and opens into the page as it grows, and stays open', async () => {
   const noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
   props.media = []; props.text = 'The light on the river at 5:10.'; props.noteBar = noteBar; await mount();
-  expect(host.querySelector('[data-open]'), 'a page state came back').toBeNull();
-  expect(host.querySelector('[aria-label="Open as a page"], .waka-compose-whisper'), 'an opener or its whisper came back').toBeNull();
+  const body = () => host.querySelector('.jar-composer-body')!;
+  expect(body().hasAttribute('data-open'), 'a quick thought opened the page').toBe(false);
+  expect(host.querySelector('.waka-compose-whisper'), 'the whisper came back').toBeNull();
   expect(host.textContent, 'a line explains the page').not.toMatch(/Keep writing|opens into a page/);
-  expect(host.querySelector('.waka-compose-field--title'), 'one line is a title').toBeNull();
+  expect(host.querySelector('.waka-compose-field--title'), 'a quick note has a title').toBeNull();
+  props.text = 'one\ntwo\nthree\nfour\nfive'; await mount();
+  expect(body().hasAttribute('data-open'), 'five lines did not open the page').toBe(true);
+  props.text = 'short again'; await mount();
+  expect(body().hasAttribute('data-open'), 'the page folded back under somebody\'s hands').toBe(true);
   props.text = 'A first line\none\ntwo'; await mount();
   const first = host.querySelector('.waka-compose-field--title');
   expect(first, 'a short first line is not drawn larger').not.toBeNull();
@@ -505,13 +516,37 @@ it('is one page that grows, with no state to open and nothing asking for a title
   expect(host.innerHTML, 'something asks for or names a title').not.toMatch(/[Gg]ive it a title|aria-label="Title"/);
 });
 
-it('leaves by Later in the bar, just before Save, which keeps the draft', async () => {
+it('opens on a second picture, a picture that leads, a quote, or "Open as a page", without touching the words', async () => {
+  props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
+  const open = () => host.querySelector('.jar-composer-body')!.hasAttribute('data-open');
+  const picture = (id: string) => ({ id, type: 'image' as const, name: `${id}.png`, blob: new Blob([id], { type: 'image/png' }) });
+  props.text = 'words'; props.media = [picture('a'), picture('b')]; await mount();
+  expect(open(), 'two pictures did not open it').toBe(true);
+  await act(async () => root.render(<></>));
+  props.text = ''; props.media = [picture('a')]; await mount();
+  expect(open(), 'a picture that leads did not open it').toBe(true);
+  await act(async () => root.render(<></>));
+  props.media = []; props.text = 'a line\n> said'; await mount();
+  expect(open(), 'a quote did not open it').toBe(true);
+  await act(async () => root.render(<></>));
+  props.text = 'A thought'; await mount();
+  expect(open()).toBe(false);
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Open as a page"]')!.click());
+  expect(open(), '"Open as a page" did not open it').toBe(true);
+  expect(props.onText, 'opening wrote into the words').not.toHaveBeenCalled();
+  expect(host.querySelector('[aria-label="Open as a page"]'), 'the opener stayed on the open page').toBeNull();
+});
+
+it('leaves by Back in the bar, just before Save, which keeps the draft', async () => {
   props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
   props.text = 'Keep me'; await mount();
   const laters = [...host.querySelectorAll<HTMLButtonElement>('button')].filter(node => node.textContent === 'Back');
   expect(laters, 'Later is not once, in the bar').toHaveLength(1);
   expect(laters[0]!.closest('.waka-note-bar'), 'Later is not in the bar').not.toBeNull();
-  expect(laters[0]!.nextElementSibling?.classList.contains('waka-dock-save'), 'Later is not just before Save').toBe(true);
+  /* Just before Save, with only the quick paper's "Open as a page" between. */
+  const row = [...laters[0]!.parentElement!.children];
+  expect(row.indexOf(laters[0]!) < row.findIndex(node => node.classList.contains('waka-dock-save')), 'Back is not before Save').toBe(true);
+  expect(row.slice(row.indexOf(laters[0]!) + 1, row.findIndex(node => node.classList.contains('waka-dock-save'))).map(node => node.getAttribute('aria-label'))).toEqual(['Open as a page']);
   await act(async () => laters[0]!.click());
   expect(props.onClose).toHaveBeenCalledTimes(1);
   expect(props.onBack, 'Later asked instead of keeping').not.toHaveBeenCalled();
@@ -526,8 +561,8 @@ it('holds Paste, Link, File and Quote in a phone\'s More', async () => {
   await mount();
   await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="More"]')!.click());
   const items = [...host.querySelectorAll<HTMLButtonElement>('.waka-compose-more-menu [role="menuitem"]')];
-  expect(items.map(node => node.textContent)).toEqual(['Paste', 'Link', 'File', 'Quote']);
-  await act(async () => items[3]!.click());
+  expect(items.map(node => node.textContent)).toEqual(['Paste', 'Open as a page', 'Link', 'File', 'Quote']);
+  await act(async () => items[4]!.click());
   expect(props.onText).toHaveBeenLastCalledWith('A line\n> ', 9);
   /* From a control, the caret goes into the line it made (code review). */
   expect((document.activeElement as HTMLElement | null)?.classList.contains('waka-compose-field--quote'), 'the caret is not in the new quote').toBe(true);
@@ -543,7 +578,7 @@ it('moves focus into More, and Escape or a press outside closes only the menu', 
   await act(async () => more.click());
   expect(document.activeElement?.textContent, 'focus did not move into the menu').toBe('Paste');
   await act(async () => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
-  expect(document.activeElement?.textContent).toBe('Link');
+  expect(document.activeElement?.textContent).toBe('Open as a page');
   await act(async () => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
   expect(host.querySelector('.waka-compose-more-menu'), 'Escape did not close the menu').toBeNull();
   expect(props.onClose, 'Escape on the menu left the page').not.toHaveBeenCalled();

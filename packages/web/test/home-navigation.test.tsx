@@ -1070,7 +1070,7 @@ it('gives a new note a labeled Save and separate Close, without archive navigati
     /* Both widths' presses are in the row; the stylesheet shows a desk's
        (Photos, Voice, Link, File, Later, Save) or a phone's (Photos,
        Camera, Voice, More with Paste, Link, File and Quote, Later, Save). */
-    expect(presses).toEqual(['Add photo', 'Take a picture', 'Your voice', 'Add a link', 'More', 'Add file', 'Back', 'Save']);
+    expect(presses).toEqual(['Add photo', 'Take a picture', 'Your voice', 'Add a link', 'More', 'Add file', 'Back', 'Open as a page', 'Save']);
     expect(row('Back')).toBeUndefined();
     expect(close()?.textContent, 'the notepad has no Back apart from Save').toBe('Back');
     expect(world.container.querySelector('nav.waka-dock'), 'a dock stands under the note bar').toBeNull();

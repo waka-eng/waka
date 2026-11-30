@@ -35,7 +35,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type R
 import { DialogSurface } from './DialogSurface';
 import { useNativeBack } from './SurfaceHeader';
 import { ComposeBlocks, type ComposeActions, type SlashChoice } from './ComposeBlocks';
-import { type Placement } from '../lib/compose-blocks';
+import { linkLineUrl, type Placement } from '../lib/compose-blocks';
 import { pageDay } from '../lib/words';
 import { NoteBar, NoteBarAttach } from './NoteBar';
 import { ListeningView } from './ListeningView';
@@ -539,14 +539,32 @@ export function InspirationComposer(props: {
      dragging out of the WINDOW gives a null `relatedTarget`, which
      `contains` reports as outside, so that case still clears. */
   const overheadOff = () => setOverhead(false);
-  /* ═══ ONE CALM PAGE (founder, 2026-11-30: "just as in the mobile view,
-     fill the whole page without this box format") ═══════════════════════
-     No small paper that opens into a page any more: the composer is the
-     whole window on the night ground, the words in one centred reading
-     column that simply grows, the bar floating at its foot. A short first
-     line, when more follows it, is drawn larger, unasked. */
-  const firstLine = props.text.split('\n')[0] ?? '';
-  const titled = firstLine.trim().length > 0 && firstLine.length <= 80 && props.text.includes('\n');
+  /* ═══ A QUICK PAPER THAT OPENS INTO THE PAGE (founder, 2026-11-30: "I did
+     like the previous version because it let me feel like I could just
+     type a very quick thought", and earlier "fill the whole page without
+     this box format") ═══════════════════════════════════════════════════
+     It starts as a small paper on the night, centred with its bar, for a
+     quick thought. It opens into the full-window page (no box, a centred
+     column, the bar at the foot) once it is plainly more: past about four
+     lines or 220 characters, a second attachment, a quote or a link card,
+     a picture that leads, or a press on "Open as a page". Once open it stays
+     open for that draft; motion carries the paper from where it is
+     (`claims.css`), at once with reduced motion. A short first line, when
+     more follows it, is drawn larger on the open page, unasked. */
+  const wordLines = props.text.split('\n');
+  const extras = props.media.filter(item => !item.id.startsWith('text-link:') && item.type !== 'link').length;
+  const leadsWithPicture = (props.placements ?? []).some(placement => placement.afterChar < 0
+      && placement.ids.some(id => props.media.find(item => item.id === id)?.type === 'image'))
+    || (!props.text.trim() && props.media.some(item => item.type === 'image'));
+  const grown = wordLines.length > 4 || props.text.length > 220 || extras >= 2 || leadsWithPicture
+    || wordLines.some(line => line.startsWith('> ') || Boolean(linkLineUrl(line)));
+  const [opened, setOpened] = useState(grown);
+  useEffect(() => { if (grown) setOpened(true); }, [grown]);
+  /* A different draft starts as what it is, quick or open. */
+  const openedFor = useRef(props.draftKey);
+  useEffect(() => { if (openedFor.current !== props.draftKey) { openedFor.current = props.draftKey; setOpened(grown); } }, [props.draftKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const firstLine = wordLines[0] ?? '';
+  const titled = opened && firstLine.trim().length > 0 && firstLine.length <= 80 && props.text.includes('\n');
   const page = useRef<ComposeActions>(null);
   const [more, setMore] = useState(false);
   /* Under 375px (see the stylesheet's MEASURED note), Camera is in More. */
@@ -605,7 +623,7 @@ export function InspirationComposer(props: {
         action bar at the bottom") ═══ The way out is "Back" (founder, 2026-11-30: one exit word everywhere; it was "Later"), in the bar,
         just before Save, on a desk and a phone alike; Escape is Back too.
         The day is the column's own quiet first line. */}
-    <div ref={bodyRef} className="jar-composer-body"
+    <div ref={bodyRef} className="jar-composer-body" data-open={opened ? '1' : undefined}
       onFocus={event => { if (event.target instanceof HTMLTextAreaElement && event.target.classList.contains('waka-compose-field')) lastField.current = event.target; }}>
     {/* A PRESS ON THE PAPER'S EMPTY PART WRITES AT ITS END: the line waiting
         under a picture takes no room until it is in use, so the paper
@@ -781,6 +799,7 @@ export function InspirationComposer(props: {
                     then, so the menu's first item is always one you can see). */}
                 {narrow ? <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); attach.current?.camera(); }}><HomeActionIcon kind="camera" />{say('worldComposeCamera')}</button> : null}
                 <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); void pasteFromClipboard(); }}><HomeActionIcon kind="paste" />{say('worldComposePaste')}</button>
+                {opened ? null : <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); setOpened(true); }}><HomeActionIcon kind="expand" />{say('worldComposeOpenPage')}</button>}
                 <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); page.current?.add('link'); }}><HomeActionIcon kind="link" />{say('worldComposeSlashLink')}</button>
                 <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); attach.current?.files(); }}><HomeActionIcon kind="file" />{say('worldComposeSlashFile')}</button>
                 <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); page.current?.add('quote'); }}><HomeActionIcon kind="quote" />{say('worldComposeSlashQuote')}</button>
@@ -793,6 +812,10 @@ export function InspirationComposer(props: {
       action={<>
         {/* BACK, the one way out, keeps the draft (Law 2: always in sight). */}
         <button type="button" className="waka-compose-back" onClick={later}>{say('worldGoBack')}</button>
+        {/* OPEN AS A PAGE, on a desk, while it is a quick paper (a phone has
+            it in More). It only opens the page; the words and caret stay. */}
+        {opened || !props.noteBar ? null : <button type="button" className="waka-dock-tool waka-compose-desk" aria-label={say('worldComposeOpenPage')} disabled={blocked}
+          onMouseDown={event => event.preventDefault()} onClick={() => setOpened(true)}><HomeActionIcon kind="expand" /></button>}
         {props.noteBar?.save}
       </>} />}
     </div>

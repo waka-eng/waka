@@ -306,7 +306,7 @@ const ONLY_ON_THE_SAVED_NOTE = ["Delete", "Share this inspiration", "More"];
    draft (a saved inspiration has no draft to keep); a desk's Link and a
    phone's More (Paste, Link, File, Quote) hold what a phone's row has no
    room for. */
-const ONLY_ON_THE_NOTEPAD = ["Take a picture", "Add a link", "More", "Back"];
+const ONLY_ON_THE_NOTEPAD = ["Take a picture", "Add a link", "More", "Back", "Open as a page"];
 function comparable(row: ReturnType<typeof dockPresses>) {
   return row.filter((press) => !ONLY_ON_THE_SAVED_NOTE.includes(press.label ?? "") && !ONLY_ON_THE_NOTEPAD.includes(press.label ?? ""));
 }

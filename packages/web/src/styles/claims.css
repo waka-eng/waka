@@ -9822,6 +9822,47 @@ body .jar-seek.jar-inspiration-composer[data-jar-chrome][data-visual-viewport] {
   padding-inline-start: var(--sp-18); box-shadow: inset 2px 0 0 var(--compose-quote-rule); font-weight: 300; font-size: var(--t-lead);
 }
 
+/* ═══ THE QUICK PAPER, BEFORE IT OPENS (founder, 2026-11-30: "it let me
+   feel like I could just type a very quick thought") ═══════════════════════
+   Until the page opens (`data-open`, set by the composer), the column is a
+   small paper on the night: 600px, hugging its words, centred with its bar
+   by two growing spaces above and below. Opening eases it from where it is
+   into the page above: the spaces shrink to nothing, the paper widens and
+   grows, and its surface (a layer under the words) fades, so the page is
+   visibly the same paper, opened. Reduced motion: at once. */
+.jar-seek.jar-inspiration-composer .jar-composer-body::before,
+.jar-seek.jar-inspiration-composer .jar-composer-body::after {
+  content: ""; flex: 0 0 0; min-height: 0; transition: flex-grow var(--compose-ease), min-height var(--compose-ease);
+}
+.jar-seek.jar-inspiration-composer .jar-composer-body::before { order: 0; }
+.jar-seek.jar-inspiration-composer .jar-composer-body::after { order: 9; }
+.jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open])::before,
+.jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open])::after { flex-grow: 1; min-height: var(--sp-24); }
+.jar-seek.jar-inspiration-composer .waka-compose-paper {
+  position: relative; isolation: isolate;
+  transition: width var(--compose-ease), padding var(--compose-ease), flex-grow var(--compose-ease);
+}
+.jar-seek.jar-inspiration-composer .waka-compose-paper::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  border-radius: 24px; background: var(--compose-paper); box-shadow: var(--compose-paper-shadow);
+  opacity: 0; transition: opacity var(--compose-ease);
+}
+.jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-paper {
+  width: min(600px, calc(100% - var(--sp-28))); flex: 0 1 auto;
+  padding: var(--sp-30) calc(var(--sp-32) + var(--sp-2)) var(--sp-26);
+}
+.jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-paper::before { opacity: 1; }
+.jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-paper .waka-compose-page {
+  flex: 0 1 auto; padding-bottom: 0; min-height: calc(var(--t-page-body) * 1.6 * 2);
+}
+.jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) > .waka-note-bar { margin: var(--sp-20) 0 0; }
+@media (prefers-reduced-motion: reduce) {
+  .jar-seek.jar-inspiration-composer .waka-compose-paper,
+  .jar-seek.jar-inspiration-composer .waka-compose-paper::before,
+  .jar-seek.jar-inspiration-composer .jar-composer-body::before,
+  .jar-seek.jar-inspiration-composer .jar-composer-body::after { transition: none; }
+}
+
 /* ═══ A PICTURE FIRST LEADS (founder, 2026-11-30) ═══════════════════════════
    Large and whole at the top of the column, its own shape, soft corners.
    Two lead as a large pair. Its × stays the small soft round mark. */
@@ -9844,6 +9885,15 @@ body .jar-seek.jar-inspiration-composer[data-jar-chrome][data-visual-viewport] {
   body .jar-seek.jar-inspiration-composer[data-jar-chrome],
   body .jar-seek.jar-inspiration-composer[data-jar-chrome][data-visual-viewport] { background: var(--compose-page-ground); }
   .jar-seek.jar-inspiration-composer .waka-compose-desk { display: none; }
+  /* The quick paper on a phone: at the top with margins, the bar on the
+     keyboard; no centring spaces. */
+  .jar-seek.jar-inspiration-composer .jar-composer-body::before,
+  .jar-seek.jar-inspiration-composer .jar-composer-body::after { display: none; }
+  .jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-paper {
+    width: calc(100% - var(--sp-28)); margin-top: calc(var(--sp-14) + env(safe-area-inset-top)); padding: var(--sp-22) var(--sp-22) var(--sp-20);
+  }
+  .jar-seek.jar-inspiration-composer .waka-compose-paper::before { border-radius: 22px; box-shadow: var(--compose-paper-shadow-phone); }
+  .jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) > .waka-note-bar { margin-top: auto; }
   /* Every press the same 44px box, its glyph centred, so the row is even. */
   .jar-seek.jar-inspiration-composer .waka-dock-tool.waka-compose-phone { display: inline-grid; place-items: center; }
   .jar-seek.jar-inspiration-composer .waka-compose-more.waka-compose-phone { display: inline-flex; }

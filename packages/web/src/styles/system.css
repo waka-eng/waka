@@ -161,6 +161,12 @@
      it floats on; the bar; and the one lit edge Save wears. */
   --compose-page-ground: #141922;
   --compose-night-desk: radial-gradient(900px 640px at 50% 40%, #161c27 0%, #0b0f16 60%, #070a0f 100%);
+  /* The quick paper (2026-11-30): a step lighter than the night, lit along
+     its top edge, and how it eases open into the page. */
+  --compose-paper: linear-gradient(180deg, #1a202b 0%, #151a23 100%);
+  --compose-paper-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 40px 100px rgba(0, 0, 0, 0.55), 0 0 110px rgba(236, 227, 210, 0.05);
+  --compose-paper-shadow-phone: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 24px 60px rgba(0, 0, 0, 0.5);
+  --compose-ease: 520ms var(--ease-settle);
   --compose-bar: rgba(20, 26, 36, 0.92);
   --compose-bar-open: rgba(28, 34, 45, 0.98);
   --compose-bar-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 18px 40px rgba(0, 0, 0, 0.45);

@@ -198,7 +198,8 @@ describe('the writing page', () => {
     expect(c().querySelector('.jar-inspiration-composer .waka-surface-head'), 'a header stands over the writing page').toBeNull();
     const later = c().querySelector<HTMLButtonElement>('.jar-inspiration-composer .waka-note-bar .waka-compose-back');
     expect(later?.textContent, 'Later is not in the bar').toBe('Back');
-    expect(later?.nextElementSibling?.classList.contains('waka-dock-save'), 'Later is not just before Save').toBe(true);
+    const row = [...later!.parentElement!.children];
+    expect(row.indexOf(later!) < row.findIndex(node => node.classList.contains('waka-dock-save')), 'Back is not before Save').toBe(true);
     await act(async () => later!.click()); await settle();
     const byLater = where();
     world!.unmount(); world = undefined;
