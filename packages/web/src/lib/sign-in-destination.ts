@@ -39,20 +39,33 @@ export const DEFAULT_REDIRECT = "/";
    `//evil.com`, which a router or a second resolve turns into another
    origin. So the normalized pathname (only: search and hash cannot move an
    origin) may hold no control character and no backslash, and may not
-   begin with `//` or `/\`, checked after each step of percent-decoding.
-   Decoding stops, keeping the path, when a step changes nothing or cannot
-   decode: `/tags/50%25off` and `/s/100%` are real destinations. */
+   begin with `//` or `/\`, raw or re-normalized, at every layer of
+   percent-decoding. Only well formed %XX runs are decoded; one that is not
+   valid UTF-8 is refused (fail closed). A lone `%` is never decoded, so
+   `/tags/50%25off` and `/s/100%` still land. Identical code to the API's. */
 const LEADS_ELSEWHERE = /^[/\\]{2}/;
+const CONTROL_OR_BACKSLASH = /[\\\u0000-\u001f\u007f]/;
+/** Decodes only well formed %XX runs, as UTF-8; null (refuse) when a run is not valid UTF-8. A lone `%` is left as it is. */
+function decodeValidRuns(layer: string): string | null {
+  try {
+    return layer.replace(/(?:%[0-9a-f]{2})+/gi, (run) => new TextDecoder('utf-8', { fatal: true })
+      .decode(new Uint8Array(run.slice(1).split('%').map((hex) => parseInt(hex, 16)))));
+  } catch { return null; }
+}
+/** Whether a normalized pathname could take a redirect off this origin. Fails CLOSED. */
 function pathnameLeadsElsewhere(pathname: string): boolean {
-  if (/[\\\u0000-\u001f\u007f]/.test(pathname)) return true;
-  let current = pathname;
-  for (let step = 0; step < 8; step++) {
-    if (LEADS_ELSEWHERE.test(current)) return true;
-    let next: string;
-    try { next = decodeURIComponent(current); } catch { return false; }
-    if (next === current) return false;
-    current = next;
+  let layer = pathname;
+  for (let step = 0; step < 4; step++) {
+    if (LEADS_ELSEWHERE.test(layer) || CONTROL_OR_BACKSLASH.test(layer)) return true;
+    let normalized: string;
+    try { normalized = new URL(layer, 'https://x.invalid').pathname; } catch { return true; }
+    if (LEADS_ELSEWHERE.test(normalized) || CONTROL_OR_BACKSLASH.test(normalized)) return true;
+    const next = decodeValidRuns(layer);
+    if (next === null) return true;
+    if (next === layer) return false;
+    layer = next;
   }
+  /* still decoding after four layers: nobody links like that */
   return true;
 }
 

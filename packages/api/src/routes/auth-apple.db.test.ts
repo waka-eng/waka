@@ -460,7 +460,7 @@ describe('erasure', () => {
 });
 
 describe('where a sign in lands (security review of e647fd8a: open redirect)', () => {
-  const hostile = ['/.//evil.com', '//evil.com', '/\\evil.com', '/%2F%2Fevil.com', '/%2e%2e//evil.com', '\t//evil.com', 'https://evil.com'];
+  const hostile = ['/.//evil.com', '//evil.com', '/\\evil.com', '/%2F%2Fevil.com', '/%2e%2e//evil.com', '/%2F%2Fevil.com%', '/%252e%252e//evil.com', '/%09/evil.com', '\t//evil.com', 'https://evil.com'];
   it.each(hostile)('Apple lands %j on the web origin home', async (returnTo) => {
     const back = await webSignIn(new Browser(), { sub: `apple-${randomUUID()}`, email: null }, { query: `?returnTo=${encodeURIComponent(returnTo)}` });
     expect(back.status).toBe(303);

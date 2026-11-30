@@ -14,10 +14,11 @@
  *   1. the raw value must begin with one `/`, and parse on a base origin;
  *   2. its normalized PATHNAME (search and hash cannot move an origin, so
  *      they are left alone) may hold no control character and no
- *      backslash, and may not begin with `//` or `/\`, checked again after
- *      each step of percent-decoding (`/%2F%2Fevil.com`). Decoding stops,
- *      keeping the path as it is, when a step changes nothing or cannot
- *      decode: `/tags/50%25off` and `/s/100%` are real destinations;
+ *      backslash, and may not begin with `//` or `/\`, raw or re-normalized,
+ *      at every layer of percent-decoding (`/%2F%2Fevil.com`,
+ *      `/%252e%252e//evil.com`). Only well formed %XX runs are decoded; one
+ *      that is not valid UTF-8 is REFUSED (fail closed). A lone `%` is
+ *      never decoded, so `/tags/50%25off` and `/s/100%` still land;
  *   3. the FINAL redirect (`providerLanding`) is built against the web
  *      origin and must still be on it, or the person lands on `/`.
  *
@@ -26,18 +27,28 @@
 export const POST_LOGIN_PATH = '/';
 
 const LEADS_ELSEWHERE = /^[/\\]{2}/;
-/** Whether a normalized pathname could take a redirect off this origin. */
-export function pathnameLeadsElsewhere(pathname: string): boolean {
-  if (/[\\\u0000-\u001f\u007f]/.test(pathname)) return true;
-  let current = pathname;
-  for (let step = 0; step < 8; step++) {
-    if (LEADS_ELSEWHERE.test(current)) return true;
-    let next: string;
-    try { next = decodeURIComponent(current); } catch { return false; }
-    if (next === current) return false;
-    current = next;
+const CONTROL_OR_BACKSLASH = /[\\\u0000-\u001f\u007f]/;
+/** Decodes only well formed %XX runs, as UTF-8; null (refuse) when a run is not valid UTF-8. A lone `%` is left as it is. */
+function decodeValidRuns(layer: string): string | null {
+  try {
+    return layer.replace(/(?:%[0-9a-f]{2})+/gi, (run) => new TextDecoder('utf-8', { fatal: true })
+      .decode(new Uint8Array(run.slice(1).split('%').map((hex) => parseInt(hex, 16)))));
+  } catch { return null; }
+}
+/** Whether a normalized pathname could take a redirect off this origin. Fails CLOSED. */
+function pathnameLeadsElsewhere(pathname: string): boolean {
+  let layer = pathname;
+  for (let step = 0; step < 4; step++) {
+    if (LEADS_ELSEWHERE.test(layer) || CONTROL_OR_BACKSLASH.test(layer)) return true;
+    let normalized: string;
+    try { normalized = new URL(layer, 'https://x.invalid').pathname; } catch { return true; }
+    if (LEADS_ELSEWHERE.test(normalized) || CONTROL_OR_BACKSLASH.test(normalized)) return true;
+    const next = decodeValidRuns(layer);
+    if (next === null) return true;
+    if (next === layer) return false;
+    layer = next;
   }
-  /* still decoding after eight layers: nobody links like that */
+  /* still decoding after four layers: nobody links like that */
   return true;
 }
 

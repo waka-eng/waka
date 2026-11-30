@@ -173,6 +173,8 @@ export async function resolveProviderAccount(db: Db, identity: ProviderIdentity)
       /* the losing side of a race with the same identity */
       const winner = await bySubject(db, identity);
       if (!winner) return { ok: false, reason: 'upsert_failed' };
+      /* the same guest guard as a subject match: never land on a first visit */
+      if (winner.guestExpiresAt != null) return { ok: false, reason: 'account_conflict' };
       return { ok: true, accountId: winner.id, email: winner.email, profileId: await resolveHumanProfile(db, winner.id, identity), created: false };
     }
     if (admission || error instanceof SignupAdmissionError) return { ok: false, reason: error instanceof SignupAdmissionError ? error.code : 'signup_outcome_unknown' };

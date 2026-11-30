@@ -278,7 +278,7 @@ it('does not enroll an existing native Google login even with the future enrollm
 });
 
 describe('where a Google sign in lands (security review of e647fd8a: open redirect)', () => {
-  const hostile = ['/.//evil.com', '//evil.com', '/\\evil.com', '/%2F%2Fevil.com', '/%2e%2e//evil.com', '\t//evil.com', 'https://evil.com'];
+  const hostile = ['/.//evil.com', '//evil.com', '/\\evil.com', '/%2F%2Fevil.com', '/%2e%2e//evil.com', '/%2F%2Fevil.com%', '/%252e%252e//evil.com', '/%09/evil.com', '\t//evil.com', 'https://evil.com'];
   it.each(hostile)('lands %j on the web origin home', async (returnTo) => {
     const oauth = await startGoogle(`/api/auth/google/login?returnTo=${encodeURIComponent(returnTo)}`);
     const back = await link(`${randomUUID()}@example.test`, oauth);

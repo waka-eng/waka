@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { safeInAppPath } from '../src/lib/sign-in-destination';
 
 const HOSTILE = ['/.//evil.com', '/.//evil.com/x', '//evil.com', '/\\evil.com', '/%2F%2Fevil.com', '/%252F%252Fevil.com',
-  '\t//evil.com', '/\t/evil.com', '/\n/evil.com', 'https://evil.com', '/..//evil.com', '/%5Cevil.com', '/%2e%2e//evil.com'];
+  '\t//evil.com', '/\t/evil.com', '/\n/evil.com', 'https://evil.com', '/..//evil.com', '/%5Cevil.com', '/%2e%2e//evil.com',
+  '/%2F%2Fevil.com%', '/%2F%2Fevil.com/%E0', '/%252e%252e//evil.com', '/%09/evil.com', '/%5Cevil.com', '/%E0'];
 
 describe('a sign in destination', () => {
   it.each(HOSTILE)('refuses %j', (value) => { expect(safeInAppPath(value)).toBeNull(); });
