@@ -36,10 +36,17 @@ import { textLang } from "../lib/text-lang";
 /** A light's brightness step, as the class that draws it. */
 const LEVEL = ["waka-days-light--0", "waka-days-light--1", "waka-days-light--2", "waka-days-light--3"] as const;
 
-function goTo(node: HTMLElement | null): void {
-  if (!node) return;
-  node.focus({ preventScroll: true });
-  node.scrollIntoView({ block: "start", behavior: prefersStillness() ? "auto" : "smooth" });
+/**
+ * TO A DAY: its row (never sticky) is brought to the top, under whatever is
+ * held there (the scroller's padding and the row's own margin are those
+ * heights), and then its date takes focus where it already stands. The date
+ * itself is held while its day is on screen, so it is the wrong thing to
+ * scroll to (code review, 2026-11-30).
+ */
+function goTo(row: HTMLElement | null, focus: HTMLElement | null): void {
+  if (!row || !focus) return;
+  row.scrollIntoView({ block: "start", behavior: prefersStillness() ? "auto" : "smooth" });
+  focus.focus({ preventScroll: true });
 }
 
 function SaveRow({ row, onOpen }: { row: Inspiration; onOpen: (row: Inspiration) => void }): JSX.Element {
@@ -140,7 +147,8 @@ export function daysMonths(rows: readonly Inspiration[], now: number): ArchiveMo
 
 /** The day's row on the thread, found from anywhere inside the card. */
 export function goToDay(from: Element | null, key: string): void {
-  goTo(from?.querySelector<HTMLElement>(`[data-day="${key}"]`) ?? null);
+  const date = from?.querySelector<HTMLElement>(`[data-day="${key}"]`) ?? null;
+  goTo(date?.closest<HTMLElement>(".waka-days-day") ?? null, date);
 }
 
 /**
@@ -195,32 +203,41 @@ export function DaysPin({ month, now, locale, onDay, finding = false, chips }: {
  * scrolling under it (`data-held`). Where it simply stands at rest it is on
  * the veil like everything else, so it never shows as a box.
  */
-export function useHeldGround(node: HTMLElement | null): void {
+export function useHeldGround(node: HTMLElement | null, edge: "top" | "bottom" = "top", refresh = ""): void {
   useEffect(() => {
     const scroller = node?.closest<HTMLElement>("[data-jar-surface]");
     if (!node || !scroller) return undefined;
     let frame = 0;
     const read = () => {
       frame = 0;
-      const line = parseFloat(getComputedStyle(node).top) || 0;
-      const held = scroller.scrollTop > 0 && node.getBoundingClientRect().top - scroller.getBoundingClientRect().top <= line + 1;
+      /* At the top: held at its line with the thread scrolled under it. At
+         the foot: held while there is more of the thread below it. */
+      const held = edge === "bottom"
+        ? scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1
+        : scroller.scrollTop > 0 && node.getBoundingClientRect().top - scroller.getBoundingClientRect().top <= (parseFloat(getComputedStyle(node).top) || 0) + 1;
       if (held) node.dataset.held = ""; else delete node.dataset.held;
     };
     const soon = () => { if (!frame) frame = requestAnimationFrame(read); };
     read();
     scroller.addEventListener("scroll", soon, { passive: true });
     window.addEventListener("resize", soon);
-    return () => { cancelAnimationFrame(frame); scroller.removeEventListener("scroll", soon); window.removeEventListener("resize", soon); };
-  }, [node]);
+    /* The thread growing or shrinking under it (a page read on, a filter)
+       moves what is under it without a scroll. */
+    const watch = typeof ResizeObserver === "function" ? new ResizeObserver(soon) : null;
+    watch?.observe(scroller);
+    const thread = scroller.querySelector(".waka-days-months");
+    if (thread) watch?.observe(thread);
+    return () => { cancelAnimationFrame(frame); watch?.disconnect(); scroller.removeEventListener("scroll", soon); window.removeEventListener("resize", soon); };
+  }, [node, edge, refresh]);
 }
 
 /** A month's name and lights, held under the top on a desk while its days
     scroll; its height is the month's own (`--days-month-h` on its section),
     so a day pressed in it lands just under it. */
-function HeldMonth({ children }: { children: ReactNode }): JSX.Element {
+function HeldMonth({ children, refresh }: { children: ReactNode; refresh: string }): JSX.Element {
   const [node, setNode] = useState<HTMLDivElement | null>(null);
   useObservedHeight(node, "--days-month-h", ".waka-days-month");
-  useHeldGround(node);
+  useHeldGround(node, "top", refresh);
   return <div className="waka-days-month-top" ref={setNode}>{children}</div>;
 }
 
@@ -275,7 +292,7 @@ export function ArchiveDays({ rows, now, locale, onOpen, emptyNow = false, pinne
                 scroll under them; scrolling on brings the next month up to
                 take its place (founder, 2026-11-30: "I do like the scrolling
                 experience ... let the user scroll", so no "Earlier months"). */}
-            {pinned ? null : <HeldMonth>
+            {pinned ? null : <HeldMonth refresh={`${rows.length}`}>
               <header className="waka-days-month-head">
                 <h3 className="waka-days-month-name">{name}</h3>
               </header>

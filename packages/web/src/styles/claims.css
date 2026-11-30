@@ -8849,8 +8849,10 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   position: relative; display: flex; align-items: center;
   padding: var(--sp-10) var(--days-gutter) var(--sp-22);
 }
+/* Always 31 even slots, so a date stands in the same place in every month
+   and a month's first days do not spread across the strip. */
 .waka-days-lights {
-  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+  display: grid; grid-template-columns: repeat(31, minmax(0, 1fr));
   flex: 1 1 auto; min-width: 0; margin: 0; padding: 0; list-style: none;
 }
 .waka-days-lights > li { display: flex; align-items: center; justify-content: center; height: 24px; }
@@ -8913,6 +8915,9 @@ button.waka-days-light:focus-visible::after { opacity: 1; transition-delay: 400m
   background: linear-gradient(180deg, color-mix(in srgb, var(--mat-warm) 35%, transparent), color-mix(in srgb, var(--mat-warm) 5%, transparent));
 }
 .waka-days-day {
+  /* A day gone to lands under its month's held name and lights; the
+     scroller's padding is the held top above them. */
+  scroll-margin-top: var(--days-month-h, 0px);
   display: grid; grid-template-columns: 84px 24px minmax(0, 1fr);
   padding-bottom: var(--sp-30);
 }
@@ -9011,10 +9016,13 @@ button.waka-days-light:focus-visible::after { opacity: 1; transition-delay: 400m
   background: var(--days-ground);
   -webkit-mask-image: var(--veil-fade); mask-image: var(--veil-fade);
 }
-/* What is held at the top is grounded only while the thread scrolls under
-   it (`useHeldGround`); at rest it is the veil like the rest. */
-:is(.waka-days-month-top, .waka-days-top.waka-days-pin, .waka-days-top--held)::before { opacity: 0; transition: opacity 160ms var(--ease-settle); }
-:is(.waka-days-month-top, .waka-days-top.waka-days-pin, .waka-days-top--held)[data-held]::before { opacity: 1; }
+/* What is held is grounded only while the thread is under it
+   (`useHeldGround`): at the top while it scrolls under, at the foot while
+   there is more below; at rest it is the veil like the rest. The ground
+   comes on at once, so nothing shows through as it arrives, and goes
+   softly. */
+:is(.waka-days-month-top, .waka-days-top.waka-days-pin, .waka-days-top--held, .waka-days-foot)::before { opacity: 0; transition: opacity 160ms var(--ease-settle); }
+:is(.waka-days-month-top, .waka-days-top.waka-days-pin, .waka-days-top--held, .waka-days-foot)[data-held]::before { opacity: 1; transition: none; }
 .waka-days-foot > * { pointer-events: auto; }
 .waka-days-bar {
   position: relative; isolation: isolate; display: flex; align-items: center;
@@ -9085,7 +9093,10 @@ button.waka-days-light:focus-visible::after { opacity: 1; transition-delay: 400m
   .waka-days-pin > .waka-over-find { grid-area: 1 / 1 / 2 / -1; min-width: 0; min-height: 44px; margin: 0; border-radius: var(--sp-14); }
   .waka-days-pin > :is(.waka-days-strip, .waka-tabs) { grid-column: 1 / -1; min-width: 0; }
   .waka-days-pin .waka-days-strip { padding: 0; }
-  .waka-days-pin .waka-days-lights { grid-auto-flow: row; grid-template-columns: repeat(31, minmax(0, 13px)); flex: 0 1 auto; }
+  .waka-days-pin .waka-days-lights { grid-template-columns: repeat(31, minmax(0, 13px)); flex: 0 1 auto; }
+  /* The pin's row above the lights is the month and its search glyph, so
+     the sentence is not drawn there; the strip is still described by it. */
+  .waka-days-pin .waka-days-legend { display: none; }
   .waka-days-pin .waka-tabs { margin: 0; gap: var(--sp-6); }
   .waka-days-pin .waka-tab {
     padding: 0 var(--sp-14); border-radius: var(--r-pill);
@@ -9105,10 +9116,10 @@ button.waka-days-light:focus-visible::after { opacity: 1; transition-delay: 400m
     font-size: var(--t-ui); font-weight: 400; letter-spacing: 0.02em;
     color: color-mix(in srgb, var(--ink) 52%, transparent);
   }
-  .waka-days-day { grid-template-columns: 52px 18px minmax(0, 1fr); padding-bottom: var(--sp-26); }
-  /* A pressed day lands just under the pin (the scroller's padding). */
-  /* Held under the pin while its day is on screen, as on a desk. */
-  .waka-days-date { padding-top: var(--sp-2); font-size: var(--t-ui); scroll-margin-top: var(--sp-8); }
+  /* A pressed day lands just under the pin (the scroller's padding); its
+     date is held under the pin while its day is on screen, as on a desk. */
+  .waka-days-day { grid-template-columns: 52px 18px minmax(0, 1fr); padding-bottom: var(--sp-26); scroll-margin-top: var(--sp-8); }
+  .waka-days-date { padding-top: var(--sp-2); font-size: var(--t-ui); }
   .waka-days-knot { top: calc(env(safe-area-inset-top) + var(--days-top-h, 0px) + var(--sp-6)); margin-top: var(--sp-6); }
   .waka-days-thread::before { left: calc(var(--days-gutter) + 61px); }
   .waka-days-saves { gap: var(--sp-18); padding-left: var(--sp-14); }

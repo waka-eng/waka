@@ -22,7 +22,10 @@
  * fixtures; reading them is a network act), `lib/api` (only the server's
  * search, read under a tag, for the same reason), `IntersectionObserver`
  * (jsdom has none; the stand-in reports where the end of the thread is, as
- * a browser does) and the clock (`Date`, so "today" is a known day). The archive mounts through `helpers/archive` (Home's
+ * a browser does), `requestAnimationFrame` and `cancelAnimationFrame` in
+ * the one test that reads the foot's ground (jsdom paints no frames; the
+ * stand-in runs the read at once) and the clock (`Date`, so "today" is a
+ * known day). The archive mounts through `helpers/archive` (Home's
  * recorder provider, real); the real `SavesOverlay`, `ArchiveDays` and
  * `DialogSurface` run.
  */
@@ -181,7 +184,10 @@ describe('the thread', () => {
     await act(async () => twentieth.click());
     const date = host.querySelector<HTMLElement>('[data-day="2026-11-20"]')!;
     expect(document.activeElement).toBe(date);
-    expect(date.scrollIntoView).toHaveBeenCalled();
+    /* The day's row is what is scrolled to: the date is held while its day
+       is on screen, so it is not where the day begins. */
+    const scrolled = vi.mocked(Element.prototype.scrollIntoView).mock.contexts;
+    expect(scrolled.at(-1), 'the day\'s row was not what was scrolled to').toBe(date.closest('.waka-days-day'));
   });
 
   it('has no "Earlier months": scrolling is the way between months', async () => {
@@ -399,6 +405,37 @@ describe('what is held at the top, in every layout (code review, 2026-11-30)', (
       expect(held?.parentElement, `${key}'s held block is not its own`).toBe(month(key));
       expect(month(key).style.getPropertyValue('--days-month-h'), `${key} carries no height of its own`).not.toBe('');
     }
+  });
+});
+
+describe('code review, 2026-11-30 (the width pass)', () => {
+  it('closes once under reduced motion, however often "Back" is pressed', async () => {
+    const before = window.matchMedia, animate = Element.prototype.animate;
+    window.matchMedia = ((query: string) => ({ matches: query.includes('reduce'), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as unknown as typeof window.matchMedia;
+    Element.prototype.animate = (() => ({ addEventListener() {}, cancel() {}, finish() {} })) as unknown as typeof Element.prototype.animate;
+    try {
+      /* A handler that keeps the archive up, so the card is still there to press. */
+      const onBack = await show();
+      const back = host.querySelector<HTMLButtonElement>('.waka-days-now')!;
+      await act(async () => { back.click(); back.click(); });
+      expect(onBack).toHaveBeenCalledTimes(1);
+    } finally { window.matchMedia = before; Element.prototype.animate = animate; }
+  });
+
+  it('grounds the foot only while there is more of the thread below it', async () => {
+    /* A frame, at once (and no frame left pending): the read is put off to the next frame. */
+    vi.stubGlobal('requestAnimationFrame', (go: FrameRequestCallback) => { go(0); return 0; });
+    vi.stubGlobal('cancelAnimationFrame', () => undefined);
+    await show();
+    const foot = host.querySelector<HTMLElement>('.waka-days-foot')!;
+    const scroller = host.querySelector<HTMLElement>('.waka-days-card')!;
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 600 });
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 2000 });
+    await act(async () => { scroller.dispatchEvent(new Event('scroll')); });
+    expect(foot.hasAttribute('data-held'), 'the thread runs on under the foot and it is not grounded').toBe(true);
+    Object.defineProperty(scroller, 'scrollTop', { configurable: true, value: 1400 });
+    await act(async () => { scroller.dispatchEvent(new Event('scroll')); });
+    expect(foot.hasAttribute('data-held'), 'at the end of the thread the foot is still grounded').toBe(false);
   });
 });
 

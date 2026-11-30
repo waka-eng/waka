@@ -297,7 +297,14 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
     };
     const still = prefersStillness();
     /* Under reduced motion it is simply gone. */
-    if (still) { closing.current = false; delete card.dataset.leaving; onBackNow.current(); return; }
+    if (still) {
+      /* Closing until it is gone: a second press is not a second close. A
+         close that stayed (its handler kept the archive up) frees it again. */
+      card.dataset.leaving = "1";
+      onBackNow.current();
+      leaveTimer.current = window.setTimeout(() => { if (card.isConnected) { delete card.dataset.leaving; closing.current = false; } }, 1500);
+      return;
+    }
     const ms = DUR.close;
     const from = opener?.isConnected ? opener.getBoundingClientRect() : openerRect.current;
     const fade = card.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: scriptEasing("settle"), fill: "forwards" });
@@ -1430,7 +1437,10 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
   const held = !narrow && !shelfOn;
   const [heldTop, setHeldTop] = useState<HTMLDivElement | null>(null);
   useObservedHeight(pinned || held ? heldTop : null, "--days-top-h", ".waka-days-card");
-  useHeldGround(pinned || held ? heldTop : null);
+  const heldKey = `${shown.length}|${query}|${category ?? ""}|${shelfOn}`;
+  useHeldGround(pinned || held ? heldTop : null, "top", heldKey);
+  const [foot, setFoot] = useState<HTMLDivElement | null>(null);
+  useHeldGround(foot, "bottom", heldKey);
   const findField = (
               <div className="waka-over-find">
                   {/* Decorative in the exact sense `aria-hidden` is for: it says
@@ -1929,7 +1939,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
               {/* "BACK": the visible way out, at the foot where a thumb is.
                   One word for leaving, everywhere (founder, 2026-11-30). */}
               {shelfOn ? null : (
-                <div className="waka-days-foot">
+                <div className="waka-days-foot" ref={setFoot}>
                   {/* IN A PILL WHERE HOME'S BAR IS (founder, 2026-11-30: every
                       page's bottom line sits exactly where home's entry bar
                       sits): the pill is the material, the word unfilled. */}
