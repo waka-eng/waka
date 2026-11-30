@@ -23,7 +23,7 @@
  * `waka-list-lead`, `waka-list-photo`) so a press opens the same note page
  * it always did, by the same handler.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { leadPicture, onlyAttachments, SavedPhoto } from "./SavedPhoto";
 import { archiveMonths, dayKey, lightLevel, monthKey, monthLights, type ArchiveMonth } from "../lib/archive-days";
@@ -36,30 +36,61 @@ import { textLang } from "../lib/text-lang";
 /** A light's brightness step, as the class that draws it. */
 const LEVEL = ["waka-days-light--0", "waka-days-light--1", "waka-days-light--2", "waka-days-light--3"] as const;
 
-function goTo(node: HTMLElement | null): void {
-  if (!node) return;
-  node.focus({ preventScroll: true });
-  node.scrollIntoView({ block: "start", behavior: prefersStillness() ? "auto" : "smooth" });
+/**
+ * TO A DAY: its row (never sticky) is brought to the top, under whatever is
+ * held there (the scroller's padding and the row's own margin are those
+ * heights), and then its date takes focus where it already stands. The date
+ * itself is held while its day is on screen, so it is the wrong thing to
+ * scroll to (code review, 2026-11-30).
+ */
+function goTo(row: HTMLElement | null, focus: HTMLElement | null): void {
+  if (!row || !focus) return;
+  row.scrollIntoView({ block: "start", behavior: prefersStillness() ? "auto" : "smooth" });
+  focus.focus({ preventScroll: true });
 }
 
 function SaveRow({ row, onOpen }: { row: Inspiration; onOpen: (row: Inspiration) => void }): JSX.Element {
   const words = row.preview.trim();
   const picture = leadPicture(row.attachments);
-  /* EVERY PICTURE OF THE SAVE, the one with read words first. On a desk two
-     sit beside the words, as two prints laid down together; on a phone they
-     are a row of their own that scrolls sideways when there are many. */
+  /* EVERY PICTURE OF THE SAVE, the one with read words first. On a desk
+     they are a row that wraps across the column, the words beside them or
+     under them (founder, 2026-11-30, at 2000px: "Aren't we wasting so much
+     space on the right?"); on a phone they are a row of their own that
+     scrolls sideways when there are many. */
   const pictures = picture ? [picture.id, ...row.attachments.filter((item) => item.type === "image" && item.id !== picture.id).map((item) => item.id)] : [];
   const wordless = onlyAttachments(row.preview, row.attachments);
   /* A save that is only pictures says the first line read off it, or
      nothing: no scene description, no "Photo". Its name stays for a screen
      reader. */
   const shown = wordless ? picture?.line ?? null : words;
+  /* A TALL PICTURE (a phone screenshot, narrower than 0.6 of its height) gets
+     a taller frame, so what is written in it reads; its shape is only known
+     once it has loaded, from the image itself. */
+  const [tall, setTall] = useState<ReadonlySet<string>>(() => new Set());
+  const [frames, setFrames] = useState<HTMLSpanElement | null>(null);
+  useEffect(() => {
+    if (!frames) return undefined;
+    const measure = (event: Event) => {
+      const image = event.target;
+      if (!(image instanceof HTMLImageElement) || !image.naturalWidth || !image.naturalHeight) return;
+      const id = image.closest<HTMLElement>("[data-picture]")?.dataset.picture;
+      if (!id || image.naturalWidth / image.naturalHeight >= 0.6) return;
+      setTall((was) => was.has(id) ? was : new Set([...was, id]));
+    };
+    /* `load` does not bubble; it is caught on the way down. */
+    frames.addEventListener("load", measure, true);
+    return () => frames.removeEventListener("load", measure, true);
+  }, [frames]);
   return (
     <li>
       <button type="button" className={`waka-list-row waka-days-save${picture ? " waka-days-save--picture" : ""}`} data-save={row.id} onClick={() => onOpen(row)}>
         {pictures.length ? (
-          <span className="waka-days-pictures">
-            {pictures.map((id, at) => <SavedPhoto key={id} id={id} className={at === 0 ? "waka-list-photo waka-days-photo" : "waka-days-photo waka-days-photo--more"} />)}
+          <span className="waka-days-pictures" ref={setFrames}>
+            {pictures.map((id, at) => (
+              <span key={id} className={`waka-days-frame${tall.has(id) ? " waka-days-frame--tall" : ""}`} data-picture={id}>
+                <SavedPhoto id={id} className={at === 0 ? "waka-list-photo waka-days-photo" : "waka-days-photo waka-days-photo--more"} />
+              </span>
+            ))}
           </span>
         ) : null}
         {shown
@@ -70,28 +101,38 @@ function SaveRow({ row, onOpen }: { row: Inspiration; onOpen: (row: Inspiration)
   );
 }
 
-/** A month's lights: a dot per date, a lit one a press that goes to its day. */
-function MonthLights({ month, now, locale, onDay, legend = false }: {
+/**
+ * A month's lights: a dot per date, a lit one a press that goes to its day.
+ *
+ * WHAT A LIGHT IS, SAID ONLY WHEN ASKED (founder, 2026-11-30): the line
+ * "Each light is a day you saved" no longer stands beside the strip. It
+ * comes up quietly over the strip's right end when a pointer rests on the
+ * strip or focus is in it, and a lit day shows its date under itself
+ * ("Thu 17", never a count). Both are drawn by CSS from what is here, for a
+ * pointer that can hover; a screen reader has the sentence as the strip's
+ * description and each lit day's full date as its name.
+ */
+function MonthLights({ month, now, locale, onDay }: {
   month: ArchiveMonth<Inspiration>;
   now: number;
   locale: SupportedLocale;
   onDay: (key: string) => void;
-  legend?: boolean;
 }): JSX.Element {
   const name = monthWords(month.ms, now, locale);
+  const said = useId();
   return (
     <div className="waka-days-strip">
-      <ol className="waka-days-lights" aria-label={formatMessage(locale, "worldDaysLights", { month: name })}>
+      <ol className="waka-days-lights" aria-label={formatMessage(locale, "worldDaysLights", { month: name })} aria-describedby={said}>
         {monthLights(month, now).map((light) => {
           const modifiers = `waka-days-light ${LEVEL[light.level]}${light.today ? " waka-days-light--today" : ""}`;
           return light.level ? (
             <li key={light.key}>
-              <button type="button" className={modifiers} aria-label={dayName(light.ms, locale)} onClick={() => onDay(light.key)} />
+              <button type="button" className={modifiers} aria-label={dayName(light.ms, locale)} data-tip={dayWords(light.ms, locale)} onClick={() => onDay(light.key)} />
             </li>
           ) : <li key={light.key} className={modifiers} aria-hidden="true" />;
         })}
       </ol>
-      {legend ? <p className="waka-days-legend">{t(locale, "worldDaysLegend")}</p> : null}
+      <span className="waka-days-legend" id={said} role="tooltip">{t(locale, "worldDaysLegend")}</span>
     </div>
   );
 }
@@ -106,7 +147,8 @@ export function daysMonths(rows: readonly Inspiration[], now: number): ArchiveMo
 
 /** The day's row on the thread, found from anywhere inside the card. */
 export function goToDay(from: Element | null, key: string): void {
-  goTo(from?.querySelector<HTMLElement>(`[data-day="${key}"]`) ?? null);
+  const date = from?.querySelector<HTMLElement>(`[data-day="${key}"]`) ?? null;
+  goTo(date?.closest<HTMLElement>(".waka-days-day") ?? null, date);
 }
 
 /**
@@ -154,12 +196,48 @@ export function DaysPin({ month, now, locale, onDay, finding = false, chips }: {
   );
 }
 
+/**
+ * GROUNDED ONLY WHILE HELD. The days are a veil over the dimmed world, and
+ * what is held at the top (search and chips, the pin, a month's name and
+ * lights) is painted in the night only while it is held with the thread
+ * scrolling under it (`data-held`). Where it simply stands at rest it is on
+ * the veil like everything else, so it never shows as a box.
+ */
+export function useHeldGround(node: HTMLElement | null, edge: "top" | "bottom" = "top", refresh = ""): void {
+  useEffect(() => {
+    const scroller = node?.closest<HTMLElement>("[data-jar-surface]");
+    if (!node || !scroller) return undefined;
+    let frame = 0;
+    const read = () => {
+      frame = 0;
+      /* At the top: held at its line with the thread scrolled under it. At
+         the foot: held while there is more of the thread below it. */
+      const held = edge === "bottom"
+        ? scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1
+        : scroller.scrollTop > 0 && node.getBoundingClientRect().top - scroller.getBoundingClientRect().top <= (parseFloat(getComputedStyle(node).top) || 0) + 1;
+      if (held) node.dataset.held = ""; else delete node.dataset.held;
+    };
+    const soon = () => { if (!frame) frame = requestAnimationFrame(read); };
+    read();
+    scroller.addEventListener("scroll", soon, { passive: true });
+    window.addEventListener("resize", soon);
+    /* The thread growing or shrinking under it (a page read on, a filter)
+       moves what is under it without a scroll. */
+    const watch = typeof ResizeObserver === "function" ? new ResizeObserver(soon) : null;
+    watch?.observe(scroller);
+    const thread = scroller.querySelector(".waka-days-months");
+    if (thread) watch?.observe(thread);
+    return () => { cancelAnimationFrame(frame); watch?.disconnect(); scroller.removeEventListener("scroll", soon); window.removeEventListener("resize", soon); };
+  }, [node, edge, refresh]);
+}
+
 /** A month's name and lights, held under the top on a desk while its days
     scroll; its height is the month's own (`--days-month-h` on its section),
     so a day pressed in it lands just under it. */
-function HeldMonth({ children }: { children: ReactNode }): JSX.Element {
+function HeldMonth({ children, refresh }: { children: ReactNode; refresh: string }): JSX.Element {
   const [node, setNode] = useState<HTMLDivElement | null>(null);
   useObservedHeight(node, "--days-month-h", ".waka-days-month");
+  useHeldGround(node, "top", refresh);
   return <div className="waka-days-month-top" ref={setNode}>{children}</div>;
 }
 
@@ -214,11 +292,11 @@ export function ArchiveDays({ rows, now, locale, onOpen, emptyNow = false, pinne
                 scroll under them; scrolling on brings the next month up to
                 take its place (founder, 2026-11-30: "I do like the scrolling
                 experience ... let the user scroll", so no "Earlier months"). */}
-            {pinned ? null : <HeldMonth>
+            {pinned ? null : <HeldMonth refresh={`${rows.length}`}>
               <header className="waka-days-month-head">
                 <h3 className="waka-days-month-name">{name}</h3>
               </header>
-              <MonthLights month={month} now={now} locale={locale} legend={index === 0}
+              <MonthLights month={month} now={now} locale={locale}
                 onDay={(key) => goToDay(root.current, key)} />
             </HeldMonth>}
             {month.days.length ? (

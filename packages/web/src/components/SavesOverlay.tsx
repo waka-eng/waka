@@ -42,7 +42,7 @@
 import { InspirationRelevanceControl } from "./InspirationRelevanceControl";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from "react";
 
-import { ArchiveDays, DaysPin, daysMonths, goToDay, useObservedHeight } from "./ArchiveDays";
+import { ArchiveDays, DaysPin, daysMonths, goToDay, useHeldGround, useObservedHeight } from "./ArchiveDays";
 import { DialogSurface } from "./DialogSurface";
 import { NotePage } from "./NotePage";
 import { SurfaceHeader, useNativeBack } from "./SurfaceHeader";
@@ -107,7 +107,8 @@ const DOWNLOAD_SAID_MS = 5000;
    inspirations") so the motion says where it came from, and on the way out
    it shrinks back there, so the motion says where you are going. With no
    press to come from (a cold link) it only clears into view. Under reduced
-   motion it fades in place. */
+   motion it is simply there, and simply gone. The world stays behind it,
+   dimmed, so the days fade in over home rather than cutting to black. */
 /** The offset and scale that put `card` over `from`, for a transform. */
 function towards(card: HTMLElement, from: DOMRect): string {
   const to = card.getBoundingClientRect();
@@ -267,10 +268,8 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
     arrived.current = true;
     if (!card) return;
     if (typeof card.animate !== "function") return;
-    if (prefersStillness()) {
-      card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DUR.fade, easing: scriptEasing("settle") });
-      return;
-    }
+    /* Under reduced motion it is simply there (founder, 2026-11-30). */
+    if (prefersStillness()) return;
     const from = openerRect.current;
     card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DUR.fade, easing: scriptEasing("settle") });
     if (from) card.animate([{ transform: towards(card, from) }, { transform: "none" }], { duration: DUR.glide, easing: scriptEasing("float") });
@@ -297,10 +296,19 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
       }, 1500);
     };
     const still = prefersStillness();
-    const ms = still ? DUR.fade : DUR.close;
+    /* Under reduced motion it is simply gone. */
+    if (still) {
+      /* Closing until it is gone: a second press is not a second close. A
+         close that stayed (its handler kept the archive up) frees it again. */
+      card.dataset.leaving = "1";
+      onBackNow.current();
+      leaveTimer.current = window.setTimeout(() => { if (card.isConnected) { delete card.dataset.leaving; closing.current = false; } }, 1500);
+      return;
+    }
+    const ms = DUR.close;
     const from = opener?.isConnected ? opener.getBoundingClientRect() : openerRect.current;
     const fade = card.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: scriptEasing("settle"), fill: "forwards" });
-    if (!still && from && (from.width || from.height)) {
+    if (from && (from.width || from.height)) {
       card.animate([{ transform: "none" }, { transform: towards(card, from) }], { duration: ms, easing: scriptEasing("settle"), fill: "forwards" });
     }
     scrim.current?.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: scriptEasing("settle"), fill: "forwards" });
@@ -1429,6 +1437,10 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
   const held = !narrow && !shelfOn;
   const [heldTop, setHeldTop] = useState<HTMLDivElement | null>(null);
   useObservedHeight(pinned || held ? heldTop : null, "--days-top-h", ".waka-days-card");
+  const heldKey = `${shown.length}|${query}|${category ?? ""}|${shelfOn}`;
+  useHeldGround(pinned || held ? heldTop : null, "top", heldKey);
+  const [foot, setFoot] = useState<HTMLDivElement | null>(null);
+  useHeldGround(foot, "bottom", heldKey);
   const findField = (
               <div className="waka-over-find">
                   {/* Decorative in the exact sense `aria-hidden` is for: it says
@@ -1738,7 +1750,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
               shrinks back. Now the days fill the whole window on a desk as on
               a phone (founder, 2026-11-30), nothing of the home is left
               uncovered to press, so the way out is never a press outside:
-              it is "Back to now", Escape and the platform's back. Hidden from
+              it is "Back", Escape and the platform's back. Hidden from
               a screen reader; a scrim is not a control. */}
           <button type="button" ref={scrim} className="waka-days-scrim" tabIndex={-1} aria-hidden="true" onClick={backOut} />
           <div className="waka-page waka-page--days">
@@ -1924,11 +1936,16 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
               {eraseFailed ? (
                 <p className="waka-over-undo" role="alert">{say("worldDeleteFailed")}</p>
               ) : null}
-              {/* "BACK TO NOW": the visible way out, at the foot where a
-                  thumb is, in the same quiet type as the rest. */}
+              {/* "BACK": the visible way out, at the foot where a thumb is.
+                  One word for leaving, everywhere (founder, 2026-11-30). */}
               {shelfOn ? null : (
-                <div className="waka-days-foot">
-                  <button type="button" className="waka-days-now" onClick={backOut}>{say("worldDaysBackToNow")}</button>
+                <div className="waka-days-foot" ref={setFoot}>
+                  {/* IN A PILL WHERE HOME'S BAR IS (founder, 2026-11-30: every
+                      page's bottom line sits exactly where home's entry bar
+                      sits): the pill is the material, the word unfilled. */}
+                  <div className="waka-days-bar">
+                    <button type="button" className="waka-days-now" onClick={backOut}>{say("worldDaysBack")}</button>
+                  </div>
                 </div>
               )}
             </DialogSurface>

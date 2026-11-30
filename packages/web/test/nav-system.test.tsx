@@ -234,9 +234,10 @@ describe('Escape goes exactly where the "<" goes', () => {
 });
 
 /* THE DAYS CARD (founder, 2026-11-30: "not a bottom-up drawer but a modal",
-   and no X in a corner). No header: its way out is "Back to now" at its
-   foot, and Escape and the dimmed home go exactly where that word goes. */
-describe('the days card leaves by "Back to now", and Escape and the dim agree', () => {
+   and no X in a corner). No header: its way out is "Back" at its foot (one
+   word for leaving, founder 2026-11-30), and Escape and the dimmed home go
+   exactly where that word goes. */
+describe('the days card leaves by "Back", and Escape and the dim agree', () => {
   const ways: Array<[string, () => Promise<void>]> = [
     ['Escape', async () => {
       const card = c().querySelector<HTMLElement>('.waka-days-card')!;
@@ -245,15 +246,15 @@ describe('the days card leaves by "Back to now", and Escape and the dim agree', 
     }],
     ['the dimmed home', async () => { await act(async () => c().querySelector<HTMLButtonElement>('.waka-days-scrim')!.click()); }],
   ];
-  it.each(ways)('%s lands where "Back to now" does', async (_what, leave) => {
+  it.each(ways)('%s lands where "Back" does', async (_what, leave) => {
     await openAt('/?open=saves');
     expect(headers(), 'the days card draws no header').toHaveLength(0);
     expect(c().querySelector('.waka-days-card')?.getAttribute('role')).toBe('dialog');
     const now = c().querySelector<HTMLButtonElement>('.waka-days-now')!;
-    expect(now.textContent).toBe('Back to now');
+    expect(now.textContent).toBe('Back');
     await act(async () => now.click()); await settle();
     const byWord = where();
-    expect(c().querySelector('.waka-days-card'), '"Back to now" did not close the card').toBeNull();
+    expect(c().querySelector('.waka-days-card'), '"Back" did not close the card').toBeNull();
     world!.unmount(); world = undefined;
     await openAt('/?open=saves');
     await leave(); await settle();

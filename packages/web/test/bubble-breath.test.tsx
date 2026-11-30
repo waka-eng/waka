@@ -185,19 +185,19 @@ it('the days card grows from the handle once, and leaves only when its shrink ba
   } finally { motion.restore(); }
 });
 
-it('under reduced motion the days card only fades, in and out', async () => {
+/* Under reduced motion the days are simply there and simply gone
+   (founder, 2026-11-30): nothing moves or fades on the card. */
+it('under reduced motion the days card is simply there, and simply gone', async () => {
   world = await mountWorld(FACTS);
   await arrive();
   const reduced = vi.spyOn(window, 'matchMedia').mockImplementation(((query: string) => ({ matches: query.includes('reduce'), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as typeof window.matchMedia);
   const motion = recordAnimations();
   try {
     await openSavesSheet(world.container);
-    expect(motion.played.some(one => one.frames.some(frame => 'transform' in frame)), 'something moved under reduced motion').toBe(false);
-    expect(motion.played.some(one => one.node === card())).toBe(true);
-    motion.played.length = 0;
+    expect(card(), 'the days did not open').not.toBeNull();
+    expect(motion.played.some(one => one.node === card()), 'the card animated in under reduced motion').toBe(false);
     await act(async () => { world.container.querySelector<HTMLButtonElement>('.waka-days-now')!.click(); });
-    expect(motion.played.some(one => one.frames.some(frame => 'transform' in frame))).toBe(false);
-    await act(async () => { motion.played.find(one => one.node === card())!.finish(); });
-    expect(card()).toBeNull();
+    expect(motion.played.some(one => one.node === card()), 'the card animated out under reduced motion').toBe(false);
+    expect(card(), '"Back" under reduced motion did not close at once').toBeNull();
   } finally { motion.restore(); reduced.mockRestore(); }
 });

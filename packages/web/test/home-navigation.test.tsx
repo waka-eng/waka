@@ -119,7 +119,7 @@ it('opens the archive directly from home and returns home without creating a dra
     }
     /* The list's way out is the labelled Back, never inert under the list. */
     const back=world.container.querySelector<HTMLButtonElement>('.waka-surface-back, .waka-days-now')!;
-    expect(back?.textContent).toBe('Back to now');
+    expect(back?.textContent).toBe('Back');
     expect(back.closest('[inert]')).toBeNull();
     await act(async()=>back.click());await settle();
     expect(new URLSearchParams(location.search).get('open')).toBeNull();
@@ -946,8 +946,8 @@ it('keeps archive navigation outside the composer, and reaches chat history from
   /* Pulled up from the handle it is a sheet over home, with no home bar on
      it (founder, 2026-11-26: "hide buttons"). */
   expect(world.container.querySelector('.waka-home-bar'), 'the home bar stood on the sheet').toBeNull();
-  await act(async () => row('Back to now').click()); await settle();
-  expect(open(), '"Back to now" on the archive did not go home').toBeNull();
+  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-days-now')!.click()); await settle();
+  expect(open(), '"Back" on the archive did not go home').toBeNull();
 
   await openANewChat(world.container);
   expect(location.pathname, 'Chat did not open a NEW chat').toBe('/chat/new');
@@ -972,12 +972,12 @@ it('keeps archive navigation outside the composer, and reaches chat history from
  * Inspiration and Chat words are not in the bar on a list, and nothing is
  * lit there any more.
  */
-/* The days card's way out is "Back to now" at its foot (founder,
+/* The days card's way out is "Back" at its foot (founder,
    2026-11-30: no X in a corner); a saved note's is its "<". */
 const returnRow = () => world.container.querySelector<HTMLButtonElement>('.waka-surface-back, .waka-days-now');
 const nameOf = (button: HTMLButtonElement | null) => button?.getAttribute('aria-label') ?? button?.textContent?.trim();
 
-it('opens the archive from the handle with nothing lit, and leaves it by "Back to now"', async () => {
+it('opens the archive from the handle with nothing lit, and leaves it by "Back"', async () => {
   world = await mountWorld(FACTS, {routerTools: <RouterTools/>}); await settle();
   for (const [list, entry] of [['saves', 'Inspirations']] as const) {
     await pressDockRow(world.container, entry); await settle();
@@ -985,7 +985,7 @@ it('opens the archive from the handle with nothing lit, and leaves it by "Back t
     expect(world.container.querySelector('.waka-home-bar'), 'the home bar stood on the sheet').toBeNull();
     expect(world.container.querySelector('.waka-days-card'), 'Inspirations from the handle is not the days card').not.toBeNull();
     expect(lit()).toBeNull();
-    expect(nameOf(returnRow())).toBe('Back to now');
+    expect(nameOf(returnRow())).toBe('Back');
     await act(async () => returnRow()!.click()); await settle();
     expect(open()).toBeNull();
     expect(homeBarShape(world.container)).toEqual(['Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
@@ -1004,7 +1004,7 @@ it('returns home from chat history without stepping back into a chat', async () 
 it('leaves a directly linked archive through Home', async () => {
   world = await mountWorld(FACTS, {routerTools: <RouterTools/>}); await settle();
   await navigate('/?open=saves');
-  await act(async () => row('Back to now').click()); await settle();
+  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-days-now')!.click()); await settle();
   expect(location.pathname + location.search).toBe('/');
 });
 
@@ -1032,7 +1032,7 @@ it('steps back from a saved note open in the archive to the archive\'s list on �
   expect(world.container.querySelector('.waka-over--note'), '↩ left the saved note up').toBeNull();
   expect(open(), '↩ from a saved note left the archive').toBe('saves');
   expect(world.container.querySelector('.waka-list-row'), '↩ did not come back to the archive\'s list').toBeTruthy();
-  expect(nameOf(returnRow()), 'the archive\'s list has no way home').toBe('Back to now');
+  expect(nameOf(returnRow()), 'the archive\'s list has no way home').toBe('Back');
 });
 
 it('gives the saved note in the archive no All inspirations, since it is already there', async () => {
@@ -1101,7 +1101,7 @@ it('closes the archive to home even when the previous history entry is also the 
   world = await mountWorld(FACTS, { routerTools: <RouterTools/> }); await settle();
   await pressDockRow(world.container, 'Inspirations'); await settle();
   await act(async () => go('/?view=sky&open=saves', { state: location.state })); await settle();
-  await act(async () => row('Back to now').click()); await settle();
+  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-days-now')!.click()); await settle();
   expect(location.pathname + location.search).toBe('/');
   expect(world.container.querySelector('.waka-over')).toBeNull();
 });
@@ -1152,7 +1152,7 @@ it('keeps the count of saves off a new note (founder: "i also dont like seeing 0
   expect(world.container.textContent, 'a count of saves is printed on the new note').not.toMatch(/\d+ inspirations?/);
 });
 
-it('steps a saved note back to its list by its "<", then the list home by "Back to now"', async () => {
+it('steps a saved note back to its list by its "<", then the list home by "Back"', async () => {
   world = await mountWorld(FACTS, { initialEntries: ['/?open=saves&note=loaded'], routerTools: <RouterTools/> }); await settle();
   await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-surface-back')!.click()); await settle();
   expect(open()).toBe('saves');
