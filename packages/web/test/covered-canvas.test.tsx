@@ -140,6 +140,8 @@ it('does not restart a hidden tab when new data wakes the simulation', async () 
    still draws its creature under it (dimmed with everything else); once the
    veil is in, the world draws a frame without the body and rests. */
 it('keeps drawing the creature under save\'s veil until it is in, then sets it aside and parks', async () => {
+  /* The duration is the stylesheet's (`--veil-ms`); jsdom loads none. */
+  document.documentElement.style.setProperty('--veil-ms', '260ms');
   world = await mountWorld(facts);
   const context = world.container.querySelector<HTMLCanvasElement>('.jar-canvas')!.getContext('2d')!;
   const features = vi.fn(context.ellipse);
@@ -149,11 +151,29 @@ it('keeps drawing the creature under save\'s veil until it is in, then sets it a
   features.mockClear();
   await act(async () => simulation().wake()); await world.step(3);
   expect(features, 'the creature vanished before the veil was in').toHaveBeenCalled();
-  await act(async () => { vi.advanceTimersByTime(260); });
+  await act(async () => { vi.advanceTimersByTime(200); }); await world.step(3);
+  expect(world.container.querySelector('.jar-inspiration-composer')?.hasAttribute('data-veiled'), 'the hand-off came before the veil was in').toBe(false);
+  /* (no animation API in jsdom: the veil's own duration) */
+  await act(async () => { vi.advanceTimersByTime(120); });
+  expect(world.container.querySelector('.jar-inspiration-composer')?.hasAttribute('data-veiled'), 'the page still waits on the veil').toBe(true);
   await world.step(3);
   features.mockClear();
   const schedule = vi.spyOn(globalThis, 'requestAnimationFrame');
   await world.step(600);
   expect(features, 'the creature is still drawn under the page').not.toHaveBeenCalled();
   expect(schedule, 'the world did not rest under the page').not.toHaveBeenCalled();
+  document.documentElement.style.removeProperty('--veil-ms');
+});
+
+/* A leave (Escape) gives the world back at its start, as the page goes. */
+it('brings the world\'s creature back when a page starts to leave, not after', async () => {
+  world = await mountWorld(facts, { initialEntries: ['/chat/new'] });
+  await world.step(3);
+  const context = world.container.querySelector<HTMLCanvasElement>('.jar-canvas')!.getContext('2d')!;
+  const features = vi.fn(context.ellipse);
+  context.ellipse = features;
+  const page = world.container.querySelector<HTMLElement>('.waka-over--talk')!;
+  await act(async () => { page.dispatchEvent(new CustomEvent('waka-page-leaving', { bubbles: true })); });
+  await world.step(3);
+  expect(features, 'the world kept its creature aside while the page left').toHaveBeenCalled();
 });

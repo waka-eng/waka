@@ -1334,12 +1334,20 @@
 @layer chrome {
 .waka-page:has(> .waka-over--talk), .waka-page:has(> .waka-over--chats) {
   background: var(--page-veil);
-  /* the veil comes in over `--veil-ms`; the world parks its creature after it */
+  /* the veil comes in over `--veil-ms`; the world sets its creature aside
+     after it (lib/veil.ts), and goes with the page when it leaves */
   animation: waka-veil-in var(--veil-ms) var(--ease-settle) backwards;
+  transition: background-color 180ms var(--ease-settle);
 }
+.waka-page:has(> [data-leaving]) { background-color: transparent; }
+/* ONE CREATURE AT EVERY FRAME: the chat's own shows (180ms) once the
+   world's is aside, and goes first when the page leaves. */
+.waka-page:not([data-veiled]) .chat-page .chat-creature,
+.waka-page:has(> [data-leaving]) .chat-page .chat-creature { opacity: 0; }
 @keyframes waka-veil-in { from { background-color: transparent; } }
 @media (prefers-reduced-motion: reduce) {
-  .waka-page:has(> .waka-over--talk), .waka-page:has(> .waka-over--chats) { animation: none; }
+  .waka-page:has(> .waka-over--talk), .waka-page:has(> .waka-over--chats) { animation: none; transition: none; }
+  .chat-page[data-paper] .chat-creature { transition: none; }
 }
 .waka-page.waka-page:has(> .waka-over--talk) { padding: 0; }
 .waka-page > .waka-over.waka-over--talk {
@@ -1529,8 +1537,9 @@
 .chat-page[data-paper] .chat-main { position: relative; }
 .chat-page[data-paper] .chat-creature {
   position: relative; z-index: 1;
+  transition: opacity 180ms var(--ease-settle);
 }
-.chat-page[data-paper] .chat-creature[data-settling] { transition: transform var(--compose-ease); }
+.chat-page[data-paper] .chat-creature[data-settling] { transition: opacity 180ms var(--ease-settle), transform var(--compose-ease); }
 .chat-page[data-paper] .chat-creature[data-empty] {
   transform: translateY(calc(var(--chat-height, 100dvh) * 0.5 - var(--sp-96)));
 }

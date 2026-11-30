@@ -471,7 +471,7 @@ describe("every surface has a way out you can see", () => {
 
     // On the home at rest the home bar stands (design E1, `HomeBar`); every
     // page leaves by its header's "<".
-    expect(code(home)).toMatch(/\(atNowView \|\| \(\(viewNavigation\.view\?\.compose \|\| viewNavigation\.view\?\.conversationId\)[^)]*\)\) && !reviewing && !savedNoteOpen/);
+    expect(code(home)).toMatch(/\(atNowView \|\| \(making && !viewNavigation\.view\?\.open && !viewNavigation\.view\?\.principleId\)\) && !reviewing && !savedNoteOpen/);
     /* and under save or a chat it is stepped back, never live */
     expect(code(home)).toContain("<HomeBar locale={locale} away={backgroundHidden}");
 

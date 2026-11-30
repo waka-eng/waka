@@ -1211,7 +1211,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
 function ChatMore({locale,disabled,onFile}:{locale:SupportedLocale;disabled:boolean;onFile:()=>void}):JSX.Element{
   const [open,setOpen]=useState(false);
   const say=(key:Parameters<typeof t>[1])=>t(locale,key);
-  const here=useRef<HTMLSpanElement>(null);
+  const here=useRef<HTMLSpanElement>(null),toggle=useRef<HTMLButtonElement>(null);
   /* A press outside closes it; a press on its item does not move focus
      first (the item keeps the click), and Tab away closes it too. */
   useEffect(()=>{
@@ -1220,9 +1220,17 @@ function ChatMore({locale,disabled,onFile}:{locale:SupportedLocale;disabled:bool
     document.addEventListener('pointerdown',outside);
     return()=>document.removeEventListener('pointerdown',outside);
   },[open]);
-  return <span ref={here} className="chat-more" onBlur={event=>{if(!event.relatedTarget||!event.currentTarget.contains(event.relatedTarget as Node))setOpen(false);}}
+  /* Focus moving to another element closes it. With nowhere named (Safari
+     and WKWebView do not focus a pressed button), it stays while the menu
+     still holds focus; a press outside closes it by the listener above. */
+  return <span ref={here} className="chat-more" onBlur={event=>{
+      const next=event.relatedTarget as Node|null;
+      if(next){if(!event.currentTarget.contains(next))setOpen(false);return;}
+      window.setTimeout(()=>{const now=document.activeElement;if(now&&now!==document.body&&!here.current?.contains(now))setOpen(false);},0);
+    }}
     onKeyDown={event=>{if(event.key==='Escape'&&open){event.preventDefault();event.stopPropagation();setOpen(false);}}}>
-    <button type="button" className="waka-dock-tool" aria-label={say('worldComposeMore')} aria-haspopup="menu" aria-expanded={open} disabled={disabled}
+    <button ref={toggle} type="button" className="waka-dock-tool" aria-label={say('worldComposeMore')} aria-haspopup="menu" aria-expanded={open} disabled={disabled}
+      onMouseDown={event=>event.preventDefault()}
       onClick={()=>setOpen(value=>!value)}><HomeActionIcon kind="more"/></button>
     {open?<span className="chat-more-menu" role="menu">
       <button type="button" role="menuitem" autoFocus onMouseDown={event=>event.preventDefault()} onClick={()=>{setOpen(false);onFile();}}><HomeActionIcon kind="file"/>{say('worldAddFile')}</button>

@@ -1,5 +1,6 @@
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, type HTMLAttributes, type KeyboardEvent } from "react";
 import { keyboardUp } from "../lib/use-page-follows-keyboard";
+import { PAGE_LEAVING_EVENT } from "../lib/veil";
 
 interface DialogSurfaceProps extends HTMLAttributes<HTMLDivElement> {
   onClose: () => void;
@@ -189,6 +190,8 @@ export function leaveAsModal(then: () => void, from?: Element | null): void {
      timer); it is the same leave, so it is ignored. */
   if (node.dataset.leaving) return;
   node.dataset.leaving = "1";
+  /* The world under a veiled page comes back now, as the page goes. */
+  node.dispatchEvent(new CustomEvent(PAGE_LEAVING_EVENT, { bubbles: true }));
   window.setTimeout(() => {
     /* AND IF THE PAGE IS STILL HERE AFTERWARDS — a close that waits on
        something that failed — it comes back rather than staying on screen

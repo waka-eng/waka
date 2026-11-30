@@ -275,6 +275,7 @@ import "../styles/home.css";
    rendered with no styling at all for one commit. A surface that moves has to
    bring its sheet. */
 import "../styles/chat.css";
+import { PAGE_LEAVING_EVENT, veilElement, whenVeiled } from '../lib/veil';
 
 /**
  * How many dates the dial will list before it rolls up a grain — days to
@@ -614,9 +615,6 @@ const KEEP_PROV = [".jar-prov-room", ".jar-panel"] as const;
 /** The world's lines about there being little or nothing kept yet. */
 const NOTHING_LINES: ReadonlySet<MessageKey> = new Set<MessageKey>(['worldSayEmpty1', 'worldSayEmpty2', 'worldSayQuiet1', 'worldSayQuiet2', 'worldSayQuiet3', 'worldSayYoung1', 'worldSayYoung2']);
 
-/** How long a page's veil takes to come in (`--veil-ms` in system.css):
-    the world sets its creature aside only after it. */
-const VEIL_MS = 260;
 
 export default function HomePage(): JSX.Element {
   /* No gate. This is home now — it is what a signed-in person lands on, in
@@ -2411,17 +2409,32 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      rest. Back unparks at once, before the veil goes.
      Reduced motion: at once. */
   const [veiled, setVeiled] = useState(false);
-  /* Only save and a chat stand on the veil; every other page covers the
-     world as it always did. */
-  const veilPage = Boolean(viewNavigation.view?.compose || viewNavigation.view?.conversationId) && !viewNavigation.view?.open;
+  /* Save, a chat and Past chats stand on the veil (the same pages chat.css
+     and claims.css draw it for); every other page covers the world as it
+     always did. */
+  const veilPage = (Boolean(making) && !viewNavigation.view?.open) || viewNavigation.view?.open === 'conversations';
+  /* AND A LEAVE GIVES IT BACK AT ITS START (Escape, `leaveAsModal`): the
+     world comes back as the page and its veil fade, not after. */
+  const [pageLeaving, setPageLeaving] = useState(false);
   useEffect(() => {
+    /* A leave that never finishes brings its page back (`leaveAsModal`, 1.5s);
+       the world goes aside again with it. */
+    let back = 0;
+    const leaving = () => { setPageLeaving(true); window.clearTimeout(back); back = window.setTimeout(() => setPageLeaving(false), 1600); };
+    document.addEventListener(PAGE_LEAVING_EVENT, leaving);
+    return () => { document.removeEventListener(PAGE_LEAVING_EVENT, leaving); window.clearTimeout(back); };
+  }, []);
+  /* Before paint, so the page's creature is never drawn beside the world's. */
+  useLayoutEffect(() => {
+    setPageLeaving(false);
     if (!canvasCovered) { setVeiled(false); return undefined; }
     if (!veilPage) { setVeiled(true); return undefined; }
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { setVeiled(true); return undefined; }
-    const timer = window.setTimeout(() => setVeiled(true), VEIL_MS);
-    return () => window.clearTimeout(timer);
-  }, [canvasCovered, veilPage]);
-  const bodyCovered = canvasCovered && (veiled || !veilPage);
+    /* The page's own creature shows (`data-veiled`, chat.css) only once the
+       world's is aside. */
+    const node = veilElement();
+    return whenVeiled(node, () => { const page = node?.isConnected ? node : veilElement(); if (page) page.dataset.veiled = '1'; setVeiled(true); });
+  }, [canvasCovered, veilPage, viewNavigation.view?.open, viewNavigation.view?.conversationId]);
+  const bodyCovered = canvasCovered && !pageLeaving && (veiled || !veilPage);
   asideRef.current = bodyCovered || walkingHome;
   /* The walk in takes the body this frame; the world lets its glow go down
      the settle curve rather than switching it off (`SimApi.settleOut`).
@@ -12244,7 +12257,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           bottom bar should stay at the same exact placement"): the page's
           own bar stands on this line, so this one stays to fade its contents
           out where they are (and in again on Back), never reachable. */}
-      {phase === 'ready' && (atNowView || ((viewNavigation.view?.compose || viewNavigation.view?.conversationId) && !viewNavigation.view?.open && !viewNavigation.view?.principleId)) && !reviewing && !savedNoteOpen && !viewNavigation.view?.sharePrinciple ? (
+      {phase === 'ready' && (atNowView || (making && !viewNavigation.view?.open && !viewNavigation.view?.principleId)) && !reviewing && !savedNoteOpen && !viewNavigation.view?.sharePrinciple ? (
         <HomeBar locale={locale} away={backgroundHidden}
           /* THE SAME PILL ON AN AGENT'S WALL, saving into the agent (nav
              system: the Kept list's "Keep a thought" was the web's one way
