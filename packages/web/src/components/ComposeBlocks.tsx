@@ -165,7 +165,9 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
   /** What each field held when it was last measured. */
   const measured = useRef(new Map<string, string>());
   const mounted = useRef(true);
-  useEffect(() => () => { mounted.current = false; }, []);
+  /* Set on every mount, not only the first: StrictMode (and any remount)
+     runs this cleanup and then the effect again. */
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const linkAsk = useRef(0);
   const caret = useRef(props.text.length);
   const pending = useRef<number | null>(null);
@@ -223,6 +225,8 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
       measured.current.set(key, node.value); fit(node);
     }
     for (const key of measured.current.keys()) if (!nodes.current.has(key)) measured.current.delete(key);
+    /* A field gone takes its ref callback with it. */
+    for (const key of refs.current.keys()) if (!nodes.current.has(key)) refs.current.delete(key);
     const at = pending.current;
     if (at === null) return;
     pending.current = null;

@@ -12,7 +12,7 @@
  * holds the clipboard's answer back. `ComposeBlocks` runs unchanged under a
  * wrapper that holds the draft the way the draft store does.
  */
-import { act, useRef, useState } from 'react';
+import { act, StrictMode, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -283,6 +283,18 @@ describe('the page, drawn', () => {
     const before = texts.length;
     await act(async () => { answer('https://example.com/b'); await Promise.resolve(); });
     expect(texts.length, 'a link was written after Save').toBe(before);
+  });
+
+  /* Code review, 2026-11-30: under StrictMode the page mounts, unmounts and
+     mounts again; the clipboard's link must still land. */
+  it('lands the clipboard\'s link under StrictMode', async () => {
+    let answer!: (value: string) => void;
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { readText: () => new Promise<string>(resolve => { answer = resolve; }) } });
+    await act(async () => root.render(<StrictMode><Page key={shown += 1} initial={'A title\nfirst'} media={[]} /></StrictMode>));
+    await type(fields()[1]!, 'first\n/');
+    await act(async () => { [...host.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(node => node.textContent === 'Link')!.click(); });
+    await act(async () => { answer('https://example.com/strict'); await Promise.resolve(); });
+    expect(texts.at(-1)).toBe('A title\nfirst\nhttps://example.com/strict\n');
   });
 
   /* Code review, 2026-11-30: a field is measured whenever what it holds

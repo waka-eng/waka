@@ -4,17 +4,12 @@ import type { MessageKey } from './i18n';
 import { loadInspirationDraft, newInspirationDraft, settleInspirationMediaDraft, writeInspirationDraft,
   type InspirationDraft, type InspirationDraftMedia } from './inspiration-draft-store';
 import { profileStorageKey, readProfileText, writeProfileText, type ProfileStorageScope } from './profile-storage';
-import { forgetLegacyMarks, remapPlacements, type Placement } from './compose-blocks';
+import { forgetLegacyMarks, remapPlacements, samePlacements, type Placement } from './compose-blocks';
 
 /** The text journal's words, without a mark the first writing page left there. */
-/* A mark found there is taken out AT THE SOURCE, once, the moment it is
-   read (code review, 2026-11-30): a settle or restore that reads the
-   journal later never meets one. */
-const journal = (scope: ProfileStorageScope | null) => {
-  const raw = readProfileText(scope, 'draft'), clean = forgetLegacyMarks(raw);
-  if (clean !== raw) writeProfileText(scope, 'draft', clean);
-  return clean;
-};
+/* Read without a mark a first-version page left there. Pure: the journal
+   itself is cleaned once, in the load effect below. */
+const journal = (scope: ProfileStorageScope | null) => forgetLegacyMarks(readProfileText(scope, 'draft'));
 
 /** Failed durable writes stay queued for explicit retry. CAS conflicts never
  * overwrite another tab's words or files. `error` is a catalogue key (see
@@ -35,6 +30,10 @@ export function useInspirationDraft(scope: ProfileStorageScope | null) {
     live.current = seed; setDraft(seed); setLoadedPointer(pointer);
     setReady(false); setAvailable(false); setError('');
     if (!scope) { setReady(true); return () => { alive.current = false; generation.current += 1; }; }
+    /* A mark in the text journal is taken out AT THE SOURCE, once, before
+       any settle or restore reads it (code review, 2026-11-30). */
+    const raw = readProfileText(scope, 'draft');
+    if (forgetLegacyMarks(raw) !== raw) writeProfileText(scope, 'draft', forgetLegacyMarks(raw));
     let preferred: string | undefined;
     try { preferred = pointer ? sessionStorage.getItem(pointer) ?? undefined : undefined; } catch { /* recover by owner */ }
     void loadInspirationDraft(scope, preferred).then((stored) => {
@@ -93,7 +92,8 @@ export function useInspirationDraft(scope: ProfileStorageScope | null) {
   const updatePlacements = useCallback((update: (placements: Placement[], text: string) => Placement[]) => {
     const current = live.current;
     const placements = update(current.placements ?? [], current.text);
-    if (placements === current.placements) return;
+    /* Nothing to say, nothing written: no new revision for a no-op. */
+    if (samePlacements(placements, current.placements)) return;
     change(draft => ({ ...draft, placements: draft === current ? placements : update(draft.placements ?? [], draft.text) }));
   }, [change]);
   const setLinkText = useCallback((linkText:string) => {

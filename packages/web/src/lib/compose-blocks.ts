@@ -202,8 +202,18 @@ export function placedMediaIds(placements: readonly Placement[] | undefined): Se
 
 /** Placements without ids that no longer name draft media, and none empty. */
 export function prunePlacements(placements: readonly Placement[] | undefined, live: ReadonlySet<string>): Placement[] {
-  return (placements ?? []).map(placement => ({ ...placement, ids: placement.ids.filter(id => live.has(id)) }))
+  const list = (placements ?? []) as Placement[];
+  /* The same list back when nothing was removed, so nothing is rewritten. */
+  if (list.every(placement => placement.ids.length && placement.ids.every(id => live.has(id)))) return list;
+  return list.map(placement => ({ ...placement, ids: placement.ids.filter(id => live.has(id)) }))
     .filter(placement => placement.ids.length > 0);
+}
+
+/** Two lists of placements say the same thing (absent and empty alike). */
+export function samePlacements(a: readonly Placement[] | undefined, b: readonly Placement[] | undefined): boolean {
+  const x = a ?? [], y = b ?? [];
+  return x.length === y.length && x.every((placement, index) => placement.afterChar === y[index]!.afterChar
+    && placement.ids.length === y[index]!.ids.length && placement.ids.every((id, at) => id === y[index]!.ids[at]));
 }
 
 /**
