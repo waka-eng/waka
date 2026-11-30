@@ -161,14 +161,32 @@ describe("a signed-out visitor", () => {
     expect(page.querySelector(".onb-skip"), "Skip on the first screen").toBeNull();
   });
 
-  it("opens the sign-in beat from that line, and Back returns to the first screen", async () => {
+  it("opens the sign-in beat from that line; the foot line and Escape return to the first screen", async () => {
     const page = await render("/onboarding");
     await press("Sign in if you have an account");
     expect(page.querySelector("h1")?.textContent).toBe("Welcome back.");
     expect(page.textContent).toContain("Use email and password");
-    await act(async () => { page.querySelector<HTMLButtonElement>(".waka-surface-back")!.click(); });
+    expect(page.querySelector(".waka-surface-back"), "a back arrow came back to the corner").toBeNull();
+    await press("New here? Begin");
+    expect(page.textContent).toContain("Hi. I’m WAKA.");
+
+    await press("Sign in if you have an account");
+    expect(page.querySelector("h1")?.textContent).toBe("Welcome back.");
+    await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
     await flush();
     expect(page.textContent).toContain("Hi. I’m WAKA.");
+  });
+
+  it("keeps nothing in a corner: the language sits just above Begin, Skip under Next", async () => {
+    const page = await render("/onboarding");
+    const foot = page.querySelector(".onb-intro-foot")!;
+    const language = foot.querySelector('[role="radiogroup"]')!;
+    expect([...language.querySelectorAll('[role="radio"]')].map((radio) => radio.textContent)).toEqual(["English", "한국어"]);
+    expect(language.nextElementSibling?.textContent).toBe("Begin");
+    await press("Begin");
+    const skip = button("Skip");
+    expect(foot.contains(skip), "Skip left the foot").toBe(true);
+    expect(skip.previousElementSibling?.textContent).toBe("Next");
   });
 
   it("answers without an account: the answer is held on the device and nothing is sent", async () => {

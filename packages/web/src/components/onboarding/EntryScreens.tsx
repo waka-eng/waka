@@ -26,7 +26,7 @@ import { AppleSignInButton, appleErrorMessageKey, appleNeedsVerification } from 
 import { DoorWaysBack } from "../DoorWaysBack";
 import { GoogleSignInButton, oauthErrorMessageKey } from "../GoogleSignIn";
 import { LegalLinks } from "../LegalLinks";
-import { SurfaceHeader } from "../SurfaceHeader";
+import { useNativeBack } from "../SurfaceHeader";
 import { LoginForm, SignupForm } from "../../pages/Login";
 import { ApiError, fetchFirstVisitConfiguration } from "../../lib/api";
 import { useAuth } from "../../lib/auth-context";
@@ -118,13 +118,24 @@ export function SignInScreen({ locale }: { locale: SupportedLocale }): JSX.Eleme
   const passkeys = usePasskeysHere();
   const [open, setOpen] = useState(false);
   const returnTo = resolveRedirect(location);
+  /* NOTHING IN THE CORNERS (founder, 2026-11-30): no back arrow. The way
+     back to the first screen is "New here? Begin" in the foot, Escape, and
+     the platform's own back (the browser's, Android's button, the iOS edge
+     swipe through `useNativeBack`). */
+  const toFirstScreen = () => navigate("/onboarding");
+  useNativeBack(toFirstScreen, "/login");
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented) toFirstScreen(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const cancelled = code !== null && CANCELLED.has(code);
   const line = cancelled ? t(locale, "entryCancelled") : t(locale, "loginWelcome");
   const errorKey = cancelled ? "entryCancelledNote" : oauthLine(code);
   const note = errorKey ? t(locale, errorKey) : serverUnreachable ? t(locale, "loginNetworkError") : null;
   return (
     <main className="onb onb--lift onb-entry">
-      <SurfaceHeader locale={locale} className="onb-entry-head" back={{ kind: "back", onBack: () => navigate("/onboarding") }} />
       <div className="onb-stage">
         <Said sayKey={`signin-${code ?? ""}`} line={line} note={note} />
         <div className="onb-ways">
@@ -134,7 +145,7 @@ export function SignInScreen({ locale }: { locale: SupportedLocale }): JSX.Eleme
           <Unfolding locale={locale} open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)}>
             <LoginForm locale={locale} />
           </Unfolding>
-          <button type="button" className="onb-quiet" onClick={() => navigate("/onboarding")}>
+          <button type="button" className="onb-quiet" onClick={toFirstScreen}>
             {t(locale, "entryNewHere")}
           </button>
         </div>

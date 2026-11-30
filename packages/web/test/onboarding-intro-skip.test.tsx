@@ -47,5 +47,7 @@ it("steps forward on a swipe left and back on a swipe right", async () => {
   await act(async () => { pointer("pointerdown", 100); pointer("pointerup", 220); });
   expect(beat(), "a swipe right did not step back").toBe("0");
   for (let i = 0; i < 3; i += 1) await act(async () => host.querySelector<HTMLButtonElement>(".onb-intro-foot .onb-peb")!.click());
-  expect(host.querySelector(".onb-skip"), "Skip stood beside Start").toBeNull();
+  /* its room is kept so the scene never jumps, but it is gone and cannot be pressed */
+  const skip = host.querySelector<HTMLButtonElement>(".onb-skip");
+  expect(skip?.disabled && skip.classList.contains("onb-quiet--gone"), "Skip stood beside Start").toBe(true);
 });

@@ -206,20 +206,8 @@ export function OnboardingIntro({ locale, onDone, welcome }: { locale: Supported
     <main className={`onb onb-intro${leaving ? " onb-intro--leaving" : ""}`} data-beat={beat}
       onPointerDown={down} onPointerUp={up} onPointerCancel={() => { start.current = null; }}>
       <span className="onb-intro-glow" aria-hidden="true" />
-      {welcome && beat === 0 ? (
-        <div className="onb-lang" role="radiogroup" aria-label={say("profileLanguageLabel")} onPointerDown={event => event.stopPropagation()}>
-          {supportedLocales.map((option, at) => (
-            <span key={option.code} className="onb-lang-item">
-              {at ? <span className="onb-lang-dot" aria-hidden="true">·</span> : null}
-              <button type="button" role="radio" lang={option.code} aria-checked={locale === option.code}
-                className={`onb-lang-choice${locale === option.code ? " onb-lang-choice--on" : ""}`}
-                onClick={() => welcome.onLocale(option.code)}>{option.nativeLabel}</button>
-            </span>
-          ))}
-        </div>
-      ) : null}
-      {last || (welcome && beat === 0) ? null : <button type="button" className="onb-skip" onClick={skip} disabled={leaving}
-        onPointerDown={event => event.stopPropagation()}>{say("onboardingSkip")}</button>}
+      {/* NOTHING IN THE CORNERS (founder, 2026-11-30): the language and Skip
+          sit in the foot, beside the act they belong with. */}
       <div className="onb-stage">
         <div className="onb-fit" ref={ref}>
           <div className="onb-plate" style={{ ["--onb-fit" as string]: fit }}>
@@ -266,17 +254,38 @@ export function OnboardingIntro({ locale, onDone, welcome }: { locale: Supported
         </div>
         <div className="onb-foot onb-intro-foot">
           <Dots count={BEATS} on={beat + 1} className="onb-dots--center" />
+          {/* The language sits just above Begin on the first screen (it
+              relabels everything, so it is chosen before anything else); its
+              room is kept on every beat so the plate never changes size. */}
+          {welcome ? (
+            <div className={`onb-lang${beat === 0 ? "" : " onb-quiet--gone"}`} role="radiogroup" aria-label={say("profileLanguageLabel")}
+              aria-hidden={beat === 0 ? undefined : true} onPointerDown={event => event.stopPropagation()}>
+              {supportedLocales.map((option, at) => (
+                <span key={option.code} className="onb-lang-item">
+                  {at ? <span className="onb-lang-dot" aria-hidden="true">·</span> : null}
+                  <button type="button" role="radio" lang={option.code} aria-checked={locale === option.code}
+                    className={`onb-lang-choice${locale === option.code ? " onb-lang-choice--on" : ""}`}
+                    tabIndex={beat === 0 ? undefined : -1} disabled={beat !== 0}
+                    onClick={() => welcome.onLocale(option.code)}>{option.nativeLabel}</button>
+                </span>
+              ))}
+            </div>
+          ) : null}
           <button type="button" className="onb-peb onb-peb--lit" onClick={forward} disabled={leaving}
             onPointerDown={event => event.stopPropagation()}>
             {last ? say("onboardingStart") : welcome && beat === 0 ? say("onboardingBegin") : say("onboardingNext")}
           </button>
-          {/* Kept in the layout on every beat (hidden after the first), so
-              the plate above never changes size between beats. */}
-          {welcome ? (
-            <button type="button" className={`onb-quiet${beat === 0 ? "" : " onb-quiet--gone"}`} onClick={welcome.onSignIn}
-              disabled={leaving || beat !== 0} aria-hidden={beat === 0 ? undefined : true} tabIndex={beat === 0 ? undefined : -1}
+          {/* ONE QUIET LINE UNDER THE PEBBLE, never a corner: the sign-in line
+              on the first screen, Skip on the beats after it, and nothing
+              (its room kept) beside Start. */}
+          {welcome && beat === 0 ? (
+            <button type="button" className="onb-quiet" onClick={welcome.onSignIn} disabled={leaving}
               onPointerDown={event => event.stopPropagation()}>{say("onboardingSignInLine")}</button>
-          ) : null}
+          ) : (
+            <button type="button" className={`onb-quiet onb-skip${last ? " onb-quiet--gone" : ""}`} onClick={skip}
+              disabled={leaving || last} aria-hidden={last ? true : undefined} tabIndex={last ? -1 : undefined}
+              onPointerDown={event => event.stopPropagation()}>{say("onboardingSkip")}</button>
+          )}
         </div>
       </div>
     </main>
