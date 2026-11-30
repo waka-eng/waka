@@ -849,13 +849,13 @@ it('does not walk to Principles on → while a field has the key', async () => {
 /* A chat's Close is its bar's last row; the notepad's is the labelled Close
    in the corner, since its bar became the note bar (design E3). */
 const close = () => world.container.querySelector<HTMLButtonElement>('.waka-dock button.waka-dock-item--close')
-  ?? [...world.container.querySelectorAll<HTMLButtonElement>('.waka-surface-back')].find(node => node.getAttribute('aria-label') === 'Close') ?? null;
+  ?? [...world.container.querySelectorAll<HTMLButtonElement>('.waka-surface-back')].find(node => node.getAttribute('aria-label') === 'Close' || node.dataset.back === 'later') ?? null;
 /* "<" ON A NOTE WITH SOMETHING IN IT ASKS (founder, 2026-11-09): Keep as
    draft or Discard, in the creature's bubble. */
 const askAct = (label: string) => [...world.container.querySelectorAll<HTMLButtonElement>('.waka-note-ask .waka-note-ask-act')].find(node => node.textContent?.trim() === label) ?? null;
+/* LATER KEEPS THE DRAFT AND GOES, ASKING NOTHING (2026-11-30, the J boards). */
 const leaveKeepingDraft = async () => {
   await act(async () => close()!.click()); await settle();
-  await act(async () => askAct('Save as draft')!.click()); await settle();
 };
 const typeInNote = async (words: string) => {
   const field = world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')!;
@@ -873,7 +873,7 @@ it('makes a new note from Inspiration, and its Close goes home with the draft ke
   expect(field, 'Inspiration did not open a new note').toBeTruthy();
   expect(new URLSearchParams(location.search).get('compose')).toBe('1');
   expect(lit(), 'a new note lights a bar row, as if it were the archive').toBeNull();
-  expect(close()?.getAttribute('aria-label'), 'a new note offers no Close in its bar').toBe('Close');
+  expect(close()?.textContent, 'a new note offers no Later').toBe('Later');
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'half a thought');
     field!.dispatchEvent(new Event('input', { bubbles: true }));
@@ -881,10 +881,8 @@ it('makes a new note from Inspiration, and its Close goes home with the draft ke
   await settle();
 
   await act(async () => close()!.click()); await settle();
-  expect(new URLSearchParams(location.search).get('compose'), '"<" on a note with words left without asking').toBe('1');
-  expect(askAct('Save as draft'), '"<" on a note with words did not ask').not.toBeNull();
-  await act(async () => askAct('Save as draft')!.click()); await settle();
-  expect(new URLSearchParams(location.search).get('compose'), 'Save as draft did not leave the note').toBeNull();
+  expect(world.container.querySelector('.waka-note-ask'), 'Later asked before leaving').toBeNull();
+  expect(new URLSearchParams(location.search).get('compose'), 'Later did not leave the note').toBeNull();
   expect(open(), 'Close on a note went somewhere other than home').toBeNull();
   expect(world.container.querySelector('textarea.jar-composer-text'), 'the note is still up').toBeNull();
   expect(close(), 'home still offers a Close').toBeNull();
@@ -898,36 +896,31 @@ it('makes a new note from Inspiration, and its Close goes home with the draft ke
 it('leaves an empty note on "<" without asking', async () => {
   world = await mountWorld(FACTS, {routerTools: <RouterTools/>}); await settle();
   await act(async () => row('Save an inspiration').click()); await settle();
-  expect(world.container.querySelector('.jar-note-actions-trigger, .jar-inspiration-composer button[aria-label="More"]'), 'the ⋯ is back in the notepad header').toBeNull();
+  expect(world.container.querySelector('.jar-note-actions-trigger, .jar-inspiration-composer .waka-surface-head button[aria-label="More"]'), 'the ⋯ is back in the notepad header').toBeNull();
   await act(async () => close()!.click()); await settle();
   expect(world.container.querySelector('.waka-note-ask'), 'an empty note asked before leaving').toBeNull();
   expect(new URLSearchParams(location.search).get('compose'), '"<" did not leave an empty note').toBeNull();
 });
 
-it('asks on "<" with words; Escape stays, Save as draft keeps it, Discard removes it', async () => {
+/* LATER AND ESCAPE ARE ONE ACT (2026-11-30, the J boards): both keep the
+   words and go home, asking nothing. The question that offers Discard now
+   answers only a phone's system back (`useNativeBack` in the composer), and
+   is held in `inspiration-composer.test.tsx`. */
+it('keeps the words on Later and on Escape, asking nothing', async () => {
   world = await mountWorld(FACTS, {routerTools: <RouterTools/>}); await settle();
   await act(async () => row('Save an inspiration').click()); await settle();
   await typeInNote('a line worth keeping');
-  await act(async () => close()!.click()); await settle();
-  expect(world.container.querySelector('.waka-note-ask .waka-note-ask-q')?.textContent).toContain('Leave this inspiration?');
-  expect(document.activeElement, 'focus did not move to the first act').toBe(askAct('Save as draft'));
-  /* Escape puts the question away; the note stays, and focus goes to "<". */
-  await act(async () => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))); await settle();
-  expect(world.container.querySelector('.waka-note-ask'), 'Escape did not put the question away').toBeNull();
-  expect(new URLSearchParams(location.search).get('compose'), 'Escape on the question left the note').toBe('1');
-  expect(document.activeElement, 'focus did not go back to "<"').toBe(close());
-
   await leaveKeepingDraft();
+  expect(world.container.querySelector('.waka-note-ask'), 'Later asked').toBeNull();
   expect(new URLSearchParams(location.search).get('compose')).toBeNull();
   await act(async () => row('Save an inspiration').click()); await settle();
-  expect(world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')?.value, 'Save as draft lost the words').toBe('a line worth keeping');
-
-  await act(async () => close()!.click()); await settle();
-  await act(async () => askAct('Discard')!.click()); await settle();
-  expect(new URLSearchParams(location.search).get('compose'), 'Discard did not leave the note').toBeNull();
-  expect(document.body.textContent, 'Discard asked a second time').not.toContain('Discard this draft?');
+  const field = world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')!;
+  expect(field.value, 'Later lost the words').toBe('a line worth keeping');
+  await act(async () => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))); await settle();
+  expect(world.container.querySelector('.waka-note-ask'), 'Escape asked').toBeNull();
+  expect(new URLSearchParams(location.search).get('compose'), 'Escape did not leave like Later').toBeNull();
   await act(async () => row('Save an inspiration').click()); await settle();
-  expect(world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')?.value, 'Discard kept the words').toBe('');
+  expect(world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')?.value, 'Escape lost the words').toBe('a line worth keeping');
 });
 
 it('keeps archive navigation outside the composer, and reaches chat history from a chat', async () => {
@@ -1071,13 +1064,18 @@ it('gives a new note a labeled Save and separate Close, without archive navigati
     expect(world.container.querySelector('.jar-composer-body .waka-compose-page textarea.jar-composer-text'), 'the words are not on the page').toBeTruthy();
     const presses = [...bar.querySelectorAll<HTMLButtonElement>('.waka-note-bar-row button')].map(node => node.getAttribute('aria-label') ?? node.textContent?.trim());
     /* The phone's order (2026-11-30): Photos, Camera, Voice, Paste, File, Save. */
-    expect(presses).toEqual(['Add photo', 'Take a picture', 'Your voice', 'Paste', 'Add file', 'Save', 'Save as draft']);
+    /* Both widths' presses are in the row; the stylesheet shows a desk's
+       (Photos, Voice, Link, File, Later, Open as a page, Save) or a phone's
+       (Photos, Camera, Voice, Paste, More, Save). */
+    expect(presses).toEqual(['Add photo', 'Take a picture', 'Your voice', 'Paste', 'Add a link', 'More', 'Add file', 'Later', 'Open as a page', 'Save']);
     expect(row('Back')).toBeUndefined();
-    expect(close()?.getAttribute('aria-label'), 'the notepad has no Close apart from Save').toBe('Close');
+    expect(close()?.textContent, 'the notepad has no Later apart from Save').toBe('Later');
     expect(world.container.querySelector('nav.waka-dock'), 'a dock stands under the note bar').toBeNull();
     const save = world.container.querySelector<HTMLButtonElement>('.waka-dock-save')!;
     expect(save.getAttribute('aria-label')).toBe('Save');
-    expect(save.querySelector('svg[data-home-action-icon="keep"]'), 'Save is not the Save glyph (founder, 2026-11-12)').not.toBeNull();
+    /* THE PEBBLE (2026-11-30, the J boards): "Save" in words, never the disk. */
+    expect(save.textContent, 'Save is not the word Save').toBe('Save');
+    expect(save.querySelector('svg'), 'Save wears a glyph again').toBeNull();
     expect(save.disabled).toBe(true);
     const field = world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')!;
     await act(async () => {
@@ -1087,7 +1085,8 @@ it('gives a new note a labeled Save and separate Close, without archive navigati
     await settle();
     expect(save.disabled).toBe(false);
     expect(bar.querySelector('button.waka-dock-tool [data-home-action-icon="record"]'), 'the mic is not drawn as one').toBeTruthy();
-    expect(bar.querySelector('button[aria-haspopup="menu"]:not(.waka-save-more)'), 'a ＋ menu is back on the note bar').toBeNull();
+    /* A phone's More is the one menu (Link, File, Quote); no ＋ came back. */
+    expect([...bar.querySelectorAll('button[aria-haspopup="menu"]')].map(node => node.getAttribute('aria-label')), 'a ＋ menu is back on the note bar').toEqual(['More']);
   } finally {
     delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
   }

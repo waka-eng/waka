@@ -214,11 +214,9 @@ it('releases the microphone when the notepad closes', async () => {
 
   /* "NOW" IS THE WAY OUT OF THE NOTEPAD — the bar's first row, which keeps
      the words (`saveAsDraft`) and takes the page down. */
+  /* LATER KEEPS THE WORDS AND GOES (2026-11-30, the J boards): the way out
+     of the page is the word Later, and it asks nothing. */
   await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-surface-back')!.click());
-  await settle();
-  /* A note with words asks first (founder, 2026-11-09); Save as draft is
-     what "<" used to do on its own. */
-  await act(async () => [...world.container.querySelectorAll<HTMLButtonElement>('.waka-note-ask .waka-note-ask-act')].find(node => node.textContent === 'Save as draft')!.click());
   await settle();
   expect(world.container.querySelector('.jar-inspiration-composer'), 'the notepad is still open').toBeFalsy();
   expect(live.started, 'the engine is still transcribing into a page nobody is looking at').toBe(false);
@@ -395,8 +393,9 @@ it('dims Say it, and starts nothing, where the notepad could not keep the words'
    `inspiration-draft-hook.test.tsx` for it coming back). */
 it('starts Your voice from home on a blank page, not inside the kept draft', async () => {
   await openNotepad('xdfsdf');
-  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-surface-back')!.click()); await settle();
-  await act(async () => [...world.container.querySelectorAll<HTMLButtonElement>('.waka-note-ask .waka-note-ask-act')].find(node => node.textContent === 'Save as draft')!.click());
+  /* LATER KEEPS THE WORDS AND GOES (2026-11-30, the J boards): the way out
+     of the page is the word Later, and it asks nothing. */
+  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-surface-back')!.click());
   await settle();
   expect(world.container.querySelector('.jar-inspiration-composer'), 'the notepad is still open').toBeFalsy();
   const voice = [...world.container.querySelectorAll<HTMLButtonElement>('.waka-home-bar-door')].find(row => row.getAttribute('aria-label') === 'Save your voice');

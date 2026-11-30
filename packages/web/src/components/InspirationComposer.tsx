@@ -33,15 +33,16 @@
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { DialogSurface } from './DialogSurface';
-import { ComposeBlocks, type SlashChoice } from './ComposeBlocks';
-import { withoutMediaMarks } from '../lib/compose-blocks';
+import { SurfaceHeader, useNativeBack } from './SurfaceHeader';
+import { ComposeBlocks, type ComposeActions, type SlashChoice } from './ComposeBlocks';
+import { linkLineUrl, withoutMediaMarks } from '../lib/compose-blocks';
+import { pageDay } from '../lib/words';
 import { NoteBar, NoteBarAttach } from './NoteBar';
 import { ListeningView } from './ListeningView';
 import type { Dictation } from '../lib/use-dictation';
 import { ReadWordsQuote, type ReadWords } from './ImageWords';
 import type { FixOutcome } from '../lib/use-image-words';
 import { HomeActionIcon } from './HomeActionIcon';
-import { NotePage } from './NotePage';
 import { AuthoredSaveNotice } from './AuthoredSaveNotice';
 import {inspirationWithPendingLink} from '../lib/inspiration-input';
 import { fileSizeWords } from '../lib/api/file-accept';
@@ -501,7 +502,40 @@ export function InspirationComposer(props: {
      dragging out of the WINDOW gives a null `relatedTarget`, which
      `contains` reports as outside, so that case still clears. */
   const overheadOff = () => setOverhead(false);
-  return <DialogSurface className="jar-seek jar-inspiration-composer" modal={false} motion="modal" aria-label={say('worldCaptureInspiration')} onClose={props.onBack} escapeLeavesAsModal={false} data-jar-chrome="1"
+  /* ═══ A SMALL PAPER THAT OPENS INTO A PAGE (founder, 2026-11-30, the J
+     boards: "for both a quick thought and really writing") ═══════════════
+     A quick thought is a small paper floating on the night, with the bar
+     under it. It opens into the page once it is plainly more than a quick
+     thought: past about four lines, a second attachment, a quote or a link
+     card, or a press on "Open as a page" (which also makes room for a
+     title). Once open it stays open while the note is open; it never folds
+     back under somebody's hands. Motion carries the growth from where the
+     paper is (`claims.css`); with reduced motion it is simply there. */
+  const extras = props.media.filter(item => !item.id.startsWith('text-link:')).length;
+  const words = withoutMediaMarks(props.text);
+  const wordLines = words.split('\n');
+  const grown = wordLines.length > 4 || words.length > 220 || extras >= 2 || wordLines.some(line => line.startsWith('> ') || Boolean(linkLineUrl(line)));
+  const [opened, setOpened] = useState(grown);
+  useEffect(() => { if (grown) setOpened(true); }, [grown]);
+  /* The first line is a title only on the open page, and only when it is
+     short enough to be one: a long first paragraph stays words. */
+  const firstLine = props.text.split('\n')[0] ?? '';
+  const titled = opened && firstLine.length <= 80 && (props.text.includes('\n') || !firstLine);
+  const page = useRef<ComposeActions>(null);
+  const [more, setMore] = useState(false);
+  const later = () => { if (!discarding) props.onClose(); };
+  /** Whose page this is, when it is not the person's own, beside the day. */
+  /* THE SYSTEM'S BACK STILL ASKS. A phone's back gesture (Android's back,
+     iOS's edge swipe in the app) is a leave somebody did not choose by
+     pressing Later, so it keeps the old question: Save as draft, Discard or
+     Stay (`LeaveAsk`, through `onBack`). It is also where Discard lives now. */
+  useNativeBack(props.onBack, props.gesture ?? null);
+  const owner = (day: string) => props.owner ? `${props.owner} · ${day}` : day;
+  return <DialogSurface className="jar-seek jar-inspiration-composer" modal={false} motion="modal" aria-label={say('worldCaptureInspiration')}
+    /* ESCAPE IS LATER (2026-11-30): it keeps the draft and goes home, the same
+       as the word in the corner. */
+    onClose={asking ? stay : later} escapeLeavesAsModal={false} data-jar-chrome="1"
+    data-open={opened ? '1' : undefined}
     data-dropping={overhead ? '1' : undefined}
     onDragOver={event => {
       if (!event.dataTransfer.types.includes('Files')) return;
@@ -511,27 +545,23 @@ export function InspirationComposer(props: {
     onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) overheadOff(); }}
     onDragEnd={overheadOff}
     onDrop={event => { overheadOff(); if (event.dataTransfer.files.length) { event.preventDefault(); if (!blocked) props.onFiles([...event.dataTransfer.files]); } }}>
-    {/* ═══ THE TOP IS `NotePage`'S NOW, AND SO IS THE SAVED NOTE'S ═══════
-        Founder: "make sure that when I'm entering from create new
-        inspiration or my past inspiration, it's using the exact same
-        component, and I'm liking the new inspiration component a lot more."
-
-        The way back and the moment were written out here and again in
-        `SavesOverlay`, and the two copies had drifted apart in every
-        particular — see that component's header for the inventory. This
-        page is the one the founder prefers, so it is this page's chrome
-        that both now render.
-
-        Nothing trails the moment now: the "⋯" and its one item, Discard,
-        became the "<"'s question (see `LeaveAsk`). */}
     {/* ═══ AND NOW IT SAYS SO (founder, 2026-11-30, choosing "Dump
-        anything") ═══ The page lighting under a held file was too quiet to
-        read as a promise: a soft dashed line over the whole page, with the
-        one sentence that says what it takes, while something is held over
-        it and only then. */}
+        anything") ═══ A soft dashed line over the whole page, with the one
+        sentence that says what it takes, while something is held over it
+        and only then. */}
     {overhead ? <div className="waka-compose-drop" aria-hidden="true"><span>{say('worldComposeDrop')}</span></div> : null}
-    <NotePage locale={props.locale} whenMs={when.current} owner={props.owner} back={{ kind: 'close', onBack: props.onBack }} gesture={props.gesture}>
-    <div ref={bodyRef} className="jar-composer-body">
+    {/* ═══ NO CORNER X (2026-11-30) ═══ "Later" stands where the X stood on a
+        phone and keeps the draft; on a desk it is in the bar, and Escape is
+        Later too. The day is the page's own first line on a desk and the
+        phone's top corner: the shared header, whose way out says "Later"
+        here (`SurfaceHeader`'s 'later'), hidden on a desk where Later is in
+        the bar. */}
+    <SurfaceHeader className="waka-compose-head" locale={props.locale} back={{ kind: 'later', onBack: later }} gesture={null}
+      srTitle={owner(pageDay(when.current, props.locale))}
+      right={<span className="waka-surface-when waka-compose-day waka-compose-day--short" aria-hidden="true">{owner(pageDay(when.current, props.locale, true))}</span>} />
+    <div ref={bodyRef} className="jar-composer-body" data-open={opened ? '1' : undefined}>
+    <div className="waka-compose-paper">
+    <span className="waka-compose-day waka-compose-day--long">{owner(pageDay(when.current, props.locale))}</span>
     {/* A share from another app (F5) still offers its two acts. */}
     {props.arrival && !props.media.some(item => item.type === 'image') ? <div className="waka-note-arrival">
       <button type="button" className="waka-note-arrival-act" onClick={() => [...(bodyRef.current?.querySelectorAll<HTMLTextAreaElement>('.waka-compose-field') ?? [])].pop()?.focus()}>{say('worldShareAddNote')}</button>
@@ -539,12 +569,11 @@ export function InspirationComposer(props: {
     </div> : null}
     {/* ═══ THE PAGE (founder, 2026-11-30: "a notion page where I really want
         to fill it in", "make it easy to dump anything") ═══════════════════
-        The date over it, an optional big first line, the words, and every
+        The words, an optional big first line once it is a page, and every
         picture, link, recording and file where it was added. See
-        `ComposeBlocks` and `lib/compose-blocks.ts`. The tiles are the same
-        `MediaTile` the shelf used, so every label, retry and play press is
-        unchanged; they now sit in the words instead of under them. */}
+        `ComposeBlocks` and `lib/compose-blocks.ts`. */}
     {props.listening ? null : <ComposeBlocks text={props.text} media={props.media} locale={props.locale} readOnly={blocked}
+      titled={titled} actions={page}
       inputRef={props.inputRef} onText={props.onText} onKeyDown={props.onKeyDown}
       onFiles={files => { if (!blocked) props.onFiles(files); }}
       onSlash={slash}
@@ -650,6 +679,12 @@ export function InspirationComposer(props: {
         button cannot live in a status line. It renders only with that
         error, so it is absent from every normal note. */}
     {props.draftConflict ? <button type="button" onClick={props.onForkDraft}>{say('worldComposerSeparateDraft')}</button> : null}
+    </div>
+    {/* THE WHISPER, while it is a quick note: what makes it a page. */}
+    {opened || props.listening ? null : <p className="waka-compose-whisper">
+      <span className="waka-compose-whisper--desk">{say('worldComposeWhisper')}</span>
+      <span className="waka-compose-whisper--phone">{say('worldComposeWhisperPhone')}</span>
+    </p>}
     {/* ═══ THE NOTE BAR: ONE SMALL PILL, CENTRED UNDER THE WORDS ═════════
         The mic and the attach glyphs at its start, the transient state
         between, Keep at its end. Nothing in it fills. */}
@@ -661,24 +696,46 @@ export function InspirationComposer(props: {
       failed={discardFailed} failedLabel={say('worldDiscardInspirationFailed')}
       onKeep={props.onClose} onDiscard={() => { void discardNow(); }} onStay={stay} /> : null}
     {props.listening ? <ListeningView creature={false} locale={props.locale} words={withoutMediaMarks(props.text)} onDone={props.listening.onDone} dictation={props.listening.dictation} /> : <NoteBar
-      /* ONE ROW, IN THE ORDER A PHONE REACHES FOR THEM (2026-11-30):
-         Photos, Camera, Voice, Paste, File, then Save at the end. On a phone
-         the row sits on the keyboard (see `--compose-keyboard` in the
-         stylesheet); on a desktop it is the same row under the page. */
+      /* ONE ROW, TWO SETS (2026-11-30, the J boards). A phone, in the order
+         it reaches for them: Photos, Camera, Voice, Paste, More (Link, File,
+         Quote), then Save. A desk: Photos, Voice, Link, File, then "Open as
+         a page" while it is a quick note, or Later once it is a page, then
+         Save. The stylesheet shows each set at its width; every press is
+         the same element on both. */
       tools={props.noteBar ? <>
         <NoteBarAttach photoLabel={say('worldAddPhoto')} fileLabel={say('worldAddFile')} disabled={blocked} multiple
-          cameraLabel={say('worldComposeCamera')} openers={attach}
+          cameraLabel={say('worldComposeCamera')} openers={attach} cameraClassName="waka-compose-phone" fileClassName="waka-compose-desk"
           between={<>
             <span ref={micBox} className="waka-compose-mic">{props.noteBar.mic}</span>
-            <button type="button" className="waka-dock-tool" aria-label={say('worldComposePaste')} disabled={blocked}
+            <button type="button" className="waka-dock-tool waka-compose-phone" aria-label={say('worldComposePaste')} disabled={blocked}
               onMouseDown={event => event.preventDefault()} onClick={() => { void pasteFromClipboard(); }}><HomeActionIcon kind="paste" /></button>
+            <button type="button" className="waka-dock-tool waka-compose-desk" aria-label={say('worldComposeAddLink')} disabled={blocked}
+              onMouseDown={event => event.preventDefault()} onClick={() => page.current?.add('link')}><HomeActionIcon kind="link" /></button>
+            <span className="waka-compose-more waka-compose-phone">
+              <button type="button" className="waka-dock-tool" aria-label={say('worldComposeMore')} aria-haspopup="menu" aria-expanded={more} disabled={blocked}
+                onMouseDown={event => event.preventDefault()} onClick={() => setMore(open => !open)}><HomeActionIcon kind="more" /></button>
+              {more ? <span className="waka-compose-more-menu" role="menu"
+                onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setMore(false); } }}>
+                <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); page.current?.add('link'); }}><HomeActionIcon kind="link" />{say('worldComposeSlashLink')}</button>
+                <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); attach.current?.files(); }}><HomeActionIcon kind="file" />{say('worldComposeSlashFile')}</button>
+                <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); page.current?.add('quote'); }}><HomeActionIcon kind="quote" />{say('worldComposeSlashQuote')}</button>
+              </span> : null}
+            </span>
           </>}
           onPhotos={props.onFiles} onFiles={props.onDocuments} />
       </> : null}
       state={props.noteBar?.state}
-      action={props.noteBar?.save} />}
+      action={props.noteBar ? <>
+        {/* LATER IS ALWAYS IN REACH ON A DESK (Law 2): the board shows it
+            only once the page has opened, but the quick paper needs a visible
+            way out too, and the header that carries it on a phone is hidden
+            here. */}
+        <button type="button" className="waka-compose-later waka-compose-desk" onClick={later}>{say('worldComposeLater')}</button>
+        {opened ? null : <button type="button" className="waka-dock-tool waka-compose-desk" aria-label={say('worldComposeOpenPage')} disabled={blocked}
+            onMouseDown={event => event.preventDefault()} onClick={() => { setOpened(true); page.current?.addTitle(); }}><HomeActionIcon kind="expand" /></button>}
+        {props.noteBar.save}
+      </> : null} />}
     </div>
-    </NotePage>
     {/* THE PILL IN THE BOTTOM-LEFT CORNER IS GONE, AND SO IS THE CORNER.
         Founder, twice, about that corner — "I don't like this thing on the
         left" — and about the shape of the bottom of the screen: "this

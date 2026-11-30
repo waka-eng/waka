@@ -954,5 +954,11 @@
   "worldComposeCamera": "사진 찍기",
   "worldComposePaste": "붙여 넣기",
   "worldComposeRemoveLink": "{site} 링크 빼기",
-  "worldCloseTo": "비슷한 메모"
+  "worldCloseTo": "비슷한 메모",
+  "worldComposeLater": "나중에",
+  "worldComposeOpenPage": "페이지로 펼치기",
+  "worldComposeAddLink": "링크 넣기",
+  "worldComposeMore": "더 보기",
+  "worldComposeWhisper": "계속 쓰거나 제목을 붙이면 페이지로 펼쳐져요",
+  "worldComposeWhisperPhone": "계속 쓰면 페이지로 펼쳐져요"
 }

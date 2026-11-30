@@ -17,7 +17,7 @@
  * arrive where they were put, the "/" menu opens under the line that asked
  * for it. Nothing else changes on screen (Law 6).
  */
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { Fragment, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { blockAt, composeBlocks, editBlock, isEditable, linkLineUrl, linkSite, placeMedia, placedMediaIds, pruneMediaMarks, slashAt,
   type ComposeBlock, type EditableBlock } from '../lib/compose-blocks';
 import type { InspirationDraftMedia } from '../lib/inspiration-draft-store';
@@ -96,6 +96,18 @@ export interface ComposeBlocksProps {
   afterFirstPicture?: ReactNode;
   removeLinkLabel: (site: string) => string;
   onSlash: (choice: Exclude<SlashChoice, 'quote' | 'link'>) => void;
+  /** False while the page is a quick note: the first line is words like the
+      rest, not a title (2026-11-30, the J boards). Default true. */
+  titled?: boolean;
+  /** The bar's Link, More and "Open as a page" act on the page through this. */
+  actions?: Ref<ComposeActions>;
+}
+
+export interface ComposeActions {
+  /** A quote or a link on a new line at the caret (an empty line takes it). */
+  add: (choice: 'quote' | 'link') => void;
+  /** Room for a title above the words, and the caret in it. */
+  addTitle: () => void;
 }
 
 /**
@@ -103,6 +115,7 @@ export interface ComposeBlocksProps {
  * the caret was on; several at once share one line, drawn as a grid.
  */
 export function ComposeBlocks(props: ComposeBlocksProps) {
+  const titled = props.titled ?? true;
   const say = (key: Parameters<typeof t>[1]) => t(props.locale, key);
   /* THE LINE BEING TYPED IS NEVER A CARD. Typing "https://…" turns into a
      card only once the caret has left the line (Enter, or a paste that
@@ -178,11 +191,27 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
   useLayoutEffect(() => {
     if (opened.current) return;
     opened.current = true;
-    const editable = blocks.map((block, index) => ({ block, index })).filter(entry => isEditable(entry.block));
-    const target = props.text.trim() ? editable[editable.length - 1] : editable[0];
-    const node = target ? fields.current.get(target.index) : undefined;
+    /* Only the fields drawn: a quick note draws no empty field under its line. */
+    const drawn = [...fields.current.keys()].sort((a, b) => a - b);
+    const at = props.text.trim() ? drawn[drawn.length - 1] : drawn[0];
+    const node = at === undefined ? undefined : fields.current.get(at);
     if (node) { assignRef(props.inputRef, node); node.focus({ preventScroll: true }); caret.current = props.text.length; }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useImperativeHandle(props.actions, () => ({
+    add: choice => {
+      const at = Math.min(caret.current, live.current.length), text = live.current;
+      const start = text.lastIndexOf('\n', at - 1) + 1;
+      const end = text.indexOf('\n', at) === -1 ? text.length : text.indexOf('\n', at);
+      if (start === end) { fill(choice, { start, end }); return; }
+      /* A line with words keeps them; the new line goes under it. */
+      fill(choice, { start: end + 1, end: end + 1 }, text.slice(0, end) + '\n' + text.slice(end));
+    },
+    addTitle: () => {
+      const text = live.current;
+      write(text.startsWith('\n') ? text : '\n' + text, 0);
+    },
+  }));
 
   const editableIndexes = blocks.flatMap((block, index) => isEditable(block) ? [index] : []);
   const focusBlock = (index: number, where: 'start' | 'end') => {
@@ -193,24 +222,26 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
     node.setSelectionRange(at, at);
   };
 
-  const pick = (choice: SlashChoice, block: EditableBlock) => {
-    const at = caret.current;
-    const line = slashAt(props.text, at);
+  const pick = (choice: SlashChoice) => {
+    const line = slashAt(props.text, caret.current);
     setSlash(null);
-    if (!line) return;
+    if (line) fill(choice, line);
+  };
+  /** Puts a quote, a link, or the room for a picture/file/recording on the
+      line from `start` to `end` (the "/" line, or a new one). */
+  const fill = (choice: SlashChoice, line: { start: number; end: number }, base = props.text) => {
     const replace = (value: string, caretAfter: number) => {
-      const next = props.text.slice(0, line.start) + value + props.text.slice(line.end);
+      const next = base.slice(0, line.start) + value + base.slice(line.end);
       write(next, line.start + caretAfter);
     };
-    void block;
     if (choice === 'quote') { replace('> ', 2); return; }
     if (choice === 'link') {
       /* A link on the clipboard is pasted as its card; otherwise the line
          waits for one to be typed or pasted. */
-      const fill = (url: string | null) => url ? replace(`${url}\n`, url.length + 1) : replace('https://', 'https://'.length);
+      const put = (url: string | null) => url ? replace(`${url}\n`, url.length + 1) : replace('https://', 'https://'.length);
       const reading = navigator.clipboard?.readText?.();
-      if (!reading) { fill(null); return; }
-      void reading.then(value => fill(linkLineUrl(value.trim()) ? value.trim() : null), () => fill(null));
+      if (!reading) { put(null); return; }
+      void reading.then(value => put(linkLineUrl(value.trim()) ? value.trim() : null), () => put(null));
       return;
     }
     replace('', 0);
@@ -226,7 +257,7 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
         const step = event.key === 'ArrowDown' ? 1 : -1;
         setSlash({ active: (slash.active + step + SLASH_CHOICES.length) % SLASH_CHOICES.length }); return;
       }
-      if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); pick(SLASH_CHOICES[slash.active]!, block); return; }
+      if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); pick(SLASH_CHOICES[slash.active]!); return; }
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setSlash(null); return; }
     }
     const at = node.selectionStart, collapsed = node.selectionStart === node.selectionEnd;
@@ -331,8 +362,13 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
           }} />;
       }
       const kind = block.kind;
-      const placeholder = kind === 'title' ? say('worldComposeTitlePlaceholder')
-        : index === firstBody && bodyEmpty ? say('worldComposeBodyPlaceholder') : undefined;
+      /* A QUICK NOTE HAS NO TITLE: its first line is words like the rest,
+         and nothing waits under it until there is a second line. */
+      if (!titled && kind === 'tail' && blocks.length === 2 && blocks[0]!.kind === 'title') return null;
+      const asTitle = kind === 'title' && titled;
+      const placeholder = asTitle ? say('worldComposeTitlePlaceholder')
+        : kind === 'title' ? (props.text ? undefined : say('worldComposeBodyPlaceholder'))
+        : index === firstBody && bodyEmpty && titled ? say('worldComposeBodyPlaceholder') : undefined;
       return <div key={key} className="waka-compose-block">
         <textarea
           ref={node => { if (node) fields.current.set(index, node); else fields.current.delete(index); }}
@@ -341,11 +377,11 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
              focus and caret, the share that lands in the notepad, the tests
              that type into it. A value written there is the whole text from
              its start, as it always was. */
-          className={`waka-compose-field ${FIELD_CLASS[kind]}${index === editableIndexes[0] ? ' jar-mouth-field jar-composer-text' : ''}`}
+          className={`waka-compose-field ${FIELD_CLASS[kind === 'title' && !titled ? 'text' : kind]}${index === editableIndexes[0] ? ' jar-mouth-field jar-composer-text' : ''}`}
           rows={1} value={block.value} readOnly={props.readOnly} spellCheck
-          aria-label={kind === 'title' ? say('worldComposeTitle') : say('worldCaptureInspiration')}
+          aria-label={asTitle ? say('worldComposeTitle') : say('worldCaptureInspiration')}
           placeholder={placeholder}
-          enterKeyHint={kind === 'title' ? 'next' : undefined}
+          enterKeyHint={asTitle ? 'next' : undefined}
           onFocus={event => { assignRef(props.inputRef, event.currentTarget); }}
           onSelect={event => { caret.current = editBlock(props.text, block, event.currentTarget.value, event.currentTarget.selectionStart).caret - (kind === 'tail' ? 1 : 0); }}
           onChange={event => {
@@ -356,7 +392,7 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
           onPaste={event => paste(event, block)}
           onBlur={() => { setSlash(null); }} />
         {slash && blockAt(blocks, caret.current)?.index === index ? <SlashMenu locale={props.locale} active={slash.active}
-          onHover={active => setSlash({ active })} onPick={choice => pick(choice, block)} /> : null}
+          onHover={active => setSlash({ active })} onPick={choice => pick(choice)} /> : null}
       </div>;
   }
 }

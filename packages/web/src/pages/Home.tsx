@@ -5266,6 +5266,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      2026-11-09): Keep as draft or Discard, in the creature's bubble on the
      notepad (`LeaveAsk` in `InspirationComposer`). An empty note just leaves. */
   const [leaveAsking, setLeaveAsking] = useState(false);
+  const leaveAskingRef = useRef(leaveAsking); leaveAskingRef.current = leaveAsking;
   useEffect(() => { if (!mouthOpen) setLeaveAsking(false); }, [mouthOpen]);
   /* Forgotten by the two ways a note ends — kept, or folded away as a
      draft — and not by the notepad merely being closed, which it also is
@@ -5968,6 +5969,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     catch (reason) { sayMouthProblem(draftProblem(reason)); }
   };
 
+  const saveAsDraftRef = useRef(saveAsDraft); saveAsDraftRef.current = saveAsDraft;
   const onMouthKey = useCallback(
     (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
       /* The world's keyboard lives on `window` and claims the arrows, Escape
@@ -5977,9 +5979,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
       e.stopPropagation();
       if (e.key === "Escape") {
         e.preventDefault();
-        /* ESCAPE IS THE "<" (nav system R3): the same handler, so a note
-           with something in it asks Keep as draft / Discard here too. */
-        backPageRef.current();
+        /* ESCAPE IS LATER (2026-11-30, the J boards): it keeps the draft and
+           goes home, as the word "Later" does. A question already open is
+           put away instead. */
+        if (leaveAskingRef.current) { setLeaveAsking(false); return; }
+        saveAsDraftRef.current();
         return;
       }
       if (e.key !== "Enter") return;
@@ -8172,24 +8176,15 @@ const RETRY_READ_LIMIT_MS = 20_000;
      save as draft option on this page. perhaps dropdown arrow next to save
      button and have save as draft as text") ═══ The arrow opens one word
      above it; the draft keeps the words and goes home. */
-  const [draftMenu, setDraftMenu] = useState(false);
-  useEffect(() => { if (!mouthOpen) setDraftMenu(false); }, [mouthOpen]);
+  /* ═══ THE SAVE PEBBLE (2026-11-30, the J boards) ═══ "Save" in words, an
+     outlined pebble with a lit edge, never filled and never the disk.
+     "Save as draft" under a chevron went with it: "Later", in the corner on
+     a phone and beside Save on the page, keeps the draft. */
   const noteBarSave = (
-    <span className="waka-save-split">
-      <button type="button" className="waka-dock-tool waka-dock-tool--keep waka-dock-save waka-note-bar-action"
-        aria-label={say('worldKeep')}
-        title={whyNotKeeping ? say(whyNotKeeping) : say('worldKeep')}
-        disabled={!composerCanKeep}
-        onClick={() => { void keepIt(); }}><HomeActionIcon kind="keep" /></button>
-      <button type="button" className="waka-save-more" aria-label={say('worldLeaveKeepDraft')} aria-haspopup="menu" aria-expanded={draftMenu}
-        disabled={!composerHasWords} onClick={() => setDraftMenu(open => !open)}>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6" /></svg>
-      </button>
-      {draftMenu ? <span className="waka-save-menu" role="menu"
-        onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setDraftMenu(false); } }}>
-        <button type="button" role="menuitem" autoFocus onClick={() => { setDraftMenu(false); saveAsDraft(); }}>{say('worldLeaveKeepDraft')}</button>
-      </span> : null}
-    </span>
+    <button type="button" className="waka-dock-tool waka-dock-tool--keep waka-dock-save waka-note-bar-action waka-compose-save"
+      aria-label={say('worldKeep')} title={whyNotKeeping ? say(whyNotKeeping) : undefined}
+      disabled={!composerCanKeep}
+      onClick={() => { void keepIt(); }}>{say('worldKeep')}</button>
   );
   const noteBarState = (<>
                 {/* (Dictation has no line here: while it listens the bar is
@@ -10540,7 +10535,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
                   charSay === say('worldBubbleKept') && keptReaction ? <span key={keptReaction} className="jar-char-bubble-reaction">{keptReaction}</span> : companionLine}</span>}
                 {charSay === say('worldBubbleKept') && keptReaction && closeToShown ? (
                   <button type="button" className="jar-char-bubble-close-to" data-close-to={closeToShown.id}
-                    onClick={() => { setSavesFocus({ label: say('worldCloseTo'), ids: [closeToShown.id] }); openOverHome('saves'); }}>
+                    /* OPENS THAT SAVE, as the days card opens one: its own
+                       address (`?open=saves&note=`), so Back steps to the days
+                       and the browser's Back returns here. */
+                    onClick={() => { const nav = viewNavigationRef.current;
+                      nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', note: closeToShown.id, compose: false, conversationId: null }); }}>
                     <span className="jar-char-bubble-close-to-of">{say('worldCloseTo')}</span>
                     {closeToShown.photoId ? <SavedPhoto id={closeToShown.photoId} className="jar-char-bubble-close-to-photo" /> : null}
                     <span className="jar-char-bubble-close-to-words">{closeToShown.words}</span>

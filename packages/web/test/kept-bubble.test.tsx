@@ -16,6 +16,7 @@
  * timers and the save pipeline are the shipped ones.
  */
 import { act } from 'react';
+import { useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, pressHomeBar, type MountedWorld } from './helpers/render-home';
@@ -59,6 +60,8 @@ vi.mock('../src/lib/api/conversations', async original => ({ ...await original<t
 
 void ApiError;
 let world: MountedWorld | undefined;
+let address = '';
+function Address() { address = useLocation().search; return null; }
 beforeAll(() => { installCanvasStub(); setViewport(390, 844); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 const REACTION = 'Glued the chair yourself. What was it like?';
 beforeEach(() => {
@@ -251,7 +254,7 @@ it('shows the earlier save the reaction noticed, under the line, and opens it on
   vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'ready', line: 'The quiet again. Like the lake last week.', connectsTo: ['kept'] });
   vi.mocked(fetchInspiration).mockReset().mockResolvedValue({ id: 'kept', profileId: 'profile-viewer', text: EARLIER, kind: 'note', source: 'app', visibility: 'private',
     attachments: [], reflections: [], createdAt: new Date(Date.now() - 86_400_000).toISOString(), updatedAt: new Date().toISOString() } as never);
-  world = await mountWorld(FACTS); await settle();
+  world = await mountWorld(FACTS, { routerTools: <Address /> }); await settle();
   await saveWords('Sat by the water.');
   await settle(400, 6);
   const chip = world.container.querySelector<HTMLButtonElement>('.jar-char-bubble-close-to');
@@ -261,6 +264,9 @@ it('shows the earlier save the reaction noticed, under the line, and opens it on
   expect(vi.mocked(fetchInspiration).mock.calls.map(call => call[0]), 'it read more than the one save').toEqual(['kept']);
   await act(async () => chip!.click()); await settle();
   expect(world.container.querySelector('.jar-char-bubble-close-to'), 'the press did not open the save').toBeNull();
+  /* It opens THAT save, at its own address, the way the days card opens one. */
+  const at = new URLSearchParams(address);
+  expect([at.get('open'), at.get('note')], 'the press did not open the save it names').toEqual(['saves', 'kept']);
 });
 
 it('shows no "close to" when the line cited nothing', async () => {

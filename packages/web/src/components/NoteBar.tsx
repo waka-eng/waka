@@ -75,6 +75,10 @@ export function NoteBarAttach(props: {
   /** The notepad's camera (2026-11-30): the phone's camera straight into
       the same photo path. Absent: no camera press. */
   cameraLabel?: string;
+  /** Extra classes on the camera and file presses (the notepad shows each
+      at its own width). */
+  cameraClassName?: string;
+  fileClassName?: string;
   /** Presses that sit between the photo pair (the notepad's voice, paste). */
   between?: ReactNode;
   /** Opens the same choosers from somewhere else on the page (the "/" menu),
@@ -90,10 +94,10 @@ export function NoteBarAttach(props: {
   return <>
     <button type="button" className="waka-dock-tool" aria-label={props.photoLabel} title={props.title} disabled={props.disabled}
       onClick={() => photos.current?.click()}><HomeActionIcon kind="photo" /></button>
-    {props.cameraLabel ? <button type="button" className="waka-dock-tool" aria-label={props.cameraLabel} title={props.title} disabled={props.disabled}
+    {props.cameraLabel ? <button type="button" className={`waka-dock-tool${props.cameraClassName ? ` ${props.cameraClassName}` : ''}`} aria-label={props.cameraLabel} title={props.title} disabled={props.disabled}
       onClick={() => camera.current?.click()}><HomeActionIcon kind="camera" /></button> : null}
     {props.between}
-    {props.onFiles ? <button type="button" className="waka-dock-tool" aria-label={props.fileLabel} title={props.title} disabled={props.disabled}
+    {props.onFiles ? <button type="button" className={`waka-dock-tool${props.fileClassName ? ` ${props.fileClassName}` : ''}`} aria-label={props.fileLabel} title={props.title} disabled={props.disabled}
       onClick={() => files.current?.click()}><HomeActionIcon kind="file" /></button> : null}
     <input ref={photos} type="file" hidden multiple={props.multiple} accept={PHOTO_ACCEPT} onChange={take(props.onPhotos)} />
     {props.cameraLabel ? <input ref={camera} type="file" hidden accept={PHOTO_ACCEPT} capture="environment" onChange={take(props.onPhotos)} /> : null}

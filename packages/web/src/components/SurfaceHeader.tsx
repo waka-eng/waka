@@ -27,7 +27,10 @@ import { isMobileBuild } from '../lib/platform';
 import { t, type SupportedLocale } from '../lib/locales';
 
 /** What the "<" does: back to a surface that is not home, or close to home / close a sheet. */
-export type BackKind = 'back' | 'close';
+/* 'later' (2026-11-30, the writing page): the way out of a note being
+   written is the WORD "Later", which keeps the draft. Same control, same
+   corner, same handler as every other "<"; only what it says differs. */
+export type BackKind = 'back' | 'close' | 'later';
 
 export interface SurfaceBack {
   kind: BackKind;
@@ -38,7 +41,7 @@ export interface SurfaceBack {
 
 /** The accessible name of the "<", decided by what it does and nothing else. */
 function backLabel(locale: SupportedLocale, kind: BackKind): string {
-  return t(locale, kind === 'back' ? 'worldBack' : 'worldClose');
+  return t(locale, kind === 'back' ? 'worldBack' : kind === 'later' ? 'worldComposeLater' : 'worldClose');
 }
 
 function openSheet(): HTMLElement | null {
@@ -136,9 +139,9 @@ export function SurfaceHeader({ locale, back, title, srTitle, right, gesture = n
   const label = backLabel(locale, back.kind);
   return (
     <header className={`waka-surface-head${className ? ` ${className}` : ''}`} data-surface-head="1" data-jar-chrome="1" data-jar-interactive="1">
-      <button type="button" className="waka-surface-back" aria-label={label} data-back={back.kind}
+      <button type="button" className={`waka-surface-back${back.kind === 'later' ? ' waka-surface-back--word' : ''}`} aria-label={back.kind === 'later' ? undefined : label} data-back={back.kind}
         disabled={back.disabled} onClick={() => { void back.onBack(); }}>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+        {back.kind === 'later' ? label : <><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
           strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
           {/* X CLOSES, "<" GOES BACK (founder meeting, 2026-11-20: a panel
               rising over home "has a back button", which says the wrong
@@ -146,7 +149,7 @@ export function SurfaceHeader({ locale, back, title, srTitle, right, gesture = n
               decided by what it does, so the rule holds on every surface. */}
           <path d={back.kind === 'close' ? 'M6.5 6.5l11 11M17.5 6.5l-11 11' : 'm14 5-7 7 7 7'} /></svg>
         {/* Said to a screen reader only; nothing is ever written beside the "<". */}
-        <span className="sr-only">{label}</span>
+        <span className="sr-only">{label}</span></>}
       </button>
       {title !== undefined && title !== null && title !== '' ? (
         <h2 ref={titleRef} tabIndex={titleRef ? -1 : undefined} className="waka-surface-title">{title}</h2>

@@ -954,5 +954,11 @@
   "worldComposeCamera": "Take a picture",
   "worldComposePaste": "Paste",
   "worldComposeRemoveLink": "Remove the link to {site}",
-  "worldCloseTo": "Close to"
+  "worldCloseTo": "Close to",
+  "worldComposeLater": "Later",
+  "worldComposeOpenPage": "Open as a page",
+  "worldComposeAddLink": "Add a link",
+  "worldComposeMore": "More",
+  "worldComposeWhisper": "Keep writing, or add a title, and it opens into a page",
+  "worldComposeWhisperPhone": "Keep writing and it opens into a page"
 }

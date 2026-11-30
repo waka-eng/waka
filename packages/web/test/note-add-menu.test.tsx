@@ -98,8 +98,11 @@ it('puts Add photo and Add file directly on the note bar, with no ＋ menu', asy
   await openNotepad();
   const bar = world.container.querySelector<HTMLElement>('.waka-note-bar-row')!;
   expect(bar, 'the notepad has no note bar').toBeTruthy();
-  /* Save's own arrow (Save as draft) is the one menu the bar holds. */
-  expect(bar.querySelector('button[aria-haspopup="menu"]:not(.waka-save-more)'), 'the ＋ menu is back on the note bar').toBeNull();
+  /* The one menu the bar holds is a phone's More (2026-11-30, the J boards):
+     Link, File and Quote, which a phone's row has no room for. Photo and
+     File still open their choosers in one press. */
+  const menus = [...bar.querySelectorAll('button[aria-haspopup="menu"]')];
+  expect(menus.map(node => node.getAttribute('aria-label')), 'the ＋ menu is back on the note bar').toEqual(['More']);
   const photo = bar.querySelector<HTMLButtonElement>('button[aria-label="Add photo"]');
   const file = bar.querySelector<HTMLButtonElement>('button[aria-label="Add file"]');
   expect(photo?.querySelector('[data-home-action-icon="photo"]'), 'no photo press on the bar').toBeTruthy();
