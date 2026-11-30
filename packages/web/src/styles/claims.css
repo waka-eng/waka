@@ -9010,12 +9010,17 @@ button.waka-days-light:focus-visible { outline: 1px solid color-mix(in srgb, var
    page's gutter, half of what the measure leaves of the page between its
    gutters, and the column's own padding, each from the tokens the page and
    the column read themselves (`--waka-gutter`, `--waka-measure`,
-   `--waka-column-pad`). The same distance from the creature on both
-   screens, at every width. */
+   `--waka-column-pad`). Each side's gutter takes that side's inset, as the
+   page's does: the column is centred between them (so on Principles the
+   creature moves with it, in landscape beside a camera), and its inner
+   width is what the creature stands half of. Home's creature stands at the
+   window's middle, so the star stands half that inner width right of it.
+   The same distance from the creature on both screens, at every width. */
 .waka-principles-spark {
-  --gutter: max(var(--waka-gutter), env(safe-area-inset-right, 0px));
+  --gutter-left: max(var(--waka-gutter), env(safe-area-inset-left, 0px));
+  --gutter-right: max(var(--waka-gutter), env(safe-area-inset-right, 0px));
   position: absolute; z-index: 3;
-  right: calc(var(--gutter) + (100% - 2 * var(--gutter) - min(var(--waka-measure), 100% - 2 * var(--gutter))) / 2 + var(--waka-column-pad));
+  right: calc((100% - min(var(--waka-measure), 100% - var(--gutter-left) - var(--gutter-right))) / 2 + var(--waka-column-pad));
   top: var(--jar-char-mid, 50%); transform: translateY(-50%);
   display: flex; align-items: center; justify-content: center;
   width: var(--waka-corner); height: var(--waka-corner); padding: 0;

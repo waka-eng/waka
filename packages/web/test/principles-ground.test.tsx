@@ -418,6 +418,9 @@ it("stands home's star as far right of the creature as this one stands left", as
     expect(star, `home's star does not read ${token}, so it can drift from the column`).toContain(token);
   }
   expect(reads(".waka-principles-spark", "top"), "home's star left the creature's line").toContain("--jar-char-mid");
+  /* Each side's gutter takes that side's inset, as the page's does. */
+  const starRule = claims.match(/(?:^|[{},])\s*\.waka-principles-spark\s*\{([^}]*)\}/)?.[1] ?? "";
+  for (const side of ["left", "right"]) expect(starRule, `home's star ignores the ${side} inset the page keeps`).toContain(`safe-area-inset-${side}`);
   /* No width of its own: the phone's values are the tokens', never a second
      rule for the star. */
   expect(claims, "home's star has its own breakpoint again").not.toMatch(/@media[^{]*\{\s*\.waka-principles-spark[^{]*\{[^}]*\bright\s*:/);
