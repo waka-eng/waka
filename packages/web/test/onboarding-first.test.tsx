@@ -16,7 +16,8 @@
  * for it, so a message can name it as its source); and an `indexedDB`
  * stand-in whose `open` is watched, to hold that nothing is written there.
  * The real AuthProvider, RequireAuth, router, Welcome, sign-in beat, popup
- * listener and the signed-in onboarding page run.
+ * listener and the signed-in onboarding page run. `lib/inspiration-media-upload`
+ * is replaced so a media upload can fail on demand (no object store).
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -49,6 +50,15 @@ vi.mock("../src/lib/api", async (importOriginal) => {
     fetchAppleWays: vi.fn(async () => null),
     fetchSignupAdmission: vi.fn(async () => ({ mode: "off" })),
   };
+});
+const mediaUpload = vi.hoisted(() => ({ fail: false }));
+vi.mock("../src/lib/inspiration-media-upload", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/lib/inspiration-media-upload")>();
+  const { DraftProblem } = await import("../src/lib/draft-problem");
+  return { ...actual, uploadInspirationMedia: vi.fn(async (input: Parameters<typeof actual.uploadInspirationMedia>[0]) => {
+    if (mediaUpload.fail) throw new DraftProblem("worldComposerUploadFailed");
+    return input.media;
+  }) };
 });
 vi.mock("../src/lib/first-read", async (importOriginal) => ({
   ...await importOriginal<typeof import("../src/lib/first-read")>(),
@@ -138,6 +148,7 @@ beforeEach(async () => {
   window.sessionStorage.clear();
   discardHeldAnswers();
   indexedDBSeen.open.mockClear();
+  mediaUpload.fail = false;
   current = null;
   serverSaves = new Map();
   vi.mocked(fetchCurrentViewer).mockImplementation(async () => current);
@@ -434,6 +445,91 @@ describe("Google and Apple from remember, in a popup", () => {
     await press("Continue with Google");
     expect(page.textContent).toContain("The sign-in window closed. Try again.");
     expect(heldCount()).toBe(3);
+  });
+});
+
+describe("the popup's soft close and late answers", () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+  const attempts = () => vi.mocked(window.open).mock.calls.map(([url]) => {
+    const returnTo = new URL(String(url), window.location.origin).searchParams.get("returnTo")!;
+    return new URL(returnTo, window.location.origin).searchParams.get("attempt")!;
+  });
+  const broadcast = async (data: unknown) => {
+    const channel = new BroadcastChannel("waka-auth-done");
+    channel.postMessage(data);
+    channel.close();
+    await settle(50);
+  };
+
+  it("a popup that reads closed is not called closed until three seconds pass with no answer, and a late answer still counts", async () => {
+    holdThree();
+    const severed = { closed: true } as unknown as Window;
+    vi.spyOn(window, "open").mockReturnValue(severed);
+    const page = await render("/onboarding");
+    await settle(400);
+    await press("Continue with Google");
+    await settle(1200);
+    expect(page.textContent).not.toContain("The sign-in window closed.");
+    await settle(2600);
+    expect(page.textContent).toContain("The sign-in window closed. Try again.");
+    current = viewer();
+    await broadcast({ type: "waka-auth-done", attempt: attempts()[0] });
+    await settle(300);
+    expect(serverSaves.size).toBe(3);
+  }, 15_000);
+
+  it("an earlier attempt's answer is still taken after a new attempt starts", async () => {
+    holdThree();
+    vi.spyOn(window, "open").mockReturnValue({ closed: false } as unknown as Window);
+    await render("/onboarding");
+    await settle(400);
+    await press("Continue with Google");
+    await press("Continue with Google");
+    const [first, second] = attempts();
+    expect(first).not.toBe(second);
+    current = viewer();
+    await broadcast({ type: "waka-auth-done", attempt: first });
+    await settle(300);
+    expect(serverSaves.size).toBe(3);
+  });
+});
+
+describe("the signed-in question holds its words only after the save itself fails ambiguously", () => {
+  beforeEach(() => {
+    window.localStorage.setItem("waka.onboarding:acc-1", JSON.stringify({ named: true, introSeen: true }));
+    current = viewer({ name: "Mina" });
+  });
+  async function answerOnce(page: HTMLDivElement): Promise<void> {
+    await press("Save an inspiration");
+    setField("textarea", "The garden is a letter.");
+    await press("Save");
+    await settle(100);
+    void page;
+  }
+
+  it("an ambiguous save failure (no answer, a 5xx) holds the words still; Other ways stays", async () => {
+    vi.mocked(createInspiration).mockRejectedValueOnce(new ApiError({ status: 503, message: "unavailable" }));
+    const page = await render("/onboarding");
+    await settle(300);
+    await answerOnce(page);
+    expect(page.querySelector<HTMLTextAreaElement>("textarea")!.readOnly).toBe(true);
+  });
+
+  it("a media upload that failed saved nothing, so nothing is held still", async () => {
+    mediaUpload.fail = true;
+    const page = await render("/onboarding");
+    await settle(300);
+    await answerOnce(page);
+    expect(createInspiration).not.toHaveBeenCalled();
+    expect(page.querySelector<HTMLTextAreaElement>("textarea")!.readOnly).toBe(false);
+  });
+
+  it("a definite refusal holds nothing still either", async () => {
+    vi.mocked(createInspiration).mockRejectedValueOnce(new ApiError({ status: 400, message: "invalid" }));
+    const page = await render("/onboarding");
+    await settle(300);
+    await answerOnce(page);
+    expect(page.querySelector<HTMLTextAreaElement>("textarea")!.readOnly).toBe(false);
   });
 });
 

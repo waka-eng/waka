@@ -31,6 +31,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { RequireAuth } from "./components/RequireAuth";
 import { ShareArrival } from "./components/ShareArrival";
 import { AuthDone } from "./components/AuthDone";
+import { popupAttempt } from "./lib/auth-popup";
 import { SurfaceBoundary } from "./components/SurfaceBoundary";
 import { AuthProvider, useAuth } from "./lib/auth-context";
 import { ArchiveRecordingBoundary } from "./lib/archive-recording-boundary";
@@ -187,7 +188,12 @@ if (!root) {
   );
 }
 
-ReactDOM.createRoot(root).render(
+/* A GOOGLE OR APPLE POPUP FROM ONBOARDING'S REMEMBER BEAT never draws the
+   app: wherever it lands on this origin, it reports to the page that opened
+   it and closes (`lib/auth-popup.ts`, `AuthDone`). */
+if (popupAttempt() !== null) {
+  ReactDOM.createRoot(root).render(<AuthDone />);
+} else ReactDOM.createRoot(root).render(
   <React.StrictMode>
     <BrowserRouter>
       <AnalyticsNavigation />

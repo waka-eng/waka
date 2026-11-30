@@ -83,7 +83,7 @@ import {
 } from "../lib/onboarding-progress";
 import { onboardingPreviewRequested } from "../lib/onboarding-preview";
 import { safeInAppPath } from '../lib/sign-in-destination';
-import { currentKeep, discardHeldAnswers, endKeep, heldCount, keepFor, uploadKeptAnswers, useHeldAnswersVersion } from "../lib/onboarding-answers";
+import { currentKeep, discardHeldAnswers, endKeep, heldCount, uploadKeptAnswers, useHeldAnswersVersion } from "../lib/onboarding-answers";
 import "../styles/onboarding.css";
 
 function safeRedirect(from: unknown): string {
@@ -175,9 +175,9 @@ export default function OnboardingPage(): JSX.Element {
       if (keep && !heldCount()) endKeep();
       else if (keep) {
         /* the action has not answered yet: its answer re-runs this */
-        if (keep.state === "pending") { setPhase({ kind: "keeping" }); return; }
-        /* the app's own Google sheet: this account IS its answer */
-        if (keep.state === "native") { keepFor(profileId); return; }
+        /* the app's own Google sheet answers by a deep link; MobileShell binds
+           the account it returned (`keepFor`), which re-runs this */
+        if (keep.state === "pending" || keep.state === "native") { setPhase({ kind: "keeping" }); return; }
         if (keep.profileId !== profileId) { setPhase({ kind: "keepFailed" }); return; }
         setPhase({ kind: "keeping" });
         /* a Retry while it still runs joins it (single flight), keeping its stop */

@@ -38,8 +38,8 @@ export interface HeldAnswer {
 
 /** `pending`: an action started on the remember beat and has not answered.
     `for`: it answered with this account. `native`: the app's own Google
-    sheet, whose answer arrives by a deep link: the next account to appear in
-    this page is that answer. */
+    sheet is open (set only once it really started); its answer arrives by a
+    deep link, and `MobileShell` binds the account that exchange returned. */
 export type Keep = { state: "pending" } | { state: "native" } | { state: "for"; profileId: string };
 
 let answers: HeldAnswer[] = [];

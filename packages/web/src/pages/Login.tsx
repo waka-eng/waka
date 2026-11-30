@@ -54,8 +54,6 @@ import { CreatureStage } from "../components/onboarding/CreatureStage";
 import { SignInScreen } from "../components/onboarding/EntryScreens";
 import { useReturnedError } from "../lib/returned-error";
 import { discardHeldAnswers } from "../lib/onboarding-answers";
-import { AUTH_DONE_PATH } from "../lib/auth-popup";
-import { AuthDone } from "../components/AuthDone";
 import { SurfaceHeader } from "../components/SurfaceHeader";
 import { LegalLinks } from "../components/LegalLinks";
 
@@ -664,15 +662,10 @@ const FirstVisit = lazy(() => import("../components/FirstVisit").then((module) =
 export default function LoginPage(): JSX.Element {
   const location = useLocation();
   const params = new URLSearchParams(location.search);
-  const error = params.get("error");
-  /* A Google or Apple popup from the remember beat that came back with an
-     error lands here (`/login?error=…&returnTo=/auth/done…`): it reports to
-     the page that opened it and closes (`AuthDone`). */
-  const fromPopup = safeInAppPath(params.get("returnTo"))?.split(/[?#]/)[0] === AUTH_DONE_PATH;
   /* EVERY ORDINARY WAY IN lets onboarding's answers in memory go: an account
-     made from here was not asked for on the remember beat. */
-  useEffect(() => { if (!fromPopup) discardHeldAnswers(); }, [fromPopup]);
-  if (fromPopup) return <AuthDone error={error} />;
+     made from here was not asked for on the remember beat. (A Google or
+     Apple popup from that beat never renders this page: `main.tsx`.) */
+  useEffect(() => { discardHeldAnswers(); }, []);
   if (params.get("signup") === "1" || params.get("mobile") === "1") return <TodaysDoor passkeys={false} />;
   if (firstVisitBuilt && !isMobileBuild) return <DoorOrFirstVisit />;
   return <SignIn />;

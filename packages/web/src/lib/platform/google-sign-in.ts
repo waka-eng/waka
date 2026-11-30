@@ -20,7 +20,8 @@ async function releaseDismissal() {
   const listener = dismissal; dismissal = undefined;
   await listener?.remove();
 }
-export async function startNativeGoogleSignIn(destination: string, locale = readStoredLocale()): Promise<void> {
+/** `onDismissed`: the browser was closed before any answer came back. */
+export async function startNativeGoogleSignIn(destination: string, locale = readStoredLocale(), onDismissed?: () => void): Promise<void> {
   const version = nativeSession.beginChange(); liveAttemptVersion = version;
   const appId = import.meta.env.VITE_APP_ID as string;
   const attempt = await createAuthorizationAttempt(appId);
@@ -33,6 +34,7 @@ export async function startNativeGoogleSignIn(destination: string, locale = read
     liveAttemptVersion = undefined; nativeSession.beginChange();
     void services.credentials.remove(pendingKey).then(notify).catch(() => {});
     void releaseDismissal();
+    onDismissed?.();
   });
   await services.credentials.set(pendingKey, JSON.stringify({ attempt, destination: safeInAppPath(destination) ?? DEFAULT_REDIRECT }));
   if (version !== nativeSession.version) throw new Error('Sign-in was superseded.');

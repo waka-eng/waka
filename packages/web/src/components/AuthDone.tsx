@@ -1,21 +1,23 @@
 /**
- * `/auth/done`: where Google or Apple, opened in a popup from the remember
- * beat, land (`lib/auth-popup.ts`). Tells the page that opened it (this
- * origin only), then closes. Reached any other way (no opener, or a window
- * that will not close), it simply goes home.
+ * What a Google or Apple popup from onboarding's remember beat shows when it
+ * comes back to this origin (`lib/auth-popup.ts`): nothing but this. It tells
+ * the page that opened it (this origin only), done or the error the round
+ * trip came back with, and closes. `main.tsx` boots only this in a window
+ * that knows it is that popup, whatever address it landed on (`/auth/done`,
+ * `/login?error=…`, or `/` when the API dropped the returnTo). Reached as an
+ * ordinary page (`/auth/done` typed or bookmarked), it simply goes home.
  */
 import { useEffect } from "react";
 
-import { reportAuthDone } from "../lib/auth-popup";
+import { popupAttempt, reportAuthDone } from "../lib/auth-popup";
 
-export function AuthDone({ error = null }: { error?: string | null }): JSX.Element {
+export function AuthDone(): JSX.Element {
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const attempt = params.get("attempt") ?? new URLSearchParams(params.get("returnTo")?.split("?")[1] ?? "").get("attempt");
-    if (attempt) reportAuthDone(attempt, error ?? params.get("error"));
+    const attempt = popupAttempt() ?? new URLSearchParams(window.location.search).get("attempt");
+    if (attempt) reportAuthDone(attempt, new URLSearchParams(window.location.search).get("error"));
     window.close();
     const away = window.setTimeout(() => window.location.replace("/"), 400);
     return () => window.clearTimeout(away);
-  }, [error]);
+  }, []);
   return <main className="onb" aria-busy="true" />;
 }

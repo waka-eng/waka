@@ -6,6 +6,7 @@ import { parseAppLink } from '../lib/platform/links';
 import { useAuth } from '../lib/auth-context';
 import { AuthorizationCancelled } from '../lib/platform/authorization';
 import { nativeLinkDestination } from '../lib/platform/navigation';
+import { currentKeep, endKeep, keepFor } from '../lib/onboarding-answers';
 
 export function MobileShell() {
   const navigate = useNavigate();
@@ -18,6 +19,13 @@ export function MobileShell() {
   useEffect(() => {
     if (!isMobileBuild) return;
     let stopped = false, release: (() => void) | undefined;
+    /* A sign in that did not finish goes back where it started: onboarding's
+       remember beat (its keep ended, its answers kept in memory, the line
+       saying so) when it started there, else the sign-in beat. */
+    const failedTo = (reason: string) => {
+      if (currentKeep()?.state === 'native') { endKeep(); navigation.current(`/onboarding?error=${reason}`); return; }
+      navigation.current(`/login?error=${reason}`);
+    };
     void platformServices().then(async services => {
       const google = await import('../lib/platform/google-sign-in');
       const identity = await services.identity();
@@ -33,20 +41,23 @@ export function MobileShell() {
               if (pending) {
                 try {
                   const destination = await google.completeNativeGoogleSignIn(raw);
-                  await refreshAuth.current();
+                  const viewer = await refreshAuth.current();
+                  /* started on onboarding's remember beat: the answers in
+                     memory go to exactly the account this sheet returned */
+                  if (viewer && currentKeep()?.state === 'native') keepFor(viewer.profile.id);
                   if (!stopped) navigation.current(destination);
                 } catch (error) {
                   await google.cancelNativeGoogleSignIn().catch(() => {});
                   const reason = error instanceof AuthorizationCancelled && error.reason === 'cancelled' ? 'oauth_denied' : 'native_sign_in_failed';
-                  if (!stopped) navigation.current(`/login?error=${reason}`);
+                  if (!stopped) failedTo(reason);
                 }
               } else if (mobileDiagnosticsEnabled && link.searchParams.get('code') === 'synthetic_authorization_code') {
                 navigation.current(`/mobile-check?${new URLSearchParams({ phase: 'callback', callback: raw })}`);
               } else if (!stopped) {
-                navigation.current('/login?error=state_expired');
+                failedTo('state_expired');
               }
             }).catch(() => {
-              if (!stopped) navigation.current('/login?error=native_sign_in_failed');
+              if (!stopped) failedTo('native_sign_in_failed');
             });
             return;
           }

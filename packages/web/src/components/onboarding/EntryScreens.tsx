@@ -31,8 +31,8 @@ import { LoginForm, SignupForm } from "../../pages/Login";
 import { ApiError, type ApiViewer } from "../../lib/api";
 import { useReturnedError } from "../../lib/returned-error";
 import { useAuth } from "../../lib/auth-context";
-import { endKeep, keepFor, keepNative, keepPending } from "../../lib/onboarding-answers";
-import { authDoneDestination, listenForAuthDone, openAuthPopup } from "../../lib/auth-popup";
+import { currentKeep, endKeep, keepFor, keepNative, keepPending } from "../../lib/onboarding-answers";
+import { authDoneDestination, openAuthPopup, watchAuthPopups } from "../../lib/auth-popup";
 import { t, type MessageKey, type SupportedLocale } from "../../lib/locales";
 import { isMobileBuild } from "../../lib/platform";
 import { resolveRedirect } from "../../lib/sign-in-destination";
@@ -161,26 +161,41 @@ export function RememberScreen({ locale, onNotNow }: {
   const [taken, setTaken] = useState<{ email: string; password: string } | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const [signInError, setSignInError] = useState<MessageKey | null>(null);
-  /* what the last Google or Apple popup came back with */
-  const [code, setCode] = useState<string | null>(null);
-  const stopListening = useRef<(() => void) | null>(null);
-  useEffect(() => () => { stopListening.current?.(); }, []);
+  /* what the last way came back with: a popup's answer, or (the app's own
+     Google sheet, which returns by a deep link) an error MobileShell sent
+     back here on the address */
+  const returned = useReturnedError();
+  const [popupCode, setPopupCode] = useState<string | null>(null);
+  const code = popupCode ?? returned;
 
   const signedIn = (viewer: ApiViewer) => keepFor(viewer.profile.id);
 
+  /* ONE WATCH for every popup this beat opens: a late answer from an earlier
+     attempt (within ten minutes) still counts; "closed" is soft. */
+  const watch = useRef<ReturnType<typeof watchAuthPopups> | null>(null);
+  useEffect(() => {
+    const watching = watchAuthPopups({
+      onDone: (error) => {
+        if (error) { endKeep(); setPopupCode(error); return; }
+        keepPending();
+        /* who signed in is asked of the server, never read from the message */
+        void refresh().then((viewer) => { if (viewer) signedIn(viewer); else { endKeep(); setPopupCode(CLOSED); } }, () => { endKeep(); setPopupCode(CLOSED); });
+      },
+      onClosed: () => { endKeep(); setPopupCode(CLOSED); },
+    });
+    watch.current = watching;
+    return () => watching.stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   /* Google or Apple on the web: a popup, opened on the press itself. */
   const viaPopup = (url: (returnTo: string) => string) => () => {
-    stopListening.current?.();
-    setCode(null);
+    setPopupCode(null);
     const attempt = crypto.randomUUID();
-    const popup = openAuthPopup(url(authDoneDestination(attempt)));
-    if (!popup) { setCode(CLOSED); return; }
+    const popup = openAuthPopup(url(authDoneDestination(attempt)), attempt);
+    if (!popup) { setPopupCode(CLOSED); return; }
     keepPending();
-    stopListening.current = listenForAuthDone(attempt, popup, (error) => {
-      if (error) { endKeep(); setCode(error); return; }
-      /* who signed in is asked of the server, never read from the message */
-      void refresh().then((viewer) => { if (viewer) signedIn(viewer); else { endKeep(); setCode(CLOSED); } }, () => { endKeep(); setCode(CLOSED); });
-    }, () => { setCode(CLOSED); });
+    watch.current?.start(attempt, popup);
   };
 
   const cancelled = code !== null && (CANCELLED.has(code) || code === CLOSED);
@@ -221,11 +236,13 @@ export function RememberScreen({ locale, onNotNow }: {
               <AppleSignInButton locale={locale} className="onb-peb onb-peb--apple" needsVerification={appleNeedsVerification(code)}
                 onPress={isMobileBuild ? undefined : viaPopup((returnTo) => appleLoginUrl(returnTo, locale))}
                 onSignedIn={signedIn} onFailed={endKeep} />
-              <div className="onb-ways-one" onClickCapture={() => { if (isMobileBuild) keepNative(); }}>
-                <GoogleSignInButton locale={locale} className="onb-peb"
-                  needsVerification={code !== null && GOOGLE_VERIFY.has(code)}
-                  onPress={viaPopup((returnTo) => googleLoginUrl(returnTo, false, locale))} />
-              </div>
+              {/* the app's sheet comes back to onboarding itself, so the page
+                  (and an upload) is never navigated away */}
+              <GoogleSignInButton locale={locale} className="onb-peb" returnTo="/onboarding"
+                needsVerification={code !== null && GOOGLE_VERIFY.has(code)}
+                onPress={viaPopup((returnTo) => googleLoginUrl(returnTo, false, locale))}
+                onNativeStarted={() => { setPopupCode(null); keepNative(); }}
+                onNativeEnded={() => { if (currentKeep()?.state === "native") endKeep(); }} />
               <Unfolding locale={locale} open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)}>
                 <SignupForm locale={locale} submitLabel="onboardingRememberEmail" handoffNote="onboardingHandoffNote"
                   onSubmitting={keepPending} onFailed={endKeep} onSignedIn={signedIn}

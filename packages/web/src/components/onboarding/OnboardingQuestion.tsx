@@ -152,11 +152,13 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
      answer always keeps its id. */
   const triedWith = useRef<string | null>(null);
   const refused = useRef(false);
-  /* AFTER AN AMBIGUOUS FAILURE THE ANSWER IS HELD STILL: the save may have
-     landed under its id, so the words, picture and clip cannot change until
-     a retry settles it (saved, or definitely refused). That is what keeps an
-     edit from ever meeting its own earlier save as a conflict. */
+  /* AFTER THE SAVE ITSELF FAILS AMBIGUOUSLY THE WORDS ARE HELD STILL: it may
+     have landed under its id, so they cannot be typed over or spoken into
+     until a retry settles it (saved, or definitely refused). An upload that
+     failed saved nothing and locks nothing; Remove and Other ways always
+     stay (a different answer then goes under a new id, `saveAnswer`). */
   const [unsettled, setUnsettled] = useState(false);
+  const reachedSave = useRef(false);
   useEffect(() => {
     const now = `${text}\u0000${photo?.url ?? ""}\u0000${audio ? `${audio.name}:${audio.size}` : ""}`;
     if (refused.current && triedWith.current !== null && triedWith.current !== now) {
@@ -216,6 +218,8 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
     if (listening) stopVoice();
     setMode("choose"); setVoiceOn(false); setAudio(null); setError("");
     if (photo) { setPhoto(null); }
+    /* a different answer now: it is no longer the one that may have landed */
+    setUnsettled(false);
   };
 
   const pickPhoto = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -268,6 +272,7 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
     /* The answer as it stands: words, and any picture or clip (with the
        receipt of an object already uploaded for it on a failed try). */
     const words = text.trim();
+    reachedSave.current = false;
     triedWith.current = `${text}\u0000${photo?.url ?? ""}\u0000${audio ? `${audio.name}:${audio.size}` : ""}`;
     const media: AnswerMedia[] = [];
     if (photo) media.push({ type: "image", ...(photo.file.name ? { name: photo.file.name.slice(0, 255) } : {}), blob: photo.file, uploaded: uploaded.current.get(photo.file) });
@@ -290,13 +295,16 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
         profileId, requestId: requestId.current, text: words, prompt: say(question.ask), media, signal: controller.signal,
         onUploaded: (at, receipt) => { const blob = media[at]?.blob; if (blob) uploaded.current.set(blob, receipt); },
         onNewRequestId: (fresh) => { requestId.current = fresh; },
+        onSaving: () => { reachedSave.current = true; },
       });
       setSaving(false);
       setUnsettled(false);
       receive(saved);
     } catch (reason) {
       refused.current = reason instanceof ApiError && reason.status >= 400 && reason.status < 500 && reason.code !== "save_request_conflict";
-      setUnsettled(!refused.current);
+      /* only the SAVE failing ambiguously holds the answer still: a picture
+         or clip that did not upload (or a refused presign) saved nothing */
+      setUnsettled(reachedSave.current && !refused.current);
       setError(say(draftProblem(reason, "worldComposerSaveFailed")));
       setSaving(false);
     }
@@ -317,7 +325,7 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
   const listenBar = (
     <div className="onb-pill onb-listen" role="group" aria-label={say(question.ask)}>
       {!listening && !hasAnswer ? (
-        <button type="button" className="onb-text-act" aria-label={say("onboardingChooseAnother")} disabled={unsettled} onClick={backToChoice}>
+        <button type="button" className="onb-text-act" aria-label={say("onboardingChooseAnother")} onClick={backToChoice}>
           {say("onboardingOtherWays")}
         </button>
       ) : null}
@@ -358,7 +366,7 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
           <div ref={photoRef} className="onb-photo">
             <img src={photo.url} alt="" />
           </div>
-          <button type="button" className="onb-text-act onb-photo-remove" disabled={saving || unsettled} onClick={backToChoice}>
+          <button type="button" className="onb-text-act onb-photo-remove" disabled={saving} onClick={backToChoice}>
             {say("onboardingPhotoRemove")}
           </button>
           {voiceOn || audio ? said : null}
@@ -449,7 +457,7 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
               <div className="onb-note-row">
                 <span className="onb-note-tools">
                   {!text.trim() ? (
-                    <button type="button" className="onb-text-act" aria-label={say("onboardingChooseAnother")} disabled={unsettled} onClick={backToChoice}>
+                    <button type="button" className="onb-text-act" aria-label={say("onboardingChooseAnother")} onClick={backToChoice}>
                       {say("onboardingOtherWays")}
                     </button>
                   ) : null}

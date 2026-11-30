@@ -48,6 +48,8 @@ export async function saveAnswer(input: {
   onUploaded?: (at: number, receipt: NonNullable<AnswerMedia['uploaded']>) => Promise<void> | void;
   /** The id was spent on other words: this answer goes on under a new one. */
   onNewRequestId?: (requestId: string) => Promise<void> | void;
+  /** Every object is up; the save itself is being asked for now. */
+  onSaving?: () => void;
 }): Promise<ApiInspiration> {
   const signal = input.signal ?? new AbortController().signal;
   const sent = await uploadInspirationMedia({
@@ -65,6 +67,7 @@ export async function saveAnswer(input: {
   /* THE ANSWER KEEPS ITS QUESTION (insight goal, phase 3): the readings
      and the first hunch read what was asked, not only what was said. */
   const body: CreateInspirationRequest = { text: words, kind, source: 'app', prompt: input.prompt, ...(attachments.length ? { attachments } : {}) };
+  input.onSaving?.();
   try {
     return await createInspiration(body, { profile: input.profileId, requestId: input.requestId, signal });
   } catch (reason) {
