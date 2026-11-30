@@ -146,21 +146,12 @@ const CARD_WORDS: MessageKey[] = ["onboardingPileNotes", "onboardingPileScreensh
 export interface IntroWelcome {
   onLocale: (locale: SupportedLocale) => void;
   onSignIn: () => void;
-  /** Answers are already held on this device (maybe somebody else's): Begin
-      asks whether to continue them or start fresh, never assumes. */
-  waiting?: boolean;
-  /** Start fresh: the held answers are discarded. */
-  onFresh?: () => void;
 }
 
 export function OnboardingIntro({ locale, onDone, welcome }: { locale: SupportedLocale; onDone: () => void; welcome?: IntroWelcome }): JSX.Element {
   const say = (key: MessageKey) => t(locale, key);
   const [beat, setBeat] = useState(0);
   const [leaving, setLeaving] = useState(false);
-  /* Begin pressed with answers waiting: the choice is on screen */
-  const [offering, setOffering] = useState(false);
-  const resume = () => { if (leaving) return; setLeaving(true); window.setTimeout(onDone, INTRO_LEAVE_MS); };
-  const fresh = () => { welcome?.onFresh?.(); setOffering(false); setBeat(1); };
   /* The other person stays a moment after D, so it fades rather than vanishes. */
   const [walker, setWalker] = useState(false);
   const { ref, fit } = useFit();
@@ -168,7 +159,6 @@ export function OnboardingIntro({ locale, onDone, welcome }: { locale: Supported
   const last = beat === BEATS - 1;
   const forward = () => {
     if (leaving) return;
-    if (welcome?.waiting && beat === 0 && !offering) { setOffering(true); return; }
     if (!last) { setBeat((value) => Math.min(BEATS - 1, value + 1)); return; }
     setLeaving(true);
     window.setTimeout(onDone, INTRO_LEAVE_MS);
@@ -278,21 +268,14 @@ export function OnboardingIntro({ locale, onDone, welcome }: { locale: Supported
               ))}
             </div>
           ) : null}
-          <button type="button" className="onb-peb onb-peb--lit" onClick={offering && beat === 0 ? resume : forward} disabled={leaving}
+          <button type="button" className="onb-peb onb-peb--lit" onClick={forward} disabled={leaving}
             onPointerDown={event => event.stopPropagation()}>
-            {last ? say("onboardingStart") : offering && beat === 0 ? say("onboardingResumeContinue") : welcome && beat === 0 ? say("onboardingBegin") : say("onboardingNext")}
+            {last ? say("onboardingStart") : welcome && beat === 0 ? say("onboardingBegin") : say("onboardingNext")}
           </button>
           {/* ONE QUIET LINE UNDER THE PEBBLE, never a corner: the sign-in line
               on the first screen, Skip on the beats after it, and nothing
               (its room kept) beside Start. */}
-          {offering && beat === 0 ? (
-            <>
-              <button type="button" className="onb-quiet" onClick={fresh} disabled={leaving}
-                onPointerDown={event => event.stopPropagation()}>{say("onboardingResumeFresh")}</button>
-              <button type="button" className="onb-quiet" onClick={welcome?.onSignIn} disabled={leaving}
-                onPointerDown={event => event.stopPropagation()}>{say("onboardingSignInLine")}</button>
-            </>
-          ) : welcome && beat === 0 ? (
+          {welcome && beat === 0 ? (
             <button type="button" className="onb-quiet" onClick={welcome.onSignIn} disabled={leaving}
               onPointerDown={event => event.stopPropagation()}>{say("onboardingSignInLine")}</button>
           ) : (

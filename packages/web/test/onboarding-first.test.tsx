@@ -26,8 +26,8 @@ import { Welcome } from "../src/components/onboarding/Welcome";
 import { createInspiration, fetchCurrentViewer, fetchInspirationSnapshot, login, signup, updateAuthProfile, type ApiViewer } from "../src/lib/api";
 import { AuthProvider, useAuth } from "../src/lib/auth-context";
 import { HeldAnswersGuard } from "../src/components/HeldAnswersGuard";
-import { CLAIM_FOR_MS, HELD_FOR_MS, claimedDestination, clearHeldAnswers, holdAnswer, prepareHeldClaim, readHeldAnswers, readHeldClaim, startHeldClaim } from "../src/lib/held-answers";
-import { clearUnsentDrafts } from "../src/lib/draft-eviction";
+import { uploadHeldAnswers } from "../src/lib/held-upload";
+import { HELD_FOR_MS, KEEP_FOR_MS, clearHeldAnswers, holdAnswer, pendingKeep, readHeldAnswers, startPendingKeep } from "../src/lib/held-answers";
 import { ApiError, fetchInspiration, fetchInspirationSaveRequest } from "../src/lib/api";
 import LoginPage from "../src/pages/Login";
 import OnboardingPage from "../src/pages/Onboarding";
@@ -132,13 +132,6 @@ async function holdThree(): Promise<void> {
     await holdAnswer({ index, requestId: `00000000-0000-4000-8000-00000000000${index}`, text: `answer ${index + 1}`, prompt: `question ${index + 1}`, media: [], heldAt: Date.now() });
   }
 }
-/* What the remember beat does as Google, Apple or email starts: the nonce
-   on the rows, the claim in this tab, the nonce on the destination. */
-async function claimFromRemember(): Promise<string> {
-  const prepared = await prepareHeldClaim();
-  startHeldClaim(prepared);
-  return claimedDestination(prepared);
-}
 const sentRequestIds = () => vi.mocked(createInspiration).mock.calls.map(([, options]) => options?.requestId);
 
 beforeEach(async () => {
@@ -221,7 +214,7 @@ describe("a signed-out visitor", () => {
     expect(page.textContent).toContain("Tell me about a conversation you keep thinking about.");
   });
 
-  it("keeps held answers, pictures included, across a reload and resumes at the next question", async () => {
+  it("keeps held answers, pictures included, across a reload of the tab and resumes at the next question", async () => {
     const picture = new Blob([new Uint8Array([137, 80, 78, 71, 1, 2, 3])], { type: "image/png" });
     await holdAnswer({ index: 0, requestId: "00000000-0000-4000-8000-000000000000", text: "", prompt: "question 1", media: [{ type: "image", name: "a.png", blob: picture }], heldAt: Date.now() });
     const [row] = await readHeldAnswers();
@@ -229,36 +222,28 @@ describe("a signed-out visitor", () => {
     expect([...new Uint8Array(await row!.media[0]!.blob.arrayBuffer())]).toEqual([137, 80, 78, 71, 1, 2, 3]);
 
     const page = await render("/onboarding");
-    await settle(300);
-    /* the first screen first, always: whoever is here may not be who answered */
-    expect(page.textContent).toContain("Hi. I’m WAKA.");
-    await press("Begin");
-    await press("Continue where you left off");
     await settle(400);
     expect(page.textContent).toContain("Tell me about a conversation you keep thinking about.");
   });
 
-  it("after the third answer asks to remember; Not now returns to the first screen and keeps the answers", async () => {
+  it("after the third answer asks to remember; Not now lets the answers go and returns to the first screen", async () => {
     await holdThree();
     const page = await render("/onboarding");
-    await press("Begin");
-    await press("Continue where you left off");
     await settle(400);
     expect(page.textContent).toContain("Want me to remember this?");
+    expect(page.textContent).toContain("I’ll let these go for now.");
     await press("Not now");
     await settle(300);
     expect(page.textContent).toContain("Hi. I’m WAKA.");
-    expect(await readHeldAnswers()).toHaveLength(3);
+    expect(await readHeldAnswers()).toEqual([]);
   });
 });
 
-describe("making the account keeps the answers, exactly once", () => {
-  it("signs up by email from remember, uploads the three by their own ids, clears the device, then asks the name", async () => {
+describe("making the account from remember keeps the answers, exactly once", () => {
+  it("signs up by email from remember, uploads the three by their own ids, clears the tab, then asks the name", async () => {
     await holdThree();
     vi.mocked(signup).mockImplementation(async () => { current = viewer(); return current; });
     const page = await render("/onboarding");
-    await press("Begin");
-    await press("Continue where you left off");
     await settle(400);
     await press("Use email and password");
     setField('input[name="email"]', "mina@example.test");
@@ -271,7 +256,7 @@ describe("making the account keeps the answers, exactly once", () => {
     expect(sentRequestIds()).toEqual(["00000000-0000-4000-8000-000000000000", "00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"]);
     expect(vi.mocked(createInspiration).mock.calls.map(([input]) => input.prompt)).toEqual(["question 1", "question 2", "question 3"]);
     expect(await readHeldAnswers()).toEqual([]);
-    expect(readHeldClaim()).toBeNull();
+    expect(pendingKeep()).toBe(false);
     expect(page.querySelector("#onboarding-title")?.textContent).toBe("I’ll remember. What should I call you?");
 
     /* a reload, or Google's redirect landing back here: nothing is sent again */
@@ -282,23 +267,22 @@ describe("making the account keeps the answers, exactly once", () => {
     expect(serverSaves.size).toBe(3);
   });
 
-  it("a returning redirect with the answers still held replays the same ids, never new saves", async () => {
+  it("Google's redirect coming back (a session restored, the keep pending) uploads them; a replay never duplicates", async () => {
     await holdThree();
-    const destination = await claimFromRemember();
+    startPendingKeep();
     current = viewer({ name: "Mina" });
     /* the first trip saved two, then the page went away before clearing */
     await createInspiration({ text: "answer 1", kind: "note", source: "app" }, { profile: "prof-1", requestId: "00000000-0000-4000-8000-000000000000" });
     await createInspiration({ text: "answer 2", kind: "note", source: "app" }, { profile: "prof-1", requestId: "00000000-0000-4000-8000-000000000001" });
-    vi.mocked(createInspiration).mockClear();
-    await render(destination);
+    await render("/onboarding");
     await settle(300);
     expect(serverSaves.size).toBe(3);
     expect(await readHeldAnswers()).toEqual([]);
   });
 
-  it("a failed upload keeps the answers on the device and a retry finishes with the same ids", async () => {
+  it("a failed upload keeps the answers and a retry finishes with the same ids, past the hour", async () => {
     await holdThree();
-    const destination = await claimFromRemember();
+    startPendingKeep();
     current = viewer({ name: "Mina" });
     let failOnce = true;
     const accept = vi.mocked(createInspiration).getMockImplementation()!;
@@ -306,20 +290,16 @@ describe("making the account keeps the answers, exactly once", () => {
       if (options?.requestId?.endsWith("1") && failOnce) { failOnce = false; throw new Error("network"); }
       return accept(input, options);
     });
-    const page = await render(destination);
+    const page = await render("/onboarding");
     await settle(300);
     expect(page.textContent).toContain("Your saves didn’t reach WAKA yet. They are still on this device.");
     expect(await readHeldAnswers()).toHaveLength(3);
-    expect((await readHeldAnswers())[0]!.saved?.inspirationId).toBe("insp-1");
+    /* the upload began, so the hour no longer cuts it off */
+    expect(pendingKeep(Date.now() + KEEP_FOR_MS + 60_000)).toBe(true);
 
     await press("Try again");
     await settle(300);
-    expect(sentRequestIds()).toEqual([
-      "00000000-0000-4000-8000-000000000000",
-      "00000000-0000-4000-8000-000000000001",
-      "00000000-0000-4000-8000-000000000001",
-      "00000000-0000-4000-8000-000000000002",
-    ]);
+    expect(sentRequestIds().filter((id) => id.endsWith("1"))).toEqual(["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000001"]);
     expect(serverSaves.size).toBe(3);
     expect(await readHeldAnswers()).toEqual([]);
     expect(page.textContent).toContain("Thinking…");
@@ -327,13 +307,19 @@ describe("making the account keeps the answers, exactly once", () => {
 
   it("an account that already existed receives the answers and goes home, not through onboarding", async () => {
     await holdThree();
-    const destination = await claimFromRemember();
+    startPendingKeep();
     current = viewer({ name: "Mina", done: "2026-01-01T00:00:00.000Z" });
-    const page = await render(destination);
+    const page = await render("/onboarding");
     await settle(300);
     expect(serverSaves.size).toBe(3);
     expect(page.textContent).toContain("HOME");
-    expect(readHeldClaim()).toBeNull();
+    expect(pendingKeep()).toBe(false);
+  });
+
+  it("a keep not started within the hour carries nothing", async () => {
+    startPendingKeep();
+    expect(pendingKeep()).toBe(true);
+    expect(pendingKeep(Date.now() + KEEP_FOR_MS + 1000)).toBe(false);
   });
 
   it("an existing account that simply signs in skips onboarding", async () => {
@@ -344,117 +330,55 @@ describe("making the account keeps the answers, exactly once", () => {
   });
 });
 
-describe("a shared device", () => {
-  it("A answers and leaves at Not now; B signs in normally: nothing is uploaded and A's answers are gone", async () => {
+describe("a shared device: answers belong to the tab that gave them", () => {
+  it("A answers and leaves; B in another tab sees nothing and nothing is uploaded", async () => {
     await holdThree();
-    current = viewer({ name: "B", done: "2026-01-01T00:00:00.000Z" });
-    const page = await render("/onboarding");
-    await settle(300);
-    expect(page.textContent).toContain("HOME");
-    expect(createInspiration).not.toHaveBeenCalled();
+    /* B's tab: a new tab id */
+    window.sessionStorage.clear();
     expect(await readHeldAnswers()).toEqual([]);
-  });
-
-  it("a new account made without a claim gets today's onboarding, and the held answers are dropped", async () => {
-    await holdThree();
-    current = viewer();
+    current = viewer({ name: "" });
     const page = await render("/onboarding");
     await settle(300);
     expect(createInspiration).not.toHaveBeenCalled();
     expect(page.querySelector("#onboarding-title")?.textContent).toBe("What should I call you?");
-    expect(await readHeldAnswers()).toEqual([]);
   });
 
-  it("B arriving signed out is asked to continue or start fresh; Start fresh discards A's answers", async () => {
+  it("B signing in in the same tab (no keep from remember) clears A's answers and uploads nothing", async () => {
     await holdThree();
-    const page = await render("/onboarding");
-    await press("Begin");
-    expect(button("Continue where you left off")).toBeDefined();
-    expect(button("Sign in if you have an account")).toBeDefined();
-    await press("Start fresh");
-    await settle(100);
-    expect(page.textContent).toContain("Here, saving is one tap.");
-    expect(await readHeldAnswers()).toEqual([]);
-  });
-
-  it("a claim older than an hour is refused out loud, never skipped silently", async () => {
-    await holdThree();
-    const destination = await claimFromRemember();
-    const claim = readHeldClaim()!;
-    window.sessionStorage.setItem("waka.held.claim", JSON.stringify({ ...claim, createdAt: Date.now() - CLAIM_FOR_MS - 1000 }));
-    current = viewer();
-    const page = await render(destination);
-    await settle(300);
-    expect(createInspiration).not.toHaveBeenCalled();
-    expect(page.textContent).toContain("Your saves didn’t reach WAKA yet. They are still on this device.");
-    expect(button("Start without these")).toBeDefined();
-    expect(await readHeldAnswers()).toHaveLength(3);
-  });
-
-  it("once an upload has begun under the claim, the hour no longer cuts it off", async () => {
-    await holdThree();
-    const destination = await claimFromRemember();
-    current = viewer({ name: "Mina" });
-    vi.mocked(createInspiration).mockRejectedValueOnce(new Error("network"));
-    let page = await render(destination);
-    await settle(300);
-    expect(page.textContent).toContain("Your saves didn’t reach WAKA yet.");
-    const claim = readHeldClaim()!;
-    window.sessionStorage.setItem("waka.held.claim", JSON.stringify({ ...claim, createdAt: Date.now() - CLAIM_FOR_MS - 1000 }));
-    unmount();
-    page = await render(destination);
-    await settle(300);
-    expect(serverSaves.size).toBe(3);
-    expect(await readHeldAnswers()).toEqual([]);
-  });
-
-  it("A's claim left in the tab, then B signs in another way: nothing goes up", async () => {
-    await holdThree();
-    await claimFromRemember();
-    /* the sign-in beat, by email */
     vi.mocked(login).mockImplementation(async () => { current = viewer({ name: "B", done: "2026-01-01T00:00:00.000Z" }); return current; });
-    let page = await render("/login");
+    const page = await render("/login");
     await press("Use email and password");
     setField('input[name="email"]', "b@example.test");
     setField('input[name="password"]', "bpassword");
     await act(async () => { page.querySelector<HTMLFormElement>("form")!.requestSubmit(); });
     await flush();
-    await settle(200);
-    expect(page.textContent).toContain("HOME");
-    unmount();
-    /* the old door (the app's browser handoff face) */
-    current = null;
-    page = await render("/login?mobile=1");
-    setField('input[name="email"]', "b@example.test");
-    setField('input[name="password"]', "bpassword");
-    await act(async () => { page.querySelector<HTMLFormElement>("form")!.requestSubmit(); });
-    await flush();
-    await settle(200);
-    unmount();
-    /* a passkey, the first visit or a restored session: an account simply
-       arrives, new or not, on an address that carries no claim */
-    current = viewer({ name: "" });
-    page = await render("/onboarding");
     await settle(300);
+    expect(page.textContent).toContain("HOME");
     expect(createInspiration).not.toHaveBeenCalled();
-    expect(page.querySelector("#onboarding-title")?.textContent).toBe("What should I call you?");
-    /* A's claim is live, so A's answers wait (they still expire with the day) */
-    expect(await readHeldAnswers()).toHaveLength(3);
+    expect(await readHeldAnswers()).toEqual([]);
   });
 
-  it("a claim from another set of answers does not carry this set", async () => {
+  it("a session restored in the tab, a passkey or the first visit (an account simply arriving) clears them", async () => {
     await holdThree();
-    const destination = await claimFromRemember();
-    /* the answers are replaced (Start fresh, then three new ones): a new set */
-    const claim = readHeldClaim();
-    await clearHeldAnswers();
-    startHeldClaim(claim);
-    await holdThree();
-    current = viewer();
-    const page = await render(destination);
+    current = viewer({ name: "B", done: "2026-01-01T00:00:00.000Z" });
+    await render("/");
     await settle(300);
     expect(createInspiration).not.toHaveBeenCalled();
-    expect(page.textContent).toContain("Your saves didn’t reach WAKA yet.");
+    expect(await readHeldAnswers()).toEqual([]);
+  });
+
+  it("an account change after A's session ends clears them, and signing out ends any keep", async () => {
+    current = viewer({ name: "A", done: "2026-01-01T00:00:00.000Z" });
+    const page = await render("/");
+    await settle(100);
+    expect(page.textContent).toContain("HOME");
+    await holdThree();
+    startPendingKeep();
+    current = null;
+    await act(async () => { window.dispatchEvent(new Event("waka:session-check")); });
+    await settle(300);
+    expect(await readHeldAnswers()).toEqual([]);
+    expect(pendingKeep()).toBe(false);
   });
 
   it("held answers expire after a day", async () => {
@@ -463,22 +387,13 @@ describe("a shared device", () => {
     expect((await readHeldAnswers()).map((row) => row.text)).toEqual(["new"]);
   });
 
-  it("signing out clears held answers and the claim", async () => {
-    await holdThree();
-    await claimFromRemember();
-    await clearUnsentDrafts({ accountId: "acc-1", profileId: "prof-1" });
-    expect(await readHeldAnswers()).toEqual([]);
-    expect(readHeldClaim()).toBeNull();
-  });
-
   it("an error on an ordinary sign in stays on sign in; only the remember round trip returns to it", async () => {
     await holdThree();
-    const destination = await claimFromRemember();
     let page = await render("/login?error=oauth_denied");
     expect(page.querySelector("h1")?.textContent).toBe("That didn’t finish. No problem.");
     expect(page.textContent).toContain("Use email and password");
     unmount();
-    page = await render(`/login?error=oauth_denied&returnTo=${encodeURIComponent(destination)}`);
+    page = await render("/login?error=oauth_denied&returnTo=%2Fonboarding");
     await settle(300);
     expect(page.querySelector("h1")?.textContent).toBe("That didn’t finish. No problem.");
     expect(page.textContent).toContain("Your saves are still here.");
@@ -488,25 +403,60 @@ describe("a shared device", () => {
 describe("never stuck, never twice", () => {
   it("a failed keep offers Start without these, which lets them go and carries on", async () => {
     await holdThree();
-    const destination = await claimFromRemember();
+    startPendingKeep();
     current = viewer();
     vi.mocked(createInspiration).mockRejectedValue(new Error("network"));
-    const page = await render(destination);
+    const page = await render("/onboarding");
     await settle(300);
     expect(button("Try again")).toBeDefined();
     expect(button("Sign out")).toBeDefined();
     await press("Start without these");
     await settle(300);
     expect(await readHeldAnswers()).toEqual([]);
+    expect(pendingKeep()).toBe(false);
     expect(page.querySelector("#onboarding-title")?.textContent).toBe("What should I call you?");
+  });
+
+  it("Start without these is not offered while the upload is still running normally", async () => {
+    await holdThree();
+    startPendingKeep();
+    current = viewer();
+    const accept = vi.mocked(createInspiration).getMockImplementation()!;
+    const waiting: Array<() => void> = [];
+    vi.mocked(createInspiration).mockImplementation((input, options) => new Promise((resolve) => { waiting.push(() => resolve(accept(input, options))); }));
+    const page = await render("/onboarding");
+    await settle(300);
+    expect(page.textContent).toContain("Keeping your saves…");
+    expect([...page.querySelectorAll("button")].some((node) => node.textContent === "Start without these")).toBe(false);
+    /* let it finish, so nothing runs on into the next case */
+    for (let i = 0; i < 3 && waiting.length; i += 1) { await act(async () => { waiting.shift()!(); }); await settle(50); }
+    expect(await readHeldAnswers()).toEqual([]);
+  });
+
+  it("letting them go mid-upload aborts the request in flight through its signal", async () => {
+    await holdThree();
+    startPendingKeep();
+    let seen: AbortSignal | undefined;
+    vi.mocked(createInspiration).mockImplementation((_input, options) => new Promise((_, reject) => {
+      seen = options?.signal;
+      options?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+    }));
+    const stop = new AbortController();
+    const upload = uploadHeldAnswers("prof-1", await readHeldAnswers(), stop.signal);
+    await settle(50);
+    expect(seen?.aborted).toBe(false);
+    stop.abort();
+    await expect(upload).rejects.toThrow();
+    expect(seen?.aborted).toBe(true);
+    expect(createInspiration).toHaveBeenCalledTimes(1);
   });
 
   it("an account that already existed goes home on Start without these, not back through onboarding", async () => {
     await holdThree();
-    const destination = await claimFromRemember();
+    startPendingKeep();
     current = viewer({ name: "Mina", done: "2026-01-01T00:00:00.000Z" });
     vi.mocked(createInspiration).mockRejectedValue(new Error("network"));
-    const page = await render(destination);
+    const page = await render("/onboarding");
     await settle(300);
     await press("Start without these");
     await settle(300);
@@ -516,7 +466,7 @@ describe("never stuck, never twice", () => {
 
   it("a 409 whose earlier save holds the same words is that save, found; no new save", async () => {
     await holdThree();
-    const destination = await claimFromRemember();
+    startPendingKeep();
     current = viewer({ name: "Mina" });
     const accept = vi.mocked(createInspiration).getMockImplementation()!;
     vi.mocked(createInspiration).mockImplementation(async (input, options) => {
@@ -525,7 +475,7 @@ describe("never stuck, never twice", () => {
     });
     vi.mocked(fetchInspirationSaveRequest).mockResolvedValue({ inspirationId: "insp-earlier" } as never);
     vi.mocked(fetchInspiration).mockResolvedValue({ id: "insp-earlier", text: "answer 1", attachments: [] } as never);
-    await render(destination);
+    await render("/onboarding");
     await settle(300);
     expect(fetchInspiration).toHaveBeenCalledWith("insp-earlier", { profile: "prof-1" }, expect.anything());
     expect(createInspiration).toHaveBeenCalledTimes(3);
@@ -534,7 +484,7 @@ describe("never stuck, never twice", () => {
 
   it("a 409 whose earlier save holds different words is never a success: this answer goes under a new id", async () => {
     await holdThree();
-    const destination = await claimFromRemember();
+    startPendingKeep();
     current = viewer({ name: "Mina" });
     const accept = vi.mocked(createInspiration).getMockImplementation()!;
     vi.mocked(createInspiration).mockImplementation(async (input, options) => {
@@ -543,7 +493,7 @@ describe("never stuck, never twice", () => {
     });
     vi.mocked(fetchInspirationSaveRequest).mockResolvedValue({ inspirationId: "insp-other" } as never);
     vi.mocked(fetchInspiration).mockResolvedValue({ id: "insp-other", text: "something else", attachments: [] } as never);
-    await render(destination);
+    await render("/onboarding");
     await settle(300);
     const ids = sentRequestIds();
     expect(ids).toHaveLength(4);

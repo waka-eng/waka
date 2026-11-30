@@ -12,7 +12,7 @@
  *      and nothing is sent anywhere. No model reads them, so the creature
  *      says only its scripted lines.
  *   3  "Want me to remember this?": the ways to make an account. Not now
- *      returns to the first screen and keeps the answers here.
+ *      lets the answers go and returns to the first screen.
  *
  * Once an account exists the signed-in onboarding takes over
  * (`pages/Onboarding.tsx`): it uploads the held answers, asks the name, and
@@ -23,7 +23,7 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
-import { clearHeldAnswers, countHeldAnswers, forgetHeldClaim, holdAnswer } from "../../lib/held-answers";
+import { clearHeldAnswers, countHeldAnswers, holdAnswer } from "../../lib/held-answers";
 import { useReturnedError } from "../../lib/returned-error";
 import { ONBOARDING_QUESTIONS } from "../../lib/onboarding-progress";
 import { readStoredLocale, writeStoredLocale, type SupportedLocale } from "../../lib/locales";
@@ -49,17 +49,15 @@ export function Welcome(): JSX.Element {
   /* a fresh intro each time it is returned to (Not now), from its first beat */
   const [introKey, setIntroKey] = useState(0);
 
-  /* WHAT THIS DEVICE ALREADY HOLDS (within its day). Whoever is here now
-     may not be who answered, so the first screen always comes first and
-     Begin asks: continue where you left off, or start fresh. Only a round
-     trip from this tab's own remember beat (an error on its returnTo, with
-     the answers all there) goes straight back to it. */
+  /* WHAT THIS TAB ALREADY HOLDS (`held-answers.ts`: answers belong to the
+     tab that gave them). A reload mid-questions resumes at the next one; all
+     three, and the remember beat asks again. Nothing carries across visits. */
   useEffect(() => {
     let live = true;
     void countHeldAnswers().then((count) => {
       if (!live) return;
       setHeld(count);
-      setPhase(returnedError && count >= ONBOARDING_QUESTIONS ? { kind: "remember" } : { kind: "intro" });
+      setPhase(count >= ONBOARDING_QUESTIONS ? { kind: "remember" } : count > 0 ? { kind: "question", index: count } : { kind: "intro" });
     });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -79,8 +77,7 @@ export function Welcome(): JSX.Element {
   function render(): JSX.Element {
     if (phase.kind === "intro") {
       return <OnboardingIntro key={introKey} locale={locale} onDone={afterIntro}
-        welcome={{ onLocale: chooseLocale, onSignIn: signIn, waiting: held > 0,
-          onFresh: () => { setHeld(0); void clearHeldAnswers(); } }} />;
+        welcome={{ onLocale: chooseLocale, onSignIn: signIn }} />;
     }
     if (phase.kind === "question") {
       return <OnboardingQuestion locale={locale} index={phase.index} profileId={null} calling={calling}
@@ -89,7 +86,11 @@ export function Welcome(): JSX.Element {
     }
     if (phase.kind === "remember") {
       return <RememberScreen locale={locale} returnedError={returnedError}
-        onNotNow={() => { forgetHeldClaim(); setIntroKey((key) => key + 1); setPhase({ kind: "intro" }); }} />;
+        onNotNow={() => {
+          /* "I'll let these go for now": the answers are forgotten */
+          void clearHeldAnswers();
+          setHeld(0); setIntroKey((key) => key + 1); setPhase({ kind: "intro" });
+        }} />;
     }
     return <main className="onb onb--lift" aria-busy="true" />;
   }

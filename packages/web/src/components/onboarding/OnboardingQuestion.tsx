@@ -22,7 +22,7 @@
  */
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 
-import type { ApiInspiration } from "../../lib/api";
+import { ApiError, type ApiInspiration } from "../../lib/api";
 import { draftProblem } from "../../lib/draft-problem";
 import type { InspirationDraftMedia } from "../../lib/inspiration-draft-store";
 import { saveAnswer, type AnswerMedia } from "../../lib/onboarding-save";
@@ -144,14 +144,19 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
   const timers = useRef<number[]>([]);
   useEffect(() => () => timers.current.forEach((timer) => window.clearTimeout(timer)), []);
   const later = (ms: number, then: () => void) => { timers.current.push(window.setTimeout(then, ms)); };
-  /* CHANGED WORDS ARE A NEW SAVE: an id that went out with one answer is
-     never sent with different content (the server would refuse it as a
-     conflict), so any edit after a try gets a fresh id. A retry of the
-     same answer keeps its id. */
+  /* A NEW ID FOR EDITED WORDS ONLY WHEN THE LAST TRY DEFINITELY DID NOT
+     SAVE (the server refused it: a 4xx other than a conflict). After an
+     ambiguous failure (no answer, a 5xx) the save may have landed, so the
+     id is kept and the server dedupes; if the words changed meanwhile, the
+     conflict that follows is resolved in `saveAnswer`. A retry of the same
+     answer always keeps its id. */
   const triedWith = useRef<string | null>(null);
+  const refused = useRef(false);
   useEffect(() => {
     const now = `${text}\u0000${photo?.url ?? ""}\u0000${audio ? `${audio.name}:${audio.size}` : ""}`;
-    if (triedWith.current !== null && triedWith.current !== now) { requestId.current = crypto.randomUUID(); triedWith.current = null; }
+    if (refused.current && triedWith.current !== null && triedWith.current !== now) {
+      requestId.current = crypto.randomUUID(); triedWith.current = null; refused.current = false;
+    }
   }, [text, photo, audio]);
   /* A new question is a new answer: fresh words, fresh identity. */
   const asked = useRef(index);
@@ -284,6 +289,7 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
       setSaving(false);
       receive(saved);
     } catch (reason) {
+      refused.current = reason instanceof ApiError && reason.status >= 400 && reason.status < 500 && reason.code !== "save_request_conflict";
       setError(say(draftProblem(reason, "worldComposerSaveFailed")));
       setSaving(false);
     }

@@ -31,7 +31,7 @@ import { LoginForm, SignupForm } from "../../pages/Login";
 import { ApiError } from "../../lib/api";
 import { useReturnedError } from "../../lib/returned-error";
 import { useAuth } from "../../lib/auth-context";
-import { claimedDestination, prepareHeldClaim, startHeldClaim } from "../../lib/held-answers";
+import { startPendingKeep } from "../../lib/held-answers";
 import { t, type MessageKey, type SupportedLocale } from "../../lib/locales";
 import { isMobileBuild } from "../../lib/platform";
 import { resolveRedirect } from "../../lib/sign-in-destination";
@@ -154,16 +154,12 @@ export function RememberScreen({ locale, returnedError, onNotNow }: {
   const [open, setOpen] = useState(false);
   const [taken, setTaken] = useState<{ email: string; password: string } | null>(null);
   const [madeElsewhere, setMadeElsewhere] = useState(false);
-  /* THE CLAIM, PREPARED AS THE BEAT SHOWS: its nonce is written on the held
-     rows now, so pressing Google or Apple only has to set this tab's claim
-     (synchronous) before the page leaves. Until it is ready the ways still
-     work; an account made then simply receives nothing (fail closed). */
-  const [prepared, setPrepared] = useState<{ nonce: string; heldSetId: string } | null>(null);
-  useEffect(() => { let live = true; void prepareHeldClaim().then((value) => { if (live) setPrepared(value); }); return () => { live = false; }; }, []);
-  /* back into onboarding, carrying the nonce: there the held answers go up,
-     then the name is asked */
-  const REMEMBERED_AT = claimedDestination(prepared);
-  const claim = () => startHeldClaim(prepared);
+  /* Back into onboarding, where the held answers go up and the name is
+     asked. Each way marks the keep right before it starts (synchronous, so
+     it is set before Google or Apple takes the page): the account that comes
+     back is the one this tab asked for, and only it receives them. */
+  const REMEMBERED_AT = "/onboarding";
+  const claim = () => startPendingKeep();
   const [signingIn, setSigningIn] = useState(false);
   const [signInError, setSignInError] = useState<MessageKey | null>(null);
   const code = returnedError;

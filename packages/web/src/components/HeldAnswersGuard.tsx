@@ -1,40 +1,35 @@
 /**
- * ANSWERS HELD ON THIS DEVICE NEVER GO TO AN ACCOUNT THAT DID NOT CLAIM THEM,
- * AND DO NOT WAIT ON ITS DEVICE EITHER.
+ * THE ONE AUTHORITY OVER HELD ANSWERS WHEN THIS TAB'S ACCOUNT CHANGES.
  *
- * Code review of 1a6e3a45: on a shared device, A answers the three questions
- * and leaves at "Not now"; B then signs in. Binding is by nonce
- * (`held-answers.ts`), so B's account can never receive them whatever way B
- * came in. This only tidies: when a real account is present on an address
- * that carries no claim of this tab, held answers that nobody is claiming are
- * cleared. It leaves them alone while another tab holds the upload lock, and
- * never touches rows under a live claim (they still expire with their day).
- * Logout clears everything (`draft-eviction.ts`). Renders nothing.
+ * Coordinator's decision after the reviews of 66ab4335 and a2c62a27: answers
+ * held before an account exists belong to this tab (`held-answers.ts`), and
+ * whenever the signed-in account in this tab changes (a session restored on
+ * load, signing in or up, signing out, switching account, a session that
+ * expired, the app's session-expired event) they are cleared, UNLESS the
+ * change is the account action this tab started on its remember beat (a
+ * pending keep). With one, the signed-in onboarding uploads them and ends it.
+ * Renders nothing.
  */
-import { useEffect } from "react";
-import { useLocation } from "react-router-dom";
+import { useEffect, useRef } from "react";
 
 import { useAuth } from "../lib/auth-context";
-import { claimOnAddress, clearUnclaimedHeldAnswers } from "../lib/held-answers";
-import { HELD_LOCK } from "../lib/held-upload";
-
-async function anotherTabUploading(): Promise<boolean> {
-  const locks = (navigator as Navigator & { locks?: LockManager }).locks;
-  if (!locks?.query) return false;
-  try {
-    const state = await locks.query();
-    return [...(state.held ?? []), ...(state.pending ?? [])].some((lock) => lock.name === HELD_LOCK);
-  } catch { return true; }
-}
+import { clearHeldAnswers, pendingKeep } from "../lib/held-answers";
 
 export function HeldAnswersGuard(): null {
   const { account, isLoading } = useAuth();
-  const { search } = useLocation();
-  const accountId = !isLoading && account && !account.guest ? account.id : null;
+  /* undefined: this page has not seen a settled account yet */
+  const seen = useRef<string | null | undefined>(undefined);
+  const now = isLoading ? undefined : account && !account.guest ? account.id : null;
   useEffect(() => {
-    if (!accountId || claimOnAddress(search)) return;
-    void anotherTabUploading().then((busy) => { if (!busy) void clearUnclaimedHeldAnswers(); });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accountId]);
+    if (now === undefined) return;
+    const before = seen.current;
+    seen.current = now;
+    /* the first settled answer is a change only when it is an account (a
+       session restored, or the remember beat's account coming back) */
+    if (before === undefined && now === null) return;
+    if (before === now) return;
+    if (now !== null && pendingKeep()) return;
+    void clearHeldAnswers();
+  }, [now]);
   return null;
 }
