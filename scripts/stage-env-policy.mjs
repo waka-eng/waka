@@ -32,6 +32,7 @@ export function validateStageOptions(env) {
   // function's resource policy so lambda:InvokeFunctionUrl is allowed only
   // for that distribution (aws:SourceArn), then (4) lift this refusal and the
   // production release audit's (checks.proxyHopsUnset) in the same change.
+  // The full prerequisite: docs/operations/first-visit-origin.md.
   if(env.WAKA_TRUSTED_PROXY_HOPS)throw Error(/^\d+$/.test(env.WAKA_TRUSTED_PROXY_HOPS)?'WAKA_TRUSTED_PROXY_HOPS is refused on deployed stages until the API origin is private (see stage-env-policy.mjs)':'Invalid WAKA_TRUSTED_PROXY_HOPS');
 }
 export function redactedStageInventory(stage,current,additions={}) {

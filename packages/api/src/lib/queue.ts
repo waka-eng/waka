@@ -1,4 +1,4 @@
-import { profileIsGuest } from "./first-visit.js";
+import { profileIsGuest } from "./guest-profile.js";
 import {indexEmbeddingSource,EmbeddingIndexNeedsRetry} from './embedding-indexer.js';
 import {readEmbeddingIndexPolicy} from './embedding-index-coordination.js';
 import {EMBEDDING_2_SPACE} from './embedding-2-space.js';
@@ -758,14 +758,15 @@ export function hunchJobKey(profileId: string): string {
  */
 export async function enqueueProfileHunch(profileId: string,
   transaction?: Pick<ReturnType<typeof getDb>, "execute" | "select">, options: { immediate?: boolean } = {}): Promise<EnqueueResult | null> {
-  /* never for a first visit not yet kept (`lib/first-visit.ts`) */
-  if (await profileIsGuest(transaction ?? getDb(), profileId)) return null;
   if (await hasLiveReading(transaction ?? getDb(), profileId)) return null;
   return upsertProfileHunch(profileId, transaction, options);
 }
 
-function upsertProfileHunch(profileId: string, transaction?: Pick<ReturnType<typeof getDb>, "execute">,
-  options: { immediate?: boolean } = {}): Promise<EnqueueResult> {
+/* THE ONE PLACE a hunch is asked for, so the one place a first visit not
+   yet kept is refused one (`guest-profile.ts`): every path comes here. */
+async function upsertProfileHunch(profileId: string, transaction?: Pick<ReturnType<typeof getDb>, "execute">,
+  options: { immediate?: boolean } = {}): Promise<EnqueueResult | null> {
+  if (await profileIsGuest(transaction ?? getDb(), profileId)) return null;
   return enqueueKeyedJob({ profileId, type: "generate_hunch", payload: { burst: true }, idempotencyKey: hunchJobKey(profileId),
     runAfter: new Date(Date.now() + (options.immediate ? 0 : HUNCH_BURST_MS)), rerunAfterMs: HUNCH_BURST_MS,
     ...(options.immediate ? { pullEarlier: true } : {}) }, transaction);
@@ -787,8 +788,6 @@ export async function enqueueHunchAfterSave(profileId: string,
  */
 export async function enqueueHunchAfterEnrichment(profileId: string, inspirationId: string): Promise<EnqueueResult | null> {
   const db = getDb();
-  /* never for a first visit not yet kept: an image-only save reaches here */
-  if (await profileIsGuest(db, profileId)) return null;
   if (await hasLiveReading(db, profileId)) return null;
   if (!(await hunchWindowIds(db, profileId)).includes(inspirationId)) return null;
   return upsertProfileHunch(profileId);

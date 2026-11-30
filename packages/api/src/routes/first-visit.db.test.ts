@@ -26,7 +26,7 @@ vi.mock('../lib/google-oauth.js', () => ({
 }));
 import { app } from '../index.js';
 import { eraseAccount } from '../lib/account-erasure.js';
-import { sweepExpiredGuests } from '../lib/first-visit.js';
+import { pruneGuestKeepAttempts, sweepExpiredGuests } from '../lib/first-visit.js';
 import { issueSignInChallenge, usedChallengeExpiry } from '../lib/passkeys.js';
 import { setDefaultModelProviderForTests, type ModelProvider } from '../lib/model-provider.js';
 import { drainBackgroundJobs, enqueueHunchAfterEnrichment, enqueueProfileHunch } from '../lib/queue.js';
@@ -250,6 +250,8 @@ describe('keeping it', () => {
     expect(body.profile).toMatchObject({ id: profile.id, name: '윤지', preferredLocale: 'ko-KR' });
     expect(body.account).toMatchObject({ guest: false, email });
     expect(body.account.onboardingCompletedAt).not.toBeNull();
+    /* now a person's memory: one hunch is asked for at once */
+    expect(await t.sql`SELECT count(*)::int AS n FROM background_jobs WHERE type = 'generate_hunch' AND profile_id = ${profile.id} AND run_after <= now() + interval '1 second'`).toEqual([{ n: 1 }]);
     expect(browser.cookies.get('waka_session')).not.toBe(guestToken);
     expect(await t.sql`SELECT profile_id FROM inspirations`).toEqual([{ profile_id: profile.id }]);
     const stale = await app.request('/api/auth/me', { headers: { Cookie: `waka_session=${guestToken}` } });
@@ -270,20 +272,42 @@ describe('keeping it', () => {
     expect((await browser.post('/api/auth/keep/password', { email: 'someone@waka.invalid', password: 'synthetic-password' })).status).toBe(400);
   });
 
-  it('matches /signup: a taken address is said so, five times an hour per guest, never from the shared login budget', async () => {
+  it('counts every ask to keep with a password (ten an hour per guest), reserved before the lookup, never from the shared login budget', async () => {
     const taken: string[] = [];
-    for (let i = 0; i < 6; i += 1) { const email = `${randomUUID()}@example.test`; taken.push(email); await t.sql`INSERT INTO accounts(email) VALUES (${email})`; }
+    for (let i = 0; i < 10; i += 1) { const email = `${randomUUID()}@example.test`; taken.push(email); await t.sql`INSERT INTO accounts(email) VALUES (${email})`; }
     const { browser } = await guest();
-    for (const email of taken.slice(0, 5)) expect((await keepByPassword(browser, email)).status).toBe(409);
-    const held = await keepByPassword(browser, taken[5]!);
+    for (const email of taken) expect((await keepByPassword(browser, email)).status).toBe(409);
+    /* the hour's asks are spent: even a free address waits */
+    const held = await keepByPassword(browser, `${randomUUID()}@example.test`);
     expect(held.status).toBe(429);
     expect(await held.json()).toMatchObject({ code: 'keep_wait' });
-    /* its own count, nobody else's: the login budgets are untouched, and another guest keeps */
     expect(await t.sql`SELECT count(*)::int AS n FROM login_failures`).toEqual([{ n: 0 }]);
+    /* its own count, nobody else's: another guest keeps, and its asks go when it does */
     const other = await guest(new Browser());
     const kept = await keepByPassword(other.browser, `${randomUUID()}@example.test`);
     expect(kept.status).toBe(200);
     expect(kept.headers.getSetCookie().some((cookie) => cookie.startsWith('waka_login_device='))).toBe(true);
+    expect(await t.sql`SELECT count(*)::int AS n FROM guest_keep_attempts WHERE account_id=${other.account.id}`).toEqual([{ n: 0 }]);
+  });
+
+  it('cannot be raced past the cap: a burst in parallel gets at most ten answers', async () => {
+    const taken: string[] = [];
+    for (let i = 0; i < 16; i += 1) { const email = `${randomUUID()}@example.test`; taken.push(email); await t.sql`INSERT INTO accounts(email) VALUES (${email})`; }
+    const { browser, account } = await guest();
+    const answers = await Promise.all(taken.map((email) => keepByPassword(browser, email)));
+    expect(answers.filter((answer) => answer.status === 409)).toHaveLength(10);
+    expect(answers.filter((answer) => answer.status === 429)).toHaveLength(6);
+    expect(await t.sql`SELECT count(*)::int AS n FROM guest_keep_attempts WHERE account_id=${account.id}`).toEqual([{ n: 10 }]);
+  });
+
+  it('prunes asks past the hour, on the guest\'s next ask and in the daily sweep', async () => {
+    const { browser, account } = await guest();
+    await t.sql`INSERT INTO guest_keep_attempts(account_id, created_at) SELECT ${account.id}, now() - interval '2 hours' FROM generate_series(1, 10)`;
+    expect((await keepByPassword(browser, `${randomUUID()}@example.test`)).status).toBe(200);
+    const other = await guest(new Browser());
+    await t.sql`INSERT INTO guest_keep_attempts(account_id, created_at) VALUES (${other.account.id}, now() - interval '2 hours'), (${other.account.id}, now())`;
+    expect(await pruneGuestKeepAttempts(state.db)).toBe(1);
+    expect(await t.sql`SELECT count(*)::int AS n FROM guest_keep_attempts`).toEqual([{ n: 1 }]);
   });
 
   it('when the real owner proves the address with Google, takes back every room seat and introduction the planted password set up', async () => {

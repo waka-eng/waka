@@ -35,13 +35,14 @@ import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 
-import { accountPasskeys, accounts, guestKeepRefusals, profiles } from '../db/index.js';
+import { accountPasskeys, accounts, profiles } from '../db/index.js';
+import { wakeCommittedBackgroundJobs } from '../lib/queue.js';
 import { hashPassword, wantsSecureCookie } from '../lib/auth.js';
 import { getDb } from '../lib/db.js';
 import { databaseSqlState } from '../lib/error-diagnostics.js';
 import {
   cookieSession, firstVisitStage, GUEST_TTL_MS, GuestCapacityError, guestLimits, guestPlaceholderEmail,
-  guestCapacityRefusal, guestCreationReady, guestTakenRefused, issueBrowserSession, isReservedEmail, keepGuestAccount, requestSource, reserveGuestStart,
+  guestCapacityRefusal, guestCreationReady, issueBrowserSession, isReservedEmail, keepGuestAccount, requestSource, reserveGuestKeepAttempt, reserveGuestStart,
 } from '../lib/first-visit.js';
 import { DEFAULT_LOCALE, supportedLocaleSchema } from '../lib/locales.js';
 import { buildLoginDeviceCookie, judgeLoginThrottle, mintLoginDeviceCredential, readLoginThrottle, readRequestOrigin, recordLoginFailure, resolveLoginSource } from '../lib/login-throttle.js';
@@ -92,6 +93,12 @@ const newPasswordSchema = z.string().min(8).max(200).refine(passwordIsWellFormed
 
 function sourceUnknown(c: Context) {
   return c.json({ error: 'This is not available right now.', code: 'source_unknown' }, 503);
+}
+
+/** Too many asks to keep with a password this hour (`reserveGuestKeepAttempt`). */
+function keepWait(c: Context) {
+  c.header('Retry-After', '3600');
+  return c.json({ error: 'Too many tries. Wait a while and try again.', code: 'keep_wait' }, 429);
 }
 
 function keepFailure(c: Context, reason: 'gone' | 'taken') {
@@ -201,9 +208,9 @@ firstVisitRoutes.patch('/guest/profile', browserOnly, small, requireAuth, guestO
  * address for its real owner the password goes with everything it minted
  * (`lib/account-reproof.ts`): nobody keeps a planted password past the
  * owner's first Google sign in. An address that already has an account is
- * said so, as `/signup` says it, at most five times an hour per guest
- * (`guest_keep_refusals`, the guest's own count), and never reads or spends
- * the login throttle's shared budgets. Like signup, it
+ * said so, as `/signup` says it. A guest may ask ten times an hour
+ * (`guest_keep_attempts`, the guest's own count, reserved before the
+ * lookup), never from the login throttle's shared budgets. Like signup, it
  * recognises this browser for the new address (the login device credential).
  */
 firstVisitRoutes.post('/keep/password', browserOnly, small, requireAuth, guestOnly, async (c) => {
@@ -211,23 +218,12 @@ firstVisitRoutes.post('/keep/password', browserOnly, small, requireAuth, guestOn
   if (!body) return c.json({ error: 'Check the email and password (at least 8 characters)', code: 'invalid' }, 400);
   const session = c.get('session');
   const db = getDb();
-  /* A guest hears "taken" at most five times an hour (counted against the
-     guest's own account, never a shared source), so it cannot sweep
-     addresses and cannot hold anyone else back. */
-  const takenAnswer = async () => {
-    const refused = await db.transaction(async (tx) => {
-      if (await guestTakenRefused(tx, session.account.id)) return true;
-      await tx.insert(guestKeepRefusals).values({ accountId: session.account.id });
-      return false;
-    });
-    if (refused) { c.header('Retry-After', '3600'); return c.json({ error: 'Too many tries. Wait a while and try again.', code: 'keep_wait' }, 429); }
-    return keepFailure(c, 'taken');
-  };
-  if (await db.transaction((tx) => guestTakenRefused(tx, session.account.id))) {
-    c.header('Retry-After', '3600'); return c.json({ error: 'Too many tries. Wait a while and try again.', code: 'keep_wait' }, 429);
-  }
+  /* Every ask is reserved under this guest's own lock BEFORE the address is
+     looked up (ten an hour), so a burst in parallel cannot exceed it; a
+     taken address is said so, as /signup says it. */
+  if (!await reserveGuestKeepAttempt(db, session.account.id)) return keepWait(c);
   const [taken] = await db.select({ id: accounts.id }).from(accounts).where(eq(accounts.email, body.email)).limit(1);
-  if (taken) return takenAnswer();
+  if (taken) return keepFailure(c, 'taken');
   const passwordHash = await hashPassword(body.password);
   try {
     const outcome = await db.transaction(async (tx) => {
@@ -235,12 +231,13 @@ firstVisitRoutes.post('/keep/password', browserOnly, small, requireAuth, guestOn
       if (kept.kept) await issueBrowserSession(c, { profileId: kept.profileId, email: kept.email }, tx);
       return kept;
     });
-    if (!outcome.kept) return outcome.reason === 'taken' ? takenAnswer() : keepFailure(c, outcome.reason);
+    if (!outcome.kept) return keepFailure(c, outcome.reason);
+    await wakeCommittedBackgroundJobs();
     /* recognise this browser from the moment the account exists, as /signup does */
     c.header('Set-Cookie', buildLoginDeviceCookie(mintLoginDeviceCredential(body.email), { secure: wantsSecureCookie() }), { append: true });
     return c.json(await identityBody(outcome.profileId), 200);
   } catch (error) {
-    if (databaseSqlState(error) === '23505') return takenAnswer();
+    if (databaseSqlState(error) === '23505') return keepFailure(c, 'taken');
     throw error;
   }
 });
@@ -289,6 +286,7 @@ firstVisitRoutes.post('/passkey/register/verify', passkeysHere, browserOnly, cer
       return kept;
     });
     if (!outcome.kept) return keepFailure(c, outcome.reason);
+    await wakeCommittedBackgroundJobs();
     return c.json(await identityBody(outcome.profileId), 200);
   } catch (error) {
     if (error instanceof TransactionRollbackError) return keepFailure(c, 'gone');

@@ -35,10 +35,11 @@ import { and, asc, eq, gt, inArray, isNotNull, lte, ne, sql } from 'drizzle-orm'
 import type { Context } from 'hono';
 import { getCookie } from 'hono/cookie';
 
-import { accounts, guestStarts, profiles, sessions } from '../db/index.js';
+import { accounts, guestKeepAttempts, guestStarts, profiles, sessions } from '../db/index.js';
 import { buildSessionCookie, getJwtSecret, SESSION_COOKIE_NAME, SESSION_TTL_SECONDS, signSessionToken, verifySessionToken } from './auth.js';
 import type { getDb } from './db.js';
 import { readRequestOrigin, resolveLoginSource } from './login-throttle.js';
+import { enqueueProfileHunch } from './queue.js';
 import { createSessionRow, describeUserAgent, lookupSession, type AuthenticatedSession } from './session.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -113,7 +114,7 @@ export function sourceDeclared(env: Record<string, string | undefined> = process
     this stage's first visit from working, or null. */
 export function firstVisitDeploymentProblem(env: Record<string, string | undefined> = process.env): string | null {
   if (env.WAKA_FIRST_VISIT !== '1') return null;
-  return sourceDeclared(env) ? null : 'WAKA_FIRST_VISIT is on but this stage cannot tell callers apart (no attested WAKA_TRUSTED_PROXY_HOPS): no new guests are made until it can. Sign in and keeping are unaffected.';
+  return sourceDeclared(env) ? null : 'WAKA_FIRST_VISIT is on but this stage cannot tell callers apart: no new guests are made until the API Function URL is locked to CloudFront and WAKA_TRUSTED_PROXY_HOPS is attested (docs/operations/first-visit-origin.md). Sign in and keeping are unaffected.';
 }
 /** Guests may be made: the flag is on and visitors can be told apart. */
 export function guestCreationReady(env: Record<string, string | undefined> = process.env): boolean {
@@ -257,9 +258,14 @@ export async function keepGuestAccount(tx: Tx, input: {
     updatedAt: now,
   }).where(eq(accounts.id, input.accountId));
   await tx.delete(sessions).where(inArray(sessions.profileId, owned));
+  await tx.delete(guestKeepAttempts).where(eq(guestKeepAttempts.accountId, input.accountId));
   const [profile] = await tx.select({ id: profiles.id }).from(profiles)
     .where(and(eq(profiles.accountId, input.accountId), eq(profiles.type, 'human'))).limit(1);
   if (!profile) throw new Error('A guest account without its human profile');
+  /* NOW IT IS A PERSON'S MEMORY: one hunch is asked for at once, so their
+     first home has a guess about what they saved (a guest is never asked
+     one). The caller wakes the worker once this commits. */
+  await enqueueProfileHunch(profile.id, tx, { immediate: true });
   return { kept: true, profileId: profile.id, email };
 }
 
@@ -303,22 +309,27 @@ export async function guestAllowance(tx: Pick<Db, 'execute'>, profileId: string)
   return { reaction: row.reactions < limits.reactionsPerGuest };
 }
 
-/** Whether a profile belongs to a first visit not yet kept. Hunches and
-    other insight work never run for one: a guest saves, hears the line
-    back, and keeps; nothing else of the product spends on it. */
-export async function profileIsGuest(db: Pick<Db, 'select'>, profileId: string): Promise<boolean> {
-  const [row] = await db.select({ guestExpiresAt: accounts.guestExpiresAt }).from(profiles)
-    .innerJoin(accounts, eq(accounts.id, profiles.accountId)).where(eq(profiles.id, profileId)).limit(1);
-  return row?.guestExpiresAt != null;
-}
 
-/** Keep-by-password "taken" answers one guest may hear an hour. */
-export const GUEST_TAKEN_PER_HOUR = 5;
-/** Whether this guest has heard "taken" too often this hour; locked per
-    guest so two racing asks cannot both slip under. */
-export async function guestTakenRefused(tx: Pick<Db, 'execute'>, accountId: string): Promise<boolean> {
-  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('waka.first-visit.taken:' || ${accountId}::text, 0))`);
-  const [row] = await tx.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM guest_keep_refusals
-    WHERE account_id = ${accountId}::uuid AND created_at > clock_timestamp() - interval '1 hour'`);
-  return (row?.n ?? 0) >= GUEST_TAKEN_PER_HOUR;
+/** Asks to keep with a password one guest may make an hour. */
+export const GUEST_KEEP_ATTEMPTS_PER_HOUR = 10;
+/**
+ * Reserve one keep-by-password ask for this guest, under the guest's own
+ * lock, before anything is looked up: false when the hour's asks are spent.
+ * The guest's rows past the hour are pruned here (the daily sweep prunes
+ * everyone's), so a burst in parallel counts every ask it makes.
+ */
+export async function reserveGuestKeepAttempt(db: Db, accountId: string): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('waka.first-visit.keep:' || ${accountId}::text, 0))`);
+    await tx.execute(sql`DELETE FROM guest_keep_attempts WHERE account_id = ${accountId}::uuid AND created_at <= clock_timestamp() - interval '1 hour'`);
+    const [row] = await tx.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM guest_keep_attempts WHERE account_id = ${accountId}::uuid`);
+    if ((row?.n ?? 0) >= GUEST_KEEP_ATTEMPTS_PER_HOUR) return false;
+    await tx.insert(guestKeepAttempts).values({ accountId });
+    return true;
+  });
+}
+/** The daily sweep: every guest's asks past the hour. */
+export async function pruneGuestKeepAttempts(db: Pick<Db, 'execute'>): Promise<number> {
+  const rows = await db.execute(sql`DELETE FROM guest_keep_attempts WHERE created_at <= now() - interval '1 hour' RETURNING id`);
+  return (rows as unknown as unknown[]).length;
 }

@@ -57,6 +57,7 @@ import { createSessionRow, describeUserAgent } from "../lib/session.js";
 import { MOBILE_BINDING_COOKIE, readMobileBinding, issueMobileCode, mobileCallback } from '../lib/mobile-handoff.js';
 import { cookieSession, keepGuestAccount, type KeepOutcome } from "../lib/first-visit.js";
 import { applyReproof } from "../lib/account-reproof.js";
+import { wakeCommittedBackgroundJobs } from "../lib/queue.js";
 import type { AuthenticatedSession } from "../lib/session.js";
 import {
   getGoogleClientId,
@@ -599,6 +600,7 @@ export async function handleGoogleCallback(c: Context): Promise<Response> {
       throw error;
     }
     if (!kept.kept) return failTo(kept.reason === "taken" ? "keep_account_exists" : "keep_guest_gone");
+    await wakeCommittedBackgroundJobs();
     identity = { accountId: keeping.account.id, email: kept.email, profileId: kept.profileId };
   } else {
 

@@ -25,7 +25,7 @@ const bytea = customType<{ data: Uint8Array<ArrayBuffer>; driverData: Buffer }>(
  *                        address; null when the proxy topology is not
  *                        declared (`resolveLoginSource`). No account FK:
  *                        erasing a guest must not hand its slot back.
- *   guest_keep_refusals  a guest told an address is taken (five an hour).
+ *   guest_keep_attempts  a guest's asks to keep with a password (ten an hour).
  *   account_passkeys     a WebAuthn credential that signs in to one
  *                        account. The public key only; the private key
  *                        never leaves the person's device.
@@ -83,15 +83,17 @@ export const webauthnChallenges = pgTable('webauthn_challenges', {
 ]);
 
 /**
- * A GUEST ASKING TO KEEP INTO AN ADDRESS THAT IS TAKEN. Keep by password says
- * so, as `/signup` does; these rows cap how often one guest may hear it (five
- * an hour), so a guest cannot sweep addresses. Keyed by the guest's own
- * account and erased with it: it can never hold anyone else back.
+ * A GUEST'S ASKS TO KEEP WITH A PASSWORD. Each ask is written under the
+ * guest's own lock BEFORE the address is looked up, so a burst cannot slip
+ * past the cap (ten an hour): an address that is taken is said so, as
+ * `/signup` says it, and a guest cannot sweep addresses with it. Keyed by
+ * the guest's own account (never a shared source, so it holds nobody else
+ * back), pruned past the hour, and deleted when the guest keeps.
  */
-export const guestKeepRefusals = pgTable('guest_keep_refusals', {
+export const guestKeepAttempts = pgTable('guest_keep_attempts', {
   id: uuid('id').primaryKey().defaultRandom(),
   accountId: uuid('account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
-  index('guest_keep_refusals_account_idx').on(t.accountId, t.createdAt),
+  index('guest_keep_attempts_account_idx').on(t.accountId, t.createdAt),
 ]);

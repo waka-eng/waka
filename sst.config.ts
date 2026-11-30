@@ -447,11 +447,6 @@ export default $config({
       environment: {
         ...runtimeEnvironment,
         WAKA_SIGNUP_ADMISSION: signupAdmissionMode,
-        /* Which proxy hop carries the caller is an ATTESTED stage option
-           (`scripts/stage-env-policy.mjs`), never a number read off a
-           diagram: passed through only when the stage environment sets it,
-           unset by default (`lib/login-throttle.ts`). */
-        ...(process.env.WAKA_TRUSTED_PROXY_HOPS ? { WAKA_TRUSTED_PROXY_HOPS: process.env.WAKA_TRUSTED_PROXY_HOPS } : {}),
         ...Object.fromEntries(["WAKA_SIGNUP_VERIFY_HOUR","WAKA_SIGNUP_VERIFY_DAY","WAKA_SIGNUP_CREATE_HOUR","WAKA_SIGNUP_CREATE_DAY"]
           .filter(name => process.env[name] !== undefined && process.env[name] !== "")
           .map(name => [name,process.env[name]])),

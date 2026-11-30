@@ -10,7 +10,7 @@
  * Only while there is no live reading: once one exists, the reading is what
  * the creature says, and no more hunches are written.
  */
-import { profileIsGuest } from './first-visit.js';
+import { profileIsGuest } from './guest-profile.js';
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { hunches, inspirations, profiles, signalEvidence, signals, topOfMindEntries, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';

@@ -28,7 +28,7 @@ import {sweepDeletedShelf} from './lib/deleted-shelf.js';
 import {sweepMcpReads} from './lib/mcp-reads.js';
 import {sweepStaleStagedAttachments} from './lib/conversation-attachments.js';
 import {sweepAttachmentObjects,drainAttachmentObjects} from './lib/attachment-sweep.js';
-import {sweepExpiredGuests} from './lib/first-visit.js';
+import {pruneGuestKeepAttempts,sweepExpiredGuests} from './lib/first-visit.js';
 import {eraseAccount} from './lib/account-erasure.js';
 import {getDb} from './lib/db.js';
 import {reconcileLegacyDerivationFailures} from './lib/job-failure-recovery.js';
@@ -97,6 +97,8 @@ async function runScheduledSweeps(now=new Date()){
   catch(error){recordOperationalFault('maintenance');console.warn('[staged-attachment-sweep] failed',safeErrorDiagnostic(error));}
   /* A first visit never kept is erased after its week, whether or not the
      flag is still on: a guest made while it was on must not outlive it. */
+  try{const pruned=await pruneGuestKeepAttempts(getDb());if(pruned)console.info('[guest-keep-attempts-sweep]',JSON.stringify({pruned}));}
+  catch(error){recordOperationalFault('maintenance');console.warn('[guest-keep-attempts-sweep] failed',safeErrorDiagnostic(error));}
   try{const swept=await sweepExpiredGuests(getDb(),now,(accountId,eligible)=>eraseAccount(accountId,{eligible}));if(swept)console.info('[guest-sweep]',JSON.stringify({swept}));}
   catch(error){recordOperationalFault('maintenance');console.warn('[guest-sweep] failed',safeErrorDiagnostic(error));}
   try {
