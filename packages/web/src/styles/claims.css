@@ -2278,6 +2278,16 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   display: flex;
   flex-direction: column;
   align-items: center;
+  /* THE ROW IS THE COLUMN'S WIDTH (2026-11-30). The ground centres what it
+     holds, so the row shrank to its widest child, the creature's light
+     square (440px at 104), wider than the column on a phone: at 390 the
+     row began 25px off screen and the star at its left edge was cut in
+     half. Stretched, the row is the column (the page's measure and gutter),
+     as the row over the cards is, so the star stands at the column's left
+     edge, on screen, the same distance from the creature at every width as
+     home's stands right of it. The light still spills past both sides,
+     centred, as it does over the cards. */
+  align-self: stretch;
   gap: var(--sp-16);
   padding-block-start: var(--sp-8);
 }

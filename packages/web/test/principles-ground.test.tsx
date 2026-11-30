@@ -398,5 +398,25 @@ it("stands home's star as far right of the creature as this one stands left", as
   expect(home).toContain("top: var(--jar-char-mid, 50%)");
   /* On a phone the column is the page less its one gutter, so the star keeps that gutter. */
   expect(flat(claims), "the phone's star left the page's gutter").toMatch(/@media \(max-width: 700px\) \{ \.waka-principles-spark:not\(\.waka-principles-spark--home\) \{ right: max\(var\(--sp-16\), env\(safe-area-inset-right, 0px\)\); \} \}/);
+  /* BEFORE ANY PRINCIPLE (2026-11-30): the ground's row shrank to the
+     creature's light square, 440px, wider than a 390 phone's column, and
+     began 25px off screen with the star cut in half at its left. The row
+     is stretched to the column, so the star stands where the cards' row
+     puts it, at the same distance as home's. */
+  expect(flat(claims.match(/\.waka-ground-hero\s*\{([^}]*)\}/)?.[1] ?? ""), "the empty page's row shrinks to the creature's light again").toMatch(/align-self: stretch/);
+  expect(flat(claims.match(/\.waka-ground\s*\{([^}]*)\}/)?.[1] ?? ""), "the ground no longer centres its children; the row's stretch needs re-checking").toMatch(/align-items: center/);
   expect(flat(claims), "the phone's page gutter changed under the star").toMatch(/@media \(max-width: 700px\) \{ \.waka-over:not\(\.waka-over--note\) \{ padding-inline: 0; \} \.waka-page:not\(\.waka-page--note\) \{ padding-inline: max\(var\(--sp-16\), env\(safe-area-inset-left\)\) max\(var\(--sp-16\), env\(safe-area-inset-right\)\);/);
+});
+
+it("stands the star in the empty page's row too, the column's row and not the creature's light", async () => {
+  vi.mocked(fetchPrinciples).mockResolvedValue([]);
+  vi.mocked(fetchSignals).mockResolvedValue([]);
+  await act(async () => root.render(
+    <PrinciplesOverlay locale="en-US" profileId={PROFILE} title="Principles" onClose={() => {}} onOpen={() => {}} onNewSave={() => {}} />,
+  ));
+  const star = document.querySelector<HTMLElement>(".waka-principles-spark--home");
+  const row = star?.closest<HTMLElement>(".waka-ground-hero");
+  expect(row, "the star is not in the empty page's creature row").not.toBeNull();
+  expect(row!.parentElement?.classList.contains("waka-ground"), "the row left the ground").toBe(true);
+  expect(row!.querySelector(".waka-ground-being")).not.toBeNull();
 });
