@@ -8732,10 +8732,13 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    out of whatever opened it into the window (`SavesOverlay`), so it carries
    no entrance of its own here. */
 @keyframes waka-sheet-up { from { translate: 0 100%; } }
+/* HOME STAYS BEHIND IT, DIMMED (founder, 2026-11-30): the days are a veil
+   over the world, not a separate black screen, so opening them reads as
+   one place going quiet rather than a cut to another. */
 .waka-days-scrim {
   position: fixed; inset: 0; z-index: 63; padding: 0; border: 0; cursor: default;
-  background: color-mix(in srgb, var(--moon-ground) 60%, transparent);
-  -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
+  background: color-mix(in srgb, var(--moon-ground) 45%, transparent);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
   animation: waka-soft-in var(--dur-fade) var(--ease-settle) backwards;
 }
 .waka-page.waka-page--days {
@@ -8748,16 +8751,20 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
      leaves either side of it, and never less than 40px. */
   --days-column: 920px;
   --days-gutter: max(var(--sp-40), calc((100% - var(--days-column)) / 2));
-  /* Opaque: the top held while the thread scrolls is painted in this same
-     ground, and a translucent one would show as a band where they overlap. */
+  /* THE VEIL: the night, barely warmed, over the dimmed world. What is
+     held while the thread scrolls (the top, a month's name and lights, the
+     foot) is painted in the night itself, so nothing that scrolls under it
+     shows through; measured by eye at 1280-2000px, the home world behind is
+     dark enough at the top and foot that no band shows where they meet. */
   --days-ground: color-mix(in srgb, var(--mat-night) 97%, var(--mat-warm));
+  --days-veil: color-mix(in srgb, var(--days-ground) 74%, transparent);
   position: relative; isolation: isolate;
   flex: none; gap: 0; box-sizing: border-box;
   width: 100%; height: 100%; max-width: none; max-height: none;
   padding: 0; pointer-events: auto;
   border-radius: 0; box-shadow: none;
-  /* One flat night, the window's own: no box, no edge light. */
-  background: var(--days-ground);
+  /* One veil, the window's own: no box, no edge light. */
+  background: var(--days-veil);
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--ink) 14%, transparent) transparent;
   /* WHAT IS HELD AT THE TOP IS NEVER SCROLLED UNDER: a focus moved, a day
@@ -8796,7 +8803,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 .waka-days-top--held {
   position: sticky; top: env(safe-area-inset-top); z-index: 3;
   display: flex; flex-direction: column; flex-shrink: 0;
-  background: var(--days-ground);
+  --veil-fade: none;
 }
 .waka-days-card > .waka-search-more { margin-top: var(--sp-16); }
 /* In Trash the shelf's own head, with its "<", is what stays. */
@@ -8823,7 +8830,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   /* The soft fade under the held top: the thread goes into the night
      beneath it rather than under a hard edge. */
   padding-bottom: var(--sp-16);
-  background: linear-gradient(180deg, var(--days-ground) calc(100% - var(--sp-28)), transparent);
+  --veil-fade: linear-gradient(180deg, black calc(100% - var(--sp-28)), transparent);
 }
 .waka-days-month-head {
   display: flex; align-items: baseline; gap: var(--sp-16);
@@ -8835,13 +8842,16 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 }
 
 /* THE STRIP. A slot per date, a dot in each; light is the whole message. */
+/* It spans the whole column, a date's slot an even share of it (founder,
+   2026-11-30, at 2000px: the strip and its legend sat at the left of an
+   empty column). */
 .waka-days-strip {
-  display: flex; align-items: center; gap: var(--sp-16);
+  position: relative; display: flex; align-items: center;
   padding: var(--sp-10) var(--days-gutter) var(--sp-22);
 }
 .waka-days-lights {
-  display: grid; grid-template-columns: repeat(31, minmax(0, 16px));
-  flex: 0 1 auto; min-width: 0; margin: 0; padding: 0; list-style: none;
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+  flex: 1 1 auto; min-width: 0; margin: 0; padding: 0; list-style: none;
 }
 .waka-days-lights > li { display: flex; align-items: center; justify-content: center; height: 24px; }
 .waka-days-light {
@@ -8855,6 +8865,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 .waka-days-light--0.waka-days-light--today { --dot: 9px; --dot-ink: transparent; --dot-glow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 38%, transparent); }
 .waka-days-light--today:not(.waka-days-light--0) { --dot-ink: color-mix(in srgb, var(--ink) 60%, white); --dot-glow: 0 0 18px color-mix(in srgb, var(--mat-warm) 82%, transparent); }
 button.waka-days-light {
+  position: relative;
   display: flex; align-items: center; justify-content: center;
   width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: var(--r-pill);
   background: none; cursor: pointer;
@@ -8868,11 +8879,31 @@ button.waka-days-light {
 }
 button.waka-days-light:is(:hover, :focus-visible)::before { scale: 1.25; }
 button.waka-days-light:focus-visible { outline: 1px solid color-mix(in srgb, var(--ink) 40%, transparent); outline-offset: -2px; }
-/* Said once, on the first month, and quietly. */
-.waka-days-legend {
-  margin: 0 0 0 auto; white-space: nowrap;
-  font-size: var(--t-meta); color: color-mix(in srgb, var(--ink) 36%, transparent);
+/* WHAT A LIGHT IS, ONLY WHEN ASKED (founder, 2026-11-30): the strip's
+   sentence comes up over its right end, in the month's row, never over a
+   light, a moment after a pointer rests on the strip or focus enters it; a
+   lit day shows its date just under its dot. Nothing of either on a touch
+   screen, which cannot hover; a screen reader has both as names. */
+.waka-days-legend,
+button.waka-days-light::after {
+  position: absolute; white-space: nowrap; pointer-events: none;
+  font-size: var(--t-meta); letter-spacing: 0.01em;
+  opacity: 0; transition: opacity 240ms var(--ease-settle);
 }
+.waka-days-legend {
+  right: var(--days-gutter); bottom: 100%;
+  color: color-mix(in srgb, var(--ink) 44%, transparent);
+}
+button.waka-days-light::after {
+  content: attr(data-tip); top: 100%; left: 50%; translate: -50% 0;
+  color: color-mix(in srgb, var(--ink) 66%, transparent);
+}
+@media (hover: hover) {
+  .waka-days-strip:hover .waka-days-legend,
+  button.waka-days-light:hover::after { opacity: 1; transition-delay: 400ms; }
+}
+.waka-days-strip:has(:focus-visible) .waka-days-legend,
+button.waka-days-light:focus-visible::after { opacity: 1; transition-delay: 400ms; }
 
 /* THE THREAD. Date, a light on a fading line, then the day's saves. */
 .waka-days-thread { position: relative; padding: 0 var(--days-gutter) var(--sp-8); }
@@ -8892,20 +8923,34 @@ button.waka-days-light:focus-visible { outline: 1px solid color-mix(in srgb, var
      on each month), not the first month's. */
   scroll-margin-top: var(--days-month-h, 0px);
   font-size: var(--t-ui); font-weight: 400; color: color-mix(in srgb, var(--ink) 60%, transparent);
+  /* A DAY KEEPS ITS DATE WHILE ANY OF IT IS ON SCREEN (founder, 2026-11-30:
+     an October day of two tall screenshots showed no date). The date went
+     under the month held above it while the pictures were still in view, so
+     it is held too, just under that month, until its own day has passed. */
+  position: sticky; top: calc(env(safe-area-inset-top) + var(--days-top-h, 0px) + var(--days-month-h, 0px));
+  align-self: start;
 }
 /* So does a row given focus back after its note. */
 .waka-days-month .waka-list-row.waka-days-save { scroll-margin-top: var(--days-month-h, 0px); }
 .waka-days-date:focus-visible { color: var(--ink); text-shadow: var(--glow-quiet); }
-.waka-days-knot { position: relative; justify-self: center; margin-top: var(--sp-10); }
+.waka-days-knot {
+  position: sticky; top: calc(env(safe-area-inset-top) + var(--days-top-h, 0px) + var(--days-month-h, 0px) + var(--sp-10));
+  align-self: start; justify-self: center; margin-top: var(--sp-10);
+}
 .waka-days-saves {
   display: flex; flex-direction: column; gap: var(--sp-14);
   min-width: 0; margin: 0; padding: 0 0 0 var(--sp-24); list-style: none;
 }
 /* NO LIFTED BOX ON A ROW (founder, 2026-11-30): a hovered save only
    brightens its words a little; focus is a soft ring of light. */
+/* THE ROW USES THE COLUMN (founder, 2026-11-30): its pictures are a row
+   that wraps, the words beside them while there is room and under them when
+   there is not, up to a reading measure. */
 .waka-days-card .waka-list-row.waka-days-save {
-  flex-direction: row; align-items: flex-start; gap: var(--sp-16);
-  width: auto; margin: calc(-1 * var(--sp-6)); padding: var(--sp-6);
+  flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-12) var(--sp-20);
+  /* The whole width of the day, so whether the words fit beside the
+     pictures is decided by the column, not by the words' own length. */
+  box-sizing: border-box; width: calc(100% + var(--sp-12)); margin: calc(-1 * var(--sp-6)); padding: var(--sp-6);
   border-radius: var(--sp-18); background: none;
 }
 .waka-days-card .waka-list-row.waka-days-save:is(:hover, :focus-visible) { background: none; }
@@ -8914,42 +8959,98 @@ button.waka-days-light:focus-visible { outline: 1px solid color-mix(in srgb, var
   outline: none;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 26%, transparent), 0 0 14px color-mix(in srgb, var(--mat-warm) 10%, transparent);
 }
-.waka-days-card .waka-days-save > .waka-days-pictures > .waka-days-photo {
-  flex: none; width: 110px; height: 140px; border-radius: var(--r-thumb); overflow: hidden;
-  background: color-mix(in srgb, var(--ink) 5%, transparent); box-shadow: none;
+/* A picture is shown whole in shape, cropped to its frame; a tall one (a
+   phone screenshot) gets a taller frame read from its top, where its words
+   start (`--frame-*`, larger as the window is). */
+.waka-days-card {
+  --frame-w: 130px; --frame-h: 170px; --frame-tall-w: 150px; --frame-tall-h: 300px;
 }
-.waka-days-card .waka-days-save > .waka-days-pictures > .waka-days-photo--more { width: 88px; }
+.waka-days-frame {
+  flex: none; display: block; width: var(--frame-w); height: var(--frame-h);
+  border-radius: var(--r-thumb); overflow: hidden;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+.waka-days-frame--tall { width: var(--frame-tall-w); height: var(--frame-tall-h); }
+.waka-days-card .waka-days-frame > .waka-days-photo {
+  display: block; width: 100%; height: 100%; border-radius: 0; box-shadow: none; background: none;
+}
+.waka-days-frame--tall > .waka-days-photo > img { object-position: top; }
 .waka-days-card .waka-list-lead.waka-days-words {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3;
-  max-width: 460px; min-width: 0; overflow: hidden; white-space: pre-line; text-overflow: ellipsis;
+  flex: 1 1 320px; max-width: 720px; min-width: 0; overflow: hidden; white-space: pre-line; text-overflow: ellipsis;
   font-size: var(--t-input); font-weight: 300; line-height: 1.55;
   color: color-mix(in srgb, var(--ink) 88%, transparent);
   transition: color 280ms var(--ease-settle), text-shadow 280ms var(--ease-settle);
 }
 /* Beside a picture the words have its height to fill. */
-.waka-days-card .waka-days-save--picture .waka-days-words { max-width: 360px; -webkit-line-clamp: 5; line-clamp: 5; }
+.waka-days-card .waka-days-save--picture .waka-days-words { -webkit-line-clamp: 5; line-clamp: 5; }
 .waka-days-end { height: 1px; }
 
-/* "Back to now", at the foot, over the thread fading out under it. */
+/* "BACK" WHERE HOME'S BAR IS (founder, 2026-11-30: every page's bottom
+   line sits exactly where home's entry bar sits). Home's bar is a 64px pill
+   28px above the bottom and the safe area, centred, in the raised material
+   (`.waka-home-bar`, measured equal at 1280x800 and 390x844). The shared
+   tokens for that line are coming from the composer's branch; until they
+   are on dev the same measured values are written here, to unify then. The
+   thread fades out under it. */
+.waka-days-card {
+  --bar-bottom: calc(var(--sp-28) + env(safe-area-inset-bottom));
+  --bar-height: var(--sp-64);
+}
 .waka-days-foot {
   position: sticky; bottom: 0; z-index: 2; margin-top: auto;
   display: flex; justify-content: center; pointer-events: none;
-  padding: var(--sp-72) var(--days-gutter) calc(var(--sp-18) + env(safe-area-inset-bottom));
-  background: linear-gradient(180deg, transparent, var(--days-ground) 58%);
+  padding: var(--sp-72) var(--days-gutter) var(--bar-bottom);
+  --veil-fade: linear-gradient(180deg, transparent, black 58%);
 }
+/* A FADING GROUND is drawn under what it holds, never over it: it fades
+   out by a mask on a layer of its own, so the words, the lights and "Back"
+   on it stay whole. */
+:is(.waka-days-month-top, .waka-days-foot, .waka-days-top.waka-days-pin, .waka-days-top--held)::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--days-ground);
+  -webkit-mask-image: var(--veil-fade); mask-image: var(--veil-fade);
+}
+/* What is held at the top is grounded only while the thread scrolls under
+   it (`useHeldGround`); at rest it is the veil like the rest. */
+:is(.waka-days-month-top, .waka-days-top.waka-days-pin, .waka-days-top--held)::before { opacity: 0; transition: opacity 160ms var(--ease-settle); }
+:is(.waka-days-month-top, .waka-days-top.waka-days-pin, .waka-days-top--held)[data-held]::before { opacity: 1; }
 .waka-days-foot > * { pointer-events: auto; }
+.waka-days-bar {
+  position: relative; isolation: isolate; display: flex; align-items: center;
+  height: var(--bar-height); box-sizing: border-box; padding: var(--sp-6);
+  border-radius: var(--r-pill); background: var(--mat-raised); box-shadow: var(--mat-raised-shadow);
+}
+.waka-days-bar::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
+  background: var(--mat-catch-light); box-shadow: var(--mat-rim); pointer-events: none;
+}
 .waka-days-now {
-  min-height: 44px; padding: var(--sp-10) var(--sp-16);
-  border: 0; background: none; cursor: pointer;
-  font-family: var(--waka-face); font-size: clamp(13px, 1.1vw, 14px); letter-spacing: 0.01em;
-  color: var(--ink-label); text-shadow: var(--glow-quiet);
+  height: 100%; min-height: 44px; padding: 0 var(--sp-24);
+  border: 0; border-radius: var(--r-pill); background: none; cursor: pointer;
+  font-family: var(--waka-face); font-size: var(--t-input); letter-spacing: 0.01em;
+  color: var(--ink-soft); text-shadow: 0 0 12px color-mix(in srgb, var(--mat-warm) 18%, transparent);
   transition: color 280ms var(--ease-settle), text-shadow 280ms var(--ease-settle);
 }
 .waka-days-now:is(:hover, :focus-visible) { color: var(--ink); text-shadow: var(--glow-lit); outline: none; }
 
-/* Pictures: on a desk two sit beside the words; the rest wait for the note. */
-.waka-days-pictures { display: flex; flex: none; gap: var(--sp-16); }
-.waka-days-card .waka-days-save > .waka-days-pictures > .waka-days-photo--more:nth-child(n + 3) { display: none; }
+/* Pictures: on a desk every one, in a row that wraps across the column. */
+.waka-days-pictures { display: flex; flex: 0 1 auto; flex-wrap: wrap; gap: var(--sp-12); max-width: 100%; }
+
+/* MEASURED 2026-11-30 at 1280x800, 1600x1000 and 2000x1150 (founder at
+   2000px: "Aren't we wasting so much space on the right?"): at 1280px the
+   920px column holds a 160px picture and a full line of words beside it; at
+   1600px the column widens to 1120px and the pictures to 190px, which is
+   where a phone screenshot's text starts to read at a glance. */
+@media (min-width: 1280px) {
+  .waka-days-card { --frame-w: 160px; --frame-h: 210px; --frame-tall-w: 180px; --frame-tall-h: 360px; }
+}
+/* MEASURED 2026-11-30 at 1600x1000 and 2000x1150: the 1120px column and the
+   190px frames (see above). */
+@media (min-width: 1600px) {
+  .waka-over.waka-days-card { --days-column: 1120px; }
+  .waka-days-card { --frame-w: 190px; --frame-h: 250px; --frame-tall-w: 210px; --frame-tall-h: 420px; }
+}
 /* The pinned top and its search glyph are a phone's (below). */
 .waka-days-month-mark { display: none; }
 .waka-days-find-open {
@@ -8977,14 +9078,14 @@ button.waka-days-light:focus-visible { outline: 1px solid color-mix(in srgb, var
     display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
     gap: var(--sp-14) var(--sp-12);
     padding: var(--sp-20) var(--days-gutter) var(--sp-14);
-    background: linear-gradient(180deg, var(--days-ground) 82%, transparent);
+    --veil-fade: linear-gradient(180deg, black 82%, transparent);
   }
   .waka-days-pin > .waka-days-month-name { grid-area: 1 / 1; display: flex; align-items: center; min-height: 44px; }
   .waka-days-pin > .waka-days-find-open { grid-area: 1 / 2; }
   .waka-days-pin > .waka-over-find { grid-area: 1 / 1 / 2 / -1; min-width: 0; min-height: 44px; margin: 0; border-radius: var(--sp-14); }
   .waka-days-pin > :is(.waka-days-strip, .waka-tabs) { grid-column: 1 / -1; min-width: 0; }
   .waka-days-pin .waka-days-strip { padding: 0; }
-  .waka-days-pin .waka-days-lights { grid-template-columns: repeat(31, minmax(0, 13px)); }
+  .waka-days-pin .waka-days-lights { grid-auto-flow: row; grid-template-columns: repeat(31, minmax(0, 13px)); flex: 0 1 auto; }
   .waka-days-pin .waka-tabs { margin: 0; gap: var(--sp-6); }
   .waka-days-pin .waka-tab {
     padding: 0 var(--sp-14); border-radius: var(--r-pill);
@@ -9006,23 +9107,24 @@ button.waka-days-light:focus-visible { outline: 1px solid color-mix(in srgb, var
   }
   .waka-days-day { grid-template-columns: 52px 18px minmax(0, 1fr); padding-bottom: var(--sp-26); }
   /* A pressed day lands just under the pin (the scroller's padding). */
+  /* Held under the pin while its day is on screen, as on a desk. */
   .waka-days-date { padding-top: var(--sp-2); font-size: var(--t-ui); scroll-margin-top: var(--sp-8); }
-  .waka-days-knot { margin-top: var(--sp-6); }
+  .waka-days-knot { top: calc(env(safe-area-inset-top) + var(--days-top-h, 0px) + var(--sp-6)); margin-top: var(--sp-6); }
   .waka-days-thread::before { left: calc(var(--days-gutter) + 61px); }
   .waka-days-saves { gap: var(--sp-18); padding-left: var(--sp-14); }
-  .waka-days-card .waka-list-row.waka-days-save { flex-direction: column; gap: var(--sp-10); }
+  .waka-days-card .waka-list-row.waka-days-save { flex-direction: column; flex-wrap: nowrap; gap: var(--sp-10); width: auto; }
   .waka-days-pictures {
-    gap: var(--sp-8); max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain;
+    flex-wrap: nowrap; gap: var(--sp-8); max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain;
     scroll-snap-type: x proximity; scrollbar-width: none;
   }
   .waka-days-pictures::-webkit-scrollbar { display: none; }
-  .waka-days-card .waka-days-save > .waka-days-pictures > .waka-days-photo { width: 88px; height: 112px; border-radius: var(--sp-12); scroll-snap-align: start; }
-  .waka-days-card .waka-days-save > .waka-days-pictures > .waka-days-photo--more { width: 70px; }
-  .waka-days-card .waka-days-save > .waka-days-pictures > .waka-days-photo--more:nth-child(n + 3) { display: block; }
+  /* The phone's frames as they were: one size, the rest a little narrower. */
+  .waka-days-frame, .waka-days-frame--tall { width: 88px; height: 112px; border-radius: var(--sp-12); scroll-snap-align: start; }
+  .waka-days-frame + .waka-days-frame { width: 70px; }
+  .waka-days-frame--tall > .waka-days-photo > img { object-position: center; }
   .waka-days-card .waka-list-lead.waka-days-words,
-  .waka-days-card .waka-days-save--picture .waka-days-words { max-width: none; font-size: var(--t-body); -webkit-line-clamp: 3; line-clamp: 3; }
-  .waka-days-foot { padding-bottom: calc(var(--sp-30) + env(safe-area-inset-bottom)); }
-  .waka-days-now { padding: var(--sp-12) var(--sp-22); font-size: clamp(15px, 3.6vw, 15px); color: color-mix(in srgb, var(--ink) 70%, transparent); }
+  .waka-days-card .waka-days-save--picture .waka-days-words { flex: none; max-width: none; font-size: var(--t-body); -webkit-line-clamp: 3; line-clamp: 3; }
+
 }
 @media (prefers-reduced-motion: reduce) {
   .waka-days-scrim { animation: none; }

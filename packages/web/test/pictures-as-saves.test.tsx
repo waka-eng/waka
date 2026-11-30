@@ -87,7 +87,8 @@ describe('Inspirations rows, led by pictures', () => {
   it('leads a picture save with the picture and its first read line', async () => {
     await renderList();
     const button = rowOf('The smaller step');
-    expect(button.firstElementChild?.firstElementChild?.classList.contains('waka-list-photo'), 'the picture stands first').toBe(true);
+    /* The pictures lead, each in its frame (2026-11-30). */
+    expect(button.firstElementChild?.firstElementChild?.firstElementChild?.classList.contains('waka-list-photo'), 'the picture stands first').toBe(true);
     expect(button.querySelector('.waka-list-lead')?.textContent).toBe('The smaller step');
     expect(button.closest('.waka-days-day')?.querySelector('.waka-days-date')?.textContent, 'its day stands beside it on the thread').toBeTruthy();
   });

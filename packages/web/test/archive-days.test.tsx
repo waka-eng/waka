@@ -14,7 +14,7 @@
  *   - a lit day goes where it says; scrolling, not a button, reaches older
  *     months, and reading on never stalls with the end still in view;
  *   - the top held while the thread scrolls is one element in every layout;
- *   - Escape, the dimmed home and "Back to now" each close it, once;
+ *   - Escape, the dimmed home and "Back" each close it, once;
  *   - focus arrives inside, is held there, and goes home to the opener;
  *   - Korean reads as Korean.
  *
@@ -150,9 +150,12 @@ describe('the strip: a light per day, and never a number', () => {
     await show();
     for (const strip of host.querySelectorAll('.waka-days-strip')) {
       expect(strip.textContent, 'a strip printed a number').not.toMatch(/\d/);
+      /* A lit day's hover label is its date, drawn from `data-tip`: never a count. */
+      for (const light of strip.querySelectorAll<HTMLElement>('button.waka-days-light')) {
+        expect(light.dataset.tip, 'a lit day\'s label is not its date').toMatch(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2}$/);
+      }
     }
-    expect(host.querySelector('.waka-days-legend')?.textContent).toBe('Each light is a day you saved');
-    expect(host.querySelectorAll('.waka-days-legend'), 'the legend is said once').toHaveLength(1);
+    expect(host.querySelector('.jar-saved-count, .waka-list-index'), 'a count or an ordinal came back').toBeNull();
     expect(host.querySelector('.jar-saved-count, .waka-list-index'), 'a count or an ordinal came back').toBeNull();
   });
 
@@ -190,10 +193,44 @@ describe('the thread', () => {
     expect(host.textContent).not.toContain('Earlier months');
   });
 
-  it('says what a light is once, on the first month only', async () => {
+  it('says what a light is only when asked: each strip is described by it, nothing stands beside it', async () => {
+    /* Founder, 2026-11-30: the static line went; it is a quiet label on
+       hover or focus, drawn by CSS, and the strip's description. */
     await show();
-    expect(host.querySelectorAll('.waka-days-legend')).toHaveLength(1);
-    expect(month('2026-11').querySelector('.waka-days-legend')).not.toBeNull();
+    for (const key of ['2026-11', '2026-10']) {
+      const lights = month(key).querySelector<HTMLElement>('.waka-days-lights')!;
+      const said = document.getElementById(lights.getAttribute('aria-describedby') ?? '');
+      expect(said?.textContent, `${key}'s strip says nothing of what a light is`).toBe('Each light is a day you saved');
+      expect(said?.getAttribute('role')).toBe('tooltip');
+    }
+  });
+
+  it('dates a day of only pictures, the first after a month begins', async () => {
+    /* Founder, 2026-11-30, at 2000px: an October day of two screenshots
+       showed no date. A picture-only day after the month boundary keeps its
+       date, beside its pictures. */
+    const shots = (id: string) => ({ ...save(id, on(9, 31, 21), ''), attachments: [{ id: `${id}-1`, type: 'image' }, { id: `${id}-2`, type: 'image' }] });
+    state.rows = [shots('oct-31'), ...state.rows.filter(row => String(row.id).startsWith('nov'))];
+    await show();
+    const day = month('2026-10').querySelector<HTMLElement>('.waka-days-day')!;
+    expect(day.querySelector('.waka-days-date')?.textContent).toBe('Sat 31');
+    expect(day.querySelectorAll('.waka-days-frame'), 'both pictures, side by side in one row').toHaveLength(2);
+  });
+
+  it('gives a tall picture (a screenshot) a taller frame once it has loaded', async () => {
+    state.rows = [{ ...save('shot', on(10, 29), ''), attachments: [{ id: 'shot-1', type: 'image' }, { id: 'wide-1', type: 'image' }] }];
+    await show();
+    const loaded = (id: string, width: number, height: number) => {
+      const frame = host.querySelector<HTMLElement>(`[data-picture="${id}"]`)!;
+      const image = document.createElement('img');
+      Object.defineProperty(image, 'naturalWidth', { value: width }); Object.defineProperty(image, 'naturalHeight', { value: height });
+      frame.querySelector('.waka-saved-photo')!.append(image);
+      return act(async () => { image.dispatchEvent(new Event('load')); });
+    };
+    await loaded('shot-1', 1170, 2532);
+    await loaded('wide-1', 1600, 1200);
+    expect(host.querySelector('[data-picture="shot-1"]')!.classList.contains('waka-days-frame--tall')).toBe(true);
+    expect(host.querySelector('[data-picture="wide-1"]')!.classList.contains('waka-days-frame--tall')).toBe(false);
   });
 
   it('opens a save into its note on a press', async () => {
@@ -214,7 +251,7 @@ describe('the thread', () => {
 
 describe('closing, and focus', () => {
   it.each([
-    ['"Back to now"', () => host.querySelector<HTMLButtonElement>('.waka-days-now')!.click()],
+    ['"Back"', () => host.querySelector<HTMLButtonElement>('.waka-days-now')!.click()],
     ['the dimmed home', () => host.querySelector<HTMLButtonElement>('.waka-days-scrim')!.click()],
     ['Escape', () => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))],
   ])('closes on %s, once', async (_way, leave) => {
@@ -371,12 +408,12 @@ describe('in Korean', () => {
     expect(month('2026-11').querySelector('.waka-days-month-name')?.textContent).toBe('11월');
     expect(host.querySelector('.waka-days-date')?.textContent).toBe('29일 (일)');
     expect(host.querySelector('.waka-days-legend')?.textContent).toBe('빛 하나가 메모를 남긴 하루예요');
-    expect(host.querySelector('.waka-days-now')?.textContent).toBe('지금으로 돌아가기');
+    expect(host.querySelector('.waka-days-now')?.textContent).toBe('돌아가기');
   });
 });
 
 describe('on a desk, the whole window with its top held', () => {
-  it('holds search and chips at the top, and each month\'s name, lights and legend under them', async () => {
+  it('holds search and chips at the top, and each month\'s name and lights under them', async () => {
     state.rows = state.rows.map((row, at) => ({ ...row, category: at % 2 ? 'Walks' : 'Work' }));
     await show();
     const top = host.querySelector<HTMLElement>('.waka-days-card > .waka-days-top')!;
@@ -387,7 +424,6 @@ describe('on a desk, the whole window with its top held', () => {
     const held = month('2026-11').querySelector<HTMLElement>('.waka-days-month-top')!;
     expect(held.querySelector('.waka-days-month-name')?.textContent).toBe('November');
     expect(held.querySelectorAll('.waka-days-light')).toHaveLength(30);
-    expect(held.querySelector('.waka-days-legend')).not.toBeNull();
     expect(host.querySelector('.waka-days-pin'), 'the phone\'s pin on a desk').toBeNull();
   });
 });
