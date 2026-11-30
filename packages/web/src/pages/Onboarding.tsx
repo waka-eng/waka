@@ -83,7 +83,7 @@ import {
 } from "../lib/onboarding-progress";
 import { onboardingPreviewRequested } from "../lib/onboarding-preview";
 import { safeInAppPath } from '../lib/sign-in-destination';
-import { clearHeldAnswers, forgetHeldClaim, freshHeldClaim, readHeldAnswers } from "../lib/held-answers";
+import { claimFor, claimOnAddress, clearHeldAnswers, forgetHeldClaim, readHeldAnswers } from "../lib/held-answers";
 import { uploadHeldAnswers } from "../lib/held-upload";
 import "../styles/onboarding.css";
 
@@ -96,6 +96,8 @@ export const FIRST_READ_PATIENCE_MS = 20_000;
 /** Listing the three answers, before the read can wait on them. */
 const ANSWER_TRIES = 3;
 const ANSWER_RETRY_MS = 1000;
+/** How long keeping the held answers runs before its choices show. */
+const KEEP_PATIENCE_MS = 20_000;
 /** The fade from the last onboarding screen into home. */
 const LEAVE_FADE_MS = 250;
 
@@ -138,13 +140,24 @@ export default function OnboardingPage(): JSX.Element {
   /* WHERE THIS PERSON IS — the server's count of their saves, and the two
      marks this browser keeps. See `lib/onboarding-progress.ts`. */
   /* ANSWERS HELD ON THIS DEVICE GO UP FIRST (`lib/held-upload.ts`), but ONLY
-     for an account that arrived with a fresh claim from this tab's remember
-     beat: without one this page never touches them (a shared device; see
-     `lib/held-answers.ts`). Idempotent per answer, so a reload or a returning
+     for an account that arrived on the remember beat's own address, its
+     claim's nonce matching this tab's claim and the rows' (`claimFor`):
+     without one this page never touches them (a shared device; see
+     `lib/held-answers.ts`). A claim that cannot be honoured is said, with
+     the choices, never silently skipped. Idempotent per answer, so a reload or a returning
      redirect replays rather than duplicates; the device copy is cleared only
      after the server confirmed every one. An account that already existed
      (met from "remember") then goes home: it is not onboarded twice. */
   const [kept, setKept] = useState(false);
+  /* An account that already existed, met from remember, goes home after. */
+  const leaveHome = () => { leaveOnboardingFor("/"); navigate("/", { replace: true }); };
+  /* Keeping that takes long shows the choices, while it carries on. */
+  const [keepSlow, setKeepSlow] = useState(false);
+  useEffect(() => {
+    if (phase.kind !== "keeping") { setKeepSlow(false); return undefined; }
+    const timer = window.setTimeout(() => setKeepSlow(true), KEEP_PATIENCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [phase.kind]);
   /* "Start without these": the held answers are let go and onboarding goes on */
   const skipHeld = useRef(false);
   useEffect(() => {
@@ -153,31 +166,32 @@ export default function OnboardingPage(): JSX.Element {
     const controller = new AbortController();
     setPhase({ kind: "loading" });
     void (async () => {
-      const claimed = freshHeldClaim() !== null && !skipHeld.current;
-      const held = claimed ? await readHeldAnswers() : [];
-      if (controller.signal.aborted) return;
-      if (held.length) {
-        setPhase({ kind: "keeping" });
-        try { await uploadHeldAnswers(profileId); }
-        catch { if (!controller.signal.aborted) setPhase({ kind: "keepFailed" }); return; }
+      const onAddress = skipHeld.current ? null : claimOnAddress(location.search);
+      if (onAddress) {
+        const rows = await readHeldAnswers();
         if (controller.signal.aborted) return;
-        setKept(true);
-      }
-      if (account?.onboardingCompletedAt && claimed) {
+        const claimed = claimFor(location.search, rows);
+        if (claimed === "refused") { setPhase({ kind: "keepFailed" }); return; }
+        if (Array.isArray(claimed) && claimed.length) {
+          setPhase({ kind: "keeping" });
+          try { await uploadHeldAnswers(profileId, claimed, onAddress.nonce); }
+          catch { if (!controller.signal.aborted) setPhase({ kind: "keepFailed" }); return; }
+          if (controller.signal.aborted) return;
+          setKept(true);
+        }
         forgetHeldClaim();
-        leaveOnboardingFor("/");
-        navigate("/", { replace: true });
-        return;
+        if (account?.onboardingCompletedAt) { leaveHome(); return; }
       }
-      forgetHeldClaim();
       const snapshot = await fetchInspirationSnapshot(profileId, controller.signal);
       if (controller.signal.aborted) return;
       savedCount.current = snapshot.total;
       setPhase(onboardingStep({ saved: snapshot.total, marker: readOnboardingMarker(accountId), hasName: Boolean(profile?.name.trim()) }));
     })().catch(() => { if (!controller.signal.aborted) setPhase({ kind: "unreachable" }); });
     return () => controller.abort();
+    /* the address too: an account made on remember is set a moment before
+       the navigation that carries its claim lands */
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profileId, accountId, attempt]);
+  }, [profileId, accountId, attempt, location.search]);
 
   /* LEAVING, and the one place onboarding is stamped done. The stamp and the
      move happen together, so the route guard never sees a finished account
@@ -320,17 +334,20 @@ export default function OnboardingPage(): JSX.Element {
     <main className="onb">
       <div className="onb-stage onb-wait">
         <Companion size={88} />
-        {phase.kind === "unreachable" || phase.kind === "keepFailed" ? (
+        {phase.kind === "unreachable" || phase.kind === "keepFailed" || (phase.kind === "keeping" && keepSlow) ? (
           <>
-            <p className="onb-hint" role="alert">{say(phase.kind === "keepFailed" ? "onboardingKeepFailed" : "onboardingLoadFailed")}</p>
+            <p className="onb-hint" role="alert">{say(phase.kind === "unreachable" ? "onboardingLoadFailed" : phase.kind === "keeping" ? "onboardingKeeping" : "onboardingKeepFailed")}</p>
             <button type="button" className="onb-go" onClick={() => setAttempt((value) => value + 1)}>{say("worldRetry")}</button>
-            {/* NEVER STUCK: the answers can be let go and onboarding goes on
-                as for any new account, or the person can leave. */}
-            {phase.kind === "keepFailed" ? (
+            {/* NEVER STUCK: the answers can be let go (an account that already
+                existed then goes home; a new one carries on with onboarding),
+                or the person can leave. */}
+            {phase.kind !== "unreachable" ? (
               <>
                 <button type="button" className="onb-go" onClick={() => {
                   skipHeld.current = true;
-                  void clearHeldAnswers().then(() => setAttempt((value) => value + 1));
+                  void clearHeldAnswers().then(() => {
+                    if (account?.onboardingCompletedAt) leaveHome(); else setAttempt((value) => value + 1);
+                  });
                 }}>{say("onboardingKeepWithout")}</button>
                 <button type="button" className="onb-go" onClick={() => { void logout(); }}>{say("signOut")}</button>
               </>

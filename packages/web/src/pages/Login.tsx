@@ -653,7 +653,7 @@ export default function LoginPage(): JSX.Element {
   const params = new URLSearchParams(location.search);
   if (params.get("signup") === "1" || params.get("mobile") === "1") return <TodaysDoor passkeys={false} />;
   const error = params.get("error");
-  if (error && safeInAppPath(params.get("returnTo")) === "/onboarding") {
+  if (error && safeInAppPath(params.get("returnTo"))?.split(/[?#]/)[0] === "/onboarding") {
     return <Navigate to={{ pathname: "/onboarding", search: `?${new URLSearchParams({ error }).toString()}` }} replace />;
   }
   if (firstVisitBuilt && !isMobileBuild) return <DoorOrFirstVisit />;

@@ -9,12 +9,15 @@
  *
  * RETRIES SEND THE SAME BODY. Each uploaded object's receipt is handed back
  * (`onUploaded`) for the caller to keep, and passed in again on a retry, so a
- * second try names the same objects instead of new ones. And a 409
- * `save_request_conflict` for a request the server already saved is that
- * save, found: it is answered with the saved inspiration, never retried into
- * a loop.
+ * second try names the same objects instead of new ones. An ambiguous
+ * failure is reconciled inside `createInspiration` (`reconcileInspirationSave`).
+ *
+ * A 409 `save_request_conflict` MEANS DIFFERENT CONTENT under the same id:
+ * never a success by itself. The save the id already made is fetched; if it
+ * holds these same words and attachments it IS this answer, and is returned;
+ * otherwise these words are saved under a new id (`onNewRequestId`), once.
  */
-import { ApiError, createInspiration, fetchInspirationSaveRequest, type ApiInspiration, type CreateInspirationRequest } from './api';
+import { ApiError, createInspiration, fetchInspiration, fetchInspirationSaveRequest, type ApiInspiration, type CreateInspirationRequest } from './api';
 import { DraftProblem } from './draft-problem';
 import type { InspirationDraftMedia } from './inspiration-draft-store';
 import { uploadInspirationMedia } from './inspiration-media-upload';
@@ -41,6 +44,8 @@ export async function saveAnswer(input: {
   signal?: AbortSignal;
   /** An object landed: keep its receipt so a retry names the same one. */
   onUploaded?: (at: number, receipt: NonNullable<AnswerMedia['uploaded']>) => Promise<void> | void;
+  /** The id was spent on other words: this answer goes on under a new one. */
+  onNewRequestId?: (requestId: string) => Promise<void> | void;
 }): Promise<ApiInspiration> {
   const signal = input.signal ?? new AbortController().signal;
   const sent = await uploadInspirationMedia({
@@ -55,16 +60,23 @@ export async function saveAnswer(input: {
   });
   const words = input.text.trim();
   const kind = answerKind(words, input.media);
+  /* THE ANSWER KEEPS ITS QUESTION (insight goal, phase 3): the readings
+     and the first hunch read what was asked, not only what was said. */
+  const body: CreateInspirationRequest = { text: words, kind, source: 'app', prompt: input.prompt, ...(attachments.length ? { attachments } : {}) };
   try {
-    return await createInspiration(
-      /* THE ANSWER KEEPS ITS QUESTION (insight goal, phase 3): the readings
-         and the first hunch read what was asked, not only what was said. */
-      { text: words, kind, source: 'app', prompt: input.prompt, ...(attachments.length ? { attachments } : {}) },
-      { profile: input.profileId, requestId: input.requestId, signal },
-    );
+    return await createInspiration(body, { profile: input.profileId, requestId: input.requestId, signal });
   } catch (reason) {
     if (!(reason instanceof ApiError && reason.status === 409 && reason.code === 'save_request_conflict')) throw reason;
-    const saved = await fetchInspirationSaveRequest(input.requestId, { profile: input.profileId }, signal);
-    return { id: saved.inspirationId, profileId: input.profileId, text: words, kind, source: 'app' } as ApiInspiration;
+    const earlier = await fetchInspirationSaveRequest(input.requestId, { profile: input.profileId }, signal);
+    const existing = await fetchInspiration(earlier.inspirationId, { profile: input.profileId }, signal);
+    const sameWords = (existing.text ?? '').trim() === words;
+    /* the served row does not name its stored objects, so media are compared
+       by what they are: the same count of the same kinds */
+    const kinds = (rows: Array<{ type: string }>) => rows.map((row) => row.type).sort().join(',');
+    const sameMedia = kinds(existing.attachments ?? []) === kinds(attachments);
+    if (sameWords && sameMedia) return existing;
+    const fresh = crypto.randomUUID();
+    await input.onNewRequestId?.(fresh);
+    return createInspiration(body, { profile: input.profileId, requestId: fresh, signal });
   }
 }

@@ -144,6 +144,15 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
   const timers = useRef<number[]>([]);
   useEffect(() => () => timers.current.forEach((timer) => window.clearTimeout(timer)), []);
   const later = (ms: number, then: () => void) => { timers.current.push(window.setTimeout(then, ms)); };
+  /* CHANGED WORDS ARE A NEW SAVE: an id that went out with one answer is
+     never sent with different content (the server would refuse it as a
+     conflict), so any edit after a try gets a fresh id. A retry of the
+     same answer keeps its id. */
+  const triedWith = useRef<string | null>(null);
+  useEffect(() => {
+    const now = `${text}\u0000${photo?.url ?? ""}\u0000${audio ? `${audio.name}:${audio.size}` : ""}`;
+    if (triedWith.current !== null && triedWith.current !== now) { requestId.current = crypto.randomUUID(); triedWith.current = null; }
+  }, [text, photo, audio]);
   /* A new question is a new answer: fresh words, fresh identity. */
   const asked = useRef(index);
   useEffect(() => {
@@ -249,6 +258,7 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
     /* The answer as it stands: words, and any picture or clip (with the
        receipt of an object already uploaded for it on a failed try). */
     const words = text.trim();
+    triedWith.current = `${text}\u0000${photo?.url ?? ""}\u0000${audio ? `${audio.name}:${audio.size}` : ""}`;
     const media: AnswerMedia[] = [];
     if (photo) media.push({ type: "image", ...(photo.file.name ? { name: photo.file.name.slice(0, 255) } : {}), blob: photo.file, uploaded: uploaded.current.get(photo.file) });
     if (audio) media.push({ type: "audio", name: audio.name, blob: audio, uploaded: uploaded.current.get(audio) });
@@ -269,6 +279,7 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
       const saved = await saveAnswer({
         profileId, requestId: requestId.current, text: words, prompt: say(question.ask), media, signal: controller.signal,
         onUploaded: (at, receipt) => { const blob = media[at]?.blob; if (blob) uploaded.current.set(blob, receipt); },
+        onNewRequestId: (fresh) => { requestId.current = fresh; },
       });
       setSaving(false);
       receive(saved);

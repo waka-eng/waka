@@ -23,7 +23,7 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
-import { clearHeldAnswers, forgetHeldClaim, holdAnswer, readHeldAnswers } from "../../lib/held-answers";
+import { clearHeldAnswers, countHeldAnswers, forgetHeldClaim, holdAnswer } from "../../lib/held-answers";
 import { useReturnedError } from "../../lib/returned-error";
 import { ONBOARDING_QUESTIONS } from "../../lib/onboarding-progress";
 import { readStoredLocale, writeStoredLocale, type SupportedLocale } from "../../lib/locales";
@@ -56,10 +56,10 @@ export function Welcome(): JSX.Element {
      the answers all there) goes straight back to it. */
   useEffect(() => {
     let live = true;
-    void readHeldAnswers().then((rows) => {
+    void countHeldAnswers().then((count) => {
       if (!live) return;
-      setHeld(rows.length);
-      setPhase(returnedError && rows.length >= ONBOARDING_QUESTIONS ? { kind: "remember" } : { kind: "intro" });
+      setHeld(count);
+      setPhase(returnedError && count >= ONBOARDING_QUESTIONS ? { kind: "remember" } : { kind: "intro" });
     });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps

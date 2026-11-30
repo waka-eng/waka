@@ -31,16 +31,13 @@ import { LoginForm, SignupForm } from "../../pages/Login";
 import { ApiError } from "../../lib/api";
 import { useReturnedError } from "../../lib/returned-error";
 import { useAuth } from "../../lib/auth-context";
-import { forgetHeldClaim, startHeldClaim } from "../../lib/held-answers";
+import { claimedDestination, prepareHeldClaim, startHeldClaim } from "../../lib/held-answers";
 import { t, type MessageKey, type SupportedLocale } from "../../lib/locales";
 import { isMobileBuild } from "../../lib/platform";
 import { resolveRedirect } from "../../lib/sign-in-destination";
 import { CreatureSlot } from "./CreatureStage";
 import { SayBubble } from "./SayBubble";
 
-/** Where an account made on "remember" goes: back into onboarding, which
-    uploads the held answers and then asks the name. */
-const REMEMBERED_AT = "/onboarding";
 
 const CANCELLED = new Set(["oauth_denied", "apple_oauth_denied"]);
 const GOOGLE_VERIFY = new Set(["signup_verification_required", "signup_admission_used", "signup_busy", "signup_closed"]);
@@ -97,9 +94,6 @@ export function SignInScreen({ locale }: { locale: SupportedLocale }): JSX.Eleme
   const passkeys = usePasskeysHere();
   const [open, setOpen] = useState(false);
   const returnTo = resolveRedirect(location);
-  /* An ordinary sign in never takes answers held on this device: a claim
-     left by a remember beat this tab walked away from is dropped here. */
-  useEffect(() => { forgetHeldClaim(); }, []);
   /* NOTHING IN THE CORNERS (founder, 2026-11-30): no back arrow. The way
      back to the first screen is "New here? Begin" in the foot, Escape, and
      the platform's own back (the browser's, Android's button, the iOS edge
@@ -160,6 +154,16 @@ export function RememberScreen({ locale, returnedError, onNotNow }: {
   const [open, setOpen] = useState(false);
   const [taken, setTaken] = useState<{ email: string; password: string } | null>(null);
   const [madeElsewhere, setMadeElsewhere] = useState(false);
+  /* THE CLAIM, PREPARED AS THE BEAT SHOWS: its nonce is written on the held
+     rows now, so pressing Google or Apple only has to set this tab's claim
+     (synchronous) before the page leaves. Until it is ready the ways still
+     work; an account made then simply receives nothing (fail closed). */
+  const [prepared, setPrepared] = useState<{ nonce: string; heldSetId: string } | null>(null);
+  useEffect(() => { let live = true; void prepareHeldClaim().then((value) => { if (live) setPrepared(value); }); return () => { live = false; }; }, []);
+  /* back into onboarding, carrying the nonce: there the held answers go up,
+     then the name is asked */
+  const REMEMBERED_AT = claimedDestination(prepared);
+  const claim = () => startHeldClaim(prepared);
   const [signingIn, setSigningIn] = useState(false);
   const [signInError, setSignInError] = useState<MessageKey | null>(null);
   const code = returnedError;
@@ -171,7 +175,7 @@ export function RememberScreen({ locale, returnedError, onNotNow }: {
   const signInInstead = async () => {
     if (!taken || signingIn) return;
     setSigningIn(true); setSignInError(null);
-    startHeldClaim();
+    claim();
     try {
       await login(taken);
       navigate(REMEMBERED_AT, { replace: true });
@@ -198,16 +202,16 @@ export function RememberScreen({ locale, returnedError, onNotNow }: {
             <>
               {/* Apple and Google leave the page; the claim is marked first, so
                   whatever account comes back, the answers follow it. */}
-              <div className="onb-ways-one" onClickCapture={() => startHeldClaim()}>
+              <div className="onb-ways-one" onClickCapture={() => claim()}>
                 <AppleSignInButton locale={locale} returnTo={REMEMBERED_AT} className="onb-peb onb-peb--apple" needsVerification={appleNeedsVerification(code)} />
               </div>
-              <div className="onb-ways-one" onClickCapture={() => startHeldClaim()}>
+              <div className="onb-ways-one" onClickCapture={() => claim()}>
                 <GoogleSignInButton locale={locale} returnTo={REMEMBERED_AT} className="onb-peb"
                   needsVerification={code !== null && GOOGLE_VERIFY.has(code)} />
               </div>
               <Unfolding locale={locale} open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)}>
                 <SignupForm locale={locale} destination={REMEMBERED_AT} submitLabel="onboardingRememberEmail" handoffNote="onboardingHandoffNote"
-                  onSubmitting={() => startHeldClaim()} onEmailTaken={(credentials) => setTaken(credentials)} />
+                  onSubmitting={() => claim()} onEmailTaken={(credentials) => setTaken(credentials)} />
               </Unfolding>
               {/* THE INSTALLED APP, WHEN THE ACCOUNT IS MADE IN THE BROWSER (the
                   human check lives there). The answers cannot follow to the
@@ -215,7 +219,7 @@ export function RememberScreen({ locale, returnedError, onNotNow }: {
                   signing in here afterwards (a fresh claim) brings them in. */}
               {isMobileBuild ? (
                 madeElsewhere ? (
-                  <LoginForm locale={locale} destination={REMEMBERED_AT} onSubmitting={() => startHeldClaim()} />
+                  <LoginForm locale={locale} destination={REMEMBERED_AT} onSubmitting={() => claim()} />
                 ) : (
                   <button type="button" className="onb-quiet" onClick={() => setMadeElsewhere(true)}>{t(locale, "onboardingHandoffSignIn")}</button>
                 )
