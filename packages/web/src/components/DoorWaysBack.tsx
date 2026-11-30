@@ -12,10 +12,10 @@
  * this device will show (Face ID, Touch ID, a passkey).
  */
 import { browserSupportsWebAuthn } from '@simplewebauthn/browser';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
-import { signInWithPasskey, type ApiViewer } from '../lib/api';
+import { fetchFirstVisitConfiguration, signInWithPasskey, type ApiViewer } from '../lib/api';
 import { useAuth } from '../lib/auth-context';
 import { PASSKEY_LABEL, passkeyFlavor } from '../lib/first-visit';
 import { t, type SupportedLocale } from '../lib/locales';
@@ -23,7 +23,7 @@ import { isMobileBuild } from '../lib/platform';
 import { resolveRedirect } from '../lib/sign-in-destination';
 import { PasskeyMark } from './PasskeyMark';
 
-export function DoorWaysBack({ locale, passkeys: offered }: { locale: SupportedLocale; passkeys: boolean }): JSX.Element | null {
+export function DoorWaysBack({ locale, passkeys: offered, className = 'btn-google' }: { locale: SupportedLocale; passkeys: boolean; className?: string }): JSX.Element | null {
   const navigate = useNavigate();
   const location = useLocation();
   const { adoptViewer } = useAuth();
@@ -48,10 +48,23 @@ export function DoorWaysBack({ locale, passkeys: offered }: { locale: SupportedL
   return (
     <>
       {failed ? <div className="form-error" role="status">{t(locale, 'firstVisitPasskeyFailed')}</div> : null}
-      <button type="button" className="btn-google" disabled={busy} onClick={withPasskey}>
+      <button type="button" className={className} disabled={busy} onClick={withPasskey}>
         <PasskeyMark />
         <span>{t(locale, PASSKEY_LABEL[passkeyFlavor(navigator.userAgent)])}</span>
       </button>
     </>
   );
+}
+
+/** Whether this stage offers a passkey sign in (the API says so). */
+export function usePasskeysHere(): boolean {
+  const [passkeys, setPasskeys] = useState(false);
+  useEffect(() => {
+    /* the installed app has no passkey ceremony (`DoorWaysBack`): nothing to ask */
+    if (isMobileBuild) return undefined;
+    const controller = new AbortController();
+    void fetchFirstVisitConfiguration(controller.signal).then((config) => setPasskeys(config.passkeys === true)).catch(() => undefined);
+    return () => controller.abort();
+  }, []);
+  return passkeys;
 }

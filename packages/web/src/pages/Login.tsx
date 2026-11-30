@@ -50,6 +50,10 @@ import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { useMediaQuery } from "../lib/use-media-query";
 import type { FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { CreatureStage } from "../components/onboarding/CreatureStage";
+import { SignInScreen } from "../components/onboarding/EntryScreens";
+import { useReturnedError } from "../lib/returned-error";
+import { discardHeldAnswers } from "../lib/onboarding-answers";
 import { SurfaceHeader } from "../components/SurfaceHeader";
 import { LegalLinks } from "../components/LegalLinks";
 
@@ -61,10 +65,10 @@ import { AppleSignInButton, appleErrorMessageKey, appleNeedsVerification } from 
 import { DoorWaysBack } from "../components/DoorWaysBack";
 import { ApiError, fetchFirstVisitConfiguration, type FirstVisitConfiguration } from "../lib/api";
 import { firstVisitBuilt } from "../lib/first-visit";
-import type { LoginFieldErrors, SignupFieldErrors } from "../lib/api";
+import type { ApiViewer, LoginFieldErrors, SignupFieldErrors } from "../lib/api";
 import { hasSignedInHere, useAuth } from "../lib/auth-context";
 import { applyDocumentLocale, formatMessage, isSupportedLocale, readStoredLocale, t, writeStoredLocale } from "../lib/locales";
-import type { SupportedLocale } from "../lib/locales";
+import type { MessageKey, SupportedLocale } from "../lib/locales";
 import { resolveRedirect, safeInAppPath } from "../lib/sign-in-destination";
 
 /**
@@ -137,15 +141,38 @@ interface SignupFormProps {
       so the door's creature settles only for a real submit, never for a
       refusal. Says nothing about the outcome and changes nothing in it. */
   onSubmitting?: () => void;
+  /** Where the new account goes; absent, the shared return rule decides
+      (`resolveRedirect`). Onboarding's "remember" beat sends it back to
+      onboarding, which uploads the held answers. */
+  destination?: string;
+  /** The submit's words, when the surface names the act differently. */
+  submitLabel?: MessageKey;
+  /** The address already has an account: the surface offers to sign in with
+      what was typed instead (onboarding's "Sign in instead"). */
+  onEmailTaken?: (credentials: { email: string; password: string }) => void;
+  /** In the installed app, what to say when the account must be made in the
+      browser (the human check); the remember beat says the answers stay. */
+  handoffNote?: MessageKey;
+  /** The request was made and did not make an account (any refusal or
+      failure): the remember beat ends the keep it set for it. */
+  onFailed?: () => void;
+  /** The account exists: the surface takes it from here, in the page (the
+      remember beat uploads onboarding's answers to it), and nothing navigates. */
+  onSignedIn?: (viewer: ApiViewer) => void;
 }
 
 export function SignupForm(props:SignupFormProps = {}):JSX.Element{
- return isMobileBuild?<NativePasswordSignup locale={props.locale??readStoredLocale()}><PasswordForm {...props} admissionOff/></NativePasswordSignup>:<PasswordForm {...props}/>;
+ return isMobileBuild?<NativePasswordSignup locale={props.locale??readStoredLocale()} handoffNote={props.handoffNote}><PasswordForm {...props} admissionOff/></NativePasswordSignup>:<PasswordForm {...props}/>;
 }
 function PasswordForm({
   locale: shellLocale = readStoredLocale(),
   admissionOff=false,
   onSubmitting,
+  destination,
+  submitLabel = "loginCreateAccount",
+  onEmailTaken,
+  onFailed,
+  onSignedIn,
 }: SignupFormProps&{admissionOff?:boolean}): JSX.Element {
   const navigate = useNavigate();
   const location = useLocation();
@@ -225,8 +252,10 @@ function PasswordForm({
       // AuthContext has already cached the user; the route guard on `/`
       // (or the user's pre-redirect destination) will see them as
       // authenticated on the very next render.
-      navigate(resolveRedirect(location, created.account.id), { replace: true });
+      if (onSignedIn) onSignedIn(created);
+      else navigate(destination ?? resolveRedirect(location, created.account.id), { replace: true });
     } catch (err) {
+      onFailed?.();
       if (err instanceof ApiError) {
         /* STATUS 0 IS A DEAD CONNECTION, NOT AN ANSWER — and this branch is
            new because the door lost its own words to a fix made elsewhere.
@@ -264,7 +293,7 @@ function PasswordForm({
           if (err.fieldErrors?.password?.length) fields.password = [t(locale, "loginPasswordCheck")];
           if (err.fieldErrors?.name?.length) fields.name = [t(locale, "loginNameTooLong")];
           setFieldErrors(fields);
-          if (err.status === 409) setFormError(t(locale, "signupEmailTaken"));
+          if (err.status === 409) { setFormError(t(locale, "signupEmailTaken")); onEmailTaken?.({ email, password: values.password }); }
           /* a Hide My Email relay address is Apple's: the way in is Apple */
           else if (err.code === "apple_relay_email") setFormError(t(locale, "signupAppleRelay"));
           else if (!Object.keys(fields).length) setFormError(t(locale, "signupInputInvalid"));
@@ -345,7 +374,7 @@ function PasswordForm({
           than inherited by ancestor. */}
       {!uncertain&&!admissionOff&&<SignupAdmission key={admissionRevision} flow="password" locale={locale} onReady={setAdmissionReady}/>}
       <button className="btn-primary btn-doorway" type="submit" disabled={submitting||!admissionReady||uncertain}>
-        {submitting ? t(locale, "loginCreatingAccount") : t(locale, "loginCreateAccount")}
+        {submitting ? t(locale, "loginCreatingAccount") : t(locale, submitLabel)}
       </button>
     </form>
   );
@@ -362,7 +391,7 @@ interface LoginValues {
 
 const EMPTY_LOGIN: LoginValues = { email: "", password: "" };
 
-export function LoginForm({ locale = readStoredLocale(), onSubmitting }: { locale?: SupportedLocale; onSubmitting?: () => void } = {}): JSX.Element {
+export function LoginForm({ locale = readStoredLocale(), onSubmitting, destination, onFailed, onSignedIn }: { locale?: SupportedLocale; onSubmitting?: () => void; destination?: string; onFailed?: () => void; onSignedIn?: (viewer: ApiViewer) => void } = {}): JSX.Element {
   const navigate = useNavigate();
   const location = useLocation();
   const { login } = useAuth();
@@ -423,8 +452,10 @@ export function LoginForm({ locale = readStoredLocale(), onSubmitting }: { local
     setFieldErrors({});
     try {
       const signedIn = await login({ email, password: values.password });
-      navigate(resolveRedirect(location, signedIn.account.id), { replace: true });
+      if (onSignedIn) onSignedIn(signedIn);
+      else navigate(destination ?? resolveRedirect(location, signedIn.account.id), { replace: true });
     } catch (err) {
+      onFailed?.();
       if (err instanceof ApiError) {
         // A dead connection is not an answer from the server — see the same
         // branch in SignupForm above for why this exists and what it is
@@ -609,21 +640,40 @@ type Mode = "login" | "signup";
  * door, unchanged, and a build without the flag never even asks.
  */
 const FirstVisit = lazy(() => import("../components/FirstVisit").then((module) => ({ default: module.FirstVisit })));
+/**
+ * ═══ THE DOOR IS NOT AN ENTRY ANY MORE ═════════════════════════════════
+ *
+ * Founder, 2026-11-30: "I hate the current design [the door] ... The first
+ * page of the onboarding should also say 'sign in if you have an account',
+ * that's where it should be." A signed-out visitor now lands on onboarding
+ * (`components/onboarding/Welcome.tsx`), and `/login` is the calm sign-in
+ * beat that line opens (`SignInScreen`): the only sign-in surface, and where
+ * a link that needs an account sends a visitor, with its destination kept.
+ *
+ * WHAT STILL SHOWS THE OLD DOOR, and why: the browser the installed app
+ * opens to create an account behind the human check (`?signup=1`) and a
+ * Google return that continues into the app (`?mobile=1`). Both are handoffs
+ * other code builds URLs for, not entries anybody chooses.
+ *
+ * Google or Apple pressed on "Want me to remember this?" run in a popup
+ * (`lib/auth-popup.ts`); one that fails lands here inside that popup and
+ * only reports back (`AuthDone`).
+ */
 export default function LoginPage(): JSX.Element {
-  if (isMobileBuild) return <TodaysDoor passkeys={false} />;
-  return firstVisitBuilt ? <DoorOrFirstVisit /> : <DoorWithPasskeys />;
+  const location = useLocation();
+  const params = new URLSearchParams(location.search);
+  /* EVERY ORDINARY WAY IN lets onboarding's answers in memory go: an account
+     made from here was not asked for on the remember beat. (A popup's return
+     page never renders this: `main.tsx` boots `AuthDone` for it.) */
+  useEffect(() => { discardHeldAnswers(); }, []);
+  if (params.get("signup") === "1" || params.get("mobile") === "1") return <TodaysDoor passkeys={false} />;
+  if (firstVisitBuilt && !isMobileBuild) return <DoorOrFirstVisit />;
+  return <SignIn />;
 }
-/* A build without the first visit still offers a returning person their
-   passkey: the door renders at once, and the passkey joins it when the API
-   says the stage has one. Aborted and asked again under StrictMode. */
-function DoorWithPasskeys(): JSX.Element {
-  const [passkeys, setPasskeys] = useState(false);
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetchFirstVisitConfiguration(controller.signal).then((config) => setPasskeys(config.passkeys === true)).catch(() => undefined);
-    return () => controller.abort();
-  }, []);
-  return <TodaysDoor passkeys={passkeys} />;
+function SignIn(): JSX.Element {
+  const [locale] = useState<SupportedLocale>(readStoredLocale);
+  useEffect(() => applyDocumentLocale(locale), [locale]);
+  return <CreatureStage><SignInScreen locale={locale} /></CreatureStage>;
 }
 function DoorOrFirstVisit(): JSX.Element {
   const { account, isLoading } = useAuth();
@@ -635,7 +685,7 @@ function DoorOrFirstVisit(): JSX.Element {
   }, []);
   /* A neutral ground while both answers are out, so neither face flashes. */
   if (config === undefined || isLoading) return <main className="waka-first" aria-busy="true" />;
-  if (!config?.enabled || config.admission.mode === "closed" || (account && !account.guest)) return <TodaysDoor passkeys={config?.passkeys === true} />;
+  if (!config?.enabled || config.admission.mode === "closed" || (account && !account.guest)) return <SignIn />;
   return (
     <Suspense fallback={<main className="waka-first" aria-busy="true" />}>
       <FirstVisit config={config} locale={readStoredLocale()} />
@@ -669,24 +719,10 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
    * State, not derived-from-search-params, so the banner persists across the
    * URL cleanup. `useState` initializer reads search params lazily on mount.
    */
-  const [oauthErrorCode, setOAuthErrorCode] = useState(() => new URLSearchParams(location.search).get("error"));
+  const oauthErrorCode = useReturnedError();
   /* an `apple_*` code is Apple's to word; every other one is Google's */
   const oauthErrorKey = appleErrorMessageKey(oauthErrorCode) ?? oauthErrorMessageKey(oauthErrorCode);
   const oauthError = oauthErrorKey ? t(locale, oauthErrorKey) : null;
-
-  useEffect(() => {
-    // Native deep links can deliver an error after the login page mounted.
-    const params = new URLSearchParams(location.search);
-    const error = params.get("error");
-    if (!error) return;
-    setOAuthErrorCode(error);
-    params.delete("error");
-    const search = params.toString();
-    navigate(
-      { pathname: location.pathname, search: search ? `?${search}` : "" },
-      { replace: true, state: location.state },
-    );
-  }, [location.pathname, location.search, location.state, navigate]);
 
   /* "Welcome back." only to a browser that has been signed in before; a
      first visit is greeted without the claim that it is a return. */

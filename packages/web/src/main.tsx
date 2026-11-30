@@ -30,8 +30,10 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import { RequireAuth } from "./components/RequireAuth";
 import { ShareArrival } from "./components/ShareArrival";
+import { AuthDone } from "./components/AuthDone";
+import { returnPageAttempt } from "./lib/auth-popup";
 import { SurfaceBoundary } from "./components/SurfaceBoundary";
-import { AuthProvider } from "./lib/auth-context";
+import { AuthProvider, useAuth } from "./lib/auth-context";
 import { ArchiveRecordingBoundary } from "./lib/archive-recording-boundary";
 import { installPreloadRecovery } from "./lib/preload-recovery";
 import { LoadingHome } from "./components/LoadingHome";
@@ -42,6 +44,7 @@ import { AnalyticsNavigation } from './components/AnalyticsNavigation';
 import { startAnalytics } from './lib/analytics';
 import { installPebbles } from './lib/pebble';
 import { applyDocumentLocale, readStoredLocale } from './lib/locales';
+import { forgetLegacyHeldStores } from './lib/onboarding-answers';
 if (import.meta.env.VITE_BUILD_TARGET === 'mobile') void import('./styles/mobile-fonts.css');
 // FIRST, ALWAYS: declares the layer order every other stylesheet relies on.
 // A @layer statement must precede the rules it orders, so this import cannot
@@ -78,6 +81,10 @@ import "./styles/material.css";
 import "./styles/door.css";
 // The first visit wears the same material; scoped to `.waka-first`.
 import "./styles/first-visit.css";
+// Onboarding's material: the first screen anybody sees, and the sign-in beat
+// on `/login`, which the eager login page draws before onboarding's own
+// chunk could bring it.
+import "./styles/onboarding.css";
 
 /*
   THE WORLD IS HOME.
@@ -101,6 +108,7 @@ const HomePage = lazy(() => import("./pages/Home"));
 // Login stays eager so the first screen adds no extra module round trip.
 const Days = lazy(() => import("./pages/Days").then(module => ({ default: module.Days })));
 const OnboardingPage = lazy(() => import("./pages/Onboarding"));
+const WelcomePage = lazy(() => import("./components/onboarding/Welcome").then((module) => ({ default: module.Welcome })));
 const PublicProfilePage = lazy(() => import("./pages/PublicProfile"));
 const LegalDocument = lazy(() => import("./pages/LegalDocument"));
 const MobileChecks = import.meta.env.VITE_BUILD_TARGET === 'mobile' && import.meta.env.VITE_MOBILE_DIAGNOSTICS === '1' ? lazy(() => import('./pages/MobileChecks')) : null;
@@ -150,11 +158,25 @@ function ProtectedHome() {
 }
 
 
+/**
+ * ONBOARDING COMES BEFORE THE ACCOUNT (founder, 2026-11-30). Signed out, it
+ * is the first screen anybody sees (`Welcome`, answers held on the device);
+ * signed in, it is the onboarding it always was, behind the guard.
+ */
+function OnboardingRoute() {
+  const { isAuthenticated, isLoading } = useAuth();
+  if (isLoading) return <LoadingHome />;
+  if (!isAuthenticated) return <Suspense fallback={<LoadingHome />}><WelcomePage /></Suspense>;
+  return <RequireAuth><Suspense fallback={<LoadingHome />}><OnboardingPage /></Suspense></RequireAuth>;
+}
+
 /* Before React mounts, so a stylesheet that never arrives cannot cost the
    screen that needed it. See lib/preload-recovery.ts for why this is narrow
    rather than a blanket ignore. */
 applyDocumentLocale(readStoredLocale());
 installPreloadRecovery();
+/* Onboarding's answers live in memory now; the stores that once held them go. */
+forgetLegacyHeldStores();
 startAnalytics();
 // Every pebble answers a press with light and a spring (`lib/pebble.ts`).
 installPebbles();
@@ -166,7 +188,11 @@ if (!root) {
   );
 }
 
-ReactDOM.createRoot(root).render(
+/* A GOOGLE OR APPLE POPUP'S RETURN PAGE never draws the app: it reports to
+   the page that opened it and closes (`lib/auth-popup.ts`, `AuthDone`). */
+if (returnPageAttempt() !== null) {
+  ReactDOM.createRoot(root).render(<AuthDone />);
+} else ReactDOM.createRoot(root).render(
   <React.StrictMode>
     <BrowserRouter>
       <AnalyticsNavigation />
@@ -193,6 +219,9 @@ ReactDOM.createRoot(root).render(
               of the sign-in gate: it only hands the share to this tab and
               steps to `/`, which signs in and onboards as usual. */}
           <Route path="/share" element={<ShareArrival />} />
+          {/* Where Google or Apple, opened in a popup from onboarding's
+              remember beat, land: it tells the page that opened it, and closes. */}
+          <Route path="/auth/done" element={<AuthDone />} />
           {/* THE ARCHIVE AND THE PRINCIPLES ARE NOT PAGES ANY MORE.
               Founder: "for your inspirations, after I click on it, I feel
               like I'm lost how to go back to the previous screen, and I
@@ -219,16 +248,7 @@ ReactDOM.createRoot(root).render(
           <Route path="/principles" element={<Navigate to="/?open=principles" replace />} />
           <Route path="/days" element={<RequireAuth><SurfaceBoundary surface="your days"><Suspense fallback={<LoadingHome />}><Days /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/:handle" element={<SurfaceBoundary surface="a public page"><Suspense fallback={<LoadingHome />}><PublicProfilePage /></Suspense></SurfaceBoundary>} />
-          <Route
-            path="/onboarding"
-            element={
-              <RequireAuth>
-                <SurfaceBoundary surface="onboarding">
-                  <Suspense fallback={<LoadingHome />}><OnboardingPage /></Suspense>
-                </SurfaceBoundary>
-              </RequireAuth>
-            }
-          />
+          <Route path="/onboarding" element={<SurfaceBoundary surface="onboarding"><OnboardingRoute /></SurfaceBoundary>} />
           {/* ═══ `/profile` IS GONE, AND SO IS THE IDEA OF IT ═══════════
               Founder: "I want all setting-related stuff to be only
               accessible through the drop down and not be its own thing."

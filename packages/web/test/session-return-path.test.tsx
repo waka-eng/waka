@@ -58,6 +58,9 @@ async function mountAt(path: string) {
   });
 }
 async function signInWithForm(email: string) {
+  /* the sign-in beat folds email and password into one line until asked */
+  const unfold = [...host.querySelectorAll('button')].find((button) => button.textContent === 'Use email and password');
+  if (unfold) await act(async () => { unfold.click(); });
   const form = host.querySelector<HTMLFormElement>('form:has(input[name="password"]):not(:has(input[name="name"]))')!;
   const set = (name: string, value: string) => {
     const input = form.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;

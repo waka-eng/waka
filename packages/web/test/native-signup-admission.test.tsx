@@ -97,3 +97,8 @@ it('shows Korean field and capacity errors without rendering the API body', asyn
   expect(host.textContent).toContain(t('ko-KR','profilePasswordWait'));
   expect(host.textContent).not.toMatch(/SYNTHETIC_/);
 });
+it('tells the remember beat plainly that the answers cannot come along to the browser',async()=>{
+ await render(createElement(SignupForm,{locale:'en-US',handoffNote:'onboardingHandoffNote'}));
+ expect(host.textContent).toContain('Your answers can’t come along to the browser. You can start there instead.');
+ expect(host.textContent).not.toContain(t('en-US','signupNativeBrowserHint'));
+});

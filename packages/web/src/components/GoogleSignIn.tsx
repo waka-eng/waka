@@ -101,7 +101,19 @@ export function GoogleSignInButton({
   locale = readStoredLocale(),
   returnTo = DEFAULT_REDIRECT,
   needsVerification = false,
+  className = "btn-google",
+  onPress,
+  onNativeStarted,
+  onNativeEnded,
 }: {
+  /** The installed app's own sheet really started (the browser opened). */
+  onNativeStarted?: () => void;
+  /** It ended without an account: cancelled, dismissed, or never started. */
+  onNativeEnded?: () => void;
+  className?: string;
+  /** Replaces the web trip (the remember beat opens it in a popup instead).
+      The installed app always uses its own sheet. */
+  onPress?: () => void;
   disabled?: boolean;
   locale?: SupportedLocale;
   returnTo?: string;
@@ -121,10 +133,11 @@ export function GoogleSignInButton({
   }, []);
   function handleClick(): void {
     if (disabled || starting) return;
+    if (onPress && !isMobileBuild) { onPress(); return; }
     if (isMobileBuild) {
       setStarting(true); setError(null);
-      void import('../lib/platform/google-sign-in').then(module => module.startNativeGoogleSignIn(returnTo, locale))
-        .then(() => setPending(true)).catch(() => setError(t(locale, 'oauthFallback'))).finally(() => setStarting(false));
+      void import('../lib/platform/google-sign-in').then(module => module.startNativeGoogleSignIn(returnTo, locale, () => { setPending(false); onNativeEnded?.(); }))
+        .then(() => { setPending(true); onNativeStarted?.(); }).catch(() => { onNativeEnded?.(); setError(t(locale, 'oauthFallback')); }).finally(() => setStarting(false));
       return;
     }
     // assign() (vs href= or replace()) keeps the /login entry in browser
@@ -138,7 +151,7 @@ export function GoogleSignInButton({
     {needsVerification && <SignupAdmission flow="google" locale={locale}/>}
     <button
       type="button"
-      className="btn-google"
+      className={className}
       onClick={handleClick}
       disabled={disabled || starting}
       aria-label={t(locale, "loginGoogleContinue")}
@@ -178,6 +191,7 @@ export function GoogleSignInButton({
       <span>{t(locale, "loginGoogleContinue")}</span>
     </button>
     {isMobileBuild && pending && <button type="button" className="btn-google" onClick={() => {
+      onNativeEnded?.();
       void import('../lib/platform/google-sign-in').then(module => module.cancelNativeGoogleSignIn())
         .then(() => setPending(false)).catch(() => setError(t(locale, 'oauthFallback')));
     }}>{t(locale, 'nativeCancelSignIn')}</button>}
