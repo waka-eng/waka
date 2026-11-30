@@ -942,7 +942,7 @@
   "settingsPasskeyLast": "이 계정에 들어오는 방법이 이 패스키뿐이라 남겨 둘게요.",
   "settingsPasskeyFailed": "패스키를 지우지 못했어요. 다시 해 주세요.",
   "firstVisitKeepWait": "지금은 너무 많이 시도했어요. 조금 뒤에 다시 해 주세요.",
-  "worldComposeBodyPlaceholder": "무엇이 마음에 걸렸어요?",
+  "worldComposeBodyPlaceholder": "마음에 남은 것",
   "worldComposeSlashMenu": "페이지에 넣기",
   "worldComposeSlashPicture": "사진",
   "worldComposeSlashLink": "링크",
@@ -957,5 +957,6 @@
   "worldComposeLater": "나중에",
   "worldComposeOpenPage": "페이지로 펼치기",
   "worldComposeAddLink": "링크 넣기",
-  "worldComposeMore": "더 보기"
+  "worldComposeMore": "더 보기",
+  "worldComposeLeadPlaceholder": "이 사진에 대해 한마디"
 }

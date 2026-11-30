@@ -942,7 +942,7 @@
   "settingsPasskeyLast": "This passkey is the only way into this account, so it stays.",
   "settingsPasskeyFailed": "Couldn’t remove the passkey. Try again.",
   "firstVisitKeepWait": "Too many tries for now. Try again later.",
-  "worldComposeBodyPlaceholder": "What caught you?",
+  "worldComposeBodyPlaceholder": "What stayed with you?",
   "worldComposeSlashMenu": "Add to the page",
   "worldComposeSlashPicture": "Picture",
   "worldComposeSlashLink": "Link",
@@ -957,5 +957,6 @@
   "worldComposeLater": "Later",
   "worldComposeOpenPage": "Open as a page",
   "worldComposeAddLink": "Add a link",
-  "worldComposeMore": "More"
+  "worldComposeMore": "More",
+  "worldComposeLeadPlaceholder": "Say something about it"
 }

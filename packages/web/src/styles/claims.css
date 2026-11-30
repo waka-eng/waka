@@ -9550,7 +9550,7 @@ button.waka-days-light:focus-visible { outline: 1px solid color-mix(in srgb, var
      which the first field still wears for the code that finds it) said 40vh. */
   display: block; width: 100%; box-sizing: border-box; margin: 0; padding: 0; min-height: 0; max-height: none; height: auto;
   border: 0; border-radius: 0; background: none; resize: none; overflow: hidden; outline: none;
-  color: var(--ink); font-family: var(--waka-face); font-weight: 300; font-size: var(--t-page-body); line-height: 1.7;
+  color: var(--ink); font-family: var(--waka-face); font-weight: 300; font-size: var(--t-page-body); line-height: 1.6;
 }
 .jar-seek.jar-inspiration-composer .waka-compose-page .waka-compose-field::placeholder { color: var(--compose-faint); font: inherit; letter-spacing: inherit; text-transform: none; }
 /* The first line, large, in the reading serif the chosen mockups set it in. */
@@ -9600,7 +9600,7 @@ button.waka-days-light:focus-visible { outline: 1px solid color-mix(in srgb, var
   border: 1.5px dashed var(--line); border-radius: 24px; color: var(--muted); font-size: var(--t-body);
 }
 .jar-inspiration-composer .waka-compose-mic { display: contents; }
-.jar-seek.jar-inspiration-composer .waka-compose-page .waka-compose-field--text { min-height: calc(var(--t-page-body) * 1.7); }
+.jar-seek.jar-inspiration-composer .waka-compose-page .waka-compose-field--text { min-height: calc(var(--t-page-body) * 1.6); }
 /* "CLOSE TO" under the creature's reaction on home: the earlier save the
    line noticed, as its picture or first words and its day. */
 .jar-char-bubble-close-to {
@@ -9666,12 +9666,12 @@ body .jar-seek.jar-inspiration-composer[data-jar-chrome][data-visual-viewport] {
 }
 .jar-seek.jar-inspiration-composer .jar-composer-body[data-open] .waka-compose-page { flex: 1 1 auto; padding-bottom: var(--sp-24); gap: var(--sp-18); }
 .jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-page .waka-compose-field {
-  font-size: var(--t-page-quick); line-height: 1.55;
+  font-size: var(--t-page-quick); line-height: 1.6;
 }
 /* THE QUICK PAPER HUGS WHAT IS ON IT: at least two lines when empty, and
    the empty line waiting under a picture takes no room until the caret is
    in it. */
-.jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-page { min-height: calc(var(--t-page-quick) * 1.55 * 2); }
+.jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-page { min-height: calc(var(--t-page-quick) * 1.6 * 2); }
 .jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-block:has(> [data-tail]:not(:focus)) {
   height: 0; margin-top: calc(-1 * var(--sp-16)); overflow: hidden;
 }
@@ -9742,14 +9742,30 @@ body .jar-seek.jar-inspiration-composer[data-jar-chrome][data-visual-viewport] {
 .jar-seek.jar-inspiration-composer .waka-compose-pictures .jar-tile { border-radius: 12px; }
 .jar-seek.jar-inspiration-composer .jar-composer-body[data-open] .waka-compose-pictures[data-count="3"] .jar-tile,
 .jar-seek.jar-inspiration-composer .jar-composer-body[data-open] .waka-compose-pictures[data-count="2"] .jar-tile { aspect-ratio: auto; height: calc(var(--sp-96) + var(--sp-64)); }
-.jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-pictures { display: flex; gap: var(--sp-10); }
-.jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-pictures .jar-tile { width: var(--sp-96); height: calc(var(--sp-64) * 2); aspect-ratio: auto; max-width: none; }
-.jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-pictures .jar-tile img { height: 100%; max-height: none; object-fit: cover; }
+.jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-pictures:not(.waka-compose-pictures--lead) { display: flex; gap: var(--sp-10); }
+.jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-pictures:not(.waka-compose-pictures--lead) .jar-tile { width: var(--sp-96); height: calc(var(--sp-64) * 2); aspect-ratio: auto; max-width: none; }
+.jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-pictures:not(.waka-compose-pictures--lead) .jar-tile img { height: 100%; max-height: none; object-fit: cover; }
 .jar-seek.jar-inspiration-composer .waka-compose-link { border-radius: 14px; background: var(--compose-card); }
 .jar-seek.jar-inspiration-composer .waka-compose-page .waka-compose-field--quote {
   padding-inline-start: var(--sp-18); box-shadow: inset 2px 0 0 var(--compose-quote-rule); font-weight: 300; font-size: var(--t-lead);
 }
 
+/* ═══ A PICTURE FIRST LEADS (founder, 2026-11-30) ═══════════════════════════
+   Large and whole at the top of the paper, its own shape, soft corners; the
+   quick paper widens to the page's width to hold it. Two lead as a large
+   pair. Its × stays the small soft round mark. */
+.jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-paper:has(.waka-compose-page[data-lead]) {
+  width: min(760px, calc(100% - var(--sp-28)));
+}
+.jar-seek.jar-inspiration-composer .waka-compose-lead { display: flex; justify-content: center; margin: 0; padding: 0; list-style: none; }
+.jar-seek.jar-inspiration-composer .waka-compose-lead .jar-tile {
+  width: auto; max-width: 100%; height: auto; aspect-ratio: auto; border-radius: 16px; background: none;
+}
+.jar-seek.jar-inspiration-composer .waka-compose-lead .jar-tile img {
+  display: block; width: auto; max-width: 100%; height: auto; max-height: 55vh; object-fit: contain; border-radius: 16px;
+}
+.jar-seek.jar-inspiration-composer .waka-compose-pictures--lead .jar-tile { height: min(40vh, 22rem); aspect-ratio: auto; border-radius: 16px; }
+.jar-seek.jar-inspiration-composer .waka-compose-pictures--lead .jar-tile img { height: 100%; object-fit: cover; }
 /* MEASURED (Playwright, touch, 2026-11-30, at 1280x800, 440x956 and
    390x844 with the keyboard emulated): the desk's floating paper and pill
    leave 14px gutters at 628px and below, and the pill's four tools, Later
@@ -9800,7 +9816,9 @@ body .jar-seek.jar-inspiration-composer[data-jar-chrome][data-visual-viewport] {
   .jar-seek.jar-inspiration-composer .waka-compose-page .jar-tile .jar-tile-x { opacity: 0.8; }
   .jar-seek.jar-inspiration-composer .jar-composer-body[data-open] .waka-compose-pictures[data-count="3"] .jar-tile,
   .jar-seek.jar-inspiration-composer .jar-composer-body[data-open] .waka-compose-pictures[data-count="2"] .jar-tile { height: calc(var(--sp-96) + var(--sp-56) - var(--sp-2)); }
-  .jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-pictures .jar-tile { width: calc(var(--sp-88) + var(--sp-4)); height: calc(var(--sp-64) + var(--sp-56) + var(--sp-2)); }
+  .jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-pictures:not(.waka-compose-pictures--lead) .jar-tile { width: calc(var(--sp-88) + var(--sp-4)); height: calc(var(--sp-64) + var(--sp-56) + var(--sp-2)); }
+  .jar-seek.jar-inspiration-composer .waka-compose-lead .jar-tile img { max-height: 50vh; }
+  .jar-seek.jar-inspiration-composer .waka-compose-pictures--lead .jar-tile { height: min(32vh, 16rem); }
 }
 @media (hover: none) {
   .jar-seek.jar-inspiration-composer .waka-compose-page .jar-tile .jar-tile-x { opacity: 0.8; }

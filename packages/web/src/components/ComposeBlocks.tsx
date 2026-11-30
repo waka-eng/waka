@@ -207,6 +207,9 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
       const kept = gone ? prunePlacements(current, liveIds) : current;
       return arrived.length ? placeMedia(text, Math.min(at, text.length), arrived, kept) : kept;
     });
+    /* The field the caret was in may be re-drawn below a picture that now
+       leads; the caret is put back where the words say it is. */
+    if (arrivedNow.length) pending.current = at;
   }, [mediaIds]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* THE CARET FOLLOWS THE TEXT ACROSS FIELDS. An edit that splits or joins
@@ -403,9 +406,27 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
   const bodyEmpty = !blocks.some(block => (block.kind === 'text' && block.value.trim()) || block.kind === 'quote' || block.kind === 'link' || block.kind === 'media');
   const firstBody = blocks.findIndex(block => block.kind === 'text' || block.kind === 'tail');
 
-  const grid = (items: InspirationDraftMedia[], key: string) => {
+  /* ═══ A PICTURE FIRST IS THE MAIN CHARACTER (founder, 2026-11-30: "If the
+     user starts with the photo, it should make the photo the main
+     character") ═══ When a page's first content is a picture (put before
+     any words, or on a page with no words yet), it leads: drawn large and
+     whole at the top, its own shape; two lead together as a large pair;
+     past two, the first leads and the rest sit as a grid under it. The
+     words come under it, invited by their own line. */
+  const leadAt = blocks[0]?.kind === 'media' && blocks[0].ids.some(id => byId.get(id)?.type === 'image') ? 0 : -1;
+  const looseLeads = leadAt < 0 && !props.text.trim() && placed.size === 0 && loose.some(item => item.type === 'image');
+  const leading = leadAt === 0 || looseLeads;
+  const grid = (items: InspirationDraftMedia[], key: string, lead = false) => {
     const pictures = items.filter(item => item.type === 'image');
     const rest = items.filter(item => item.type !== 'image');
+    const tiles = (list: InspirationDraftMedia[]) => list.map(item => <Fragment key={item.id}>{props.renderMedia(item)}</Fragment>);
+    if (lead && pictures.length) return <Fragment key={key}>
+      {pictures.length === 2
+        ? <ul className="waka-compose-pictures waka-compose-pictures--lead" role="list" data-count={2} aria-label={say('worldComposerAttachments')}>{tiles(pictures)}</ul>
+        : <ul className="waka-compose-lead" role="list" aria-label={say('worldComposerAttachments')}>{tiles(pictures.slice(0, 1))}</ul>}
+      {pictures.length > 2 ? <ul className="waka-compose-pictures" role="list" data-count={Math.min(pictures.length - 1, 3)} aria-label={say('worldComposerAttachments')}>{tiles(pictures.slice(1))}</ul> : null}
+      {rest.length ? <ul className="waka-compose-things" role="list" aria-label={say('worldComposerAttachments')}>{tiles(rest)}</ul> : null}
+    </Fragment>;
     return <Fragment key={key}>
       {pictures.length ? <ul className="waka-compose-pictures" role="list" data-count={Math.min(pictures.length, 3)} aria-label={say('worldComposerAttachments')}>
         {pictures.map(item => <Fragment key={item.id}>{props.renderMedia(item)}</Fragment>)}
@@ -423,11 +444,12 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
   const keyOf = (kind: string) => { const n = seen.get(kind) ?? 0; seen.set(kind, n + 1); return `${kind}#${n}`; };
   /* WHAT HAS NO PLACE YET (a share that arrived, an older draft) sits under
      the first line, where a picture-first page would put it. */
-  const looseGrid = loose.length ? <Fragment key="loose">{grid(loose, 'loose')}
+  const looseGrid = loose.length ? <Fragment key="loose">{grid(loose, 'loose', looseLeads)}
     {firstPicture < 0 && loose.some(item => item.type === 'image') ? props.afterFirstPicture : null}</Fragment> : null;
-  return <div ref={page} className="waka-compose-page">
-    {blocks[0]?.kind === 'title' ? null : looseGrid}
-    {blocks.flatMap((block, index) => [renderBlock(block, index), index === 0 && block.kind === 'title' ? looseGrid : null])}
+  const looseFirst = looseLeads || blocks[0]?.kind !== 'title';
+  return <div ref={page} className="waka-compose-page" data-lead={leading ? '1' : undefined}>
+    {looseFirst ? looseGrid : null}
+    {blocks.flatMap((block, index) => [renderBlock(block, index), !looseFirst && index === 0 && block.kind === 'title' ? looseGrid : null])}
   </div>;
 
   function renderBlock(block: ComposeBlock, index: number) {
@@ -438,7 +460,7 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
       if (block.kind === 'media') {
         const items = block.ids.flatMap(id => byId.get(id) ? [byId.get(id)!] : []);
         if (!items.length) return null;
-        return <Fragment key={key}>{grid(items, `g${key}`)}{index === firstPicture ? props.afterFirstPicture : null}</Fragment>;
+        return <Fragment key={key}>{grid(items, `g${key}`, index === leadAt)}{index === firstPicture ? props.afterFirstPicture : null}</Fragment>;
       }
       if (block.kind === 'link') {
         const site = linkSite(block.url);
@@ -459,7 +481,8 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
          first line may be drawn larger on the opened page, unasked. */
       /* An empty page invites the words in its first field, whatever
          whitespace a draft left in it (a "\n" from an older page). */
-      const placeholder = kind === 'title' ? (props.text.trim() ? undefined : say('worldComposeBodyPlaceholder'))
+      const placeholder = leading && index === editableIndexes[0] && !props.text.trim() ? say('worldComposeLeadPlaceholder')
+        : kind === 'title' ? (props.text.trim() ? undefined : say('worldComposeBodyPlaceholder'))
         : index === firstBody && bodyEmpty && titled ? say('worldComposeBodyPlaceholder') : undefined;
       byIndex.current.set(index, key);
       return <div key={key} className="waka-compose-block">

@@ -135,7 +135,9 @@ it('opens straight into the words, under the moment and the way back',async()=>{
      Short, and nothing about a title (founder, 2026-11-30). */
   const fields = [...host.querySelectorAll('textarea')];
   expect(fields.map(field => field.getAttribute('aria-label'))).toEqual(['Save an inspiration']);
-  expect(fields.map(field => field.getAttribute('placeholder'))).toEqual(['What caught you?']);
+  /* This page opens with a photo on it, which leads; the words are invited
+     under it (an empty page says "What stayed with you?"). */
+  expect(fields.map(field => field.getAttribute('placeholder'))).toEqual(['Say something about it']);
   expect(document.activeElement).toBe(fields[0]);
   expect(props.onSubmit).not.toHaveBeenCalled();
 });
@@ -426,7 +428,8 @@ it('draws a photo on the page, and the words it read under it only when they are
   props.media = [{ id: 'shot', type: 'image', name: 'Screenshot.png', blob: new Blob(['p'], { type: 'image/png' }) }];
   props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
   await mount();
-  expect(host.querySelector('.waka-compose-pictures[data-count="1"] img')?.getAttribute('alt')).toBe('Screenshot.png');
+  /* A picture first leads, large (founder, 2026-11-30). */
+  expect(host.querySelector('.waka-compose-lead img')?.getAttribute('alt')).toBe('Screenshot.png');
   expect(host.querySelector('.waka-note-says'), 'something speaks over the photo').toBeNull();
   expect(host.textContent).not.toContain('The words I read');
   /* No box: the words are on the page, and the bar holds no field. */

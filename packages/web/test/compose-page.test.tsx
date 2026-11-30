@@ -308,6 +308,40 @@ describe('the page, drawn', () => {
     } finally { delete (HTMLTextAreaElement.prototype as { scrollHeight?: number }).scrollHeight; }
   });
 
+  /* ═══ A PICTURE FIRST IS THE MAIN CHARACTER (founder, 2026-11-30) ═══════ */
+  it('leads with a picture put on an empty page, large, with the words invited under it', async () => {
+    await show('');
+    await act(async () => root.render(<Page key={shown} initial="" media={[picture('p')]} />));
+    const lead = host.querySelector('.waka-compose-lead img');
+    expect(lead?.getAttribute('alt'), 'the first picture does not lead').toBe('p.png');
+    const field = fields()[0]!;
+    expect(field.getAttribute('placeholder')).toBe('Say something about it');
+    expect(lead!.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING, 'the words are not under the picture').toBeTruthy();
+    expect(document.activeElement, 'the caret is not under the picture').toBe(field);
+    /* Words written later stay under it. */
+    await type(field, 'the light at 5:10');
+    expect(host.querySelector('.waka-compose-lead')!.compareDocumentPosition(fields()[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(fields()[0]!.getAttribute('placeholder')).toBeNull();
+  });
+
+  it('leads two as a large pair, and past two the first leads over a grid', async () => {
+    await show('');
+    await act(async () => root.render(<Page key={shown} initial="" media={[picture('p'), picture('q')]} />));
+    expect(host.querySelector('.waka-compose-pictures--lead')?.getAttribute('data-count')).toBe('2');
+    expect(host.querySelector('.waka-compose-lead')).toBeNull();
+    await show('');
+    await act(async () => root.render(<Page key={shown} initial="" media={[picture('p'), picture('q'), picture('r')]} />));
+    expect([...host.querySelectorAll('.waka-compose-lead img')].map(img => img.getAttribute('alt'))).toEqual(['p.png']);
+    expect([...host.querySelectorAll('.waka-compose-pictures img')].map(img => img.getAttribute('alt'))).toEqual(['q.png', 'r.png']);
+  });
+
+  it('does not lead with a picture that came after the words', async () => {
+    await show('A line first');
+    await act(async () => root.render(<Page key={shown} initial="" media={[picture('p')]} />));
+    expect(host.querySelector('.waka-compose-lead'), 'a picture after the words took the lead').toBeNull();
+    expect(host.querySelector('.waka-compose-pictures img')?.getAttribute('alt')).toBe('p.png');
+  });
+
   it('hands pasted files to the same callback as the bar', async () => {
     await show();
     const file = new File(['p'], 'p.png', { type: 'image/png' });
