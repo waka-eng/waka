@@ -286,7 +286,9 @@ it('reuses the persisted upload after an interrupted finalize response and reloa
   await recordOnto('private-note');
   await act(async () => { await vi.waitFor(() => expect(S.held).toHaveLength(1)); S.held[0]!.land(); });
   await until(() => expect(recorder.failures).toHaveLength(1));
-  expect((await loadArchiveClips({ accountId: 'account-a', profileId: 'profile-a' }))[0]?.uploadedKey).toBe('k');
+  /* The receipt is written after the failure is shown; wait for the write
+     rather than reading it the moment the failure appears. */
+  await act(async () => { await vi.waitFor(async () => expect((await loadArchiveClips({ accountId: 'account-a', profileId: 'profile-a' }))[0]?.uploadedKey).toBe('k')); });
   await act(async () => root.unmount()); root = createRoot(host);
   await changeOwner(ownerA);
   await until(() => expect(recorder.failures).toHaveLength(1));
@@ -294,6 +296,6 @@ it('reuses the persisted upload after an interrupted finalize response and reloa
   await act(async () => recorder.retry(recorder.failures[0]!.id));
   await until(() => expect(recorder.isSending('private-note', null)).toBe(false));
   expect(S.held).toHaveLength(1);
-  expect(S.finalized).toEqual(['private-note', 'private-note']);
-  expect(await loadArchiveClips({ accountId: 'account-a', profileId: 'profile-a' })).toEqual([]);
+  await until(() => expect(S.finalized).toEqual(['private-note', 'private-note']));
+  await act(async () => { await vi.waitFor(async () => expect(await loadArchiveClips({ accountId: 'account-a', profileId: 'profile-a' })).toEqual([])); });
 });
