@@ -9764,6 +9764,11 @@ body .jar-seek.jar-inspiration-composer[data-jar-chrome][data-visual-viewport] {
   padding: 0;
   background: var(--page-veil);
 }
+/* The page and its veil come in together, over `--veil-ms`. */
+body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving]) { animation-duration: var(--veil-ms); }
+@media (prefers-reduced-motion: reduce) {
+  body .jar-seek.jar-inspiration-composer[data-motion="modal"] { animation: none; }
+}
 .jar-seek.jar-inspiration-composer .jar-composer-body {
   display: flex; flex-direction: column; align-items: center; flex: 1 1 auto; min-height: 0;
   width: 100%; max-width: none; margin: 0; padding: 0; overflow: hidden;

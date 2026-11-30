@@ -217,7 +217,7 @@ describe("the glow fades as a walk takes the body, both ways", () => {
     expect(sim).toMatch(/settleOut: \(\) => \{\s*if \(view\.reduced\) return;\s*companion\.glowRamp = glowRamp\(companion\.glowShown, 0, performance\.now\(\)\);/);
     /* drawn only while the body is aside, where the body last stood (bob,
        hop and move included), and what it paints is what the next ramp starts from */
-    expect(sim).toMatch(/if \(asideRef\.current && companion\.presence <= 0\) \{\s*const fading = ramp && ramp\.to === 0 \? glow : 0;\s*if \(fading > 0\) \{\s*paintAura\(companion\.glowX, companion\.glowY, fading\);/);
+    expect(sim).toMatch(/if \(asideRef\.current\) \{\s*const fading = ramp && ramp\.to === 0 \? glow : 0;\s*if \(fading > 0\) \{\s*paintAura\(companion\.glowX, companion\.glowY, fading\);/);
     expect(sim).toMatch(/companion\.glowShown = fading;/);
     expect(sim).toMatch(/paintAura\(charSX, cyC, settle\);\s*companion\.glowShown = settle;\s*companion\.glowX = charSX;\s*companion\.glowY = cyC;/);
     expect(sim).toMatch(/const cyC = companion\.y \+ bob \+ companion\.lift \+ hop \+ \(move\?\.lift \?\? 0\)/);
@@ -225,7 +225,7 @@ describe("the glow fades as a walk takes the body, both ways", () => {
     expect(sim.match(/wear\.aura\[i\]/g)?.length).toBe(1);
     expect(sim).toMatch(/paintAura\(charSX, cyC, settle\)/);
     /* by time, so a frame that never draws (no palette yet) cannot hold it */
-    expect(sim).toMatch(/covered && resting\(\) && gesture\.snapAt <= 0 && \(companion\.presence <= 0 \|\| performance\.now\(\) - companion\.coveredAt > PRESENCE_MS \* 4\) && !\(companion\.glowRamp && performance\.now\(\) - companion\.glowRamp\.at < SETTLE_IN_MS\)/);
+    expect(sim).toMatch(/covered && resting\(\) && gesture\.snapAt <= 0 && !\(companion\.glowRamp && performance\.now\(\) - companion\.glowRamp\.at < SETTLE_IN_MS\)/);
     expect(sim).toMatch(/if \(companion\.glowRamp && glowNow - companion\.glowRamp\.at >= SETTLE_IN_MS\) companion\.glowRamp = null;/);
     const home = read("pages/Home.tsx");
     expect(home).toMatch(/const walkingIn = principlesCrossing\?\.going === 'in';\s*useLayoutEffect\(\(\) => \{ if \(walkingIn\) simApiRef\.current\?\.settleOut\(\); \}, \[walkingIn\]\);/);

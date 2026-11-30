@@ -39,21 +39,14 @@ it.each(['Inspirations', 'Chats'])('parks the covered canvas on %s and resumes w
      now (design E1), and Home is the list's labelled Back. */
   const tab = (name: string) => ({ click: () => name === 'Home' ? closeOverlay(world.container) : pressDockRow(world.container, name) });
   draw.mockClear(); features.mockClear();
-  const laid = vi.fn(context.drawImage) as unknown as typeof context.drawImage;
-  context.drawImage = laid;
   await tab(label).click();
   await world.step(120);
   expect(draw).toHaveBeenCalled(); // Clear the old creature before sleeping.
-  /* THE BODY FADES, THEN THE WORLD PARKS (founder, 2026-11-30: opening a
-     page must not remove the creature abruptly): it is drawn while it
-     settles back over `PRESENCE_MS`, and not once after. */
-  /* (its body is drawn on a layer and laid on the world at its presence) */
-  expect(vi.mocked(laid).mock.calls.some(([source]) => source instanceof HTMLCanvasElement), 'the creature vanished in one frame instead of fading').toBe(true);
-  draw.mockClear(); features.mockClear();
+  expect(features).not.toHaveBeenCalled();
+  draw.mockClear();
   const schedule = vi.spyOn(globalThis, 'requestAnimationFrame');
   await world.step(600);
   expect(draw.mock.calls.length).toBe(0);
-  expect(features).not.toHaveBeenCalled();
   expect(schedule).not.toHaveBeenCalled();
   await tab('Home').click();
   await world.step(120);
@@ -140,4 +133,27 @@ it('does not restart a hidden tab when new data wakes the simulation', async () 
   await act(async () => document.dispatchEvent(new Event('visibilitychange')));
   await world.step(120);
   expect(schedule).toHaveBeenCalled();
+});
+
+/* ═══ THE VEIL FIRST, THEN THE BODY (founder, 2026-11-30; review) ═══════════
+   Opening save, the page's veil comes in over `VEIL_MS` while the world
+   still draws its creature under it (dimmed with everything else); once the
+   veil is in, the world draws a frame without the body and rests. */
+it('keeps drawing the creature under save\'s veil until it is in, then sets it aside and parks', async () => {
+  world = await mountWorld(facts);
+  const context = world.container.querySelector<HTMLCanvasElement>('.jar-canvas')!.getContext('2d')!;
+  const features = vi.fn(context.ellipse);
+  context.ellipse = features;
+  await act(async () => pressDockRow(world.container, 'Save an inspiration')); await world.step(2);
+  expect(world.container.querySelector('.jar-inspiration-composer'), 'save did not open').not.toBeNull();
+  features.mockClear();
+  await act(async () => simulation().wake()); await world.step(3);
+  expect(features, 'the creature vanished before the veil was in').toHaveBeenCalled();
+  await act(async () => { vi.advanceTimersByTime(260); });
+  await world.step(3);
+  features.mockClear();
+  const schedule = vi.spyOn(globalThis, 'requestAnimationFrame');
+  await world.step(600);
+  expect(features, 'the creature is still drawn under the page').not.toHaveBeenCalled();
+  expect(schedule, 'the world did not rest under the page').not.toHaveBeenCalled();
 });

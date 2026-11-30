@@ -614,6 +614,10 @@ const KEEP_PROV = [".jar-prov-room", ".jar-panel"] as const;
 /** The world's lines about there being little or nothing kept yet. */
 const NOTHING_LINES: ReadonlySet<MessageKey> = new Set<MessageKey>(['worldSayEmpty1', 'worldSayEmpty2', 'worldSayQuiet1', 'worldSayQuiet2', 'worldSayQuiet3', 'worldSayYoung1', 'worldSayYoung2']);
 
+/** How long a page's veil takes to come in (`--veil-ms` in system.css):
+    the world sets its creature aside only after it. */
+const VEIL_MS = 260;
+
 export default function HomePage(): JSX.Element {
   /* No gate. This is home now — it is what a signed-in person lands on, in
      every build. The dev gate that used to stand here existed while this was
@@ -2398,7 +2402,27 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   );
   /* The walk home is still the page's creature until it arrives. The
      background canvas is visible again and can resume during that walk. */
-  asideRef.current = canvasCovered || walkingHome;
+  /* THE VEIL FIRST, THEN THE BODY (founder, 2026-11-30: opening save or chat
+     must not swap to a different-looking screen; review, 2026-11-30: no
+     canvas fade). A page's veil (home's ground at 60%, `--page-veil`) fades
+     in over `--veil-ms`; the world keeps drawing its creature underneath,
+     dimmed with everything else (taps on it already stop), and only once
+     the veil is fully in does it set the body aside, draw that frame and
+     rest. Back unparks at once, before the veil goes.
+     Reduced motion: at once. */
+  const [veiled, setVeiled] = useState(false);
+  /* Only save and a chat stand on the veil; every other page covers the
+     world as it always did. */
+  const veilPage = Boolean(viewNavigation.view?.compose || viewNavigation.view?.conversationId) && !viewNavigation.view?.open;
+  useEffect(() => {
+    if (!canvasCovered) { setVeiled(false); return undefined; }
+    if (!veilPage) { setVeiled(true); return undefined; }
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { setVeiled(true); return undefined; }
+    const timer = window.setTimeout(() => setVeiled(true), VEIL_MS);
+    return () => window.clearTimeout(timer);
+  }, [canvasCovered, veilPage]);
+  const bodyCovered = canvasCovered && (veiled || !veilPage);
+  asideRef.current = bodyCovered || walkingHome;
   /* The walk in takes the body this frame; the world lets its glow go down
      the settle curve rather than switching it off (`SimApi.settleOut`).
      Before paint, so no frame shows the creature with no light at all. */
@@ -4137,6 +4161,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
   useEffect(() => {
     simApiRef.current?.setCovered(canvasCovered);
   }, [canvasCovered, pourSig, agents, walls]);
+  /* Input stops at once under a page (above); the body goes aside once the
+     veil is in, so the world draws one more frame without it, then rests. */
+  useEffect(() => {
+    if (bodyCovered) simApiRef.current?.wake();
+  }, [bodyCovered]);
 
   /**
    * AND WHEN THE SKY LANDS, THE GROUND IS LIT AGAIN — IN PLACE.

@@ -1220,7 +1220,7 @@ function ChatMore({locale,disabled,onFile}:{locale:SupportedLocale;disabled:bool
     document.addEventListener('pointerdown',outside);
     return()=>document.removeEventListener('pointerdown',outside);
   },[open]);
-  return <span ref={here} className="chat-more" onBlur={event=>{if(event.relatedTarget&&!event.currentTarget.contains(event.relatedTarget as Node))setOpen(false);}}
+  return <span ref={here} className="chat-more" onBlur={event=>{if(!event.relatedTarget||!event.currentTarget.contains(event.relatedTarget as Node))setOpen(false);}}
     onKeyDown={event=>{if(event.key==='Escape'&&open){event.preventDefault();event.stopPropagation();setOpen(false);}}}>
     <button type="button" className="waka-dock-tool" aria-label={say('worldComposeMore')} aria-haspopup="menu" aria-expanded={open} disabled={disabled}
       onClick={()=>setOpen(value=>!value)}><HomeActionIcon kind="more"/></button>

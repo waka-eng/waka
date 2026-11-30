@@ -1332,7 +1332,15 @@
    Scoped by `[data-paper]` so the chat's older rules above keep their
    meaning for anything that still renders without it. */
 @layer chrome {
-.waka-page:has(> .waka-over--talk), .waka-page:has(> .waka-over--chats) { background: var(--page-veil); }
+.waka-page:has(> .waka-over--talk), .waka-page:has(> .waka-over--chats) {
+  background: var(--page-veil);
+  /* the veil comes in over `--veil-ms`; the world parks its creature after it */
+  animation: waka-veil-in var(--veil-ms) var(--ease-settle) backwards;
+}
+@keyframes waka-veil-in { from { background-color: transparent; } }
+@media (prefers-reduced-motion: reduce) {
+  .waka-page:has(> .waka-over--talk), .waka-page:has(> .waka-over--chats) { animation: none; }
+}
 .waka-page.waka-page:has(> .waka-over--talk) { padding: 0; }
 .waka-page > .waka-over.waka-over--talk {
   --chat-measure: 680px;
