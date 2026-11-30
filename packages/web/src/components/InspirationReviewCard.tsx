@@ -59,7 +59,7 @@ export function InspirationReviewCard({item:initial,profileId,locale,more,onDone
     finally{saving.current=false;if(alive.current)setBusy(false);}
   }
   return <ClaimSlip id={`${item.id}:${item.reviewVersion}:${item.sourceRevision}`} tone="reading" label={say('worldInspirationReviewQuestion')}
-    more={more} className={photo?'jar-pick--save jar-pick--save-photo':'jar-pick--save'}
+    more={more} className={photo?'jar-pick--low jar-pick--photo':'jar-pick--low'}
     labelKeep={say('worldInspirationStillRelevant')} labelNot={say('worldInspirationNotRelevant')}
     savingLabel={say('worldReviewAnswerSaving')} failureLabel={say(changed?'worldInspirationReviewChanged':'worldReviewAnswerFailed')}
     onAnswer={choice=>answer(choice==='keep'?'relevant':'not_relevant')} onLeft={onDone}
@@ -75,7 +75,7 @@ export function InspirationReviewCard({item:initial,profileId,locale,more,onDone
        CREAM SLAB: cream is the bubble's light, the one meaning channel, so a
        second cream surface competed with the creature. A picture is shown
        whole, lifted off the night by its own soft shadow; words alone sit on
-       the material every sheet wears (`.jar-pick--save` in `claims.css`). */
+       the material every sheet wears (`.jar-pick--low` in `claims.css`). */
     onOpen={changed?undefined:()=>setReading(true)}
     middle={<button type="button" className="jar-pick-act jar-pick-act--chat" disabled={busy} aria-label={say('worldTalkAboutThis')} title={say('worldTalkAboutThis')}
       onClick={()=>onChat(say('worldInspirationReviewQuestion'),quoted)}><HomeActionIcon kind="bubble"/></button>}>

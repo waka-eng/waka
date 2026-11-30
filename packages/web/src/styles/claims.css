@@ -4808,7 +4808,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 
 /* and comes back the same way when the question is answered */
 .jar:not(.jar--agent-asking) .jar-char-bubble {
-  transition: opacity 0.3s var(--ease-settle);
+  transition: opacity 0.3s var(--ease-settle), height 600ms var(--ease-settle);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -8505,7 +8505,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    only just above the night; a picture is shown whole, its corners soft,
    lifted off the night by its own shadow and a breath of warm bloom, with
    nothing around it. The date is small and quiet under it. */
-.jar-pick--save .jar-pick-slip {
+.jar-pick--low .jar-pick-slip {
   isolation: isolate;
   display: flex; flex-direction: column; gap: var(--sp-12);
   padding: var(--sp-20) var(--sp-24) var(--sp-16);
@@ -8513,58 +8513,83 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   background: var(--mat-card); box-shadow: var(--mat-card-shadow);
   color: var(--ink); text-align: start;
 }
-.jar-pick--save .jar-pick-slip .jar-pick-statement { color: var(--ink); text-shadow: var(--glow-ink); }
-.jar-pick--save .jar-pick-slip .jar-pick-source { margin: 0; color: var(--ink-label); font-size: var(--t-meta); }
-.jar-pick--save .jar-pick-slip .waka-inspiration-review-action { color: var(--ink); }
-.jar-pick--save .jar-pick-behind {
+.jar-pick--low .jar-pick-slip .jar-pick-statement { color: var(--ink); text-shadow: var(--glow-ink); }
+.jar-pick--low .jar-pick-slip .jar-pick-source { margin: 0; color: var(--ink-label); font-size: var(--t-meta); }
+.jar-pick--low .jar-pick-slip .waka-inspiration-review-action { color: var(--ink); }
+.jar-pick--low .jar-pick-behind {
   inset: var(--sp-16) var(--sp-14) 0; border: 0; border-radius: var(--r-surface-plump);
   background: var(--mat-card); opacity: 0.6;
 }
-/* A picture: the slip is the picture and the words under it, on the night. */
-.jar-pick--save-photo .jar-pick-slip { align-items: center; gap: var(--sp-8); padding: 0; background: none; box-shadow: none; text-align: center; }
-.jar-pick--save-photo .jar-pick-behind { display: none; }
-.jar-pick--save-photo .waka-saved-photo.waka-review-photo {
-  display: flex; align-items: center; justify-content: center;
-  width: auto; max-width: 100%; height: auto; max-height: none;
-  border-radius: var(--r-surface-plump); background: none; overflow: visible;
+/* ═══ WHILE IT ASKS, THE SAVE HAS THE ROOM (founder, 2026-11-29: "the save
+   is the object of the question"; the real case is a screenshot of text,
+   which has to be readable) ═══ The creature rises for the sitting (the
+   world's `liftForReview`, which moves `--jar-char-mid`), the bar is not
+   there, so the block hangs from just above the window's foot and reaches
+   up to just under the creature's chin. `--review-room` is that height;
+   the picture takes what is left of it once the words, the date, the
+   answers and Later have theirs (`--review-rest`, their measured sum at
+   440x956 and 1280x800), never more than 46% of the window. */
+.jar-char-say.jar-char-say--review {
+  --review-room: calc(100dvh - var(--jar-char-mid, 50dvh) - var(--jar-char, 120px) * 0.62 - var(--sp-12) - var(--sp-20) - env(safe-area-inset-bottom));
+  --review-rest: 196px;
+  /* It hangs from just under the creature rather than from the foot, so a
+     short card (words only, or one of WAKA's readings) sits by the one who
+     asks instead of across an empty middle from it. */
+  top: calc(var(--jar-char-mid, 50dvh) + var(--jar-char, 120px) * 0.62 + var(--sp-12));
+  bottom: auto;
+  max-height: var(--review-room);
+  transition: top 600ms var(--ease-settle);
 }
-.jar-pick--save-photo .waka-saved-photo.waka-review-photo:empty { width: min(10rem, 100%); height: min(13svh, 160px); border-radius: var(--r-surface-plump); background: var(--mat-card); }
-.jar-pick--save-photo .waka-saved-photo.waka-review-photo > img {
-  display: block; width: auto; max-width: 100%; height: auto; max-height: min(13svh, 160px);
-  object-fit: contain; border-radius: var(--r-surface-plump);
+.jar-char-say.jar-char-say--review > :first-child { margin-block-start: 0; }
+@media (prefers-reduced-motion: reduce) { .jar-char-say.jar-char-say--review { transition: none; } }
+/* A reading's "From what you saved" stands under its words, at their edge. */
+.jar-pick--low .jar-pick-from { align-self: flex-start; }
+/* A picture: the slip is the picture and the words under it, on the night.
+   Whole, at its own proportions (never cropped to a shape), its corners
+   soft, as large as the room allows: the column's width on a phone, up to
+   520px on a wide window. */
+.jar-pick--photo .jar-pick-slip { align-items: center; gap: var(--sp-8); padding: 0; background: none; box-shadow: none; text-align: center; }
+.jar-pick--photo .jar-pick-behind { display: none; }
+.jar-pick--photo .waka-saved-photo.waka-review-photo {
+  display: flex; align-items: center; justify-content: center;
+  width: auto; max-width: min(100%, 520px); height: auto; max-height: none;
+  border-radius: 14px; background: none; overflow: visible;
+}
+.jar-pick--photo .waka-saved-photo.waka-review-photo:empty {
+  width: min(16rem, 100%); height: min(46dvh, calc(var(--review-room, 46dvh) - var(--review-rest, 196px)));
+  border-radius: 14px; background: var(--mat-card);
+}
+.jar-pick--photo .waka-saved-photo.waka-review-photo > img {
+  display: block; width: auto; max-width: 100%; height: auto;
+  max-height: min(46dvh, calc(var(--review-room, 46dvh) - var(--review-rest, 196px)));
+  object-fit: contain; border-radius: 14px;
   box-shadow: 0 18px 44px color-mix(in srgb, black 45%, transparent), 0 0 48px color-mix(in srgb, var(--mat-warm) 7%, transparent);
 }
-/* SMALL ENOUGH TO STAY UNDER THE CREATURE: the block hangs from the bar and
-   stops at 46% of the window (`.jar-char-say`), so the picture is a short
-   one and its words one line; a tap on it reads it all. */
-.jar-pick--save-photo .jar-pick-slip .waka-inspiration-review-text { text-align: center; -webkit-line-clamp: 1; }
-/* A short window has less air under the creature. MEASURED 1280×800
-   (2026-11-29, the Mina review screenshots): the picture at 13svh reached
-   the creature's body; at 10svh it clears it. 860 is where 13svh's extra
-   height first meets the body at that layout. */
-@media (max-height: 860px) {
-  .jar-pick--save-photo .waka-saved-photo.waka-review-photo > img { max-height: 10svh; }
-  .jar-pick--save-photo .waka-saved-photo.waka-review-photo:empty { height: 10svh; }
-}
+/* Its words: two lines at most, ending in an ellipsis; a tap reads it all. */
+.jar-pick--photo .jar-pick-slip .waka-inspiration-review-text { text-align: center; -webkit-line-clamp: 2; }
+/* The bubble and the press follow the creature up and back down, on the
+   world's own step-aside ease. */
+.jar-char-press { transition: top 600ms var(--ease-settle); }
+@media (prefers-reduced-motion: reduce) { .jar-char-press { transition: none; } }
 /* THE ANSWERS ARE LIGHT, NEVER A FILL (the dreamy pass): words in the
    quieter ink with a faint glow, full light under a pointer or the drag;
    Chat about this is a raised pebble of the material, as the bar's is. */
-.jar-pick--save .jar-pick-act { color: var(--ink-soft); text-shadow: var(--glow-quiet); }
-.jar-pick--save .jar-pick-act:is(:hover, :focus-visible),
-.jar-pick--save.jar-pick--toward-keep .jar-pick-act--keep,
-.jar-pick--save.jar-pick--toward-not .jar-pick-act--not { color: white; text-shadow: var(--glow-lit); }
-.jar-pick--save .jar-pick-act--chat {
+.jar-pick--low .jar-pick-act { color: var(--ink-soft); text-shadow: var(--glow-quiet); }
+.jar-pick--low .jar-pick-act:is(:hover, :focus-visible),
+.jar-pick--low.jar-pick--toward-keep .jar-pick-act--keep,
+.jar-pick--low.jar-pick--toward-not .jar-pick-act--not { color: white; text-shadow: var(--glow-lit); }
+.jar-pick--low .jar-pick-act--chat {
   isolation: isolate; border: 0; color: var(--ink-soft);
   background: var(--mat-raised); box-shadow: var(--mat-raised-shadow);
 }
-.jar-pick--save .jar-pick-act--chat svg { filter: var(--glow-glyph); }
-.jar-pick--save .jar-pick-act--chat:is(:hover, :focus-visible) { color: white; }
+.jar-pick--low .jar-pick-act--chat svg { filter: var(--glow-glyph); }
+.jar-pick--low .jar-pick-act--chat:is(:hover, :focus-visible) { color: white; }
 /* While dragged, the save warms at its edge as the reading's slip does. */
-.jar-pick--save.jar-pick--toward-keep .jar-pick-slip {
+.jar-pick--low.jar-pick--toward-keep .jar-pick-slip {
   box-shadow: var(--mat-card-shadow), 0 0 calc(36px * var(--near, 0)) color-mix(in srgb, var(--moon-warm) calc(18% * var(--near, 0)), transparent);
 }
-.jar-pick--save-photo.jar-pick--toward-keep .jar-pick-slip { box-shadow: none; }
-.jar-pick--save .jar-pick-tag { background: var(--mat-raised); color: var(--ink); box-shadow: var(--mat-raised-shadow); }
+.jar-pick--photo.jar-pick--toward-keep .jar-pick-slip { box-shadow: none; }
+.jar-pick--low .jar-pick-tag { background: var(--mat-raised); color: var(--ink); box-shadow: var(--mat-raised-shadow); }
 
 /* LATER, THE SITTING'S WAY OUT: a quiet word under the answers, in the
    interface sans, dim, lit under a pointer, never filled. */

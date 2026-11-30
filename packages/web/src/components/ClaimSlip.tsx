@@ -63,7 +63,7 @@ interface Drag { pointerId: number; startX: number; startY: number; lastX: numbe
 export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, failureLabel, header, more, children, onAnswer, onLeft, onOpen, middle, className }: {
   id: string;
   /** A further class on the slip's root: what the slip holds, when that
-      changes its material (`jar-pick--save`, a save of yours). */
+      changes its material (`jar-pick--low`, a save of yours). */
   className?: string;
   /** A reading WAKA made of you (warm, plain) or a sentence your agent picked (cool, quoted). */
   tone: "reading" | "pick";

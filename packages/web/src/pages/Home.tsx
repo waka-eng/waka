@@ -71,7 +71,7 @@ import { createConversation, listConversations } from "../lib/api/conversations"
 import { DialogSurface } from "../components/DialogSurface";
 import { SurfaceHeader, useNativeBack } from "../components/SurfaceHeader";
 import { PrincipleEvidence } from "../components/PrincipleEvidence";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { useViewNavigation } from '../lib/use-view-navigation';
 import { EMPTY_VIEW, readViewLocation, resolveViewWall, viewHref, type ViewLocation, type ViewOpen } from '../lib/view-location';
 import { InspirationSearch } from '../components/InspirationSearch';
@@ -2477,6 +2477,39 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /** The dial's outer chrome. Measured, not guessed — see the resize path. */
   /* the way to the door, for the one case the world cannot answer itself */
   const navigate = useNavigate();
+  /* ═══ A SITTING IS A HISTORY ENTRY, SO BROWSER BACK IS "LATER" (founder,
+     2026-11-29) ═══ Opening a review pushes an entry at the same address,
+     marked `wakaReview`. Back off it leaves the sitting as Later does
+     (nothing answered). Leaving any other way (Later, the creature, Escape,
+     the last card answered, a chat opened from a card) leaves the sitting
+     first; the world then finds itself on a review entry with no review and
+     steps back off it, so no stale entry stays behind and no Back is
+     spent twice. */
+  const routerLocation = useLocation();
+  const navigationType = useNavigationType();
+  const onReviewEntry = Boolean((routerLocation.state as { wakaReview?: boolean } | null)?.wakaReview);
+  const wasOnReviewEntry = useRef(onReviewEntry);
+  const reviewEntryNow = useRef({ reviewing: false, onEntry: onReviewEntry });
+  reviewEntryNow.current = { reviewing, onEntry: onReviewEntry };
+  useEffect(() => {
+    const was = wasOnReviewEntry.current;
+    wasOnReviewEntry.current = onReviewEntry;
+    /* Back off the entry, not a page pushed over the sitting. */
+    if (reviewing && was && !onReviewEntry && navigationType === 'POP') { setReviewing(false); return; }
+    /* Not over an `?open=claims` link still being answered: its own replace
+       lands first, and the entry is pushed on the address it leaves. */
+    if (reviewing && !onReviewEntry && !was && phase === 'ready' && new URLSearchParams(routerLocation.search).get('open') !== 'claims') {
+      navigate(routerLocation.pathname + routerLocation.search, { state: { ...(routerLocation.state as object | null ?? {}), wakaReview: true } });
+      return;
+    }
+    /* Checked once the turn settles: a chat opened from a card leaves the
+       sitting and pushes its own page in the same press, and that page,
+       not this entry, is then on top (its Back lands here and steps off). */
+    if (!reviewing && onReviewEntry) {
+      const id = window.setTimeout(() => { if (!reviewEntryNow.current.reviewing && reviewEntryNow.current.onEntry) navigate(-1); }, 0);
+      return () => window.clearTimeout(id);
+    }
+  }, [reviewing, onReviewEntry, phase, navigationType, routerLocation.key]);
   /* what actually went wrong, when it did — shown, not swallowed */
   const [failReason, setFailReason] = useState<string | null>(null);
   const dialRef = useRef<HTMLDivElement>(null);
@@ -10571,7 +10604,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               </div>
             </div>
           ) : null}
-          <div ref={measured.charSay} className="jar-char-say" data-jar-chrome="1" data-jar-interactive="1">
+          <div ref={measured.charSay} className={`jar-char-say${reviewing && !mouthOpen && !harvestWhy ? ' jar-char-say--review' : ''}`} data-jar-chrome="1" data-jar-interactive="1">
             {/* WHAT IT THINKS ABOUT YOU, ASKED WHERE YOU ALREADY ARE. The
                 claims page is gone: this is the one thing the product needs
                 from a person and cannot do alone, so it is asked by the thing
@@ -10756,6 +10789,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
               <ClaimSlip
                 key={claimQueue[0].id}
                 id={claimQueue[0].id}
+                /* ON THE LOW MATERIAL, NOT A BRIGHT SLAB (founder,
+                   2026-11-29, the same law as the review card's): cream is
+                   the bubble's light, and only the creature speaks in it. */
+                className="jar-pick--low"
                 tone="reading"
                 label={claimQueue[0].statement}
                 /* "STILL" AND "ANYMORE" ONLY WHEN IT IS A SECOND ASKING.
