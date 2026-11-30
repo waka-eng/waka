@@ -67,6 +67,7 @@ import { useArchiveRecorderContext } from "../lib/archive-recorder";
 import { canKeep, type KeepReadiness } from "../lib/keep-ready";
 import { dateWords } from "../lib/words";
 import { recentPress } from "../lib/press-origin";
+import { byTime } from "../lib/archive-days";
 import { useMediaQuery } from "../lib/use-media-query";
 import { ShareSheet, inspirationShareTarget, type ShareTarget } from "./ShareSheet";
 /* THE SAME DOOR THE WORLD USES. `loadInspirations` is the archive's own
@@ -256,12 +257,15 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
   /* IT ARRIVES ONCE. Back from a note the card is simply there again, where
      it was (founder, 2026-11-27, of the drawer re-rising: "super motion
      sickness"). */
-  const arrived = useRef(false);
+  /* Mounted straight onto a note (a deep link, a reload), the overlay has
+     already arrived: closing the note shows the card where it is. */
+  const arrived = useRef(Boolean(noteAddress));
   const closing = useRef(false);
   useLayoutEffect(() => {
     const card = cardNode();
-    if (!card || arrived.current) return;
+    if (arrived.current) return;
     arrived.current = true;
+    if (!card) return;
     if (typeof card.animate !== "function") return;
     if (prefersStillness()) {
       card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DUR.fade, easing: scriptEasing("settle") });
@@ -546,7 +550,17 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
     void load(false);
   }, [load]);
 
-  const moreArchive = async () => {
+  /* A press while the thread's own read is in flight waits for THAT read
+     rather than returning at once, so "Earlier months" goes where the page
+     it was waiting for lands. */
+  const archiveReading = useRef<Promise<void> | null>(null);
+  const moreArchive = (): Promise<void> => {
+    if (archivePaging.current) return archiveReading.current ?? Promise.resolve();
+    const reading = readMoreArchive();
+    archiveReading.current = reading;
+    return reading;
+  };
+  const readMoreArchive = async () => {
     if (!archiveCursor || archivePaging.current || phase !== 'ready') return;
     const controller = archiveRequest.current;
     archivePaging.current = true; setArchiveMoreBusy(true); setArchiveMoreFailed(false);
@@ -1298,7 +1312,11 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
     return () => { active = false; };
   }, [addressed, noteAddress, open, rows, phase, openNote, searching, search.rows, search.phase, profileId, addressAttempt, archiveCursor, total]);
   /** A row press: the note opens here and now, and its address is pushed. */
+  /* THE ROW A NOTE WAS OPENED FROM takes focus back when the note closes,
+     at the scroll it was left at, rather than the card's first control. */
+  const cameFrom = useRef<string | null>(null);
   const pressNote = useCallback((row: Inspiration) => {
+    cameFrom.current = row.id;
     openNote(row);
     tellAddress.current?.("open", row.id);
   }, [openNote]);
@@ -1328,23 +1346,36 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
      empty Trash is a page that says so, not a fall back to the list. */
   const shelfOn = onShelf && !focus;
   const shelfShown = shelf.filter((item) => !needle || [item.text, item.attachmentName ?? ''].join(' ').toLowerCase().includes(needle));
-  const focused = focus ? new Set(focus.ids) : null;
-  const shown = searching ? search.rows.filter(row => !hiddenSearchIds.has(row.id)) : rows.filter(
-    (row) =>
+  /* What the thread shows, read once per change rather than once per render:
+     the months, the lights and the pin are all built from it. */
+  const shown = useMemo(() => {
+    if (searching) return search.rows.filter(row => !hiddenSearchIds.has(row.id));
+    const focused = focus ? new Set(focus.ids) : null;
+    return rows.filter((row) =>
       (!needle || row.preview.toLowerCase().includes(needle)) &&
       (!active || row.category === active) &&
-      (!focused || focused.has(row.id)),
-  );
+      (!focused || focused.has(row.id)));
+  }, [searching, search.rows, hiddenSearchIds, rows, needle, active, focus]);
   const resetFilters = () => { clearFilters(); onClearFocus?.(); field.current?.focus({ preventScroll: true }); };
   /**
-   * NOW, READ ONCE PER LOAD RATHER THAN PER ROW.
+   * NOW, ONE CLOCK FOR THE WHOLE RENDER RATHER THAN ONE PER ROW.
    *
    * Every month, day and light is relative to a single moment. Read
    * fresh inside the loop, a list straddling a midnight or a seven-day
    * boundary could light today on one strip and not the next, or date two neighbours
    * from two different "today"s. One clock for the whole render.
    */
-  const now = useMemo(() => Date.now(), [rows]);
+  /* AND IT MOVES WITH THE CLOCK: re-read each minute and whenever the page
+     comes back into view, so a card left open across midnight lights the
+     new today. A save stamped after it is filed as today (`archiveMonths`). */
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    const id = window.setInterval(tick, 60_000);
+    const seen = () => { if (document.visibilityState === "visible") tick(); };
+    document.addEventListener("visibilitychange", seen);
+    return () => { window.clearInterval(id); document.removeEventListener("visibilitychange", seen); };
+  }, []);
 
   /* A LIGHT PRESSED, OR "EARLIER MONTHS" ON THE LAST MONTH, reads the next
      page; the thread then goes to what it brought. */
@@ -1364,6 +1395,17 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
     const watch = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) readOn.current(); }, { root: scroller, rootMargin: '0px 0px 240px 0px' });
     watch.observe(node);
     return () => watch.disconnect();
+    /* The end and its scroller are new nodes whenever the card remounts (a
+       note opened and closed) or the list gives way to Trash. */
+  }, [open, shelfOn, listScroll.ref]);
+
+  useLayoutEffect(() => {
+    if (open || !cameFrom.current) return;
+    const row = listScroll.ref.current?.querySelector<HTMLElement>(`[data-save="${cameFrom.current}"]`);
+    /* Gone (deleted from the note): nothing to come back to. */
+    if (!row) { if (phase === 'ready') cameFrom.current = null; return; }
+    cameFrom.current = null;
+    row.focus({ preventScroll: true });
   });
 
   /* ═══ ON A PHONE (≤900px), THE TOP IS PINNED (founder's phone board,
@@ -1372,7 +1414,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
      the field, and closes again when it is left empty. */
   const pinned = narrow && !shelfOn;
   const findOpen = !pinned || finding || Boolean(query);
-  const pinMonths = useMemo(() => daysMonths(searching ? search.rows : shown, now), [searching, search.rows, shown, now]);
+  const pinMonths = useMemo(() => daysMonths(shown, now), [shown, now]);
   const pinMonth = pinMonths.find(month => month.key === activeMonth) ?? pinMonths[0]!;
   const findField = (
               <div className="waka-over-find">
@@ -1727,7 +1769,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                   void loadInspiration(restored, profileId ?? undefined).then(detail => {
                     if (!mounted.current) return;
                     setQuery(''); setCategory(null); setOnShelf(false);
-                    setRows(all => all.some(row => row.id === detail.id) ? all : [...all, detail]);
+                    setRows(all => byTime(all, detail));
                     pressNote(detail); setRestored(null);
                   }).catch(() => { if (mounted.current) setRestoredOpenFailed(true); })
                     .finally(() => { if (mounted.current) setOpeningRestored(false); });

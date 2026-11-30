@@ -23,7 +23,7 @@
  * `waka-list-lead`, `waka-list-photo`) so a press opens the same note page
  * it always did, by the same handler.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { leadPicture, onlyAttachments, SavedPhoto } from "./SavedPhoto";
 import { archiveMonths, dayKey, lightLevel, monthKey, monthLights, type ArchiveMonth } from "../lib/archive-days";
@@ -56,7 +56,7 @@ function SaveRow({ row, onOpen }: { row: Inspiration; onOpen: (row: Inspiration)
   const shown = wordless ? picture?.line ?? null : words;
   return (
     <li>
-      <button type="button" className={`waka-list-row waka-days-save${picture ? " waka-days-save--picture" : ""}`} onClick={() => onOpen(row)}>
+      <button type="button" className={`waka-list-row waka-days-save${picture ? " waka-days-save--picture" : ""}`} data-save={row.id} onClick={() => onOpen(row)}>
         {pictures.length ? (
           <span className="waka-days-pictures">
             {pictures.map((id, at) => <SavedPhoto key={id} id={id} className={at === 0 ? "waka-list-photo waka-days-photo" : "waka-days-photo waka-days-photo--more"} />)}
@@ -98,7 +98,7 @@ function MonthLights({ month, now, locale, onDay, legend = false }: {
 
 /** The months the rows fall in, or this month alone when there are none. */
 export function daysMonths(rows: readonly Inspiration[], now: number): ArchiveMonth<Inspiration>[] {
-  const found = archiveMonths(rows);
+  const found = archiveMonths(rows, now);
   if (found.length) return found;
   const today = new Date(now);
   return [{ key: monthKey(now), ms: new Date(today.getFullYear(), today.getMonth(), 1).getTime(), days: [] }];
@@ -126,8 +126,21 @@ export function DaysPin({ month, now, locale, onDay, find, finding = false, chip
   finding?: boolean;
   chips: ReactNode;
 }): JSX.Element {
+  /* THE PIN'S REAL HEIGHT, observed (Law 6): a pressed day lands just under
+     it, so the thread's targets keep this much clear (`--days-pin-h`). */
+  const pin = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = pin.current, card = node?.closest<HTMLElement>(".waka-days-card");
+    if (!node || !card) return undefined;
+    const write = () => card.style.setProperty("--days-pin-h", `${Math.ceil(node.getBoundingClientRect().height)}px`);
+    write();
+    if (typeof ResizeObserver !== "function") return () => card.style.removeProperty("--days-pin-h");
+    const watch = new ResizeObserver(write);
+    watch.observe(node);
+    return () => { watch.disconnect(); card.style.removeProperty("--days-pin-h"); };
+  }, []);
   return (
-    <div className="waka-days-pin">
+    <div className="waka-days-pin" ref={pin}>
       <div className="waka-days-pin-row">
         {finding ? null : <h3 className="waka-days-month-name">{monthWords(month.ms, now, locale)}</h3>}
         {find}
@@ -156,20 +169,22 @@ export function ArchiveDays({ rows, now, locale, onOpen, earlier, onEarlier, emp
   onActiveMonth?: (key: string) => void;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
-  const months = useMemo<ArchiveMonth<Inspiration>[]>(() => emptyNow ? daysMonths(rows, now) : archiveMonths(rows), [rows, emptyNow, now]);
+  const months = useMemo<ArchiveMonth<Inspiration>[]>(() => emptyNow ? daysMonths(rows, now) : archiveMonths(rows, now), [rows, emptyNow, now]);
   const today = dayKey(now);
   const root = useRef<HTMLDivElement>(null);
-  /* "EARLIER MONTHS" PRESSED ON THE LAST MONTH LOADED waits for the next
-     page and then goes to the month it brought. */
-  const [waitingAfter, setWaitingAfter] = useState<string | null>(null);
+  /* "EARLIER MONTHS" PRESSED ON THE LAST MONTH LOADED reads the next page
+     and, when THAT read has finished, goes to the month it brought, if it
+     brought one. A read that failed, or brought only more of the same
+     month, ends the wait: a later page the thread loads on its own never
+     moves anybody (code review, 2026-11-30). */
+  const [settled, setSettled] = useState<{ after: string } | null>(null);
   useEffect(() => {
-    if (!waitingAfter) return;
-    const at = months.findIndex((month) => month.key === waitingAfter);
+    if (!settled) return;
+    setSettled(null);
+    const at = months.findIndex((month) => month.key === settled.after);
     const next = at >= 0 ? months[at + 1] : undefined;
-    if (!next) return;
-    setWaitingAfter(null);
-    goTo(root.current?.querySelector<HTMLElement>(`[data-month="${next.key}"] .waka-days-month-name`) ?? null);
-  }, [months, waitingAfter]);
+    if (next) goTo(root.current?.querySelector<HTMLElement>(`[data-month="${next.key}"] .waka-days-month-name`) ?? null);
+  }, [months, settled]);
 
   /* WHICH MONTH THE THREAD IS SHOWING, for the pinned top: the first month
      still reaching below the pin. Read on every scroll and resize,
@@ -198,8 +213,8 @@ export function ArchiveDays({ rows, now, locale, onOpen, earlier, onEarlier, emp
       goTo(root.current?.querySelector<HTMLElement>(`[data-month="${next.key}"] .waka-days-month-name`) ?? null);
       return;
     }
-    setWaitingAfter(months[index]!.key);
-    void onEarlier();
+    const after = months[index]!.key;
+    void Promise.resolve(onEarlier()).catch(() => undefined).then(() => setSettled({ after }));
   };
 
   return (

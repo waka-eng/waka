@@ -27,12 +27,25 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Archive } from './helpers/archive';
-import { lightLevel, monthLights } from '../src/lib/archive-days';
+import { byTime, lightLevel, monthLights } from '../src/lib/archive-days';
 
-const state = vi.hoisted(() => ({ rows: [] as Array<Record<string, unknown>> }));
+const state = vi.hoisted(() => ({
+  rows: [] as Array<Record<string, unknown>>,
+  /* When set, the first page is `rows` and the next page is this, read
+     with a cursor: rows, or an error to throw. */
+  older: null as null | Array<Record<string, unknown>> | Error,
+  olderGate: null as null | Promise<void>,
+}));
 vi.mock('../src/lib/data', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/data')>()),
-  loadInspirations: async () => ({ inspirations: state.rows, total: state.rows.length, short: false }),
+  loadInspirations: async (_profile: unknown, options?: { page?: { cursor?: string } }) => {
+    if (state.older && options?.page?.cursor) {
+      await state.olderGate;
+      if (state.older instanceof Error) throw state.older;
+      return { inspirations: state.older, total: state.rows.length + state.older.length, short: false };
+    }
+    return { inspirations: state.rows, total: state.rows.length, short: false, ...(state.older ? { nextCursor: 'older' } : {}) };
+  },
   loadInspiration: async (id: string) => ({ ...state.rows.find(row => row.id === id), text: '', reflections: [] }),
 }));
 
@@ -43,7 +56,8 @@ const save = (id: string, at: number, preview = `Words of ${id}`) => ({ id, prev
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+  state.older = null; state.olderGate = null;
   vi.setSystemTime(new Date(2026, 10, 30, 15));
   /* Oldest first, as the archive's reader hands them over. */
   state.rows = [
@@ -184,11 +198,13 @@ describe('closing, and focus', () => {
     now.focus();
     await act(async () => { now.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })); });
     expect(card.contains(document.activeElement), 'Tab walked out of the card').toBe(true);
-    /* Through a note and back, then closed: focus still goes home. */
-    await act(async () => host.querySelector<HTMLButtonElement>('.waka-list-row')!.click()); await settle();
+    /* Through a note and back: focus returns to the row it was opened from. */
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-save="nov-20b"]')!.click()); await settle();
     expect(closeNote, 'the note handed up no way back').not.toBeNull();
     await act(async () => closeNote!()); await settle();
     expect(host.querySelector('.waka-days-card')).not.toBeNull();
+    expect(document.activeElement, 'focus did not come back to the row the note was opened from').toBe(host.querySelector('[data-save="nov-20b"]'));
+    /* Then closed: focus goes home to what opened the card. */
     await act(async () => root.render(<></>)); await settle();
     expect(document.activeElement).toBe(opener);
   });
@@ -230,6 +246,71 @@ describe('on a phone (≤900px), the top is pinned', () => {
       /* A lit day in the pin still goes to its day. */
       await act(async () => pin.querySelector<HTMLButtonElement>('button.waka-days-light')!.click());
       expect(document.activeElement).toBe(host.querySelector('[data-day="2026-11-03"]'));
+    } finally { window.matchMedia = before; }
+  });
+});
+
+describe('code review, 2026-11-30', () => {
+  it('goes to the month "Earlier months" brought, only when its own read finishes with one', async () => {
+    state.rows = state.rows.filter(row => String(row.id).startsWith('nov'));
+    state.older = new Error('offline');
+    await show();
+    const earlier = month('2026-11').querySelector<HTMLButtonElement>('.waka-days-earlier')!;
+    earlier.focus();
+    await act(async () => earlier.click()); await settle();
+    expect(document.activeElement, 'a failed read moved focus').toBe(earlier);
+    /* A later read the person did not ask to jump for brings October: nothing moves. */
+    state.older = [save('oct-12', on(9, 12))];
+    const more = [...host.querySelectorAll<HTMLButtonElement>('.waka-search-more button')][0]!;
+    await act(async () => more.click()); await settle();
+    expect(month('2026-10'), 'the next page did not land').not.toBeNull();
+    expect(document.activeElement, 'an unrelated read jumped to the month it brought').not.toBe(month('2026-10').querySelector('.waka-days-month-name'));
+  });
+
+  it('jumps once the read it waited for brings the month before', async () => {
+    state.rows = state.rows.filter(row => String(row.id).startsWith('nov'));
+    state.older = [save('oct-12', on(9, 12))];
+    let release!: () => void;
+    state.olderGate = new Promise<void>(go => { release = go; });
+    await show();
+    await act(async () => month('2026-11').querySelector<HTMLButtonElement>('.waka-days-earlier')!.click()); await settle();
+    expect(host.querySelector('[data-month="2026-10"]')).toBeNull();
+    await act(async () => { release(); }); await settle();
+    expect(document.activeElement).toBe(month('2026-10').querySelector('.waka-days-month-name'));
+  });
+
+  it('puts a row brought back from Trash on its own day, never at the end', () => {
+    const rows = [save('c', on(10, 29)), save('b', on(10, 20)), save('a', on(9, 12))];
+    expect(byTime(rows, save('back', on(10, 3))).map(row => row.id)).toEqual(['c', 'b', 'back', 'a']);
+    expect(byTime(rows, save('oldest', on(8, 1))).map(row => row.id)).toEqual(['c', 'b', 'a', 'oldest']);
+    expect(byTime(rows, { ...save('b', on(10, 20)), preview: 'again' }).map(row => row.id), 'a row already there is replaced, not doubled').toEqual(['c', 'b', 'a']);
+  });
+
+  it('files a save stamped after now as today, on the strip and the thread alike', async () => {
+    state.rows = [...state.rows, save('ahead', Date.now() + 5 * 60_000)];
+    await show();
+    const today = lights('2026-11').at(-1)!;
+    expect(today.tagName, 'today\'s light is not lit for the save stamped a little ahead').toBe('BUTTON');
+    expect(host.querySelector('[data-day="2026-11-30"]')?.closest('.waka-days-day')?.querySelector('[data-save="ahead"]')).not.toBeNull();
+  });
+
+  it('moves today with the clock while the card stays open', async () => {
+    await show();
+    expect(lights('2026-11').at(-1)!.classList.contains('waka-days-light--today')).toBe(true);
+    vi.setSystemTime(new Date(2026, 11, 1, 0, 5));
+    await act(async () => { vi.advanceTimersByTime(60_000); }); await settle();
+    expect(lights('2026-11'), 'a past month is whole').toHaveLength(30);
+    expect(host.querySelector('.waka-days-light--today'), 'yesterday is still lit as today').toBeNull();
+  });
+
+  it('pins the month of the rows the thread shows, not of the archive', async () => {
+    const before = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ matches: query.includes('max-width: 900px'), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as unknown as typeof window.matchMedia;
+    try {
+      await show({ focus: { label: 'From 1 inspiration', ids: ['oct-12'] }, onClearFocus: vi.fn() });
+      const pin = host.querySelector<HTMLElement>('.waka-days-pin')!;
+      expect(pin.querySelector('.waka-days-month-name')?.textContent).toBe('October');
+      expect([...pin.querySelectorAll('button.waka-days-light')].map(node => node.getAttribute('aria-label'))).toEqual(['Monday, October 12']);
     } finally { window.matchMedia = before; }
   });
 });

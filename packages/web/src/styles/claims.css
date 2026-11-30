@@ -8904,12 +8904,15 @@ button.waka-days-light:focus-visible { outline: 1px solid color-mix(in srgb, var
   }
   .waka-days-thread { padding-top: var(--sp-6); }
   .waka-days-month-mark {
+    scroll-margin-top: calc(var(--days-pin-h, 0px) + env(safe-area-inset-top));
     margin: 0; padding: var(--sp-8) var(--days-gutter) var(--sp-14);
     font-size: var(--t-ui); font-weight: 400; letter-spacing: 0.02em;
     color: color-mix(in srgb, var(--ink) 52%, transparent);
   }
   .waka-days-day { grid-template-columns: 52px 18px minmax(0, 1fr); padding-bottom: var(--sp-26); }
-  .waka-days-date { padding-top: var(--sp-2); font-size: var(--t-ui); scroll-margin-top: 180px; }
+  /* A pressed day lands just under the pin, whose height is observed into
+     `--days-pin-h` (`DaysPin`), and under the notch band above it. */
+  .waka-days-date { padding-top: var(--sp-2); font-size: var(--t-ui); scroll-margin-top: calc(var(--days-pin-h, 0px) + env(safe-area-inset-top) + var(--sp-8)); }
   .waka-days-knot { margin-top: var(--sp-6); }
   .waka-days-thread::before { left: calc(var(--days-gutter) + 61px); }
   .waka-days-saves { gap: var(--sp-18); padding-left: var(--sp-14); }

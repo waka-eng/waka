@@ -56,15 +56,18 @@ export function monthKey(ms: number): string {
 }
 
 /**
- * Rows, newest first, into months and days. The order the rows already have
+ * Rows, newest first, into months and days (see `byTime`). The order the rows already have
  * is kept: no sort here, so there is no second opinion about which of two
  * saves came first.
  */
-export function archiveMonths<T extends Dated>(rows: readonly T[]): ArchiveMonth<T>[] {
+export function archiveMonths<T extends Dated>(rows: readonly T[], now = Number.POSITIVE_INFINITY): ArchiveMonth<T>[] {
   const months: ArchiveMonth<T>[] = [];
   for (const row of rows) {
-    const d = new Date(row.capturedMs);
-    const mKey = monthKey(row.capturedMs), dKey = dayKey(row.capturedMs);
+    /* A save stamped after "now" (a clock a little ahead of this one) is
+       today's: the strip stops at today, so the thread must too. */
+    const at = Math.min(row.capturedMs, now);
+    const d = new Date(at);
+    const mKey = monthKey(at), dKey = dayKey(at);
     let month = months.find((one) => one.key === mKey);
     if (!month) {
       month = { key: mKey, ms: new Date(d.getFullYear(), d.getMonth(), 1).getTime(), days: [] };
@@ -114,4 +117,16 @@ export function monthLights<T extends Dated>(month: Pick<ArchiveMonth<T>, "ms" |
     out.push({ key, ms, level: lightLevel(counts.get(key) ?? 0), today: thisMonth && date === today.getDate() });
   }
   return out;
+}
+
+/**
+ * A row put where its moment belongs among rows that are newest first,
+ * replacing any row with the same id. A row brought back from Trash keeps
+ * its original date, so appending it would file it on the wrong day of the
+ * thread; this is the one way a single row joins the list.
+ */
+export function byTime<T extends Dated>(rows: readonly T[], row: T): T[] {
+  const rest = rows.filter((one) => one.id !== row.id);
+  const at = rest.findIndex((one) => one.capturedMs < row.capturedMs);
+  return at < 0 ? [...rest, row] : [...rest.slice(0, at), row, ...rest.slice(at)];
 }
