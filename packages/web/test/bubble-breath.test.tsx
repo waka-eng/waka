@@ -143,30 +143,61 @@ it('under reduced motion it still goes and comes, as a shorter soft fade', async
   } finally { reduced.mockRestore(); }
 });
 
-/* THE SHEET: risen when its rise ENDS (one piece of state), and under
-   reduced motion it fades where it stands and leaves when the fade ends. */
-const sheetPage = () => world.container.querySelector<HTMLElement>('.waka-page--sheet');
-function ended(node: Element, animationName: string) {
-  const event = new Event('animationend', { bubbles: true });
-  Object.assign(event, { animationName });
-  node.dispatchEvent(event);
+/* THE DAYS CARD (2026-11-30): it grows out of what opened it, once, and
+   shrinks back into it on the way out; it leaves when that motion ENDS, and
+   under reduced motion it only fades. jsdom has no Web Animations, so a
+   recording stand-in plays the part and the test ends each motion itself. */
+type Played = { node: Element; frames: Keyframe[]; finish: () => void };
+function recordAnimations(): { played: Played[]; restore: () => void } {
+  const played: Played[] = [];
+  const proto = HTMLElement.prototype as unknown as { animate?: unknown; getAnimations?: unknown };
+  const before = { animate: proto.animate, getAnimations: proto.getAnimations };
+  proto.animate = function (this: Element, frames: Keyframe[]) {
+    const listeners: Array<() => void> = [];
+    const one = { node: this, frames, finish: () => listeners.forEach(go => go()) };
+    played.push(one);
+    return { addEventListener: (_: string, go: () => void) => listeners.push(go), cancel() {} } as unknown as Animation;
+  };
+  proto.getAnimations = () => [];
+  return { played, restore: () => { proto.animate = before.animate; proto.getAnimations = before.getAnimations; } };
 }
+const card = () => world.container.querySelector<HTMLElement>('.waka-days-card');
 
-it('the sheet is risen when its rise ends, and a reduced-motion close waits for its fade', async () => {
+it('the days card grows from the handle once, and leaves only when its shrink back ends', async () => {
   world = await mountWorld(FACTS);
   await arrive();
-  await openSavesSheet(world.container);
-  const page = sheetPage()!;
-  expect(page.classList.contains('waka-page--sheet-risen')).toBe(false);
-  await act(async () => { ended(page, 'waka-sheet-rise'); });
-  expect(sheetPage()!.classList.contains('waka-page--sheet-risen')).toBe(true);
-
-  const reduced = vi.spyOn(window, 'matchMedia').mockImplementation(((query: string) => ({ matches: query.includes('reduce'), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as typeof window.matchMedia);
-  (page as unknown as { getAnimations: () => Animation[] }).getAnimations = () => [];
+  const motion = recordAnimations();
   try {
-    await act(async () => { world.container.querySelector<HTMLButtonElement>('.waka-sheet-grab')!.click(); });
-    expect(sheetPage()?.dataset.leaving).toBe('1');
-    await act(async () => { ended(sheetPage()!, 'waka-soft-out'); });
-    expect(sheetPage()).toBeNull();
-  } finally { reduced.mockRestore(); }
+    await openSavesSheet(world.container);
+    const grow = motion.played.filter(one => one.node === card() && one.frames.some(frame => 'transform' in frame));
+    expect(grow, 'it did not grow out of the handle that opened it').toHaveLength(1);
+    expect(String(grow[0]!.frames[0]!.transform)).toMatch(/^translate\(.*\) scale\(/);
+    expect(String(grow[0]!.frames.at(-1)!.transform)).toBe('none');
+
+    motion.played.length = 0;
+    await act(async () => { world.container.querySelector<HTMLButtonElement>('.waka-days-now')!.click(); });
+    expect(card()?.dataset.leaving, 'it vanished before moving back').toBe('1');
+    const shrink = motion.played.find(one => one.node === card() && one.frames.some(frame => 'transform' in frame));
+    expect(String(shrink?.frames.at(-1)?.transform), 'it did not go back into what opened it').toMatch(/^translate\(/);
+    const fade = motion.played.find(one => one.node === card() && !one.frames.some(frame => 'transform' in frame))!;
+    await act(async () => { fade.finish(); });
+    expect(card()).toBeNull();
+  } finally { motion.restore(); }
+});
+
+it('under reduced motion the days card only fades, in and out', async () => {
+  world = await mountWorld(FACTS);
+  await arrive();
+  const reduced = vi.spyOn(window, 'matchMedia').mockImplementation(((query: string) => ({ matches: query.includes('reduce'), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as typeof window.matchMedia);
+  const motion = recordAnimations();
+  try {
+    await openSavesSheet(world.container);
+    expect(motion.played.some(one => one.frames.some(frame => 'transform' in frame)), 'something moved under reduced motion').toBe(false);
+    expect(motion.played.some(one => one.node === card())).toBe(true);
+    motion.played.length = 0;
+    await act(async () => { world.container.querySelector<HTMLButtonElement>('.waka-days-now')!.click(); });
+    expect(motion.played.some(one => one.frames.some(frame => 'transform' in frame))).toBe(false);
+    await act(async () => { motion.played.find(one => one.node === card())!.finish(); });
+    expect(card()).toBeNull();
+  } finally { motion.restore(); reduced.mockRestore(); }
 });

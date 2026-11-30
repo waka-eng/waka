@@ -2762,10 +2762,10 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   }, [savesOpenNow]);
   const settingsCard = auth ? {
     /* Trash opens the Inspirations page on its deleted view. */
-    /* TRASH RISES AS THE SHEET (founder, 2026-11-27: "should open
-       inspirations in bottom up sheet style like when opening regular
-       inspirations"): the same sheet the bar's count opens, on its deleted view. */
-    onOpenTrash: () => { listViews.inspirations.onShelf = true; trashFromSettings.current = true; setSavesFocus(null); if (!savesOpenNow) setSavesAsSheet(true); openOverHome('saves'); },
+    /* TRASH OPENS IN THE SAME CARD the bar's handle opens (founder,
+       2026-11-27: "should open inspirations ... like when opening regular
+       inspirations"), on its deleted view. */
+    onOpenTrash: () => { listViews.inspirations.onShelf = true; trashFromSettings.current = true; setSavesFocus(null); openOverHome('saves'); },
     name: settingsWrites.name,
     nameBusy: settingsWrites.nameBusy,
     localeBusy: settingsWrites.localeBusy,
@@ -8028,20 +8028,17 @@ const RETRY_READ_LIMIT_MS = 20_000;
      opened the archive, also titled Saved with its own search. Now every
      one of them opens the archive, the one page that has every save, the
      search and Deleted. The sheet's patterns went to Principles. */
-  /* ═══ PULLED UP FROM THE HANDLE, IT IS A SHEET (founder, 2026-11-12) ═══
-     "I like how when I click on [n] kept it animates like pulling something
-     up, bottom to top, and the bottom bar is still showing ... and when I'm
-     closing it I do want it to go back down." Opened from the handle (or a
-     bubble's See all), Inspirations rises from the bottom over home, stops
-     above the home bar, which stays, and drops back down when it closes.
-     Reached any other way (Past inspirations on the notepad) it is a page. */
-  const [savesAsSheet, setSavesAsSheet] = useState(false);
+  /* ═══ ONE CARD, HOWEVER IT IS OPENED (founder, 2026-11-30) ═══ It was a
+     sheet pulled up from the handle; on a desk that "looks a little weird",
+     so the handle, a reading's saves and Trash all open the same days card
+     over the dimmed home, growing out of whatever was pressed
+     (`SavesOverlay`). */
   const savesOpen = viewNavigation.view?.open === 'saves';
   /* A READING'S SAVES ARE A LOOK, NOT A FILTER THAT STAYS (founder,
      2026-11-27: opened from "9 inspirations" it still said "From 2
      inspirations"). Closing the sheet ends the look, however it reopens. */
-  useEffect(() => { if (!savesOpen) { setSavesAsSheet(false); setSavesFocus(null); } }, [savesOpen]);
-  const openSheet = useCallback(() => { setSavesAsSheet(true); openOverHome('saves'); feel('light'); }, [openOverHome]);
+  useEffect(() => { if (!savesOpen) setSavesFocus(null); }, [savesOpen]);
+  const openSheet = useCallback(() => { openOverHome('saves'); feel('light'); }, [openOverHome]);
   /* The bar's count always opens every save, whatever look was left set. */
   const openAllSaves = useCallback(() => { setSavesFocus(null); openSheet(); }, [openSheet]);
 
@@ -12346,11 +12343,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
            buttons saying the same two words, which stood here while the
            corner's pair stood behind this sheet's own left edge, clipped to
            "MY AGE". The act survives; the duplicate does not. */
-        /* ONE HANDLER FOR "<" AND ESCAPE: Back on an open note (to the list
-           or the sheet), on a list opened from a chat (to the chat); Close
-           otherwise (home). */
-        sheet={savesAsSheet}
-        onBack={backPage} backKind="close" gesture={viewNavigation.href}/>:null}
+        /* ONE HANDLER FOR EVERY WAY OUT: Back on an open note (to the
+           days), Close otherwise (home); Trash goes back to Settings. */
+        onBack={backPage} gesture={viewNavigation.href}/>:null}
       {storageScope&&(principlesOpen||walkingHome)?<PrinciplesOverlay
         key={`${storageScope.accountId}:${atWall.kind==='agent'?atWall.id:storageScope.profileId}:principles`}
         locale={locale} profileId={atWall.kind==='agent'?atWall.id:storageScope.profileId}

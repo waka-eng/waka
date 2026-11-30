@@ -34,7 +34,6 @@ export const PEBBLES = [
   ".waka-home-bar-chat",
   ".waka-home-bar-pull",
   ".jar-char-bubble-act",
-  ".waka-sheet-grab",
   ".waka-week-grab",
   ".waka-surface-back",
   ".waka-held-share",

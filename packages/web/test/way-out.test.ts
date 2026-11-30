@@ -252,7 +252,11 @@ const LEFT_BY_THE_DOCK: Record<string, string> = {
      rule, and Close home. So both lists name 'return', and the dock check
      below proves the row, its ↩ and the Close beside it. */
   "components/InspirationComposer.tsx": "inspiration",
-  "components/SavesOverlay.tsx": "return",
+  /* `SavesOverlay` LEFT THIS MAP ON 2026-11-30: the archive is a card over
+     the dimmed home now (founder: "not a bottom-up drawer but a modal"), a
+     real dialog with its own visible way out, "Back to now", and an open
+     note inside it is a page with the shared "<" (`NotePage`). The general
+     check above holds both. */
   "components/ConversationsOverlay.tsx": "return",
   "components/PrinciplesOverlay.tsx": "walked",
 };

@@ -50,13 +50,13 @@ it('says how many saves a reading rests on, and opens exactly those', async () =
   expect(from, 'the reading does not say what it came from').toBeTruthy();
   await act(async () => from!.click()); await settle();
   expect(new URLSearchParams(location.search).get('open')).toBe('saves');
-  const rows = [...world.container.querySelectorAll('.waka-page--sheet .waka-list-lead')].map(row => row.textContent);
-  expect(rows, 'the sheet did not show exactly the saves the reading rests on').toEqual([
+  const rows = [...world.container.querySelectorAll('.waka-days-card .waka-list-lead')].map(row => row.textContent);
+  expect(rows, 'the days card did not show exactly the saves the reading rests on').toEqual([
     'I want to quit my job and build something of my own.', 'Walked home the long way to hear the river.']);
   /* CLOSED, IT FORGETS (founder, 2026-11-27): opened next from the bar's
      count, the sheet holds every save, not the reading's two. */
   await closeOverlay(world.container); await settle();
   await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-home-bar-pull')!.click()); await settle();
   expect(new URLSearchParams(location.search).get('open')).toBe('saves');
-  expect(world.container.querySelectorAll('.waka-page--sheet .waka-list-lead'), 'the reading\'s filter outlived the sheet').toHaveLength(3);
+  expect(world.container.querySelectorAll('.waka-days-card .waka-list-lead'), 'the reading\'s filter outlived the card').toHaveLength(3);
 });

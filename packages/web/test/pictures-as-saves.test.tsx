@@ -87,16 +87,16 @@ describe('Inspirations rows, led by pictures', () => {
   it('leads a picture save with the picture and its first read line', async () => {
     await renderList();
     const button = rowOf('The smaller step');
-    expect(button.firstElementChild?.classList.contains('waka-list-photo'), 'the picture stands first').toBe(true);
+    expect(button.firstElementChild?.firstElementChild?.classList.contains('waka-list-photo'), 'the picture stands first').toBe(true);
     expect(button.querySelector('.waka-list-lead')?.textContent).toBe('The smaller step');
-    expect(button.querySelector('.waka-list-date')).not.toBeNull();
+    expect(button.closest('.waka-days-day')?.querySelector('.waka-days-date')?.textContent, 'its day stands beside it on the thread').toBeTruthy();
   });
 
-  it('shows a wordless picture as the picture and the date: no empty lead, no scene', async () => {
+  it('shows a wordless picture as the picture, on its day: no empty lead, no scene', async () => {
     await renderList();
     const button = [...host.querySelectorAll<HTMLButtonElement>('.waka-list-row')].find(node => node.querySelector('.waka-list-photo') && !node.querySelector('.waka-list-lead'))!;
     expect(button, 'a picture row with no lead line').toBeTruthy();
-    expect(button.querySelector('.waka-list-date')).not.toBeNull();
+    expect(button.closest('.waka-days-day')?.querySelector('.waka-days-date')?.textContent, 'its day stands beside it on the thread').toBeTruthy();
     expect(button.textContent).not.toContain(SCENE);
     /* its name is for a screen reader only */
     expect(button.querySelector('.sr-only')?.textContent).toBeTruthy();
@@ -107,7 +107,7 @@ describe('Inspirations rows, led by pictures', () => {
     const button = rowOf('Changed my desk around');
     expect(button.querySelector('.waka-list-photo')).toBeNull();
     expect(button.querySelector('.waka-list-lead')?.textContent).toBe('Changed my desk around and the week felt new');
-    expect(host.querySelector('.waka-list-rows')?.tagName).toBe('UL');
+    expect(host.querySelector('.waka-days-saves')?.tagName).toBe('UL');
     expect(host.querySelector('[class*="grid"]')).toBeNull();
   });
 
@@ -193,7 +193,7 @@ describe('the picture is the page', () => {
   it('downloads this picture from the whole view, and says so when it cannot', async () => {
     state.rows = [row('save-two', [{ id: 'pic-refused', type: 'image', label: 'IMG_1.PNG' }, { id: 'pic-two', type: 'image', label: 'IMG_2.PNG' }])];
     await renderList();
-    await open('#');
+    await act(async () => host.querySelector<HTMLButtonElement>('.waka-list-row')!.click()); await settle();
     await openNoteActions();
     expect(document.querySelector('[aria-label="Download original"][role="menuitem"]'), 'two pictures: one per press, in each whole view').toBeNull();
     await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
@@ -271,7 +271,7 @@ describe('the picture is the page', () => {
     try {
       state.rows = [row('save-refused', [{ id: 'pic-refused', type: 'image', label: 'IMG_1.PNG' }])];
       await renderList();
-      await open('#');
+      await act(async () => host.querySelector<HTMLButtonElement>('.waka-list-row')!.click()); await settle();
       await openNoteActions();
       await act(async () => document.querySelector<HTMLButtonElement>('[role="menuitem"][aria-label="Download original"]')!.click());
       await settle();

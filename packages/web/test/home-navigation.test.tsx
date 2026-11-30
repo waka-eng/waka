@@ -86,7 +86,7 @@ it.each([0, 60])('keeps the home count current after archive deletion and restor
     await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Settings"]')!.click()); await settle();
     await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.waka-settings-row')].find(row => row.textContent?.replace('›', '').trim() === 'Trash')!.click()); await settle();
     /* It rises as the bar's sheet does (founder, 2026-11-27). */
-    expect(world.container.querySelector('.waka-page--sheet'), 'Trash opened as a page, not the sheet').not.toBeNull();
+    expect(world.container.querySelector('.waka-days-card'), 'Trash opened as a page, not the days card').not.toBeNull();
     await act(async () => [...world.container.querySelectorAll<HTMLButtonElement>('.waka-shelf-back')]
       .find(button => button.textContent?.trim() === 'Restore')!.click());
     expect(restoreMock).toHaveBeenCalledWith('loaded', { profile: VIEWER_ID });
@@ -118,8 +118,8 @@ it('opens the archive directly from home and returns home without creating a dra
       expect(world.container.querySelector(selector)?.getAttribute('aria-hidden')).toBe('true');
     }
     /* The list's way out is the labelled Back, never inert under the list. */
-    const back=world.container.querySelector<HTMLButtonElement>('.waka-surface-back, .waka-sheet-grab')!;
-    expect(back?.getAttribute('aria-label')).toBe('Close');
+    const back=world.container.querySelector<HTMLButtonElement>('.waka-surface-back, .waka-days-now')!;
+    expect(back?.textContent).toBe('Back to now');
     expect(back.closest('[inert]')).toBeNull();
     await act(async()=>back.click());await settle();
     expect(new URLSearchParams(location.search).get('open')).toBeNull();
@@ -617,7 +617,8 @@ it('identifies the owner on the chats page and the archive', async () => {
   world = await mountWorld(FACTS, { initialEntries: ['/?open=saves'], routerTools: <RouterTools /> });
   await settle();
   expect(faces(), 'the switcher stands over a page').toHaveLength(0);
-  expect(world.container.querySelector('.waka-surface-title')?.textContent).toMatch(/^Inspirations/);
+  /* The days card has no title row: it is named for a screen reader. */
+  expect(world.container.querySelector('.waka-days-card')?.getAttribute('aria-label')).toMatch(/^Inspirations/);
 });
 
 /**
@@ -767,7 +768,7 @@ it('renders no engineering comment as text on screen', async () => {
  */
 const open = () => new URLSearchParams(location.search).get('open');
 const lit = () => world.container.querySelector<HTMLButtonElement>('.waka-dock .waka-dock-item[aria-current="page"]');
-const row = (name: string) => [...world.container.querySelectorAll<HTMLButtonElement>('.waka-dock .waka-dock-item, .waka-surface-back, .waka-sheet-grab, .waka-home-bar button, .waka-over-new')]
+const row = (name: string) => [...world.container.querySelectorAll<HTMLButtonElement>('.waka-dock .waka-dock-item, .waka-surface-back, .waka-days-now, .waka-home-bar button, .waka-over-new')]
   .find(node => node.textContent?.trim() === name || node.getAttribute('aria-label') === name)!;
 const key = async (target: EventTarget, name: string) => {
   await act(async () => { target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })); });
@@ -948,8 +949,8 @@ it('keeps archive navigation outside the composer, and reaches chat history from
   /* Pulled up from the handle it is a sheet over home, with no home bar on
      it (founder, 2026-11-26: "hide buttons"). */
   expect(world.container.querySelector('.waka-home-bar'), 'the home bar stood on the sheet').toBeNull();
-  await act(async () => row('Close').click()); await settle();
-  expect(open(), 'Close on the archive did not go home').toBeNull();
+  await act(async () => row('Back to now').click()); await settle();
+  expect(open(), '"Back to now" on the archive did not go home').toBeNull();
 
   await openANewChat(world.container);
   expect(location.pathname, 'Chat did not open a NEW chat').toBe('/chat/new');
@@ -974,20 +975,20 @@ it('keeps archive navigation outside the composer, and reaches chat history from
  * Inspiration and Chat words are not in the bar on a list, and nothing is
  * lit there any more.
  */
-/* A sheet's way out is its grabber (founder, 2026-11-26: "remove the x"). */
-const returnRow = () => world.container.querySelector<HTMLButtonElement>('.waka-surface-back, .waka-sheet-grab');
+/* The days card's way out is "Back to now" at its foot (founder,
+   2026-11-30: no X in a corner); a saved note's is its "<". */
+const returnRow = () => world.container.querySelector<HTMLButtonElement>('.waka-surface-back, .waka-days-now');
+const nameOf = (button: HTMLButtonElement | null) => button?.getAttribute('aria-label') ?? button?.textContent?.trim();
 
-it('opens the archive from the Saves sheet with nothing lit, and leaves it by its labelled Back', async () => {
+it('opens the archive from the handle with nothing lit, and leaves it by "Back to now"', async () => {
   world = await mountWorld(FACTS, {routerTools: <RouterTools/>}); await settle();
   for (const [list, entry] of [['saves', 'Inspirations']] as const) {
     await pressDockRow(world.container, entry); await settle();
     expect(open()).toBe(list);
     expect(world.container.querySelector('.waka-home-bar'), 'the home bar stood on the sheet').toBeNull();
-    expect(world.container.querySelector('.waka-page--sheet'), 'Inspirations from the handle is not a sheet').not.toBeNull();
-    /* The grabber is its close (founder, 2026-11-26: "remove the x"). */
-    expect(world.container.querySelector('.waka-sheet-grab')?.getAttribute('aria-label')).toBe('Close');
+    expect(world.container.querySelector('.waka-days-card'), 'Inspirations from the handle is not the days card').not.toBeNull();
     expect(lit()).toBeNull();
-    expect(returnRow()?.getAttribute('aria-label')).toBe('Close');
+    expect(nameOf(returnRow())).toBe('Back to now');
     await act(async () => returnRow()!.click()); await settle();
     expect(open()).toBeNull();
     expect(homeBarShape(world.container)).toEqual(['Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
@@ -1006,7 +1007,7 @@ it('returns home from chat history without stepping back into a chat', async () 
 it('leaves a directly linked archive through Home', async () => {
   world = await mountWorld(FACTS, {routerTools: <RouterTools/>}); await settle();
   await navigate('/?open=saves');
-  await act(async () => row('Close').click()); await settle();
+  await act(async () => row('Back to now').click()); await settle();
   expect(location.pathname + location.search).toBe('/');
 });
 
@@ -1034,7 +1035,7 @@ it('steps back from a saved note open in the archive to the archive\'s list on �
   expect(world.container.querySelector('.waka-over--note'), '↩ left the saved note up').toBeNull();
   expect(open(), '↩ from a saved note left the archive').toBe('saves');
   expect(world.container.querySelector('.waka-list-row'), '↩ did not come back to the archive\'s list').toBeTruthy();
-  expect(returnRow()?.getAttribute('aria-label'), 'the archive\'s list has no way home').toBe('Close');
+  expect(nameOf(returnRow()), 'the archive\'s list has no way home').toBe('Back to now');
 });
 
 it('gives the saved note in the archive no All inspirations, since it is already there', async () => {
@@ -1097,7 +1098,7 @@ it('closes the archive to home even when the previous history entry is also the 
   world = await mountWorld(FACTS, { routerTools: <RouterTools/> }); await settle();
   await pressDockRow(world.container, 'Inspirations'); await settle();
   await act(async () => go('/?view=sky&open=saves', { state: location.state })); await settle();
-  await act(async () => row('Close').click()); await settle();
+  await act(async () => row('Back to now').click()); await settle();
   expect(location.pathname + location.search).toBe('/');
   expect(world.container.querySelector('.waka-over')).toBeNull();
 });
@@ -1107,7 +1108,7 @@ it('closes the archive to home even when the previous history entry is also the 
 it.each(['/?compose=1', '/?open=saves', '/?open=conversations', '/chat/new'])(
   'closes a directly opened %s in one press', async path => {
     world = await mountWorld(FACTS, { initialEntries: [path], routerTools: <RouterTools/> }); await settle();
-    const exit = close() ?? world.container.querySelector<HTMLButtonElement>('.waka-surface-back')!;
+    const exit = close() ?? world.container.querySelector<HTMLButtonElement>('.waka-surface-back, .waka-days-now')!;
     expect(exit).toBeTruthy();
     await act(async () => exit.click()); await settle();
     expect(location.pathname + location.search).toBe('/');
@@ -1147,11 +1148,11 @@ it('keeps the count of saves off a new note (founder: "i also dont like seeing 0
   expect(world.container.textContent, 'a count of saves is printed on the new note').not.toMatch(/\d+ inspirations?/);
 });
 
-it('steps a saved note back to its list, then the list home, by its "<"', async () => {
+it('steps a saved note back to its list by its "<", then the list home by "Back to now"', async () => {
   world = await mountWorld(FACTS, { initialEntries: ['/?open=saves&note=loaded'], routerTools: <RouterTools/> }); await settle();
   await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-surface-back')!.click()); await settle();
   expect(open()).toBe('saves');
-  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-surface-back')!.click()); await settle();
+  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-days-now')!.click()); await settle();
   expect(location.pathname + location.search).toBe('/');
 });
 
