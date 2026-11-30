@@ -69,7 +69,7 @@ import { PrincipleRead } from "../components/PrincipleRead";
 import { publicWebOrigin } from '../lib/public-origins';
 import { createConversation, listConversations } from "../lib/api/conversations";
 import { DialogSurface } from "../components/DialogSurface";
-import { SurfaceHeader } from "../components/SurfaceHeader";
+import { SurfaceHeader, useNativeBack } from "../components/SurfaceHeader";
 import { PrincipleEvidence } from "../components/PrincipleEvidence";
 import { useNavigate } from "react-router-dom";
 import { useViewNavigation } from '../lib/use-view-navigation';
@@ -320,6 +320,18 @@ const SPEAK_GRACE_MS = 220;
 const LIT_MS = 1400;
 /** How long a tapped bubble stays before the creature goes back to what is on your mind. */
 const PROMPT_RETURN_MS = 6000;
+/** The week a moment falls in, named by its Sunday (local time). One name,
+    used both to ask whether the week was offered and to record that it was. */
+function weekKeyOf(at: Date = new Date()): string {
+  const sunday = new Date(at); sunday.setDate(sunday.getDate() - sunday.getDay());
+  return `${sunday.getFullYear()}-${sunday.getMonth() + 1}-${sunday.getDate()}`;
+}
+/** Runs once, when the element it stands in is first rendered. */
+function OnShown({ run }: { run: () => void }): null {
+  const ran = useRef(run); ran.current = run;
+  useEffect(() => { ran.current(); }, []);
+  return null;
+}
 /** How long "Saved" stands above the home bar after a save (design F3). */
 const BAR_SAVED_MS = 1800;
 /** How far the creature is pulled right, in CSS px, before the pull is the walk to Principles. */
@@ -1101,13 +1113,15 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const posterSaidRef = useRef(new Map<string, string>());
   /** A requested activity line or a short confirmation/error from an action. */
   const [charSay, setCharSayNow] = useState("");
-  type CompanionPrompt = 'reading' | 'review' | 'activity' | 'principles';
+  type CompanionPrompt = 'reading' | 'week' | 'review' | 'activity' | 'principles';
   const promptScope = `${storageScope?.accountId ?? ''}:${spaceKey(atWall)}`;
   const [promptChoice, setPromptChoice] = useState<{ scope: string; kind: CompanionPrompt }>(() => ({ scope: promptScope, kind: 'reading' }));
   const promptChoiceRef = useRef(promptChoice);
-  /* YOUR WEEK, IN ONE LINE (insight goal, phase 5): offered once a week by
-     the creature in the reading's place, and opened as a card. */
-  const [weekOffer, setWeekOffer] = useState<ApiWeeklyLine | null>(null);
+  /* YOUR WEEK, IN ONE LINE (insight goal, phase 5): offered by the creature
+     as its own line, the one after the reading, and opened as a card. */
+  /* The week's line, with the name of the week it was fetched for, so the
+     offer is recorded under that week and never under a later one. */
+  const [weekOffer, setWeekOffer] = useState<{ line: ApiWeeklyLine; week: string } | null>(null);
   const [weekCard, setWeekCard] = useState<ApiWeeklyLine | null>(null);
   /**
    * ═══ NOTHING SPEAKS WHILE THE CREATURE IS CHANGING FORM ════════════════
@@ -1743,6 +1757,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /** What the invitation counts: your agent's picks and WAKA's readings, both swiped the same way. */
   const toReview = harvestQueue.length + inspirationReviewQueue.length + claimQueue.length;
   const startReview = useCallback(() => { setReviewing(true); }, []);
+  /* LEAVING A SITTING UNANSWERED: "Later", a press of the creature, Escape,
+     the platform's back. Nothing is sent, so the card on screen stays due
+     and comes back in a later sitting; it is never a Not really or a Yes.
+     The creature takes its glasses off as it goes (`think(false)` in the
+     world: they lift and fade from wherever they are, then a blink). */
+  const leaveReview = useCallback(() => { setReviewing(false); }, []);
   /* THE SITTING ENDS WHEN THERE IS NOTHING LEFT TO ASK — after the last
      card's own goodbye (`worldSittingDone`), not on top of a "why not" the
      person is still answering. */
@@ -1774,8 +1794,19 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* NO "YOU HAVE N SAVED" LINE (founder, 2026-11-26, from the simplicity
      audit): the handle and a reading's "From n inspirations" already open
      the list, so a third way in was one too many. */
-  const promptLines = useMemo<CompanionPrompt[]>(() => ['reading', ...(canOfferReview ? ['review' as const] : []),
-    'activity', 'principles'], [canOfferReview]);
+  /* THE WEEK IS THE LINE AFTER THE READING, never in its place (2026-11-29:
+     the first load of every week opened on "Your week, in one line. See it"
+     instead of the reading, and only a reload brought the reading back,
+     because the offer took the reading's place the moment it arrived). One
+     more dot while there is a week to offer; the reading is always first. */
+  /* ONCE A WEEK, FROM SUNDAY (local time), and only on your own home, ready
+     and online: the same conditions the line is fetched under (see the
+     fetch, below), so an offer left over from before going offline or
+     walking to another wall is not a line. */
+  const weekScope = phase === 'ready' && atWall.kind === 'self' && !offline ? storageScope : null;
+  const offersWeek = weekOffer !== null && weekScope !== null;
+  const promptLines = useMemo<CompanionPrompt[]>(() => ['reading', ...(offersWeek ? ['week' as const] : []),
+    ...(canOfferReview ? ['review' as const] : []), 'activity', 'principles'], [canOfferReview, offersWeek]);
   const companionPrompt = promptChoice.scope !== promptScope || !promptLines.includes(promptChoice.kind)
     ? 'reading' : promptChoice.kind;
   promptChoiceRef.current = { scope: promptScope, kind: companionPrompt };
@@ -2248,9 +2279,6 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       dissolveTimer.current = null;
       endDissolve();
       setDissolving(false);
-      /* A tap moves past the week's offer; it was made once this week. It
-         goes here, after its own dissolve, not before it. */
-      setWeekOffer(null);
       breathe();
       const chosen = { scope: promptScope, kind };
       promptChoiceRef.current = chosen;
@@ -2307,7 +2335,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      pointing at or has focus in is not taken from them, so the wait starts
      again instead. */
   useEffect(() => {
-    if (companionPrompt === 'reading' || !atNowView || reviewing) return;
+    if (companionPrompt === 'reading' || companionPrompt === 'week' || !atNowView || reviewing) return;
     let timer = 0;
     const arm = () => {
       timer = window.setTimeout(() => {
@@ -2446,6 +2474,19 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /** The dial's outer chrome. Measured, not guessed — see the resize path. */
   /* the way to the door, for the one case the world cannot answer itself */
   const navigate = useNavigate();
+  /* NO BROWSER HISTORY ENTRY FOR A SITTING (code review, 2026-11-29): the
+     way out is Later, the creature, Escape and the platform's back; the
+     browser's own Back behaves as it does on origin/dev.
+     The sitting is the top layer when no page is open over it (nothing is
+     being made, no list, no Principles, no open note) and no why panel. */
+  const sittingOnTop = reviewing && !harvestWhy && !viewNavigation.view?.open && !viewNavigation.view?.compose && !viewNavigation.view?.conversationId && !viewNavigation.view?.note;
+  /* Android's back and iOS's edge swipe leave the sitting as "Later" does,
+     but only when the sitting is the top layer; a page over it, or the why
+     panel, answers its own back alone. */
+  useNativeBack(leaveReview, phase === 'ready' && sittingOnTop ? `${viewNavigation.href}#questions` : null);
+  useNativeBack(() => setHarvestWhy(null), phase === 'ready' && reviewing && harvestWhy ? `${viewNavigation.href}#why` : null);
+  /* The why panel belongs to its sitting: it never outlives it. */
+  useEffect(() => { if (!reviewing && harvestWhy) setHarvestWhy(null); }, [reviewing, harvestWhy]);
   /* what actually went wrong, when it did — shown, not swallowed */
   const [failReason, setFailReason] = useState<string | null>(null);
   const dialRef = useRef<HTMLDivElement>(null);
@@ -7213,7 +7254,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
       if (event.key === 'Escape') {
         /* The stand-in's "<" is the one on screen, so it answers first. */
         if (standInRef.current.standingIn && seek === null && !thingShare && !prov) { event.preventDefault(); event.stopPropagation(); standInRef.current.closePage(); }
-        else if (reviewing && atNowView && nothingOpen && !harvestWhy) { event.preventDefault(); event.stopPropagation(); setReviewing(false); }
+        else if (reviewing && atNowView && nothingOpen && !harvestWhy) { event.preventDefault(); event.stopPropagation(); leaveReview(); }
+        /* With the why panel up, Escape closes the panel; the sitting stays. */
+        else if (reviewing && atNowView && nothingOpen && harvestWhy) { event.preventDefault(); event.stopPropagation(); setHarvestWhy(null); }
         /* A PRINCIPLE IN THE SKY: Escape is its "<", back to Principles. */
         else if (inSky && viewNavigationRef.current.view?.principleId && !principlesOpen && nothingOpen) {
           event.preventDefault(); event.stopPropagation(); backToPrinciplesRef.current();
@@ -8004,21 +8047,43 @@ const RETRY_READ_LIMIT_MS = 20_000;
 
   /* ONCE A WEEK, FROM SUNDAY (local time). The week is named by its Sunday;
      the offer is remembered per profile, so it is made once, and only when
-     the server has something true to say (`fetchWeeklyLine` is null else). */
-  const weekScope = phase === 'ready' && atWall.kind === 'self' && !offline ? storageScope : null;
+     the server has something true to say (`fetchWeeklyLine` is null else).
+     MADE ONCE MEANS SEEN ONCE: the week is remembered as offered when its
+     line is on screen (below), not when it is fetched, so a week whose dot
+     nobody stepped to is still there on the next load of that week. */
   useEffect(() => {
     if (!weekScope) return undefined;
-    const sunday = new Date(); sunday.setDate(sunday.getDate() - sunday.getDay());
-    const weekKey = `${sunday.getFullYear()}-${sunday.getMonth() + 1}-${sunday.getDate()}`;
-    if (readProfileText(weekScope, 'week:offered') === weekKey) return undefined;
+    const week = weekKeyOf();
+    if (readProfileText(weekScope, 'week:offered') === week) return undefined;
     const ask = new AbortController();
-    void fetchWeeklyLine({ profile: weekScope.profileId }, ask.signal).then(week => {
-      if (!week || ask.signal.aborted) return;
-      writeProfileText(weekScope, 'week:offered', weekKey);
-      setWeekOffer(week);
+    void fetchWeeklyLine({ profile: weekScope.profileId }, ask.signal).then(line => {
+      if (!line || ask.signal.aborted) return;
+      setWeekOffer({ line, week });
     }).catch(() => undefined);
     return () => ask.abort();
   }, [weekScope]);
+  /* Recorded by the bubble itself as it is first drawn (`OnShown` inside it),
+     under the week it was fetched for. */
+  const recordWeekShown = useCallback(() => {
+    if (weekScope && weekOffer) writeProfileText(weekScope, 'week:offered', weekOffer.week);
+  }, [weekScope, weekOffer]);
+  /* THE WEEK STAYS UNTIL THE PERSON MOVES ON. It does not go back to the
+     reading on the timer the other lines keep: a tap on the creature steps
+     on, and a tap anywhere else (not on the bubble, the creature or its
+     dots) puts the reading back. */
+  useEffect(() => {
+    if (companionPrompt !== 'week' || !atNowView || reviewing) return undefined;
+    const away = (event: PointerEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest('.jar-char-bubble, .jar-char-press, .jar-char-lines, .jar-canvas')) return;
+      speechEpoch += 1;
+      setCharSay('');
+      promptChoiceRef.current = { scope: promptScope, kind: 'reading' };
+      setPromptChoice(promptChoiceRef.current);
+    };
+    document.addEventListener('pointerdown', away, true);
+    return () => document.removeEventListener('pointerdown', away, true);
+  }, [companionPrompt, atNowView, reviewing, promptScope, setCharSay]);
   /* ═══ THE NOTE BAR'S PARTS (design E3, Writing, PhotoNote) ═══════════════
      They stood in the dock's middle group; the notepad draws them now, in a
      slim row UNDER its words so the words get the whole width — mic on the
@@ -9917,6 +9982,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
               {importLights.map(light => <span key={light.id} className="waka-import-light" style={{ ['--from-x' as string]: `${light.x}px` }} />)}
             </div>
           ) : null}
+          {/* WHILE IT ASKS, THE CREATURE IS THE WAY OUT (founder, 2026-11-29):
+              a press of it leaves the sitting as "Later" does, and it takes
+              its glasses off as it goes. */}
+          {!backgroundHidden && !mouthOpen && reviewing && !harvestWhy ? (
+            <button type="button" className="jar-char-press" aria-label={say('worldReviewLeave')} title={say('worldReviewLeave')}
+              data-jar-chrome="1" data-jar-interactive="1" onClick={leaveReview} />
+          ) : null}
           {/* Taps change the invitation on this profile; dragging right
               still opens Principles. The release click after a drag is ignored. */}
           {!backgroundHidden && !mouthOpen && !reviewing ? (
@@ -9982,18 +10054,31 @@ const RETRY_READ_LIMIT_MS = 20_000;
               Each is the person's own press answered, over the visit. */}
           <IntroductionPreview intro={intro} locale={locale} />
           <IntroductionChat intro={intro} locale={locale} />
-          {!introSays && weekOffer && readingPlaceFree ? (
-            /* THE WEEK, OFFERED IN THE READING'S PLACE, once. */
+          {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'week' && offersWeek && weekOffer ? (
+            /* THE WEEK, ITS OWN LINE AFTER THE READING. */
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
+              <OnShown run={recordWeekShown} />
               <span className="jar-char-bubble-body">
                 <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldWeekOffer')} /></span>
                 <span className="jar-char-bubble-acts">
-                  <button type="button" className="jar-char-bubble-act" onClick={() => { setWeekCard(weekOffer); setWeekOffer(null); }}>{say('worldWeekSeeIt')}</button>
+                  <button type="button" className="jar-char-bubble-act" onClick={() => { setWeekCard(weekOffer.line); setWeekOffer(null); }}>{say('worldWeekSeeIt')}</button>
                 </span>
               </span>
             </div>
           ) : null}
-          {!introSays && !weekOffer && readingPlaceFree ? (
+          {reviewing && !mouthOpen && !charSay && !turning && !harvestWhy && !harvestQueue[0] && inspirationReviewQueue[0] ? (
+            /* THE REVIEW'S QUESTION, IN THE CREATURE'S BUBBLE (founder,
+               2026-11-29). It is the creature asking, so it is said where
+               the creature speaks, over the save it is asking about
+               (`InspirationReviewCard`), and the answer's reply takes its
+               place. */
+            <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
+              <span className="jar-char-bubble-body">
+                <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldInspirationReviewQuestion')} /></span>
+              </span>
+            </div>
+          ) : null}
+          {!introSays && readingPlaceFree ? (
             <>
               {/* NOT ON AN AGENT'S WALL. Founder, pressing the creature over
                   there and being offered "Feeling inspired? Save one.":
@@ -10498,7 +10583,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               </div>
             </div>
           ) : null}
-          <div ref={measured.charSay} className="jar-char-say" data-jar-chrome="1" data-jar-interactive="1">
+          <div ref={measured.charSay} className={`jar-char-say${reviewing && !mouthOpen && !harvestWhy ? ' jar-char-say--review' : ''}`} data-jar-chrome="1" data-jar-interactive="1">
             {/* WHAT IT THINKS ABOUT YOU, ASKED WHERE YOU ALREADY ARE. The
                 claims page is gone: this is the one thing the product needs
                 from a person and cannot do alone, so it is asked by the thing
@@ -10564,7 +10649,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 under the slip say it instead, and they are the controls for
                 anyone who does not drag. */}
             {/* ═══ WHY NOT — after a candidate was swiped away ═══════════ */}
-            {!mouthOpen && harvestWhy ? (
+            {reviewing && !mouthOpen && harvestWhy ? (
               <HarvestReasons
                 key={harvestWhy.candidate.id}
                 text={harvestWhy.candidate.text}
@@ -10683,6 +10768,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
               <ClaimSlip
                 key={claimQueue[0].id}
                 id={claimQueue[0].id}
+                /* ON THE LOW MATERIAL, NOT A BRIGHT SLAB (founder,
+                   2026-11-29, the same law as the review card's): cream is
+                   the bubble's light, and only the creature speaks in it. */
+                className="jar-pick--low"
                 tone="reading"
                 label={claimQueue[0].statement}
                 /* "STILL" AND "ANYMORE" ONLY WHEN IT IS A SECOND ASKING.
@@ -10774,6 +10863,15 @@ const RETRY_READ_LIMIT_MS = 20_000;
                   </button>
                 ) : null}
               </ClaimSlip>
+            ) : null}
+            {/* ═══ LATER: THE WAY OUT OF A SITTING (founder, 2026-11-29,
+                choosing it over the corner's X) ═══ A quiet word under the
+                answers: ask me another time. Nothing is answered; the card
+                on screen stays due and is asked again in a later sitting.
+                The creature, a press of it, Escape and the platform's back
+                all leave the same way (`leaveReview`). */}
+            {reviewing && !mouthOpen && !harvestWhy ? (
+              <button type="button" className="jar-pick-later" onClick={leaveReview}>{say('worldReviewLater')}</button>
             ) : null}
             {/* ═══ AND THE SEAT DOES NOT SIT THERE EMPTY ═══════════════════
                 Founder, on a bordered box with nothing inside it: "there
@@ -12052,12 +12150,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
           surface that made this rule: "this should be its own page, so bottom
           navigation always visible." A conversation is a page like the rest
           of them now, so it keeps the bar like the rest of them. */}
-      {/* THE CREATURE'S QUESTIONS LEAVE BY THE SAME "<" (nav system): the
-          shared header, Close, and no title, because the creature's question
-          is the heading. The corners are hidden while it asks. */}
-      {phase === 'ready' && reviewing && !making && !listing && !principlesOpen && !savedNoteOpen ? <div className="waka-surface-strip">
-        <SurfaceHeader locale={locale} gesture={`${viewNavigation.href}#questions`}
-          back={{ kind: 'close', onBack: () => setReviewing(false) }} /></div> : null}
+      {/* THE CREATURE'S QUESTIONS HAVE NO CORNER X (founder, 2026-11-29):
+          the way out is "Later" under the answers, or the creature itself
+          (`leaveReview`). The corners are hidden while it asks. */}
       {/* A PAGE WHOSE OWNER IS NOT KNOWN YET still has its way out: the
           lists, a chat and Principles draw their own header once their scope
           is here, and until then this one stands in, Close to home. */}

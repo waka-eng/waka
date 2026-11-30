@@ -306,9 +306,15 @@ it("does not offer partly from this slot at all", async () => {
    walked the world to Principles, leaving "Exit review mode" and no card. */
 it("does not walk to Principles when the creature is pulled while reviewing", async () => {
   await withClaims(CLAIM);
+  /* While it asks, the creature's press is the way out ("Leave for now",
+     founder 2026-11-29), never a pull to Principles: it takes no drag. */
   const creature = world.container.querySelector<HTMLElement>(".jar-char-press");
-  expect(creature, "the avatar must not intercept a review swipe").toBeNull();
-  await act(async () => { await world.step(); });
+  expect(creature?.getAttribute("aria-label"), "the creature is not the way out while it asks").toBe("Leave for now");
+  await act(async () => {
+    creature!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: 100, clientY: 300, pointerId: 1 }));
+    creature!.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: 260, clientY: 300, pointerId: 1 }));
+    await world.step();
+  });
   expect(world.container.querySelector(".waka-page--timeless"), "the pull walked to Principles mid-review").toBeNull();
   expect(statement()).toContain(CLAIM.statement);
 });
@@ -442,20 +448,21 @@ it("steps back out to Top of Mind on Escape", async () => {
   expect(invite(), "Escape should return to the reading, not another review invitation").toBeNull();
 });
 
-it("leaves the questions by the page's \"<\", with no bar while they are up", async () => {
-  /* The bar's "Exit review mode" was the one way out that was a sentence at
-     the bottom; the questions leave by the same "<" as every other page. */
+it("leaves the questions by Later, with no bar and no corner X while they are up", async () => {
+  /* The bar's "Exit review mode" went first, then the corner's X (founder,
+     2026-11-29): the questions leave by "Later" under the answers. */
   const bar = () => [...world.container.querySelectorAll<HTMLButtonElement>(".waka-dock .waka-dock-item, .waka-home-bar-row button")]
     .map((n) => n.getAttribute("aria-label") || n.textContent?.trim());
   await mountQueue(CLAIM, SECOND);
   expect(bar(), "the bar before review").toEqual(["Save an inspiration", "Save a screenshot", "Save your voice", "Chat"]);
   await diveIntoReview(world.container, world.step);
   expect(bar(), "the bar while reviewing").toEqual([]);
-  const back = world.container.querySelector<HTMLButtonElement>(".waka-surface-back")!;
-  expect(back.getAttribute("aria-label"), "the questions close to home").toBe("Close");
-  await act(async () => { back.click(); });
-  expect(card(), "the \"<\" left the cards up").toBeNull();
-  expect(invite(), "the \"<\" should return to the reading").toBeNull();
+  expect(world.container.querySelector(".waka-surface-back"), "the corner X came back").toBeNull();
+  const later = world.container.querySelector<HTMLButtonElement>(".jar-pick-later")!;
+  expect(later.textContent, "the questions have no Later").toBe("Later");
+  await act(async () => { later.click(); });
+  expect(card(), "Later left the cards up").toBeNull();
+  expect(invite(), "Later should return to the reading").toBeNull();
   expect(bar(), "the bar after review").toEqual(["Save an inspiration", "Save a screenshot", "Save your voice", "Chat"]);
 });
 
@@ -568,4 +575,37 @@ it('skips review when nothing waits and opens the selected principles flow', asy
   await act(async () => world.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click());
   await world.step(16); /* a tap's move lands (FLOURISH_SETTLE_MS at most) before the walk */
   expect(walkedToPrinciples()).toBe(true);
+});
+
+const landed = async () => { await act(async () => { await new Promise((done) => setTimeout(done, 20)); }); await world.step(4); };
+
+/* WAKA's reading in a sitting sits on the low material, never a bright
+   slab: cream is the bubble's light (founder, 2026-11-29). And a sitting
+   leaves no entry in the browser's history (code review, 2026-11-29). */
+it("shows a reading on the low material, and a sitting marks no history entry", async () => {
+  await mountQueue(CLAIM, SECOND);
+  await diveIntoReview(world.container, world.step); await landed();
+  expect(card(), "review did not open").toBeTruthy();
+  expect(world.container.querySelector(".jar-pick.jar-pick--low"), "the reading is a bright slab again").not.toBeNull();
+  expect((where.state as { wakaReview?: unknown } | null)?.wakaReview, "a sitting marked the entry").toBeUndefined();
+  await act(async () => { world.container.querySelector<HTMLButtonElement>(".jar-pick-later")!.click(); }); await landed();
+  expect(card(), "Later left the cards up").toBeNull();
+  expect(where.pathname + where.search, "Later went somewhere").toBe("/");
+});
+
+/* Yes, then Later inside the card's leave trip: the answer landed, so the
+   card is gone from the queue and not asked again. */
+it("does not ask an answered card again when the sitting is left during its leave trip", async () => {
+  vi.mocked(createFeedback).mockResolvedValue({} as Awaited<ReturnType<typeof createFeedback>>);
+  await mountQueue(CLAIM, SECOND);
+  /* the server's queue: what has not been answered */
+  vi.mocked(listClaims).mockImplementation(async () => ({ claims: [CLAIM, SECOND].filter((row) =>
+    !vi.mocked(createFeedback).mock.calls.some(([input]) => (input as { targetId?: string }).targetId === row.id)), more: false }) as never);
+  await diveIntoReview(world.container, world.step); await landed();
+  expect(statement()).toContain(CLAIM.statement);
+  await act(async () => { [...world.container.querySelectorAll<HTMLButtonElement>(".jar-pick-act")].find((node) => node.textContent?.trim() === "Yes")!.click(); });
+  await act(async () => { world.container.querySelector<HTMLButtonElement>(".jar-pick-later")!.click(); });
+  await landed();
+  await diveIntoReview(world.container, world.step); await landed();
+  expect(statement(), "the answered card was asked again").toContain(SECOND.statement);
 });

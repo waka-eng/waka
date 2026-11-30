@@ -207,3 +207,38 @@ it('never shows a file name beside a picture (code review, 2026-11-27)',async()=
   await open();
   expect(world.container.textContent).not.toContain('scan_0042.pdf');
 });
+
+/* ═══ THE SITTING'S WAY OUT IS "LATER", OR THE CREATURE (founder, 2026-11-29,
+   over the corner's X) ═══ The question is the creature's, in its bubble;
+   the card is the save itself, never a cream slab. Later leaves without an
+   answer, so the card stays due; the creature takes its glasses off. */
+it('asks in the creature\'s bubble, and leaves by Later or the creature without answering', async () => {
+  await open();
+  expect(world.container.querySelector('.jar-char-bubble')?.textContent, 'the question is not in the creature\'s bubble').toContain('Does this still matter to you?');
+  expect(world.container.querySelector('.jar-pick .waka-review-ask'), 'the question is loose above the card again').toBeNull();
+  expect(world.container.querySelector('.jar-pick.jar-pick--low'), 'the card is not the save').not.toBeNull();
+  /* The save has the room while the creature asks: the block is the
+     review's own (hung under the creature, no bar), and a picture is never
+     cropped to a shape or a fixed thumbnail. */
+  expect(world.container.querySelector('.jar-char-say.jar-char-say--review'), 'the review block is not the review\'s own').not.toBeNull();
+  const { readFileSync } = await import('node:fs'); const { dirname, resolve } = await import('node:path'); const { fileURLToPath } = await import('node:url');
+  const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src/styles/claims.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const img = css.match(/\.jar-pick--photo \.waka-saved-photo\.waka-review-photo > img \{([^}]*)\}/)?.[1] ?? '';
+  expect(img, 'the picture is cropped').toMatch(/object-fit: contain/);
+  expect(img, 'the picture is held to a thumbnail').toMatch(/max-height: min\(46dvh, calc\(var\(--review-room/);
+  expect(document.querySelector('.waka-surface-strip .waka-surface-back'), 'the corner X came back').toBeNull();
+  const think = vi.spyOn(sim(), 'think');
+  await act(async () => button('Later').click()); await settle();
+  expect(world.container.querySelector('.jar-pick-slip'), 'Later did not leave the sitting').toBeNull();
+  expect(reviewInspiration, 'Later answered the card').not.toHaveBeenCalled();
+  expect(think, 'the glasses stayed on').toHaveBeenLastCalledWith(false);
+  /* The card is still due: the next sitting asks it again, and the creature,
+     pressed while it asks, leaves the same way. */
+  await diveIntoReview(world.container, world.step);
+  expect(world.container.textContent).toContain(original.text);
+  const creature = world.container.querySelector<HTMLButtonElement>('.jar-char-press');
+  expect(creature?.getAttribute('aria-label')).toBe('Leave for now');
+  await act(async () => creature!.click()); await settle();
+  expect(world.container.querySelector('.jar-pick-slip'), 'the creature did not leave the sitting').toBeNull();
+  expect(reviewInspiration).not.toHaveBeenCalled();
+});

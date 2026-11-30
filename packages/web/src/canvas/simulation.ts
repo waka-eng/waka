@@ -488,6 +488,11 @@ const THINK_BLINK = 1.6;
    (0.95) or an answer (0.72): settling in, not celebrating. How far above
    the face the lenses start, as a share of the body's height. */
 const THINK_EASE = 0.004;
+/** After the glasses lift off, the blink that brings the eyes back to you. */
+const THINK_OFF_BLINK_MS = 420;
+/** Where the creature's middle stands while a review sits under it: room for
+    a one or two line bubble above it and the top corners, and no more. */
+const REVIEW_CREATURE_Y = 196;
 const THINK_FLARE = 0.45;
 const GLASS_DROP = 0.5;
 /* The thinking head: a cocked tilt (radians, toward the gaze) and a slow sway
@@ -1984,6 +1989,10 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
          px, negative is up), `asideNow` where it is, eased. */
       aside: 0,
       asideNow: 0,
+      /* the two reasons it steps up, kept apart so neither undoes the other:
+         a "why" asked beneath it, and a review sitting (`reviewLift`) */
+      whyAside: 0,
+      reviewLift: 0,
       antFlare: 0,
       ant: 0,
       /** the slow one: -1 … 1, half-life MOOD_HALF_LIFE_MS, rhythm only */
@@ -2960,6 +2969,17 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       }
     }
 
+    /* ═══ UP OUT OF THE SAVE'S WAY WHILE IT ASKS (founder, 2026-11-29) ════
+       A review sitting holds the save itself under the creature, big enough
+       to read a screenshot of text. So for the sitting the creature rises to
+       just under the top, with room for its bubble above, and eases there
+       (the step-aside ease) rather than jumping; the line the bubble and the
+       press stand on moves with it, and they follow by their own transition.
+       Out of the sitting it comes back the same way. */
+    function liftForReview() {
+      companion.reviewLift = companion.thinking && companion.y > 0 ? Math.min(0, REVIEW_CREATURE_Y - companion.y) : 0;
+      companion.aside = Math.min(companion.whyAside, companion.reviewLift);
+    }
     function measure() {
       const rect = root!.getBoundingClientRect();
       /*
@@ -3378,6 +3398,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       companion.y = compactHome
         ? -view.h * 3
         : Math.min(Math.max(Math.max(Y_MIN, view.h * 0.5), 0), Math.max(floor, CHAR_SIZE));
+      liftForReview();
       /* WHAT SITS UNDER THE COMPANION, AND IN WHAT ORDER (founder, 2026-08-25:
          "keep something should be shown right below the character").
          The mouth first, directly beneath the body, because keeping something
@@ -3481,7 +3502,11 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
          printed straight through `written by hand`. The companion's own clamp
          already keeps it below the column, so a rail that hangs off the
          companion inherits that clearance instead of re-deriving it. */
-      root!.style.setProperty("--jar-char-mid", `${Math.round(companion.y)}px`);
+      /* The line the bubble and the press stand on is where the creature is
+         going: up while a review sits under it or a why is asked beneath it
+         (see `liftForReview`); the larger lift wins, drawn and published
+         alike. */
+      root!.style.setProperty("--jar-char-mid", `${Math.round(companion.y + companion.aside)}px`);
       /* the columns' DOM measures itself off these — one write per resize */
       root!.style.setProperty("--jar-vw", `${Math.round(view.w)}px`);
       root!.style.setProperty("--jar-vh", `${Math.round(view.h)}px`);
@@ -6077,12 +6102,16 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       stepAside: (on: boolean) => {
         /* Up by most of a body: enough to clear a question asked beneath it
            on a phone, measured at 390 × 844, and not so far that it leaves. */
-        companion.aside = on ? -companion.size * 0.95 : 0;
+        companion.whyAside = on ? -companion.size * 0.95 : 0;
+        companion.aside = Math.min(companion.whyAside, companion.reviewLift);
+        root?.style.setProperty("--jar-char-mid", `${Math.round(companion.y + companion.aside)}px`);
         wake();
       },
       think: (on: boolean) => {
         if (companion.thinking === on) return;
         companion.thinking = on;
+        liftForReview();
+        root?.style.setProperty("--jar-char-mid", `${Math.round(companion.y + companion.aside)}px`);
         /* Up and to one side, the way a person looks while weighing
            something — and back to you when it is done. */
         companion.eyeTX = on ? THINK_EYE_X : 0;
@@ -6100,6 +6129,11 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
           /* and the gather releases into a little hop — settling in eagerly */
           companion.hopNext = true;
         }
+        /* AND IT BLINKS ONCE THE GLASSES ARE OFF (founder, 2026-11-29, on
+           leaving a sitting): the lift and fade above, from wherever they
+           were, then a blink, the eyes back on you. Never under reduced
+           motion; a later blink is only brought forward, never reset. */
+        if (!on && !view.reduced) companion.blinkAt = Math.min(companion.blinkAt, performance.now() + THINK_OFF_BLINK_MS);
         wake();
       },
       acknowledge: (moment: Moment = "touch") => {

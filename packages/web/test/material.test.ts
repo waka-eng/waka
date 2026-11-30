@@ -61,7 +61,30 @@ describe("the material", () => {
     expect(rule(".waka-page.waka-page--sheet,\n.waka-week-sheet")).toContain("background: var(--mat-sheet)");
     expect(rule(".waka-held-card")).toContain("background: var(--mat-card)");
     expect(rule(".waka-held-card")).toContain("border: 0");
+    /* The sentence sits in the middle of the LIT card: the shaded foot gets
+       more padding than the top (2026-11-29, "the text sits low"). */
+    expect(rule(".waka-held-card")).toContain("padding-block: var(--sp-16) var(--sp-24)");
     expect(rule(".jar-char-bubble-body")).toContain("radial-gradient(120% 95% at 50% 28%");
+  });
+
+  /* BARELY A LIFT (founder, 2026-11-29, on the saves sheet: "too bright
+     imo"). Every warm stop a surface is filled with stays at or under the
+     ceiling it was brought down to, so no surface drifts back to a grey
+     slab over the night. Edge light and shadow are not fills and are not
+     held here. */
+  it("keeps every surface only just above the world", () => {
+    const token = (name: string) => {
+      const at = MATERIAL.indexOf(`${name}:`);
+      expect(at, `${name} is not declared`).toBeGreaterThanOrEqual(0);
+      return MATERIAL.slice(at, MATERIAL.indexOf(";", at));
+    };
+    const warmest = (body: string) => Math.max(...[...body.matchAll(/var\(--mat-(?:warm|catch)\) ([\d.]+)%/g)].map(m => Number(m[1])));
+    expect(warmest(token("--mat-sheet")), "the sheet's fill").toBeLessThanOrEqual(3);
+    expect(warmest(token("--mat-card")), "a held card's fill").toBeLessThanOrEqual(4);
+    expect(warmest(token("--mat-well")), "a well over a sheet").toBeLessThanOrEqual(3.5);
+    expect(warmest(token("--mat-catch-light")), "the light caught on a surface").toBeLessThanOrEqual(5);
+    const raised = readFileSync(resolve(STYLES, "claims.css"), "utf8").match(/--waka-raised: color-mix\(in srgb, var\(--bg\) [\d.]+%, var\(--moon-warm\) ([\d.]+)%\)/);
+    expect(Number(raised?.[1]), "the opaque raised surface (menus, Settings)").toBeLessThanOrEqual(4.5);
   });
 
   it("never fills a bar button: words and glyphs are dim or lit, never on a ground", () => {

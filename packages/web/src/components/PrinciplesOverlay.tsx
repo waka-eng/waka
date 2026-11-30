@@ -5,7 +5,7 @@ import { DialogSurface } from "./DialogSurface";
 import { useNativeBack } from "./SurfaceHeader";
 import { ReadingPausedNotice } from "./ReadingPausedNotice";
 import { useReadingPaused } from "../lib/use-reading-paused";
-import { PrinciplesGround } from "./PrinciplesGround";
+import { PrinciplesGround, beingRow } from "./PrinciplesGround";
 import { Companion, type CompanionHandle } from "./Companion";
 import { TimelessSky } from "./TimelessSky";
 import { CrossingCompanion, type CreatureSpot } from "./CrossingCompanion";
@@ -224,6 +224,30 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
     void load();
   }, [load]);
 
+  /* ═══ THE SAME STAR, ON THE OTHER EDGE, ON THE CREATURE'S LINE ═══════
+     Founder, 2026-11-19: "there should be the same star on the left to go
+     back"; 2026-11-26: "remove < and bring back the star". Home's star at
+     the right walks here; this one at the left walks home.
+
+     IN THE CREATURE'S ROW, BY LAYOUT (2026-11-29). It was fixed at the
+     window's middle, so it sat beside the third card and the cards' column
+     kept a 60px lane on its left to stay clear of it: on a phone the cards
+     stood right of the creature (App Store capture). It now stands in the
+     row the creature stands in, at the column's left, level with the
+     creature's body (`.waka-principles-spark--home` in `claims.css`, from
+     the row's `--being` and `--being-box`), so it scrolls with the creature
+     and is never over a card, and the column is centred with no lane. With
+     no creature yet (loading, a failed load) it heads the page on its own
+     row. Gone while the creature walks either way; Escape and the pull left
+     work throughout. */
+  const homeMark = walking ? null : (
+    <button type="button" className="waka-principles-spark waka-principles-spark--home"
+      aria-label={say("worldBackHome")} title={say("worldBackHome")} data-jar-interactive="1" onClick={onClose}
+      onKeyDown={event => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); onClose(); } }}>
+      <PrinciplesAsterisk />
+    </button>
+  );
+
   return (
     <div className={`waka-page waka-page--timeless${walking && walk ? ` waka-page--crossing waka-page--crossing-${walk.going}` : ""}${lightIn ? " waka-page--crossed" : ""}`}>
       {/* TIME PASSING, ONCE, AS YOU ARRIVE — see `TimelessSky`. While the
@@ -260,24 +284,6 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
           keyboard lost the exit the mouse kept. A surface that gave up its
           own close control cannot also trap Tab; that combination is the
           only one where there is no way out at all. */}
-      {/* THE SAME STAR, ON THE OTHER EDGE (founder, 2026-11-19: "there
-          should be the same star on the left to go back. remove the" "<"
-          and "Principles" row). Home's star at the right walks here; this
-          one at the left walks home. Beside the page, not in it: the
-          page's reveal animates a transform that would carry a fixed star
-          with it. Gone while the creature walks either way, when the page
-          is not yet (or no longer) there; Escape and the pull left work
-          throughout. */}
-      {/* THE STAR CAME BACK (founder, 2026-11-26, after trying the "<":
-          "remove < and bring back the star"). Home's star at the right walks
-          here; this one at the left walks home. */}
-      {/* THE SAME STAR ON THE LEFT walks home, as home's at the right walks
-          here. */}
-      {walking ? null : <button type="button" className="waka-principles-spark waka-principles-spark--home"
-        aria-label={say("worldBackHome")} title={say("worldBackHome")} data-jar-interactive="1" onClick={onClose}
-        onKeyDown={event => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); onClose(); } }}>
-        <PrinciplesAsterisk />
-      </button>}
       <DialogSurface
         className="waka-over"
         aria-label={title}
@@ -313,6 +319,7 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
             laid" — over work nothing was doing. Own principles only: the
             retry restarts the session's own reading and cannot speak for an
             agent's. */}
+        {phase === "loading" || phase === "failed" ? <div className="waka-principles-home-row">{homeMark}</div> : null}
         {!agent ? <ReadingPausedNotice state={readingPaused} locale={locale} className="waka-over-status" canRetry={sessionType !== "agent"} /> : null}
         {phase === "loading" ? (
           <p className="waka-over-status" role="status">
@@ -332,7 +339,7 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
           /* No chat act on an agent's ground: the chat would open with the
              agent's line posted as the owner's own first message. Home omits
              it too; this holds even when a caller does not. */
-          <PrinciplesGround creature={creature} locale={locale} profileId={profileId} whose={whose} heldAt={heldAt} principleStatus={readingPaused.principleStatus}
+          <PrinciplesGround homeMark={homeMark} creature={creature} locale={locale} profileId={profileId} whose={whose} heldAt={heldAt} principleStatus={readingPaused.principleStatus}
             onChat={agent ? undefined : onChat} onNewSave={agent ? undefined : onNewSave} newSaveLabel={newSaveLabel} />
         ) : (
           <>
@@ -343,11 +350,12 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
             onAffirm={() => { setRevealDone(true); void createFeedback({ targetType: "principle", targetId: rows[0]!.id, value: "true" }).catch(() => undefined); }}
             onNotQuite={() => { setRevealDone(true); onOpen(rows[0]!.id); }} /> : null}
           {arriving ? (
-            <div className="waka-ground-hero waka-ground-hero--ready waka-held-first-hero" style={{ ["--charge" as string]: 1 }}>
+            <div className="waka-ground-hero waka-ground-hero--ready waka-held-first-hero" style={{ ["--charge" as string]: 1, ...beingRow(96, 98) }}>
               <div className="jar-char-bubble-body waka-ground-bubble waka-held-first">
                 <span className="jar-char-bubble-reading" role="status"><BreathWords text={say(agent ? "worldPrinciplesFirstAgent" : "worldPrinciplesFirst")} /></span>
               </div>
               <span className="waka-ground-being" data-crossing-target="96" style={{ ["--being" as string]: "98px" }}><Companion size={96} handle={creature} /></span>
+              {homeMark}
             </div>
           ) : (
             /* THE CREATURE COMES WITH YOU, and stays above what it holds.
@@ -355,8 +363,9 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
                one who walked here, so the page keeps it in view. STRIPPED:
                its bubble explaining what principles are; the page's title
                says it. Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience". */
-            <div className="waka-ground-hero waka-ground-hero--ready waka-held-hero" style={{ ["--charge" as string]: 1 }}>
+            <div className="waka-ground-hero waka-ground-hero--ready waka-held-hero" style={{ ["--charge" as string]: 1, ...beingRow(88, 90) }}>
               <span className="waka-ground-being" data-crossing-target="88" style={{ ["--being" as string]: "90px" }}><Companion size={88} handle={creature} /></span>
+              {homeMark}
             </div>
           )}
           <ul className="waka-held">

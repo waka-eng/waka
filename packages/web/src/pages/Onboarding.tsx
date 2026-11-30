@@ -335,14 +335,20 @@ function NameStep({ onNamed }: { onNamed: () => void }): JSX.Element {
   }
 
   return (
-    <main className="login-shell">
+    /* THE DOOR'S OWN MATERIAL (founder, 2026-11-29: the set-up step still
+       wore the old form, hard outlined boxes and a native select). This is
+       the screen right after the door, so it is the door: the same shell,
+       bloom, hero, soft filled fields and light pebble (`door.css`), not a
+       copy of them. */
+    <main className="login-shell waka-door">
+      <div className="waka-door-bloom" aria-hidden="true" />
       <section className="login-card login-card--setup" aria-labelledby="onboarding-title">
         {/* THE SAME COMPANION THE DOOR HAS. These two screens are one
             sequence — you sign up and land here — and the creature
             appearing on the first and not the second would read as the
             product losing interest the moment you are through. See the
             long note at the same line in `Login.tsx`. */}
-        <Companion size={88} />
+        <div className="waka-door-hero"><Companion size={88} /></div>
         {/* STRIPPED: the "Welcome to WAKA" eyebrow over the title and the
             subtitle under it; the fields are labelled. Founder, 2026-11-12:
             "strip all unnecessary descriptive text across the experience". */}
@@ -371,24 +377,34 @@ function NameStep({ onNamed }: { onNamed: () => void }): JSX.Element {
               the choice immediately. A language control that leaves the screen
               it is on in the old language is a control you have to trust
               rather than see. */}
-          <label className="field">
-            <span className="field-label">{t(locale, "profileLanguageLabel")}</span>
-            <select
-              className="field-input"
-              name="preferredLocale"
-              value={preferredLocale}
-              disabled={submitting}
-              onChange={(event) =>
-                setPreferredLocale(event.currentTarget.value as SupportedLocale)
-              }
-            >
+          {/* TWO LANGUAGES, SO TWO PEBBLES, not a native select with its
+              chevron jammed at the edge: the door's own quiet pebble
+              (`.btn-google`), the chosen one lit. A radio group, so the
+              keyboard and a screen reader hear one choice of two. */}
+          <div className="field">
+            <span className="field-label" id="onboarding-language">{t(locale, "profileLanguageLabel")}</span>
+            <div className="waka-door-choices" role="radiogroup" aria-labelledby="onboarding-language"
+              onKeyDown={(event) => {
+                /* A radio group's arrows move the choice, as a native one's do. */
+                if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+                event.preventDefault();
+                const codes = supportedLocales.map((option) => option.code);
+                const step = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1;
+                const next = codes[(codes.indexOf(preferredLocale) + step + codes.length) % codes.length] as SupportedLocale;
+                setPreferredLocale(next);
+                event.currentTarget.querySelector<HTMLButtonElement>(`[lang="${next}"]`)?.focus();
+              }}>
               {supportedLocales.map((option) => (
-                <option key={option.code} value={option.code}>
+                <button key={option.code} type="button" role="radio" className="btn-google"
+                  aria-checked={preferredLocale === option.code} disabled={submitting}
+                  tabIndex={preferredLocale === option.code ? 0 : -1}
+                  lang={option.code}
+                  onClick={() => setPreferredLocale(option.code as SupportedLocale)}>
                   {option.nativeLabel}
-                </option>
+                </button>
               ))}
-            </select>
-          </label>
+            </div>
+          </div>
           <button className="btn-primary btn-doorway" type="submit" disabled={submitting}>
             {submitting ? t(locale, "profileSaving") : t(locale, "onboardingContinue")}
           </button>

@@ -54,30 +54,44 @@ export function InspirationReviewCard({item:initial,profileId,locale,more,onDone
     if(saving.current||changed)return false;
     saving.current=true;setBusy(true);setFailed(false);
     if(intent.current?.choice!==choice)intent.current={choice,id:crypto.randomUUID()};
-    try { await reviewInspiration(item,profileId,choice,intent.current.id);if(alive.current && choice!=='later')await onChanged(choice);return alive.current; }
-    catch(error){if(!alive.current)return false;setFailed(true);if(error instanceof ApiError&&error.status===409)setChanged(true);return false;}
+    /* THE ANSWER IS THE SERVER'S, NOT THE CARD'S MOUNT (code review,
+       2026-11-29): an answer that lands after the card was taken away (Yes,
+       then Later inside the leave trip) still resolves true, so the slip
+       finishes the card's advance and it is not asked again. The creature's
+       reply is only said while the card is still up. */
+    let saved=false;
+    try { await reviewInspiration(item,profileId,choice,intent.current.id);saved=true;if(alive.current && choice!=='later')await onChanged(choice);return true; }
+    catch(error){if(saved)return true;if(!alive.current)return false;setFailed(true);if(error instanceof ApiError&&error.status===409)setChanged(true);return false;}
     finally{saving.current=false;if(alive.current)setBusy(false);}
   }
   return <ClaimSlip id={`${item.id}:${item.reviewVersion}:${item.sourceRevision}`} tone="reading" label={say('worldInspirationReviewQuestion')}
-    more={more}
+    more={more} className={photo?'jar-pick--low jar-pick--photo':'jar-pick--low'}
     labelKeep={say('worldInspirationStillRelevant')} labelNot={say('worldInspirationNotRelevant')}
     savingLabel={say('worldReviewAnswerSaving')} failureLabel={say(changed?'worldInspirationReviewChanged':'worldReviewAnswerFailed')}
     onAnswer={choice=>answer(choice==='keep'?'relevant':'not_relevant')} onLeft={onDone}
     /* ═══ A CARD YOU SWIPE (founder, 2026-11-12, choosing "Swipe the card"
-       of six) ═══ The question stands over the card; the card is the
-       inspiration itself, big, on paper, with the next one behind it. Drag
-       it right for Yes, left for Not really; a tap reads it all over the
-       review. Under it: Not really · a round Chat about this · Yes. */
-    header={<p className="waka-review-ask">{say('worldInspirationReviewQuestion')}</p>}
+       of six) ═══ The card is the inspiration itself, with the next one
+       behind it. Drag it right for Yes, left for Not really; a tap reads it
+       all over the review. Under it: Not really, a round Chat about this,
+       Yes.
+       THE QUESTION IS THE CREATURE'S LINE, SO IT IS IN ITS BUBBLE (founder,
+       2026-11-29, of the cream card with the question loose above it:
+       "ugly"). Home draws it there while this card is up; the slip keeps it
+       as its name for a screen reader. And THE SAVE IS THE OBJECT, NOT A
+       CREAM SLAB: cream is the bubble's light, the one meaning channel, so a
+       second cream surface competed with the creature. A picture is shown
+       whole, lifted off the night by its own soft shadow; words alone sit on
+       the material every sheet wears (`.jar-pick--low` in `claims.css`). */
     onOpen={changed?undefined:()=>setReading(true)}
     middle={<button type="button" className="jar-pick-act jar-pick-act--chat" disabled={busy} aria-label={say('worldTalkAboutThis')} title={say('worldTalkAboutThis')}
       onClick={()=>onChat(say('worldInspirationReviewQuestion'),quoted)}><HomeActionIcon kind="bubble"/></button>}>
     {/* STRIPPED: "Your inspiration ·" before the date, and the "Tap to read
         all" hint below. Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience". */}
-    <p className="jar-pick-source">{when}</p>
     {photo?<SavedPhoto id={photo} className="waka-review-photo"/>:null}{spoken}
     {words?<blockquote className="jar-pick-statement waka-inspiration-review-text">{words}</blockquote>:null}
     {label?<p className="jar-pick-source">{label}</p>:null}
+    {/* The date, small and quiet, under what was saved. */}
+    <p className="jar-pick-source">{when}</p>
     {changed?<button type="button" className="waka-inspiration-review-action" disabled={busy} onClick={()=>{
       setBusy(true);void readInspirationRelevance(item.id,profileId).then(fresh=>{if(!alive.current)return;setItem(fresh);setChanged(false);setFailed(false);intent.current=null;}).catch(()=>{if(alive.current)setFailed(true);}).finally(()=>{if(alive.current)setBusy(false);});
     }}>{say('worldInspirationReviewReload')}</button>:null}
