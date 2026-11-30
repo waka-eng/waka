@@ -785,8 +785,11 @@ export async function closeOverlay(container: HTMLElement): Promise<void> {
   for (let turn = 0; turn < 4; turn += 1) {
     /* THE SHARED HEADER'S "<" (nav system): the topmost one on screen. */
     const back = [...container.querySelectorAll<HTMLButtonElement>(".waka-surface-back")].at(-1) ?? null;
-    if (container.querySelector(".waka-home-bar") && !back) return;
+    /* THE DAYS CARD (2026-11-30) has no header: "Back to now" at its foot. */
+    const now = back ? null : container.querySelector<HTMLButtonElement>(".waka-days-now");
+    if (container.querySelector(".waka-home-bar") && !back && !now) return;
     if (back) await act(async () => back.click());
+    else if (now) await act(async () => now.click());
     else if (container.querySelector(".waka-over[data-jar-surface]")) await pressKey(container, "Escape");
     else throw new Error("no visible way out: no \"<\" on screen");
     for (let wait = 0; wait < 10; wait += 1) await act(async () => { await Promise.resolve(); });

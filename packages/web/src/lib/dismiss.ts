@@ -32,6 +32,11 @@
  * call sites: its own scrim closes it on a press away, as the founder's
  * ruling asks, without this hook; while the platform's passkey prompt is up
  * it does not close, because that prompt is the way out.
+ * The inspirations days card (`SavesOverlay.tsx`, 2026-11-30) makes 10 modal
+ * call sites: it became a card over the dimmed home rather than a page, and
+ * its own scrim closes it on a press away, as "Back to now" and Escape do,
+ * without this hook. It holds nothing unsaved; a note opened from it is a
+ * page again (`modal={false}`) and is not counted.
  *
  * That is worse than an uncovered sheet, because the file holding the rule
  * was the one place anybody auditing dismissal would look, and it reported

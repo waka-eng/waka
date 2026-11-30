@@ -289,42 +289,27 @@ export function timeOf(ms: number, locale: WordsLocale = "en-US"): string {
   return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 }
 
-/**
- * WHICH STRETCH OF TIME A SAVE FALLS IN — the archive's own chapter headings.
- *
- * Founder, with a screenshot of the Apple Notes list: "copy this for saved
- * inspirations." That list is not a flat run of rows; it is broken into
- * `Previous 7 Days`, `Previous 30 Days`, then a heading per month. The break
- * is what makes a long archive readable without a single date on a row having
- * to be compared against its neighbour.
- *
- * WHY THESE FOUR RUNGS AND NOT A DATE PER DAY. A heading per day turns a week
- * of saving into seven headings and seven lists of one. The reference's
- * coarseness is the design: recent things are remembered by how long ago, and
- * older things by which month — which is exactly how a person asks for them.
- *
- * RETURNS A KEY AND ITS WORDS, because the caller groups by the key and prints
- * the words. Deriving the key from the words would make two saves in the same
- * month in different years collapse into one heading.
- */
-export function archiveChapter(
-  ms: number,
-  T: number,
-  locale: WordsLocale = "en-US",
-): { key: string; words: string } {
-  const day = 86_400_000;
-  const age = T - ms;
-  if (age < 7 * day) return { key: "d7", words: locale === "ko-KR" ? "지난 7일" : "Previous 7 days" };
-  if (age < 30 * day) return { key: "d30", words: locale === "ko-KR" ? "지난 30일" : "Previous 30 days" };
+/** A month's name on the archive's days card: `November`, or
+    `October 2025` when it is not this year (`11월`, `2025년 10월`). */
+export function monthWords(ms: number, T: number, locale: WordsLocale = "en-US"): string {
   const d = new Date(ms);
-  const key = `${d.getFullYear()}-${d.getMonth()}`;
   const thisYear = d.getFullYear() === new Date(T).getFullYear();
-  if (locale === "ko-KR") {
-    const m = `${d.getMonth() + 1}월`;
-    return { key, words: thisYear ? m : `${d.getFullYear()}년 ${m}` };
-  }
+  if (locale === "ko-KR") return thisYear ? `${d.getMonth() + 1}월` : `${d.getFullYear()}년 ${d.getMonth() + 1}월`;
   const month = d.toLocaleDateString("en-US", { month: "long" });
-  return { key, words: thisYear ? month : `${month} ${d.getFullYear()}` };
+  return thisYear ? month : `${month} ${d.getFullYear()}`;
+}
+
+/** A day's label on the days card's thread: `Sun 29`, `29일 (일)`. A date
+    is a label, not a count (see `dateWords`). */
+export function dayWords(ms: number, locale: WordsLocale = "en-US"): string {
+  const d = new Date(ms);
+  if (locale === "ko-KR") return `${d.getDate()}일 (${d.toLocaleDateString("ko-KR", { weekday: "short" })})`;
+  return `${d.toLocaleDateString("en-US", { weekday: "short" })} ${d.getDate()}`;
+}
+
+/** The whole date, for a screen reader on a day's light: `Sunday, November 29`. */
+export function dayName(ms: number, locale: WordsLocale = "en-US"): string {
+  return new Date(ms).toLocaleDateString(locale, { weekday: "long", month: "long", day: "numeric" });
 }
 
 /** The coarsest rung the dial rolls up to. `2025` — `2025년`. */

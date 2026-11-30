@@ -120,7 +120,9 @@ async function openAt(address: string) {
 
 /* EVERY PAGE AND SHEET: [what, how to get there, its "<" name, its title, home bar under it]. */
 const SURFACES: Array<[string, () => Promise<void>, 'Back' | 'Close', RegExp | null, boolean]> = [
-  ['the Kept list', () => openAt('/?open=saves'), 'Close', /^Inspirations/, false],
+  /* The Kept list left this table on 2026-11-30: it is the days card, a
+     dialog over the dimmed home with no header at all, left by "Back to now"
+     at its foot. Held below, in its own describe. */
   ['Past chats', () => openAt('/?open=conversations'), 'Close', /^Past chats$/, false],
   ['a new chat', () => openAt('/chat/new'), 'Close', /^$/, false],
   ['a chat from Past chats', openChatFromPastChats, 'Close', /^$/, false],
@@ -161,7 +163,7 @@ describe('every page and sheet draws the one header', () => {
     expect(right?.querySelector('.waka-surface-when')?.textContent, 'the notepad\'s moment is not in its top right corner').toMatch(/^[A-Z][a-z]{2} \d+, \d+:\d\d [AP]M$/);
     world!.unmount();
     await openAt('/?open=saves');
-    expect(headers()[0]!.querySelector('.waka-surface-right')?.textContent ?? '', 'the bar\'s Save is the one way to save').toBe('');
+    expect(headers(), 'the days card grew a header, and with it a top right word').toHaveLength(0);
   });
 });
 
@@ -172,7 +174,6 @@ describe('Escape goes exactly where the "<" goes', () => {
     ['a saved note (to its list)', openSavedNote],
     ['a chat opened from Past chats (home)', openChatFromPastChats],
     ['Past chats opened from a chat (home)', openPastChatsFromAChat],
-    ['the Kept list (home)', () => openAt('/?open=saves')],
     ['an empty notepad (home)', () => openAt('/?compose=1')],
   ];
   it.each(CASES)('%s', async (what, open) => {
@@ -187,6 +188,35 @@ describe('Escape goes exactly where the "<" goes', () => {
     await act(async () => target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))); await settle();
     expect(where(), `${what}: Escape went somewhere the "<" does not`).toBe(byGlyph);
     expect(Boolean(c().querySelector('.waka-stream')), `${what}: Escape and the "<" disagree about the sheet`).toBe(sheetByGlyph);
+  });
+});
+
+/* THE DAYS CARD (founder, 2026-11-30: "not a bottom-up drawer but a modal",
+   and no X in a corner). No header: its way out is "Back to now" at its
+   foot, and Escape and the dimmed home go exactly where that word goes. */
+describe('the days card leaves by "Back to now", and Escape and the dim agree', () => {
+  const ways: Array<[string, () => Promise<void>]> = [
+    ['Escape', async () => {
+      const card = c().querySelector<HTMLElement>('.waka-days-card')!;
+      const target = card.contains(document.activeElement) ? document.activeElement! : card;
+      await act(async () => target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    }],
+    ['the dimmed home', async () => { await act(async () => c().querySelector<HTMLButtonElement>('.waka-days-scrim')!.click()); }],
+  ];
+  it.each(ways)('%s lands where "Back to now" does', async (_what, leave) => {
+    await openAt('/?open=saves');
+    expect(headers(), 'the days card draws no header').toHaveLength(0);
+    expect(c().querySelector('.waka-days-card')?.getAttribute('role')).toBe('dialog');
+    const now = c().querySelector<HTMLButtonElement>('.waka-days-now')!;
+    expect(now.textContent).toBe('Back to now');
+    await act(async () => now.click()); await settle();
+    const byWord = where();
+    expect(c().querySelector('.waka-days-card'), '"Back to now" did not close the card').toBeNull();
+    world!.unmount(); world = undefined;
+    await openAt('/?open=saves');
+    await leave(); await settle();
+    expect(c().querySelector('.waka-days-card')).toBeNull();
+    expect(where()).toBe(byWord);
   });
 });
 

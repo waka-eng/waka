@@ -395,7 +395,6 @@
    From 30% below, floating a touch past their mark as a blur clears; down
    on the settle. The sky shows through; the top edge catches a line of
    moonlight; no borders. */
-.waka-page.waka-page--sheet,
 .waka-week-sheet {
   isolation: isolate;
   border-radius: var(--r-sheet) var(--r-sheet) 0 0;
@@ -404,48 +403,25 @@
   box-shadow: var(--mat-sheet-shadow);
   animation: waka-sheet-rise var(--dur-glide) var(--ease-float) backwards, waka-sheet-clear 320ms var(--ease-settle) backwards;
 }
-.waka-page.waka-page--sheet::before,
 .waka-week-sheet::before {
   content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
   background: var(--mat-catch-light); box-shadow: var(--mat-rim);
 }
-.waka-page.waka-page--sheet::after,
 .waka-week-sheet::after {
   content: ""; position: absolute; top: 0; left: 18%; right: 18%; height: 1px; pointer-events: none;
   background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--mat-catch) 42%, transparent), transparent);
 }
-.waka-page.waka-page--sheet[data-leaving] { animation: waka-sheet-drop var(--dur-close) var(--ease-settle) both; }
-/* Taken by the grabber: the rise stops where it was (the sheet holds that
-   place inline, `SavesOverlay`), the clear plays on to its end. */
-.waka-page.waka-page--sheet:is([data-held], [data-dragging]):not([data-leaving]) { animation: waka-sheet-clear 320ms var(--ease-settle) backwards; }
-.waka-page.waka-page--sheet.waka-page--sheet-risen:not([data-leaving]) { animation: none; }
 @keyframes waka-sheet-rise { from { translate: 0 30%; } to { translate: none; } }
 @keyframes waka-sheet-clear { from { opacity: 0; filter: blur(8px); } to { opacity: 1; filter: none; } }
-@keyframes waka-sheet-drop { to { translate: 0 100%; opacity: 0.4; } }
-/* the dim over the night, a little soft */
-.waka-sheet-scrim {
-  background: color-mix(in srgb, var(--bg) 34%, transparent);
-  -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
-  animation: waka-soft-in 480ms var(--ease-settle) backwards;
-}
-/* the grabber at the sheet's top: lit, a touch larger */
-.waka-sheet-grab::before,
+/* the grabber at the week card's top: lit, a touch larger */
 .waka-week-grab::before {
   width: 36px; height: 5px; border-radius: 3px;
   background: color-mix(in srgb, var(--ink) 50%, transparent);
   box-shadow: 0 0 10px color-mix(in srgb, var(--mat-warm) 30%, transparent);
 }
-/* Rows come into focus as the sheet arrives. */
-.waka-page.waka-page--sheet:not(.waka-page--sheet-risen) .waka-list-row {
-  animation: jar-bubble-focus var(--dur-focus) var(--ease-settle) 120ms backwards;
-}
-.waka-page--sheet .waka-list-row { border-radius: var(--r-row); transition: background-color 280ms var(--ease-settle); }
-.waka-page--sheet .waka-list-row:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--mat-warm) 4.5%, transparent); }
-.waka-page--sheet .waka-list-lead { line-height: 1.55; text-shadow: 0 0 14px color-mix(in srgb, var(--mat-warm) 10%, transparent); }
-.waka-page--sheet .waka-list-thumb, .waka-list-row .waka-list-photo { border-radius: var(--r-thumb); }
+.waka-list-row .waka-list-photo { border-radius: var(--r-thumb); }
 /* The search: a soft well, no edge. */
-.waka-over-find,
-.waka-page.waka-page--sheet .waka-over-find {
+.waka-over-find {
   border-color: transparent;
   background: var(--mat-well);
   box-shadow: var(--mat-well-shadow);
@@ -612,13 +588,8 @@
     animation: waka-pebble-glow var(--dur-fade) var(--ease-settle) backwards;
     --reduced-fade: var(--dur-fade);
   }
-  .waka-page.waka-page--sheet,
   .waka-week-sheet,
   .waka-action-sheet-card { animation: waka-soft-in var(--dur-fade) var(--ease-settle) backwards; --reduced-fade: var(--dur-fade); }
-  .waka-page.waka-page--sheet[data-leaving] { animation: waka-soft-out var(--dur-fade) var(--ease-settle) both; --reduced-fade: var(--dur-fade); }
-  .waka-page.waka-page--sheet.waka-page--sheet-risen:not([data-leaving]),
-  .waka-page.waka-page--sheet:is([data-held], [data-dragging]):not([data-leaving]) { animation: none; }
-  .waka-page.waka-page--sheet .waka-list-row { animation: none; }
   [data-motion="modal"] { animation: waka-soft-in var(--dur-fade) var(--ease-settle) backwards; --reduced-fade: var(--dur-fade); }
   [data-motion="modal"][data-leaving] { animation: none; }
   .waka-held > .waka-held-card--arriving { animation: none; }
