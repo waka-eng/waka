@@ -390,4 +390,31 @@
   .waka-first-bubble { max-width: 380px; padding: var(--sp-16) var(--sp-24); }
   .waka-first-acts { margin: var(--sp-6) calc(-1 * var(--sp-24)) calc(-1 * var(--sp-16)); }
 }
+
+/* SIGN IN WITH APPLE, in Apple's white style (Human Interface Guidelines:
+   the logo and words in black on white, the system font, nothing
+   recoloured). The board keeps its pill, its height and a soft warm light
+   around the button, never on it. It sits above Google. */
+.waka-first-apple {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-10);
+  min-height: var(--sp-56);
+  padding: 0 var(--sp-20);
+  border: 0;
+  border-radius: var(--r-pill);
+  font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font-size: var(--t-input);
+  font-weight: 500;
+  color: #000;
+  background: #fff;
+  box-shadow: 0 0 18px color-mix(in srgb, var(--mat-warm) 22%, transparent), 0 0 48px color-mix(in srgb, var(--mat-warm) 10%, transparent);
+  cursor: pointer;
+  transition: scale var(--dur-press) var(--ease-settle), box-shadow 280ms var(--ease-settle);
+}
+.waka-first-apple .waka-first-g { width: 18px; height: 18px; }
+.waka-first-apple:active:not(:disabled) { scale: 0.96; }
+.waka-first-apple:focus-visible { outline: none; box-shadow: var(--first-rim); }
+.waka-first-apple:disabled { cursor: default; opacity: 0.6; }
 }

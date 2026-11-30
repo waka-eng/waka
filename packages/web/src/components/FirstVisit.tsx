@@ -36,6 +36,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Companion } from './Companion';
 import { DialogSurface } from './DialogSurface';
 import { googleLoginUrl, oauthErrorMessageKey } from './GoogleSignIn';
+import { AppleMark, appleErrorMessageKey, appleLoginUrl, useAppleWay } from './AppleSignIn';
 import { HomeActionIcon } from './HomeActionIcon';
 import { SignupAdmission } from './SignupAdmission';
 import { SayBubble } from './onboarding/SayBubble';
@@ -101,6 +102,8 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
   const speak = useCallback((text: string, acts?: Act[]) => setLineState({ id: ++lineSeq.current, text, ...(acts ? { acts } : {}) }), []);
 
   const passkeys = useMemo(() => config.passkeys && browserSupportsWebAuthn(), [config.passkeys]);
+  /* Apple, when the stage has it, sits above Google and in Apple's own white */
+  const apple = useAppleWay() === true;
   const flavor = useMemo(() => passkeyFlavor(typeof navigator === 'undefined' ? '' : navigator.userAgent), []);
   const turnstile = config.admission.mode === 'turnstile';
   /* With the first visit switched off, a guest can still keep what it
@@ -134,7 +137,7 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
       navigate({ pathname: location.pathname, search: search ? `?${search}` : '' }, { replace: true, state: location.state });
     }
     if (error) {
-      speak(say(keepErrorKey(error) ?? oauthErrorMessageKey(error) ?? 'oauthFallback'));
+      speak(say(keepErrorKey(error) ?? appleErrorMessageKey(error) ?? oauthErrorMessageKey(error) ?? 'oauthFallback'));
     }
     if (account?.guest) {
       void fetchInspirationPage({ limit: 50 }).then((page) => {
@@ -232,7 +235,7 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
   const keepNameFirst = () => updateGuestProfile({ name: name.trim(), preferredLocale: locale });
   const failedKeep = (reason: unknown) => {
     const code = reason instanceof ApiError ? reason.code : undefined;
-    setSheetError(say(code === 'email_taken' ? 'firstVisitEmailTaken' : code === 'guest_gone' ? 'firstVisitGone'
+    setSheetError(say(code === 'email_taken' ? 'firstVisitEmailTaken' : code === 'apple_relay_email' ? 'signupAppleRelay' : code === 'guest_gone' ? 'firstVisitGone'
       : code === 'keep_wait' ? 'firstVisitKeepWait' : reason instanceof ApiError && reason.status === 0 ? 'loginNetworkError'
         : reason instanceof ApiError && reason.status === 400 ? 'loginEmailCheck' : 'firstVisitPasskeyFailed'));
   };
@@ -255,6 +258,14 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
       if (keeping) await keepNameFirst();
       const url = googleLoginUrl(keeping ? '/' : resolveRedirect(location), false, locale);
       window.location.assign(keeping ? `${url}&keep=1` : url);
+    } catch (reason) { failedKeep(reason); setBusy(false); }
+  };
+  const withApple = async (keeping: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (keeping) await keepNameFirst();
+      window.location.assign(appleLoginUrl(keeping ? '/' : resolveRedirect(location), locale, keeping));
     } catch (reason) { failedKeep(reason); setBusy(false); }
   };
   const withPassword = async (event: FormEvent, keeping: boolean) => {
@@ -367,7 +378,8 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
           </div>
           {sheetError ? <p className="waka-first-error" role="alert">{sheetError}</p> : null}
           {passkeys ? <button type="button" className="waka-first-lit" disabled={busy} onClick={() => void withPasskey(true)}><PasskeyMark />{passkeyWord}</button> : null}
-          <GoogleWay locale={locale} lit={!passkeys} disabled={busy} onPress={() => void withGoogle(true)} />
+          {apple ? <AppleWay locale={locale} disabled={busy} onPress={() => void withApple(true)} /> : null}
+          <GoogleWay locale={locale} lit={!passkeys && !apple} disabled={busy} onPress={() => void withGoogle(true)} />
           <button type="button" className="waka-first-text waka-first-text--quiet" onClick={() => { setSheetError(null); setSheet('keep-password'); }}>{say('firstVisitUsePassword')}</button>
         </Sheet>
       ) : null}
@@ -376,7 +388,8 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
         <Sheet locale={locale} onClose={close} srTitle={say('loginWelcome')}>
           {sheetError ? <p className="waka-first-error" role="alert">{sheetError}</p> : null}
           {passkeys ? <button type="button" className="waka-first-lit" disabled={busy} onClick={() => void withPasskey(false)}><PasskeyMark />{passkeyWord}</button> : null}
-          <GoogleWay locale={locale} lit={!passkeys} disabled={busy} onPress={() => void withGoogle(false)} />
+          {apple ? <AppleWay locale={locale} disabled={busy} onPress={() => void withApple(false)} /> : null}
+          <GoogleWay locale={locale} lit={!passkeys && !apple} disabled={busy} onPress={() => void withGoogle(false)} />
           <button type="button" className="waka-first-text waka-first-text--quiet" onClick={() => { setSheetError(null); setSheet('password'); }}>{say('firstVisitUsePassword')}</button>
         </Sheet>
       ) : null}
@@ -429,6 +442,17 @@ function Sheet({ locale, onClose, onBack, title, srTitle, children, closable = t
         {children}
       </DialogSurface>
     </div>
+  );
+}
+
+/** Apple's way, in Apple's white with its logo and words in black (Human
+    Interface Guidelines), the board's pill and height around it. */
+function AppleWay({ locale, disabled, onPress }: { locale: SupportedLocale; disabled: boolean; onPress: () => void }): JSX.Element {
+  return (
+    <button type="button" className="waka-first-apple" disabled={disabled} onClick={onPress}>
+      <AppleMark className="waka-first-g" />
+      <span>{t(locale, 'loginAppleContinue')}</span>
+    </button>
   );
 }
 

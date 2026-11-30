@@ -437,6 +437,46 @@ body .login-shell.waka-door .login-card .btn-google__icon {
   height: 17px;
 }
 
+/* SIGN IN WITH APPLE, above Google (`AppleSignIn.tsx`). Apple's white
+   style on the dark door, as the Human Interface Guidelines draw it: the
+   logo and words in black on white, in the system font, nothing recoloured.
+   What the door keeps is its own: the pill, the 54px of its other ways,
+   and a soft warm light around the button, never on it. */
+body .login-shell.waka-door .login-card .btn-apple {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 54px;
+  border: 0;
+  border-radius: 999px;
+  font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 500;
+  color: #000;
+  background: #fff;
+  box-shadow: 0 0 22px rgba(255, 242, 220, 0.16), 0 10px 26px rgba(0, 0, 0, 0.3);
+  transition: transform 480ms var(--ease-float), box-shadow 320ms var(--ease-settle);
+}
+body .login-shell.waka-door .login-card .btn-apple + .btn-google,
+body .login-shell.waka-door .login-card .btn-google + .btn-apple { margin-top: 10px; }
+body .login-shell.waka-door .login-card .btn-apple:hover:not(:disabled) {
+  box-shadow: 0 0 30px rgba(255, 242, 220, 0.26), 0 10px 26px rgba(0, 0, 0, 0.3);
+}
+body .login-shell.waka-door .login-card .btn-apple:active:not(:disabled) {
+  transform: scale(0.96);
+  transition: transform 90ms var(--ease-settle);
+}
+body .login-shell.waka-door .login-card .btn-apple:focus-visible { outline: none; box-shadow: var(--door-rim); }
+body .login-shell.waka-door .login-card .btn-apple:disabled { opacity: 0.6; }
+body .login-shell.waka-door .login-card .btn-apple__icon {
+  width: 16px;
+  height: 19px;
+  margin-top: -2px;
+}
+
 /* ---------- small quiet microcopy ---------- */
 body .login-shell.waka-door .login-google-hint {
   margin: 10px 10px 0;

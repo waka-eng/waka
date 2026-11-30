@@ -1,4 +1,4 @@
-/** Bounded new-account admission, shared by password and Google. No identity,
+/** Bounded new-account admission, shared by password, Google and Apple. No identity,
  * raw human proof or network address is stored. Existing sign-in never needs it. */
 import {createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
 import {sql} from 'drizzle-orm';
@@ -8,7 +8,11 @@ import type {getDb} from './db.js';
 
 type Db=ReturnType<typeof getDb>;
 type Tx=Parameters<Parameters<Db['transaction']>[0]>[0];
-export type SignupFlow='password'|'google'|'guest';
+export type SignupFlow='password'|'google'|'apple'|'guest';
+/** The flows that leave for a provider and come back: their grant is bound
+ * to the round trip (`bindOAuthSignup`) before it can make an account. */
+export type OAuthSignupFlow='google'|'apple';
+const oauthFlow=(flow:SignupFlow):flow is OAuthSignupFlow=>flow==='google'||flow==='apple';
 export type SignupConfig={mode:'off'|'closed'}|{mode:'turnstile';stage:string;origin:string;hostname:string;siteKey:string;secret:string;signing:string;limits:{verifyHour:number;verifyDay:number;createHour:number;createDay:number;guestVerifyHour:number;guestVerifyDay:number;guestCreateHour:number;guestCreateDay:number}};
 const ENDPOINT='https://challenges.cloudflare.com/turnstile/v0/siteverify';
 const TTL=300,LOCK='waka.signup-admission.v1';
@@ -134,29 +138,31 @@ export function readSignupGrant(c:Context,flow:SignupFlow):SignupGrant|null{
 export async function beginSignupCreation(db:Db,grant:SignupGrant|null,flow:SignupFlow){if(!grant)return;
  await fenced(db,async tx=>{
   await capacity(tx,grant.config,flow,true);
-  const rows=await tx.execute(sql`UPDATE signup_admissions SET state='creating',creation_started_at=clock_timestamp() WHERE nonce_hash=${grant.nonceHash} AND stage=${grant.config.stage} AND flow=${flow} AND state=${flow==='google'?'oauth_bound':'verified'} AND expires_at>clock_timestamp() AND (${flow}<>'google' OR (oauth_state_hash=${grant.proof.oauth?digest(grant.proof.oauth.state):null} AND oauth_pkce_hash=${grant.proof.oauth?digest(grant.proof.oauth.pkce):null})) RETURNING nonce_hash`);
+  const rows=await tx.execute(sql`UPDATE signup_admissions SET state='creating',creation_started_at=clock_timestamp() WHERE nonce_hash=${grant.nonceHash} AND stage=${grant.config.stage} AND flow=${flow} AND state=${oauthFlow(flow)?'oauth_bound':'verified'} AND expires_at>clock_timestamp() AND (${oauthFlow(flow)?'oauth':'direct'}<>'oauth' OR (oauth_state_hash=${grant.proof.oauth?digest(grant.proof.oauth.state):null} AND oauth_pkce_hash=${grant.proof.oauth?digest(grant.proof.oauth.pkce):null})) RETURNING nonce_hash`);
   if(rows.length!==1)throw new SignupAdmissionError('signup_admission_used');
  });
 }
 /** OAuth initiation may bind a ready grant, but failure must never block an
- * ordinary returning sign-in. No challenge HTTP and no grant in the URL. */
-export async function bindGoogleSignup(c:Context,getDatabase:()=>Db,state:string,pkce:string){
+ * ordinary returning sign-in. No challenge HTTP and no grant in the URL.
+ * `pkce` is the round trip's second secret: Google's PKCE verifier, Apple's
+ * raw nonce. */
+export async function bindOAuthSignup(c:Context,getDatabase:()=>Db,flow:OAuthSignupFlow,state:string,pkce:string){
  const config=signupConfiguration();if(config.mode!=='turnstile')return;
- const proof=unpack(config,'grant','google',getCookie(c,cookieName('grant','google')));if(!proof||proof.oauth)return;
- const oauth={state:mac(config,'oauth-state','google',state),pkce:mac(config,'oauth-pkce','google',pkce)};
+ const proof=unpack(config,'grant',flow,getCookie(c,cookieName('grant',flow)));if(!proof||proof.oauth)return;
+ const oauth={state:mac(config,'oauth-state',flow,state),pkce:mac(config,'oauth-pkce',flow,pkce)};
  try{
   await fenced(getDatabase(),async tx=>{
-   const rows=await tx.execute(sql`UPDATE signup_admissions SET state='oauth_bound',oauth_state_hash=${digest(oauth.state)},oauth_pkce_hash=${digest(oauth.pkce)} WHERE nonce_hash=${digest(proof.nonce)} AND stage=${config.stage} AND flow='google' AND state='verified' AND expires_at>clock_timestamp() RETURNING nonce_hash`);
+   const rows=await tx.execute(sql`UPDATE signup_admissions SET state='oauth_bound',oauth_state_hash=${digest(oauth.state)},oauth_pkce_hash=${digest(oauth.pkce)} WHERE nonce_hash=${digest(proof.nonce)} AND stage=${config.stage} AND flow=${flow} AND state='verified' AND expires_at>clock_timestamp() RETURNING nonce_hash`);
    if(rows.length!==1)throw new SignupAdmissionError('signup_admission_used');
-  });writeCookie(c,config,'grant','google',{...proof,oauth});
- }catch{ /* Existing Google auth continues; a NEW callback cannot use an unbound grant. */ }
+  });writeCookie(c,config,'grant',flow,{...proof,oauth});
+ }catch{ /* Existing provider sign-in continues; a NEW callback cannot use an unbound grant. */ }
 }
-/** Called only on the NEW-account path after verified Google claims. No Origin
+/** Called only on the NEW-account path after verified provider claims. No Origin
  * header exists on a provider redirect; state/PKCE + the signed flow grant are CSRF. */
-export function readGoogleSignupGrant(c:Context,state:string,pkce:string):SignupGrant|null{
+export function readOAuthSignupGrant(c:Context,flow:OAuthSignupFlow,state:string,pkce:string):SignupGrant|null{
  const config=signupConfiguration();if(config.mode==='off')return null;
- const ready=requireReady(config),proof=unpack(ready,'grant','google',getCookie(c,cookieName('grant','google')));
- if(!proof?.oauth||proof.oauth.state!==mac(ready,'oauth-state','google',state)||proof.oauth.pkce!==mac(ready,'oauth-pkce','google',pkce))throw new SignupAdmissionError('signup_verify_required');
+ const ready=requireReady(config),proof=unpack(ready,'grant',flow,getCookie(c,cookieName('grant',flow)));
+ if(!proof?.oauth||proof.oauth.state!==mac(ready,'oauth-state',flow,state)||proof.oauth.pkce!==mac(ready,'oauth-pkce',flow,pkce))throw new SignupAdmissionError('signup_verify_required');
  return {config:ready,proof,nonceHash:digest(proof.nonce)};
 }
 /** Global capacity lock precedes the admission row and new account/profile locks.
@@ -166,7 +172,7 @@ export async function consumeSignupAdmission(tx:Tx,grant:SignupGrant|null,flow:S
  await tx.execute(sql`SET LOCAL lock_timeout='100ms'`);
  const [lock]=await tx.execute<{locked:boolean}>(sql`SELECT pg_try_advisory_xact_lock(hashtextextended(${LOCK},0)) AS locked`);if(!lock?.locked)throw new SignupAdmissionError('signup_busy',429,1);
  const rows=await tx.execute(sql`UPDATE signup_admissions SET state='consumed',consumed_at=clock_timestamp(),creation_started_at=coalesce(creation_started_at,clock_timestamp()) WHERE nonce_hash=${grant.nonceHash} AND stage=${grant.config.stage} AND flow=${flow} AND state='creating' AND expires_at>clock_timestamp()
- AND (${flow}<>'google' OR (oauth_state_hash=${grant.proof.oauth?digest(grant.proof.oauth.state):null} AND oauth_pkce_hash=${grant.proof.oauth?digest(grant.proof.oauth.pkce):null})) RETURNING nonce_hash`);
+ AND (${oauthFlow(flow)?'oauth':'direct'}<>'oauth' OR (oauth_state_hash=${grant.proof.oauth?digest(grant.proof.oauth.state):null} AND oauth_pkce_hash=${grant.proof.oauth?digest(grant.proof.oauth.pkce):null})) RETURNING nonce_hash`);
  if(rows.length!==1)throw new SignupAdmissionError('signup_admission_used');
 }
 export function signupAdmissionResponse(c:Context,error:unknown){

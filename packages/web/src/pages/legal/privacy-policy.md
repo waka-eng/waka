@@ -4,7 +4,7 @@ WAKA operates a personal memory service. This policy explains how we handle info
 
 ## Information we handle
 
-- Account and profile information. This includes your email address, profile details you choose to provide, and authentication information. If you sign in with Google, we receive information such as your Google account identifier and verified email address.
+- Account and profile information. This includes your email address, profile details you choose to provide, and authentication information. If you sign in with Google, we receive information such as your Google account identifier and verified email address. If you sign in with Apple, we receive your Apple account identifier, the email address Apple shares with us (which can be a private relay address Apple creates for you), and, the first time only, the name you choose to share. We do not store Apple tokens.
 - Things you save and write. This includes notes, links, text retrieved from links you save, photos, files, recordings, chats, and feedback. We generate related material such as transcripts, summaries, and numerical representations that help WAKA find relevant material.
 - Technical and security information. This includes session information, signup and sign-in attempts, and operational information needed to keep WAKA reliable and protect accounts.
 
@@ -16,7 +16,7 @@ Sharing controls determine what other WAKA users can see. If you have a public p
 
 ## Service providers and processing outside your country
 
-- Amazon Web Services and Neon help us run the service and store data. Google helps authenticate people who choose Google sign-in.
+- Amazon Web Services and Neon help us run the service and store data. Google helps authenticate people who choose Google sign-in, and Apple helps authenticate people who choose Sign in with Apple.
 - OpenAI, Google Gemini, and OpenRouter help us provide AI features. OpenRouter sends requests to the model provider serving the request. Depending on the feature, a request can include portions of notes, chat messages, relevant saved material, search text, images, or recordings. For example, processing a recording can send audio to a provider, while AI-powered search can send text to create or look up numerical representations.
 - We use PostHog on the production website for limited events such as which screen opened and categories of browser errors. WAKA uses a random identifier kept in browser memory and disables session recording.
 

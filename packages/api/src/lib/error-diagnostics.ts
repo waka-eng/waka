@@ -8,6 +8,7 @@ const sqlStates = new Set([
 const constraints = new Map([
   ['accounts_email_unique_idx', 'account_email'],
   ['accounts_google_sub_unique_idx', 'google_identity'],
+  ['accounts_apple_sub_unique_idx', 'apple_identity'],
   ['profiles_public_handle_unique_idx', 'public_handle'],
 ] as const);
 /* Node's socket errors and every connection error postgres.js throws
@@ -46,6 +47,11 @@ export function safeErrorDiagnostic(error: unknown): Failure {
   if (database) return { category: 'database', ...(transport ? { code: transport } : {}) };
   if (transport) return { category: 'transport', code: transport };
   return { category: 'unexpected' };
+}
+
+/** Which known unique index a failure hit (`account_email`, `apple_identity`, ...), if any. */
+export function databaseConstraint(error: unknown): string | undefined {
+  return safeErrorDiagnostic(error).constraint;
 }
 
 export function databaseSqlState(error: unknown): string | undefined {

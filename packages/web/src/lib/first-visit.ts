@@ -48,10 +48,12 @@ export function saveLabel(text: string, fallback: string): string {
   return words.length > 80 ? `${words.slice(0, 79).trimEnd()}…` : words;
 }
 
-/** What a Google error code on the door means for a first visit. */
+/** What a Google or Apple error code on the door means for a first visit. */
 export function keepErrorKey(code: string | null): MessageKey | null {
   if (code === 'keep_account_exists') return 'firstVisitGoogleTaken';
-  if (code === 'keep_guest_gone') return 'firstVisitGone';
+  if (code === 'apple_keep_account_exists') return 'firstVisitAppleTaken';
+  if (code === 'apple_keep_email_exists') return 'firstVisitAppleEmailTaken';
+  if (code === 'keep_guest_gone' || code === 'apple_keep_guest_gone') return 'firstVisitGone';
   return null;
 }
 

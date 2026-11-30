@@ -29,6 +29,7 @@ import {sweepMcpReads} from './lib/mcp-reads.js';
 import {sweepStaleStagedAttachments} from './lib/conversation-attachments.js';
 import {sweepAttachmentObjects,drainAttachmentObjects} from './lib/attachment-sweep.js';
 import {pruneGuestKeepAttempts,sweepExpiredGuests} from './lib/first-visit.js';
+import {pruneUsedAppleNonces} from './lib/apple-sign-in.js';
 import {eraseAccount} from './lib/account-erasure.js';
 import {getDb} from './lib/db.js';
 import {reconcileLegacyDerivationFailures} from './lib/job-failure-recovery.js';
@@ -98,6 +99,9 @@ async function runScheduledSweeps(now=new Date()){
   /* A first visit's asks to keep with a password, past their hour. */
   try{const pruned=await pruneGuestKeepAttempts(getDb());if(pruned)console.info('[guest-keep-attempts-sweep]',JSON.stringify({pruned}));}
   catch(error){recordOperationalFault('maintenance');console.warn('[guest-keep-attempts-sweep] failed',safeErrorDiagnostic(error));}
+  /* Sign in with Apple nonces marked used, past the expiry that ends them anyway. */
+  try{const pruned=await pruneUsedAppleNonces(getDb(),now);if(pruned)console.info('[apple-nonce-sweep]',JSON.stringify({pruned}));}
+  catch(error){recordOperationalFault('maintenance');console.warn('[apple-nonce-sweep] failed',safeErrorDiagnostic(error));}
   /* A first visit never kept is erased after its week, whether or not the
      flag is still on: a guest made while it was on must not outlive it. */
   try{const swept=await sweepExpiredGuests(getDb(),now,(accountId,eligible)=>eraseAccount(accountId,{eligible}));if(swept)console.info('[guest-sweep]',JSON.stringify({swept}));}

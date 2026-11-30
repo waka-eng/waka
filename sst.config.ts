@@ -269,6 +269,12 @@ export default $config({
     const runtimeEnvironment = {
       AUTH_GOOGLE_ID: googleClientId.value,
       AUTH_GOOGLE_SECRET: googleClientSecret.value,
+      /* Sign in with Apple, Google's peer: public client ids (the web's
+         Services ID and the app's bundle id), so a deploy variable rather
+         than a Secret. Unset, Apple is hidden and its routes answer 404.
+         No Apple private key: no refresh token is ever exchanged or kept
+         (docs/operations/sign-in-with-apple.md). */
+      ...(process.env.WAKA_APPLE_CLIENT_IDS ? { WAKA_APPLE_CLIENT_IDS: process.env.WAKA_APPLE_CLIENT_IDS } : {}),
       AUTH_SECRET: sessionSecret.value,
       JWT_SECRET: jwtSecret.value,
       DB_CONNECTION_URL: dbConnectionUrl.value,
