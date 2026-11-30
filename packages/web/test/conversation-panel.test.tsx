@@ -3,7 +3,10 @@
  * records and lost responses; `lib/api` supplies `fetchPrinciples` for a chat
  * opened from a principle; `Storage.setItem` simulates a quota failure.
  * `matchMedia` and `visualViewport` supply mobile and keyboard metrics;
- * DOM scroll geometry supplies a measurable viewport for the arrival test.
+ * DOM scroll geometry supplies a measurable viewport for the arrival test;
+ * `ResizeObserver` is replaced so the pin-to-latest tests can say when the
+ * transcript or the scroller changed size, which jsdom never measures;
+ * `crypto.subtle.digest` is held open to keep a chat's opening loading.
  * Real UI, owner-scoped drafts and recovery run; reply text is synthetic.
  *
  * WHAT THIS SUITE PROTECTS NOW, AFTER THE SURFACE WAS CUT TO A TRANSCRIPT, A
@@ -109,13 +112,56 @@ it('does not mistake a transient 429 for a definite chat-limit refusal',async()=
   vi.mocked(createConversation).mockRejectedValueOnce(new ApiError({status:429,message:'Try later'}));
   await mount(null);await type('An uncertain send');await click('Send');
   expect(named()).toContain('Send again');
-  /* An icon since 2026-11-12, so it carries no visible word for its name to
-     disagree with; its name says what the press does: Send again. */
+  /* A WORD AGAIN SINCE 2026-11-30 (the save page's pebble): what it shows
+     is its name, and both say what the press does: Send again. */
   const send=host.querySelector<HTMLButtonElement>('button.chat-send')!;
   expect(send.getAttribute('aria-label'),'the bar\'s Send is not named Send again').toBe('Send again');
-  expect(send.textContent,'a word came back beside the glyph').toBe('');
+  expect(send.textContent,'the pebble does not say what it is called').toBe('Send again');
   expect(named()).not.toContain('Past chats');
   expect(readConversationDrafts(scope,'new:general')[0]?.value.pending).toBe(true);
+});
+/* NO CORNER, "BACK TO NOW" IN THE BAR (founder, 2026-11-30: "I don't like
+   how the close of the chat is on the top left when most actions are usually
+   in the center or towards the bottom"). Pressed, not counted (Law 8). */
+it('leaves by Back to now in its bar, the one way out it draws, and offers Past chats only when given somewhere to go',async()=>{
+  const close=vi.fn(),past=vi.fn();
+  await act(async()=>root.render(<ConversationPanel key="close" scope={scope} id={id} locale="en-US" onChoose={choose} onClose={close} onPastChats={past}/>));
+  await tick(0);
+  expect(host.querySelector('.waka-surface-back, .waka-surface-head'),'a corner came back').toBeNull();
+  const bar=host.querySelector('footer.chat-composer [data-note-bar="1"]')!;
+  const back=bar.querySelector<HTMLButtonElement>('.chat-back-now');
+  expect(back?.textContent).toBe('Back to now');
+  await act(async()=>back!.click());expect(close).toHaveBeenCalledOnce();
+  await click('Past chats');expect(past).toHaveBeenCalledOnce();
+  await act(async()=>root.render(<ConversationPanel key="close" scope={scope} id={id} locale="en-US" onChoose={choose}/>));
+  expect(host.querySelector('.chat-back-now'),'a Back to now with nowhere to go').toBeNull();
+  expect(host.querySelector('.chat-past'),'a Past chats with nowhere to go').toBeNull();
+});
+/* A WAY OUT IN EVERY STATE (review, 2026-11-30): "Back to now" stands in
+   the bar while the chat loads, when it cannot be read, when it is gone,
+   while its opening is read, and with a send that could not be confirmed —
+   not only once there is a box to type into. Each is pressed (Law 8). */
+it.each([
+  ['loading', async()=>{vi.mocked(fetchConversation).mockImplementation(()=>new Promise(()=>undefined));return id;}],
+  ['unreadable', async()=>{vi.mocked(fetchConversation).mockRejectedValue(new Error('Read failed'));return id;}],
+  ['gone', async()=>{vi.mocked(fetchConversation).mockRejectedValue(new ApiError({status:404,code:'not_found',message:'Gone'}));return id;}],
+  ['a send not confirmed', async()=>{vi.mocked(createConversation).mockRejectedValue(new ApiError({status:500,message:'Lost'}));return null;}],
+] as const)('keeps Back to now in the bar while %s',async(state,arrange)=>{
+  const close=vi.fn(),at=await arrange();
+  await act(async()=>root.render(<ConversationPanel key={state} scope={scope} id={at} locale="en-US" onChoose={choose} onClose={close}/>));await tick(0);
+  if(state==='a send not confirmed'){await type('Did this arrive?');await click('Send');await tick(0);expect(host.textContent).toContain('Couldn’t confirm it was sent');}
+  const back=host.querySelector<HTMLButtonElement>('footer.chat-composer [data-note-bar="1"] .chat-back-now');
+  expect(back,`no way out while ${state}`).toBeTruthy();
+  await act(async()=>back!.click());expect(close).toHaveBeenCalledOnce();
+});
+it('keeps Back to now in the bar while the opening it was asked from is read',async()=>{
+  vi.spyOn(crypto.subtle,'digest').mockImplementation(()=>new Promise(()=>undefined));
+  const close=vi.fn();
+  await act(async()=>root.render(<ConversationPanel key="opening" scope={scope} id={null} locale="en-US" onChoose={choose} onClose={close} opener={{ask:'What made you choose it?'}}/>));
+  expect(host.querySelector('.chat-page')?.getAttribute('aria-busy')).toBe('true');
+  const back=host.querySelector<HTMLButtonElement>('.chat-back-now');
+  expect(back,'no way out while the opening is read').toBeTruthy();
+  await act(async()=>back!.click());expect(close).toHaveBeenCalledOnce();
 });
 function completeReply(){stored={...stored,revision:stored.revision+1,messages:[...stored.messages,{id:crypto.randomUUID(),profileId:scope.profileId,conversationId:id,position:stored.revision+1,role:'assistant',content:'Consider the conditions of the choice.',followUpQuestion:'Which condition matters most today?',replyRequestId:replyId,memoryChanged:false,citations:[{index:0,kind:'principle',id:'principle',available:true}],createdAt:'2026-10-03T01:00:01Z'}]};replyState={...replyState,phase:'ready',revision:stored.revision};}
 /* ── FOUR TOMBSTONES: CORRECTING A REPLY, AND THE FOOTNOTES UNDER IT ────────
@@ -510,7 +556,8 @@ it('sends one durable reply intent and displays the follow-up',async()=>{
   expect(host.textContent).toContain('Your message is sent. WAKA’s reply is pending.');completeReply();await tick();expect(host.textContent).toContain('Which condition matters most today?');
   /* The reply arrived, so nothing is being waited for and the one other
      control on the surface goes away with the sentence it interrupted. */
-  expect(host.textContent).not.toContain('Your message is sent. WAKA’s reply is pending.');expect(named()).toEqual(['Add photo','Add file','Send']);
+  /* The creature stays at the top of every chat since 2026-11-30. */
+  expect(host.textContent).not.toContain('Your message is sent. WAKA’s reply is pending.');expect(named()).toEqual(['WAKA','Add photo','Add file','Send']);
 });
 it('stops a pending reply and still shows that the message was saved',async()=>{
   stored.generationEnabled=true;await mount();await type('Keep this question');await click('Send');
@@ -519,7 +566,7 @@ it('stops a pending reply and still shows that the message was saved',async()=>{
   /* AND NO WAY TO RE-RUN THE GENERATOR. "Try again" was the other half of
      this test; a stopped reply now ends in a sentence, and asking again means
      saying something again through the box. */
-  expect(named()).toEqual(['Add photo','Add file','Send']);
+  expect(named()).toEqual(['WAKA','Add photo','Add file','Send']);
   expect(host.querySelector('textarea')!.disabled).toBe(false);
 });
 it('does not jump away from older messages when a new reply arrives',async()=>{
@@ -545,6 +592,33 @@ it('loads earlier words while preserving the visible scroll anchor and original 
   await click('Load earlier messages');expect(fetchConversation).toHaveBeenLastCalledWith(scope.profileId,id,expect.any(AbortSignal),1);
   expect(host.querySelectorAll('.chat-message')).toHaveLength(60);expect(scroll.scrollTop).toBe(3010);
   expect(host.textContent).not.toContain('Load earlier messages');expect(saveConversationMessage).not.toHaveBeenCalled();
+});
+/* PINNED TO THE LATEST WHILE IT SETTLES, NEVER SNAPPED FROM OLDER WORDS
+   (review, 2026-11-30). The transcript and the scroller are both observed: a
+   picture loading or the paper growing keeps the last reply in view when you
+   were at the bottom, and only then; an earlier window prepended is not
+   growth to follow. */
+function observeSizes(){const seen:Array<()=>void>=[];
+  vi.stubGlobal('ResizeObserver',class{constructor(callback:()=>void){seen.push(callback);}observe(){}unobserve(){}disconnect(){}});
+  return ()=>act(async()=>{for(const callback of seen)callback();});}
+it('keeps the latest in view as the transcript or the paper changes size, only while at the bottom',async()=>{
+  const resized=observeSizes();await mount();const scroll=host.querySelector<HTMLElement>('.chat-scroll')!;
+  let height=1000;Object.defineProperties(scroll,{scrollHeight:{configurable:true,get:()=>height},clientHeight:{configurable:true,value:300}});
+  scroll.scrollTop=700;await act(async()=>scroll.dispatchEvent(new Event('scroll',{bubbles:true})));
+  height=1240;await resized();
+  expect(scroll.scrollTop,'a picture loading pushed the last reply out of view').toBe(1240);
+  scroll.scrollTop=100;await act(async()=>scroll.dispatchEvent(new Event('scroll',{bubbles:true})));
+  height=1500;await resized();
+  expect(scroll.scrollTop,'growth moved older words being read').toBe(100);
+});
+it('does not snap to the bottom when an earlier window is prepended',async()=>{
+  const resized=observeSizes();const messages=windowedThread();await mount();const scroll=host.querySelector<HTMLElement>('.chat-scroll')!;
+  Object.defineProperties(scroll,{scrollHeight:{configurable:true,get:()=>host.querySelectorAll('.chat-message').length*100},clientHeight:{configurable:true,value:300}});
+  scroll.scrollTop=10;await act(async()=>scroll.dispatchEvent(new Event('scroll',{bubbles:true})));
+  vi.mocked(fetchConversation).mockResolvedValueOnce({...stored,messageWindowStart:1,messages});
+  await click('Load earlier messages');expect(scroll.scrollTop).toBe(3010);
+  await resized();
+  expect(scroll.scrollTop,'loading older messages snapped to the bottom').toBe(3010);
 });
 it('an earlier-read failure preserves current messages and the unfinished draft',async()=>{
   windowedThread();await mount();await type('Keep my unfinished thought');

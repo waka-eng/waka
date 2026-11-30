@@ -611,7 +611,7 @@ it('identifies the owner on the chats page and the archive', async () => {
      switcher with them, are home's only, so whose list this is is said by
      the title: your own "Past chats", an agent's "{name}'s chats". */
   expect(faces(), 'the switcher stands over a page').toHaveLength(0);
-  expect(world.container.querySelector('.waka-surface-title')?.textContent).toBe('Past chats');
+  expect(world.container.querySelector('.chat-list-title')?.textContent).toBe('Past chats');
 
   await act(async () => world!.unmount());
   world = await mountWorld(FACTS, { initialEntries: ['/?open=saves'], routerTools: <RouterTools /> });
@@ -647,19 +647,19 @@ async function openANewChat(root: HTMLElement) {
   await act(async () => chat!.click()); await settle();
 }
 
-it('closes a conversation from the unboxed "<" in its top-left corner', async () => {
+it('closes a conversation by Back to now in its bar, with no corner X', async () => {
   world = await mountWorld(FACTS, {routerTools: <RouterTools/>}); await settle();
   await openANewChat(world.container);
   expect(location.pathname.startsWith('/chat/'), 'the conversation never opened').toBe(true);
-  /* ONE HEADER GRAMMAR (founder, 2026-11-08): "< on top left should be
-     closing this like how it does for the saving." No Close in the bar. */
-  expect(world.container.querySelector('.waka-dock button.waka-dock-item--close'), 'a Close came back to the chat\'s bar').toBeNull();
-  const back = world.container.querySelector<HTMLButtonElement>('.waka-surface-back');
-  expect(back?.querySelector('svg'), 'the chat has no "<"').toBeTruthy();
-  expect(back?.getAttribute('aria-label'), 'the "<" is not named for closing').toBe('Close');
+  /* NO CORNER (founder, 2026-11-30: "I don't like how the close of the chat
+     is on the top left when most actions are usually in the center or
+     towards the bottom. Fix that."). */
+  expect(world.container.querySelector('.waka-surface-back'), 'the corner X came back on the chat').toBeNull();
+  const back = world.container.querySelector<HTMLButtonElement>('.chat-composer .chat-bar .chat-back-now');
+  expect(back?.textContent, 'the chat has no Back to now in its bar').toBe('Back to now');
   await act(async () => back!.click()); await settle();
-  expect(location.pathname, 'the "<" left the conversation up').not.toContain('/chat/');
-  expect(new URLSearchParams(location.search).get('open'), 'the "<" on a chat did not go home').toBeNull();
+  expect(location.pathname, 'Back to now left the conversation up').not.toContain('/chat/');
+  expect(new URLSearchParams(location.search).get('open'), 'Back to now on a chat did not go home').toBeNull();
 });
 
 
@@ -676,12 +676,13 @@ it('closes a conversation from the unboxed "<" in its top-left corner', async ()
  * Pressed, not counted — `six-laws.md` Law 8: the previous one-press return
  * in this product rendered, read correctly, was enabled, and did nothing.
  */
-it('steps from a new chat to the list of them by Past chats, top-right', async () => {
+it('steps from a new chat to the list of them by Past chats, under the creature', async () => {
   world = await mountWorld(FACTS, {routerTools: <RouterTools/>}); await settle();
   await openANewChat(world.container);
   expect(location.pathname.startsWith('/chat/'), 'the conversation never opened').toBe(true);
-  /* Founder, 2026-11-08: "put Past Chats in top right corner instead." */
-  const past = world.container.querySelector<HTMLButtonElement>('.waka-surface-right .waka-surface-act');
+  /* Founder, 2026-11-08: "put Past Chats in top right corner instead"; under
+     the creature since 2026-11-30, when the corners left the chat. */
+  const past = world.container.querySelector<HTMLButtonElement>('.chat-creature .chat-past');
   expect(past?.textContent?.trim(), 'a chat offers no Past chats').toBe('Past chats');
   await act(async () => past!.click()); await settle();
   expect(location.pathname, 'it stayed in the conversation').not.toContain('/chat/');
@@ -701,7 +702,9 @@ it('gives a conversation the notepad\'s own note bar, and no dock under it', asy
   await openANewChat(world.container);
   /* Founder, 2026-11-08: "make this bottom for chatting feel EXACTLY like
      [the notepad's note bar]. use the same code". */
-  expect(world.container.querySelector('.chat-composer [data-note-bar="1"] textarea'), 'the chat does not write into the note bar').toBeTruthy();
+  expect(world.container.querySelector('.chat-composer [data-note-bar="1"]'), 'the chat has no note bar').toBeTruthy();
+  /* The words on the save page's paper above it (2026-11-30). */
+  expect(world.container.querySelector('.chat-composer > .chat-paper textarea'), 'the chat does not write on its paper').toBeTruthy();
   expect(world.container.querySelector('nav.waka-dock'), 'a dock stands under the chat\'s note bar').toBeNull();
 });
 
@@ -948,7 +951,7 @@ it('keeps archive navigation outside the composer, and reaches chat history from
   await openANewChat(world.container);
   expect(location.pathname, 'Chat did not open a NEW chat').toBe('/chat/new');
   expect(world.container.querySelector('header.jar-chat-top, .jar-chat-see-all'), 'the All chats header is back above the chat').toBeNull();
-  const pastChats = world.container.querySelector<HTMLButtonElement>('.waka-surface-right .waka-surface-act');
+  const pastChats = world.container.querySelector<HTMLButtonElement>('.chat-creature .chat-past');
   expect(pastChats, 'a new chat offers no way to the chats').toBeTruthy();
   await act(async () => pastChats!.click()); await settle();
   expect(open(), 'Past chats did not open the chats list').toBe('conversations');
@@ -991,7 +994,7 @@ it('opens the archive from the handle with nothing lit, and leaves it by "Back t
 it('returns home from chat history without stepping back into a chat', async () => {
   world = await mountWorld(FACTS, {routerTools: <RouterTools/>}); await settle();
   await openANewChat(world.container);
-  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-surface-right .waka-surface-act')!.click()); await settle();
+  await act(async () => world.container.querySelector<HTMLButtonElement>('.chat-creature .chat-past')!.click()); await settle();
   expect(open()).toBe('conversations');
   await closeOverlay(world.container); await settle();
   expect(location.pathname + location.search).toBe('/');
@@ -1108,7 +1111,8 @@ it('closes the archive to home even when the previous history entry is also the 
 it.each(['/?compose=1', '/?open=saves', '/?open=conversations', '/chat/new'])(
   'closes a directly opened %s in one press', async path => {
     world = await mountWorld(FACTS, { initialEntries: [path], routerTools: <RouterTools/> }); await settle();
-    const exit = close() ?? world.container.querySelector<HTMLButtonElement>('.waka-surface-back, .waka-days-now')!;
+    /* A chat and the chats list leave by "Back to now" in their bar (2026-11-30). */
+    const exit = close() ?? world.container.querySelector<HTMLButtonElement>('.waka-surface-back, .waka-days-now, .chat-back-now')!;
     expect(exit).toBeTruthy();
     await act(async () => exit.click()); await settle();
     expect(location.pathname + location.search).toBe('/');

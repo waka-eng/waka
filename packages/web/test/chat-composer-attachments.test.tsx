@@ -203,7 +203,7 @@ it('takes six at most, says so, and dims the ＋ with the reason', async()=>{
   expect(plus()!.title).toBe('Up to 6 at a time.');
 });
 
-it('keeps the mic, photo and file in the panel\'s own note bar, with the field and Send', async()=>{
+it('keeps the mic, photo and file in the panel\'s own note bar, with Send, under the paper the words are on', async()=>{
   class StubRecognition{start():void{}stop():void{}abort():void{}}
   (window as unknown as {SpeechRecognition?:unknown}).SpeechRecognition=StubRecognition;
   try{
@@ -211,7 +211,8 @@ it('keeps the mic, photo and file in the panel\'s own note bar, with the field a
     const bar=host.querySelector('footer.chat-composer [data-note-bar="1"]')!;
     expect(bar.querySelector('button.waka-dock-tool.chat-dictate'),'the mic is not on the note bar').toBeTruthy();
     expect(plus(bar),'photo is not on the note bar').toBeTruthy();
-    expect(bar.querySelector('textarea'),'the bar lost its field').toBeTruthy();
+    /* The words are on the save page's quick paper above the bar (2026-11-30). */
+    expect(host.querySelector('footer.chat-composer > .chat-paper textarea'),'the paper lost its field').toBeTruthy();
     expect(bar.querySelector('button.chat-send'),'the bar lost its Send').toBeTruthy();
   }finally{delete (window as unknown as {SpeechRecognition?:unknown}).SpeechRecognition;}
 });

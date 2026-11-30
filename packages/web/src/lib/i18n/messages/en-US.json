@@ -795,6 +795,8 @@
   "worldDaysLegend": "Each light is a day you saved",
   "worldDaysEarlier": "Earlier months",
   "worldDaysBackToNow": "Back to now",
+  "worldBackToNow": "Back to now",
+  "worldBackToNowShort": "Back",
   "worldDaysLights": "Days you saved in {month}",
   "worldSearchRefreshFailed": "Couldn’t refresh. Showing earlier results.",
   "worldReadingDetailsFailed": "Couldn’t load this. Try again.",

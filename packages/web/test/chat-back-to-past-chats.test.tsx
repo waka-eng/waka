@@ -54,11 +54,12 @@ afterEach(() => { world?.unmount(); world = undefined; vi.clearAllMocks(); vi.us
 async function settle() {
   for (let turn = 0; turn < 8; turn += 1) { await world!.step(100); await act(async () => { await vi.advanceTimersByTimeAsync(100); }); }
 }
-const back = () => world!.container.querySelector<HTMLButtonElement>('.waka-surface-back');
-/* Its accessible name: the "<" is drawn alone and says its word to a screen reader. */
-const backName = () => back()?.getAttribute('aria-label') ?? back()?.textContent?.trim();
+/* THE WAY OUT OF A CHAT OR THE LIST (2026-11-30): "Back to now" in its bar,
+   never a corner. */
+const back = () => world!.container.querySelector<HTMLButtonElement>('.chat-back-now');
+const backName = () => back()?.textContent?.trim();
 
-/* "<" IS ALWAYS HOME (founder, 2026-11-12): "if the user clicked on new
+/* BACK IS ALWAYS HOME (founder, 2026-11-12): "if the user clicked on new
    chat, past chat, and then new chat, past chat ... regardless how many
    times you do that the back button should always go back to home." A chat
    opened from Past chats, and Past chats opened from a chat, both close
@@ -67,18 +68,19 @@ it('closes home from a chat and from Past chats, however many times they were sw
   world = await mountWorld(FACTS, { routerTools: <RouterTools /> }); await settle();
   await pressHomeBar(world.container, 'Chat'); await settle();
   for (let round = 0; round < 2; round += 1) {
-    await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-surface-right .waka-surface-act')!.click()); await settle();
+    await act(async () => world!.container.querySelector<HTMLButtonElement>('.chat-past')!.click()); await settle();
     expect(open()).toBe('conversations');
-    expect(backName(), 'Past chats from a chat is not named for closing').toBe('Close');
+    expect(backName(), 'Past chats from a chat does not go back to now').toBe('Back to now');
+    expect(world!.container.querySelector('.waka-surface-back'), 'a corner came back').toBeNull();
     const earlier = [...world.container.querySelectorAll<HTMLButtonElement>('.waka-list-row')].find(b => b.textContent?.includes('An earlier chat'));
     expect(earlier, 'Past chats lists no earlier chat').toBeTruthy();
     await act(async () => earlier!.click()); await settle();
     expect(location.pathname).toBe(`/chat/${CHAT}`);
-    expect(backName(), 'a chat from Past chats is not named for closing').toBe('Close');
+    expect(backName(), 'a chat from Past chats does not go back to now').toBe('Back to now');
   }
   await act(async () => back()!.click()); await settle();
-  expect(location.pathname, 'the "<" left the chat up').not.toContain('/chat/');
-  expect(open(), 'the "<" went somewhere other than home').toBeNull();
+  expect(location.pathname, 'Back to now left the chat up').not.toContain('/chat/');
+  expect(open(), 'Back to now went somewhere other than home').toBeNull();
 });
 
 /* WHAT YOU CHAT ABOUT COMES FROM WAKA'S SIDE (founder, 2026-11-12): the
