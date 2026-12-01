@@ -186,6 +186,8 @@
   /* how long it takes to come in; the world parks its creature after it
      (`VEIL_MS` in Home.tsx) */
   --veil-ms: 260ms;
+  /* home's bar and a page's bar trade places in halves of the veil */
+  --bar-handoff: calc(var(--veil-ms) / 2);
   --compose-tool: var(--ink-soft);
   --compose-later: var(--ink-soft);
   --compose-quiet: var(--moon-faint);
