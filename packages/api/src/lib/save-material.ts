@@ -1,0 +1,148 @@
+/**
+ * ONE WAY TO SHOW A MODEL WHAT SOMEONE SAVED.
+ *
+ * The reading writer used to receive only signal statements: a sentence the
+ * extractor wrote about a save, never the save. So the one call whose whole
+ * job is to see what someone's saves share could not see a single quoted
+ * line, image, link or voice note, and only the reviewer (which may only say
+ * no) saw the originals. Every reader of saved material now renders it here,
+ * in one bounded shape: the reading writer, its judges, the publication
+ * reviewer and the hunch.
+ *
+ * A rendering is prompt-internal and always fenced by its caller. Labels are
+ * English on purpose (metadata, like a signal's time line); the person's own
+ * words are passed through as they wrote them.
+ */
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { attachments, inspirations, reflections, type AttachmentType, type InspirationKind } from '../db/index.js';
+import type { getDb } from './db.js';
+import { effectiveAttachmentStatus, effectiveAttachmentText } from './attachment-material.js';
+
+type Db = Pick<ReturnType<typeof getDb>, 'select'>;
+
+export interface SaveMaterial {
+  id: string;
+  createdAt: Date;
+  kind: InspirationKind | null;
+  /** What the person typed. Empty for an image, link or recording saved alone. */
+  text: string;
+  /** The question this save answered (onboarding), if it was an answer. */
+  prompt: string | null;
+  /** Their answered reflections, oldest first. */
+  reflections: Array<{ question: string; answer: string }>;
+  attachments: Array<{
+    type: AttachmentType;
+    /** The effective reading (owner corrections win), only when ready. */
+    text: string | null;
+    title: string | null;
+    hostname: string | null;
+    name: string | null;
+  }>;
+}
+
+/** Owned, memory-included saves with their reflections and ready attachment readings. */
+export async function loadSaveMaterials(db: Db, profileId: string, ids: readonly string[]): Promise<Map<string, SaveMaterial>> {
+  const unique = [...new Set(ids)];
+  const out = new Map<string, SaveMaterial>();
+  if (!unique.length) return out;
+  const [saves, answers, media] = await Promise.all([
+    db.select({ id: inspirations.id, text: inspirations.text, kind: inspirations.kind, createdAt: inspirations.createdAt })
+      .from(inspirations)
+      .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, unique), isNull(inspirations.memoryExcludedAt))),
+    db.select({ id: reflections.inspirationId, question: reflections.question, answer: reflections.answer }).from(reflections)
+      .where(and(eq(reflections.profileId, profileId), inArray(reflections.inspirationId, unique), eq(reflections.skipped, false)))
+      .orderBy(asc(reflections.createdAt), asc(reflections.id)),
+    db.select({ id: attachments.inspirationId, type: attachments.type, text: effectiveAttachmentText, status: effectiveAttachmentStatus,
+      title: attachments.title, hostname: attachments.hostname, name: attachments.name }).from(attachments)
+      .where(and(eq(attachments.profileId, profileId), inArray(attachments.inspirationId, unique)))
+      .orderBy(asc(attachments.id)),
+  ]);
+  for (const row of saves) out.set(row.id, { id: row.id, createdAt: row.createdAt, kind: row.kind, text: row.text, prompt: null, reflections: [], attachments: [] });
+  for (const row of answers) {
+    if (row.id && row.answer) out.get(row.id)?.reflections.push({ question: row.question, answer: row.answer });
+  }
+  for (const row of media) {
+    if (!row.id) continue;
+    out.get(row.id)?.attachments.push({ type: row.type, text: row.status === 'ready' && row.text ? row.text : null,
+      title: row.title, hostname: row.hostname, name: row.name });
+  }
+  return out;
+}
+
+/** The texts a save contributes to copy and duplicate checks: exactly the
+ * person's words, their answers and ready attachment readings. */
+export function saveSourceTexts(save: SaveMaterial): string[] {
+  return [
+    ...(save.text ? [save.text] : []),
+    ...save.reflections.map(row => row.answer),
+    ...save.attachments.flatMap(row => row.text ? [row.text] : []),
+  ];
+}
+
+/* The two parts of a stored image reading ("Words: …" / "Image: …"), in either
+   order, tolerant of markdown around the labels, as the SQL composition is. */
+const IMAGE_LABEL = /(?:^|\n)[ \t>#*_]*(words|image)[ \t*_]*:[ \t*_]*/giu;
+export function splitImageReading(text: string): { words: string | null; scene: string | null } {
+  const marks = [...text.matchAll(IMAGE_LABEL)];
+  if (!marks.length) return { words: null, scene: text.trim() || null };
+  const parts: { words: string | null; scene: string | null } = { words: null, scene: null };
+  marks.forEach((mark, index) => {
+    const start = mark.index! + mark[0].length;
+    const end = marks[index + 1]?.index ?? text.length;
+    const value = text.slice(start, end).replace(/^[\s*_]+|[\s*_]+$/gu, '');
+    const key = mark[1]!.toLowerCase() === 'words' ? 'words' : 'scene';
+    if (value && parts[key] === null) parts[key] = value;
+  });
+  return parts;
+}
+
+const oneLine = (value: string) => value.replace(/\s+/gu, ' ').trim();
+const clipTo = (value: string, max: number) => value.length <= max ? value : `${value.slice(0, Math.max(0, max - 1)).trimEnd()}…`;
+
+/**
+ * A bounded text block for one save: its date and kind, the question it
+ * answered, the person's words, their reflections, an image's words and
+ * scene, a link's title and page, the start of a recording. Never longer than
+ * `budget` characters. The person's own words are spent first; machine
+ * readings of attachments fill what is left.
+ */
+export function renderSaveMaterial(save: SaveMaterial, budget: number): string {
+  const header = `saved ${save.createdAt.toISOString().slice(0, 10)} · ${save.kind ?? 'note'}`;
+  const parts: Array<{ label: string; text: string; share: number }> = [];
+  const add = (label: string, text: string | null | undefined, share: number) => {
+    const value = text ? oneLine(text) : '';
+    if (value) parts.push({ label, text: value, share });
+  };
+  add('asked', save.prompt, 0.3);
+  add('their words', save.text, 0.6);
+  for (const row of save.reflections) add('their reflection', `${oneLine(row.answer)} (answering: ${clipTo(oneLine(row.question), 80)})`, 0.4);
+  for (const row of save.attachments) {
+    if (row.type === 'image') {
+      const { words, scene } = row.text ? splitImageReading(row.text) : { words: null, scene: null };
+      add('image words', words, 0.4);
+      add('image shows', scene, 0.35);
+    } else if (row.type === 'link') {
+      add('link', [row.title, row.hostname ? `(${row.hostname})` : null].filter(Boolean).join(' '), 0.25);
+      add('page', row.text, 0.4);
+    } else if (row.type === 'audio') {
+      add('recording', row.text, 0.55);
+    } else {
+      add('file', [row.name, row.text].filter(Boolean).join(': '), 0.3);
+    }
+  }
+  const lines = [header];
+  let remaining = budget - header.length;
+  for (const part of parts) {
+    const space = Math.min(Math.floor(budget * part.share), remaining - part.label.length - 3);
+    if (space < 12) continue;
+    const line = `${part.label}: ${clipTo(part.text, space)}`;
+    lines.push(line);
+    remaining -= line.length + 1;
+  }
+  return clipTo(lines.join('\n'), budget);
+}
+
+/** True when a rendering carries something besides its date line. */
+export function hasSaveMaterial(save: SaveMaterial): boolean {
+  return renderSaveMaterial(save, 400).includes('\n');
+}

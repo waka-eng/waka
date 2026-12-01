@@ -3,12 +3,13 @@ import {
   buildSignalExtractionRequest,parseSignalCandidates,buildSignalSupportRequest,parseSignalSupport,
   buildSignalMatchJudgementRequest,parseSignalMatchJudgement,buildTopOfMindSynthesisRequest,parseTopOfMindSynthesis,
   buildTopOfMindReviewRequest,parseTopOfMindReview,buildTopOfMindComparisonRequest,applyTopOfMindComparison,
+  buildTopOfMindJudgeRequest,parseTopOfMindJudge,
   buildPrincipleDistillRequest,parseDistilledPrinciples,buildPrincipleGroundingRequest,parsePrincipleGrounding,
   buildPrincipleRelationRequest,parsePrincipleRelation,buildDeclarationRouteRequest,parseDeclarationRoute,
   buildReflectionQuestionRequest,parseReflectionQuestion,buildReviewQuestionRequest,parseReviewQuestion,
   buildConversationReplyRequest,parseConversationReply,buildReviewAnswerDerivationRequest,parseReviewAnswerDerivation,
 } from '../queue/gemini.js';
-import {MODEL_DECLINED,ModelDidNotAnswerError,DeclarationNotConsideredError,type ModelProvider} from './model-provider.js';
+import {MODEL_DECLINED,ModelDidNotAnswerError,DeclarationNotConsideredError,type ModelProvider,type TopOfMindJudgeInput} from './model-provider.js';
 import type {GenerationTask} from './model-routing.js';
 import type {GeminiShapedRequest} from './generation-schema.js';
 import {emitOperationalMetric} from './operational-metrics.js';
@@ -66,6 +67,10 @@ export function createDirectModelProvider(
       if(!input.comparison)return reviewed;
       return ask('judge','top-of-mind comparison','top_of_mind_comparison',buildTopOfMindComparisonRequest(input,reviewed),value=>applyTopOfMindComparison(input,reviewed,value));
     },
+    ...(name==='openai'?{
+      judgeTopOfMindCandidates:(input:TopOfMindJudgeInput)=>ask('review','top-of-mind judge','top_of_mind_judge',
+        buildTopOfMindJudgeRequest(input),value=>parseTopOfMindJudge(value,input)),
+    }:{}),
     distillPrinciples:input=>ask('principles','principle distillation','principles',buildPrincipleDistillRequest(input),value=>parseDistilledPrinciples(value,input),()=>({candidates:[]}),
       input.firstPrinciple?firstPrincipleOutput:undefined),
     assessPrincipleGrounding:input=>ask('principles','principle grounding','principle_grounding',buildPrincipleGroundingRequest(input),value=>parsePrincipleGrounding(value,input)),
