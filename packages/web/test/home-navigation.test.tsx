@@ -1022,18 +1022,19 @@ it('steps back from a saved note open in the archive to the archive\'s list on �
   await act(async () => saved!.click()); await settle();
   expect(world.container.querySelector('.waka-over--note'), 'the saved note did not open as a note page').toBeTruthy();
 
-  /* THE NOTE'S TOOLS, AND NO CLOSE (2026-11-08): the way back is the
-     unboxed "<" top-left, to the list; the bar holds only what the note
-     makes with. */
+  /* THE NOTE'S TOOLS, AND NO CLOSE (2026-11-08): the bar holds what the
+     note makes with. Its way back to the list is "Back", in that bar, as on
+     the save page (founder, 2026-11-30); no "<" stands in a corner. */
   const shape = barShape(world.container);
   expect(shape, 'a Close came back to the saved note\'s bar').not.toContain('Close');
-  expect(returnRow()!.getAttribute('aria-label')).toBe('Back');
-  expect(returnRow()!.querySelector(':scope > :not(svg):not(.sr-only)'), 'the saved note\'s "<" shows a word').toBeNull();
+  expect(world.container.querySelector('.waka-over--note .waka-surface-back'), 'a "<" came back to a saved note\'s corner').toBeNull();
+  const back = world.container.querySelector<HTMLButtonElement>('.waka-note-bar--saved .waka-compose-back');
+  expect(back?.textContent, 'the saved note\'s bar has no Back').toBe('Back');
   expect(world.container.querySelector('.waka-over--note .waka-note-bar--saved'), 'the note\'s tools are not in its note bar').toBeTruthy();
   expect(shape, 'Inspiration is in the bar on a saved note').not.toContain('Save an inspiration');
   expect(shape, 'Chat is in the bar on a saved note').not.toContain('New chat');
 
-  await act(async () => returnRow()!.click()); await settle();
+  await act(async () => back!.click()); await settle();
   expect(world.container.querySelector('.waka-over--note'), '↩ left the saved note up').toBeNull();
   expect(open(), '↩ from a saved note left the archive').toBe('saves');
   expect(world.container.querySelector('.waka-list-row'), '↩ did not come back to the archive\'s list').toBeTruthy();
@@ -1157,9 +1158,9 @@ it('keeps the count of saves off a new note (founder: "i also dont like seeing 0
   expect(world.container.textContent, 'a count of saves is printed on the new note').not.toMatch(/\d+ inspirations?/);
 });
 
-it('steps a saved note back to its list by its "<", then the list home by "Back"', async () => {
+it('steps a saved note back to its list by the Back in its bar, then the list home by "Back"', async () => {
   world = await mountWorld(FACTS, { initialEntries: ['/?open=saves&note=loaded'], routerTools: <RouterTools/> }); await settle();
-  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-surface-back')!.click()); await settle();
+  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-note-bar--saved .waka-compose-back')!.click()); await settle();
   expect(open()).toBe('saves');
   await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-days-now')!.click()); await settle();
   expect(location.pathname + location.search).toBe('/');

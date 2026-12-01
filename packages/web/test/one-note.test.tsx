@@ -169,43 +169,33 @@ async function savedNote(onNoteOpen = vi.fn()): Promise<void> {
   await act(async () => host.querySelector<HTMLButtonElement>(".waka-list-row")!.click());
 }
 
-/** What the page puts where, read through the shared chrome's classes. */
+/** What the page puts where. A saved note has no shared header since
+    2026-11-30 (founder: it "should match" the save page): its date is the
+    quiet first line of its column, `.waka-note-day`, as a new note's is. */
 function shape() {
-  const top = host.querySelector(".waka-surface-head");
   return {
-    /* WHAT IS PRESSABLE BESIDE THE DATE. Read on both so that one page
-       growing a control the other does not have fails here — which is the
-       whole subject of this file. For one day (2026-10-15) the two differed
-       here by the new note's "Back"; then "never put something
-       on any corners" moved that door into the note's bar, and the two rows
-       are the same again — nothing pressable beside the date on either. */
+    /* WHAT IS PRESSABLE BESIDE OR ABOVE THE DATE. Read on both so that one
+       page growing a control the other does not have fails here — which is
+       the whole subject of this file. For one day (2026-10-15) the two
+       differed here by the new note's "Back"; then "never put something
+       on any corners" moved that door into the note's bar, and on
+       2026-11-30 the saved note's "<" followed it there. */
     topPresses: pressesInTopRow(host),
-    /* WHERE IN THE ROW THE MOMENT IS — the same place on both pages,
-       which is all jsdom can be asked. It is centred on the PAGE by an
-       explicit `grid-column: 2`, not by its order, so the index is read
-       among the row's children OTHER than the new note's lead (which sits
-       in `grid-column: 1`). The browser walk in `tools/e2e` is what
-       measured the centring. The lead is still filtered and counted, so
-       its coming back is caught by `leads` rather than shifting the index. */
-    /* THE SHARED HEADER (nav system): the "<" first, the moment second. */
-    whens: host.querySelectorAll(".waka-surface-title").length,
-    whenIndex: top
-      ? [...top.children].filter((n) => !n.classList.contains("waka-surface-back"))
-        .findIndex((n) => n.classList.contains("waka-surface-title"))
-      : -1,
-    leads: top ? top.querySelectorAll(":scope > .jar-note-lead").length : -1,
+    /* The date line, exactly one, so a second header cannot creep in. */
+    whens: host.querySelectorAll(".waka-note-day").length,
+    /* The archive door, anywhere on the note: a saved note is in it. */
+    leads: host.querySelectorAll(".jar-note-lead, .jar-note-see-all").length,
   };
 }
 
 /* ═══ THE NEW NOTE LEFT THE SHARED HEADER (founder, 2026-11-30) ═══════════
    "on mobile I don't like how Later is a button on the top left; make it
    part of the action bar at the bottom", and the page itself became one
-   calm full-window column. So the two notes no longer share a top row: the
-   saved note keeps its header (its "<" back to the days, and its date), and
-   the new note has none at all, its day the first quiet line of its words
-   and its way out "Later" in its bar. What still holds for both: nothing
-   pressable stands beside or above the date. */
-it("puts nothing pressable above a new note's words, and keeps a saved note's header to its date", async () => {
+   calm full-window column, and on 2026-11-30 the saved note followed it
+   (founder: it "should match" the save page). Neither has a top row: each
+   day is the first quiet line of its words, and each way out is "Back" in
+   its bar. What holds for both: nothing pressable stands above the date. */
+it("puts nothing pressable above a new note's words, and keeps a saved note's top to its date", async () => {
   await newNote();
   expect(pressesAboveTheWords(host), "something pressable stands over a new note").toEqual([]);
   expect(host.querySelector(".jar-inspiration-composer .waka-compose-day")?.textContent, "the new note has no day line").toBeTruthy();
@@ -213,10 +203,13 @@ it("puts nothing pressable above a new note's words, and keeps a saved note's he
   await savedNote();
   const kept = shape();
   expect(kept.topPresses, "something pressable appeared beside a saved note's date").toEqual([]);
+  expect(kept.whens, "a saved note does not say when it is, once").toBe(1);
   expect(kept.leads, "a saved note, already in the archive, grew a door to it").toBe(0);
   const seen = host.cloneNode(true) as HTMLElement;
-  seen.querySelectorAll(".sr-only").forEach((node) => node.remove());
-  expect(seen.textContent, "a saved note says All inspirations").not.toContain("Back");
+  /* Its one "Back" is the bar's way out (2026-11-30); a "Back" anywhere
+     else is the archive door returning under the old word. */
+  seen.querySelectorAll(".sr-only, .waka-note-bar--saved .waka-compose-back").forEach((node) => node.remove());
+  expect(seen.textContent, "a saved note says All inspirations").not.toMatch(/Back|All inspirations/);
 });
 
 /* ═══ THE DESTRUCTIVE VERB LEFT THE TOP ROW FOR THE BAR (2026-10-12) ══════
@@ -253,9 +246,11 @@ it("leaves no press in the top row of either note page", async () => {
   expect(host.textContent).not.toContain("Delete");
 
   await savedNote();
-  /* The slot renders only when something is passed to it, and nothing is
-     any more — so its absence is the assertion, not an empty element. */
-  expect(host.querySelector(".waka-surface-right #waka-note-actions")).not.toBeNull();
+  /* NO TOP ROW AT ALL ON A SAVED NOTE (founder, 2026-11-30: it "should
+     match" the save page). The ⋯ that held Delete left the header's right
+     slot for the bar, beside Back and Save, and the header went with it. */
+  expect(host.querySelector(".waka-surface-head, .jar-note-verb, #waka-note-actions"), "a saved note grew a top row again").toBeNull();
+  expect(host.querySelector(".waka-note-bar--saved .jar-note-actions-trigger"), "the ⋯ left the saved note's bar").not.toBeNull();
   expect(host.textContent).not.toContain("Delete");
 });
 

@@ -53,35 +53,34 @@ import type { ReactNode } from "react";
 
 import { noteStamp } from "../lib/words";
 import type { SupportedLocale } from "../lib/locales";
-import { SurfaceHeader, type SurfaceBack } from "./SurfaceHeader";
+import { useNativeBack, type SurfaceBack } from "./SurfaceHeader";
 
 export interface NotePageProps {
   locale: SupportedLocale;
   /** When this note is, in milliseconds. */
   whenMs: number;
-  /** The "<": Close on a new note (it goes home), Back on a saved one (to the list or sheet). */
+  /** The way out. Its press is the bar's Back (`NoteTools`); this keeps the
+      native back gestures pointed at it. */
   back: SurfaceBack;
   /** A page's address, for the native back gestures. */
   gesture?: string | null;
-  /** One verb ABOUT this note: the saved note's "⋯"; nothing on a new one. */
-  trailing?: ReactNode;
-  /** Whose note: "Saving to {name}" on a new one, the name on a saved one. */
+  /** Whose note: the name on a saved one. */
   owner?: string;
   children: ReactNode;
 }
 
-/** THE HEADER IS THE SHARED ONE (nav system): "<", the owner and the moment centred, the "⋯". */
-export function NotePage({ locale, whenMs, owner, back, gesture = null, trailing, children }: NotePageProps): JSX.Element {
+/** THE SAVE PAGE'S LAYOUT (founder, 2026-11-30: a saved inspiration "should
+    match" the save page). Nothing in the corners: when it is stands quiet
+    above the words in their column, as on a new save, and Back and the ⋯
+    are in the bar at the foot with the tools and Save. */
+export function NotePage({ locale, whenMs, owner, back, gesture = null, children }: NotePageProps): JSX.Element {
   const when = noteStamp(whenMs, Date.now(), locale);
+  const distance = useNativeBack(back.onBack, gesture);
+  const title = owner ? `${owner} · ${when}` : when;
   return (
     <>
-      {/* THE MOMENT TAKES THE FREE CORNER (founder, 2026-11-26: "put date
-          on top right corner so we're using all corners"): on the notepad,
-          whose right corner holds nothing, the date stands there; a saved
-          inspiration keeps its ⋯ there and the date in the middle. */}
-      {trailing ? <SurfaceHeader locale={locale} back={back} gesture={gesture} title={owner ? `${owner} · ${when}` : when} right={trailing} />
-        : <SurfaceHeader locale={locale} back={back} gesture={gesture} srTitle={owner ? `${owner} · ${when}` : when}
-          right={<span className="waka-surface-when" aria-hidden="true">{owner ? `${owner} · ${when}` : when}</span>} />}
+      <h2 className="waka-note-day">{title}</h2>
+      {distance > 0 ? <span className="waka-back-swipe" aria-hidden="true" style={{ opacity: distance / 100, transform: `translateX(${distance / 3}px)` }}>‹</span> : null}
       {children}
     </>
   );
