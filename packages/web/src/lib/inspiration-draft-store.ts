@@ -1,5 +1,6 @@
 import { profileStorageKey, type ProfileStorageScope } from './profile-storage';
 import { isMobileBuild } from './platform';
+import { dropLeadingBlankLine, forgetLegacyMarks, liftLegacyMarks, type Placement } from './compose-blocks';
 
 export interface InspirationDraftMedia {
   id: string;
@@ -23,6 +24,14 @@ export interface InspirationDraft {
   text: string;
   linkText?: string;
   media: InspirationDraftMedia[];
+  /** Where the writing page draws each picture, recording and file: an
+      offset in `text` and the media after the line holding it. Device-only
+      (it is never sent), and never inside `text` (see `lib/compose-blocks`). */
+  placements?: Placement[];
+  /** The writing page's one-time reading of an older draft has been done
+      and written back (`readStored`): its marks lifted, a leading blank
+      line dropped, media with no place made to lead. Never done twice. */
+  pageSettled?: boolean;
   /** A replacement waits here until chosen; it is never uploaded as a second recording. */
   recordingCandidate?: InspirationDraftMedia | null;
   updatedAt: number;
@@ -88,29 +97,70 @@ function readStored(value: unknown, owner: string): StoredDraft | null {
   if (row.owner !== owner || typeof row.id !== 'string' || row.key !== `${owner}:${row.id}` || !Number.isSafeInteger(row.revision) ||
     typeof row.text !== 'string' || (row.linkText !== undefined && typeof row.linkText !== 'string') || !Array.isArray(row.media) || !Number.isFinite(row.updatedAt)) throw new Error('Unverifiable draft');
   const media = row.media.map(restoreMedia);
+  if (row.placements !== undefined && (!Array.isArray(row.placements) || row.placements.some(placement =>
+    !placement || !Number.isSafeInteger(placement.afterChar) || !Array.isArray(placement.ids) || placement.ids.some(id => typeof id !== 'string')))) throw new Error('Unverifiable draft placements');
+  /* ═══ ONE READING OF AN OLDER DRAFT, RECORDED (code review, 2026-11-30) ═══
+     A draft not yet read by the writing page is read once, here: marks a
+     first-version page left in its words become placements (a mark naming
+     media that did not survive is dropped), one leading blank line an older
+     "Open as a page" left goes, and media with no place leads, before the
+     first line. `pageSettled` records it; the loader writes it back at the
+     same revision, so no save is disturbed and it is never done again. */
+  let text = row.text, placements = row.placements ?? [];
+  if (!row.pageSettled) {
+    const lifted = liftLegacyMarks(row.text, new Set(media.map(item => item.id)));
+    const opened = dropLeadingBlankLine(forgetLegacyMarks(lifted.text), [...placements, ...lifted.placements]);
+    text = opened.text; placements = opened.placements;
+    const placed = new Set(placements.flatMap(placement => placement.ids));
+    const unplaced = media.filter(item => item.type !== 'link' && !placed.has(item.id)).map(item => item.id);
+    if (unplaced.length) placements = [{ afterChar: -1, ids: unplaced }, ...placements];
+  }
   const recordingCandidate = row.recordingCandidate ? restoreMedia(row.recordingCandidate) : row.recordingCandidate;
   if (recordingCandidate && (recordingCandidate.type !== 'audio' || typeof recordingCandidate.id !== 'string' ||
     (recordingCandidate.name !== undefined && typeof recordingCandidate.name !== 'string') || !(recordingCandidate.blob instanceof Blob))) throw new Error('Unverifiable recording draft');
-  return { ...row, media, recordingCandidate };
+  return { ...row, text, placements, media, recordingCandidate, pageSettled: true };
 }
 export function newInspirationDraft(text = ''): InspirationDraft {
-  return { id: crypto.randomUUID(), revision: 0, text, media: [], updatedAt: Date.now() };
+  return { id: crypto.randomUUID(), revision: 0, text, media: [], pageSettled: true, updatedAt: Date.now() };
 }
 export async function loadInspirationDraft(scope: ProfileStorageScope, id?: string): Promise<InspirationDraft | null> {
   const owner = ownerKey(scope);
-  return transaction('readonly', (store, done, fail) => {
+  /* Rows a first-version page left with U+FFFC marks in their words, as
+     stored, with the words and placements they read as now. */
+  const legacy: StoredDraft[] = [];
+  const found = await transaction<InspirationDraft | null>('readonly', (store, done, fail) => {
     const request = id ? store.get(`${owner}:${id}`) : store.index('owner').getAll(owner);
     request.onsuccess = () => {
       try {
-        const rows = (id ? [request.result] : request.result as unknown[]).map(value => readStored(value, owner))
-          .filter((row): row is StoredDraft => Boolean(row && !row.savedInspirationId && (id || row.text.trim() || row.linkText?.trim() || row.media.length || row.recordingCandidate)));
+        const raw = (id ? [request.result] : request.result as unknown[]);
+        const rows = raw.map(value => {
+          const row = readStored(value, owner);
+          if (row && !(value as StoredDraft).pageSettled) legacy.push({ ...(value as StoredDraft), text: row.text, placements: row.placements, pageSettled: true });
+          return row;
+        }).filter((row): row is StoredDraft => Boolean(row && !row.savedInspirationId && (id || row.text.trim() || row.linkText?.trim() || row.media.length || row.recordingCandidate)));
         rows.sort((a, b) => b.updatedAt - a.updatedAt);
         const row = rows[0];
-        done(row ? { id: row.id, revision: row.revision, text: row.text, linkText:row.linkText ?? '', media: row.media, updatedAt: row.updatedAt,
+        done(row ? { id: row.id, revision: row.revision, text: row.text, linkText:row.linkText ?? '', media: row.media, placements: row.placements ?? [], pageSettled: true, updatedAt: row.updatedAt,
           ...(row.recordingCandidate ? { recordingCandidate: row.recordingCandidate } : {}) } : null);
       } catch (reason) { fail(reason instanceof Error ? reason : new Error('Unverifiable draft')); }
     };
   });
+  /* ═══ MIGRATED AT THE SOURCE, ONCE (code review, 2026-11-30) ═══════════
+     The lifted words are written back before anything else can read the
+     row, so no later settle, restore or other tab ever meets a mark. Same
+     revision: the words the person wrote did not change. A row changed
+     since is left to the next load. */
+  if (legacy.length) await transaction<void>('readwrite', (store, done) => {
+    for (const row of legacy) {
+      const check = store.get(row.key);
+      check.onsuccess = () => {
+        const now = check.result as StoredDraft | undefined;
+        if (now && now.revision === row.revision && !now.pageSettled) store.put({ ...now, text: row.text, placements: row.placements, pageSettled: true });
+      };
+    }
+    done(undefined);
+  }).catch(() => undefined);
+  return found;
 }
 /** Compare-and-swap prevents another tab's newer words/files being overwritten. */
 export async function writeInspirationDraft(scope: ProfileStorageScope, draft: InspirationDraft, previousRevision: number): Promise<void> {

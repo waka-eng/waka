@@ -22,10 +22,10 @@
  */
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 
-import { createInspiration, type ApiInspiration, type CreateInspirationRequest } from "../../lib/api";
-import { DraftProblem, draftProblem } from "../../lib/draft-problem";
+import { ApiError, type ApiInspiration } from "../../lib/api";
+import { draftProblem } from "../../lib/draft-problem";
 import type { InspirationDraftMedia } from "../../lib/inspiration-draft-store";
-import { uploadInspirationMedia } from "../../lib/inspiration-media-upload";
+import { saveAnswer, type AnswerMedia } from "../../lib/onboarding-save";
 import { inspectInspirationPhoto, PHOTO_ACCEPT } from "../../lib/inspiration-photo";
 import { t, type SupportedLocale } from "../../lib/locales";
 import type { MessageKey } from "../../lib/i18n";
@@ -36,7 +36,7 @@ import { ONBOARDING_QUESTIONS } from "../../lib/onboarding-progress";
 import { Dots, Glyph } from "./Creature";
 import { CreatureSlot, useCreatureStage } from "./CreatureStage";
 import { SayBubble } from "./SayBubble";
-import { prefersStillness } from "../../lib/motion";
+import { prefersStillness, scriptEasing } from "../../lib/motion";
 
 /* STRIPPED: each question's softer second line ("Write it, snap it, or say
    it."); the choices beneath show the ways. Founder, 2026-11-12:
@@ -75,20 +75,33 @@ function flyInto(from: HTMLElement | null, to: { x: number; y: number }): void {
   const flight = ghost.animate([
     { transform: "translate(0, 0) scale(1)", opacity: 1 },
     { transform: `translate(${dx}px, ${dy}px) scale(0.08)`, opacity: 0 },
-  ], { duration: RECEIVE_MS, easing: "cubic-bezier(0.5, 0, 0.75, 0)", fill: "forwards" });
+  ], { duration: RECEIVE_MS, easing: scriptEasing("settle"), fill: "forwards" });
   flight.onfinish = () => ghost.remove();
   flight.oncancel = () => ghost.remove();
 }
 
 const WAVE = [10, 18, 26, 14, 22, 30, 16, 24, 12, 20, 28, 14, 10];
 
-export function OnboardingQuestion({ locale, index, profileId, calling, onTouched, onSaved, simulate = false }: {
+/** An answer given before any account exists, for the device to hold
+    (`lib/onboarding-answers.ts`, in memory). Nothing in it has been sent anywhere. */
+export interface AnswerToHold {
+  requestId: string;
+  text: string;
+  prompt: string;
+  media: Array<{ type: "image" | "audio"; name?: string; blob: Blob }>;
+}
+
+export function OnboardingQuestion({ locale, index, profileId, calling, onTouched, onSaved, simulate = false, hold }: {
   locale: SupportedLocale;
+  /** Signed out: the answer is held on this device instead of saved, and
+      handed back as though it had been. No model reads it (none can). */
+  hold?: (answer: AnswerToHold) => Promise<void>;
   /** Dev preview: nothing is uploaded or saved; the answer is handed back as
       though it had been (`lib/onboarding-preview.ts`). */
   simulate?: boolean;
   index: number;
-  profileId: string;
+  /** Absent while signed out (`hold` takes the answer instead). */
+  profileId: string | null;
   /** The bar glows until the person first touches it. */
   calling: boolean;
   onTouched: () => void;
@@ -131,6 +144,27 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
   const timers = useRef<number[]>([]);
   useEffect(() => () => timers.current.forEach((timer) => window.clearTimeout(timer)), []);
   const later = (ms: number, then: () => void) => { timers.current.push(window.setTimeout(then, ms)); };
+  /* A NEW ID FOR EDITED WORDS ONLY WHEN THE LAST TRY DEFINITELY DID NOT
+     SAVE (the server refused it: a 4xx other than a conflict). After an
+     ambiguous failure (no answer, a 5xx) the save may have landed, so the
+     id is kept and the server dedupes; if the words changed meanwhile, the
+     conflict that follows is resolved in `saveAnswer`. A retry of the same
+     answer always keeps its id. */
+  const triedWith = useRef<string | null>(null);
+  const refused = useRef(false);
+  /* AFTER THE SAVE ITSELF FAILS AMBIGUOUSLY THE ANSWER IS HELD STILL: it may
+     have landed under its id, so nothing of it can change (words, voice,
+     Remove, Other ways) until a retry of the same answer settles it, saved
+     or definitely refused. An upload that failed saved nothing and locks
+     nothing. */
+  const [unsettled, setUnsettled] = useState(false);
+  const reachedSave = useRef(false);
+  useEffect(() => {
+    const now = `${text}\u0000${photo?.url ?? ""}\u0000${audio ? `${audio.name}:${audio.size}` : ""}`;
+    if (refused.current && triedWith.current !== null && triedWith.current !== now) {
+      requestId.current = crypto.randomUUID(); triedWith.current = null; refused.current = false;
+    }
+  }, [text, photo, audio]);
   /* A new question is a new answer: fresh words, fresh identity. */
   const asked = useRef(index);
   useEffect(() => {
@@ -139,6 +173,7 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
     setMode("choose"); setText(""); setPhoto(null); setAudio(null); setVoiceOn(false); setError("");
     requestId.current = crypto.randomUUID();
     uploaded.current = new WeakMap();
+    setUnsettled(false); reachedSave.current = false; refused.current = false; triedWith.current = null;
   }, [index]);
 
   /* The first time this screen is shown it arrives in stages (the creature
@@ -233,30 +268,42 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
       receive({ id: `preview-${index}`, profileId, text: words, kind, source: "app" } as ApiInspiration);
       return;
     }
+    /* The answer as it stands: words, and any picture or clip (with the
+       receipt of an object already uploaded for it on a failed try). */
+    const words = text.trim();
+    reachedSave.current = false;
+    triedWith.current = `${text}\u0000${photo?.url ?? ""}\u0000${audio ? `${audio.name}:${audio.size}` : ""}`;
+    const media: AnswerMedia[] = [];
+    if (photo) media.push({ type: "image", ...(photo.file.name ? { name: photo.file.name.slice(0, 255) } : {}), blob: photo.file, uploaded: uploaded.current.get(photo.file) });
+    if (audio) media.push({ type: "audio", name: audio.name, blob: audio, uploaded: uploaded.current.get(audio) });
+    if (hold) {
+      try {
+        await hold({ requestId: requestId.current, text: words, prompt: say(question.ask), media: media.map(({ uploaded: _receipt, ...item }) => item) });
+        setSaving(false);
+        receive({ id: `held-${index}`, profileId: "", text: words, kind: "note", source: "app" } as ApiInspiration);
+      } catch {
+        setError(say("worldComposerSaveFailed"));
+        setSaving(false);
+      }
+      return;
+    }
+    if (!profileId) { setSaving(false); return; }
     try {
-      const media: InspirationDraftMedia[] = [];
-      const files = new Map<string, Blob>();
-      if (photo) { files.set("photo", photo.file); media.push({ id: "photo", type: "image", ...(photo.file.name ? { name: photo.file.name.slice(0, 255) } : {}), blob: photo.file, uploaded: uploaded.current.get(photo.file) }); }
-      if (audio) { files.set("audio", audio); media.push({ id: "audio", type: "audio", name: audio.name, blob: audio, uploaded: uploaded.current.get(audio) }); }
-      const sent = await uploadInspirationMedia({
-        media, profileId, signal: controller.signal, assertCurrent: () => {}, uploading: () => {},
-        persist: async (id, update) => { const file = files.get(id); if (file && update.uploaded) uploaded.current.set(file, update.uploaded); },
+      /* THE SAME SAVE the held answers take after sign up (`saveAnswer`). */
+      const saved = await saveAnswer({
+        profileId, requestId: requestId.current, text: words, prompt: say(question.ask), media, signal: controller.signal,
+        onUploaded: (at, receipt) => { const blob = media[at]?.blob; if (blob) uploaded.current.set(blob, receipt); },
+        onNewRequestId: (fresh) => { requestId.current = fresh; },
+        onSaving: () => { reachedSave.current = true; },
       });
-      const attachments: NonNullable<CreateInspirationRequest["attachments"]> = sent.map((item) => {
-        if (!item.uploaded || item.type === "link" || item.type === "file") throw new DraftProblem("worldComposerNotUploaded");
-        return { type: item.type, ...item.uploaded, ...(item.name ? { name: item.name } : {}) };
-      });
-      const words = text.trim();
-      const kind = !attachments.length ? "note" : attachments.length === 1 && !words ? attachments[0]!.type as "image" | "audio" : "mixed";
-      const saved = await createInspiration(
-        /* THE ANSWER KEEPS ITS QUESTION (insight goal, phase 3): the readings
-           and the first hunch read what was asked, not only what was said. */
-        { text: words, kind, source: "app", prompt: say(question.ask), ...(attachments.length ? { attachments } : {}) },
-        { profile: profileId, requestId: requestId.current },
-      );
       setSaving(false);
+      setUnsettled(false);
       receive(saved);
     } catch (reason) {
+      refused.current = reason instanceof ApiError && reason.status >= 400 && reason.status < 500 && reason.code !== "save_request_conflict";
+      /* only the SAVE failing ambiguously holds the answer still: a picture
+         or clip that did not upload (or a refused presign) saved nothing */
+      if (reachedSave.current) setUnsettled(!refused.current);
       setError(say(draftProblem(reason, "worldComposerSaveFailed")));
       setSaving(false);
     }
@@ -277,15 +324,15 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
   const listenBar = (
     <div className="onb-pill onb-listen" role="group" aria-label={say(question.ask)}>
       {!listening && !hasAnswer ? (
-        <button type="button" className="onb-icon-btn" aria-label={say("onboardingChooseAnother")} onClick={backToChoice}>
-          <Glyph kind="close" size={18} />
+        <button type="button" className="onb-text-act" aria-label={say("onboardingChooseAnother")} disabled={unsettled} onClick={backToChoice}>
+          {say("onboardingOtherWays")}
         </button>
       ) : null}
       <div className={`onb-wave${listening ? " onb-wave--on" : ""}`} role="img" aria-label={listening ? say("onboardingListening") : undefined}
         aria-hidden={listening ? undefined : true}>
         {WAVE.map((height, at) => <span key={at} style={{ height, animationDelay: `${(at % 10) / 10}s` }} />)}
       </div>
-      <button type="button" className={`onb-mic${listening ? " onb-mic--on" : ""}`} disabled={finishing}
+      <button type="button" className={`onb-mic${listening ? " onb-mic--on" : ""}`} disabled={finishing || unsettled}
         aria-label={listening ? undefined : say("onboardingVoiceStart")}
         onClick={() => { touch(); if (listening) { stopVoice(); } else { startVoice(); } }}>
         {listening ? say("onboardingVoiceDone") : <Glyph kind="voice" size={22} />}
@@ -317,10 +364,10 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
           </div>
           <div ref={photoRef} className="onb-photo">
             <img src={photo.url} alt="" />
-            <button type="button" className="onb-icon-btn" aria-label={say("onboardingPhotoRemove")} disabled={saving} onClick={backToChoice}>
-              <Glyph kind="close" size={18} />
-            </button>
           </div>
+          <button type="button" className="onb-text-act onb-photo-remove" disabled={saving || unsettled} onClick={backToChoice}>
+            {say("onboardingPhotoRemove")}
+          </button>
           {voiceOn || audio ? said : null}
           <div className="onb-grow" />
           {voiceOn ? (
@@ -336,9 +383,9 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
               {error || voiceProblem ? <p className="onb-error" role="status">{error || voiceProblem}</p> : null}
               <form className="onb-note" onSubmit={(event) => { event.preventDefault(); void save(); }}>
                 <textarea ref={area} rows={1} value={text} placeholder={say("onboardingNotePlaceholder")} aria-label={say("onboardingNotePlaceholder")}
-                  disabled={saving} onChange={(event) => setText(event.currentTarget.value)} />
+                  disabled={saving} readOnly={unsettled} onChange={(event) => setText(event.currentTarget.value)} />
                 <div className="onb-note-row">
-                  <button type="button" className="onb-icon-btn" aria-label={say("onboardingSayInstead")} disabled={saving}
+                  <button type="button" className="onb-icon-btn" aria-label={say("onboardingSayInstead")} disabled={saving || unsettled}
                     onClick={() => { touch(); setVoiceOn(true); startVoice(); }}>
                     <Glyph kind="voice" />
                   </button>
@@ -405,15 +452,15 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
             {error ? <p className="onb-error" role="alert">{error}</p> : null}
             <form className="onb-note" onSubmit={(event) => { event.preventDefault(); void save(); }}>
               <textarea ref={area} rows={2} value={text} placeholder={say("onboardingWritePlaceholder")} aria-label={say(question.ask)}
-                disabled={saving} onChange={(event) => setText(event.currentTarget.value)} />
+                disabled={saving} readOnly={unsettled} onChange={(event) => setText(event.currentTarget.value)} />
               <div className="onb-note-row">
                 <span className="onb-note-tools">
                   {!text.trim() ? (
-                    <button type="button" className="onb-icon-btn" aria-label={say("onboardingChooseAnother")} onClick={backToChoice}>
-                      <Glyph kind="close" size={18} />
+                    <button type="button" className="onb-text-act" aria-label={say("onboardingChooseAnother")} disabled={unsettled} onClick={backToChoice}>
+                      {say("onboardingOtherWays")}
                     </button>
                   ) : null}
-                  <button type="button" className="onb-icon-btn" aria-label={say("onboardingSayInstead")} disabled={saving}
+                  <button type="button" className="onb-icon-btn" aria-label={say("onboardingSayInstead")} disabled={saving || unsettled}
                     onClick={() => { touch(); setMode("voice"); startVoice(); }}>
                     <Glyph kind="voice" />
                   </button>

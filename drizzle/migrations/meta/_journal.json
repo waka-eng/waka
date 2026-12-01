@@ -694,6 +694,34 @@
       "when": 1795911671550,
       "tag": "0098_reading_material_as_of",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1795913258360,
+      "tag": "0099_save_reactions",
+      "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1795975506202,
+      "tag": "0100_private_introductions",
+      "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1796012589688,
+      "tag": "0101_first_visit",
+      "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1796017537518,
+      "tag": "0102_sign_in_with_apple",
+      "breakpoints": true
     }
   ]
 }

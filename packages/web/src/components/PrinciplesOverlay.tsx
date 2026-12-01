@@ -5,15 +5,17 @@ import { DialogSurface } from "./DialogSurface";
 import { useNativeBack } from "./SurfaceHeader";
 import { ReadingPausedNotice } from "./ReadingPausedNotice";
 import { useReadingPaused } from "../lib/use-reading-paused";
-import { PrinciplesGround } from "./PrinciplesGround";
-import { Companion } from "./Companion";
+import { PrinciplesGround, beingRow } from "./PrinciplesGround";
+import { Companion, type CompanionHandle } from "./Companion";
 import { TimelessSky } from "./TimelessSky";
 import { CrossingCompanion, type CreatureSpot } from "./CrossingCompanion";
+import { SETTLE_IN_MS } from "../character/walk";
 import { readProfileText, writeProfileText } from "../lib/profile-storage";
 import { createFeedback, fetchPrinciples, type ApiPrinciple } from "../lib/api";
 import { formatMessage, t, type SupportedLocale } from "../lib/locales";
 import { monthTag } from "../lib/words";
 import { useOptionalAuth } from "../lib/auth-context";
+import { BreathWords } from "./BreathWords";
 
 type Phase = "loading" | "ready" | "failed";
 
@@ -23,18 +25,6 @@ function heldSince(row: ApiPrinciple, locale: SupportedLocale): string | null {
   return Number.isNaN(when.getTime()) ? null : monthTag(when.getTime(), locale);
 }
 
-/** Where the page keeps its creature, measured off the element that holds it. */
-function pageCreature(): CreatureSpot | null {
-  const node = document.querySelector<HTMLElement>(".waka-page--timeless [data-crossing-target]");
-  if (!node) return null;
-  const size = Number(node.dataset.crossingTarget) || 0;
-  const canvas = node.querySelector("canvas") ?? node;
-  const box = canvas.getBoundingClientRect();
-  if (!box.width || !size) return null;
-  /* The canvas is the padded box, the same bleed on every side, so its
-     centre is the body's centre. */
-  return { x: box.left + box.width / 2, y: box.top + box.height / 2, size };
-}
 
 /** How far a pull left on the page travels, in CSS px, before it is the walk home. */
 const PULL_HOME = 56;
@@ -74,8 +64,12 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
    * walks there. Absent when the page was reached from anywhere but Now.
    */
   crossing?: { going: "in" | "out"; home: CreatureSpot | null } | null;
-  /** The walk finished; on the way out, the page may go. */
-  onCrossed?: () => void;
+  /** The walk finished; on the way out, the page may go. Names the crossing
+      it finished, so Home lets go of that one and never of a newer crossing
+      (the opposite way) that replaced it meanwhile. */
+  /** `walked` is true only when a walk was drawn to its end: a crossing let
+      go without one (no spot to walk from, a turn round) hands nothing back. */
+  onCrossed?: (crossed: { going: "in" | "out"; home: CreatureSpot | null } | null, walked?: boolean) => void;
 }): JSX.Element {
   const say = useCallback((key: Parameters<typeof t>[1]) => t(locale, key), [locale]);
   /* Android's back and iOS's edge swipe still close the page, now that no
@@ -103,12 +97,32 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
   const arrivalScope = profileId ? { accountId: "p", profileId } : null;
   const [phase, setPhase] = useState<Phase>("loading");
   const mounted = useRef(true);
+  /* THE PAGE'S CREATURE, ONE LOOKUP: whichever of its creatures is on screen
+     (the waiting ground's, the first principle's, the held page's) fills
+     this, and it answers both where its body is drawn and how to bring it to
+     rest (`CompanionHandle`). */
+  const creature = useRef<CompanionHandle | null>(null);
+  const pageCreature = useCallback((): CreatureSpot | null => creature.current?.spot() ?? null, []);
   const pull = useRef<{ id: number; x: number; y: number } | null>(null);
   /* LATCHED. The walk in is decided once, on arrival; the walk out arrives
      later, as a new prop on a page that is already up. The sky reads the
      same object for the whole stay, so finishing a walk never restarts it. */
   const [walk, setWalk] = useState(() => (crossing?.home ? { ...crossing, from: crossing.home } : null));
   const [walking, setWalking] = useState(walk !== null);
+  /* THE PAGE CREATURE'S LIGHT COMES UP ONCE, AS THE WALK IN HANDS IT OVER,
+     and the class goes with the settle: a creature laid out later (the
+     principles arriving, the seats filling) is not lit up again. */
+  const [lightIn, setLightIn] = useState(false);
+  useEffect(() => {
+    if (!lightIn) return undefined;
+    const done = window.setTimeout(() => setLightIn(false), SETTLE_IN_MS);
+    return () => window.clearTimeout(done);
+  }, [lightIn]);
+  /** Which crossing the walk on screen is for: what its end lets go of. */
+  const walkFor = useRef(crossing);
+  /** A walk home was turned round before the creature left the page: the
+      crossing that turned it round needs no walk of its own. */
+  const stayed = useRef(false);
   /* THE WAITING GROUND KEEPS THE CREATURE WHERE HOME HAD IT (founder,
      2026-11-26). With principles to show, the list needs the room, so the
      creature still rises to its place above them. */
@@ -119,21 +133,58 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
     /* Turned round on the way home: walk back in from where the world's
        creature stands, as a new walk (review, 2026-10-15). */
     if (crossing?.going === "in" && walking && walk?.going === "out" && crossing.home) {
+      walkFor.current = crossing;
       setWalk({ ...crossing, from: crossing.home });
       setWalking(true);
       return;
     }
+    /* Turned round before it ever left: it is already where this crossing
+       would bring it, so this one is over as it stands. */
+    if (crossing?.going === "in" && !walking && stayed.current) {
+      stayed.current = false;
+      onCrossed?.(crossing);
+      return;
+    }
     if (crossing?.going !== "out") return;
+    stayed.current = false;
     /* Turned back mid-walk: the creature has not reached the page's spot
        yet, so it walks home from where the world left it. */
     /* Held where home had it (the waiting ground), it walks home from that
        very spot and size: no shrink and grow before the walk (founder,
        2026-11-27: "why does the character become smaller and bigger and
        then move? ... don't do that"). */
-    const from = (walking && walk?.going === "in") || heldAtRef.current ? crossing.home : pageCreature();
-    if (!crossing.home || !from) { onCrossed?.(); return; }
-    setWalk({ ...crossing, from });
-    setWalking(true);
+    const fromHome = (walking && walk?.going === "in") || Boolean(heldAtRef.current);
+    /* Where the body was when the walk was asked for: the fallback if the
+       creature that was asked to land is replaced before it answers. */
+    const asked = pageCreature();
+    const leave = () => {
+      const from = fromHome ? crossing.home : pageCreature() ?? asked;
+      if (!crossing.home || !from) { onCrossed?.(crossing); return; }
+      walkFor.current = crossing;
+      setWalk({ ...crossing, from });
+      setWalking(true);
+    };
+    /* MID-MOVE, IT LANDS FIRST, ON EVERY PATH. A press may have the page's
+       creature in the middle of a move (`Companion`); the walking body is
+       drawn at rest, so the page's eases to rest (a quarter second at most,
+       at once when it is already still) and the walk starts from there. The
+       waiting ground's creature, held where home had it, lands too. */
+    let pending = true;
+    const page = creature.current;
+    const landed = () => { if (!pending) return; pending = false; leave(); };
+    if (page) page.settle(landed); else landed();
+    return () => {
+      if (!pending) return;
+      /* TURNED ROUND (or gone) BEFORE IT LANDED. No walk began, so the
+         creature never left the page: the crossing is over as it stands, and
+         Home's crossing state is let go rather than left waiting on a walk
+         that will not come (it gates the back gesture). */
+      pending = false;
+      stayed.current = true;
+      /* This crossing, by name: if Home has already put a newer one in its
+         place, that one is not let go. */
+      onCrossed?.(crossing);
+    };
     /* once, when the walk out is asked for */
   }, [crossing?.going]);
 
@@ -173,8 +224,32 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
     void load();
   }, [load]);
 
+  /* ═══ THE SAME STAR, ON THE OTHER EDGE, ON THE CREATURE'S LINE ═══════
+     Founder, 2026-11-19: "there should be the same star on the left to go
+     back"; 2026-11-26: "remove < and bring back the star". Home's star at
+     the right walks here; this one at the left walks home.
+
+     IN THE CREATURE'S ROW, BY LAYOUT (2026-11-29). It was fixed at the
+     window's middle, so it sat beside the third card and the cards' column
+     kept a 60px lane on its left to stay clear of it: on a phone the cards
+     stood right of the creature (App Store capture). It now stands in the
+     row the creature stands in, at the column's left, level with the
+     creature's body (`.waka-principles-spark--home` in `claims.css`, from
+     the row's `--being` and `--being-box`), so it scrolls with the creature
+     and is never over a card, and the column is centred with no lane. With
+     no creature yet (loading, a failed load) it heads the page on its own
+     row. Gone while the creature walks either way; Escape and the pull left
+     work throughout. */
+  const homeMark = walking ? null : (
+    <button type="button" className="waka-principles-spark waka-principles-spark--home"
+      aria-label={say("worldBackHome")} title={say("worldBackHome")} data-jar-interactive="1" onClick={onClose}
+      onKeyDown={event => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); onClose(); } }}>
+      <PrinciplesAsterisk />
+    </button>
+  );
+
   return (
-    <div className={`waka-page waka-page--timeless${walking && walk ? ` waka-page--crossing waka-page--crossing-${walk.going}` : ""}`}>
+    <div className={`waka-page waka-page--timeless${walking && walk ? ` waka-page--crossing waka-page--crossing-${walk.going}` : ""}${lightIn ? " waka-page--crossed" : ""}`}>
       {/* TIME PASSING, ONCE, AS YOU ARRIVE — see `TimelessSky`. While the
           creature walks, the sky is what moves past it. */}
       <TimelessSky travel={walk ? { dir: walk.going === "in" ? 1 : -1, going: walk.going } : null} />
@@ -195,7 +270,8 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
               if (page) setHeldAt({ dx: walk.from.x - page.x, dy: walk.from.y - page.y, scale: walk.from.size / page.size });
             }
             setWalking(false);
-            onCrossed?.();
+            if (walk.going === "in") setLightIn(true);
+            onCrossed?.(walkFor.current, true);
           }}
         />
       ) : null}
@@ -208,26 +284,8 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
           keyboard lost the exit the mouse kept. A surface that gave up its
           own close control cannot also trap Tab; that combination is the
           only one where there is no way out at all. */}
-      {/* THE SAME STAR, ON THE OTHER EDGE (founder, 2026-11-19: "there
-          should be the same star on the left to go back. remove the" "<"
-          and "Principles" row). Home's star at the right walks here; this
-          one at the left walks home. Beside the page, not in it: the
-          page's reveal animates a transform that would carry a fixed star
-          with it. Gone while the creature walks either way, when the page
-          is not yet (or no longer) there; Escape and the pull left work
-          throughout. */}
-      {/* THE STAR CAME BACK (founder, 2026-11-26, after trying the "<":
-          "remove < and bring back the star"). Home's star at the right walks
-          here; this one at the left walks home. */}
-      {/* THE SAME STAR ON THE LEFT walks home, as home's at the right walks
-          here. */}
-      {walking ? null : <button type="button" className="waka-principles-spark waka-principles-spark--home"
-        aria-label={say("worldBackHome")} title={say("worldBackHome")} data-jar-interactive="1" onClick={onClose}
-        onKeyDown={event => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); onClose(); } }}>
-        <PrinciplesAsterisk />
-      </button>}
       <DialogSurface
-        className="waka-over"
+        className="waka-over waka-over--principles"
         aria-label={title}
         modal={false}
         onClose={onClose}
@@ -261,6 +319,7 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
             laid" — over work nothing was doing. Own principles only: the
             retry restarts the session's own reading and cannot speak for an
             agent's. */}
+        {phase === "loading" || phase === "failed" ? <div className="waka-principles-home-row">{homeMark}</div> : null}
         {!agent ? <ReadingPausedNotice state={readingPaused} locale={locale} className="waka-over-status" canRetry={sessionType !== "agent"} /> : null}
         {phase === "loading" ? (
           <p className="waka-over-status" role="status">
@@ -280,7 +339,7 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
           /* No chat act on an agent's ground: the chat would open with the
              agent's line posted as the owner's own first message. Home omits
              it too; this holds even when a caller does not. */
-          <PrinciplesGround locale={locale} profileId={profileId} whose={whose} heldAt={heldAt} principleStatus={readingPaused.principleStatus}
+          <PrinciplesGround homeMark={homeMark} creature={creature} locale={locale} profileId={profileId} whose={whose} heldAt={heldAt} principleStatus={readingPaused.principleStatus}
             onChat={agent ? undefined : onChat} onNewSave={agent ? undefined : onNewSave} newSaveLabel={newSaveLabel} />
         ) : (
           <>
@@ -291,11 +350,12 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
             onAffirm={() => { setRevealDone(true); void createFeedback({ targetType: "principle", targetId: rows[0]!.id, value: "true" }).catch(() => undefined); }}
             onNotQuite={() => { setRevealDone(true); onOpen(rows[0]!.id); }} /> : null}
           {arriving ? (
-            <div className="waka-ground-hero waka-ground-hero--ready waka-held-first-hero" style={{ ["--charge" as string]: 1 }}>
+            <div className="waka-ground-hero waka-ground-hero--ready waka-held-first-hero" style={{ ["--charge" as string]: 1, ...beingRow(96, 98) }}>
               <div className="jar-char-bubble-body waka-ground-bubble waka-held-first">
-                <span className="jar-char-bubble-reading" role="status">{say(agent ? "worldPrinciplesFirstAgent" : "worldPrinciplesFirst")}</span>
+                <span className="jar-char-bubble-reading" role="status"><BreathWords text={say(agent ? "worldPrinciplesFirstAgent" : "worldPrinciplesFirst")} /></span>
               </div>
-              <span className="waka-ground-being" data-crossing-target="96" style={{ ["--being" as string]: "98px" }}><Companion size={96} /></span>
+              <span className="waka-ground-being" data-crossing-target="96" style={{ ["--being" as string]: "98px" }}><Companion size={96} handle={creature} /></span>
+              {homeMark}
             </div>
           ) : (
             /* THE CREATURE COMES WITH YOU, and stays above what it holds.
@@ -303,8 +363,9 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
                one who walked here, so the page keeps it in view. STRIPPED:
                its bubble explaining what principles are; the page's title
                says it. Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience". */
-            <div className="waka-ground-hero waka-ground-hero--ready waka-held-hero" style={{ ["--charge" as string]: 1 }}>
-              <span className="waka-ground-being" data-crossing-target="88" style={{ ["--being" as string]: "90px" }}><Companion size={88} /></span>
+            <div className="waka-ground-hero waka-ground-hero--ready waka-held-hero" style={{ ["--charge" as string]: 1, ...beingRow(88, 90) }}>
+              <span className="waka-ground-being" data-crossing-target="88" style={{ ["--being" as string]: "90px" }}><Companion size={88} handle={creature} /></span>
+              {homeMark}
             </div>
           )}
           <ul className="waka-held">

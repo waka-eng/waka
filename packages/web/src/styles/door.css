@@ -1,0 +1,586 @@
+@layer chrome {
+/* ═══ THE DOOR, IN THE CREATURE'S OWN MATERIAL ═══════════════════════════
+   Founder, 2026-11-28: "this login screen, create account screen can be so
+   much prettier and highly aesthetic to match the vibe we want. Right now
+   it's so ugly." Then, of the board: "just implement them all as you design."
+
+   WHAT CHANGED FROM THE FLAT DOOR, and why each is light rather than ink:
+
+     the ground   the world's slate, never black, with the creature's own
+                  iridescent bloom (teal, lavender, rose) above it
+     the grain    GONE. Founder correction over the board: no noise texture on
+                  interface surfaces. The material is bubbly: smooth radial
+                  light, a soft inner highlight near the top, a soft rim.
+     fields       light wells: no hard border, low warm fills, a faint moonlit
+                  top edge, and focus is the well brightening
+     the verb     a light pebble: its own bloom, a 4% squish under the press
+                  and a spring back
+     Google       the same pebble, quieter, with the real four colour G
+     the creature larger, and it answers: typing brightens its light, a
+                  submit settles it. Nothing moves unless the person did.
+
+   Everything is scoped to `.login-shell.waka-door` so `.login-card`'s other
+   wearers keep their own dress, and every selector is at least (0,3,1) so it
+   wins inside `@layer chrome` whatever order the bundler emits the sheets in
+   (`layers.css`, "PRECEDENCE, DECIDED HERE").
+
+   THE MOTION CURVES are the shared tokens from the dreamy pass (board e, "One
+   motion language"): `motion.css` declares them once on `:root` and this sheet
+   reads them, so there is nothing here to drift. */
+body .login-shell.waka-door {
+  /* TWO QUIET INKS, BOTH READABLE (code review, 2026-11-29). The board's
+     0.45 measured about 4:1 on this ground; 0.58 is about 5.3:1 and 0.66
+     about 6.4:1 against #0b1120, so every line of text here clears 4.5:1. */
+  --door-quiet: rgba(242, 236, 225, 0.66);
+  --door-faint: rgba(242, 236, 225, 0.58);
+  /* THE LIGHT A KEYBOARD SEES on whatever it reached. Not a white border:
+     the founder's ruling in `layers.css` ("never show this white border
+     ANYWHERE") stands, and the unlayered `:focus-visible { outline: none }`
+     there beats any outline here anyway. So focus is the thing lighting up:
+     a soft rim of moonlight and its glow. The rim's 0.6 over the ground
+     measures about 6:1, so the change clears 3:1. */
+  --door-rim: 0 0 0 2px rgba(255, 242, 220, 0.6), 0 0 18px 2px rgba(255, 242, 220, 0.35);
+  background: linear-gradient(180deg, #0e1526 0%, #0b1120 55%, #090e1a 100%);
+  /* the bloom is wider than a phone; it is light, so it is clipped rather
+     than given a scrollbar */
+  overflow-x: clip;
+  isolation: isolate;
+}
+/* the "<" back to a public page stands above the creature's light */
+body .login-shell.waka-door > .login-head {
+  z-index: 3;
+}
+body .login-shell.waka-door > .login-head .waka-surface-back:focus-visible {
+  border-radius: 999px;
+  box-shadow: var(--door-rim);
+}
+/* no grain on an interface surface (founder, over the board) */
+body .login-shell.waka-door::after {
+  content: none;
+}
+
+/* the creature's iridescence, above the column. It answers focus with the
+   aura; at rest it simply is. */
+body .login-shell.waka-door > .waka-door-bloom {
+  position: absolute;
+  top: -110px;
+  left: 50%;
+  z-index: -1;
+  width: min(760px, 140vw);
+  height: 560px;
+  border-radius: 50%;
+  pointer-events: none;
+  filter: blur(10px);
+  opacity: 0.85;
+  transform: translateX(-50%);
+  background:
+    radial-gradient(closest-side at 36% 44%, rgba(158, 222, 214, 0.17), transparent 72%),
+    radial-gradient(closest-side at 66% 40%, rgba(196, 186, 242, 0.18), transparent 72%),
+    radial-gradient(closest-side at 52% 68%, rgba(242, 196, 214, 0.13), transparent 72%);
+  transition: opacity 420ms var(--ease-settle), transform 420ms var(--ease-settle);
+}
+body .login-shell.waka-door[data-focus] > .waka-door-bloom {
+  opacity: 1;
+  transform: translateX(-50%) scale(1.06);
+}
+
+body .login-shell.waka-door .login-card {
+  max-width: 25rem;
+  gap: 0;
+}
+
+/* ---------- the creature, and the light that answers the person ---------- */
+body .login-shell.waka-door .waka-door-hero {
+  position: relative;
+  display: grid;
+  grid-template: 100% / 100%;
+  place-items: center;
+  align-self: stretch;
+  height: 172px;
+}
+/* the aura reaches past the hero, as light does; the words and controls sit
+   above it, never under it */
+body .login-shell.waka-door .login-card > :not(.waka-door-hero) {
+  position: relative;
+  z-index: 1;
+}
+body .login-shell.waka-door .waka-door-hero > .waka-companion {
+  grid-area: 1 / 1;
+  margin: 0;
+  /* MEASURED TO THE BOX'S NEAREST SIDE, ITS WIDEST STOP HELD THERE (the
+     same law as `material.css`'s Companion): a press widens the light
+     (`--waka-companion-spread`), and drawn on the farthest corner it ran past
+     its own square box and was cut there, a straight edge through the
+     light. These are the same stops in closest-side units (x1.414). */
+  background: radial-gradient(
+    circle closest-side at 50% 50%,
+    color-mix(in srgb, var(--moon-warm) calc(24% * var(--waka-companion-reach, 1)), transparent) 0%,
+    color-mix(in srgb, var(--moon-warm) calc(10% * var(--waka-companion-reach, 1)), transparent) min(36%, calc(21.2% * var(--waka-companion-spread, 1))),
+    color-mix(in srgb, var(--moon-warm) 3%, transparent) min(66%, calc(48.1% * var(--waka-companion-spread, 1))),
+    transparent min(100%, calc(77.8% * var(--waka-companion-spread, 1)))
+  );
+  opacity: 0.88;
+  transition: opacity 420ms var(--ease-settle), transform 420ms var(--ease-settle);
+}
+body .login-shell.waka-door[data-focus] .waka-door-hero > .waka-companion {
+  opacity: 1;
+  transform: scale(1.06);
+}
+/* A KEYSTROKE BRIGHTENS IT: a second layer of the same light, behind the
+   body, whose opacity flashes and fades. Opacity only, on a layer of its
+   own, so a keystroke costs a composite rather than a repaint of the whole
+   aura. Two identical keyframes so every keystroke restarts it (the
+   attribute flips between them). A fade, not a move, so it stays under
+   reduced motion. */
+body .login-shell.waka-door .waka-door-hero::before {
+  content: "";
+  grid-area: 1 / 1;
+  width: 320px;
+  height: 320px;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle, color-mix(in srgb, var(--moon-warm) 22%, transparent) 0%, color-mix(in srgb, var(--moon-warm) 7%, transparent) 32%, transparent 62%);
+  will-change: opacity;
+}
+body .login-shell.waka-door[data-typed="0"] .waka-door-hero::before { animation: waka-door-lit-a 620ms var(--ease-settle); }
+body .login-shell.waka-door[data-typed="1"] .waka-door-hero::before { animation: waka-door-lit-b 620ms var(--ease-settle); }
+@keyframes waka-door-lit-a { from { opacity: 1; } to { opacity: 0; } }
+@keyframes waka-door-lit-b { from { opacity: 1; } to { opacity: 0; } }
+/* A SUBMIT SETTLES IT: the body gives under the press and springs back. */
+body .login-shell.waka-door .waka-door-hero .waka-companion-body {
+  transform-origin: 50% 85%;
+}
+body .login-shell.waka-door[data-settled="0"] .waka-door-hero .waka-companion-body { animation: waka-door-settle-a 560ms var(--ease-squish) both; }
+body .login-shell.waka-door[data-settled="1"] .waka-door-hero .waka-companion-body { animation: waka-door-settle-b 560ms var(--ease-squish) both; }
+@keyframes waka-door-settle-a { from { transform: scale(1.07, 0.93); } to { transform: none; } }
+@keyframes waka-door-settle-b { from { transform: scale(1.07, 0.93); } to { transform: none; } }
+
+/* ---------- words ---------- */
+body .login-shell.waka-door .login-title {
+  margin: 6px 0 0;
+  font-size: 32px;
+  font-weight: 300;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  text-align: center;
+  text-wrap: balance;
+  text-shadow: 0 0 18px rgba(255, 242, 220, 0.16);
+}
+body .login-shell.waka-door .login-title:focus { outline: none; }
+body .login-shell.waka-door .login-subtitle {
+  margin: 8px 0 0;
+  color: var(--door-quiet);
+  font-size: 14px;
+  line-height: 1.55;
+  text-align: center;
+  text-wrap: balance;
+}
+/* A SWITCH IS THE PERSON'S PRESS, so the new face arrives in focus rather
+   than appearing. Only after a switch: the first paint does not move. */
+body .login-shell.waka-door[data-switched] .waka-door-arrive {
+  animation: waka-door-focus 440ms var(--ease-settle) both;
+}
+@keyframes waka-door-focus { from { opacity: 0; filter: blur(5px); } to { opacity: 1; filter: none; } }
+
+/* AN ERROR IS THE BRIGHTEST WORDS ON THE FORM, in a held well of light.
+   No red (colour temperature means aliveness here); a refusal is told by
+   full ink and a lit edge, so it reads as the thing to look at. */
+body .login-shell.waka-door .form-error {
+  margin: 18px 0 0;
+  padding: 12px 16px;
+  border-radius: 18px;
+  color: var(--w-ink);
+  font-size: 14px;
+  font-style: normal;
+  line-height: 1.5;
+  text-align: center;
+  background: radial-gradient(120% 160% at 50% -30%, rgba(255, 242, 220, 0.1), rgba(255, 242, 220, 0.04) 60%);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 240, 0.14), inset 0 0 0 1px rgba(255, 242, 220, 0.22);
+}
+body .login-shell.waka-door .login-form .form-error { margin: 0; }
+body .login-shell.waka-door .login-recover { color: var(--door-faint); }
+
+/* ---------- the form ---------- */
+body .login-shell.waka-door .waka-door-panel {
+  margin-top: 26px;
+}
+body .login-shell.waka-door .login-form:not([hidden]) {
+  gap: 14px;
+}
+body .login-shell.waka-door .login-form .field {
+  gap: 7px;
+  margin: 0;
+}
+body .login-shell.waka-door .field-label {
+  padding-left: 16px;
+  color: var(--door-quiet);
+  font-size: 13px;
+  font-weight: 400;
+}
+/* A FIELD IS A WELL OF LIGHT: low warm fills layered, a moonlit top edge and
+   a soft rim. No border; focus is the well brightening. */
+body .login-shell.waka-door .field-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 54px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 22px;
+  outline: none;
+  color: var(--w-ink);
+  font-family: inherit;
+  font-size: 16px;
+  caret-color: var(--moon-warm);
+  background:
+    radial-gradient(120% 160% at 50% -30%, rgba(255, 242, 220, 0.075), rgba(255, 242, 220, 0.03) 60%),
+    rgba(255, 242, 220, 0.015);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 240, 0.09),
+    inset 0 0 0 1px rgba(255, 242, 220, 0.045),
+    inset 0 -8px 16px rgba(0, 0, 0, 0.1);
+  transition: background 320ms var(--ease-settle), box-shadow 320ms var(--ease-settle);
+}
+body .login-shell.waka-door .field-input:focus {
+  background:
+    radial-gradient(120% 160% at 50% -30%, rgba(255, 242, 220, 0.13), rgba(255, 242, 220, 0.06) 60%),
+    rgba(255, 242, 220, 0.03);
+  /* the brightening, and a rim of light the keyboard can find (3:1+) */
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 240, 0.2),
+    inset 0 0 0 1.5px rgba(255, 242, 220, 0.85),
+    0 0 26px rgba(255, 242, 220, 0.16);
+}
+body .login-shell.waka-door .field-input:disabled { opacity: 0.6; }
+body .login-shell.waka-door .field-error {
+  padding-left: 16px;
+  color: var(--w-ink);
+  font-size: 13px;
+  letter-spacing: normal;
+  line-height: 1.45;
+  text-shadow: 0 0 12px rgba(255, 242, 220, 0.25);
+}
+/* a field that was refused keeps a lit rim until it is changed */
+body .login-shell.waka-door .field-input[aria-invalid="true"] {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 240, 0.16),
+    inset 0 0 0 1.5px rgba(255, 242, 220, 0.62),
+    0 0 20px rgba(255, 242, 220, 0.1);
+}
+/* FOCUS BEATS REFUSED (code review, 2026-11-29): a refused field the person
+   returns to shows the focus rim at full strength, and keeps an outer band
+   of light so it still reads as the one that was refused. Written after the
+   refused rule and one step more specific, so it wins either way. */
+body .login-shell.waka-door .field-input[aria-invalid="true"]:focus {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 240, 0.2),
+    inset 0 0 0 1.5px rgba(255, 242, 220, 0.85),
+    0 0 0 3px rgba(255, 242, 220, 0.16),
+    0 0 26px rgba(255, 242, 220, 0.16);
+}
+
+/* ---------- the verb: a light pebble ---------- */
+body .login-shell.waka-door .login-card .btn-doorway {
+  min-height: 54px;
+  margin-top: 6px;
+  border-radius: 999px;
+  color: #11131a;
+  font-size: 16px;
+  font-weight: 400;
+  background:
+    radial-gradient(70% 90% at 50% 0%, rgba(255, 255, 250, 0.6), transparent 70%),
+    radial-gradient(120% 140% at 50% 30%, #ece2cf, #d8ccb5);
+  box-shadow:
+    0 0 1px 1px rgba(226, 214, 194, 0.7),
+    0 0 18px rgba(255, 242, 220, 0.22),
+    0 0 48px rgba(255, 242, 220, 0.1),
+    inset 0 -6px 12px rgba(150, 128, 98, 0.12);
+  /* the spring back: released, it overshoots a little and lands */
+  transition: transform 480ms var(--ease-float), box-shadow 320ms var(--ease-settle), opacity 240ms var(--ease-settle);
+}
+/* ON THE TWO PEBBLES THE FOCUS LIGHT IS ITS OWN LAYER (code review,
+   2026-11-29). Their hover and press redraw the pebble's own shadows; a rim
+   written into the same `box-shadow` vanished under the hand. On `::after`
+   it composes with whatever the pebble is doing. */
+body .login-shell.waka-door .login-card .btn-doorway,
+body .login-shell.waka-door .login-card .btn-google {
+  position: relative;
+}
+body .login-shell.waka-door .login-card .btn-doorway::after,
+body .login-shell.waka-door .login-card .btn-google::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: var(--door-rim);
+  transition: opacity 240ms var(--ease-settle);
+}
+body .login-shell.waka-door .login-card .btn-doorway:focus-visible::after,
+body .login-shell.waka-door .login-card .btn-google:focus-visible::after {
+  opacity: 1;
+}
+/* and keyboard focus never dims the verb (chrome.css's 0.88 is for the
+   flat doorway's hover; here the light answers instead) */
+body .login-shell.waka-door .login-card .btn-doorway:focus-visible:not(:disabled),
+body .login-shell.waka-door .login-card .btn-doorway:hover:not(:disabled) {
+  opacity: 1;
+}
+body .login-shell.waka-door .waka-door-switch:focus-visible,
+body .login-shell.waka-door .login-card .waka-legal-links a:focus-visible,
+body .login-shell.waka-door .waka-companion-press:focus-visible {
+  outline: none;
+  box-shadow: var(--door-rim);
+}
+body .login-shell.waka-door .login-card .btn-doorway:hover:not(:disabled) {
+  opacity: 1;
+  box-shadow:
+    0 0 1px 1px rgba(226, 214, 194, 0.8),
+    0 0 24px rgba(255, 242, 220, 0.32),
+    0 0 60px rgba(255, 242, 220, 0.14),
+    inset 0 -6px 12px rgba(150, 128, 98, 0.12);
+}
+body .login-shell.waka-door .login-card .btn-doorway:active:not(:disabled) {
+  transform: scale(0.96);
+  transition: transform 90ms var(--ease-settle), box-shadow 320ms var(--ease-settle);
+  box-shadow:
+    0 0 1px 1px rgba(226, 214, 194, 0.8),
+    0 0 28px rgba(255, 242, 220, 0.4),
+    0 0 70px rgba(255, 242, 220, 0.18);
+}
+/* A PEBBLE THAT CANNOT BE PRESSED YET IS A DIMMER PEBBLE, ITS WORD STILL
+   READ. chrome.css's rule for the doorway: "DISABLED DIMS THE FILL, NEVER THE
+   LABEL". No opacity on the element, so "Signing in…" keeps full ink; the
+   fill steps down to #8c867b, where #11131a reads at about 5.1:1. */
+body .login-shell.waka-door .login-card .btn-doorway:disabled {
+  opacity: 1;
+  background:
+    radial-gradient(70% 90% at 50% 0%, rgba(255, 255, 250, 0.16), transparent 70%),
+    #8c867b;
+  color: #11131a;
+  box-shadow: 0 0 1px 1px rgba(140, 134, 123, 0.6), 0 0 14px rgba(255, 242, 220, 0.08);
+  cursor: progress;
+}
+
+/* ---------- or ---------- */
+body .login-shell.waka-door .login-card .login-divider {
+  justify-content: center;
+  margin: 14px 0;
+  color: var(--door-faint);
+  font-size: 12px;
+}
+body .login-shell.waka-door .login-card .login-divider__line { display: none; }
+body .login-shell.waka-door .login-card .login-divider__label { color: var(--door-faint); }
+
+/* ---------- Google: the quieter pebble ---------- */
+body .login-shell.waka-door .login-card .btn-google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 54px;
+  border: 0;
+  border-radius: 999px;
+  color: rgba(242, 236, 225, 0.8);
+  font-size: 15.5px;
+  text-shadow: 0 0 12px rgba(255, 242, 220, 0.16);
+  background:
+    radial-gradient(70% 90% at 50% 0%, rgba(255, 250, 240, 0.1), transparent 70%),
+    radial-gradient(130% 160% at 50% -20%, rgba(255, 242, 220, 0.07), rgba(255, 242, 220, 0.025) 55%),
+    rgba(14, 18, 30, 0.7);
+  box-shadow: inset 0 0 0 1px rgba(255, 242, 220, 0.05), 0 10px 26px rgba(0, 0, 0, 0.3);
+  transition: transform 480ms var(--ease-float), color 240ms var(--ease-settle), box-shadow 320ms var(--ease-settle);
+}
+body .login-shell.waka-door .login-card .btn-google + .btn-google { margin-top: 10px; }
+body .login-shell.waka-door .login-card .btn-google:hover:not(:disabled) {
+  color: var(--w-ink);
+  box-shadow: inset 0 0 0 1px rgba(255, 242, 220, 0.1), 0 0 22px rgba(255, 242, 220, 0.1), 0 10px 26px rgba(0, 0, 0, 0.3);
+}
+body .login-shell.waka-door .login-card .btn-google:active:not(:disabled) {
+  transform: scale(0.96);
+  transition: transform 90ms var(--ease-settle), color 240ms var(--ease-settle);
+  color: var(--w-ink);
+}
+/* ---------- a choice of two, as two quiet pebbles (the set-up step's
+   language). The chosen one is lit, light being the only meaning channel
+   (founder, 2026-11-29: "the chosen one barely differs"): a lit edge, a
+   soft bloom and full ink; the other stays in dim ink with no glow. ---------- */
+body .login-shell.waka-door .waka-door-choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+body .login-shell.waka-door .login-card .waka-door-choices > .btn-google + .btn-google { margin-top: 0; }
+body .login-shell.waka-door .login-card .waka-door-choices > .btn-google[aria-checked="false"] {
+  color: rgba(242, 236, 225, 0.5);
+  text-shadow: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 242, 220, 0.04), 0 10px 26px rgba(0, 0, 0, 0.3);
+}
+body .login-shell.waka-door .login-card .waka-door-choices > .btn-google[aria-checked="true"] {
+  color: var(--w-ink);
+  text-shadow: 0 0 14px rgba(255, 242, 220, 0.55);
+  background:
+    radial-gradient(70% 90% at 50% 0%, rgba(255, 250, 240, 0.16), transparent 70%),
+    radial-gradient(130% 160% at 50% -20%, rgba(255, 242, 220, 0.12), rgba(255, 242, 220, 0.04) 55%),
+    rgba(14, 18, 30, 0.7);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 242, 220, 0.42),
+    0 0 1px 1px rgba(226, 214, 194, 0.25),
+    0 0 26px rgba(255, 242, 220, 0.2),
+    0 0 56px rgba(255, 242, 220, 0.09),
+    0 10px 26px rgba(0, 0, 0, 0.3);
+}
+body .login-shell.waka-door .login-card .btn-google__icon {
+  width: 17px;
+  height: 17px;
+}
+
+/* SIGN IN WITH APPLE, above Google (`AppleSignIn.tsx`). Apple's white
+   style on the dark door, as the Human Interface Guidelines draw it: the
+   logo and words in black on white, in the system font, nothing recoloured.
+   What the door keeps is its own: the pill, the 54px of its other ways,
+   and a soft warm light around the button, never on it. */
+body .login-shell.waka-door .login-card .btn-apple {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 54px;
+  border: 0;
+  border-radius: 999px;
+  font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 500;
+  color: #000;
+  background: #fff;
+  box-shadow: 0 0 22px rgba(255, 242, 220, 0.16), 0 10px 26px rgba(0, 0, 0, 0.3);
+  transition: transform 480ms var(--ease-float), box-shadow 320ms var(--ease-settle);
+}
+body .login-shell.waka-door .login-card .btn-apple + .btn-google,
+body .login-shell.waka-door .login-card .btn-google + .btn-apple { margin-top: 10px; }
+body .login-shell.waka-door .login-card .btn-apple:hover:not(:disabled) {
+  box-shadow: 0 0 30px rgba(255, 242, 220, 0.26), 0 10px 26px rgba(0, 0, 0, 0.3);
+}
+body .login-shell.waka-door .login-card .btn-apple:active:not(:disabled) {
+  transform: scale(0.96);
+  transition: transform 90ms var(--ease-settle);
+}
+body .login-shell.waka-door .login-card .btn-apple:focus-visible { outline: none; box-shadow: var(--door-rim); }
+body .login-shell.waka-door .login-card .btn-apple:disabled { opacity: 0.6; }
+body .login-shell.waka-door .login-card .btn-apple__icon {
+  width: 16px;
+  height: 19px;
+  margin-top: -2px;
+}
+
+/* ---------- small quiet microcopy ---------- */
+body .login-shell.waka-door .login-google-hint {
+  margin: 10px 10px 0;
+  color: var(--door-faint);
+  font-size: 11.5px;
+  line-height: 1.5;
+  text-align: center;
+  text-wrap: balance;
+}
+body .login-shell.waka-door .waka-settings-note {
+  margin: 0;
+  color: var(--door-quiet);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+/* ---------- one switch between the two ways ---------- */
+body .login-shell.waka-door .waka-door-switch {
+  align-self: center;
+  min-height: 44px;
+  margin-top: 12px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--door-quiet);
+  font-family: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition: color 240ms var(--ease-settle), text-shadow 240ms var(--ease-settle);
+}
+body .login-shell.waka-door .waka-door-switch > b {
+  font-weight: 400;
+  color: var(--w-ink);
+  text-shadow: 0 0 12px rgba(255, 242, 220, 0.3);
+}
+body .login-shell.waka-door .waka-door-switch:hover,
+body .login-shell.waka-door .waka-door-switch:focus-visible {
+  color: var(--w-ink);
+  text-shadow: 0 0 12px rgba(255, 242, 220, 0.22);
+}
+
+/* ---------- Terms · Privacy ---------- */
+body .login-shell.waka-door .login-card .waka-legal-links {
+  justify-content: center;
+  gap: 0;
+  margin-top: 10px;
+  color: var(--door-faint);
+  font-size: 12px;
+}
+body .login-shell.waka-door .login-card .waka-legal-links a {
+  padding: 0 4px;
+  border-radius: 999px;
+  color: var(--door-quiet);
+  text-decoration: none;
+}
+body .login-shell.waka-door .login-card .waka-legal-links a + a::before {
+  content: "·";
+  margin-right: 8px;
+  color: var(--door-faint);
+}
+body .login-shell.waka-door .login-card .waka-legal-links a:hover,
+body .login-shell.waka-door .login-card .waka-legal-links a:focus-visible {
+  color: var(--w-ink);
+}
+
+/* ---------- a wider window ---------- */
+@media (min-width: 720px) {
+  body .login-shell.waka-door .waka-door-hero { height: 196px; }
+  body .login-shell.waka-door .login-title { font-size: 44px; line-height: 1.1; text-shadow: 0 0 22px rgba(255, 242, 220, 0.16); }
+  body .login-shell.waka-door .login-subtitle { font-size: 15px; }
+  body .login-shell.waka-door > .waka-door-bloom { top: -260px; height: 720px; filter: blur(14px); }
+}
+
+/* A SHORT WINDOW (a 1280x720 laptop, a phone browser with its bars showing,
+   390x664): "Create account" with its verification has to fit above the
+   fold, so the creature (drawn at 96 by `Login.tsx` under the same query),
+   the hero, the headline and the wells all step down. Declared after the
+   wide rules so it wins on a short wide window. Audit f2afcbe2. */
+@media (max-height: 800px) {
+  body .login-shell.waka-door { padding-block: 8px 16px; }
+  body .login-shell.waka-door .waka-door-hero { height: 112px; }
+  body .login-shell.waka-door .waka-door-hero::before { width: 220px; height: 220px; }
+  body .login-shell.waka-door .login-title { margin-top: 0; font-size: 26px; line-height: 1.15; }
+  body .login-shell.waka-door .login-subtitle { margin-top: 6px; font-size: 13.5px; }
+  body .login-shell.waka-door .waka-door-panel { margin-top: 16px; }
+  body .login-shell.waka-door .login-form:not([hidden]) { gap: 10px; }
+  body .login-shell.waka-door .login-form .field { gap: 5px; }
+  body .login-shell.waka-door .field-input { min-height: 48px; border-radius: 20px; }
+  body .login-shell.waka-door .login-card .btn-doorway { min-height: 50px; margin-top: 2px; }
+  body .login-shell.waka-door .login-card .btn-google { min-height: 50px; }
+  body .login-shell.waka-door .waka-door-switch { margin-top: 4px; }
+  body .login-shell.waka-door .login-card .login-divider { margin: 6px 0; }
+}
+
+/* REDUCED MOTION: the light still answers, as fades; nothing moves. */
+@media (prefers-reduced-motion: reduce) {
+  body .login-shell.waka-door[data-settled] .waka-door-hero .waka-companion-body { animation: none; }
+  body .login-shell.waka-door[data-focus] .waka-door-hero > .waka-companion { transform: none; }
+  body .login-shell.waka-door[data-focus] > .waka-door-bloom { transform: translateX(-50%); }
+  body .login-shell.waka-door .login-card .btn-doorway:active:not(:disabled),
+  body .login-shell.waka-door .login-card .btn-google:active:not(:disabled) { transform: none; }
+  body .login-shell.waka-door[data-switched] .waka-door-arrive { animation: waka-door-fade 300ms var(--ease-settle) both; }
+  @keyframes waka-door-fade { from { opacity: 0; } to { opacity: 1; } }
+}
+}

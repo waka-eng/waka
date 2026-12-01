@@ -80,8 +80,29 @@ Use native authenticated us-west-2 CloudShell with preinstalled AWS CLI and Node
 The private manifest must be mode0600, canonical compact JSON with the reviewed
 schema order. Do not pass DB URLs or keys on the command line. Change only to the
 individually approved mode/invocation; no automatic mode chaining is provided.
-The wrapper's hardcoded development identity refuses production. A new target
-or region requires separate source/identity review, not a substituted credential.
+Development is the default target and is unchanged. Production is a second
+pinned identity, selected only with `--target production` plus the exact typed
+`--expect-identity production:182498323408:waka-production-BackgroundWorkerFunction-bantheuk`.
+It refuses (`production_unpinned`) until a reviewed commit pins the production
+DB URI SHA256 in the single table `operator-targets.json` (bundled by the Node
+children, loaded by the wrappers through hash-pinned `operator_common.py`;
+`sync_pins.py` updates the pins). Every target's manifest and URI must carry
+that target's own pin. Every production mutation asks for a typed
+per-manifest confirmation. The resulting token is bound to that hash and
+invocation, expires after 120 s and is recorded in the child's once marker, so
+it authorizes one invocation; it proves the wrapper's confirmation flow ran,
+not that a person was present. Production children also refuse bundles built
+from a dirty tree; production D1 also needs operator caps (re-checked in the child),
+denied OpenRouter data collection, and prints the data/spend notice.
+Production `R1_signal` sends no worker wake, and it is not a pre-C1 recovery:
+D1 steps past any cell its manifest can no longer index (the indexer's own
+typed `refused_under_manifest`: http_failed, stale, committed without a
+current vector, oversized input) and names why it stopped; a fresh manifest
+retries stepped-past cells once (see the runbook, step 7). Unresolved
+attempts still stop D1. Wrappers execute a private copy
+of the verified bundle bytes. See
+[the production runbook](../../docs/operations/production-embedding-cutover-runbook.md).
+Any other target or region still requires separate source/identity review.
 
 A metadata-only `R1_signal` manifest adds exactly one `signalRecovery` object:
 `{ "profileId": "APPROVED_UUID", "signalId": "APPROVED_UUID", "workVersion": "EXPECTED_DECIMAL" }`.
@@ -260,3 +281,13 @@ post-enrollment processing is metered under existing count limits, not the
 consumed shadow grant or a guaranteed dollar cap. Any real C1/read/spend still
 needs its exact authority. Turning the flag0 again only stops future enrollment;
 it does not roll back activated profiles or authorize erasing vectors/ledger.
+
+## Receipts and signals
+
+Each wrapper writes its final receipt to a private 0600 file under
+`~/receipts/` (a real directory it owns, fsynced) before printing it, and the child's raw receipt to a file beside
+it (child stdout/stderr never go to pipes). D0/D1/C0 children run in their own
+session and are never killed. Once a child starts, the wrapper ignores
+Ctrl-C, hangup and termination, always waits (C1's child is killed and reaped
+at 6 s), writes the receipt and exits; there is no abandon. C1's timing
+guarantee is the database's `transaction_timeout = 5s`, not process liveness.

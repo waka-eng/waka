@@ -268,6 +268,12 @@ export default $config({
     const runtimeEnvironment = {
       AUTH_GOOGLE_ID: googleClientId.value,
       AUTH_GOOGLE_SECRET: googleClientSecret.value,
+      /* Sign in with Apple, Google's peer: public client ids (the web's
+         Services ID and the app's bundle id), so a deploy variable rather
+         than a Secret. Unset, Apple is hidden and its routes answer 404.
+         No Apple private key: no refresh token is ever exchanged or kept
+         (docs/operations/sign-in-with-apple.md). */
+      ...(process.env.WAKA_APPLE_CLIENT_IDS ? { WAKA_APPLE_CLIENT_IDS: process.env.WAKA_APPLE_CLIENT_IDS } : {}),
       AUTH_SECRET: sessionSecret.value,
       JWT_SECRET: jwtSecret.value,
       DB_CONNECTION_URL: dbConnectionUrl.value,
@@ -459,9 +465,10 @@ export default $config({
         // means the in-process drain owns it instead.
         WAKA_BACKGROUND_WORKER_FUNCTION: backgroundWorker.name,
         ...(isDevelopmentDomain ? { WAKA_DB_PREPARED_QUERIES: "1" } : {}),
-        // Production enrollment remains OFF pending policy/coverage/rollout gates.
+        // Only freshly inserted empty human profiles enroll. Existing profiles
+        // retain their selected space until their separately fenced cutover.
         ...((isDevelopmentDomain || $app.stage === "production")
-          ? { WAKA_ENROLL_NEW_EMPTY_HUMAN_EMBEDDING_2: isDevelopmentDomain ? "1" : "0" } : {}),
+          ? { WAKA_ENROLL_NEW_EMPTY_HUMAN_EMBEDDING_2: "1" } : {}),
         WAKA_BACKGROUND_JOB_WAKE_GROUP: jobWakeGroup.name,
       },
       // Waking the worker is the whole point of the push model; without this

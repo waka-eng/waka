@@ -7,7 +7,7 @@ const operations:Record<string,string>={
   'principle relation judgement':'principle_relation','principle grounding':'principle_grounding','declaration routing':'declaration',
   'reflection follow-up':'reflection','review question':'review_question','review derivation':'review_derivation',
   'embedding':'embedding',
-  'top-of-mind comparison':'top_of_mind_comparison',
+  'top-of-mind comparison':'top_of_mind_comparison', 'top-of-mind judge':'top_of_mind_judge',
   'image description':'image_description','audio transcription':'audio_transcription',
 };
 const numeric=(n:unknown)=>typeof n==='number'&&Number.isFinite(n)&&n>=0?n:null;

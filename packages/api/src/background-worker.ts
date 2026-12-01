@@ -22,12 +22,15 @@ import { armBackgroundJobLease, cancelBackgroundJobLease, cancelBackgroundJobWak
  * re-arming itself is a Lambda that runs until its timeout, every time.
  */
 
-import { runBackgroundJobWorker,readBackgroundJobRecoveryState,settleAbandonedExhaustedLeases,sweepBackgroundJobRuns,hasNearTermBackgroundJobRetry,readBackgroundJobWakeReferences,hasNearTermRequestedReading,collectReadingWakeReferences,type BackgroundJobRetryWake } from "./lib/queue.js";
+import { runBackgroundJobWorker,sweepIntroductionPassesScheduled,readBackgroundJobRecoveryState,settleAbandonedExhaustedLeases,sweepBackgroundJobRuns,hasNearTermBackgroundJobRetry,readBackgroundJobWakeReferences,hasNearTermRequestedReading,collectReadingWakeReferences,type BackgroundJobRetryWake } from "./lib/queue.js";
 import {QUEUE_RECOVERY_LIMITS,recordQueueRecovery} from './lib/queue-recovery.js';
 import {sweepDeletedShelf} from './lib/deleted-shelf.js';
 import {sweepMcpReads} from './lib/mcp-reads.js';
 import {sweepStaleStagedAttachments} from './lib/conversation-attachments.js';
 import {sweepAttachmentObjects,drainAttachmentObjects} from './lib/attachment-sweep.js';
+import {pruneGuestKeepAttempts,sweepExpiredGuests} from './lib/first-visit.js';
+import {pruneUsedAppleNonces} from './lib/apple-sign-in.js';
+import {eraseAccount} from './lib/account-erasure.js';
 import {getDb} from './lib/db.js';
 import {reconcileLegacyDerivationFailures} from './lib/job-failure-recovery.js';
 import {deliverTerminalJobNotices} from './lib/job-failure-notices.js';
@@ -86,8 +89,23 @@ async function runScheduledSweeps(now=new Date()){
   catch(error){recordOperationalFault('maintenance');console.warn('[deleted-shelf-sweep] failed',safeErrorDiagnostic(error));}
   try{const swept=await sweepMcpReads(getDb(),now);if(swept)console.info('[mcp-read-sweep]',JSON.stringify({swept}));}
   catch(error){recordOperationalFault('maintenance');console.warn('[mcp-read-sweep] failed',safeErrorDiagnostic(error));}
+  /* Introductions: match passes for consenting people whose meaning became
+     ready (flag gated; nothing runs while introductions are off). */
+  try{const swept=await sweepIntroductionPassesScheduled();if(swept.queued||swept.skipped||swept.failed)console.info('[introductions-sweep]',JSON.stringify(swept));
+    if(swept.failed)recordOperationalFault('maintenance');}
+  catch(error){recordOperationalFault('maintenance');console.warn('[introductions-sweep] failed',safeErrorDiagnostic(error));}
   try{const swept=await sweepStaleStagedAttachments(getDb(),now,sweepAttachmentObjects);if(swept)console.info('[staged-attachment-sweep]',JSON.stringify({swept}));}
   catch(error){recordOperationalFault('maintenance');console.warn('[staged-attachment-sweep] failed',safeErrorDiagnostic(error));}
+  /* A first visit's asks to keep with a password, past their hour. */
+  try{const pruned=await pruneGuestKeepAttempts(getDb());if(pruned)console.info('[guest-keep-attempts-sweep]',JSON.stringify({pruned}));}
+  catch(error){recordOperationalFault('maintenance');console.warn('[guest-keep-attempts-sweep] failed',safeErrorDiagnostic(error));}
+  /* Sign in with Apple nonces marked used, past the expiry that ends them anyway. */
+  try{const pruned=await pruneUsedAppleNonces(getDb(),now);if(pruned)console.info('[apple-nonce-sweep]',JSON.stringify({pruned}));}
+  catch(error){recordOperationalFault('maintenance');console.warn('[apple-nonce-sweep] failed',safeErrorDiagnostic(error));}
+  /* A first visit never kept is erased after its week, whether or not the
+     flag is still on: a guest made while it was on must not outlive it. */
+  try{const swept=await sweepExpiredGuests(getDb(),now,(accountId,eligible)=>eraseAccount(accountId,{eligible}));if(swept)console.info('[guest-sweep]',JSON.stringify({swept}));}
+  catch(error){recordOperationalFault('maintenance');console.warn('[guest-sweep] failed',safeErrorDiagnostic(error));}
   try {
     for (let pass=0;pass<10;pass++) {
       const result=await drainAttachmentObjects(getDb());

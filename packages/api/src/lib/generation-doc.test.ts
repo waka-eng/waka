@@ -34,6 +34,7 @@ import * as derivation from "./signal-derivation.js";
 import * as derivationThresholds from "./signal-derivation-thresholds.js";
 import * as synthesis from "./top-of-mind-synthesis.js";
 import * as harness from "./top-of-mind-harness.js";
+import * as distantPairs from "./distant-pairs.js";
 import * as quality from "./top-of-mind-quality.js";
 import * as gemini from "../queue/gemini.js";
 import * as signalRoutes from '../routes/signals.js';
@@ -73,6 +74,8 @@ const MODULES: Record<string, Record<string, unknown>> = {
   // quality gates decide what may be quoted: tuning like any other.
   "top-of-mind-harness.ts": harness,
   "top-of-mind-quality.ts": quality,
+  // Which far-apart saves the writer reads side by side.
+  "distant-pairs.ts": distantPairs,
   "gemini.ts": gemini,
   "inspiration-embeddings.ts": embeddings,
   // What the pipeline is allowed to spend is tuning like any other: the

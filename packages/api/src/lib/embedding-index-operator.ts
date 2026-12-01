@@ -9,7 +9,7 @@ import {EMBEDDING_2_SPACE} from './embedding-2-space.js';
 import {NATIVE_EMBEDDING_POLICY} from './embedding-policy.js';
 import {EmbeddingIndexError} from './embedding-index-coordination.js';
 import {renewKnownFailedSignalEmbedding} from './embedding-index-recovery.js';
-import {indexEmbeddingSource,type IndexSourceDependencies} from './embedding-indexer.js';
+import {indexEmbeddingSource,migrationPriorAttemptRefusedSql,type IndexSourceDependencies} from './embedding-indexer.js';
 type Db=PostgresJsDatabase<typeof import('../db/index.js')>;
 type Tx=Parameters<Parameters<Db['transaction']>[0]>[0];
 const sha=z.string().regex(/^[a-f0-9]{64}$/),epoch=z.string().regex(/^\d+$/);
@@ -75,23 +75,49 @@ export async function prepareEmbeddingShadowBuild(db:Db,value:unknown,approvedHa
   return {mode:'D1_prepare' as const,profiles:rowsCount(m),inventoryCells:count.cells,newCells:seeded.length,providerCalls:0,activeSpaceChanged:false};
  });
 }
+/** One statement: every pending cell in deterministic order, bounded by the
+ * manifest's inventory cap (+1 to detect overflow), each flagged with the
+ * indexer's own migration-refusal predicate (shared SQL helper, one key
+ * format), so cells this manifest already refused are stepped past without
+ * re-reading their sources. Owner account and epoch are computed once. */
+export function migrationCandidatesSql(m:EmbeddingShadowManifest,approvedHash:string){
+ return sql`WITH owner AS (SELECT p.id,p.account_id,coalesce(e.active_epoch,0) AS epoch FROM profiles p LEFT JOIN profile_embedding_indexes e ON e.profile_id=p.id WHERE p.id=ANY(${idsSql(m)}))
+  SELECT w.profile_id,w.source_kind,w.source_id,w.input_scope,${migrationPriorAttemptRefusedSql(approvedHash,{account:sql`o.account_id`,profile:sql`w.profile_id`,space:sql`w.space`,kind:sql`w.source_kind`,source:sql`w.source_id`,scope:sql`w.input_scope`,workId:sql`w.id`,version:sql`w.requested_version`,epoch:sql`o.epoch`})} AS refused_here
+  FROM embedding_index_work w JOIN owner o ON o.id=w.profile_id WHERE w.space=${m.targetSpace} AND w.requested_version>w.completed_version ORDER BY w.requested_version,w.id LIMIT ${m.maxInventoryCells+1}`;
+}
 /** D1 paid shadow slice. Explicitly approved invocation only. Durable manifest
  * call/byte caps span restarts; time/cell bounds apply per invocation. Stop on
  * first unresolved/failed cell, never silently retry or mint a new manifest. */
 export async function runEmbeddingShadowBatch(db:Db,value:unknown,approvedHash:string,deps:Pick<IndexSourceDependencies,'client'>={}){
  const m=manifest(value,approvedHash);if(m.signalRecovery)throw new EmbeddingIndexError('identity');const started=performance.now(),deadlineAtMs=Date.now()+m.maxDurationMs;
  await db.transaction(async tx=>{const rows=await targets(tx,m);if(rows.some(p=>p.building!==m.targetSpace))throw new EmbeddingIndexError('identity');},{accessMode:'read only'});
- const cells=await db.execute<{profile_id:string;source_kind:'inspiration'|'signal';source_id:string;input_scope:'personal'|'public'|'statement'}>(sql`SELECT profile_id,source_kind,source_id,input_scope FROM embedding_index_work WHERE profile_id=ANY(${idsSql(m)}) AND space=${m.targetSpace} AND requested_version>completed_version ORDER BY requested_version,id LIMIT ${m.maxCellsPerInvocation}`);
- let completed=0,generated=0;
+ const candidates=await db.execute<{profile_id:string;source_kind:'inspiration'|'signal';source_id:string;input_scope:'personal'|'public'|'statement';refused_here:boolean}>(migrationCandidatesSql(m,approvedHash));
+ const cells=candidates.slice(0,m.maxInventoryCells);
+ type Stop='none_left'|'cell_limit'|'time_guard'|'manifest_expired'|'invocation_window_closed'|'ledger_exhausted'|'ledger_config_invalid'|'inventory_limit';
+ let completed=0,generated=0,stoppedBecause:Stop|undefined;
+ const refused={prior_attempt:0,committed_without_current_vector:0,input_too_large:0,exceeds_remaining_bytes:0};
  for(const cell of cells){
+  if(cell.refused_here){refused.prior_attempt++;continue;}
+  if(completed>=m.maxCellsPerInvocation){stoppedBecause='cell_limit';break;}
+  if(Date.parse(m.expiresAt)<=Date.now()){stoppedBecause='manifest_expired';break;}
   // Reserve enough time for one bounded HTTP exchange plus SQL reconciliation.
-  if(performance.now()-started+17000>m.maxDurationMs||Date.parse(m.expiresAt)<=Date.now())break;
-  const result=await indexEmbeddingSource(db,{profileId:cell.profile_id,sourceKind:cell.source_kind,sourceId:cell.source_id,space:m.targetSpace,scope:cell.input_scope},{...deps,dispatchDeadline:{expiresAtMs:Date.parse(m.expiresAt),deadlineAtMs},migration:{manifestHash:approvedHash,maxRequests:m.maxRequests,maxInputBytes:m.maxFormattedInputBytes},expectedPolicy:{profileId:cell.profile_id,activeSpace:'gemini-embedding-001',activeEpoch:BigInt(m.profiles.find(p=>p.id===cell.profile_id)!.epoch),activeThresholdPolicy:NATIVE_EMBEDDING_POLICY,buildingSpace:m.targetSpace}});
+  if(performance.now()-started+17000>m.maxDurationMs){stoppedBecause='time_guard';break;}
+  let result:Awaited<ReturnType<typeof indexEmbeddingSource>>;
+  try{result=await indexEmbeddingSource(db,{profileId:cell.profile_id,sourceKind:cell.source_kind,sourceId:cell.source_id,space:m.targetSpace,scope:cell.input_scope},{...deps,dispatchDeadline:{expiresAtMs:Date.parse(m.expiresAt),deadlineAtMs},migration:{manifestHash:approvedHash,maxRequests:m.maxRequests,maxInputBytes:m.maxFormattedInputBytes},expectedPolicy:{profileId:cell.profile_id,activeSpace:'gemini-embedding-001',activeEpoch:BigInt(m.profiles.find(p=>p.id===cell.profile_id)!.epoch),activeThresholdPolicy:NATIVE_EMBEDDING_POLICY,buildingSpace:m.targetSpace}});}
+  catch(error){
+   // Each 'budget' cause was refused before any request was sent for it.
+   const cause=error instanceof EmbeddingIndexError&&error.code==='budget'?error.cause:undefined;
+   if(cause==='cell_exceeds_remaining_bytes'){refused.exceeds_remaining_bytes++;continue;}
+   if(cause==='ledger_exhausted'||cause==='ledger_config_invalid'||cause==='manifest_expired'||cause==='invocation_window_closed'){stoppedBecause=cause;break;}
+   throw error;
+  }
   if(result.status==='missing'||result.status==='inactive')throw new EmbeddingIndexError('stale');
+  if(result.status==='refused_under_manifest'){refused[result.reason]++;continue;}
   completed++;if(result.generated)generated++;
  }
+ stoppedBecause??=candidates.length>m.maxInventoryCells?'inventory_limit':'none_left';
  const [ledger]=await db.execute<{requests:string;bytes:string;unresolved:string}>(sql`SELECT count(*)::text AS requests,coalesce(sum(input_bytes),0)::text AS bytes,count(*) FILTER(WHERE status IN ('reserved','received','unknown'))::text AS unresolved FROM embedding_index_attempts WHERE manifest_hash=${approvedHash}`);
- return {mode:'D1' as const,completedCells:completed,generatedThisInvocation:generated,elapsedMs:Math.round(performance.now()-started),ledger,coverageProven:false,activeSpaceChanged:false,normalQueueBackfillJobs:0,referenceInputRateUsdPerMillion:0.20,operationalAllowanceIsBillingCap:false};
+ return {mode:'D1' as const,completedCells:completed,generatedThisInvocation:generated,stoppedBecause,moreWork:stoppedBecause!=='none_left',noProgress:stoppedBecause==='time_guard'&&completed===0,refusedUnderManifest:{...refused,total:Object.values(refused).reduce((a,b)=>a+b,0)},elapsedMs:Math.round(performance.now()-started),ledger,coverageProven:false,activeSpaceChanged:false,normalQueueBackfillJobs:0,referenceInputRateUsdPerMillion:0.20,operationalAllowanceIsBillingCap:false};
 }
 
 /** R1 is metadata-only explicit retry. Future ordinary queue dispatch remains

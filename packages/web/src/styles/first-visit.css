@@ -1,0 +1,420 @@
+@layer chrome {
+/* ═══ THE FIRST VISIT, IN THE CREATURE'S OWN MATERIAL ═══════════════════
+   Board "First visit" (a. new person, b. returning, c. desktop) on the
+   dreamy pass: the night ground, the creature's iridescent bloom, home's
+   bubble and home's bar, light pebbles, sheets of light from the foot. No
+   grain anywhere on it. Light is the only thing that says anything: a save
+   lands as a mote of light beside the creature, a lit control is the one
+   to press, a quiet word is the other way.
+
+   Everything is scoped to `.waka-first`, and every curve and duration is a
+   shared token (`motion.css`). Nothing here moves on its own: the motes and
+   the sheets arrive because the person saved or asked. */
+.waka-first {
+  /* home's bubble mixes the world's light toward its ground; this page is
+     not inside the world, so the two are named as the tokens that hold
+     the same values (as `onboarding.css` does) */
+  --jar-live: var(--moon-warm);
+  --jar-deep: var(--moon-ground);
+  --first-quiet: color-mix(in srgb, var(--moon-ink) 66%, transparent);
+  --first-faint: color-mix(in srgb, var(--moon-ink) 58%, transparent);
+  --first-rim: 0 0 0 2px color-mix(in srgb, var(--mat-warm) 60%, transparent), 0 0 18px 2px color-mix(in srgb, var(--mat-warm) 35%, transparent);
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  box-sizing: border-box;
+  padding: var(--sp-24) var(--sp-16) calc(var(--sp-96) + var(--sp-56) + env(safe-area-inset-bottom));
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(closest-side at 50% 46%,
+      color-mix(in srgb, var(--mat-warm) 7.5%, transparent),
+      color-mix(in srgb, var(--mat-warm) 3%, transparent) 45%,
+      transparent),
+    var(--moon-ground);
+  color: var(--moon-ink);
+  font-family: var(--waka-face);
+}
+/* the creature's iridescence, behind it; it is light, so it is clipped */
+.waka-first-bloom {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: -1;
+  width: min(640px, 130vw);
+  height: min(560px, 118vw);
+  border-radius: 50%;
+  pointer-events: none;
+  filter: blur(12px);
+  opacity: 0.75;
+  translate: -50% -58%;
+  background:
+    radial-gradient(closest-side at 36% 46%, color-mix(in srgb, #9eded6 13%, transparent), transparent 72%),
+    radial-gradient(closest-side at 66% 42%, color-mix(in srgb, #c4baf2 14%, transparent), transparent 72%),
+    radial-gradient(closest-side at 52% 68%, color-mix(in srgb, #f2c4d6 10%, transparent), transparent 72%);
+}
+
+/* ---------- the creature and what it says ---------- */
+.waka-first-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-28);
+  width: 100%;
+}
+.waka-first-say {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: min(360px, 100%);
+  min-height: var(--sp-96);
+}
+.waka-first-bubble {
+  position: relative;
+  max-width: 330px;
+  box-sizing: border-box;
+  padding: var(--sp-14) var(--sp-20);
+  color: var(--waka-on-light);
+  text-align: center;
+  animation: jar-bubble-well var(--dur-well) var(--ease-float) backwards, jar-bubble-wake 300ms var(--ease-settle) backwards;
+}
+.waka-first-line {
+  margin: 0;
+  font-size: var(--t-lead);
+  line-height: 1.5;
+  letter-spacing: -0.005em;
+  text-wrap: balance;
+}
+:lang(ko) .waka-first-line { line-height: 1.6; letter-spacing: -0.01em; }
+.waka-first-acts {
+  display: flex;
+  align-self: stretch;
+  margin: var(--sp-6) calc(-1 * var(--sp-20)) calc(-1 * var(--sp-14));
+}
+.waka-first-acts > .jar-char-bubble-act {
+  flex: 1 1 0;
+  min-height: var(--sp-44);
+  padding: 0 var(--sp-12);
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--t-body);
+  cursor: pointer;
+}
+.waka-first-acts > .jar-char-bubble-act:focus-visible { outline: none; text-decoration: underline; text-underline-offset: 4px; }
+.waka-first-hero {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+/* the creature's light is four times its body and is light, not room: it
+   is centred on the body's own footprint, so the bubble sits on its head */
+.waka-first-hero > .waka-companion { position: absolute; top: 50%; left: 50%; translate: -50% -50%; }
+/* ONE MOTE PER SAVE, where the board put them: a save becomes light beside
+   the creature, rising into its place once, then still. */
+.waka-first-mote {
+  grid-area: 1 / 1;
+  z-index: 1;
+  width: var(--sp-12);
+  height: var(--sp-12);
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle at 45% 40%, var(--mat-catch), color-mix(in srgb, var(--mat-warm) 82%, var(--moon-ground)) 70%);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--mat-warm) 60%, transparent), 0 0 26px color-mix(in srgb, var(--mat-warm) 25%, transparent);
+  animation: waka-first-mote var(--dur-glide) var(--ease-float) backwards;
+}
+@keyframes waka-first-mote { from { transform: translateY(40px) scale(0.3); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* ---------- the quiet way back, and the human check ---------- */
+.waka-first-quiet {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--sp-44) + env(safe-area-inset-bottom));
+  z-index: 6;
+  min-height: var(--sp-44);
+  padding: 0 var(--sp-16);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--first-faint);
+  font-family: inherit;
+  font-size: var(--t-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  translate: -50% 0;
+  transition: color 280ms var(--ease-settle), text-shadow 280ms var(--ease-settle);
+}
+.waka-first-quiet:hover, .waka-first-quiet:focus-visible { color: var(--moon-ink); text-shadow: var(--glow-quiet); outline: none; }
+.waka-first-check {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--sp-96) + env(safe-area-inset-bottom));
+  z-index: 6;
+  width: min(320px, calc(100vw - var(--sp-32)));
+  color: var(--first-quiet);
+  font-size: var(--t-ui);
+  text-align: center;
+  translate: -50% 0;
+}
+.waka-first-check .waka-settings-note { margin: 0 0 var(--sp-8); }
+
+/* ---------- the bar: home's pill, and on a desk a field that takes words ---------- */
+.waka-first-bar { animation: jar-bubble-wake var(--dur-focus) var(--ease-settle) backwards; }
+.waka-first-inline {
+  flex: 1 1 auto;
+  gap: var(--sp-4);
+  padding: var(--sp-6) var(--sp-8) var(--sp-6) var(--sp-22);
+  transition: box-shadow 320ms var(--ease-settle);
+}
+.waka-first-inline:focus-within { box-shadow: var(--mat-raised-shadow), inset 0 0 0 1px color-mix(in srgb, var(--mat-warm) 12%, transparent), 0 0 30px color-mix(in srgb, var(--mat-warm) 10%, transparent); }
+.waka-first .waka-first-inline-field {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--sp-48);
+  border: 0;
+  background: none;
+  outline: none;
+  color: var(--moon-ink);
+  font-family: inherit;
+  font-size: var(--t-input);
+  caret-color: var(--mat-warm);
+}
+.waka-first .waka-first-inline-field::placeholder { color: var(--first-faint); }
+.waka-first-inline-save { padding-inline: var(--sp-18); font-size: var(--t-body); }
+
+/* ---------- sheets of light from the foot ---------- */
+.waka-first-layer { position: fixed; inset: 0; z-index: 80; }
+.waka-first-scrim {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: color-mix(in srgb, var(--moon-ground) 34%, transparent);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  cursor: default;
+  animation: waka-first-scrim var(--dur-focus) var(--ease-settle) backwards;
+}
+@keyframes waka-first-scrim { from { opacity: 0; } to { opacity: 1; } }
+.waka-first-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-14);
+  width: min(100%, 480px);
+  max-height: 88dvh;
+  margin-inline: auto;
+  box-sizing: border-box;
+  padding: var(--sp-4) var(--sp-24) calc(var(--sp-32) + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+  background: var(--mat-sheet);
+  box-shadow: var(--mat-sheet-shadow);
+  color: var(--moon-ink);
+  outline: none;
+  animation: waka-sheet-rise var(--dur-glide) var(--ease-float) backwards, waka-sheet-clear 320ms var(--ease-settle) backwards;
+}
+.waka-first-sheet::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 18%;
+  right: 18%;
+  height: 1px;
+  background: var(--mat-moonline);
+  pointer-events: none;
+}
+/* on a desk the sheet is held up off the edge, every corner round */
+.waka-first[data-wide] .waka-first-sheet { bottom: var(--sp-28); border-radius: var(--r-sheet); padding-bottom: var(--sp-28); }
+.waka-first-head { margin-inline: calc(-1 * var(--sp-8)); }
+.waka-first-head .waka-surface-title { color: var(--moon-ink); font-size: var(--t-lead); text-shadow: var(--glow-ink); }
+.waka-first-note {
+  margin: 0;
+  color: var(--first-quiet);
+  font-size: var(--t-ui);
+  line-height: 1.5;
+  text-align: center;
+}
+.waka-first-form { display: flex; flex-direction: column; gap: var(--sp-14); }
+.waka-first-field { display: flex; flex-direction: column; gap: var(--sp-6); }
+.waka-first-label { padding-left: var(--sp-16); color: var(--first-quiet); font-size: var(--t-ui); }
+/* a light well (two classes deep, over `chrome.css`'s bare field rule): no border, a low warm fill, a moonlit top edge; focus is
+   the well brightening */
+.waka-first .waka-first-well {
+  width: 100%;
+  height: var(--sp-56);
+  box-sizing: border-box;
+  padding: 0 var(--sp-18);
+  border: 0;
+  border-radius: var(--r-field);
+  outline: none;
+  background: var(--mat-well);
+  box-shadow: var(--mat-well-shadow), inset 0 0 0 1px color-mix(in srgb, var(--mat-warm) 4.5%, transparent);
+  color: var(--moon-ink);
+  font-family: inherit;
+  font-size: var(--t-input);
+  caret-color: var(--mat-warm);
+  transition: box-shadow 320ms var(--ease-settle), background-color 320ms var(--ease-settle);
+}
+.waka-first .waka-first-well::placeholder { color: color-mix(in srgb, var(--moon-ink) 45%, transparent); }
+.waka-first .waka-first-well:focus { box-shadow: var(--mat-well-shadow), inset 0 0 0 1px color-mix(in srgb, var(--mat-warm) 14%, transparent), 0 0 26px color-mix(in srgb, var(--mat-warm) 10%, transparent); }
+.waka-first .waka-first-well--tall { height: 120px; padding-block: var(--sp-16); line-height: 1.5; resize: none; }
+
+/* THE ONE LIT PEBBLE: the way the board wants pressed. The others are the
+   raised material, quieter, and the words below them quieter still. */
+.waka-first-lit, .waka-first-pebble {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-10);
+  min-height: var(--sp-56);
+  padding: 0 var(--sp-20);
+  border: 0;
+  border-radius: var(--r-pill);
+  font-family: inherit;
+  font-size: var(--t-input);
+  cursor: pointer;
+  transition: scale var(--dur-press) var(--ease-settle), color 200ms var(--ease-settle), box-shadow 280ms var(--ease-settle);
+}
+.waka-first-lit {
+  color: var(--waka-on-light);
+  background:
+    radial-gradient(70% 90% at 50% 0%, color-mix(in srgb, white 60%, transparent), transparent 70%),
+    radial-gradient(120% 140% at 50% 30%, color-mix(in srgb, var(--mat-warm) 92%, var(--moon-ground)), color-mix(in srgb, var(--mat-warm) 84%, var(--moon-ground)));
+  box-shadow: 0 0 1px 1px color-mix(in srgb, var(--mat-warm) 70%, transparent), 0 0 18px color-mix(in srgb, var(--mat-warm) 22%, transparent),
+    0 0 48px color-mix(in srgb, var(--mat-warm) 10%, transparent), inset 0 -6px 12px color-mix(in srgb, var(--moon-ground) 12%, transparent);
+}
+.waka-first-pebble {
+  color: color-mix(in srgb, var(--moon-ink) 80%, transparent);
+  background: var(--mat-raised);
+  box-shadow: var(--mat-raised-shadow);
+}
+.waka-first-lit:active:not(:disabled), .waka-first-pebble:active:not(:disabled) { scale: 0.96; }
+.waka-first-pebble:hover:not(:disabled) { color: var(--moon-ink); }
+.waka-first-lit:focus-visible, .waka-first-pebble:focus-visible { outline: none; box-shadow: var(--first-rim); }
+/* a dimmed pebble dims its fill, never its words */
+.waka-first-lit:disabled { cursor: default; background: color-mix(in srgb, var(--mat-warm) 62%, var(--moon-ground)); box-shadow: none; }
+.waka-first-pebble:disabled { cursor: default; color: var(--first-faint); }
+.waka-first-mark, .waka-first-g { flex: none; width: var(--sp-20); height: var(--sp-20); }
+.waka-first-text {
+  align-self: center;
+  min-height: var(--sp-44);
+  padding: 0 var(--sp-16);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--first-quiet);
+  font-family: inherit;
+  font-size: var(--t-body);
+  cursor: pointer;
+  transition: color 280ms var(--ease-settle), text-shadow 280ms var(--ease-settle);
+}
+.waka-first-text--quiet { color: var(--first-faint); font-size: var(--t-ui); }
+.waka-first-text:hover, .waka-first-text:focus-visible { color: var(--moon-ink); text-shadow: var(--glow-quiet); outline: none; }
+
+/* what they saved, as the light it already is */
+.waka-first-chips { display: flex; flex-direction: column; gap: var(--sp-6); margin: 0; padding: 0; list-style: none; }
+.waka-first-chip {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-12);
+  padding: var(--sp-10) var(--sp-14);
+  border-radius: var(--r-row);
+  background: var(--mat-well);
+  font-size: var(--t-ui);
+  line-height: 1.4;
+}
+.waka-first-chip::before {
+  content: "";
+  flex: none;
+  width: var(--sp-8);
+  height: var(--sp-8);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--mat-warm) 90%, var(--moon-ground));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--mat-warm) 60%, transparent);
+}
+.waka-first-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* the language: the chosen one is lit, the other quiet */
+.waka-first-langs { display: flex; align-items: center; gap: var(--sp-4); padding-left: var(--sp-6); }
+.waka-first-lang {
+  min-height: var(--sp-44);
+  padding: 0 var(--sp-10);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  color: color-mix(in srgb, var(--moon-ink) 50%, transparent);
+  font-family: inherit;
+  font-size: var(--t-body);
+  cursor: pointer;
+  transition: color 280ms var(--ease-settle), text-shadow 280ms var(--ease-settle);
+}
+.waka-first-lang[aria-pressed="true"] { color: white; text-shadow: var(--glow-lit); }
+.waka-first-lang:focus-visible { outline: none; box-shadow: var(--first-rim); }
+.waka-first-error {
+  margin: 0;
+  padding: var(--sp-10) var(--sp-16);
+  border-radius: var(--r-row);
+  background: color-mix(in srgb, var(--mat-warm) 6%, transparent);
+  color: var(--moon-ink);
+  font-size: var(--t-ui);
+  line-height: 1.5;
+  text-align: center;
+}
+
+/* waiting for the platform's own prompt: a ring of light, lit once */
+.waka-first-waiting { display: flex; flex-direction: column; align-items: center; gap: var(--sp-14); padding: var(--sp-20) 0 var(--sp-10); }
+.waka-first-ring {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--sp-96);
+  height: var(--sp-96);
+  border-radius: var(--sp-30);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--mat-warm) 20%, transparent), 0 0 30px color-mix(in srgb, var(--mat-warm) 18%, transparent);
+  animation: waka-first-ring var(--dur-bridge) var(--ease-settle) backwards;
+}
+.waka-first-ring > .waka-first-mark { width: 52px; height: 52px; stroke-width: 1.3; }
+@keyframes waka-first-ring {
+  0% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--mat-warm) 12%, transparent), 0 0 10px color-mix(in srgb, var(--mat-warm) 5%, transparent); }
+  60% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--mat-warm) 40%, transparent), 0 0 44px color-mix(in srgb, var(--mat-warm) 35%, transparent); }
+  100% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--mat-warm) 20%, transparent), 0 0 30px color-mix(in srgb, var(--mat-warm) 18%, transparent); }
+}
+
+@media (min-width: 720px) {
+  .waka-first-say { width: min(400px, 100%); }
+  .waka-first-bubble { max-width: 380px; padding: var(--sp-16) var(--sp-24); }
+  .waka-first-acts { margin: var(--sp-6) calc(-1 * var(--sp-24)) calc(-1 * var(--sp-16)); }
+}
+
+/* SIGN IN WITH APPLE, in Apple's white style (Human Interface Guidelines:
+   the logo and words in black on white, the system font, nothing
+   recoloured). The board keeps its pill, its height and a soft warm light
+   around the button, never on it. It sits above Google. */
+.waka-first-apple {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-10);
+  min-height: var(--sp-56);
+  padding: 0 var(--sp-20);
+  border: 0;
+  border-radius: var(--r-pill);
+  font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font-size: var(--t-input);
+  font-weight: 500;
+  color: #000;
+  background: #fff;
+  box-shadow: 0 0 18px color-mix(in srgb, var(--mat-warm) 22%, transparent), 0 0 48px color-mix(in srgb, var(--mat-warm) 10%, transparent);
+  cursor: pointer;
+  transition: scale var(--dur-press) var(--ease-settle), box-shadow 280ms var(--ease-settle);
+}
+.waka-first-apple .waka-first-g { width: 18px; height: 18px; }
+.waka-first-apple:active:not(:disabled) { scale: 0.96; }
+.waka-first-apple:focus-visible { outline: none; box-shadow: var(--first-rim); }
+.waka-first-apple:disabled { cursor: default; opacity: 0.6; }
+}

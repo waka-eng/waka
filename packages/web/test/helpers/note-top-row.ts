@@ -43,15 +43,44 @@
  */
 export function pressesInTopRow(root: ParentNode): string[] {
   const top = root.querySelector(".waka-surface-head");
-  /* NO ROW AT ALL IS A FAILURE, NOT AN EMPTY LIST. A page that lost the
-     shared chrome entirely would otherwise read as "nothing to press up
-     there" — the vacuous pass this helper exists to replace, committed by
-     the helper itself. */
-  if (!top) return ["there is no .waka-surface-head on this page at all"];
+  /* A SAVED NOTE HAS NO TOP ROW SINCE 2026-11-30 (founder: a saved
+     inspiration "should match" the save page). Its top is its date line,
+     `.waka-note-day`, and what is asked is the same: anything pressable
+     before it in the note's column, or a header standing over it. */
+  if (!top) {
+    const day = root.querySelector(".waka-note-day");
+    /* NO ROW AND NO DATE LINE IS A FAILURE, NOT AN EMPTY LIST. A page that
+       lost both would otherwise read as "nothing to press up there" — the
+       vacuous pass this helper exists to replace, committed by the helper
+       itself. */
+    if (!day?.parentElement) return ["there is no .waka-surface-head or .waka-note-day on this page at all"];
+    return [...day.parentElement.querySelectorAll<HTMLElement>(
+      'a[href], button, input, select, textarea, [role="button"], [tabindex]',
+    )]
+      .filter((node) => Boolean(day.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_PRECEDING))
+      .map((node) => node.className || node.tagName.toLowerCase());
+  }
   return [...top.querySelectorAll<HTMLElement>(
     'a[href], button, input, select, textarea, [role="button"], [tabindex]',
   )]
     /* the shared "<" and the one right-hand verb are the row's by rule */
     .filter((node) => !node.closest(".jar-note-verb, .waka-surface-right") && !node.classList.contains("waka-surface-back"))
     .map((node) => node.className || node.tagName.toLowerCase());
+}
+
+/**
+ * THE WRITING PAGE HAS NO TOP ROW AT ALL (founder, 2026-11-30: "make [Later]
+ * part of the action bar at the bottom"; nothing in the top corners). What a
+ * person could press above its words: anything pressable that comes before
+ * the day line, or a shared header on it. Empty is the answer wanted.
+ */
+export function pressesAboveTheWords(root: ParentNode): string[] {
+  const page = root.querySelector(".jar-inspiration-composer");
+  if (!page) return ["there is no writing page here"];
+  const day = page.querySelector(".waka-compose-day");
+  if (!day) return ["the page has no day line to read from"];
+  const head = page.querySelector(".waka-surface-head") ? ["a shared header stands over the page"] : [];
+  return [...head, ...[...page.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [role="button"]')]
+    .filter((node) => Boolean(day.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_PRECEDING) && !node.closest(".waka-compose-drop"))
+    .map((node) => node.getAttribute("aria-label") || node.textContent?.trim() || node.tagName.toLowerCase())];
 }

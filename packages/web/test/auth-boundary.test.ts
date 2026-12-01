@@ -209,12 +209,17 @@ async function renderAuthRoutes({
               path: "/login",
               element: loginElement,
             }),
+            /* Public now: signed out it is onboarding's first screen. */
             createElement(Route, {
               path: "/onboarding",
+              element: createElement("main", null, "ONBOARDING"),
+            }),
+            createElement(Route, {
+              path: "/days",
               element: createElement(
                 RequireAuth,
                 null,
-                createElement("main", null, "ONBOARDING"),
+                createElement("main", null, "DAYS DATA"),
               ),
             }),
             createElement(Route, {
@@ -245,107 +250,80 @@ async function renderAuthRoutes({
 }
 
 describe("auth boundary", () => {
-  it("keeps the login page reachable and visible for unauthenticated visitors", async () => {
+  /* THE DOOR IS NOT AN ENTRY ANY MORE (founder, 2026-11-30). `/login` is
+     the calm sign-in beat that onboarding's first screen opens: the creature
+     says "Welcome back.", the ways are pebbles, and email and password unfold
+     in place. There is no Create account here: making an account is the last
+     beat of onboarding, which "New here? Begin" returns to. */
+  it("keeps the sign-in beat reachable for unauthenticated visitors", async () => {
     vi.mocked(fetchCurrentViewer).mockResolvedValue(null);
 
     const container = await renderAuthRoutes({ initialPath: "/login" });
 
-    expect(container.textContent).toContain("Welcome");
-    expect(container.querySelector("#login-tab-login")?.textContent).toBe("Sign in");
+    expect(container.querySelector("h1")?.textContent).toBe("Welcome back.");
+    expect(container.textContent).toContain("Continue with Google");
+    expect(container.textContent).toContain("New here? Begin");
+    expect(container.textContent).not.toContain("Create account");
+    expect(container.querySelector('button[type="submit"]'), "the fields come first again").toBeNull();
     expect(container.textContent).not.toContain("PROTECTED HOME DATA");
   });
 
-  /* Audit f2afcbe2: "Welcome back." greeted people arriving for the first
-     time. Only a browser that has been signed in before is told it is back. */
-  it("greets a first visit plainly and a returning browser as a return", async () => {
+  it("unfolds email and password in place, and folds them back", async () => {
     vi.mocked(fetchCurrentViewer).mockResolvedValue(null);
-    window.localStorage.removeItem("waka.auth.seenHere");
-    let container = await renderAuthRoutes({ initialPath: "/login" });
-    expect(container.querySelector("#login-title")?.textContent).toBe("Welcome.");
-    expect(container.querySelector(".login-subtitle")?.textContent).toContain("WAKA finds patterns");
-    expect(container.textContent).toContain("Google account ID and verified email");
-    expect(container.querySelector('[href="/legal/privacy"]')).not.toBeNull();
-    await act(async () => mountedRoot?.unmount()); mountedRoot = null; container.remove();
-
-    window.localStorage.setItem("waka.auth.seenHere", "1");
-    container = await renderAuthRoutes({ initialPath: "/login" });
-    expect(container.querySelector("#login-title")?.textContent).toBe("Welcome back.");
-    expect(container.querySelector(".login-subtitle")).toBeNull();
-  });
-
-  it("supports expected keyboard navigation for login and signup tabs", async () => {
-    vi.mocked(fetchCurrentViewer).mockResolvedValue(null);
-
     const container = await renderAuthRoutes({ initialPath: "/login" });
-    const loginTab = container.querySelector<HTMLButtonElement>("#login-tab-login");
-    const signupTab = container.querySelector<HTMLButtonElement>("#login-tab-signup");
+    const button = (name: string) => [...container.querySelectorAll("button")].find((node) => node.textContent === name);
 
-    expect(container.querySelector("#login-tabpanel")?.getAttribute("aria-labelledby")).toBe("login-tab-login");
-    expect(loginTab?.getAttribute("aria-selected")).toBe("true");
-    expect(loginTab?.tabIndex).toBe(0);
-    expect(signupTab?.tabIndex).toBe(-1);
-
-    await act(async () => {
-      loginTab?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
-    });
+    await act(async () => { button("Use email and password")?.click(); });
     await flushReactWork();
-
-    expect(container.querySelector("#login-tabpanel")?.getAttribute("aria-labelledby")).toBe("login-tab-signup");
-    expect(container.querySelector<HTMLButtonElement>("#login-tab-signup")?.getAttribute("aria-selected")).toBe("true");
-    expect(container.querySelector<HTMLButtonElement>("#login-tab-signup")?.tabIndex).toBe(0);
-    expect(document.activeElement).toBe(container.querySelector("#login-tab-signup"));
-    expect(container.textContent).toContain("Create account");
-
-    await act(async () => {
-      signupTab?.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
-    });
-    await flushReactWork();
-
-    expect(container.querySelector("#login-tabpanel")?.getAttribute("aria-labelledby")).toBe("login-tab-login");
-    expect(container.querySelector<HTMLButtonElement>("#login-tab-login")?.getAttribute("aria-selected")).toBe("true");
-    expect(document.activeElement).toBe(container.querySelector("#login-tab-login"));
-
-    await act(async () => {
-      loginTab?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
-    });
-    await flushReactWork();
-
-    expect(container.querySelector("#login-tabpanel")?.getAttribute("aria-labelledby")).toBe("login-tab-signup");
-    expect(container.querySelector<HTMLButtonElement>("#login-tab-signup")?.getAttribute("aria-selected")).toBe("true");
-    expect(document.activeElement).toBe(container.querySelector("#login-tab-signup"));
-
-    await act(async () => {
-      signupTab?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
-    });
-    await flushReactWork();
-
-    expect(container.querySelector("#login-tabpanel")?.getAttribute("aria-labelledby")).toBe("login-tab-login");
-    expect(container.querySelector<HTMLButtonElement>("#login-tab-login")?.getAttribute("aria-selected")).toBe("true");
-    expect(document.activeElement).toBe(container.querySelector("#login-tab-login"));
-  });
-
-  it("asks only email and password at the door", async () => {
-    // The pre-submit selector is BACK (founder, 2026-08-31, reversing
-    // 2026-08-22): the choice drives what language the memory itself is
-    // written in, so it belongs before the first keep.
-    vi.mocked(fetchCurrentViewer).mockResolvedValue(null);
-
-    const container = await renderAuthRoutes({ initialPath: "/login" });
-    const signupTab = container.querySelector<HTMLButtonElement>("#login-tab-signup");
-
-    await act(async () => {
-      signupTab?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flushReactWork();
-
-    expect(container.textContent).toContain("Start saving what moves you.");
-    expect(container.textContent).toContain("Continue with Google");
-    /* EMAIL AND PASSWORD ONLY (founder, 2026-11-26): the name and language
-       are asked by onboarding's set-up step, not at the door. */
-    expect(container.querySelector('select[name="preferredLocale"]'), "the language came back to the door").toBeNull();
-    expect(container.querySelector('input[name="name"]'), "the name came back to the door").toBeNull();
     expect(container.querySelector('input[name="email"]')).not.toBeNull();
-    expect(container.querySelector('input[name="password"]')).not.toBeNull();
+    expect(container.querySelector('button[type="submit"]')?.textContent).toBe("Sign in");
+
+    await act(async () => { button("Fewer options")?.click(); });
+    await flushReactWork();
+    /* folded, not thrown away: the fields are hidden and keep what was typed */
+    expect(container.querySelector<HTMLElement>(".onb-unfold")?.hidden).toBe(true);
+    expect(button("Use email and password")).toBeDefined();
+  });
+
+  it("honours returnTo after signing in with email and password", async () => {
+    vi.mocked(fetchCurrentViewer).mockResolvedValue(null);
+    vi.mocked(login).mockResolvedValue(cachedViewer);
+    const container = await renderAuthRoutes({ initialPath: "/login?returnTo=%2Fdays" });
+    await act(async () => { [...container.querySelectorAll("button")].find((node) => node.textContent === "Use email and password")?.click(); });
+    await flushReactWork();
+    const form = container.querySelector<HTMLFormElement>("form")!;
+    const set = (name: string, value: string) => {
+      const input = form.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    await act(async () => { set("email", "cached@example.com"); set("password", "synthetic-only"); });
+    await act(async () => { form.requestSubmit(); });
+    await flushReactWork();
+    await flushReactWork();
+    expect(container.textContent).toContain("DAYS DATA");
+  });
+
+  /* An existing account that signs in is not onboarded again. */
+  it("sends an onboarded account that signs in home, not to onboarding", async () => {
+    vi.mocked(fetchCurrentViewer).mockResolvedValue(null);
+    vi.mocked(login).mockResolvedValue(cachedViewer);
+    const container = await renderAuthRoutes({ initialPath: "/login" });
+    await act(async () => { [...container.querySelectorAll("button")].find((node) => node.textContent === "Use email and password")?.click(); });
+    await flushReactWork();
+    const form = container.querySelector<HTMLFormElement>("form")!;
+    for (const [name, value] of [["email", "cached@example.com"], ["password", "synthetic-only"]] as const) {
+      const input = form.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    }
+    await act(async () => { form.requestSubmit(); });
+    await flushReactWork();
+    await flushReactWork();
+    expect(container.textContent).toContain("PROTECTED HOME DATA");
+    expect(container.textContent).not.toContain("ONBOARDING");
   });
 
   it("renders the standalone SignupForm with email and password only", async () => {
@@ -361,15 +339,24 @@ describe("auth boundary", () => {
     expect(container.textContent).toContain("Create account");
   });
 
-  it("clears the cache and routes home visitors to login when /auth/me returns nobody", async () => {
+  /* A VISITOR WHO SIMPLY ARRIVES MEETS ONBOARDING (founder, 2026-11-30), not
+     the sign-in beat; a link that needs an account still goes to sign in. */
+  it("clears the cache and lands a visitor at / on onboarding when /auth/me returns nobody", async () => {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(cachedViewer));
     vi.mocked(fetchCurrentViewer).mockResolvedValue(null);
 
     const container = await renderAuthRoutes({ initialPath: "/" });
 
-    expect(container.querySelector("#login-title")).not.toBeNull();
+    expect(container.textContent).toContain("ONBOARDING");
     expect(container.textContent).not.toContain("PROTECTED HOME DATA");
     expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  it("sends a deep link that needs an account to the sign-in beat", async () => {
+    vi.mocked(fetchCurrentViewer).mockResolvedValue(null);
+    const container = await renderAuthRoutes({ initialPath: "/days" });
+    expect(container.querySelector("h1")?.textContent).toBe("Welcome back.");
+    expect(container.textContent).not.toContain("DAYS DATA");
   });
 
   it("does not treat a cached viewer as authenticated when initial /auth/me fails", async () => {
@@ -378,7 +365,7 @@ describe("auth boundary", () => {
 
     const container = await renderAuthRoutes({ initialPath: "/" });
 
-    expect(container.querySelector("#login-title")).not.toBeNull();
+    expect(container.textContent).toContain("ONBOARDING");
     expect(container.textContent).not.toContain("PROTECTED HOME DATA");
     expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
   });

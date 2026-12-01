@@ -4,7 +4,7 @@ import { sql } from 'drizzle-orm';
 import type { CreateScheduleCommandInput } from '@aws-sdk/client-scheduler';
 import { backgroundJobTypeValues, type BackgroundJob } from '../db/index.js';
 import { getDb } from './db.js';
-import { signalDerivationSlotAvailable, STALE_LOCK_SECONDS } from './queue.js';
+import { rerunRunAfter, signalDerivationSlotAvailable, STALE_LOCK_SECONDS, WITHOUT_RERUN_AFTER } from './queue.js';
 import { recordOperationalFault } from './operational-fault.js';
 import { BackgroundJobHeldError } from './background-job-hold.js';
 import { embeddingPolicyWaitBlocked } from './embedding-policy-wait.js';
@@ -167,7 +167,8 @@ export async function prepareBackgroundJobWake(value: unknown, now = new Date())
       status=CASE WHEN rerun_requested THEN 'pending'::background_job_status ELSE 'failed'::background_job_status END,
       attempts=CASE WHEN rerun_requested THEN 0 ELSE attempts END,
       locked_at=CASE WHEN rerun_requested THEN NULL ELSE locked_at END,
-      run_after=CASE WHEN rerun_requested THEN ${at}::timestamptz ELSE run_after END,
+      run_after=CASE WHEN rerun_requested THEN ${rerunRunAfter(sql`${at}::timestamptz`)} ELSE run_after END,
+      payload=${WITHOUT_RERUN_AFTER},
       last_error=CASE WHEN rerun_requested THEN NULL ELSE 'abandoned_lease: the final attempt did not finish before lease expiry' END,
       rerun_requested=false,result=NULL,updated_at=${at}::timestamptz
       WHERE id=${wake.id}::uuid AND profile_id=${wake.profileId}::uuid AND status='running'

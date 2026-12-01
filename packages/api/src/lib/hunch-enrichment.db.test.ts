@@ -1,10 +1,11 @@
-/** A HUNCH FOR A SAVE WITH NO TYPED WORDS, ASKED ONCE (code review, 2026-11-28).
+/** A HUNCH FOR A SAVE WITH NO TYPED WORDS, ONCE ITS READ LANDS (code review,
+ * 2026-11-28; one profile job since round 4, 2026-11-29).
  *
  * WHAT THIS MOCKS, AND WHY: nothing; the enqueue runs on real disposable SQL
  * through the queue's own connection, pointed at the test schema. */
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
-import { claimReadingHarness, enqueueHunchAfterEnrichment, enqueueTopOfMindRefresh } from './queue.js';
+import { claimReadingHarness, enqueueHunchAfterEnrichment, enqueueTopOfMindRefresh, hunchJobKey } from './queue.js';
 
 let t: TestDatabase, originalUrl: string, profileId: string, saveId: string;
 beforeAll(async () => {
@@ -20,17 +21,29 @@ beforeEach(async () => {
   const [account] = await t.sql`INSERT INTO accounts(email) VALUES ('enriched@example.test') RETURNING id`;
   const [profile] = await t.sql`INSERT INTO profiles(account_id,type,name) VALUES (${account.id},'human','Reader') RETURNING id`;
   profileId = profile.id as string;
-  const [save] = await t.sql`INSERT INTO inspirations(profile_id,text,kind) VALUES (${profileId},'','image') RETURNING id`;
-  saveId = save.id as string;
+  saveId = await photo(new Date(Date.now() - 24 * 60 * 60 * 1000));
 });
+/** An app photo saved without typed words, its reading ready. */
+async function photo(at: Date): Promise<string> {
+  const [save] = await t.sql`INSERT INTO inspirations(profile_id,text,kind,created_at) VALUES (${profileId},'','image',${at.toISOString()}::timestamptz) RETURNING id`;
+  await t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,enrichment_status,enrichment_kind,enrichment_text)
+    VALUES (${profileId},${save.id},'image','https://example.test/a.jpg','ready','image_description','Image: a bench by the river')`;
+  return save.id as string;
+}
 const jobs = () => t.sql`SELECT status::text, idempotency_key FROM background_jobs WHERE type='generate_hunch' AND profile_id=${profileId}`;
 
-it('asks once per save, and never resets a hunch job that already ran', async () => {
+it("joins the profile's one window for a save the hunch reads, and asks nothing for one it no longer reads", async () => {
   expect(await enqueueHunchAfterEnrichment(profileId, saveId)).not.toBeNull();
-  expect(await enqueueHunchAfterEnrichment(profileId, saveId)).toBeNull();
-  await t.sql`UPDATE background_jobs SET status='succeeded' WHERE type='generate_hunch'`;
-  expect(await enqueueHunchAfterEnrichment(profileId, saveId)).toBeNull();
-  expect(await jobs()).toEqual([{ status: 'succeeded', idempotency_key: `generate_hunch:${profileId}:enriched:${saveId}` }]);
+  // A second read of the same save joins the same pending run.
+  expect((await enqueueHunchAfterEnrichment(profileId, saveId))?.created).toBe(false);
+  expect(await t.sql`SELECT status::text, idempotency_key FROM background_jobs WHERE type='generate_hunch'`)
+    .toEqual([{ status: 'pending', idempotency_key: hunchJobKey(profileId) }]);
+  // Twenty newer saves with material push an old photo out of what a hunch reads.
+  const old = await photo(new Date(Date.now() - 48 * 60 * 60 * 1000));
+  await t.sql`INSERT INTO inspirations(profile_id,text) SELECT ${profileId}::uuid, 'a newer save ' || n FROM generate_series(1, 20) n`;
+  await t.sql`UPDATE background_jobs SET status='succeeded' WHERE idempotency_key=${hunchJobKey(profileId)}`;
+  expect(await enqueueHunchAfterEnrichment(profileId, old)).toBeNull();
+  expect(await t.sql`SELECT status::text FROM background_jobs WHERE type='generate_hunch'`).toEqual([{ status: 'succeeded' }]);
 });
 
 it('asks nothing once a reading shows something', async () => {

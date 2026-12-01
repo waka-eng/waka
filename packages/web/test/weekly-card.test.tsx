@@ -2,11 +2,13 @@
 /**
  * YOUR WEEK, IN ONE LINE (insight goal, phase 5, 2026-11-26).
  *
- * The creature offers the week once, in the reading's place; See it opens a
+ * The creature offers the week as its own line, the one after the reading
+ * (never in the reading's place: 2026-11-29, the first load of a week opened
+ * on the offer and only a reload brought the reading back); See it opens a
  * card with the line and the week it covers; Share sends the line alone.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): through `helpers/render-home`,
- * `lib/data` (one save, no reading), `lib/api` (the verbs a mounted world
+ * `lib/data` (one save, and a reading when a case sets one), `lib/api` (the verbs a mounted world
  * asks for on boot, and `fetchWeeklyLine`, the server's answer for the
  * week), `lib/auth-context` (a signed-in owner) and the canvas
  * (`helpers/canvas-stub`, plus a stand-in `toBlob` and object URL, which
@@ -21,8 +23,11 @@ import { fetchWeeklyLine } from '../src/lib/api';
 import { weekRange } from '../src/components/WeeklyCard';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [{ id: 'one', text: 'Walked home the long way.', daysAgo: 1 }] }));
+const READ = vi.hoisted(() => ({ body: null as string | null }));
 const WEEK = { week: { from: '2026-11-20T12:00:00.000Z', to: '2026-11-26T12:00:00.000Z' }, line: 'Making the next step small enough to take.', saveIds: ['one', 'two'] };
-vi.mock('../src/lib/data', async (original) => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS) }));
+vi.mock('../src/lib/data', async (original) => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
+  loadTopOfMind: async (profile?: string) => READ.body === null ? null : { id: 'reading-1', profileId: profile ?? 'profile-viewer', version: 1, reason: 'regenerated', createdMs: Date.now(),
+    entries: [{ id: 'entry-one', type: 'hypothesis', body: READ.body, belief: null, prompt: null, locked: false, pinned: true, dismissed: false, sortOrder: 0, citedSignals: [], createdMs: Date.now() }] } }));
 vi.mock('../src/lib/api', async (original) => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
   fetchWeeklyLine: vi.fn(async () => null) }));
 vi.mock('../src/lib/auth-context', async (original) => {
@@ -39,15 +44,76 @@ beforeAll(() => {
   HTMLCanvasElement.prototype.toBlob = function toBlob(done: BlobCallback) { done(new Blob(['png'], { type: 'image/png' })); };
   URL.createObjectURL = () => 'blob:week'; URL.revokeObjectURL = () => undefined;
 });
-beforeEach(() => { localStorage.clear(); vi.mocked(fetchWeeklyLine).mockReset().mockResolvedValue(null); });
+beforeEach(() => { READ.body = null; localStorage.clear(); vi.mocked(fetchWeeklyLine).mockReset().mockResolvedValue(null); });
 afterEach(() => { world?.unmount(); world = undefined; document.querySelector('.waka-week')?.remove(); });
 async function settle() { for (let turn = 0; turn < 8; turn += 1) { await world!.step(50); await act(async () => { await Promise.resolve(); }); } }
 const bubbles = () => [...world!.container.querySelectorAll('.jar-char-bubble')].map(node => node.textContent ?? '');
+const dots = () => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-line-go')];
+const READING = 'You keep taking the long way home.';
+/** Steps the creature to the line a dot names, through its dissolve. */
+async function toLine(index: number) {
+  await act(async () => dots()[index]!.click());
+  for (let turn = 0; turn < 4; turn += 1) { await world!.step(40); await act(async () => { await Promise.resolve(); }); }
+}
+const weekOffer = () => [...world!.container.querySelectorAll<HTMLElement>('.jar-char-bubble')].find(node => node.textContent?.includes('Your week, in one line.'));
+
+it('opens on the reading, and the week is the next line, never in its place', async () => {
+  READ.body = READING;
+  vi.mocked(fetchWeeklyLine).mockResolvedValue(WEEK);
+  world = await mountWorld(FACTS); await settle();
+  expect(bubbles().some(text => text.includes(READING)), 'the reading was not the first line').toBe(true);
+  expect(weekOffer(), 'the week took the reading\'s place on load').toBeUndefined();
+  /* One more dot while there is a week to offer, right after the reading's. */
+  const withWeek = dots().length;
+  expect(dots()[0]!.getAttribute('aria-current')).toBe('true');
+  await toLine(1);
+  expect(weekOffer(), 'the week is not the line after the reading').toBeTruthy();
+  expect(bubbles().some(text => text.includes(READING)), 'the reading stayed beside the week').toBe(false);
+  world.unmount();
+  /* Seen once, it is made once: the next load of the same week has no week line. */
+  world = await mountWorld(FACTS); await settle();
+  expect(bubbles().some(text => text.includes(READING))).toBe(true);
+  expect(dots().length, 'the week was offered again after it was seen').toBe(withWeek - 1);
+});
+
+it('keeps the week up until the person moves on, then the reading comes back', async () => {
+  READ.body = READING;
+  vi.mocked(fetchWeeklyLine).mockResolvedValue(WEEK);
+  world = await mountWorld(FACTS); await settle();
+  const timers = vi.spyOn(window, 'setTimeout');
+  try {
+    await toLine(1);
+    expect(weekOffer()).toBeTruthy();
+    /* No return timer is armed for the week (the other lines keep theirs). */
+    expect(timers.mock.calls.some(([, ms]) => ms === 6000), 'the week is put back on a timer').toBe(false);
+  } finally { timers.mockRestore(); }
+  /* A press on the bubble itself is not a way away. */
+  await act(async () => weekOffer()!.dispatchEvent(new Event('pointerdown', { bubbles: true })));
+  expect(weekOffer(), 'a press on the week put it away').toBeTruthy();
+  /* A press anywhere else puts the reading back. */
+  await act(async () => document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })));
+  await settle();
+  expect(weekOffer(), 'a press away left the week up').toBeUndefined();
+  expect(bubbles().some(text => text.includes(READING))).toBe(true);
+});
+
+it('keeps a week nobody stepped to for the next load of that week', async () => {
+  READ.body = READING;
+  vi.mocked(fetchWeeklyLine).mockResolvedValue(WEEK);
+  world = await mountWorld(FACTS); await settle();
+  const withWeek = dots().length;
+  world.unmount();
+  world = await mountWorld(FACTS); await settle();
+  expect(dots().length, 'an unseen week was spent by a load').toBe(withWeek);
+  await toLine(1);
+  expect(weekOffer()).toBeTruthy();
+});
 
 it('offers the week once, opens it as a card, and shares the line alone', async () => {
   vi.mocked(fetchWeeklyLine).mockResolvedValue(WEEK);
   world = await mountWorld(FACTS); await settle();
-  const offer = [...world.container.querySelectorAll<HTMLElement>('.jar-char-bubble')].find(node => node.textContent?.includes('Your week, in one line.'));
+  await toLine(1);
+  const offer = weekOffer();
   expect(offer, 'the creature did not offer the week').toBeTruthy();
   await act(async () => offer!.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle();
   /* The picture is the first principle's reveal: its own words, in order,
@@ -79,6 +145,11 @@ it('offers nothing when the week has nothing true to say', async () => {
   world = await mountWorld(FACTS); await settle();
   expect(vi.mocked(fetchWeeklyLine)).toHaveBeenCalled();
   expect(bubbles().some(text => text.includes('Your week, in one line.'))).toBe(false);
+  /* and no dot for it: the reading, then the lines there always are */
+  for (let index = 1; index < dots().length; index += 1) {
+    await toLine(index);
+    expect(weekOffer(), `line ${index + 1} offered a week with nothing to say`).toBeUndefined();
+  }
 });
 
 it('says a week across a month, and in Korean its own way', () => {

@@ -26,13 +26,14 @@
  */
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 
-import { t, type SupportedLocale } from "../../lib/locales";
+import { supportedLocales, t, type SupportedLocale } from "../../lib/locales";
 import type { MessageKey } from "../../lib/i18n";
 import { WALK_MS } from "../../character/walk";
 import { OWNER_BEING } from "../../character/body";
 import { WalkingCompanion } from "../WalkingCompanion";
 import { CreatureSlot, type SlotLook } from "./CreatureStage";
 import { Dots, Glyph } from "./Creature";
+import { SayBubble } from "./SayBubble";
 
 const PLATE_W = 390;
 const PLATE_H = 752;
@@ -83,14 +84,14 @@ const ARRIVED = `${(SET_OFF_MS + WALK_MS) / 1000}s`;
 
 interface Light { left: number; top: number; size: number; colour: string; glow: string; animation: string; dx?: string; d?: string }
 const rise = (at: number, dx: string, delay: number, colour: string): Light =>
-  ({ left: at, top: 696, size: 12, colour, glow: `0 0 18px ${colour}`, dx, animation: `onb-rise 2.4s ease-out ${SETTLE + delay}s infinite` });
+  ({ left: at, top: 696, size: 12, colour, glow: `0 0 18px ${colour}`, dx, animation: `onb-rise 2.4s var(--ease-settle) ${SETTLE + delay}s infinite` });
 const orbit = (d: string, size: number, duration: string, delay: string, colour: string): Light =>
   ({ left: 190, top: 300, size, colour, glow: `0 0 14px ${colour}`, d,
-    animation: `onb-orbit ${duration} linear ${delay} infinite, onb-thin 6s ${SETTLE}s infinite alternate` });
+    animation: `onb-orbit ${duration} linear ${delay} infinite, onb-thin 6s var(--ease-settle) ${SETTLE}s infinite alternate` });
 const GATHER: Light = { left: 189, top: 196, size: 14, colour: "#fff7e6", glow: "0 0 30px 8px rgba(255,240,210,0.6)",
-  animation: `onb-gather 6s ease-out ${SETTLE}s infinite alternate` };
+  animation: `onb-gather 6s var(--ease-settle) ${SETTLE}s infinite alternate` };
 const PASS: Light = { left: 150, top: 324, size: 12, colour: "#fff6e4", glow: "0 0 22px 4px rgba(255,240,210,0.7)",
-  animation: `onb-pass 5s ease-in-out ${ARRIVED} infinite alternate both` };
+  animation: `onb-pass 5s var(--ease-settle) ${ARRIVED} infinite alternate both` };
 
 /** Each prop's light in beats B, C and D; null is gone, into the creature. */
 const LIGHTS: Array<[Light | null, Light | null, Light | null]> = [
@@ -112,7 +113,7 @@ function prop(index: number, beat: number): CSSProperties {
   if (beat === 0) {
     const c = CARDS[index]!;
     return { left: c.left, top: c.top, width: c.w, height: c.h, borderRadius: 10, background: c.ground,
-      ["--r" as string]: c.r, animation: `onb-sink ${c.sink} ease-in ${c.delay} infinite alternate`, opacity: 1 };
+      ["--r" as string]: c.r, animation: `onb-sink ${c.sink} var(--ease-settle) ${c.delay} infinite alternate`, opacity: 1 };
   }
   const light = LIGHTS[index]![beat - 1];
   if (!light) {
@@ -135,7 +136,19 @@ const TEXT: Array<{ top: number; title: MessageKey; body?: MessageKey }> = [
 ];
 const CARD_WORDS: MessageKey[] = ["onboardingPileNotes", "onboardingPileScreenshot", "onboardingPileReadLater", "onboardingPileVoiceMemo", "onboardingPileSavedPost"];
 
-export function OnboardingIntro({ locale, onDone }: { locale: SupportedLocale; onDone: () => void }): JSX.Element {
+/**
+ * THE FIRST SCREEN ANYBODY SEES (founder, 2026-11-30: "the experience to be
+ * going through the onboarding first"). Signed out, beat A is also the
+ * hello: the creature says "Hi. I'm WAKA.", the language sits quietly top
+ * right (it relabels everything, so it comes first), the act is Begin, and
+ * the ONLY way to sign in is the quiet line at the foot.
+ */
+export interface IntroWelcome {
+  onLocale: (locale: SupportedLocale) => void;
+  onSignIn: () => void;
+}
+
+export function OnboardingIntro({ locale, onDone, welcome }: { locale: SupportedLocale; onDone: () => void; welcome?: IntroWelcome }): JSX.Element {
   const say = (key: MessageKey) => t(locale, key);
   const [beat, setBeat] = useState(0);
   const [leaving, setLeaving] = useState(false);
@@ -190,8 +203,8 @@ export function OnboardingIntro({ locale, onDone }: { locale: SupportedLocale; o
     <main className={`onb onb-intro${leaving ? " onb-intro--leaving" : ""}`} data-beat={beat}
       onPointerDown={down} onPointerUp={up} onPointerCancel={() => { start.current = null; }}>
       <span className="onb-intro-glow" aria-hidden="true" />
-      {last ? null : <button type="button" className="onb-skip" onClick={skip} disabled={leaving}
-        onPointerDown={event => event.stopPropagation()}>{say("onboardingSkip")}</button>}
+      {/* NOTHING IN THE CORNERS (founder, 2026-11-30): the language and Skip
+          sit in the foot, beside the act they belong with. */}
       <div className="onb-stage">
         <div className="onb-fit" ref={ref}>
           <div className="onb-plate" style={{ ["--onb-fit" as string]: fit }}>
@@ -208,6 +221,11 @@ export function OnboardingIntro({ locale, onDone }: { locale: SupportedLocale; o
                 </div>
               ))}
             </div>
+            {welcome ? (
+              <div className="onb-hello" data-on={beat === 0 ? "" : undefined} aria-hidden={beat === 0 ? undefined : true}>
+                <SayBubble say="hello"><p>{say("onboardingHello")}</p></SayBubble>
+              </div>
+            ) : null}
             <CreatureSlot size={here.size} eyes={here.eyes} motion={here.motion} place={beat}
               style={{ position: "absolute", left: here.left, top: here.top }} />
             {walker ? (
@@ -232,10 +250,39 @@ export function OnboardingIntro({ locale, onDone }: { locale: SupportedLocale; o
           </div>
         </div>
         <div className="onb-foot onb-intro-foot">
-          <Dots count={BEATS} on={beat + 1} />
-          <button type="button" className="onb-go" onClick={forward} disabled={leaving}>
-            {last ? say("onboardingStart") : say("onboardingNext")}
+          <Dots count={BEATS} on={beat + 1} className="onb-dots--center" />
+          {/* The language sits just above Begin on the first screen (it
+              relabels everything, so it is chosen before anything else); its
+              room is kept on every beat so the plate never changes size. */}
+          {welcome ? (
+            <div className={`onb-lang${beat === 0 ? "" : " onb-quiet--gone"}`} role="radiogroup" aria-label={say("profileLanguageLabel")}
+              aria-hidden={beat === 0 ? undefined : true} onPointerDown={event => event.stopPropagation()}>
+              {supportedLocales.map((option, at) => (
+                <span key={option.code} className="onb-lang-item">
+                  {at ? <span className="onb-lang-dot" aria-hidden="true">·</span> : null}
+                  <button type="button" role="radio" lang={option.code} aria-checked={locale === option.code}
+                    className={`onb-lang-choice${locale === option.code ? " onb-lang-choice--on" : ""}`}
+                    tabIndex={beat === 0 ? undefined : -1} disabled={beat !== 0}
+                    onClick={() => welcome.onLocale(option.code)}>{option.nativeLabel}</button>
+                </span>
+              ))}
+            </div>
+          ) : null}
+          <button type="button" className="onb-peb onb-peb--lit" onClick={forward} disabled={leaving}
+            onPointerDown={event => event.stopPropagation()}>
+            {last ? say("onboardingStart") : welcome && beat === 0 ? say("onboardingBegin") : say("onboardingNext")}
           </button>
+          {/* ONE QUIET LINE UNDER THE PEBBLE, never a corner: the sign-in line
+              on the first screen, Skip on the beats after it, and nothing
+              (its room kept) beside Start. */}
+          {welcome && beat === 0 ? (
+            <button type="button" className="onb-quiet" onClick={welcome.onSignIn} disabled={leaving}
+              onPointerDown={event => event.stopPropagation()}>{say("onboardingSignInLine")}</button>
+          ) : (
+            <button type="button" className={`onb-quiet onb-skip${last ? " onb-quiet--gone" : ""}`} onClick={skip}
+              disabled={leaving || last} aria-hidden={last ? true : undefined} tabIndex={last ? -1 : undefined}
+              onPointerDown={event => event.stopPropagation()}>{say("onboardingSkip")}</button>
+          )}
         </div>
       </div>
     </main>

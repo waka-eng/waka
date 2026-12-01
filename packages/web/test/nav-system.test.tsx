@@ -68,38 +68,11 @@ const c = () => world!.container;
 /** Headers on screen: not inside something hidden or inert. */
 const headers = () => [...c().querySelectorAll<HTMLElement>('.waka-surface-head')]
   .filter(node => !node.closest('[hidden], [aria-hidden="true"], [inert]'));
-const topBack = () => headers().at(-1)?.querySelector<HTMLButtonElement>('.waka-surface-back') ?? null;
-function seen(node: Element): string {
-  const copy = node.cloneNode(true) as Element;
-  copy.querySelectorAll('.sr-only').forEach(part => part.remove());
-  return copy.textContent?.trim() ?? '';
-}
-
-/** The one header rule, said once and asked of every surface. */
-function expectOneHeader(what: string, { homeBar = false } = {}) {
-  const heads = headers();
-  expect(heads, `${what}: not exactly one shared header on screen`).toHaveLength(1);
-  const head = heads[0]!;
-  const backs = head.querySelectorAll<HTMLButtonElement>('.waka-surface-back');
-  expect(backs, `${what}: not exactly one "<"`).toHaveLength(1);
-  const glyph = backs[0]!;
-  expect(head.firstElementChild, `${what}: the "<" is not on the left`).toBe(glyph);
-  expect(['Back', 'Close'], `${what}: the "<" is named ${glyph.getAttribute('aria-label')}`).toContain(glyph.getAttribute('aria-label'));
-  expect(seen(glyph), `${what}: a word is written beside the "<"`).toBe('');
-  /* no "Back" or "Home" written anywhere in the row but the title */
-  const row = head.cloneNode(true) as Element;
-  row.querySelectorAll('.sr-only, .waka-surface-title').forEach(part => part.remove());
-  expect(row.textContent ?? '', `${what}: "Back" or "Home" is written in the header`).not.toMatch(/\b(Back|Home)\b/);
-  const right = head.querySelector('.waka-surface-right');
-  expect(right?.children.length ?? 0, `${what}: more than one thing on the right`).toBeLessThanOrEqual(1);
-  /* No other way back on screen: no floating "<", no "⌄ Home", no foot "Back". */
-  expect(c().querySelector('.waka-page-back, .waka-stream-home, .waka-page-aside, .waka-sheet-back'), `${what}: an old way back came back`).toBeNull();
-  expect(c().querySelector('.waka-corners'), `${what}: the corners stand over a surface that is not home`).toBeNull();
-  if (homeBar) expect(c().querySelector('.waka-home-bar'), `${what}: the home bar left the sheet that rises from it`).not.toBeNull();
-  else expect(c().querySelector('.waka-home-bar'), `${what}: the home bar stands on a page`).toBeNull();
-  return glyph;
-}
-
+/* A chat and the chats list have no header since 2026-11-30: their way out
+   is "Back to now" in the bar at their foot. A saved note's is "Back" in its
+   bar, as on the writing page (founder, 2026-11-30). */
+const barBack = () => c().querySelector<HTMLButtonElement>('.chat-back-now, .waka-note-bar--saved .waka-compose-back');
+const topBack = () => headers().at(-1)?.querySelector<HTMLButtonElement>('.waka-surface-back') ?? barBack();
 async function openSavedNote() {
   world = await mountWorld(FACTS, { initialEntries: ['/?open=saves'], routerTools: <RouterTools /> }); await settle();
   await act(async () => c().querySelector<HTMLButtonElement>('.waka-list-row')!.click()); await settle();
@@ -112,38 +85,18 @@ async function openChatFromPastChats() {
 async function openPastChatsFromAChat() {
   world = await mountWorld(FACTS, { routerTools: <RouterTools /> }); await settle();
   await pressHomeBar(c(), 'Chat'); await settle();
-  await act(async () => c().querySelector<HTMLButtonElement>('.waka-surface-right .waka-surface-act')!.click()); await settle();
+  await act(async () => c().querySelector<HTMLButtonElement>('.chat-past')!.click()); await settle();
 }
 async function openAt(address: string) {
   world = await mountWorld(FACTS, { initialEntries: [address], routerTools: <RouterTools /> }); await settle();
 }
 
-/* EVERY PAGE AND SHEET: [what, how to get there, its "<" name, its title, home bar under it]. */
-const SURFACES: Array<[string, () => Promise<void>, 'Back' | 'Close', RegExp | null, boolean]> = [
-  ['the Kept list', () => openAt('/?open=saves'), 'Close', /^Inspirations/, false],
-  ['Past chats', () => openAt('/?open=conversations'), 'Close', /^Past chats$/, false],
-  ['a new chat', () => openAt('/chat/new'), 'Close', /^$/, false],
-  ['a chat from Past chats', openChatFromPastChats, 'Close', /^$/, false],
-  ['Past chats from a chat', openPastChatsFromAChat, 'Close', /^Past chats$/, false],
-  /* Your own name is not said on your own pages (audit, 2026-11-26): the
-     moment alone. An agent's pages say whose. */
-  /* The notepad's moment stands in its free top right corner (founder,
-     2026-11-26: "put date on top right corner"), so its middle is empty. */
-  ['the notepad', () => openAt('/?compose=1'), 'Close', /^$/, false],
-  ['a saved note', openSavedNote, 'Back', /^[A-Z][a-z]{2} \d+, \d+:\d\d [AP]M$/, false],
-  /* Principles' way home is the shared "<" on its own strip (founder,
-     2026-11-26); it is tested in home-navigation. */
-];
-
+/* EVERY PAGE AND SHEET. The table that asked each for the one header is
+   empty since 2026-11-30: the days card, a chat, the chats list, the writing
+   page and a saved note each leave by a word at their foot, held in their
+   own describes below. Principles' way home is the shared "<" on its own
+   strip (founder, 2026-11-26); it is tested in home-navigation. */
 describe('every page and sheet draws the one header', () => {
-  it.each(SURFACES)('%s', async (what, open, name, title, homeBar) => {
-    await open();
-    const glyph = expectOneHeader(what, { homeBar });
-    expect(glyph.getAttribute('aria-label'), `${what}: the "<" says the wrong thing for what it does`).toBe(name);
-    const shown = headers()[0]!.querySelector('h2.waka-surface-title:not(.sr-only)')?.textContent ?? '';
-    expect(shown, `${what}: the title`).toMatch(title);
-  });
-
   it('home has no header, and is the one place the corners and the home bar stand', async () => {
     await openAt('/');
     expect(headers(), 'a header stands on home').toHaveLength(0);
@@ -151,17 +104,81 @@ describe('every page and sheet draws the one header', () => {
     expect(c().querySelector('.waka-home-bar'), 'the home bar left home').not.toBeNull();
   });
 
-  it('keeps one word top right on a chat (Past chats) and none on the notepad or the list', async () => {
+  it('keeps Past chats under a chat\'s creature, and no word top right on the notepad or the list', async () => {
     await openAt('/chat/new');
-    expect(headers()[0]!.querySelector('.waka-surface-right')?.textContent).toBe('Past chats');
-    world!.unmount();
-    await openAt('/?compose=1');
-    const right = headers()[0]!.querySelector('.waka-surface-right');
-    expect(right?.querySelector('button'), 'the save flow offers a word top right').toBeNull();
-    expect(right?.querySelector('.waka-surface-when')?.textContent, 'the notepad\'s moment is not in its top right corner').toMatch(/^[A-Z][a-z]{2} \d+, \d+:\d\d [AP]M$/);
+    expect(c().querySelector('.chat-creature .chat-past')?.textContent).toBe('Past chats');
     world!.unmount();
     await openAt('/?open=saves');
-    expect(headers()[0]!.querySelector('.waka-surface-right')?.textContent ?? '', 'the bar\'s Save is the one way to save').toBe('');
+    expect(headers(), 'the days card grew a header, and with it a top right word').toHaveLength(0);
+  });
+});
+
+/* NO CORNERS ON A CHAT OR THE CHATS LIST (founder, 2026-11-30: "most
+   actions are usually in the center or towards the bottom"): no header, and
+   one way out, "Back to now", in the floating bar at the foot. */
+const CHAT_SURFACES: Array<[string, () => Promise<void>, RegExp | null]> = [
+  ['Past chats', () => openAt('/?open=conversations'), /^Past chats$/],
+  ['a new chat', () => openAt('/chat/new'), null],
+  ['a chat from Past chats', openChatFromPastChats, null],
+  ['Past chats from a chat', openPastChatsFromAChat, /^Past chats$/],
+];
+describe('a chat and the chats list leave by Back to now at their foot', () => {
+  it.each(CHAT_SURFACES)('%s', async (what, open, title) => {
+    await open();
+    expect(headers(), `${what}: a header came back`).toHaveLength(0);
+    expect(c().querySelector('.waka-surface-back'), `${what}: a corner X came back`).toBeNull();
+    const ways = c().querySelectorAll<HTMLButtonElement>('.chat-back-now');
+    expect(ways, `${what}: not exactly one Back to now`).toHaveLength(1);
+    expect(ways[0]!.textContent, `${what}: the way out does not say Back`).toBe('Back');
+    expect(c().querySelector('.waka-page-back, .waka-stream-home, .waka-page-aside, .waka-sheet-back'), `${what}: an old way back came back`).toBeNull();
+    expect(c().querySelector('.waka-corners'), `${what}: the corners stand over a surface that is not home`).toBeNull();
+    /* Home's bar steps back under the page (founder, 2026-11-30: one bar line),
+       its contents faded and out of reach; never a second live bar. */
+    expect(c().querySelector('.waka-home-bar:not(.waka-home-bar--away), .waka-home-bar:not([inert])'), `${what}: the home bar stands live on a page`).toBeNull();
+    if (title) expect(c().querySelector('.chat-list-title')?.textContent, `${what}: the title`).toMatch(title);
+  });
+});
+
+/* ═══ THE WRITING PAGE: NOTHING IN THE CORNERS, LATER IN THE BAR (founder,
+   2026-11-30) ═══ It has no shared header; its one way out is "Later", just
+   before Save, and Escape goes exactly where Later goes. */
+describe('the writing page', () => {
+  it('has no header, and leaves by Later in its bar, as Escape does', async () => {
+    await openAt('/?compose=1');
+    expect(c().querySelector('.jar-inspiration-composer .waka-surface-head'), 'a header stands over the writing page').toBeNull();
+    const later = c().querySelector<HTMLButtonElement>('.jar-inspiration-composer .waka-note-bar .waka-compose-back');
+    expect(later?.textContent, 'Later is not in the bar').toBe('Back');
+    const row = [...later!.parentElement!.children];
+    expect(row.indexOf(later!) < row.findIndex(node => node.classList.contains('waka-dock-save')), 'Back is not before Save').toBe(true);
+    await act(async () => later!.click()); await settle();
+    const byLater = where();
+    world!.unmount(); world = undefined;
+    await openAt('/?compose=1');
+    const field = c().querySelector<HTMLElement>('.jar-inspiration-composer textarea')!;
+    await act(async () => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))); await settle();
+    expect(where(), 'Escape went somewhere Later does not').toBe(byLater);
+  });
+});
+
+/* ═══ A SAVED NOTE IS THE WRITING PAGE (founder, 2026-11-30: a saved
+   inspiration "should match" the save page) ═══ No header: when it is
+   stands quiet above the words, and Back, the ⋯ and Save are in its bar,
+   in that order. Escape lands where Back does, held below. */
+describe('a saved note', () => {
+  it('has no header, says when it is above the words, and leaves by Back in its bar', async () => {
+    await openSavedNote();
+    expect(headers(), 'a header stands over a saved note').toHaveLength(0);
+    expect(c().querySelector('.waka-note-day')?.textContent, 'when it is').toMatch(/^[A-Z][a-z]{2} \d+, \d+:\d\d [AP]M$/);
+    const back = c().querySelector<HTMLButtonElement>('.waka-note-bar--saved .waka-compose-back');
+    expect(back?.textContent, 'Back is not in the bar').toBe('Back');
+    /* the save page's bar: the tools (the ⋯ last among them), then Back, then Save */
+    const row = [...back!.parentElement!.children];
+    const save = row.findIndex(node => node.classList.contains('waka-dock-save'));
+    expect(row.indexOf(back!) + 1, 'not Back, then Save').toBe(save);
+    expect(c().querySelector('.waka-note-bar--saved .waka-note-bar-tools .jar-note-actions-trigger'), 'the ⋯ is not among the tools').not.toBeNull();
+    expect(c().querySelector('.waka-page-back, .waka-stream-home, .waka-page-aside, .waka-sheet-back'), 'an old way back came back').toBeNull();
+    expect(c().querySelector('.waka-corners'), 'the corners stand over a saved note').toBeNull();
+    expect(c().querySelector('.waka-home-bar'), 'the home bar stands on a saved note').toBeNull();
   });
 });
 
@@ -172,8 +189,6 @@ describe('Escape goes exactly where the "<" goes', () => {
     ['a saved note (to its list)', openSavedNote],
     ['a chat opened from Past chats (home)', openChatFromPastChats],
     ['Past chats opened from a chat (home)', openPastChatsFromAChat],
-    ['the Kept list (home)', () => openAt('/?open=saves')],
-    ['an empty notepad (home)', () => openAt('/?compose=1')],
   ];
   it.each(CASES)('%s', async (what, open) => {
     await open();
@@ -182,11 +197,42 @@ describe('Escape goes exactly where the "<" goes', () => {
     const sheetByGlyph = Boolean(c().querySelector('.waka-stream'));
     world!.unmount(); world = undefined;
     await open();
-    const target = document.activeElement && headers().at(-1)?.closest('[data-jar-surface]')?.contains(document.activeElement)
-      ? document.activeElement : headers().at(-1)!.closest('[data-jar-surface]') ?? headers().at(-1)!;
+    const top: HTMLElement = headers().at(-1) ?? barBack()!;
+    const target = document.activeElement && top.closest('[data-jar-surface]')?.contains(document.activeElement)
+      ? document.activeElement : top.closest('[data-jar-surface]') ?? top;
     await act(async () => target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))); await settle();
     expect(where(), `${what}: Escape went somewhere the "<" does not`).toBe(byGlyph);
     expect(Boolean(c().querySelector('.waka-stream')), `${what}: Escape and the "<" disagree about the sheet`).toBe(sheetByGlyph);
+  });
+});
+
+/* THE DAYS CARD (founder, 2026-11-30: "not a bottom-up drawer but a modal",
+   and no X in a corner). No header: its way out is "Back" at its foot (one
+   word for leaving, founder 2026-11-30), and Escape and the dimmed home go
+   exactly where that word goes. */
+describe('the days card leaves by "Back", and Escape and the dim agree', () => {
+  const ways: Array<[string, () => Promise<void>]> = [
+    ['Escape', async () => {
+      const card = c().querySelector<HTMLElement>('.waka-days-card')!;
+      const target = card.contains(document.activeElement) ? document.activeElement! : card;
+      await act(async () => target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    }],
+    ['the dimmed home', async () => { await act(async () => c().querySelector<HTMLButtonElement>('.waka-days-scrim')!.click()); }],
+  ];
+  it.each(ways)('%s lands where "Back" does', async (_what, leave) => {
+    await openAt('/?open=saves');
+    expect(headers(), 'the days card draws no header').toHaveLength(0);
+    expect(c().querySelector('.waka-days-card')?.getAttribute('role')).toBe('dialog');
+    const now = c().querySelector<HTMLButtonElement>('.waka-days-now')!;
+    expect(now.textContent).toBe('Back');
+    await act(async () => now.click()); await settle();
+    const byWord = where();
+    expect(c().querySelector('.waka-days-card'), '"Back" did not close the card').toBeNull();
+    world!.unmount(); world = undefined;
+    await openAt('/?open=saves');
+    await leave(); await settle();
+    expect(c().querySelector('.waka-days-card')).toBeNull();
+    expect(where()).toBe(byWord);
   });
 });
 
@@ -213,10 +259,18 @@ describe('the source keeps one system', () => {
       const text = code(readFileSync(path, 'utf8'));
       const surfaces = (text.match(/<DialogSurface\b/g) ?? []).length;
       if (!surfaces) return [];
-      const heads = (text.match(/<SurfaceHeader\b|<NotePage\b/g) ?? []).length;
+      /* A chats list's way out is "Back to now" in its foot bar (`ChatBar`,
+         2026-11-30), which stands in for the header it no longer has. */
+      const heads = (text.match(/<SurfaceHeader\b|<NotePage\b|<ChatBar\b/g) ?? []).length;
       /* Home's third surface is `jar-panel`, the orb panel on the ground:
-         furniture with its own step carets, released by Escape (audit S14). */
-      const exempt = path.endsWith('pages/Home.tsx') ? 1
+         furniture with its own step carets, released by Escape (audit S14).
+         And the chat's surface: its "Back to now" is in `ConversationPanel`'s
+         own bar, which the surface renders (2026-11-30). */
+      const exempt = path.endsWith('pages/Home.tsx') ? 2
+        /* The writing page has no header (founder, 2026-11-30: "make
+           [Later] part of the action bar at the bottom"); its way out is
+           Later in its bar, held below. */
+        : path.endsWith('components/InspirationComposer.tsx') ? 1
         /* Principles' way home is the star at its left edge, mirroring
            home's star at the right (founder, 2026-11-19). */
         : path.endsWith('components/PrinciplesOverlay.tsx') ? 1 : 0;

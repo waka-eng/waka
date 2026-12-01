@@ -36,15 +36,17 @@
  *     them in as the attacker.
  */
 
-import {bindGoogleSignup,readGoogleSignupGrant,beginSignupCreation,consumeSignupAdmission,SignupAdmissionError} from "../lib/signup-admission.js";
-import {insertHumanProfile} from "../lib/new-human-profile.js";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import {bindOAuthSignup,readOAuthSignupGrant} from "../lib/signup-admission.js";
+import { resolveProviderAccount } from "../lib/provider-account.js";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { and, eq, isNull, or } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 
-import { accounts, agentKeys, cliLoginCodes, keeperKeys, mobileLoginCodes, profiles, sessions } from "../db/index.js";
+import { accounts, profiles } from "../db/index.js";
 import {
   buildSessionCookie,
+  getJwtSecret,
   signSessionToken,
   wantsSecureCookie,
 } from "../lib/auth.js";
@@ -53,6 +55,10 @@ import { isSupportedLocale, type SupportedLocale } from "../lib/locales.js";
 import { databaseSqlState } from "../lib/error-diagnostics.js";
 import { createSessionRow, describeUserAgent } from "../lib/session.js";
 import { MOBILE_BINDING_COOKIE, readMobileBinding, issueMobileCode, mobileCallback } from '../lib/mobile-handoff.js';
+import { cookieSession, keepGuestAccount, type KeepOutcome } from "../lib/first-visit.js";
+import { POST_LOGIN_PATH as SHARED_POST_LOGIN_PATH, providerLanding, safeReturnTo } from "../lib/return-to.js";
+import { wakeCommittedBackgroundJobs } from "../lib/queue.js";
+import type { AuthenticatedSession } from "../lib/session.js";
 import {
   getGoogleClientId,
   getGoogleClientSecret,
@@ -89,6 +95,36 @@ const OAUTH_SCOPES = ["openid", "email", "profile"];
 /** Cookie that carries the random `state` between /login and /callback. */
 const STATE_COOKIE_NAME = "waka_oauth_state";
 
+/**
+ * KEEPING A FIRST VISIT WITH GOOGLE: which guest session asked, bound to
+ * this round trip's `state` under the app secret. Read back only when the
+ * same browser returns with the same state AND is still that guest, so a
+ * link someone else starts can keep nothing of theirs into anyone's account.
+ */
+const KEEP_COOKIE_NAME = "waka_oauth_keep";
+function keepMac(state: string, sessionId: string): string {
+  return createHmac("sha256", getJwtSecret()).update(`waka.google-keep\0${state}\0${sessionId}`).digest("base64url");
+}
+async function bindGoogleKeep(c: Context, state: string): Promise<void> {
+  deleteCookie(c, KEEP_COOKIE_NAME, { path: "/" });
+  /* not behind the first visit's flag: a guest made while it was on can
+     always keep what it saved (2026-11-29) */
+  if (c.req.query("keep") !== "1" || c.req.query("mobile") === "1") return;
+  const current = await cookieSession(c);
+  if (!current?.session.guest) return;
+  setCookie(c, KEEP_COOKIE_NAME, `${current.session.sessionId}.${keepMac(state, current.session.sessionId)}`, tempCookieOptions());
+}
+async function readGoogleKeep(c: Context, state: string): Promise<AuthenticatedSession | null> {
+  const raw = getCookie(c, KEEP_COOKIE_NAME);
+  if (!raw || raw.length > 200) return null;
+  const [sessionId, mac, ...rest] = raw.split(".");
+  if (!sessionId || !mac || rest.length) return null;
+  const expected = Buffer.from(keepMac(state, sessionId)), given = Buffer.from(mac);
+  if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
+  const current = await cookieSession(c);
+  return current?.session.guest && current.session.sessionId === sessionId ? current.session : null;
+}
+
 /** Cookie that carries the PKCE code_verifier between /login and /callback. */
 const PKCE_COOKIE_NAME = "waka_oauth_pkce";
 
@@ -103,25 +139,9 @@ const LOCALE_COOKIE_NAME = "waka_oauth_locale";
  * bounce back to /login (which would only happen if cookie-set somehow
  * failed, in which case the user sees the regular login form).
  */
-const POST_LOGIN_PATH = "/";
+const POST_LOGIN_PATH = SHARED_POST_LOGIN_PATH;
 
-function safeReturnTo(value: string | null | undefined): string {
-  if (!value || value.length > 2_048) return POST_LOGIN_PATH;
-  if (!value.startsWith("/")) return POST_LOGIN_PATH;
-  try {
-    // Parsing against a fixed origin catches protocol-relative paths and the
-    // backslash variant (`/\\host`) that URL parsers normalize into one. A
-    // prefix-only check looks safe but can still become a cross-origin redirect.
-    const internalOrigin = "https://waka.invalid";
-    const target = new URL(value, internalOrigin);
-    if (target.origin !== internalOrigin || target.pathname === "/login") {
-      return POST_LOGIN_PATH;
-    }
-    return `${target.pathname}${target.search}${target.hash}`;
-  } catch {
-    return POST_LOGIN_PATH;
-  }
-}
+/* `safeReturnTo` and the landing URL are `lib/return-to.ts`, shared with Apple. */
 
 /**
  * 10 minutes is the maximum window between the user clicking "Continue
@@ -246,57 +266,8 @@ function decodeIdToken(idToken: string): GoogleIdTokenClaims {
   return JSON.parse(json) as GoogleIdTokenClaims;
 }
 
-// ---------------------------------------------------------------------------
-// The human profile behind a Google identity
-// ---------------------------------------------------------------------------
-
-/**
- * Resolve the human profile a Google sign-in acts as, refreshing what Google
- * is authoritative about.
- *
- * The avatar is re-read on every sign-in (people change their Google photo
- * and expect it to follow); the name is only filled when the profile has
- * none, because a name edited in WAKA is the person's own choice and Google
- * must not overwrite it.
- *
- * The insert is a recovery path: an account gets its human profile in the
- * same transaction that creates it, so this only fires for a row that somehow
- * lost one — and a session with no profile to act as could authenticate while
- * owning nothing.
- */
-async function resolveHumanProfile(
-  db: ReturnType<typeof getDb>,
-  accountId: string,
-  claims: GoogleIdTokenClaims,
-): Promise<string> {
-  const existing = await db
-    .select({ id: profiles.id, name: profiles.name })
-    .from(profiles)
-    .where(and(eq(profiles.accountId, accountId), eq(profiles.type, "human")))
-    .limit(1);
-
-  const found = existing[0];
-  if (found) {
-    await db
-      .update(profiles)
-      .set({
-        avatarUrl: claims.picture ?? null,
-        name: found.name && found.name.length > 0 ? found.name : (claims.name ?? ""),
-        updatedAt: new Date(),
-      })
-      .where(eq(profiles.id, found.id));
-    return found.id;
-  }
-
-  return db.transaction(async tx=>{
-    // Serialize missing-human repair for this account. A concurrent winner is
-    // an existing profile and must never be enrolled by a later login.
-    await tx.execute(sql`SELECT id FROM accounts WHERE id=${accountId}::uuid FOR UPDATE`);
-    const [winner]=await tx.select({id:profiles.id}).from(profiles).where(and(eq(profiles.accountId,accountId),eq(profiles.type,"human"))).limit(1);
-    if(winner)return winner.id;
-    return (await insertHumanProfile(tx,{accountId,name:claims.name??"",avatarUrl:claims.picture??null})).id;
-  });
-}
+// The account and human profile behind a Google identity are resolved by
+// `lib/provider-account.ts`, shared with Apple.
 
 // ---------------------------------------------------------------------------
 // Router
@@ -324,7 +295,8 @@ googleAuthRoutes.get("/login", async (c) => {
   const locale = c.req.query("preferredLocale");
   const codeVerifier = randomToken(32);
   const codeChallenge = await sha256Base64Url(codeVerifier);
-  await bindGoogleSignup(c,()=>getDb(),state,codeVerifier);
+  await bindOAuthSignup(c,()=>getDb(),'google',state,codeVerifier);
+  await bindGoogleKeep(c, state);
 
   setCookie(c, STATE_COOKIE_NAME, state, tempCookieOptions());
   setCookie(c, PKCE_COOKIE_NAME, codeVerifier, tempCookieOptions());
@@ -536,165 +508,52 @@ export async function handleGoogleCallback(c: Context): Promise<Response> {
   /** The account that signed in, and the profile the session will act as. */
   let identity: { accountId: string; email: string; profileId: string };
 
-  // 1. Look up by google_sub first — this is the immutable identity key.
-  const bySub = await db
-    .select({ id: accounts.id, email: accounts.email })
-    .from(accounts)
-    .where(eq(accounts.googleSub, claims.sub))
-    .limit(1);
-
-  if (bySub.length > 0) {
-    const found = bySub[0]!;
-    identity = {
-      accountId: found.id,
-      email: found.email,
-      profileId: await resolveHumanProfile(db, found.id, claims),
-    };
-  } else {
-    // 2. No google_sub match — look up by email so we can link an existing
-    //    password-only account to this Google identity.
-    const byEmail = await db
-      .select({
-        id: accounts.id,
-        email: accounts.email,
-        googleSub: accounts.googleSub,
-        passwordHash: accounts.passwordHash,
-      })
-      .from(accounts)
-      .where(eq(accounts.email, normalizedEmail))
-      .limit(1);
-
-    if (byEmail.length > 0) {
-      const found = byEmail[0]!;
-      if (found.googleSub && found.googleSub !== claims.sub) {
-        // The same email is already linked to a *different* Google account.
-        // This should be impossible for real Google accounts (an email
-        // uniquely identifies a Google sub) but we refuse to silently
-        // overwrite the link rather than risk an account-takeover bug.
-        return failTo("account_conflict");
-      }
-      /**
-       * LINKING PROVES THE EMAIL. THE PASSWORD ON IT WAS NEVER PROVEN.
-       *
-       * This is the account pre-hijacking shape, and it worked here:
-       *
-       *   1. An attacker signs up with a password for victim@example.com.
-       *      Nothing verifies that address, so the account simply exists.
-       *   2. The victim later signs in with Google, which HAS verified the
-       *      address (`email_verified` is required above).
-       *   3. This branch finds the account by email, links the Google
-       *      identity, and hands the victim a session into it.
-       *   4. The attacker's password still works. They keep access to an
-       *      account that now accumulates the victim's memories, and every
-       *      inspiration, signal and group the victim adds is readable by
-       *      whoever set that password.
-       *
-       * Google has now proven who owns this address; the password holder
-       * never did. So the credential that was never proven is dropped, and
-       * every session standing on it goes with it — an attacker sitting in an
-       * open session would otherwise keep the access the password loss was
-       * meant to take away.
-       *
-       * Preserve owned material. Publication choices made by that old
-       * credential do not carry over to the verified owner.
-       */
-      const linked = await db.transaction(async (tx) => {
-        // Re-read under a lock so concurrent callbacks cannot revoke the
-        // first callback's new session using a stale password snapshot.
-        const [current] = await tx.select({ passwordHash: accounts.passwordHash, googleSub: accounts.googleSub })
-          .from(accounts).where(eq(accounts.id, found.id)).limit(1).for("update");
-        if (!current || current.googleSub && current.googleSub !== claims.sub) return false;
-        const hadPassword = current.googleSub === null && current.passwordHash !== null;
-        const now = new Date();
-        await tx.update(accounts).set({
-          googleSub: claims.sub,
-          ...(hadPassword ? { passwordHash: null } : {}),
-          updatedAt: now,
-        }).where(eq(accounts.id, found.id));
-        if (hadPassword) {
-          // Revoke every credential derived from the unverified password,
-          // including codes that could mint sessions. Commit with the link.
-          const ownedProfiles = tx.select({ id: profiles.id }).from(profiles).where(eq(profiles.accountId, found.id));
-          await tx.delete(sessions).where(inArray(sessions.profileId, ownedProfiles));
-          await tx.update(keeperKeys).set({ revokedAt: now }).where(and(inArray(keeperKeys.profileId, ownedProfiles), isNull(keeperKeys.revokedAt)));
-          await tx.update(agentKeys).set({ revokedAt: now }).where(and(inArray(agentKeys.profileId, ownedProfiles), isNull(agentKeys.revokedAt)));
-          await tx.delete(cliLoginCodes).where(inArray(cliLoginCodes.profileId, ownedProfiles));
-          await tx.delete(mobileLoginCodes).where(inArray(mobileLoginCodes.profileId, ownedProfiles));
-          await tx.update(profiles).set({
-            publicHandle: null,
-            publicProfileEnabled: false,
-            publicTopOfMindEnabled: false,
-            updatedAt: now,
-          }).where(eq(profiles.accountId, found.id));
+  /* 0. KEEPING A FIRST VISIT (`lib/first-visit.ts`): the guest asked for
+     this round trip from its keep sheet, in this browser, and is still a
+     guest. Its account becomes this Google identity's account, saves and
+     all. An identity or address that already has an account is never
+     merged into: that would hand the guest's browser a session into
+     somebody's existing account. The person is told, and signs in instead. */
+  const keeping = mobileBinding ? null : await readGoogleKeep(c, stateCookie);
+  deleteCookie(c, KEEP_COOKIE_NAME, { path: "/" });
+  if (keeping) {
+    const [existing] = await db.select({ id: accounts.id }).from(accounts)
+      .where(or(eq(accounts.googleSub, claims.sub), eq(accounts.email, normalizedEmail))).limit(1);
+    if (existing) return failTo("keep_account_exists");
+    let kept: KeepOutcome;
+    try {
+      kept = await db.transaction(async (tx) => {
+        const outcome = await keepGuestAccount(tx, { accountId: keeping.account.id, sessionId: keeping.sessionId, email: normalizedEmail, googleSub: claims.sub, verified: true });
+        if (outcome.kept && claims.picture) {
+          await tx.update(profiles).set({ avatarUrl: claims.picture, updatedAt: new Date() })
+            .where(and(eq(profiles.id, outcome.profileId), isNull(profiles.avatarUrl)));
         }
-        return true;
-      }).catch(error => {
-        if (databaseSqlState(error) === '23505') return false;
-        throw error;
+        return outcome;
       });
-      if (!linked) return failTo("account_conflict");
-      identity = {
-        accountId: found.id,
-        email: found.email,
-        profileId: await resolveHumanProfile(db, found.id, claims),
-      };
-    } else {
-      // 3. Brand-new identity. The account and the memory it owns are created
-      //    together: an account with no profile could sign in and own
-      //    nothing. Wrap the unique-violation case in case two callbacks
-      //    raced past both lookups above.
-      let admission;
-      try{admission=readGoogleSignupGrant(c,stateFromUrl,pkceCookie);await beginSignupCreation(db,admission,'google');}
-      catch(error){return failTo(error instanceof SignupAdmissionError?error.code==='signup_verify_required'?'signup_verification_required':error.code:'signup_outcome_unknown');}
-      try {
-        identity = await db.transaction(async (tx) => {
-          await consumeSignupAdmission(tx,admission,'google');
-          const [account] = await tx
-            .insert(accounts)
-            .values({
-              email: normalizedEmail,
-              // No password — OAuth-only until the person sets one.
-              passwordHash: null,
-              googleSub: claims.sub,
-            })
-            .returning({ id: accounts.id, email: accounts.email });
-
-          const profile = await insertHumanProfile(tx,{
-            accountId:account!.id,name:claims.name??"",avatarUrl:claims.picture??null,preferredLocale,
-          });
-
-          return {
-            accountId: account!.id,
-            email: account!.email,
-            profileId: profile!.id,
-          };
-        });
-      } catch (err) {
-        const code = databaseSqlState(err);
-        if (code === "23505") {
-          // The losing side of a race against a concurrent OAuth login by
-          // the same identity. Re-read by google_sub and use whichever row
-          // the winner inserted.
-          const raced = await db
-            .select({ id: accounts.id, email: accounts.email })
-            .from(accounts)
-            .where(eq(accounts.googleSub, claims.sub))
-            .limit(1);
-          const winner = raced[0];
-          if (!winner) {
-            return failTo("upsert_failed");
-          }
-          identity = {
-            accountId: winner.id,
-            email: winner.email,
-            profileId: await resolveHumanProfile(db, winner.id, claims),
-          };
-        } else {
-          if(admission||err instanceof SignupAdmissionError)return failTo(err instanceof SignupAdmissionError?err.code:'signup_outcome_unknown');
-          throw err;
-        }
-      }
+    } catch (error) {
+      if (databaseSqlState(error) === "23505") return failTo("keep_account_exists");
+      throw error;
     }
+    if (!kept.kept) return failTo(kept.reason === "taken" ? "keep_account_exists" : "keep_guest_gone");
+    await wakeCommittedBackgroundJobs();
+    identity = { accountId: keeping.account.id, email: kept.email, profileId: kept.profileId };
+  } else {
+
+  /* 1-3. by google_sub, else link a verified address through re-proof,
+     else an admitted new account (`lib/provider-account.ts`). Google's
+     address is always verified (required above), so it links; a subject
+     match re-proves the account's address, and Google owns the avatar. */
+  const resolved = await resolveProviderAccount(db, {
+    provider: 'google', sub: claims.sub,
+    linkableEmail: normalizedEmail,
+    newEmail: { address: normalizedEmail, verified: true },
+    reproveOnSubject: 'always',
+    name: claims.name ?? '', avatarUrl: claims.picture ?? null, preferredLocale,
+    admission: () => readOAuthSignupGrant(c, 'google', stateFromUrl, pkceCookie),
+  });
+  if (!resolved.ok) return failTo(resolved.reason);
+  identity = { accountId: resolved.accountId, email: resolved.email, profileId: resolved.profileId };
+
   }
 
   // -------------------------------------------------------------------------
@@ -740,7 +599,7 @@ export async function handleGoogleCallback(c: Context): Promise<Response> {
   // would then prefer the API origin for the redirect base.
   void getOAuthRedirectOrigin;
 
-  return c.redirect(new URL(returnTo, webOrigin).toString(), 302);
+  return c.redirect(providerLanding(returnTo, webOrigin), 302);
 }
 
 googleAuthRoutes.get("/callback", handleGoogleCallback);

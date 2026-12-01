@@ -70,6 +70,7 @@
  */
 import { clearAllConversationDrafts } from './conversation-drafts';
 import { clearDraftLineageRecords } from './draft-lineage';
+import { discardHeldAnswers } from './onboarding-answers';
 import { clearInspirationDrafts } from './inspiration-draft-store';
 import { profileStorageKey, writeProfileText, type ProfileStorageScope } from './profile-storage';
 
@@ -139,6 +140,8 @@ export function clearUnsentDrafts(scope: ProfileStorageScope | null): Promise<vo
 
   /* Everything above has already happened by the time this promise exists. */
   let evicting: Promise<unknown>;
+  /* and onboarding's answers held in memory before an account existed */
+  discardHeldAnswers();
   try { evicting = clearInspirationDrafts(scope); }
   catch { return Promise.resolve(); }
 

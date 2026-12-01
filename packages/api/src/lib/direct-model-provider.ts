@@ -6,7 +6,7 @@ import {
   buildTopOfMindJudgeRequest,parseTopOfMindJudge,
   buildPrincipleDistillRequest,parseDistilledPrinciples,buildPrincipleGroundingRequest,parsePrincipleGrounding,
   buildPrincipleRelationRequest,parsePrincipleRelation,buildDeclarationRouteRequest,parseDeclarationRoute,
-  buildReflectionQuestionRequest,parseReflectionQuestion,buildHunchRequest,parseHunch,buildReviewQuestionRequest,parseReviewQuestion,
+  buildReflectionQuestionRequest,parseReflectionQuestion,buildHunchRequest,parseHunch,buildSaveReactionRequest,parseSaveReaction,buildReviewQuestionRequest,parseReviewQuestion,
   buildConversationReplyRequest,parseConversationReply,buildReviewAnswerDerivationRequest,parseReviewAnswerDerivation,
 } from '../queue/gemini.js';
 import {MODEL_DECLINED,ModelDidNotAnswerError,DeclarationNotConsideredError,type ModelProvider,type TopOfMindJudgeInput} from './model-provider.js';
@@ -54,6 +54,7 @@ export function createDirectModelProvider(
     answerConversation:input=>ask('chat','conversation reply','conversation_reply',buildConversationReplyRequest(input),value=>parseConversationReply(value,input)),
     askReflectionQuestion:input=>ask('reflect','reflection follow-up','reflection_question',buildReflectionQuestionRequest(input),value=>parseReflectionQuestion(value,input)),
     writeHunch:input=>ask(name==='openai'?'synthesize':'reflect','hunch','hunch',buildHunchRequest(input),value=>parseHunch(value,input)),
+    reactToSave:input=>ask('reflect','save reaction','save_reaction',buildSaveReactionRequest(input),parseSaveReaction),
     askReviewQuestion:input=>ask('reflect','review question','review_question',buildReviewQuestionRequest(input),value=>parseReviewQuestion(value,input)),
     deriveReviewAnswer:input=>ask('extract','review derivation','review_derivation',buildReviewAnswerDerivationRequest(input),value=>parseReviewAnswerDerivation(value,input)),
     async extractSignalCandidates(input){

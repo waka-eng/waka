@@ -90,31 +90,43 @@ async function aNewChat(): Promise<void> {
   await chatField(world.container);
 }
 
-/** The chat's note bar, in the order a person meets it: tools, then the act. */
+/** The chat's note bar, in the order a person meets it: tools, the way out, then the act. */
 const noteBarShape = () => [...world!.container.querySelectorAll<HTMLElement>('footer.chat-composer [data-note-bar="1"] .waka-note-bar-row button')]
   .map(node => node.getAttribute('aria-label') ?? node.textContent?.trim());
+/** A chat's way out (2026-11-30): "Back to now" in its own bar. */
+const backToNow = () => world!.container.querySelector<HTMLButtonElement>('footer.chat-composer .chat-bar .chat-back-now');
+/** The chats list's way out: "Back to now" in its own bar at the foot. */
+const listBackToNow = () => world!.container.querySelector<HTMLButtonElement>('.waka-over--chats .chat-list-bar .chat-back-now');
 
-describe('a chat writes into the notepad\'s note bar, and leaves by its "<"', () => {
+describe('a chat writes in one input pill, and leaves by "Back" on its row', () => {
   /* Founder, 2026-11-08: "make this bottom for chatting feel EXACTLY like
      [the notepad's note bar]. use the same code so it looks identical" —
-     and "< on top left should be closing this like how it does for the
-     saving. put Past Chats in top right corner instead." */
+     and, 2026-11-30: "improve this chat experience to match the aesthetics
+     of saving the inspiration ... I also don't like how the close of the
+     chat is on the top left when most actions are usually in the center or
+     towards the bottom. Fix that." */
   it('offers no Past chats on a first chat (founder, 2026-11-10)', async () => {
     vi.mocked(listConversations).mockImplementation(async (profile) => ({ profileId: profile, conversations: [], generationEnabled: true }));
     await aNewChat(); await settle();
-    expect(world!.container.querySelector('.waka-surface-right .waka-surface-act'), 'a first chat offers Past chats').toBeNull();
+    expect(world!.container.querySelector('.chat-past'), 'a first chat offers Past chats').toBeNull();
   });
 
-  it('gives a chat the shared note bar: the words, then photo and file on the left and Send on the right, and no dock', async () => {
+  /* ═══ ONE INPUT PILL ON HOME'S BAR LINE (founder, 2026-11-30: "Horrible and
+     unconventional chatting experience") ═══ Back, a quiet word, then the
+     pill: the words, then photo and file, then the send arrow. */
+  it('gives a chat one input pill on the bar line: Back, then the words, photo and file, and the send arrow, and no dock', async () => {
     await aNewChat();
-    const bar = world!.container.querySelector('footer.chat-composer [data-note-bar="1"]');
-    expect(bar, 'the chat does not write into the note bar').toBeTruthy();
-    /* TWO LINES (founder, 2026-11-10: "put the logos at the second line"):
-       the words across the top, then a row of tools and Send under them. */
-    expect(bar!.querySelector(':scope > .waka-note-bar-field > .chat-input-label textarea'), 'the words are not the first line').toBeTruthy();
-    const row = [...bar!.querySelector('.waka-note-bar-row')!.children].map(node => node.className);
-    expect(row, 'the second line is not tools, then Send').toEqual(['waka-note-bar-tools', expect.stringContaining('waka-note-bar-action')]);
+    const row = world!.container.querySelector('footer.chat-composer > .chat-bar');
+    expect(row, 'the chat has no bar row').toBeTruthy();
+    expect([...row!.children].map(node => node.className.split(' ')[0]), 'the row is not Back, then the pill').toEqual(['chat-back-now', 'waka-note-bar']);
+    const bar = row!.querySelector('[data-note-bar="1"].chat-pill')!;
+    expect(bar.querySelector('.waka-note-bar-field .chat-input-label textarea'), 'the words are not inside the pill').toBeTruthy();
+    expect(world!.container.querySelector('.chat-paper'), 'the separate paper came back').toBeNull();
+    const parts = [...bar.querySelector('.waka-note-bar-row')!.children].map(node => node.className);
+    expect(parts, 'the pill does not end in its tools and then the arrow').toEqual(['waka-note-bar-tools', expect.stringContaining('chat-send')]);
     expect(noteBarShape()).toEqual(['Add photo', 'Add file', 'Send']);
+    /* NO CORNER: no header, no X, nothing in the top corners. */
+    expect(world!.container.querySelector('.waka-over--talk .waka-surface-head, .waka-over--talk .waka-surface-back'), 'a header came back over the chat').toBeNull();
     expect(world!.container.querySelectorAll('.chat-page textarea'), 'more than one message field').toHaveLength(1);
     expect(world!.container.querySelector('nav.waka-dock'), 'a dock stands under the chat').toBeNull();
     expect(bar!.querySelector('[aria-haspopup="menu"]'), 'a ＋ menu came back').toBeNull();
@@ -127,7 +139,8 @@ describe('a chat writes into the notepad\'s note bar, and leaves by its "<"', ()
     try {
       await aNewChat();
       expect(world!.container.querySelector('footer.chat-composer [data-note-bar="1"] button.waka-dock-tool.chat-dictate'), 'the bar has no mic').toBeTruthy();
-      expect(noteBarShape()).toEqual(['Your voice', 'Add photo', 'Add file', 'Send']);
+      /* The save page's order: Photos, Voice, File. */
+      expect(noteBarShape()).toEqual(['Add photo', 'Your voice', 'Add file', 'Send']);
     } finally {
       delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
     }
@@ -156,7 +169,7 @@ describe('a chat writes into the notepad\'s note bar, and leaves by its "<"', ()
     }
   });
 
-  it('sends what is typed when Send is pressed, and Send is a quiet word', async () => {
+  it('sends what is typed when Send is pressed, and Send is the arrow that lights', async () => {
     await aNewChat();
     const field = await chatField(world!.container);
     await act(async () => {
@@ -164,9 +177,10 @@ describe('a chat writes into the notepad\'s note bar, and leaves by its "<"', ()
       field.dispatchEvent(new Event('input', { bubbles: true }));
     });
     const send = world!.container.querySelector<HTMLButtonElement>('footer.chat-composer button.chat-send');
-    /* An icon now (founder, 2026-11-12), named Send for a screen reader. */
+    /* A send arrow (2026-11-30), named Send, lit once there are words. */
     expect(send?.getAttribute('aria-label'), 'Send is not named Send').toBe('Send');
-    expect(send?.querySelector('svg[data-home-action-icon="send"]'), 'Send is not the send glyph').not.toBeNull();
+    expect(send?.querySelector('svg'), 'Send is not an arrow').toBeTruthy();
+    expect(send?.hasAttribute('data-ready'), 'the arrow does not light with words in the field').toBe(true);
     expect(send!.classList.contains('waka-note-bar-action'), 'Send is not the bar\'s quiet act').toBe(true);
     expect(send!.disabled, 'Send is dim with words in the field').toBe(false);
     await act(async () => send!.click()); await settle();
@@ -177,32 +191,42 @@ describe('a chat writes into the notepad\'s note bar, and leaves by its "<"', ()
     expect((await chatField(world!.container)).value, 'the field kept what was sent').toBe('');
   });
 
-  it('closes the chat by its "<" and opens the chats list by Past chats, top-right', async () => {
+  it('closes the chat by Back to now and opens the chats list by Past chats, under the creature', async () => {
     await aNewChat();
-    const back = world!.container.querySelector<HTMLButtonElement>('.waka-surface-back');
-    expect(back?.textContent?.trim(), 'the chat\'s "<" is not named for closing').toBe('Close');
-    await act(async () => back!.click()); await settle();
-    expect(location.pathname, 'the "<" left the chat up').not.toContain('/chat/');
-    expect(open(), 'the "<" on a chat went somewhere other than home').toBeNull();
+    expect(backToNow()?.textContent?.trim(), 'the chat has no Back to now in its bar').toBe('Back');
+    await act(async () => backToNow()!.click()); await settle();
+    expect(location.pathname, 'Back to now left the chat up').not.toContain('/chat/');
+    expect(open(), 'Back to now on a chat went somewhere other than home').toBeNull();
     expect(homeBarShape(world!.container), 'home is not back to the home bar').toEqual(['Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
     expect(world!.container.querySelector('.chat-composer'), 'the chat\'s composer outlived the chat').toBeNull();
 
     await pressHomeBar(world!.container, 'Chat'); await settle();
-    const past = world!.container.querySelector<HTMLButtonElement>('.waka-surface-right .waka-surface-act');
+    const past = world!.container.querySelector<HTMLButtonElement>('.chat-creature .chat-past');
     expect(past?.textContent?.trim(), 'a chat offers no Past chats').toBe('Past chats');
     await act(async () => past!.click()); await settle();
     expect(location.pathname, 'Past chats left the chat up').not.toContain('/chat/');
     expect(open(), 'Past chats did not open the chats list').toBe('conversations');
-    /* The same header, no fade from the chat, and no chat bar on the list
-       (founder, 2026-11-12: "don't show the chat box when looking at past
-       chat"). Its "<" goes home, however many times the two were swapped. */
+    /* No fade from the chat, and no chat composer on the list (founder,
+       2026-11-12: "don't show the chat box when looking at past chat"). Its
+       Back to now goes home, however many times the two were swapped. */
     const list = world!.container.querySelector<HTMLElement>('.waka-over[data-jar-surface]')!;
     expect(list.getAttribute('data-motion'), 'Past chats faded in from a chat').toBeNull();
-    expect(list.querySelector('[data-note-bar]'), 'a chat bar stands on Past chats').toBeNull();
-    expect(world!.container.querySelector('.waka-surface-back')?.getAttribute('aria-label')).toBe('Close');
-    await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-surface-back')!.click()); await settle();
-    expect(open(), 'Past chats\' "<" did not go home').toBeNull();
+    expect(list.querySelector('textarea, .chat-paper, .chat-composer'), 'a chat composer stands on Past chats').toBeNull();
+    /* Its bar is the chat's bar (`ChatBar`): Back to now and New chat, no tools. */
+    expect([...list.querySelectorAll<HTMLButtonElement>('.chat-bar button')].map(b => b.textContent?.trim())).toEqual(['Back', 'New chat']);
+    expect(list.querySelector('.waka-surface-back'), 'the list kept a corner X').toBeNull();
+    await act(async () => listBackToNow()!.click()); await settle();
+    expect(open(), 'Past chats\' Back to now did not go home').toBeNull();
     expect(location.pathname).not.toContain('/chat/');
+  });
+
+  /* ESCAPE IS BACK TO NOW, and focus starts in the words on a desk. */
+  it('closes the chat by Escape, the same as Back to now, and starts with the words focused on a desk', async () => {
+    await aNewChat();
+    expect(document.activeElement, 'the words are not focused on a desk').toBe(await chatField(world!.container));
+    await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); }); await settle();
+    expect(location.pathname, 'Escape left the chat up').not.toContain('/chat/');
+    expect(open(), 'Escape went somewhere other than home').toBeNull();
   });
 
   it('keeps a principle-started draft, and goes home from Past chats', async () => {
@@ -213,10 +237,10 @@ describe('a chat writes into the notepad\'s note bar, and leaves by its "<"', ()
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(field,'Keep this question with its starting point.');
       field.dispatchEvent(new Event('input',{bubbles:true}));
     });
-    await act(async()=>world!.container.querySelector<HTMLButtonElement>('.waka-surface-right .waka-surface-act')!.click());await settle();
+    await act(async()=>world!.container.querySelector<HTMLButtonElement>('.chat-past')!.click());await settle();
     expect(open()).toBe('conversations');
-    await act(async()=>world!.container.querySelector<HTMLButtonElement>('.waka-surface-back')!.click());await settle();
-    expect(open(),'Past chats\' "<" did not go home').toBeNull();
+    await act(async()=>listBackToNow()!.click());await settle();
+    expect(open(),'Past chats\' Back to now did not go home').toBeNull();
     /* The draft is kept: the same principle's chat opens on it again. */
     world.unmount();world=await mountWorld(FACTS,{initialEntries:[`/chat/new?principle=${principleId}`],routerTools:<RouterTools/>});await settle();
     expect((await chatField(world.container)).value).toBe('Keep this question with its starting point.');
@@ -249,6 +273,6 @@ describe('a chat writes into the notepad\'s note bar, and leaves by its "<"', ()
       if (name !== 'Chat') expect(button!.getAttribute('title'), `${name} has no tooltip`).toBe(name);
     }
     await pressHomeBar(world!.container, 'Chat'); await settle();
-    expect(world!.container.querySelector('.waka-surface-right .waka-surface-act')?.textContent).toBe('Past chats');
+    expect(world!.container.querySelector('.chat-past')?.textContent).toBe('Past chats');
   });
 });

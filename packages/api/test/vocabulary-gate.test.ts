@@ -790,7 +790,8 @@ describe("the vocabulary gate, when the mistake is in the gate", () => {
       summary(runGate(cut).out),
       "a suite holding exactly its floor in cases must print exactly its floor",
     ).toEqual(floors);
-  });
+    // Four child runs of the gate in one test; a slow CI runner took 5.4s.
+  }, 30_000);
 
   it("fails when the self-test has shrunk", () => {
     /*

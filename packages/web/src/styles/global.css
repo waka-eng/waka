@@ -128,8 +128,8 @@
    * animation. The `--duration-*` triad covers hover (160ms), card
    * transitions (800ms) and the page-wash (1400ms) found in the source.
    * -------------------------------------------------------------------*/
-  --ease-organic: cubic-bezier(0.2, 0.7, 0.2, 1);
-  --ease-standard: ease;
+  --ease-organic: var(--ease-float);
+  --ease-standard: var(--ease-settle);
   --duration-fast: 160ms;
   --duration-base: 600ms;
   --duration-slow: 800ms;
@@ -186,6 +186,39 @@ body {
   color: var(--ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+}
+
+/* KOREAN BREAKS BETWEEN WORDS, NEVER INSIDE ONE — ON EVERY SURFACE
+   (craft audit, 2026-11-29). The rule was written twice, on the door
+   (`.login-card:lang(ko)`) and on onboarding (`.onb`), and nowhere else, so
+   the saves sheet, chats, Principles and every saved sentence still cut
+   Korean mid-word: "앞 / 으로", "준 / 다." at 390.
+
+   SCOPED TO KOREAN, NOT TO THE PAGE (code review, 2026-11-29). `keep-all`
+   on `body` would also hold Chinese and Japanese, which have no spaces to
+   break at, and a Korean word glued to a URL, on one unbreakable line. So it
+   sits on whatever carries a Korean `lang`: `<html lang="ko-KR">` for a
+   Korean interface, and any saved sentence `textLang()` reads as Korean in
+   an English one. An attribute selector rather than `:lang()`, so it is set
+   once on the carrier and INHERITED, instead of being re-applied to every
+   descendant over its own rules.
+
+   `anywhere` rather than `break-word`: a word wider than its line, an email
+   or a URL, still breaks, and because `anywhere` counts toward min-content
+   a flex or grid item can shrink to its column instead of overflowing it. */
+[lang|="ko"] {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* NO ELEMENT IS BOLDER THAN THE PRODUCT (craft audit, 2026-11-29). Every
+   stylesheet sets 300, 400 or 500, and nothing else; an element nobody gave
+   a weight to took the browser's `bold`, 700, which is how the legal pages'
+   headings came out heavier than anything the app prints. Headings and the
+   emphasis elements start at the product's heaviest step instead. `:where`
+   so this has no specificity and any class that names a weight wins. */
+:where(h1, h2, h3, h4, h5, h6, strong, b, th, dt) {
+  font-weight: 500;
 }
 
 body {
@@ -446,8 +479,8 @@ body {
   padding: var(--sp-8);
   border: 1px dashed transparent;
   transition:
-    border-color 200ms ease,
-    background 400ms ease;
+    border-color 200ms var(--ease-settle),
+    background 400ms var(--ease-settle);
 }
 
 
@@ -651,37 +684,7 @@ body {
   text-align: center;
 }
 
-/* -----------------------------------------------------------------------
- * Sign-in / sign-up mode toggle
- *
- * Two buttons styled as a single-line tab strip. The active tab is filled
- * with the ink color so the visual weight matches the primary submit
- * button directly below the form, telling the user "this is the action
- * you're about to perform".
- * ---------------------------------------------------------------------*/
-
-.login-tabs {
-  display: flex;
-  gap: 0;
-  margin: 0 0 var(--sp-20) 0;
-  border: var(--border-hairline);
-}
-
-.login-tab {
-  flex: 1;
-  background: transparent;
-  color: var(--muted);
-  border: none;
-  padding: var(--sp-12) 14px;
-  cursor: pointer;
-  transition:
-    background var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
-}
-
-.login-tab + .login-tab {
-  border-left: var(--border-hairline);
-}.login-link {
+.login-link {
   background: none;
   border: none;
   padding: 0;
@@ -1082,7 +1085,9 @@ textarea {
   *::before,
   *::after {
     scroll-behavior: auto !important;
-    animation-duration: 1ms !important;
+    /* 1ms unless the element itself asked for a soft fade (`motion.css`,
+       `--reduced-fade`, which does not inherit). */
+    animation-duration: var(--reduced-fade, 1ms) !important;
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
   }

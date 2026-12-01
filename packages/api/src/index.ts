@@ -63,6 +63,14 @@ import { createMcpReadRoutes } from "./routes/mcp-reads.js";
 import { recordMcpReads } from "./lib/mcp-reads.js";
 import { hunchRoutes } from "./routes/hunches.js";
 import { introductionRoutes } from "./routes/introductions.js";
+import { firstVisitDeploymentProblem } from "./lib/first-visit.js";
+
+/* Said once, at startup, when the first visit is switched on somewhere it
+   cannot tell visitors apart (it then refuses rather than pooling them). */
+{
+  const problem = firstVisitDeploymentProblem();
+  if (problem) console.warn('[first-visit]', problem);
+}
 
 export const app = new Hono();
 app.onError((error, c) => {
@@ -163,7 +171,7 @@ app.route("/api/inspiration-days", createInspirationDaysRoutes());
 // Layer 3 — the one live artifact per profile, and its version chain.
 app.route("/api/top-of-mind", topOfMindRoutes);
 app.route("/api/hunch", hunchRoutes);
-// Introductions between two consenting people: principles only, never saves.
+// Introductions between two consenting people: meaning only, never anyone's words.
 app.route("/api/introductions", introductionRoutes);
 
 // Reader verdicts that teach the next regeneration.

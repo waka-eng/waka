@@ -192,7 +192,8 @@ async function notepad(words: string): Promise<ReturnType<typeof dockPresses>> {
   const bar = world.container.querySelector(".waka-note-bar-row");
   expect(bar, "the notepad has no note bar").toBeTruthy();
   expect(bar?.querySelector(".waka-dock-save")?.getAttribute("aria-label")).toBe("Save");
-  expect(world.container.querySelector(".waka-surface-back")?.textContent?.trim(), "the notepad has no Close").toBe("Close");
+  /* Its way out is the word Later (2026-11-30, the J boards), which keeps the draft. */
+  expect(world.container.querySelector(".waka-note-bar .waka-compose-back")?.textContent?.trim(), "the notepad has no Later").toBe("Back");
   return dockPresses();
 }
 
@@ -297,7 +298,15 @@ const ONLY_ON_THE_SAVED_NOTE = ["Delete", "Share this inspiration", "More"];
 /** Both rows, with the one-sided presses taken out so the rest can be compared. */
 /* Save as draft is the notepad's alone (founder, 2026-11-26): a saved
    inspiration is already saved, so there is no draft to keep. */
-const ONLY_ON_THE_NOTEPAD = ["Save as draft"];
+/* Camera and Paste are the dump-anything page's (2026-11-30, founder:
+   "mobile is my biggest thing"): the tool row a phone reaches for while
+   filling a page. The saved note's editor is being rebuilt in parallel
+   (the Days work); it takes them there, and these two entries go then. */
+/* AND THE PAGE'S OWN (2026-11-30, the J boards): Later replaced Save as
+   draft (a saved inspiration has no draft to keep); a desk's Link and a
+   phone's More (Paste, Link, File, Quote) hold what a phone's row has no
+   room for. */
+const ONLY_ON_THE_NOTEPAD = ["Take a picture", "Add a link", "More", "Back", "Open as a page"];
 function comparable(row: ReturnType<typeof dockPresses>) {
   return row.filter((press) => !ONLY_ON_THE_SAVED_NOTE.includes(press.label ?? "") && !ONLY_ON_THE_NOTEPAD.includes(press.label ?? ""));
 }
@@ -344,7 +353,11 @@ it("gives a new note and a saved one the same row of presses, bar what is writte
 
   // New captures give Save a visible label. Both notes keep the same
   // accessible action and enabled/disabled rules.
-  expect(kept.map((press) => press.className)).toEqual(fresh.map((press) => press.className));
+  /* The writing page's `waka-compose-*` classes only place a press at its
+     width (desk or phone) and draw the page's Save pebble; the shared
+     classes must still agree (2026-11-30). */
+  const shared = (name: string) => name.replace(/\s*waka-compose-\S+/g, "");
+  expect(kept.map((press) => shared(press.className))).toEqual(fresh.map((press) => shared(press.className)));
 
   /* AND THE SAME ACT LIGHTS THE SAME CONTROLS. Both pages were given the
      same words to keep, so every press is pressable on both or on neither —

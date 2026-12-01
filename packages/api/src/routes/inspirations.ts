@@ -78,6 +78,7 @@ import { registerCaptureRoutes } from "./inspirations-capture.js";
 import { registerEditingRoutes } from "./inspirations-editing.js";
 import { registerRecallRoutes } from "./inspirations-recall.js";
 import { registerReflectionRoutes } from "./inspirations-reflections.js";
+import { registerReactionRoutes } from "./inspirations-reaction.js";
 import { registerProcessingRoutes } from "./inspirations-processing.js";
 import { registerSaveRequestRoutes } from './inspirations-save-requests.js';
 import { registerDeletedRoutes } from './inspirations-deleted.js';
@@ -118,6 +119,7 @@ export function createInspirationsRoutes(
   registerRecallRoutes(routes, getDatabase);
   registerEditingRoutes(routes, getDatabase, now);
   registerReflectionRoutes(routes, getDatabase);
+  registerReactionRoutes(routes, getDatabase);
   registerSaveRequestRoutes(routes, getDatabase);
 
   return routes;

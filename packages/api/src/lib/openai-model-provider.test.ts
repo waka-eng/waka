@@ -36,6 +36,8 @@ const cases:Array<[string,(p:ModelProvider)=>Promise<unknown>,unknown,string?,nu
   ['synthesis',p=>p.synthesizeTopOfMind({...profile,signals:[],lockedEntries:[],currentEntries:[],recentFeedback:[],provisional:true}),{entries:[],noChange:true},'gpt-6.1-sol'],
   ['hunch',p=>p.writeHunch!({...locale,saves:[{id:'a',text:'',prompt:null,material:'Image: a smaller test on the workbench.'}],declined:[]}),
     {hunch:'What could a smaller test show?',inspirationIds:['a']},'gpt-6.1-sol'],
+  ['save reaction',p=>p.reactToSave!({...locale,save:{id:'a',savedOn:'2026-11-28',material:source.text},recent:[],earlierCount:0}),
+    {line:'Small tests can make the next choice clearer.',anchor:'small tests',connectsTo:[]},'gpt-6.1-terra',200],
   // The reviewer and the reading judge run on the strong model, at low effort (2026-11-28).
   ['publication review',p=>p.reviewTopOfMind({...locale,entries:[],inspirations:[]}),{entries:[]},'gpt-6.1-sol',2400],
   ['reading judge',p=>p.judgeTopOfMindCandidates!({...locale,candidates:[{body:'A reading.',saveIds:['a']}],saves:[{id:'a',material:'saved 2026-11-01 · note'}]}),

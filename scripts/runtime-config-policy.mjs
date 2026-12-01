@@ -18,10 +18,17 @@ export function verifyRuntimeConfiguration(config,stage,provider=process.env.WAK
     if(!Object.entries(modelProfile).every(([key,value])=>env[key]===value))throw new Error(`${name} generation profile does not match the reviewed task/provider configuration`);
     if(env.WAKA_ENRICHMENT_ALLOWED_HOSTS?.trim())throw new Error(`${name} enrichment allowlist must not include fixture/private-address overrides`);
   }
-  const raw=config.api.WAKA_TRUSTED_PROXY_HOPS;
-  const hops=raw==null||String(raw).trim()===''?null:Number(raw);
-  if(hops!==null&&(!Number.isInteger(hops)||hops<0||hops>16))throw new Error('Trusted proxy hop configuration is invalid');
+  /* A declared hop count on a deployed stage is REFUSED, on the API and the
+     worker alike, while the API's Function URL is public
+     (docs/operations/first-visit-origin.md): any caller could write the
+     X-Forwarded-For it would trust. So the topology is never declared. */
+  for(const name of ['api','worker']){
+    const raw=config[name].WAKA_TRUSTED_PROXY_HOPS;
+    const hops=raw==null||String(raw).trim()===''?null:Number(raw);
+    if(hops!==null&&(!Number.isInteger(hops)||hops<0||hops>16))throw new Error('Trusted proxy hop configuration is invalid');
+    if(hops!==null)throw new Error(`${name} trusted proxy hops are refused on deployed stages until the API origin is locked to CloudFront`);
+  }
   return {stage,trustedOrigins:true,secureCookies:true,fixtureOverridesAbsent:true,approvedGenerationModel:true,
-    proxyTopologyDeclared:hops!==null,proxyTopologyVerified:false,databaseIsolationVerified:false,
+    proxyTopologyDeclared:false,proxyTopologyVerified:false,databaseIsolationVerified:false,
     providerPrivacyVerified:false,monetaryLimitsVerified:false};
 }

@@ -69,3 +69,16 @@ it('restores rejected input without replacing a newer draft', () => {
   expect(restoreInspirationDraft('draft', 'Rejected', '')).toBe('Newer');
   expect(restoreInspirationDraft('draft', 'Rejected', 'My newer in-memory words')).toBe('My newer in-memory words');
 });
+
+/* A first-version writing page left U+FFFC marks in the text journal (code
+   review, 2026-11-30). They are never a difference and never come back. */
+it('clears a journal that differs from the save only by a first-version mark, and never restores one', () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  localStorage.setItem('draft', `Kept words\n￼${id}`);
+  expect(settleInspirationDraft('draft', 'Kept words', 'Kept words')).toBe('');
+  expect(localStorage.getItem('draft'), 'a draft remained after a clean save').toBeNull();
+  localStorage.setItem('draft', `Kept words\n￼${id}`);
+  const restored = restoreInspirationDraft('draft', 'Kept words', '');
+  expect(restored).toBe('Kept words');
+  expect(localStorage.getItem('draft')).not.toContain('￼');
+});

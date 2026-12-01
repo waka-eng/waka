@@ -12,7 +12,7 @@ const root=resolve(fileURLToPath(new URL('../../../../',import.meta.url)));
 let dir:string,bundle:string,bundleSha:string;
 beforeAll(async()=>{
  dir='/tmp/waka-embedding-2-20261115/c0/unit-cli-'+randomUUID();
- const r=JSON.parse(execFileSync(process.execPath,[root+'/tools/embeddings/build-coverage-operator.mjs',dir],{encoding:'utf8'}));bundleSha=r.bundleSha256;bundle=dir+'/coverage-index-'+bundleSha+'.mjs';expect(r.providerOrQueueRuntimeInputs).toBe(0);
+ const r=JSON.parse(execFileSync(process.execPath,[root+'/tools/embeddings/build-coverage-operator.mjs',dir],{encoding:'utf8'}));bundleSha=r.bundleSha256;bundle=dir+'/coverage-index-'+bundleSha+'.mjs';expect(r.providerOrQueueRuntimeInputs).toBe(0);expect(r.sourceHead).toMatch(/^[a-f0-9]{40}$/);expect(r.productionCapable).toBe(!r.sourceWorktreeDirty);
  const inputs=JSON.parse(await readFile(dir+'/build-inputs-'+bundleSha+'.json','utf8'));
  for(const row of inputs.inputs)expect(createHash('sha256').update(await readFile(root+'/'+row.path)).digest('hex')).toBe(row.sha256);
 });afterAll(async()=>{if(dir)await rm(dir,{recursive:true,force:true});});
@@ -27,6 +27,11 @@ it('refuses unapproved URI or production identity before any SQL without echoing
   const r=spawnSync(process.execPath,[bundle,'--execute-reviewed','--approved-sha',bundleSha],{encoding:'utf8',input:JSON.stringify(v),env:{PATH:process.env.PATH,OPENROUTER_API_KEY:'PRIVATE_FAKE_KEY',AWS_REGION:'us-east-1',AWS_DEFAULT_REGION:'us-east-1'}});
   expect(r.status).toBe(1);expect(r.stderr).toBe('');expect(JSON.parse(r.stdout)).toMatchObject({passed:false,phase:'target',sqlMayHaveStarted:false});for(const secret of ['PRIVATE_URI_SENTINEL','PRIVATE_FAKE_KEY',v.manifest.accountId,v.manifest.profiles[0].id])expect(r.stdout).not.toContain(secret);
  }
+});
+it('refuses a full production attestation while the production DB fingerprint is unpinned',()=>{
+ const v=input();Object.assign(v.attestation,{stage:'production',appStage:'production',workerArn:'arn:aws:lambda:us-west-2:182498323408:function:waka-production-BackgroundWorkerFunction-bantheuk'});v.manifestSha256=createHash('sha256').update(JSON.stringify(v.manifest)).digest('hex');
+ const r=spawnSync(process.execPath,[bundle,'--execute-reviewed','--approved-sha',bundleSha],{encoding:'utf8',input:JSON.stringify(v),env:{PATH:process.env.PATH,AWS_REGION:'us-east-1',AWS_DEFAULT_REGION:'us-east-1'}});
+ expect(r.status).toBe(1);expect(JSON.parse(r.stdout)).toMatchObject({passed:false,phase:'target',code:'identity',sqlMayHaveStarted:false});expect(r.stdout).not.toContain('PRIVATE_URI_SENTINEL');
 });
 it('rejects provider/repair fields in its closed input before target/SQL',()=>{
  const v={...input(),apiKey:'PRIVATE_KEY'};v.manifestSha256=createHash('sha256').update(JSON.stringify(v.manifest)).digest('hex');

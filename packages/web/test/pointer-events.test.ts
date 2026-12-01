@@ -120,6 +120,9 @@ const MUST_TAKE_A_PRESS: ReadonlyArray<readonly [string, string, readonly string
   /* THE COMPANION ON A PAGE LIGHTS WHEN PRESSED (2026-11): its aura box
      stays light and takes no press, but the body inside it is a button. */
   ["claims.css", ".waka-companion", ["waka-companion-press"]],
+  /* AN INTRODUCTION ON HOME (2026-11-29): the pool and the guest are light,
+     the pebbles under them (Say hello, Not now, Start a chat, Done) are not. */
+  ["claims.css", ".waka-intro-scene", ["waka-intro-acts", "waka-intro-done"]],
   [
     "claims.css",
     ".waka-corners",
@@ -271,10 +274,9 @@ describe("nothing visible loses its press", () => {
                2026-11), revived in `MUST_TAKE_A_PRESS` above; the aura
                around it still takes none. */
             ".waka-companion",
-            /* Introductions on home: their light at the edge, and the guest
-               with the light between you. Nothing in either takes a press;
-               the acts are in the bubble. */
-            ".waka-intro-edge",
+            /* Introductions on home: the shared light and the guest take
+               no press; the acts under them are revived in
+               `MUST_TAKE_A_PRESS` above. */
             ".waka-intro-scene",
             /* THE TAG ON A CLAIM SLIP (2026-10-15): one word, `aria-hidden`,
                on the slip's edge while it is dragged or leaving. The press
@@ -310,6 +312,10 @@ describe("nothing visible loses its press", () => {
                holds all of the asterisk's ink. */
             ".waka-principles-mark",
             ".waka-principles-spark-beckon",
+            /* WHAT A DAY'S LIGHT IS (founder, 2026-11-30): one quiet line of
+               text over the strip's end, shown on hover or focus; nothing in
+               it to press, and it must never take the press of a light. */
+            ".waka-days-legend",
           ].includes(selector),
       );
     expect(

@@ -79,16 +79,21 @@ export async function createSessionRow(input: {
   token: string;
   /** Human-readable device label for a connected-devices view. */
   deviceLabel?: string | null;
-}, db: Pick<ReturnType<typeof getDb>, 'insert'> = getDb()): Promise<void> {
+  /** Earlier than the usual thirty days: a first visit's session ends with
+      the first visit (`lib/first-visit.ts`). Never later. */
+  expiresAt?: Date;
+}, db: Pick<ReturnType<typeof getDb>, 'insert'> = getDb()): Promise<{ id: string }> {
   const tokenHash = await hashSessionToken(input.token);
-  const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000);
+  const longest = new Date(Date.now() + SESSION_TTL_SECONDS * 1000);
+  const expiresAt = input.expiresAt && input.expiresAt < longest ? input.expiresAt : longest;
 
-  await db.insert(sessions).values({
+  const [row] = await db.insert(sessions).values({
     profileId: input.profileId,
     tokenHash,
     expiresAt,
     deviceLabel: input.deviceLabel ?? null,
-  });
+  }).returning({ id: sessions.id });
+  return { id: row!.id };
 }
 
 /**
@@ -120,6 +125,13 @@ export interface AuthenticatedSession {
   keyScoped?: true;
   /** Only keeper-key lookup supplies this database-backed capability. */
   keeperAccess?: "read_capture" | "read_only";
+  /**
+   * A FIRST VISIT NOT YET KEPT (`accounts.guest_expires_at`). Such a session
+   * may save, hear the reaction, and keep, and nothing else: the positive
+   * list is `guestMayPass` in ./middleware.ts, and `humanSessionsOnly`
+   * refuses it too. Absent on every other session.
+   */
+  guest?: true;
 }
 
 /**
@@ -143,6 +155,7 @@ export async function lookupSession(token: string): Promise<AuthenticatedSession
       preferredLocale: profiles.preferredLocale,
       accountId: accounts.id,
       accountEmail: accounts.email,
+      guestExpiresAt: accounts.guestExpiresAt,
     })
     .from(sessions)
     .innerJoin(profiles, eq(profiles.id, sessions.profileId))
@@ -152,6 +165,9 @@ export async function lookupSession(token: string): Promise<AuthenticatedSession
 
   if (rows.length === 0) return null;
   const row = rows[0]!;
+  /* A first visit past its week is over, whatever the session row says:
+     the sweep erases it, and nothing acts for it in between. */
+  if (row.guestExpiresAt !== null && row.guestExpiresAt <= new Date()) return null;
 
   // Activity is informational: one touch per minute avoids a row write on
   // every poll or parallel page read. Authorization above is always fresh.
@@ -178,6 +194,7 @@ export async function lookupSession(token: string): Promise<AuthenticatedSession
       name: row.profileName,
       preferredLocale: normalizeSupportedLocale(row.preferredLocale),
     },
+    ...(row.guestExpiresAt !== null ? { guest: true as const } : {}),
   };
 }
 

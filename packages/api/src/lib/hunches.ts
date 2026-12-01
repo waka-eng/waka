@@ -10,6 +10,7 @@
  * Only while there is no live reading: once one exists, the reading is what
  * the creature says, and no more hunches are written.
  */
+import { profileIsGuest } from './guest-profile.js';
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { hunches, inspirations, profiles, signalEvidence, signals, topOfMindEntries, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
@@ -37,6 +38,48 @@ export async function hasLiveReading(db: Pick<Db, 'select'>, profileId: string):
 /** How much of one save a hunch reads, rendered by `renderSaveMaterial`. */
 export const HUNCH_SAVE_CHARS = 500;
 
+/** The saves a hunch reads, newest first: of the newest `HUNCH_SAVES * 2`
+ * memory-included saves, the first `HUNCH_SAVES` with anything to read. One
+ * definition for the writer and for whether a read landing asks for a run. */
+async function hunchWindow(db: Pick<Db, 'select'>, profileId: string) {
+  const recent = await db.select({ id: inspirations.id, text: inspirations.text, prompt: inspirations.prompt }).from(inspirations)
+    .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt)))
+    .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(HUNCH_SAVES * 2);
+  const materials = await loadSaveMaterials(db, profileId, recent.map(row => row.id));
+  return recent.flatMap(row => {
+    const material = materials.get(row.id);
+    return material && hasSaveMaterial(material) ? [{ ...row, material }] : [];
+  }).slice(0, HUNCH_SAVES);
+}
+
+/** The ids of the saves a hunch reads now. */
+export async function hunchWindowIds(db: Pick<Db, 'select'>, profileId: string): Promise<string[]> {
+  return (await hunchWindow(db, profileId)).map(row => row.id);
+}
+
+/** Holds the profile's hunch lock for the transaction: the writer's commit
+ * and an answer to a hunch never interleave. */
+export async function lockProfileHunches(tx: Pick<Db, 'execute'>, profileId: string): Promise<void> {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`waka.hunch:${profileId}`}, 0))`);
+}
+
+/** The latest answer so far (Yes or Not quite): its stamp, written by the
+ * answer route under the hunch lock with the clock at that moment, so a later
+ * answer always stamps later. A hunch the forget trigger deletes with its
+ * save can only lower it, and is never read as a new answer. */
+async function answerMark(db: Pick<Db, 'execute'>, profileId: string): Promise<string | null> {
+  const [row] = await db.execute(sql`SELECT max(updated_at)::text AS mark FROM hunches
+    WHERE profile_id = ${profileId}::uuid AND status IN ('affirmed', 'declined')`) as unknown as Array<{ mark: string | null }>;
+  return row?.mark ?? null;
+}
+
+/** Whether a hunch was answered after `mark`: one EXISTS, read under the lock. */
+async function answeredSince(db: Pick<Db, 'execute'>, profileId: string, mark: string | null): Promise<boolean> {
+  const [row] = await db.execute(sql`SELECT EXISTS (SELECT 1 FROM hunches WHERE profile_id = ${profileId}::uuid
+    AND status IN ('affirmed', 'declined') AND updated_at > coalesce(${mark}::timestamptz, '-infinity'::timestamptz)) AS answered`) as unknown as Array<{ answered: boolean }>;
+  return Boolean(row?.answered);
+}
+
 /** What a hunch is written from: the newest saves (typed or not), and what was declined. */
 export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string): Promise<HunchInput | null> {
   const [profile] = await db.select({ preferredLocale: profiles.preferredLocale }).from(profiles).where(eq(profiles.id, profileId)).limit(1);
@@ -46,15 +89,8 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string):
      person whose first saves were photos heard nothing. A save counts when
      its rendering carries anything at all; one still being read is skipped
      until its reading is ready. */
-  const recent = await db.select({ id: inspirations.id, text: inspirations.text, prompt: inspirations.prompt }).from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt)))
-    .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(HUNCH_SAVES * 2);
-  const materials = await loadSaveMaterials(db, profileId, recent.map(row => row.id));
-  const saves = recent.flatMap(row => {
-    const material = materials.get(row.id);
-    return material && hasSaveMaterial(material)
-      ? [{ id: row.id, text: row.text, prompt: row.prompt, material: renderSaveMaterial(material, HUNCH_SAVE_CHARS) }] : [];
-  }).slice(0, HUNCH_SAVES);
+  const saves = (await hunchWindow(db, profileId)).map(row =>
+    ({ id: row.id, text: row.text, prompt: row.prompt, material: renderSaveMaterial(row.material, HUNCH_SAVE_CHARS) }));
   if (!saves.length) return null;
   const declined = await db.select({ body: hunches.body, correction: hunches.correction }).from(hunches)
     .where(and(eq(hunches.profileId, profileId), eq(hunches.status, 'declined')))
@@ -67,22 +103,35 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string):
 }
 
 /**
- * Writes one hunch, or nothing. `newestId` (a save's job) is dropped when a
- * newer save has arrived, since that save's own job reads everything again.
- * The commit re-checks that no reading went live meanwhile, then replaces any
- * pending hunch with the new one.
+ * Writes one hunch from the profile's newest saves, or nothing. Called by
+ * the profile's ONE hunch job (`enqueueProfileHunch`), so a burst of saves
+ * is read once (code review rounds 4 and 5, 2026-11-29). The commit re-checks
+ * that no reading went live and no hunch was answered meanwhile, then
+ * replaces any pending hunch with the new one. The profile's hunch lock
+ * keeps one pending hunch even when two writers overlap (a reclaimed lease,
+ * a direct caller).
  */
 export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider, 'writeHunch'>, input: {
-  profileId: string; newestId?: string; beforeCommit?: (tx: Tx) => Promise<void>;
+  profileId: string; beforeCommit?: (tx: Tx) => Promise<void>;
 }): Promise<'written' | 'skipped'> {
-  if (!provider.writeHunch || await hasLiveReading(db, input.profileId)) return 'skipped';
+  if (!provider.writeHunch) return 'skipped';
+  /* the backstop: a job queued for a first visit (by any path) writes nothing */
+  if (await profileIsGuest(db, input.profileId)) return 'skipped';
+  // Taken first, before anything this run reads: every later answer is after it.
+  const mark = await answerMark(db, input.profileId);
+  if (await hasLiveReading(db, input.profileId)) return 'skipped';
   const material = await loadHunchInput(db, input.profileId);
   if (!material) return 'skipped';
-  if (input.newestId && material.saves[0]!.id !== input.newestId) return 'skipped';
   const result = await provider.writeHunch(material);
   return db.transaction(async (tx) => {
+    await lockProfileHunches(tx, input.profileId);
     await input.beforeCommit?.(tx);
     if (await hasLiveReading(tx, input.profileId)) return 'skipped';
+    /* Answered since this run started: a Yes asked for the reading (it is
+       coming, so no new guess), a Not quite asked for its own run, which
+       reads the correction. The answer commits under the same lock, so this
+       read cannot miss it. */
+    if (await answeredSince(tx, input.profileId, mark)) return 'skipped';
     const cited = await tx.select({ id: inspirations.id }).from(inspirations)
       .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, result.inspirationIds), isNull(inspirations.memoryExcludedAt)));
     if (cited.length !== result.inspirationIds.length) return 'skipped';

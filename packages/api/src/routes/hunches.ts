@@ -15,7 +15,7 @@ import { z } from "zod";
 
 import { hunches } from "../db/index.js";
 import { getDb } from "../lib/db.js";
-import { readCurrentHunch, signalsBehind } from "../lib/hunches.js";
+import { lockProfileHunches, readCurrentHunch, signalsBehind } from "../lib/hunches.js";
 import { requireAuth, type AuthEnv } from "../lib/middleware.js";
 import { enqueueHunchAfterCorrection, enqueueTopOfMindRefresh, wakeCommittedBackgroundJobs } from "../lib/queue.js";
 import { createFeedbackForProfile } from "./feedback.js";
@@ -64,14 +64,17 @@ export function createHunchRoutes(deps: HunchRouteDependencies = {}): Hono<AuthE
     if (!scope.ok) return c.json(scope.body, scope.status);
     const profileId = scope.profileId;
     const settled = await db.transaction(async (tx) => {
+      // Never interleaved with a hunch being written (its commit re-reads answers under this lock).
+      await lockProfileHunches(tx, profileId);
       const [row] = await tx.update(hunches)
-        .set(body.data.answer === "yes" ? { status: "affirmed", updatedAt: sql`now()` }
-          : { status: "declined", correction: body.data.correction, updatedAt: sql`now()` })
+        // Stamped with the clock under the hunch lock: a run's answer mark is always earlier.
+        .set(body.data.answer === "yes" ? { status: "affirmed", updatedAt: sql`clock_timestamp()` }
+          : { status: "declined", correction: body.data.correction, updatedAt: sql`clock_timestamp()` })
         .where(and(eq(hunches.id, id.data), eq(hunches.profileId, profileId), eq(hunches.status, "pending")))
         .returning({ id: hunches.id, inspirationIds: hunches.inspirationIds });
       if (!row) return null;
       if (body.data.answer === "yes") await enqueueTopOfMindRefresh(profileId, "manual", tx);
-      else await enqueueHunchAfterCorrection(profileId, row.id, tx);
+      else await enqueueHunchAfterCorrection(profileId, tx);
       return row;
     });
     if (!settled) return c.json({ error: "That hunch is no longer open" }, 409);

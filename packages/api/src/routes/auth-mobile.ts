@@ -7,9 +7,25 @@ import { getDb } from '../lib/db.js';
 import { signSessionToken, SESSION_TTL_SECONDS, wantsSecureCookie } from '../lib/auth.js';
 import { hashSessionToken } from '../lib/session.js';
 import { supportedLocaleSchema } from '../lib/locales.js';
-import { getOAuthRedirectOrigin } from '../lib/google-oauth.js';
-import { MOBILE_BINDING_COOKIE, mobileBindingSchema, mobileChallenge, mobileDigest, signMobileBinding } from '../lib/mobile-handoff.js';
+import { expectedMobileAppId, MOBILE_BINDING_COOKIE, mobileBindingSchema, type MobileAppId, mobileChallenge, mobileDigest, signMobileBinding } from '../lib/mobile-handoff.js';
 import { loadIdentity, serializeAccount, serializeProfile } from './auth-identity.js';
+
+type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
+
+/**
+ * The installed app's session: a bearer token, its row, and the identity
+ * the app adopts. One helper for every way the app signs in (the browser
+ * handoff's exchange below, and Sign in with Apple's native route).
+ */
+export async function mintMobileSession(tx: Tx, profileId: string, email: string, appId: MobileAppId) {
+  const token = await signSessionToken({ profileId, email });
+  await tx.insert(sessions).values({ profileId, tokenHash: await hashSessionToken(token),
+    deviceLabel: appId === 'im.waka.app' ? 'WAKA mobile' : 'WAKA mobile (dev)',
+    expiresAt: new Date(Date.now() + SESSION_TTL_SECONDS * 1000) });
+  const viewer = await loadIdentity(tx, profileId);
+  if (!viewer) throw new Error('Identity changed during sign-in.');
+  return { token, account: serializeAccount(viewer.account), profile: serializeProfile(viewer.profile) };
+}
 
 export const mobileAuthRoutes = new Hono();
 const mobileGoogleStartSchema = mobileBindingSchema.extend({ preferredLocale: supportedLocaleSchema.optional() });
@@ -17,11 +33,7 @@ mobileAuthRoutes.get('/google', async c => {
   const parsed = mobileGoogleStartSchema.safeParse(c.req.query());
   if (!parsed.success) return c.json({ error: 'Invalid sign-in request' }, 400);
   const { preferredLocale, ...binding } = parsed.data;
-  const origin = new URL(process.env.PUBLIC_WEB_URL ?? getOAuthRedirectOrigin());
-  const fixture = process.env.WAKA_MOBILE_FIXTURE_RUN === '1' && ['localhost', '127.0.0.1'].includes(origin.hostname) &&
-    ['localhost', '127.0.0.1'].includes(new URL(process.env.DB_CONNECTION_URL ?? 'https://invalid').hostname);
-  const expectedApp = fixture ? 'im.waka.app.test' : origin.hostname === 'waka.im' ? 'im.waka.app' : 'im.waka.app.dev';
-  if (!['waka.im', 'dev.waka.im', 'localhost', '127.0.0.1'].includes(origin.hostname) || binding.appId !== expectedApp) {
+  if (binding.appId !== expectedMobileAppId()) {
     return c.json({ error: 'Unexpected app identity' }, 400);
   }
   setCookie(c, MOBILE_BINDING_COOKIE, await signMobileBinding(binding), {
@@ -56,13 +68,7 @@ mobileAuthRoutes.post('/exchange', async c => {
     const [identity] = await tx.select({ email: accounts.email }).from(profiles).innerJoin(accounts, eq(accounts.id, profiles.accountId))
       .where(and(eq(profiles.id, code.profileId), eq(profiles.type, 'human'))).limit(1);
     if (!identity) return null;
-    const token = await signSessionToken({ profileId: code.profileId, email: identity.email });
-    await tx.insert(sessions).values({ profileId: code.profileId, tokenHash: await hashSessionToken(token),
-      deviceLabel: input.appId === 'im.waka.app' ? 'WAKA mobile' : 'WAKA mobile (dev)',
-      expiresAt: new Date(Date.now() + SESSION_TTL_SECONDS * 1000) });
-    const viewer = await loadIdentity(tx, code.profileId);
-    if (!viewer) throw new Error('Identity changed during sign-in.');
-    return { token, account: serializeAccount(viewer.account), profile: serializeProfile(viewer.profile) };
+    return mintMobileSession(tx, code.profileId, identity.email, input.appId);
   });
   if (!result) return c.json({ error: 'Sign-in expired or was already used. Please try again.' }, 401);
   return c.json(result);

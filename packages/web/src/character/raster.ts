@@ -179,6 +179,25 @@ export function coolRamp(ramp: Ramp, cool: boolean): Ramp {
   };
 }
 
+/**
+ * ANOTHER PERSON'S CREATURE, IN ITS OWN LAVENDER LIGHT (design
+ * "Introductions", 2026-11-29). Someone visiting through an introduction is
+ * neither you (the warmest body in the world) nor an agent (the colder
+ * step): the same species in a soft lavender, so light alone says "another
+ * person". The tone is the design's `#e2e0f4`, a step deeper on the body so
+ * it still reads as lavender under the world's own film.
+ */
+const LAVENDER: [number, number, number] = [210, 204, 242];
+const LAVENDER_BODY = 0.55;
+export function lavenderRamp(ramp: Ramp, lavender: boolean): Ramp {
+  if (!lavender) return ramp;
+  return {
+    ...ramp,
+    bodyLit: mix(ramp.bodyLit, LAVENDER, LAVENDER_BODY),
+    bodyShade: mix(ramp.bodyShade, LAVENDER, LAVENDER_BODY * 0.5),
+  };
+}
+
 export function rasterBody(
   dpr: number,
   tier: number,

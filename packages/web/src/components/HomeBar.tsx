@@ -75,6 +75,9 @@ export function HomeBar(props: {
       where the answer is typed, never a new box. Escape or an empty Send
       puts it back. */
   answer?: { placeholder: string; onSend: (text: string) => void; onCancel: () => void };
+  /** A page (save, a chat) is up and its own bar stands on this line: the
+      contents fade out where they are, the pill holds until the page is in. */
+  away?: boolean;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(props.locale, key);
   const photos = useRef<HTMLInputElement>(null);
@@ -82,8 +85,11 @@ export function HomeBar(props: {
   const dragged = useRef(false);
   const save = props.save;
   return (
-    <div className="waka-home-bar" data-jar-chrome="1" data-jar-interactive="1">
-      {props.notice ? (
+    <div className={`waka-home-bar${props.away ? ' waka-home-bar--away' : ''}`} data-jar-chrome="1" data-jar-interactive="1"
+      {...(props.away ? { inert: '', 'aria-hidden': true } : {})}>
+      {/* Stepped back under a page, nothing stands over it: no count, no
+          "Saved", no notice (founder: no count of saves while saving). */}
+      {props.away ? null : props.notice ? (
         /* The words are a polite live region; the press over them is named
            for what it does (final review, 2026-11-27). */
         <div className="waka-home-bar-notice" aria-live="polite">

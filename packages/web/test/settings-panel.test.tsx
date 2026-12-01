@@ -156,8 +156,10 @@ it("clears both fields when a password change is confirmed", async () => {
       }
     });
     await act(async () => current.form!.requestSubmit());
-    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/auth/me/password");
-    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+    /* the account page also reads its passkeys; the change is its own call */
+    const change = fetchMock.mock.calls.find((call) => call[0] === "/api/auth/me/password");
+    expect(change).toBeDefined();
+    expect(JSON.parse(String(change?.[1]?.body))).toEqual({
       currentPassword: "synthetic-current", newPassword: "synthetic-replacement",
     });
     expect(host.textContent).toContain("Password changed. Other sessions were signed out.");
@@ -191,7 +193,7 @@ it("turns introductions on and off from Your data, and shows the switch while th
   await render({});
   const row = () => [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) => /introductions/.test(b.textContent ?? ""));
   expect(row()?.textContent).toBe("Turn on introductions");
-  expect(host.textContent).toContain("Only principles are compared. Nothing else about you is shared.");
+  expect(host.textContent).toContain("Only light and one line WAKA writes are ever shared.");
   await act(async () => row()!.click());
   expect(vi.mocked(setIntroductionConsent)).toHaveBeenCalledWith(true);
   expect(row()?.textContent).toBe("Turn off introductions");

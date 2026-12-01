@@ -252,7 +252,11 @@ const LEFT_BY_THE_DOCK: Record<string, string> = {
      rule, and Close home. So both lists name 'return', and the dock check
      below proves the row, its ↩ and the Close beside it. */
   "components/InspirationComposer.tsx": "inspiration",
-  "components/SavesOverlay.tsx": "return",
+  /* `SavesOverlay` LEFT THIS MAP ON 2026-11-30: the archive is a card over
+     the dimmed home now (founder: "not a bottom-up drawer but a modal"), a
+     real dialog with its own visible way out, "Back to now", and an open
+     note inside it is a page with the shared "<" (`NotePage`). The general
+     check above holds both. */
   "components/ConversationsOverlay.tsx": "return",
   "components/PrinciplesOverlay.tsx": "walked",
 };
@@ -467,14 +471,22 @@ describe("every surface has a way out you can see", () => {
 
     // On the home at rest the home bar stands (design E1, `HomeBar`); every
     // page leaves by its header's "<".
-    expect(code(home)).toContain("atNowView && !reviewing && !savedNoteOpen");
+    expect(code(home)).toMatch(/\(atNowView \|\| \(making && !viewNavigation\.view\?\.open && !viewNavigation\.view\?\.principleId\)\) && !reviewing && !savedNoteOpen/);
+    /* and under save or a chat it is stepped back, never live */
+    expect(code(home)).toContain("<HomeBar locale={locale} away={backgroundHidden}");
 
-    /* AND WHILE REVIEWING, THE WAY OUT IS THE SHARED HEADER'S "<" (Close),
-       and Esc ends the sitting too. */
-    expect(code(home), "the questions lost their \"<\"").toMatch(/reviewing && !making[^\n]*\? <div className="waka-surface-strip">\s*<SurfaceHeader[\s\S]{0,160}kind: 'close', onBack: \(\) => setReviewing\(false\)/);
+    /* AND WHILE REVIEWING, THE WAY OUT IS "LATER" UNDER THE ANSWERS, OR THE
+       CREATURE ITSELF (founder, 2026-11-29, over the corner's X): both, Esc
+       and the platform's back all leave by one handler, which answers
+       nothing. */
+    expect(code(home), "the sitting's way out lost its handler").toMatch(/const leaveReview = useCallback\(\(\) => \{ setReviewing\(false\); \}, \[\]\);/);
+    expect(code(home), "the questions lost \"Later\"").toMatch(/reviewing && !mouthOpen && !harvestWhy \? \(\s*<button type="button" className="jar-pick-later" onClick=\{leaveReview\}>\{say\('worldReviewLater'\)\}<\/button>/);
+    expect(code(home), "the creature is not the way out while it asks").toMatch(/reviewing && !harvestWhy \? \(\s*<button type="button" className="jar-char-press" aria-label=\{say\('worldReviewLeave'\)\}[\s\S]{0,160}onClick=\{leaveReview\}/);
+    expect(code(home), "the platform's back does not leave the sitting").toMatch(/useNativeBack\(leaveReview, phase === 'ready' && sittingOnTop \?/);
+    expect(code(home), "the corner X came back to the questions").not.toMatch(/kind: 'close', onBack: \(\) => setReviewing\(false\)/);
     expect(code(home), "Esc no longer ends the review").toMatch(
       /* The stand-in page's own "<" may answer first (code review, 2026-11-13). */
-      /if \(event\.key === 'Escape'\) \{[\s\S]{0,400}?if \(reviewing && atNowView && nothingOpen && !harvestWhy\) \{[^}]*setReviewing\(false\); \}/);
+      /if \(event\.key === 'Escape'\) \{[\s\S]{0,400}?if \(reviewing && atNowView && nothingOpen && !harvestWhy\) \{[^}]*leaveReview\(\); \}/);
 
     /* The labeled page control owns Back; the dock keeps tools and Close.
        Behavioral navigation tests cover edit commits and origin restoration. */
@@ -485,7 +497,7 @@ describe("every surface has a way out you can see", () => {
     expect(back, "a list origin came back to the \"<\"").not.toMatch(/listOrigin/);
     expect(back, "Home on a list or Principles goes home, not one history step").toContain("closePage();");
     /* THE LISTS AND THE CHAT LEAVE BY THAT ONE HANDLER, "<" AND ESCAPE ALIKE. */
-    expect(code(home)).toMatch(/onBack=\{backPage\} backKind=/);
+    expect(code(home)).toMatch(/onBack=\{backPage\} gesture=/);
     expect(code(home), "the chat's Escape is not its \"<\"").toMatch(/data-way-out="talk"[\s\S]{0,120}onClose=\{backPage\}/);
 
     /* THE DOCK IS GONE (nav system R7): a saved note writes into the same
@@ -494,7 +506,12 @@ describe("every surface has a way out you can see", () => {
 
     /* A chat's "<" closes it, home, however it was reached (2026-11-12). */
     expect(code(home), "a chat's \"<\" goes back to Past chats again").not.toMatch(/openOverHome\('conversations'\); return; \}\s*closePage\(\); return;/);
-    expect(code(home), "a chat lost its Past chats, top-right").toMatch(/right=\{[^}]*<button type="button" className="waka-surface-act"/);
+    /* NO CORNER ON A CHAT (founder, 2026-11-30: "I don't like how the close
+       of the chat is on the top left"): its way out is "Back to now" in its
+       own bar, on the same `backPage`, and Past chats is the quiet word
+       under the creature. */
+    expect(code(home), "a chat's Back to now is not its Escape").toMatch(/<ConversationPanel[\s\S]{0,1600}onClose=\{backPage\}/);
+    expect(code(home), "a chat lost its Past chats").toMatch(/onPastChats=\{[^\n]*openOverHome\('conversations'\)/);
 
     /* A CHAT LENDS NOTHING TO THE BAR: it writes into the notepad's own
        note bar (`NoteBar`, 2026-11-08), so no slot and no dock under it. */
@@ -509,7 +526,9 @@ describe("every surface has a way out you can see", () => {
     const panel = code(readFileSync(join("src", "components", "ConversationPanel.tsx"), "utf8"));
     expect(panel, "the chat panel takes a bar slot again").not.toMatch(/dockSlot|CHAT_DOCK_SLOT/);
     expect(panel, "the chat panel no longer draws its own composer").toMatch(/<footer className="chat-composer">/);
-    expect(panel, "the chat no longer writes into the shared note bar").toMatch(/<NoteBar\b/);
+    /* Through `ChatBar`, the shared `NoteBar` with "Back to now" in it (2026-11-30). */
+    expect(panel, "the chat no longer writes into the shared note bar").toMatch(/<ChatBar\b/);
+    expect(code(readFileSync(join("src", "components", "ChatBar.tsx"), "utf8")), "ChatBar is not the shared note bar").toMatch(/<NoteBar\b/);
 
     /* THE PER-SURFACE CLAIMS, held to the same bar. A surface that says
        `data-way-out="x"` is asserting that the dock has a row called `x`;

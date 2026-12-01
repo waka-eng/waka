@@ -59,8 +59,9 @@ trusted `SST_RESOURCE_App` name and stage. Workers do not create enrollment
 rows. Existing profiles require verified coverage and an atomic cutover.
 
 Development deploys from `dev`, and production deploys from `main`. Both
-deployed signup APIs enable enrollment. The production setting of `0` in
-the **dev branch** is specific to that checkout. For a production incident,
+deployed signup APIs enable enrollment, and both branches now configure the
+production API flag as `1`, so a release from `dev` cannot switch it off. For a
+production incident,
 check the deployed API flag and count profiles whose active space and threshold
 policy match the compiled Embedding2 policy (`embedding2.dev-candidates.v1`).
 A signup flag describes new profiles only.
@@ -119,8 +120,8 @@ dev audit privately compares all task/profile,
 key, stage/SST identity, function ARN, DB target and API-worker pointer bindings
 for all three model runtimes. Production release audit now compares the same
 canonical task/provider profile, credential, exact account/function/SST identity
-and stores for API, BackgroundWorker and PrincipleRefresh. The production audit on
-`main` requires the signup API flag to be `1` and the flag to be absent from
+and stores for API, BackgroundWorker and PrincipleRefresh. The production audit
+requires the signup API flag to be `1` and the flag to be absent from
 the two workers. The separate cleanup-role checks still apply.
 Both audits emit booleans and safe resource names only.
 Runtime metadata acceptance does not establish live model quality or entitlement.

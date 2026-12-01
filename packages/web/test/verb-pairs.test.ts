@@ -95,11 +95,14 @@ function verbsOffered(): string[] {
 const REGISTER: Record<string, string> = {
   prepareConversationOpening: "RULED: a read-only POST resolves current owned source proofs without persisting anything; close discards its projection. First Send commits the descriptor with the conversation, whose deleteConversation exit erases it.",
   createProfileKey: "revokeProfileKey",
-  setIntroductionConsent: "RULED: the switch is its own way back; Introduce us and Turn on are undone by Turn off introductions (in the bubble after a no, and in Settings), and turning off withdraws every open match silently",
-  answerIntroduction: "RULED: an answer to one match is final and private; Not now is never shown to the other side, and Introduce us completes only if they also say yes. Turn off introductions withdraws any yes still open",
-  markIntroductionSeen: "RULED: Done only stops showing an introduction both people already agreed to; nothing is deleted or shared by it",
+  setIntroductionConsent: "RULED: the switch is its own way back; Turn on introductions is undone by Turn off introductions (in Settings, and End and turn off introductions in the chat), and turning off ends every open introduction, erasing its line and chat",
+  sayIntroductionHello: "RULED: a hello on the light only visit reveals nothing; Not now withdraws it silently, and the other side cannot tell it from never having said hello",
+  answerIntroduction: "RULED: Send approves the exact previewed line and completes only if the other side also sends; Not now before that closes this side only and tells the other side nothing. End undoes a completed introduction",
+  endIntroduction: "RULED: ending is final for that pair; it erases the line and every message, so there is nothing to restore. Introductions themselves come back with Turn on introductions",
+  dismissIntroduction: "RULED: only stops showing an introduction that already ended; nothing is deleted or shared by it",
+  sendIntroductionMessage: "RULED: a chat message, like any sent message, is not unsent; ending the introduction deletes every message for both sides",
+  markReactionSaid: "RULED: records that the creature said a save's reaction, so it is said once (founder, 2026-11-28); nothing the person wrote changes, and the reaction itself stays bound to its chat",
   answerHunch: "RULED: answers the creature's guess from the first saves; Yes is the same 'true' a person files on a signal (retracted on the signal's own card), and Not quite writes the person's words, which the next hunch honours and the next reading replaces",
-  askSaveQuestion: "RULED: asks the creature's question about a fresh save; idempotent and read-only for the person, it writes only a generated question onto its own job, which the next answer or edit supersedes",
   revokeProfileKey: "RULED: revocation is permanent; create a new key for the same profile to reconnect",
   revokeSession: "RULED: disconnect ends a credential without deleting memory; reconnect requires fresh consent through the login instructions in Settings",
   // the archive
@@ -256,6 +259,9 @@ const REGISTER: Record<string, string> = {
   signup: "RULED: the account's own end is deleteAccount, behind a typed confirmation",
   fetchSignupAdmission: "RULED: configured bootstrap issues a short-lived signed nonce cookie, not an account or memory write. Leave the surface or let the nonce expire; explicit retry gets a fresh nonce and never replays or refunds verification or creation claims.",
   changePassword: "RULED: the holder can change the password again with the current password. Revoked sessions require a fresh sign-in.",
+  /* THE FIRST VISIT'S PASSKEYS (2026-11-29). */
+  registerPasskey: "RULED: a passkey is a way back in, kept by the person's own device; for a first visit it is the keep itself, whose end is deleteAccount behind a typed confirmation. The passkey's own removal is the platform's (the keychain), where the private key lives.",
+  signInWithPasskey: "RULED: the way back is signing out, exactly as for login; the passkey proves a session and changes nothing else.",
   /* `endConnection` WENT WITH THE CONNECTIONS LIST (2026-10-11), and that
      leaves `login` without the partner it named. The honest reading is not
      that signing in has no way back — it is that ending a SESSION FROM

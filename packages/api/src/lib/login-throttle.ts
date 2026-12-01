@@ -100,6 +100,13 @@
  * of decision as choosing an email provider, and it belongs to whoever runs the
  * deployment rather than to this file. So it is one environment variable:
  *
+ * It is an attested STAGE OPTION (`scripts/stage-env-policy.mjs`), passed to
+ * the API by `sst.config.ts` only when the stage environment sets it, and
+ * never derived from a diagram. Whatever it says, a source is counted by
+ * one key (an IPv6 address by its /64, `sourceBucket`). Nothing a person
+ * needs to get back in rests on it: passkey challenges are stateless, and a
+ * source only chooses which budget a failure is counted against.
+ *
  *   WAKA_TRUSTED_PROXY_HOPS unset  → per-source budget OFF. The only safe
  *                                    default: guessing wrong here throttles
  *                                    real users rather than attackers.
@@ -299,7 +306,7 @@ function trustedProxyHops(): number | null {
 export function resolveLoginSource(origin: RequestOrigin): string | null {
   const hops = trustedProxyHops();
   if (hops === null) return null;
-  if (hops === 0) return origin.attestedAddress;
+  if (hops === 0) return origin.attestedAddress ? sourceBucket(origin.attestedAddress) : null;
 
   const chain = (origin.forwardedFor ?? "")
     .split(",")
@@ -311,8 +318,27 @@ export function resolveLoginSource(origin: RequestOrigin): string | null {
      the request did not come through them, so there is nothing attested to
      count against. */
   const index = chain.length - hops;
-  return index >= 0 ? (chain[index] ?? null) : null;
+  const address = index >= 0 ? (chain[index] ?? null) : null;
+  return address ? sourceBucket(address) : null;
 }
+
+/**
+ * ONE KEY PER CALLER, for every budget that counts sources (password and
+ * passkey failures, the first visit's guests and links): an IPv4 address
+ * whole, an IPv6 address by its /64, the block one household or one machine
+ * is handed, so rotating within it buys nothing.
+ */
+export function sourceBucket(address: string): string {
+  let value = address.trim().toLowerCase().replace(/^\[|\]$/g, '').replace(/%.*$/, '');
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(value);
+  if (mapped) value = mapped[1]!;
+  if (!value.includes(':')) return value;
+  const [head = '', tail = ''] = value.split('::');
+  const left = head ? head.split(':') : [], right = value.includes('::') && tail ? tail.split(':') : [];
+  const groups = value.includes('::') ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right] : value.split(':');
+  return `${groups.slice(0, 4).map((part) => (parseInt(part || '0', 16) || 0).toString(16)).join(':')}::/64`;
+}
+
 
 // ---------------------------------------------------------------------------
 // The device credential

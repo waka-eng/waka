@@ -175,6 +175,20 @@ export interface TopOfMindSynthesisSignal {
    * metadata, while the Locale line governs what the artifact speaks.
    */
   timeShape?: string;
+  /**
+   * ACROSS TIME (insight goal, phase 4): the earliest and the latest save
+   * behind this signal when they are 60 or more days apart, so the change
+   * candidate can name what moved. Set only when distant groups are offered
+   * and the change candidate will run; both saves are in `saves` (reserved
+   * inside its budget), so the judge reads them too. Rendered only in the
+   * change draft's prompt.
+   */
+  span?: {
+    firstSavedAt: Date;
+    latestSavedAt: Date;
+    early?: { saveId: string };
+    recent?: { saveId: string };
+  };
 }
 
 /**
@@ -243,6 +257,14 @@ export interface TopOfMindSynthesisInput {
    */
   saves?: Array<{ id: string; savedAt: Date; signalIds: string[]; material: string }>;
   /**
+   * DISTANT SAVES THAT MEET (insight goal, phase 4): pairs and triads of
+   * saves far apart in context or in time that share one concrete hook,
+   * picked deterministically by `selectDistantGroups`. Every save named here
+   * is also in `saves`; `signalIds` together cover all of them and are the
+   * citations an entry built on the group uses. `reason` is prompt-internal.
+   */
+  distantGroups?: Array<{ saveIds: string[]; signalIds: string[]; reason: string }>;
+  /**
    * Nothing new since the live reading was written: one write that may say
    * nothing meaningfully changed (`noChange`) and keep the reading.
    */
@@ -253,7 +275,9 @@ export interface TopOfMindSynthesisInput {
    * Harness only: a draft to improve and the concrete reasons it fell short
    * (a judge's critique, or the publication checks' rejection reasons).
    */
-  revision?: { draft: TopOfMindSynthesisEntry[]; reasons: string[] };
+  revision?: { draft: TopOfMindSynthesisEntry[]; reasons: string[];
+    /** Phase 4: the angle of the draft being revised, so a change draft's revision keeps its span lines. */
+    angle?: TopOfMindCandidateAngle };
 }
 
 export type TopOfMindCandidateAngle = 'cross_context' | 'tension' | 'change';
@@ -328,6 +352,9 @@ export interface TopOfMindJudgeInput {
   preferredLocale: SupportedLocale;
   candidates: Array<{ body: string; belief?: string | null; prompt?: string | null; saveIds: string[] }>;
   saves: Array<{ id: string; material: string }>;
+  /** The distant groups the writer was given, so a lead that explains one is
+   * judged on what that pairing reveals (surprise, connection). */
+  groups?: Array<{ saveIds: string[]; reason: string }>;
 }
 
 export const TOP_OF_MIND_JUDGE_CRITERIA = ['specific', 'surprising', 'connective', 'tension', 'evidenced', 'confident'] as const;
@@ -390,6 +417,13 @@ export interface DistillPrinciplesInput {
   signals: PrincipleDistillSignal[];
   /** A first review may see bounded original app text tied to its selected signals. */
   firstSaveExcerpts?: Array<{ sourceNumber?: number; signalIds: string[]; text: string; partial: boolean }>;
+  /** The saves behind the offered signals, each rendered by
+   * `renderSaveMaterial` (insight goal, phase 5): a principle is said in the
+   * person's own nouns, so distillation reads what they saved. */
+  saves?: Array<{ signalIds: string[]; material: string }>;
+  /** Only on the one repair call: why the last candidates were refused,
+   * built from controlled codes and the candidates' own offending words. */
+  repair?: string[];
   /** The standing set — context for no-duplication; matching is the judge's job. */
   currentPrinciples: Array<{ id: string; statement: string; state: string }>;
   /** Live top-of-mind entries — what a principle must generalize beyond, never echo. */
@@ -570,6 +604,26 @@ export interface HunchResult {
   inspirationIds: string[];
 }
 
+/** One line back to what was just saved (founder, 2026-11-28). */
+export interface SaveReactionInput {
+  preferredLocale: SupportedLocale;
+  /** The save, rendered as plain labelled material (`renderSaveMaterial`). */
+  save: { id: string; savedOn: string; material: string };
+  /** The person's saves before it, newest first, at most eight short excerpts. */
+  recent: Array<{ id: string; savedOn: string; excerpt: string }>;
+  /** How many saves this profile made before this one (all of them, read or
+      not): what "one of their first saves" is decided from. */
+  earlierCount: number;
+}
+export interface SaveReactionResult {
+  line: string;
+  /** One to four words copied exactly from the save's material: the thing
+      the line is about. A line with no valid anchor is dropped. */
+  anchor: string;
+  /** Ids from `recent` the line notices a connection with; empty when it speaks of the save alone. */
+  connectsTo: string[];
+}
+
 export interface ReviewQuestionInput {
   preferredLocale:SupportedLocale;
   contextChanged?:boolean;
@@ -614,6 +668,8 @@ export interface ModelProvider {
   askReflectionQuestion(input: ReflectionQuestionInput): Promise<ReflectionQuestionResult>;
   /** Optional so a provider without it simply writes no hunch. */
   writeHunch?(input: HunchInput): Promise<HunchResult>;
+  /** Optional so a provider without it leaves the bubble at "Saved". */
+  reactToSave?(input: SaveReactionInput): Promise<SaveReactionResult>;
   askReviewQuestion(input:ReviewQuestionInput):Promise<ReviewQuestionResult>;
   deriveReviewAnswer(input:ReviewAnswerDerivationInput):Promise<ReviewAnswerDerivationResult>;
   extractSignalCandidates(

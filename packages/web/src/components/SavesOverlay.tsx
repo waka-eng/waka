@@ -40,19 +40,19 @@
  * itself — the grid is for finding the thing, not for reading it.
  */
 import { InspirationRelevanceControl } from "./InspirationRelevanceControl";
-import { Fragment, useCallback, useEffect, useRef, useState, useMemo } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from "react";
 
+import { ArchiveDays, DaysPin, daysMonths, goToDay, useHeldGround, useObservedHeight } from "./ArchiveDays";
 import { DialogSurface } from "./DialogSurface";
 import { NotePage } from "./NotePage";
-import { SurfaceHeader, useNativeBack, type BackKind } from "./SurfaceHeader";
-import { leadPicture, onlyAttachments, SavedPhoto } from "./SavedPhoto";
-import { prefersStillness } from "../lib/motion";
+import { SurfaceHeader, useNativeBack } from "./SurfaceHeader";
+import { DUR, prefersStillness, scriptEasing } from "../lib/motion";
 import { AttachmentPreview } from "./AttachmentPreview";
 import { InspirationAttachments } from "./InspirationAttachments";
 import { SavedImageWords } from "./ImageWords";
 import { NotePicture } from "./NotePicture";
 import { downloadOriginal } from "../lib/picture-download";
-import { NOTE_ACTIONS_SLOT, NoteTools } from "./NoteTools";
+import { NoteTools } from "./NoteTools";
 import {
   ApiError,
   deleteInspiration,
@@ -65,7 +65,10 @@ import {
 import { attachToNote } from "../lib/attach-to-note";
 import { useArchiveRecorderContext } from "../lib/archive-recorder";
 import { canKeep, type KeepReadiness } from "../lib/keep-ready";
-import { archiveChapter, dateWords } from "../lib/words";
+import { dateWords } from "../lib/words";
+import { recentPress } from "../lib/press-origin";
+import { byTime } from "../lib/archive-days";
+import { useMediaQuery } from "../lib/use-media-query";
 import { ShareSheet, inspirationShareTarget, type ShareTarget } from "./ShareSheet";
 /* THE SAME DOOR THE WORLD USES. `loadInspirations` is the archive's own
    reader — it pages, it carries the total the server reports, and it holds
@@ -85,6 +88,7 @@ import { finishInspirationDelete, readAfterInspirationDeletes, trackInspirationD
 import { wordsCanStand } from "../lib/note-words";
 import { useListFilters, useListScroll, type ListViewState } from '../lib/list-view-state';
 import { useArchiveSearch } from '../lib/use-archive-search';
+import { textLang } from "../lib/text-lang";
 
 type Phase = "loading" | "ready" | "failed";
 /** How long a note's full-text read may take before it is a failed read. */
@@ -97,20 +101,31 @@ const UNDO_MS = 6000;
 /** How long "Couldn't download the picture." stays in the bar. */
 const DOWNLOAD_SAID_MS = 5000;
 
-/** How long a sheet takes to drop back down; `claims.css` `waka-sheet-down` matches. */
-const SHEET_DROP_MS = 220;
-/** How far the sheet's grabber is dragged down before it closes. */
-const SHEET_DRAG_CLOSE_PX = 80;
+/* ═══ IT OPENS OUT OF WHAT OPENED IT, AND GOES BACK INTO IT ═════════════
+   Founder law: motion explains, never decorates. The card grows from the
+   control that was pressed (the bar's handle, a reading's "From N
+   inspirations") so the motion says where it came from, and on the way out
+   it shrinks back there, so the motion says where you are going. With no
+   press to come from (a cold link) it only clears into view. Under reduced
+   motion it is simply there, and simply gone. The world stays behind it,
+   dimmed, so the days fade in over home rather than cutting to black. */
+/** The offset and scale that put `card` over `from`, for a transform. */
+function towards(card: HTMLElement, from: DOMRect): string {
+  const to = card.getBoundingClientRect();
+  if (!to.width || !to.height) return "none";
+  const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+  const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+  const scale = Math.min(1, Math.max(0.06, Math.max(from.width / to.width, from.height / to.height)));
+  return `translate(${Math.round(dx)}px, ${Math.round(dy)}px) scale(${scale.toFixed(3)})`;
+}
+/** The fallback if a leave's animation never reports its end (a tab in the
+    background, an engine that skips it). */
+const LEAVE_SLACK_MS = 120;
 
-export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, locale, profileId, scope = null, ownerName, title, focus, onClearFocus, onNoteOpen, onBack, backKind = "close", gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, sheet = false }: {
+export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, locale, profileId, scope = null, ownerName, title, focus, onClearFocus, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest }: {
   canReview?:boolean; onRelevanceChanged?:()=>void;
   /** The server has confirmed a change to the live archive. */
   onArchiveChanged?: () => void;
-  /** "New note", the header's right word, as Past chats has New chat
-      (founder, 2026-11-10). Absent where nothing may be written. */
-  /** Pulled up from home's handle: rises over home above the home bar and
-      drops back down on close (see `savesAsSheet` in `Home.tsx`). */
-  sheet?: boolean;
   topRequest?: number;
   viewState?: ListViewState;
   /**
@@ -200,40 +215,106 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
       to home, or goes back to the chat it was opened from; on an open note
       it goes back to the list. */
   onBack: () => void;
-  /** What the list's "<" does; an open note's is always Back. */
-  backKind?: BackKind;
   /** The page's address, for the native back gestures. */
   gesture?: string | null;
 }): JSX.Element {
   const say = useCallback((key: Parameters<typeof t>[1]) => t(locale, key), [locale]);
-  /* A SHEET GOES BACK DOWN THE WAY IT CAME UP: its "<" and Escape drop it
-     (`waka-sheet-down`, `SHEET_DROP_MS`) and only then leave. Under reduced
-     motion, or with no layout to animate, it leaves at once. */
-  const sheetPage = useRef<HTMLDivElement>(null);
-  /* The drop's timer is cleared if the sheet goes some other way first, and
-     it calls the `onBack` of the moment it fires, never one captured before
-     (code review, 2026-11-12: a press on the bar under a falling sheet). */
+  /* THE CLOSE CALLS THE `onBack` OF THE MOMENT IT LANDS, never one captured
+     before (code review, 2026-11-12: a press on the bar under a leaving
+     sheet). */
   const onBackNow = useRef(onBack); onBackNow.current = onBack;
-  const dropTimer = useRef(0);
-  const dragFrom = useRef<number | null>(null);
-  /* IT RISES ONCE (founder, 2026-11-27: coming back from an inspiration, the
-     list "animate[d] again bottom to top ... super motion sickness"). After
-     its first rise the sheet comes back in place. */
-  const sheetRisen = useRef(false);
-  useEffect(() => {
-    if (!sheet || sheetRisen.current) return undefined;
-    const id = window.setTimeout(() => { sheetRisen.current = true; }, 400);
-    return () => window.clearTimeout(id);
-  }, [sheet]);
-  const dragMoved = useRef(false);
-  useEffect(() => () => window.clearTimeout(dropTimer.current), []);
+  const leaveTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(leaveTimer.current), []);
+  /* WHAT OPENED IT, read once while this first renders: the press that did
+     it (`recentPress`), or what held focus. Its place on screen is where the
+     card grows from and shrinks back to, and it is where focus goes home to
+     when the archive closes, even after a note has been opened and closed
+     inside it in between. */
+  const [opener] = useState<Element | null>(() => {
+    const pressed = recentPress();
+    if (pressed) return pressed;
+    const held = typeof document === "undefined" ? null : document.activeElement;
+    return held && held !== document.body ? held : null;
+  });
+  const openerRect = useRef<DOMRect | null>(null);
+  if (openerRect.current === null && opener?.isConnected && typeof opener.getBoundingClientRect === "function") {
+    const rect = opener.getBoundingClientRect();
+    if (rect.width || rect.height) openerRect.current = rect;
+  }
+  useLayoutEffect(() => () => {
+    /* After the commit that removed the card, so "where focus is" is read
+       once the card is gone rather than while it is going. */
+    queueMicrotask(() => {
+      const here = document.activeElement;
+      if (opener instanceof HTMLElement && opener.isConnected && (!here || here === document.body || !here.isConnected)) {
+        opener.focus({ preventScroll: true });
+      }
+    });
+  }, [opener]);
+  /* The dim and the card, found from the dim: the card's own ref is the
+     list's scroll memory (`useListScroll`), declared further down. */
+  const scrim = useRef<HTMLButtonElement>(null);
+  const cardNode = () => scrim.current?.nextElementSibling?.querySelector<HTMLElement>(".waka-days-card") ?? null;
+  /* IT ARRIVES ONCE. Back from a note the card is simply there again, where
+     it was (founder, 2026-11-27, of the drawer re-rising: "super motion
+     sickness"). */
+  /* Mounted straight onto a note (a deep link, a reload), the overlay has
+     already arrived: closing the note shows the card where it is. */
+  const arrived = useRef(Boolean(noteAddress));
+  const closing = useRef(false);
+  useLayoutEffect(() => {
+    const card = cardNode();
+    if (arrived.current) return;
+    arrived.current = true;
+    if (!card) return;
+    if (typeof card.animate !== "function") return;
+    /* Under reduced motion it is simply there (founder, 2026-11-30). */
+    if (prefersStillness()) return;
+    const from = openerRect.current;
+    card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DUR.fade, easing: scriptEasing("settle") });
+    if (from) card.animate([{ transform: towards(card, from) }, { transform: "none" }], { duration: DUR.glide, easing: scriptEasing("float") });
+  });
   const backOut = useCallback(() => {
-    const node = sheetPage.current;
-    if (!sheet || !node || prefersStillness() || typeof node.getAnimations !== "function") { onBackNow.current(); return; }
-    if (node.dataset.leaving) return;
-    node.dataset.leaving = "1";
-    dropTimer.current = window.setTimeout(() => onBackNow.current(), SHEET_DROP_MS);
-  }, [sheet]);
+    const card = cardNode();
+    if (!card || typeof card.animate !== "function") { onBackNow.current(); return; }
+    if (closing.current) return;
+    closing.current = true;
+    card.dataset.leaving = "1";
+    let gone = false;
+    const leave = () => {
+      if (gone) return;
+      gone = true;
+      window.clearTimeout(leaveTimer.current);
+      onBackNow.current();
+      /* A close that stayed (its handler kept the archive up) brings the
+         card back rather than leaving it invisible and unpressable. */
+      window.setTimeout(() => {
+        if (!card.isConnected) return;
+        card.getAnimations?.().forEach((one) => one.cancel());
+        scrim.current?.getAnimations?.().forEach((one) => one.cancel());
+        delete card.dataset.leaving; closing.current = false;
+      }, 1500);
+    };
+    const still = prefersStillness();
+    /* Under reduced motion it is simply gone. */
+    if (still) {
+      /* Closing until it is gone: a second press is not a second close. A
+         close that stayed (its handler kept the archive up) frees it again. */
+      card.dataset.leaving = "1";
+      onBackNow.current();
+      leaveTimer.current = window.setTimeout(() => { if (card.isConnected) { delete card.dataset.leaving; closing.current = false; } }, 1500);
+      return;
+    }
+    const ms = DUR.close;
+    const from = opener?.isConnected ? opener.getBoundingClientRect() : openerRect.current;
+    const fade = card.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: scriptEasing("settle"), fill: "forwards" });
+    if (from && (from.width || from.height)) {
+      card.animate([{ transform: "none" }, { transform: towards(card, from) }], { duration: ms, easing: scriptEasing("settle"), fill: "forwards" });
+    }
+    scrim.current?.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: scriptEasing("settle"), fill: "forwards" });
+    fade.addEventListener?.("finish", leave);
+    leaveTimer.current = window.setTimeout(leave, ms + LEAVE_SLACK_MS);
+  }, [opener]);
   /* THE ARCHIVE'S RECORDER, OWNED BY THE CALLER (L12), read from the
      provider `Home` mounts around its world (`ArchiveRecorderProvider`). It
      outlives this surface, so a clip still finishing when the archive closes
@@ -260,6 +341,14 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
      field once a note is open, and a lookup by selector would be a second way
      to name a thing we already have a handle on. */
   const field = useRef<HTMLInputElement | null>(null);
+  /* A phone's days card pins its top; see `pinned` below. MEASURED at
+     900px: the 820px card's month, lights and chips scroll away with the
+     thread on anything narrower, and the founder's phone board pins them. */
+  const narrow = useMediaQuery("(max-width: 900px)");
+  const [finding, setFinding] = useState(false);
+  const [activeMonth, setActiveMonth] = useState<string | null>(null);
+  /* The glyph opened the field: the caret goes into it. */
+  useEffect(() => { if (finding) field.current?.focus({ preventScroll: true }); }, [finding]);
   /**
    * WHICH CATEGORY IS BEING LOOKED AT, with `null` meaning all of them.
    *
@@ -303,7 +392,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
   const [open, setOpen] = useState<Inspiration | null>(null);
   /* A sheet with no header still answers the system's back (Android's back,
      iOS's edge swipe), as its header did (audit, 2026-11-26). */
-  useNativeBack(backOut, sheet && !open && !focus ? gesture : null);
+  useNativeBack(backOut, !open && !(onShelf && !focus) ? gesture : null);
   /* ═══ THE WORDS AS STORED, READ IN FULL BEFORE ANY OF THEM CAN BE WRITTEN ══
      P0, 2026-10-17: editing a long save from this list destroyed the rest of
      it. A row here is a LIST row — `textPreview` is cut at 220 characters on
@@ -1221,7 +1310,11 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
     return () => { active = false; };
   }, [addressed, noteAddress, open, rows, phase, openNote, searching, search.rows, search.phase, profileId, addressAttempt, archiveCursor, total]);
   /** A row press: the note opens here and now, and its address is pushed. */
+  /* THE ROW A NOTE WAS OPENED FROM takes focus back when the note closes,
+     at the scroll it was left at, rather than the card's first control. */
+  const cameFrom = useRef<string | null>(null);
   const pressNote = useCallback((row: Inspiration) => {
+    cameFrom.current = row.id;
     openNote(row);
     tellAddress.current?.("open", row.id);
   }, [openNote]);
@@ -1251,771 +1344,617 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
      empty Trash is a page that says so, not a fall back to the list. */
   const shelfOn = onShelf && !focus;
   const shelfShown = shelf.filter((item) => !needle || [item.text, item.attachmentName ?? ''].join(' ').toLowerCase().includes(needle));
-  const focused = focus ? new Set(focus.ids) : null;
-  const shown = searching ? search.rows.filter(row => !hiddenSearchIds.has(row.id)) : rows.filter(
-    (row) =>
+  /* What the thread shows, read once per change rather than once per render:
+     the months, the lights and the pin are all built from it. */
+  const shown = useMemo(() => {
+    if (searching) return search.rows.filter(row => !hiddenSearchIds.has(row.id));
+    const focused = focus ? new Set(focus.ids) : null;
+    return rows.filter((row) =>
       (!needle || row.preview.toLowerCase().includes(needle)) &&
       (!active || row.category === active) &&
-      (!focused || focused.has(row.id)),
-  );
-  const resultTotal = searching ? search.total === undefined ? undefined : Math.max(0, search.total - search.rows.filter(row => hiddenSearchIds.has(row.id)).length) : total;
+      (!focused || focused.has(row.id)));
+  }, [searching, search.rows, hiddenSearchIds, rows, needle, active, focus]);
   const resetFilters = () => { clearFilters(); onClearFocus?.(); field.current?.focus({ preventScroll: true }); };
-  /* Newest first, so the first row carries the largest number — the archive
-     counts up as it grows, the way a person counts their own. Built from the
-     unfiltered list so a search never renames anything. */
-  const ordinals = useMemo(() => {
-    const map = new Map<string, number>();
-    rows.forEach((row, at) => map.set(row.id, (total ?? rows.length) - at));
-    return map;
-  }, [rows, total]);
-
   /**
-   * NOW, READ ONCE PER LOAD RATHER THAN PER ROW.
+   * NOW, ONE CLOCK FOR THE WHOLE RENDER RATHER THAN ONE PER ROW.
    *
-   * Every chapter heading and every date is relative to a single moment. Read
+   * Every month, day and light is relative to a single moment. Read
    * fresh inside the loop, a list straddling a midnight or a seven-day
-   * boundary could put the same save in two chapters, or date two neighbours
+   * boundary could light today on one strip and not the next, or date two neighbours
    * from two different "today"s. One clock for the whole render.
    */
-  const now = useMemo(() => Date.now(), [rows]);
+  /* AND IT MOVES WITH THE CLOCK: re-read each minute and whenever the page
+     comes back into view, so a card left open across midnight lights the
+     new today. A save stamped after it is filed as today (`archiveMonths`). */
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    const id = window.setInterval(tick, 60_000);
+    const seen = () => { if (document.visibilityState === "visible") tick(); };
+    document.addEventListener("visibilitychange", seen);
+    return () => { window.clearInterval(id); document.removeEventListener("visibilitychange", seen); };
+  }, []);
 
-  /* BY AGE, IN THE ORDER THE ROWS ALREADY HAVE. `rows` is newest first, so
-     walking it in order produces the chapters in order too — no sort, and no
-     second opinion about which of two saves is more recent. */
-  const chapters = useMemo(() => {
-    const out: Array<{ key: string; words: string; rows: Inspiration[] }> = [];
-    for (const row of shown) {
-      const chapter = archiveChapter(row.capturedMs, now, locale);
-      const last = out[out.length - 1];
-      if (last && last.key === chapter.key) last.rows.push(row);
-      else out.push({ ...chapter, rows: [row] });
-    }
-    return out;
-  }, [shown, now, locale]);
+  /* More of the archive is behind the server's cursor: the end of the
+     thread reads it as it scrolls near (founder, 2026-11-30, dropping
+     "Earlier months": "let the user scroll"). */
+  const earlierArchive = !searching && !shelfOn && !focus && Boolean(archiveCursor) && phase === 'ready';
+  /* THE END OF THE THREAD READS THE NEXT PAGE as it scrolls into view, the
+     button beside it staying for a keyboard and for a read that failed. */
+  const endOfList = useRef<HTMLDivElement | null>(null);
+  const readOn = useRef<() => void>(() => undefined);
+  readOn.current = () => {
+    if (open || shelfOn) return;
+    if (searching) { if (search.phase === 'ready' && search.cursor && !search.moreBusy && !search.moreFailed && !search.refreshing) void search.more(); return; }
+    if (earlierArchive && !archiveMoreBusy && !archiveMoreFailed) void moreArchive();
+  };
+  const endWatch = useRef<IntersectionObserver | null>(null);
+  useEffect(() => {
+    const node = endOfList.current, scroller = listScroll.ref.current;
+    if (!node || !scroller || typeof IntersectionObserver !== 'function') return undefined;
+    const watch = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) readOn.current(); }, { root: scroller, rootMargin: '0px 0px 240px 0px' });
+    watch.observe(node);
+    endWatch.current = watch;
+    return () => { watch.disconnect(); if (endWatch.current === watch) endWatch.current = null; };
+    /* The end and its scroller are new nodes whenever the card remounts (a
+       note opened and closed) or the list gives way to Trash. */
+  }, [open, shelfOn, listScroll.ref]);
+  /* AN END STILL IN VIEW KEEPS READING (code review, 2026-11-30). The
+     observer only speaks when the end CROSSES its margin, so a tall window
+     over a short page, or a tag that hides most of a page, left the end
+     sitting in view with nothing to say, and the older months never came.
+     Each time a page lands, the read settles or the filter changes, the end
+     is looked at again (observing anew reports where it is now), and reading
+     goes on until the end is out of reach or there is nothing more. */
+  useEffect(() => {
+    const watch = endWatch.current, node = endOfList.current;
+    if (!watch || !node) return;
+    watch.unobserve(node);
+    watch.observe(node);
+  }, [rows.length, shown.length, phase, archiveCursor, archiveMoreBusy, search.phase, search.cursor, search.moreBusy, query, category]);
+
+  useLayoutEffect(() => {
+    if (open || !cameFrom.current) return;
+    const row = listScroll.ref.current?.querySelector<HTMLElement>(`[data-save="${cameFrom.current}"]`);
+    /* Gone (deleted from the note): nothing to come back to. */
+    if (!row) { if (phase === 'ready') cameFrom.current = null; return; }
+    cameFrom.current = null;
+    row.focus({ preventScroll: true });
+    /* Back where it was, unless that is under the held top: then just far
+       enough to be seen (the scroller's padding is the held top's height). */
+    row.scrollIntoView?.({ block: 'nearest' });
+  });
+
+  /* ═══ ON A PHONE (≤900px), THE TOP IS PINNED (founder's phone board,
+     2026-11-30): the month the thread is showing, its lights and the tag
+     chips stay while the thread scrolls; search is a glyph that opens into
+     the field, and closes again when it is left empty. */
+  const pinned = narrow && !shelfOn;
+  const findOpen = !pinned || finding || Boolean(query);
+  const pinMonths = useMemo(() => daysMonths(shown, now), [shown, now]);
+  const pinMonth = pinMonths.find(month => month.key === activeMonth) ?? pinMonths[0]!;
+  /* Held on a desk too, but never in Trash, whose own head is held. */
+  const held = !narrow && !shelfOn;
+  const [heldTop, setHeldTop] = useState<HTMLDivElement | null>(null);
+  useObservedHeight(pinned || held ? heldTop : null, "--days-top-h", ".waka-days-card");
+  const heldKey = `${shown.length}|${query}|${category ?? ""}|${shelfOn}`;
+  useHeldGround(pinned || held ? heldTop : null, "top", heldKey);
+  const [foot, setFoot] = useState<HTMLDivElement | null>(null);
+  useHeldGround(foot, "bottom", heldKey);
+  const findField = (
+              <div className="waka-over-find">
+                  {/* Decorative in the exact sense `aria-hidden` is for: it says
+                      "search", and `aria-label` on the input below already says
+                      "search" to anyone who cannot see it. Announcing it twice is
+                      the duplication Law 4 is about. */}
+                  <span className="waka-over-find-glyph" aria-hidden="true" />
+                  <input
+                    ref={field}
+                    type="search"
+                    className="waka-over-search"
+                    value={query}
+                    placeholder={say("worldInspirationsSearch")}
+                    aria-label={say("worldInspirationsSearch")}
+                    onChange={(event) => setQuery(event.target.value)}
+                    onBlur={() => { if (!query.trim()) setFinding(false); }}
+                  />
+                  {/* ═══ THE WAY OUT OF A SEARCH, AT ONE PRESS ═══════════════════
+                      Law 2: "every surface you can enter has a visible way out, and
+                      it costs one press." Typing here enters a filtered archive, and
+                      until now the only way back to the whole of it was to select
+                      the text and delete it — a two-handed act with no affordance on
+                      screen pointing at it. The header's `(3/36)` tells you a filter
+                      is on; it is a fact, not a door.
+
+                      IT IS ONLY HERE WHILE THERE IS SOMETHING TO CLEAR, which is
+                      what keeps it inside the founder's standing rule — "only the
+                      most absolutely necessary things should be shown. minimalistic
+                      and simplism is the key to our design principle." The resting
+                      field gains nothing at all; the control appears as a
+                      consequence of something the person did and leaves with it.
+                      `query` rather than `needle`, so a field holding only spaces
+                      can still be emptied — `needle` trims, and a space you cannot
+                      see is still a value you have to get rid of.
+
+                      AND IT RETURNS FOCUS, which is the reference library's wording and not a
+                      flourish: "a trailing × button that RESETS THE VALUE AND
+                      RETURNS FOCUS TO THE INPUT." Clearing is almost always the
+                      start of a different search, and a cleared field you then have
+                      to click again is a second press for the same intent. */}
+                  {query ? (
+                    <button
+                      type="button"
+                      className="waka-over-find-clear"
+                      aria-label={say("worldInspirationsSearchClear")}
+                      onClick={() => {
+                        setQuery("");
+                        field.current?.focus();
+                      }}
+                    />
+                  ) : null}
+                </div>
+  );
+  const chips = !shelfOn && phase === "ready" && categories.length > 1 ? (
+
+                <div className="waka-tabs" role="tablist" aria-label={say("worldInspirationsCategories")}>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={!shelfOn && active === null}
+                    className={`waka-tab${!shelfOn && active === null ? " waka-tab--on" : ""}`}
+                    onClick={() => { setCategory(null); setOnShelf(false); }}
+                  >
+                    {say("worldInspirationsAll")}
+                  </button>
+                  {categories.map((name) => (
+                    <button
+                      key={name}
+                      type="button"
+                      role="tab"
+                      aria-selected={!shelfOn && active === name}
+                      className={`waka-tab${!shelfOn && active === name ? " waka-tab--on" : ""}`}
+                      onClick={() => { setCategory(name); setOnShelf(false); }}
+                    >
+                      {name}
+                    </button>
+                  ))}
+                </div>
+  ) : null;
+
 
   return (
-    /* THE PAGE STOPS RESERVING THE CORNER ROW WHILE A NOTE IS OPEN.
-       `.waka-page` holds 60px at the top for `ME / MY AGENT` and the gear,
-       which are fixed to the viewport and would otherwise sit on the
-       archive's title. At this depth those corners are HIDDEN — the notepad
-       hides them too, and `Home` is told through `onNoteOpen` — so the
-       reserve is holding room for nothing, and holding it was the last 60px
-       between this page and the one the founder prefers. */
     <>
-      {/* THE DIM ABOVE A SHEET CLOSES IT (iOS sheets; audit, 2026-11-26). */}
-      {sheet && !open ? <button type="button" className="waka-sheet-scrim" tabIndex={-1} aria-hidden="true" onClick={backOut} /> : null}
-    <div ref={sheetPage} className={`waka-page${open ? " waka-page--note" : sheet ? ` waka-page--sheet${sheetRisen.current ? " waka-page--sheet-risen" : ""}` : ""}`}>
-      {/* THE GRABBER IS THE WAY DOWN (founder, 2026-11-26: "to pull the
-          sheet down, let user use the - button. remove the x"). A tap closes
-          it; a drag past `SHEET_DRAG_CLOSE_PX` sends it down from where the
-          finger left it, and short of that it settles. Escape still closes. */}
-      {sheet && !open ? <button type="button" className="waka-sheet-grab" aria-label={say("worldClose")}
-        onClick={() => { if (dragMoved.current) { dragMoved.current = false; return; } backOut(); }}
-        onPointerDown={e => { dragFrom.current = e.clientY; dragMoved.current = false; e.currentTarget.setPointerCapture?.(e.pointerId); if (sheetPage.current) sheetPage.current.dataset.dragging = "1"; }}
-        onPointerMove={e => {
-          if (dragFrom.current === null || !sheetPage.current) return;
-          if (Math.abs(e.clientY - dragFrom.current) > 4) dragMoved.current = true;
-          sheetPage.current.style.translate = `0 ${Math.max(0, e.clientY - dragFrom.current)}px`;
-        }}
-        onPointerUp={e => {
-          const node = sheetPage.current; const from = dragFrom.current; dragFrom.current = null;
-          if (!node || from === null) return;
-          delete node.dataset.dragging;
-          if (e.clientY - from > SHEET_DRAG_CLOSE_PX) { backOut(); return; }
-          node.style.translate = "";
-        }}
-        onPointerCancel={() => { dragFrom.current = null; if (sheetPage.current) { delete sheetPage.current.dataset.dragging; sheetPage.current.style.translate = ""; } }} /> : null}
-      <DialogSurface
-        {...listScroll}
-        /* ═══ AN OPEN NOTE IS A PAGE, NOT A COLUMN IN THE ARCHIVE ════════
-           Founder: "it should go to the same exact UI as when I'm creating
-           a new inspiration."
+      {open ? (
+        /* ═══ AN OPEN NOTE IS A PAGE, NOT A COLUMN IN THE ARCHIVE ═════════
+           Founder: "it should go to the same exact UI as when I'm creating a
+           new inspiration." The note keeps the notepad's own geometry and is
+           left the notepad's way, by its "<" and by the bar; the days card
+           comes back exactly where it was when the note closes. */
+        <div className="waka-page waka-page--note">
+          <DialogSurface
+            className="waka-over waka-over--note"
+            aria-label={title}
+            motion="modal"
+            /* A page, reached from a bar that stays: Tab walks out into it
+               (see `DialogSurface`'s header). */
+            modal={false}
+            escapeLeavesAsModal={false}
+            onClose={onBack}
+          >
+            {/* ═══ IT IS A NOTE, NOT A RECORD WITH AN EDIT MODE ═══════════════
+               Founder: "when looking at an inspiration, don't have a separate
+               button that says edit, just let the user edit it directly and
+               then just going back saves it automatically like Apple Notes
+               does, but there should be an option to delete an inspiration."
 
-           `NotePage` made the two tops identical and that was not enough:
-           the archive is a 650px column — the reading measure a list of
-           sentences wants — and the notepad is the whole window with its
-           words in a 34rem column inside it. So the chevron sat 300px in
-           from the left on one and at the page's margin on the other, and
-           the words started at two different x. Same component, two boxes.
+               WHAT WENT. An `Edit wording` button, a `Save`, a `Cancel`, and a
+               mode the surface could be in. Four controls and a state machine
+               for the act of changing your own sentence — on a product whose
+               composer is a blank page with no Save on it until there is
+               something to keep. The archive and the notepad disagreed about
+               what writing is, and the notepad was right.
 
-           The modifier gives this depth the notepad's geometry. The archive
-           keeps its own at the list depth, where it is right. */
-        className={`waka-over${open ? " waka-over--note" : " waka-over--archive"}`}
-        aria-label={title}
-        /* ═══ A PAGE, NOT A DIALOG ══════════════════════════════════════
-           This surface is the one the audit names: "A keyboard user
-           standing in the inspirations archive cannot Tab to the dock —
-           and the dock is the documented way out." It was `role="dialog"`
-           with `aria-modal` and a Tab trap, while `claims.css` said the
-           dock "is how you leave one" and `test/way-out.test.ts` excused
-           this file from Law 2 on exactly that ground. Both could not be
-           true, and the one that was false was the one a keyboard meets.
+               WHY "SAVING" CAN STOP BEING A CONTROL. The write is idempotent
+               and already scoped to one row, the words are on screen the whole
+               time, and leaving is the only exit — so the moment to commit is
+               unambiguous and there is nothing for a button to disambiguate.
+               A Save here was asking a person to confirm a decision they had
+               already finished making.
 
-           Measured here before the change: open the archive from the bar
-           with the keys, then press Tab sixty times and Shift+Tab sixty
-           times. The bar was never reached once. `modal={false}` is the
-           whole fix — see `DialogSurface`'s header for what a page keeps
-           (focus on arrival, focus return, Escape) and what it gives up
-           (the trap, and `aria-modal`'s claim that nothing else exists).
+               AND IT IS AN HONEST AUTOSAVE, which is the part that is easy to
+               get wrong. It fires on the way OUT rather than on a timer: a
+               keystroke-debounced write would put a round trip behind every
+               pause in somebody's thinking and would have to say so, and a
+               product whose whole claim is that its account of you is
+               checkable cannot have a save that happens at a moment nobody can
+               name. If the write fails the surface says so and keeps you on
+               the note with your words — see `saveFailed`.
 
-           IT IS THE BIGGEST SURFACE IN THE PRODUCT, which is why it is
-           also the worst place to be held: a search field, a category
-           row and a chapter-grouped list of everything you have ever
-           kept, and the way out of all of it was a key nobody can see. */
-        motion={sheet && !open ? undefined : "modal"}
-        modal={false}
-        escapeLeavesAsModal={false}
-        onClose={open ? onBack : backOut}
-        >
-        {/* THE SHEET NEEDS NO HEADER (founder, 2026-11-26: "get rid of
-            inspirations (2) here"): the grabber closes it and what it holds
-            is plain. It keeps one while narrowed to a reading's saves or
-            showing Deleted, where the title says what you are looking at. */}
-        {open || (sheet && !focus && !shelfOn) ? null : <SurfaceHeader locale={locale} gesture={gesture}
-          /* TRASH CLOSES IN ONE PRESS (founder, 2026-11-27: "from the trash
-             when you go to the back button it goes to inspirations and then
-             only you can close it ... You need to be able to just close it
-             immediately"). It is reached from Settings, not from the list. */
-          /* ...and its "<" goes back to Settings, where it was opened
-             (founder, 2026-11-27: "always have a place to come back to"). */
-          back={shelfOn ? { kind: "back", onBack: backOut } : { kind: backKind, onBack: backOut }}
-          /* THE NAME, THEN HOW MANY (nav system R4): "Kept (36)" centred in the
-             one header, the count counting what is on screen (`shown`), and
-             under a claim's filter the claim's own words. */
-          title={<>{shelfOn ? say("worldDeletedShelf") : focus ? focus.label : title}{focus || shelfOn ? null : <>{" "}{resultTotal != null && (!searching || search.phase === 'ready') ? (
-              <span className="waka-over-count jar-saved-count">
-                {shown.length < resultTotal ? `(${shown.length}/${resultTotal})` : `(${resultTotal})`}
-              </span>
-            ) : null}</>}</>}
-          /* THE WAY OUT OF THE FILTER, WHICH IS NOT THE WAY OUT OF THE PAGE:
-             "See all" is the header's one right-hand word while a claim's
-             filter is on. "New inspiration" stood here otherwise and went:
-             the bar's Save is the one way to save (founder meeting,
-             2026-11-20). */
-          right={focus && onClearFocus ? (
-            <button type="button" className="waka-over-unfocus" onClick={onClearFocus}>{say("worldBubbleSeeAll")}</button>
-          ) : undefined} />}
-        {/* THE TWO FACTS A GRID NEEDS BEFORE IT CAN BE SEARCHED: how much is
-            behind it, and a way to narrow it. Both were in the page's header
-            and both still belong together — the count tells you whether
-            searching is worth it, and the field is the thing you search with.
+               DELETE IS ONE PRESS WITH AN UNDO (2026-10-15), and a month on
+               the deleted shelf after that — see `eraseOpen`. It used to ask
+               first, because it could not be taken back; it can now. */}
+            <article className="waka-over-one">
+              {/* ═══ THE SAME PAGE A NEW NOTE IS ═════════════════════════════
+                  Founder: "when clicking on a saved inspiration, it should go
+                  to the same exact UI as when I'm creating a new inspiration
+                  ... the title should be the same position at like middle
+                  center ... and the bottom bar should also change ... make
+                  sure it's using the exact same component, and I'm liking the
+                  new inspiration component a lot more."
 
-            FINDING IS A THING YOU DO TO YOUR INSPIRATIONS, so it lives on the
-            surface that holds them rather than as a destination of its own.
-            It was once a row in the menu — a verb among places, and the only
-            entry there that did not go anywhere. Search now reads complete
-            material on the server, beyond the initial archive window. */}
-        {/* ═══ WHAT THIS PLACE IS, SAID ONCE ══════════════════════════
-            Founder: "how to add the descriptions for like this without
-            overwhelming the space we have?"
+                  `NotePage` is that component. What it took over from here:
 
-            The answer is not to find room for it. A description is read
-            ONCE, by one person, on one visit, and then stepped over by
-            every eye afterwards — including theirs, which is why the three
-            permanent explainer paragraphs went out earlier under "only the
-            most absolutely necessary things should be shown".
+                    THE WAY BACK, which was in the archive's header above this
+                    article rather than on the note — so an opened note read as
+                    a page of the list instead of as a note.
 
-            So it is temporal rather than spatial. The line is here the
-            first time you open this place and never again; nothing has to
-            be dismissed, and the space it occupies is borrowed for one
-            visit rather than spent forever. `firstVisit` writes the flag
-            on mount, so it is one visit and not one render.
+                    WHEN IT IS, which was left-aligned in a row shared with
+                    Delete. It is centred now, which is where the page the
+                    founder prefers puts it.
 
-            IT IS NOT A TOUR. One line, on the surface it describes, at the
-            moment somebody is standing on it and might wonder — which is
-            the same argument that moved it off the switcher originally:
-            three info icons answered the question "in the one place it is
-            least useful, before you arrive, about a thing you have not
-            seen". */}
-        {/* Search stays in the same place even in a small archive. */}
-        {/* ═══ THE FIELD IS A SURFACE WITH THINGS IN IT, NOT A BARE INPUT ══
-            Founder, pointing at this field: "search bar can also utilize some
-            reference from [a design system]." Its text-input page lists the anatomy a text field is allowed to have
-            — Label, Description, Start icon, Placeholder, Clear button,
-            Spinner, Status icon — and two of its rules name this exact field:
+                    THE ATTACH CORNER, which is the half of this that was an
+                    actual bug. The notepad's mic-and-photo pair moved into the
+                    dock in an earlier pass — founder, of that corner, "I don't
+                    like this thing on the left", and of the bottom of the
+                    screen, "this double layer is so weird" — and this page,
+                    being a second copy of the same layout, kept its pair. The
+                    founder photographed it as a stray pair floating beside the
+                    bar and read it as a duplicate, which it was. Two layouts
+                    for one object is how that happens; there is one now.
 
-              "Always provide a visible label so users know what the field is
-              for. Only hide the label when surrounding context makes it
-              obvious, LIKE A SEARCH BAR WITH A MAGNIFYING-GLASS ICON."
-
-              "Add a clear button for search and filter inputs so users can
-              quickly reset without selecting all text."
-
-            And its `CommandPalette` — the one component in that system that
-            exists only to search — marks the glyph *Required*: "Search glyph:
-            Required: Search symbol rendered by Icon in the default Input."
-
-            WHAT THIS FIELD WAS DOING WRONG, in those terms. It had a hidden
-            label and no icon, which means its entire claim to being a search
-            box was the placeholder — and the placeholder is the one part of
-            the anatomy that DISAPPEARS ON FOCUS. The moment you clicked it to
-            type, the only thing on screen saying what it was went away, and
-            what was left was an empty rounded box above a list. The reference states
-            the prohibition directly: "Don't use placeholder text as a
-            replacement for a label."
-
-            So the box becomes the painted surface and the input moves inside
-            it — which is the reference library's own typeahead anatomy, where the "Input
-            surface" is the "Painted control surface containing the editable
-            input" and the glyph and the clear sit on that surface rather than
-            on the input. The border, the corner and the focus edge all move
-            up to the wrapper; the input keeps only the typing.
-
-            THE GLYPH IS NOT AN ICON FILE. This product has one typeface, no
-            accent colour, and light as its only meaning channel — an imported
-            icon set would be a second material (Law 5). It is a circle and a
-            stem drawn in CSS out of the ink already on this surface, at the
-            muted tier the placeholder uses, so it reads as the same breath as
-            the words beside it.
-
-            WHAT WAS NOT ADOPTED, and why, so the next person does not add it:
-            Description (the founder removed the permanent explainers from
-            this surface under "only the most absolutely necessary things
-            should be shown", and the one line that survived is `newHere`
-            above, shown once); a separate Spinner (the results area already
-            announces loading); Status icon
-            (a search query cannot be invalid, and the error/warning tiers are
-            built on a red this product does not have). */}
-        {!open ? (
-          <div className="waka-over-find">
-            {/* Decorative in the exact sense `aria-hidden` is for: it says
-                "search", and `aria-label` on the input below already says
-                "search" to anyone who cannot see it. Announcing it twice is
-                the duplication Law 4 is about. */}
-            <span className="waka-over-find-glyph" aria-hidden="true" />
-            <input
-              ref={field}
-              type="search"
-              className="waka-over-search"
-              value={query}
-              placeholder={say("worldInspirationsSearch")}
-              aria-label={say("worldInspirationsSearch")}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-            {/* ═══ THE WAY OUT OF A SEARCH, AT ONE PRESS ═══════════════════
-                Law 2: "every surface you can enter has a visible way out, and
-                it costs one press." Typing here enters a filtered archive, and
-                until now the only way back to the whole of it was to select
-                the text and delete it — a two-handed act with no affordance on
-                screen pointing at it. The header's `(3/36)` tells you a filter
-                is on; it is a fact, not a door.
-
-                IT IS ONLY HERE WHILE THERE IS SOMETHING TO CLEAR, which is
-                what keeps it inside the founder's standing rule — "only the
-                most absolutely necessary things should be shown. minimalistic
-                and simplism is the key to our design principle." The resting
-                field gains nothing at all; the control appears as a
-                consequence of something the person did and leaves with it.
-                `query` rather than `needle`, so a field holding only spaces
-                can still be emptied — `needle` trims, and a space you cannot
-                see is still a value you have to get rid of.
-
-                AND IT RETURNS FOCUS, which is the reference library's wording and not a
-                flourish: "a trailing × button that RESETS THE VALUE AND
-                RETURNS FOCUS TO THE INPUT." Clearing is almost always the
-                start of a different search, and a cleared field you then have
-                to click again is a second press for the same intent. */}
-            {query ? (
-              <button
-                type="button"
-                className="waka-over-find-clear"
-                aria-label={say("worldInspirationsSearchClear")}
-                onClick={() => {
-                  setQuery("");
-                  field.current?.focus();
-                }}
-              />
-            ) : null}
-          </div>
-        ) : null}
-
-        {!open && restored ? <div className="waka-restore-notice">
-          <span role="status">{say('worldInspirationRestored')}</span>
-          <button type="button" disabled={openingRestored} onClick={() => {
-            setOpeningRestored(true); setRestoredOpenFailed(false);
-            void loadInspiration(restored, profileId ?? undefined).then(detail => {
-              if (!mounted.current) return;
-              setQuery(''); setCategory(null); setOnShelf(false);
-              setRows(all => all.some(row => row.id === detail.id) ? all : [...all, detail]);
-              pressNote(detail); setRestored(null);
-            }).catch(() => { if (mounted.current) setRestoredOpenFailed(true); })
-              .finally(() => { if (mounted.current) setOpeningRestored(false); });
-          }}>{say('worldOpenRestored')}</button>
-          {restoredOpenFailed ? <span role="alert">{say('worldNoteOpenFailed')}</span> : null}
-        </div> : null}
-        {!open && shelfLoadFailed ? <p className="waka-over-status" role="alert">{say('worldDeletedLoadFailed')} <button type="button" onClick={() => void loadShelf()}>{say('worldRetry')}</button></p> : null}
-        {/* The row divides nothing until there are two things to divide into. */}
-        {/* NO ALL / DELETED TABS (founder, 2026-11-26: "i dont like all and
-            deleted as categories like this ... taking up so much space").
-            Trash is a row at the list's end; tabs stand only for real
-            categories, and only while there are two. */}
-        {!open && !shelfOn && phase === "ready" && categories.length > 1 ? (
-          <div className="waka-tabs" role="tablist" aria-label={say("worldInspirationsCategories")}>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={!shelfOn && active === null}
-              className={`waka-tab${!shelfOn && active === null ? " waka-tab--on" : ""}`}
-              onClick={() => { setCategory(null); setOnShelf(false); }}
-            >
-              {say("worldInspirationsAll")}
-            </button>
-            {categories.map((name) => (
-              <button
-                key={name}
-                type="button"
-                role="tab"
-                aria-selected={!shelfOn && active === name}
-                className={`waka-tab${!shelfOn && active === name ? " waka-tab--on" : ""}`}
-                onClick={() => { setCategory(name); setOnShelf(false); }}
+                  DELETE IS THE TRAILING VERB, which is the slot `NotePage`
+                  reserves for a verb ABOUT the note. One press, with Undo
+                  after — see `eraseOpen`. */}
+              <NotePage
+                locale={locale}
+                whenMs={open.capturedMs}
+                back={{ kind: "back", onBack }}
+                gesture={gesture}
+                /* ALREADY KEPT, SO NOT "SAVING TO": the owner and the moment. */
+                owner={ownerName}
               >
-                {name}
-              </button>
-            ))}
-          </div>
-        ) : null}
+                {canReview&&profileId&&loaded?<InspirationRelevanceControl key={open.id} id={open.id} profileId={profileId} locale={locale} onChanged={onRelevanceChanged}/>:null}
+                {/* ═══ THE PICTURE IS THE PAGE (founder, 2026-11-27, approving
+                    the picture-saves board) ═══ Each picture at the column's
+                    full width, trimmed of the other phone, a tap to see it
+                    whole (`NotePicture`); under it, "THE WORDS I READ" (design
+                    E3/E3′), read off it by the server after the save and quoted
+                    with Fix. The server says who may edit (`canEdit`). A
+                    picture with no readable words stands alone, and nothing is
+                    said about it. */}
+                {open.attachments.filter(item => item.type === "image").map(item => (
+                  <Fragment key={item.id}>
+                    <NotePicture id={item.id} label={item.label} locale={locale} />
+                    <SavedImageWords attachmentId={item.id} locale={locale} inline={item.words} />
+                  </Fragment>
+                ))}
+                <InspirationAttachments items={open.attachments.filter(item => item.type !== "link" && item.type !== "image")} locale={locale} quiet />
 
-        {open ? (
-          /* ═══ IT IS A NOTE, NOT A RECORD WITH AN EDIT MODE ═══════════════
-             Founder: "when looking at an inspiration, don't have a separate
-             button that says edit, just let the user edit it directly and
-             then just going back saves it automatically like Apple Notes
-             does, but there should be an option to delete an inspiration."
+                {/* THE WORDS ARE THE PAGE. No border, no fill, no label — the
+                    same blank-page treatment the notepad gives a new one, so a
+                    thing you wrote reads the same whether it is ten seconds or
+                    ten months old. */}
+                {/* SPEECH HAS ITS OWN VIEW HERE TOO (founder, 2026-11-08): the
+                    mic on a saved note writes what you say into its words,
+                    in the listening view the notepad and a chat use, and Done
+                    drops them into the page as text. */}
+                {dictation.active ? <ListeningView locale={locale} words={draft}
+                  onDone={() => dictation.stop()} dictation={dictation} />
+                  /* LOADING, NOT A PREVIEW THAT RESHAPES (founder, 2026-11-27:
+                     "it loads only the first four lines with dot dot dot and
+                     then it loads the full thing ... the whole thing changes
+                     ... we should just show loading"). A failed read still
+                     falls back to the preview below. */
+                  : !loaded && !stored?.failed ? <p className="waka-note-loading" role="status">{say("worldInspirationsLoad")}</p>
+                  : <textarea
+                  className="jar-panel-text waka-note-page"
+                  /* UNTIL THE FULL TEXT ARRIVES the list's preview stands in,
+                     read-only, so the page does not open blank — and nothing
+                     typed can land in it, because there is no draft yet. */
+                  value={loaded ? draft : open.preview}
+                  readOnly={saving || !loaded}
+                  /* THE EMPTY INSPIRATION SAYS WHAT IT NEEDS: with nothing
+                     attached and no words it cannot be saved, so Save stays dim
+                     and this line says words or a photo will do. */
+                  placeholder={loaded && open.attachments.length === 0 ? say("worldNoteNeedsSomething") : undefined}
+                  aria-busy={!loaded && !stored?.failed}
+                  aria-label={say("worldCaptureInspiration")}
+                  onChange={(event) => editOpenNote(event.target.value)}
+                />}
 
-             WHAT WENT. An `Edit wording` button, a `Save`, a `Cancel`, and a
-             mode the surface could be in. Four controls and a state machine
-             for the act of changing your own sentence — on a product whose
-             composer is a blank page with no Save on it until there is
-             something to keep. The archive and the notepad disagreed about
-             what writing is, and the notepad was right.
+                {/* WHAT YOU KEPT IT FROM. A saved link reached this page as a
+                    note with the link nowhere on it — the row carried the
+                    attachment and the page drew only images and words, so a
+                    note about an essay had lost the essay (screenshot check,
+                    2026-10-16). The link's own card, the one the field panel
+                    already shows, sits under the words it prompted. */}
+                {open.attachments.filter((item) => item.type === "link").map((item) => (
+                  <AttachmentPreview key={item.id} item={item} locale={locale} quiet />
+                ))}
 
-             WHY "SAVING" CAN STOP BEING A CONTROL. The write is idempotent
-             and already scoped to one row, the words are on screen the whole
-             time, and leaving is the only exit — so the moment to commit is
-             unambiguous and there is nothing for a button to disambiguate.
-             A Save here was asking a person to confirm a decision they had
-             already finished making.
-
-             AND IT IS AN HONEST AUTOSAVE, which is the part that is easy to
-             get wrong. It fires on the way OUT rather than on a timer: a
-             keystroke-debounced write would put a round trip behind every
-             pause in somebody's thinking and would have to say so, and a
-             product whose whole claim is that its account of you is
-             checkable cannot have a save that happens at a moment nobody can
-             name. If the write fails the surface says so and keeps you on
-             the note with your words — see `saveFailed`.
-
-             DELETE IS ONE PRESS WITH AN UNDO (2026-10-15), and a month on
-             the deleted shelf after that — see `eraseOpen`. It used to ask
-             first, because it could not be taken back; it can now. */
-          <article className="waka-over-one">
-            {/* ═══ THE SAME PAGE A NEW NOTE IS ═════════════════════════════
-                Founder: "when clicking on a saved inspiration, it should go
-                to the same exact UI as when I'm creating a new inspiration
-                ... the title should be the same position at like middle
-                center ... and the bottom bar should also change ... make
-                sure it's using the exact same component, and I'm liking the
-                new inspiration component a lot more."
-
-                `NotePage` is that component. What it took over from here:
-
-                  THE WAY BACK, which was in the archive's header above this
-                  article rather than on the note — so an opened note read as
-                  a page of the list instead of as a note.
-
-                  WHEN IT IS, which was left-aligned in a row shared with
-                  Delete. It is centred now, which is where the page the
-                  founder prefers puts it.
-
-                  THE ATTACH CORNER, which is the half of this that was an
-                  actual bug. The notepad's mic-and-photo pair moved into the
-                  dock in an earlier pass — founder, of that corner, "I don't
-                  like this thing on the left", and of the bottom of the
-                  screen, "this double layer is so weird" — and this page,
-                  being a second copy of the same layout, kept its pair. The
-                  founder photographed it as a stray pair floating beside the
-                  bar and read it as a duplicate, which it was. Two layouts
-                  for one object is how that happens; there is one now.
-
-                DELETE IS THE TRAILING VERB, which is the slot `NotePage`
-                reserves for a verb ABOUT the note. One press, with Undo
-                after — see `eraseOpen`. */}
-            <NotePage
-              locale={locale}
-              whenMs={open.capturedMs}
-              back={{ kind: "back", onBack }}
-              gesture={gesture}
-              trailing={<span id={NOTE_ACTIONS_SLOT} className="jar-note-verb" />}
-              /* ALREADY KEPT, SO NOT "SAVING TO": the owner and the moment. */
-              owner={ownerName}
+                {/* ═══ AND ITS STATE GOES TO THE BAR WITH EVERYTHING ELSE'S ══
+                    Founder: "states should show and disappear in the bottom
+                    bar only." They are in the bar below, beside the tools
+                    they belong to, rather than in the middle of the words. */}
+              </NotePage>
+              {/* THE NOTE BAR, THE SAME PILL THE NOTEPAD AND A CHAT WRITE INTO
+                  (nav system R7): `NoteTools` renders `NoteBar`. */}
+              <NoteTools
+            /* Back, the one way out, in the bar as on the save page */
+            backLabel={say("worldGoBack")}
+            onBack={onBack}
+            attaching={attaching}
+            saving={saving}
+            recording={recording}
+            /* the notepad's recorder is running under this page: one
+               microphone at a time */
+            recordDisabled={recorder.blocked}
+            failed={attachFailed ? say("worldComposerUploadFailed") : saveFailed ? say("worldClaimCorrectFailed") : recording.error ? say(recording.error) : dictation.error === 'dictation-denied' ? say("worldComposerDictateDenied") : dictation.error === 'dictation-failed' ? say("worldComposerDictateFailed") : editUnavailable ? say("worldNoteDraftUnavailable") : editConflict ? say("worldNoteDraftConflict") : downloadFailed ? say("worldPictureDownloadFailed") : ""}
+            /* STRIPPED: the idle "Saved" status; only a change in progress
+               or unsaved speaks. Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience". */
+            status={saving ? say("worldSaving") : loaded && draft.trim() !== stored?.text?.trim() ? say("worldDraftWord") : ""}
+            /* THE FULL-TEXT READ'S TWO STATES, in the bar with every other
+               state (founder: "states should show and disappear in the bottom
+               bar only"). See `stored`. */
+            reading={!loaded && !stored?.failed ? say("worldNoteOpening") : ""}
+            readFailed={stored?.failed ? say("worldNoteOpenFailed") : ""}
+            retryLabel={say("surfaceUnavailableRetry")}
+            onRetry={() => readNote(open.id)}
+            moreLabel={say("worldMoreActions")}
+            uploading={say("worldComposerUploading")}
+            recordLabel={say("worldComposerRecord")}
+            dictate={dictationAvailable() && loaded ? { start: () => dictation.start(), listening: dictation.listening } : undefined}
+            stopLabel={say("worldComposerStop")}
+            recordingLabel={say("worldComposerRecordingNow")}
+            addLabel={say("worldAddMenu")}
+            photoLabel={say("worldAddPhoto")}
+            fileLabel={say("worldAddFile")}
+            /* THE NOTEPAD'S OWN WORDS, not a second string meaning the same
+               thing. One act, one name — and `worldSaveInspiration` is already
+               what a screen reader hears for this on the other note page. A
+               separate "Save changes" here would be the product admitting the
+               two pages are two pages. */
+            keepLabel={say("worldSave")}
+            canKeep={canKeepOpenNote}
+            onKeep={() => { void keepOpenNote(); }}
+            eraseLabel={say("worldDelete")}
+            /* Every owned profile gets Undo, then thirty-day recovery. */
+            /* NOT WHILE ITS CLIP IS ON ITS WAY (review, 2026-10-22): deleting
+               the note mid-upload leaves the clip nowhere to land */
+            eraseDisabled={recorder.isSending(open.id, profileId ?? null)}
+            onErase={() => {
+              /* NEVER A LIVE MICROPHONE WITH NO STOP: the recording belongs to
+                 the note being deleted, so it is cancelled with it (review,
+                 2026-10-17). Every owned profile uses the same Undo and recovery. */
+              /* ONLY A RECORDING MADE ON THIS NOTE (review, 2026-10-22): the
+                 recorder is shared, and another note's clip still being handed
+                 over is that note's, not this delete's. */
+              const recordingHere = recorder.forNote?.noteId === open.id && (recorder.forNote?.profileId ?? null) === (profileId ?? null);
+              const silence = () => { if (recording.phase !== "idle" && recordingHere) void recording.cancel(); };
+              silence(); eraseOpen(open);
+            }}
+            /* Only a note with words has a card to make. */
+            /* Only a note with words has a card to make — its own words, read
+               in full, never the list's cut of them. */
+            shareLabel={loaded && draft.trim() ? say("worldShareInspirationTitle") : undefined}
+            onShare={() => setShareOf(inspirationShareTarget(locale, { text: draft.trim(), capturedMs: open.capturedMs, attachments: open.attachments }))}
+            /* The original of each picture it holds, untrimmed. */
+            downloadLabel={openPictures.length === 1 ? say("worldPictureDownload") : undefined}
+            onDownload={() => downloadPicture(open)}
+            onFile={(file, door) => void attach(file, door)}
+              />
+            </article>
+          </DialogSurface>
+        </div>
+      ) : (
+        <>
+          {/* THE DIM UNDER IT, while it grows out of what opened it and
+              shrinks back. Now the days fill the whole window on a desk as on
+              a phone (founder, 2026-11-30), nothing of the home is left
+              uncovered to press, so the way out is never a press outside:
+              it is "Back", Escape and the platform's back. Hidden from
+              a screen reader; a scrim is not a control. */}
+          <button type="button" ref={scrim} className="waka-days-scrim" tabIndex={-1} aria-hidden="true" onClick={backOut} />
+          <div className="waka-page waka-page--days">
+            {/* ═══ THE WHOLE WINDOW, NOT A CARD (founder, 2026-11-30, of the
+                820 by 704 card on a desk: "Just make it fill the whole page.
+                This box makes it very 답답해."). The chosen design is still
+                "C · Days": the archive read by month and day, a strip of day
+                lights, a thread, now on the night itself in a centred column.
+                It is a real dialog: focus is held inside, Escape and "Back to
+                now" close it, and focus goes back to what opened it. No X in
+                a corner. */}
+            <DialogSurface
+              {...listScroll}
+              className="waka-over waka-over--archive waka-days-card"
+              aria-label={shelfOn ? say("worldDeletedShelf") : focus ? focus.label : title}
+              escapeLeavesAsModal={false}
+              onClose={backOut}
             >
-              {canReview&&profileId&&loaded?<InspirationRelevanceControl key={open.id} id={open.id} profileId={profileId} locale={locale} onChanged={onRelevanceChanged}/>:null}
-              {/* ═══ THE PICTURE IS THE PAGE (founder, 2026-11-27, approving
-                  the picture-saves board) ═══ Each picture at the column's
-                  full width, trimmed of the other phone, a tap to see it
-                  whole (`NotePicture`); under it, "THE WORDS I READ" (design
-                  E3/E3′), read off it by the server after the save and quoted
-                  with Fix. The server says who may edit (`canEdit`). A
-                  picture with no readable words stands alone, and nothing is
-                  said about it. */}
-              {open.attachments.filter(item => item.type === "image").map(item => (
-                <Fragment key={item.id}>
-                  <NotePicture id={item.id} label={item.label} locale={locale} />
-                  <SavedImageWords attachmentId={item.id} locale={locale} inline={item.words} />
-                </Fragment>
-              ))}
-              <InspirationAttachments items={open.attachments.filter(item => item.type !== "link" && item.type !== "image")} locale={locale} quiet />
+              {/* TRASH IS REACHED FROM SETTINGS and its "<" goes back there
+                  (founder, 2026-11-27: "always have a place to come back to"). */}
+              {shelfOn ? <SurfaceHeader locale={locale} gesture={gesture} className="waka-days-shelf-head"
+                back={{ kind: "back", onBack: backOut }} title={say("worldDeletedShelf")} /> : null}
+              {/* A READING'S SAVES: what you are looking at, and the way back
+                  to all of them, in one quiet line. */}
+              {focus && !shelfOn ? (
+                <p className="waka-days-focus">
+                  <span className="waka-days-focus-what">{focus.label}</span>
+                  {onClearFocus ? <button type="button" className="waka-over-unfocus" onClick={onClearFocus}>{say("worldBubbleSeeAll")}</button> : null}
+                </p>
+              ) : null}
+              {/* ═══ THE TOP, HELD WHILE THE THREAD SCROLLS (founder, 2026-11-30).
+                  On a phone it is the pin: the month the thread is in, a search
+                  glyph that opens into the field, the lights and the chips. On a
+                  desk ("Just make it fill the whole page. This box makes it very
+                  답답해.") it is search and the chips, with each month's name and
+                  lights held just under them (`ArchiveDays`). In Trash nothing
+                  here is held: the shelf's own head, with its "<", is.
+                  ONE ELEMENT IN EVERY LAYOUT, its class switched, and the field
+                  always its first child, so crossing the phone width while
+                  typing never remounts the input (code review, 2026-11-30). */}
+              <div ref={setHeldTop} className={`waka-days-top${pinned ? " waka-days-pin" : held ? " waka-days-top--held" : ""}`}>
+                {findOpen ? findField : (
+                  <button type="button" className="waka-days-find-open" aria-label={say("worldInspirationsSearch")} onClick={() => setFinding(true)}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+                  </button>
+                )}
+                {/* NO ALL / DELETED TABS (founder, 2026-11-26): tabs stand only
+                    for real categories, and only while there are two. */}
+                {pinned ? (
+                  <DaysPin month={pinMonth} now={now} locale={locale} chips={chips} finding={findOpen}
+                    onDay={(key) => goToDay(listScroll.ref.current, key)} />
+                ) : chips}
+              </div>
+              {restored ? <div className="waka-restore-notice">
+                <span role="status">{say('worldInspirationRestored')}</span>
+                <button type="button" disabled={openingRestored} onClick={() => {
+                  setOpeningRestored(true); setRestoredOpenFailed(false);
+                  void loadInspiration(restored, profileId ?? undefined).then(detail => {
+                    if (!mounted.current) return;
+                    setQuery(''); setCategory(null); setOnShelf(false);
+                    setRows(all => byTime(all, detail));
+                    pressNote(detail); setRestored(null);
+                  }).catch(() => { if (mounted.current) setRestoredOpenFailed(true); })
+                    .finally(() => { if (mounted.current) setOpeningRestored(false); });
+                }}>{say('worldOpenRestored')}</button>
+                {restoredOpenFailed ? <span role="alert">{say('worldNoteOpenFailed')}</span> : null}
+              </div> : null}
+              {shelfLoadFailed ? <p className="waka-over-status" role="alert">{say('worldDeletedLoadFailed')} <button type="button" onClick={() => void loadShelf()}>{say('worldRetry')}</button></p> : null}
 
-              {/* THE WORDS ARE THE PAGE. No border, no fill, no label — the
-                  same blank-page treatment the notepad gives a new one, so a
-                  thing you wrote reads the same whether it is ten seconds or
-                  ten months old. */}
-              {/* SPEECH HAS ITS OWN VIEW HERE TOO (founder, 2026-11-08): the
-                  mic on a saved note writes what you say into its words,
-                  in the listening view the notepad and a chat use, and Done
-                  drops them into the page as text. */}
-              {dictation.active ? <ListeningView locale={locale} words={draft}
-                onDone={() => dictation.stop()} dictation={dictation} />
-                /* LOADING, NOT A PREVIEW THAT RESHAPES (founder, 2026-11-27:
-                   "it loads only the first four lines with dot dot dot and
-                   then it loads the full thing ... the whole thing changes
-                   ... we should just show loading"). A failed read still
-                   falls back to the preview below. */
-                : !loaded && !stored?.failed ? <p className="waka-note-loading" role="status">{say("worldInspirationsLoad")}</p>
-                : <textarea
-                className="jar-panel-text waka-note-page"
-                /* UNTIL THE FULL TEXT ARRIVES the list's preview stands in,
-                   read-only, so the page does not open blank — and nothing
-                   typed can land in it, because there is no draft yet. */
-                value={loaded ? draft : open.preview}
-                readOnly={saving || !loaded}
-                /* THE EMPTY INSPIRATION SAYS WHAT IT NEEDS: with nothing
-                   attached and no words it cannot be saved, so Save stays dim
-                   and this line says words or a photo will do. */
-                placeholder={loaded && open.attachments.length === 0 ? say("worldNoteNeedsSomething") : undefined}
-                aria-busy={!loaded && !stored?.failed}
-                aria-label={say("worldCaptureInspiration")}
-                onChange={(event) => editOpenNote(event.target.value)}
-              />}
+              {shelfOn ? (
+                <div className="waka-list waka-shelf">
+                  <p className="waka-over-what">{say("worldDeletedKeptFor")}</p>
+                  {shelfFailed ? <p className="waka-over-status" role="alert">{say("worldDeletedBackFailed")}</p> : null}
+                  {shelfShown.length === 0 && !shelf.length ? null : shelfShown.length === 0 ? (
+                    <p className="waka-over-status">{say("worldInspirationsNoHits")} <button type="button" className="waka-over-retry" onClick={resetFilters}>{say('worldClearFilters')}</button></p>
+                  ) : (
+                    <ul className="waka-list-rows">
+                      {shelfShown.map((item) => {
+                        const words = item.text.trim();
+                        const breakAt = words.indexOf("\n");
+                        const lead = (breakAt > 0 ? words.slice(0, breakAt) : words).trim();
+                        return (
+                          <li key={item.id} className="waka-shelf-row">
+                            <span className="waka-shelf-words">
+                              <span className="waka-list-lead" lang={textLang(lead)}>{lead || item.attachmentName || say("worldDeletedAttachmentOnly")}</span>
+                              <span className="waka-list-meta">
+                                <span className="waka-list-date">
+                                  {formatMessage(locale, "worldDeletedWhen", { date: dateWords(Date.parse(item.deletedAt), now, locale) })}
+                                </span>
+                                {/* Legacy copies predate attachment retention. */}
+                                {item.hadPhoto && !item.attachmentCount ? <span className="waka-list-rest">{say("worldDeletedAttachmentsGone")}</span> : null}
+                              </span>
+                            </span>
+                            {/* AN UNRECOVERABLE ACT ASKS IN PLACE: the question, then
+                                its verb and Cancel. It used to turn the button into
+                                "Sure? Delete for good", a question you answered by
+                                pressing the same spot twice. */}
+                            {forgetting === item.id ? (
+                              <span className="waka-shelf-acts" role="group" aria-label={say("worldDeletedForgetSure")}>
+                                <span className="waka-shelf-ask">{say("worldDeletedForgetSure")}</span>
+                                <button type="button" className="waka-shelf-back" disabled={shelfBusy} onClick={() => setForgetting(null)}>
+                                  {say("worldCancel")}
+                                </button>
+                                <button type="button" className="waka-shelf-forget waka-shelf-forget--armed"
+                                  disabled={shelfBusy} onClick={() => void forget(item)}>
+                                  {say("worldDelete")}
+                                </button>
+                              </span>
+                            ) : (
+                              <span className="waka-shelf-acts">
+                                <button type="button" className="waka-shelf-back" disabled={shelfBusy} onClick={() => void bringBack(item)}>
+                                  {say("worldDeletedBringBack")}
+                                </button>
+                                <button type="button" className="waka-shelf-forget"
+                                  disabled={shelfBusy} onClick={() => void forget(item)}>
+                                  {say("worldDeletedForget")}
+                                </button>
+                              </span>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              ) : (searching ? search.phase : phase) === "loading" ? (
+                <p className="waka-over-status" role="status">
+                  {say(searching ? 'worldSearchingInspirations' : "worldInspirationsLoad")}
+                </p>
+              ) : (searching ? search.phase : phase) === "failed" ? (
+                <>
+                  <p className="waka-over-status" role="alert">
+                    {say(searching ? 'worldSearchFailed' : "worldInspirationsFail")}
+                  </p>
+                  <button type="button" className="waka-over-retry" onClick={() => searching ? refreshSearch() : void load()}>
+                    {say("worldRetry")}
+                  </button>
+                </>
+              ) : !searching && rows.length === 0 ? (
+                <>
+                  {/* NOTHING YET STILL HAS A MONTH: this month's strip, unlit, and
+                      the plain sentence under it. */}
+                  {pinned ? null : <ArchiveDays rows={[]} now={now} locale={locale} onOpen={pressNote} emptyNow />}
+                  <p className="waka-over-status">{say("worldInspirationsEmpty")}</p>
+                </>
+              ) : shown.length === 0 ? (
+                /* A FILTER MUST NOT BE A TRAP — this file's own standing rule, one
+                   block up: "a chosen category that no longer exists shows
+                   everything rather than an empty grid under a tab that is no
+                   longer in the row to press again". A claim's saves are the one
+                   filter that cannot fall back that way, because falling back
+                   would silently answer a different question from the one asked.
+                   So it says what happened, and the way out of the filter is in
+                   the header where it always is. */
+                <p className="waka-over-status">
+                  {say(focus ? "worldClaimFromGone" : "worldInspirationsNoHits")}
+                  {/* A search alone is cleared as a search, in plain words on the
+                      sentence's line (audit, 2026-11-26: "Clear filters" with no
+                      filters, as an outlined pill). */}
+                  {(query || category || focus) ? <> <button type="button" className="waka-over-clear" onClick={resetFilters}>{say(query && !category && !focus ? 'worldClearSearch' : 'worldClearFilters')}</button></> : null}
+                </p>
+              ) : (
+                <ArchiveDays rows={shown} now={now} locale={locale} onOpen={pressNote}
+                  pinned={pinned} onActiveMonth={setActiveMonth} />
+              )}
+              {shelfOn ? null : <div ref={endOfList} className="waka-days-end" aria-hidden="true" />}
+              {addressError ? <p className="waka-over-status" role="alert">{say('worldNoteOpenFailed')} <button type="button" onClick={() => setAddressAttempt(value => value + 1)}>{say('worldRetry')}</button></p> : null}
+              {searching && search.refreshFailed ? <p className="waka-over-status" role="status">{say('worldSearchRefreshFailed')} <button type="button" onClick={refreshSearch}>{say('worldRetry')}</button></p> : null}
+              {!searching && !shelfOn && !focus && archiveCursor && phase === 'ready' ? <div className="waka-search-more">
+                {archiveMoreFailed ? <p role="alert">{say('worldInspirationsFail')}</p> : null}
+                <button type="button" className="waka-over-retry" disabled={archiveMoreBusy} onClick={() => void moreArchive()}>
+                  {say(archiveMoreBusy ? 'worldInspirationsLoad' : archiveMoreFailed ? 'worldRetry' : 'worldMoreInspirations')}
+                </button>
+              </div> : null}
 
-              {/* WHAT YOU KEPT IT FROM. A saved link reached this page as a
-                  note with the link nowhere on it — the row carried the
-                  attachment and the page drew only images and words, so a
-                  note about an essay had lost the essay (screenshot check,
-                  2026-10-16). The link's own card, the one the field panel
-                  already shows, sits under the words it prompted. */}
-              {open.attachments.filter((item) => item.type === "link").map((item) => (
-                <AttachmentPreview key={item.id} item={item} locale={locale} quiet />
-              ))}
+              {searching && search.phase === 'ready' && search.cursor ? <div className="waka-search-more">
+                {search.moreFailed ? <p role="alert">{say('worldSearchFailed')}</p> : null}
+                <button type="button" className="waka-over-retry" disabled={search.moreBusy || search.refreshing} onClick={() => void search.more()}>
+                  {say(search.moreBusy ? 'worldSearchingInspirations' : search.moreFailed ? 'worldRetry' : 'worldMoreResults')}
+                </button>
+              </div> : null}
 
-              {/* ═══ AND ITS STATE GOES TO THE BAR WITH EVERYTHING ELSE'S ══
-                  Founder: "states should show and disappear in the bottom
-                  bar only." They are in the bar below, beside the tools
-                  they belong to, rather than in the middle of the words. */}
-            </NotePage>
-            {/* THE NOTE BAR, THE SAME PILL THE NOTEPAD AND A CHAT WRITE INTO
-                (nav system R7): `NoteTools` renders `NoteBar`. */}
-            <NoteTools
-          attaching={attaching}
-          saving={saving}
-          recording={recording}
-          /* the notepad's recorder is running under this page: one
-             microphone at a time */
-          recordDisabled={recorder.blocked}
-          failed={attachFailed ? say("worldComposerUploadFailed") : saveFailed ? say("worldClaimCorrectFailed") : recording.error ? say(recording.error) : dictation.error === 'dictation-denied' ? say("worldComposerDictateDenied") : dictation.error === 'dictation-failed' ? say("worldComposerDictateFailed") : editUnavailable ? say("worldNoteDraftUnavailable") : editConflict ? say("worldNoteDraftConflict") : downloadFailed ? say("worldPictureDownloadFailed") : ""}
-          /* STRIPPED: the idle "Saved" status; only a change in progress
-             or unsaved speaks. Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience". */
-          status={saving ? say("worldSaving") : loaded && draft.trim() !== stored?.text?.trim() ? say("worldDraftWord") : ""}
-          /* THE FULL-TEXT READ'S TWO STATES, in the bar with every other
-             state (founder: "states should show and disappear in the bottom
-             bar only"). See `stored`. */
-          reading={!loaded && !stored?.failed ? say("worldNoteOpening") : ""}
-          readFailed={stored?.failed ? say("worldNoteOpenFailed") : ""}
-          retryLabel={say("surfaceUnavailableRetry")}
-          onRetry={() => readNote(open.id)}
-          moreLabel={say("worldMoreActions")}
-          uploading={say("worldComposerUploading")}
-          recordLabel={say("worldComposerRecord")}
-          dictate={dictationAvailable() && loaded ? { start: () => dictation.start(), listening: dictation.listening } : undefined}
-          stopLabel={say("worldComposerStop")}
-          recordingLabel={say("worldComposerRecordingNow")}
-          addLabel={say("worldAddMenu")}
-          photoLabel={say("worldAddPhoto")}
-          fileLabel={say("worldAddFile")}
-          /* THE NOTEPAD'S OWN WORDS, not a second string meaning the same
-             thing. One act, one name — and `worldSaveInspiration` is already
-             what a screen reader hears for this on the other note page. A
-             separate "Save changes" here would be the product admitting the
-             two pages are two pages. */
-          keepLabel={say("worldSave")}
-          canKeep={canKeepOpenNote}
-          onKeep={() => { void keepOpenNote(); }}
-          eraseLabel={say("worldDelete")}
-          /* Every owned profile gets Undo, then thirty-day recovery. */
-          /* NOT WHILE ITS CLIP IS ON ITS WAY (review, 2026-10-22): deleting
-             the note mid-upload leaves the clip nowhere to land */
-          eraseDisabled={recorder.isSending(open.id, profileId ?? null)}
-          onErase={() => {
-            /* NEVER A LIVE MICROPHONE WITH NO STOP: the recording belongs to
-               the note being deleted, so it is cancelled with it (review,
-               2026-10-17). Every owned profile uses the same Undo and recovery. */
-            /* ONLY A RECORDING MADE ON THIS NOTE (review, 2026-10-22): the
-               recorder is shared, and another note's clip still being handed
-               over is that note's, not this delete's. */
-            const recordingHere = recorder.forNote?.noteId === open.id && (recorder.forNote?.profileId ?? null) === (profileId ?? null);
-            const silence = () => { if (recording.phase !== "idle" && recordingHere) void recording.cancel(); };
-            silence(); eraseOpen(open);
-          }}
-          /* Only a note with words has a card to make. */
-          /* Only a note with words has a card to make — its own words, read
-             in full, never the list's cut of them. */
-          shareLabel={loaded && draft.trim() ? say("worldShareInspirationTitle") : undefined}
-          onShare={() => setShareOf(inspirationShareTarget(locale, { text: draft.trim(), capturedMs: open.capturedMs, attachments: open.attachments }))}
-          /* The original of each picture it holds, untrimmed. */
-          downloadLabel={openPictures.length === 1 ? say("worldPictureDownload") : undefined}
-          onDownload={() => downloadPicture(open)}
-          onFile={(file, door) => void attach(file, door)}
-            />
-          </article>
-        ) : shelfOn ? (
-          <div className="waka-list waka-shelf">
-            <p className="waka-over-what">{say("worldDeletedKeptFor")}</p>
-            {shelfFailed ? <p className="waka-over-status" role="alert">{say("worldDeletedBackFailed")}</p> : null}
-            {shelfShown.length === 0 && !shelf.length ? null : shelfShown.length === 0 ? (
-              <p className="waka-over-status">{say("worldInspirationsNoHits")} <button type="button" className="waka-over-retry" onClick={resetFilters}>{say('worldClearFilters')}</button></p>
-            ) : (
-              <ul className="waka-list-rows">
-                {shelfShown.map((item) => {
-                  const words = item.text.trim();
-                  const breakAt = words.indexOf("\n");
-                  const lead = (breakAt > 0 ? words.slice(0, breakAt) : words).trim();
-                  return (
-                    <li key={item.id} className="waka-shelf-row">
-                      <span className="waka-shelf-words">
-                        <span className="waka-list-lead">{lead || item.attachmentName || say("worldDeletedAttachmentOnly")}</span>
-                        <span className="waka-list-meta">
-                          <span className="waka-list-date">
-                            {formatMessage(locale, "worldDeletedWhen", { date: dateWords(Date.parse(item.deletedAt), now, locale) })}
-                          </span>
-                          {/* Legacy copies predate attachment retention. */}
-                          {item.hadPhoto && !item.attachmentCount ? <span className="waka-list-rest">{say("worldDeletedAttachmentsGone")}</span> : null}
-                        </span>
-                      </span>
-                      {/* AN UNRECOVERABLE ACT ASKS IN PLACE: the question, then
-                          its verb and Cancel. It used to turn the button into
-                          "Sure? Delete for good", a question you answered by
-                          pressing the same spot twice. */}
-                      {forgetting === item.id ? (
-                        <span className="waka-shelf-acts" role="group" aria-label={say("worldDeletedForgetSure")}>
-                          <span className="waka-shelf-ask">{say("worldDeletedForgetSure")}</span>
-                          <button type="button" className="waka-shelf-back" disabled={shelfBusy} onClick={() => setForgetting(null)}>
-                            {say("worldCancel")}
-                          </button>
-                          <button type="button" className="waka-shelf-forget waka-shelf-forget--armed"
-                            disabled={shelfBusy} onClick={() => void forget(item)}>
-                            {say("worldDelete")}
-                          </button>
-                        </span>
-                      ) : (
-                        <span className="waka-shelf-acts">
-                          <button type="button" className="waka-shelf-back" disabled={shelfBusy} onClick={() => void bringBack(item)}>
-                            {say("worldDeletedBringBack")}
-                          </button>
-                          <button type="button" className="waka-shelf-forget"
-                            disabled={shelfBusy} onClick={() => void forget(item)}>
-                            {say("worldDeletedForget")}
-                          </button>
-                        </span>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
+              {eraseFailed ? (
+                <p className="waka-over-undo" role="alert">{say("worldDeleteFailed")}</p>
+              ) : null}
+              {/* "BACK": the visible way out, at the foot where a thumb is.
+                  One word for leaving, everywhere (founder, 2026-11-30). */}
+              {shelfOn ? null : (
+                <div className="waka-days-foot" ref={setFoot}>
+                  {/* IN A PILL WHERE HOME'S BAR IS (founder, 2026-11-30: every
+                      page's bottom line sits exactly where home's entry bar
+                      sits): the pill is the material, the word unfilled. */}
+                  <div className="waka-days-bar">
+                    <button type="button" className="waka-days-now" onClick={backOut}>{say("worldDaysBack")}</button>
+                  </div>
+                </div>
+              )}
+            </DialogSurface>
           </div>
-        ) : (searching ? search.phase : phase) === "loading" ? (
-          <p className="waka-over-status" role="status">
-            {say(searching ? 'worldSearchingInspirations' : "worldInspirationsLoad")}
-          </p>
-        ) : (searching ? search.phase : phase) === "failed" ? (
-          <>
-            <p className="waka-over-status" role="alert">
-              {say(searching ? 'worldSearchFailed' : "worldInspirationsFail")}
-            </p>
-            <button type="button" className="waka-over-retry" onClick={() => searching ? refreshSearch() : void load()}>
-              {say("worldRetry")}
-            </button>
-          </>
-        ) : !searching && rows.length === 0 ? (
-          <p className="waka-over-status">{say("worldInspirationsEmpty")}</p>
-        ) : shown.length === 0 ? (
-          /* A FILTER MUST NOT BE A TRAP — this file's own standing rule, one
-             block up: "a chosen category that no longer exists shows
-             everything rather than an empty grid under a tab that is no
-             longer in the row to press again". A claim's saves are the one
-             filter that cannot fall back that way, because falling back
-             would silently answer a different question from the one asked.
-             So it says what happened, and the way out of the filter is in
-             the header where it always is. */
-          <p className="waka-over-status">
-            {say(focus ? "worldClaimFromGone" : "worldInspirationsNoHits")}
-            {/* A search alone is cleared as a search, in plain words on the
-                sentence's line (audit, 2026-11-26: "Clear filters" with no
-                filters, as an outlined pill). */}
-            {(query || category || focus) ? <> <button type="button" className="waka-over-clear" onClick={resetFilters}>{say(query && !category && !focus ? 'worldClearSearch' : 'worldClearFilters')}</button></> : null}
-          </p>
-        ) : (
-          /* ═══ THE ARCHIVE READS AS A NOTES LIST ════════════════════════
-             Founder, with the Apple Notes list on screen: "copy this for
-             saved inspirations."
-
-             WHAT THAT LIST ACTUALLY DOES, and all three parts matter:
-
-               IT BREAKS INTO CHAPTERS BY AGE — Previous 7 Days, Previous 30
-               Days, then a heading per month. A long archive becomes readable
-               without a single row having to be compared against its
-               neighbour, and the break is coarse on purpose: recent things
-               are remembered by how long ago, older ones by which month.
-
-               EACH CHAPTER IS ONE ROUNDED GROUP, with hairlines between its
-               rows rather than around them. The group is the object; the rows
-               are inside it. A list of separately-bordered cards is the
-               wireframe look this product keeps removing.
-
-               A ROW IS A LEAD LINE AND THEN ITS META. The first line of what
-               you wrote is the title you never had to give it, and under it
-               sit the ordinal, the date and the rest of the words — the
-               second line is the one that tells you whether this is the one
-               you are looking for.
-
-             THE PICTURE GOES WITH THE GRID. A tile wall needed a thumbnail to
-             be scannable; a list of lead lines does not, and an image column
-             would make every text-only save look like a row with something
-             missing. An attachment still opens with its keep. */
-          <div className="waka-list">
-            {chapters.map((chapter) => (
-              <section key={chapter.key} className="waka-list-chapter">
-                <h3 className="waka-list-when">{chapter.words}</h3>
-                <ul className="waka-list-rows">
-                  {chapter.rows.map((row) => {
-                    const words = row.preview.trim();
-                    const breakAt = words.indexOf("\n");
-                    const lead = (breakAt > 0 ? words.slice(0, breakAt) : words).trim();
-                    const rest = (breakAt > 0 ? words.slice(breakAt + 1) : "").trim();
-                    /* A PICTURE SHOWS AS THE PICTURE (founder, 2026-11-12:
-                       rows reading "Photo", "Photo", "Photo"). */
-                    /* ═══ AND THE ROW LEADS WITH IT (founder, 2026-11-27,
-                       approving "Inspirations, led by pictures") ═══ The
-                       picture stands at the row's start, tall enough to
-                       recognise, and a save that is only pictures leads with
-                       the first line read from it, never an empty row. With
-                       no readable words it is the picture and the date and
-                       nothing else: no scene description. Its name stays for
-                       a screen reader. No grid: that tile wall was not
-                       approved. */
-                    const picture = leadPicture(row.attachments);
-                    const photo = picture?.id ?? null;
-                    const wordless = onlyAttachments(row.preview, row.attachments);
-                    const shown = wordless ? picture?.line ?? null : lead;
-                    const body = <>
-                          {shown ? <span className="waka-list-lead">{shown}</span> : <span className="sr-only">{lead}</span>}
-                          <span className="waka-list-meta">
-                            {/* WHICH ONE THIS IS, AND IT IS A NAME RATHER THAN
-                                A MEASUREMENT. Founder, on the reference's
-                                numbered list: "it works well with ours too
-                                because it's like your fifth inspiration, your
-                                100th inspiration."
-
-                                That is why it survives "states render,
-                                numerals never". The ruling is against METRICS
-                                — a score, a count, a progress number, anything
-                                that invites a person to perform against it. An
-                                ordinal does not measure the thing it sits
-                                beside; it NAMES it, and you cannot do better
-                                or worse at having a hundredth inspiration.
-
-                                FROM THE WHOLE ARCHIVE, NOT THE VISIBLE LIST,
-                                so a search never renames anything. */}
-                            {/* WITH A HASH. Founder, pointing at the bare
-                                "36" beside a date: "add # in front."
-
-                                It is the mark that turns a figure into a
-                                NAME, which is the whole argument for this
-                                number surviving "states render, numerals
-                                never" — see the note above. Beside "Oct 8",
-                                a bare 36 reads as another measurement of
-                                the same kind; "#36" reads as which one this
-                                is. */}
-                            {ordinals.has(row.id) ? <span className="waka-list-index" aria-hidden="true">
-                              #{ordinals.get(row.id)}
-                            </span> : null}
-                            <span className="waka-list-date">{dateWords(row.capturedMs, now, locale)}</span>
-                            {rest ? <span className="waka-list-rest">{rest}</span> : null}
-                          </span>
-                    </>;
-                    return (
-                      <li key={row.id}>
-                        <button type="button" className="waka-list-row"
-                          onClick={() => pressNote(row)}>
-                          {photo ? <>
-                            <SavedPhoto id={photo} className="waka-list-photo" />
-                            <span className="waka-list-words">{body}</span>
-                          </> : body}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            ))}
-          </div>
-        )}
-
-        {!open && addressError ? <p className="waka-over-status" role="alert">{say('worldNoteOpenFailed')} <button type="button" onClick={() => setAddressAttempt(value => value + 1)}>{say('worldRetry')}</button></p> : null}
-        {!open && searching && search.refreshFailed ? <p className="waka-over-status" role="status">{say('worldSearchRefreshFailed')} <button type="button" onClick={refreshSearch}>{say('worldRetry')}</button></p> : null}
-        {!open && !searching && !shelfOn && !focus && archiveCursor && phase === 'ready' ? <div className="waka-search-more">
-          {archiveMoreFailed ? <p role="alert">{say('worldInspirationsFail')}</p> : null}
-          <button type="button" className="waka-over-retry" disabled={archiveMoreBusy} onClick={() => void moreArchive()}>
-            {say(archiveMoreBusy ? 'worldInspirationsLoad' : archiveMoreFailed ? 'worldRetry' : 'worldMoreInspirations')}
-          </button>
-        </div> : null}
-
-        {!open && searching && search.phase === 'ready' && search.cursor ? <div className="waka-search-more">
-          {search.moreFailed ? <p role="alert">{say('worldSearchFailed')}</p> : null}
-          <button type="button" className="waka-over-retry" disabled={search.moreBusy || search.refreshing} onClick={() => void search.more()}>
-            {say(search.moreBusy ? 'worldSearchingInspirations' : search.moreFailed ? 'worldRetry' : 'worldMoreResults')}
-          </button>
-        </div> : null}
-
-        {/* ONE SURFACE, TWO STATES — NOT A SHEET OVER A SHEET.
-            Founder: "modal and a modal is bad, so when user clicks on a box,
-            then switch this whole page to that inspiration with a button to
-            go back to all."
-
-            Right, and the second layer was never earning its separateness. A
-            dialog inside a dialog has two scrims, two Escapes and two ways
-            out, and a person who presses Escape has to know which of the two
-            they are dismissing — the cost of a stack is paid every time, by
-            everyone, for a depth nobody asked for. The archive and one kept
-            thing are the same surface at two depths, so the surface simply
-            goes to that depth and offers the way back.
-
-            The grid keeps its scroll position because it is not unmounted —
-            `open` only decides which half renders — so coming back lands you
-            where you were rather than at the top of a reloaded page. */}
-        {/* THE MOMENT JUST AFTER A DELETE. A line at the foot of the list,
-            in the same type the bar's states use, with the way back beside
-            it — the bar itself only exists while a note is open, and the
-            note is what just went. */}
-        {/* NO UNDO TOAST (founder, 2026-11-26: "lets not have deleted undo.
-            instead lets have a trash place and it is truly gone after 30
-            days"): a delete goes to Trash, where Restore is. */}
-        {!open && eraseFailed ? (
-          <p className="waka-over-undo" role="alert">{say("worldDeleteFailed")}</p>
-        ) : null}
-      </DialogSurface>
+        </>
+      )}
       {shareOf ? <ShareSheet target={shareOf} locale={locale} onClose={() => setShareOf(null)} /> : null}
-    </div>
     </>
   );
 }

@@ -11,7 +11,7 @@ import { parseAppLink } from './links';
 
 const pendingKey = 'auth.authorization';
 interface PendingSignIn { attempt: AuthorizationAttempt; destination: string; }
-let consuming: Promise<string> | undefined;
+let consuming: Promise<{ destination: string; profileId: string }> | undefined;
 let liveAttemptVersion: number | undefined;
 let liveState: string | undefined, callbackReceived = false;
 const notify = () => window.dispatchEvent(new Event('waka:authorization-changed'));
@@ -20,7 +20,8 @@ async function releaseDismissal() {
   const listener = dismissal; dismissal = undefined;
   await listener?.remove();
 }
-export async function startNativeGoogleSignIn(destination: string, locale = readStoredLocale()): Promise<void> {
+/** `onDismissed`: the browser was closed before any answer came back. */
+export async function startNativeGoogleSignIn(destination: string, locale = readStoredLocale(), onDismissed?: () => void): Promise<void> {
   const version = nativeSession.beginChange(); liveAttemptVersion = version;
   const appId = import.meta.env.VITE_APP_ID as string;
   const attempt = await createAuthorizationAttempt(appId);
@@ -33,6 +34,7 @@ export async function startNativeGoogleSignIn(destination: string, locale = read
     liveAttemptVersion = undefined; nativeSession.beginChange();
     void services.credentials.remove(pendingKey).then(notify).catch(() => {});
     void releaseDismissal();
+    onDismissed?.();
   });
   await services.credentials.set(pendingKey, JSON.stringify({ attempt, destination: safeInAppPath(destination) ?? DEFAULT_REDIRECT }));
   if (version !== nativeSession.version) throw new Error('Sign-in was superseded.');
@@ -66,7 +68,9 @@ export async function cancelNativeGoogleSignIn(): Promise<void> {
   notify();
   await Browser.close().catch(() => {});
 }
-export function completeNativeGoogleSignIn(callback: string): Promise<string> {
+/** The exchange: where to go, and the profile the server signed in (so
+    onboarding's remember beat binds exactly that account). */
+export function completeNativeGoogleSignInFor(callback: string): Promise<{ destination: string; profileId: string }> {
   // Coalesce duplicate OS delivery while the first atomic server exchange is
   // in flight. The persisted app attempt remains until successful adoption.
   return consuming ??= (async () => {
@@ -89,6 +93,6 @@ export function completeNativeGoogleSignIn(callback: string): Promise<string> {
     liveState = undefined; callbackReceived = false; notify();
     await releaseDismissal();
     await Browser.close().catch(() => {});
-    return safeInAppPath(pending.destination) ?? DEFAULT_REDIRECT;
+    return { destination: safeInAppPath(pending.destination) ?? DEFAULT_REDIRECT, profileId: response.profile.id };
   })().finally(() => { consuming = undefined; });
 }

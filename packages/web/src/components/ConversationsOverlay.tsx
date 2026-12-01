@@ -35,9 +35,12 @@ import { useEffect, useRef, useState } from "react";
 
 import { deleteConversation, listConversations, type ConversationSummary } from "../lib/api/conversations";
 import { DialogSurface } from "./DialogSurface";
-import { SurfaceHeader, type BackKind } from "./SurfaceHeader";
+import { ChatBar } from "./ChatBar";
+import { usePageFollowsKeyboard } from "../lib/use-page-follows-keyboard";
+import { useNativeBack } from "./SurfaceHeader";
 import { t, type SupportedLocale } from "../lib/locales";
 import { dateWords, timeOf } from "../lib/words";
+import { textLang } from "../lib/text-lang";
 import { useListFilters, useListScroll, type ListViewState } from '../lib/list-view-state';
 
 type Phase = "loading" | "ready" | "failed";
@@ -92,7 +95,7 @@ function clock(row: ConversationSummary, locale: SupportedLocale): string {
   return Number.isNaN(when.getTime()) ? "" : timeOf(when.getTime(), locale);
 }
 
-export function ConversationsOverlay({ locale, profileId, title, onBack, backKind = "close", gesture = null, onOpen, viewState, topRequest, still = false }: {
+export function ConversationsOverlay({ locale, profileId, title, onBack, gesture = null, onOpen, viewState, topRequest, still = false }: {
   topRequest?: number;
   /** Arrived from a chat: no fade, so the header and the bar that both
       pages share hold still while only the middle changes. */
@@ -102,9 +105,8 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, backKin
   /** Whose conversations — so an agent's talks are its own. */
   profileId: string | null | undefined;
   title: string;
-  /** The "<" and Escape, one handler: Close to home, or Back to the chat this list was opened from. */
+  /** "Back to now" and Escape, one handler: home (2026-11-30). */
   onBack: () => void;
-  backKind?: BackKind;
   /** The page's address, for the native back gestures. */
   gesture?: string | null;
   onOpen: (conversationId: string | null) => void;
@@ -169,6 +171,10 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, backKin
   }, [profileId, attempt, search]);
 
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  /* The platform's back gesture, now that no corner carries it. */
+  useNativeBack(onBack, gesture);
+  /* Its bar stands on the keyboard while the search is typed into, as a chat's does. */
+  usePageFollowsKeyboard(listScroll.ref);
 
   /**
    * TODAY, YESTERDAY, THE DAY ITSELF, THEN OLDER.
@@ -237,9 +243,10 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, backKin
           changes — Escape still leaves, and there is no scrim to press
           away on, because `.waka-page` is the ground rather than a film
           over one. */}
-      <DialogSurface {...listScroll} className="waka-over" motion={still ? undefined : "modal"} aria-label={title} modal={false} escapeLeavesAsModal={false} onClose={onBack}>
-        <SurfaceHeader locale={locale} gesture={gesture} back={{ kind: backKind, onBack }} title={title}
-          right={<button type="button" className="waka-over-new" onClick={() => onOpen(null)}>{say("worldConversationNew")}</button>} />
+      <DialogSurface {...listScroll} className="waka-over waka-over--chats" motion={still ? undefined : "modal"} aria-label={title} modal={false} escapeLeavesAsModal={false} onClose={onBack}>
+        {/* NOTHING IN THE TOP CORNERS (2026-11-30), as in the chat: the title
+            alone at the top, the way out and New chat in the bar at the foot. */}
+        <h2 className="chat-list-title">{title}</h2>
         <div className="waka-over-find">
           <span className="waka-over-find-glyph" aria-hidden="true" />
           <input ref={searchField} className="waka-over-search" type="search" maxLength={200}
@@ -296,7 +303,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, backKin
                             which conversation this is, and a leading blank
                             line or a stray backtick spends that recognition
                             on punctuation. */}
-                        <span className="waka-list-lead">
+                        <span className="waka-list-lead" lang={textLang(lead(row))}>
                           {lead(row) || say("worldConversationNew")}
                         </span>
                         {/* THE SECOND LINE IS THE ONE THAT DECIDES IT, the
@@ -335,6 +342,11 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, backKin
             ))}
           </nav>
         )}
+        {/* ═══ ONE BAR, THE CHAT'S (2026-11-30) ═══ The list's way out is the
+            chat's: "Back to now" in a floating pill at the foot, with New
+            chat as its pebble. Escape and the platform's back do the same. */}
+        <ChatBar locale={locale} onBack={onBack} className="chat-list-bar"
+          action={<button type="button" className="waka-over-new chat-list-new chat-pebble" onClick={() => onOpen(null)}>{say("worldConversationNew")}</button>} />
       </DialogSurface>
     </div>
   );

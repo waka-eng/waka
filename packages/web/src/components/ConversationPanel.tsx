@@ -88,6 +88,8 @@ import {useConversationReply} from '../lib/use-conversation-reply';
 import {Companion} from './Companion';
 import {ConversationText} from './ConversationText';
 import {HomeActionIcon} from './HomeActionIcon';
+import {useNativeBack} from './SurfaceHeader';
+import {usePageFollowsKeyboard} from '../lib/use-page-follows-keyboard';
 import {SavedPhoto} from './SavedPhoto';
 import {timeOf} from '../lib/words';
 import {dictationAvailable,useDictation} from '../lib/use-dictation';
@@ -95,7 +97,8 @@ import {ApiError,fetchPrinciples,type ApiPrinciple} from '../lib/api';
 import {t,type SupportedLocale} from '../lib/locales';
 import {readConversationDrafts,storeConversationDraft,clearConversationDraft,type ConversationDraft as Draft,type ConversationDraftAttachment,type StoredConversationDraft} from '../lib/conversation-drafts';
 import {clearDraftLineage,recordDraftStored} from '../lib/draft-lineage';
-import {NoteBar,NoteBarAttach} from './NoteBar';
+import {NoteBarAttach} from './NoteBar';
+import {ChatBar} from './ChatBar';
 import {ListeningView} from './ListeningView';
 import {MessageAttachments} from './MessageAttachments';
 import {discardMessageAttachment,fetchAttachmentUrl,uploadMessageAttachment} from '../lib/api/attachments';
@@ -150,21 +153,37 @@ const refusalOf=(reason:unknown):MessageKey=>reason instanceof PhotoRefused?reas
   :reason instanceof FileRefused?(reason.reason==='too_large'?'worldAttachTooLarge':reason.reason==='empty'?'worldPhotoEmpty':'worldAttachUnsupported'):'worldAttachFailed';
 
 type ConversationPanelProps={scope:ProfileStorageScope;id:string|null;initialPrincipleId?:string;initialConversation?:ApiConversation;locale:SupportedLocale;onChoose:(id:string|null)=>void;onCreated?:(row:ApiConversation)=>void;onHistory?:()=>void;
+  /** "Back to now" in the bar (2026-11-30): leaves the chat for home. The
+      same handler the page's Escape and the platform's back gesture call;
+      absent, the bar has no way out of its own (a host that frames it). */
+  onClose?:()=>void;
+  /** The page's address, for the platform's back gesture (`useNativeBack`). */
+  gesture?:string|null;
+  /** "Past chats", the quiet word under the creature: present only when
+      there are other chats to go to. */
+  onPastChats?:()=>void;
   /** The creature's question the chat was opened from ("Chat about this"
       under it on home): it asks it again here, in its own bubble, so the
       first message is an answer to it (founder, 2026-11-12). */
   opener?:{selection?:OpeningSelection;ask?:string;quote?:string;photoId?:string;wordless?:boolean;turn?:boolean;inspirationId?:string;sources?:ReadonlyArray<{id:string;preview:string;photoId?:string|null;wordless?:boolean}>};
 };
 const selectionFor=(props:ConversationPanelProps)=>props.opener?.selection??(props.opener?.inspirationId?{locale:props.locale,text:props.opener.quote??'',source:{kind:'inspiration' as const,id:props.opener.inspirationId}}:props.opener?.ask?{locale:props.locale,text:props.opener.ask}:undefined);
+const noBack=()=>undefined;
 export function ConversationPanel(props:ConversationPanelProps){
+  /* THE PLATFORM'S BACK IS "BACK TO NOW" (2026-11-30): the corner that used
+     to carry the gesture is gone, so the panel listens for it itself. */
+  useNativeBack(props.onClose??noBack,props.onClose?props.gesture??null:null);
   const selection=selectionFor(props),identity=JSON.stringify(selection??null);
   const [journal,setJournal]=useState<{identity:string;key:string}|null>(null),[journalFailed,setJournalFailed]=useState(false);
   useEffect(()=>{let active=true;setJournalFailed(false);if(!props.id&&selection)void openingJournal(selection).then(key=>{if(active)setJournal({identity,key});},()=>{if(active)setJournalFailed(true);});return()=>{active=false;};},[props.scope.accountId,props.scope.profileId,props.id,identity]);
-  if(!props.id&&selection&&journal?.identity!==identity)return <section className="chat-page" aria-busy="true"><p role="status">{t(props.locale,journalFailed?'worldConversationOpeningUnavailable':'worldChatLoading')}</p></section>;
+  if(!props.id&&selection&&journal?.identity!==identity)return <section className="chat-page" data-paper="1" aria-busy="true"><div className="chat-main">
+    <p className="chat-notice" role="status">{t(props.locale,journalFailed?'worldConversationOpeningUnavailable':'worldChatLoading')}</p>
+    {/* Its way out while the opening is read, or when it cannot be. */}
+    {props.onClose?<footer className="chat-composer"><ChatBar locale={props.locale} onBack={props.onClose}/></footer>:null}</div></section>;
   const key=props.id??(selection?journal!.key:`new:${props.initialPrincipleId??'general'}`);
   return <ConversationPanelBody {...props} key={`${props.scope.accountId}:${props.scope.profileId}:${key}`} journal={key}/>;
 }
-function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,locale,onChoose,onCreated,onHistory,opener:requestedOpener,journal:boundJournal}:ConversationPanelProps&{journal:string}){
+function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,locale,onChoose,onCreated,onHistory,onClose,onPastChats,opener:requestedOpener,journal:boundJournal}:ConversationPanelProps&{journal:string}){
   /* THE MIC AND THE ATTACH TOOLS LIVE IN THIS PANEL'S OWN NOTE BAR (`NoteBar`,
      2026-11-08): the page's bar no longer lends them a slot. */
   const selection=selectionFor({scope,id,locale,onChoose,opener:requestedOpener});
@@ -180,7 +199,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const [limitReached,setLimitReached]=useState(false);
   const [mobile,setMobile]=useState(()=>window.matchMedia?.('(max-width:760px)').matches??false);
   const [earlierBusy,setEarlierBusy]=useState(false),[earlierFailed,setEarlierFailed]=useState(false);
-  const prependScroll=useRef<{height:number;top:number}|null>(null);
+  const prependScroll=useRef<{height:number;top:number}|null>(null),prepended=useRef(false);
   const [focusPrinciple,setFocusPrinciple]=useState<ApiPrinciple|null>(null),[focusFailed,setFocusFailed]=useState(false);
   const lifecycle=useRef(new AbortController()),draftRef=useRef<Draft|null>(null),working=useRef(false);
   const conversationRef=useRef<ApiConversation|null>(initial),writer=useRef(crypto.randomUUID()),receipt=useRef<StoredConversationDraft>();
@@ -200,6 +219,8 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const onScroll=()=>{
     const node=body.current;if(!node)return;
     nearBottom.current=node.scrollHeight-node.scrollTop-node.clientHeight<80;
+    /* The soft top fade only once something has scrolled under it. */
+    node.toggleAttribute('data-scrolled',node.scrollTop>4);
     scrollSnapshot.current={key:scrollKey,raw:JSON.stringify({top:node.scrollTop,nearBottom:nearBottom.current,...(conversationRef.current?.messageWindowStart!==undefined?{messageWindowStart:conversationRef.current.messageWindowStart}:{})})};
     if(scrollWrite.current===null)scrollWrite.current=window.requestAnimationFrame(()=>{scrollWrite.current=null;flushScroll();});
   };
@@ -244,19 +265,8 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      is under the keyboard too. Android resizes the layout viewport with its
      keyboard and desktop has none, so for both the difference is ~0 and
      nothing is written. */
-  useLayoutEffect(()=>{const viewport=window.visualViewport,node=root.current;if(!viewport||!node)return;
-    const page=node.parentElement?.closest<HTMLElement>('.waka-page')??null;
-    /* A KEYBOARD, NOT A PINCH. Pinch-zoom shrinks the visual viewport too, and
-       pinning the page to a zoomed viewport would fight the zoom (review). A
-       keyboard leaves `scale` at 1 and has a field in focus to type into. */
-    const keyboardUp=()=>{const active=document.activeElement;
-      return Math.abs((viewport.scale??1)-1)<0.01&&window.innerHeight-viewport.height>120&&
-        active instanceof HTMLElement&&(active.isContentEditable||/^(TEXTAREA|INPUT|SELECT)$/.test(active.tagName));};
-    const release=()=>{if(!page)return;page.style.removeProperty('top');page.style.removeProperty('height');page.style.removeProperty('bottom');delete page.dataset.keyboard;};
-    const update=()=>{if(!Number.isFinite(viewport.height)||viewport.height<=0||!Number.isFinite(viewport.offsetTop))return;node.style.setProperty('--chat-height',`${viewport.height}px`);node.style.setProperty('--chat-top',`${viewport.offsetTop}px`);
-      if(page){if(keyboardUp()){page.style.top=`${viewport.offsetTop}px`;page.style.height=`${viewport.height}px`;page.style.bottom='auto';page.dataset.keyboard='1';}else release();}
-      if(nearBottom.current&&body.current)body.current.scrollTop=body.current.scrollHeight;};
-    update();viewport.addEventListener('resize',update);viewport.addEventListener('scroll',update);return()=>{viewport.removeEventListener('resize',update);viewport.removeEventListener('scroll',update);release();};},[]);
+  usePageFollowsKeyboard(root,viewport=>{const node=root.current;if(!node)return;node.style.setProperty('--chat-height',`${viewport.height}px`);node.style.setProperty('--chat-top',`${viewport.offsetTop}px`);
+    if(nearBottom.current&&body.current)body.current.scrollTop=body.current.scrollHeight;});
   /* THE TEXTAREA SIZES ITSELF, AND ONLY ONE THING DECIDES HOW. Four
      mechanisms used to fight over this element: a CSS `min-height`, a CSS
      `max-height`, `field-sizing: content`, and a `Math.max(52, Math.min(
@@ -334,7 +344,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   // The send guards as they stand now, for code that resumes after an await.
   const guards=useRef({loading,awaitingReply,storageFailed,focusFailed,conversation,focusPrinciple});guards.current={loading,awaitingReply,storageFailed,focusFailed,conversation,focusPrinciple};
   useLayoutEffect(()=>{const node=body.current;if(!node||!conversation&&!sending&&!waitingVisible)return;const saved=restoredScroll.current;
-    if(prependScroll.current){const previous=prependScroll.current;node.scrollTop=previous.top+node.scrollHeight-previous.height;prependScroll.current=null;return;}
+    if(prependScroll.current){const previous=prependScroll.current;node.scrollTop=previous.top+node.scrollHeight-previous.height;prependScroll.current=null;prepended.current=true;nearBottom.current=node.scrollHeight-node.scrollTop-node.clientHeight<80;return;}
     if(saved){nearBottom.current=saved.nearBottom;node.scrollTop=saved.nearBottom?node.scrollHeight:saved.top;restoredScroll.current=null;}
     /* STILL NO JUMP AWAY FROM WHAT YOU WERE READING. The "New messages ↓"
        button that used to appear when a reply landed above your scroll
@@ -342,6 +352,20 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
        did not. If you are reading older words, nothing moves. */
     else if(nearBottom.current)node.scrollTop=node.scrollHeight;
   },[conversation?.messages.length,sending?.id,waitingVisible]);
+  /* THE LATEST STAYS IN VIEW WHILE THE TRANSCRIPT SETTLES (2026-11-30, Law
+     6): a picture that loads after the jump to the bottom grew the page under
+     it, so the last reply opened cut in half. The transcript's height is
+     observed, not sampled once; it follows only while you were already at
+     the bottom, so reading older words still never moves. */
+  /* BOTH SIDES ARE WATCHED (review, 2026-11-30): the transcript growing (a
+     picture loading) and the scroller shrinking (the paper growing as you
+     type, chips arriving above it). And an EARLIER WINDOW BEING PREPENDED IS
+     NOT GROWTH TO FOLLOW: `prepended` is set where the prepend is anchored
+     and held until this has seen the change once, so loading older messages
+     never snaps to the bottom. */
+  useEffect(()=>{const node=body.current,inner=node?.firstElementChild;if(!node||!inner||typeof ResizeObserver!=='function')return;
+    const watch=new ResizeObserver(()=>{if(prepended.current){prepended.current=false;return;}if(nearBottom.current)node.scrollTop=node.scrollHeight;});
+    watch.observe(inner);watch.observe(node);return()=>watch.disconnect();},[]);
   /* THE LIST ITSELF LIVES IN THE CORNER. What this still reads it for is
      `generationEnabled` — whether replies are connected at all, which the
      composer's own state depends on and which this endpoint happens to
@@ -738,28 +762,69 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   /* THE MIC AND THE ＋, rendered once and placed by whoever has room for
      them: the bar's lent group when there is one, this footer when not. */
   const vacant=MAX_MESSAGE_ATTACHMENTS-attachedCount;
-  const tools=()=><>
-    {dictationAvailable()?<button type="button" data-listen-mic=""
-      /* Only ever drawn while not listening: the bar gives way to
-         ListeningView, whose Done ends it. */
-      className="waka-dock-tool chat-dictate"
-      aria-label={say('worldComposerDictate')}
-      disabled={busy||draft?.pending}
-      onClick={()=>dictation.start()}>
-      <HomeActionIcon kind="record"/></button>:null}
-    {/* PHOTO AND FILE STRAIGHT ON THE BAR, the notepad's own pair. At the
-        server's cap they dim and their title is the reason. */}
-    <NoteBarAttach photoLabel={say('worldAddPhotos')} fileLabel={say('worldAddFile')} multiple
+  const attachOpeners=useRef<{photos:()=>void;files:()=>void;camera:()=>void}>(null);
+  /* ON A PHONE, VOICE AND SEND SHARE ONE PLACE, as a phone's chat apps do:
+     the mic while there is nothing to send, the arrow once there is (or
+     while a send or a reply is under way). A desk shows both. */
+  const mic=<button type="button" data-listen-mic=""
+        /* Only ever drawn while not listening: the bar gives way to
+           ListeningView, whose Done ends it. */
+        className="waka-dock-tool chat-dictate"
+        aria-label={say('worldComposerDictate')}
+        disabled={busy||draft?.pending}
+        onClick={()=>dictation.start()}>
+        <HomeActionIcon kind="record"/></button>;
+  const micInSendsPlace=mobile&&dictationAvailable()&&whyNoSend==='worldConversationNeedsWords'&&!draft?.pending&&!replyPending;
+  /* PHOTOS, VOICE, FILE (2026-11-30): the save page's order, on the
+     notepad's own pair; Voice between them. At the server's cap the attach
+     presses dim and their title is the reason. */
+  /* ON A PHONE THE WORDS KEEP THEIR ROOM (founder, 2026-11-30: "file in a
+     small more if space is tight"): Photos and Voice stay in the pill, and
+     File moves into a small More beside them. */
+  const tools=()=><><NoteBarAttach photoLabel={say('worldAddPhotos')} fileLabel={say('worldAddFile')} multiple openers={attachOpeners}
+      fileClassName={mobile?'chat-file-tucked':undefined}
       disabled={!canCompose||busy||Boolean(draft?.pending)||vacant<=0||storageFailed}
       title={vacant<=0?say('worldAttachLimit'):undefined}
+      between={dictationAvailable()&&!mobile?mic:null}
       onPhotos={files=>{void pick(files,'photo');}} onFiles={files=>{void pick(files,'file');}}/>
-  </>;
-  return <main ref={root} className="chat-page">
+    {mobile?<ChatMore locale={locale} disabled={!canCompose||busy||Boolean(draft?.pending)||vacant<=0||storageFailed} onFile={()=>attachOpeners.current?.files()}/>:null}</>;
+  /* THE CREATURE THINKS WHILE A REPLY IS COMING: once your words have
+     landed and WAKA is answering, not while they are still on their way. */
+  const creatureThinking=waitingVisible&&!(busy&&sending);
+  /* ═══ AN EMPTY CHAT IS THE CREATURE, ASKING (founder, 2026-11-30) ═══════
+     Until the first message is on its way, the creature stands in the middle
+     of the screen in its light, its cream bubble saying "What's on your
+     mind?" (or the question it was opened with); once something is sent it
+     settles small at the top and the transcript begins under it. */
+  const empty=!conversation?.messages.length&&!sending&&!hasOpeningQuote&&!first&&!savedOrigin&&!opener?.sources?.length&&!dictation.active&&!loading&&!error&&!focusFailed&&!openingUnavailable;
+  /* It eases to the top only when it leaves the middle (a first message);
+     arriving, it is simply where it belongs. */
+  const wasEmpty=useRef(false);
+  const settling=wasEmpty.current&&!empty;
+  if(empty)wasEmpty.current=true;
+  return <main ref={root} className="chat-page" data-paper="1">
     {/* NO ROW ACROSS THE TOP AT ALL. `.chat-top` held "Your memory" and a
         `···` menu, and a comment arguing it was "not a second header" — which
         it was, on a product whose other screens have one bar and two corner
         buttons. The corners are the navigation here as everywhere. */}
     <section className="chat-main" aria-label={say('worldConversationTitle')}>
+      {/* ═══ THE ONE YOU ARE TALKING TO, SMALL AT THE TOP (2026-11-30) ═══
+          Founder, of the chat beside the new save page: "improve this chat
+          experience to match the aesthetics of saving the inspiration", and
+          of its X: "I don't like how the close of the chat is on the top
+          left when most actions are usually in the center or towards the
+          bottom." So nothing stands in the top corners: the creature, in its
+          own light, at the top of the column (it shows its thinking while a
+          reply is coming), and the way out is "Back to now" in the bar.
+          "Past chats" is the one quiet word under it, when there are others. */}
+      <div className="chat-creature" data-empty={empty?'1':undefined} data-settling={settling?'1':undefined}>
+        {empty?<p className="chat-creature-says">{opener?.ask??say('worldConversationFirst')}</p>:null}
+        {/* DRAWN AT THE SIZE IT IS SEEN (2026-11-30): the empty chat's larger
+            creature is the canvas body at that size, never a small one
+            scaled up, so it is as crisp as home's. */}
+        <Companion size={empty?(mobile?60:72):(mobile?40:48)} label="WAKA" thinking={creatureThinking}/>
+        {onPastChats?<button type="button" className="chat-past" onClick={onPastChats}>{say('worldPastChats')}</button>:null}
+      </div>
       {error?<div className="chat-notice" role="alert">{error} {limitReached
         ? onHistory?<button type="button" onClick={onHistory}>{say('worldPastChats')}</button>:null
         : (unsent&&!draft?.pending&&Boolean(draft?.content.trim()||draft?.attachments?.length))||(draft?.pending&&(!id||conversation))?
@@ -834,16 +899,9 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
               question so you respond") ═══ Opened from a bubble's "Chat about
               this", the creature stands with that same question over it, in
               home's bubble, instead of the general line. */}
-          {!conversation?.messages.length&&!draft?.pending&&!loading&&!error&&!dictation.active&&!hasOpeningQuote&&!opener?.turn?
-            opener?.ask?<div className="chat-opening chat-opening--asks">
-              <div className="jar-char-bubble-body chat-opening-ask"><span className="jar-char-bubble-reading">{opener.ask}</span></div>
-              <span className="chat-opening-beings"><Companion size={64} label="WAKA" /></span>
-            </div>:<div className="chat-opening">
-              <span className="chat-opening-beings"><Companion size={64} label="WAKA" /></span>
-              {/* STRIPPED: "WAKA answers from what you saved." under the
-                  creature; the creature and the field say enough. Founder,
-                  2026-11-12: "strip all unnecessary descriptive text across the experience". */}
-            </div>:null}
+          {/* THE PORTRAIT THAT HELD THE EMPTY PAGE IS THE CREATURE AT THE TOP
+              NOW (2026-11-30): one creature on the page, always there. A
+              question it asked on home is its first line below, quietly. */}
           {/* AND ONCE IT HAS STARTED, A CHAT THAT IS NOT ONLY YOURS SAYS SO,
               in one quiet line, so an answer from the agent's memory is
               never read as one from yours. */}
@@ -886,7 +944,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
               <p className="chat-said">{say('worldConversationWaka')}</p>
               <figure className="chat-shared"><figcaption>{say('worldInspirationReviewOriginal')}</figcaption>{opener?.photoId?<SavedPhoto id={opener.photoId}/>:null}{opener?.quote?(opener.wordless?<span className="sr-only">{opener.quote}</span>:<ConversationText text={opener.quote}/>):null}</figure>
             </article>:null}
-            {opener?.ask&&(hasOpeningQuote||opener.turn||conversation?.messages.length||sending)?<article className="chat-message" data-role="assistant" data-provenance="application" data-run={hasOpeningQuote?'ml':opener.sources?.length?'fm':'fl'}>
+            {opener?.ask&&!empty&&(hasOpeningQuote||opener.turn||conversation?.messages.length||sending||!loading&&!error&&!dictation.active)?<article className="chat-message" data-role="assistant" data-provenance="application" data-run={hasOpeningQuote?'ml':opener.sources?.length?'fm':'fl'}>
               <p className="chat-said">{say('worldConversationWaka')}</p>
               <div className="chat-bubble"><ConversationText text={opener.ask}/></div>
             </article>:null}
@@ -927,12 +985,14 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
               const run=`${before?.role===message.role?'m':'f'}${after?.role===message.role?'m':'l'}`;
               return <article key={message.id} className="chat-message" data-role={message.role} data-run={run}>
                 <p className="chat-said">{say(message.role==='user'?'worldConversationYou':'worldConversationWaka')}</p>
-                {message.content||message.followUpQuestion?<div className="chat-bubble">
-                  <ConversationText text={message.content}/>{message.followUpQuestion?<ConversationText text={message.followUpQuestion}/>:null}
+                {/* WHAT WAS SENT WITH IT IS ON THE SAME PAPER (2026-11-30): your
+                    message is one sheet, its words and then its pictures, as
+                    on the save page. A photo-only turn is a sheet of pictures;
+                    a reply never has any. */}
+                {message.content||message.followUpQuestion||message.attachments?.length?<div className="chat-bubble">
+                  {message.content?<ConversationText text={message.content}/>:null}{message.followUpQuestion?<ConversationText text={message.followUpQuestion}/>:null}
+                  <MessageAttachments attachments={message.attachments??[]} locale={locale}/>
                 </div>:null}
-                {/* WHAT WAS SENT WITH IT, under the words. A photo-only turn
-                    is these alone; a reply never has any. */}
-                <MessageAttachments attachments={message.attachments??[]} locale={locale}/>
                 {/* ═══ THE METADATA ROW, ON THE LAST BUBBLE OF A RUN ══════
                     The reference's rule, verbatim: "put metadata in the
                     last ChatMessageBubble metadata slot when the message
@@ -954,9 +1014,9 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             {sending?
               <article className="chat-message chat-sending" data-role="user" data-run={`${latestMessage?.role==='user'?'m':'f'}l`}>
                 <p className="chat-said">{say('worldConversationYou')}</p>
-                {sending.content?<div className="chat-bubble"><ConversationText text={sending.content}/></div>:null}
                 {/* What it carries, drawn the way it will be once it lands. */}
-                <MessageAttachments locale={locale} attachments={(sending.attachments??[]).map(item=>({...item,conversationId:id??sending.conversationId??'',messageId:sending.id,staged:true,createdAt:new Date(sending.updatedAt).toISOString()}))}/>
+                {sending.content||sending.attachments?.length?<div className="chat-bubble">{sending.content?<ConversationText text={sending.content}/>:null}
+                  <MessageAttachments locale={locale} attachments={(sending.attachments??[]).map(item=>({...item,conversationId:id??sending.conversationId??'',messageId:sending.id,staged:true,createdAt:new Date(sending.updatedAt).toISOString()}))}/></div>:null}
                 <p className="chat-meta">{say(busy?'worldChatSending':'worldReviewPending')}</p>
               </article>:null}
             {waitingVisible?<div className="chat-waiting" data-phase={busy&&sending?'sending':'waiting'} role="status" aria-live="polite">
@@ -983,7 +1043,10 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
 
         </div>
       </div>
-      {canCompose?<footer className="chat-composer">
+      {/* A WAY OUT IN EVERY STATE (review, 2026-11-30): while it loads, when
+          it cannot be read, when it is gone, the bar stands with "Back to
+          now" even when there is nothing to write into yet. */}
+      {canCompose||onClose?<footer className="chat-composer">
         {/* ═══ THE COMPOSER, ON THE ANATOMY THE REFERENCE SPELLS OUT ══════
             Founder, with a screenshot of the old one: "this is really ugly.
             So can you research some actual components that are used to
@@ -1018,6 +1081,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             this. Two raised pills stacked is the "double layer is so weird"
             the founder reported, and the reference happens to ship the
             variant that avoids it. */}
+        {canCompose?<>
         {generationEnabled&&replyNotice?<p className="chat-reply-status" role="status">{say(replyNotice)}
           {reply.state?.phase==='failed' && reply.state.canRetry && !reply.error && !reply.behind && !reply.stopped ? <button type="button" className="chat-recheck" disabled={reply.busy || busy || Boolean(draft?.pending)} onClick={() => void reply.retry()}>{say(reply.busy ? 'worldConversationRetryingReply' : 'worldConversationRetryReply')}</button> : null}
         </p>:null}
@@ -1055,6 +1119,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             a photo that is not one, a file over the cap or off the list, a
             seventh. Cleared by the next pick. */}
         {attachNote?<p className="chat-reply-status" role="status">{say(attachNote)}</p>:null}
+        </>:null}
         {/* ═══ THE NOTEPAD'S BAR, NOT A LOOKALIKE (founder, 2026-11-08) ══════
             "make this bottom for chatting feel EXACTLY like [the notepad's
             note bar]. use the same code so it looks identical." So the chat
@@ -1063,30 +1128,49 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             right — dim until there is something to send, never filled.
             Enter still sends; the send path, the chips and the retry are
             this panel's own, unchanged. */}
-        {dictation.active?<ListeningView locale={locale} words={draft?.content??''}
-          onDone={()=>dictation.stop()} dictation={dictation}/>:<NoteBar
-          above={!draft?.pending&&(draft?.attachments?.length||uploads.length)?<ul className="chat-chips" aria-label={say('worldAttachList')}>
-            {(draft?.attachments??[]).map(item=><Chip key={item.id} type={item.type} name={attachmentLabel(locale,item.type,item.name)} size={item.size}
-              file={localFiles.current.get(item.id)} attachmentId={item.id} state="ready" locale={locale} onRemove={()=>unattach(item.id)}/>)}
-            {uploads.map(item=><Chip key={item.key} type={item.type} name={attachmentLabel(locale,item.type,item.name)} size={item.file.size} file={item.file} state={item.failed?'failed':'uploading'} locale={locale}
-              onRemove={()=>dropUpload(item.key)} onRetry={()=>void upload(item)}/>)}
-          </ul>:null}
-          tools={tools()}
-          action={replyPending
-            ?<button type="button" className="chat-send chat-send--stop waka-note-bar-action" aria-label={say('worldConversationStop')} title={say('worldConversationStop')}
-               disabled={reply.busy||!reply.state?.requestId} onClick={()=>void reply.stop()}><HomeActionIcon kind="stop"/></button>
-            :<button type="button" className="chat-send waka-note-bar-action"
-               /* THE SAME CONTROL RETRIES AN UNCERTAIN SAVE: a message whose
-                  response was lost is sent again by the press that sends. */
-               /* ITS WORD IS ITS NAME (WCAG 2.5.3): "Send again" shows on
-                  the bar when that is what the press does, and the name
-                  is the same word. */
-               aria-label={say(draft?.pending?'worldConversationRetry':'worldConversationSendWord')}
-               title={say(whyNoSend??(draft?.pending?'worldConversationRetry':'worldConversationSend'))}
-               disabled={Boolean(whyNoSend)}
-               onClick={()=>void save()}><HomeActionIcon kind="send"/></button>}>
-          <label className="chat-input-label"><span>{say('worldConversationMessage')}</span><textarea ref={editor} autoFocus={!mobile} maxLength={4000} rows={1} aria-label={say('worldConversationMessage')} placeholder={say('worldConversationFirst')} value={draft?.pending?'':draft?.content??''} disabled={busy||draft?.pending} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.altKey&&(!mobile||event.metaKey||event.ctrlKey)&&!event.nativeEvent.isComposing&&event.nativeEvent.keyCode!==229&&!event.repeat){event.preventDefault();void save();}}} onChange={event=>edit(event.target.value)}/></label>
-        </NoteBar>}
+        {/* ═══ THE SAVE PAGE'S QUICK PAPER AND ITS BAR (2026-11-30) ══════════
+            The words are written on a small paper that hugs them (growing
+            as they are typed, then scrolling), and under it floats the same
+            pill the save page wears: Photos, Voice, File, then "Back to now",
+            then Send as the outlined pebble with a lit edge, never filled.
+            Enter still sends; the send path, the chips and the retry are
+            this panel's own, unchanged. On a phone the bar sits on the
+            keyboard (the page follows the visual viewport, above). */}
+        {!canCompose||!dictation.active?null:<ListeningView creature={false} locale={locale} words={draft?.content??''}
+          onDone={()=>dictation.stop()} dictation={dictation}/>}
+        {/* THE WAY OUT, IN THE MIDDLE OF THE BAR WHERE A HAND ALREADY IS: the
+            same handler as Escape and the platform's back. The bar gives way
+            only to the listening view, whose Done ends listening. */}
+        {canCompose&&dictation.active?null:<ChatBar locale={locale} onBack={onClose} tools={canCompose?tools():undefined}
+            above={canCompose?(!draft?.pending&&(draft?.attachments?.length||uploads.length)?<ul className="chat-chips" aria-label={say('worldAttachList')}>
+              {(draft?.attachments??[]).map(item=><Chip key={item.id} type={item.type} name={attachmentLabel(locale,item.type,item.name)} size={item.size}
+                file={localFiles.current.get(item.id)} attachmentId={item.id} state="ready" locale={locale} onRemove={()=>unattach(item.id)}/>)}
+              {uploads.map(item=><Chip key={item.key} type={item.type} name={attachmentLabel(locale,item.type,item.name)} size={item.file.size} file={item.file} state={item.failed?'failed':'uploading'} locale={locale}
+                onRemove={()=>dropUpload(item.key)} onRetry={()=>void upload(item)}/>)}
+            </ul>:null):undefined}
+            action={!canCompose?null:<>
+              {micInSendsPlace?mic:replyPending
+                ?<button type="button" className="chat-send chat-send--stop chat-pebble waka-note-bar-action" aria-label={say('worldConversationStop')} title={say('worldConversationStop')}
+                   disabled={reply.busy||!reply.state?.requestId} onClick={()=>void reply.stop()}><HomeActionIcon kind="stop"/></button>
+                :<button type="button" className="chat-send chat-pebble waka-note-bar-action"
+                   /* THE SAME CONTROL RETRIES AN UNCERTAIN SAVE: a message whose
+                      response was lost is sent again by the press that sends.
+                      ITS WORD IS ITS NAME (WCAG 2.5.3): "Send again" shows on
+                      the pebble when that is what the press does. */
+                   aria-label={say(draft?.pending?'worldConversationRetry':'worldConversationSendWord')}
+                   title={say(whyNoSend??(draft?.pending?'worldConversationRetry':'worldConversationSend'))}
+                   disabled={Boolean(whyNoSend)}
+                   /* A SEND ARROW (2026-11-30), lit once there is something to
+                      send; "Send again" stays a word, since that is what it does. */
+                   data-ready={whyNoSend?undefined:'1'}
+                   onClick={()=>void save()}>{draft?.pending?say('worldConversationRetry'):<HomeActionIcon kind="send"/>}</button>}
+            </>}>
+            {/* THE WORDS, INSIDE THE PILL: they grow upward with what is
+                  typed (six lines, then they scroll). Only where there is
+                  something to write into: loading, unreadable or gone, the
+                  row is Back and the notice, with no field. */}
+              {canCompose?<label className="chat-input-label"><span>{say('worldConversationMessage')}</span><textarea ref={editor} autoFocus={!mobile} maxLength={4000} rows={1} aria-label={say('worldConversationMessage')} placeholder={say('worldConversationWriteHere')} value={draft?.pending?'':draft?.content??''} disabled={busy||draft?.pending} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.altKey&&(!mobile||event.metaKey||event.ctrlKey)&&!event.nativeEvent.isComposing&&event.nativeEvent.keyCode!==229&&!event.repeat){event.preventDefault();void save();}}} onChange={event=>edit(event.target.value)}/></label>:null}
+          </ChatBar>}
         {/* "CHECK IF IT WAS SENT" WENT (founder, 2026-11-12: "never write
             that"). A save that was not confirmed is read back by the chat
             itself (the effect beside `refresh`), not by a button asking the
@@ -1119,4 +1203,37 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
         instead of 'what is this about'." The label was the weakest part
         of what shipped, and that is a better one. */}
   </main>;
+}
+
+/* THE SMALL MORE ON A PHONE: one item, Add file. It opens from its press,
+   closes on a choice, on Escape (which then stays with the menu, not the
+   chat) and when focus leaves it. */
+function ChatMore({locale,disabled,onFile}:{locale:SupportedLocale;disabled:boolean;onFile:()=>void}):JSX.Element{
+  const [open,setOpen]=useState(false);
+  const say=(key:Parameters<typeof t>[1])=>t(locale,key);
+  const here=useRef<HTMLSpanElement>(null),toggle=useRef<HTMLButtonElement>(null);
+  /* A press outside closes it; a press on its item does not move focus
+     first (the item keeps the click), and Tab away closes it too. */
+  useEffect(()=>{
+    if(!open)return undefined;
+    const outside=(event:PointerEvent)=>{if(!here.current?.contains(event.target as Node))setOpen(false);};
+    document.addEventListener('pointerdown',outside);
+    return()=>document.removeEventListener('pointerdown',outside);
+  },[open]);
+  /* Focus moving to another element closes it. With nowhere named (Safari
+     and WKWebView do not focus a pressed button), it stays while the menu
+     still holds focus; a press outside closes it by the listener above. */
+  return <span ref={here} className="chat-more" onBlur={event=>{
+      const next=event.relatedTarget as Node|null;
+      if(next){if(!event.currentTarget.contains(next))setOpen(false);return;}
+      window.setTimeout(()=>{const now=document.activeElement;if(now&&now!==document.body&&!here.current?.contains(now))setOpen(false);},0);
+    }}
+    onKeyDown={event=>{if(event.key==='Escape'&&open){event.preventDefault();event.stopPropagation();setOpen(false);}}}>
+    <button ref={toggle} type="button" className="waka-dock-tool" aria-label={say('worldComposeMore')} aria-haspopup="menu" aria-expanded={open} disabled={disabled}
+      onMouseDown={event=>event.preventDefault()}
+      onClick={()=>setOpen(value=>!value)}><HomeActionIcon kind="more"/></button>
+    {open?<span className="chat-more-menu" role="menu">
+      <button type="button" role="menuitem" autoFocus onMouseDown={event=>event.preventDefault()} onClick={()=>{setOpen(false);onFile();}}><HomeActionIcon kind="file"/>{say('worldAddFile')}</button>
+    </span>:null}
+  </span>;
 }

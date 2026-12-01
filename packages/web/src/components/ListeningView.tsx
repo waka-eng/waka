@@ -78,6 +78,9 @@ export function ListeningView(props: {
   onDone: () => void;
   /** Pause, Resume and Discard beside Done, where the session offers them. */
   dictation?: Pick<Dictation, 'held' | 'pause' | 'resume' | 'discard'>;
+  /** False on the save page, where nothing speaks or listens back (founder,
+      2026-11-30: "I don't want the creature to react to it just yet"). */
+  creature?: boolean;
 }): JSX.Element {
   const held = props.dictation?.held ?? false;
   const say = (key: Parameters<typeof t>[1]) => t(props.locale, key);
@@ -157,10 +160,10 @@ export function ListeningView(props: {
         event.preventDefault(); event.stopPropagation(); props.onDone();
       }}>
       <div className="waka-listening-head">
-        <span className="waka-listening-being" aria-hidden="true">
+        {props.creature === false ? null : <span className="waka-listening-being" aria-hidden="true">
           <span className="waka-listening-light" />
           <Companion size={40} label="" pressable={false} />
-        </span>
+        </span>}
         <p className="waka-listening-label" role="status">{say(held ? 'worldListeningPaused' : 'worldListening')}</p>
       </div>
       <div ref={page} className="waka-listening-page" onScroll={onScroll}>

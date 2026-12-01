@@ -39,28 +39,71 @@ describe('writing a hunch', () => {
     expect(input?.saves.map(row => row.id)).toEqual([walk, quit]);
     expect(input?.saves[1]?.prompt).toBe('Tell me about a conversation you keep thinking about');
     const provider = writer('You keep choosing the slow way out of places that hold you. Am I close?', i => i.saves.map(s => s.id));
-    expect(await writeHunchForProfile(t.db as never, provider, { profileId: p.profileId, newestId: walk })).toBe('written');
+    expect(await writeHunchForProfile(t.db as never, provider, { profileId: p.profileId })).toBe('written');
     expect(await readCurrentHunch(t.db as never, p.profileId)).toMatchObject({ body: expect.stringContaining('Am I close?'), status: 'pending' });
   });
 
-  it('replaces the pending hunch, and drops a job a newer save has overtaken', async () => {
+  /* Which save's turn it is, and when, is the profile's one debounced job's
+     business (`hunch-burst.db.test.ts`); a write always reads the newest saves. */
+  it('replaces the pending hunch, reading the newest saves each time', async () => {
     const p = await person();
-    const first = await save(p.profileId, 'One thing.', null, new Date(Date.now() - 1000));
-    await writeHunchForProfile(t.db as never, writer('About the one thing you saved. Am I close?'), { profileId: p.profileId, newestId: first });
+    await save(p.profileId, 'One thing.', null, new Date(Date.now() - 1000));
+    await writeHunchForProfile(t.db as never, writer('About the one thing you saved. Am I close?'), { profileId: p.profileId });
     const second = await save(p.profileId, 'Another thing.');
-    expect(await writeHunchForProfile(t.db as never, writer('Stale. Am I close?'), { profileId: p.profileId, newestId: first })).toBe('skipped');
-    await writeHunchForProfile(t.db as never, writer('Two things now, both about leaving. Am I close?'), { profileId: p.profileId, newestId: second });
+    const provider = writer('Two things now, both about leaving. Am I close?');
+    expect(await writeHunchForProfile(t.db as never, provider, { profileId: p.profileId })).toBe('written');
+    expect(provider.writeHunch.mock.calls[0]![0].saves[0]!.id).toBe(second);
     const rows = await t.sql`SELECT body, status FROM hunches WHERE profile_id=${p.profileId} ORDER BY created_at`;
     expect(rows.map(row => row.status)).toEqual(['replaced', 'pending']);
   });
 
+  /* Answered while the run was thinking: a Yes asked for the reading, a Not
+     quite asked for its own run, which reads the correction. */
+  it('writes nothing over a hunch answered after the run loaded its saves', async () => {
+    const p = await person();
+    await save(p.profileId, 'A thing worth a guess.');
+    await writeHunchForProfile(t.db as never, writer('The first guess. Am I close?'), { profileId: p.profileId });
+    const thinking = { writeHunch: vi.fn(async (input: HunchInput) => {
+      await t.sql`UPDATE hunches SET status='declined', correction='It is about the river.', updated_at=now() WHERE profile_id=${p.profileId} AND status='pending'`;
+      return { hunch: 'A guess that never heard the correction. Am I close?', inspirationIds: [input.saves[0]!.id] };
+    }) };
+    expect(await writeHunchForProfile(t.db as never, thinking, { profileId: p.profileId })).toBe('skipped');
+    expect(await t.sql`SELECT id FROM hunches WHERE profile_id=${p.profileId} AND status='pending'`).toHaveLength(0);
+    expect(await writeHunchForProfile(t.db as never, writer('About the river. Am I close?'), { profileId: p.profileId })).toBe('written');
+  });
+
+  /* Only an answer stops the write: a hunch the forget trigger deletes with
+     its save while the run is thinking is no answer. */
+  it('still writes when an answered hunch is forgotten while the run thinks', async () => {
+    const p = await person();
+    const old = await save(p.profileId, 'An old thing.', null, new Date(Date.now() - 60_000));
+    await save(p.profileId, 'A newer thing.');
+    await writeHunchForProfile(t.db as never, writer('About the old thing. Am I close?', i => [i.saves[1]!.id]), { profileId: p.profileId });
+    await t.sql`UPDATE hunches SET status='declined', correction='It is about the newer thing.' WHERE profile_id=${p.profileId}`;
+    const forgetting = { writeHunch: vi.fn(async (input: HunchInput) => {
+      await t.sql`DELETE FROM inspirations WHERE id=${old}`;
+      return { hunch: 'About the newer thing. Am I close?', inspirationIds: [input.saves[0]!.id] };
+    }) };
+    expect(await t.sql`SELECT id FROM hunches WHERE profile_id=${p.profileId} AND status='declined'`).toHaveLength(1);
+    expect(await writeHunchForProfile(t.db as never, forgetting, { profileId: p.profileId })).toBe('written');
+    expect(await t.sql`SELECT id FROM hunches WHERE profile_id=${p.profileId} AND status='declined'`, 'forgotten with its save').toHaveLength(0);
+  });
+
+  it('never leaves two pending hunches when two writers commit at once', async () => {
+    const p = await person();
+    await save(p.profileId, 'A thing worth a guess.');
+    const both = await Promise.all([1, 2].map(n => writeHunchForProfile(t.db as never, writer(`Guess ${n} about a thing. Am I close?`), { profileId: p.profileId })));
+    expect(both).toEqual(['written', 'written']);
+    expect(await t.sql`SELECT id FROM hunches WHERE profile_id=${p.profileId} AND status='pending'`).toHaveLength(1);
+  });
+
   it('writes nothing once a reading is live', async () => {
     const p = await person();
-    const id = await save(p.profileId, 'A thing.');
+    await save(p.profileId, 'A thing.');
     const [reading] = await t.sql`INSERT INTO top_of_minds(profile_id,version,status,reason) VALUES (${p.profileId},1,'live','initial') RETURNING id`;
     await t.sql`INSERT INTO top_of_mind_entries(top_of_mind_id,type,body) VALUES (${reading!.id},'pattern','A reading that says something.')`;
     const provider = writer('Never. Am I close?');
-    expect(await writeHunchForProfile(t.db as never, provider, { profileId: p.profileId, newestId: id })).toBe('skipped');
+    expect(await writeHunchForProfile(t.db as never, provider, { profileId: p.profileId })).toBe('skipped');
     expect(provider.writeHunch).not.toHaveBeenCalled();
     expect(await readCurrentHunch(t.db as never, p.profileId)).toBeNull();
   });
@@ -69,9 +112,9 @@ describe('writing a hunch', () => {
      (2026-11-28). A reading counts only while it shows an entry. */
   it('keeps writing while the live reading shows nothing: no entries, or only dismissed ones', async () => {
     const p = await person();
-    const id = await save(p.profileId, 'A thing.');
+    await save(p.profileId, 'A thing.');
     const [reading] = await t.sql`INSERT INTO top_of_minds(profile_id,version,status,reason) VALUES (${p.profileId},1,'live','initial') RETURNING id`;
-    expect(await writeHunchForProfile(t.db as never, writer('About a thing. Am I close?'), { profileId: p.profileId, newestId: id })).toBe('written');
+    expect(await writeHunchForProfile(t.db as never, writer('About a thing. Am I close?'), { profileId: p.profileId })).toBe('written');
     await t.sql`INSERT INTO top_of_mind_entries(top_of_mind_id,type,body,dismissed_at) VALUES (${reading!.id},'pattern','Dismissed words.',now())`;
     expect(await readCurrentHunch(t.db as never, p.profileId)).toMatchObject({ body: 'About a thing. Am I close?' });
   });
@@ -146,8 +189,25 @@ describe('answering a hunch', () => {
     expect((await r.answer(hunch.id, { answer: 'not_quite' })).status, 'Not quite without words').toBe(400);
     expect((await r.answer(hunch.id, { answer: 'not_quite', correction: 'It is about room to grow.' })).status).toBe(200);
     expect(await t.sql`SELECT status, correction FROM hunches WHERE id=${hunch.id}`).toEqual([{ status: 'declined', correction: 'It is about room to grow.' }]);
-    expect(await t.sql`SELECT payload FROM background_jobs WHERE type='generate_hunch' AND profile_id=${p.profileId}`).toEqual([{ payload: { afterHunchId: hunch.id } }]);
+    // The profile's one hunch job, run now: the person is waiting for the new guess.
+    expect(await t.sql`SELECT idempotency_key, run_after <= now() AS due FROM background_jobs WHERE type='generate_hunch' AND profile_id=${p.profileId}`)
+      .toEqual([{ idempotency_key: `generate_hunch:${p.profileId}`, due: true }]);
     expect((await loadHunchInput(t.db as never, p.profileId))?.declined).toEqual([{ body: 'About leaving. Am I close?', correction: 'It is about room to grow.' }]);
+  });
+
+  /* An answer commits under the hunch lock, so a run thinking meanwhile
+     sees it at its own commit and writes nothing over it. */
+  it('keeps a run that was thinking from writing over a Yes given meanwhile', async () => {
+    const p = await person(); const r = await routed(p);
+    await save(p.profileId, 'A thing.');
+    await writeHunchForProfile(t.db as never, writer('About a thing. Am I close?'), { profileId: p.profileId });
+    const open = (await r.current())!;
+    const answering = { writeHunch: vi.fn(async (input: HunchInput) => {
+      expect((await r.answer(open.id, { answer: 'yes' })).status).toBe(200);
+      return { hunch: 'A guess that missed the Yes. Am I close?', inspirationIds: [input.saves[0]!.id] };
+    }) };
+    expect(await writeHunchForProfile(t.db as never, answering, { profileId: p.profileId })).toBe('skipped');
+    expect(await t.sql`SELECT id FROM hunches WHERE profile_id=${p.profileId} AND status='pending'`).toHaveLength(0);
   });
 
   it("refuses another person's hunch", async () => {
