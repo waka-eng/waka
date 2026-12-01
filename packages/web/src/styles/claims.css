@@ -7613,8 +7613,10 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    on this line, and it is a different shape (founder, 2026-11-30, on the two
    bars seen crossing). So the bar is handed off, never crossfaded: this one
    goes in the first half of the veil and the page's comes in the second
-   (`--bar-handoff`). Back plays it the other way: the page's bar goes as
-   the page starts to leave, and this one returns once the page is gone.
+   (`--bar-handoff`). Back plays it the other way: this one comes back as
+   `--away` lifts, which is when the page and its bar have gone (measured,
+   2026-11-30: chat and save have no bar left at the first frame of Back),
+   so returning needs no delay; a delay would only leave the line empty.
    One bar at every frame. Reduced motion: at once. */
 .waka-home-bar--away { pointer-events: none; }
 .waka-home-bar > :not(.waka-home-bar-row), .waka-home-bar-row {
@@ -7633,12 +7635,12 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 :is(.chat-bar, .jar-seek.jar-inspiration-composer .jar-composer-body > .waka-note-bar, .waka-days-bar) {
   animation: waka-bar-in var(--bar-handoff) var(--ease-settle) var(--bar-handoff) backwards;
 }
-[data-leaving] :is(.chat-bar, .jar-composer-body > .waka-note-bar, .waka-days-bar),
+[data-leaving] :is(.chat-bar, .jar-seek.jar-inspiration-composer .jar-composer-body > .waka-note-bar, .waka-days-bar),
 .waka-page:has(> [data-leaving]) .chat-bar { opacity: 0; transition: opacity var(--bar-handoff) var(--ease-settle); }
 @keyframes waka-bar-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   :is(.chat-bar, .jar-seek.jar-inspiration-composer .jar-composer-body > .waka-note-bar, .waka-days-bar) { animation: none; }
-  [data-leaving] :is(.chat-bar, .jar-composer-body > .waka-note-bar, .waka-days-bar),
+  [data-leaving] :is(.chat-bar, .jar-seek.jar-inspiration-composer .jar-composer-body > .waka-note-bar, .waka-days-bar),
   .waka-page:has(> [data-leaving]) .chat-bar { transition: none; }
 }
 /* A BUTTON, NOT A FIELD (founder, 2026-11-10: "make this bar shorter so it
