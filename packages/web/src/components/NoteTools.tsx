@@ -161,8 +161,8 @@ export function NoteTools(props: {
       ...(props.onDownload && props.downloadLabel ? [{ label: props.downloadLabel, icon: "download" as const, act: props.onDownload }] : []),
       { label: props.eraseLabel, icon: "erase" as const, act: props.onErase, disabled: props.eraseDisabled },
     ]} />;
-  /* BACK, THEN THE ⋯, THEN SAVE: the save page's order, where Back sits
-     after the tools' rule and the page's own press stands before Save. */
+  /* BACK THEN SAVE after the tools' rule, the save page's order; the ⋯ is
+     the last of the tools. */
   const back = props.onBack && props.backLabel ? (
     <button type="button" className="waka-compose-back" onClick={props.onBack}>{props.backLabel}</button>
   ) : null;
@@ -292,6 +292,9 @@ export function NoteTools(props: {
       ) : null}
       <button type="button" className="waka-dock-tool" aria-label={props.fileLabel}
         disabled={busy || props.recording.phase !== "idle"} onClick={() => fileInput.current?.click()}><HomeActionIcon kind="file" /></button>
+      {/* THE ⋯ IS THE LAST TOOL, where the save page keeps its own ⋯ on a
+          phone, so the bar reads the same: tools, a rule, Back, Save. */}
+      {menu}
       <input ref={photoInput} type="file" hidden accept={PHOTO_ACCEPT}
         onChange={(event) => { const picked = event.target.files?.[0]; event.target.value = ""; if (picked) props.onFile(picked, "photo"); }} />
       <input ref={fileInput} type="file" hidden accept={FILE_ACCEPT}
@@ -337,7 +340,7 @@ export function NoteTools(props: {
           `saving`", which was a statement about a contract that did not
           exist: the prop was a hand-written dirty check and the claim was
           true of it only by luck. It is a contract now. */
-      action={<>{back}{menu}<button type="button" className="waka-dock-tool waka-dock-tool--keep waka-dock-save waka-note-bar-action"
+      action={<>{back}<button type="button" className="waka-dock-tool waka-dock-tool--keep waka-dock-save waka-note-bar-action"
         aria-label={props.keepLabel} disabled={!props.canKeep}
         onClick={props.onKeep}>{props.saveLabel ?? props.keepLabel}</button></>}
       /* ═══ AND THE WAY TO UNDO KEEPING IT, IN THE SAME BAR ══════════════

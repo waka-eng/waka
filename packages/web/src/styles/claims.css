@@ -1627,9 +1627,9 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 .waka-over--note .jar-saved-attachments,
 .waka-over--note .jar-attachment-preview {
   width: 100%;
-  /* The notepad's column, so the words stay put between saving and reading
-     (audit, 2026-11-26: they moved from 320 to 368 at 1280). */
-  max-width: 40rem;
+  /* The save page's column, so the words stay put between saving and
+     reading (2026-11-30: 680px, as the open save page's). */
+  max-width: 680px;
   margin-inline: auto;
 }
 
@@ -8523,9 +8523,16 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    column, the words are set as the save page sets them, and the bar is the
    save page's pill on home's bar line: the tools, a rule, Back, the ⋯, and
    Save as the outlined pebble. Every value is the save page's token. */
+/* EXACTLY THE SAVE PAGE (founder, 2026-11-30: "make it exactly the same",
+   "layout and design and color and everything"). Measured against the open
+   save page in a browser at 1280x800 and 390x844: its ground is the same
+   veil over the night, its column is min(680px, the window less 32px), when
+   it is stands 48px under the top and the words 16px under that. */
+.waka-page.waka-page--note { background: var(--page-veil); }
 .waka-over--note .waka-over-one > .waka-note-day {
-  width: 100%; max-width: 40rem; margin: var(--sp-24) auto var(--sp-18);
-  color: var(--compose-quiet); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; line-height: 1.4;
+  /* 48px under the top, as the save page: the page already pads 12 */
+  width: 100%; max-width: 680px; margin: calc(var(--sp-48) - var(--sp-12)) auto var(--sp-16);
+  color: var(--compose-quiet); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; line-height: normal;
 }
 .waka-over--note .waka-over-one > .waka-note-bar--saved {
   flex: none; align-self: center; position: relative; isolation: isolate; box-sizing: border-box;
@@ -8572,8 +8579,15 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   .waka-over--note .waka-note-bar--saved .waka-note-bar-tools { gap: 0; }
   .waka-over--note .waka-note-bar--saved .waka-note-bar-tools:not(:empty)::after { display: none; }
   .waka-over--note .waka-note-bar--saved .waka-note-bar-state { flex: 1 1 auto; }
-  .waka-over--note .waka-note-bar--saved .waka-compose-back { margin-inline-start: auto; padding: 0 var(--sp-6); }
+  .waka-over--note .waka-note-bar--saved .waka-compose-back { margin-inline-start: auto; min-width: var(--sp-44); padding: 0 var(--sp-6); }
   .waka-over--note .waka-note-bar--saved .waka-dock-save.waka-dock-tool { padding: 0 var(--sp-16); }
+  /* and the save page's phone paper: its words 22px in from each side,
+     when it is 20px under the top (the page pads 12), the words 14px
+     under it. The page keeps the 16px gutter, so the bar is home's row. */
+  .waka-page.waka-page--note:is(.waka-page--note, #waka-note) { padding-inline: max(var(--sp-16), env(safe-area-inset-left)) max(var(--sp-16), env(safe-area-inset-right)); }
+  .waka-page--note > .waka-over.waka-over--note:is(.waka-over--note, #waka-note) { width: 100%; margin-inline: 0; padding-inline: 0; }
+  .waka-over--note .waka-over-one > .waka-note-day { max-width: none; margin: calc(var(--sp-20) - var(--sp-12)) var(--sp-6) var(--sp-14); width: auto; }
+  .waka-over--note :is(.waka-note-page, .waka-note-loading, .waka-sheet-picture, .jar-saved-attachments, .jar-attachment-preview, .waka-note-picture, .waka-note-read) { max-width: none; width: calc(100% - var(--sp-12)); margin-inline: var(--sp-6); }
 }
 /* ROOM FOR THE ENDS THAT LEAN OUT (audit, 2026-11-26): the header's ⋯ and
    the bar's Save stand 12px past the words' edges, which overflowed this
@@ -9393,7 +9407,7 @@ button.waka-days-light:focus-visible::after { opacity: 1; transition-delay: 400m
    with the soft lift and glow the board draws: held, not filed. The frame's
    aspect is the trimmed picture's, and the picture is moved up inside it by
    the trimmed top, so the stored file is shown, never changed. */
-.waka-over--note .waka-note-picture { width: 100%; max-width: 40rem; margin-inline: auto; }
+.waka-over--note .waka-note-picture { width: 100%; max-width: 680px; margin-inline: auto; }
 .waka-note-picture { margin: 0 0 var(--sp-4); }
 .waka-note-picture .waka-note-picture-open {
   display: block; box-sizing: border-box; width: 100%; min-height: 0; margin: 0 auto; padding: 0;
@@ -9440,7 +9454,7 @@ button.waka-days-light:focus-visible::after { opacity: 1; transition-delay: 400m
 }
 
 /* "THE WORDS I READ" in the words' column, at body size (see `.waka-note-read`). */
-.waka-over--note .waka-note-read { width: 100%; max-width: 40rem; margin-inline: auto; box-sizing: border-box; }
+.waka-over--note .waka-note-read { width: 100%; max-width: 680px; margin-inline: auto; box-sizing: border-box; }
 .waka-note-read .waka-note-read-text { font-size: var(--t-body); line-height: 1.5; text-wrap: pretty; }
 .waka-note-read .waka-note-read-act {
   flex: none; min-height: var(--sp-44); padding: 0 var(--sp-4); border: 0; background: none;
