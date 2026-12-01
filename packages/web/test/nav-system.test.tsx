@@ -171,10 +171,11 @@ describe('a saved note', () => {
     expect(c().querySelector('.waka-note-day')?.textContent, 'when it is').toMatch(/^[A-Z][a-z]{2} \d+, \d+:\d\d [AP]M$/);
     const back = c().querySelector<HTMLButtonElement>('.waka-note-bar--saved .waka-compose-back');
     expect(back?.textContent, 'Back is not in the bar').toBe('Back');
+    /* the save page's bar: the tools (the ⋯ last among them), then Back, then Save */
     const row = [...back!.parentElement!.children];
-    const more = row.findIndex(node => node.classList.contains('jar-note-actions-trigger') || Boolean(node.querySelector('.jar-note-actions-trigger')));
     const save = row.findIndex(node => node.classList.contains('waka-dock-save'));
-    expect(row.indexOf(back!) < more && more < save, 'not Back, then ⋯, then Save').toBe(true);
+    expect(row.indexOf(back!) + 1, 'not Back, then Save').toBe(save);
+    expect(c().querySelector('.waka-note-bar--saved .waka-note-bar-tools .jar-note-actions-trigger'), 'the ⋯ is not among the tools').not.toBeNull();
     expect(c().querySelector('.waka-page-back, .waka-stream-home, .waka-page-aside, .waka-sheet-back'), 'an old way back came back').toBeNull();
     expect(c().querySelector('.waka-corners'), 'the corners stand over a saved note').toBeNull();
     expect(c().querySelector('.waka-home-bar'), 'the home bar stands on a saved note').toBeNull();
