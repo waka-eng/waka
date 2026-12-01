@@ -69,42 +69,10 @@ const c = () => world!.container;
 const headers = () => [...c().querySelectorAll<HTMLElement>('.waka-surface-head')]
   .filter(node => !node.closest('[hidden], [aria-hidden="true"], [inert]'));
 /* A chat and the chats list have no header since 2026-11-30: their way out
-   is "Back to now" in the bar at their foot. */
-const topBack = () => headers().at(-1)?.querySelector<HTMLButtonElement>('.waka-surface-back') ?? c().querySelector<HTMLButtonElement>('.chat-back-now');
-function seen(node: Element): string {
-  const copy = node.cloneNode(true) as Element;
-  copy.querySelectorAll('.sr-only').forEach(part => part.remove());
-  return copy.textContent?.trim() ?? '';
-}
-
-/** The one header rule, said once and asked of every surface. */
-function expectOneHeader(what: string, { homeBar = false } = {}) {
-  const heads = headers();
-  expect(heads, `${what}: not exactly one shared header on screen`).toHaveLength(1);
-  const head = heads[0]!;
-  const backs = head.querySelectorAll<HTMLButtonElement>('.waka-surface-back');
-  expect(backs, `${what}: not exactly one "<"`).toHaveLength(1);
-  const glyph = backs[0]!;
-  expect(head.firstElementChild, `${what}: the "<" is not on the left`).toBe(glyph);
-  /* THE WRITING PAGE'S WAY OUT IS A WORD (2026-11-30, the J boards):
-     "Later", in the same control, which keeps the draft. Every other "<"
-     is a glyph named Back or Close. */
-  expect(['Back', 'Close'], `${what}: the "<" is named ${glyph.getAttribute('aria-label')}`).toContain(glyph.getAttribute('aria-label'));
-  expect(seen(glyph), `${what}: a word is written beside the "<"`).toBe('');
-  /* no "Back" or "Home" written anywhere in the row but the title */
-  const row = head.cloneNode(true) as Element;
-  row.querySelectorAll('.sr-only, .waka-surface-title').forEach(part => part.remove());
-  expect(row.textContent ?? '', `${what}: "Back" or "Home" is written in the header`).not.toMatch(/\b(Back|Home)\b/);
-  const right = head.querySelector('.waka-surface-right');
-  expect(right?.children.length ?? 0, `${what}: more than one thing on the right`).toBeLessThanOrEqual(1);
-  /* No other way back on screen: no floating "<", no "⌄ Home", no foot "Back". */
-  expect(c().querySelector('.waka-page-back, .waka-stream-home, .waka-page-aside, .waka-sheet-back'), `${what}: an old way back came back`).toBeNull();
-  expect(c().querySelector('.waka-corners'), `${what}: the corners stand over a surface that is not home`).toBeNull();
-  if (homeBar) expect(c().querySelector('.waka-home-bar'), `${what}: the home bar left the sheet that rises from it`).not.toBeNull();
-  else expect(c().querySelector('.waka-home-bar'), `${what}: the home bar stands on a page`).toBeNull();
-  return glyph;
-}
-
+   is "Back to now" in the bar at their foot. A saved note's is "Back" in its
+   bar, as on the writing page (founder, 2026-11-30). */
+const barBack = () => c().querySelector<HTMLButtonElement>('.chat-back-now, .waka-note-bar--saved .waka-compose-back');
+const topBack = () => headers().at(-1)?.querySelector<HTMLButtonElement>('.waka-surface-back') ?? barBack();
 async function openSavedNote() {
   world = await mountWorld(FACTS, { initialEntries: ['/?open=saves'], routerTools: <RouterTools /> }); await settle();
   await act(async () => c().querySelector<HTMLButtonElement>('.waka-list-row')!.click()); await settle();
@@ -123,32 +91,12 @@ async function openAt(address: string) {
   world = await mountWorld(FACTS, { initialEntries: [address], routerTools: <RouterTools /> }); await settle();
 }
 
-/* EVERY PAGE AND SHEET: [what, how to get there, its "<" name, its title, home bar under it]. */
-const SURFACES: Array<[string, () => Promise<void>, 'Back' | 'Close', RegExp | null, boolean]> = [
-  /* The Kept list left this table on 2026-11-30: it is the days card, a
-     dialog over the dimmed home with no header at all, left by "Back to now"
-     at its foot. Held below, in its own describe. */
-  /* A chat and the chats list left this table on 2026-11-30 (founder: "I
-     don't like how the close of the chat is on the top left"): no header,
-     "Back to now" in the bar at their foot. Held below, in their own describe. */
-  /* Your own name is not said on your own pages (audit, 2026-11-26): the
-     moment alone. An agent's pages say whose. */
-  /* The notepad's moment stands in its free top right corner (founder,
-     2026-11-26: "put date on top right corner"), so its middle is empty. */
-  ['a saved note', openSavedNote, 'Back', /^[A-Z][a-z]{2} \d+, \d+:\d\d [AP]M$/, false],
-  /* Principles' way home is the shared "<" on its own strip (founder,
-     2026-11-26); it is tested in home-navigation. */
-];
-
+/* EVERY PAGE AND SHEET. The table that asked each for the one header is
+   empty since 2026-11-30: the days card, a chat, the chats list, the writing
+   page and a saved note each leave by a word at their foot, held in their
+   own describes below. Principles' way home is the shared "<" on its own
+   strip (founder, 2026-11-26); it is tested in home-navigation. */
 describe('every page and sheet draws the one header', () => {
-  it.each(SURFACES)('%s', async (what, open, name, title, homeBar) => {
-    await open();
-    const glyph = expectOneHeader(what, { homeBar });
-    expect(glyph.getAttribute('aria-label'), `${what}: the "<" says the wrong thing for what it does`).toBe(name);
-    const shown = headers()[0]!.querySelector('h2.waka-surface-title:not(.sr-only)')?.textContent ?? '';
-    expect(shown, `${what}: the title`).toMatch(title);
-  });
-
   it('home has no header, and is the one place the corners and the home bar stand', async () => {
     await openAt('/');
     expect(headers(), 'a header stands on home').toHaveLength(0);
@@ -212,6 +160,27 @@ describe('the writing page', () => {
   });
 });
 
+/* ═══ A SAVED NOTE IS THE WRITING PAGE (founder, 2026-11-30: a saved
+   inspiration "should match" the save page) ═══ No header: when it is
+   stands quiet above the words, and Back, the ⋯ and Save are in its bar,
+   in that order. Escape lands where Back does, held below. */
+describe('a saved note', () => {
+  it('has no header, says when it is above the words, and leaves by Back in its bar', async () => {
+    await openSavedNote();
+    expect(headers(), 'a header stands over a saved note').toHaveLength(0);
+    expect(c().querySelector('.waka-note-day')?.textContent, 'when it is').toMatch(/^[A-Z][a-z]{2} \d+, \d+:\d\d [AP]M$/);
+    const back = c().querySelector<HTMLButtonElement>('.waka-note-bar--saved .waka-compose-back');
+    expect(back?.textContent, 'Back is not in the bar').toBe('Back');
+    const row = [...back!.parentElement!.children];
+    const more = row.findIndex(node => node.classList.contains('jar-note-actions-trigger') || Boolean(node.querySelector('.jar-note-actions-trigger')));
+    const save = row.findIndex(node => node.classList.contains('waka-dock-save'));
+    expect(row.indexOf(back!) < more && more < save, 'not Back, then ⋯, then Save').toBe(true);
+    expect(c().querySelector('.waka-page-back, .waka-stream-home, .waka-page-aside, .waka-sheet-back'), 'an old way back came back').toBeNull();
+    expect(c().querySelector('.waka-corners'), 'the corners stand over a saved note').toBeNull();
+    expect(c().querySelector('.waka-home-bar'), 'the home bar stands on a saved note').toBeNull();
+  });
+});
+
 /* ESCAPE IS THE "<": the same surface opened twice, left once by each, must
    land in the same place. */
 describe('Escape goes exactly where the "<" goes', () => {
@@ -227,7 +196,7 @@ describe('Escape goes exactly where the "<" goes', () => {
     const sheetByGlyph = Boolean(c().querySelector('.waka-stream'));
     world!.unmount(); world = undefined;
     await open();
-    const top = headers().at(-1) ?? c().querySelector<HTMLElement>('.chat-back-now')!;
+    const top: HTMLElement = headers().at(-1) ?? barBack()!;
     const target = document.activeElement && top.closest('[data-jar-surface]')?.contains(document.activeElement)
       ? document.activeElement : top.closest('[data-jar-surface]') ?? top;
     await act(async () => target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))); await settle();

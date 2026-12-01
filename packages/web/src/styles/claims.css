@@ -1663,7 +1663,9 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
      on an editable page produces. Both of these are editable pages. */
 .waka-over--note .waka-note-page {
   margin-block: 0;
-  font-size: var(--t-writing);
+  /* the save page's words (2026-11-30): its size and its weight */
+  font-size: var(--t-page-body);
+  font-weight: 300;
   line-height: 1.6;
 }
 
@@ -8514,12 +8516,65 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    The third bar (the old dock slot a saved note's tools were lent) is gone:
    a saved note writes into the same `NoteBar`, small and centred at the foot
    of the page, on the page's own ground. */
-.waka-over--note .waka-over-one > .waka-note-bar--saved {
-  /* 28px off the floor, as the notepad's pill stands (measured at 390:
-     the notepad's bar ends at 816 of 844; the saved note's at 792 before). */
-  margin-top: auto; margin-bottom: calc(var(--sp-28) + env(safe-area-inset-bottom));
-}
 .waka-over.waka-over--note { max-height: none; }
+/* ═══ THE SAVED INSPIRATION IS THE SAVE PAGE (founder, 2026-11-30, a saved
+   one beside a new one: "should match this") ═══════════════════════════
+   Nothing in the corners. When it is stands quiet over the words in their
+   column, the words are set as the save page sets them, and the bar is the
+   save page's pill on home's bar line: the tools, a rule, Back, the ⋯, and
+   Save as the outlined pebble. Every value is the save page's token. */
+.waka-over--note .waka-over-one > .waka-note-day {
+  width: 100%; max-width: 40rem; margin: var(--sp-24) auto var(--sp-18);
+  color: var(--compose-quiet); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; line-height: 1.4;
+}
+.waka-over--note .waka-over-one > .waka-note-bar--saved {
+  flex: none; align-self: center; position: relative; isolation: isolate; box-sizing: border-box;
+  display: flex; align-items: center; width: auto; max-width: var(--bar-width); min-height: var(--bar-height);
+  margin: auto 0 var(--bar-bottom); padding: var(--sp-10); border-radius: var(--bar-radius);
+  background: var(--mat-raised); box-shadow: var(--mat-raised-shadow);
+}
+.waka-over--note .waka-over-one > .waka-note-bar--saved::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  background: var(--mat-catch-light); box-shadow: var(--mat-rim);
+}
+.waka-over--note .waka-note-bar--saved .waka-note-bar-row { display: flex; align-items: center; flex-wrap: nowrap; gap: var(--sp-4); min-height: 0; margin: 0; padding: 0; }
+.waka-over--note .waka-note-bar--saved .waka-note-bar-tools { display: flex; align-items: center; gap: var(--sp-4); margin: 0; }
+.waka-over--note .waka-note-bar--saved .waka-note-bar-tools:not(:empty)::after {
+  content: ""; width: 1px; height: var(--sp-22); margin: 0 var(--sp-6); background: var(--compose-rule);
+}
+.waka-over--note .waka-note-bar--saved .waka-note-bar-state { flex: 0 1 auto; min-width: 0; }
+.waka-over--note .waka-note-bar--saved .waka-dock-tool:not(.waka-dock-save),
+.waka-over--note .waka-note-bar--saved .jar-note-actions-trigger {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: var(--sp-44); height: var(--sp-44); min-width: var(--sp-44); min-height: var(--sp-44); padding: 0; border: 0; border-radius: 22px;
+  background: none; box-shadow: none; color: var(--compose-tool);
+}
+.waka-over--note .waka-note-bar--saved :is(.waka-dock-tool:not(.waka-dock-save), .jar-note-actions-trigger) svg { width: var(--sp-20); height: var(--sp-20); }
+.waka-over--note .waka-note-bar--saved :is(.waka-dock-tool:not(.waka-dock-save), .jar-note-actions-trigger):disabled { opacity: 0.4; }
+.waka-over--note .waka-note-bar--saved .waka-dock-save.waka-dock-tool {
+  margin-inline: 0; width: auto; min-width: 0; height: var(--sp-44); min-height: var(--sp-44); padding: 0 var(--sp-24); border: 0; border-radius: 22px;
+  background: none; color: var(--ink); font-family: var(--waka-face); font-size: var(--t-body); font-weight: 400; opacity: 1;
+  box-shadow: inset 0 0 0 1px var(--compose-edge), 0 0 22px var(--compose-glow);
+}
+.waka-over--note .waka-note-bar--saved .waka-dock-save.waka-dock-tool:disabled { opacity: 0.45; box-shadow: inset 0 0 0 1px var(--compose-edge); }
+.waka-over--note .waka-note-bar--saved .waka-compose-back {
+  flex: none; min-height: var(--sp-44); padding: 0 var(--sp-12); border: 0; border-radius: 22px; background: none;
+  color: var(--compose-later); font-family: var(--waka-face); font-size: var(--t-body); cursor: pointer;
+}
+.waka-over--note .waka-note-bar--saved .waka-compose-back:is(:hover, :focus-visible) { color: var(--ink); }
+/* A phone (the save page's own break): the bar is the row's full width, no
+   rule, and Back, the ⋯ and Save at its end. MEASURED (Playwright,
+   2026-11-30, at 390x844 and 1280x800): this is the save page's own 899px
+   break, read off the writing page's bar below, so both pages change shape
+   at the same width. */
+@media (max-width: 899px) {
+  .waka-over--note .waka-over-one > .waka-note-bar--saved { width: var(--bar-width); padding: 0 var(--sp-6); }
+  .waka-over--note .waka-note-bar--saved .waka-note-bar-tools { gap: 0; }
+  .waka-over--note .waka-note-bar--saved .waka-note-bar-tools:not(:empty)::after { display: none; }
+  .waka-over--note .waka-note-bar--saved .waka-note-bar-state { flex: 1 1 auto; }
+  .waka-over--note .waka-note-bar--saved .waka-compose-back { margin-inline-start: auto; padding: 0 var(--sp-6); }
+  .waka-over--note .waka-note-bar--saved .waka-dock-save.waka-dock-tool { padding: 0 var(--sp-16); }
+}
 /* ROOM FOR THE ENDS THAT LEAN OUT (audit, 2026-11-26): the header's ⋯ and
    the bar's Save stand 12px past the words' edges, which overflowed this
    scroll box, so opening the ⋯ menu scrolled the page sideways and cut the

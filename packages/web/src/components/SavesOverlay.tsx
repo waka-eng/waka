@@ -52,7 +52,7 @@ import { InspirationAttachments } from "./InspirationAttachments";
 import { SavedImageWords } from "./ImageWords";
 import { NotePicture } from "./NotePicture";
 import { downloadOriginal } from "../lib/picture-download";
-import { NOTE_ACTIONS_SLOT, NoteTools } from "./NoteTools";
+import { NoteTools } from "./NoteTools";
 import {
   ApiError,
   deleteInspiration,
@@ -1610,7 +1610,6 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                 whenMs={open.capturedMs}
                 back={{ kind: "back", onBack }}
                 gesture={gesture}
-                trailing={<span id={NOTE_ACTIONS_SLOT} className="jar-note-verb" />}
                 /* ALREADY KEPT, SO NOT "SAVING TO": the owner and the moment. */
                 owner={ownerName}
               >
@@ -1681,6 +1680,9 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
               {/* THE NOTE BAR, THE SAME PILL THE NOTEPAD AND A CHAT WRITE INTO
                   (nav system R7): `NoteTools` renders `NoteBar`. */}
               <NoteTools
+            /* Back, the one way out, in the bar as on the save page */
+            backLabel={say("worldGoBack")}
+            onBack={onBack}
             attaching={attaching}
             saving={saving}
             recording={recording}

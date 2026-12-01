@@ -43,11 +43,23 @@
  */
 export function pressesInTopRow(root: ParentNode): string[] {
   const top = root.querySelector(".waka-surface-head");
-  /* NO ROW AT ALL IS A FAILURE, NOT AN EMPTY LIST. A page that lost the
-     shared chrome entirely would otherwise read as "nothing to press up
-     there" — the vacuous pass this helper exists to replace, committed by
-     the helper itself. */
-  if (!top) return ["there is no .waka-surface-head on this page at all"];
+  /* A SAVED NOTE HAS NO TOP ROW SINCE 2026-11-30 (founder: a saved
+     inspiration "should match" the save page). Its top is its date line,
+     `.waka-note-day`, and what is asked is the same: anything pressable
+     before it in the note's column, or a header standing over it. */
+  if (!top) {
+    const day = root.querySelector(".waka-note-day");
+    /* NO ROW AND NO DATE LINE IS A FAILURE, NOT AN EMPTY LIST. A page that
+       lost both would otherwise read as "nothing to press up there" — the
+       vacuous pass this helper exists to replace, committed by the helper
+       itself. */
+    if (!day?.parentElement) return ["there is no .waka-surface-head or .waka-note-day on this page at all"];
+    return [...day.parentElement.querySelectorAll<HTMLElement>(
+      'a[href], button, input, select, textarea, [role="button"], [tabindex]',
+    )]
+      .filter((node) => Boolean(day.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_PRECEDING))
+      .map((node) => node.className || node.tagName.toLowerCase());
+  }
   return [...top.querySelectorAll<HTMLElement>(
     'a[href], button, input, select, textarea, [role="button"], [tabindex]',
   )]

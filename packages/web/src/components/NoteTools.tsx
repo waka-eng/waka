@@ -32,8 +32,7 @@
  * and still saves; it simply cannot take an attachment, which is honest —
  * there is nowhere to put the control.
  */
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useRef } from "react";
 
 import { PHOTO_ACCEPT } from "../lib/inspiration-photo";
 import { FILE_ACCEPT } from "../lib/api/file-accept";
@@ -43,9 +42,6 @@ import { LiveWord } from "./LiveWord";
 import { clockWords } from "../lib/words";
 import { supportedRecordingType, type useAudioRecording } from "../lib/use-audio-recording";
 import { useDockMenu } from "../lib/use-dock-menu";
-
-/** The id of the saved note's header slot the "⋯" renders into. */
-export const NOTE_ACTIONS_SLOT = "waka-note-actions";
 
 export function NoteTools(props: {
   attaching: boolean;
@@ -70,8 +66,11 @@ export function NoteTools(props: {
   readFailed?: string;
   retryLabel?: string;
   onRetry?: () => void;
-  /** The header menu keeps secondary actions away from Save on every screen. */
+  /** The ⋯ keeps the verbs about the note (share, download, delete) away from Save. */
   moreLabel?: string;
+  /** The way out, in the bar as on the save page (founder, 2026-11-30). */
+  backLabel?: string;
+  onBack?: () => void;
   recordLabel: string;
   /** THE MIC WRITES WORDS when this browser can turn speech into text: the
       same press as the notepad's and a chat's, opening the listening view
@@ -143,15 +142,6 @@ export function NoteTools(props: {
       rather than edited because the file is under other hands.) */
   onFile: (file: File, door: "photo" | "file") => void;
 }): JSX.Element | null {
-  /* THE SLOT IS FOUND AFTER THE FIRST PAINT, NOT DURING RENDER. `Home`
-     mounts it in the same commit this component first renders in, and the
-     order of two siblings' effects is not something to rely on — so the
-     target is read in an effect and kept in state, which re-renders once
-     with it. A `querySelector` during render would be a one-frame miss on
-     the first open and a correct result on every subsequent one, which is
-     the worst kind of bug to find. */
-  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
-  useEffect(() => { setActionsSlot(document.getElementById(NOTE_ACTIONS_SLOT)); });
   /* AN ARMED DELETE TAKES FOCUS TO ITS CONFIRMATION. The press that armed
      it is gone from the bar (the group becomes the question), so focus
      would otherwise fall to the page; "Delete it anyway" is what a keyboard
@@ -171,7 +161,11 @@ export function NoteTools(props: {
       ...(props.onDownload && props.downloadLabel ? [{ label: props.downloadLabel, icon: "download" as const, act: props.onDownload }] : []),
       { label: props.eraseLabel, icon: "erase" as const, act: props.onErase, disabled: props.eraseDisabled },
     ]} />;
-  const actions = actionsSlot ? createPortal(menu, actionsSlot) : menu;
+  /* BACK, THEN THE ⋯, THEN SAVE: the save page's order, where Back sits
+     after the tools' rule and the page's own press stands before Save. */
+  const back = props.onBack && props.backLabel ? (
+    <button type="button" className="waka-compose-back" onClick={props.onBack}>{props.backLabel}</button>
+  ) : null;
   /* ═══ AN ARMED DELETE IS THE WHOLE BAR FOR ITS MOMENT ═════════════════
      On an archive with no deleted shelf the first press asks. The question,
      the confirming press and "Not now" are the only three things in the
@@ -249,12 +243,13 @@ export function NoteTools(props: {
         /* a recording started on another note can still be running into
            this one's loading: its Stop never leaves the bar (in `tools`) */
         action={<>
+        {back}
         {props.readFailed && props.onRetry && props.retryLabel ? (
           <button type="button" className="waka-dock-item waka-dock-retry waka-note-bar-action" onClick={props.onRetry}>
             {props.retryLabel}
           </button>
         ) : null}
-        {actions}
+        {menu}
         </>} />
     );
   }
@@ -342,9 +337,9 @@ export function NoteTools(props: {
           `saving`", which was a statement about a contract that did not
           exist: the prop was a hand-written dirty check and the claim was
           true of it only by luck. It is a contract now. */
-      action={<button type="button" className="waka-dock-tool waka-dock-tool--keep waka-dock-save waka-note-bar-action"
+      action={<>{back}{menu}<button type="button" className="waka-dock-tool waka-dock-tool--keep waka-dock-save waka-note-bar-action"
         aria-label={props.keepLabel} disabled={!props.canKeep}
-        onClick={props.onKeep}>{props.saveLabel ?? props.keepLabel}</button>}
+        onClick={props.onKeep}>{props.saveLabel ?? props.keepLabel}</button></>}
       /* ═══ AND THE WAY TO UNDO KEEPING IT, IN THE SAME BAR ══════════════
           Founder: "let's just add delete icon next to the save icon."
 
@@ -384,7 +379,7 @@ export function NoteTools(props: {
       /* the recorder's own problem arrives inside `failed`, already said:
           `recording.error` is a catalogue key and this has no locale (dev,
           #443). An armed delete is its own branch above. */
-      state={<>{actions}{props.failed ? (
+      state={<>{props.failed ? (
         <span className="waka-dock-state" role="alert">{props.failed}</span>
       ) : props.attaching ? (
         <span className="waka-dock-state" role="status">{props.uploading}</span>

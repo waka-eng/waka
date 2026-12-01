@@ -164,7 +164,9 @@ it('gives a saved note open in the archive the same direct presses, and attaches
   await chooseFromMenu(world.container, 'Inspirations'); await settle();
   await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-list-row')!.click()); await settle();
   const lent = () => world.container.querySelector<HTMLElement>('.waka-note-bar--saved');
-  expect(lent()?.querySelector('button[aria-haspopup="menu"]'), 'the saved note still has a ＋ menu').toBeNull();
+  /* Its one menu is the ⋯ about the note (share, download, delete), in the
+     bar beside Back since 2026-11-30; nothing else there opens one. */
+  expect(lent()?.querySelector('button[aria-haspopup="menu"]:not(.jar-note-actions-trigger)'), 'the saved note still has a ＋ menu').toBeNull();
   expect(lent()?.querySelector('button[aria-label="Add photo"] [data-home-action-icon="photo"]'), 'the saved note has no Add photo').toBeTruthy();
   expect(lent()?.querySelector('button[aria-label="Add file"] [data-home-action-icon="file"]'), 'the saved note has no Add file').toBeTruthy();
   await choose(accept => accept.includes('application/pdf'), new File(['plain words'], 'notes.md', { type: '' }));

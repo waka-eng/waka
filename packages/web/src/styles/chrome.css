@@ -1415,10 +1415,10 @@ body textarea {
     font-size: var(--t-lead) !important;
   }
   /* Writing is set at the size it was spoken (`--t-writing`, system.css). */
-  body .waka-over--note .waka-note-page,
   body .jar-seek.jar-inspiration-composer .jar-composer-body > .jar-composer-text {
     font-size: var(--t-writing) !important;
-  }  /* The dump-anything page (2026-11-30): its words, its first line and its
+  }
+  body .waka-over--note .waka-note-page { font-size: var(--t-page-body) !important; }  /* The dump-anything page (2026-11-30): its words, its first line and its
      quotes, each at its own size. */
   body .jar-seek.jar-inspiration-composer .waka-compose-page .waka-compose-field { font-size: var(--t-page-body) !important; }
   body .jar-seek.jar-inspiration-composer .waka-compose-page .waka-compose-field--title { font-size: var(--t-page-title) !important; }
