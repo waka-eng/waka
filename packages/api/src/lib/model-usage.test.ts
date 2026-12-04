@@ -51,15 +51,16 @@ it('attributes reading-judge tokens without adding a billing estimate or metric 
   expect(usage).not.toHaveProperty('_aws');
 });
 
-it('records native Anthropic Sonnet 5.5 and Opus 5.5 without logging unknown model strings', () => {
+it('records native Anthropic Haiku, Sonnet, and Opus 5.5 without logging unknown model strings', () => {
   vi.stubEnv('WAKA_STAGE', 'development');
   const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
-  for (const model of ['claude-sonnet-5-5', 'claude-opus-5-5']) {
+  for (const model of ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5']) {
     recordModelUsage('anthropic', 'top-of-mind synthesis', { usage: { input_tokens: 30, output_tokens: 12 } }, 8, 'received', { model, reasoning: 'medium', result: 'json_decoded' });
   }
   recordModelUsage('anthropic', 'top-of-mind synthesis', null, 8, 'unknown', { model: 'PRIVATE_MODEL', reasoning: 'low', result: 'http_error' });
-  expect(JSON.parse(String(write.mock.calls[0][0]))).toMatchObject({ Provider: 'anthropic', model: 'claude-sonnet-5-5', operation: 'top_of_mind' });
-  expect(JSON.parse(String(write.mock.calls[1][0]))).toMatchObject({ Provider: 'anthropic', model: 'claude-opus-5-5', operation: 'top_of_mind' });
-  expect(JSON.parse(String(write.mock.calls[2][0]))).toMatchObject({ Provider: 'anthropic', model: 'other' });
-  expect(String(write.mock.calls[2][0])).not.toContain('PRIVATE_MODEL');
+  expect(JSON.parse(String(write.mock.calls[0][0]))).toMatchObject({ Provider: 'anthropic', model: 'claude-haiku-5-5', operation: 'top_of_mind' });
+  expect(JSON.parse(String(write.mock.calls[1][0]))).toMatchObject({ Provider: 'anthropic', model: 'claude-sonnet-5-5', operation: 'top_of_mind' });
+  expect(JSON.parse(String(write.mock.calls[2][0]))).toMatchObject({ Provider: 'anthropic', model: 'claude-opus-5-5', operation: 'top_of_mind' });
+  expect(JSON.parse(String(write.mock.calls[3][0]))).toMatchObject({ Provider: 'anthropic', model: 'other' });
+  expect(String(write.mock.calls[3][0])).not.toContain('PRIVATE_MODEL');
 });

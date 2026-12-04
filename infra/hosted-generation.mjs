@@ -6,13 +6,9 @@ export function hostedModelProfile(provider = 'openai') {
   if (provider === 'openai') return openAiProfile;
   if (provider !== 'anthropic') throw new Error('Hosted generation provider must be openai or anthropic');
 
-  const tasks = Object.keys(openAiProfile).filter(name => name.startsWith('WAKA_MODEL_'));
   return {
     ...openAiProfile,
-    ...Object.fromEntries(tasks.map(name => [
-      name,
-      openAiProfile[name] === 'gpt-6.1-sol' ? claude.opus : claude.sonnet,
-    ])),
+    ...claude.tasks,
     WAKA_GENERATION_PROVIDER: 'anthropic',
   };
 }

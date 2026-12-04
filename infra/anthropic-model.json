@@ -1,4 +1,18 @@
 {
+  "haiku": "claude-haiku-5-5",
   "sonnet": "claude-sonnet-5-5",
-  "opus": "claude-opus-5-5"
+  "opus": "claude-opus-5-5",
+  "tasks": {
+    "WAKA_MODEL_CHAT": "claude-haiku-5-5",
+    "WAKA_MODEL_EXTRACT": "claude-haiku-5-5",
+    "WAKA_MODEL_SUPPORT": "claude-haiku-5-5",
+    "WAKA_MODEL_JUDGE": "claude-haiku-5-5",
+    "WAKA_MODEL_REFLECT": "claude-haiku-5-5",
+    "WAKA_MODEL_SYNTHESIZE": "claude-opus-5-5",
+    "WAKA_MODEL_TOP_OF_MIND_REVIEW": "claude-sonnet-5-5",
+    "WAKA_MODEL_PRINCIPLES": "claude-sonnet-5-5",
+    "WAKA_MODEL_PRINCIPLE_JUDGE": "claude-haiku-5-5",
+    "WAKA_MODEL_ROUTE": "claude-haiku-5-5",
+    "WAKA_MODEL_IMAGE": "claude-haiku-5-5"
+  }
 }
