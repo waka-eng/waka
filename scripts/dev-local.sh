@@ -55,7 +55,8 @@ for (const [key, value] of Object.entries(parsed)) {
     continue;
   }
 
-  if (Object.prototype.hasOwnProperty.call(process.env, key)) {
+  // The backend preload alone reads the Claude key from files.
+  if (key === "ANTHROPIC_API_KEY" || Object.prototype.hasOwnProperty.call(process.env, key)) {
     continue;
   }
 
@@ -269,7 +270,7 @@ fi
 
 echo "Building web app for same-origin API paths..."
 
-pnpm --filter @waka/web build
+env -u ANTHROPIC_API_KEY pnpm --filter @waka/web build
 
 # THE BUILD KEEPS ITSELF CURRENT FROM HERE.
 #
@@ -287,16 +288,17 @@ pnpm --filter @waka/web build
 # Set WAKA_NO_WATCH=1 to opt out (a one-off build, then no rebuilding).
 if [[ "${WAKA_NO_WATCH:-}" != "1" ]]; then
   echo "  Watching packages/web for changes (WAKA_NO_WATCH=1 to disable)"
-  pnpm --filter @waka/web exec vite build --watch --logLevel warn &
+  env -u ANTHROPIC_API_KEY pnpm --filter @waka/web exec vite build --watch --logLevel warn &
   watch_pid=$!
 fi
 
 echo "Starting monolithic local server. Press Ctrl+C to stop."
 
+claude_preload="$repo_root/scripts/local-claude-env.mjs"
 if [[ "${WAKA_NO_WATCH:-}" == "1" ]]; then
-  pnpm --filter @waka/api exec tsx src/server.ts &
+  pnpm --filter @waka/api exec tsx --import "$claude_preload" src/server.ts &
 else
-  pnpm --filter @waka/api exec tsx watch src/server.ts &
+  pnpm --filter @waka/api exec tsx watch --import "$claude_preload" src/server.ts &
 fi
 api_pid=$!
 
@@ -311,7 +313,7 @@ if [[ "${WAKA_NO_NIGHTLY:-}" != "1" ]]; then
   (
     sleep 5
     echo "  Principles + garden: one boot pass (WAKA_NO_NIGHTLY=1 to skip)"
-    exec pnpm --filter @waka/api nightly
+    exec pnpm --filter @waka/api exec tsx --import "$claude_preload" src/nightly-local.ts
   ) &
   nightly_pid=$!
 fi

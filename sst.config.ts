@@ -120,16 +120,15 @@ export default $config({
     /** Neon Postgres connection URL (pooled, sslmode=require). */
     const dbConnectionUrl = new sst.Secret("DbConnectionUrl");
 
-    /** Gemini API key for the classifier queue worker. */
+    /** Retained Gemini secret binding. */
     const geminiApiKey = new sst.Secret("GeminiApiKey");
 
-    /** Retained OpenRouter routes, including GIF and owned versioned model2
-        embeddings. Native001 and direct Google media keep their own key. */
+    /** OpenRouter supplies Embedding2, audio and GIF/HEIF descriptions. */
     const openRouterApiKey = new sst.Secret("OpenRouterApiKey");
-    // One reviewed task/provider profile for explicit dev and production stages.
-    // The source candidate does not provision credentials or authorize a deploy.
-    const openAiApiKey = isModelProfileStage ? new sst.Secret("OpenAiApiKey") : undefined;
-    const { default: modelProfile } = await import('./infra/model-profile.json');
+    const { hostedModelProfile } = await import('./infra/hosted-generation.mjs');
+    const modelProfile = hostedModelProfile(isModelProfileStage ? process.env.WAKA_GENERATION_PROVIDER : undefined);
+    const openAiApiKey = isModelProfileStage && modelProfile.WAKA_GENERATION_PROVIDER === "openai" ? new sst.Secret("OpenAiApiKey") : undefined;
+    const anthropicApiKey = isModelProfileStage && modelProfile.WAKA_GENERATION_PROVIDER === "anthropic" ? new sst.Secret("AnthropicApiKey") : undefined;
     // Source-only conditional admission. No widget/site/credential is created
     // by this declaration; missing/invalid production mode closes NEW signup.
     const requestedSignupMode = process.env.WAKA_SIGNUP_ADMISSION;
@@ -290,7 +289,9 @@ export default $config({
       // An explicit deployment override can pause new replies without dropping data.
       WAKA_CONVERSATION_REPLIES: (isDevelopmentDomain || $app.stage === "production") && process.env.WAKA_CONVERSATION_REPLIES !== "0" ? "1" : "0",
       WAKA_MODEL_CHAT: "deepseek/deepseek-v4.1-flash-1017",
-      ...(openAiApiKey ? { ...modelProfile, OPENAI_API_KEY: openAiApiKey.value } : {}),
+      ...(isModelProfileStage ? modelProfile : {}),
+      ...(openAiApiKey ? { OPENAI_API_KEY: openAiApiKey.value } : {}),
+      ...(anthropicApiKey ? { ANTHROPIC_API_KEY: anthropicApiKey.value } : {}),
       ATTACHMENTS_BUCKET: attachmentsBucket.name,
       ATTACHMENTS_REGION: AWS_REGION,
       WAKA_VAULT_BUCKET: vaultBucket.name,

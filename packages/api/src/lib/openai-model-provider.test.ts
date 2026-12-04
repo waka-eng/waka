@@ -2,6 +2,7 @@
  * parsers, capability selection and Responses decoding execute without a key,
  * database or provider. Synthetic credentials/words must never reach logs. */
 import {afterAll,afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
+import {createAnthropicModelProvider} from './anthropic-model-provider.js';
 import {createOpenAiModelProvider} from './openai-model-provider.js';
 import {callOpenAi,openAiRequest} from './openai-http.js';
 import {MODEL_DECLINED,getDefaultModelProvider,setDefaultModelProviderForTests,type ModelProvider} from './model-provider.js';
@@ -11,6 +12,7 @@ beforeEach(()=>{
   fetchMock.mockReset();write.mockImplementation(()=>true);vi.stubGlobal('fetch',fetchMock);
   vi.stubEnv('OPENAI_API_KEY','SYNTHETIC_OPENAI_KEY');vi.stubEnv('OPENROUTER_API_KEY','SYNTHETIC_OR_KEY');
   vi.stubEnv('WAKA_GENERATION_PROVIDER','openai');
+  vi.stubEnv('ANTHROPIC_API_KEY','SYNTHETIC_ANTHROPIC_KEY');
   for(const k of ['CHAT','EXTRACT','SUPPORT','JUDGE','REFLECT','SYNTHESIZE','TOP_OF_MIND_REVIEW','PRINCIPLES','PRINCIPLE_JUDGE','ROUTE','IMAGE'])vi.stubEnv('WAKA_MODEL_'+k,'');
   setDefaultModelProviderForTests(null);write.mockClear();
 });
@@ -125,4 +127,48 @@ it('rejects a single-target reply to a paired native judgment', async () => {
   await expect(createOpenAiModelProvider().judgeSignalMatch({ ...locale, candidateStatement: 'A',
     existingStatement: 'B', alternativeStatement: 'C' })).rejects.toThrow('signal match judgement');
   expect(fetchMock).toHaveBeenCalledOnce();
+});
+
+
+it('provides the reading candidate judge and review on both OpenAI and Anthropic',()=>{
+  expect(createOpenAiModelProvider().judgeTopOfMindCandidates).toBeTypeOf('function');
+  expect(createAnthropicModelProvider().judgeTopOfMindCandidates).toBeTypeOf('function');
+  expect(createAnthropicModelProvider().reviewTopOfMind).toBeTypeOf('function');
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it.each(cases)('uses the same %s prompt, parser, and Sol->Opus / Terra->Sonnet split in the direct Claude transport',async(name,invoke,payload,nativeModel='gpt-6.1-terra',cap=8192)=>{
+  const claudeModel = nativeModel === 'gpt-6.1-sol' ? 'claude-opus-5-5' : 'claude-sonnet-5-5';
+  const claudeThinking = claudeModel === 'claude-opus-5-5' ? {type:'adaptive'} : {type:'between_tools'};
+  fetchMock.mockResolvedValueOnce(response(payload,nativeModel));
+  const baseline = await invoke(createOpenAiModelProvider());
+  fetchMock.mockResolvedValueOnce(Response.json({
+    type:'message',role:'assistant',model:claudeModel,stop_reason:'end_turn',
+    content:[{type:'text',text:JSON.stringify(payload)}],
+    usage:{input_tokens:18,cache_read_input_tokens:3,cache_creation_input_tokens:4,output_tokens:8,output_tokens_details:{thinking_tokens:2},cost:999},
+  }));
+  expect(await invoke(createAnthropicModelProvider())).toEqual(baseline);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  const [url,init]=fetchMock.mock.calls[1]!;
+  expect(url).toBe('https://api.anthropic.com/v1/messages');
+  expect(init).toMatchObject({method:'POST',redirect:'error',headers:{
+    'x-api-key':'SYNTHETIC_ANTHROPIC_KEY','anthropic-version':'2026-10-21',
+  }});
+  const ref=JSON.parse(fetchMock.mock.calls[0]![1].body);
+  const body=JSON.parse(init.body);
+  expect(body).toMatchObject({model:claudeModel,stream:false,max_tokens:cap,thinking:claudeThinking,
+    output_config:{effort:['synthesis','hunch'].includes(name)?'medium':'low',format:{type:'json_schema',schema:{type:'object',additionalProperties:false}}},
+    system:ref.input.filter((row:{role:string})=>row.role==='system').at(-1).content[0].text,
+    messages:[{role:'user',content:[{type:'text',text:ref.input.find((row:{role:string})=>row.role==='user').content[0].text}]}],
+  });
+  expect(Object.keys(body).sort()).toEqual(['max_tokens','messages','model','output_config','stream','system','thinking']);
+  const logs=write.mock.calls.map(([line])=>String(line)).filter(line=>line.startsWith('{')).map(line=>JSON.parse(line));
+  const anthropic=logs.filter(row=>row.Provider==='anthropic');
+  expect(anthropic).toHaveLength(2);
+  expect(anthropic[0]).toMatchObject({event:'model_usage',model:claudeModel,ModelRequests:1,UnpricedRequests:1,costStatus:'unknown',
+    inputTokens:25,cachedInputTokens:3,cacheCreationInputTokens:4,outputTokens:8,reasoningTokens:2});
+  expect(anthropic[0]).not.toHaveProperty('_aws');
+  expect(anthropic[0]).not.toHaveProperty('CostUsd');
+  expect(anthropic[1]).toMatchObject({event:'model_result',model:claudeModel,outcome:'accepted'});
+  expect(JSON.stringify(anthropic)).not.toMatch(/SYNTHETIC_|small tests before/);
 });

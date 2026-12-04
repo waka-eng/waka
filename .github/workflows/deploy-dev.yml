@@ -53,6 +53,7 @@ env:
   SST_STAGE: development
   AWS_REGION: us-west-2
   AWS_DEFAULT_REGION: us-west-2
+  WAKA_GENERATION_PROVIDER: ${{ vars.WAKA_GENERATION_PROVIDER_DEVELOPMENT || 'openai' }}
   WAKA_SIGNUP_ADMISSION: ${{ vars.WAKA_SIGNUP_ADMISSION_DEVELOPMENT || 'off' }}
   WAKA_TURNSTILE_SITE_KEY: ${{ vars.WAKA_TURNSTILE_SITE_KEY_DEVELOPMENT }}
   WAKA_OPENROUTER_DATA_COLLECTION: ${{ vars.WAKA_OPENROUTER_DATA_COLLECTION_DEVELOPMENT }}
@@ -140,7 +141,8 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY_APP }}
           DB_CONNECTION_URL: ${{ secrets.DB_CONNECTION_URL_DEV }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY_DEVELOPMENT }}
+          OPENAI_API_KEY: ${{ env.WAKA_GENERATION_PROVIDER == 'openai' && secrets.OPENAI_API_KEY_DEVELOPMENT || '' }}
+          ANTHROPIC_API_KEY: ${{ env.WAKA_GENERATION_PROVIDER == 'anthropic' && secrets.ANTHROPIC_API_KEY_DEVELOPMENT || '' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -148,7 +150,12 @@ jobs:
             printf 'This reviewed candidate requires signup admission off.\n' >&2
             exit 1
           fi
-          required=(AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION OPENROUTER_API_KEY OPENAI_API_KEY DB_CONNECTION_URL)
+          required=(AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION OPENROUTER_API_KEY DB_CONNECTION_URL)
+          case "${WAKA_GENERATION_PROVIDER:-openai}" in
+            openai) required+=(OPENAI_API_KEY) ;;
+            anthropic) required+=(ANTHROPIC_API_KEY) ;;
+            *) echo 'Unsupported hosted generation provider' >&2; exit 1 ;;
+          esac
           missing=()
           for name in "${required[@]}"; do
             if [[ -z "${!name:-}" ]]; then
@@ -217,12 +224,13 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: printf '%s' "$OPENROUTER_API_KEY" | pnpm sst secret set OpenRouterApiKey --stage "$SST_STAGE"
 
-      - name: Set development OpenAI secret through stdin
+      - name: Set development generation secret through stdin
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID_APP }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY_APP }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY_DEVELOPMENT }}
-        run: node scripts/set-openai-secret.mjs
+          OPENAI_API_KEY: ${{ env.WAKA_GENERATION_PROVIDER == 'openai' && secrets.OPENAI_API_KEY_DEVELOPMENT || '' }}
+          ANTHROPIC_API_KEY: ${{ env.WAKA_GENERATION_PROVIDER == 'anthropic' && secrets.ANTHROPIC_API_KEY_DEVELOPMENT || '' }}
+        run: node scripts/set-generation-secret.mjs
 
       # The migration runner and deployed functions must use the same target.
       - name: Set development database secret
@@ -267,18 +275,11 @@ jobs:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID_APP }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY_APP }}
           DB_CONNECTION_URL: ${{ secrets.DB_CONNECTION_URL_DEV }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY_DEVELOPMENT }}
+          OPENAI_API_KEY: ${{ env.WAKA_GENERATION_PROVIDER == 'openai' && secrets.OPENAI_API_KEY_DEVELOPMENT || '' }}
+          ANTHROPIC_API_KEY: ${{ env.WAKA_GENERATION_PROVIDER == 'anthropic' && secrets.ANTHROPIC_API_KEY_DEVELOPMENT || '' }}
         shell: bash
         run: |
           set -euo pipefail
-          for output_key in apiFunctionName backgroundWorkerFunctionName; do
-            function_name="$(jq -er --arg key "$output_key" '.[$key]' .sst/outputs.json)"
-            configuration="$(aws lambda get-function-configuration --function-name "$function_name" \
-              --query '{replies:Environment.Variables.WAKA_CONVERSATION_REPLIES,chatModel:Environment.Variables.WAKA_MODEL_CHAT,generationModel:Environment.Variables.OPENROUTER_GENERATION_MODEL,database:Environment.Variables.DB_CONNECTION_URL}' --output json)"
-            jq -e --arg enabled "$WAKA_CONVERSATION_REPLIES" --arg database "$DB_CONNECTION_URL" \
-              '.replies == $enabled and .chatModel == "gpt-6.1-terra" and .generationModel == "deepseek/deepseek-v4.1-flash-1017" and .database == $database' <<< "$configuration"
-            printf '%s chat configuration and migrated database target verified.\n' "$output_key"
-          done
           node scripts/dev-gpt-config-audit.mjs
 
       - name: Connect Route53 dev domain

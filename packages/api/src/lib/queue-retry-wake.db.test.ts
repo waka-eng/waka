@@ -5,6 +5,7 @@
 import {randomUUID} from 'node:crypto';
 import {sql} from 'drizzle-orm';
 import {EmbeddingIndexNeedsRetry} from './embedding-indexer.js';
+import {AnthropicHttpError} from './anthropic-http.js';
 import {OpenRouterHttpError} from './openrouter-http.js';
 import {ModelConfigurationError} from './model-routing.js';
 import * as notices from './job-failure-notices.js';
@@ -77,14 +78,14 @@ it('leaves a pending job and its attempt budget untouched when the invocation re
   expect(processor).toHaveBeenCalledOnce();
 });
 
-it('spaces a confirmed provider outage using the same attempt budget and recovers after it ends',async()=>{
+it.each([new OpenRouterHttpError('Synthetic outage detail',503), new AnthropicHttpError(529)])('spaces a confirmed provider outage using the same attempt budget and recovers after it ends: %s',async error=>{
   const job = await fixture(0,3);
-  const processor = vi.fn<() => Promise<void>>(async () => {throw new OpenRouterHttpError('Synthetic outage detail',503);});
+  const processor = vi.fn<() => Promise<void>>(async () => {throw error;});
   expect(await drainBackgroundJobs({now,limit:1,processor})).toMatchObject({retried:1});
   expect(await drainBackgroundJobs({now:later(299),limit:1,processor})).toMatchObject({claimed:0});
   expect(await drainBackgroundJobs({now:later(300),limit:1,processor})).toMatchObject({retried:1});
   const [pending]=await t.sql`SELECT status,attempts,max_attempts,run_after,last_error FROM background_jobs WHERE id=${job.id}`;
-  expect(pending).toMatchObject({status:'pending',attempts:2,max_attempts:3,last_error:'provider_http_503'});
+  expect(pending).toMatchObject({status:'pending',attempts:2,max_attempts:3,last_error:`provider_http_${error.status}`});
   expect(new Date(pending!.run_after).toISOString()).toBe(later(900).toISOString());
   processor.mockImplementation(async()=>{});
   expect(await drainBackgroundJobs({now:later(900),limit:1,processor})).toMatchObject({succeeded:1});
@@ -118,6 +119,8 @@ it('settles an actual wrapped PostgreSQL failure without storing or logging its 
 });
 
 it.each([
+  [new AnthropicHttpError(401), 'permanent', 'provider_http_401', 0],
+  [new AnthropicHttpError(529), 'exhausted', 'provider_http_529', 2],
   [new ModelConfigurationError('synthetic config detail'), 'permanent', 'model_configuration', 0],
   [new OpenRouterHttpError('synthetic credentials detail', 401), 'permanent', 'provider_http_401', 0],
   [new OpenRouterHttpError('synthetic credit detail', 402, true), 'permanent', 'provider_credit_refused', 0],
