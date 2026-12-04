@@ -1,11 +1,15 @@
 # Model routing and production preparation
 
-The single reviewed task/provider profile is [model-profile.json](../../infra/model-profile.json).
+The default hosted OpenAI task profile is [model-profile.json](../../infra/model-profile.json).
 SST uses it for explicit `development`, `dev` and `production` stages; other
 stages retain their existing selection. A source candidate is not a live rollout.
-Its native provider is OpenAI Responses: Terra-low for text and supported vision,
-Sol-medium for reading drafts and the hunch, Sol-low for mandatory publication review and for
-the reading judge that ranks and critiques drafts.
+Its native providers share the same task split: OpenAI Responses uses Terra-low
+for text and supported vision, Sol-medium for reading drafts and the hunch, and
+Sol-low for mandatory publication review and the judge that ranks and critiques
+reading drafts; direct Anthropic Messages mirrors this with Sonnet 5.5
+(`claude-sonnet-5-5`, `between_tools` low effort) for Terra tasks and Opus 5.5
+(`claude-opus-5-5`, adaptive thinking) for Sol tasks (medium effort for reading
+drafts and the hunch, low effort for publication review and the candidate judge).
 The existing prompt builders and application parsers are shared. No tool use,
 streaming, Pro mode, server-side conversation history or automatic paid fallback
 is added. Existing completion caps, human locks, ownership, citations, currentness,
@@ -21,19 +25,19 @@ account access, a model-quality comparison or a deployment has passed.
 
 ## Selection and credentials
 
-`WAKA_GENERATION_PROVIDER` accepts `openai`, `openrouter` or `gemini`. An explicit
+`WAKA_GENERATION_PROVIDER` accepts `openai`, `anthropic`, `openrouter` or `gemini`. An explicit
 selection requires that provider's key; it never falls back after a missing key,
 HTTP failure or unknown dispatch. The optional `gemini` selection uses the
-OpenRouter key for Gemini 3.1 Flash Lite. Hosted dev and production select OpenAI
-explicitly.
-An OpenAI key's mere presence does not select it. Task configuration is read from
+OpenRouter key for Gemini 3.1 Flash Lite. Hosted dev and production default to OpenAI. Each stage can select direct Claude separately. See the [switch and rollback procedure](../claude-switch.md).
+For OpenAI, task configuration is read from
 the existing `WAKA_MODEL_*` names; native IDs must be `gpt-6.1-terra` or
 `gpt-6.1-sol`, without an OR prefix. Sol never receives disabled reasoning or
 sampling controls; Terra-low tasks also omit sampling controls.
+For Anthropic, task configuration is read from the same `WAKA_MODEL_*` names;
+native IDs must be `claude-sonnet-5-5` or `claude-opus-5-5`, without an OR
+prefix.
 
-SST creates the existing `OpenAiApiKey` secret for development/dev/production and
-injects `OPENAI_API_KEY` into API, BackgroundWorker and PrincipleRefresh through
-the same profile. Web, cleanup, monitoring, probe and budget functions receive no
+SST binds the selected generation credential to the API, BackgroundWorker and PrincipleRefresh. OpenAI uses `OpenAiApiKey` and `OPENAI_API_KEY`. Claude uses `AnthropicApiKey` and `ANTHROPIC_API_KEY`. Web, cleanup, monitoring, probe and budget functions receive no
 model key. The production credential must be independently ready before any
 production operation; its existence or entitlement is not established by source.
 
@@ -46,9 +50,9 @@ receives neither OpenAI value. Validation fails before stage reads, secret write
 migrations or deployment if the required production credential is absent.
 Name-presence metadata for a generic key does not attest either suffixed key.
 
-[`set-openai-secret.mjs`](../../scripts/set-openai-secret.mjs) is the one stdin
+[`set-generation-secret.mjs`](../../scripts/set-generation-secret.mjs) is the one stdin
 mechanism for all three exact stages. It rejects aliases/whitespace/unknown
-stages, missing or oversized keys, sends no key in argv, strips OpenAI key env
+stages, missing or oversized keys, sends no key in argv, strips both providers’ key env
 names from the child, and bounds private child diagnostics. It replaces the
 former development-only helper; there is no alias or second setter. Source tests
 use synthetic keys and fake children. Running it still requires an authorized
@@ -68,7 +72,7 @@ check the deployed API flag and count profiles whose active space and threshold
 policy match the compiled Embedding2 policy (`embedding2.dev-candidates.v1`).
 A signup flag describes new profiles only.
 
-## Responses contract and privacy
+## OpenAI Responses contract and privacy
 
 Each request is stateless with `store:false`, `stream:false`, a bounded completion
 cap and no response-history ID or tools. Only completed, matching-model assistant
@@ -95,7 +99,7 @@ without recounting the approved monitoring cost envelope.
 
 ## Media and embedding routes
 
-- Native OpenAI Terra handles supported PNG, JPEG, and WebP. GIF uses
+- The selected direct provider handles supported PNG, JPEG, and WebP. Claude accepts up to 7,500,000 raw bytes per image. GIF uses
   OpenRouter DeepSeek. HEIC and HEIF use OpenRouter Gemini 3.1 Flash Lite
   with Google AI Studio pinned. The worker decodes a bounded derivative for
   inference and retains the original file. A transport failure does not
@@ -117,8 +121,8 @@ without recounting the approved monitoring cost envelope.
 ## Dev acceptance and rollback
 
 The existing exact-SHA CI guard and serialized, no-auto-unlock dev deployment
-remain. The official migration/schema gates are retained; this change adds no
-SQL migration. The existing read-only dev audit privately compares all task/profile,
+remain. Provider switching requires no schema changes. The existing read-only
+dev audit privately compares all task/profile,
 key, stage/SST identity, function ARN, DB target and API-worker pointer bindings
 for all three model runtimes. Production release audit now compares the same
 canonical task/provider profile, credential, exact account/function/SST identity

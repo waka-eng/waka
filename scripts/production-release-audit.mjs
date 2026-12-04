@@ -1,7 +1,7 @@
 /** Read-only deployment acceptance. Secrets never leave the in-memory reader. */
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import modelProfile from '../infra/model-profile.json' with {type:'json'};
+import {hostedModelProfile,generationKeyMatches} from '../infra/hosted-generation.mjs';
 import {readAuditAwsJson,readAuditOutputs,auditFailure,printAuditReport} from './audit-diagnostics.mjs';
 const list=value=>Array.isArray(value)?value:[value];
 const document=value=>typeof value==='string'?JSON.parse(decodeURIComponent(value)):value;
@@ -35,6 +35,7 @@ export function isolatedCleanupRole({roleArn,queueArn,bucket,read}){
  return hasQueue&&hasBucket;
 }
 export function auditProductionRelease({outputs,expected,read}){
+ const modelProfile=hostedModelProfile(expected.provider);
  const checks={},resources={};
  const account=read(['sts','get-caller-identity']).Account;
  const environments={};
@@ -49,7 +50,7 @@ export function auditProductionRelease({outputs,expected,read}){
   checks[role+'StageProduction']=env.WAKA_STAGE==='production'&&app?.name==='waka'&&app?.stage==='production';
   checks[role+'DatabaseMatches']=!!expected.database&&env.DB_CONNECTION_URL===expected.database;
   checks[role+'OpenRouterMatches']=!!expected.openRouter&&env.OPENROUTER_API_KEY===expected.openRouter;
-  checks[role+'OpenAiMatches']=!!expected.openAi&&env.OPENAI_API_KEY===expected.openAi;
+  checks[role+(expected.provider==='anthropic'?'AnthropicMatches':'OpenAiMatches')]=generationKeyMatches(env,expected);
   checks[role+'ModelProfileMatches']=Object.entries(modelProfile).every(([key,value])=>env[key]===value);
   checks[role+'ChatEnabled']=env.WAKA_CONVERSATION_REPLIES==='1';
   checks[role+'ChatModelMatches']=env.WAKA_MODEL_CHAT===modelProfile.WAKA_MODEL_CHAT;
@@ -97,7 +98,7 @@ export function auditProductionRelease({outputs,expected,read}){
    checks.cleanupRegionMatches=env.ATTACHMENTS_REGION==='us-west-2';
    checks.cleanupNoSignupSecrets=['WAKA_TURNSTILE_SECRET','WAKA_TURNSTILE_SITE_KEY','WAKA_SIGNUP_ADMISSION'].every(key=>env[key]===undefined);
    checks.signupAdmissionIsolated=checks.signupAdmissionIsolated===true&&checks.cleanupNoSignupSecrets;
-   checks.cleanupNoModelKeys=!env.OPENROUTER_API_KEY&&!env.GEMINI_API_KEY&&!env.OPENAI_API_KEY;
+   checks.cleanupNoModelKeys=!env.OPENROUTER_API_KEY&&!env.GEMINI_API_KEY&&!env.OPENAI_API_KEY&&!env.ANTHROPIC_API_KEY&&!env.SST_RESOURCE_AnthropicApiKey&&!env.SST_RESOURCE_OpenAiApiKey;
    checks.cleanupIsolated=['cleanupFunctionBinding','cleanupStackIdentity','cleanupTimeout','cleanupDatabaseMatches','cleanupBucketMatches','cleanupRegionMatches','cleanupNoModelKeys','cleanupNoSignupSecrets'].every(key=>checks[key]===true);
   }
   if(checks.redrive){
@@ -112,7 +113,7 @@ export function auditProductionRelease({outputs,expected,read}){
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  try{
   const outputs=readAuditOutputs();
-  const report=auditProductionRelease({outputs,expected:{database:process.env.DB_CONNECTION_URL,openRouter:process.env.OPENROUTER_API_KEY,openAi:process.env.OPENAI_API_KEY,attachments:'waka-production-attachmentsbucket-rceuztkc',vault:'waka-production-vaultbucket-baskzfwm'},read:readAuditAwsJson});
+  const report=auditProductionRelease({outputs,expected:{database:process.env.DB_CONNECTION_URL,openRouter:process.env.OPENROUTER_API_KEY,provider:process.env.WAKA_GENERATION_PROVIDER,anthropic:process.env.ANTHROPIC_API_KEY,openAi:process.env.OPENAI_API_KEY,attachments:'waka-production-attachmentsbucket-rceuztkc',vault:'waka-production-vaultbucket-baskzfwm'},read:readAuditAwsJson});
   printAuditReport(report,'production-release-audit.json');
  }catch(error){printAuditReport(auditFailure('release_audit',error,{actualLatePutExercise:false,externalAlertDeliveryVerified:false,finiteErasureSlaEstablished:false}),'production-release-audit.json');}
 }

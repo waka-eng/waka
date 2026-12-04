@@ -44,6 +44,37 @@ export function getModelExchangeTimeoutMs(): number {
 /** Statuses the Response constructor refuses a body for. */
 const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
 
+async function readBoundedBody(response: Response, limit: number): Promise<ArrayBuffer> {
+  const reader = response.body?.getReader();
+  if (!reader) return new ArrayBuffer(0);
+
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      size += chunk.value.byteLength;
+      if (size > limit) {
+        void reader.cancel().catch(() => {});
+        throw new Error('Model response exceeded the byte limit');
+      }
+      chunks.push(chunk.value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const body = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return body.buffer;
+}
+
+
 /**
  * Bound every provider round-trip. Abort is not enough on its own because an
  * injected or non-conforming fetch implementation may ignore the signal, so
@@ -63,15 +94,23 @@ export async function fetchModelWithTimeout(
   timeoutMs = getModelRequestTimeoutMs(),
   exchangeTimeoutMs = Math.max(getModelExchangeTimeoutMs(), getModelRequestTimeoutMs()),
   label?:string,
+  responsePolicy?: { maxBytes: number; skipErrorBody?: boolean },
 ): Promise<Response> {
   const started=performance.now();let google=false,usageRecorded=false,operation=label??'other';
   try{const url=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url);google=url.hostname==='generativelanguage.googleapis.com';
     if(!label&&url.pathname.endsWith(':embedContent'))operation='embedding';}catch{/* Unknown destinations carry no provider attribution. */}
   const controller = new AbortController();
   const upstreamSignal = init.signal;
-  const abortFromUpstream = () => controller.abort(upstreamSignal?.reason);
-  if (upstreamSignal?.aborted) abortFromUpstream();
-  else upstreamSignal?.addEventListener("abort", abortFromUpstream, { once: true });
+  if (upstreamSignal?.aborted) throw new DOMException("Model request aborted", "AbortError");
+  let abortFromUpstream: (() => void) | undefined;
+  const upstreamAbort = upstreamSignal ? new Promise<never>((_, reject) => {
+    abortFromUpstream = () => {
+      controller.abort();
+      reject(new DOMException("Model request aborted", "AbortError"));
+    };
+    upstreamSignal.addEventListener("abort", abortFromUpstream, { once: true });
+  }) : undefined;
+  const abortRaces = upstreamAbort ? [upstreamAbort] : [];
 
   let headerTimer: ReturnType<typeof setTimeout> | undefined;
   let exchangeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -93,9 +132,16 @@ export async function fetchModelWithTimeout(
       fetchFn(input, { ...init, signal: controller.signal }),
       headerDeadline,
       exchangeDeadline,
+      ...abortRaces,
     ]);
     if (headerTimer) clearTimeout(headerTimer);
-    const body = await Promise.race([response.arrayBuffer(), exchangeDeadline]);
+    const skipBody = !response.ok && responsePolicy?.skipErrorBody;
+    if (skipBody) void response.body?.cancel().catch(() => {});
+    const body = skipBody ? new ArrayBuffer(0) : await Promise.race([
+      responsePolicy ? readBoundedBody(response, responsePolicy.maxBytes) : response.arrayBuffer(),
+      exchangeDeadline,
+      ...abortRaces,
+    ]);
     if(google){let usage:unknown=null;try{usage=JSON.parse(new TextDecoder().decode(body));}catch{/* Unpriced remains explicit. */}
       recordModelUsage('gemini',operation,usage,performance.now()-started,response.ok?'received':'http_error');usageRecorded=true;}
     return new Response(NULL_BODY_STATUSES.has(response.status) ? null : body, {
@@ -106,7 +152,7 @@ export async function fetchModelWithTimeout(
   } catch(error){if(google&&!usageRecorded)recordModelUsage('gemini',operation,null,performance.now()-started,'unknown');throw error;} finally {
     if (headerTimer) clearTimeout(headerTimer);
     if (exchangeTimer) clearTimeout(exchangeTimer);
-    upstreamSignal?.removeEventListener("abort", abortFromUpstream);
+    if(abortFromUpstream)upstreamSignal?.removeEventListener("abort", abortFromUpstream);
   }
 }
 

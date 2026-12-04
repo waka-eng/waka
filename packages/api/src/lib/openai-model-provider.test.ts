@@ -2,6 +2,7 @@
  * parsers, capability selection and Responses decoding execute without a key,
  * database or provider. Synthetic credentials/words must never reach logs. */
 import {afterAll,afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
+import {createAnthropicModelProvider} from './anthropic-model-provider.js';
 import {createOpenAiModelProvider} from './openai-model-provider.js';
 import {callOpenAi,openAiRequest} from './openai-http.js';
 import {MODEL_DECLINED,getDefaultModelProvider,setDefaultModelProviderForTests,type ModelProvider} from './model-provider.js';
@@ -11,6 +12,7 @@ beforeEach(()=>{
   fetchMock.mockReset();write.mockImplementation(()=>true);vi.stubGlobal('fetch',fetchMock);
   vi.stubEnv('OPENAI_API_KEY','SYNTHETIC_OPENAI_KEY');vi.stubEnv('OPENROUTER_API_KEY','SYNTHETIC_OR_KEY');
   vi.stubEnv('WAKA_GENERATION_PROVIDER','openai');
+  vi.stubEnv('ANTHROPIC_API_KEY','SYNTHETIC_ANTHROPIC_KEY');
   for(const k of ['CHAT','EXTRACT','SUPPORT','JUDGE','REFLECT','SYNTHESIZE','TOP_OF_MIND_REVIEW','PRINCIPLES','PRINCIPLE_JUDGE','ROUTE','IMAGE'])vi.stubEnv('WAKA_MODEL_'+k,'');
   setDefaultModelProviderForTests(null);write.mockClear();
 });
@@ -32,6 +34,10 @@ const cases:Array<[string,(p:ModelProvider)=>Promise<unknown>,unknown,string?,nu
   ['support',p=>p.assessSignalSupport({sources:[{id:'a',kind:'inspiration',text:source.text}],claims:[{signalId:'s',statement:source.text}]}),{assessments:[{signalId:'s',verdict:'supported',sourceIds:['a']}]}],
   ['matching',p=>p.judgeSignalMatch({...locale,candidateStatement:source.text,existingStatement:source.text}),{relation:'independent'}],
   ['synthesis',p=>p.synthesizeTopOfMind({...profile,signals:[],lockedEntries:[],currentEntries:[],recentFeedback:[],provisional:true}),{entries:[],noChange:true},'gpt-6.1-sol'],
+  ['hunch',p=>p.writeHunch!({...locale,saves:[{id:'a',text:'',prompt:null,material:'Image: a smaller test on the workbench.'}],declined:[]}),
+    {hunch:'What could a smaller test show?',inspirationIds:['a']},'gpt-6.1-sol'],
+  ['save reaction',p=>p.reactToSave!({...locale,save:{id:'a',savedOn:'2026-11-28',material:source.text},recent:[],earlierCount:0}),
+    {line:'Small tests can make the next choice clearer.',anchor:'small tests',connectsTo:[]},'gpt-6.1-terra',200],
   // The reviewer and the reading judge run on the strong model, at low effort (2026-11-28).
   ['publication review',p=>p.reviewTopOfMind({...locale,entries:[],inspirations:[]}),{entries:[]},'gpt-6.1-sol',2400],
   ['reading judge',p=>p.judgeTopOfMindCandidates!({...locale,candidates:[{body:'A reading.',saveIds:['a']}],saves:[{id:'a',material:'saved 2026-11-01 · note'}]}),
@@ -46,7 +52,7 @@ describe('all native task paths retain real output contracts',()=>{
     fetchMock.mockResolvedValueOnce(response(payload,model));await invoke(createOpenAiModelProvider());
     expect(fetchMock).toHaveBeenCalledOnce();const [url,init]=fetchMock.mock.calls[0];
     expect(url).toBe('https://api.openai.com/v1/responses');expect(init.headers.Authorization).toBe('Bearer SYNTHETIC_OPENAI_KEY');
-    const body=JSON.parse(init.body);expect(body).toMatchObject({model,store:false,stream:false,max_output_tokens:cap,reasoning:{effort:_name==='synthesis'?'medium':'low'}});
+    const body=JSON.parse(init.body);expect(body).toMatchObject({model,store:false,stream:false,max_output_tokens:cap,reasoning:{effort:['synthesis','hunch'].includes(_name)?'medium':'low'}});
     for(const key of ['temperature','top_p','tools','previous_response_id','conversation','metadata'])expect(body).not.toHaveProperty(key);
     const logs=write.mock.calls.map(x=>String(x[0])).filter(x=>x.startsWith('{')).map(x=>JSON.parse(x));
     const usage=logs.find(x=>x.event==='model_usage');expect(usage).toMatchObject({Provider:'openai',UnpricedRequests:1,costStatus:'unknown',inputTokens:25,outputTokens:8,reasoningTokens:3,cachedInputTokens:4});
@@ -125,4 +131,48 @@ it('rejects a single-target reply to a paired native judgment', async () => {
   await expect(createOpenAiModelProvider().judgeSignalMatch({ ...locale, candidateStatement: 'A',
     existingStatement: 'B', alternativeStatement: 'C' })).rejects.toThrow('signal match judgement');
   expect(fetchMock).toHaveBeenCalledOnce();
+});
+
+
+it('provides the reading candidate judge and review on both OpenAI and Anthropic',()=>{
+  expect(createOpenAiModelProvider().judgeTopOfMindCandidates).toBeTypeOf('function');
+  expect(createAnthropicModelProvider().judgeTopOfMindCandidates).toBeTypeOf('function');
+  expect(createAnthropicModelProvider().reviewTopOfMind).toBeTypeOf('function');
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it.each(cases)('uses the same %s prompt, parser, and Sol->Opus / Terra->Sonnet split in the direct Claude transport',async(name,invoke,payload,nativeModel='gpt-6.1-terra',cap=8192)=>{
+  const claudeModel = nativeModel === 'gpt-6.1-sol' ? 'claude-opus-5-5' : 'claude-sonnet-5-5';
+  const claudeThinking = claudeModel === 'claude-opus-5-5' ? {type:'adaptive'} : {type:'between_tools'};
+  fetchMock.mockResolvedValueOnce(response(payload,nativeModel));
+  const baseline = await invoke(createOpenAiModelProvider());
+  fetchMock.mockResolvedValueOnce(Response.json({
+    type:'message',role:'assistant',model:claudeModel,stop_reason:'end_turn',
+    content:[{type:'text',text:JSON.stringify(payload)}],
+    usage:{input_tokens:18,cache_read_input_tokens:3,cache_creation_input_tokens:4,output_tokens:8,output_tokens_details:{thinking_tokens:2},cost:999},
+  }));
+  expect(await invoke(createAnthropicModelProvider())).toEqual(baseline);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  const [url,init]=fetchMock.mock.calls[1]!;
+  expect(url).toBe('https://api.anthropic.com/v1/messages');
+  expect(init).toMatchObject({method:'POST',redirect:'error',headers:{
+    'x-api-key':'SYNTHETIC_ANTHROPIC_KEY','anthropic-version':'2026-10-21',
+  }});
+  const ref=JSON.parse(fetchMock.mock.calls[0]![1].body);
+  const body=JSON.parse(init.body);
+  expect(body).toMatchObject({model:claudeModel,stream:false,max_tokens:cap,thinking:claudeThinking,
+    output_config:{effort:['synthesis','hunch'].includes(name)?'medium':'low',format:{type:'json_schema',schema:{type:'object',additionalProperties:false}}},
+    system:ref.input.filter((row:{role:string})=>row.role==='system').at(-1).content[0].text,
+    messages:[{role:'user',content:[{type:'text',text:ref.input.find((row:{role:string})=>row.role==='user').content[0].text}]}],
+  });
+  expect(Object.keys(body).sort()).toEqual(['max_tokens','messages','model','output_config','stream','system','thinking']);
+  const logs=write.mock.calls.map(([line])=>String(line)).filter(line=>line.startsWith('{')).map(line=>JSON.parse(line));
+  const anthropic=logs.filter(row=>row.Provider==='anthropic');
+  expect(anthropic).toHaveLength(2);
+  expect(anthropic[0]).toMatchObject({event:'model_usage',model:claudeModel,ModelRequests:1,UnpricedRequests:1,costStatus:'unknown',
+    inputTokens:25,cachedInputTokens:3,cacheCreationInputTokens:4,outputTokens:8,reasoningTokens:2});
+  expect(anthropic[0]).not.toHaveProperty('_aws');
+  expect(anthropic[0]).not.toHaveProperty('CostUsd');
+  expect(anthropic[1]).toMatchObject({event:'model_result',model:claudeModel,outcome:'accepted'});
+  expect(JSON.stringify(anthropic)).not.toMatch(/SYNTHETIC_|small tests before/);
 });
