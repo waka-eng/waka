@@ -141,9 +141,14 @@ it('provides the reading candidate judge and review on both OpenAI and Anthropic
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
-it.each(cases)('uses the same %s prompt, parser, and Sol->Opus / Terra->Sonnet split in the direct Claude transport',async(name,invoke,payload,nativeModel='gpt-6.1-terra',cap=8192)=>{
-  const claudeModel = nativeModel === 'gpt-6.1-sol' ? 'claude-opus-5-5' : 'claude-sonnet-5-5';
-  const claudeThinking = claudeModel === 'claude-opus-5-5' ? {type:'adaptive'} : {type:'between_tools'};
+const claudeTier = (name: string) =>
+  ['synthesis', 'hunch'].includes(name) ? 'claude-opus-5-5' :
+  ['publication review', 'reading judge', 'principles', 'grounding'].includes(name) ? 'claude-sonnet-5-5' :
+  'claude-haiku-5-5';
+
+it.each(cases)('uses the same %s prompt, parser, and 3-tier Opus/Sonnet/Haiku split in the direct Claude transport',async(name,invoke,payload,nativeModel='gpt-6.1-terra',cap=8192)=>{
+  const claudeModel = claudeTier(name);
+  const claudeThinking = claudeModel === 'claude-sonnet-5-5' ? {type:'between_tools'} : {type:'adaptive'};
   fetchMock.mockResolvedValueOnce(response(payload,nativeModel));
   const baseline = await invoke(createOpenAiModelProvider());
   fetchMock.mockResolvedValueOnce(Response.json({
@@ -162,7 +167,7 @@ it.each(cases)('uses the same %s prompt, parser, and Sol->Opus / Terra->Sonnet s
   const body=JSON.parse(init.body);
   expect(body).toMatchObject({model:claudeModel,stream:false,max_tokens:cap,thinking:claudeThinking,
     output_config:{effort:['synthesis','hunch'].includes(name)?'medium':'low',format:{type:'json_schema',schema:{type:'object',additionalProperties:false}}},
-    system:ref.input.filter((row:{role:string})=>row.role==='system').at(-1).content[0].text,
+    system:[{type:'text',text:ref.input.filter((row:{role:string})=>row.role==='system').at(-1).content[0].text,cache_control:{type:'ephemeral'}}],
     messages:[{role:'user',content:[{type:'text',text:ref.input.find((row:{role:string})=>row.role==='user').content[0].text}]}],
   });
   expect(Object.keys(body).sort()).toEqual(['max_tokens','messages','model','output_config','stream','system','thinking']);
