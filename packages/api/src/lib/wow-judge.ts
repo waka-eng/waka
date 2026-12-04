@@ -486,7 +486,7 @@ export function readingFailed(judgement: Pick<ReadingJudgement, 'hardFails'>): b
  * a transport.
  */
 export async function createStrongestReadingJudge(env: Record<string, string | undefined> = process.env): Promise<ReadingJudge> {
-  const [{ configuredGenerationProvider, GPT_SOL }, { MODEL_DECLINED }] = await Promise.all([
+  const [{ configuredGenerationProvider, CLAUDE_OPUS, GPT_SOL }, { MODEL_DECLINED }] = await Promise.all([
     import('./model-routing.js'), import('./model-provider.js'),
   ]);
   const answered = (payload: unknown) => {
@@ -504,6 +504,31 @@ export async function createStrongestReadingJudge(env: Record<string, string | u
         { role: 'user', content: [{ type: 'input_text', text: prompt.user }] },
       ],
     }, 'reading judge')));
+  }
+  if (configuredGenerationProvider() === 'anthropic') {
+    if (!env.ANTHROPIC_API_KEY?.trim()) throw new Error('The reading judge needs ANTHROPIC_API_KEY in the environment');
+    const { callAnthropicText } = await import('./anthropic-http.js');
+    const score = { type: 'INTEGER', minimum: 0, maximum: 2 };
+    const responseSchema = {
+      type: 'OBJECT',
+      required: ['scores', 'decisiveClaimSupported', 'hardFails', 'truthHits', 'rationale'],
+      properties: {
+        scores: {
+          type: 'OBJECT',
+          required: [...READING_CRITERIA],
+          properties: Object.fromEntries(READING_CRITERIA.map(criterion => [criterion, score])),
+        },
+        decisiveClaimSupported: { type: 'BOOLEAN' },
+        hardFails: { type: 'ARRAY', maxItems: 10, items: { type: 'STRING' } },
+        truthHits: { type: 'ARRAY', maxItems: 10, items: { type: 'STRING' } },
+        rationale: { type: 'STRING', maxLength: 1200 },
+      },
+    };
+    return createModelReadingJudge(CLAUDE_OPUS, async prompt => answered(await callAnthropicText('synthesize', {
+      systemInstruction: { parts: [{ text: prompt.system }] },
+      contents: [{ parts: [{ text: prompt.user }] }],
+      generationConfig: { maxOutputTokens: 2048, responseSchema },
+    }, 'reading judge', { apiKey: env.ANTHROPIC_API_KEY })));
   }
   if (!env.OPENROUTER_API_KEY?.trim()) throw new Error('The reading judge needs OPENROUTER_API_KEY in the environment');
   const { callOpenRouter } = await import('./openrouter-http.js');

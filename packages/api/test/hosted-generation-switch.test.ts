@@ -41,13 +41,20 @@ it.each(['development', 'production'])('selects Claude only after saving the key
 });
 
 it('keeps the two hosted profiles exclusive, including linked secrets', () => {
-  expect(hostedModelProfile().WAKA_GENERATION_PROVIDER).toBe('openai');
+  const openAi = hostedModelProfile();
+  expect(openAi.WAKA_GENERATION_PROVIDER).toBe('openai');
   expect(() => hostedModelProfile('unexpected')).toThrow();
   const profile = hostedModelProfile('anthropic');
+  expect(Object.keys(profile).sort()).toEqual(Object.keys(openAi).sort());
   expect(profile.WAKA_AUDIO_PROVIDER).toBe('openrouter');
   for (const [name, pin] of Object.entries(profile)) {
-    if (name.startsWith('WAKA_MODEL_')) expect(pin).toBe(profile.WAKA_ANTHROPIC_MODEL);
+    if (name.startsWith('WAKA_MODEL_')) {
+      expect(pin).toBe(openAi[name as keyof typeof openAi] === 'gpt-6.1-sol' ? 'claude-opus-5-5' : 'claude-sonnet-5-5');
+    }
   }
+  expect(profile.WAKA_MODEL_SYNTHESIZE).toBe('claude-opus-5-5');
+  expect(profile.WAKA_MODEL_TOP_OF_MIND_REVIEW).toBe('claude-opus-5-5');
+  expect(profile.WAKA_MODEL_CHAT).toBe('claude-sonnet-5-5');
   const expected = { provider: 'anthropic', anthropic: key, openAi: 'old' };
   expect(generationKeyMatches({ANTHROPIC_API_KEY: key}, expected)).toBe(true);
   for (const deployed of [{OPENAI_API_KEY:'old'}, {ANTHROPIC_API_KEY:key,OPENAI_API_KEY:'old'},

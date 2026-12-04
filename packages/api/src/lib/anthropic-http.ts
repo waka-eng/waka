@@ -1,7 +1,7 @@
 import { fetchModelWithTimeout, ModelRequestTimeoutError } from './gemini-http.js';
 import { toJsonSchema, type GeminiShapedRequest, type GeminiShapedSchema } from './generation-schema.js';
 import { MODEL_DECLINED } from './model-provider.js';
-import { ModelConfigurationError, nativeAnthropicTask, type GenerationTask } from './model-routing.js';
+import { CLAUDE_OPUS, ModelConfigurationError, nativeAnthropicTask, type GenerationTask } from './model-routing.js';
 import { recordModelUsage } from './model-usage.js';
 
 const MESSAGES_URL = 'https://api.anthropic.com/v1/messages';
@@ -88,7 +88,8 @@ async function callMessages(task: GenerationTask, system: string, content: Conte
   const request = {
     model, max_tokens: maxTokens, stream: false,
     ...(system ? {system} : {}), messages: [{role:'user',content}],
-    thinking: {type:'between_tools'},
+    // Opus 5.5 supports adaptive thinking only; Sonnet 5.5 supports between_tools.
+    thinking: model === CLAUDE_OPUS ? { type: 'adaptive' } : { type: 'between_tools' },
     output_config: {effort,format:{type:'json_schema',schema:structuredSchema(schema)}},
   };
   const started = performance.now();

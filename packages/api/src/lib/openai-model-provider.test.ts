@@ -12,7 +12,7 @@ beforeEach(()=>{
   fetchMock.mockReset();write.mockImplementation(()=>true);vi.stubGlobal('fetch',fetchMock);
   vi.stubEnv('OPENAI_API_KEY','SYNTHETIC_OPENAI_KEY');vi.stubEnv('OPENROUTER_API_KEY','SYNTHETIC_OR_KEY');
   vi.stubEnv('WAKA_GENERATION_PROVIDER','openai');
-  vi.stubEnv('ANTHROPIC_API_KEY','SYNTHETIC_ANTHROPIC_KEY');vi.stubEnv('WAKA_ANTHROPIC_MODEL','');
+  vi.stubEnv('ANTHROPIC_API_KEY','SYNTHETIC_ANTHROPIC_KEY');
   for(const k of ['CHAT','EXTRACT','SUPPORT','JUDGE','REFLECT','SYNTHESIZE','TOP_OF_MIND_REVIEW','PRINCIPLES','PRINCIPLE_JUDGE','ROUTE','IMAGE'])vi.stubEnv('WAKA_MODEL_'+k,'');
   setDefaultModelProviderForTests(null);write.mockClear();
 });
@@ -134,18 +134,20 @@ it('rejects a single-target reply to a paired native judgment', async () => {
 });
 
 
-it('keeps the reading candidate judge on OpenAI and Claude on single-candidate review',()=>{
+it('provides the reading candidate judge and review on both OpenAI and Anthropic',()=>{
   expect(createOpenAiModelProvider().judgeTopOfMindCandidates).toBeTypeOf('function');
-  expect(createAnthropicModelProvider().judgeTopOfMindCandidates).toBeUndefined();
+  expect(createAnthropicModelProvider().judgeTopOfMindCandidates).toBeTypeOf('function');
   expect(createAnthropicModelProvider().reviewTopOfMind).toBeTypeOf('function');
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
-it.each(cases.filter(([name])=>name!=='reading judge'))('uses the same %s prompt and parser in the direct Claude transport',async(name,invoke,payload,nativeModel='gpt-6.1-terra',cap=8192)=>{
+it.each(cases)('uses the same %s prompt, parser, and Sol->Opus / Terra->Sonnet split in the direct Claude transport',async(name,invoke,payload,nativeModel='gpt-6.1-terra',cap=8192)=>{
+  const claudeModel = nativeModel === 'gpt-6.1-sol' ? 'claude-opus-5-5' : 'claude-sonnet-5-5';
+  const claudeThinking = claudeModel === 'claude-opus-5-5' ? {type:'adaptive'} : {type:'between_tools'};
   fetchMock.mockResolvedValueOnce(response(payload,nativeModel));
   const baseline = await invoke(createOpenAiModelProvider());
   fetchMock.mockResolvedValueOnce(Response.json({
-    type:'message',role:'assistant',model:'claude-sonnet-5-5',stop_reason:'end_turn',
+    type:'message',role:'assistant',model:claudeModel,stop_reason:'end_turn',
     content:[{type:'text',text:JSON.stringify(payload)}],
     usage:{input_tokens:18,cache_read_input_tokens:3,cache_creation_input_tokens:4,output_tokens:8,output_tokens_details:{thinking_tokens:2},cost:999},
   }));
@@ -158,8 +160,8 @@ it.each(cases.filter(([name])=>name!=='reading judge'))('uses the same %s prompt
   }});
   const ref=JSON.parse(fetchMock.mock.calls[0]![1].body);
   const body=JSON.parse(init.body);
-  expect(body).toMatchObject({model:'claude-sonnet-5-5',stream:false,max_tokens:cap,thinking:{type:'between_tools'},
-    output_config:{effort:name==='synthesis'?'medium':'low',format:{type:'json_schema',schema:{type:'object',additionalProperties:false}}},
+  expect(body).toMatchObject({model:claudeModel,stream:false,max_tokens:cap,thinking:claudeThinking,
+    output_config:{effort:['synthesis','hunch'].includes(name)?'medium':'low',format:{type:'json_schema',schema:{type:'object',additionalProperties:false}}},
     system:ref.input.filter((row:{role:string})=>row.role==='system').at(-1).content[0].text,
     messages:[{role:'user',content:[{type:'text',text:ref.input.find((row:{role:string})=>row.role==='user').content[0].text}]}],
   });
@@ -167,10 +169,10 @@ it.each(cases.filter(([name])=>name!=='reading judge'))('uses the same %s prompt
   const logs=write.mock.calls.map(([line])=>String(line)).filter(line=>line.startsWith('{')).map(line=>JSON.parse(line));
   const anthropic=logs.filter(row=>row.Provider==='anthropic');
   expect(anthropic).toHaveLength(2);
-  expect(anthropic[0]).toMatchObject({event:'model_usage',ModelRequests:1,UnpricedRequests:1,costStatus:'unknown',
+  expect(anthropic[0]).toMatchObject({event:'model_usage',model:claudeModel,ModelRequests:1,UnpricedRequests:1,costStatus:'unknown',
     inputTokens:25,cachedInputTokens:3,cacheCreationInputTokens:4,outputTokens:8,reasoningTokens:2});
   expect(anthropic[0]).not.toHaveProperty('_aws');
   expect(anthropic[0]).not.toHaveProperty('CostUsd');
-  expect(anthropic[1]).toMatchObject({event:'model_result',outcome:'accepted'});
+  expect(anthropic[1]).toMatchObject({event:'model_result',model:claudeModel,outcome:'accepted'});
   expect(JSON.stringify(anthropic)).not.toMatch(/SYNTHETIC_|small tests before/);
 });

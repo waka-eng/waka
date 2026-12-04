@@ -123,6 +123,9 @@ it('verifies Claude on all three production consumers and rejects an inactive cr
  expect(report.passed).toBe(true);
  for(const role of ['api','worker','principleRefresh']) expect(report.checks[role+'AnthropicMatches']).toBe(true);
  expect(JSON.stringify(report)).not.toContain('PRIVATE_CLAUDE');
+ f.env.WAKA_MODEL_SYNTHESIZE='claude-sonnet-5-5';
+ expect(auditProductionRelease(f).passed).toBe(false);
+ f.env.WAKA_MODEL_SYNTHESIZE='claude-opus-5-5';
  f.env.OPENAI_API_KEY='PRIVATE_OLD';
  expect(auditProductionRelease(f).passed).toBe(false);
 });

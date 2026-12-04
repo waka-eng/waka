@@ -53,7 +53,7 @@ export function createDirectModelProvider(
     ...(pinnedModel ? { pinnedModel } : {}),
     answerConversation:input=>ask('chat','conversation reply','conversation_reply',buildConversationReplyRequest(input),value=>parseConversationReply(value,input)),
     askReflectionQuestion:input=>ask('reflect','reflection follow-up','reflection_question',buildReflectionQuestionRequest(input),value=>parseReflectionQuestion(value,input)),
-    writeHunch:input=>ask(name==='openai'?'synthesize':'reflect','hunch','hunch',buildHunchRequest(input),value=>parseHunch(value,input)),
+    writeHunch:input=>ask('synthesize','hunch','hunch',buildHunchRequest(input),value=>parseHunch(value,input)),
     reactToSave:input=>ask('reflect','save reaction','save_reaction',buildSaveReactionRequest(input),parseSaveReaction),
     askReviewQuestion:input=>ask('reflect','review question','review_question',buildReviewQuestionRequest(input),value=>parseReviewQuestion(value,input)),
     deriveReviewAnswer:input=>ask('extract','review derivation','review_derivation',buildReviewAnswerDerivationRequest(input),value=>parseReviewAnswerDerivation(value,input)),
@@ -69,10 +69,8 @@ export function createDirectModelProvider(
       if(!input.comparison)return reviewed;
       return ask('judge','top-of-mind comparison','top_of_mind_comparison',buildTopOfMindComparisonRequest(input,reviewed),value=>applyTopOfMindComparison(input,reviewed,value));
     },
-    ...(name==='openai'?{
-      judgeTopOfMindCandidates:(input:TopOfMindJudgeInput)=>ask('review','top-of-mind judge','top_of_mind_judge',
-        buildTopOfMindJudgeRequest(input),value=>parseTopOfMindJudge(value,input)),
-    }:{}),
+    judgeTopOfMindCandidates:(input:TopOfMindJudgeInput)=>ask('review','top-of-mind judge','top_of_mind_judge',
+      buildTopOfMindJudgeRequest(input),value=>parseTopOfMindJudge(value,input)),
     distillPrinciples:input=>ask('principles','principle distillation','principles',buildPrincipleDistillRequest(input),value=>parseDistilledPrinciples(value,input),()=>({candidates:[]}),
       input.firstPrinciple?firstPrincipleOutput:undefined),
     assessPrincipleGrounding:input=>ask('principles','principle grounding','principle_grounding',buildPrincipleGroundingRequest(input),value=>parsePrincipleGrounding(value,input)),
