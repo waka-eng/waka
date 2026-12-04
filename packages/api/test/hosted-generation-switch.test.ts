@@ -47,14 +47,20 @@ it('keeps the two hosted profiles exclusive, including linked secrets', () => {
   const profile = hostedModelProfile('anthropic');
   expect(Object.keys(profile).sort()).toEqual(Object.keys(openAi).sort());
   expect(profile.WAKA_AUDIO_PROVIDER).toBe('openrouter');
-  for (const [name, pin] of Object.entries(profile)) {
-    if (name.startsWith('WAKA_MODEL_')) {
-      expect(pin).toBe(openAi[name as keyof typeof openAi] === 'gpt-6.1-sol' ? 'claude-opus-5-5' : 'claude-sonnet-5-5');
-    }
-  }
-  expect(profile.WAKA_MODEL_SYNTHESIZE).toBe('claude-opus-5-5');
-  expect(profile.WAKA_MODEL_TOP_OF_MIND_REVIEW).toBe('claude-opus-5-5');
-  expect(profile.WAKA_MODEL_CHAT).toBe('claude-sonnet-5-5');
+  expect(profile).toMatchObject({
+    WAKA_GENERATION_PROVIDER: 'anthropic',
+    WAKA_MODEL_SYNTHESIZE: 'claude-opus-5-5',
+    WAKA_MODEL_TOP_OF_MIND_REVIEW: 'claude-sonnet-5-5',
+    WAKA_MODEL_PRINCIPLES: 'claude-sonnet-5-5',
+    WAKA_MODEL_CHAT: 'claude-haiku-5-5',
+    WAKA_MODEL_EXTRACT: 'claude-haiku-5-5',
+    WAKA_MODEL_SUPPORT: 'claude-haiku-5-5',
+    WAKA_MODEL_JUDGE: 'claude-haiku-5-5',
+    WAKA_MODEL_REFLECT: 'claude-haiku-5-5',
+    WAKA_MODEL_PRINCIPLE_JUDGE: 'claude-haiku-5-5',
+    WAKA_MODEL_ROUTE: 'claude-haiku-5-5',
+    WAKA_MODEL_IMAGE: 'claude-haiku-5-5',
+  });
   const expected = { provider: 'anthropic', anthropic: key, openAi: 'old' };
   expect(generationKeyMatches({ANTHROPIC_API_KEY: key}, expected)).toBe(true);
   for (const deployed of [{OPENAI_API_KEY:'old'}, {ANTHROPIC_API_KEY:key,OPENAI_API_KEY:'old'},

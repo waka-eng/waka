@@ -7,10 +7,10 @@ import {createAnthropicModelProvider} from './anthropic-model-provider.js';
 import {describeImage} from './image-description.js';
 import {getDefaultModelProvider, MODEL_DECLINED, setDefaultModelProviderForTests} from './model-provider.js';
 
+const HAIKU = 'claude-haiku-5-5';
 const SONNET = 'claude-sonnet-5-5';
-const OPUS = 'claude-opus-5-5';
 const fetchFn = vi.fn<typeof fetch>();
-const mockMessage = (payload: unknown, patch: Record<string,unknown> = {}, model = SONNET) => Response.json({
+const mockMessage = (payload: unknown, patch: Record<string,unknown> = {}, model = HAIKU) => Response.json({
   type:'message',role:'assistant',model,stop_reason:'end_turn',
   content:[{type:'text',text:JSON.stringify(payload)}],...patch,
 });
@@ -53,7 +53,7 @@ describe('the explicit Claude route',()=>{
     vi.stubEnv('ANTHROPIC_API_KEY','');
     await expect(getDefaultModelProvider()).rejects.toThrow('requires ANTHROPIC_API_KEY');
     vi.stubEnv('ANTHROPIC_API_KEY','PRIVATE_SYNTHETIC_KEY');
-    vi.stubEnv('WAKA_MODEL_CHAT','anthropic/'+SONNET);
+    vi.stubEnv('WAKA_MODEL_CHAT','anthropic/'+HAIKU);
     await expect(getDefaultModelProvider()).rejects.toThrow('Unsupported native Anthropic task model');
     vi.stubEnv('WAKA_MODEL_CHAT','');
     vi.stubEnv('WAKA_MODEL_SYNTHESIZE','gpt-6.1-sol');
@@ -85,7 +85,7 @@ describe('the explicit Claude route',()=>{
 
   it('keeps the native first-Principle direct evidence union and parser in use',async()=>{
     const input={preferredLocale,profileId:'profile',firstPrinciple:true as const,signals:[],currentEntries:[],currentPrinciples:[]};
-    fetchFn.mockResolvedValueOnce(mockMessage({candidates:[]}));
+    fetchFn.mockResolvedValueOnce(mockMessage({candidates:[]},{},SONNET));
     expect(await createAnthropicModelProvider().distillPrinciples(input)).toEqual({candidates:[]});
     const schema=JSON.parse(String(fetchFn.mock.calls[0]![1]?.body)).output_config.format.schema;
     const candidates=schema.properties.candidates;
@@ -101,18 +101,18 @@ describe('the explicit Claude route',()=>{
       {body:'synthetic second',inspirationIds:['a','b']},
     ],inspirations:[{id:'a',text:'synthetic material one',truncated:false},{id:'b',text:'synthetic material two',truncated:false}]};
     const verdict={languageMatches:true,grounded:true,synthesized:true,specific:true,supportingInspirationIds:['a','b']};
-    fetchFn.mockResolvedValueOnce(mockMessage({entries:[{index:0,...verdict},{index:1,...verdict}]},{},OPUS))
+    fetchFn.mockResolvedValueOnce(mockMessage({entries:[{index:0,...verdict},{index:1,...verdict}]},{},SONNET))
       .mockResolvedValueOnce(mockMessage({coverage:[
         {index:0,coveredByIndices:[1],coveredByLeadingEntry:true},{index:1,coveredByIndices:[],coveredByLeadingEntry:false},
-      ]},{},SONNET));
+      ]},{},HAIKU));
     const result=await createAnthropicModelProvider().reviewTopOfMind(input);
     expect(result.entries[0]).toMatchObject({coveredByIndices:[1],coveredByLeadingEntry:true,leadingEntryIndex:1});
     expect(fetchFn).toHaveBeenCalledTimes(2);
     expect(fetchFn.mock.calls.every(([url])=>url==='https://api.anthropic.com/v1/messages')).toBe(true);
     const reviewBody=JSON.parse(String(fetchFn.mock.calls[0]![1]?.body));
     const compareBody=JSON.parse(String(fetchFn.mock.calls[1]![1]?.body));
-    expect(reviewBody).toMatchObject({model:OPUS,thinking:{type:'adaptive'},output_config:{effort:'low'}});
-    expect(compareBody).toMatchObject({model:SONNET,thinking:{type:'between_tools'},max_tokens:1800,output_config:{effort:'low'}});
+    expect(reviewBody).toMatchObject({model:SONNET,thinking:{type:'between_tools'},output_config:{effort:'low'}});
+    expect(compareBody).toMatchObject({model:HAIKU,thinking:{type:'adaptive'},max_tokens:1800,output_config:{effort:'low'}});
   });
 });
 

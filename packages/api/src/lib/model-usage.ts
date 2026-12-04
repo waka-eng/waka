@@ -33,7 +33,7 @@ export function recordModelUsage(provider:'openrouter'|'gemini'|'openai'|'anthro
     // Anthropic reports uncached input, cache reads and cache writes separately.
     // Emit log-only, as for OpenAI. Tokens do not establish billed cost.
     emitOperationalMetric({event:'model_usage',Stage:stage,Provider:'anthropic',operation:operations[label]??'other',outcome,
-      model:details&&[anthropicProfile.sonnet,anthropicProfile.opus].includes(details.model) ? details.model : 'other',
+      model:details&&[anthropicProfile.haiku,anthropicProfile.sonnet,anthropicProfile.opus].includes(details.model) ? details.model : 'other',
       reasoning:details&&['low','medium'].includes(details.reasoning) ? details.reasoning : 'unknown',
       result:details&&directResults.includes(details.result) ? details.result : 'unknown',
       ModelRequests:1,UnpricedRequests:1,costStatus:'unknown',
