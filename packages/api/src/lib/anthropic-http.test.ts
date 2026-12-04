@@ -7,10 +7,11 @@ import {createAnthropicModelProvider} from './anthropic-model-provider.js';
 import {describeImage} from './image-description.js';
 import {getDefaultModelProvider, MODEL_DECLINED, setDefaultModelProviderForTests} from './model-provider.js';
 
-const MODEL = 'claude-sonnet-5-5';
+const SONNET = 'claude-sonnet-5-5';
+const OPUS = 'claude-opus-5-5';
 const fetchFn = vi.fn<typeof fetch>();
-const mockMessage = (payload: unknown, patch: Record<string,unknown> = {}) => Response.json({
-  type:'message',role:'assistant',model:MODEL,stop_reason:'end_turn',
+const mockMessage = (payload: unknown, patch: Record<string,unknown> = {}, model = SONNET) => Response.json({
+  type:'message',role:'assistant',model,stop_reason:'end_turn',
   content:[{type:'text',text:JSON.stringify(payload)}],...patch,
 });
 const preferredLocale = 'ko-KR' as const;
@@ -30,7 +31,9 @@ beforeEach(()=>{
   vi.stubEnv('OPENROUTER_API_KEY','RETAINED_SYNTHETIC_KEY');
   vi.stubEnv('OPENAI_API_KEY','ALTERNATE_SYNTHETIC_KEY');
   vi.stubEnv('WAKA_GENERATION_PROVIDER','anthropic');
-  vi.stubEnv('WAKA_ANTHROPIC_MODEL','');
+  for (const k of ['CHAT','EXTRACT','SUPPORT','JUDGE','REFLECT','SYNTHESIZE','TOP_OF_MIND_REVIEW','PRINCIPLES','PRINCIPLE_JUDGE','ROUTE','IMAGE']) {
+    vi.stubEnv('WAKA_MODEL_'+k,'');
+  }
   setDefaultModelProviderForTests(null);
 });
 afterEach(()=>{
@@ -42,14 +45,20 @@ afterEach(()=>{
 });
 
 describe('the explicit Claude route',()=>{
-  it('pins the native model and requires its own key, even if other keys are present',async()=>{
-    expect(await getDefaultModelProvider()).toMatchObject({name:'anthropic',pinnedModel:MODEL});
+  it('pins the native models per task and requires its own key, even if other keys are present',async()=>{
+    const provider = await getDefaultModelProvider();
+    expect(provider.name).toBe('anthropic');
+    expect(provider.pinnedModel).toBeUndefined();
     setDefaultModelProviderForTests(null);
     vi.stubEnv('ANTHROPIC_API_KEY','');
     await expect(getDefaultModelProvider()).rejects.toThrow('requires ANTHROPIC_API_KEY');
     vi.stubEnv('ANTHROPIC_API_KEY','PRIVATE_SYNTHETIC_KEY');
-    vi.stubEnv('WAKA_ANTHROPIC_MODEL','anthropic/'+MODEL);
-    await expect(getDefaultModelProvider()).rejects.toThrow('Unsupported native Anthropic model');
+    vi.stubEnv('WAKA_MODEL_CHAT','anthropic/'+SONNET);
+    await expect(getDefaultModelProvider()).rejects.toThrow('Unsupported native Anthropic task model');
+    vi.stubEnv('WAKA_MODEL_CHAT','');
+    vi.stubEnv('WAKA_MODEL_SYNTHESIZE','gpt-6.1-sol');
+    await expect(getDefaultModelProvider()).rejects.toThrow('Unsupported native Anthropic task model');
+    vi.stubEnv('WAKA_MODEL_SYNTHESIZE','');
     vi.stubEnv('WAKA_GENERATION_PROVIDER','openai');
     expect((await getDefaultModelProvider()).name).toBe('openai');
     expect(fetchFn).not.toHaveBeenCalled();
@@ -92,15 +101,18 @@ describe('the explicit Claude route',()=>{
       {body:'synthetic second',inspirationIds:['a','b']},
     ],inspirations:[{id:'a',text:'synthetic material one',truncated:false},{id:'b',text:'synthetic material two',truncated:false}]};
     const verdict={languageMatches:true,grounded:true,synthesized:true,supportingInspirationIds:['a','b']};
-    fetchFn.mockResolvedValueOnce(mockMessage({entries:[{index:0,...verdict},{index:1,...verdict}]}))
+    fetchFn.mockResolvedValueOnce(mockMessage({entries:[{index:0,...verdict},{index:1,...verdict}]},{},OPUS))
       .mockResolvedValueOnce(mockMessage({coverage:[
         {index:0,coveredByIndices:[1],coveredByLeadingEntry:true},{index:1,coveredByIndices:[],coveredByLeadingEntry:false},
-      ]}));
+      ]},{},SONNET));
     const result=await createAnthropicModelProvider().reviewTopOfMind(input);
     expect(result.entries[0]).toMatchObject({coveredByIndices:[1],coveredByLeadingEntry:true,leadingEntryIndex:1});
     expect(fetchFn).toHaveBeenCalledTimes(2);
     expect(fetchFn.mock.calls.every(([url])=>url==='https://api.anthropic.com/v1/messages')).toBe(true);
-    expect(JSON.parse(String(fetchFn.mock.calls[1]![1]?.body)).max_tokens).toBe(1800);
+    const reviewBody=JSON.parse(String(fetchFn.mock.calls[0]![1]?.body));
+    const compareBody=JSON.parse(String(fetchFn.mock.calls[1]![1]?.body));
+    expect(reviewBody).toMatchObject({model:OPUS,thinking:{type:'adaptive'},output_config:{effort:'low'}});
+    expect(compareBody).toMatchObject({model:SONNET,thinking:{type:'between_tools'},max_tokens:1800,output_config:{effort:'low'}});
   });
 });
 

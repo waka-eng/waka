@@ -6,6 +6,9 @@ export class ModelConfigurationError extends Error {constructor(message:string){
 export const GPT_TERRA = 'gpt-6.1-terra';
 export const GPT_SOL = 'gpt-6.1-sol';
 export type NativeGptModel = typeof GPT_TERRA | typeof GPT_SOL;
+export const CLAUDE_SONNET = 'claude-sonnet-5-5';
+export const CLAUDE_OPUS = 'claude-opus-5-5';
+export type NativeAnthropicModel = typeof CLAUDE_SONNET | typeof CLAUDE_OPUS;
 export const TEXT_TASK_ENV = {
   chat: 'WAKA_MODEL_CHAT', extract: 'WAKA_MODEL_EXTRACT', support: 'WAKA_MODEL_SUPPORT',
   judge: 'WAKA_MODEL_JUDGE', reflect: 'WAKA_MODEL_REFLECT', synthesize: 'WAKA_MODEL_SYNTHESIZE',
@@ -27,8 +30,10 @@ export function nativeGptTask(task: GenerationTask) {
   return { model, effort: task === 'synthesize' ? 'medium' as const : 'low' as const };
 }
 export function nativeAnthropicTask(task: GenerationTask) {
-  const model = process.env.WAKA_ANTHROPIC_MODEL?.trim() || anthropicProfile.model;
-  if (model !== anthropicProfile.model) throw new ModelConfigurationError('Unsupported native Anthropic model configuration');
+  const envKey = TEXT_TASK_ENV[task];
+  const fallback = modelProfile[envKey] === GPT_SOL ? anthropicProfile.opus : anthropicProfile.sonnet;
+  const model = process.env[envKey]?.trim() || fallback;
+  if (model !== CLAUDE_SONNET && model !== CLAUDE_OPUS) throw new ModelConfigurationError('Unsupported native Anthropic task model configuration');
   return { model, effort: task === 'synthesize' ? 'medium' as const : 'low' as const };
 }
 

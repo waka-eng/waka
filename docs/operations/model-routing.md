@@ -3,7 +3,12 @@
 The default hosted OpenAI task profile is [model-profile.json](../../infra/model-profile.json).
 SST uses it for explicit `development`, `dev` and `production` stages; other
 stages retain their existing selection. A source candidate is not a live rollout.
-OpenAI Responses uses Terra-low for text and supported vision. Sol-medium writes Top of Mind drafts. Sol-low ranks candidates and checks that publication is supported by the cited saves.
+OpenAI Responses uses Terra-low for text and supported vision, Sol-medium for
+Top of Mind drafts, and Sol-low for ranking candidates and mandatory publication
+review. Direct Anthropic Messages mirrors this with Sonnet 5.5
+(`claude-sonnet-5-5`, `between_tools` low effort) for Terra tasks and Opus 5.5
+(`claude-opus-5-5`, adaptive thinking) for Sol tasks (medium effort for Top of
+Mind drafts, low effort for ranking candidates and mandatory publication review).
 The existing prompt builders and application parsers are shared. No tool use,
 streaming, Pro mode, server-side conversation history or automatic paid fallback
 is added. Existing completion caps, human locks, ownership, citations, currentness,
@@ -27,6 +32,9 @@ For OpenAI, task configuration is read from
 the existing `WAKA_MODEL_*` names; native IDs must be `gpt-6.1-terra` or
 `gpt-6.1-sol`, without an OR prefix. Sol never receives disabled reasoning or
 sampling controls; Terra-low tasks also omit sampling controls.
+For Anthropic, task configuration is read from the same `WAKA_MODEL_*` names;
+native IDs must be `claude-sonnet-5-5` or `claude-opus-5-5`, without an OR
+prefix.
 
 SST binds the selected generation credential to the API, BackgroundWorker and PrincipleRefresh. OpenAI uses `OpenAiApiKey` and `OPENAI_API_KEY`. Claude uses `AnthropicApiKey` and `ANTHROPIC_API_KEY`. Web, cleanup, monitoring, probe and budget functions receive no
 model key. Release preflight must establish credential readiness; provider

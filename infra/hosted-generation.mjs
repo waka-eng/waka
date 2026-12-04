@@ -9,9 +9,11 @@ export function hostedModelProfile(provider = 'openai') {
   const tasks = Object.keys(openAiProfile).filter(name => name.startsWith('WAKA_MODEL_'));
   return {
     ...openAiProfile,
-    ...Object.fromEntries(tasks.map(name => [name, claude.model])),
+    ...Object.fromEntries(tasks.map(name => [
+      name,
+      openAiProfile[name] === 'gpt-6.1-sol' ? claude.opus : claude.sonnet,
+    ])),
     WAKA_GENERATION_PROVIDER: 'anthropic',
-    WAKA_ANTHROPIC_MODEL: claude.model,
   };
 }
 

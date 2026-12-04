@@ -11,7 +11,7 @@ import {spawnSync} from 'node:child_process';
 import ts from 'typescript';
 import {hostedModelProfile} from '../../../infra/hosted-generation.mjs';
 import profile from '../../../infra/model-profile.json';
-import {TEXT_TASK_ENV,nativeGptTask} from '../src/lib/model-routing';
+import {TEXT_TASK_ENV,nativeAnthropicTask,nativeGptTask} from '../src/lib/model-routing';
 import {executeAuditCli} from './helpers/audit-cli';
 afterEach(()=>vi.unstubAllEnvs());
 const root=resolve(__dirname,'../../..'),source=readFileSync(resolve(root,'sst.config.ts'),'utf8');
@@ -52,7 +52,10 @@ it('executes the actual environment initializer for production and dev without l
  }
  expect(source.match(/OPENAI_API_KEY:/g)).toHaveLength(1);
  expect(source.match(/\.\.\.runtimeEnvironment/g)).toHaveLength(2);expect(source.match(/environment: runtimeEnvironment/g)).toHaveLength(1);
- for(const task of Object.keys(TEXT_TASK_ENV) as Array<keyof typeof TEXT_TASK_ENV>){const config=nativeGptTask(task);expect(config.model).toBe(task==='synthesize'||task==='review'?'gpt-6.1-sol':'gpt-6.1-terra');expect(config.effort).toBe(task==='synthesize'?'medium':'low');}
+ for(const task of Object.keys(TEXT_TASK_ENV) as Array<keyof typeof TEXT_TASK_ENV>){
+  const gpt=nativeGptTask(task),claude=nativeAnthropicTask(task);
+  expect(gpt.model).toBe(task==='synthesize'||task==='review'?'gpt-6.1-sol':'gpt-6.1-terra');expect(gpt.effort).toBe(task==='synthesize'?'medium':'low');
+  expect(claude.model).toBe(task==='synthesize'||task==='review'?'claude-opus-5-5':'claude-sonnet-5-5');expect(claude.effort).toBe(task==='synthesize'?'medium':'low');}
 });
 it('sends the same secret through stdin for exact supported stages and keeps child diagnostics private',async()=>{
  const {setOpenAiSecret,setAnthropicSecret}=await import(/* @vite-ignore */resolve(root,'scripts/set-generation-secret.mjs'));
@@ -188,6 +191,9 @@ it('verifies Claude bindings and task pins for every development model consumer'
  const report=auditDevelopmentGpt(f);
  expect(report.passed).toBe(true);
  for(const role of ['api','worker','principleRefresh']) expect(report.checks[role+'AnthropicKey']).toBe(true);
+ f.env.WAKA_MODEL_SYNTHESIZE='claude-sonnet-5-5';
+ expect(auditDevelopmentGpt(f).passed).toBe(false);
+ f.env.WAKA_MODEL_SYNTHESIZE='claude-opus-5-5';
  f.env.WAKA_MODEL_CHAT='wrong';
  expect(auditDevelopmentGpt(f).passed).toBe(false);
 });
