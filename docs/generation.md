@@ -714,6 +714,16 @@ review checks each entry's support; it does not compare entries with each
 other (the cross-entry comparison exists only in the disabled novelty
 experiment).
 
+**How many ideas the board holds, in shadow.** The publication assessment
+logs `distinctness`: each entry placed at the centroid of its cited signals'
+centered vectors, and the Vendi score of those centroids (`boardDistinctness`
+in `packages/api/src/lib/top-of-mind-quality.ts`), the effective number of
+distinct entries: five entries saying one thing score 1, five different ones
+score 5. Below `TOP_OF_MIND_VENDI_ALERT_RATIO` (0.8) of the entry count the
+board is flagged low and a warning is logged. It is a state for operators,
+never rendered, and it enforces nothing until it has been calibrated on
+labelled boards.
+
 **A tension needs both voices.** When a chosen signal stands in an open
 contested pair (the judge answered `opposed` and the owner has not
 arbitrated), its partner is pulled into the selection behind it — the list
@@ -1964,6 +1974,7 @@ The authoritative values. Machine-checked against code — see
 | `READING_COPY_MIN_OWN_CHARS` | 12 | With the quote removed, less own text than this is not measured |
 | `READING_COPY_MAX_SHARE` | 0.6 | An entry is a copy when one source sentence is more than this share of it |
 | `REVIEW_SOURCE_CHARS` | 1600 | Characters of one original the publication reviewer reads |
+| `TOP_OF_MIND_VENDI_ALERT_RATIO` | 0.8 | Shadow only: below this Vendi share of the entry count, the assessment flags the board as low; nothing is dropped |
 
 ### Layer 4 — principles (`packages/api/src/lib/principle-generation.ts`)
 
