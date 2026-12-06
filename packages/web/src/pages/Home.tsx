@@ -12337,13 +12337,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
              if 0"), and none while the count is still unknown, so it never
              flashes in and out. */
           pull={savesOpen ? undefined : standingAsAgent ? { onOpen: openAllSaves }
-            : !inspirations || inspirations.length + fieldBeyond === 0 ? undefined : {
-              onOpen: openAllSaves,
-              /* "{n} KEPT ⌃" (founder: "should be x kept"). The same count
-                 the field keeps true through every keep and removal
-                 (`fieldBeyond`); unknown until the field's first page. */
-              kept: inspirations ? inspirations.length + fieldBeyond : undefined,
-            }}
+            : !inspirations || inspirations.length + fieldBeyond === 0 ? undefined : { onOpen: openAllSaves }}
         />
       ) : null}
       {/* THE DAY ONE ASK'S TWO PICKERS, mounted with the page rather than

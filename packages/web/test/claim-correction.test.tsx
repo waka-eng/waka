@@ -454,7 +454,7 @@ it("leaves the questions by Later, with no bar and no corner X while they are up
   const bar = () => [...world.container.querySelectorAll<HTMLButtonElement>(".waka-dock .waka-dock-item, .waka-home-bar-row button")]
     .map((n) => n.getAttribute("aria-label") || n.textContent?.trim());
   await mountQueue(CLAIM, SECOND);
-  expect(bar(), "the bar before review").toEqual(["Save an inspiration", "Save a screenshot", "Save your voice", "Chat"]);
+  expect(bar(), "the bar before review").toEqual(["Inspirations", "Save an inspiration", "Save a screenshot", "Save your voice", "Chat"]);
   await diveIntoReview(world.container, world.step);
   expect(bar(), "the bar while reviewing").toEqual([]);
   expect(world.container.querySelector(".waka-surface-back"), "the corner X came back").toBeNull();
@@ -463,7 +463,7 @@ it("leaves the questions by Later, with no bar and no corner X while they are up
   await act(async () => { later.click(); });
   expect(card(), "Later left the cards up").toBeNull();
   expect(invite(), "Later should return to the reading").toBeNull();
-  expect(bar(), "the bar after review").toEqual(["Save an inspiration", "Save a screenshot", "Save your voice", "Chat"]);
+  expect(bar(), "the bar after review").toEqual(["Inspirations", "Save an inspiration", "Save a screenshot", "Save your voice", "Chat"]);
 });
 
 it("keeps → for the card while reviewing, and gives it back to Principles when the last card is answered", async () => {

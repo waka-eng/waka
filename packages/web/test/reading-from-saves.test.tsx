@@ -56,7 +56,7 @@ it('says how many saves a reading rests on, and opens exactly those', async () =
   /* CLOSED, IT FORGETS (founder, 2026-11-27): opened next from the bar's
      count, the sheet holds every save, not the reading's two. */
   await closeOverlay(world.container); await settle();
-  await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-home-bar-pull')!.click()); await settle();
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-home-bar-saves')!.click()); await settle();
   expect(new URLSearchParams(location.search).get('open')).toBe('saves');
   expect(world.container.querySelectorAll('.waka-days-card .waka-list-lead'), 'the reading\'s filter outlived the card').toHaveLength(3);
 });

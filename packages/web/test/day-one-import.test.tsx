@@ -106,7 +106,7 @@ it('makes one save per picked photo, each with its own upload, and lands them al
   expect(vi.mocked(uploadToPresignedUrl)).toHaveBeenCalledTimes(3);
   expect(bubble()).toContain('Reading them now');
   expect(bubble(), 'a count reached the bubble').not.toMatch(/\d/);
-  expect(world.container.querySelector('.waka-home-bar-pull')?.textContent, 'the saves did not reach the field').toContain('3 inspirations');
+  expect(world.container.querySelector('.waka-home-bar-saves:not([data-none])'), 'the saves did not reach the field').not.toBeNull();
   expect(bubble()).not.toContain('Saved things in other apps?');
 });
 
@@ -126,7 +126,7 @@ it('tries a failed upload once more, quietly, then leaves it out and says where 
   expect(kept.sort()).toEqual(['uploads/fine.png', 'uploads/flaky.png']);
   expect(notice(), 'what did not come in was not said').toBe('A few didn’t come in. The photo button can add them again.');
   await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-home-bar-notice-close')!.click()); // the notice stands in the pull's place
-  expect(world.container.querySelector('.waka-home-bar-pull')?.textContent).toContain('2 inspirations');
+  expect(world.container.querySelector('.waka-home-bar-saves:not([data-none])'), 'the two that came in did not reach the field').not.toBeNull();
 });
 
 /* CODE REVIEW, 2026-11-27: with nothing landed the bubble said "Reading them
