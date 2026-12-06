@@ -627,7 +627,10 @@ export interface SaveReactionInput {
   /** OLDER saves nearest this one by meaning (`save-echoes.ts`): what may
       have come back after going quiet. `ago` is how long ago, in words code
       chose; the line may say when only with those words. */
-  echoes?: Array<{ id: string; ago: { en: string; ko: string }; excerpt: string }>;
+  echoes?: Array<{ id: string; ago: { en: string; ko: string }; excerpt: string;
+    /** It went quiet since, while the person saved other things (`cameBack`):
+        only then may the line say it came back. */
+    cameBack: boolean }>;
   /** How many saves this profile made before this one (all of them, read or
       not): what "one of their first saves" is decided from. */
   earlierCount: number;

@@ -186,44 +186,58 @@ describe('a save gets one line back', () => {
 
   /* AN ECHO ACROSS TIME (founder, 2026-12-06: "time axis is sooo
      important"). The reaction sees beyond the last eight: an older save near
-     this one by meaning is offered with how long ago in words, and a line
-     that says it came back, in those words, keeps its citation. */
-  it('offers an older save beyond the eight as an echo, saying when in words, and keeps the line that notices it came back', async () => {
+     this one by meaning is offered with how long ago in words. It may be said
+     to have COME BACK only when nothing like it was saved in between while
+     the person kept saving other things (the research's top-ranked moment);
+     otherwise only that this sits close to it. */
+  it('offers an older save beyond the eight as an echo, and says it came back only when the subject went quiet in between', async () => {
     const p = await person();
     const echo = await save(p.profileId, 'Cabin plans by the lake, one room and a stove.', '2026-09-20T12:00:00Z');
     const fresh = await save(p.profileId, 'A cabin on a cliff, built in one room.', '2026-11-20T12:00:00Z');
-    for (let i = 0; i < 8; i += 1) await save(p.profileId, `Unrelated save ${i}`, `2026-11-2${i % 7}T1${i}:00:00Z`);
+    for (let i = 0; i < 8; i += 1) await save(p.profileId, `Unrelated save ${i}`, `2026-10-${String(2 + i * 4).padStart(2, '0')}T12:00:00Z`);
     const now = await save(p.profileId, 'Tiny cabin with one room and a wood stove.', '2026-11-28T12:00:00Z');
-    /* Nearest first: last week's cabin is too fresh to be an echo, and the
-       recent ones are already shown. */
-    const findEchoes = vi.fn(async () => [{ id: fresh, createdAt: new Date('2026-11-20T12:00:00Z') }, { id: echo, createdAt: new Date('2026-09-20T12:00:00Z') }]);
-    const loaded = await loadSaveReactionInput(t.db as never, p.profileId, now, findEchoes);
-    expect(loaded?.input.echoes).toEqual([{ id: echo, ago: { en: 'a couple of months ago', ko: '두어 달 전' }, excerpt: 'Cabin plans by the lake, one room and a stove.' }]);
+    const at = (iso: string) => new Date(iso);
+    /* Last week's cabin sits near too: the subject never went quiet. */
+    const fedInBetween = vi.fn(async () => ({ older: [{ id: echo, createdAt: at('2026-09-20T12:00:00Z') }],
+      near: [{ id: fresh, createdAt: at('2026-11-20T12:00:00Z') }, { id: echo, createdAt: at('2026-09-20T12:00:00Z') }] }));
+    const loaded = await loadSaveReactionInput(t.db as never, p.profileId, now, fedInBetween);
+    expect(fedInBetween).toHaveBeenCalledWith(expect.objectContaining({ savedBefore: at('2026-11-07T12:00:00Z') }));
+    expect(loaded?.input.echoes).toEqual([{ id: echo, ago: { en: 'a couple of months ago', ko: '두어 달 전' }, excerpt: 'Cabin plans by the lake, one room and a stove.', cameBack: false }]);
     expect(loaded?.input.recent.map(row => row.id)).not.toContain(echo);
-
     react.mockResolvedValue({ line: 'The one room cabin is back, like the one you saved a couple of months ago.', connectsTo: [echo] });
-    expect(await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: now, findEchoes })).toBe('written');
+    expect(await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: now, findEchoes: fedInBetween })).toBe('refused');
+
+    /* Nothing like it since September, and plenty else saved: it came back. */
+    await t.sql`DELETE FROM inspirations WHERE id=${fresh}`;
+    const wentQuiet = async () => ({ older: [{ id: echo, createdAt: at('2026-09-20T12:00:00Z') }], near: [{ id: echo, createdAt: at('2026-09-20T12:00:00Z') }] });
+    expect((await loadSaveReactionInput(t.db as never, p.profileId, now, wentQuiet))?.input.echoes?.[0]?.cameBack).toBe(true);
+    expect(await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: now, findEchoes: wentQuiet })).toBe('written');
     expect(await p.reaction(now)).toEqual({ phase: 'ready', line: 'The one room cabin is back, like the one you saved a couple of months ago.', connectsTo: [echo], ask: null });
   });
 
-  it('drops a sentence that says how long ago in words of its own, and an echo nothing was found for', async () => {
+  it('drops a sentence that says how long ago in words of its own, or claims a return that was not one', async () => {
     const p = await person();
     const echo = await save(p.profileId, 'Cabin plans by the lake, one room and a stove.', '2026-09-20T12:00:00Z');
-    for (let i = 0; i < 8; i += 1) await save(p.profileId, `Unrelated save ${i}`, `2026-11-2${i % 7}T1${i}:00:00Z`);
+    for (let i = 0; i < 8; i += 1) await save(p.profileId, `Unrelated save ${i}`, `2026-10-${String(2 + i * 4).padStart(2, '0')}T12:00:00Z`);
     const now = await save(p.profileId, 'Tiny cabin with one room and a wood stove.', '2026-11-28T12:00:00Z');
-    const findEchoes = async () => [{ id: echo, createdAt: new Date('2026-09-20T12:00:00Z') }];
-    const loaded = (await loadSaveReactionInput(t.db as never, p.profileId, now, findEchoes))!;
-    const gate = (line: string, connectsTo: string[]) => gateSaveReaction({ line, anchor: 'cabin', connectsTo },
-      { ground: loaded.ground, recent: loaded.input.recent, echoes: loaded.input.echoes, earlierCount: 1 });
+    const found = [{ id: echo, createdAt: new Date('2026-09-20T12:00:00Z') }];
+    const loaded = (await loadSaveReactionInput(t.db as never, p.profileId, now, async () => ({ older: found, near: found })))!;
+    const gate = (line: string, connectsTo: string[], echoes = loaded.input.echoes) => gateSaveReaction({ line, anchor: 'cabin', connectsTo },
+      { ground: loaded.ground, recent: loaded.input.recent, echoes, earlierCount: 1 });
     expect(gate('A cabin with one room. You saved one a year ago.', [echo])).toEqual({ line: 'A cabin with one room.', connectsTo: [] });
     expect(gate('A cabin with one room. You saved one months ago.', [])).toEqual({ line: 'A cabin with one room.', connectsTo: [] });
     expect(gate('The cabin came back from a couple of months ago.', [echo])).toEqual({ line: 'The cabin came back from a couple of months ago.', connectsTo: [echo] });
+    /* An echo that was not a return keeps the weaker, true claim only. */
+    const notReturned = loaded.input.echoes!.map(row => ({ ...row, cameBack: false }));
+    expect(gate('A cabin with one room. It came back from a couple of months ago.', [echo], notReturned)).toEqual({ line: 'A cabin with one room.', connectsTo: [] });
+    expect(gate('This cabin sits close to one from a couple of months ago.', [echo], notReturned)).toEqual({ line: 'This cabin sits close to one from a couple of months ago.', connectsTo: [echo] });
     /* With no search at all, nothing older is offered and the line is written from the recent saves. */
     expect((await loadSaveReactionInput(t.db as never, p.profileId, now))?.input.echoes).toEqual([]);
   });
 
   /* Few saves yet: the old one is among the recent ones, and it may still
-     be said to have come back, in the same words. */
+     be said to sit close to the one from then, in the same words (not to
+     have come back: too little was saved to tell a return). */
   it('gives a recent save older than a forgetting the same words for when', async () => {
     const p = await person();
     const old = await save(p.profileId, 'Cabin plans by the lake, one room and a stove.', '2026-09-20T12:00:00Z');
@@ -234,7 +248,7 @@ describe('a save gets one line back', () => {
       { id: near, savedOn: '2026-11-25', excerpt: 'A wood stove in a small kitchen.' },
       { id: old, savedOn: '2026-09-20', excerpt: 'Cabin plans by the lake, one room and a stove.', ago: { en: 'a couple of months ago', ko: '두어 달 전' } },
     ]);
-    expect(gateSaveReaction({ line: 'The cabin came back from a couple of months ago.', anchor: 'cabin', connectsTo: [old] },
+    expect(gateSaveReaction({ line: 'The cabin sits close to one from a couple of months ago.', anchor: 'cabin', connectsTo: [old] },
       { ground: loaded.ground, recent: loaded.input.recent, echoes: loaded.input.echoes, earlierCount: 2 })?.connectsTo).toEqual([old]);
   });
 

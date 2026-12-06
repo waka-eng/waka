@@ -30,7 +30,7 @@ import { configuredEmbeddingClient } from './embedding-provider.js';
 import { readEmbeddingIndexPolicy } from './embedding-index-coordination.js';
 import type { getDb } from './db.js';
 import { ensureInspirationEmbedding } from './inspiration-embeddings.js';
-import { RETURN_DORMANT_DAYS } from './signal-trajectory.js';
+import { EPISODE_GAP_DAYS, RETURN_DORMANT_DAYS, RETURN_GUARD } from './signal-trajectory.js';
 import { findRelatedInspirations } from './signal-derivation.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -64,7 +64,32 @@ export function pickEchoes(related: ReadonlyArray<{ id: string; createdAt: Date 
     .map(row => row.id);
 }
 
-export type FindEchoes = (input: { profileId: string; inspirationId: string; savedBefore: Date }) => Promise<Array<{ id: string; createdAt: Date }>>;
+/**
+ * THE RETURN, NOT JUST THE ECHO (research review, 2026-12-06: the top-ranked
+ * moment in docs/craft/wow-moments-research.md). An older save near this one
+ * is an echo; it CAME BACK only when nothing near it in meaning was saved in
+ * between and the person kept saving other things through the quiet (three
+ * saves at least, in two separate stretches). Otherwise a month away from the
+ * app, or a subject fed every week, would read as a return. The line may say
+ * "came back" only of an echo that did; of any other, only that it sits close
+ * to the one from back then.
+ */
+export function cameBack(echoAt: Date, savedAt: Date, near: ReadonlyArray<{ id: string; createdAt: Date }>, savedBetween: readonly Date[]): boolean {
+  const from = echoAt.getTime(), to = savedAt.getTime();
+  if (near.some(row => row.createdAt.getTime() > from && row.createdAt.getTime() < to)) return false;
+  const between = savedBetween.map(date => date.getTime()).filter(time => time > from && time < to).sort((a, b) => a - b);
+  let stretches = 0;
+  for (let index = 0; index < between.length; index += 1) {
+    if (index === 0 || (between[index]! - between[index - 1]!) / MS_PER_DAY >= EPISODE_GAP_DAYS) stretches += 1;
+  }
+  return between.length >= RETURN_GUARD.otherSavesDuringGap && stretches >= RETURN_GUARD.otherEpisodesDuringGap;
+}
+
+type Near = Array<{ id: string; createdAt: Date }>;
+/** `older`: the nearest saves older than the cutoff (echo candidates).
+    `near`: the nearest of any age, to tell whether the subject was fed in
+    between. */
+export type FindEchoes = (input: { profileId: string; inspirationId: string; savedBefore: Date }) => Promise<{ older: Near; near: Near }>;
 
 /** The person's saves nearest this one by meaning, strongest first, or none. */
 export function embeddingEchoes(db: Db): FindEchoes {
@@ -73,13 +98,17 @@ export function embeddingEchoes(db: Db): FindEchoes {
       const policy = await readEmbeddingIndexPolicy(db, profileId);
       /* Tight deadlines: the web waits about three seconds for the line. */
       const { client } = configuredEmbeddingClient({ timeoutMs: 2_000, exchangeTimeoutMs: 2_500 }, policy);
-      if (!client) return [];
+      if (!client) return { older: [], near: [] };
       const own = await ensureInspirationEmbedding({ profileId, inspirationId, inputScope: 'personal', db, client, embeddingPolicy: policy });
-      if (!own.embedding) return [];
-      return await findRelatedInspirations(db, { profileId, inspirationId, embedding: own.embedding.embedding, model: own.embedding.model, policy, savedBefore });
+      if (!own.embedding) return { older: [], near: [] };
+      const search = { profileId, inspirationId, embedding: own.embedding.embedding, model: own.embedding.model, policy };
+      /* Two scans of stored vectors, no model call: the older ones, and the
+         nearest of any age to see whether the subject was fed in between. */
+      const [older, near] = await Promise.all([findRelatedInspirations(db, { ...search, savedBefore }), findRelatedInspirations(db, search)]);
+      return { older, near };
     } catch (error) {
       console.warn('[save-reaction] no echoes; the line is written from recent saves', { reason: error instanceof Error ? error.name : 'unknown' });
-      return [];
+      return { older: [], near: [] };
     }
   };
 }

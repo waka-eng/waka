@@ -32,11 +32,14 @@ import type { ModelProvider, SaveReactionInput } from './model-provider.js';
 import { loadSaveMaterials, renderSaveMaterial, type SaveMaterial } from './save-material.js';
 import { saveExcerpt, saveGround, saveVoice } from './save-reaction-material.js';
 import { gateSaveReaction, gateSaveReactionAsk } from './save-reaction-gates.js';
-import { agoWords, ECHO_MIN_AGE_DAYS, echoCutoff, pickEchoes, type FindEchoes } from './save-echoes.js';
+import { agoWords, cameBack, ECHO_MIN_AGE_DAYS, echoCutoff, pickEchoes, type FindEchoes } from './save-echoes.js';
 
 type Db = ReturnType<typeof getDb>;
 type Reader = Pick<Db, 'select'>;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+/** Enough of the saves between an echo and now to tell a return. */
+const SAVE_ECHO_BETWEEN_READ = 40;
 
 /** How many earlier saves a reaction may notice a connection with. */
 export const SAVE_REACTION_RECENT = 8;
@@ -64,9 +67,19 @@ export async function loadSaveReactionInput(db: Reader, profileId: string, inspi
     .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(SAVE_REACTION_RECENT);
   /* Older saves nearest this one by meaning, from across the whole history
      (`save-echoes.ts`); never one already among the recent ones. */
-  const echoIds = findEchoes
-    ? pickEchoes(await findEchoes({ profileId, inspirationId, savedBefore: echoCutoff(own.createdAt) }), own.createdAt, new Set([own.id, ...recent.map(row => row.id)]))
-    : [];
+  const found = findEchoes ? await findEchoes({ profileId, inspirationId, savedBefore: echoCutoff(own.createdAt) }) : { older: [], near: [] };
+  const echoIds = pickEchoes(found.older, own.createdAt, new Set([own.id, ...recent.map(row => row.id)]));
+  /* Whether each echo CAME BACK (`cameBack`): the person's saves between
+     it and this one, dates only, at most a few dozen. */
+  const returned = new Map<string, boolean>();
+  for (const id of echoIds) {
+    const echoAt = found.older.find(row => row.id === id)!.createdAt;
+    const between = await db.select({ at: inspirations.createdAt }).from(inspirations)
+      .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt),
+        gt(inspirations.createdAt, echoAt), lt(inspirations.createdAt, own.createdAt)))
+      .orderBy(desc(inspirations.createdAt)).limit(SAVE_ECHO_BETWEEN_READ);
+    returned.set(id, cameBack(echoAt, own.createdAt, found.near.filter(row => row.id !== own.id), between.map(row => row.at)));
+  }
   const materials = await loadSaveMaterials(db, profileId, [own.id, ...recent.map(row => row.id), ...echoIds]);
   const save = materials.get(own.id);
   if (!save) return null;
@@ -92,7 +105,7 @@ export async function loadSaveReactionInput(db: Reader, profileId: string, inspi
       const excerpt = older ? saveExcerpt(older) : '';
       /* Its age is read from the row as loaded now, not from the search. */
       return older && excerpt && older.createdAt.getTime() < save.createdAt.getTime()
-        ? [{ id, ago: agoWords((save.createdAt.getTime() - older.createdAt.getTime()) / 86_400_000), excerpt }] : [];
+        ? [{ id, ago: agoWords((save.createdAt.getTime() - older.createdAt.getTime()) / 86_400_000), excerpt, cameBack: returned.get(id) ?? false }] : [];
     }),
   };
   return { input, ground, voice: saveVoice(save), text: save.text, materials };
