@@ -2192,6 +2192,16 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 .waka-became-save { all: unset; color: var(--ink-soft); cursor: default; }
 button.waka-became-save { cursor: pointer; }
 button.waka-became-save:is(:hover, :focus-visible) { color: var(--ink); text-shadow: var(--glow-quiet); }
+/* A close save opens: the app's own way-in mark, quiet, after its words. */
+button.waka-became-save::after { content: " \203A"; color: var(--muted); }
+/* THE WORDS, THEN WHAT THEY BECAME (audit, 2026-12-06): an empty saved page
+   keeps its 40vh to write on, but under a save that became something the
+   blank space pushed the line and its readings down against the bar. Only
+   where the field grows with its words: an older browser without
+   `field-sizing` keeps the floor rather than a two-row box that scrolls. */
+@supports (field-sizing: content) {
+  .waka-over--note:has(.waka-became) .waka-note-page { min-height: 0; }
+}
 .waka-became-theme { color: var(--muted); }
 .waka-became-theme--active { color: var(--ink); text-shadow: var(--glow-quiet); }
 .waka-became-theme--emerging { opacity: 0.72; }
@@ -8609,7 +8619,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   .waka-page.waka-page--note:is(.waka-page--note, #waka-note) { padding-inline: max(var(--sp-16), env(safe-area-inset-left)) max(var(--sp-16), env(safe-area-inset-right)); }
   .waka-page--note > .waka-over.waka-over--note:is(.waka-over--note, #waka-note) { width: 100%; margin-inline: 0; padding-inline: 0; }
   .waka-over--note .waka-over-one > .waka-note-day { max-width: none; margin: calc(var(--sp-20) - var(--sp-12)) var(--sp-6) var(--sp-14); width: auto; }
-  .waka-over--note :is(.waka-note-page, .waka-note-loading, .waka-sheet-picture, .jar-saved-attachments, .jar-attachment-preview, .waka-note-picture, .waka-note-read) { max-width: none; width: calc(100% - var(--sp-12)); margin-inline: var(--sp-6); }
+  .waka-over--note :is(.waka-note-page, .waka-note-loading, .waka-sheet-picture, .jar-saved-attachments, .jar-attachment-preview, .waka-note-picture, .waka-note-read, .waka-became) { max-width: none; width: calc(100% - var(--sp-12)); margin-inline: var(--sp-6); }
 }
 /* ROOM FOR THE ENDS THAT LEAN OUT (audit, 2026-11-26): the header's ⋯ and
    the bar's Save stand 12px past the words' edges, which overflowed this
