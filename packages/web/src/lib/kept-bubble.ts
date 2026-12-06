@@ -15,23 +15,26 @@ export const LINE_STAY_MS = 4_000;
 export const KEPT_STAY_MS = 20_000;
 export const KEPT_WORDS_CAP_MS = 30_000;
 
-/* ═══ HOW LONG "SAVED" WAITS FOR ITS REACTION (founder, 2026-11-28) ═══
-   The save itself asked for one line back. The bubble looks for it every
-   400ms for three seconds after the save lands: long enough for one fast
-   model call, short enough that "Saved" never reads as a spinner. Past that
-   it stays "Saved"; a late line is still kept for a chat opened on it. */
+/* ═══ HOW LONG "SAVED" WAITS FOR ITS REACTION (founder, 2026-11-28;
+   lengthened 2026-12-06) ═══════════════════════════════════════════════
+   The save itself asked for one line back. It used to be looked for for
+   three seconds only, while "Saved" stood twenty: a model call that took
+   four missed, and the person saw the generic "Saved" nearly every time
+   (journeys audit, 2026-12-06). Now the bubble keeps looking for most of
+   the time it stands: every 400ms at first, for the fast call, then
+   gently less often, up to fifteen seconds. A screenshot or a link is read
+   by the server first, so it starts slower over the same span. The server
+   says "none" once no line will come, and the looking stops at once. */
 const REACTION_POLL_MS = 400;
-const REACTION_WAIT_MS = 3_000;
-/* A screenshot or a link with no words of its own is read by the server
-   first (a few seconds), so its line comes later: up to fifteen seconds,
-   looking less often as the wait grows. */
-const MEDIA_REACTION_WAIT_MS = 15_000;
+const REACTION_FAST_MS = 3_000;
+const REACTION_WAIT_MS = 15_000;
 
 /** The pauses between looks for a save's reaction, in order. */
 export function reactionLooks(media: boolean): number[] {
-  if (!media) return Array.from({ length: Math.floor(REACTION_WAIT_MS / REACTION_POLL_MS) }, () => REACTION_POLL_MS);
   const waits: number[] = [];
-  for (let wait = 600, total = 0; total + wait <= MEDIA_REACTION_WAIT_MS; total += wait, wait = Math.min(2_500, Math.round(wait * 1.35))) waits.push(wait);
+  let total = 0;
+  if (!media) for (; total + REACTION_POLL_MS <= REACTION_FAST_MS; total += REACTION_POLL_MS) waits.push(REACTION_POLL_MS);
+  for (let wait = 600; total + wait <= REACTION_WAIT_MS; total += wait, wait = Math.min(2_500, Math.round(wait * 1.35))) waits.push(wait);
   return waits;
 }
 

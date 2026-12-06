@@ -118,7 +118,7 @@ describe('a chat writes in one input pill, and leaves by "Back" on its row', () 
     await aNewChat();
     const row = world!.container.querySelector('footer.chat-composer > .chat-bar');
     expect(row, 'the chat has no bar row').toBeTruthy();
-    expect([...row!.children].map(node => node.className.split(' ')[0]), 'the row is not Back, then the pill').toEqual(['chat-back-now', 'waka-note-bar']);
+    expect([...row!.children].map(node => node.className.split(' ')[0]), 'the row is not Back, then the pill').toEqual(['waka-back', 'waka-note-bar']);
     const bar = row!.querySelector('[data-note-bar="1"].chat-pill')!;
     expect(bar.querySelector('.waka-note-bar-field .chat-input-label textarea'), 'the words are not inside the pill').toBeTruthy();
     expect(world!.container.querySelector('.chat-paper'), 'the separate paper came back').toBeNull();

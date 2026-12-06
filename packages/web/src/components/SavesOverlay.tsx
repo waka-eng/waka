@@ -46,6 +46,7 @@ import { ArchiveDays, DaysPin, daysMonths, goToDay, useHeldGround, useObservedHe
 import { DialogSurface } from "./DialogSurface";
 import { NotePage } from "./NotePage";
 import { SurfaceHeader, useNativeBack } from "./SurfaceHeader";
+import { BackChevron } from "./BackChevron";
 import { DUR, prefersStillness, scriptEasing } from "../lib/motion";
 import { AttachmentPreview } from "./AttachmentPreview";
 import { InspirationAttachments } from "./InspirationAttachments";
@@ -1945,8 +1946,8 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                   {/* IN A PILL WHERE HOME'S BAR IS (founder, 2026-11-30: every
                       page's bottom line sits exactly where home's entry bar
                       sits): the pill is the material, the word unfilled. */}
-                  <div className="waka-days-bar">
-                    <button type="button" className="waka-days-now" onClick={backOut}>{say("worldDaysBack")}</button>
+                  <div className="waka-bar-line">
+                    <BackChevron locale={locale} className="waka-days-now" onBack={backOut} />
                   </div>
                 </div>
               )}

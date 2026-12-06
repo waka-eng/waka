@@ -10056,14 +10056,22 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .jar-seek.jar-inspiration-composer .jar-composer-body > .waka-compose-row,
 .waka-over--note .waka-over-one > .waka-note-row {
   order: 3; align-items: center; min-height: var(--bar-height); margin: var(--sp-16) 0 var(--bar-bottom);
+  justify-self: center;
 }
 .waka-over--note .waka-over-one > .waka-note-row { margin-top: auto; }
+/* A tall save (a photo) never pushes its row off the window: the row stays
+   on the bar line while the page scrolls (design audit, P0-1). */
+.waka-over--note .waka-over-one > .waka-note-row { position: sticky; bottom: var(--bar-bottom); margin-bottom: 0; z-index: 3; }
 .jar-seek.jar-inspiration-composer[data-keyboard] .jar-composer-body > .waka-compose-row { margin-bottom: var(--bar-bottom-keyboard); }
 .jar-seek.jar-inspiration-composer .jar-composer-body > .waka-compose-row > .waka-note-bar,
 .waka-over--note .waka-over-one > .waka-note-row > .waka-note-bar--saved {
   flex: 1 1 auto; min-width: 0; width: auto; max-width: none; margin: 0; padding: 0 var(--sp-10);
 }
-:is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-row { flex: 1 1 auto; }
+:is(.waka-compose-row, .waka-note-row) > .waka-note-bar { justify-content: flex-start; }
+:is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-row { flex: 1 1 auto; align-self: stretch; width: 100%; min-width: 0; }
+/* Save at the pill's end whether or not a state line stands between. */
+:is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-row > :is(.waka-dock-save, .waka-compose-save):first-of-type,
+:is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-tools + :is(.waka-note-bar-state, :not(.waka-note-bar-state)) ~ .waka-dock-save { margin-inline-start: auto; }
 :is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-state { flex: 1 1 auto; min-width: 0; }
 :is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-tools::after,
 :is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-tools:not(:empty)::after { display: none; }
@@ -10083,29 +10091,37 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 
 /* ═══ THE SURFACES' WAY BACK, ON THE BAR'S LINE (2026-12-06) ════════════════
    `SurfaceHeader` no longer draws a "<" or an X in the top corner: its way
-   out stands at the foot, on home's bar line, the saves' small raised pill
-   with the word "Back" in it, centred. The header keeps only its title. */
+   out is the one chevron (`BackChevron`) at the left end of home's bar line,
+   at the foot. The header keeps only its title. */
 .waka-surface-foot {
   position: fixed; left: 0; right: 0; bottom: var(--bar-bottom); z-index: 40;
   display: flex; justify-content: center; pointer-events: none;
 }
 .waka-surface-foot > * { pointer-events: auto; }
-/* the saves' small raised pill (`.waka-days-bar`), drawn the same */
-.waka-surface-foot > .waka-surface-bar {
-  position: relative; isolation: isolate; display: flex; align-items: center;
-  height: var(--sp-64); box-sizing: border-box; padding: var(--sp-6);
-  border-radius: var(--r-pill); background: var(--mat-raised); box-shadow: var(--mat-raised-shadow);
-  animation: waka-bar-in var(--bar-handoff) var(--ease-settle) var(--bar-handoff) backwards;
+
+
 }
-.waka-surface-foot > .waka-surface-bar::before {
-  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
-  background: var(--mat-catch-light); box-shadow: var(--mat-rim); pointer-events: none;
+
+@layer chrome {
+/* ═══ THE ONE BACK (founder, 2026-12-06: "should we use < button for all") ═
+   `BackChevron`: the standard chevron, 44px wide and the bar's height, at
+   the left end of the bar line on every surface; quiet ink, never a pill or
+   a fill. The id-strength `:is` beats any sheet's blanket button rule, so it
+   is drawn the same wherever it stands. */
+.waka-back:is(.waka-back, #waka-back) {
+  flex: none; display: inline-grid; place-items: center; box-sizing: border-box;
+  width: var(--sp-44); min-width: var(--sp-44); height: var(--bar-height); min-height: var(--sp-44);
+  margin: 0; padding: 0; border: 0; border-radius: var(--r-pill); background: none; box-shadow: none;
+  color: var(--ink-soft); font: inherit; text-shadow: none; cursor: pointer;
 }
-@media (prefers-reduced-motion: reduce) { .waka-surface-foot > .waka-surface-bar { animation: none; } }
-.waka-surface-foot .waka-surface-back:is(.waka-surface-back, #waka-surface-head) {
-  width: auto; min-width: 0; height: 100%; min-height: 44px; padding: 0 var(--sp-24);
-  color: var(--ink-soft); font-family: var(--waka-face); font-size: var(--t-input); letter-spacing: 0.01em;
-  text-shadow: 0 0 12px color-mix(in srgb, var(--mat-warm) 18%, transparent);
+.waka-back:is(.waka-back, #waka-back) svg { width: var(--sp-22); height: var(--sp-22); }
+.waka-back:is(.waka-back, #waka-back):is(:hover, :focus-visible) { background: none; color: var(--ink); }
+.waka-back:is(.waka-back, #waka-back):disabled { opacity: 0.4; cursor: default; }
+/* THE BAR LINE ALONE (a page with no pill): the bar's width, centred, the
+   chevron at its start, so it stands exactly where it stands beside a pill. */
+.waka-bar-line {
+  box-sizing: border-box; display: flex; align-items: center; justify-content: flex-start;
+  width: min(var(--bar-width), 100%); height: var(--bar-height); margin: 0 auto; pointer-events: none;
 }
-.waka-surface-foot .waka-surface-back:is(.waka-surface-back, #waka-surface-head):is(:hover, :focus-visible) { color: var(--ink); text-shadow: var(--glow-lit); outline: none; }
+.waka-bar-line > * { pointer-events: auto; }
 }
