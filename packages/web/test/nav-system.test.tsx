@@ -71,7 +71,7 @@ const headers = () => [...c().querySelectorAll<HTMLElement>('.waka-surface-head'
 /* A chat and the chats list have no header since 2026-11-30: their way out
    is "Back to now" in the bar at their foot. A saved note's is "Back" in its
    bar, as on the writing page (founder, 2026-11-30). */
-const barBack = () => c().querySelector<HTMLButtonElement>('.chat-back-now, .waka-note-bar--saved .waka-compose-back');
+const barBack = () => c().querySelector<HTMLButtonElement>('.chat-back-now, .waka-note-row > .waka-compose-back');
 const topBack = () => headers().at(-1)?.querySelector<HTMLButtonElement>('.waka-surface-back') ?? barBack();
 async function openSavedNote() {
   world = await mountWorld(FACTS, { initialEntries: ['/?open=saves'], routerTools: <RouterTools /> }); await settle();
@@ -146,10 +146,10 @@ describe('the writing page', () => {
   it('has no header, and leaves by Later in its bar, as Escape does', async () => {
     await openAt('/?compose=1');
     expect(c().querySelector('.jar-inspiration-composer .waka-surface-head'), 'a header stands over the writing page').toBeNull();
-    const later = c().querySelector<HTMLButtonElement>('.jar-inspiration-composer .waka-note-bar .waka-compose-back');
+    const later = c().querySelector<HTMLButtonElement>('.jar-inspiration-composer .waka-compose-row > .waka-compose-back');
     expect(later?.textContent, 'Later is not in the bar').toBe('Back');
-    const row = [...later!.parentElement!.children];
-    expect(row.indexOf(later!) < row.findIndex(node => node.classList.contains('waka-dock-save')), 'Back is not before Save').toBe(true);
+    expect(later!.parentElement!.firstElementChild, 'Back is not first on the bar\'s row').toBe(later);
+    expect(later!.parentElement!.querySelector('.waka-note-bar .waka-dock-save'), 'Save is not in the pill beside Back').not.toBeNull();
     await act(async () => later!.click()); await settle();
     const byLater = where();
     world!.unmount(); world = undefined;
@@ -169,12 +169,12 @@ describe('a saved note', () => {
     await openSavedNote();
     expect(headers(), 'a header stands over a saved note').toHaveLength(0);
     expect(c().querySelector('.waka-note-day')?.textContent, 'when it is').toMatch(/^[A-Z][a-z]{2} \d+, \d+:\d\d [AP]M$/);
-    const back = c().querySelector<HTMLButtonElement>('.waka-note-bar--saved .waka-compose-back');
+    const back = c().querySelector<HTMLButtonElement>('.waka-note-row > .waka-compose-back');
     expect(back?.textContent, 'Back is not in the bar').toBe('Back');
-    /* the save page's bar: the tools (the ⋯ last among them), then Back, then Save */
-    const row = [...back!.parentElement!.children];
-    const save = row.findIndex(node => node.classList.contains('waka-dock-save'));
-    expect(row.indexOf(back!) + 1, 'not Back, then Save').toBe(save);
+    /* the row (2026-12-06): Back first on the bar's line, then the pill
+       with the tools (the ⋯ last among them) and Save at its end */
+    expect(back!.parentElement!.firstElementChild, 'Back is not first on the bar\'s row').toBe(back);
+    expect(back!.parentElement!.querySelector('.waka-note-bar--saved .waka-dock-save'), 'Save is not in the pill beside Back').not.toBeNull();
     expect(c().querySelector('.waka-note-bar--saved .waka-note-bar-tools .jar-note-actions-trigger'), 'the ⋯ is not among the tools').not.toBeNull();
     expect(c().querySelector('.waka-page-back, .waka-stream-home, .waka-page-aside, .waka-sheet-back'), 'an old way back came back').toBeNull();
     expect(c().querySelector('.waka-corners'), 'the corners stand over a saved note').toBeNull();

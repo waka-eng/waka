@@ -74,7 +74,7 @@ it('shows one card per tool, then a card for every other live personal key, and 
   expect(host.textContent, 'the plumbing words are gone from Connect').not.toMatch(/MCP|API key|Keys and details/);
   expect(calls.map(c => c.path)).toEqual(CONNECT_READS());
   expect(calls.every(c => c.method === 'GET')).toBe(true);
-  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
+  await act(async () => host.querySelector<HTMLButtonElement>('.waka-surface-back')!.click());
   expect(closed, 'Close on Connect did not close it').toBe(1);
 });
 

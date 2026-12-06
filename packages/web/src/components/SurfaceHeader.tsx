@@ -37,8 +37,10 @@ export interface SurfaceBack {
 }
 
 /** The accessible name of the "<", decided by what it does and nothing else. */
-function backLabel(locale: SupportedLocale, kind: BackKind): string {
-  return t(locale, kind === 'back' ? 'worldBack' : 'worldClose');
+function backLabel(locale: SupportedLocale, _kind: BackKind): string {
+  /* One exit word everywhere (founder, 2026-11-30): "Back" (돌아가기),
+     whether the surface was opened over home or stepped into. */
+  return t(locale, 'worldGoBack');
 }
 
 function openSheet(): HTMLElement | null {
@@ -136,18 +138,20 @@ export function SurfaceHeader({ locale, back, title, srTitle, right, gesture = n
   const label = backLabel(locale, back.kind);
   return (
     <header className={`waka-surface-head${className ? ` ${className}` : ''}`} data-surface-head="1" data-jar-chrome="1" data-jar-interactive="1">
-      <button type="button" className="waka-surface-back" aria-label={label} data-back={back.kind}
-        disabled={back.disabled} onClick={() => { void back.onBack(); }}>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
-          strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-          {/* X CLOSES, "<" GOES BACK (founder meeting, 2026-11-20: a panel
-              rising over home "has a back button", which says the wrong
-              thing; "put an X there"). One control in one place, its glyph
-              decided by what it does, so the rule holds on every surface. */}
-          <path d={back.kind === 'close' ? 'M6.5 6.5l11 11M17.5 6.5l-11 11' : 'm14 5-7 7 7 7'} /></svg>
-        {/* Said to a screen reader only; nothing is ever written beside the "<". */}
-        <span className="sr-only">{label}</span>
-      </button>
+      {/* ONE WAY BACK, ON THE BAR'S LINE (founder, 2026-12-06: "how to go back
+          is also inconsistent", "so many ways to go back"). The "<" and the X
+          in the top corner are gone from every surface this header draws:
+          the way out is the word "Back" on home's bar line at the foot, the
+          same word a chat, the chats list, the writing page and the saves
+          wear. Alone on that line it stands centred in the saves' small
+          raised pill; beside a pill it is the quiet word to its left
+          (`ChatBar`). Its name is the word itself. */}
+      <div className="waka-surface-foot" data-jar-chrome="1" data-jar-interactive="1">
+        <div className="waka-surface-bar">
+          <button type="button" className="waka-surface-back" data-back={back.kind}
+            disabled={back.disabled} onClick={() => { void back.onBack(); }}>{label}</button>
+        </div>
+      </div>
       {title !== undefined && title !== null && title !== '' ? (
         <h2 ref={titleRef} tabIndex={titleRef ? -1 : undefined} className="waka-surface-title">{title}</h2>
       ) : srTitle ? <h2 className="waka-surface-title sr-only">{srTitle}</h2> : <span className="waka-surface-title" aria-hidden="true" />}

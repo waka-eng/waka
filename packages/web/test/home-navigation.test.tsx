@@ -1028,7 +1028,7 @@ it('steps back from a saved note open in the archive to the archive\'s list on â
   const shape = barShape(world.container);
   expect(shape, 'a Close came back to the saved note\'s bar').not.toContain('Close');
   expect(world.container.querySelector('.waka-over--note .waka-surface-back'), 'a "<" came back to a saved note\'s corner').toBeNull();
-  const back = world.container.querySelector<HTMLButtonElement>('.waka-note-bar--saved .waka-compose-back');
+  const back = world.container.querySelector<HTMLButtonElement>('.waka-note-row > .waka-compose-back');
   expect(back?.textContent, 'the saved note\'s bar has no Back').toBe('Back');
   expect(world.container.querySelector('.waka-over--note .waka-note-bar--saved'), 'the note\'s tools are not in its note bar').toBeTruthy();
   expect(shape, 'Inspiration is in the bar on a saved note').not.toContain('Save an inspiration');
@@ -1076,7 +1076,8 @@ it('gives a new note a labeled Save and separate Close, without archive navigati
     /* Both widths' presses are in the row; the stylesheet shows a desk's
        (Photos, Voice, Link, File, Later, Save) or a phone's (Photos,
        Camera, Voice, More with Paste, Link, File and Quote, Later, Save). */
-    expect(presses).toEqual(['Add photo', 'Take a picture', 'Your voice', 'Add a link', 'More', 'Add file', 'Back', 'Open as a page', 'Save']);
+    /* Back is on the bar's row, left of the pill (2026-12-06), not in it. */
+    expect(presses).toEqual(['Add photo', 'Take a picture', 'Your voice', 'Add a link', 'More', 'Add file', 'Open as a page', 'Save']);
     expect(row('Back')).toBeUndefined();
     expect(close()?.textContent, 'the notepad has no Back apart from Save').toBe('Back');
     expect(world.container.querySelector('nav.waka-dock'), 'a dock stands under the note bar').toBeNull();
@@ -1160,7 +1161,7 @@ it('keeps the count of saves off a new note (founder: "i also dont like seeing 0
 
 it('steps a saved note back to its list by the Back in its bar, then the list home by "Back"', async () => {
   world = await mountWorld(FACTS, { initialEntries: ['/?open=saves&note=loaded'], routerTools: <RouterTools/> }); await settle();
-  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-note-bar--saved .waka-compose-back')!.click()); await settle();
+  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-note-row > .waka-compose-back')!.click()); await settle();
   expect(open()).toBe('saves');
   await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-days-now')!.click()); await settle();
   expect(location.pathname + location.search).toBe('/');

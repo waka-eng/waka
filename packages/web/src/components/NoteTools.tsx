@@ -164,8 +164,13 @@ export function NoteTools(props: {
   /* BACK THEN SAVE after the tools' rule, the save page's order; the ⋯ is
      the last of the tools. */
   const back = props.onBack && props.backLabel ? (
-    <button type="button" className="waka-compose-back" onClick={props.onBack}>{props.backLabel}</button>
+    <button type="button" className="chat-back-now waka-compose-back" onClick={props.onBack}>{props.backLabel}</button>
   ) : null;
+  /* THE ROW (founder, 2026-12-06: "so many ways to go back"): Back is the
+     quiet word on the bar's line, left of the pill, as on a chat, the chats
+     list and the writing page; the pill holds only the note's own presses.
+     An armed delete keeps the whole row to its question, Back included. */
+  const row = (bar: JSX.Element, withBack = true) => <div className="chat-bar waka-note-row">{withBack ? back : null}{bar}</div>;
   /* ═══ AN ARMED DELETE IS THE WHOLE BAR FOR ITS MOMENT ═════════════════
      On an archive with no deleted shelf the first press asks. The question,
      the confirming press and "Not now" are the only three things in the
@@ -195,7 +200,7 @@ export function NoteTools(props: {
     </>
   ) : null;
   if (props.erasePending && props.eraseQuestion) {
-    return (
+    return row(
       <NoteBar className="waka-note-bar--saved"
         tools={<>
           {stopClock}
@@ -207,7 +212,7 @@ export function NoteTools(props: {
         state={<span className="waka-dock-state" role="status">{props.eraseQuestion}</span>}
         action={<button type="button" className="waka-dock-item waka-dock-retry waka-note-bar-action" onClick={props.onCancelErase}>
           {props.cancelEraseLabel}
-        </button>} />
+        </button>} />, false
     );
   }
 
@@ -224,7 +229,7 @@ export function NoteTools(props: {
      alert holds the sentence only; the press is a dock item with the 44px
      floor beside it. */
   if (props.reading || props.readFailed) {
-    return (
+    return row(
       <NoteBar className="waka-note-bar--saved"
         tools={stopClock}
         state={<>
@@ -243,7 +248,6 @@ export function NoteTools(props: {
         /* a recording started on another note can still be running into
            this one's loading: its Stop never leaves the bar (in `tools`) */
         action={<>
-        {back}
         {props.readFailed && props.onRetry && props.retryLabel ? (
           <button type="button" className="waka-dock-item waka-dock-retry waka-note-bar-action" onClick={props.onRetry}>
             {props.retryLabel}
@@ -254,7 +258,7 @@ export function NoteTools(props: {
     );
   }
   const busy = props.attaching || props.saving;
-  return (
+  return row(
     <NoteBar className="waka-note-bar--saved"
       tools={<>
       {/* ═══ THE PHOTO BECAME ＋, HERE AS ON THE NOTEPAD (2026-10-16) ═════
@@ -340,7 +344,7 @@ export function NoteTools(props: {
           `saving`", which was a statement about a contract that did not
           exist: the prop was a hand-written dirty check and the claim was
           true of it only by luck. It is a contract now. */
-      action={<>{back}<button type="button" className="waka-dock-tool waka-dock-tool--keep waka-dock-save waka-note-bar-action"
+      action={<><button type="button" className="waka-dock-tool waka-dock-tool--keep waka-dock-save waka-note-bar-action"
         aria-label={props.keepLabel} disabled={!props.canKeep}
         onClick={props.onKeep}>{props.saveLabel ?? props.keepLabel}</button></>}
       /* ═══ AND THE WAY TO UNDO KEEPING IT, IN THE SAME BAR ══════════════

@@ -40,36 +40,36 @@ function seen(node: Element): string {
   return copy.textContent?.trim() ?? '';
 }
 
-describe('the "<" is one glyph, named by what it does', () => {
-  it.each([['back', 'Back'], ['close', 'Close']] as const)('a %s "<" is named %s and shows no word', async (kind, name) => {
+/* ONE WAY BACK, ON THE BAR'S LINE (founder, 2026-12-06: "how to go back is
+   also inconsistent", "so many ways to go back"). The corner "<" and X are
+   gone: every surface this header draws leaves by the word "Back" in a small
+   raised pill at the foot, the same word every other page's row says. */
+describe('the way back is one word at the foot, whatever the surface', () => {
+  it.each(['back', 'close'] as const)('a %s surface leaves by "Back" at the foot, not in a corner', async (kind) => {
     await act(async () => root.render(<SurfaceHeader locale="en-US" back={{ kind, onBack: back }} title="Saved" />));
     const head = host.querySelector('header.waka-surface-head')!;
-    const presses = head.querySelectorAll('button');
-    expect(presses, 'the header holds more than its "<"').toHaveLength(1);
-    const glyph = head.querySelector<HTMLButtonElement>(':scope > button.waka-surface-back')!;
-    expect(glyph.getAttribute('aria-label')).toBe(name);
-    expect(glyph.querySelector('svg'), 'the "<" is not drawn').not.toBeNull();
-    /* X closes, "<" goes back (founder meeting, 2026-11-20). */
-    expect(glyph.querySelector('path')!.getAttribute('d'), 'the glyph does not say what the press does')
-      .toBe(kind === 'close' ? 'M6.5 6.5l11 11M17.5 6.5l-11 11' : 'm14 5-7 7 7 7');
-    expect(seen(glyph), 'a word is written beside the "<"').toBe('');
-    expect(head.firstElementChild, 'the "<" is not first in the row').toBe(glyph);
-    await act(async () => glyph.click());
+    expect(head.querySelectorAll('button'), 'the header holds more than its way back').toHaveLength(1);
+    const word = head.querySelector<HTMLButtonElement>('.waka-surface-foot > .waka-surface-bar > button.waka-surface-back')!;
+    expect(word, 'the way back is not at the foot').not.toBeNull();
+    expect(seen(word), 'the way back is not the word Back').toBe('Back');
+    expect(word.getAttribute('aria-label'), 'its name is not the word it shows').toBeNull();
+    expect(word.querySelector('svg'), 'a corner glyph came back').toBeNull();
+    await act(async () => word.click());
     expect(back).toHaveBeenCalledOnce();
   });
 
-  it('says the same two names in Korean', async () => {
+  it('says the same word in Korean', async () => {
     await act(async () => root.render(<SurfaceHeader locale="ko-KR" back={{ kind: 'back', onBack: back }} />));
-    expect(host.querySelector('.waka-surface-back')!.getAttribute('aria-label')).toBe('뒤로');
+    expect(seen(host.querySelector('.waka-surface-back')!)).toBe('돌아가기');
     await act(async () => root.render(<SurfaceHeader locale="ko-KR" back={{ kind: 'close', onBack: back }} />));
-    expect(host.querySelector('.waka-surface-back')!.getAttribute('aria-label')).toBe('닫기');
+    expect(seen(host.querySelector('.waka-surface-back')!)).toBe('돌아가기');
   });
 
   it('centres one title, names an empty one for a reader, and holds at most one right-hand item', async () => {
     await act(async () => root.render(<SurfaceHeader locale="en-US" back={{ kind: 'close', onBack: back }} title="Past chats"
       right={<button type="button">New chat</button>} />));
     const head = host.querySelector('.waka-surface-head')!;
-    expect([...head.children].map(child => child.className.split(' ')[0])).toEqual(['waka-surface-back', 'waka-surface-title', 'waka-surface-right']);
+    expect([...head.children].map(child => child.className.split(' ')[0])).toEqual(['waka-surface-foot', 'waka-surface-title', 'waka-surface-right']);
     expect(head.querySelector('h2.waka-surface-title')?.textContent).toBe('Past chats');
     expect(head.querySelector('.waka-surface-right')!.children).toHaveLength(1);
 

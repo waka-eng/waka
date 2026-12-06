@@ -182,7 +182,7 @@ it("opens How WAKA works as a Settings page, and Back returns to Settings", asyn
   expect(document.querySelector(".waka-surface-title")?.textContent).toBe("How WAKA works");
   expect(document.querySelector(".waka-about-steps"), "the steps did not open in Settings").not.toBeNull();
   const back = document.querySelector<HTMLButtonElement>(".waka-surface-back")!;
-  expect(back.getAttribute("aria-label")).toBe("Back");
+  expect(back.textContent).toBe("Back");
   await act(async () => back.click());
   expect(document.querySelector(".waka-surface-title")?.textContent).toBe("Settings");
   expect(onClose, "Back closed Settings instead of going back").not.toHaveBeenCalled();
