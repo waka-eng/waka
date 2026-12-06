@@ -743,6 +743,13 @@
       "when": 1796552939818,
       "tag": "0105_save_twins",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1796589340955,
+      "tag": "0106_profile_season_zone",
+      "breakpoints": true
     }
   ]
 }

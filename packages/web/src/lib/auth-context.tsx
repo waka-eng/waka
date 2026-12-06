@@ -63,6 +63,7 @@ import { normalizeSupportedLocale, writeStoredLocale } from "./locales";
 import type { SupportedLocale } from "./locales";
 import { isMobileBuild } from './platform';
 import { resetAnalyticsIdentity } from './analytics';
+import { reportSeasonZone } from './season-zone';
 import {ThumbnailProvider} from './thumbnail-reads';
 
 // ---------------------------------------------------------------------------
@@ -265,6 +266,10 @@ export interface AuthProviderProps {
 export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
   const [viewer, setViewer] = useState<ApiViewer | null>(() => readCachedViewer());
   useEffect(() => { resetAnalyticsIdentity(); }, [viewer?.account.id]);
+  /* WHICH WAY THE SEASONS RUN HERE, for echoes' season words: one word, from
+     this device, for the account holder's own profile (`season-zone.ts`). */
+  const seasonProfile = viewer?.profile.type === 'human' ? viewer.profile.id : null;
+  useEffect(() => { if (seasonProfile) void reportSeasonZone(seasonProfile).catch(() => undefined); }, [seasonProfile]);
   const viewerRef = useRef(viewer);
   viewerRef.current = viewer;
   const [isLoading, setIsLoading] = useState<boolean>(true);
