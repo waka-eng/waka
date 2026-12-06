@@ -217,3 +217,18 @@ it("rereads introductions when home flips the switch, so the row never offers th
   await act(async () => { window.dispatchEvent(new CustomEvent(INTRODUCTIONS_CHANGED, { detail: { enabled: false, source: "home" } })); });
   expect(row()?.textContent).toBe("Turn on introductions");
 });
+
+/* ═══ NOTHING IS NAMED TWICE (design audit, 2026-12-06, Law 4) ═══
+   A region called "Sign out" around a button called "Sign out", and a
+   language menu inside its own "Language" label with the same name again
+   on it: each was said twice to anyone listening. */
+it("names nothing with the words it already shows, on the overview or the account page", async () => {
+  const twice = () => [...host.querySelectorAll<HTMLElement>("[aria-label]")]
+    .filter(node => node.getAttribute("aria-label")!.trim().toLowerCase() === (node.textContent ?? "").trim().toLowerCase())
+    .map(node => `${node.tagName.toLowerCase()}: ${node.getAttribute("aria-label")}`);
+  await render({});
+  expect(twice()).toEqual([]);
+  await renderAccount({});
+  expect(twice()).toEqual([]);
+  expect(host.querySelector("label select[aria-label]"), "a menu inside its label takes the label's name").toBeNull();
+});
