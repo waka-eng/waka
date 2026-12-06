@@ -2,7 +2,8 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): the model provider's `reactToSave`
  * (the one outside call, a recorded fake: no live model) and the route's
- * `authMiddleware` (a fixture owner), and for the echo cases the search by
+ * `authMiddleware` (a fixture owner), the question's one-in-ten holdout
+ * (pinned, since save ids are random), and for the echo cases the search by
  * meaning (`findEchoes`: a fake that names which older saves sit near, since
  * vectors need a live embedding model). The save, the job, the queue drain,
  * the gates, the stored line, the reaction route, the forgetting trigger and
@@ -17,6 +18,7 @@ import { drainBackgroundJobs, enqueueSaveReaction, settleReactionAfterFailedRead
 import { createInspirationsRoutes } from '../routes/inspirations.js';
 import { loadSaveReactionInput, readUnsaidReaction, writeSaveReaction } from './save-reactions.js';
 import { gateSaveReaction, lineIsKorean } from './save-reaction-gates.js';
+import { setAskHoldoutForTests } from './save-ask-budget.js';
 import { enrichAttachment } from './signal-enrichment.js';
 import { prepareConversationOpening, projectConversationOpening, resolveConversationOpening } from './conversation-opening.js';
 
@@ -51,10 +53,13 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   await t.truncateAll(); react.mockReset();
+  /* Save ids are random here, so the one-in-ten holdout is pinned off; the
+     case about it pins it on. */
+  setAskHoldoutForTests(() => false);
   /* Only the reaction is under test; every other job the save asks for waits. */
   setDefaultModelProviderForTests(provider as unknown as ModelProvider);
 });
-afterAll(async () => { setDefaultModelProviderForTests(null); process.env.DB_CONNECTION_URL = originalUrl; await t?.cleanup(); });
+afterAll(async () => { setDefaultModelProviderForTests(null); setAskHoldoutForTests(null); process.env.DB_CONNECTION_URL = originalUrl; await t?.cleanup(); });
 
 async function person(locale: 'en-US' | 'ko-KR' = 'en-US') {
   const [account] = await t.sql`INSERT INTO accounts(email) VALUES (${`react-${++sequence}@example.test`}) RETURNING id`;
@@ -121,6 +126,34 @@ describe('a save gets one line back', () => {
     expect((await answer(0)).status).toBe(409);
     const [{ n }] = await t.sql`SELECT count(*)::int AS n FROM reflections WHERE inspiration_id=${id}`;
     expect(n).toBe(1);
+  });
+
+  /* RARITY IS CODE (journeys audit M3q): a question that passed its gate is
+     still held back by the budget, and the readings are kept either way. */
+  it('holds a passing question back when code says not now, and keeps the readings either way', async () => {
+    const p = await person();
+    const asking = { line: 'A whole studio for one chair.', connectsTo: [], readings: ['The single chair', 'Renting by the hour'],
+      ask: { question: 'The single chair, or renting it by the hour?', options: ['The single chair', 'Renting by the hour'] } };
+    react.mockResolvedValue(asking);
+    const first = await p.saveWords('A studio with one chair in it, rented by the hour.');
+    await runReactions();
+    expect((await p.reaction(first) as { ask?: unknown }).ask).not.toBeNull();
+    /* The very next save, minutes later: too soon after a question. */
+    const second = await p.saveWords('Another studio, one chair, rented by the hour.');
+    await runReactions();
+    expect(await p.reaction(second)).toEqual({ phase: 'ready', line: 'A whole studio for one chair.', connectsTo: [], ask: null });
+    const rows = await t.sql`SELECT inspiration_id, question, readings, ask_withheld FROM save_reactions WHERE profile_id=${p.profileId} ORDER BY created_at`;
+    expect(rows.map(row => [row.inspiration_id, row.question !== null, row.readings, row.ask_withheld])).toEqual([
+      [first, true, ['The single chair', 'Renting by the hour'], null],
+      [second, false, ['The single chair', 'Renting by the hour'], 'spacing'],
+    ]);
+    /* In the holdout, never asked, and said so. */
+    setAskHoldoutForTests(() => true);
+    for (let i = 0; i < 6; i += 1) await save(p.profileId, `Filler save ${i}`, new Date(Date.now() - (i + 1) * 3600_000).toISOString());
+    const third = await p.saveWords('A third studio with one chair, rented by the hour.');
+    await runReactions();
+    const [held] = await t.sql`SELECT question, ask_withheld FROM save_reactions WHERE inspiration_id=${third}`;
+    expect(held).toEqual({ question: null, ask_withheld: 'holdout' });
   });
 
   it('asks nothing when the question fails its gate, and keeps the line', async () => {
