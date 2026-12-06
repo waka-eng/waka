@@ -1934,8 +1934,16 @@ function rankedRunnableJobs(nowIso: string,overdueBeforeIso?:string) {
       candidate.id,
       candidate.profile_id,
       (candidate.status = 'running'::background_job_status) AS reclaimed,
-      (candidate.type = 'react_to_save'::background_job_type
-        AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${SAVE_REACTION_FRESH_SECONDS} || ' seconds')::interval) AS waited_on,
+      ((candidate.type = 'react_to_save'::background_job_type
+        AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${SAVE_REACTION_FRESH_SECONDS} || ' seconds')::interval)
+      OR (candidate.type IN ('enrich_attachment'::background_job_type, 'derive_signals'::background_job_type, 'refresh_top_of_mind'::background_job_type)
+        AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${FIRST_READ_FRESH_SECONDS} || ' seconds')::interval
+        AND EXISTS (
+          SELECT 1 FROM profiles AS owner JOIN accounts AS account ON account.id = owner.account_id
+          WHERE owner.id = candidate.profile_id
+            AND account.onboarding_completed_at IS NULL
+            AND account.created_at <= ${nowIso}::timestamptz
+            AND account.created_at > ${nowIso}::timestamptz - (${FIRST_READ_NEW_ACCOUNT_MINUTES} || ' minutes')::interval))) AS waited_on,
       turn.last_started,
       candidate.run_after,
       candidate.created_at
@@ -1953,11 +1961,21 @@ function rankedRunnableJobs(nowIso: string,overdueBeforeIso?:string) {
 /** A save's reaction jumps the queue only while someone may be watching for
     it; after that it takes its turn like any other job. */
 const SAVE_REACTION_FRESH_SECONDS = 60;
+/** THE FIRST READ IS WATCHED FOR TOO (journeys audit M4, 2026-12-06). An
+    account still in onboarding is on a screen that waits about twenty
+    seconds for its first read, and that read waits on each answer's
+    enrichment and derivation and then a reading refresh. Those jobs jump the
+    queue like a watched reaction, but only for an account made within the
+    last FIRST_READ_NEW_ACCOUNT_MINUTES that has not finished onboarding, and
+    only while each job is fresh: three answers' worth of work, never a bulk
+    import's (the August starvation this queue's fairness exists to stop). */
+const FIRST_READ_FRESH_SECONDS = 180;
+const FIRST_READ_NEW_ACCOUNT_MINUTES = 30;
 /** Past this, a reaction job is settled without a call: nobody is waiting. */
 export const SAVE_REACTION_STALE_MS = 10 * 60 * 1000;
 
 /** The same order the claim takes rows in: a fresh job someone is watching for
-    first, then longest-unserved kind (never-served first of all), then
+    first (a save's reaction, or a new account's first read), then longest-unserved kind (never-served first of all), then
     oldest due, then oldest made.
 
     WATCHED FOR: a save's reaction (founder, 2026-11-28). The bubble looks
