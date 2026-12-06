@@ -1808,8 +1808,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      walking to another wall is not a line. */
   const weekScope = phase === 'ready' && atWall.kind === 'self' && !offline ? storageScope : null;
   const offersWeek = weekOffer !== null && weekScope !== null;
+  /* NO LINE ASKS ABOUT PRINCIPLES THAT DO NOT EXIST (journeys audit, item
+     9): "Which principles are guiding you lately?" with none held was a
+     question the person could only answer by feeling behind. */
+  const holdsPrinciples = principles.length > 0;
   const promptLines = useMemo<CompanionPrompt[]>(() => ['reading', ...(offersWeek ? ['week' as const] : []),
-    ...(canOfferReview ? ['review' as const] : []), 'activity', 'principles'], [canOfferReview, offersWeek]);
+    ...(canOfferReview ? ['review' as const] : []), 'activity', ...(holdsPrinciples ? ['principles' as const] : [])], [canOfferReview, offersWeek, holdsPrinciples]);
   const companionPrompt = promptChoice.scope !== promptScope || !promptLines.includes(promptChoice.kind)
     ? 'reading' : promptChoice.kind;
   promptChoiceRef.current = { scope: promptScope, kind: companionPrompt };
