@@ -72,7 +72,7 @@ it("says nothing but the creature's line before any pattern exists", async () =>
   expect(host.querySelector(".waka-ground-card"), "the explaining card came back").toBeNull();
   expect(host.querySelector(".waka-ground-definition, .waka-ground-how, .waka-ground-foot")).toBeNull();
   expect(host.querySelectorAll(".waka-ground-seat--held")).toHaveLength(0);
-  expect(line()).toContain("Save a few more things. Your first principle comes from patterns in them.");
+  expect(line()).toContain("Your first principle forms from what keeps coming back in your saves.");
 });
 
 it("puts each holding pattern's own words in a seat and says what is left, in words", async () => {
@@ -81,7 +81,7 @@ it("puts each holding pattern's own words in a seat and says what is left, in wo
   const held = [...host.querySelectorAll(".waka-ground-seat--held")].map((node) => node.textContent);
   /* Longest-held first: it is the likeliest ground for the first principle. */
   expect(held).toEqual(["You keep reversible doors open.", "You choose small first moves."]);
-  expect(line()).toBe("I’ve found patterns that could shape your first principle. Save more to help it form.");
+  expect(line()).toBe("I’ve found patterns that could shape your first principle. It forms as they keep coming back.");
   expect(line(), "states render, numerals never").not.toMatch(/\d/);
 });
 
