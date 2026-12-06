@@ -729,6 +729,13 @@
       "when": 1796542370325,
       "tag": "0103_save_reaction_question",
       "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1796551300027,
+      "tag": "0104_save_reaction_readings",
+      "breakpoints": true
     }
   ]
 }

@@ -32,6 +32,7 @@ import type { ModelProvider, SaveReactionInput } from './model-provider.js';
 import { loadSaveMaterials, renderSaveMaterial, type SaveMaterial } from './save-material.js';
 import { saveExcerpt, saveGround, saveVoice } from './save-reaction-material.js';
 import { gateSaveReaction, gateSaveReactionAsk } from './save-reaction-gates.js';
+import { askWithheld, ASK } from './save-ask-budget.js';
 import { agoWords, cameBack, ECHO_MIN_AGE_DAYS, echoCutoff, pickEchoes, type FindEchoes } from './save-echoes.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -108,7 +109,7 @@ export async function loadSaveReactionInput(db: Reader, profileId: string, inspi
         ? [{ id, ago: agoWords((save.createdAt.getTime() - older.createdAt.getTime()) / 86_400_000), excerpt, cameBack: returned.get(id) ?? false }] : [];
     }),
   };
-  return { input, ground, voice: saveVoice(save), text: save.text, materials };
+  return { input, ground, voice: saveVoice(save), text: save.text, materials, savedAt: save.createdAt };
 }
 
 /** Everything a line rests on: the save's own material, and the excerpt of
@@ -144,7 +145,12 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
   const gated = gateSaveReaction(result, { ground: loaded.ground, voice: loaded.voice, preferredLocale: loaded.input.preferredLocale, recent: loaded.input.recent, echoes: loaded.input.echoes, earlierCount: loaded.input.earlierCount });
   if (!gated) return 'refused';
   /* A question rides on a line that stands, or is not asked at all. */
-  const ask = gateSaveReactionAsk(result.ask, { ground: loaded.ground, line: gated.line, anchor: result.anchor });
+  const gatedAsk = gateSaveReactionAsk(result.ask, { ground: loaded.ground, line: gated.line, anchor: result.anchor });
+  /* And only as often as code allows (`save-ask-budget.ts`). */
+  const withheld = gatedAsk ? askWithheld(input.inspirationId, loaded.savedAt, await readAskHistory(db, input.profileId, input.inspirationId, loaded.savedAt)) : null;
+  const ask = withheld ? null : gatedAsk;
+  /* The readings are kept every time, asked or not: the save's why guesses. */
+  const readings = (result.readings ?? []).map(reading => reading.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 4);
   return db.transaction(async (tx) => {
     await input.beforeCommit?.(tx);
     /* The save it reacted to is still the save (its words, question,
@@ -165,10 +171,28 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
     if (!before || before !== now) return 'skipped';
     /* Never replace a stored line: it may have been said, or bound to a chat. */
     const written = await tx.insert(saveReactions).values({ profileId: input.profileId, inspirationId: input.inspirationId, line: gated.line, connectsTo: gated.connectsTo,
-        question: ask?.question ?? null, options: ask?.options ?? [] })
+        question: ask?.question ?? null, options: ask?.options ?? [], readings, askWithheld: withheld })
       .onConflictDoNothing().returning({ id: saveReactions.inspirationId });
     return written.length ? 'written' : 'skipped';
   });
+}
+
+/** What `askWithheld` decides from: the earlier questions, the saves since
+    the newest, and the saves just before this one. */
+async function readAskHistory(db: Reader, profileId: string, inspirationId: string, savedAt: Date) {
+  const asks = await db.select({ askedAt: saveReactions.createdAt, answeredAt: saveReactions.answeredAt, savedAt: inspirations.createdAt })
+    .from(saveReactions).innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
+    .where(and(eq(saveReactions.profileId, profileId), ne(saveReactions.inspirationId, inspirationId), sql`${saveReactions.question} IS NOT NULL`))
+    .orderBy(desc(saveReactions.createdAt)).limit(ASK.maxBackoffDoublings + ASK.perDay + 2);
+  const lastAskedSave = asks[0]?.savedAt;
+  const [{ since }] = lastAskedSave ? await db.select({ since: sql<number>`count(*)::int` }).from(inspirations)
+    .where(and(eq(inspirations.profileId, profileId), gt(inspirations.createdAt, lastAskedSave), lt(inspirations.createdAt, savedAt))) as [{ since: number }]
+    : [{ since: 0 }];
+  const before = await db.select({ at: inspirations.createdAt }).from(inspirations)
+    .where(and(eq(inspirations.profileId, profileId), ne(inspirations.id, inspirationId), lt(inspirations.createdAt, savedAt),
+      gt(inspirations.createdAt, new Date(savedAt.getTime() - ASK.burstMinutes * 60_000))))
+    .orderBy(desc(inspirations.createdAt)).limit(ASK.burstSaves);
+  return { asks: asks.map(row => ({ askedAt: row.askedAt, answered: row.answeredAt !== null })), savesSinceLastAsk: since + 1, savesBefore: before.map(row => row.at) };
 }
 
 export async function readSaveReaction(db: Reader, profileId: string, inspirationId: string) {
