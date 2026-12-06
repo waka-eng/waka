@@ -146,7 +146,9 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
         </div>
       </section>
 
-      <section className="waka-settings-section waka-settings-block waka-settings-leave" aria-label={say("worldSignOutLower")}>
+      {/* NAMED BY WHAT IT HOLDS (design audit, 2026-12-06, Law 4): a region
+          called "Sign out" around a button called "Sign out" was said twice. */}
+      <section className="waka-settings-section waka-settings-block waka-settings-leave">
         <div className="waka-settings-list">
           <button type="button" className="waka-settings-row waka-account-out" onClick={() => { props.onClose(); props.onSignOut(); }}>
             {say("worldSignOutLower")}
@@ -173,7 +175,7 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
           <span>{say("profileLanguageLabel")}</span>
           {/* STRIPPED: "The language WAKA uses with you." under the label.
               Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience". */}
-          <select aria-label={say("profileLanguageLabel")} value={props.locale} disabled={props.localeBusy}
+          <select value={props.locale} disabled={props.localeBusy}
             onChange={(event) => props.onLocale(event.currentTarget.value as SupportedLocale)}>
             {supportedLocales.map((option) => (
               <option key={option.code} value={option.code}>{option.nativeLabel}</option>
@@ -191,7 +193,7 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
       </section>
       {/* DELETE ACCOUNT AT THE VERY BOTTOM OF ACCOUNT, as iOS keeps it: never
           on the overview, one page and two presses away. */}
-      <section className="waka-settings-section waka-settings-block waka-settings-leave" aria-label={say("profileDelete")}>
+      <section className="waka-settings-section waka-settings-block waka-settings-leave">
         <div className="waka-settings-list">{danger}</div>
       </section>
       </> : <>{groups}{danger}<Group id="info" open={open} setOpen={setOpen} label={say("worldHowItWorksTitle")}><HowItWorksBody locale={props.locale} /></Group>
