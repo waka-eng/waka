@@ -10176,6 +10176,17 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   display: flex; justify-content: center; pointer-events: none;
 }
 .waka-surface-foot > * { pointer-events: auto; }
+/* ROOM FOR THE WAY BACK (audit, 2026-12-06). The foot is fixed over the
+   bottom of the screen, so a sheet that scrolls to its end left its last
+   control under it: on a phone the principle share's "Download image" sat
+   beneath the chevron. Every sheet that carries the foot (share, a thing's
+   share, search, what changed) keeps the foot's height and a step of air
+   clear at its end. */
+/* Home lifts the sheet's header into `.waka-surface-strip`, beside the
+   sheet rather than inside it, so the question is asked of their parent. */
+:is(.jar-seek:has(.waka-surface-foot), :has(> .waka-surface-strip .waka-surface-foot) > .jar-seek) {
+  padding-bottom: calc(var(--bar-bottom) + var(--bar-height) + var(--sp-12));
+}
 
 
 }
