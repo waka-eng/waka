@@ -1621,7 +1621,7 @@ evaluated — a decay term only exists if something actually runs it.
 |---|---|---|
 | Confidence recency (weight 15) | half-life `CONFIDENCE_RECENCY_HALF_LIFE_DAYS` (45) since the newest evidence | Live, at every personal read and every selection **[checked]** |
 | Confidence spread (weight 30) | span of evidence, saturating at `CONFIDENCE_SATURATION_SPREAD_DAYS` (30) | Same — but monotonic: spread never shrinks as time passes |
-| Selection recency (weight 0.2) | half-life `SELECTION_RECENCY_HALF_LIFE_DAYS` (30) since last evidence | Live, at every refresh |
+| Selection recency (weight 0.2) | the signal's heat: every piece of evidence counts and halves on the person's own clock (`SELECTION_CLOCK_SAVES`, `signal-trajectory.ts`); `SELECTION_RECENCY_HALF_LIFE_DAYS` (30) since last evidence only where no heat is given | Live, at every refresh |
 | Comeback bonus (weight 0.15) | needs a gap ≥ `COMEBACK_MIN_DORMANT_DAYS` (21); the return must be ≤ `COMEBACK_MAX_RETURN_AGE_DAYS` (14) old | Live, at every refresh |
 
 Two distinct direct saves since the last substantive reading can bring one of
@@ -1966,6 +1966,7 @@ The authoritative values. Machine-checked against code — see
 | `SELECTION_CENTERING_MIN_POOL` | 8 | Fewest standing vectors for which the profile mean is subtracted; below it, score order |
 | `SELECTION_EVIDENCE_SATURATION` | 6 | Support saturates at this evidence count |
 | `SELECTION_RECENCY_HALF_LIFE_DAYS` | 30 | Selection recency half-life |
+| `SELECTION_CLOCK_SAVES` | 400 | How many of the person's newest saves set their own heat clock (`personalHalfLifeDays`: six of their usual gaps between saves, between 7 and 30 days); with it, the selection's recency term is the signal's heat on that clock (`signal-trajectory.ts`) |
 | `COMEBACK_MIN_DORMANT_DAYS` | 21 | Minimum gap for a return to count |
 | `COMEBACK_SATURATION_DAYS` | 90 | Gap length where the bonus saturates |
 | `COMEBACK_MAX_RETURN_AGE_DAYS` | 14 | A return older than this is just history |
