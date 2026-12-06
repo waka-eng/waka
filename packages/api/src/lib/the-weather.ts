@@ -212,8 +212,8 @@ function tellCounts(c: WindowCounts, locale: ProseLocale = "en-US"): WeatherSent
           ? "새로운 패턴을 하나 발견했어요"
           : `새로운 패턴을 ${exactCount(c.minted)}개 발견했어요`
         : c.minted === 1
-          ? "a new signal was spoken"
-          : `${exactCount(c.minted)} new signals were spoken`,
+          ? "a new pattern began to form"
+          : `${exactCount(c.minted)} new patterns began to form`,
       backing: "signals",
     });
   }
@@ -224,8 +224,8 @@ function tellCounts(c: WindowCounts, locale: ProseLocale = "en-US"): WeatherSent
           ? "기존 패턴을 뒷받침하는 메모를 하나 더 찾았어요"
           : `기존 패턴과 메모 사이에서 새로운 연결을 ${exactCount(c.roots)}개 찾았어요`
         : c.roots === 1
-          ? "a signal found another memory behind it"
-          : `your signals found ${exactCount(c.roots)} more memories behind them`,
+          ? "a pattern found another inspiration behind it"
+          : `your patterns found ${exactCount(c.roots)} more inspirations behind them`,
       backing: "signal_evidence",
     });
   }
