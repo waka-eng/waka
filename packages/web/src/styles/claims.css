@@ -8832,8 +8832,11 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 
 /* LATER, THE SITTING'S WAY OUT: a quiet word under the answers, in the
    interface sans, dim, lit under a pointer, never filled. */
+/* A LINE OF ITS OWN, NOT A CAPTION (design audit, 2026-12-06): 20px under
+   the round Chat about this, centred, "Later" read as that circle's name.
+   The distance says it is the sitting's way out, under the answers. */
 .jar-pick-later {
-  display: block; min-height: 36px; margin: 0 auto; padding: 0 var(--sp-16);
+  display: block; min-height: 36px; margin: var(--sp-24) auto 0; padding: 0 var(--sp-16);
   border: 0; background: none; color: var(--ink-label);
   font-family: var(--waka-face); font-size: var(--t-meta); cursor: pointer;
   transition: color 280ms var(--ease-settle), text-shadow 280ms var(--ease-settle);
