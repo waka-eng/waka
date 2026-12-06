@@ -37,7 +37,6 @@ import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   signalDuplicates,
   signalContradictions,
-  signalEmbeddings,
   signals,
 } from "../db/index.js";
 import { recordContradiction } from "./contested-pairs.js";
@@ -47,7 +46,8 @@ import type { ModelProvider, SignalMatchJudgement } from "./model-provider.js";
 import { getDefaultModelProvider } from "./model-provider.js";
 import { cosineSimilarity } from "../scoring/vector.js";
 import {embeddingRetrievalMinimum,embeddingCandidateRules} from './embedding-policy.js';
-import {readableEmbeddingSpace,embeddingInSpace,embeddingInputHash} from './embedding-provider.js';
+import {readableEmbeddingSpace} from './embedding-provider.js';
+import { loadSignalVectors } from './signal-vectors.js';
 import {
   GARDENER_MAX_JUDGED_PAIRS,
   GARDENER_SCAN_LIMIT,
@@ -121,15 +121,7 @@ export async function tendSignalGarden(
   }
 
   const ids = rows.map((row) => row.id);
-  const currentHashes=new Map(rows.map(row=>[row.id,embeddingInputHash(space,row.statement)]));
-  const embeddingRows = await db
-    .select({ signalId: signalEmbeddings.signalId, embedding: signalEmbeddings.embedding,dimensions:signalEmbeddings.dimensions,inputHash:signalEmbeddings.inputHash })
-    .from(signalEmbeddings)
-    .where(and(eq(signalEmbeddings.profileId,input.profileId),eq(signalEmbeddings.model,space.model),eq(signalEmbeddings.dimensions,space.dimensions),inArray(signalEmbeddings.signalId, ids)));
-  const vectorById = new Map<string, number[]>();
-  for (const row of embeddingRows) {
-    if (row.inputHash===currentHashes.get(row.signalId)&&embeddingInSpace(row.embedding,row.dimensions,space)&&!vectorById.has(row.signalId)) vectorById.set(row.signalId, row.embedding);
-  }
+  const vectorById = await loadSignalVectors(db, input.profileId, rows, space);
 
   /* every pair already on the record, in either table, in any state */
   const recorded = await readRecordedPairs(db, ids);

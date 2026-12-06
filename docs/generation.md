@@ -650,7 +650,7 @@ one that never stopped — the return is the person's attention re-landing. A
 0.57, worth about 8.5 points.
 
 Up to `TOP_OF_MIND_SIGNAL_LIMIT` (12) go to synthesis. Up to
-`TOP_OF_MIND_FOCUS_LIMIT` (3) diverse signals supported within
+`TOP_OF_MIND_FOCUS_LIMIT` (3) signals supported within
 `TOP_OF_MIND_FOCUS_DAYS` (14) days lead, ordered by recency, score and id.
 An emerging focus needs `TOP_OF_MIND_EMERGING_MIN_EVIDENCE` (2) independent
 current units on an established profile. Ranked active patterns fill the
@@ -690,9 +690,29 @@ the cap the pick stays as it is. Emerging signals widen only a
 cold start, the same rule as the backfill. Without this, the pick could make a
 reading impossible while a second save sat unread.
 
-Selection keeps the ranked claims within the existing caps. Model2 cosine
-does not prune a claim from the reading. Publication review still checks its
-support and whether the resulting entries say distinct things.
+**No two slots saying one thing.** Before the focus slice and the fill, the
+scored pool is re-ordered by greedy maximal marginal relevance
+(`rankForDistinctSelection`, arithmetic in
+`packages/api/src/lib/meaning-distinctness.ts`): each step picks the signal
+maximising `λ·score/100 − (1−λ)·max cos'` to the signals already picked, with
+`SELECTION_MMR_LAMBDA` (0.7). `cos'` is cosine between the signals' current
+vectors after subtracting the profile's mean signal vector and renormalizing.
+Raw cosine cannot do this: everything one person saves shares a direction (a
+mean pairwise cosine of 0.804 on Waka's pool, `docs/goals/board-selection.md`),
+so an absolute raw bar prunes all or nothing. A candidate whose centered
+cosine to a picked signal reaches `SELECTION_REDUNDANT_CENTERED_COSINE` (0.6)
+is held back rather than penalized; the slot stays empty rather than holding
+an echo. That bar is a starting value to calibrate on labelled pairs. A held
+signal is untouched in memory and may still widen a pick that rests on one
+save. A side of a standing contested pair is never held back, and a signal
+with no current vector is never penalized. Below `SELECTION_CENTERING_MIN_POOL`
+(8) standing vectors the mean is mostly the vectors themselves, and raw Embedding2
+cosine does not prune a reading (`reading.cosinePruning: false` in the active
+Embedding2 policy), so a small pool keeps its score order. The vectors are the
+ones already stored in `signal_embeddings`; no model is called. Publication
+review checks each entry's support; it does not compare entries with each
+other (the cross-entry comparison exists only in the disabled novelty
+experiment).
 
 **A tension needs both voices.** When a chosen signal stands in an open
 contested pair (the judge answered `opposed` and the owner has not
@@ -1907,6 +1927,9 @@ The authoritative values. Machine-checked against code — see
 | `SELECTION_RECENCY_WEIGHT` | 0.2 | Selection: recency term |
 | `SELECTION_COMEBACK_WEIGHT` | 0.15 | Selection: comeback term |
 | `SELECTION_DISPUTED_MULTIPLIER` | 0.4 | Damping when the latest verdict is not_true |
+| `SELECTION_MMR_LAMBDA` | 0.7 | Selection MMR: relevance weight against redundancy |
+| `SELECTION_REDUNDANT_CENTERED_COSINE` | 0.6 | Centered cosine at which a candidate is held back as a restatement; to be calibrated |
+| `SELECTION_CENTERING_MIN_POOL` | 8 | Fewest standing vectors for which the profile mean is subtracted; below it, score order |
 | `SELECTION_EVIDENCE_SATURATION` | 6 | Support saturates at this evidence count |
 | `SELECTION_RECENCY_HALF_LIFE_DAYS` | 30 | Selection recency half-life |
 | `COMEBACK_MIN_DORMANT_DAYS` | 21 | Minimum gap for a return to count |

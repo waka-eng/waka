@@ -51,6 +51,9 @@ import {
   signalContradictions,
 } from "../db/index.js";
 import {embeddingCandidateRules,type EmbeddingIndexPolicy} from "./embedding-policy.js";
+import { readableEmbeddingSpace } from './embedding-provider.js';
+import { loadSignalVectors } from './signal-vectors.js';
+import { centerOnPoolMean, rerankForDistinctness, type PreparedVectors } from './meaning-distinctness.js';
 import { getDb } from "./db.js";
 import { computeSignalConfidence, selectIndependentEvidence, type ConfidenceEvidence } from "./signal-lifecycle.js";
 import {loadSignalEvidence} from './review-evidence.js';
@@ -101,14 +104,36 @@ export const SELECTION_DISPUTED_MULTIPLIER = 0.4;
 /**
  * NO TWO VOICES ON THE BOARD SAYING ONE THING. Selection is score-ranked, and
  * a dominant theme can spend every slot restating itself — twelve sentences
- * about work is not a top of MIND. At or above this cosine, two candidates
- * are close enough that the judge band would already be asking whether they
- * are the same pattern (0.70–0.86, docs/generation.md §4), so the stronger
- * one holds the slot. A shorter board is preferable to filling empty slots
- * with echoes. The signals remain in memory, not deleted or demoted.
- * Deliberately conservative: genuinely different signals about one theme
- * (0.5–0.7 apart) are untouched until the funnel earns a lower bar.
+ * about work is not a top of MIND. The ranked pool is re-ordered by greedy
+ * maximal marginal relevance before the focus slice and the fill:
+ *
+ *   pick argmax  λ·(score/100) − (1−λ)·max cos'(candidate, picked)
+ *
+ * where cos' is cosine between signal vectors CENTERED on this profile's mean
+ * signal vector (`meaning-distinctness.ts`). Raw cosine cannot do this job:
+ * everything one person saves shares a direction (Waka's pool had a mean
+ * pairwise cosine of 0.804, docs/goals/board-selection.md), so an absolute
+ * raw bar prunes all or nothing. A candidate whose centered cosine to an
+ * already-picked signal reaches the hard bar is held back, not merely pushed
+ * down: a shorter list is preferable to filling slots with echoes. A held
+ * signal stays in memory, untouched, and may still widen the pick to a
+ * second save. A side of a contested pair is never held back, and a signal
+ * with no current vector is never penalized.
+ *
+ * Below `SELECTION_CENTERING_MIN_POOL` vectors the mean is mostly the vectors
+ * themselves, and the active Embedding2 policy says raw Embedding2 cosine does
+ * not prune a reading (`reading.cosinePruning: false`), so a small pool keeps
+ * its score order. Removed by accident on 2026-11-18 (1a74ead) with the
+ * legacy embedding path; restored here by the algorithm audit of 2026-12-06
+ * (P0-1).
  */
+/** MMR's relevance weight against redundancy. */
+export const SELECTION_MMR_LAMBDA = 0.7;
+/** Centered cosine at which a candidate is held back as a restatement of a
+    picked signal. A starting value, to be calibrated on labelled pairs. */
+export const SELECTION_REDUNDANT_CENTERED_COSINE = 0.6;
+/** Fewest standing vectors for which the profile mean is worth subtracting. */
+export const SELECTION_CENTERING_MIN_POOL = 8;
 
 /** Evidence count at which the support term saturates. */
 export const SELECTION_EVIDENCE_SATURATION = 6;
@@ -370,6 +395,34 @@ interface SelectionOutcome {
   contested: ReadonlyMap<string, readonly string[]>;
   /** True when the selection includes a still-forming interest. */
   provisional: boolean;
+  /** Standing signal vectors as selection compared them (centered when the
+      pool allowed). Read again by the board's distinctness measure. */
+  vectors: PreparedVectors;
+  /** Standing signals held back as restatements of a picked one. */
+  redundant: number;
+}
+
+/**
+ * The redundancy step of selection, pure: center the standing vectors, then
+ * re-rank by MMR with the hard bar. Rows come back in MMR order; `redundant`
+ * holds the restatements in the order they were met. Below the centering
+ * pool the rows keep their score order and nothing is held back.
+ */
+export function rankForDistinctSelection<T extends { id: string; score: number }>(
+  rows: readonly T[],
+  rawVectors: ReadonlyMap<string, readonly number[]>,
+  essential: (row: T) => boolean = () => false,
+): { ranked: T[]; redundant: T[]; vectors: PreparedVectors } {
+  // The mean is the pool's own: vectors of rows outside it never shift it.
+  const ids = new Set(rows.map(row => row.id));
+  const vectors = centerOnPoolMean(new Map([...rawVectors].filter(([id]) => ids.has(id))), SELECTION_CENTERING_MIN_POOL);
+  if (vectors.basis !== 'centered') return { ranked: [...rows], redundant: [], vectors };
+  const { ranked, redundant } = rerankForDistinctness(rows, vectors.byId, {
+    lambda: SELECTION_MMR_LAMBDA,
+    redundantCosine: SELECTION_REDUNDANT_CENTERED_COSINE,
+    exempt: essential,
+  });
+  return { ranked, redundant, vectors };
 }
 
 async function selectSignals(
@@ -400,7 +453,7 @@ async function selectSignals(
     )
     .orderBy(desc(signals.confidence), desc(signals.lastEvidenceAt));
 
-  if (rows.length === 0) return { signals: [], evidence: new Map(), provisional: false, contested:new Map() };
+  if (rows.length === 0) return { signals: [], evidence: new Map(), provisional: false, contested:new Map(), vectors: { basis: 'raw', byId: new Map() }, redundant: 0 };
 
   const {witnesses:evidenceBySignal}=await loadSignalEvidence(db,profileId,rows.map(row=>row.id));
 
@@ -509,9 +562,12 @@ async function selectSignals(
     };
   };
 
-  // No supported embedding policy uses cosine pruning for this surface.
-  // Publication still requires the existing synthesis review.
-  const recentFocus = scored.filter(row=>row.lastEvidenceAt !== null &&
+  /* the board's twelve slots are worth one bounded read of the standing
+     vectors: jsonb rows, cosine in process, no model anywhere */
+  const space = readableEmbeddingSpace(embeddingPolicy);
+  const rawVectors = space ? await loadSignalVectors(db, profileId, scored, space) : new Map<string, number[]>();
+  const distinct = rankForDistinctSelection(scored, rawVectors, row => opposing.has(row.id));
+  const recentFocus = distinct.ranked.filter(row=>row.lastEvidenceAt !== null &&
     row.lastEvidenceAt.getTime()>=now.getTime()-TOP_OF_MIND_FOCUS_DAYS*MS_PER_DAY &&
     (row.status==='active'||row.evidenceCount>=TOP_OF_MIND_EMERGING_MIN_EVIDENCE))
     .sort((a,b)=>(b.lastEvidenceAt?.getTime()??0)-(a.lastEvidenceAt?.getTime()??0)||b.score-a.score||a.id.localeCompare(b.id));
@@ -524,12 +580,14 @@ async function selectSignals(
     if (growing) focus = [growing, ...focus.filter(row => row.id !== growing.id)].slice(0, focusLimit);
   }
   const chosen = chooseSelection(
-    scored.filter((s) => s.status === "active"),
-    scored.filter((s) => s.status === "emerging"),
+    distinct.ranked.filter((s) => s.status === "active"),
+    distinct.ranked.filter((s) => s.status === "emerging"),
     focus,
     embeddingPolicy,
     row => [...new Set((evidenceBySignal.get(row.id) ?? []).flatMap(item => item.lineage?.originIds ?? []))],
     row => opposing.has(row.id),
+    { active: distinct.redundant.filter((s) => s.status === "active"),
+      emerging: distinct.redundant.filter((s) => s.status === "emerging") },
   );
 
   const finalList = keepContestedTogether(
@@ -541,7 +599,8 @@ async function selectSignals(
 
   const standingIds=new Set(scored.map(row=>row.id));
   const standingContested=new Map([...opposing].filter(([id])=>standingIds.has(id)).map(([id,partners])=>[id,partners.filter(partner=>standingIds.has(partner))]));
-  return { signals: finalList.map((s) => strip(s, inList)), evidence: evidenceBySignal, provisional: chosen.provisional, contested:standingContested };
+  return { signals: finalList.map((s) => strip(s, inList)), evidence: evidenceBySignal, provisional: chosen.provisional, contested:standingContested,
+    vectors: distinct.vectors, redundant: distinct.redundant.length };
 }
 
 /** Prefer at most one growing signal within the existing focus budget.
@@ -857,8 +916,9 @@ export function keepContestedTogether<T extends { id: string }>(
  * The cold-start rule, isolated from the database so it can be reasoned about
  * directly. Both lists arrive already ranked, strongest first.
  *
- * The caller supplies at most three diverse recent focuses with current
- * support. They lead; stable ranked patterns fill the remaining slots.
+ * The caller supplies at most three recent focuses with current support,
+ * already freed of restatements by `rankForDistinctSelection`. They lead;
+ * ranked patterns fill the remaining slots in that same distinct order.
  * Cold-start backfill still permits a first tentative read from one save.
  */
 export function chooseSelection<T>(
@@ -869,6 +929,9 @@ export function chooseSelection<T>(
   originsOf?: (row: T) => readonly string[],
   /** Rows that must keep their slot: a side of a standing contested pair. */
   essential?: (row: T) => boolean,
+  /** Rows held back as restatements: never a slot of their own, but they
+      may still widen a pick that rests on fewer than two saves. */
+  held: { active: T[]; emerging: T[] } = { active: [], emerging: [] },
 ): { signals: T[]; provisional: boolean } {
   const rules=embeddingCandidateRules(embeddingPolicy)?.reading;
   const max=rules?.maxSignals??TOP_OF_MIND_SIGNAL_LIMIT;
@@ -887,7 +950,8 @@ export function chooseSelection<T>(
   if(originsOf){
     const covered=new Set(selected.flatMap(row=>originsOf(row)));
     if(covered.size<2){
-      const pool=[...active,...(primary.length<TOP_OF_MIND_MIN_SIGNALS?emerging:[])].filter(row=>!selected.includes(row));
+      const cold=primary.length<TOP_OF_MIND_MIN_SIGNALS;
+      const pool=[...active,...(cold?emerging:[]),...held.active,...(cold?held.emerging:[])].filter(row=>!selected.includes(row));
       const widen=pool.find(row=>originsOf(row).some(id=>!covered.has(id)));
       if(widen){
         if(selected.length<max)selected.push(widen);
@@ -899,7 +963,7 @@ export function chooseSelection<T>(
       }
     }
   }
-  return {signals:selected,provisional:selected.some(row=>emerging.includes(row))};
+  return {signals:selected,provisional:selected.some(row=>emerging.includes(row)||held.emerging.includes(row))};
 }
 
 // ---------------------------------------------------------------------------
@@ -1712,7 +1776,10 @@ export async function refreshTopOfMindForProfile(
     harness: harness ? { chosen: harness.chosen, candidates: harness.candidates, viable: harness.viable, score: harness.score,
       // Why it surfaced: angles, six scores and save ids, never wording.
       surfaced: harness.surfaced } : null,
-    saves: readerSaves.length, distantGroups: offeredGroups.length }));
+    saves: readerSaves.length, distantGroups: offeredGroups.length,
+    // Selection's redundancy step: how many restatements it held back, and
+    // whether the standing vectors were centered (P0-1).
+    selection: { offered: selected.length, heldBack: selection.redundant, basis: selection.vectors.basis } }));
 
   const written = await db.transaction(async (tx) => {
     await acquireTopOfMindArtifactLock(tx, { profileId: input.profileId });
