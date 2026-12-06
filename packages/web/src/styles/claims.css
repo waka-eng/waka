@@ -8859,6 +8859,10 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column;
   box-sizing: border-box; padding: calc(var(--sp-12) + env(safe-area-inset-top)) var(--sp-16) calc(var(--sp-28) + env(safe-area-inset-bottom));
   background: var(--bg); color: var(--ink); font-family: var(--waka-face);
+  /* THE WHOLE SCREEN (design audit, 2026-12-06): every surface is capped at
+     100dvh less 48px (`[data-jar-surface]`, home.css), which left a band of
+     the world showing under this page at the foot. */
+  max-height: none;
 }
 .waka-review-reader-page { flex: 1; min-height: 0; overflow-y: auto; width: min(40rem, 100%); margin: var(--sp-16) auto 0; }
 .waka-review-reader-text { margin: 0; font-size: var(--t-writing); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -9726,6 +9730,10 @@ button.waka-days-light:focus-visible::after { opacity: 1; transition-delay: 400m
   display: flex; flex-direction: column;
   box-sizing: border-box; padding: 0 var(--sp-16) calc(var(--sp-28) + env(safe-area-inset-bottom, 0px));
   background: var(--moon-ground); color: var(--ink);
+  /* THE WHOLE SCREEN (design audit, 2026-12-06): every surface is capped at
+     100dvh less 48px (`[data-jar-surface]`, home.css), which left a band of
+     the world showing under this page at the foot. */
+  max-height: none;
 }
 .waka-intro-chat-top { display: flex; flex-direction: column; align-items: center; gap: var(--sp-8); padding: 0 var(--sp-28); text-align: center; }
 .waka-intro-pair {
@@ -10187,7 +10195,10 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    clear at its end. */
 /* Home lifts the sheet's header into `.waka-surface-strip`, beside the
    sheet rather than inside it, so the question is asked of their parent. */
-:is(.jar-seek:has(.waka-surface-foot), :has(> .waka-surface-strip .waka-surface-foot) > .jar-seek) {
+/* AND EVERY OTHER SURFACE THAT CARRIES IT (2026-12-06): the review's
+   whole-screen reader kept only 28px at its foot, so the chevron sat over
+   Not really. Any surface with the foot inside it keeps the same room. */
+:is([data-jar-surface]:has(.waka-surface-foot), .jar-seek:has(.waka-surface-foot), :has(> .waka-surface-strip .waka-surface-foot) > .jar-seek) {
   padding-bottom: calc(var(--bar-bottom) + var(--bar-height) + var(--sp-12));
 }
 
