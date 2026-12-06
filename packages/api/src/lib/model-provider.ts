@@ -435,6 +435,12 @@ export interface PrincipleCandidate {
   type: PrincipleType;
   citedSignalIds: string[];
   directEvidence?: FirstPrincipleDirectEvidence;
+  /** What the rule is chosen over, as the cited saves or signals show it;
+   * null when they show no passed-over option and the rule stays one-sided.
+   * Absent from replies written before the trade-off form (audit P0-5). */
+  over?: string | null;
+  /** An exception a cited save shows, or null. */
+  unless?: string | null;
 }
 
 export interface FirstPrincipleDirectEvidence {
@@ -449,7 +455,9 @@ export interface DistillPrinciplesResult {
 export interface PrincipleGroundingInput {
   preferredLocale: SupportedLocale;
   signals: Array<{id:string;statement:string}>;
-  candidates: Array<{id:string;statement:string;citedSignalIds:string[];firstPrinciple?:true;directEvidence?:FirstPrincipleDirectEvidence}>;
+  candidates: Array<{id:string;statement:string;citedSignalIds:string[];firstPrinciple?:true;directEvidence?:FirstPrincipleDirectEvidence;
+    /** The passed-over option the guide names, for the grounding check. */
+    over?:string;unless?:string}>;
   originals?: Array<{
     signalIds: string[];
     sourceNumber?: number;

@@ -1853,6 +1853,30 @@ refusals by gate, whether the repair ran, and for each candidate still
 standing its cited signal ids and the save ids behind them. Counts and ids
 only, never wording.
 
+**A grounded trade-off (algorithm audit 2026-12-06, P0-5).** Every gate above
+tests agreement with the evidence; none tested whether a rule picks a side,
+and the old instruction "Do not invent a trade-off" guaranteed one-sided
+rules that fit anyone. Distillation now states what a rule beats when the
+person's own material shows it: the option it is chosen over must be visible
+in the cited saves or signal statements (something passed over, turned down
+or chosen against), the rule is written "X over Y" or "X rather than Y", and
+Y goes alone in the reply's required `over` field (at most 80 characters).
+When nothing cited shows a passed-over option, `over` is null and the rule
+stays one-sided, as before: a default other people take is never used as
+the alternative, and no cost, exception or motive is invented. An optional
+`unless` carries an exception only a cited save shows. The deterministic gate
+adds two refusals, applied only when an option is named: `no_alternative`
+(the statement does not set Y against the rule with a contrast marker, in
+English over, rather than, instead of, before, in Korean 보다, 대신, 말고, 먼저;
+Y is not named in it, is the preferred option negated, or is too long) and
+`ungrounded_alternative` (Y or the exception shares no ordinary concrete word
+with the saves or signal statements behind the rule; across scripts the gate
+is silent and the grounding judge decides). Both repair notes offer the
+one-sided rule as the way out. Grounding receives `over` and `unless` and
+rejects a guide whose passed-over option or exception is invented.
+`PRINCIPLE_GATE_VERSION` is `principle-voice-v3`. Only the statement is
+stored; `over` is not persisted.
+
 Distillation input is separately bounded: at most 48 signals, 24 standing
 Principles as advisory context, seven current entries and 16,000 serialized
 context characters, plus the saves' and repair notes' own budgets above. Current reading signals get up to half the signal space;
