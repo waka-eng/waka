@@ -174,7 +174,10 @@ function importsOf(file: string): string[] {
  * here as well costs nothing and removes a wrong answer the gate would
  * otherwise give confidently.
  */
-const TOOL_ROOTS = ["tools", "scripts"];
+const TOOL_ROOTS = ["tools", "scripts", "packages/api/scripts"];
+/* `packages/api/scripts` holds the API's own operator tools (the weekly seen
+   report, the signal-support review): the same kind of consumer, one folder
+   down. A module only they import is read by a person every week, not dead. */
 
 function toolEntryPoints(): string[] {
   const roots: string[] = [];
