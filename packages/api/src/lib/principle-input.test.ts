@@ -64,3 +64,15 @@ it('fences the saves and the repair notes, within their own budget beside the si
   expect(renderPrincipleDistillContext(selected)).not.toContain('<<<save>>>');
   expect(()=>buildPrincipleDistillRequest({...selected,saves:[...saves,saves[0]!]})).toThrow(/principle input bounds/);
 });
+
+/* ENDURANCE FIRST (founder, 2026-12-06): a signal that came back after going
+   quiet is put before one that only appeared on more boards, and the writer
+   is told how it lasted. */
+it('puts a signal that came back after going quiet first, and says so to the writer',()=>{
+  const input=fixture(60);
+  input.signals[59]={...input.signals[59]!,tomAppearances:0,episodes:4,returns:2};
+  input.signals[0]={...input.signals[0]!,tomAppearances:9,episodes:1,returns:0};
+  const selected=selectPrincipleInput(input);
+  expect(selected.signals[0]?.id).toBe('s059');
+  expect(renderPrincipleDistillContext(selected)).toContain('endurance: fed in 4 separate stretches, came back after going quiet 2 times');
+});

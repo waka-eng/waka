@@ -1683,7 +1683,18 @@ qualifies.
 
 Tests 3 and 4 are hard numbers checked in SQL; tests 1, 2, and 5 are
 semantic properties no formula can check, applied by the model under
-instruction. Matching the current reading's theme is allowed: a Principle
+instruction.
+
+**The time axis, in shadow (2026-12-06).** Endurance, not volume, is what a
+principle should rest on (`signal-trajectory.ts`: separate stretches a signal
+was fed in, and returns after going quiet while the person kept saving other
+things). The distillation input is ordered by returns, then stretches, then
+top-of-mind appearances, span and evidence, and each signal's endurance is
+told to the writer. Each standing candidate's cited theme is read as one
+trajectory and logged with the assessment (`endurance: {episodes, returns,
+spanDays, enduring}`). It does not refuse a principle yet: `ENDURING` is
+calibrated against the owner's verdicts first, because as a hard gate today it
+would leave every new person without a principle for a month or more. Matching the current reading's theme is allowed: a Principle
 guides the next choice rather than describing current attention. Capture dates
 alone do not impose a calendar wait; explicit cross-context choices still need
 current, distinct supporting statements. Temporary intentions and saved external
