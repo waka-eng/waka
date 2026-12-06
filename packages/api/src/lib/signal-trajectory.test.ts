@@ -74,10 +74,16 @@ describe('endurance: how many separate times it came back', () => {
   });
 
   it('reads a theme across its patterns as one line', () => {
-    const theme = readThemeTrajectory([[ago(70)], [ago(40)], [ago(5)]], NOW);
+    const theme = readThemeTrajectory([[{ inspirationId: 'a', at: ago(70) }], [{ inspirationId: 'b', at: ago(40) }], [{ inspirationId: 'c', at: ago(5) }]], NOW);
     expect(theme.episodes).toBe(3);
     expect(theme.enduring).toBe(true);
     expect(readTrajectory([ago(70)], NOW).enduring).toBe(false);
+  });
+
+  it('counts a save cited by two of a theme\'s patterns once', () => {
+    const shared = { inspirationId: 'same', at: ago(1) };
+    const theme = readThemeTrajectory([[shared], [shared]], NOW);
+    expect(theme.heat).toBeCloseTo(readTrajectory([ago(1)], NOW).heat, 5);
   });
 });
 

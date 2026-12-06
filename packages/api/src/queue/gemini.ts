@@ -2238,7 +2238,8 @@ export const SAVE_REACTION_SYSTEM_INSTRUCTION = [
   "Use the save's own nouns: name a concrete thing, place, person, act or phrase that is in the save. Never a line that would fit any save, such as 'Nice find' or 'Interesting'.",
   "Return in anchor the one to four words, copied exactly from the save as written there (in its language), that the line is about. Use them in the line, or translate them into the person's language.",
   "If a recent save shares the same subject, repeats it, or clearly contrasts with it, you may notice that, briefly, and cite those saves in connectsTo. Otherwise react to the save alone and return connectsTo as [].",
-  "Only count what is shown. If you say a number, write it as a word ('the third', 'twice', 세 번째), never as digits, and it must equal the cited saves plus this one. Never name a month or a date. Never call it their first or only save about something unless you are told this is their first save. Never claim a pattern from one save.",
+  "An older save, when one is listed, was found because it sits close to this one in meaning, from long enough ago that it may have been forgotten. If it is truly about the same thing, that is the best line you can say: notice that it came back, say when with exactly the words given for it, as an older save or an earlier one that carries them (such as 'a couple of months ago' or '두어 달 전'), and cite it in connectsTo. Name the thing that returned, in the save's own nouns. If the closeness is loose, ignore it.",
+  "Only count what is shown. If you say a number, write it as a word ('the third', 'twice', 세 번째), never as digits, and it must equal the cited saves plus this one. Never name a month or a date, and never say how long ago anything was except with the words given for a save. Never call it their first or only save about something unless you are told this is their first save. Never claim a pattern from one save.",
   "Never invent facts: no events, people, actions or feelings that the saves do not state. Saving something is attention, not agreement or a plan. No horoscope lines about who they are, what they value or what they need.",
   "The line is a reaction, not a question. No praise, advice or diagnosis.",
   "Then think about WHY this save may have moved them. In readings, write two to four different guesses, each naming a different specific thing in the save that could be what caught them (its maker, its craft, a detail, a feeling, a situation it shows, a contrast with their recent saves). Each guess is a short phrase in the person's language, a few words, grounded in the save. Never a trait, a value or a claim about who they are.",
@@ -2272,7 +2273,8 @@ const saveReactionResponseSchema: ResponseSchema = {
 };
 
 export function buildSaveReactionRequest(input: SaveReactionInput): GenerateContentRequest {
-  const recent = input.recent.slice(0, 8).map(row => fence(`earlier save ${row.id} (saved ${row.savedOn})`, row.excerpt.slice(0, 200))).join("\n");
+  const recent = input.recent.slice(0, 8).map(row => fence(`earlier save ${row.id} (saved ${row.savedOn}${row.ago ? `, ${row.ago.en} / ${row.ago.ko}` : ""})`, row.excerpt.slice(0, 200))).join("\n");
+  const echoes = (input.echoes ?? []).slice(0, 2).map(row => fence(`older save ${row.id} (saved ${row.ago.en} / ${row.ago.ko})`, row.excerpt.slice(0, 200))).join("\n");
   return {
     systemInstruction: { parts: [{ text: SAVE_REACTION_SYSTEM_INSTRUCTION }] },
     contents: [{ role: "user", parts: [{ text: [
@@ -2281,6 +2283,7 @@ export function buildSaveReactionRequest(input: SaveReactionInput): GenerateCont
       fence("save", input.save.material.slice(0, 2_400)),
       ...(input.earlierCount === 0 ? ["This is their first save."] : input.earlierCount < 3 ? ["This is one of their first saves."] : []),
       ...(recent ? ["Their saves before it, newest first:", recent] : ["There is nothing earlier to connect with."]),
+      ...(echoes ? ["Older saves close to this one in meaning, from longer ago:", echoes] : []),
     ].join("\n\n") }] }],
     generationConfig: { temperature: 0.5, maxOutputTokens: 400, responseMimeType: "application/json", responseSchema: saveReactionResponseSchema },
   };

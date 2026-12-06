@@ -2,7 +2,9 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): the model provider's `reactToSave`
  * (the one outside call, a recorded fake: no live model) and the route's
- * `authMiddleware` (a fixture owner). The save, the job, the queue drain,
+ * `authMiddleware` (a fixture owner), and for the echo cases the search by
+ * meaning (`findEchoes`: a fake that names which older saves sit near, since
+ * vectors need a live embedding model). The save, the job, the queue drain,
  * the gates, the stored line, the reaction route, the forgetting trigger and
  * the chat opening all run on real disposable SQL. */
 import { randomUUID } from 'node:crypto';
@@ -150,7 +152,9 @@ describe('a save gets one line back', () => {
     const now = await save(p.profileId, 'Leaving the studio job to build the app.', '2026-11-28T09:00:00Z');
     const loaded = await loadSaveReactionInput(t.db as never, p.profileId, now);
     expect(loaded?.input.recent.map(row => row.id)).toEqual(older.slice(1, 9).reverse());
-    expect(loaded?.input.recent[0]).toEqual({ id: older[8], savedOn: '2026-10-18', excerpt: 'Earlier save number 8' });
+    /* Six weeks back: old enough to have been forgotten, so it carries the
+       words for when (an echo's words, never a date). */
+    expect(loaded?.input.recent[0]).toEqual({ id: older[8], savedOn: '2026-10-18', excerpt: 'Earlier save number 8', ago: { en: 'about a month ago', ko: '한 달쯤 전' } });
     expect(loaded?.input.save.savedOn).toBe('2026-11-28');
   });
 
@@ -178,6 +182,60 @@ describe('a save gets one line back', () => {
     await t.sql`INSERT INTO save_reactions (profile_id, inspiration_id, line, connects_to) VALUES (${p.profileId}, ${now}, 'Another one about leaving to build.', ${[c, randomUUID(), b]}::uuid[])`;
     expect(await p.reaction(now)).toEqual({ phase: 'ready', line: 'Another one about leaving to build.', connectsTo: [b], ask: null });
     expect((await readUnsaidReaction(t.db as never, p.profileId, new Date('2026-11-28T13:00:00Z')))?.connectsTo).toEqual([b]);
+  });
+
+  /* AN ECHO ACROSS TIME (founder, 2026-12-06: "time axis is sooo
+     important"). The reaction sees beyond the last eight: an older save near
+     this one by meaning is offered with how long ago in words, and a line
+     that says it came back, in those words, keeps its citation. */
+  it('offers an older save beyond the eight as an echo, saying when in words, and keeps the line that notices it came back', async () => {
+    const p = await person();
+    const echo = await save(p.profileId, 'Cabin plans by the lake, one room and a stove.', '2026-09-20T12:00:00Z');
+    const fresh = await save(p.profileId, 'A cabin on a cliff, built in one room.', '2026-11-20T12:00:00Z');
+    for (let i = 0; i < 8; i += 1) await save(p.profileId, `Unrelated save ${i}`, `2026-11-2${i % 7}T1${i}:00:00Z`);
+    const now = await save(p.profileId, 'Tiny cabin with one room and a wood stove.', '2026-11-28T12:00:00Z');
+    /* Nearest first: last week's cabin is too fresh to be an echo, and the
+       recent ones are already shown. */
+    const findEchoes = vi.fn(async () => [{ id: fresh, createdAt: new Date('2026-11-20T12:00:00Z') }, { id: echo, createdAt: new Date('2026-09-20T12:00:00Z') }]);
+    const loaded = await loadSaveReactionInput(t.db as never, p.profileId, now, findEchoes);
+    expect(loaded?.input.echoes).toEqual([{ id: echo, ago: { en: 'a couple of months ago', ko: '두어 달 전' }, excerpt: 'Cabin plans by the lake, one room and a stove.' }]);
+    expect(loaded?.input.recent.map(row => row.id)).not.toContain(echo);
+
+    react.mockResolvedValue({ line: 'The one room cabin is back, like the one you saved a couple of months ago.', connectsTo: [echo] });
+    expect(await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: now, findEchoes })).toBe('written');
+    expect(await p.reaction(now)).toEqual({ phase: 'ready', line: 'The one room cabin is back, like the one you saved a couple of months ago.', connectsTo: [echo], ask: null });
+  });
+
+  it('drops a sentence that says how long ago in words of its own, and an echo nothing was found for', async () => {
+    const p = await person();
+    const echo = await save(p.profileId, 'Cabin plans by the lake, one room and a stove.', '2026-09-20T12:00:00Z');
+    for (let i = 0; i < 8; i += 1) await save(p.profileId, `Unrelated save ${i}`, `2026-11-2${i % 7}T1${i}:00:00Z`);
+    const now = await save(p.profileId, 'Tiny cabin with one room and a wood stove.', '2026-11-28T12:00:00Z');
+    const findEchoes = async () => [{ id: echo, createdAt: new Date('2026-09-20T12:00:00Z') }];
+    const loaded = (await loadSaveReactionInput(t.db as never, p.profileId, now, findEchoes))!;
+    const gate = (line: string, connectsTo: string[]) => gateSaveReaction({ line, anchor: 'cabin', connectsTo },
+      { ground: loaded.ground, recent: loaded.input.recent, echoes: loaded.input.echoes, earlierCount: 1 });
+    expect(gate('A cabin with one room. You saved one a year ago.', [echo])).toEqual({ line: 'A cabin with one room.', connectsTo: [] });
+    expect(gate('A cabin with one room. You saved one months ago.', [])).toEqual({ line: 'A cabin with one room.', connectsTo: [] });
+    expect(gate('The cabin came back from a couple of months ago.', [echo])).toEqual({ line: 'The cabin came back from a couple of months ago.', connectsTo: [echo] });
+    /* With no search at all, nothing older is offered and the line is written from the recent saves. */
+    expect((await loadSaveReactionInput(t.db as never, p.profileId, now))?.input.echoes).toEqual([]);
+  });
+
+  /* Few saves yet: the old one is among the recent ones, and it may still
+     be said to have come back, in the same words. */
+  it('gives a recent save older than a forgetting the same words for when', async () => {
+    const p = await person();
+    const old = await save(p.profileId, 'Cabin plans by the lake, one room and a stove.', '2026-09-20T12:00:00Z');
+    const near = await save(p.profileId, 'A wood stove in a small kitchen.', '2026-11-25T12:00:00Z');
+    const now = await save(p.profileId, 'Tiny cabin with one room and a wood stove.', '2026-11-28T12:00:00Z');
+    const loaded = (await loadSaveReactionInput(t.db as never, p.profileId, now))!;
+    expect(loaded.input.recent).toEqual([
+      { id: near, savedOn: '2026-11-25', excerpt: 'A wood stove in a small kitchen.' },
+      { id: old, savedOn: '2026-09-20', excerpt: 'Cabin plans by the lake, one room and a stove.', ago: { en: 'a couple of months ago', ko: '두어 달 전' } },
+    ]);
+    expect(gateSaveReaction({ line: 'The cabin came back from a couple of months ago.', anchor: 'cabin', connectsTo: [old] },
+      { ground: loaded.ground, recent: loaded.input.recent, echoes: loaded.input.echoes, earlierCount: 2 })?.connectsTo).toEqual([old]);
   });
 
   it('drops an invented count but keeps the rest of the line', async () => {

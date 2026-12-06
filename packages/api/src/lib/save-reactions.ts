@@ -7,7 +7,8 @@
  * The bubble says "Saved" at once. Right after the save commits, one
  * background job asks the reflect route for ONE line back about this save,
  * in its own nouns, and may notice a grounded connection with the person's
- * last eight saves. The line passes `gateSaveReaction` or is not kept. The
+ * last eight saves, or with an older save that sits near it by meaning and
+ * came back after going quiet (`save-echoes.ts`). The line passes `gateSaveReaction` or is not kept. The
  * web polls for about three seconds and swaps the line in; when nothing
  * lands in time the bubble stays "Saved". A late line is still stored, so a
  * chat opened on the save later binds to it.
@@ -18,7 +19,8 @@
  *
  * BUDGET: one model call per save, never retried (the job has a
  * single attempt; a failure is logged and leaves no line). The input is at
- * most ~2.4k characters of the save plus eight 160-character excerpts; the
+ * most ~2.4k characters of the save plus ten 160-character excerpts (eight
+ * recent, two echoes); the echo search reuses the save's stored vector; the
  * output is capped at 400 tokens (the line, its readings and at most one
  * question with its options).
  */
@@ -30,6 +32,7 @@ import type { ModelProvider, SaveReactionInput } from './model-provider.js';
 import { loadSaveMaterials, renderSaveMaterial, type SaveMaterial } from './save-material.js';
 import { saveExcerpt, saveGround, saveVoice } from './save-reaction-material.js';
 import { gateSaveReaction, gateSaveReactionAsk } from './save-reaction-gates.js';
+import { agoWords, ECHO_MIN_AGE_DAYS, echoCutoff, pickEchoes, type FindEchoes } from './save-echoes.js';
 
 type Db = ReturnType<typeof getDb>;
 type Reader = Pick<Db, 'select'>;
@@ -43,7 +46,7 @@ const day = (at: Date) => at.toISOString().slice(0, 10);
 export const SAVE_REACTION_MATERIAL_CHARS = 2_400;
 
 /** What a reaction is written from, or null for a save it cannot speak about. */
-export async function loadSaveReactionInput(db: Reader, profileId: string, inspirationId: string) {
+export async function loadSaveReactionInput(db: Reader, profileId: string, inspirationId: string, findEchoes?: FindEchoes) {
   const [[profile], [own]] = await Promise.all([
     db.select({ preferredLocale: profiles.preferredLocale }).from(profiles).where(eq(profiles.id, profileId)).limit(1),
     db.select({ id: inspirations.id, createdAt: inspirations.createdAt }).from(inspirations)
@@ -59,7 +62,12 @@ export async function loadSaveReactionInput(db: Reader, profileId: string, inspi
     .where(and(eq(inspirations.profileId, profileId), ne(inspirations.id, inspirationId), isNull(inspirations.memoryExcludedAt),
       or(lt(inspirations.createdAt, own.createdAt), and(eq(inspirations.createdAt, own.createdAt), lt(inspirations.id, own.id)))))
     .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(SAVE_REACTION_RECENT);
-  const materials = await loadSaveMaterials(db, profileId, [own.id, ...recent.map(row => row.id)]);
+  /* Older saves nearest this one by meaning, from across the whole history
+     (`save-echoes.ts`); never one already among the recent ones. */
+  const echoIds = findEchoes
+    ? pickEchoes(await findEchoes({ profileId, inspirationId, savedBefore: echoCutoff(own.createdAt) }), own.createdAt, new Set([own.id, ...recent.map(row => row.id)]))
+    : [];
+  const materials = await loadSaveMaterials(db, profileId, [own.id, ...recent.map(row => row.id), ...echoIds]);
   const save = materials.get(own.id);
   if (!save) return null;
   /* A screenshot or a link with nothing read off it yet has nothing to
@@ -73,7 +81,18 @@ export async function loadSaveReactionInput(db: Reader, profileId: string, inspi
     recent: recent.flatMap(row => {
       const earlier = materials.get(row.id);
       const excerpt = earlier ? saveExcerpt(earlier) : '';
-      return earlier && excerpt ? [{ id: row.id, savedOn: day(earlier.createdAt), excerpt }] : [];
+      if (!earlier || !excerpt) return [];
+      /* One old enough to have been forgotten may be said to have come
+         back, in the same words an echo gets. */
+      const days = (save.createdAt.getTime() - earlier.createdAt.getTime()) / 86_400_000;
+      return [{ id: row.id, savedOn: day(earlier.createdAt), excerpt, ...(days >= ECHO_MIN_AGE_DAYS ? { ago: agoWords(days) } : {}) }];
+    }),
+    echoes: echoIds.flatMap(id => {
+      const older = materials.get(id);
+      const excerpt = older ? saveExcerpt(older) : '';
+      /* Its age is read from the row as loaded now, not from the search. */
+      return older && excerpt && older.createdAt.getTime() < save.createdAt.getTime()
+        ? [{ id, ago: agoWords((save.createdAt.getTime() - older.createdAt.getTime()) / 86_400_000), excerpt }] : [];
     }),
   };
   return { input, ground, voice: saveVoice(save), text: save.text, materials };
@@ -96,12 +115,12 @@ export type SaveReactionOutcome = 'written' | 'skipped' | 'refused' | 'failed';
  * storm or a failure notice.
  */
 export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'reactToSave'>, input: {
-  profileId: string; inspirationId: string; beforeCommit?: (tx: Tx) => Promise<void>;
+  profileId: string; inspirationId: string; beforeCommit?: (tx: Tx) => Promise<void>; findEchoes?: FindEchoes;
 }): Promise<SaveReactionOutcome> {
   if (!provider.reactToSave) return 'skipped';
   /* One line per save: a second read landing never buys a second call. */
   if (await readSaveReaction(db, input.profileId, input.inspirationId)) return 'skipped';
-  const loaded = await loadSaveReactionInput(db, input.profileId, input.inspirationId);
+  const loaded = await loadSaveReactionInput(db, input.profileId, input.inspirationId, input.findEchoes);
   if (!loaded) return 'skipped';
   let result;
   try { result = await provider.reactToSave(loaded.input); }
@@ -109,7 +128,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
     console.warn('[save-reaction] no line; the bubble keeps "Saved"', { reason: error instanceof Error ? error.name : 'unknown' });
     return 'failed';
   }
-  const gated = gateSaveReaction(result, { ground: loaded.ground, voice: loaded.voice, preferredLocale: loaded.input.preferredLocale, recent: loaded.input.recent, earlierCount: loaded.input.earlierCount });
+  const gated = gateSaveReaction(result, { ground: loaded.ground, voice: loaded.voice, preferredLocale: loaded.input.preferredLocale, recent: loaded.input.recent, echoes: loaded.input.echoes, earlierCount: loaded.input.earlierCount });
   if (!gated) return 'refused';
   /* A question rides on a line that stands, or is not asked at all. */
   const ask = gateSaveReactionAsk(result.ask, { ground: loaded.ground, line: gated.line, anchor: result.anchor });
