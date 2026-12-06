@@ -144,3 +144,22 @@ it('never reuses cached results after a source write or a different account view
   vi.mocked(fetchInspirationPage).mockResolvedValueOnce({ inspirations: [], total: 0 });
   await show(); expect(leads()).toEqual([]); await settle(); expect(leads()).toEqual([]);
 });
+
+/* JOURNEYS AUDIT, ITEM 8 (2026-12-06): "craft that takes time" found
+   nothing though two saves were exactly that. When the server adds saves
+   close in meaning, they come under a line that says so, after any word
+   match, never passed off as one; and a press opens them like any other. */
+it('shows saves close in meaning under their own line, after the word matches, and opens them', async () => {
+  vi.mocked(fetchInspirationPage).mockResolvedValue({ inspirations: [summary('worded', 'Craft words'), summary('cabin', 'A cabin built alone')], total: 1, meaning: ['cabin'] });
+  await show(); await search('craft that takes time');
+  const text = host.textContent ?? '';
+  expect(text).toContain('Close in meaning');
+  expect(text.indexOf('Craft words')).toBeLessThan(text.indexOf('Close in meaning'));
+  expect(text.indexOf('Close in meaning')).toBeLessThan(text.indexOf('A cabin built alone'));
+  await click('A cabin built alone');
+  expect(host.querySelector('textarea')).not.toBeNull();
+  await act(async () => closeNote?.());
+  vi.mocked(fetchInspirationPage).mockResolvedValue({ inspirations: [summary('older')], total: 1 });
+  await search('needle');
+  expect(host.textContent).not.toContain('Close in meaning');
+});

@@ -4,10 +4,11 @@ import { toInspiration, type Inspiration } from './data';
 import { inspirationSourceRevision } from './inspiration-snapshots';
 import type { ListViewState } from './list-view-state';
 
-type SearchRead = { key: string; rows: Inspiration[]; total?: number; cursor?: string; pages: number; revision: number };
+type SearchRead = { key: string; rows: Inspiration[]; total?: number; cursor?: string; pages: number; revision: number; meaning?: string[] };
 // The view object belongs to one mounted account/profile. Nothing is persisted,
 // and a different account cannot reuse it. Bound both query count and row count.
 const EMPTY_ROWS: Inspiration[] = [];
+const EMPTY_IDS: string[] = [];
 const cache = new WeakMap<ListViewState, Map<string, SearchRead>>();
 function cached(memory: ListViewState, key: string) {
   const read = cache.get(memory)?.get(key);
@@ -44,17 +45,18 @@ export function useArchiveSearch(profile: string | null | undefined, query: stri
     const sourceRevision = inspirationSourceRevision();
     const timer = window.setTimeout(async () => {
       const rows = new Map<string, Inspiration>();
-      let cursor: string | undefined, total: number | undefined, pages = 0;
+      let cursor: string | undefined, total: number | undefined, pages = 0, meaning: string[] | undefined;
       try {
         do {
           const page = await fetchInspirationPage({ profile: profile ?? undefined, q: query || undefined, category: category ?? undefined, limit: 50, cursor }, controller.signal);
           if (controller.signal.aborted || latest.current !== key) return;
           for (const row of page.inspirations) rows.set(row.id, toInspiration(row));
           total = page.total ?? total; pages += 1;
+          if (pages === 1) meaning = page.meaning;
           cursor = page.nextCursor === cursor ? undefined : page.nextCursor;
         } while (cursor && pages < wantedPages);
         if (sourceRevision !== inspirationSourceRevision()) { refresh(); return; }
-        const next = { key, rows: [...rows.values()], total, cursor, pages, revision: sourceRevision };
+        const next = { key, rows: [...rows.values()], total, cursor, pages, revision: sourceRevision, meaning };
         memory.searchPages = pages; remember(memory, next);
         setRead(next); setStatus({ key, phase: 'ready' });
       } catch (error) {
@@ -85,7 +87,7 @@ export function useArchiveSearch(profile: string | null | undefined, query: stri
     } catch { if (!controller?.signal.aborted && latest.current === key) setMoreFailed(true); }
     finally { if (request.current === controller) { paging.current = false; setMoreBusy(false); } }
   };
-  return { rows: current?.rows ?? EMPTY_ROWS, total: current?.total, cursor: current?.cursor,
+  return { rows: current?.rows ?? EMPTY_ROWS, total: current?.total, cursor: current?.cursor, meaning: current?.meaning ?? EMPTY_IDS,
     phase: current ? 'ready' as const : status.key === key ? status.phase : 'loading' as const,
     more, moreBusy, moreFailed, refreshing, refreshFailed, refresh };
 }
