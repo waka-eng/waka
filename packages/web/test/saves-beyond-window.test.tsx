@@ -79,6 +79,6 @@ it('opens the archive that pages the whole field in from the Saves circle', asyn
   /* One Saved page (founder, 2026-11-10): the handle goes straight to the
      archive, its labelled way home up and the home bar gone. */
   expect(world.container.querySelector('.waka-stream'), 'a second Saved sheet came up').toBeNull();
-  expect(world.container.querySelector('.waka-surface-back, .waka-days-now')?.textContent, 'it did not open the archive').toBe('Back');
+  expect(world.container.querySelector('.waka-surface-back, .waka-days-card > .waka-grabber')?.textContent, 'it did not open the archive').toBe('Back');
   expect(world.container.querySelector('.waka-home-bar'), 'the home bar stood on the sheet').toBeNull();
 });

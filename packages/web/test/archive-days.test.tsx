@@ -257,7 +257,7 @@ describe('the thread', () => {
 
 describe('closing, and focus', () => {
   it.each([
-    ['"Back"', () => host.querySelector<HTMLButtonElement>('.waka-days-now')!.click()],
+    ['"Back"', () => host.querySelector<HTMLButtonElement>('.waka-days-card > .waka-grabber')!.click()],
     ['the dimmed home', () => host.querySelector<HTMLButtonElement>('.waka-days-scrim')!.click()],
     ['Escape', () => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))],
   ])('closes on %s, once', async (_way, leave) => {
@@ -286,7 +286,7 @@ describe('closing, and focus', () => {
     await show({ onNoteOpen: close => { closeNote = close; } });
     const card = host.querySelector<HTMLElement>('.waka-days-card')!;
     expect(card.contains(document.activeElement), 'focus did not arrive inside').toBe(true);
-    const now = host.querySelector<HTMLButtonElement>('.waka-days-now')!;
+    const now = host.querySelector<HTMLButtonElement>('.waka-days-card > .waka-grabber')!;
     now.focus();
     await act(async () => { now.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })); });
     expect(card.contains(document.activeElement), 'Tab walked out of the card').toBe(true);
@@ -416,26 +416,26 @@ describe('code review, 2026-11-30 (the width pass)', () => {
     try {
       /* A handler that keeps the archive up, so the card is still there to press. */
       const onBack = await show();
-      const back = host.querySelector<HTMLButtonElement>('.waka-days-now')!;
+      const back = host.querySelector<HTMLButtonElement>('.waka-days-card > .waka-grabber')!;
       await act(async () => { back.click(); back.click(); });
       expect(onBack).toHaveBeenCalledTimes(1);
     } finally { window.matchMedia = before; Element.prototype.animate = animate; }
   });
 
-  it('grounds the foot only while there is more of the thread below it', async () => {
-    /* A frame, at once (and no frame left pending): the read is put off to the next frame. */
-    vi.stubGlobal('requestAnimationFrame', (go: FrameRequestCallback) => { go(0); return 0; });
-    vi.stubGlobal('cancelAnimationFrame', () => undefined);
-    await show();
-    const foot = host.querySelector<HTMLElement>('.waka-days-foot')!;
-    const scroller = host.querySelector<HTMLElement>('.waka-days-card')!;
-    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 600 });
-    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 2000 });
-    await act(async () => { scroller.dispatchEvent(new Event('scroll')); });
-    expect(foot.hasAttribute('data-held'), 'the thread runs on under the foot and it is not grounded').toBe(true);
-    Object.defineProperty(scroller, 'scrollTop', { configurable: true, value: 1400 });
-    await act(async () => { scroller.dispatchEvent(new Event('scroll')); });
-    expect(foot.hasAttribute('data-held'), 'at the end of the thread the foot is still grounded').toBe(false);
+  /* THE GRABBER (navigation redesign, 2026-12-06): Saves rose from the bar,
+     so it leaves the way it came, from its top. The foot and its ‹ are gone. */
+  it('leaves by the grabber at its top: a press, or one swipe down, never twice', async () => {
+    const onBack = await show();
+    const card = host.querySelector<HTMLElement>('.waka-days-card')!;
+    const grabber = card.querySelector<HTMLButtonElement>('.waka-grabber')!;
+    expect(grabber, 'no grabber on Saves').not.toBeNull();
+    expect(card.firstElementChild, 'the grabber is not at the top of Saves').toBe(grabber);
+    expect(host.querySelector('.waka-days-foot'), 'the old foot is still drawn').toBeNull();
+    const at = (type: string, clientY: number) => grabber.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, clientY }), { pointerId: 1 }));
+    await act(async () => { at('pointerdown', 100); at('pointermove', 130); });
+    expect(onBack, 'a short drag closed it').not.toHaveBeenCalled();
+    await act(async () => { at('pointermove', 160); at('pointermove', 220); at('pointerup', 220); grabber.click(); });
+    expect(onBack, 'the swipe did not close it exactly once').toHaveBeenCalledTimes(1);
   });
 });
 
@@ -445,7 +445,7 @@ describe('in Korean', () => {
     expect(month('2026-11').querySelector('.waka-days-month-name')?.textContent).toBe('11월');
     expect(host.querySelector('.waka-days-date')?.textContent).toBe('29일 (일)');
     expect(host.querySelector('.waka-days-legend')?.textContent).toBe('빛 하나가 메모를 남긴 하루예요');
-    expect(host.querySelector('.waka-days-now')?.textContent).toBe('돌아가기');
+    expect(host.querySelector('.waka-days-card > .waka-grabber')?.textContent).toBe('돌아가기');
   });
 });
 

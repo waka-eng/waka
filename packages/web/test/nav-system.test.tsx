@@ -223,7 +223,7 @@ describe('the days card leaves by "Back", and Escape and the dim agree', () => {
     await openAt('/?open=saves');
     expect(headers(), 'the days card draws no header').toHaveLength(0);
     expect(c().querySelector('.waka-days-card')?.getAttribute('role')).toBe('dialog');
-    const now = c().querySelector<HTMLButtonElement>('.waka-days-now')!;
+    const now = c().querySelector<HTMLButtonElement>('.waka-days-card > .waka-grabber')!;
     expect(now.textContent).toBe('Back');
     await act(async () => now.click()); await settle();
     const byWord = where();

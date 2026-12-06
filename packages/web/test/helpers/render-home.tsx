@@ -793,7 +793,7 @@ export async function closeOverlay(container: HTMLElement): Promise<void> {
       ?? container.querySelector<HTMLButtonElement>(".jar-inspiration-composer .waka-compose-back, .waka-note-row > .waka-compose-back");
     /* THE DAYS CARD, A CHAT AND THE CHATS LIST (2026-11-30) have no header:
        "Back to now" at their foot. */
-    const now = back ? null : container.querySelector<HTMLButtonElement>(".waka-days-now, .chat-back-now");
+    const now = back ? null : container.querySelector<HTMLButtonElement>(".waka-days-card > .waka-grabber, .chat-back-now");
     if (container.querySelector(".waka-home-bar") && !back && !now) return;
     if (back) await act(async () => back.click());
     else if (now) await act(async () => now.click());
