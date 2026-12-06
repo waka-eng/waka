@@ -85,7 +85,7 @@ const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i
 /* Copy rules (feedback_plain_product_copy, the Korean word list). A banned
    WORD is allowed only when that same word is in the save itself (a song
    called "Memory"); the formal endings never are. */
-const BANNED_WORDS = /(?<![\p{L}\p{N}'’-])(?:notes?|signals?|memory)(?![\p{L}\p{N}'’-])|영감|시그널|신호|노트|간직|리뷰|당신|메모리/giu;
+export const BANNED_WORDS = /(?<![\p{L}\p{N}'’-])(?:notes?|signals?|memory)(?![\p{L}\p{N}'’-])|영감|시그널|신호|노트|간직|리뷰|당신|메모리/giu;
 const FORMAL_KO = /니다(?=[\s.?!,]|$)|니까(?=[\s.?!]|$)/u;
 /* "First" or "only" as a claim about their saves: true only of a first save. */
 const FIRST_CLAIM = /\b(?:your|the|my) (?:first|only) (?:one|save|time|inspiration)\b|\bfirst time\b|\bfor the first\b|처음(?:으로|이에요|이네요|이죠| 저장)|첫 번째|첫 저장/iu;
