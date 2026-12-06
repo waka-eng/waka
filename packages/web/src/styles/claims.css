@@ -4555,6 +4555,23 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   margin: var(--sp-16) 0 var(--sp-24);
 }
 
+/* THE CORNER STAYS A CORNER ON A PHONE (audit, 2026-12-06). When the head
+   wraps, the control fell under the name, between whose page this is and
+   what is on it, so a stranger read "Create your WAKA" before anything the
+   person shared. It goes up into the corner above the name instead, which is
+   where it stands when the row fits. Only on the reading's own header: on the
+   page that is not here, the control rightly follows the sentence that says
+   so.
+   MEASURED (Playwright, 2026-12-06): the title's 256px basis, the 20px gap,
+   the 104px control and 20px of padding each side make 420px; at 390 the
+   control wrapped under the name, at 430 it sat in the row. */
+@media (max-width: 419px) {
+  header.waka-public-head > .waka-public-enter {
+    order: -1;
+    margin-inline-start: auto;
+  }
+}
+
 .waka-public-reading {
   display: grid;
   gap: var(--sp-40);
