@@ -10187,6 +10187,17 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   display: flex; justify-content: center; pointer-events: none;
 }
 .waka-surface-foot > * { pointer-events: auto; }
+/* ITS GROUND, ONLY WHILE THE PAGE RUNS UNDER IT (`useHeldGround`, bottom):
+   drawn under the chevron down to the screen's edge, fading up into the
+   page, so a row passing beneath never runs through the way back. Comes on
+   at once, goes softly, as the saves' held top does. */
+.waka-surface-foot::before {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  inset: calc(-1 * var(--sp-24)) 0 calc(-1 * var(--bar-bottom)) 0;
+  background: linear-gradient(to top, var(--bg) 62%, transparent);
+  opacity: 0; transition: opacity 160ms var(--ease-settle);
+}
+.waka-surface-foot[data-held]::before { opacity: 1; transition: none; }
 /* ROOM FOR THE WAY BACK (audit, 2026-12-06). The foot is fixed over the
    bottom of the screen, so a sheet that scrolls to its end left its last
    control under it: on a phone the principle share's "Download image" sat

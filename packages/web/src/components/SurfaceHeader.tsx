@@ -26,6 +26,7 @@ import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { isMobileBuild } from '../lib/platform';
 import { type SupportedLocale } from '../lib/locales';
 import { BackChevron } from './BackChevron';
+import { useHeldGround } from './ArchiveDays';
 
 /** What the "<" does: back to a surface that is not home, or close to home / close a sheet. */
 export type BackKind = 'back' | 'close';
@@ -131,6 +132,13 @@ export function SurfaceHeader({ locale, back, title, srTitle, right, gesture = n
   titleRef?: Ref<HTMLHeadingElement>;
 }): JSX.Element {
   const distance = useNativeBack(back.onBack, gesture);
+  /* GROUNDED WHILE THE PAGE RUNS UNDER IT (design audit, 2026-12-06): the
+     way back is fixed on the bar's line, and a list scrolling under it put
+     a row's date straight through the chevron. While there is more of the
+     surface below, the foot stands on a fading ground, as the saves' held
+     top does (`useHeldGround`); at rest, and at the end, it has none. */
+  const [foot, setFoot] = useState<HTMLDivElement | null>(null);
+  useHeldGround(foot, "bottom");
   return (
     <header className={`waka-surface-head${className ? ` ${className}` : ''}`} data-surface-head="1" data-jar-chrome="1" data-jar-interactive="1">
       {/* ONE WAY BACK, ON THE BAR'S LINE (founder, 2026-12-06: "how to go back
@@ -141,7 +149,7 @@ export function SurfaceHeader({ locale, back, title, srTitle, right, gesture = n
           wear. Alone on that line it stands centred in the saves' small
           raised pill; beside a pill it is the quiet word to its left
           (`ChatBar`). Its name is the word itself. */}
-      <div className="waka-surface-foot" data-jar-chrome="1" data-jar-interactive="1">
+      <div ref={setFoot} className="waka-surface-foot" data-jar-chrome="1" data-jar-interactive="1">
         <div className="waka-bar-line">
           <BackChevron locale={locale} className="waka-surface-back" kind={back.kind} disabled={back.disabled} onBack={back.onBack} />
         </div>
