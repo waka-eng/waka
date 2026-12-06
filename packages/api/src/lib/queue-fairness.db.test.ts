@@ -139,6 +139,13 @@ describe("a new account's first read is watched for", () => {
     expect(first?.id, "the first read's derivation waited behind someone else's backlog").toBe(answer);
   });
 
+  it("still serves a watched save reaction first, ahead of the first read's own work", async () => {
+    const newcomer = await seedProfile({ createdSecondsAgo: 120, onboarded: false });
+    await seedJob(newcomer, "derive_signals", 30);
+    const reaction = await seedJob(newcomer, "react_to_save", 5);
+    expect((await postgresBackgroundJobStore.claimNext(NOW))?.id).toBe(reaction);
+  });
+
   it("gives no jump once onboarding is done, to an older account, or to a stale job", async () => {
     const busy = await seedProfile();
     const oldest = await seedJob(busy, "derive_signals", 600);
