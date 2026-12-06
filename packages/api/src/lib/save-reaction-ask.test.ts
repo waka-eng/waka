@@ -90,7 +90,16 @@ describe('the save reaction contract', () => {
 
   it('keeps the line when the question is malformed, and drops only the question', () => {
     expect(parseSaveReaction({ line, anchor, connectsTo: [], readings: ['The cabin'], ask: { question: 'The cabin?', options: ['only one'] } }))
-      .toEqual({ line, anchor, connectsTo: [], readings: [], ask: null });
-    expect(parseSaveReaction({ line, anchor, connectsTo: [] })).toEqual({ line, anchor, connectsTo: [], readings: [], ask: null });
+      .toEqual({ line, anchor, connectsTo: [], readings: [], why: null, ask: null });
+    expect(parseSaveReaction({ line, anchor, connectsTo: [] })).toEqual({ line, anchor, connectsTo: [], readings: [], why: null, ask: null });
+  });
+
+  it('keeps a well-formed why apart from the question, and drops a malformed one alone', () => {
+    const why = 'someone living inside the thing they made with their own hands';
+    expect(parseSaveReaction({ line, anchor, connectsTo: [], readings: ['The cabin', 'The quiet'], why, ask: null }).why).toBe(why);
+    const short = parseSaveReaction({ line, anchor, connectsTo: [], readings: ['The cabin', 'The quiet'], why: 'hands', ask: null });
+    expect(short.why).toBeNull();
+    expect(short.readings).toEqual(['The cabin', 'The quiet']);
+    expect((buildSaveReactionRequest({ preferredLocale: 'en-US', save: { id: 'a', savedOn: '2026-12-06', material: ground }, recent: [], earlierCount: 4 }).generationConfig?.responseSchema as { required: string[] }).required).toContain('why');
   });
 });

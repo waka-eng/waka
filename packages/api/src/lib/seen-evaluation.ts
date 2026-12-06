@@ -134,6 +134,8 @@ export interface SeenWeek {
     followingSaves: { heldOut: number | null; asked: number | null; heldOutReactions: number; askedReactions: number };
   };
   firstTrue: { accountsStarted: number; reachedTrue: number; medianDays: number | null };
+  /** Hidden twins found in shadow this week, both saves still in memory, for the founder to label. */
+  twins: { pairs: number; profiles: number };
 }
 
 /** Everything the weekly report says, for [from, to). Read-only. */
@@ -176,6 +178,11 @@ export async function readSeenWeek(db: Executor, from: Date, to: Date): Promise<
     FROM accounts a
     WHERE a.created_at >= ${f}::timestamptz - interval '28 days' AND a.created_at < ${t}::timestamptz
       AND a.guest_expires_at IS NULL`));
+  const [twinRow] = rowsOf<{ pairs: string; profiles: string }>(await db.execute(sql`
+    SELECT count(*) AS pairs, count(DISTINCT tw.profile_id) AS profiles FROM save_twins tw
+    JOIN inspirations a ON a.profile_id = tw.profile_id AND a.id = tw.inspiration_id AND a.memory_excluded_at IS NULL
+    JOIN inspirations b ON b.profile_id = tw.profile_id AND b.id = tw.twin_id AND b.memory_excluded_at IS NULL
+    WHERE tw.created_at >= ${f}::timestamptz AND tw.created_at < ${t}::timestamptz`));
   const arm = (name: string) => following.find(row => row.arm === name);
   const reached = firstTrue.map(row => row.days).filter((d): d is string => d !== null).map(Number);
   return {
@@ -191,6 +198,7 @@ export async function readSeenWeek(db: Executor, from: Date, to: Date): Promise<
         heldOutReactions: Number(arm('held_out')?.reactions ?? 0), askedReactions: Number(arm('asked')?.reactions ?? 0),
       },
     },
+    twins: { pairs: Number(twinRow?.pairs ?? 0), profiles: Number(twinRow?.profiles ?? 0) },
     firstTrue: { accountsStarted: firstTrue.length, reachedTrue: reached.length, medianDays: median(reached.map(d => Math.round(d * 10) / 10)) },
   };
 }
@@ -218,6 +226,8 @@ export function renderSeenReport(week: SeenWeek, extras: {
     `Saves in the following ${HOLDOUT_FOLLOW_DAYS} days: after a held-out question ${num(q.followingSaves.heldOut)} (n=${q.followingSaves.heldOutReactions}), after an asked one ${num(q.followingSaves.asked)} (n=${q.followingSaves.askedReactions}). Only reactions whose week has ended count.`);
   lines.push('', '## Time to the first "true"', '',
     `Accounts started in the four weeks before and during this one: ${week.firstTrue.accountsStarted}; reached a "true": ${week.firstTrue.reachedTrue}; median days to it: ${num(week.firstTrue.medianDays, 1)}.`);
+  lines.push('', '## Hidden twins, in shadow', '',
+    `Pairs found: ${week.twins.pairs}, for ${week.twins.profiles} people. Nothing says them yet; label them seen, generic or wrong before any is.`);
   if (extras.judges) {
     lines.push('', '## Judges against the founder', '', '| Judge | Items | Kappa | Keep? |', '|---|---|---|---|');
     for (const j of extras.judges) lines.push(`| ${j.judge} | ${j.items} | ${num(j.kappa)} | ${j.kappa === null ? '—' : j.kappa >= JUDGE_KAPPA_FLOOR ? 'keep' : 'reprompt or retire'} |`);

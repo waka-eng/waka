@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { foreignKey, index, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { check, foreignKey, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { inspirations } from './schema-inspirations';
 
 /**
@@ -44,7 +44,20 @@ export const saveReactions = pgTable('save_reactions', {
      a question helps can be measured against the saves that were not asked. */
   readings: text('readings').array().notNull().default([]),
   askWithheld: text('ask_withheld'),
+  /* ═══ THE WHY, WITH THE DOMAIN TAKEN OUT (research report, design 2, "the
+     hidden twin", 2026-12-06) ═══
+     One reason this kind of thing could matter, in English whatever the
+     save's language, with every profession, place, material, product and
+     name removed, so a cabin and a bakery can meet on "someone living inside
+     the thing they made by hand". Its vector is kept beside it; both go when
+     the row goes (the save's words changed, or it left memory). Never shown:
+     evidence for `save-twins.ts`, in shadow. */
+  why: text('why'),
+  whyEmbedding: jsonb('why_embedding').$type<number[]>(),
+  whyEmbeddingModel: text('why_embedding_model'),
 }, (table) => ({
+  whyShape: check('save_reactions_why_check', sql`(${table.why} IS NULL OR char_length(${table.why}) BETWEEN 8 AND 200)
+    AND (${table.whyEmbedding} IS NULL OR (${table.why} IS NOT NULL AND ${table.whyEmbeddingModel} IS NOT NULL))`),
   unseenIdx: index('save_reactions_unseen_idx').on(table.profileId, table.createdAt.desc()).where(sql`${table.shownAt} IS NULL`),
   pk: primaryKey({ columns: [table.profileId, table.inspirationId], name: 'save_reactions_pkey' }),
   inspirationFk: foreignKey({
@@ -52,4 +65,31 @@ export const saveReactions = pgTable('save_reactions', {
     foreignColumns: [inspirations.profileId, inspirations.id],
     name: 'save_reactions_inspiration_fk',
   }).onDelete('cascade'),
+}));
+
+/**
+ * A HIDDEN TWIN, FOUND AND HELD IN SHADOW (research report, design 2). An
+ * older save near this one in why (at or above the person's own 90th
+ * percentile among the saves read) and far from it in topic (in the lower
+ * half), at least TWIN.minGapDays apart. Recorded so the founder can label
+ * pairs before any is said; nothing on a page reads it. Goes with either save.
+ */
+export const saveTwins = pgTable('save_twins', {
+  profileId: uuid('profile_id').notNull(),
+  inspirationId: uuid('inspiration_id').notNull(),
+  twinId: uuid('twin_id').notNull(),
+  whySimilarity: real('why_similarity').notNull(),
+  topicSimilarity: real('topic_similarity').notNull(),
+  whyRank: real('why_rank').notNull(),
+  topicRank: real('topic_rank').notNull(),
+  candidates: integer('candidates').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.profileId, table.inspirationId], name: 'save_twins_pkey' }),
+  createdIdx: index('save_twins_created_idx').on(table.createdAt),
+  inspirationFk: foreignKey({ columns: [table.profileId, table.inspirationId], foreignColumns: [inspirations.profileId, inspirations.id],
+    name: 'save_twins_inspiration_fk' }).onDelete('cascade'),
+  twinFk: foreignKey({ columns: [table.profileId, table.twinId], foreignColumns: [inspirations.profileId, inspirations.id],
+    name: 'save_twins_twin_fk' }).onDelete('cascade'),
+  notSelf: check('save_twins_not_self', sql`${table.inspirationId} <> ${table.twinId}`),
 }));
