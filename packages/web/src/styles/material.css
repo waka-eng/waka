@@ -134,7 +134,11 @@
    a drop of light with a smaller one under it, falling toward the creature.
    It wells up from the tail with a touch of overshoot, its words come into
    focus phrase by phrase, and on a tap it dissolves back into the creature. */
-.jar-char-bubble-body {
+/* THE EMPTY CHAT'S "What's on your mind?" IS THE SAME LIGHT (design audit,
+   2026-12-06, Law 5): it was a flat cream slab on a black drop shadow, the
+   one bubble in the product that was not the creature's light. */
+.jar-char-bubble-body,
+.chat-page[data-paper] .chat-creature-says {
   border-radius: 26px 26px 26px 26px / 24px 24px 28px 28px;
   --bubble-fill: color-mix(in srgb, var(--jar-live) 83%, var(--jar-deep));
   background: radial-gradient(120% 95% at 50% 28%,
@@ -170,7 +174,8 @@
 .waka-page--crossing .waka-ground-bubble.jar-char-bubble-body,
 .waka-page--crossing .waka-ground-bubble > .jar-char-bubble-acts { animation: none; }
 /* The highlight, where the grain was: light caught near the top. */
-.jar-char-bubble-body::before {
+.jar-char-bubble-body::before,
+.chat-page[data-paper] .chat-creature-says::before {
   mix-blend-mode: normal;
   background-image: radial-gradient(58% 42% at 46% 10%,
     color-mix(in srgb, white 55%, transparent),
