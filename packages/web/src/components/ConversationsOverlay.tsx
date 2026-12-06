@@ -247,14 +247,17 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
         {/* NOTHING IN THE TOP CORNERS (2026-11-30), as in the chat: the title
             alone at the top, the way out and New chat in the bar at the foot. */}
         <h2 className="chat-list-title">{title}</h2>
-        <div className="waka-over-find">
+        {/* NOTHING TO SEARCH, NO SEARCH (founder, 2026-12-06, of an empty
+            list: "like wtf is this"): the field appears once there is a chat
+            to find. A query typed before stays reachable. */}
+        {phase === "ready" && rows.length === 0 && !query ? null : <div className="waka-over-find">
           <span className="waka-over-find-glyph" aria-hidden="true" />
           <input ref={searchField} className="waka-over-search" type="search" maxLength={200}
             aria-label={say("worldChatsSearch")} placeholder={say("worldChatsSearch")}
             value={query} onChange={event => setQuery(event.target.value)} />
           {query ? <button type="button" className="waka-over-find-clear" aria-label={say("worldInspirationsSearchClear")}
             onClick={() => { setQuery(''); searchField.current?.focus(); }} /> : null}
-        </div>
+        </div>}
 
         {phase === "loading" ? (
           <p className="waka-over-status" role="status">{say("worldChatLoading")}</p>

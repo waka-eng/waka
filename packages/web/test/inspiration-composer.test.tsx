@@ -541,16 +541,22 @@ it('opens on a second picture, a picture that leads, a quote, or "Open as a page
   expect(host.querySelector('[aria-label="Open as a page"]'), 'the opener stayed on the open page').toBeNull();
 });
 
-it('leaves by Back in the bar, just before Save, which keeps the draft', async () => {
+it('leaves by Back on the bar\'s row, left of the pill that holds Save, which keeps the draft', async () => {
   props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
   props.text = 'Keep me'; await mount();
   const laters = [...host.querySelectorAll<HTMLButtonElement>('button')].filter(node => node.textContent === 'Back');
   expect(laters, 'Later is not once, in the bar').toHaveLength(1);
-  expect(laters[0]!.closest('.waka-note-bar'), 'Later is not in the bar').not.toBeNull();
-  /* Just before Save, with only the quick paper's "Open as a page" between. */
-  const row = [...laters[0]!.parentElement!.children];
-  expect(row.indexOf(laters[0]!) < row.findIndex(node => node.classList.contains('waka-dock-save')), 'Back is not before Save').toBe(true);
-  expect(row.slice(row.indexOf(laters[0]!) + 1, row.findIndex(node => node.classList.contains('waka-dock-save'))).map(node => node.getAttribute('aria-label'))).toEqual(['Open as a page']);
+  /* THE ROW (founder, 2026-12-06): Back first on the bar's line, then the
+     pill, Save at the pill's end — the chat's row (`ChatBar`). */
+  const row = laters[0]!.parentElement!;
+  expect(row.classList.contains('chat-bar'), 'Back is not on the bar\'s row').toBe(true);
+  expect(laters[0]!.closest('.waka-note-bar'), 'Back went back inside the pill').toBeNull();
+  expect(row.firstElementChild, 'Back is not first on the row').toBe(laters[0]);
+  expect(row.querySelector('.waka-note-bar .waka-dock-save'), 'Save is not in the pill').not.toBeNull();
+  /* Before Save in the pill, only the quick paper's "Open as a page". */
+  const acts = [...row.querySelector('.waka-note-bar-row')!.querySelectorAll(':scope > *, :scope > * > button')].filter(node => node.tagName === 'BUTTON');
+  const tail = acts.slice(acts.findIndex(node => node.getAttribute('aria-label') === 'Open as a page'));
+  expect(tail.map(node => node.getAttribute('aria-label') ?? node.textContent)).toEqual(['Open as a page', 'Save']);
   await act(async () => laters[0]!.click());
   expect(props.onClose).toHaveBeenCalledTimes(1);
   expect(props.onBack, 'Later asked instead of keeping').not.toHaveBeenCalled();

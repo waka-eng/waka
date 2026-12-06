@@ -1558,7 +1558,7 @@
 
 /* THE LIST WEARS THE SAME ENDS: its title alone at the top, and the same row
    at its foot with "Back" and New chat. */
-.waka-page.waka-page:has(> .waka-over--chats) { padding-top: 0; }
+.waka-page.waka-page:has(> .waka-over--chats) { padding-top: 0; padding-bottom: 0; }
 .waka-page > .waka-over.waka-over--chats { padding-bottom: 0; }
 .waka-over--chats > .chat-list-title {
   margin: 0; padding-top: calc(var(--sp-16) + env(safe-area-inset-top)); color: var(--compose-quiet);
@@ -1581,4 +1581,16 @@
   .chat-bar > .chat-back-now { padding: 0 var(--sp-4); }
   .chat-bar > .waka-note-bar.chat-pill[data-note-bar] { padding-inline-start: var(--sp-16); padding-inline-end: var(--sp-6); }
 }
+}
+
+@layer chrome {
+/* ═══ THE LIST'S ROW IS THE CHAT'S ROW, TO THE PIXEL (2026-12-06) ═══════════
+   Measured: the chats list's pill stood 84px tall (the chat pill's 10px
+   padding outranked the list's zero) and 88px above the chat's, so going
+   from the list into a chat moved the bar. Same height, same line. And an
+   empty list says so in the middle of the page, where the eye is, not as a
+   caption tucked under the title. */
+.chat-bar.chat-list-bar > .waka-note-bar.chat-pill[data-note-bar] { padding: 0; min-height: var(--bar-height); }
+.waka-over--chats > .chat-bar.chat-list-bar { margin-top: auto; }
+.waka-over--chats > .waka-over-status { margin: auto 0 0; padding: 0 var(--sp-16); text-align: center; color: var(--ink-soft); font-size: var(--t-body); }
 }

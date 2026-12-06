@@ -547,7 +547,7 @@ export async function pressHomeBar(container: HTMLElement, label: string): Promi
 /** The bar's rows. A saved note's Back and ⋯ stand in its own bar since
     2026-11-30 (founder: it "should match" the save page), not in a header. */
 function dockRows(container: HTMLElement): HTMLButtonElement[] {
-  return [...container.querySelectorAll<HTMLButtonElement>(".waka-surface-back, .waka-surface-right button, .waka-note-bar--saved .waka-compose-back, .waka-note-bar--saved .jar-note-actions-trigger, .chat-past, .chat-back-now, .waka-home-bar button")];
+  return [...container.querySelectorAll<HTMLButtonElement>(".waka-surface-back, .waka-surface-right button, .waka-note-row > .waka-compose-back, .waka-note-bar--saved .jar-note-actions-trigger, .chat-past, .chat-back-now, .waka-home-bar button")];
 }
 
 /**
@@ -790,7 +790,7 @@ export async function closeOverlay(container: HTMLElement): Promise<void> {
        (founder, 2026-11-30: "make it part of the action bar"), and a saved
        note's is Back in its own, as on the writing page. */
     const back = [...container.querySelectorAll<HTMLButtonElement>(".waka-surface-back")].at(-1)
-      ?? container.querySelector<HTMLButtonElement>(".jar-inspiration-composer .waka-compose-back, .waka-note-bar--saved .waka-compose-back");
+      ?? container.querySelector<HTMLButtonElement>(".jar-inspiration-composer .waka-compose-back, .waka-note-row > .waka-compose-back");
     /* THE DAYS CARD, A CHAT AND THE CHATS LIST (2026-11-30) have no header:
        "Back to now" at their foot. */
     const now = back ? null : container.querySelector<HTMLButtonElement>(".waka-days-now, .chat-back-now");

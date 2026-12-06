@@ -7634,15 +7634,15 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 }
 /* The page's half of the hand-off: its bar comes in once home's is gone,
    and goes first when the page leaves. */
-:is(.chat-bar, .jar-seek.jar-inspiration-composer .jar-composer-body > .waka-note-bar, .waka-days-bar) {
+:is(.chat-bar, .waka-days-bar) {
   animation: waka-bar-in var(--bar-handoff) var(--ease-settle) var(--bar-handoff) backwards;
 }
-[data-leaving] :is(.chat-bar, .jar-seek.jar-inspiration-composer .jar-composer-body > .waka-note-bar, .waka-days-bar),
+[data-leaving] :is(.chat-bar, .waka-days-bar),
 .waka-page:has(> [data-leaving]) .chat-bar { opacity: 0; transition: opacity var(--bar-handoff) var(--ease-settle); }
 @keyframes waka-bar-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  :is(.chat-bar, .jar-seek.jar-inspiration-composer .jar-composer-body > .waka-note-bar, .waka-days-bar) { animation: none; }
-  [data-leaving] :is(.chat-bar, .jar-seek.jar-inspiration-composer .jar-composer-body > .waka-note-bar, .waka-days-bar),
+  :is(.chat-bar, .waka-days-bar) { animation: none; }
+  [data-leaving] :is(.chat-bar, .waka-days-bar),
   .waka-page:has(> [data-leaving]) .chat-bar { transition: none; }
 }
 /* A BUTTON, NOT A FIELD (founder, 2026-11-10: "make this bar shorter so it
@@ -7830,7 +7830,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   margin-top: auto; margin-inline: auto; box-sizing: border-box; min-height: var(--sp-64); justify-content: center;
   padding: var(--sp-6) var(--sp-4); border-radius: var(--sp-32); background: var(--waka-raised);
 }
-.jar-inspiration-composer .jar-composer-body > .waka-note-bar { margin-top: var(--sp-12); }
+.jar-inspiration-composer .jar-composer-body > .waka-compose-row { margin-top: var(--sp-12); }
 .waka-note-bar-row { display: flex; align-items: center; gap: 0; min-height: var(--sp-48); }
 /* WITH THE FIELD IN THE ROW, EVERY PIXEL GOES TO THE WORDS: at 375 the three
    tools and Send leave the field about 155px, just enough for "What's on your
@@ -8534,13 +8534,13 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   width: 100%; max-width: 680px; margin: calc(var(--sp-48) - var(--sp-12)) auto var(--sp-16);
   color: var(--compose-quiet); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; line-height: normal;
 }
-.waka-over--note .waka-over-one > .waka-note-bar--saved {
+.waka-over--note .waka-over-one > .waka-note-row > .waka-note-bar--saved {
   flex: none; align-self: center; position: relative; isolation: isolate; box-sizing: border-box;
   display: flex; align-items: center; width: auto; max-width: var(--bar-width); min-height: var(--bar-height);
   margin: auto 0 var(--bar-bottom); padding: var(--sp-10); border-radius: var(--bar-radius);
   background: var(--mat-raised); box-shadow: var(--mat-raised-shadow);
 }
-.waka-over--note .waka-over-one > .waka-note-bar--saved::before {
+.waka-over--note .waka-over-one > .waka-note-row > .waka-note-bar--saved::before {
   content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
   background: var(--mat-catch-light); box-shadow: var(--mat-rim);
 }
@@ -8575,11 +8575,11 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    break, read off the writing page's bar below, so both pages change shape
    at the same width. */
 @media (max-width: 899px) {
-  .waka-over--note .waka-over-one > .waka-note-bar--saved { width: var(--bar-width); padding: 0 var(--sp-6); }
+  .waka-over--note .waka-over-one > .waka-note-row > .waka-note-bar--saved { width: var(--bar-width); padding: 0 var(--sp-6); }
   .waka-over--note .waka-note-bar--saved .waka-note-bar-tools { gap: 0; }
   .waka-over--note .waka-note-bar--saved .waka-note-bar-tools:not(:empty)::after { display: none; }
   .waka-over--note .waka-note-bar--saved .waka-note-bar-state { flex: 1 1 auto; }
-  .waka-over--note .waka-note-bar--saved .waka-compose-back { margin-inline-start: auto; min-width: var(--sp-44); padding: 0 var(--sp-6); }
+
   .waka-over--note .waka-note-bar--saved .waka-dock-save.waka-dock-tool { padding: 0 var(--sp-16); }
   /* and the save page's phone paper: its words 22px in from each side,
      when it is 20px under the top (the page pads 12), the words 14px
@@ -9879,13 +9879,13 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 /* ON HOME'S BAR LINE (`--bar-*`, system.css): the same distance from the
    foot, height, width rule, pill and raised material as home's entry bar,
    so opening the page changes what the bar holds, not where it is. */
-.jar-seek.jar-inspiration-composer .jar-composer-body > .waka-note-bar {
+.jar-seek.jar-inspiration-composer .jar-composer-body > .waka-compose-row > .waka-note-bar {
   order: 3; flex: none; align-self: center; position: relative; isolation: isolate; box-sizing: border-box;
   display: flex; align-items: center; width: auto; max-width: var(--bar-width); min-height: var(--bar-height);
   margin: var(--sp-16) 0 var(--bar-bottom); padding: var(--sp-10); border-radius: var(--bar-radius);
   background: var(--mat-raised); box-shadow: var(--mat-raised-shadow);
 }
-.jar-seek.jar-inspiration-composer .jar-composer-body > .waka-note-bar::before {
+.jar-seek.jar-inspiration-composer .jar-composer-body > .waka-compose-row > .waka-note-bar::before {
   content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
   background: var(--mat-catch-light); box-shadow: var(--mat-rim);
 }
@@ -9999,15 +9999,16 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    tools, Later and Save fit at 390. 900 is the founder's stated break. */
 @media (max-width: 899px) {
   .jar-seek.jar-inspiration-composer .waka-compose-desk { display: none; }
-  /* The quick paper on a phone: at the top with margins, the bar on the
-     keyboard; no centring spaces. */
-  .jar-seek.jar-inspiration-composer .jar-composer-body::before,
-  .jar-seek.jar-inspiration-composer .jar-composer-body::after { display: none; }
+  /* The quick paper on a phone (founder, 2026-12-06: "this is not centered
+     unlike the desktop version"): centred between the top and the bar by the
+     same two growing spaces as a desk, the lower one a little larger so it
+     sits at the eye's centre, not the ruler's. */
+  .jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open])::after { flex-grow: 1.4; }
   .jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-paper {
-    width: calc(100% - var(--sp-28)); margin-top: calc(var(--sp-14) + env(safe-area-inset-top)); padding: var(--sp-22) var(--sp-22) var(--sp-20);
+    width: var(--bar-width); padding: var(--sp-22) var(--sp-22) var(--sp-20);
   }
   .jar-seek.jar-inspiration-composer .waka-compose-paper::before { border-radius: 22px; box-shadow: var(--compose-paper-shadow-phone); }
-  .jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) > .waka-note-bar { margin-top: auto; }
+  .jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) > .waka-compose-row { margin-top: auto; }
   .jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-paper { order: 1; }
   /* Every press the same 44px box, its glyph centred, so the row is even. */
   .jar-seek.jar-inspiration-composer .waka-dock-tool.waka-compose-phone { display: inline-grid; place-items: center; }
@@ -10019,11 +10020,10 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   /* ON THE KEYBOARD: the page is the visual viewport (below), so the foot
      of the column is the top of the keys; with them closed it sits on the
      safe area. */
-  .jar-seek.jar-inspiration-composer .jar-composer-body > .waka-note-bar { width: var(--bar-width); padding: 0 var(--sp-6); }
+  .jar-seek.jar-inspiration-composer .jar-composer-body > .waka-compose-row > .waka-note-bar { width: var(--bar-width); padding: 0 var(--sp-6); }
   .jar-seek.jar-inspiration-composer .waka-note-bar .waka-note-bar-tools::after { display: none; }
   .jar-seek.jar-inspiration-composer .waka-note-bar .waka-note-bar-state { flex: 1 1 auto; }
-  /* Later and Save at the row's end, the pebble inside the bar. */
-  .jar-seek.jar-inspiration-composer .waka-compose-back { margin-inline-start: auto; padding: 0 var(--sp-6); }
+
   .jar-seek.jar-inspiration-composer .waka-note-bar .waka-note-bar-tools { gap: 0; }
   .jar-seek.jar-inspiration-composer .waka-note-bar .waka-compose-save.waka-dock-tool { padding: 0 var(--sp-16); }
   .jar-seek.jar-inspiration-composer .waka-compose-page .jar-tile .jar-tile-x { opacity: 0.8; }
@@ -10044,4 +10044,68 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 @media (hover: none) {
   .jar-seek.jar-inspiration-composer .waka-compose-page .jar-tile .jar-tile-x { opacity: 0.8; }
 }
+}
+
+@layer chrome {
+/* ═══ ONE ROW AT THE FOOT OF EVERY PAGE (founder, 2026-12-06) ══════════════
+   "so many ways to go back", "the bottom bar weirdly has remaining space on
+   left and right". The writing page and a saved note now wear the chat's
+   row (`.chat-bar`, chat.css): Back, the quiet word, then the pill, the row
+   home's width, centred. The pill fills the rest; its tools sit at its
+   start and Save at its end, so no gap opens at either side. */
+.jar-seek.jar-inspiration-composer .jar-composer-body > .waka-compose-row,
+.waka-over--note .waka-over-one > .waka-note-row {
+  order: 3; align-items: center; min-height: var(--bar-height); margin: var(--sp-16) 0 var(--bar-bottom);
+}
+.waka-over--note .waka-over-one > .waka-note-row { margin-top: auto; }
+.jar-seek.jar-inspiration-composer[data-keyboard] .jar-composer-body > .waka-compose-row { margin-bottom: var(--bar-bottom-keyboard); }
+.jar-seek.jar-inspiration-composer .jar-composer-body > .waka-compose-row > .waka-note-bar,
+.waka-over--note .waka-over-one > .waka-note-row > .waka-note-bar--saved {
+  flex: 1 1 auto; min-width: 0; width: auto; max-width: none; margin: 0; padding: 0 var(--sp-10);
+}
+:is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-row { flex: 1 1 auto; }
+:is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-state { flex: 1 1 auto; min-width: 0; }
+:is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-tools::after,
+:is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-tools:not(:empty)::after { display: none; }
+.jar-seek.jar-inspiration-composer .waka-compose-row > .chat-back-now.waka-compose-back,
+.waka-over--note .waka-note-row > .chat-back-now.waka-compose-back {
+  height: var(--bar-height); min-height: var(--bar-height); margin: 0; padding: 0 var(--sp-10); color: var(--ink-soft);
+}
+/* MEASURED (Playwright, 2026-12-06, at 390x664 and 1440x900): at 390 the
+   row's Back takes 37px with 4px sides and the pill keeps Photos, Camera,
+   Voice, More and Save at 44px each; the writing page's own 899px break. */
+@media (max-width: 899px) {
+  .jar-seek.jar-inspiration-composer .waka-compose-row > .chat-back-now.waka-compose-back,
+  .waka-over--note .waka-note-row > .chat-back-now.waka-compose-back { padding: 0 var(--sp-4); }
+  .jar-seek.jar-inspiration-composer .jar-composer-body > .waka-compose-row > .waka-note-bar,
+  .waka-over--note .waka-over-one > .waka-note-row > .waka-note-bar--saved { padding: 0 var(--sp-6); }
+}
+
+/* ═══ THE SURFACES' WAY BACK, ON THE BAR'S LINE (2026-12-06) ════════════════
+   `SurfaceHeader` no longer draws a "<" or an X in the top corner: its way
+   out stands at the foot, on home's bar line, the saves' small raised pill
+   with the word "Back" in it, centred. The header keeps only its title. */
+.waka-surface-foot {
+  position: fixed; left: 0; right: 0; bottom: var(--bar-bottom); z-index: 40;
+  display: flex; justify-content: center; pointer-events: none;
+}
+.waka-surface-foot > * { pointer-events: auto; }
+/* the saves' small raised pill (`.waka-days-bar`), drawn the same */
+.waka-surface-foot > .waka-surface-bar {
+  position: relative; isolation: isolate; display: flex; align-items: center;
+  height: var(--sp-64); box-sizing: border-box; padding: var(--sp-6);
+  border-radius: var(--r-pill); background: var(--mat-raised); box-shadow: var(--mat-raised-shadow);
+  animation: waka-bar-in var(--bar-handoff) var(--ease-settle) var(--bar-handoff) backwards;
+}
+.waka-surface-foot > .waka-surface-bar::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
+  background: var(--mat-catch-light); box-shadow: var(--mat-rim); pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) { .waka-surface-foot > .waka-surface-bar { animation: none; } }
+.waka-surface-foot .waka-surface-back:is(.waka-surface-back, #waka-surface-head) {
+  width: auto; min-width: 0; height: 100%; min-height: 44px; padding: 0 var(--sp-24);
+  color: var(--ink-soft); font-family: var(--waka-face); font-size: var(--t-input); letter-spacing: 0.01em;
+  text-shadow: 0 0 12px color-mix(in srgb, var(--mat-warm) 18%, transparent);
+}
+.waka-surface-foot .waka-surface-back:is(.waka-surface-back, #waka-surface-head):is(:hover, :focus-visible) { color: var(--ink); text-shadow: var(--glow-lit); outline: none; }
 }

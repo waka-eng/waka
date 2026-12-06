@@ -100,7 +100,7 @@ it("closes with the quiet \"<\" first in its row, like every page", async () => 
   await mount();
   await settle();
   const x = host.querySelector<HTMLButtonElement>("header .waka-surface-back")!;
-  expect(x.getAttribute("aria-label"), "the \"<\" has no screen reader name").toBe("Close");
+  expect(x.textContent, "the way back has no name").toBe("Back");
   expect(host.querySelector(".jar-share-x"), "the × came back").toBeNull();
   await act(async () => x.click());
   expect(close).toHaveBeenCalledOnce();

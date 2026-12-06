@@ -273,7 +273,7 @@ describe("auth boundary", () => {
     const container = await renderAuthRoutes({ initialPath: "/login" });
     const button = (name: string) => [...container.querySelectorAll("button")].find((node) => node.textContent === name);
 
-    await act(async () => { button("Use email and password")?.click(); });
+    await act(async () => { button("Other ways to sign in")?.click(); });
     await flushReactWork();
     expect(container.querySelector('input[name="email"]')).not.toBeNull();
     expect(container.querySelector('button[type="submit"]')?.textContent).toBe("Sign in");
@@ -282,14 +282,14 @@ describe("auth boundary", () => {
     await flushReactWork();
     /* folded, not thrown away: the fields are hidden and keep what was typed */
     expect(container.querySelector<HTMLElement>(".onb-unfold")?.hidden).toBe(true);
-    expect(button("Use email and password")).toBeDefined();
+    expect(button("Other ways to sign in")).toBeDefined();
   });
 
   it("honours returnTo after signing in with email and password", async () => {
     vi.mocked(fetchCurrentViewer).mockResolvedValue(null);
     vi.mocked(login).mockResolvedValue(cachedViewer);
     const container = await renderAuthRoutes({ initialPath: "/login?returnTo=%2Fdays" });
-    await act(async () => { [...container.querySelectorAll("button")].find((node) => node.textContent === "Use email and password")?.click(); });
+    await act(async () => { [...container.querySelectorAll("button")].find((node) => node.textContent === "Other ways to sign in")?.click(); });
     await flushReactWork();
     const form = container.querySelector<HTMLFormElement>("form")!;
     const set = (name: string, value: string) => {
@@ -309,7 +309,7 @@ describe("auth boundary", () => {
     vi.mocked(fetchCurrentViewer).mockResolvedValue(null);
     vi.mocked(login).mockResolvedValue(cachedViewer);
     const container = await renderAuthRoutes({ initialPath: "/login" });
-    await act(async () => { [...container.querySelectorAll("button")].find((node) => node.textContent === "Use email and password")?.click(); });
+    await act(async () => { [...container.querySelectorAll("button")].find((node) => node.textContent === "Other ways to sign in")?.click(); });
     await flushReactWork();
     const form = container.querySelector<HTMLFormElement>("form")!;
     for (const [name, value] of [["email", "cached@example.com"], ["password", "synthetic-only"]] as const) {

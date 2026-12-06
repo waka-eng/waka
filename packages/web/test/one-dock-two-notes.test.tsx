@@ -193,7 +193,7 @@ async function notepad(words: string): Promise<ReturnType<typeof dockPresses>> {
   expect(bar, "the notepad has no note bar").toBeTruthy();
   expect(bar?.querySelector(".waka-dock-save")?.getAttribute("aria-label")).toBe("Save");
   /* Its way out is the word Later (2026-11-30, the J boards), which keeps the draft. */
-  expect(world.container.querySelector(".waka-note-bar .waka-compose-back")?.textContent?.trim(), "the notepad has no Later").toBe("Back");
+  expect(world.container.querySelector(".waka-compose-row > .waka-compose-back")?.textContent?.trim(), "the notepad has no Later").toBe("Back");
   return dockPresses();
 }
 
