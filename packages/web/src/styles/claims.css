@@ -3653,8 +3653,12 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
      the only reason the grid did not start under the chrome. The page dropped
      the header; the air it was really providing is stated here, on the thing
      that needs it, rather than carried by an element with no contents. */
-  margin: var(--sp-40) 0 0;
-  padding: 0;
+  /* ROOM FOR THE HALO. `overflow-x` clips at the padding edge, and a lit
+     day's 10px glow on the grid's last column or row was cut to a square;
+     the padding holds it and the margins give the same room back, so the
+     dots stand where they stood. */
+  margin: calc(var(--sp-40) - var(--sp-12)) calc(var(--sp-12) * -1) calc(var(--sp-12) * -1);
+  padding: var(--sp-12);
   list-style: none;
   overflow-x: auto;
 }
@@ -3663,6 +3667,13 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
   display: block;
   width: 14px;
   height: 14px;
+  /* A dot, not a button: the browser's own button ring (a 2px outset
+     border) was the only thing drawn, around every date alike. */
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
   border-radius: 50%;
   /* The unlit dot is the ground's own light, barely raised: a day you kept
      nothing is still a day you had. */
@@ -3689,6 +3700,18 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
   border-radius: 50%;
   box-shadow: 0 0 10px
     color-mix(in srgb, var(--jar-live) calc(var(--waka-day-glow, 0) * 55%), transparent);
+}
+
+/* ON A WIDE SCREEN THE SEASON IS READ FROM ACROSS THE DESK (audit,
+   2026-12-06): at 14px the grid was a small patch in an empty page, a third
+   of the column it heads. The dots grow and so does the air between them;
+   the shape and the scale of light are the phone's.
+   MEASURED (Playwright, 2026-12-06): at 20px with an 8px gap the dots span
+   468px (a 492px box with the halo's room). At a 560px viewport they stand
+   46px in from each edge; at 500px the box is 4px from the edge. */
+@media (min-width: 560px) {
+  .waka-days { gap: var(--sp-8); }
+  .waka-day { width: 20px; height: 20px; }
 }
 
 /* ---------------------------------------------------------------------------
