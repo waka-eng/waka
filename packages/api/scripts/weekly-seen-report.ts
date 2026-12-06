@@ -1,0 +1,41 @@
+/**
+ * The weekly "that's me" reading (`src/lib/seen-evaluation.ts`): verdicts,
+ * the post-save question and its holdout, time to the first "true", and, when the
+ * founder's files are given, judge kappas and lineup tests. Read-only; no
+ * env file is loaded; no save's words are read or printed.
+ *
+ *   DB_CONNECTION_URL=... npx tsx scripts/weekly-seen-report.ts \
+ *     [--to 2026-12-07] [--labels labels.csv] [--lineups lineups.csv] [--out report.md]
+ *
+ * labels.csv: id,founder,<judge>,...  (each cell seen | generic | wrong)
+ * lineups.csv: design,hits,trials
+ */
+import { readFileSync, writeFileSync } from "node:fs";
+import { parseArgs } from "node:util";
+import postgres from "postgres";
+import { drizzle } from "drizzle-orm/postgres-js";
+
+import { judgeKappas, lineupResults, readSeenWeek, renderSeenReport } from "../src/lib/seen-evaluation.js";
+
+const { values } = parseArgs({ options: {
+  to: { type: "string" }, labels: { type: "string" }, lineups: { type: "string" }, out: { type: "string" }, help: { type: "boolean" },
+} });
+if (values.help) {
+  console.log("weekly-seen-report [--to YYYY-MM-DD] [--labels labels.csv] [--lineups lineups.csv] [--out report.md]\nRequires explicit DB_CONNECTION_URL. Read-only connection. Prints ids-free counts only.");
+} else {
+  if (!process.env.DB_CONNECTION_URL) throw new Error("Set DB_CONNECTION_URL explicitly; no env file is loaded");
+  const to = values.to ? new Date(`${values.to}T00:00:00Z`) : new Date();
+  if (Number.isNaN(to.getTime())) throw new Error("--to must be YYYY-MM-DD");
+  const from = new Date(to.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const client = postgres(process.env.DB_CONNECTION_URL, { max: 1, prepare: false, connection: { default_transaction_read_only: true } });
+  try {
+    const week = await readSeenWeek(drizzle(client), from, to);
+    const report = renderSeenReport(week, {
+      judges: values.labels ? judgeKappas(readFileSync(values.labels, "utf8")) : undefined,
+      lineups: values.lineups ? lineupResults(readFileSync(values.lineups, "utf8")) : undefined,
+    });
+    if (values.out) writeFileSync(values.out, report); else process.stdout.write(report);
+  } finally {
+    await client.end();
+  }
+}
