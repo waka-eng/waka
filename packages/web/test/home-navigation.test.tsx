@@ -16,7 +16,7 @@ import { mountWorld, dataMockFrom, apiMockFrom, openSavesSheet, chooseFromMenu, 
 import { pressesAboveTheWords, pressesInTopRow } from './helpers/note-top-row';
 import { openNoteActions } from './helpers/note-actions';
 import { loadInspirations, loadInspiration, type InspirationDetail } from '../src/lib/data';
-import {deleteInspiration,listDeletedInspirations,restoreInspiration,fetchProfiles,fetchPrinciples,updatePrinciple,updateInspiration,type ApiPrinciple} from '../src/lib/api';
+import {deleteInspiration,listDeletedInspirations,restoreInspiration,fetchProfiles,fetchPrinciples,updatePrinciple,updateInspiration,reorderPrinciples,type ApiPrinciple} from '../src/lib/api';
 
 /* THE ROOM "Renamed room" IS GONE FROM THESE FACTS (founder, 2026-10-12: "방
    없애"). It held one memory of the viewer's and one of Bo's, and it was the
@@ -28,7 +28,7 @@ const principleState=vi.hoisted(()=>({rows:[] as ApiPrinciple[]}));
 vi.mock('../src/lib/api/principles',async original=>({...await original<typeof import('../src/lib/api/principles')>(),fetchPrincipleRead:vi.fn(async()=>({principles:principleState.rows,status:{phase:'ready',eligible:false}}))}));
 vi.mock('../src/lib/data', async (original) => ({ ...await original<typeof import('../src/lib/data')>(),
   ...dataMockFrom(FACTS), loadInspirations: vi.fn(dataMockFrom(FACTS).loadInspirations), loadInspiration: vi.fn() }));
-vi.mock('../src/lib/api', async (original) => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),fetchProfiles:vi.fn(async()=>[]),fetchPrinciples:vi.fn(async()=>principleState.rows),updatePrinciple:vi.fn(),updateInspiration:vi.fn(),deleteInspiration:vi.fn(),restoreInspiration:vi.fn(),listDeletedInspirations:vi.fn(async()=>[]) }));
+vi.mock('../src/lib/api', async (original) => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),fetchProfiles:vi.fn(async()=>[]),fetchPrinciples:vi.fn(async()=>principleState.rows),updatePrinciple:vi.fn(),reorderPrinciples:vi.fn(async()=>principleState.rows),updateInspiration:vi.fn(),deleteInspiration:vi.fn(),restoreInspiration:vi.fn(),listDeletedInspirations:vi.fn(async()=>[]) }));
 vi.mock('../src/lib/auth-context', async (original) => {
   const session = { status: 'authenticated', account: { id: 'account-1', email: 'you@example.test' },
     profile: { id: VIEWER_ID, name: 'You', type: 'human' }, profiles: [], refresh: async () => undefined, signOut: async () => undefined };
@@ -368,6 +368,24 @@ it('shows principle management only after choosing the words to read',async()=>{
   expect(location.pathname).toBe('/principles/principle-one');
   expect(world.container.querySelector('[aria-label="Edit"]')).not.toBeNull();
   await navigate(-1);expect(world.container.querySelector('.jar-principle-tools')).toBeNull();
+});
+/* NOTHING TO RANK AGAINST (design audit, 2026-12-06, Law 4): one principle
+   stood with both arrows greyed, controls that could never do anything.
+   They come with the second, and the second's arrow moves it up. */
+it('offers to rank a principle only when there is another to rank it against',async()=>{
+  const row=(id:string,statement:string,rank:number):ApiPrinciple=>({id,statement,type:'maxim',state:'held',origin:'declared',rank,locked:true,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]});
+  principleState.rows=[row('principle-one','Leave room for thought.',0)];
+  world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-one');
+  expect(world.container.querySelector('[aria-label="Edit"]'),'the card is open').not.toBeNull();
+  expect(world.container.querySelectorAll('.jar-principle-move')).toHaveLength(0);
+  world.unmount();
+  principleState.rows=[row('principle-one','Leave room for thought.',0),row('principle-two','Finish what you start.',1)];
+  world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-two');
+  const moves=[...world.container.querySelectorAll<HTMLButtonElement>('.jar-principle-move')];
+  expect(moves).toHaveLength(2);
+  expect(moves[1]!.disabled,'the last cannot go lower').toBe(true);
+  await act(async()=>moves[0]!.click());await settle();
+  expect(reorderPrinciples).toHaveBeenCalledWith(['principle-two','principle-one'],expect.anything());
 });
 it('hides a principle’s expanded evidence when Back closes that principle',async()=>{
   principleState.rows=[{id:'principle-one',statement:'Leave room for thought.',type:'maxim',state:'held',origin:'minted',rank:0,locked:false,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[{id:'signal-one',statement:'Make space to think.',examples:[{text:'I left an unhurried morning for thinking.',createdAt:'2026-10-03T12:00:00Z'}]}]}];

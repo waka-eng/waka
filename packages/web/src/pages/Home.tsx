@@ -8550,6 +8550,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
                               <path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15v5Z" />
                             </svg>
                           </button>
+                          {/* NOTHING TO RANK AGAINST (design audit,
+                              2026-12-06, Law 4). With one principle both
+                              arrows stood greyed, controls that can never
+                              do anything; they come with the second. */}
+                          {ranked.length > 1 ? <>
                           <button type="button" className="jar-principle-move"
                             aria-label={say("worldMattersMore")} title={say("worldMattersMore")}
                             disabled={pBusy || i === 0} onClick={() => movePrinciple(pr.id, -1)}>
@@ -8564,6 +8569,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                               <path d="M12 5v14m-6-6 6 6 6-6" />
                             </svg>
                           </button>
+                          </> : null}
                           </div> : null}
                           {pr.state === "contested" ? (
                             /* An unarbitrated conflict, one layer up — the
