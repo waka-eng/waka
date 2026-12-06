@@ -526,6 +526,9 @@ export async function findRelatedInspirations(
         than a forgetting). Filtered in the scan, so a binge of fresh
         near-duplicates cannot crowd every older capture out of the top. */
     savedBefore?: Date;
+    /** How many stored vectors to read, newest first, when the policy's own
+        scan is too short for the question (the echoes read further back). */
+    scanRows?: number;
   },
 ): Promise<RelatedInspirationContext[]> {
   const rules=embeddingCandidateRules(input.policy)?.related,space=embeddingSpaceForClient({model:input.model,dimensions:input.embedding.length});
@@ -552,7 +555,7 @@ export async function findRelatedInspirations(
       ),
     )
     .orderBy(desc(inspirations.createdAt))
-    .limit(rules?.scan??RELATED_INSPIRATION_SCAN_LIMIT);
+    .limit(Math.max(input.scanRows??0,rules?.scan??RELATED_INSPIRATION_SCAN_LIMIT));
 
   const ranked=rows
     .filter((row) => row.id !== input.inspirationId&&embeddingInSpace(row.embedding,row.dimensions,space))
