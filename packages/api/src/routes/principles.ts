@@ -222,7 +222,9 @@ export function renderPrinciplesMarkdown(
   lines.push("");
   lines.push("> This document bounds decisions made on this person's behalf.");
   lines.push("> Principles constrain and veto; they do not pick answers — reason");
-  lines.push("> freely inside them. When two conflict, the higher-ranked wins.");
+  lines.push("> freely inside them. One written as \"X over Y\" is the exception:");
+  lines.push("> when both options are in play, it picks X. When two conflict, the");
+  lines.push("> higher-ranked wins.");
   lines.push("> Cite principle ids in any decision that leaned on them.");
   lines.push("> States: held = demonstrated by this person's history.");
   lines.push("> aspirational = declared in their own words, not yet demonstrated —");

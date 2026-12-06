@@ -650,7 +650,7 @@ one that never stopped — the return is the person's attention re-landing. A
 0.57, worth about 8.5 points.
 
 Up to `TOP_OF_MIND_SIGNAL_LIMIT` (12) go to synthesis. Up to
-`TOP_OF_MIND_FOCUS_LIMIT` (3) diverse signals supported within
+`TOP_OF_MIND_FOCUS_LIMIT` (3) signals supported within
 `TOP_OF_MIND_FOCUS_DAYS` (14) days lead, ordered by recency, score and id.
 An emerging focus needs `TOP_OF_MIND_EMERGING_MIN_EVIDENCE` (2) independent
 current units on an established profile. Ranked active patterns fill the
@@ -690,9 +690,39 @@ the cap the pick stays as it is. Emerging signals widen only a
 cold start, the same rule as the backfill. Without this, the pick could make a
 reading impossible while a second save sat unread.
 
-Selection keeps the ranked claims within the existing caps. Model2 cosine
-does not prune a claim from the reading. Publication review still checks its
-support and whether the resulting entries say distinct things.
+**No two slots saying one thing.** Before the focus slice and the fill, the
+scored pool is re-ordered by greedy maximal marginal relevance
+(`rankForDistinctSelection`, arithmetic in
+`packages/api/src/lib/meaning-distinctness.ts`): each step picks the signal
+maximising `λ·score/100 − (1−λ)·max cos'` to the signals already picked, with
+`SELECTION_MMR_LAMBDA` (0.7). `cos'` is cosine between the signals' current
+vectors after subtracting the profile's mean signal vector and renormalizing.
+Raw cosine cannot do this: everything one person saves shares a direction (a
+mean pairwise cosine of 0.804 on Waka's pool, `docs/goals/board-selection.md`),
+so an absolute raw bar prunes all or nothing. A candidate whose centered
+cosine to a picked signal reaches `SELECTION_REDUNDANT_CENTERED_COSINE` (0.6)
+is held back rather than penalized; the slot stays empty rather than holding
+an echo. That bar is a starting value to calibrate on labelled pairs. A held
+signal is untouched in memory and may still widen a pick that rests on one
+save. A side of a standing contested pair is never held back, and a signal
+with no current vector is never penalized. Below `SELECTION_CENTERING_MIN_POOL`
+(8) standing vectors the mean is mostly the vectors themselves, and raw Embedding2
+cosine does not prune a reading (`reading.cosinePruning: false` in the active
+Embedding2 policy), so a small pool keeps its score order. The vectors are the
+ones already stored in `signal_embeddings`; no model is called. Publication
+review checks each entry's support; it does not compare entries with each
+other (the cross-entry comparison exists only in the disabled novelty
+experiment).
+
+**How many ideas the board holds, in shadow.** The publication assessment
+logs `distinctness`: each entry placed at the centroid of its cited signals'
+centered vectors, and the Vendi score of those centroids (`boardDistinctness`
+in `packages/api/src/lib/top-of-mind-quality.ts`), the effective number of
+distinct entries: five entries saying one thing score 1, five different ones
+score 5. Below `TOP_OF_MIND_VENDI_ALERT_RATIO` (0.8) of the entry count the
+board is flagged low and a warning is logged. It is a state for operators,
+never rendered, and it enforces nothing until it has been calibrated on
+labelled boards.
 
 **A tension needs both voices.** When a chosen signal stands in an open
 contested pair (the judge answered `opposed` and the owner has not
@@ -1823,6 +1853,30 @@ refusals by gate, whether the repair ran, and for each candidate still
 standing its cited signal ids and the save ids behind them. Counts and ids
 only, never wording.
 
+**A grounded trade-off (algorithm audit 2026-12-06, P0-5).** Every gate above
+tests agreement with the evidence; none tested whether a rule picks a side,
+and the old instruction "Do not invent a trade-off" guaranteed one-sided
+rules that fit anyone. Distillation now states what a rule beats when the
+person's own material shows it: the option it is chosen over must be visible
+in the cited saves or signal statements (something passed over, turned down
+or chosen against), the rule is written "X over Y" or "X rather than Y", and
+Y goes alone in the reply's required `over` field (at most 80 characters).
+When nothing cited shows a passed-over option, `over` is null and the rule
+stays one-sided, as before: a default other people take is never used as
+the alternative, and no cost, exception or motive is invented. An optional
+`unless` carries an exception only a cited save shows. The deterministic gate
+adds two refusals, applied only when an option is named: `no_alternative`
+(the statement does not set Y against the rule with a contrast marker, in
+English over, rather than, instead of, before, in Korean 보다, 대신, 말고, 먼저;
+Y is not named in it, is the preferred option negated, or is too long) and
+`ungrounded_alternative` (Y or the exception shares no ordinary concrete word
+with the saves or signal statements behind the rule; across scripts the gate
+is silent and the grounding judge decides). Both repair notes offer the
+one-sided rule as the way out. Grounding receives `over` and `unless` and
+rejects a guide whose passed-over option or exception is invented.
+`PRINCIPLE_GATE_VERSION` is `principle-voice-v3`. Only the statement is
+stored; `over` is not persisted.
+
 Distillation input is separately bounded: at most 48 signals, 24 standing
 Principles as advisory context, seven current entries and 16,000 serialized
 context characters, plus the saves' and repair notes' own budgets above. Current reading signals get up to half the signal space;
@@ -1907,6 +1961,9 @@ The authoritative values. Machine-checked against code — see
 | `SELECTION_RECENCY_WEIGHT` | 0.2 | Selection: recency term |
 | `SELECTION_COMEBACK_WEIGHT` | 0.15 | Selection: comeback term |
 | `SELECTION_DISPUTED_MULTIPLIER` | 0.4 | Damping when the latest verdict is not_true |
+| `SELECTION_MMR_LAMBDA` | 0.7 | Selection MMR: relevance weight against redundancy |
+| `SELECTION_REDUNDANT_CENTERED_COSINE` | 0.6 | Centered cosine at which a candidate is held back as a restatement; to be calibrated |
+| `SELECTION_CENTERING_MIN_POOL` | 8 | Fewest standing vectors for which the profile mean is subtracted; below it, score order |
 | `SELECTION_EVIDENCE_SATURATION` | 6 | Support saturates at this evidence count |
 | `SELECTION_RECENCY_HALF_LIFE_DAYS` | 30 | Selection recency half-life |
 | `COMEBACK_MIN_DORMANT_DAYS` | 21 | Minimum gap for a return to count |
@@ -1941,6 +1998,7 @@ The authoritative values. Machine-checked against code — see
 | `READING_COPY_MIN_OWN_CHARS` | 12 | With the quote removed, less own text than this is not measured |
 | `READING_COPY_MAX_SHARE` | 0.6 | An entry is a copy when one source sentence is more than this share of it |
 | `REVIEW_SOURCE_CHARS` | 1600 | Characters of one original the publication reviewer reads |
+| `TOP_OF_MIND_VENDI_ALERT_RATIO` | 0.8 | Shadow only: below this Vendi share of the entry count, the assessment flags the board as low; nothing is dropped |
 
 ### Layer 4 — principles (`packages/api/src/lib/principle-generation.ts`)
 

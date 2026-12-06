@@ -79,6 +79,7 @@ import {fence} from '../lib/prompt-fence.js';
 import {KOREAN_BANNED_WORDS,breaksKoreanStyle,usesDash,usesStockPhrase} from '../lib/top-of-mind-quality.js';
 import {MAX_INSPIRATION_ATTACHMENTS} from '../lib/inspiration-attachment-input.js';
 import {FIRST_PRINCIPLE_DIRECT_QUOTE_MIN,FIRST_PRINCIPLE_EXCERPT_LIMITS,PRINCIPLE_COMPARISON_LIMITS,PRINCIPLE_DISTILL_CONTEXT_MAX,PRINCIPLE_GROUNDING_LIMITS,PRINCIPLE_INPUT_LIMITS,PRINCIPLE_SAVE_LIMITS,renderPrincipleDistillContext,renderPrincipleGroundingContext} from '../lib/principle-input.js';
+import {PRINCIPLE_OVER_MAX_CHARS} from '../lib/principle-quality.js';
 
 import { topOfMindEntryTypeValues } from "../db/index.js";
 import {callOpenRouter,GOOGLE_AI_STUDIO_ROUTING} from '../lib/openrouter-http.js';
@@ -1700,8 +1701,17 @@ This does not turn one originating event or copied external advice into
 independent choices; those remain insufficient.
 Current entries are context, not independent evidence. Cite only signals
 that actually support this particular rule; do not combine unrelated themes
-or add irrelevant citations to reach three. Do not invent a trade-off or
-requirement absent from those signals.
+or add irrelevant citations to reach three.
+
+State what the rule beats, when the person's own material shows it. Name the
+option it is chosen over only when it is visible in the cited saves or
+signal statements: something they passed over, turned down, or chose
+against. Then write the rule as "X over Y" or "X rather than Y" (or
+"before X, Y"), and put Y alone, short, in over. When nothing cited shows a
+passed-over option, set over to null and keep the rule one-sided. Never
+invent an alternative, a cost, an exception or a motive, and never use a
+default most people would take as the alternative. Set unless only when a
+cited save shows the exception, otherwise null.
 
 Do not restate a principle the person already holds (the standing set is
 provided). Zero candidates is a correct answer when no shared choice rule
@@ -1733,7 +1743,9 @@ const FIRST_PRINCIPLE_DISTILL_RULE = `
 For the first Principle, state one practical default the person can use the
 next time the supported situation comes up. Say what to choose, prefer, or
 try when that situation occurs. Do not invent a reason or turn a narrow
-preference into a rule for the rest of the person's life.
+preference into a rule for the rest of the person's life. If a cited save
+shows the option they chose against, you may say "X over Y" and put Y in
+over; otherwise over is null. Never invent the alternative.
 ${FIRST_PRINCIPLE_EVIDENCE_RULE}
 Cite the strongest two distinct signals from independent saves when both
 support the same default. Inference always requires two independent saves.
@@ -1789,8 +1801,12 @@ function principleDistillResponseSchema(first: boolean, firstOnly: boolean): Res
       items: { type: "STRING" },
       ...(firstOnly ? { minItems: 2, maxItems: 2 } : {}),
     },
+    over: { type: "STRING", nullable: true, maxLength: PRINCIPLE_OVER_MAX_CHARS,
+      description: "The option the rule is chosen over, as the cited saves show it; null when none is shown." },
+    unless: { type: "STRING", nullable: true, maxLength: PRINCIPLE_OVER_MAX_CHARS,
+      description: "An exception a cited save shows; null otherwise." },
   };
-  const required = ["statement", "type", "citedSignalIds"];
+  const required = ["statement", "type", "citedSignalIds", "over"];
   const regular: ResponseSchema = {type:"OBJECT",properties,required};
   const direct: ResponseSchema = {type:"OBJECT",properties:{
     ...properties,
@@ -1843,12 +1859,21 @@ export function parseDistilledPrinciples(payload: unknown, input?: Pick<DistillP
     const proof = direct === undefined ? undefined : firstPrincipleDirectEvidence.safeParse(direct);
     if (input?.firstPrinciple && (new Set(cited).size!==cited.length ||
       (proof ? !proof.success||cited.length!==1 : cited.length<2||(!input.ordinaryAvailable&&cited.length!==2)))) return [];
+    /* the trade-off: kept as given when present, so the gate can judge it;
+       an absent key (an older reply) stays absent */
+    const contrast = (key: 'over' | 'unless') => {
+      if (!(key in item)) return {};
+      const value = (item as Record<string, unknown>)[key];
+      return { [key]: typeof value === 'string' && value.trim() ? value.trim() : null };
+    };
     return [
       {
         statement: statement.trim(),
         type: type === "value" || type === "stance" ? type : "maxim",
         citedSignalIds: cited,
         ...(proof?.success?{directEvidence:proof.data}:{}),
+        ...contrast('over'),
+        ...contrast('unless'),
       },
     ];
   });
@@ -1875,8 +1900,12 @@ narrows the guide. A partial excerpt does not prove that omitted facts are absen
 A capture and its reflection are one source, and repeated copies do not add choices.
 Return one supported boolean for every candidate ID. Do not rewrite a guide.
 A useful abstraction is allowed, but every substantive part must follow from
-the cited choices. Reject an added motive, cause, routine, trade-off, cost,
+the cited choices. Reject an added motive, cause, routine, cost, exception,
 requirement, stronger certainty, or wider scope that those words do not support.
+A guide may name the option it is chosen over (over) or an exception (unless).
+Each must be visible in a cited statement or excerpt as something the person
+passed over, turned down, chose against, or excepted. Reject the guide when
+either is invented, or is only a default other people take.
 For example a preference for flexibility does not support accepting more
 expense or effort. Compatible but unrelated themes do not establish a shared
 rule. Each cited statement must contribute, not pad the minimum citation count.
@@ -1896,8 +1925,10 @@ guide for a recurring choice. Preserve their scope and level of commitment.
 Reject an isolated quote in someone else's voice, an aspiration, or a one-time
 task. An unrelated save does not corroborate a direct statement.
 ${FIRST_PRINCIPLE_EVIDENCE_RULE}
-Reject added motives, trade-offs, requirements, certainty, or wider scope
-that the evidence does not support. If the evidence is uncertain or the person
+Reject added motives, requirements, certainty, or wider scope that the
+evidence does not support. A named passed-over option (over) must be visible
+in the cited save as something the person chose against; reject an invented
+one. If the evidence is uncertain or the person
 has not endorsed a recurring choice, set supported to false. Return one
 supported boolean for each candidate ID. Do not rewrite a candidate or return
 prose.

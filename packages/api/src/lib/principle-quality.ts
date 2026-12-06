@@ -22,7 +22,8 @@ import {
   KOREAN_BANNED_WORDS, koreanStyleViolations, readingWords, sameStem, stockPhrases, usesDash, withoutQuotes,
 } from './top-of-mind-quality.js';
 
-export type PrincipleVoiceReason = 'names_nothing' | 'dash' | 'stock_phrase' | 'korean_style';
+export type PrincipleVoiceReason = 'names_nothing' | 'dash' | 'stock_phrase' | 'korean_style'
+  | 'no_alternative' | 'ungrounded_alternative';
 
 export interface PrincipleVoiceIssue {
   reason: PrincipleVoiceReason;
@@ -61,7 +62,10 @@ function principleStockPhrases(text: string): string[] {
 export interface PrincipleGateSource { text: string; title?: true }
 
 /** Bump when the gate's rules change, so a cached repair is never reused under new rules. */
-export const PRINCIPLE_GATE_VERSION = 'principle-voice-v2';
+export const PRINCIPLE_GATE_VERSION = 'principle-voice-v3';
+
+/** The passed-over option is a short noun phrase, not a second rule. */
+export const PRINCIPLE_OVER_MAX_CHARS = 80;
 
 /** Only the person's own words in what the writer was shown of one save:
  * what they typed, their reflection answers, a recording's transcript, the
@@ -176,7 +180,8 @@ function namesTheirThing(statement: string, sources: ReadonlyArray<string | Prin
  * signal resting only on review answers, saves that offer only names, or
  * nothing shown) there is nothing to name, and only the voice gates apply.
  */
-export function principleVoiceIssue(statement: string, sources: ReadonlyArray<string | PrincipleGateSource>, locale: SupportedLocale): PrincipleVoiceIssue | null {
+export function principleVoiceIssue(statement: string, sources: ReadonlyArray<string | PrincipleGateSource>, locale: SupportedLocale,
+  contrast: PrincipleContrast = {}): PrincipleVoiceIssue | null {
   if (locale === 'ko-KR') {
     const stiff = koreanStyleViolations(statement);
     if (stiff.length) return { reason: 'korean_style', tokens: stiff };
@@ -185,6 +190,55 @@ export function principleVoiceIssue(statement: string, sources: ReadonlyArray<st
   const stock = principleStockPhrases(statement);
   if (stock.length) return { reason: 'stock_phrase', tokens: stock };
   if (namesTheirThing(statement, sources) === false) return { reason: 'names_nothing' };
+  return contrastIssue(statement, sources, contrast);
+}
+
+/**
+ * A GROUNDED TRADE-OFF, NEVER AN INVENTED ONE (algorithm audit 2026-12-06,
+ * P0-5). A rule that names nothing it beats agrees with everyone, which is
+ * what makes a principle a horoscope; but a contrast the person never faced
+ * is an invention. So the writer names the option a rule is chosen over only
+ * when the cited saves or signals show it (`over`), and otherwise leaves
+ * `over` null and the rule one-sided, as before. These checks apply only to
+ * a named option: it must be said in the statement as a choice over it, be
+ * short, be a real option rather than the preferred one negated ("not the
+ * stairs"), and share an ordinary concrete word with the saves or signal
+ * statements behind the rule. Where the gate cannot tell (no nameable words,
+ * or a different script), the grounding judge decides.
+ */
+export interface PrincipleContrast {
+  over?: string | null;
+  unless?: string | null;
+  /** The cited signals' statements: a passed-over option may be grounded there too. */
+  signalStatements?: readonly string[];
+}
+
+const CONTRAST_MARKER = /\b(?:over|rather than|instead of|before)\b|보다|대신|말고|먼저/iu;
+const NEGATED_OPTION = /^(?:not|no|never|without|nothing|don'?t|do not|doesn'?t)\b|^(?:안|못)\s|않|없이|아닌/iu;
+
+function sharesWord(phrase: string, text: string): boolean {
+  const latin = readingWords(text).filter(word => !/\p{Script=Hangul}/u.test(word));
+  const hangul = hangulWords(text);
+  return readingWords(phrase).filter(word => !/\p{Script=Hangul}/u.test(word)).some(word => latin.some(other => sameStem(word, other))) ||
+    hangulWords(phrase).some(word => hangul.some(other => sameHangulStem(word, other)));
+}
+
+function contrastIssue(statement: string, sources: ReadonlyArray<string | PrincipleGateSource>, contrast: PrincipleContrast): PrincipleVoiceIssue | null {
+  const over = contrast.over?.trim();
+  const unless = contrast.unless?.trim();
+  const grounds = [...sources, ...(contrast.signalStatements ?? [])];
+  if (over) {
+    const own = withoutQuotes(statement);
+    const words = [...readingWords(over).filter(word => !/\p{Script=Hangul}/u.test(word)), ...hangulWords(over)];
+    /* a real option (not the preferred one negated), short, and named in the
+       statement as a choice over it */
+    if (over.length > PRINCIPLE_OVER_MAX_CHARS || NEGATED_OPTION.test(over) || !words.length ||
+      !CONTRAST_MARKER.test(own) || !sharesWord(over, own)) return { reason: 'no_alternative' };
+    if (namesTheirThing(over, grounds) === false) return { reason: 'ungrounded_alternative' };
+  }
+  if (unless && (unless.length > PRINCIPLE_OVER_MAX_CHARS || namesTheirThing(unless, grounds) === false)) {
+    return { reason: 'ungrounded_alternative' };
+  }
   return null;
 }
 
@@ -201,6 +255,8 @@ export function principleRepairNote(index: number, issue: PrincipleVoiceIssue): 
       case 'dash': return 'Use no dashes as punctuation; use a period or a comma.';
       case 'stock_phrase': return 'It is advice that fits anyone. Drop the stock phrase and say the particular choice their saves show.';
       case 'korean_style': return `End no Korean sentence in 니다, and never use these words: ${KOREAN_BANNED_WORDS.join(', ')}.`;
+      case 'no_alternative': return 'Say the option it beats plainly, as "X over Y", with Y short, named, and never X negated. If their saves show none, set over to null and keep the rule one-sided.';
+      case 'ungrounded_alternative': return 'Its passed-over option or exception is not in their saves. Name only what the cited saves show them choosing against, or set over and unless to null and keep the rule one-sided.';
     }
   })();
   const tokens = issue.tokens?.length ? ` Change exactly: ${issue.tokens.map(token => `"${token.slice(0, 60)}"`).join(', ')}.` : '';

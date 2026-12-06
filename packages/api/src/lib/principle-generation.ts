@@ -658,7 +658,12 @@ export async function refreshPrinciplesForProfile(
         unsound += 1;
         continue;
       }
-      const issue=principleVoiceIssue(statement,cited.flatMap(id=>shownSaves.get(id)?.texts??[]),preferredLocale);
+      /* A GROUNDED TRADE-OFF (audit P0-5): a named passed-over option must
+         be said as one and come from the saves or signals behind the rule;
+         with none named, the rule stays one-sided. */
+      const issue=principleVoiceIssue(statement,cited.flatMap(id=>shownSaves.get(id)?.texts??[]),preferredLocale,
+        {over:candidate.over,unless:candidate.unless,
+          signalStatements:distillInput.signals.filter(row=>cited.includes(row.id)).map(row=>row.statement)});
       if (issue) {
         refused.push({index,issue});
         continue;
@@ -699,6 +704,7 @@ export async function refreshPrinciplesForProfile(
     const citedIds=new Set(valid.flatMap(row=>row.citedSignalIds));
     const groundingInput: PrincipleGroundingInput = {preferredLocale,signals:distillInput.signals.filter(row=>citedIds.has(row.id)).map(row=>({id:row.id,statement:row.statement})),
       candidates:valid.map((row,index)=>({id:`candidate-${index}`,statement:row.statement,citedSignalIds:row.citedSignalIds,
+        ...(row.over?{over:row.over}:{}),...(row.unless?{unless:row.unless}:{}),
         ...(row===firstCandidate?{firstPrinciple:true as const,
           ...(firstDirect?{directEvidence:{sourceNumber:firstDirect.sourceNumber,quote:firstDirect.quote}}:{})}:{})}))};
     const exposed=await addGroundingOriginals(db, revision, evidence, groundingInput,firstOriginals??[],firstDirect);

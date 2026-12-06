@@ -679,4 +679,33 @@ describe("principles in the person's own nouns", () => {
     expect(distillPrinciples).toHaveBeenCalledTimes(1);
     expect(result).toMatchObject({ minted: 1, dropped: 1 });
   });
+
+  /* A GROUNDED TRADE-OFF (audit 2026-12-06, P0-5): the option a rule is
+     chosen over must come from the saves or signals behind it. An invented
+     one is sent back once, by number and controlled instruction only. */
+  it('sends an invented alternative back once, and keeps a grounded "X over Y" with its option for the grounding judge', async () => {
+    const grounded = vi.fn(acceptPrincipleGroundingForFixture);
+    const profileId = await person();
+    await t.sql`INSERT INTO profile_principle_history(profile_id) VALUES (${profileId})`;
+    await material(profileId, [profileId]);
+    const distillPrinciples = vi.fn<Distill>(async input => ({ candidates: [input.repair
+      ? { statement: 'Prefer small experiments over a queued directive.', type: 'maxim' as const, citedSignalIds: input.signals.map(row => row.id), over: 'a queued directive' }
+      : { statement: 'Prefer small experiments over a parade of fireworks.', type: 'maxim' as const, citedSignalIds: input.signals.map(row => row.id), over: 'a parade of fireworks' }] }));
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    let logged = '';
+    try {
+      const result = await refreshPrinciplesForProfile({ profileId }, { db: t.db as never,
+        modelProvider: { ...provider, distillPrinciples, assessPrincipleGrounding: grounded } as unknown as ModelProvider });
+      logged = info.mock.calls.find(call => call[0] === '[principles] distillation assessment')?.[1] as string;
+      expect(result).toMatchObject({ minted: 1, dropped: 0 });
+    } finally { info.mockRestore(); }
+    expect(distillPrinciples).toHaveBeenCalledTimes(2);
+    const repair = distillPrinciples.mock.calls[1]![0].repair!;
+    expect(repair).toEqual([expect.stringMatching(/^Candidate 1: Its passed-over option or exception is not in their saves\..*one-sided\.$/)]);
+    expect(repair.join('\n')).not.toContain('fireworks');
+    expect(JSON.parse(logged)).toMatchObject({ voiceRefused: { ungrounded_alternative: 1 }, repaired: true, refusedAfterRepair: 0 });
+    expect(grounded.mock.calls[0]![0].candidates[0]).toMatchObject({ over: 'a queued directive' });
+    const [minted] = await t.sql`SELECT statement FROM principles WHERE profile_id=${profileId}`;
+    expect(minted!.statement).toBe('Prefer small experiments over a queued directive.');
+  });
 });

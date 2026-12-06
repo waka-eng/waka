@@ -501,3 +501,60 @@ it('retains both current model2 claims at cosine1 and still calls mandatory publ
  const reviewed=vi.fn(approveReadingReview);review=reviewed;await refresh();
  expect(synthesize).toHaveBeenCalledOnce();expect(reviewed).toHaveBeenCalledOnce();
 });
+
+it('holds back restatements of one theme from the writer once the pool is large enough to center (audit P0-1)', async () => {
+  await t.sql`UPDATE profile_embedding_indexes SET active_space=${EMBEDDING_2_SPACE.id},active_epoch=1,active_threshold_policy=${EMBEDDING_2_CANDIDATE_POLICY} WHERE profile_id=${profileId}`;
+  // Ten standing signals, one save each. Three restate one theme and are the
+  // freshest, so score order alone would hand all three to the writer.
+  const now = new Date();
+  const restatements: string[] = [];
+  const all: Array<{ id: string; statement: string; theme: number; wobble: number | null }> = [];
+  for (const [index, id] of signalIds.entries()) {
+    const [row] = await t.sql`SELECT statement FROM signals WHERE id=${id}`;
+    all.push({ id, statement: row.statement as string, theme: 10 + index, wobble: null });
+  }
+  for (let index = 0; index < 8; index++) {
+    const restates = index < 3;
+    const text = `Navigation note ${index}: the save button hid behind a confusing return path.`;
+    const [original] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${profileId},${text}) RETURNING id`;
+    const [signal] = await t.sql`INSERT INTO signals(profile_id,statement,last_evidence_at)
+      VALUES (${profileId},${`Possible attention to navigation, variant ${index}`},${new Date(now.getTime() - (restates ? 0 : 20) * 86_400_000).toISOString()}::timestamptz) RETURNING id`;
+    await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id)
+      VALUES (${profileId},${profileId},${signal.id},${original.id})`;
+    if (restates) restatements.push(signal.id as string);
+    all.push({ id: signal.id as string, statement: `Possible attention to navigation, variant ${index}`, theme: restates ? 0 : 1 + index, wobble: restates ? index : null });
+  }
+  await t.sql`UPDATE signals SET last_evidence_at=${new Date(now.getTime() - 20 * 86_400_000).toISOString()}::timestamptz WHERE id IN ${t.sql(signalIds)}`;
+  for (const signal of all) {
+    // a shared axis every vector leans on (raw cosine near 0.8), plus a private theme
+    const vector = Array.from({ length: 768 }, (_, i) => (i === 767 ? 0.9 : 0) + (i === signal.theme ? 0.44 : 0) +
+      (signal.wobble !== null && i === 100 + signal.wobble ? 0.03 : 0));
+    await t.sql`INSERT INTO signal_embeddings(profile_id,signal_id,model,dimensions,input_hash,embedding) VALUES(${profileId},${signal.id},${EMBEDDING_2_SPACE.id},768,${hashEmbedding2Input(signal.statement,'RETRIEVAL_DOCUMENT')},${JSON.stringify(vector)}::jsonb)`;
+  }
+  let offered: string[] = [];
+  reply = async input => {
+    offered = input.signals.map(s => s.id);
+    return { entries: [
+      { type: 'pattern', body: fresh, citedSignalIds: offered.slice(0, 2) },
+      { type: 'pattern', body: 'The save button keeps turning up beside a confusing return path.', citedSignalIds: offered.slice(1, 3) },
+    ] };
+  };
+  const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+  try {
+    await refresh().catch(() => undefined);
+    expect(synthesize).toHaveBeenCalled();
+    expect(offered.filter(id => restatements.includes(id))).toHaveLength(1);
+    expect(offered.length).toBeGreaterThan(1);
+    // the assessment records what selection held back and, in shadow, how
+    // many different ideas the board holds by meaning (P0-2)
+    const logged = JSON.parse(info.mock.calls.find(call => call[0] === '[top-of-mind] publication assessment')![1] as string);
+    expect(logged.selection).toEqual({ offered: offered.length, heldBack: 2, basis: 'centered' });
+    expect(logged.acceptedEntries).toBe(2);
+    expect(logged.distinctness).toMatchObject({ board: 'proposed', measured: logged.acceptedEntries, basis: 'centered' });
+    expect(logged.distinctness.boardVendi).toBeGreaterThan(1);
+    expect(logged.distinctness.boardVendi).toBeLessThanOrEqual(logged.acceptedEntries + 1e-6);
+    expect(JSON.stringify(logged)).not.toContain('save button');
+  } finally {
+    info.mockRestore();
+  }
+});
