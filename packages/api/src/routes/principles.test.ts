@@ -369,7 +369,9 @@ describe("the canonical rendering", () => {
 
 > This document bounds decisions made on this person's behalf.
 > Principles constrain and veto; they do not pick answers — reason
-> freely inside them. When two conflict, the higher-ranked wins.
+> freely inside them. One written as "X over Y" is the exception:
+> when both options are in play, it picks X. When two conflict, the
+> higher-ranked wins.
 > Cite principle ids in any decision that leaned on them.
 > States: held = demonstrated by this person's history.
 > aspirational = declared in their own words, not yet demonstrated —

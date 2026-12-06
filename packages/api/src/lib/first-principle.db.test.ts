@@ -414,7 +414,8 @@ it('admits distinct Korean origins, and withholds indistinguishable clipped exce
 
 it('keeps ordinary prompt bytes and limits only the first-mode parser',()=>{
   // Changed on purpose 2026-11-28 (phase 5): the person's own nouns, no horoscope, no dashes.
-  expect(createHash('sha256').update(PRINCIPLE_DISTILL_SYSTEM_INSTRUCTION).digest('hex')).toBe('544340add8282f6ac8882a15672f3383b49831074f2f5efe1aedaaa2d27abc8b');
+  // Changed on purpose 2026-12-06 (audit P0-5): a grounded trade-off replaces the blanket ban.
+  expect(createHash('sha256').update(PRINCIPLE_DISTILL_SYSTEM_INSTRUCTION).digest('hex')).toBe('1a7d115e5ff0b5a9cb9bfcf367890133d0c5eb57e65ff44f3065cba55a3553b1');
   expect(principleDistillInstruction({preferredLocale:"en-US",firstPrinciple:true})).toContain('A Top of Mind reading is not required');
   expect(principleDistillInstruction({preferredLocale:"en-US",firstPrinciple:true,ordinaryAvailable:true})).toContain('Prefer an ordinary candidate');
   const ordinary=candidate(['a','b','c']),pair=candidate(['a','b']);
