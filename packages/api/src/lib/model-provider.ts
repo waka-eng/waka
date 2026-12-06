@@ -623,11 +623,14 @@ export interface SaveReactionInput {
   /** The save, rendered as plain labelled material (`renderSaveMaterial`). */
   save: { id: string; savedOn: string; material: string };
   /** The person's saves before it, newest first, at most eight short excerpts. */
-  recent: Array<{ id: string; savedOn: string; excerpt: string; ago?: { en: string; ko: string } }>;
+  recent: Array<{ id: string; savedOn: string; excerpt: string; ago?: { en: string; ko: string }; season?: { en: string; ko: string } }>;
   /** OLDER saves nearest this one by meaning (`save-echoes.ts`): what may
       have come back after going quiet. `ago` is how long ago, in words code
       chose; the line may say when only with those words. */
   echoes?: Array<{ id: string; ago: { en: string; ko: string }; excerpt: string;
+    /** The season it was saved in, in words code chose (`seasons.ts`), when
+        that says something; the line may name a season only with these. */
+    season?: { en: string; ko: string };
     /** It went quiet since, while the person saved other things (`cameBack`):
         only then may the line say it came back. */
     cameBack: boolean }>;

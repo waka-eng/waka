@@ -21,8 +21,9 @@
  *     saves that were offered. One unknown id and the whole line is refused.
  *   - Counts are computed, not trusted: "the third" must equal this save
  *     plus the saves it cites. No numerals at all outside a span quoted from
- *     the save. A month is never said (no profile carries a time zone, so
- *     "since October" cannot be checked against the person's calendar).
+ *     the save. A month is never said ("since October" cannot be checked
+ *     against the person's calendar), and a season only in the words code
+ *     gave a cited save (`seasons.ts`), or copied from the save itself.
  *     "Again" with nothing cited, or "your first one" when earlier saves
  *     exist, is unsupported. Such a SENTENCE is dropped; the rest may stand.
  *   - Its language: the person's own words decide (caption, answers), else
@@ -41,10 +42,10 @@ export interface SaveReactionGateContext {
   voice?: string;
   preferredLocale?: 'en-US' | 'ko-KR';
   /** The recent saves offered to the model, with the day each was saved. */
-  recent: Array<{ id: string; savedOn: string; ago?: { en: string; ko: string } }>;
+  recent: Array<{ id: string; savedOn: string; ago?: { en: string; ko: string }; season?: { en: string; ko: string } }>;
   /** Older saves offered as echoes (`save-echoes.ts`), with how long ago
       each was saved, in the only words the line may use to say so. */
-  echoes?: Array<{ id: string; ago: { en: string; ko: string }; cameBack?: boolean }>;
+  echoes?: Array<{ id: string; ago: { en: string; ko: string }; season?: { en: string; ko: string }; cameBack?: boolean }>;
   /** Saves this profile made before this one; defaults to `recent.length`. */
   earlierCount?: number;
 }
@@ -158,6 +159,10 @@ function monthsIn(sentence: string): string[] {
   for (const m of sentence.matchAll(KO_MONTHS)) found.push(m[0]);
   return found;
 }
+/* A season named ("in the spring", 봄에). "fall" is left out: it is far
+   more often a verb. Said only with the words code chose for a cited save,
+   or when the save itself names that season. */
+const SEASON = /\b(?:spring|summer|autumn|winter)\b|(?<![가-힣])(?:봄|여름|가을|겨울)(?:에|이|은|의|을|부터|까지|날)?(?![가-힣])/giu;
 const RECURS = /\banother\b|\bagain\b|\bonce more\b|\bkeeps? (?:coming|showing) (?:back|up)\b|(?<![가-힣])또(?![가-힣])|다시|이번에도/iu;
 
 /* A distance back in time ("months ago", "last spring", 몇 달 전). Said
@@ -204,7 +209,11 @@ export function gateSaveReaction(result: { line: string; anchor?: string; connec
   const citedAgo = [...context.recent, ...context.echoes ?? []].filter(row => row.ago && cited.includes(row.id.toLowerCase()))
     .flatMap(row => [row.ago!.en, row.ago!.ko]).map(words => words.toLowerCase());
   const citedReturn = (context.echoes ?? []).some(row => row.cameBack && cited.includes(row.id.toLowerCase()));
-  const saysCitedAgo = (sentence: string) => citedAgo.some(words => sentence.toLowerCase().includes(words));
+  const citedSeasons = [...context.recent, ...context.echoes ?? []].filter(row => row.season && cited.includes(row.id.toLowerCase()))
+    .flatMap(row => [row.season!.en, row.season!.ko]).map(words => words.toLowerCase());
+  const saysCitedAgo = (sentence: string) => [...citedAgo, ...citedSeasons].some(words => sentence.toLowerCase().includes(words));
+  const seasonsUnsupported = (sentence: string) => [...sentence.matchAll(SEASON)].some(m => !saysWord(context.ground, m[0].replace(/[에이은의을날]$|부터$|까지$/u, ''))
+    && !citedSeasons.some(words => sentence.toLowerCase().includes(words) && words.includes(m[0].toLowerCase().replace(/[에이은의을날]$|부터$|까지$/u, ''))));
   const total = cited.length + 1;
   const earlier = context.earlierCount ?? context.recent.length;
 
@@ -212,6 +221,7 @@ export function gateSaveReaction(result: { line: string; anchor?: string; connec
     if (countsIn(sentence).some(({ token, n, strict }) => !saysWord(context.ground, token)
       && !(n === total || !strict && cited.length > 0 && n === cited.length))) return false;
     if (monthsIn(sentence).some(token => !saysWord(context.ground, token))) return false;
+    if (seasonsUnsupported(sentence)) return false;
     if (AGO.test(sentence) && !saysCitedAgo(sentence) && !AGO.test(context.ground)) return false;
     if (RETURN_CLAIM.test(sentence) && !citedReturn && !RETURN_CLAIM.test(context.ground)) return false;
     if (!cited.length && RECURS.test(sentence) && !RECURS.test(context.ground)) return false;

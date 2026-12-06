@@ -1,0 +1,2 @@
+ALTER TABLE "profiles" ADD COLUMN "season_zone" text;--> statement-breakpoint
+ALTER TABLE "profiles" ADD CONSTRAINT "profiles_season_zone_check" CHECK ("profiles"."season_zone" IS NULL OR "profiles"."season_zone" IN ('north', 'south', 'none'));
