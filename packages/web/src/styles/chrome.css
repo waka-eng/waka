@@ -1856,7 +1856,13 @@ button.jar-tile-face,
 .jar-share-swatch--light .jar-share-swatch-line { color:var(--moon-ground); }
 .jar-share-swatch-line--short { width:60%; }
 @media (prefers-reduced-motion: reduce) { .jar-share-look { transition:none; } }
-@media (max-width:680px) { .jar-share-columns { grid-template-columns:minmax(0,1fr); } .jar-share-preview { grid-row:1; } .jar-share-controls { grid-column:1; grid-row:2; } }.jar-reflection-flow .jar-reflection-turn button { min-height: var(--sp-44); }
+@media (max-width:680px) { .jar-share-columns { grid-template-columns:minmax(0,1fr); } .jar-share-preview { grid-row:1; } .jar-share-controls { grid-column:1; grid-row:2; } }
+/* ONE SCREEN ON A PHONE (audit, 2026-12-06). With the way back fixed at the
+   foot, a full-width square card left the looks and "Show my name" below the
+   fold, cut mid-row: the card is the part that can give, so it is at most
+   a little under half the screen's height and the choices stand under it. */
+@media (max-width:680px) { .jar-share-preview img { width:auto; max-width:100%; max-height:42dvh; margin-inline:auto; } }
+.jar-reflection-flow .jar-reflection-turn button { min-height: var(--sp-44); }
 .jar-attachment-transcript { margin-top: var(--sp-16); font-size: var(--t-ui); line-height: 1.6; }
 .jar-attachment-transcript header { display: flex; align-items: baseline; gap: var(--sp-12); }
 .jar-attachment-transcript h3 { font-size: var(--t-body); font-weight: 500; margin: 0; }
@@ -1993,4 +1999,34 @@ button.jar-tile-face,
      reason that gate counts rules per sheet rather than trusting that a
      file with `@layer` at the top is layered all the way down. */
   .jar-personal-shortcuts--sky { bottom: calc(128px + env(safe-area-inset-bottom)); }
+
+  /* ═══ A DISCLOSURE AND A CHECK, IN THIS WORLD'S MATERIAL (audit,
+     2026-12-06) ═══ The principle share's "Edit" and "Customize" wore the
+     browser's grey triangles and "Show my name" its white box: the only
+     native chrome left on a crafted sheet. Light is the channel, so a closed
+     disclosure is quiet and an open one is lit (the connect panel's
+     "Advanced" already said it this way), and a check is an outline that
+     fills with ink when it is on. Zero specificity: any sheet's own rule
+     still wins. Every `<summary>` and checkbox in the app, not the one
+     pointed at. */
+  :where(summary) { list-style: none; }
+  :where(summary)::-webkit-details-marker { display: none; }
+  :where(details:not([open])) > :where(summary) { color: var(--muted); }
+  :where(details[open]) > :where(summary) { color: var(--ink); }
+  :where(input[type="checkbox"]) {
+    appearance: none; -webkit-appearance: none;
+    flex: none; display: inline-grid; place-content: center;
+    width: var(--sp-20); height: var(--sp-20); margin: 0;
+    border: 1px solid color-mix(in srgb, var(--ink) 40%, transparent);
+    border-radius: var(--sp-6);
+    background: none; cursor: pointer;
+  }
+  :where(input[type="checkbox"]):checked { border-color: var(--ink); background: var(--ink); }
+  :where(input[type="checkbox"]):checked::after {
+    content: ""; width: 10px; height: 5px; margin-top: -2px;
+    border-left: 2px solid var(--bg); border-bottom: 2px solid var(--bg);
+    transform: rotate(-45deg);
+  }
+  :where(input[type="checkbox"]):focus-visible { box-shadow: var(--glow-quiet); }
+  :where(input[type="checkbox"]):disabled { opacity: .4; cursor: default; }
 }
