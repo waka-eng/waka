@@ -124,6 +124,7 @@
   "entryPopupClosed": "The sign-in window closed. Try again.",
   "onboardingHandoffNote": "Your answers can’t come along to the browser. You can start there instead.",
   "onboardingKeepWithout": "Start without these",
+  "onboardingAnswersLost": "The page reloaded and your answers went with it. I’m sorry. They were only ever on this page.",
   "profileBackHome": "Home",
   "profileExportPrepare": "Download my data",
   "profileExportPreparing": "Getting your data ready…",
