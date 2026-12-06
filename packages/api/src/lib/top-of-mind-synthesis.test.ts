@@ -267,6 +267,16 @@ describe("selection favours what returned after a silence", () => {
     });
     expect(strong).toBeGreaterThan(thin);
   });
+
+  /* THE TIME AXIS LEADS (founder, 2026-12-06): with heat given, three saves
+     this week outrank one, where the newest save's age alone tied them. */
+  it("reads recency as heat, so a pattern fed three times this week outranks one fed once", () => {
+    const base = { confidence: 60, evidenceCount: 3, lastEvidenceAt: new Date(NOW.getTime() - DAY), comebackBonus: 0, now: NOW };
+    const once = computeSelectionScore({ ...base, heat: 1 });
+    const thrice = computeSelectionScore({ ...base, heat: 2.8 });
+    expect(thrice).toBeGreaterThan(once);
+    expect(computeSelectionScore(base)).toBe(computeSelectionScore({ ...base }));
+  });
 });
 
 describe("selection listens to the owner's verdicts", () => {

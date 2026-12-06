@@ -49,6 +49,7 @@ import {
   type BackgroundJobResult,
   feedback,
   signalContradictions,
+  inspirations,
 } from "../db/index.js";
 import {embeddingCandidateRules,type EmbeddingIndexPolicy} from "./embedding-policy.js";
 import { readableEmbeddingSpace } from './embedding-provider.js';
@@ -57,6 +58,7 @@ import { centerOnPoolMean, rerankForDistinctness, type PreparedVectors } from '.
 import { getDb } from "./db.js";
 import { computeSignalConfidence, selectIndependentEvidence, type ConfidenceEvidence } from "./signal-lifecycle.js";
 import {loadSignalEvidence} from './review-evidence.js';
+import { heatShare, personalHalfLifeDays, readTrajectory } from './signal-trajectory.js';
 import { normalizeSupportedLocale } from "./locales.js";
 import {
   getDefaultModelProvider,
@@ -137,8 +139,17 @@ export const SELECTION_CENTERING_MIN_POOL = 8;
 
 /** Evidence count at which the support term saturates. */
 export const SELECTION_EVIDENCE_SATURATION = 6;
-/** Half-life of the recency term, in days. */
+/** Half-life of the recency term, in days, when no heat is given. */
 export const SELECTION_RECENCY_HALF_LIFE_DAYS = 30;
+/**
+ * THE TIME AXIS LEADS TOP OF MIND (founder, 2026-12-06: "x axis should be
+ * time and y axis should be magnitude"). The recency term is the pattern's
+ * HEAT (`signal-trajectory.ts`): every save it rests on counts, halving on
+ * the person's own clock, so three saves this week outrank one, and a
+ * person who saves monthly is not read as having nothing on their mind.
+ * Their own clock is read off this many of their newest saves.
+ */
+export const SELECTION_CLOCK_SAVES = 400;
 
 /**
  * A signal that went quiet and then came back is more interesting than one
@@ -349,15 +360,17 @@ export function computeSelectionScore(input: {
   comebackBonus: number;
   /** True when the owner's latest verdict on this signal is "not_true". */
   disputed?: boolean;
+  /** The pattern's heat on the person's clock; when given it is the recency
+      term (SELECTION_CLOCK_SAVES), otherwise the newest save's age is. */
+  heat?: number;
   now: Date;
 }): number {
   const support = Math.min(1, input.evidenceCount / SELECTION_EVIDENCE_SATURATION);
   const quietDays = input.lastEvidenceAt
     ? Math.max(0, (input.now.getTime() - input.lastEvidenceAt.getTime()) / MS_PER_DAY)
     : Number.POSITIVE_INFINITY;
-  const recency = Number.isFinite(quietDays)
-    ? Math.pow(2, -quietDays / SELECTION_RECENCY_HALF_LIFE_DAYS)
-    : 0;
+  const recency = input.heat !== undefined ? heatShare(input.heat)
+    : Number.isFinite(quietDays) ? Math.pow(2, -quietDays / SELECTION_RECENCY_HALF_LIFE_DAYS) : 0;
 
   const score =
     SELECTION_CONFIDENCE_WEIGHT * input.confidence +
@@ -461,6 +474,10 @@ async function selectSignals(
   if (rows.length === 0) return { signals: [], evidence: new Map(), provisional: false, contested:new Map(), vectors: { basis: 'raw', byId: new Map() }, redundant: 0 };
 
   const {witnesses:evidenceBySignal}=await loadSignalEvidence(db,profileId,rows.map(row=>row.id));
+  const clock = await db.select({ at: inspirations.createdAt }).from(inspirations)
+    .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt)))
+    .orderBy(desc(inspirations.createdAt)).limit(SELECTION_CLOCK_SAVES);
+  const halfLifeDays = personalHalfLifeDays(clock.map(row => row.at));
 
   // The latest verdict per signal decides `disputed` — newest first, first
   // write wins per target. A later "true" therefore lifts an older "not_true",
@@ -515,6 +532,7 @@ async function selectSignals(
           lastEvidenceAt: row.lastEvidenceAt,
           comebackBonus: computeComebackBonus(evidenceAt, now),
           disputed: latestVerdict.get(row.id) === "not_true",
+          heat: readTrajectory(evidenceAt, now, { halfLifeDays }).heat,
           now,
         }),
       };
