@@ -43,6 +43,13 @@ export const SAVE_ECHO_LIMIT = 2;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 /** The newest a save may be and still be an echo of one saved at `savedAt`. */
+/** THE ECHOES READ FURTHER BACK than recurrence does (research report,
+    2026-12-06: "the echo search reads only the newest 500 saves"). With no
+    vector index, a scan reads stored vectors newest first; for someone with
+    years of saves, 500 before the cutoff can stop short of the spring the
+    echo is about. This many reaches years for nearly everyone, and the job
+    is a background one: a few thousand cosines, no model call. */
+export const ECHO_HISTORY_SCAN_ROWS = 2000;
 export const echoCutoff = (savedAt: Date) => new Date(savedAt.getTime() - ECHO_MIN_AGE_DAYS * MS_PER_DAY);
 
 /** How long ago, in words for each language: a distance, never a date. */
@@ -104,7 +111,7 @@ export function embeddingEchoes(db: Db): FindEchoes {
       const search = { profileId, inspirationId, embedding: own.embedding.embedding, model: own.embedding.model, policy };
       /* Two scans of stored vectors, no model call: the older ones, and the
          nearest of any age to see whether the subject was fed in between. */
-      const [older, near] = await Promise.all([findRelatedInspirations(db, { ...search, savedBefore }), findRelatedInspirations(db, search)]);
+      const [older, near] = await Promise.all([findRelatedInspirations(db, { ...search, savedBefore, scanRows: ECHO_HISTORY_SCAN_ROWS }), findRelatedInspirations(db, search)]);
       return { older, near };
     } catch (error) {
       console.warn('[save-reaction] no echoes; the line is written from recent saves', { reason: error instanceof Error ? error.name : 'unknown' });
