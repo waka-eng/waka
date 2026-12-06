@@ -529,6 +529,14 @@ describe("redundancy in selection: MMR on centered signal vectors (audit P0-1)",
     expect(chosen.signals).toEqual(["kept", "held"]);
   });
 
+  it("takes relevance as an input, so the ranking terms can change without touching it", () => {
+    // a relevance that favours the weakest-scoring rows leads with them, and
+    // still holds back every restatement of a picked theme
+    const { ranked, redundant } = rankForDistinctSelection(pool, vectors, () => false, (r) => 1 - r.score / 100);
+    expect(ranked[0]!.id).toBe("distinct-4");
+    expect(redundant).toHaveLength(4);
+  });
+
   it("starts from documented values", () => {
     expect([SELECTION_MMR_LAMBDA, SELECTION_REDUNDANT_CENTERED_COSINE, SELECTION_CENTERING_MIN_POOL]).toEqual([0.7, 0.6, 8]);
   });
