@@ -44,3 +44,15 @@ export function bubbleStayMs(input: { kept: boolean; waitingForWords: boolean; e
   if (input.waitingForWords) return Math.max(0, KEPT_WORDS_CAP_MS - input.elapsedMs);
   return Math.max(LINE_STAY_MS, KEPT_STAY_MS - input.elapsedMs);
 }
+
+/** How much of a save "Saved" shows when no line came: its opening, cut at a word. */
+const KEPT_OPENING_CHARS = 90;
+
+/** The save's own opening words, whitespace folded, cut at a word with "…". */
+export function keptOpening(text: string): string {
+  const folded = text.replace(/\s+/g, ' ').trim();
+  if (folded.length <= KEPT_OPENING_CHARS) return folded;
+  const cut = folded.slice(0, KEPT_OPENING_CHARS);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > KEPT_OPENING_CHARS / 2 ? cut.slice(0, space) : cut).replace(/[\s,.;:!?]+$/u, '')}…`;
+}

@@ -138,7 +138,7 @@ import { deleteAccount } from "../lib/api/auth";
 import { canKeep, KEEP_FILE_LIMIT, whyNotKept, type KeepReadiness } from "../lib/keep-ready";
 import { dictationAvailable, useDictation } from "../lib/use-dictation";
 import { useImageWords } from "../lib/use-image-words";
-import { bubbleStayMs, reactionLooks } from "../lib/kept-bubble";
+import { bubbleStayMs, keptOpening, reactionLooks } from "../lib/kept-bubble";
 import { PrinciplesOverlay, PrinciplesAsterisk } from "../components/PrinciplesOverlay";
 import { useOpenClaimsLink } from "../lib/open-claims-link";
 import { InspirationReviewCard } from "../components/InspirationReviewCard";
@@ -6583,6 +6583,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const closeToShown = closeToId && closeTo?.id === closeToId ? closeTo : null;
   /** Still looking for a picture's line: the bubble holds on "Saved". */
   const reactionPending = keptMedia && Boolean(reactTo) && !ownReaction?.done;
+  /** Still looking for any save's line: until then "Saved" stands alone. */
+  const reactionLooking = Boolean(reactTo) && !ownReaction?.done;
   /* ONCE SAID, NEVER AGAIN. A reaction the bubble said is marked on the
      server, so it is not said a second time on the next visit home. */
   const saidReactions = useRef(new Set<string>());
@@ -10607,6 +10609,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
                   <span className="jar-char-bubble-of">{say('worldBubbleKept')}</span>
                   <span className="jar-char-bubble-reading" role="status">{keptWords.status === 'ready' && keptWords.text ? `“${keptWords.text}”`
                     : say('worldReadWordsReading')}</span>
+                </> : charSay === say('worldBubbleKept') && !keptReaction && !reactionLooking && visibleInspiration && keptSubject(visibleInspiration).text.trim() ? <>
+                  {/* NO LINE CAME, SO IT SHOWS WHAT WAS KEPT (journeys audit
+                      M3, 2026-12-06): a bare "Saved" over "Chat about this"
+                      is the generic line the founder ruled out. The save's
+                      own first words are proof it is held, and no template. */}
+                  <span className="jar-char-bubble-of">{say('worldBubbleKept')}</span>
+                  <span className="jar-char-bubble-reading" role="status">{`“${keptOpening(keptSubject(visibleInspiration).text)}”`}</span>
                 </> : <span className="jar-char-bubble-reading" role="status">{
                   /* A SAVE OPENS A CONVERSATION, IT DOES NOT END ONE. Founder
                      meeting, 2026-11-20: "after you save something it should

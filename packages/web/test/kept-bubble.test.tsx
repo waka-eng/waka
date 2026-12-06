@@ -20,7 +20,7 @@ import { useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, pressHomeBar, type MountedWorld } from './helpers/render-home';
-import { bubbleStayMs, KEPT_STAY_MS, KEPT_WORDS_CAP_MS, LINE_STAY_MS } from '../src/lib/kept-bubble';
+import { bubbleStayMs, keptOpening, KEPT_STAY_MS, KEPT_WORDS_CAP_MS, LINE_STAY_MS } from '../src/lib/kept-bubble';
 import { answerSaveReaction, ApiError, fetchInspiration, fetchSaveReaction, fetchUnsaidReaction, markReactionSaid } from '../src/lib/api';
 import { prepareConversationOpening } from '../src/lib/api/conversations';
 import { IDBFactory } from 'fake-indexeddb';
@@ -75,6 +75,8 @@ beforeEach(() => { vi.stubGlobal('indexedDB', new IDBFactory()); localStorage.cl
 afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 async function settle(ms = 100, turns = 8) { for (let turn = 0; turn < turns; turn += 1) { await world!.step(4); await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); } }
 const bubble = () => [...world!.container.querySelectorAll('.jar-char-bubble .jar-char-bubble-reading')].map(n => n.textContent?.trim()).join(' | ');
+/** The bubble with its small label too ("Saved" over the save's own words). */
+const said = () => [...world!.container.querySelectorAll('.jar-char-bubble .jar-char-bubble-of, .jar-char-bubble .jar-char-bubble-reading')].map(n => n.textContent?.trim()).join(' | ');
 
 describe('how long the bubble stays', () => {
   it('gives a whisper four seconds and "Saved" eight', () => {
@@ -150,7 +152,8 @@ it('asks nothing when the server asked nothing: the reaction keeps its chat', as
 });
 
 /* No line, a failed read, or a line that only lands after the wait: "Saved"
-   stays, and nothing generic stands in for the reaction. */
+   stays, and nothing generic stands in for the reaction. Once it knows no
+   line is coming, "Saved" shows the save's own words (journeys audit M3). */
 it.each([
   ['none is coming', () => vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'none' })],
   ['the read fails', () => vi.mocked(fetchSaveReaction).mockReset().mockRejectedValue(new Error('offline'))],
@@ -160,7 +163,7 @@ it.each([
   world = await mountWorld(FACTS); await settle();
   await saveWords('Glued the chair myself.');
   await settle(400, 14); // five and a half seconds on
-  expect(bubble()).toBe('Saved');
+  expect(said()).toBe(_name === 'it is still being written after fifteen seconds' ? 'Saved' : 'Saved | “Glued the chair myself.”');
   expect(world.container.querySelector('.jar-char-bubble-acts')?.textContent ?? '').toContain('Chat about this');
   /* It keeps looking for up to fifteen seconds (2026-12-06: three missed
      nearly every real line), then stops. */
@@ -231,6 +234,30 @@ it('falls back to the screenshot\'s words only when no line came in fifteen seco
   const looked = vi.mocked(fetchSaveReaction).mock.calls.length;
   await settle(500, 6);
   expect(vi.mocked(fetchSaveReaction).mock.calls.length, 'it kept looking past fifteen seconds').toBe(looked);
+});
+
+/* NO LINE CAME, SO IT SHOWS WHAT WAS KEPT (journeys audit M3, 2026-12-06):
+   "Saved" over a generic chat invite is the line the founder ruled out; the
+   save's own opening words are proof it is held, with no template. */
+it('shows the save\'s own words under "Saved" when no line is coming, and asks for nothing more', async () => {
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValueOnce({ phase: 'pending' }).mockResolvedValue({ phase: 'none' });
+  world = await mountWorld(FACTS); await settle();
+  await saveWords('Glued the chair myself.');
+  await settle(400, 4);
+  expect(bubble()).toBe('“Glued the chair myself.”');
+  expect(world.container.querySelector('.jar-char-bubble .jar-char-bubble-of')?.textContent).toBe('Saved');
+  expect(world.container.textContent).not.toMatch(/save (?:a few )?more/i);
+});
+
+describe('the opening of a save, as "Saved" shows it', () => {
+  it('folds space and cuts a long save at a word', () => {
+    expect(keptOpening('  Glued\n the chair  ')).toBe('Glued the chair');
+    const long = 'A quiet room with one chair and a long table where the light comes in sideways every morning before anyone wakes';
+    const opening = keptOpening(long);
+    expect(opening.endsWith('…')).toBe(true);
+    expect(opening.length).toBeLessThanOrEqual(91);
+    expect(long.startsWith(opening.slice(0, -1))).toBe(true);
+  });
 });
 
 /* A CAPTIONED screenshot is answered after the read too, so the bubble
@@ -372,9 +399,9 @@ it('gives a second save its own stay, though it says the same word', async () =>
   await saveOne('The first thing.');
   await settle(500, 10); // five seconds into the first "Saved"
   await saveOne('The second thing.');
-  expect(bubble()).toContain('Saved');
+  expect(said()).toContain('Saved');
   await settle(500, 10); // five seconds into the second, ten from the first
-  expect(bubble(), 'the second "Saved" left on the first one\'s clock').toContain('Saved');
+  expect(said(), 'the second "Saved" left on the first one\'s clock').toContain('Saved');
 });
 
 /* A U+FFFC somebody wrote is their words (code review, 2026-11-30): the
