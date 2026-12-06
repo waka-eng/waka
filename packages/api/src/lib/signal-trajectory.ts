@@ -138,8 +138,15 @@ export function heatShare(heat: number): number {
 /**
  * THE ENDURANCE OF A THEME, NOT OF ONE PATTERN. A principle cites several
  * patterns; what must have lasted is the theme they make together, so their
- * evidence dates are read as one trajectory.
+ * evidence is read as one trajectory. One save can feed up to three patterns,
+ * so evidence is keyed by save and each save counts once: a save cited by two
+ * of a theme's patterns is one save, not two (research review, 2026-12-06).
  */
-export function readThemeTrajectory(evidenceBySignal: readonly (readonly Date[])[], now: Date): Trajectory {
-  return readTrajectory(evidenceBySignal.flat(), now);
+export function readThemeTrajectory(
+  evidenceBySignal: readonly (readonly { inspirationId: string; at: Date }[])[],
+  now: Date,
+): Trajectory {
+  const bySave = new Map<string, Date>();
+  for (const row of evidenceBySignal.flat()) if (!bySave.has(row.inspirationId)) bySave.set(row.inspirationId, row.at);
+  return readTrajectory([...bySave.values()], now);
 }

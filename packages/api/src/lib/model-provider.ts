@@ -610,7 +610,11 @@ export interface SaveReactionInput {
   /** The save, rendered as plain labelled material (`renderSaveMaterial`). */
   save: { id: string; savedOn: string; material: string };
   /** The person's saves before it, newest first, at most eight short excerpts. */
-  recent: Array<{ id: string; savedOn: string; excerpt: string }>;
+  recent: Array<{ id: string; savedOn: string; excerpt: string; ago?: { en: string; ko: string } }>;
+  /** OLDER saves nearest this one by meaning (`save-echoes.ts`): what may
+      have come back after going quiet. `ago` is how long ago, in words code
+      chose; the line may say when only with those words. */
+  echoes?: Array<{ id: string; ago: { en: string; ko: string }; excerpt: string }>;
   /** How many saves this profile made before this one (all of them, read or
       not): what "one of their first saves" is decided from. */
   earlierCount: number;
@@ -620,7 +624,7 @@ export interface SaveReactionResult {
   /** One to four words copied exactly from the save's material: the thing
       the line is about. A line with no valid anchor is dropped. */
   anchor: string;
-  /** Ids from `recent` the line notices a connection with; empty when it speaks of the save alone. */
+  /** Ids from `recent` or `echoes` the line notices a connection with; empty when it speaks of the save alone. */
   connectsTo: string[];
   /** The readings of WHY this save may have moved them that the model held
       apart: grounded guesses, never shown as such (founder, 2026-12-06). */
