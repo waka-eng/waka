@@ -32,6 +32,7 @@
  * and still saves; it simply cannot take an attachment, which is honest —
  * there is nowhere to put the control.
  */
+import { BackChevron } from "./BackChevron";
 import { useEffect, useRef } from "react";
 
 import { PHOTO_ACCEPT } from "../lib/inspiration-photo";
@@ -164,7 +165,7 @@ export function NoteTools(props: {
   /* BACK THEN SAVE after the tools' rule, the save page's order; the ⋯ is
      the last of the tools. */
   const back = props.onBack && props.backLabel ? (
-    <button type="button" className="chat-back-now waka-compose-back" onClick={props.onBack}>{props.backLabel}</button>
+    <BackChevron label={props.backLabel} className="chat-back-now waka-compose-back" onBack={props.onBack} />
   ) : null;
   /* THE ROW (founder, 2026-12-06: "so many ways to go back"): Back is the
      quiet word on the bar's line, left of the pill, as on a chat, the chats

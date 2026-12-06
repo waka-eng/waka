@@ -34,6 +34,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { DialogSurface } from './DialogSurface';
 import { useNativeBack } from './SurfaceHeader';
+import { BackChevron } from './BackChevron';
 import { ComposeBlocks, type ComposeActions, type SlashChoice } from './ComposeBlocks';
 import { linkLineUrl, type Placement } from '../lib/compose-blocks';
 import { pageDay } from '../lib/words';
@@ -772,7 +773,7 @@ export function InspirationComposer(props: {
         note: its tools, its state and Save. */}
     {props.listening ? <ListeningView creature={false} locale={props.locale} words={props.text} onDone={props.listening.onDone} dictation={props.listening.dictation} /> : <div className="chat-bar waka-compose-row">
       {/* BACK, the one way out, keeps the draft (Law 2: always in sight). */}
-      <button type="button" className="chat-back-now waka-compose-back" onClick={later}>{say('worldGoBack')}</button>
+      <BackChevron locale={props.locale} className="chat-back-now waka-compose-back" onBack={later} />
       <NoteBar
       /* ONE ROW, TWO SETS (2026-11-30, the J boards). A phone, in the order
          it reaches for them: Photos, Camera, Voice, Paste, More (Link, File,

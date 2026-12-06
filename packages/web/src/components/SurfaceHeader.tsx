@@ -24,7 +24,8 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 
 import { isMobileBuild } from '../lib/platform';
-import { t, type SupportedLocale } from '../lib/locales';
+import { type SupportedLocale } from '../lib/locales';
+import { BackChevron } from './BackChevron';
 
 /** What the "<" does: back to a surface that is not home, or close to home / close a sheet. */
 export type BackKind = 'back' | 'close';
@@ -37,11 +38,6 @@ export interface SurfaceBack {
 }
 
 /** The accessible name of the "<", decided by what it does and nothing else. */
-function backLabel(locale: SupportedLocale, _kind: BackKind): string {
-  /* One exit word everywhere (founder, 2026-11-30): "Back" (돌아가기),
-     whether the surface was opened over home or stepped into. */
-  return t(locale, 'worldGoBack');
-}
 
 function openSheet(): HTMLElement | null {
   /* `.waka-listening` IS A LAYER TOO (code review, 2026-11-09): the full-screen
@@ -135,7 +131,6 @@ export function SurfaceHeader({ locale, back, title, srTitle, right, gesture = n
   titleRef?: Ref<HTMLHeadingElement>;
 }): JSX.Element {
   const distance = useNativeBack(back.onBack, gesture);
-  const label = backLabel(locale, back.kind);
   return (
     <header className={`waka-surface-head${className ? ` ${className}` : ''}`} data-surface-head="1" data-jar-chrome="1" data-jar-interactive="1">
       {/* ONE WAY BACK, ON THE BAR'S LINE (founder, 2026-12-06: "how to go back
@@ -147,9 +142,8 @@ export function SurfaceHeader({ locale, back, title, srTitle, right, gesture = n
           raised pill; beside a pill it is the quiet word to its left
           (`ChatBar`). Its name is the word itself. */}
       <div className="waka-surface-foot" data-jar-chrome="1" data-jar-interactive="1">
-        <div className="waka-surface-bar">
-          <button type="button" className="waka-surface-back" data-back={back.kind}
-            disabled={back.disabled} onClick={() => { void back.onBack(); }}>{label}</button>
+        <div className="waka-bar-line">
+          <BackChevron locale={locale} className="waka-surface-back" kind={back.kind} disabled={back.disabled} onBack={back.onBack} />
         </div>
       </div>
       {title !== undefined && title !== null && title !== '' ? (

@@ -24,7 +24,8 @@
  */
 import type { ReactNode } from 'react';
 
-import { t, type SupportedLocale } from '../lib/locales';
+import { type SupportedLocale } from '../lib/locales';
+import { BackChevron } from './BackChevron';
 import { NoteBar } from './NoteBar';
 
 export function ChatBar(props: { locale: SupportedLocale; onBack?: () => void; tools?: ReactNode; action?: ReactNode; className?: string;
@@ -33,7 +34,7 @@ export function ChatBar(props: { locale: SupportedLocale; onBack?: () => void; t
   /** The words: the field, inside the pill. */
   children?: ReactNode }): JSX.Element {
   return <div className={`chat-bar${props.className ? ` ${props.className}` : ''}`}>
-    {props.onBack ? <button type="button" className="chat-back-now" onClick={props.onBack}>{t(props.locale, 'worldGoBack')}</button> : null}
+    {props.onBack ? <BackChevron locale={props.locale} className="chat-back-now" onBack={props.onBack} /> : null}
     {/* No pill with nothing in it: a chat that cannot be written to (loading,
         unreadable, gone) stands on Back alone. */}
     {props.children || props.action ? <NoteBar className="chat-pill" above={props.above} tools={props.tools} action={props.action}>{props.children}</NoteBar> : null}

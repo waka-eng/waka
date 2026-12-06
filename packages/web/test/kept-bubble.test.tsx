@@ -154,7 +154,7 @@ it('asks nothing when the server asked nothing: the reaction keeps its chat', as
 it.each([
   ['none is coming', () => vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'none' })],
   ['the read fails', () => vi.mocked(fetchSaveReaction).mockReset().mockRejectedValue(new Error('offline'))],
-  ['it is still being written after three seconds', () => vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'pending' })],
+  ['it is still being written after fifteen seconds', () => vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'pending' })],
 ])('stays "Saved" when %s', async (_name, arrange) => {
   arrange();
   world = await mountWorld(FACTS); await settle();
@@ -162,10 +162,12 @@ it.each([
   await settle(400, 14); // five and a half seconds on
   expect(bubble()).toBe('Saved');
   expect(world.container.querySelector('.jar-char-bubble-acts')?.textContent ?? '').toContain('Chat about this');
-  /* It stops looking once the three seconds are up. */
+  /* It keeps looking for up to fifteen seconds (2026-12-06: three missed
+     nearly every real line), then stops. */
+  await settle(500, 24); // past fifteen seconds
   const looked = vi.mocked(fetchSaveReaction).mock.calls.length;
-  expect(looked).toBeLessThanOrEqual(9);
-  await settle(400, 6);
+  expect(looked).toBeLessThanOrEqual(19);
+  await settle(500, 8);
   expect(vi.mocked(fetchSaveReaction).mock.calls.length).toBe(looked);
 });
 
