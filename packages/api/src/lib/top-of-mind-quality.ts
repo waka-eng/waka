@@ -1,6 +1,7 @@
 import type { SupportedLocale } from './locales.js';
 import type { ModelProvider, TopOfMindReviewInput } from './model-provider.js';
 import { renderSaveMaterial, type SaveMaterial } from './save-material.js';
+import { centroid, vendiScore, type PreparedVectors } from './meaning-distinctness.js';
 
 /** The sources behind an entry, not the number of signal IDs it names. */
 export interface TopOfMindQualityContext {
@@ -14,6 +15,47 @@ export interface TopOfMindQualityContext {
 
 /** How much of one original the publication reviewer reads. */
 export const REVIEW_SOURCE_CHARS = 1600;
+
+/**
+ * HOW MANY DIFFERENT IDEAS THE BOARD HOLDS (audit 2026-12-06, P0-2), in
+ * shadow: measured and logged at the publication assessment, never enforced
+ * and never shown to the person. Each entry is placed at the centroid of its
+ * cited signals' vectors, centered on the profile mean exactly as selection
+ * compared them; the Vendi score of those centroids is the effective number
+ * of distinct entries (all one idea: 1; all different: the entry count). A
+ * lexical measure called five notes that all said "physical versus screen"
+ * distinct, which is why this reads meaning. Below this share of the entry
+ * count the assessment flags the board as low; the share is a starting
+ * value to calibrate on labelled boards before anything enforces it.
+ */
+export const TOP_OF_MIND_VENDI_ALERT_RATIO = 0.8;
+
+export interface BoardDistinctness {
+  /** Entries that could be placed (at least one cited signal with a vector). */
+  measured: number;
+  boardVendi: number;
+  boardVendiPerEntry: number;
+  basis: PreparedVectors['basis'];
+  low: boolean;
+}
+
+/** Pure. Null when fewer than two entries can be placed: one entry is
+ * trivially distinct, and an unplaced board says nothing. */
+export function boardDistinctness(
+  entries: ReadonlyArray<{ citedSignalIds: readonly string[] }>,
+  vectors: PreparedVectors,
+): BoardDistinctness | null {
+  const placed = entries
+    .map(entry => centroid(entry.citedSignalIds.map(id => vectors.byId.get(id)).filter((v): v is readonly number[] => v !== undefined)))
+    .filter((v): v is number[] => v !== null);
+  if (placed.length < 2) return null;
+  const vendi = vendiScore(placed);
+  if (vendi === null) return null;
+  const round = (n: number) => Math.round(n * 1000) / 1000;
+  const perEntry = vendi / placed.length;
+  return { measured: placed.length, boardVendi: round(vendi), boardVendiPerEntry: round(perEntry), basis: vectors.basis,
+    low: perEntry < TOP_OF_MIND_VENDI_ALERT_RATIO };
+}
 
 export interface ReadingQualityRejection {
   reason: 'language' | 'korean_style' | 'single_source' | 'copied_source' | 'dash' | 'stock_phrase';

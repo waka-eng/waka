@@ -534,7 +534,10 @@ it('holds back restatements of one theme from the writer once the pool is large 
   let offered: string[] = [];
   reply = async input => {
     offered = input.signals.map(s => s.id);
-    return { entries: [{ type: 'pattern', body: fresh, citedSignalIds: offered }] };
+    return { entries: [
+      { type: 'pattern', body: fresh, citedSignalIds: offered.slice(0, 2) },
+      { type: 'pattern', body: 'The save button keeps turning up beside a confusing return path.', citedSignalIds: offered.slice(1, 3) },
+    ] };
   };
   const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
   try {
@@ -542,6 +545,15 @@ it('holds back restatements of one theme from the writer once the pool is large 
     expect(synthesize).toHaveBeenCalled();
     expect(offered.filter(id => restatements.includes(id))).toHaveLength(1);
     expect(offered.length).toBeGreaterThan(1);
+    // the assessment records what selection held back and, in shadow, how
+    // many different ideas the board holds by meaning (P0-2)
+    const logged = JSON.parse(info.mock.calls.find(call => call[0] === '[top-of-mind] publication assessment')![1] as string);
+    expect(logged.selection).toEqual({ offered: offered.length, heldBack: 2, basis: 'centered' });
+    expect(logged.acceptedEntries).toBe(2);
+    expect(logged.distinctness).toMatchObject({ board: 'proposed', measured: logged.acceptedEntries, basis: 'centered' });
+    expect(logged.distinctness.boardVendi).toBeGreaterThan(1);
+    expect(logged.distinctness.boardVendi).toBeLessThanOrEqual(logged.acceptedEntries + 1e-6);
+    expect(JSON.stringify(logged)).not.toContain('save button');
   } finally {
     info.mockRestore();
   }

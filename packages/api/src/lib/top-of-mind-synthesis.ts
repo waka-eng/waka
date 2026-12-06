@@ -70,7 +70,7 @@ import {
 import { acquireTopOfMindArtifactLock } from "./top-of-mind-family-lock.js";
 import { loadSaveMaterials, renderSaveMaterial, saveSourceTexts, type SaveMaterial } from './save-material.js';
 import { citeDistantGroups, DISTANT_GROUP_LIMIT, loadDistantPool, selectDistantGroups, type CitedDistantGroup } from './distant-pairs.js';
-import { distinctReadingOrigins, readingFeedback, readingQualityIssue, readingSourceFingerprint, reviewReadingEntries, type TopOfMindQualityContext } from './top-of-mind-quality.js';
+import { boardDistinctness, distinctReadingOrigins, readingFeedback, readingQualityIssue, readingSourceFingerprint, reviewReadingEntries, type TopOfMindQualityContext } from './top-of-mind-quality.js';
 import { changeAngleRuns, ReadingCallBudget, readingLeadKey, writeReading, type WrittenReading } from './top-of-mind-harness.js';
 
 type WakaDb = ReturnType<typeof getDb>;
@@ -1768,6 +1768,14 @@ export async function refreshTopOfMindForProfile(
   // Still nothing after the retry: the current reading stands unchanged.
   if (generationFailure === null && emptyReply) modelSaidNoChange = true;
 
+  /* SHADOW DISTINCTNESS (P0-2): how many different ideas the board this
+     refresh would publish holds, by meaning. Logged only; nothing is dropped.
+     With no accepted text the standing reading is what stays up. */
+  const boardMeasured = generated.length > 0 ? 'proposed' as const : 'standing' as const;
+  const distinctness = boardDistinctness(generated.length > 0 ? generated
+    : (liveBefore?.entries ?? []).filter(entry => entry.dismissedAt === null), selection.vectors);
+  if (distinctness?.low) console.warn('[top-of-mind] board distinctness low', JSON.stringify({ profileId: input.profileId,
+    board: boardMeasured, ...distinctness }));
   console.info('[top-of-mind] publication assessment', JSON.stringify({ profileId: input.profileId,
     locale: preferredLocale, acceptedEntries: generated.filter(entry => !keptWording(entry)).length,
     rejected, meaningfullyChanged: reviewedChange ?? null, canPublish: generationFailure === null,
@@ -1779,7 +1787,10 @@ export async function refreshTopOfMindForProfile(
     saves: readerSaves.length, distantGroups: offeredGroups.length,
     // Selection's redundancy step: how many restatements it held back, and
     // whether the standing vectors were centered (P0-1).
-    selection: { offered: selected.length, heldBack: selection.redundant, basis: selection.vectors.basis } }));
+    selection: { offered: selected.length, heldBack: selection.redundant, basis: selection.vectors.basis },
+    // A state for operators, never rendered: null when fewer than two
+    // entries could be placed by their cited signals' vectors.
+    distinctness: distinctness ? { board: boardMeasured, ...distinctness } : null }));
 
   const written = await db.transaction(async (tx) => {
     await acquireTopOfMindArtifactLock(tx, { profileId: input.profileId });
