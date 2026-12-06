@@ -13,11 +13,16 @@
  *
  * A ready line may carry `ask`: one question with two or three one-press
  * options, while it is open. POST /:id/reaction/answer {pick} answers it.
+ *
+ * GET /api/inspirations/:id/themes — what the save became: the live signals
+ * that cite it as evidence, active first. An opened save shows its line, the
+ * saves it connected with and these, so a save is never only its own words
+ * (journeys audit, item 7, 2026-12-06).
  */
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { Hono } from "hono";
 import { z } from "zod";
-import { backgroundJobs, inspirations, reflections, saveReactions } from "../db/index.js";
+import { backgroundJobs, inspirations, reflections, saveReactions, signalEvidence, signals } from "../db/index.js";
 import { requestSignalDerivation } from "../lib/inspiration-derivation-requests.js";
 import { saveReactionJobKey, wakeCommittedBackgroundJobs } from "../lib/queue.js";
 import type { getDb } from "../lib/db.js";
@@ -110,4 +115,36 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
        none is coming. A job waiting for its read is still pending. */
     return c.json({ phase: job && (job.status === "pending" || job.status === "running") ? "pending" as const : "none" as const }, 200);
   });
+
+  /* At most this many themes: an opened note says what it feeds, it does
+     not list a ledger. */
+  routes.get("/:id/themes", async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    const idCheck = uuidSchema.safeParse(c.req.param("id"));
+    if (!idCheck.success) return c.json({ error: "Invalid inspiration id" }, 400);
+    const query = profileQuerySchema.safeParse(c.req.query());
+    if (!query.success) return c.json({ error: "Invalid query" }, 400);
+    const db = getDatabase();
+    const target = await resolveTargetProfile(db, c.get("session"), query.data.profile, "read");
+    if (!target.ok) return c.json(target.body, target.status);
+    const id = idCheck.data.toLowerCase();
+    const [save] = await db.select({ excluded: inspirations.memoryExcludedAt }).from(inspirations)
+      .where(and(eq(inspirations.profileId, target.profileId), eq(inspirations.id, id))).limit(1);
+    if (!save) return c.json({ error: "Inspiration not found" }, 404);
+    /* Left out of memory: it feeds nothing, so it names nothing. */
+    if (save.excluded) return c.json({ themes: [] }, 200);
+    const rows = await db.selectDistinct({ id: signals.id, statement: signals.statement, status: signals.status, updatedAt: signals.updatedAt })
+      .from(signalEvidence)
+      .innerJoin(signals, and(eq(signals.id, signalEvidence.signalId), eq(signals.profileId, target.profileId)))
+      .where(and(eq(signalEvidence.inspirationId, id), eq(signalEvidence.ownerProfileId, target.profileId),
+        inArray(signals.status, ["emerging", "active"]), isNull(signals.dismissedAt)))
+      .orderBy(desc(signals.updatedAt)).limit(20);
+    const themes = rows
+      .sort((a, b) => Number(b.status === "active") - Number(a.status === "active"))
+      .slice(0, THEMES_SHOWN)
+      .map(row => ({ id: row.id, statement: row.statement, state: row.status as "emerging" | "active" }));
+    return c.json({ themes }, 200);
+  });
 }
+
+const THEMES_SHOWN = 3;
