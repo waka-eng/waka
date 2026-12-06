@@ -16,7 +16,8 @@
  * question unless a test gives it one), `lib/auth-context` (a
  * signed-in owner), `lib/inspiration-photo` (the sniffer passes a file
  * through, so the test needs no real image bytes) and the canvas
- * (`helpers/canvas-stub`). The page, the bubble and the queue are the
+ * (`helpers/canvas-stub`). `lib/first-read` runs for real, on stand-in
+ * steps the test releases, to hold a first read open. The page, the bubble and the queue are the
  * shipped ones.
  */
 import { act } from 'react';
@@ -24,6 +25,7 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { apiMockFrom, dataMockFrom, mountWorld, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import { createInspiration, fetchHunch, listClaims, presignAttachment, uploadToPresignedUrl } from '../src/lib/api';
+import { requestFirstRead, type FirstReadDeps } from '../src/lib/first-read';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [] as Array<{ id: string; text: string; daysAgo: number }> }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS) }));
@@ -186,6 +188,29 @@ it('waits for the first ask for a hunch before asking for imports', async () => 
   world = await mountWorld(FACTS); await settle();
   expect(bubble(), 'the ask stood before the hunch was asked for').not.toContain('Saved things in other apps?');
   await act(async () => answer(null)); await settle();
+  expect(bubble()).toContain('Saved things in other apps?');
+});
+
+/* JOURNEYS AUDIT M4, 2026-12-06: onboarding lets a new person in after
+   twenty seconds even when their first read has not landed; home met them
+   with this ask, not one word about what they had just told it. While the
+   read is still coming, home says so and the ask waits behind it. */
+it('says it is still reading the first answers, and keeps the ask back until the read lands', async () => {
+  let land!: () => void;
+  const deps: FirstReadDeps = {
+    processing: () => new Promise(resolve => { land = () => resolve({ phase: 'ready', stage: 'done' } as never); }),
+    refresh: async () => ({ jobId: 'job', requestVersion: 1 }) as never,
+    refreshStatus: async () => ({ status: 'succeeded' }) as never,
+    current: async () => null,
+    wait: async () => undefined,
+    now: () => 0,
+  };
+  const read = requestFirstRead(VIEWER_ID, ['answer-1'], deps);
+  world = await mountWorld(FACTS); await settle();
+  expect(bubble()).toContain('I’m still reading what you told me.');
+  expect(bubble(), 'the ask stood in front of the first read').not.toContain('Saved things in other apps?');
+  await act(async () => { land(); await read; }); await settle();
+  expect(bubble()).not.toContain('I’m still reading what you told me.');
   expect(bubble()).toContain('Saved things in other apps?');
 });
 

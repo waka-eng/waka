@@ -246,6 +246,7 @@ import {
 } from "../lib/api";
 import { FEW_SAVES, bringInImports, importAnswered, rememberImportAnswer, type ImportDoor } from "../lib/day-one-import";
 import { ImportAsk, ImportPickers } from "../components/ImportAsk";
+import { useFirstReadRunning } from "../lib/first-read";
 import { LoadingHome } from "../components/LoadingHome";
 import { ReadingPausedNotice } from "../components/ReadingPausedNotice";
 import { useReadingPaused } from "../lib/use-reading-paused";
@@ -3428,6 +3429,17 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     setAdopted(lead ? { ambition: lead.body, groupName: null, createdMs: lead.createdMs } : null);
     return true;
   }, [storageScope?.profileId]);
+  /* THE FIRST READ IS STILL COMING (journeys audit M4): onboarding let the
+     person in before it landed. Home says so instead of asking to import,
+     and reads the board the moment it settles. */
+  const firstReadComing = useFirstReadRunning(storageScope?.profileId);
+  const firstReadWasComing = useRef(firstReadComing);
+  useEffect(() => {
+    if (firstReadWasComing.current && !firstReadComing) {
+      void loadPersonalReading().then((tom) => absorbBoard(tom)).catch(() => undefined);
+    }
+    firstReadWasComing.current = firstReadComing;
+  }, [firstReadComing, loadPersonalReading, absorbBoard]);
 
 const AWAY_LONG_ENOUGH_MS = 30_000;
 /** How long a card's Try again may wait before it is a failed read again. */
@@ -4046,6 +4058,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     standingBundle?.inspirationTotal === 0;
   const restingWord = standingAsAgent
     ? agentIsEmpty ? say("worldAgentNoMemories") : wallChromeNow.get(spaceKey(atWall))?.formingAlt ?? say("worldFormingNothingAdopted")
+    : firstReadComing ? say("worldFirstReadStill")
     : say(inspirations?.length || fieldBeyond ? "worldPersonalReadingNotReady" : "worldPersonalReadingEmpty");
 
   /**
@@ -5663,7 +5676,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const importPhotosRef = useRef<HTMLInputElement>(null);
   const importFilesRef = useRef<HTMLInputElement>(null);
   useEffect(() => () => { importAbort.current?.abort(); importTimers.current.forEach(id => window.clearTimeout(id)); }, []);
-  const askToImport = !importAnsweredHere && !importRun && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent &&
+  const askToImport = !importAnsweredHere && !importRun && !firstReadComing && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent &&
     !offline && Boolean(storageScope) && savedCount !== null && savedCount < FEW_SAVES &&
     /* A READING OR A HUNCH IS ALREADY WHAT THE BUBBLE IS FOR: the ask waits
        behind them, since the reading is the product and the ask only hurries
