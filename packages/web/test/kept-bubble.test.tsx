@@ -21,7 +21,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, pressHomeBar, type MountedWorld } from './helpers/render-home';
 import { bubbleStayMs, KEPT_STAY_MS, KEPT_WORDS_CAP_MS, LINE_STAY_MS } from '../src/lib/kept-bubble';
-import { ApiError, fetchInspiration, fetchSaveReaction, fetchUnsaidReaction, markReactionSaid } from '../src/lib/api';
+import { answerSaveReaction, ApiError, fetchInspiration, fetchSaveReaction, fetchUnsaidReaction, markReactionSaid } from '../src/lib/api';
 import { prepareConversationOpening } from '../src/lib/api/conversations';
 import { IDBFactory } from 'fake-indexeddb';
 
@@ -45,6 +45,7 @@ vi.mock('../src/lib/api', async original => ({
   fetchInspiration: vi.fn(),
   fetchUnsaidReaction: vi.fn(async () => null),
   markReactionSaid: vi.fn(async () => {}),
+  answerSaveReaction: vi.fn(async () => {}),
   fetchTheWeather: vi.fn(async () => ({ told: null, antechamber: [], days: [] })),
 }));
 vi.mock('../src/lib/auth-context', async original => {
@@ -118,6 +119,34 @@ it('answers a save with its reaction, which stays long enough to be taken, then 
   expect(bubble(), 'the reaction went with the whispers, at four seconds').toBe(REACTION);
   await settle(500, 34); // twenty one seconds on
   expect(bubble(), 'the reaction never left').not.toBe(REACTION);
+});
+
+/* ONE QUESTION, OR NONE (founder, 2026-12-06): when the server asked one,
+   its readings are the foot row, one press keeps the pick, and the row then
+   shows only what was kept. Nothing else asks for a chat. */
+it('asks the one question under the reaction, and one press keeps the reading', async () => {
+  const ask = { question: 'The chair itself, or gluing it yourself?', options: ['The chair itself', 'Gluing it myself'] };
+  vi.mocked(answerSaveReaction).mockReset().mockResolvedValue();
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'ready', line: 'A chair, glued by hand.', connectsTo: [], ask });
+  world = await mountWorld(FACTS); await settle();
+  await saveWords('Glued the chair myself.');
+  await settle(400, 6);
+  expect(world.container.querySelector('.jar-char-bubble-ask')?.textContent, 'the question was not asked').toBe(ask.question);
+  const row = () => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble-acts--ask .jar-char-bubble-act')];
+  expect(row().map(b => b.textContent), 'the readings are not the foot row').toEqual(['The chair itself', 'Gluing it myself', 'Something else']);
+  expect(world.container.textContent, 'a generic chat stood beside the question').not.toContain('Chat about this');
+  await act(async () => row()[1]!.click());
+  await settle(50, 2);
+  expect(vi.mocked(answerSaveReaction).mock.calls[0]?.slice(0, 2), 'the press kept nothing').toEqual(['new-save', 1]);
+  expect(row().map(b => [b.textContent, b.getAttribute('aria-pressed'), b.disabled]), 'the row did not show what was kept').toEqual([['Gluing it myself', 'true', true]]);
+});
+
+it('asks nothing when the server asked nothing: the reaction keeps its chat', async () => {
+  world = await mountWorld(FACTS); await settle();
+  await saveWords('Glued the chair myself.');
+  await settle(400, 6);
+  expect(world.container.querySelector('.jar-char-bubble-ask')).toBeNull();
+  expect(world.container.querySelector('.jar-char-bubble-acts--ask')).toBeNull();
 });
 
 /* No line, a failed read, or a line that only lands after the wait: "Saved"

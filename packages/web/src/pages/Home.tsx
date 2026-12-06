@@ -108,7 +108,7 @@ import type { ApiSignalReviewEvidence } from '../lib/api/signals';
 import { InspirationAttachments } from '../components/InspirationAttachments';
 import type { InspirationDraftMedia } from '../lib/inspiration-draft-store';
 import type { CreateInspirationRequest } from '../lib/api';
-import { fetchInspiration, fetchSaveReaction, fetchUnsaidReaction, markReactionSaid, fetchWeeklyLine, type ApiWeeklyLine } from '../lib/api';
+import { answerSaveReaction, fetchInspiration, fetchSaveReaction, fetchUnsaidReaction, markReactionSaid, fetchWeeklyLine, type ApiWeeklyLine, type SaveReactionAsk } from '../lib/api';
 import { WeeklyCard } from '../components/WeeklyCard';
 import { IntroductionBubble, IntroductionChat, IntroductionPreview, IntroductionScene, introOnHome } from '../components/IntroductionVisit';
 import { useIntroductions } from '../lib/introductions';
@@ -6497,7 +6497,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* `closeTo`: the earlier save the line itself noticed and cited
      (`connectsTo`, checked by `gateSaveReaction` against the person's own
      recent saves). See "CLOSE TO" below. */
-  const [saveReaction, setSaveReaction] = useState<{ id: string; beat: number; line: string | null; done: boolean; closeTo?: string | null } | null>(null);
+  const [saveReaction, setSaveReaction] = useState<{ id: string; beat: number; line: string | null; done: boolean; closeTo?: string | null; ask?: SaveReactionAsk | null } | null>(null);
   const keptMedia = Boolean(visibleInspiration && visibleInspiration.attachments.some(item => item.type === 'image' || item.type === 'link' || item.type === 'audio'));
   const reactTo = charSay === say('worldBubbleKept') && !standingAsAgent && !offline && visibleInspiration && !visibleInspiration.late && (visibleInspiration.own.trim() || keptMedia) ? visibleInspiration.id : null;
   useEffect(() => {
@@ -6510,7 +6510,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     lateAsked.current = false;
     setSaveReaction({ id: reactTo, beat, line: null, done: false });
     void (async () => {
-      let line: string | null = null, closeTo: string | null = null;
+      let line: string | null = null, closeTo: string | null = null, ask: SaveReactionAsk | null = null;
       try {
         let answer = await fetchSaveReaction(reactTo, profile);
         for (const wait of waits) {
@@ -6518,14 +6518,36 @@ const RETRY_READ_LIMIT_MS = 20_000;
           await new Promise(resolve => window.setTimeout(resolve, wait));
           if (live) answer = await fetchSaveReaction(reactTo, profile);
         }
-        if (answer.phase === 'ready') { line = answer.line; closeTo = answer.connectsTo?.[0] ?? null; }
+        if (answer.phase === 'ready') { line = answer.line; closeTo = answer.connectsTo?.[0] ?? null; ask = answer.ask ?? null; }
       } catch { /* the bubble keeps "Saved"; nothing generic stands in */ }
-      if (live) setSaveReaction({ id: reactTo, beat, line, done: true, closeTo });
+      if (live) setSaveReaction({ id: reactTo, beat, line, done: true, closeTo, ask });
     })();
     return () => { live = false; };
   }, [reactTo, keptSaves, keptMedia, memoryScope?.profileId]);
   const ownReaction = saveReaction && saveReaction.id === visibleInspiration?.id && saveReaction.beat === keptSaves ? saveReaction : null;
   const keptReaction = ownReaction?.line ?? null;
+  /* ═══ ONE QUESTION, OR NONE (founder, 2026-12-06: "right after saving only
+     if it is high quality question (dont ask if not high quality). also no
+     penalization for not saving. once saved, that should end experience,
+     but agent can after saving not just say 'saved' and a generic 'chat
+     about it' but ask a follow up related to what i save") ═══════════════
+     The server asks only when the save's readings genuinely diverge and the
+     question passed `gateSaveReactionAsk`; otherwise there is none and the
+     bubble is the reaction alone. The readings are the foot row, one per
+     line: one press keeps the pick as the save's reflection. Nothing is
+     owed: the bubble passes as it always does, and an unanswered question
+     costs nothing. `picked`: the press, so the row shows what was kept. */
+  const keptAsk = keptReaction ? ownReaction?.ask ?? null : null;
+  const [askPicked, setAskPicked] = useState<{ id: string; pick: number } | null>(null);
+  const keptPick = askPicked && askPicked.id === visibleInspiration?.id ? askPicked.pick : null;
+  const pickReading = (pick: number) => {
+    const id = visibleInspiration?.id;
+    if (!id || keptPick !== null) return;
+    setAskPicked({ id, pick });
+    void answerSaveReaction(id, pick, memoryScope?.profileId ? { profile: memoryScope.profileId } : {})
+      /* Not kept: the row offers the readings again, nothing else is said. */
+      .catch(() => setAskPicked(current => current?.id === id ? null : current));
+  };
   /* ═══ "CLOSE TO" (founder, 2026-11-30: "after it saves, the creature
      reacts to it and says stuff like 'Oh, this is close to this'") ═══════
      The reaction already knows: the one queued model call that wrote the
@@ -6585,7 +6607,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       setRecentInspiration({ owner, id: late.inspirationId, text: late.text, own: late.text, attachments: [], late: true });
       const beat = keptBeatRef.current + 1;
       setKeptSaves(beat);
-      setSaveReaction({ id: late.inspirationId, beat, line: late.line, done: true, closeTo: late.connectsTo?.[0] ?? null });
+      setSaveReaction({ id: late.inspirationId, beat, line: late.line, done: true, closeTo: late.connectsTo?.[0] ?? null, ask: late.ask ?? null });
       setCharSay(say('worldBubbleKept'));
     }).catch(() => { /* nothing to say; the next visit asks again */ });
     return () => { live = false; };
@@ -10575,6 +10597,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                      So a save with words is answered with a question, and
                      the act under it is the chat about it. */
                   charSay === say('worldBubbleKept') && keptReaction ? <span key={keptReaction} className="jar-char-bubble-reaction">{keptReaction}</span> : companionLine}</span>}
+                {charSay === say('worldBubbleKept') && keptAsk ? <span className="jar-char-bubble-ask">{keptAsk.question}</span> : null}
                 {charSay === say('worldBubbleKept') && keptReaction && closeToShown ? (
                   <button type="button" className="jar-char-bubble-close-to" data-close-to={closeToShown.id}
                     /* OPENS THAT SAVE, as the days card opens one: its own
@@ -10605,7 +10628,24 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 {/* AFTER A SAVE, THE CHAT IS ABOUT WHAT WAS SAVED — not about
                     the words "I'm inspired!". A keep with no words (a file and
                     nothing else) has nothing to talk about yet, so no act. */}
-                {charSay === say('worldBubbleKept') ? (
+                {charSay === say('worldBubbleKept') && keptAsk && visibleInspiration ? (
+                  /* THE READINGS ARE THE FOOT ROW, one per line under the
+                     same hairline, and the last line is the chat for an
+                     answer that is none of them: it opens on this question. */
+                  <span className="jar-char-bubble-acts jar-char-bubble-acts--ask" data-ask-picked={keptPick ?? undefined}>
+                    {keptAsk.options.map((option, index) => keptPick === null || keptPick === index ? (
+                      <button key={option} type="button" className="jar-char-bubble-act" data-reading={index}
+                        aria-pressed={keptPick === index} disabled={keptPick !== null} onClick={() => pickReading(index)}>
+                        {option}
+                      </button>
+                    ) : null)}
+                    {keptPick === null ? <button type="button" className="jar-char-bubble-act" data-invites="chat" disabled={talking}
+                      onClick={() => { const own = visibleInspiration.own.trim(), kept = keptSubject(visibleInspiration);
+                        chatOn({ ask: keptAsk.question, quote: own, inspirationId: kept.id || undefined, selection:{locale,text:own,source:{kind:'inspiration',id:kept.id,reaction:true}} }); }}>
+                      {say(talking ? 'worldTalkOpening' : 'worldAskSomethingElse')}
+                    </button> : null}
+                  </span>
+                ) : charSay === say('worldBubbleKept') ? (
                   /* E4: Talk about it opens a chat with this save on top
                      (E5); See all pulls up the saves. A keep with no words
                      has nothing to talk about yet, so it offers See all. */

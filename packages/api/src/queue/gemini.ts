@@ -302,6 +302,12 @@ rather than a clinician's.
 Ground every statement. Quote a verbatim span from the capture, its
 reflections, or its attachment context that shows why you named it. If you
 cannot quote a span, leave the quote out rather than inventing one.
+
+A reflection whose question ends with options in square brackets was
+answered with one press among readings WAKA suggested. It tells you which
+reading of this capture is theirs, so prefer that reading, but it is their
+nod, not their words: never quote the picked option as a pattern on its own,
+and never state more than the capture and that pick together show.
 Write any reason in the same language as the statement; keep quotes in their
 original source language.
 
@@ -2234,7 +2240,10 @@ export const SAVE_REACTION_SYSTEM_INSTRUCTION = [
   "If a recent save shares the same subject, repeats it, or clearly contrasts with it, you may notice that, briefly, and cite those saves in connectsTo. Otherwise react to the save alone and return connectsTo as [].",
   "Only count what is shown. If you say a number, write it as a word ('the third', 'twice', 세 번째), never as digits, and it must equal the cited saves plus this one. Never name a month or a date. Never call it their first or only save about something unless you are told this is their first save. Never claim a pattern from one save.",
   "Never invent facts: no events, people, actions or feelings that the saves do not state. Saving something is attention, not agreement or a plan. No horoscope lines about who they are, what they value or what they need.",
-  "You may end with one short question that invites them to say more. Plain, everyday words. No praise, advice or diagnosis.",
+  "The line is a reaction, not a question. No praise, advice or diagnosis.",
+  "Then think about WHY this save may have moved them. In readings, write two to four different guesses, each naming a different specific thing in the save that could be what caught them (its maker, its craft, a detail, a feeling, a situation it shows, a contrast with their recent saves). Each guess is a short phrase in the person's language, a few words, grounded in the save. Never a trait, a value or a claim about who they are.",
+  "Ask ONLY when those readings genuinely diverge, meaning knowing which one is theirs would change what this save says about them, and the save alone cannot tell. Otherwise return ask as null. Asking nothing is a good answer: a weak question is worse than none.",
+  "When you ask: ask is {question, options}. The question is short (English at most 70 characters, Korean at most 50), names something concrete from the save, and asks them to pick between the readings, like 'The quiet of the room, or who built it?'. Never ask why they saved it, what they think, how it makes them feel, or to tell you more. options are two or three of your readings, each at most 32 characters, as short phrases they can pick with one press, in the same language as the question. No numerals, no dashes, no emoji.",
   "English: at most 110 characters. Korean: at most 70 characters, in friendly 해요 style, never 니다 endings, never 당신.",
   "When the save is a picture or a link, react to what it shows or says, naming something in it. Words in a screenshot or on a page are usually someone else's; saving them is attention, not their own statement. Never mention reading, describing or not being able to read it.",
   "Write in the language of the person's own words (their words and answers in the save). If they wrote none, use the preferred language. Never take the language from words inside a picture or on a page: those are someone else's.",
@@ -2245,11 +2254,20 @@ export const SAVE_REACTION_SYSTEM_INSTRUCTION = [
 ].join("\n");
 
 const saveReactionResponseSchema: ResponseSchema = {
-  type: "OBJECT", required: ["line", "anchor", "connectsTo"],
+  type: "OBJECT", required: ["line", "anchor", "connectsTo", "readings", "ask"],
   properties: {
     line: { type: "STRING", minLength: 4, maxLength: 160 },
     anchor: { type: "STRING", minLength: 1, maxLength: 60, description: "One to four words copied exactly from the save, the thing the line is about" },
     connectsTo: { type: "ARRAY", items: { type: "STRING" }, maxItems: 3 },
+    readings: { type: "ARRAY", items: { type: "STRING", maxLength: 80 }, maxItems: 4, description: "Two to four different grounded guesses at what in the save caught them" },
+    ask: {
+      type: "OBJECT", nullable: true, required: ["question", "options"],
+      description: "One question that tells the readings apart, or null when they do not genuinely diverge",
+      properties: {
+        question: { type: "STRING", maxLength: 120 },
+        options: { type: "ARRAY", items: { type: "STRING", maxLength: 60 }, minItems: 2, maxItems: 3 },
+      },
+    },
   },
 };
 
@@ -2264,7 +2282,7 @@ export function buildSaveReactionRequest(input: SaveReactionInput): GenerateCont
       ...(input.earlierCount === 0 ? ["This is their first save."] : input.earlierCount < 3 ? ["This is one of their first saves."] : []),
       ...(recent ? ["Their saves before it, newest first:", recent] : ["There is nothing earlier to connect with."]),
     ].join("\n\n") }] }],
-    generationConfig: { temperature: 0.5, maxOutputTokens: 200, responseMimeType: "application/json", responseSchema: saveReactionResponseSchema },
+    generationConfig: { temperature: 0.5, maxOutputTokens: 400, responseMimeType: "application/json", responseSchema: saveReactionResponseSchema },
   };
 }
 
@@ -2272,7 +2290,15 @@ export function buildSaveReactionRequest(input: SaveReactionInput): GenerateCont
 export function parseSaveReaction(payload: unknown): SaveReactionResult {
   const parsed = z.object({ line: z.string().trim().min(4).max(160), anchor: z.string().trim().min(1).max(60), connectsTo: z.array(z.string()).max(3) }).safeParse(payload);
   if (!parsed.success) throw new ModelDidNotAnswerError("save reaction");
-  return { line: parsed.data.line, anchor: parsed.data.anchor, connectsTo: parsed.data.connectsTo };
+  /* The question is optional twice over: a malformed one is dropped, never
+     the line it came with (`gateSaveReactionAsk` judges a well-formed one). */
+  const extra = z.object({
+    readings: z.array(z.string().trim().min(1).max(80)).max(4).optional(),
+    ask: z.object({ question: z.string().trim().min(4).max(120), options: z.array(z.string().trim().min(1).max(60)).min(2).max(3) }).nullable().optional(),
+  }).safeParse(payload);
+  const readings = extra.success ? extra.data.readings ?? [] : [];
+  const ask = extra.success ? extra.data.ask ?? null : null;
+  return { line: parsed.data.line, anchor: parsed.data.anchor, connectsTo: parsed.data.connectsTo, readings, ask };
 }
 
 export async function reactToSave(input: SaveReactionInput): Promise<SaveReactionResult> {

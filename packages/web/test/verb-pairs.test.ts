@@ -101,6 +101,7 @@ const REGISTER: Record<string, string> = {
   endIntroduction: "RULED: ending is final for that pair; it erases the line and every message, so there is nothing to restore. Introductions themselves come back with Turn on introductions",
   dismissIntroduction: "RULED: only stops showing an introduction that already ended; nothing is deleted or shared by it",
   sendIntroductionMessage: "RULED: a chat message, like any sent message, is not unsent; ending the introduction deletes every message for both sides",
+  answerSaveReaction: "RULED: one press keeps a reading WAKA offered as the save's reflection (founder, 2026-12-06); it is read as a nod, weaker than the person's words, so a chat correction or an edit of the save outranks it, and deleting the save takes it too. No unpick: the row says what was kept, and the question closes",
   markReactionSaid: "RULED: records that the creature said a save's reaction, so it is said once (founder, 2026-11-28); nothing the person wrote changes, and the reaction itself stays bound to its chat",
   answerHunch: "RULED: answers the creature's guess from the first saves; Yes is the same 'true' a person files on a signal (retracted on the signal's own card), and Not quite writes the person's words, which the next hunch honours and the next reading replaces",
   revokeProfileKey: "RULED: revocation is permanent; create a new key for the same profile to reconnect",

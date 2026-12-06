@@ -724,6 +724,7 @@
   "worldTalkAboutThis": "이 내용으로 대화하기",
   "worldTalkFailed": "대화를 시작하지 못했어요. 남긴 것은 그대로 있어요.",
   "worldTalkOpening": "불러오는 중…",
+  "worldAskSomethingElse": "다른 거예요",
   "worldTranscript": "녹음을 글로 옮긴 내용",
   "worldTranscriptChangedElsewhere": "다른 곳에서 이 글을 수정했어요. 여기서 고친 내용은 남아 있어요.",
   "worldTranscriptCheck": "다시 확인",

@@ -226,3 +226,75 @@ export function gateSaveReaction(result: { line: string; anchor?: string; connec
   if (!lineUsesAnchor(line, anchor) && korean === (hangulShare(anchor) > 0.5)) return null;
   return { line, connectsTo: connected ? cited : [] };
 }
+
+/* ═══ ONE QUESTION, OR NONE (founder, 2026-12-06) ════════════════════════
+ *
+ * "right after saving only if it is high quality question (dont ask if not
+ * high quality). also no penalization for not saving." The research behind
+ * the shape (docs/craft/ambition-as-data-research.md): a question is worth
+ * its interruption only when it tells apart readings the save alone cannot
+ * (expected information gain), one-press options are answered far more
+ * often than open ones, and the generic "why did you save this" is the
+ * survey the founder already rejected (2026-11-26). So the model asks only
+ * when its readings diverge, and this gate refuses anything short of a
+ * concrete, contrastive question with two or three distinct options. A
+ * refused question is simply not asked: the line still stands.
+ */
+export const SAVE_REACTION_ASK_MAX_EN = 80;
+export const SAVE_REACTION_ASK_MAX_KO = 56;
+export const SAVE_REACTION_OPTION_MAX = 36;
+
+/* The survey and the open door: questions that would fit any save. */
+const GENERIC_ASK = /\bwhy (?:did|do) you (?:save|keep|like|pick|choose)\b|\bwhat (?:made|makes|drew|draws|caught|catches)\b|\bwhat do you (?:think|feel|like)\b|\bmake(?:s)? you feel\b|\bhow (?:does|did|do)\b[^?]*\bmake you\b|\b(?:matter|mean) (?:to|for) you\b|\btell me (?:more|about)\b|\bwhat about (?:it|this|that)\b|\bwhy (?:this|that|it)\b|\bwhat stood out\b|왜 저장|왜 골랐|어떤 (?:느낌|점이|부분이)|무엇이 (?:좋|끌)|뭐가 (?:좋|끌)|더 (?:말해|얘기해|이야기해)|어땠어요/iu;
+/* What an option may not be: our own escape, or no reading at all. */
+const NON_OPTION = /^(?:something else|other|others|none|neither|both|all of (?:them|it)|not sure|i don'?t know|기타|다른 거|둘 다|모두|없음|모르겠어요)[.!]*$/iu;
+
+/** Whether `text` names at least one content word that is in the save. */
+function namesSomethingFrom(text: string, ground: string): boolean {
+  return (text.match(/[\p{L}\p{N}'’]+/gu) ?? []).some(token => {
+    if (/[가-힣]/u.test(token)) { const stem = koStem(token); return stem.length >= 2 && !KO_STOP.has(stem) && ground.includes(stem); }
+    const word = token.toLowerCase().replace(/['’]s$/u, '');
+    return /\p{L}/u.test(word) && word.length >= 4 && !STOP.has(word) && saysWord(ground, word);
+  });
+}
+
+function cleanPart(value: string): string {
+  return value.replace(/\s+/g, ' ').trim().replace(/^["“'‘](.*)["”'’]$/u, '$1').trim();
+}
+
+function plainEnough(text: string, ground: string): boolean {
+  if (!text || DASH.test(text) || UUID.test(text) || HOROSCOPE.test(text) || FORMAL_KO.test(text) || /\p{Nd}/u.test(text)) return false;
+  for (const m of text.matchAll(BANNED_WORDS)) if (!saysWord(ground, m[0])) return false;
+  return !/\p{Extended_Pictographic}/u.test(text);
+}
+
+/**
+ * The question as it may be asked, or null. Pure. `line` is the gated line
+ * it would follow: a line that already asks something gets no second question.
+ */
+export function gateSaveReactionAsk(ask: { question: string; options: string[] } | null | undefined,
+  context: { ground: string; line: string; anchor?: string }): { question: string; options: string[] } | null {
+  if (!ask) return null;
+  if (/[?？]\s*$/u.test(context.line)) return null;
+  const question = cleanPart(ask.question);
+  if (!/[?？]$/u.test(question) || !plainEnough(question, context.ground) || GENERIC_ASK.test(question)) return null;
+  const korean = lineIsKorean(question, context.anchor ?? '');
+  if (korean !== lineIsKorean(context.line, context.anchor ?? '')) return null;
+  if (question.length > (korean ? SAVE_REACTION_ASK_MAX_KO : SAVE_REACTION_ASK_MAX_EN)) return null;
+  /* Concrete: it names something that is in the save, or the anchor the
+     line was about (translated or not). */
+  const anchor = cleanPart(context.anchor ?? '');
+  if (!namesSomethingFrom(question, context.ground) && !(anchor && (lineUsesAnchor(question, anchor) || korean !== (hangulShare(anchor) > 0.5)))) return null;
+
+  const options: string[] = [];
+  for (const raw of ask.options) {
+    const option = cleanPart(raw).replace(/[.!]+$/u, '');
+    if (!option || option.length > SAVE_REACTION_OPTION_MAX || /[?？]/u.test(option) || NON_OPTION.test(option) || !plainEnough(option, context.ground)) return null;
+    if (lineIsKorean(option, anchor) !== korean && letters(option) >= 4) return null;
+    const folded = option.toLocaleLowerCase();
+    /* Distinct readings: no duplicate, and none merely inside another. */
+    if (options.some(kept => { const other = kept.toLocaleLowerCase(); return other === folded || other.includes(folded) || folded.includes(other); })) return null;
+    options.push(option);
+  }
+  return options.length >= 2 && options.length <= 3 ? { question, options } : null;
+}
