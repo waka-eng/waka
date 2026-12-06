@@ -19,7 +19,8 @@
  * BUDGET: one model call per save, never retried (the job has a
  * single attempt; a failure is logged and leaves no line). The input is at
  * most ~2.4k characters of the save plus eight 160-character excerpts; the
- * output is capped at 200 tokens.
+ * output is capped at 400 tokens (the line, its readings and at most one
+ * question with its options).
  */
 import { and, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { attachments, inspirations, profiles, reflections, saveReactions } from '../db/index.js';
@@ -28,7 +29,7 @@ import { isSupportedLocale } from './locales.js';
 import type { ModelProvider, SaveReactionInput } from './model-provider.js';
 import { loadSaveMaterials, renderSaveMaterial, type SaveMaterial } from './save-material.js';
 import { saveExcerpt, saveGround, saveVoice } from './save-reaction-material.js';
-import { gateSaveReaction } from './save-reaction-gates.js';
+import { gateSaveReaction, gateSaveReactionAsk } from './save-reaction-gates.js';
 
 type Db = ReturnType<typeof getDb>;
 type Reader = Pick<Db, 'select'>;
@@ -110,6 +111,8 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
   }
   const gated = gateSaveReaction(result, { ground: loaded.ground, voice: loaded.voice, preferredLocale: loaded.input.preferredLocale, recent: loaded.input.recent, earlierCount: loaded.input.earlierCount });
   if (!gated) return 'refused';
+  /* A question rides on a line that stands, or is not asked at all. */
+  const ask = gateSaveReactionAsk(result.ask, { ground: loaded.ground, line: gated.line, anchor: result.anchor });
   return db.transaction(async (tx) => {
     await input.beforeCommit?.(tx);
     /* The save it reacted to is still the save (its words, question,
@@ -129,16 +132,20 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
     const now = fingerprint(await loadSaveMaterials(tx, input.profileId, ids), input.inspirationId, gated.connectsTo);
     if (!before || before !== now) return 'skipped';
     /* Never replace a stored line: it may have been said, or bound to a chat. */
-    const written = await tx.insert(saveReactions).values({ profileId: input.profileId, inspirationId: input.inspirationId, line: gated.line, connectsTo: gated.connectsTo })
+    const written = await tx.insert(saveReactions).values({ profileId: input.profileId, inspirationId: input.inspirationId, line: gated.line, connectsTo: gated.connectsTo,
+        question: ask?.question ?? null, options: ask?.options ?? [] })
       .onConflictDoNothing().returning({ id: saveReactions.inspirationId });
     return written.length ? 'written' : 'skipped';
   });
 }
 
 export async function readSaveReaction(db: Reader, profileId: string, inspirationId: string) {
-  const [row] = await db.select({ line: saveReactions.line, connectsTo: saveReactions.connectsTo }).from(saveReactions)
+  const [row] = await db.select({ line: saveReactions.line, connectsTo: saveReactions.connectsTo, question: saveReactions.question,
+    options: saveReactions.options, answeredAt: saveReactions.answeredAt }).from(saveReactions)
     .where(and(eq(saveReactions.profileId, profileId), eq(saveReactions.inspirationId, inspirationId))).limit(1);
-  return row ? { ...row, connectsTo: await stillHeld(db, profileId, row.connectsTo) } : null;
+  if (!row) return null;
+  const { question, options, answeredAt, ...rest } = row;
+  return { ...rest, connectsTo: await stillHeld(db, profileId, row.connectsTo), ask: openAsk({ question, options, answeredAt }) };
 }
 
 /**
@@ -166,13 +173,44 @@ async function stillHeld(db: Reader, profileId: string, cited: readonly string[]
 export const LATE_LINE_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export async function readUnsaidReaction(db: Reader, profileId: string, now = new Date()) {
-  const [row] = await db.select({ inspirationId: saveReactions.inspirationId, line: saveReactions.line, connectsTo: saveReactions.connectsTo, text: inspirations.text })
+  const [row] = await db.select({ inspirationId: saveReactions.inspirationId, line: saveReactions.line, connectsTo: saveReactions.connectsTo, text: inspirations.text,
+    question: saveReactions.question, options: saveReactions.options, answeredAt: saveReactions.answeredAt })
     .from(saveReactions)
     .innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
     .where(and(eq(saveReactions.profileId, profileId), isNull(saveReactions.shownAt), isNull(inspirations.memoryExcludedAt),
       gt(inspirations.createdAt, new Date(now.getTime() - LATE_LINE_WINDOW_MS))))
     .orderBy(desc(saveReactions.createdAt), desc(saveReactions.inspirationId)).limit(1);
-  return row ? { ...row, connectsTo: await stillHeld(db, profileId, row.connectsTo) } : null;
+  if (!row) return null;
+  const { question, options, answeredAt, ...rest } = row;
+  return { ...rest, connectsTo: await stillHeld(db, profileId, row.connectsTo), ask: openAsk({ question, options, answeredAt }) };
+}
+
+/** The question still open on a reaction: asked, and not yet answered. */
+function openAsk(row: { question: string | null; options: string[]; answeredAt: Date | null }) {
+  return row.question && row.options.length >= 2 && !row.answeredAt ? { question: row.question, options: row.options } : null;
+}
+
+/**
+ * ═══ ONE PRESS ANSWERS IT (founder, 2026-12-06) ══════════════════════════
+ * The picked option is kept as the save's reflection, the same layer-1
+ * detail a typed answer is, so the reading runs again with it. Its question
+ * keeps the options that were offered in brackets: a pick among suggested
+ * readings is the person's nod, weaker than their own words (choice
+ * blindness: people readily defend choices they were handed), and the
+ * extraction prompt reads it that way. Answered once: the question is then
+ * closed. Returns the reflection's question and answer to write, or null
+ * when there is nothing open to answer or the pick is not one offered.
+ */
+export function pickedAnswer(ask: { question: string; options: string[] } | null, pick: number) {
+  if (!ask || !Number.isInteger(pick) || pick < 0 || pick >= ask.options.length) return null;
+  return { question: `${ask.question} [${ask.options.join(' / ')}]`, answer: ask.options[pick]! };
+}
+
+export async function markReactionAnswered(db: Pick<Db, 'update'> | Tx, profileId: string, inspirationId: string): Promise<boolean> {
+  const rows = await db.update(saveReactions).set({ answeredAt: new Date() })
+    .where(and(eq(saveReactions.profileId, profileId), eq(saveReactions.inspirationId, inspirationId), isNull(saveReactions.answeredAt), sql`${saveReactions.question} IS NOT NULL`))
+    .returning({ id: saveReactions.inspirationId });
+  return rows.length > 0;
 }
 
 /** It has been said: this line, and every older one not yet said, which is

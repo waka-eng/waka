@@ -622,6 +622,13 @@ export interface SaveReactionResult {
   anchor: string;
   /** Ids from `recent` the line notices a connection with; empty when it speaks of the save alone. */
   connectsTo: string[];
+  /** The readings of WHY this save may have moved them that the model held
+      apart: grounded guesses, never shown as such (founder, 2026-12-06). */
+  readings?: string[];
+  /** ONE question that would tell those readings apart, with each reading
+      as a one-press option, or null when the readings do not genuinely
+      diverge. `gateSaveReactionAsk` decides whether it is asked. */
+  ask?: { question: string; options: string[] } | null;
 }
 
 export interface ReviewQuestionInput {

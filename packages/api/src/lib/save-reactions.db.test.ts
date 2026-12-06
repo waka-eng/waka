@@ -95,7 +95,40 @@ describe('a save gets one line back', () => {
     expect(pass.failed).toBe(0);
     expect(react).toHaveBeenCalledTimes(1);
     expect(react.mock.calls[0]![0].save.material).toContain('their words: A studio with one chair in it');
-    expect(await p.reaction(id)).toEqual({ phase: 'ready', line: 'A one-chair studio. Small on purpose?', connectsTo: [] });
+    expect(await p.reaction(id)).toEqual({ phase: 'ready', line: 'A one-chair studio. Small on purpose?', connectsTo: [], ask: null });
+  });
+
+  it('asks one question only when it passes, and one press keeps the pick as a reflection (founder, 2026-12-06)', async () => {
+    const p = await person();
+    react.mockResolvedValue({ line: 'A whole studio for one chair.', connectsTo: [], readings: ['The single chair', 'Renting by the hour'],
+      ask: { question: 'The single chair, or renting it by the hour?', options: ['The single chair', 'Renting by the hour'] } });
+    const id = await p.saveWords('A studio with one chair in it, rented by the hour.');
+    await runReactions();
+    expect(await p.reaction(id)).toEqual({ phase: 'ready', line: 'A whole studio for one chair.', connectsTo: [],
+      ask: { question: 'The single chair, or renting it by the hour?', options: ['The single chair', 'Renting by the hour'] } });
+    const answer = (pick: number) => p.app.request(`/api/inspirations/${id}/reaction/answer`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pick }) });
+    expect((await answer(5)).status).toBe(400);
+    const first = await answer(1);
+    expect(first.status).toBe(201);
+    const [reflection] = await t.sql`SELECT question, answer, skipped FROM reflections WHERE inspiration_id=${id}`;
+    expect(reflection).toEqual({ question: 'The single chair, or renting it by the hour? [The single chair / Renting by the hour]', answer: 'Renting by the hour', skipped: false });
+    const [derive] = await t.sql`SELECT count(*)::int AS n FROM background_jobs WHERE type='derive_signals' AND payload->>'inspirationId'=${id} AND status='pending'`;
+    expect(derive?.n).toBeGreaterThan(0);
+    /* Answered once: closed, and a second press changes nothing. */
+    expect(await p.reaction(id)).toEqual({ phase: 'ready', line: 'A whole studio for one chair.', connectsTo: [], ask: null });
+    expect((await answer(0)).status).toBe(409);
+    const [{ n }] = await t.sql`SELECT count(*)::int AS n FROM reflections WHERE inspiration_id=${id}`;
+    expect(n).toBe(1);
+  });
+
+  it('asks nothing when the question fails its gate, and keeps the line', async () => {
+    const p = await person();
+    react.mockResolvedValue({ line: 'A whole studio for one chair.', connectsTo: [], readings: [],
+      ask: { question: 'Why did you save the studio?', options: ['The chair', 'The hours'] } });
+    const id = await p.saveWords('A studio with one chair in it, rented by the hour.');
+    await runReactions();
+    expect(await p.reaction(id)).toEqual({ phase: 'ready', line: 'A whole studio for one chair.', connectsTo: [], ask: null });
+    expect((await p.app.request(`/api/inspirations/${id}/reaction/answer`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pick: 0 }) })).status).toBe(409);
   });
 
   it('runs before the other work the same save asked for, since the bubble is waiting on it', async () => {
@@ -128,7 +161,7 @@ describe('a save gets one line back', () => {
     const now = await save(p.profileId, 'Another founder story about leaving to build.', '2026-11-28T12:00:00Z');
     react.mockResolvedValue({ line: "Another one about leaving to build. That's the third.", connectsTo: [b, a] });
     expect(await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: now })).toBe('written');
-    expect(await p.reaction(now)).toEqual({ phase: 'ready', line: "Another one about leaving to build. That's the third.", connectsTo: [b, a] });
+    expect(await p.reaction(now)).toEqual({ phase: 'ready', line: "Another one about leaving to build. That's the third.", connectsTo: [b, a], ask: null });
   });
 
   /* "Close to" opens the cited save (2026-11-30). The triggers already
@@ -143,7 +176,7 @@ describe('a save gets one line back', () => {
     const now = await save(p.profileId, 'Another founder story about leaving to build.', '2026-11-28T12:00:00Z');
     await t.sql`UPDATE inspirations SET memory_excluded_at=now() WHERE id=${c}`;
     await t.sql`INSERT INTO save_reactions (profile_id, inspiration_id, line, connects_to) VALUES (${p.profileId}, ${now}, 'Another one about leaving to build.', ${[c, randomUUID(), b]}::uuid[])`;
-    expect(await p.reaction(now)).toEqual({ phase: 'ready', line: 'Another one about leaving to build.', connectsTo: [b] });
+    expect(await p.reaction(now)).toEqual({ phase: 'ready', line: 'Another one about leaving to build.', connectsTo: [b], ask: null });
     expect((await readUnsaidReaction(t.db as never, p.profileId, new Date('2026-11-28T13:00:00Z')))?.connectsTo).toEqual([b]);
   });
 
@@ -291,7 +324,7 @@ describe('a screenshot or a link saved without words', () => {
     react.mockResolvedValue({ line: 'A studio with one chair. Wanting to work alone?', connectsTo: [] });
     await runReactions();
     expect(react.mock.calls[0]![0].save.material).toContain('image words: Rent a studio with one chair');
-    expect(await p.reaction(s.id)).toEqual({ phase: 'ready', line: 'A studio with one chair. Wanting to work alone?', connectsTo: [] });
+    expect(await p.reaction(s.id)).toEqual({ phase: 'ready', line: 'A studio with one chair. Wanting to work alone?', connectsTo: [], ask: null });
   });
 
   it('asks once the link is read, from its title and page', async () => {
@@ -444,7 +477,7 @@ describe('a line that landed after they moved on (founder, 2026-11-28)', () => {
     await reacted(p, 'A studio with one chair.', 'One chair. Small on purpose?', hoursAgo(3));
     const newer = await reacted(p, 'A garden of herbs on a fire escape.', 'Herbs on a fire escape. Which ones?', hoursAgo(1));
     /* `connectsTo` rides along (2026-11-30): home shows the cited save as "Close to". */
-    expect(await unsaid(p)).toEqual({ inspirationId: newer, line: 'Herbs on a fire escape. Which ones?', text: 'A garden of herbs on a fire escape.', connectsTo: [] });
+    expect(await unsaid(p)).toEqual({ inspirationId: newer, line: 'Herbs on a fire escape. Which ones?', text: 'A garden of herbs on a fire escape.', connectsTo: [], ask: null });
     expect((await said(p, newer)).status).toBe(200);
     expect(await unsaid(p), 'an older line came back after the newest was said').toBeNull();
     expect(await unsaid(p), 'a said line repeated').toBeNull();

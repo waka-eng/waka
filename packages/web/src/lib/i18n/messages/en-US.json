@@ -724,6 +724,7 @@
   "worldTalkAboutThis": "Chat about this",
   "worldTalkFailed": "Couldn’t start a chat. What you saved is still here.",
   "worldTalkOpening": "Loading…",
+  "worldAskSomethingElse": "Something else",
   "worldTranscript": "What you said",
   "worldTranscriptChangedElsewhere": "These words changed somewhere else. Your edit is still here.",
   "worldTranscriptCheck": "Check again",
