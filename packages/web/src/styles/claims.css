@@ -2181,6 +2181,21 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    ones near the query in meaning, set apart from both by air. */
 .waka-search-meaning { margin: var(--sp-24) 0 var(--sp-8); }
 
+/* WHAT A SAVE BECAME, under its words (`SaveBecame`): the note's column,
+   quiet. A reading's state is light alone: an active one lit, an emerging
+   one dim. */
+.waka-became { box-sizing: border-box; width: 100%; max-width: 680px; margin: var(--sp-24) auto 0; display: grid; gap: var(--sp-16); }
+.waka-became-line { margin: 0; color: var(--ink-soft); font-style: italic; }
+.waka-became-part { display: grid; gap: var(--sp-6); }
+.waka-became-what { color: var(--muted); font-size: var(--t-ui); }
+.waka-became-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-6); }
+.waka-became-save { all: unset; color: var(--ink-soft); cursor: default; }
+button.waka-became-save { cursor: pointer; }
+button.waka-became-save:is(:hover, :focus-visible) { color: var(--ink); text-shadow: var(--glow-quiet); }
+.waka-became-theme { color: var(--muted); }
+.waka-became-theme--active { color: var(--ink); text-shadow: var(--glow-quiet); }
+.waka-became-theme--emerging { opacity: 0.72; }
+
 .waka-over-retry,
 .waka-over-new {
   align-self: flex-start;

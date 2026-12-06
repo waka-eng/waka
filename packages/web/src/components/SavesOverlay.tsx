@@ -90,6 +90,7 @@ import { wordsCanStand } from "../lib/note-words";
 import { useListFilters, useListScroll, type ListViewState } from '../lib/list-view-state';
 import { useArchiveSearch } from '../lib/use-archive-search';
 import { textLang } from "../lib/text-lang";
+import { SaveBecame } from "./SaveBecame";
 
 type Phase = "loading" | "ready" | "failed";
 /** How long a note's full-text read may take before it is a failed read. */
@@ -1319,6 +1320,13 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
     openNote(row);
     tellAddress.current?.("open", row.id);
   }, [openNote]);
+  /* A save the open one is close to, opened in its place: from the list if it
+     is there, else read by its id. A failed read stays on this note. */
+  const toConnected = useCallback((id: string) => {
+    const listed = rows.find(row => row.id === id) ?? search.rows.find(row => row.id === id);
+    if (listed) { pressNote(listed); return; }
+    void loadInspiration(id, profileId ?? undefined).then(detail => { if (mounted.current) pressNote(detail); }).catch(() => undefined);
+  }, [rows, search.rows, pressNote, profileId]);
 
   // Deleted items and an explicitly scoped evidence list remain local views.
   // The main archive uses server search over complete owned material.
@@ -1670,6 +1678,12 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                 {open.attachments.filter((item) => item.type === "link").map((item) => (
                   <AttachmentPreview key={item.id} item={item} locale={locale} quiet />
                 ))}
+
+                {/* WHAT IT BECAME: its line, the saves it is close to and the
+                    readings it feeds (`SaveBecame`). Its saves open in place
+                    only while no unsaved word could be left behind. */}
+                {loaded ? <SaveBecame id={open.id} profileId={profileId ?? null} locale={locale}
+                  onOpen={saving || draft.trim() !== (stored?.text ?? "").trim() ? undefined : toConnected} /> : null}
 
                 {/* ═══ AND ITS STATE GOES TO THE BAR WITH EVERYTHING ELSE'S ══
                     Founder: "states should show and disappear in the bottom
