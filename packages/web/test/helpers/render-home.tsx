@@ -576,11 +576,11 @@ export async function openSavesSheet(container: HTMLElement): Promise<HTMLElemen
   for (let turn = 0; turn < 40; turn += 1) {
     const page = container.querySelector<HTMLElement>(".waka-over:has(.waka-over-search)");
     if (page) return page;
-    const pull = container.querySelector<HTMLButtonElement>(".waka-home-bar-pull");
+    const pull = container.querySelector<HTMLButtonElement>(".waka-home-bar-saves:not([data-none])");
     if (pull) await act(async () => pull.click());
     else await act(async () => { await Promise.resolve(); });
   }
-  throw new Error("the Saved page never came up (is there a handle above the home bar?)");
+  throw new Error("the Saved page never came up (is the Saves circle on the home bar?)");
 }
 
 /** The whole archive, the way a person reaches it from home now: the
@@ -589,11 +589,11 @@ async function openArchive(container: HTMLElement): Promise<void> {
   if (!container.querySelector(".waka-home-bar")) await closeOverlay(container);
   for (let turn = 0; turn < 40; turn += 1) {
     if (container.querySelector(".waka-over--archive")) return;
-    const pull = container.querySelector<HTMLButtonElement>(".waka-home-bar-pull");
+    const pull = container.querySelector<HTMLButtonElement>(".waka-home-bar-saves:not([data-none])");
     if (pull) await act(async () => pull.click());
     else await act(async () => { await Promise.resolve(); });
   }
-  throw new Error("the home bar's handle did not open the archive");
+  throw new Error("the home bar's Saves circle did not open the archive");
 }
 /* BY ACCESSIBLE NAME, which is what a person navigating by voice or by
    screen reader would say out loud. */

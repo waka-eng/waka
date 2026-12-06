@@ -358,13 +358,13 @@
    filled: words and glyphs in a quieter ink with a faint glow, full white
    only while pressed or on. */
 .waka-home-bar-pill,
-.waka-home-bar-chat {
+.waka-home-bar-round {
   isolation: isolate;
   background: var(--mat-raised);
   box-shadow: var(--mat-raised-shadow);
 }
 .waka-home-bar-pill::before,
-.waka-home-bar-chat::before {
+.waka-home-bar-round::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -375,22 +375,15 @@
   pointer-events: none;
 }
 .waka-home-bar-door,
-.waka-home-bar-chat { color: var(--ink-soft); text-shadow: 0 0 12px color-mix(in srgb, var(--mat-warm) 18%, transparent); }
+.waka-home-bar-round { color: var(--ink-soft); text-shadow: 0 0 12px color-mix(in srgb, var(--mat-warm) 18%, transparent); }
 .waka-home-bar-door svg,
-.waka-home-bar-chat svg { filter: var(--glow-glyph); }
+.waka-home-bar-round svg { filter: var(--glow-glyph); }
 .waka-home-bar-door:hover:not(:disabled),
-.waka-home-bar-chat:hover:not(:disabled) { color: var(--ink); }
+.waka-home-bar-round:hover:not(:disabled) { color: var(--ink); }
 .waka-home-bar-glyph--lit,
 .waka-home-bar-door[aria-pressed="true"] { color: white; text-shadow: var(--glow-lit); }
 .waka-home-bar-glyph--lit svg,
 .waka-home-bar-door[aria-pressed="true"] svg { filter: var(--glow-glyph-lit); }
-.waka-home-bar-pull { color: var(--ink-label); letter-spacing: 0.01em; text-shadow: var(--glow-quiet); }
-.waka-home-bar-grab {
-  width: 36px; height: 5px; border-radius: 3px;
-  background: color-mix(in srgb, var(--ink) 92%, transparent);
-  box-shadow: 0 0 4px color-mix(in srgb, var(--mat-warm) 60%, transparent), 0 0 16px color-mix(in srgb, var(--mat-warm) 45%, transparent);
-}
-
 /* ═══ c. SHEETS RISE WITH THE GLIDE AND WEAR THE MATERIAL ═══════════════
    From 30% below, floating a touch past their mark as a blur clears; down
    on the settle. The sky shows through; the top edge catches a line of

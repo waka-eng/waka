@@ -50,7 +50,7 @@ async function settle() {
 }
 async function navigate(to: string | number) { await act(async () => { if (typeof to === 'number') go(to); else go(to); }); await settle(); }
 
-it.each([0, 60])('keeps the home count current after archive deletion and restore (unloaded: %i)', async (unloaded) => {
+it.each([0, 60])('keeps Saves reachable through archive deletion and restore, with no count on home (unloaded: %i)', async (unloaded) => {
   const facts = { inspirations: [...FACTS.inspirations, { id: 'kept', text: 'Another inspiration', daysAgo: 2 }] };
   const saved = dataMockFrom(facts);
   const date = new Date().toISOString();
@@ -66,11 +66,17 @@ it.each([0, 60])('keeps the home count current after archive deletion and restor
     const inspirations = !profile && unloaded ? active.filter(row => row.id !== 'loaded') : active;
     return { inspirations, total: active.length + unloaded, short: unloaded > 0 };
   });
-  const count = () => world.container.querySelector('.waka-home-bar-pull')?.textContent?.trim();
+  /* No count stands on home any more (2026-12-06): the Saves circle is
+     there while anything is kept, and the bar carries no numeral. */
+  const count = () => {
+    const bar = world.container.querySelector('.waka-home-bar')?.textContent ?? '';
+    expect(bar, 'a numeral reached the home bar').not.toMatch(/\d/);
+    return world.container.querySelector('.waka-home-bar-saves:not([data-none])') ? 'saves' : 'none';
+  };
   try {
     world = await mountWorld(facts, { routerTools: <RouterTools /> });
     await settle();
-    expect(count()).toBe(`${unloaded + 2} inspirations`);
+    expect(count()).toBe('saves');
 
     await navigate('/?open=saves&note=loaded');
     await openNoteActions(world.container);
@@ -80,7 +86,7 @@ it.each([0, 60])('keeps the home count current after archive deletion and restor
     // Closing the archive commits the pending deletion, even as it unmounts.
     await navigate('/');
     expect(deleteMock).toHaveBeenCalledWith('loaded', { profile: VIEWER_ID });
-    expect(count()).toBe(unloaded ? `${unloaded + 1} inspirations` : '1 inspiration');
+    expect(count()).toBe('saves');
 
     /* Trash is in Settings now (founder, 2026-11-26: "put trash in profile"). */
     await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Settings"]')!.click()); await settle();
@@ -91,7 +97,7 @@ it.each([0, 60])('keeps the home count current after archive deletion and restor
       .find(button => button.textContent?.trim() === 'Restore')!.click());
     expect(restoreMock).toHaveBeenCalledWith('loaded', { profile: VIEWER_ID });
     await navigate('/');
-    expect(count()).toBe(`${unloaded + 2} inspirations`);
+    expect(count()).toBe('saves');
   } finally {
     fieldMock.mockImplementation(dataMockFrom(FACTS).loadInspirations);
     shelfMock.mockReset().mockResolvedValue([]);
@@ -247,7 +253,7 @@ it('offers places in the dock, and nothing that is already on the screen',async(
   /* Since 2026-11-08 (design E1) the bar is where you start: Write · Photo ·
      Say it, and Chat beside it. Nothing in it is a place, so nothing is lit. */
   const rows=homeBarShape(world.container);
-  expect(rows).toEqual(['Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
+  expect(rows).toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
   expect(world.container.querySelector('[aria-current="page"]'),'on Now, the bar names nowhere you are standing').toBeNull();
   expect(world.container.querySelector('.jar-char-principles')).toBeNull();
   expect(rows,'a claim is answered on home; the dock must not offer a second way in').not.toContain('Claims');
@@ -383,7 +389,7 @@ it('starts a review beside the personal reading and restores home through Back',
      it now lives. */
   /* Since 2026-10-15 Now has no row, so at home nothing on the bar is lit —
      a lit row would claim you were on a new note or a chat. */
-  expect(homeBarShape(world.container)).toEqual(['Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
+  expect(homeBarShape(world.container)).toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
   /* Review is not offered any more. It was an activity card beside the
      character, then a menu row, and it is now merged away: Claims is the one
      place that asks a person to rule on their own material, and two surfaces
@@ -821,7 +827,7 @@ it('leaves Principles by Escape, and by its labelled Back in one visible press',
   expect(back?.getAttribute('aria-label'), 'Principles has no visible way home').toBe('Home');
   await act(async () => back!.click()); await settle();
   expect(open(), 'Back on Principles left Principles in place').toBeNull();
-  expect(homeBarShape(world.container)).toEqual(['Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
+  expect(homeBarShape(world.container)).toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
 });
 
 it('does not walk to Principles on → while a field has the key', async () => {
@@ -895,7 +901,7 @@ it('makes a new note from Inspiration, and its Close goes home with the draft ke
   expect(open(), 'Close on a note went somewhere other than home').toBeNull();
   expect(world.container.querySelector('textarea.jar-composer-text'), 'the note is still up').toBeNull();
   expect(close(), 'home still offers a Close').toBeNull();
-  expect(homeBarShape(world.container), 'home is not back to the home bar').toEqual(['Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
+  expect(homeBarShape(world.container), 'home is not back to the home bar').toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
 
   await act(async () => row('Save an inspiration').click()); await settle();
   expect(world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')?.value,
@@ -936,7 +942,7 @@ it('keeps archive navigation outside the composer, and reaches chat history from
   world = await mountWorld(FACTS, {routerTools: <RouterTools/>}); await settle();
   /* ON NOW THE BAR IS THE TWO WORDS AND NOTHING ELSE — no list door, no
      Close, no rule. */
-  expect(homeBarShape(world.container), 'Now\'s bar is not the home bar').toEqual(['Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
+  expect(homeBarShape(world.container), 'Now\'s bar is not the home bar').toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
 
   await act(async () => row('Save an inspiration').click()); await settle();
   /* NOTHING IN THE CORNER (2026-10-15): the archive's door is the first
@@ -993,7 +999,7 @@ it('opens the archive from the handle with nothing lit, and leaves it by "Back"'
     expect(nameOf(returnRow())).toBe('Back');
     await act(async () => returnRow()!.click()); await settle();
     expect(open()).toBeNull();
-    expect(homeBarShape(world.container)).toEqual(['Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
+    expect(homeBarShape(world.container)).toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
   }
 });
 

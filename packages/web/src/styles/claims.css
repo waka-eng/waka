@@ -7610,7 +7610,21 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   width: var(--bar-width);
   pointer-events: auto;
 }
+/* Saves | Save | Talk: two equal circles hold the pill on the centre line,
+   which is the creature's, 8px apart on every size: one cluster under the
+   creature, never three things spread across a desk. The pill hugs its
+   words (2026-11-10). */
 .waka-home-bar-row { display: flex; align-items: center; justify-content: center; gap: var(--bar-gap); }
+.waka-home-bar-row > .waka-home-bar-round { flex: none; }
+.waka-home-bar-saves[data-none] { visibility: hidden; }
+/* MEASURED 2026-12-06 at 320px (the smallest phone): the cluster is 313px
+   and the bar 288px, so "Save" was cut. Narrower glyphs and pads fit it. */
+@media (max-width: 359px) {
+  .waka-home-bar .waka-home-bar-row { gap: var(--sp-6); }
+  .waka-home-bar .waka-home-bar-pill { padding-inline: var(--sp-4); }
+  .waka-home-bar .waka-home-bar-field { padding-inline: var(--sp-12) var(--sp-4); }
+  .waka-home-bar .waka-home-bar-glyph { width: var(--sp-40); }
+}
 /* WHILE A PAGE IS UP (save, a chat, the days): the page's own bar stands
    on this line, and it is a different shape (founder, 2026-11-30, on the two
    bars seen crossing). So the bar is handed off, never crossfaded: this one
@@ -7681,28 +7695,15 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 }
 .waka-home-bar-field > span { overflow: hidden; text-overflow: ellipsis; }
 .waka-home-bar-glyph { flex: none; width: var(--sp-48); }
-.waka-home-bar-door svg, .waka-home-bar-chat svg { width: var(--sp-20); height: var(--sp-20); stroke-width: 1.6; }
-.waka-home-bar-door:disabled, .waka-home-bar-chat:disabled { opacity: .38; cursor: default; }
-.waka-home-bar-chat {
+.waka-home-bar-door svg, .waka-home-bar-round svg { width: var(--sp-20); height: var(--sp-20); stroke-width: 1.6; }
+.waka-home-bar-door:disabled, .waka-home-bar-round:disabled { opacity: .38; cursor: default; }
+.waka-home-bar-round {
   appearance: none; flex: none; width: var(--bar-height); height: var(--bar-height);
   display: flex; align-items: center; justify-content: center;
   padding: 0; border: 0; border-radius: 50%; background: var(--waka-raised); color: var(--ink); cursor: pointer;
   position: relative;
 }
-/* Above the bar, one thing at a time: the pull to Saves, or "Saved". */
-.waka-home-bar-pull {
-  position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(100% + var(--sp-16));
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-2);
-  min-height: var(--sp-44); padding: 0 var(--sp-16); border: 0; background: none;
-  color: var(--muted); font-family: var(--waka-face); font-size: var(--t-ui); cursor: pointer;
-}
-.waka-home-bar-pull:hover, .waka-home-bar-pull:focus-visible { color: var(--ink); }
-.waka-home-bar-pull { gap: var(--sp-8); padding-top: var(--sp-8); border-radius: 999px; touch-action: none; }
-/* The grabber is lit: light is the meaning channel, so it glows. */
-.waka-home-bar-grab {
-  width: var(--sp-32); height: 4px; border-radius: 2px; background: var(--ink);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--ink) 65%, transparent);
-}
+/* Above the bar, one thing at a time: "Saved", or a notice. */
 .waka-home-bar-saved {
   position: absolute; left: 0; right: 0; bottom: calc(100% + var(--sp-12));
   margin: 0; text-align: center; color: var(--ink); font-family: var(--waka-face); font-size: var(--t-ui);

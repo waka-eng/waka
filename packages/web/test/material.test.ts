@@ -57,7 +57,7 @@ describe("an entrance leaves nothing behind", () => {
 
 describe("the material", () => {
   it("is worn by the bar, the sheets, the held cards and the bubble", () => {
-    expect(rule(".waka-home-bar-pill,\n.waka-home-bar-chat")).toContain("background: var(--mat-raised)");
+    expect(rule(".waka-home-bar-pill,\n.waka-home-bar-round")).toContain("background: var(--mat-raised)");
     expect(rule(".waka-week-sheet")).toContain("background: var(--mat-sheet)");
     /* The inspirations days (2026-11-30) are the night, barely warmed, and
        fill the whole window: the founder took the card away ("This box makes

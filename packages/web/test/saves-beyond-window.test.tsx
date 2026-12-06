@@ -73,10 +73,9 @@ it('reads each cited save outside the window once, however the answers land', as
   expect(ASKED, 'a read was asked for again while another was in flight').toEqual({ far: 1, further: 1 });
 });
 
-it('counts the whole archive on the handle, and opens the archive that pages it in', async () => {
+it('opens the archive that pages the whole field in from the Saves circle', async () => {
   world = await mountWorld(FACTS); await settle();
-  expect(world.container.querySelector('.waka-home-bar-pull')?.textContent?.trim(), 'the pull counts only what was loaded').toBe('200 inspirations');
-  await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-home-bar-pull')!.click()); await settle();
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-home-bar-saves')!.click()); await settle();
   /* One Saved page (founder, 2026-11-10): the handle goes straight to the
      archive, its labelled way home up and the home bar gone. */
   expect(world.container.querySelector('.waka-stream'), 'a second Saved sheet came up').toBeNull();

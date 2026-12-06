@@ -46,7 +46,7 @@ describe("the pebble", () => {
   });
 
   it("squishes on a press, blooms where the finger is, and springs on release", () => {
-    document.body.innerHTML = `<button class="waka-home-bar-chat"><svg></svg></button>`;
+    document.body.innerHTML = `<button class="waka-home-bar-round waka-home-bar-chat"><svg></svg></button>`;
     const chat = document.querySelector("button")!;
     pointer("pointerdown", chat.querySelector("svg")!);
     vi.advanceTimersByTime(60);
@@ -148,7 +148,7 @@ describe("the pebble", () => {
   });
 
   it("a quick tap still blooms and springs; a second finger is ignored", () => {
-    document.body.innerHTML = `<button class="waka-tab">All</button><button class="waka-home-bar-chat">x</button>`;
+    document.body.innerHTML = `<button class="waka-tab">All</button><button class="waka-home-bar-round waka-home-bar-chat">x</button>`;
     const [tab, chat] = [...document.querySelectorAll("button")];
     pointer("pointerdown", tab!, { id: 1 });
     pointer("pointerdown", chat!, { id: 2, primary: false });
