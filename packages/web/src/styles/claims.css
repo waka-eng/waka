@@ -5034,6 +5034,13 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 
 .jar-char-bubble-act:first-child { border-bottom-left-radius: 20px; }
 .jar-char-bubble-act:last-child { border-bottom-right-radius: 20px; }
+/* THE OUTER WORDS CLEAR THE CORNER (audit, 2026-12-06): a bubble is as wide
+   as its row needs, so with three acts ("Just save it / Add words / Not this")
+   the first and last words sat 12px in from a 20px curve, against the edge.
+   The outer side of each end act takes the corner's own measure. Icon acts
+   are a fixed square and keep theirs. */
+.jar-char-bubble-act:first-child:not(.jar-char-bubble-act--icon) { padding-inline-start: var(--sp-20); }
+.jar-char-bubble-act:last-child:not(.jar-char-bubble-act--icon) { padding-inline-end: var(--sp-20); }
 /* SHARE AND EDIT ARE ICONS AT THE ROW'S END (2026-11-12): a thumb's square
    each, so the words keep the width. */
 .jar-char-bubble-act--icon { flex: 0 0 var(--bubble-act-h); padding: 0; }
@@ -5373,6 +5380,12 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
   line-height: var(--bubble-lh);
   letter-spacing: normal;
   color: color-mix(in srgb, var(--waka-on-light) 60%, transparent);
+}
+/* THE SITE A SHARED PAGE IS FROM, under its quoted words: quieter still,
+   and a long address breaks rather than widening the bubble. */
+.jar-char-bubble-of.waka-share-site {
+  color: color-mix(in srgb, var(--waka-on-light) 45%, transparent);
+  overflow-wrap: anywhere;
 }
 
 /* ═══ `.jar-char-bubble-go` IS GONE, AND ITS JOB IS `-act`'s NOW ═════════
