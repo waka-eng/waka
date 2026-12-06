@@ -7616,6 +7616,9 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    words (2026-11-10). */
 .waka-home-bar-row { display: flex; align-items: center; justify-content: center; gap: var(--bar-gap); }
 .waka-home-bar-row > .waka-home-bar-round { flex: none; }
+/* Saves first, Talk last, whatever stands between them (an answer, the pill). */
+.waka-home-bar-row > .waka-home-bar-saves { order: -1; }
+.waka-home-bar-row > .waka-home-bar-chat { order: 1; }
 .waka-home-bar-saves[data-none] { visibility: hidden; }
 /* MEASURED 2026-12-06 at 320px (the smallest phone): the cluster is 313px
    and the bar 288px, so "Save" was cut. Narrower glyphs and pads fit it. */
@@ -7648,15 +7651,15 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 }
 /* The page's half of the hand-off: its bar comes in once home's is gone,
    and goes first when the page leaves. */
-:is(.chat-bar, .waka-days-bar) {
+.chat-bar {
   animation: waka-bar-in var(--bar-handoff) var(--ease-settle) var(--bar-handoff) backwards;
 }
-[data-leaving] :is(.chat-bar, .waka-days-bar),
+[data-leaving] .chat-bar,
 .waka-page:has(> [data-leaving]) .chat-bar { opacity: 0; transition: opacity var(--bar-handoff) var(--ease-settle); }
 @keyframes waka-bar-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  :is(.chat-bar, .waka-days-bar) { animation: none; }
-  [data-leaving] :is(.chat-bar, .waka-days-bar),
+  .chat-bar { animation: none; }
+  [data-leaving] .chat-bar,
   .waka-page:has(> [data-leaving]) .chat-bar { transition: none; }
 }
 /* A BUTTON, NOT A FIELD (founder, 2026-11-10: "make this bar shorter so it
@@ -9106,16 +9109,10 @@ button.waka-days-light:focus-visible::after { opacity: 1; transition-delay: 400m
   --bar-bottom: calc(var(--sp-28) + env(safe-area-inset-bottom));
   --bar-height: var(--sp-64);
 }
-.waka-days-foot {
-  position: sticky; bottom: 0; z-index: 2; margin-top: auto;
-  display: flex; justify-content: center; pointer-events: none;
-  padding: var(--sp-72) var(--days-gutter) var(--bar-bottom);
-  --veil-fade: linear-gradient(180deg, transparent, black 58%);
-}
 /* A FADING GROUND is drawn under what it holds, never over it: it fades
    out by a mask on a layer of its own, so the words, the lights and "Back"
    on it stay whole. */
-:is(.waka-days-month-top, .waka-days-foot, .waka-days-top.waka-days-pin, .waka-days-top--held)::before {
+:is(.waka-days-month-top, .waka-days-top.waka-days-pin, .waka-days-top--held)::before {
   content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background: var(--days-ground);
   -webkit-mask-image: var(--veil-fade); mask-image: var(--veil-fade);
@@ -9125,26 +9122,8 @@ button.waka-days-light:focus-visible::after { opacity: 1; transition-delay: 400m
    there is more below; at rest it is the veil like the rest. The ground
    comes on at once, so nothing shows through as it arrives, and goes
    softly. */
-:is(.waka-days-month-top, .waka-days-top.waka-days-pin, .waka-days-top--held, .waka-days-foot)::before { opacity: 0; transition: opacity 160ms var(--ease-settle); }
-:is(.waka-days-month-top, .waka-days-top.waka-days-pin, .waka-days-top--held, .waka-days-foot)[data-held]::before { opacity: 1; transition: none; }
-.waka-days-foot > * { pointer-events: auto; }
-.waka-days-bar {
-  position: relative; isolation: isolate; display: flex; align-items: center;
-  height: var(--bar-height); box-sizing: border-box; padding: var(--sp-6);
-  border-radius: var(--r-pill); background: var(--mat-raised); box-shadow: var(--mat-raised-shadow);
-}
-.waka-days-bar::before {
-  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
-  background: var(--mat-catch-light); box-shadow: var(--mat-rim); pointer-events: none;
-}
-.waka-days-now {
-  height: 100%; min-height: 44px; padding: 0 var(--sp-24);
-  border: 0; border-radius: var(--r-pill); background: none; cursor: pointer;
-  font-family: var(--waka-face); font-size: var(--t-input); letter-spacing: 0.01em;
-  color: var(--ink-soft); text-shadow: 0 0 12px color-mix(in srgb, var(--mat-warm) 18%, transparent);
-  transition: color 280ms var(--ease-settle), text-shadow 280ms var(--ease-settle);
-}
-.waka-days-now:is(:hover, :focus-visible) { color: var(--ink); text-shadow: var(--glow-lit); outline: none; }
+:is(.waka-days-month-top, .waka-days-top.waka-days-pin, .waka-days-top--held)::before { opacity: 0; transition: opacity 160ms var(--ease-settle); }
+:is(.waka-days-month-top, .waka-days-top.waka-days-pin, .waka-days-top--held)[data-held]::before { opacity: 1; transition: none; }
 
 /* Pictures: on a desk every one, in a row that wraps across the column. */
 .waka-days-pictures { display: flex; flex: 0 1 auto; flex-wrap: wrap; gap: var(--sp-12); max-width: 100%; }
@@ -10125,4 +10104,56 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   width: min(var(--bar-width), 100%); height: var(--bar-height); margin: 0 auto; pointer-events: none;
 }
 .waka-bar-line > * { pointer-events: auto; }
+}
+
+@layer chrome {
+/* ═══ THE GRABBER (navigation redesign, 2026-12-06) ═══
+   A place over home leaves the way it came: the grabber at its top, pressed
+   or swiped down, or Escape. 44px tall to press, a 36 by 5 bar of light to
+   see (light is the meaning channel, so it glows a little); full ink under
+   a pointer or focus. Held at the top while what is under it scrolls. */
+.waka-grabber {
+  appearance: none; position: sticky; top: 0; z-index: 4;
+  display: flex; align-items: flex-start; justify-content: center;
+  width: 100%; height: var(--sp-28); padding: var(--sp-10) 0 0; margin: 0;
+  border: 0; background: none; cursor: pointer; touch-action: none;
+}
+.waka-grabber-bar {
+  display: block; width: 36px; height: 5px; border-radius: 3px;
+  background: color-mix(in srgb, var(--ink) 34%, transparent);
+  transition: background 200ms var(--ease-settle), box-shadow 200ms var(--ease-settle);
+}
+.waka-grabber:is(:hover, :focus-visible) { outline: none; }
+.waka-grabber:is(:hover, :focus-visible) > .waka-grabber-bar {
+  background: color-mix(in srgb, var(--ink) 88%, transparent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--mat-warm) 45%, transparent);
+}
+/* MEASURED 2026-12-06 at 1440x900: on a desk the grabber is the one way
+   out a mouse can see, so it is lit brighter and wider than on a phone,
+   where the swipe carries it. */
+@media (min-width: 901px) {
+  .waka-grabber { height: var(--sp-32); padding-top: var(--sp-12); }
+  .waka-grabber-bar { width: 44px; background: color-mix(in srgb, var(--ink) 58%, transparent); }
+}
+/* The held top of Saves stands under the grabber, not under the notch. */
+.waka-over.waka-days-card > .waka-grabber { margin-bottom: calc(-1 * var(--sp-28)); }
+.waka-over.waka-days-card { --days-grab-h: var(--sp-28); }
+/* SAVES ON A PHONE IS A SHEET (navigation redesign, 2026-12-06): it rises
+   from the Saves circle and stops under the creature's sky, so the dimmed
+   world above says where it came from and where it goes. On a desk it fills
+   the window (founder, 2026-11-30: "Just make it fill the whole page").
+   MEASURED 2026-12-06 at 390x664 and 1440x900: 900px is where the days
+   card's own phone layout (the pin, `narrow` in SavesOverlay) starts, so
+   the sheet and the pin arrive together. */
+@media (max-width: 900px) {
+  .waka-page.waka-page--days { justify-content: flex-end; }
+  .waka-over.waka-days-card {
+    height: calc(100% - env(safe-area-inset-top) - var(--sp-44));
+    border-radius: var(--sp-24) var(--sp-24) 0 0;
+    background: var(--days-ground);
+    box-shadow: 0 -12px 40px color-mix(in srgb, black 45%, transparent);
+    overflow-x: hidden;
+  }
+  .waka-over.waka-days-card::before { height: 0; }
+}
 }
