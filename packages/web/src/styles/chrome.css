@@ -228,6 +228,13 @@ body {
   --moon-field-edge: rgba(255, 255, 255, 0.38);
   --moon-raised: color-mix(in srgb, var(--moon-warm) 3.5%, transparent);
   --moon-warm: #fff2dc;
+  /* THE WORLD'S LIGHT, OUTSIDE THE WORLD TOO (audit, 2026-12-06). `.jar`
+     names `--jar-live` for the home, and first-visit and onboarding name it
+     again for themselves; every other page that spends it (`/days`, a public
+     page's ground) had nothing, so each colour mixed with it was invalid and
+     drew as nothing: Your days showed no lit day at all. Here it is the same
+     ivory `.jar` names, and anything nearer still names its own. */
+  --jar-live: var(--moon-warm);
 
   /* the flat screens' own vocabulary */
   --w-ground: var(--moon-ground);
