@@ -83,12 +83,15 @@ export interface DistinctnessOptions<T> {
   redundantCosine: number | null;
   /** Rows that may be penalized in order but are never held back. */
   exempt?: (row: T) => boolean;
+  /** The relevance term, in 0..1. Defaults to score/100. Ties still break
+      on score, then id. */
+  relevance?: (row: T) => number;
 }
 
 /**
  * Greedy maximal marginal relevance. Each step picks
- *   argmax  λ·(score/100) − (1−λ)·max_{s ∈ picked} cos(c, s)
- * over the rows not yet placed. A row with no vector is compared to nothing:
+ *   argmax  λ·relevance(c) − (1−λ)·max_{s ∈ picked} cos(c, s)
+ * over the rows not yet placed. Relevance is `options.relevance`, by default score/100. A row with no vector is compared to nothing:
  * its penalty is 0 and it never holds another row back (the rule the earlier
  * `diversifyRanked` had). A row whose cosine to a picked row reaches
  * `redundantCosine` is held back, unless `exempt`, and returned separately so
@@ -110,7 +113,8 @@ export function rerankForDistinctness<T extends { id: string; score: number }>(
     let bestValue = Number.NEGATIVE_INFINITY;
     for (let i = 0; i < remaining.length; i++) {
       const row = remaining[i]!;
-      const value = options.lambda * (row.score / 100) - (1 - options.lambda) * (nearest.get(row.id) ?? 0);
+      const relevance = options.relevance ? options.relevance(row) : row.score / 100;
+      const value = options.lambda * relevance - (1 - options.lambda) * (nearest.get(row.id) ?? 0);
       /* strict > keeps the earlier row (higher score, then lower id) on ties */
       if (value > bestValue) {
         bestValue = value;

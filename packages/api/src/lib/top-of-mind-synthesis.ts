@@ -406,12 +406,16 @@ interface SelectionOutcome {
  * The redundancy step of selection, pure: center the standing vectors, then
  * re-rank by MMR with the hard bar. Rows come back in MMR order; `redundant`
  * holds the restatements in the order they were met. Below the centering
- * pool the rows keep their score order and nothing is held back.
+ * pool the rows keep their incoming order and nothing is held back.
+ *
+ * Relevance is an input: by default the selection score over 100, so the
+ * ranking terms above can change without touching the redundancy step.
  */
 export function rankForDistinctSelection<T extends { id: string; score: number }>(
   rows: readonly T[],
   rawVectors: ReadonlyMap<string, readonly number[]>,
   essential: (row: T) => boolean = () => false,
+  relevance: (row: T) => number = row => row.score / 100,
 ): { ranked: T[]; redundant: T[]; vectors: PreparedVectors } {
   // The mean is the pool's own: vectors of rows outside it never shift it.
   const ids = new Set(rows.map(row => row.id));
@@ -421,6 +425,7 @@ export function rankForDistinctSelection<T extends { id: string; score: number }
     lambda: SELECTION_MMR_LAMBDA,
     redundantCosine: SELECTION_REDUNDANT_CENTERED_COSINE,
     exempt: essential,
+    relevance,
   });
   return { ranked, redundant, vectors };
 }
