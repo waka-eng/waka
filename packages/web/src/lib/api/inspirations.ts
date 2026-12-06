@@ -151,6 +151,9 @@ export interface ApiInspirationPage {
       Absent from an older server, which is why every reader treats a missing
       total as "no better information than the length of what arrived". */
   total?: number;
+  /** Ids added because they are close to the query in meaning, after the
+      word matches (journeys audit, item 8). Absent when words were enough. */
+  meaning?: string[];
 }
 
 export async function fetchInspirationSnapshot(profileId:string,signal?:AbortSignal):Promise<{profileId:string;total:number;fingerprint:string|null}>{
@@ -239,6 +242,7 @@ export async function fetchInspirationPage(
     categories: Array.isArray(body.categories) ? body.categories : undefined,
     nextCursor: body.nextCursor,
     total: typeof body.total === "number" ? body.total : undefined,
+    meaning: Array.isArray(body.meaning) ? body.meaning.filter((id): id is string => typeof id === "string") : undefined,
   };
 }
 

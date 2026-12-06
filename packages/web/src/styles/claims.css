@@ -2177,6 +2177,9 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   font-size: var(--t-ui);
   color: var(--muted);
 }
+/* "Close in meaning": the line between the saves the words found and the
+   ones near the query in meaning, set apart from both by air. */
+.waka-search-meaning { margin: var(--sp-24) 0 var(--sp-8); }
 
 .waka-over-retry,
 .waka-over-new {

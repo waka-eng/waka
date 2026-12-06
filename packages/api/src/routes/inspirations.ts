@@ -71,6 +71,7 @@
  */
 
 import { Hono, type MiddlewareHandler } from "hono";
+import type { GeminiEmbeddingClient } from '../lib/inspiration-embeddings.js';
 
 import { getDb } from "../lib/db.js";
 import { type AuthEnv, requireAuth } from "../lib/middleware.js";
@@ -93,6 +94,8 @@ export interface InspirationsRouteDependencies {
   /** One clock for the delete and the deleted shelf, so a copy's month is
       measured the same way where it is filed and where it lapses. */
   now?: () => Date;
+  /** Hermetic tests only: the query embedder for search by meaning. */
+  meaningClient?: GeminiEmbeddingClient;
 }
 
 export function createInspirationsRoutes(
@@ -116,7 +119,7 @@ export function createInspirationsRoutes(
   const now = deps.now ?? (() => new Date());
   registerDeletedRoutes(routes, getDatabase, now);
   registerProcessingRoutes(routes, getDatabase);
-  registerRecallRoutes(routes, getDatabase);
+  registerRecallRoutes(routes, getDatabase, deps.meaningClient);
   registerEditingRoutes(routes, getDatabase, now);
   registerReflectionRoutes(routes, getDatabase);
   registerReactionRoutes(routes, getDatabase);

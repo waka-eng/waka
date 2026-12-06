@@ -1918,6 +1918,17 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                       filters, as an outlined pill). */}
                   {(query || category || focus) ? <> <button type="button" className="waka-over-clear" onClick={resetFilters}>{say(query && !category && !focus ? 'worldClearSearch' : 'worldClearFilters')}</button></> : null}
                 </p>
+              ) : searching && search.meaning.length ? (
+                /* WHEN WORDS FAIL, MEANING (journeys audit, item 8): the saves
+                   the words found, then the ones close in meaning under a
+                   quiet line that says so, never passed off as matches. */
+                <>
+                  {shown.some(row => !search.meaning.includes(row.id)) ? <ArchiveDays rows={shown.filter(row => !search.meaning.includes(row.id))} now={now} locale={locale} onOpen={pressNote}
+                    pinned={pinned} onActiveMonth={setActiveMonth} /> : null}
+                  <p className="waka-over-status waka-search-meaning">{say('worldSearchCloseInMeaning')}</p>
+                  <ArchiveDays rows={shown.filter(row => search.meaning.includes(row.id))} now={now} locale={locale} onOpen={pressNote}
+                    pinned={pinned} onActiveMonth={setActiveMonth} />
+                </>
               ) : (
                 <ArchiveDays rows={shown} now={now} locale={locale} onOpen={pressNote}
                   pinned={pinned} onActiveMonth={setActiveMonth} />

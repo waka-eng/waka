@@ -16,6 +16,8 @@ import { Hono } from "hono";
 import { attachments, experiences, inspirations, inspirationRevisions, reflections } from "../db/index.js";
 import {readInspirationSnapshot} from '../lib/inspiration-snapshots.js';
 import {currentInspirationTextSearchVector} from '../lib/inspiration-search.js';
+import { findByMeaning, MEANING_FALLBACK } from '../lib/meaning-search.js';
+import type { GeminiEmbeddingClient } from '../lib/inspiration-embeddings.js';
 import { getDb } from "../lib/db.js";
 import type { AuthEnv } from "../lib/middleware.js";
 import { validationDetails } from "../lib/validation.js";
@@ -84,6 +86,8 @@ export function buildLikePattern(query: string): string {
 export function registerRecallRoutes(
   routes: Hono<AuthEnv>,
   getDatabase: typeof getDb,
+  /** Hermetic tests inject a query embedder; production reads the policy's. */
+  meaningClient?: GeminiEmbeddingClient,
 ): void {
   routes.get('/snapshot',async c=>{
     const query=profileQuerySchema.safeParse(c.req.query());if(!query.success)return c.json({error:'Invalid query'},400);
@@ -247,6 +251,25 @@ export function registerRecallRoutes(
        This matters because the route was fast before the total existed, and
        an addition has no business taxing a walk that predates it. */
     let total: number | undefined=firstSearch?Number(rows[0]?.total??0):undefined;
+    /* WHEN WORDS FAIL, MEANING (journeys audit, item 8): a first page of a
+       plain search with too few word matches adds the saves nearest the
+       query in meaning, after the word matches and marked as such
+       (`meaning`), so the page says what they are. `total` stays the word
+       count; the cursor stays the words' own. */
+    const last = rows.length === limit ? rows[rows.length - 1] : undefined;
+    let meaning: string[] = [];
+    if (firstSearch && !query.data.category && query.data.experience === undefined && rows.length < MEANING_FALLBACK.belowWordMatches) {
+      meaning = await findByMeaning(db, { profileId: target.profileId, accountId: session.account.id, query: search!,
+        exclude: rows.map(row => row.id), client: meaningClient });
+      if (meaning.length) {
+        const found = await db.select({ ...selection, total: sql<number | null>`NULL` }).from(inspirations)
+          .leftJoin(inspirationRevisions, and(eq(inspirationRevisions.profileId, inspirations.profileId), eq(inspirationRevisions.inspirationId, inspirations.id)))
+          .where(and(eq(inspirations.profileId, target.profileId), inArray(inspirations.id, meaning)));
+        const byId = new Map(found.map(row => [row.id, row]));
+        meaning = meaning.filter(id => byId.has(id));
+        rows.push(...meaning.map(id => byId.get(id)!) as typeof rows);
+      }
+    }
     if (!query.data.cursor&&!firstSearch) {
       const [totals] = await db
         .select({ total: sql<number>`cast(count(*) as int)` })
@@ -330,7 +353,6 @@ export function registerRecallRoutes(
     const categoryRows = query.data.includeCategories ? await db.select({ category: inspirations.category })
       .from(inspirations).where(and(eq(inspirations.profileId, target.profileId), isNotNull(inspirations.category)))
       .groupBy(inspirations.category).orderBy(desc(sql`count(*)`), asc(inspirations.category)) : undefined;
-    const last = rows.length === limit ? rows[rows.length - 1] : undefined;
 
     return c.json(
       {
@@ -343,6 +365,7 @@ export function registerRecallRoutes(
         ...(total !== undefined ? { total } : {}),
         ...(categoryRows ? { categories: categoryRows.map(row => row.category!).filter(Boolean) } : {}),
         ...(last ? { nextCursor: encodeCursor(last) } : {}),
+        ...(meaning.length ? { meaning } : {}),
       },
       200,
     );
