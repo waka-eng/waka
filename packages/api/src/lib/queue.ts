@@ -1934,16 +1934,19 @@ function rankedRunnableJobs(nowIso: string,overdueBeforeIso?:string) {
       candidate.id,
       candidate.profile_id,
       (candidate.status = 'running'::background_job_status) AS reclaimed,
-      ((candidate.type = 'react_to_save'::background_job_type
-        AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${SAVE_REACTION_FRESH_SECONDS} || ' seconds')::interval)
-      OR (candidate.type IN ('enrich_attachment'::background_job_type, 'derive_signals'::background_job_type, 'refresh_top_of_mind'::background_job_type)
+      -- 2: a save's reaction someone is watching for; 1: a new account's
+      -- first read; 0: everything else. A reaction still comes first.
+      (CASE WHEN candidate.type = 'react_to_save'::background_job_type
+        AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${SAVE_REACTION_FRESH_SECONDS} || ' seconds')::interval THEN 2
+      WHEN (candidate.type IN ('enrich_attachment'::background_job_type, 'derive_signals'::background_job_type, 'refresh_top_of_mind'::background_job_type)
         AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${FIRST_READ_FRESH_SECONDS} || ' seconds')::interval
         AND EXISTS (
           SELECT 1 FROM profiles AS owner JOIN accounts AS account ON account.id = owner.account_id
           WHERE owner.id = candidate.profile_id
             AND account.onboarding_completed_at IS NULL
             AND account.created_at <= ${nowIso}::timestamptz
-            AND account.created_at > ${nowIso}::timestamptz - (${FIRST_READ_NEW_ACCOUNT_MINUTES} || ' minutes')::interval))) AS waited_on,
+            AND account.created_at > ${nowIso}::timestamptz - (${FIRST_READ_NEW_ACCOUNT_MINUTES} || ' minutes')::interval)) THEN 1
+      ELSE 0 END) AS waited_on,
       turn.last_started,
       candidate.run_after,
       candidate.created_at
