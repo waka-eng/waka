@@ -1837,7 +1837,13 @@ button.jar-tile-face,
 .jar-principle-share .jar-share-primary { background:var(--w-ink); border-color:var(--w-ink); color:var(--moon-ground); font-weight:500; }
 
 /* THE FOUR LOOKS, as small cards at the card's own proportions. */
-.jar-share-looks { display:flex; gap:var(--sp-12); justify-content:center; align-items:flex-end; margin-block:var(--sp-4); }
+/* ON THE COLUMN'S EDGE (design audit, 2026-12-06). The looks were centred in
+   the controls column while the name, Edit and Customize start at its left
+   edge, so on a desk the row stood ~40px in from everything under it. It
+   starts on the edge now. The edge is the press target's, not the swatch's:
+   the chosen look draws its frame round the whole target, and pulling the
+   row out past the column cut that frame off on a phone. */
+.jar-share-looks { display:flex; gap:var(--sp-12); justify-content:flex-start; align-items:flex-end; margin-block:var(--sp-4); }
 .jar-thing-share .jar-share-look,
 .jar-principle-share .jar-share-look { display:grid; place-items:center; min-width:var(--sp-44); min-height:var(--sp-44); padding:var(--sp-4); border:1px solid transparent; border-radius:var(--sp-8); opacity:.55; transition:opacity .2s var(--ease-settle), border-color .2s var(--ease-settle); }
 .jar-share-look:hover,.jar-share-look:focus-visible { opacity:.85; }
