@@ -29,7 +29,8 @@ export function renderPrincipleDistillContext(input:DistillPrinciplesInput){
      verbatim — so attacker-controlled page text can shape a statement that
      carries a delimiter, and this prompt writes the principles. */
   for(const signal of input.signals)sections.push(fence('signal',[`id: ${signal.id}`,`statement: ${signal.statement}`,
-    `evidence: ${signal.evidenceCount} captures, first ${signal.firstEvidenceAt?.toISOString().slice(0,10)??'unknown'}, last ${signal.lastEvidenceAt?.toISOString().slice(0,10)??'unknown'}, selected into ${signal.tomAppearances} top-of-mind versions`].join('\n')));
+    `evidence: ${signal.evidenceCount} captures, first ${signal.firstEvidenceAt?.toISOString().slice(0,10)??'unknown'}, last ${signal.lastEvidenceAt?.toISOString().slice(0,10)??'unknown'}, selected into ${signal.tomAppearances} top-of-mind versions`,
+    ...(signal.episodes!==undefined?[`endurance: fed in ${signal.episodes} separate stretches, came back after going quiet ${signal.returns??0} times`]:[])].join('\n')));
   if(input.firstPrinciple && input.firstSaveExcerpts){
     for(const excerpt of input.firstSaveExcerpts)sections.push(fence('source excerpt',JSON.stringify(excerpt)));
   }
@@ -48,7 +49,12 @@ export function renderPrincipleDistillContext(input:DistillPrinciplesInput){
  * Standing context is advisory only: matching must still check the full set. */
 export function selectPrincipleInput(input:DistillPrinciplesInput,focusIds:ReadonlySet<string>=new Set()):DistillPrinciplesInput{
   const span=(row:DistillPrinciplesInput['signals'][number])=>Math.max(0,(row.lastEvidenceAt?.getTime()??0)-(row.firstEvidenceAt?.getTime()??0));
-  const ordered=[...input.signals].sort((a,b)=>b.tomAppearances-a.tomAppearances||span(b)-span(a)||b.evidenceCount-a.evidenceCount||a.id.localeCompare(b.id));
+  /* ENDURANCE FIRST (founder, 2026-12-06: "each topic as it reaches certain
+     x and y … becomes top of mind or principle"): a signal that came back
+     after going quiet, in more separate stretches, is the likelier principle;
+     surviving the board, span and volume break ties. */
+  const ordered=[...input.signals].sort((a,b)=>(b.returns??0)-(a.returns??0)||(b.episodes??0)-(a.episodes??0)||
+    b.tomAppearances-a.tomAppearances||span(b)-span(a)||b.evidenceCount-a.evidenceCount||a.id.localeCompare(b.id));
   const focused=ordered.filter(row=>focusIds.has(row.id)),background=ordered.filter(row=>!focusIds.has(row.id));
   const chosen=[...focused.slice(0,24),...background];
   chosen.push(...focused.slice(24));

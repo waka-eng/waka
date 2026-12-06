@@ -407,6 +407,11 @@ export interface PrincipleDistillSignal {
   firstEvidenceAt: Date | null;
   lastEvidenceAt: Date | null;
   tomAppearances: number;
+  /** THE TIME AXIS (`signal-trajectory.ts`): separate stretches the signal
+      was fed in, and how many times it came back after going quiet while
+      the person kept saving other things. Endurance, not volume. */
+  episodes?: number;
+  returns?: number;
 }
 
 export interface DistillPrinciplesInput {
