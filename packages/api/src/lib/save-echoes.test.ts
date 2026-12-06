@@ -4,7 +4,7 @@
  * WHAT THIS MOCKS, AND WHY (gate G6): nothing. Both readings are pure. */
 import { describe, expect, it } from 'vitest';
 
-import { agoWords, ECHO_MIN_AGE_DAYS, pickEchoes, SAVE_ECHO_LIMIT } from './save-echoes.js';
+import { agoWords, cameBack, ECHO_MIN_AGE_DAYS, pickEchoes, SAVE_ECHO_LIMIT } from './save-echoes.js';
 
 const NOW = new Date('2026-12-06T12:00:00Z');
 const ago = (days: number) => new Date(NOW.getTime() - days * 86_400_000);
@@ -22,5 +22,24 @@ describe('an echo is an older save that came back', () => {
     }
     expect(agoWords(90)).toEqual({ en: 'a couple of months ago', ko: '두어 달 전' });
     expect(agoWords(400).en).toBe('about a year ago');
+  });
+});
+
+describe('it came back only after a real quiet', () => {
+  const echoAt = ago(80);
+  const busy = [ago(70), ago(60), ago(50), ago(40)];
+
+  it('came back when nothing like it was saved since and the person kept saving other things', () => {
+    expect(cameBack(echoAt, NOW, [{ id: 'echo', createdAt: echoAt }], busy)).toBe(true);
+  });
+
+  it('did not come back when something like it was saved in between', () => {
+    expect(cameBack(echoAt, NOW, [{ id: 'last-week', createdAt: ago(7) }], busy)).toBe(false);
+  });
+
+  it('did not come back when the person was simply away', () => {
+    expect(cameBack(echoAt, NOW, [], [])).toBe(false);
+    /* Three saves in one evening are one stretch, not a life going on. */
+    expect(cameBack(echoAt, NOW, [], [ago(50), ago(50.01), ago(50.02)])).toBe(false);
   });
 });

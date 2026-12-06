@@ -44,7 +44,7 @@ export interface SaveReactionGateContext {
   recent: Array<{ id: string; savedOn: string; ago?: { en: string; ko: string } }>;
   /** Older saves offered as echoes (`save-echoes.ts`), with how long ago
       each was saved, in the only words the line may use to say so. */
-  echoes?: Array<{ id: string; ago: { en: string; ko: string } }>;
+  echoes?: Array<{ id: string; ago: { en: string; ko: string }; cameBack?: boolean }>;
   /** Saves this profile made before this one; defaults to `recent.length`. */
   earlierCount?: number;
 }
@@ -165,6 +165,10 @@ const RECURS = /\banother\b|\bagain\b|\bonce more\b|\bkeeps? (?:coming|showing) 
    a model's own "a year ago" is a date it does not have. */
 const AGO = /\b(?:(?:days?|weeks?|months?|years?|a while|ages)\s+ago|last\s+(?:week|month|year|spring|summer|autumn|fall|winter)|back in|long ago)\b|(?:주|달|개월|년|해)\s*(?:쯤|도\s*더)?\s*전|지난\s*(?:주|달|해|봄|여름|가을|겨울)|오래\s*전/iu;
 
+/* "It came back" claims a return: a forgetting, then the subject again
+   (`cameBack` in save-echoes.ts). Said only of a cited echo that did. */
+const RETURN_CLAIM = /\b(?:came|comes|is|it's|its) back\b|\bback again\b|\breturn(?:s|ed|ing)?\b|돌아왔|돌아온|돌아와/iu;
+
 const sentences = (line: string) => line.split(/(?<=[.!?？。])\s+/u).map(part => part.trim()).filter(Boolean);
 
 /**
@@ -199,6 +203,7 @@ export function gateSaveReaction(result: { line: string; anchor?: string; connec
   /* The words for when, of each echo the line cites. */
   const citedAgo = [...context.recent, ...context.echoes ?? []].filter(row => row.ago && cited.includes(row.id.toLowerCase()))
     .flatMap(row => [row.ago!.en, row.ago!.ko]).map(words => words.toLowerCase());
+  const citedReturn = (context.echoes ?? []).some(row => row.cameBack && cited.includes(row.id.toLowerCase()));
   const saysCitedAgo = (sentence: string) => citedAgo.some(words => sentence.toLowerCase().includes(words));
   const total = cited.length + 1;
   const earlier = context.earlierCount ?? context.recent.length;
@@ -208,6 +213,7 @@ export function gateSaveReaction(result: { line: string; anchor?: string; connec
       && !(n === total || !strict && cited.length > 0 && n === cited.length))) return false;
     if (monthsIn(sentence).some(token => !saysWord(context.ground, token))) return false;
     if (AGO.test(sentence) && !saysCitedAgo(sentence) && !AGO.test(context.ground)) return false;
+    if (RETURN_CLAIM.test(sentence) && !citedReturn && !RETURN_CLAIM.test(context.ground)) return false;
     if (!cited.length && RECURS.test(sentence) && !RECURS.test(context.ground)) return false;
     /* "Your first one about X" is true only of a first save. */
     if (FIRST_CLAIM.test(sentence) && !FIRST_CLAIM.test(context.ground) && earlier > 0) return false;
