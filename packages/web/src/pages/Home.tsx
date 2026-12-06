@@ -277,6 +277,7 @@ import "../styles/home.css";
    bring its sheet. */
 import "../styles/chat.css";
 import { PAGE_LEAVING_EVENT, veilElement, whenVeiled } from '../lib/veil';
+import { linkSite } from '../lib/compose-blocks';
 
 /**
  * How many dates the dial will list before it rolls up a grain — days to
@@ -5278,7 +5279,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const closeAfterSave = useRef(false);
   /* (Where the share may be offered: your own wall, not an agent's, and not
      while home is still opening onto an agent's wall from its address.) */
-  const [offeredShare, setOfferedShare] = useState<{ text: string; link: boolean; preview: string; fromBookmarklet: boolean } | null>(null);
+  const [offeredShare, setOfferedShare] = useState<{ text: string; site: string | null; preview: string; fromBookmarklet: boolean } | null>(null);
   /** THE READING'S PLACE IS FREE: nothing else is speaking and the creature is
       on its reading line. An introduction, the week's offer and the reading
       take it in that order, each derived from this one rule. */
@@ -5302,7 +5303,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const { text, url } = sharedText(payload);
     if (!text) return;
     const words = text.split('\n')[0]!.trim();
-    setOfferedShare({ text, link: Boolean(url), preview: words.length > 120 ? `${words.slice(0, 119)}…` : words,
+    /* THE PAGE COMES ALONG, AND SAYS SO (audit, 2026-12-06): "Just save it"
+       keeps the address too, so under the quoted words the bubble names the
+       site it is from, unless the quote already is the address. */
+    setOfferedShare({ text, site: url && words !== url ? linkSite(url) : null, preview: words.length > 120 ? `${words.slice(0, 119)}…` : words,
       fromBookmarklet: payload.via === 'bookmarklet' && Boolean(window.opener) });
   }, [phase, memoryScope, composerDraft.ready, standingAsAgent, storageScope?.profileId]);
   /** "Add a note": only now does the share reach the notepad and its draft. */
@@ -10585,6 +10589,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               <span className="jar-char-bubble-body">
                 <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldShareArrived')} /></span>
                 <span className="jar-char-bubble-of">“{offeredShare.preview}”</span>
+                {offeredShare.site ? <span className="jar-char-bubble-of waka-share-site">{offeredShare.site}</span> : null}
                 <span className="jar-char-bubble-acts">
                   {!draft.trim() && !composerDraft.draft.media.length
                     ? <button type="button" className="jar-char-bubble-act" onClick={saveOfferedShare}>{say('worldShareThatsAll')}</button> : null}

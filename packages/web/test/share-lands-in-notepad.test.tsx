@@ -91,6 +91,18 @@ it('keeps the share in one press on Just save it, with the words it came with', 
   expect(JSON.stringify(created.calls[0])).toContain('https://example.com/post');
 });
 
+it('names the site a shared page is from, and does not repeat an address already quoted', async () => {
+  share('a line someone sent me', 'https://www.example.com/post');
+  world = await mountWorld(FACTS); await settle();
+  const site = () => world.container.querySelector('.jar-char-bubble .waka-share-site')?.textContent ?? null;
+  expect(site(), 'Just save it keeps the page too, so the offer says which').toBe('example.com');
+  await act(async () => world.unmount());
+  share('https://example.com/post');
+  world = await mountWorld(FACTS); await settle();
+  expect(bubbleText()).toContain('https://example.com/post');
+  expect(site(), 'the address said twice').toBeNull();
+});
+
 it('offers no one-press save while the notepad holds words of its own', async () => {
   world = await mountWorld(FACTS, { initialEntries: ['/?compose=1'] }); await settle();
   const typed = field()!;
