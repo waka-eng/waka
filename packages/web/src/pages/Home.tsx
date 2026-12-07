@@ -8523,6 +8523,16 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       {/* The header's "<" is the way out (nav system R2). */}
                       {say('worldPrincipleUnavailable')}
                     </p>:null}
+                    {/* AN EMPTIED SKY SAYS HOW IT FILLS (design audit,
+                        2026-12-07; the 08-31 audit's open question). The sky
+                        is reached by opening a principle, but the last one
+                        removed while standing here, or an old link, left a
+                        dark screen with only the way back. It says what the
+                        Principles page says while it waits, in the same words. */}
+                    {here && principlesRead && principles.length === 0 && !pick ? <>
+                      <p className="jar-values-eyebrow jar-label">{say("worldPrinciplesShortcut")}</p>
+                      <p className="jar-values-lead jar-values-empty">{say("worldGroundNone")}</p>
+                    </> : null}
                     {here && principles.length > 0 ? (
                       <>
                         {/* THE LAYER, NOT THE NAME — the same ruling the board

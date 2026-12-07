@@ -227,6 +227,19 @@ it('steps the bar away in the sky so its way back can be pressed',async()=>{
   expect(new URLSearchParams(location.search).get('open')).toBe('principles');
 });
 
+/* AN EMPTIED SKY SAYS HOW IT FILLS (design audit, 2026-12-07): with no
+   principle, the sky was a dark screen with only its way back. It says what
+   the Principles page says while it waits, and the list is gone. */
+it('says how the first principle forms when the sky has none',async()=>{
+  world=await mountWorld(FACTS,{initialEntries:['/?view=sky'],routerTools:<RouterTools/>});await settle();
+  expect(world.container.querySelector('.jar-values-empty')?.textContent).toBe('Your first principle forms from what keeps coming back in your saves.');
+  expect(world.container.querySelector('.jar-principles-list')).toBeNull();
+  world.unmount();
+  principleState.rows=[{id:'principle-one',statement:'Leave room for thought.',type:'maxim',state:'held',origin:'declared',rank:0,locked:true,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]}];
+  world=await mountWorld(FACTS,{initialEntries:['/?view=sky'],routerTools:<RouterTools/>});await settle();
+  expect(world.container.querySelector('.jar-values-empty'),'the waiting line stood over a held principle').toBeNull();
+});
+
 /* Review: `inSky` waits for half-way up, so a sky already partly on screen was
    unreachable. Reachable the moment ANY of it is in frame. */
 it('makes the sky reachable as soon as any of it is in frame, before half-way',async()=>{

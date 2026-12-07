@@ -1327,6 +1327,13 @@
 /* The layer names itself over the set — the board's TOP OF MIND ruling,
    applied standing in the sky, where the signpost that names the place is
    hidden. */
+/* The emptied sky's one sentence (2026-12-07): the lead's voice, at a
+   reading width, a step under the layer's name. */
+.jar-values-empty {
+  max-width: 26ch;
+  margin: var(--sp-16) auto 0;
+  padding: 0 var(--sp-20);
+}
 .jar-values-eyebrow {
   margin: 0 0 var(--sp-24);
   color: var(--jar-faint);
