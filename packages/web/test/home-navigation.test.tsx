@@ -212,6 +212,21 @@ it('keeps the sky out of reach until you stand in it',async()=>{
   expect(own()?.hasAttribute('inert')).toBe(false);
 });
 
+/* THE SKY'S WAY BACK, NOT UNDER THE BAR (design audit, 2026-12-07, Law 2):
+   standing in the sky, its "<" back to Principles stands on the bar's line,
+   and on a phone the bar's row lay over it. The bar steps away there; the
+   "<" is pressed and takes you back to Principles. */
+it('steps the bar away in the sky so its way back can be pressed',async()=>{
+  world=await mountWorld(FACTS,{initialEntries:['/?view=sky'],routerTools:<RouterTools/>});await settle();
+  const bar=world.container.querySelector('.waka-home-bar');
+  expect(bar?.classList.contains('waka-home-bar--away'),'the bar stood live beside the way back').toBe(true);
+  expect(bar?.hasAttribute('inert')).toBe(true);
+  const back=world.container.querySelector<HTMLButtonElement>('.waka-surface-strip .waka-surface-foot .waka-back')!;
+  expect(back,'the sky has its way back').not.toBeNull();
+  await act(async()=>back.click());await settle();
+  expect(new URLSearchParams(location.search).get('open')).toBe('principles');
+});
+
 /* Review: `inSky` waits for half-way up, so a sky already partly on screen was
    unreachable. Reachable the moment ANY of it is in frame. */
 it('makes the sky reachable as soon as any of it is in frame, before half-way',async()=>{

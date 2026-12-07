@@ -205,7 +205,10 @@ export function DaysPin({ month, now, locale, onDay, finding = false, chips }: {
  */
 export function useHeldGround(node: HTMLElement | null, edge: "top" | "bottom" = "top", refresh = ""): void {
   useEffect(() => {
-    const scroller = node?.closest<HTMLElement>("[data-jar-surface]");
+    /* The surface it stands on, or a list that scrolls on its own inside a
+       place with no surface (the sky's principles, `data-held-scroller`),
+       which may be the node itself. */
+    const scroller = node?.closest<HTMLElement>("[data-held-scroller], [data-jar-surface]");
     if (!node || !scroller) return undefined;
     let frame = 0;
     const read = () => {

@@ -1131,12 +1131,20 @@
   list-style: none;
   margin: 0;
   padding: var(--sp-8) var(--sp-12) var(--sp-12) var(--sp-2);
-  max-height: min(48dvh, 460px);
+  /* TALLER, AND SAYING WHEN THERE IS MORE (design audit, 2026-12-07): at
+     48dvh the list stopped on a whole third card with the screen's lower
+     third empty beneath it, so nine more principles read as none. It runs
+     nearer the foot now, and fades out while more is below. */
+  max-height: min(60dvh, 620px);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--jar-faint) transparent;
   text-align: left;
+}
+.jar-principles-list[data-held] {
+  -webkit-mask-image: linear-gradient(to bottom, black calc(100% - var(--sp-48)), transparent);
+  mask-image: linear-gradient(to bottom, black calc(100% - var(--sp-48)), transparent);
 }
 .jar-principles-list > li {
   position: relative;
@@ -1308,7 +1316,10 @@
   .jar-principles-list > li > .jar-values-value {
     max-width: 100%;
   }
-  .jar-principles-list { max-height: 60dvh; }
+  /* MEASURED (Playwright, 2026-12-07, at 390x664 and 375x568): the list
+     starts ~120px down; at 66dvh it ends above the way back's line on both,
+     and the next statement's first line, not only its dot, shows in the fade. */
+  .jar-principles-list { max-height: 66dvh; }
 }
 @media (prefers-reduced-motion: reduce) {
   .jar-principles-list > li { transition: none; }

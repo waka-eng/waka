@@ -17,7 +17,9 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
+import { useState } from "react";
 import { SurfaceHeader } from "../src/components/SurfaceHeader";
+import { useHeldGround } from "../src/components/ArchiveDays";
 
 let host: HTMLDivElement;
 let root: Root;
@@ -58,4 +60,30 @@ it("grounds the foot while more of the surface is below it, and not at the end",
   lay(surface, { scrollHeight: 1400, clientHeight: 664, scrollTop: 736 });
   await act(async () => { surface.dispatchEvent(new Event("scroll")); await frame(); });
   expect(foot.hasAttribute("data-held")).toBe(false);
+});
+
+/* A LIST THAT SCROLLS ON ITS OWN (design audit, 2026-12-07): the sky's
+   principles scroll inside their own box with no surface round them. Marked
+   `data-held-scroller`, the list is its own scroller and is held while more
+   of it is below, so its foot fades and nine more principles never read as
+   none. */
+function List() {
+  const [node, setNode] = useState<HTMLUListElement | null>(null);
+  useHeldGround(node, "bottom");
+  return <ul ref={setNode} data-held-scroller="1" className="list"><li /></ul>;
+}
+
+it("holds a list that scrolls by itself while more of it is below", async () => {
+  lay(HTMLUListElement.prototype as unknown as HTMLElement, { scrollHeight: 1700, clientHeight: 540, scrollTop: 0 });
+  try {
+    await act(async () => root.render(<List />));
+    const list = host.querySelector<HTMLElement>(".list")!;
+    await act(async () => { await frame(); });
+    expect(list.hasAttribute("data-held"), "more principles below").toBe(true);
+    lay(list, { scrollHeight: 1700, clientHeight: 540, scrollTop: 1160 });
+    await act(async () => { list.dispatchEvent(new Event("scroll")); await frame(); });
+    expect(list.hasAttribute("data-held"), "at the last one").toBe(false);
+  } finally {
+    for (const key of ["scrollHeight", "clientHeight", "scrollTop"]) delete (HTMLUListElement.prototype as unknown as Record<string, unknown>)[key];
+  }
 });
