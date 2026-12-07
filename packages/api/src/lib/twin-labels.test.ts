@@ -13,7 +13,7 @@ import { excerpt, parseCsv, renderTwinLabels, twinLabelsCsv, twinLabelVerdict, T
 const pair = (n: number, over: Partial<TwinPairForLabel> = {}): TwinPairForLabel => ({
   pair: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, savedAt: new Date('2026-12-01T00:00:00Z'), twinSavedAt: new Date('2026-09-02T00:00:00Z'),
   save: 'The bakery owner remembers every regular by their order.', twin: 'He built the cabin alone, one beam a weekend.',
-  saveWhy: 'someone living inside the work of their own hands', twinWhy: 'someone living inside the thing they made', whyRank: 0.95, topicRank: 0.2, ...over,
+  saveWhy: 'someone living inside the work of their own hands', twinWhy: 'someone living inside the thing they made', whyRank: 0.95, topicRank: 0.2, relation: null, ...over,
 });
 const filled = (verdicts: string[]) => {
   const rows = parseCsv(twinLabelsCsv(verdicts.map((_, n) => pair(n))));
@@ -24,7 +24,7 @@ describe('the file to label', () => {
   it('keeps a save with commas, quotes and line breaks in one cell, and leaves the verdict empty', () => {
     const awkward = 'She said, "keep it"\nand then left.';
     const [head, row] = parseCsv(twinLabelsCsv([pair(1, { save: awkward })]));
-    expect(head).toEqual(['pair', 'verdict', 'save', 'twin', 'days_apart', 'save_why', 'twin_why']);
+    expect(head).toEqual(['pair', 'verdict', 'save', 'twin', 'days_apart', 'save_why', 'twin_why', 'relation']);
     expect(row![1]).toBe('');
     expect(row![2]).toBe('She said, "keep it" and then left.');
     expect(row![4]).toBe('90');

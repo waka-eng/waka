@@ -193,7 +193,7 @@ import { loadReflectionQuestionContext } from './reflection-question-context.js'
 import { hasLiveReading, hunchWindowIds, writeHunchForProfile } from './hunches.js';
 import { writeSaveReaction } from './save-reactions.js';
 import { embeddingEchoes } from './save-echoes.js';
-import { recordWhyTwin } from './save-twins.js';
+import { checkTwinRelation, recordWhyTwin } from './save-twins.js';
 import { introductionsAvailable, matchIntroductionsForProfile, sweepIntroductionPasses, type FollowUp, type SweepResult } from './introductions.js';
 import { loadReviewQuestionContext } from './review-dialogue-context.js';
 import { reconcilePrinciplesAfterSignalLoss, refreshPrinciplesForProfile } from "./principle-generation.js";
@@ -1423,7 +1423,11 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
         beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
       /* After the line is committed, so it never waits on this: the save's
          why is embedded and its hidden twin looked for, in shadow. */
-      if (outcome === 'written') await recordWhyTwin(getDb(), { profileId: job.profileId, inspirationId: save });
+      if (outcome === 'written' && await recordWhyTwin(getDb(), { profileId: job.profileId, inspirationId: save })) {
+        /* A twin found: its relation is named and held to random pairs of
+           the person's own saves (gate G3), still in shadow. */
+        await checkTwinRelation(getDb(), provider, { profileId: job.profileId, inspirationId: save });
+      }
       return;
     }
     case "match_introductions": {

@@ -8,12 +8,12 @@
  * the older saves' vectors are written straight in, because what is under
  * test is the read, the ranking and the record, not how vectors are made.
  */
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { enableFixtureEmbedding2 } from '../../test/helpers/embedding2.js';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import { EMBEDDING_2_SPACE } from './embedding-2-space.js';
-import { recordWhyTwin } from './save-twins.js';
+import { checkTwinRelation, recordWhyTwin } from './save-twins.js';
 
 let t: TestDatabase;
 const axis = (i: number, j?: number) => Array.from({ length: 768 }, (_, k) => (k === i ? 1 : j !== undefined && k === j ? 0.2 : 0));
@@ -81,4 +81,71 @@ it('exports one person\'s pairs to label, and no one else\'s', async () => {
   const pairs = await readTwinPairs(t.db as never, mine);
   expect(pairs.map(p => p.pair)).toEqual([kept.a]);
   expect(pairs[0]).toMatchObject({ save: 'The bakery owner remembers every regular.', saveWhy: 'living inside what one made', twinWhy: 'living inside the made thing' });
+});
+
+/* THE RELATION AND ITS RANDOM-PAIR TEST (gate G3, 2026-12-07), against real
+   Postgres: the model is a stand-in returning a fixed payload, read through
+   the real `parseTwinRelation` against the saves' real rendered material,
+   and the relation's vector is chosen by hand, because what is under test
+   is the read, the draw and the record. */
+describe('the relation, in shadow', () => {
+  const relating = (payload: { relation: string; detailA: string; detailB: string }) => ({
+    relateTwin: async (input: import('./model-provider.js').TwinRelationInput) => (await import('../queue/gemini.js')).parseTwinRelation(payload, input),
+  });
+  const reasonAt = (vector: number[]) => ({ ...client, embed: async () => vector });
+  async function twinned() {
+    const profileId = await person();
+    for (let n = 0; n < 30; n += 1) await saved(profileId, 60 + n, 'an ordinary reason, about something else', axis(10 + n), axis(1, 2 + n));
+    await saved(profileId, 200, 'someone living inside the thing they made by hand', axis(0, 5), axis(300), 'He built the cabin alone, one beam a weekend.');
+    const today = await saved(profileId, 0, 'someone living inside the work of their own hands', null, axis(1), 'The bakery owner remembers every regular.');
+    expect(await recordWhyTwin(t.db as never, { profileId, inspirationId: today, client })).not.toBeNull();
+    return { profileId, today };
+  }
+  const row = async (today: string) => (await t.sql`SELECT relation, detail_save, detail_twin, random_beaten, random_pairs, relation_outcome, relation_checked_at
+    FROM save_twins WHERE inspiration_id = ${today}`)[0]!;
+
+  it('records a reason held to both saves that fits this pair over random ones as specific', async () => {
+    const { profileId, today } = await twinned();
+    const outcome = await checkTwinRelation(t.db as never, relating({ relation: 'Living inside what one made', detailA: 'every regular', detailB: 'one beam a weekend' }),
+      { profileId, inspirationId: today, client: reasonAt(axis(0)) });
+    expect(outcome).toBe('specific');
+    expect(await row(today)).toMatchObject({ relation: 'Living inside what one made', detail_save: 'every regular', detail_twin: 'one beam a weekend',
+      random_beaten: 10, random_pairs: 10, relation_outcome: 'specific' });
+  });
+
+  it('records a reason as near to every why as to these two as fitting anything', async () => {
+    const { profileId, today } = await twinned();
+    const everywhere = Array.from({ length: 768 }, () => 1);
+    expect(await checkTwinRelation(t.db as never, relating({ relation: 'Things that feel meaningful', detailA: 'bakery', detailB: 'cabin' }),
+      { profileId, inspirationId: today, client: reasonAt(everywhere) })).toBe('fits_anything');
+  });
+
+  it('records a detail missing from its save as not held, and an empty reason as none, without testing either', async () => {
+    const first = await twinned();
+    expect(await checkTwinRelation(t.db as never, relating({ relation: 'Living inside what one made', detailA: 'a quiet lake', detailB: 'cabin' }),
+      { profileId: first.profileId, inspirationId: first.today, client: reasonAt(axis(0)) })).toBe('not_held');
+    expect(await row(first.today)).toMatchObject({ relation_outcome: 'not_held', random_beaten: null });
+    const second = await twinned();
+    expect(await checkTwinRelation(t.db as never, relating({ relation: '', detailA: '', detailB: '' }),
+      { profileId: second.profileId, inspirationId: second.today, client: reasonAt(axis(0)) })).toBe('no_reason');
+  });
+
+  it('checks a twin once, and never when the twin left memory', async () => {
+    const { profileId, today } = await twinned();
+    const said = relating({ relation: 'Living inside what one made', detailA: 'every regular', detailB: 'cabin' });
+    expect(await checkTwinRelation(t.db as never, said, { profileId, inspirationId: today, client: reasonAt(axis(0)) })).toBe('specific');
+    expect(await checkTwinRelation(t.db as never, said, { profileId, inspirationId: today, client: reasonAt(axis(0)) }), 'already checked').toBeNull();
+    const other = await twinned();
+    await t.sql`UPDATE inspirations i SET memory_excluded_at = now() FROM save_twins tw WHERE tw.inspiration_id = ${other.today} AND i.id = tw.twin_id`;
+    expect(await checkTwinRelation(t.db as never, said, { profileId: other.profileId, inspirationId: other.today, client: reasonAt(axis(0)) })).toBeNull();
+  });
+
+  it('grades the test against the founder\'s labels in the report, blind', async () => {
+    const { joinTwinOutcomes, twinLabelVerdict } = await import('./twin-labels.js');
+    const { profileId, today } = await twinned();
+    await checkTwinRelation(t.db as never, relating({ relation: 'Living inside what one made', detailA: 'every regular', detailB: 'cabin' }),
+      { profileId, inspirationId: today, client: reasonAt(axis(0)) });
+    const joined = await joinTwinOutcomes(t.db as never, twinLabelVerdict(`pair,verdict\n${today},seen\nnot-a-pair,wrong\n`));
+    expect(joined.byOutcome).toEqual({ specific: { labeled: 1, seen: 1 } });
+  });
 });
