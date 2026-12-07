@@ -70,6 +70,7 @@ import { publicWebOrigin } from '../lib/public-origins';
 import { createConversation, listConversations } from "../lib/api/conversations";
 import { DialogSurface } from "../components/DialogSurface";
 import { SurfaceHeader, useNativeBack } from "../components/SurfaceHeader";
+import { useHeldGround } from "../components/ArchiveDays";
 import { PrincipleEvidence } from "../components/PrincipleEvidence";
 import { useNavigate } from "react-router-dom";
 import { useViewNavigation } from '../lib/use-view-navigation';
@@ -846,6 +847,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
    */
   const [principleMemory, setPrincipleMemory] = useState<{ profileId: string | undefined; rows: ApiPrinciple[]; read: boolean }>({ profileId: undefined, rows: [], read: false });
   const principles = principleMemory.profileId === memoryProfileId ? principleMemory.rows : [];
+  /* MORE OF THEM BELOW (design audit, 2026-12-07). The sky's list scrolls
+     inside its own box, and with many principles it stopped on a whole card
+     with nothing to say others were under it. While more is below, the list
+     is marked held and its last line fades out (home.css). */
+  const [principleList, setPrincipleList] = useState<HTMLUListElement | null>(null);
+  useHeldGround(principleList, "bottom", String(principles.length));
   const principlesRead = principleMemory.profileId === memoryProfileId && principleMemory.read;
   const acceptPrinciples = useCallback((rows: ApiPrinciple[]) => {
     if (memoryScopeRef.current?.profileId === memoryProfileId) setPrincipleMemory({ profileId: memoryProfileId, rows, read: true });
@@ -8529,7 +8536,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                         </p>
                     {/* Ranked, and the rank is the order — never a number
                         beside a statement. */}
-                    <ul className="jar-principles-list jar-principles-list--personal" role="list" aria-label={say("worldPrinciplesShortcut")} data-jar-interactive="1">
+                    <ul ref={setPrincipleList} className="jar-principles-list jar-principles-list--personal" role="list" aria-label={say("worldPrinciplesShortcut")} data-jar-interactive="1" data-held-scroller="1">
                     {[...principles]
                       .sort((a, b) => a.rank - b.rank)
                       .map((pr, i, ranked) => (
@@ -12356,7 +12363,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
           own bar stands on this line, so this one stays to fade its contents
           out where they are (and in again on Back), never reachable. */}
       {phase === 'ready' && (atNowView || (making && !viewNavigation.view?.open && !viewNavigation.view?.principleId)) && !reviewing && !savedNoteOpen && !viewNavigation.view?.sharePrinciple ? (
-        <HomeBar locale={locale} away={backgroundHidden}
+        /* NOT BESIDE THE SKY'S WAY BACK (design audit, 2026-12-07, Law 2):
+           standing in the sky, its "<" back to Principles takes the bar's
+           line, and on a phone the bar's row lay over it, so the way out
+           could not be pressed. The bar steps away in place, as it does
+           under a sheet. */
+        <HomeBar locale={locale} away={backgroundHidden || (inSky && !principlesOpen)}
           /* THE SAME PILL ON AN AGENT'S WALL, saving into the agent (nav
              system: the Kept list's "Keep a thought" was the web's one way
              to keep into an agent, and it went for this). Drawn only where
