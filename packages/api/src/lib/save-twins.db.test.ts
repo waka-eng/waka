@@ -29,8 +29,8 @@ async function person() {
   await enableFixtureEmbedding2(t, p!.id as string);
   return p!.id as string;
 }
-async function saved(profileId: string, daysAgo: number, why: string, whyVector: number[] | null, topic: number[]) {
-  const [i] = await t.sql`INSERT INTO inspirations(profile_id,text,created_at) VALUES(${profileId},'x',now() - (${daysAgo} || ' days')::interval) RETURNING id`;
+async function saved(profileId: string, daysAgo: number, why: string, whyVector: number[] | null, topic: number[], words = 'x') {
+  const [i] = await t.sql`INSERT INTO inspirations(profile_id,text,created_at) VALUES(${profileId},${words},now() - (${daysAgo} || ' days')::interval) RETURNING id`;
   await t.sql`INSERT INTO inspiration_embeddings(profile_id,inspiration_id,model,input_scope,dimensions,input_hash,embedding)
     VALUES(${profileId},${i!.id},${EMBEDDING_2_SPACE.id},'personal',768,'synthetic',${JSON.stringify(topic)}::jsonb)`;
   await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,why,why_embedding,why_embedding_model)
@@ -59,4 +59,26 @@ it('never pairs with a save that left memory', async () => {
   await t.sql`UPDATE inspirations SET memory_excluded_at = now() WHERE id = ${cabin}`;
   const today = await saved(profileId, 0, 'someone living inside the work of their own hands', null, axis(1));
   expect((await recordWhyTwin(t.db as never, { profileId, inspirationId: today, client }))?.twinId).not.toBe(cabin);
+});
+
+/* THE FILE TO LABEL (`lib/twin-labels.ts`): one person's pairs, both saves'
+   words and whys, and nothing of anyone else's or of a save that left memory. */
+it('exports one person\'s pairs to label, and no one else\'s', async () => {
+  const { readTwinPairs } = await import('./twin-labels.js');
+  const mine = await person(), theirs = await person();
+  const pairOf = async (profileId: string, words: string) => {
+    const a = await saved(profileId, 0, 'living inside what one made', axis(0), axis(1), words);
+    const b = await saved(profileId, 120, 'living inside the made thing', axis(0), axis(2));
+    await t.sql`INSERT INTO save_twins(profile_id,inspiration_id,twin_id,why_similarity,topic_similarity,why_rank,topic_rank,candidates)
+      VALUES(${profileId},${a},${b},0.9,0.1,0.95,0.2,30)`;
+    return { a, b };
+  };
+  const kept = await pairOf(mine, 'The bakery owner remembers every regular.');
+  const left = await pairOf(mine, 'A save that left memory.');
+  await t.sql`UPDATE inspirations SET memory_excluded_at = now() WHERE id = ${left.b}`;
+  await pairOf(theirs, 'Someone else\'s save.');
+
+  const pairs = await readTwinPairs(t.db as never, mine);
+  expect(pairs.map(p => p.pair)).toEqual([kept.a]);
+  expect(pairs[0]).toMatchObject({ save: 'The bakery owner remembers every regular.', saveWhy: 'living inside what one made', twinWhy: 'living inside the made thing' });
 });

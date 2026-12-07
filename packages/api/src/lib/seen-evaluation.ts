@@ -28,6 +28,8 @@
  */
 import { sql } from 'drizzle-orm';
 
+import { renderTwinLabels, type TwinLabelVerdict } from './twin-labels.js';
+
 export type SeenLabel = 'seen' | 'generic' | 'wrong';
 export const SEEN_LABELS: readonly SeenLabel[] = ['seen', 'generic', 'wrong'];
 /** One real moment among four decoys. */
@@ -210,7 +212,7 @@ const num = (value: number | null, digits = 2) => (value === null ? '—' : valu
 
 /** The week as markdown: numbers for the founder, never a save's words. */
 export function renderSeenReport(week: SeenWeek, extras: {
-  judges?: ReturnType<typeof judgeKappas>; lineups?: ReturnType<typeof lineupResults>;
+  judges?: ReturnType<typeof judgeKappas>; lineups?: ReturnType<typeof lineupResults>; twins?: TwinLabelVerdict;
 } = {}): string {
   const day = (d: Date) => d.toISOString().slice(0, 10);
   const lines = [`# Seen, ${day(week.from)} to ${day(week.to)}`, ''];
@@ -228,6 +230,7 @@ export function renderSeenReport(week: SeenWeek, extras: {
     `Accounts started in the four weeks before and during this one: ${week.firstTrue.accountsStarted}; reached a "true": ${week.firstTrue.reachedTrue}; median days to it: ${num(week.firstTrue.medianDays, 1)}.`);
   lines.push('', '## Hidden twins, in shadow', '',
     `Pairs found: ${week.twins.pairs}, for ${week.twins.profiles} people. Nothing says them yet; label them seen, generic or wrong before any is.`);
+  if (extras.twins) lines.push(...renderTwinLabels(extras.twins));
   if (extras.judges) {
     lines.push('', '## Judges against the founder', '', '| Judge | Items | Kappa | Keep? |', '|---|---|---|---|');
     for (const j of extras.judges) lines.push(`| ${j.judge} | ${j.items} | ${num(j.kappa)} | ${j.kappa === null ? '—' : j.kappa >= JUDGE_KAPPA_FLOOR ? 'keep' : 'reprompt or retire'} |`);

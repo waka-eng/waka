@@ -5,10 +5,11 @@
  * env file is loaded; no save's words are read or printed.
  *
  *   DB_CONNECTION_URL=... npx tsx scripts/weekly-seen-report.ts \
- *     [--to 2026-12-07] [--labels labels.csv] [--lineups lineups.csv] [--out report.md]
+ *     [--to 2026-12-07] [--labels labels.csv] [--lineups lineups.csv] [--twin-labels twins.csv] [--out report.md]
  *
  * labels.csv: id,founder,<judge>,...  (each cell seen | generic | wrong)
  * lineups.csv: design,hits,trials
+ * twins.csv: the file `scripts/twin-labels.ts` wrote, its verdict column filled
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
@@ -16,12 +17,13 @@ import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 
 import { judgeKappas, lineupResults, readSeenWeek, renderSeenReport } from "../src/lib/seen-evaluation.js";
+import { twinLabelVerdict } from "../src/lib/twin-labels.js";
 
 const { values } = parseArgs({ options: {
-  to: { type: "string" }, labels: { type: "string" }, lineups: { type: "string" }, out: { type: "string" }, help: { type: "boolean" },
+  to: { type: "string" }, labels: { type: "string" }, lineups: { type: "string" }, "twin-labels": { type: "string" }, out: { type: "string" }, help: { type: "boolean" },
 } });
 if (values.help) {
-  console.log("weekly-seen-report [--to YYYY-MM-DD] [--labels labels.csv] [--lineups lineups.csv] [--out report.md]\nRequires explicit DB_CONNECTION_URL. Read-only connection. Prints ids-free counts only.");
+  console.log("weekly-seen-report [--to YYYY-MM-DD] [--labels labels.csv] [--lineups lineups.csv] [--twin-labels twins.csv] [--out report.md]\nRequires explicit DB_CONNECTION_URL. Read-only connection. Prints ids-free counts only.");
 } else {
   if (!process.env.DB_CONNECTION_URL) throw new Error("Set DB_CONNECTION_URL explicitly; no env file is loaded");
   const to = values.to ? new Date(`${values.to}T00:00:00Z`) : new Date();
@@ -33,6 +35,7 @@ if (values.help) {
     const report = renderSeenReport(week, {
       judges: values.labels ? judgeKappas(readFileSync(values.labels, "utf8")) : undefined,
       lineups: values.lineups ? lineupResults(readFileSync(values.lineups, "utf8")) : undefined,
+      twins: values["twin-labels"] ? twinLabelVerdict(readFileSync(values["twin-labels"], "utf8")) : undefined,
     });
     if (values.out) writeFileSync(values.out, report); else process.stdout.write(report);
   } finally {
