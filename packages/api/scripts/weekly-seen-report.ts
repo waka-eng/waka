@@ -17,7 +17,7 @@ import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 
 import { judgeKappas, lineupResults, readSeenWeek, renderSeenReport } from "../src/lib/seen-evaluation.js";
-import { twinLabelVerdict } from "../src/lib/twin-labels.js";
+import { joinTwinOutcomes, twinLabelVerdict } from "../src/lib/twin-labels.js";
 
 const { values } = parseArgs({ options: {
   to: { type: "string" }, labels: { type: "string" }, lineups: { type: "string" }, "twin-labels": { type: "string" }, out: { type: "string" }, help: { type: "boolean" },
@@ -31,11 +31,12 @@ if (values.help) {
   const from = new Date(to.getTime() - 7 * 24 * 60 * 60 * 1000);
   const client = postgres(process.env.DB_CONNECTION_URL, { max: 1, prepare: false, connection: { default_transaction_read_only: true } });
   try {
-    const week = await readSeenWeek(drizzle(client), from, to);
+    const db = drizzle(client);
+    const week = await readSeenWeek(db, from, to);
     const report = renderSeenReport(week, {
       judges: values.labels ? judgeKappas(readFileSync(values.labels, "utf8")) : undefined,
       lineups: values.lineups ? lineupResults(readFileSync(values.lineups, "utf8")) : undefined,
-      twins: values["twin-labels"] ? twinLabelVerdict(readFileSync(values["twin-labels"], "utf8")) : undefined,
+      twins: values["twin-labels"] ? await joinTwinOutcomes(db, twinLabelVerdict(readFileSync(values["twin-labels"], "utf8"))) : undefined,
     });
     if (values.out) writeFileSync(values.out, report); else process.stdout.write(report);
   } finally {

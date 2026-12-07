@@ -84,8 +84,21 @@ export const saveTwins = pgTable('save_twins', {
   topicRank: real('topic_rank').notNull(),
   candidates: integer('candidates').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  /* THE RELATION AND ITS RANDOM-PAIR TEST (gate G3, 2026-12-07), in shadow:
+     the reason both saves share, a detail copied from each, how well the
+     reason fits this pair beside how many of `random_pairs` random pairs of
+     the person's own saves it fits better, and what that decided. */
+  relation: text('relation'),
+  detailSave: text('detail_save'),
+  detailTwin: text('detail_twin'),
+  relationFit: real('relation_fit'),
+  randomBeaten: integer('random_beaten'),
+  randomPairs: integer('random_pairs'),
+  relationOutcome: text('relation_outcome'),
+  relationCheckedAt: timestamp('relation_checked_at', { withTimezone: true }),
 }, (table) => ({
   pk: primaryKey({ columns: [table.profileId, table.inspirationId], name: 'save_twins_pkey' }),
+  relationOutcomeShape: check('save_twins_relation_outcome_check', sql`${table.relationOutcome} IS NULL OR ${table.relationOutcome} IN ('specific', 'fits_anything', 'not_held', 'no_reason')`),
   createdIdx: index('save_twins_created_idx').on(table.createdAt),
   inspirationFk: foreignKey({ columns: [table.profileId, table.inspirationId], foreignColumns: [inspirations.profileId, inspirations.id],
     name: 'save_twins_inspiration_fk' }).onDelete('cascade'),

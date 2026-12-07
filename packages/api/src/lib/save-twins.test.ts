@@ -2,12 +2,13 @@
  * The hidden twin's pick: near in why, far in topic, far in time, each
  * ranked within the person's own saves.
  *
- * WHAT THIS MOCKS, AND WHY (gate G6): nothing. `pickTwin` is pure over
+ * WHAT THIS MOCKS, AND WHY (gate G6): nothing. `pickTwin` and
+ * `randomPairTest` are pure over vectors,
  * similarities and dates; the database path is `save-twins.db.test.ts`.
  */
 import { describe, expect, it } from 'vitest';
 
-import { pickTwin, TWIN, type TwinCandidate } from './save-twins.js';
+import { pickTwin, randomPairTest, RELATION_TEST, TWIN, type TwinCandidate } from './save-twins.js';
 
 const now = new Date('2026-12-06T12:00:00Z');
 const daysAgo = (n: number) => new Date(now.getTime() - n * 86_400_000);
@@ -38,5 +39,37 @@ describe('the hidden twin', () => {
   it('leaves out a save with no topic vector from the ranking', () => {
     const noTopic = Array.from({ length: 40 }, (_, i) => ({ id: `n${i}`, at: daysAgo(90), whySimilarity: 0.1, topicSimilarity: null }));
     expect(pickTwin([...noTopic, { id: 'cabin', at: daysAgo(200), whySimilarity: 0.92, topicSimilarity: 0.1 }], now)).toBeNull();
+  });
+});
+
+/* ─── THE RANDOM-PAIR TEST (gate G3, 2026-12-07) ───────────────────────── */
+describe('the random-pair test', () => {
+  const D = 32;
+  const unit = (i: number, mix: Array<[number, number]> = []) => {
+    const v = Array.from({ length: D }, (_, k) => (k === i ? 1 : 0));
+    for (const [k, w] of mix) v[k] = w;
+    return v;
+  };
+  /* Twenty other whys, each on its own axis: ordinary reasons about other things. */
+  const pool = Array.from({ length: 20 }, (_, n) => unit(4 + n));
+  const pair: [number[], number[]] = [unit(0, [[1, 0.4]]), unit(1, [[0, 0.4]])];
+
+  it('passes a reason that sits with this pair and not with the rest', () => {
+    const test = randomPairTest(unit(0, [[1, 1]]), pair, pool, 'cabin');
+    expect(test).toMatchObject({ beaten: 10, pairs: 10 });
+    expect(test!.beaten).toBeGreaterThanOrEqual(RELATION_TEST.mustBeat);
+  });
+
+  it('fails a reason that fits every pair as well as this one: the horoscope', () => {
+    const everywhere = Array.from({ length: D }, () => 1);
+    const test = randomPairTest(everywhere, [unit(0), unit(1)], pool, 'cabin');
+    expect(test!.beaten).toBeLessThan(RELATION_TEST.mustBeat);
+  });
+
+  it('draws the same pairs for the same twin, and refuses a pool too small to draw from', () => {
+    const fuzzy = (n: number) => Array.from({ length: D }, (_, k) => Math.sin(n * 7 + k));
+    const noisy = Array.from({ length: 20 }, (_, n) => fuzzy(n));
+    expect(randomPairTest(fuzzy(99), pair, noisy, 'same')).toEqual(randomPairTest(fuzzy(99), pair, noisy, 'same'));
+    expect(randomPairTest(unit(0), pair, pool.slice(0, 4), 'x')).toBeNull();
   });
 });
