@@ -312,6 +312,8 @@ export function InspirationComposer(props: {
   placements?: Placement[]; onPlacements?: (update: (placements: Placement[], text: string) => Placement[]) => void;
   /** Writes into the draft's current words (see `ComposeBlocks`). */
   onTextFrom?: (update: (text: string) => { text: string; caret: number } | null) => void;
+  /** An AI chat was pasted into the note: its save records the door. */
+  onChatPasted?: () => void;
   /** The draft's identity, so a late answer for another draft is dropped. */
   draftKey?: string;
   /** Where the caret was when the page was last on screen. */
@@ -647,7 +649,7 @@ export function InspirationComposer(props: {
         The words, an optional big first line once it is a page, and every
         picture, link, recording and file where it was added. See
         `ComposeBlocks` and `lib/compose-blocks.ts`. */}
-    {props.listening ? null : <ComposeBlocks text={props.text} media={props.media} placements={props.placements} onPlacements={props.onPlacements ?? (() => undefined)} onTextFrom={props.onTextFrom} draftKey={props.draftKey} restoreCaret={props.restoreCaret} locale={props.locale} readOnly={blocked}
+    {props.listening ? null : <ComposeBlocks text={props.text} media={props.media} placements={props.placements} onPlacements={props.onPlacements ?? (() => undefined)} onTextFrom={props.onTextFrom} onChatPasted={props.onChatPasted} draftKey={props.draftKey} restoreCaret={props.restoreCaret} locale={props.locale} readOnly={blocked}
       titled={titled} actions={page}
       inputRef={props.inputRef} onText={props.onText} onKeyDown={props.onKeyDown}
       onFiles={files => { if (!blocked) props.onFiles(files); }}

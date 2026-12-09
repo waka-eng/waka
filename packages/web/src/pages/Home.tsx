@@ -5331,6 +5331,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
   }, [offeredShare, setDraft, startNewInspiration, storageScope?.profileId]);
 
   const [shareArrived, setShareArrived] = useState(false);
+  /* AN AI CHAT PASTED INTO THIS NOTE: its save records the door ('chat'),
+     forgotten as the share mark is, when the note is kept or folded away. */
+  const [chatPasted, setChatPasted] = useState(false);
+  useEffect(() => { if (!mouthOpen) setChatPasted(false); }, [mouthOpen]);
   /* THE "<" ASKS BEFORE IT LEAVES A NOTE WITH SOMETHING IN IT (founder,
      2026-11-09): Keep as draft or Discard, in the creature's bubble on the
      notepad (`LeaveAsk` in `InspirationComposer`). An empty note just leaves. */
@@ -5942,10 +5946,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
         ? [{ question: say('worldMomentAsk'), answer: why }]
         : undefined;
       /* The door, counted weekly and never shown: a note that began as a share. */
-      inspirationSave.start({ operation: 'inspiration', input: { text, kind, source: 'app', ...(shareArrived ? { arrivedVia: 'share' as const } : {}),
+      inspirationSave.start({ operation: 'inspiration', input: { text, kind, source: 'app', ...(shareArrived ? { arrivedVia: 'share' as const } : chatPasted ? { arrivedVia: 'chat' as const } : {}),
         ...(attachments.length ? { attachments } : {}), ...(reflections ? { reflections } : {}),
       },
         draft: submittedReference });
+      setChatPasted(false);
       setMomentWhy('');
       setCharSay('');
     } catch (reason) {
@@ -5955,7 +5960,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       if (composerEpoch.current === epoch) sayMouthProblem(draftProblem(reason, 'worldComposerSaveFailed'));
     }
     finally { if (composerEpoch.current === epoch) { preparingInspirationRef.current = false; setPreparingInspiration(false); setUploadingMediaId(null); } }
-  }, [inspirationSave.pending, inspirationSave.busy, inspirationSave.start, composerDraft, recording.phase, momentWhy, say, shareArrived]);
+  }, [inspirationSave.pending, inspirationSave.busy, inspirationSave.start, composerDraft, recording.phase, momentWhy, say, shareArrived, chatPasted]);
 
   /* ═══ A SHARE KEPT IN ONE PRESS (journeys audit, item 5, 2026-12-06) ═══
      "Just save it" in the bubble, beside "Add words": the share goes into the
@@ -11122,6 +11127,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           uploadingId={uploadingMediaId} error={mouthNote || (composerDraft.error ? say(composerDraft.error) : '')}
           placements={composerDraft.draft.placements} onPlacements={composerDraft.updatePlacements} draftKey={composerDraft.draft.id}
           restoreCaret={mouthCaretRef.current}
+          onChatPasted={() => setChatPasted(true)}
           onTextFrom={update => {
             /* The draft's words as they are now (dictation may have added
                some since the press that asked for this). */

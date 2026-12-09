@@ -124,7 +124,7 @@ function Page({ initial, media, readOnly = false, draftKey = 'draft-1', restoreC
   const writeText = (next: string) => { texts.push(next); now.current = { text: next, placements: remapPlacements(now.current.text, next, now.current.placements) }; setDraft(now.current); };
   /* Dictation, as the page sees it: words appended to the draft from outside. */
   speak = words => act(() => writeText(`${now.current.text}${words}`)) as unknown as void;
-  return <div className="jar-inspiration-composer"><ComposeBlocks text={draft.text} placements={draft.placements} media={media} locale="en-US" readOnly={readOnly}
+  return <div className="jar-inspiration-composer"><ComposeBlocks onChatPasted={() => { chatPastes += 1; }} text={draft.text} placements={draft.placements} media={media} locale="en-US" readOnly={readOnly}
     draftKey={draftKey} restoreCaret={restoreCaret}
     onPlacements={update => { const next = update(now.current.placements, now.current.text); placed.push(next); now.current = { ...now.current, placements: next }; setDraft(now.current); }}
     onTextFrom={update => { if (dropTextFrom) return; const next = update(now.current.text); if (next) writeText(next.text); }}
@@ -136,6 +136,7 @@ function Page({ initial, media, readOnly = false, draftKey = 'draft-1', restoreC
 }
 let shown = 0;
 /* A fresh page each time (the key), as opening the notepad is. */
+let chatPastes = 0;
 const show = (initial = '', media: InspirationDraftMedia[] = []) => act(async () => root.render(<Page key={shown += 1} initial={initial} media={media} />));
 const fields = () => [...host.querySelectorAll<HTMLTextAreaElement>('textarea')];
 const type = async (field: HTMLTextAreaElement, value: string) => act(async () => {
@@ -221,6 +222,7 @@ describe('the page, drawn', () => {
     });
     expect(texts.at(-1)).toBe('A title\nShould I take the charge nurse job?\n\n> It depends on what you want.\n> Consider the hours.');
     expect(host.querySelectorAll('.waka-compose-field--quote').length, 'the AI\'s words are not drawn as quotes').toBe(2);
+    expect(chatPastes, 'the note was not told a chat came in, so its save cannot record the door').toBeGreaterThan(0);
   });
 
   it('places pictures that arrive while it is open where the caret was, as a grid, and forgets removed ones', async () => {
