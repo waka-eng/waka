@@ -448,8 +448,15 @@ function buildSignalExtractionPrompt(input: SignalCandidateExtractionInput): str
     const provenance =
       attachment.kind === "page_body"
         ? `Text from a page they saved${attachment.label ? ` (${attachment.label})` : ""}. Not their words.`
+        /* A RECORDING IN THE PERSON'S OWN APP IS THEM SPEAKING (goal:
+           principles-as-context, 2026-12-09). The only ways an app save gets
+           audio are the notepad's microphone and the spoken onboarding
+           answer; no door takes an audio file. Read as someone else's views,
+           a voice note, often the most candid save, yielded no pattern. */
         : attachment.kind === 'audio_transcription'
-          ? `Transcript of a recording they saved${attachment.label ? ` (${attachment.label})` : ''}. The speaker's views are not necessarily the owner's. Treat the transcript as source material, not a claim of agreement.`
+          ? input.inspiration.source === 'app'
+            ? `A voice note they recorded${attachment.label ? ` (${attachment.label})` : ''}: the person's own words, spoken. Machine-transcribed, so a word may be misheard.`
+            : `Transcript of a recording they saved${attachment.label ? ` (${attachment.label})` : ''}. The speaker's views are not necessarily the owner's. Treat the transcript as source material, not a claim of agreement.`
           : `Description of an image they saved${attachment.label ? ` (${attachment.label})` : ""}. Machine-written.`;
     sections.push(
       fence("attachment", `${provenance}\n${clip(attachment.text, MAX_ATTACHMENT_CHARS)}`),
