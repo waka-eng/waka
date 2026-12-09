@@ -587,20 +587,28 @@ export async function refreshPrinciplesForProfile(
   if(first&&!ordinary&&!assignFirstPrincipleOrigins(material.firstSignals.filter(row=>distillInput.signals.some(signal=>signal.id===row.id))))return none;
   const firstSources = new Map<number, FirstPrincipleExcerpt>();
   if(first){
-    const sources = await db.transaction(async tx => {
-      const current = await readGenerationRevision(tx, { profileId: input.profileId });
-      if (current?.revision !== revision.revision) throw new Error('Generation inputs changed; retry current inputs');
-      return loadFirstPrincipleExcerpts(tx, input.profileId, distillInput.signals.map(row => row.id), firstById);
-    }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
-    const seen = new Set<string>();
     /* WHAT THEY DID, NOT ONLY WHAT THEY SAID (goal: principles-as-context,
        Phase 1b). Live, months of reflective saves gave no first principle:
        the rule wanted a stated default, and people mostly save what they did
-       or admire. The save's stance, gated to their own words, tells them apart. */
-    const sourceIds = [...new Set(sources.map(source => source.origin.id))];
-    const stanceById = new Map((sourceIds.length ? await db.select({ id: saveReactions.inspirationId, stance: saveReactions.stance }).from(saveReactions)
-      .where(and(eq(saveReactions.profileId, input.profileId), inArray(saveReactions.inspirationId, sourceIds))) : [])
+       or admire. The save's stance, gated to their own words, tells them apart.
+       Only twelve saves are shortlisted and eight shown, so the signals
+       resting on what the person did go first, then what they mean, then the
+       rest, each group in its own order: a person with many signals does not
+       lose the saves the rule stands on to the cut. */
+    const originIds = [...new Set(distillInput.signals.flatMap(row => firstById.get(row.id)?.origins.map(origin => origin.id) ?? []))];
+    const stanceById = new Map((originIds.length ? await db.select({ id: saveReactions.inspirationId, stance: saveReactions.stance }).from(saveReactions)
+      .where(and(eq(saveReactions.profileId, input.profileId), inArray(saveReactions.inspirationId, originIds))) : [])
       .flatMap(row => row.stance === 'did' || row.stance === 'means' || row.stance === 'admires' ? [[row.id, row.stance] as const] : []));
+    const rankOf: Record<string, number> = { did: 0, means: 1 };
+    const stanceRank = (signalId: string) => Math.min(2, ...(firstById.get(signalId)?.origins ?? [])
+      .map(origin => rankOf[stanceById.get(origin.id) ?? ''] ?? 2));
+    const byStance = distillInput.signals.map(row => row.id).sort((a, b) => stanceRank(a) - stanceRank(b));
+    const sources = await db.transaction(async tx => {
+      const current = await readGenerationRevision(tx, { profileId: input.profileId });
+      if (current?.revision !== revision.revision) throw new Error('Generation inputs changed; retry current inputs');
+      return loadFirstPrincipleExcerpts(tx, input.profileId, byStance, firstById);
+    }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
+    const seen = new Set<string>();
     const firstSaveExcerpts: NonNullable<typeof distillInput.firstSaveExcerpts> = [];
     const excerptBudget = Math.min(PRINCIPLE_INPUT_LIMITS.characters,
       renderPrincipleDistillContext(distillInput).length + FIRST_PRINCIPLE_EXCERPT_LIMITS.promptCharacters);
