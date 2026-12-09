@@ -25,6 +25,7 @@ import type { JudgedReading, JudgedSave, ReadingJudgeInput } from '../../package
 import { deriveSignalsForInspiration } from '../../packages/api/src/lib/signal-derivation.js';
 import { refreshTopOfMindForProfile } from '../../packages/api/src/lib/top-of-mind-synthesis.js';
 import { readCurrentHunch, writeHunchForProfile } from '../../packages/api/src/lib/hunches.js';
+import { writeSaveReaction } from '../../packages/api/src/lib/save-reactions.js';
 
 type EmbeddingClient = { readonly model: string; readonly dimensions?: number; embed(input: string): Promise<number[]> };
 
@@ -110,6 +111,10 @@ export async function runPersonaPipeline(t: TestDatabase, persona: Persona, deps
   provider: ModelProvider; embeddingClient: EmbeddingClient;
   /** The refresh's publication assessment lines, by profile id (counts and labels only). */
   assessments?: ReadonlyMap<string, Record<string, unknown>>;
+  /** Also write the creature's line after each save, as production does
+   * (`writeSaveReaction`): the context eval checks the save stance with it.
+   * Off for eval:wow, whose call counts it would change. */
+  reactions?: boolean;
 }): Promise<PipelineResult> {
   const notes: string[] = [];
   const ordered = [...persona.saves].sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
@@ -131,6 +136,14 @@ export async function runPersonaPipeline(t: TestDatabase, persona: Persona, deps
       if (result.status !== 'derived') notes.push(`derivation ${saves[index]!.ref}: ${result.status}`);
     } catch (error) {
       notes.push(`derivation ${saves[index]!.ref} failed: ${errorLine(error)}`);
+    }
+    if (deps.reactions) {
+      try {
+        const outcome = await writeSaveReaction(t.db as never, deps.provider, { profileId, inspirationId: id });
+        if (outcome !== 'written') notes.push(`reaction ${saves[index]!.ref}: ${outcome}`);
+      } catch (error) {
+        notes.push(`reaction ${saves[index]!.ref} failed: ${errorLine(error)}`);
+      }
     }
     if (index + 1 === Math.min(HUNCH_AFTER_SAVES, ordered.length)) {
       try {

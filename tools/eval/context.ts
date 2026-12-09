@@ -1,0 +1,230 @@
+/**
+ * IS A PRINCIPLE THE BEST CONTEXT? (goal: docs/goals/principles-as-context.md)
+ *
+ *     pnpm eval:context                                     # fake client, deterministic, no network
+ *     WAKA_EVAL_LIVE=1 pnpm eval:context --live --personas=maren,jiho --max-calls=350
+ *
+ * Each persona goes through the production path (tools/eval/pipeline.ts),
+ * then the production principle refresh, then `principles.md` is rendered
+ * as WAKA serves it. For each of the persona's questions
+ * (test/fixtures/wow-personas/context-questions.ts) an answerer replies three
+ * times: with the principles (P), with the newest saves cut to P's length
+ * (R), and with nothing (N). A blind judge compares P with R and P with N,
+ * each pair twice in swapped order (packages/api/src/lib/context-eval.ts).
+ *
+ * Flags: --live, --personas=a,b, --label=name, --max-calls=n (live, default 350),
+ * --stop-after=pipeline (live: run Phase 1 only), --out=dir (default work/context-eval).
+ *
+ * SAFETY: as eval:wow. Localhost database only, its own schema, dropped at the
+ * end; no env file; keys never printed; fake mode removes keys and replaces
+ * fetch with one that throws. Every paid call counts against --max-calls and
+ * the report carries the token counts the provider returned.
+ */
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const args = process.argv.slice(2);
+const flag = (name: string) => args.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
+const live = args.includes('--live');
+const refuse = (message: string): never => { console.error(`[eval:context] refused: ${message}`); process.exit(2); };
+
+if (live && process.env.WAKA_EVAL_LIVE !== '1') refuse('--live spends model calls. Set WAKA_EVAL_LIVE=1 to confirm.');
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+let databaseUrl: URL;
+try { databaseUrl = new URL(process.env.DB_CONNECTION_URL ?? ''); } catch { refuse('set DB_CONNECTION_URL to a local disposable Postgres.'); }
+if (!LOCAL_HOSTS.has(databaseUrl!.hostname)) refuse('DB_CONNECTION_URL must point at localhost.');
+if (databaseUrl!.searchParams.has('options')) refuse('DB_CONNECTION_URL must not carry options; the run sets its own schema.');
+
+/* TOKENS, FROM THE PROVIDER'S OWN COUNT. `recordModelUsage` writes one JSON
+   line per call to stdout; the run sums them by model and keeps them off
+   the console. */
+const usage: Record<string, { calls: number; input: number; output: number; reasoning: number }> = {};
+{
+  const write = process.stdout.write.bind(process.stdout);
+  process.stdout.write = ((chunk: unknown, ...rest: unknown[]) => {
+    const text = typeof chunk === 'string' ? chunk : '';
+    if (text.startsWith('{"event":"model_usage"')) {
+      try {
+        const row = JSON.parse(text) as { model?: string; Provider?: string; inputTokens?: number | null; outputTokens?: number | null; reasoningTokens?: number | null };
+        const key = row.model ?? row.Provider ?? 'other';
+        const entry = usage[key] ??= { calls: 0, input: 0, output: 0, reasoning: 0 };
+        entry.calls += 1; entry.input += row.inputTokens ?? 0; entry.output += row.outputTokens ?? 0; entry.reasoning += row.reasoningTokens ?? 0;
+      } catch { /* not ours */ }
+      return true;
+    }
+    return (write as (...a: unknown[]) => boolean)(chunk, ...rest);
+  }) as typeof process.stdout.write;
+  const verbose = args.includes('--verbose');
+  const quiet = (out: (...line: unknown[]) => void) => (...line: unknown[]) => {
+    if (!verbose && typeof line[0] === 'string' && /^\[(?:performance-stage|top-of-mind|openrouter|model-usage|principle|principles|signal|hunch)/u.test(line[0])) return;
+    out(...line);
+  };
+  console.log = quiet(console.log.bind(console));
+  console.info = quiet(console.info.bind(console));
+}
+
+process.env.NODE_ENV = 'test';
+process.env.WAKA_BACKGROUND_JOB_AUTODRAIN = '0';
+delete process.env.WAKA_BACKGROUND_WORKER_FUNCTION;
+delete process.env.AWS_LAMBDA_FUNCTION_NAME;
+if (!live) {
+  for (const key of ['OPENAI_API_KEY', 'OPENROUTER_API_KEY', 'GEMINI_API_KEY', 'ANTHROPIC_API_KEY']) delete process.env[key];
+  globalThis.fetch = (async () => { throw new Error('fake mode makes no network calls'); }) as typeof fetch;
+}
+
+const { createTestDatabase } = await import('../../packages/api/test/helpers/db.js');
+const { personas, saveWords } = await import('../../packages/api/test/fixtures/wow-personas/index.js');
+const { contextQuestions } = await import('../../packages/api/test/fixtures/wow-personas/context-questions.js');
+const eval_ = await import('../../packages/api/src/lib/context-eval.js');
+const { refreshPrinciplesForProfile } = await import('../../packages/api/src/lib/principle-generation.js');
+const { loadPrincipleViews, renderPrinciplesMarkdown } = await import('../../packages/api/src/routes/principles.js');
+const { errorLine, runPersonaPipeline } = await import('./pipeline.js');
+const { createFakeEmbeddingClient, createFakeModelProvider } = await import('./fake-model.js');
+type ModelProvider = import('../../packages/api/src/lib/model-provider.js').ModelProvider;
+type Prompt = import('../../packages/api/src/lib/context-eval.js').Prompt;
+type ComparisonResult = import('../../packages/api/src/lib/context-eval.js').ComparisonResult;
+type ContextPersonaRun = import('../../packages/api/src/lib/context-eval.js').ContextPersonaRun;
+
+const requested = flag('personas')?.split(',').filter(Boolean);
+if (requested?.some(id => !personas.some(persona => persona.id === id))) refuse(`unknown persona; known: ${personas.map(p => p.id).join(', ')}`);
+const selected = requested ? personas.filter(persona => requested.includes(persona.id)) : [...personas];
+const label = flag('label') ?? (live ? 'live' : 'fake');
+if (!/^[a-z0-9-]+$/u.test(label)) refuse('--label may use a to z, 0 to 9 and hyphens only');
+const pipelineOnly = flag('stop-after') === 'pipeline';
+
+let calls = 0;
+let callLimit = Number.POSITIVE_INFINITY;
+const spend = () => { if (calls >= callLimit) throw new Error(`call cap of ${callLimit} reached`); calls += 1; };
+const capped = (provider: ModelProvider): ModelProvider => new Proxy(provider, { get(target, key, receiver) {
+  const value = Reflect.get(target, key, receiver);
+  if (typeof value !== 'function') return value;
+  return async (...input: unknown[]) => { spend(); return (value as (...a: unknown[]) => unknown).apply(target, input); };
+} });
+
+let provider: ModelProvider;
+let embeddingClient: ReturnType<typeof createFakeEmbeddingClient> | { model: string; dimensions: number; embed(input: string): Promise<number[]> };
+let ask: (role: 'answer' | 'judge', prompt: Prompt) => Promise<unknown>;
+let pipelineName: string;
+
+if (live) {
+  callLimit = Number(flag('max-calls') ?? '350');
+  if (!Number.isInteger(callLimit) || callLimit < 1) refuse('--max-calls must be a positive integer');
+  const { default: profile } = await import('../../infra/model-profile.json', { with: { type: 'json' } });
+  process.env.WAKA_GENERATION_PROVIDER ||= profile.WAKA_GENERATION_PROVIDER;
+  if (process.env.WAKA_GENERATION_PROVIDER !== 'openai') refuse('this eval speaks to the OpenAI road only (infra/model-profile.json)');
+  const { getDefaultModelProvider } = await import('../../packages/api/src/lib/model-provider.js');
+  const { callOpenAi } = await import('../../packages/api/src/lib/openai-http.js');
+  const { GPT_SOL, GPT_TERRA } = await import('../../packages/api/src/lib/model-routing.js');
+  provider = capped(await getDefaultModelProvider().catch((error: unknown) => refuse(error instanceof Error ? error.message : "no model provider")));
+  embeddingClient = createFakeEmbeddingClient(); // matching by hashed words: the live embedding road is not what is under test
+  /* The answerer is the everyday model; the judge the strongest. */
+  ask = async (role, prompt) => {
+    spend();
+    return callOpenAi({ model: role === 'judge' ? GPT_SOL : GPT_TERRA, store: false, stream: false,
+      reasoning: { effort: role === 'judge' ? 'medium' : 'low' }, max_output_tokens: role === 'judge' ? 1024 : 768,
+      text: { format: { type: 'json_object' } },
+      input: [{ role: 'system', content: [{ type: 'input_text', text: prompt.system }] },
+        { role: 'user', content: [{ type: 'input_text', text: prompt.user }] }] }, role === 'judge' ? 'context judge' : 'context answer');
+  };
+  pipelineName = 'production provider (openai), embeddings: hash; answerer terra, judge sol';
+} else {
+  provider = createFakeModelProvider();
+  embeddingClient = createFakeEmbeddingClient();
+  /* Fake answers repeat the first line of their context; the fake judge
+     prefers the answer sharing more of the hidden truths' marker words. */
+  ask = async (role, prompt) => {
+    if (role === 'answer') {
+      const context = /<<<\n([\s\S]*?)\n>>>/u.exec(prompt.user)?.[1];
+      const line = context?.split('\n').find(text => /\p{L}{3}/u.test(text) && !text.startsWith('>') && !text.startsWith('#'));
+      return { answer: line ? `Thinking of what you shared (${line.trim().slice(0, 160)}), I would say yes.` : 'It depends on what matters most to you.' };
+    }
+    const truthWords = new Set((/What you know about them:\n([\s\S]*?)\n\n/u.exec(prompt.user)?.[1] ?? '').toLowerCase().match(/\p{L}{4,}/gu) ?? []);
+    const score = (text: string) => (text.toLowerCase().match(/\p{L}{4,}/gu) ?? []).filter(word => truthWords.has(word)).length;
+    const a = score(/Answer A:\n([\s\S]*?)\n\nAnswer B:/u.exec(prompt.user)?.[1] ?? '');
+    const b = score(/Answer B:\n([\s\S]*)$/u.exec(prompt.user)?.[1] ?? '');
+    return { winner: a > b ? 'A' : b > a ? 'B' : 'tie', why: `shared truth words ${a} against ${b}` };
+  };
+  pipelineName = 'fake client (tools/eval/fake-model.ts), embeddings: hash';
+}
+
+const database = await createTestDatabase();
+const scoped = new URL(databaseUrl!.toString());
+scoped.searchParams.set('options', `-c search_path=${database.schemaName}`);
+process.env.DB_CONNECTION_URL = scoped.toString();
+
+const startedAt = new Date().toISOString();
+const runs: ContextPersonaRun[] = [];
+const results: ComparisonResult[] = [];
+let planned = 0;
+const stances: { gated: number; read: number } = { gated: 0, read: 0 };
+try {
+  for (const persona of selected) {
+    console.log(`[eval:context] ${persona.id}: ${persona.saves.length} saves`);
+    const notes: string[] = [];
+    const questions = contextQuestions[persona.id] ?? [];
+    planned += questions.length;
+    const pipeline = await runPersonaPipeline(database, persona, { provider, embeddingClient, reactions: true });
+    notes.push(...pipeline.notes);
+    const [profile] = await database.sql`SELECT p.id FROM profiles p JOIN accounts a ON a.id = p.account_id WHERE a.email = ${`${persona.id}@reading-eval.test`}`;
+    const profileId = profile!.id as string;
+    const last = [...persona.saves].sort((a, b) => b.at.localeCompare(a.at))[0]!;
+    try {
+      const refreshed = await refreshPrinciplesForProfile({ profileId }, { db: database.db as never, modelProvider: provider,
+        now: new Date(new Date(last.at).getTime() + 2 * 3_600_000) });
+      notes.push(`principles: ${refreshed.status}, minted ${refreshed.minted}`);
+    } catch (error) {
+      notes.push(`principles failed: ${errorLine(error)}`);
+    }
+    /* The save stance (save-stance.ts), live check of the Phase 1 gate: does a reaction
+       record one where the person wrote three or more of their own words? */
+    const [stanceRow] = await database.sql`SELECT count(*)::int AS reactions, count(stance)::int AS read FROM save_reactions WHERE profile_id = ${profileId}`;
+    notes.push(`save reactions ${stanceRow?.reactions ?? 0}, with a stance ${stanceRow?.read ?? 0}`);
+    const views = await loadPrincipleViews(database.db as never, profileId);
+    const principlesMarkdown = renderPrinciplesMarkdown({ name: persona.name, type: 'human' }, views, new Date(last.at));
+    const dated = persona.saves.map(save => ({ at: save.at, words: saveWords(save) }));
+    const rawContext = eval_.rawSavesContext(dated, principlesMarkdown.length);
+    const run: ContextPersonaRun = { personaId: persona.id, name: persona.name, principles: views.length, principlesMarkdown, rawContext, answers: [], notes };
+    runs.push(run);
+    if (pipelineOnly) continue;
+    if (!views.length) { notes.push('no principle: its comparisons count against P'); continue; }
+    for (const question of questions) {
+      try {
+        const answers = {} as Record<'principles' | 'raw' | 'none', string>;
+        for (const [arm, context] of [['principles', principlesMarkdown], ['raw', rawContext], ['none', null]] as const) {
+          answers[arm] = eval_.parseAnswer(await ask('answer', eval_.answerPrompt(context, question)));
+          run.answers.push({ question, arm, text: answers[arm] });
+        }
+        for (const against of ['raw', 'none'] as const) {
+          const material = { question, truths: persona.truths.map(truth => truth.claim), saves: dated };
+          const first = await ask('judge', eval_.judgePrompt({ ...material, a: answers.principles, b: answers[against] }));
+          const second = await ask('judge', eval_.judgePrompt({ ...material, a: answers[against], b: answers.principles }));
+          const said: [ReturnType<typeof eval_.parseWinner>, ReturnType<typeof eval_.parseWinner>] = [eval_.parseWinner(first), eval_.parseWinner(second)];
+          const why = [first, second].map(reply => String((reply as { why?: unknown })?.why ?? '')) as [string, string];
+          results.push({ personaId: persona.id, question, against, outcome: eval_.pairOutcome(said[0], said[1]), said, why });
+        }
+      } catch (error) {
+        notes.push(`question failed (${question.slice(0, 40)}…): ${errorLine(error)}`);
+      }
+    }
+  }
+} finally {
+  await database.cleanup();
+}
+
+let gitHead: string | null = null;
+try { gitHead = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim(); } catch { /* not a checkout */ }
+const summary = eval_.summarizeContext(results, pipelineOnly ? 0 : planned);
+const usageLine = Object.entries(usage).map(([model, u]) => `${model}: ${u.calls} calls, ${u.input} in, ${u.output} out (${u.reasoning} reasoning)`).join('; ') || 'none';
+const meta = { label, mode: live ? 'live' : 'fake', pipeline: pipelineName, startedAt, finishedAt: new Date().toISOString(), gitHead,
+  calls: `${calls}${Number.isFinite(callLimit) ? ` of a cap of ${callLimit}` : ''}`, tokens: usageLine };
+const outDir = resolve(flag('out') ?? 'work/context-eval');
+mkdirSync(outDir, { recursive: true });
+const base = resolve(outDir, `${label}${live ? `-${startedAt.replace(/[:.]/gu, '-')}` : ''}`);
+writeFileSync(`${base}.json`, `${JSON.stringify({ meta, summary, runs, results, usage, stances }, null, 2)}\n`);
+writeFileSync(`${base}.md`, eval_.renderContextReport(meta, runs, results, summary));
+for (const run of runs) console.log(`[eval:context] ${run.personaId}: ${run.principles} principle(s); ${run.notes.join(' | ')}`);
+console.log(`[eval:context] P against raw: ${summary.raw.wins} wins, ${summary.raw.losses} losses, ${summary.raw.ties} ties of ${summary.raw.n} (needs ${summary.gate.rawNeeded})`);
+console.log(`[eval:context] P against none: ${summary.none.wins} wins, ${summary.none.losses} losses, ${summary.none.ties} ties of ${summary.none.n} (needs ${summary.gate.noneNeeded})`);
+console.log(`[eval:context] verdict: ${summary.gate.verdict}. Calls ${meta.calls}. Tokens: ${usageLine}`);
+console.log(`[eval:context] report: ${base}.md`);
