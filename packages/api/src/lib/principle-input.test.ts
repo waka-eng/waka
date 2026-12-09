@@ -105,3 +105,17 @@ it('lets the first-principle grounding accept the same kind of choice made in tw
   expect(system).toContain('nor made the same kind of choice in two cited saves');
   expect(system).toContain('WHAT THEY KEEP DOING IS A PRINCIPLE TOO');
 });
+
+/* A choice the person criticizes is the opposite of their default. Live, the
+   deed rule minted "Make and mend things yourself" from Maren's "I keep
+   fixing things for people instead of just being there with them", and the
+   grounding judge passed it (goal log, 2026-12-09, run `choices`). The rule
+   now says so, and both the writer and the judge read it. */
+it('tells the writer and the judge that a choice the person criticizes is not their default',()=>{
+  const said='A choice the person criticizes, regrets, or says they want to stop\nis not their default';
+  const writer=buildPrincipleDistillRequest({...fixture(2),currentPrinciples:[],firstPrinciple:true,firstSaveExcerpts:[]}).systemInstruction?.parts?.[0]?.text ?? '';
+  const judge=principleGroundingInstruction({candidates:[{id:'candidate-0',statement:'x',citedSignalIds:['a','b'],firstPrinciple:true}]});
+  expect(writer).toContain(said);
+  expect(judge).toContain(said);
+  expect(judge).toContain('supports being there, never fixing');
+});

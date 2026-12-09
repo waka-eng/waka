@@ -1760,7 +1760,10 @@ about with your own hands, like the walnut display" rather than "Value
 craftsmanship"; "Stay with people rather than fix things, like the rocking
 chair" rather than "Keep holding babies". A list of the saves' objects is
 not the choice. Use the person's own words for the choice where a save
-says it. A shared subject
+says it. A choice the person criticizes, regrets, or says they want to stop
+is not their default, however often they make it: "I keep fixing things for
+people instead of just being there" supports being there, never fixing.
+A shared subject
 is not a shared choice: two saves about boats are not a Principle; two saves
 where they chose to stay with someone rather than fix something are. An
 excerpt marked means may add to two marked did but never replaces one. An
