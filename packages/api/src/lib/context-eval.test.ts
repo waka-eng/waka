@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { contextQuestions } from '../../test/fixtures/wow-personas/context-questions.js';
 import { personas } from '../../test/fixtures/wow-personas/index.js';
 import {
-  answerPrompt, judgePrompt, pairOutcome, parseAnswer, parseWinner, principlesBesideSaves, rawSavesContext, summarizeContext,
+  answerPrompt, judgePrompt, pairOutcome, parseAnswer, parseWinner, principlesBesideRelevantSaves, principlesBesideSaves, rawSavesContext, relevantSavesContext, summarizeContext,
   type ComparisonResult, ContextReplyError,
 } from './context-eval.js';
 
@@ -102,5 +102,18 @@ describe('principles beside saves', () => {
   });
   it('never runs past the budget, which the raw arm also gets', () => {
     for (const budget of [0, 10, 90, 120, 400]) expect(principlesBesideSaves(markdown, saves, budget).length).toBeLessThanOrEqual(budget);
+  });
+});
+
+describe('saves relevant to the question (Talk\'s shape)', () => {
+  it('puts the saves sharing words with the question first, newest first among equals', () => {
+    expect(relevantSavesContext(saves, 'should I take the ferry at dawn?', 1000).split('\n')[0]).toBe('- 2026-02-01: ferry at dawn');
+    expect(relevantSavesContext(saves, 'nothing shared', 1000).split('\n')[0]).toBe('- 2026-03-04: a starter that lived');
+  });
+  it('puts the principles before those saves, at the same budget as the saves alone', () => {
+    const markdown = ['# P', '', '1. `p-1` (held) — Stay.', '', '— 1 principle'].join('\n');
+    const text = principlesBesideRelevantSaves(markdown, saves, 'the old hull', 1000);
+    expect(text).toBe('Their principles:\n1. `p-1` (held) — Stay.\n\nTheir saves about this:\n- 2026-01-02: the old hull\n- 2026-03-04: a starter that lived\n- 2026-02-01: ferry at dawn');
+    for (const budget of [0, 30, 80, 200]) expect(principlesBesideRelevantSaves(markdown, saves, 'hull', budget).length).toBeLessThanOrEqual(budget);
   });
 });

@@ -53,6 +53,30 @@ export function principlesBesideSaves(markdown: string, saves: readonly DatedWor
   return head + rawSavesContext(saves, budget - head.length);
 }
 
+/** Words of two or more letters, lowercased, in any script. */
+const wordsOf = (text: string) => new Set(text.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? []);
+
+/**
+ * The saves most relevant to the question first (words shared with it), the
+ * newest first among equals, cut to `budget`: Talk's shape, where a reply
+ * reads the saves retrieved for what was asked, not the newest ones.
+ */
+export function relevantSavesContext(saves: readonly DatedWords[], question: string, budget: number): string {
+  const asked = wordsOf(question);
+  const overlap = (save: DatedWords) => [...wordsOf(save.words)].filter(word => asked.has(word)).length;
+  const ranked = [...saves].sort((a, b) => overlap(b) - overlap(a) || b.at.localeCompare(a.at));
+  if (budget <= 0) return '';
+  const text = ranked.map(save => `- ${save.at.slice(0, 10)}: ${save.words.replace(/\s+/gu, ' ').trim()}`).join('\n');
+  return text.slice(0, budget);
+}
+
+/** The principles, then the saves relevant to the question, at `budget`. */
+export function principlesBesideRelevantSaves(markdown: string, saves: readonly DatedWords[], question: string, budget: number): string {
+  const head = principlesBesideSaves(markdown, [], budget).replace(/Their newest saves:\n$/u, 'Their saves about this:\n');
+  if (head.length >= budget) return head.slice(0, budget);
+  return head + relevantSavesContext(saves, question, budget - head.length);
+}
+
 export interface Prompt { system: string; user: string }
 
 /** One answer to the person's question, with or without what we know of them. */
