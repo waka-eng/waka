@@ -482,3 +482,11 @@ does not drop:
   could sleep" (was "Keep being there with a baby in your arms"); jiho "도마와
   호두나무 협탁처럼, 내 손으로 하나씩 완성해 간다" and "…목공은 내 손으로 끝까지
   해본다" (finishing, which the judge kept crediting).
+- 2026-12-09. **Phase 5, the fourth door: bring in, any day** (no spend;
+  founder's standing "make all decisions as I recommend" stands in for the
+  design yes). Settings' Your data gains "Bring in saves from other apps":
+  it closes Settings and the creature asks again, in its own bubble, with
+  the day-one acts (Photos, Files, Not now), past day one and past any count
+  of saves; a pick makes one save per photo or note, as on day one. No new
+  surface. Pressed by `day-one-import.test.tsx`. **Phase 5 is done**: all
+  four doors built and pressed, and the weekly report counts saves by door.
