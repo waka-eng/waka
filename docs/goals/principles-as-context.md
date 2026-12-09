@@ -512,3 +512,23 @@ does not drop:
   again (P beats R in at least 9 of 12; P beats none in at least 10 of 12).
   Needs a fresh pipeline (the `choices` run predates the recording), about
   $1.
+- 2026-12-09. **Run `choices`, Phase 1b again** (sol writer, deed grounding,
+  voice notes read in grounding, choice wording; `work/context-eval/choices-*.json`;
+  341 calls, about $0.77). **3 of 4 reach a principle** (rafa again none).
+  Hand-checked against the saves each cites:
+  - maren 1 "Just stay with people, like holding my niece in the rocking
+    chair or holding a baby so his parents can sleep": right, in her words.
+  - maren 2 "Make and mend things yourself, like building the Whitehall and
+    fixing the rocking chair": **wrong**, the reverse of a cited save ("I
+    keep fixing things for people instead of just, like, being there with
+    them"). Grounding passed it.
+  - jiho "도마와 호두나무 협탁처럼, 목공은 내 손으로 끝까지 해본다": right.
+  - ines 1 "When catering brings in more gross receipts, set aside more for
+    tía's quarterly taxes": the stated-default path on her own "it just
+    means set aside more"; true, narrow.
+  - ines 2 "Help tía handle the taqueria's quarterly taxes…": a task more
+    than a choice; true to the saves.
+  **Fixed** (e7479d6): the deed rule, which writer and grounding both read,
+  says a choice the person criticizes, regrets or wants to stop supports its
+  opposite, never itself. Replay of maren's exact second input on the new
+  rule: abstains 3 of 3 ($0.02). The `talk` run started before this fix.
