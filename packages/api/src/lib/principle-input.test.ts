@@ -119,3 +119,8 @@ it('tells the writer and the judge that a choice the person criticizes is not th
   expect(judge).toContain(said);
   expect(judge).toContain('supports being there, never fixing');
 });
+
+it('tells the ordinary principle writer the same about a criticized choice',()=>{
+  const system=buildPrincipleDistillRequest({...fixture(3),currentPrinciples:[]}).systemInstruction?.parts?.[0]?.text ?? '';
+  expect(system).toContain('A choice the person\n   criticizes, regrets, or says they want to stop supports its opposite');
+});

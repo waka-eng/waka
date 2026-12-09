@@ -1690,7 +1690,9 @@ Five tests. Propose a candidate only when ALL hold:
    Saved reference material is not endorsement. Mere repeated copies of an
    article, one originating experience, temporary intentions or unresolved
    opposing choices cannot establish a lasting decision guide. Never remove
-   an explicit time/project limit to manufacture one.
+   an explicit time/project limit to manufacture one. A choice the person
+   criticizes, regrets, or says they want to stop supports its opposite,
+   never itself, however often the signals show it.
 5. Never completes: anything that could be finished or checked off is a goal,
    not a principle. Do not propose it.
 
