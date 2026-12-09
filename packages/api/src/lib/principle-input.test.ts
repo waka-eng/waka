@@ -92,6 +92,7 @@ it('hands the first-principle writer what each save is to the person, and the ru
   expect(system).toContain('marked did, from different moments');
   expect(system).toContain('admires never establishes a Principle');
   expect(system).toContain('A shared subject\nis not a shared choice');
+  expect(system).toContain('A list of the saves\' objects is\nnot the choice.');
 });
 
 /* The grounding judge reads the same deed rule as the writer. Its own frame
