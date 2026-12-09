@@ -33,6 +33,7 @@ import { loadSaveMaterials, renderSaveMaterial, type SaveMaterial } from './save
 import { saveExcerpt, saveGround, saveVoice } from './save-reaction-material.js';
 import { gateSaveReaction, gateSaveReactionAsk } from './save-reaction-gates.js';
 import { askWithheld, ASK } from './save-ask-budget.js';
+import { seasonWords } from './seasons.js';
 import { agoWords, cameBack, ECHO_MIN_AGE_DAYS, echoCutoff, pickEchoes, type FindEchoes } from './save-echoes.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -52,7 +53,7 @@ export const SAVE_REACTION_MATERIAL_CHARS = 2_400;
 /** What a reaction is written from, or null for a save it cannot speak about. */
 export async function loadSaveReactionInput(db: Reader, profileId: string, inspirationId: string, findEchoes?: FindEchoes) {
   const [[profile], [own]] = await Promise.all([
-    db.select({ preferredLocale: profiles.preferredLocale }).from(profiles).where(eq(profiles.id, profileId)).limit(1),
+    db.select({ preferredLocale: profiles.preferredLocale, seasonZone: profiles.seasonZone }).from(profiles).where(eq(profiles.id, profileId)).limit(1),
     db.select({ id: inspirations.id, createdAt: inspirations.createdAt }).from(inspirations)
       .where(and(eq(inspirations.profileId, profileId), eq(inspirations.id, inspirationId), isNull(inspirations.memoryExcludedAt))).limit(1),
   ]);
@@ -99,18 +100,22 @@ export async function loadSaveReactionInput(db: Reader, profileId: string, inspi
       /* One old enough to have been forgotten may be said to have come
          back, in the same words an echo gets. */
       const days = (save.createdAt.getTime() - earlier.createdAt.getTime()) / 86_400_000;
-      return [{ id: row.id, savedOn: day(earlier.createdAt), excerpt, ...(days >= ECHO_MIN_AGE_DAYS ? { ago: agoWords(days) } : {}) }];
+      const season = days >= ECHO_MIN_AGE_DAYS ? seasonWords(earlier.createdAt, save.createdAt, profile.seasonZone) : null;
+      return [{ id: row.id, savedOn: day(earlier.createdAt), excerpt, ...(days >= ECHO_MIN_AGE_DAYS ? { ago: agoWords(days) } : {}), ...(season ? { season } : {}) }];
     }),
     echoes: echoIds.flatMap(id => {
       const older = materials.get(id);
       const excerpt = older ? saveExcerpt(older) : '';
       /* Its age is read from the row as loaded now, not from the search. */
       return older && excerpt && older.createdAt.getTime() < save.createdAt.getTime()
-        ? [{ id, ago: agoWords((save.createdAt.getTime() - older.createdAt.getTime()) / 86_400_000), excerpt, cameBack: returned.get(id) ?? false }] : [];
+        ? [{ id, ago: agoWords((save.createdAt.getTime() - older.createdAt.getTime()) / 86_400_000), excerpt, cameBack: returned.get(id) ?? false,
+          ...withSeason(seasonWords(older.createdAt, save.createdAt, profile.seasonZone)) }] : [];
     }),
   };
   return { input, ground, voice: saveVoice(save), text: save.text, materials, savedAt: save.createdAt };
 }
+
+const withSeason = (season: { en: string; ko: string } | null) => (season ? { season } : {});
 
 /** Everything a line rests on: the save's own material, and the excerpt of
     each save it cites. */
@@ -151,6 +156,9 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
   const ask = withheld ? null : gatedAsk;
   /* The readings are kept every time, asked or not: the save's why guesses. */
   const readings = (result.readings ?? []).map(reading => reading.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 4);
+  /* And its why with the domain taken out, for the hidden-twin search in
+     shadow (`save-twins.ts`): only a sentence, never a lone word. */
+  const why = result.why && result.why.length >= 8 && result.why.length <= 200 && result.why.trim().split(/\s+/).length >= 4 ? result.why.trim() : null;
   return db.transaction(async (tx) => {
     await input.beforeCommit?.(tx);
     /* The save it reacted to is still the save (its words, question,
@@ -171,7 +179,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
     if (!before || before !== now) return 'skipped';
     /* Never replace a stored line: it may have been said, or bound to a chat. */
     const written = await tx.insert(saveReactions).values({ profileId: input.profileId, inspirationId: input.inspirationId, line: gated.line, connectsTo: gated.connectsTo,
-        question: ask?.question ?? null, options: ask?.options ?? [], readings, askWithheld: withheld })
+        question: ask?.question ?? null, options: ask?.options ?? [], readings, askWithheld: withheld, why })
       .onConflictDoNothing().returning({ id: saveReactions.inspirationId });
     return written.length ? 'written' : 'skipped';
   });

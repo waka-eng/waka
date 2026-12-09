@@ -7,7 +7,8 @@
  * meaning (`findEchoes`: a fake that names which older saves sit near, since
  * vectors need a live embedding model). The save, the job, the queue drain,
  * the gates, the stored line, the reaction route, the forgetting trigger and
- * the chat opening all run on real disposable SQL. */
+ * the chat opening all run on real disposable SQL; the season report's
+ * handler is mounted behind a fixture session for the same reason. */
 import { randomUUID } from 'node:crypto';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -20,6 +21,7 @@ import { loadSaveReactionInput, readUnsaidReaction, writeSaveReaction } from './
 import { gateSaveReaction, lineIsKorean } from './save-reaction-gates.js';
 import { setAskHoldoutForTests } from './save-ask-budget.js';
 import { enrichAttachment } from './signal-enrichment.js';
+import { seasonHandler } from '../routes/auth-me.js';
 import { prepareConversationOpening, projectConversationOpening, resolveConversationOpening } from './conversation-opening.js';
 
 let t: TestDatabase, originalUrl: string, sequence = 0;
@@ -223,6 +225,36 @@ describe('a save gets one line back', () => {
      to have COME BACK only when nothing like it was saved in between while
      the person kept saving other things (the research's top-ranked moment);
      otherwise only that this sits close to it. */
+  /* SEASON WORDS (founder, 2026-12-06): the device reports only which way the
+     seasons run (`PATCH /api/auth/me/season`), and an echo then carries the
+     season it was saved in; the line may say it in exactly those words. */
+  it('names the season an echo was saved in, once the device has said which way the seasons run', async () => {
+    const p = await person();
+    const echo = await save(p.profileId, 'Cabin plans by the lake, one room and a stove.', '2026-07-12T12:00:00Z');
+    for (let i = 0; i < 8; i += 1) await save(p.profileId, `Unrelated save ${i}`, `2026-10-${String(2 + i * 4).padStart(2, '0')}T12:00:00Z`);
+    const now = await save(p.profileId, 'Tiny cabin with one room and a wood stove.', '2026-11-28T12:00:00Z');
+    const quiet = async () => ({ older: [{ id: echo, createdAt: new Date('2026-07-12T12:00:00Z') }], near: [{ id: echo, createdAt: new Date('2026-07-12T12:00:00Z') }] });
+    expect((await loadSaveReactionInput(t.db as never, p.profileId, now, quiet))?.input.echoes?.[0]?.season, 'no zone, no season').toBeUndefined();
+
+    const app = new Hono<AuthEnv>();
+    app.use('*', async (c, next) => { c.set('session', { sessionId: randomUUID(), account: { id: randomUUID(), email: 'season@example.test' },
+      profile: { id: p.profileId, accountId: randomUUID(), type: 'human', name: 'Owner', preferredLocale: 'en-US' } }); await next(); });
+    app.patch('/season', seasonHandler);
+    const report = (body: unknown) => app.request('/season', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    expect((await report({ seasonZone: 'Asia/Seoul' })).status, 'a time zone is refused, never stored').toBe(400);
+    expect((await report({ seasonZone: 'south', timeZone: 'Australia/Sydney' })).status).toBe(400);
+    expect((await report({ seasonZone: 'north' })).status).toBe(204);
+    expect((await t.sql`SELECT season_zone FROM profiles WHERE id=${p.profileId}`)[0]!.season_zone).toBe('north');
+
+    expect((await loadSaveReactionInput(t.db as never, p.profileId, now, quiet))?.input.echoes?.[0]?.season).toEqual({ en: 'in the summer', ko: '여름에' });
+    react.mockResolvedValue({ line: 'A one room cabin again, like the one you kept in the summer.', connectsTo: [echo] });
+    expect(await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: now, findEchoes: quiet })).toBe('written');
+    expect((await p.reaction(now)).line).toBe('A one room cabin again, like the one you kept in the summer.');
+
+    expect((await report({ seasonZone: 'south' })).status).toBe(204);
+    expect((await loadSaveReactionInput(t.db as never, p.profileId, now, quiet))?.input.echoes?.[0]?.season).toEqual({ en: 'in the winter', ko: '겨울에' });
+  });
+
   it('offers an older save beyond the eight as an echo, and says it came back only when the subject went quiet in between', async () => {
     const p = await person();
     const echo = await save(p.profileId, 'Cabin plans by the lake, one room and a stove.', '2026-09-20T12:00:00Z');

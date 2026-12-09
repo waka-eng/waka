@@ -33,6 +33,8 @@ import {
   parseHunch,
   buildSaveReactionRequest,
   parseSaveReaction,
+  buildTwinRelationRequest,
+  parseTwinRelation,
   buildReviewQuestionRequest,
   buildConversationReplyRequest,
   parseConversationReply,
@@ -187,6 +189,11 @@ export function createOpenRouterModelProvider(): ModelProvider {
       const payload = await ask(() => buildSaveReactionRequest(input), "save reaction", "WAKA_MODEL_REFLECT", "save_reaction");
       if (payload === null || payload === MODEL_DECLINED) throw new ModelDidNotAnswerError("save reaction");
       return parseSaveReaction(payload);
+    },
+    async relateTwin(input) {
+      const payload = await ask(() => buildTwinRelationRequest(input), "twin relation", "WAKA_MODEL_REFLECT", "twin_relation");
+      if (payload === null || payload === MODEL_DECLINED) throw new ModelDidNotAnswerError("twin relation");
+      return parseTwinRelation(payload, input);
     },
     async askReflectionQuestion(input) {
       const payload = await ask(

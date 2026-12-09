@@ -617,17 +617,38 @@ export interface HunchResult {
   inspirationIds: string[];
 }
 
+/** THE HIDDEN TWIN'S RELATION, in shadow (docs/craft/wow-moments-research.md,
+    design 2 and gate G3): the one reason two far-apart saves share for this
+    person, naming neither domain, with a detail copied from each to hold it
+    to both. Nothing on a page says it; it is checked against random pairs. */
+export interface TwinRelationInput {
+  a: { material: string; why: string };
+  b: { material: string; why: string };
+}
+export interface TwinRelationResult {
+  /** At most fifteen words, in English, naming neither save's domain. */
+  relation: string;
+  /** Copied exactly from save a, and from save b: what grounds it in each. */
+  detailA: string;
+  detailB: string;
+  /** Both details were found, as written, in their own saves. */
+  held: boolean;
+}
+
 /** One line back to what was just saved (founder, 2026-11-28). */
 export interface SaveReactionInput {
   preferredLocale: SupportedLocale;
   /** The save, rendered as plain labelled material (`renderSaveMaterial`). */
   save: { id: string; savedOn: string; material: string };
   /** The person's saves before it, newest first, at most eight short excerpts. */
-  recent: Array<{ id: string; savedOn: string; excerpt: string; ago?: { en: string; ko: string } }>;
+  recent: Array<{ id: string; savedOn: string; excerpt: string; ago?: { en: string; ko: string }; season?: { en: string; ko: string } }>;
   /** OLDER saves nearest this one by meaning (`save-echoes.ts`): what may
       have come back after going quiet. `ago` is how long ago, in words code
       chose; the line may say when only with those words. */
   echoes?: Array<{ id: string; ago: { en: string; ko: string }; excerpt: string;
+    /** The season it was saved in, in words code chose (`seasons.ts`), when
+        that says something; the line may name a season only with these. */
+    season?: { en: string; ko: string };
     /** It went quiet since, while the person saved other things (`cameBack`):
         only then may the line say it came back. */
     cameBack: boolean }>;
@@ -645,6 +666,9 @@ export interface SaveReactionResult {
   /** The readings of WHY this save may have moved them that the model held
       apart: grounded guesses, never shown as such (founder, 2026-12-06). */
   readings?: string[];
+  /** One reason with the domain taken out, in English: the save's why for
+      the hidden-twin search (`save-twins.ts`), never shown. */
+  why?: string | null;
   /** ONE question that would tell those readings apart, with each reading
       as a one-press option, or null when the readings do not genuinely
       diverge. `gateSaveReactionAsk` decides whether it is asked. */
@@ -697,6 +721,8 @@ export interface ModelProvider {
   writeHunch?(input: HunchInput): Promise<HunchResult>;
   /** Optional so a provider without it leaves the bubble at "Saved". */
   reactToSave?(input: SaveReactionInput): Promise<SaveReactionResult>;
+  /** Optional so a provider without it leaves a twin unchecked (shadow only). */
+  relateTwin?(input: TwinRelationInput): Promise<TwinRelationResult>;
   askReviewQuestion(input:ReviewQuestionInput):Promise<ReviewQuestionResult>;
   deriveReviewAnswer(input:ReviewAnswerDerivationInput):Promise<ReviewAnswerDerivationResult>;
   extractSignalCandidates(

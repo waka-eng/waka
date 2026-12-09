@@ -5,6 +5,7 @@
  *   - POST   /api/auth/login            email + password
  *   - GET    /api/auth/me               the account and the acting profile
  *   - PATCH  /api/auth/me/preferences   locale, on the acting profile
+ *   - PATCH  /api/auth/me/season        north | south | none, never a time zone
  *   - PATCH  /api/auth/me/profile       display identity + public surface
  *   - DELETE /api/auth/me               erase the account and every profile
  *   - POST   /api/auth/logout           revoke this session
@@ -71,6 +72,7 @@ import {
   eraseAccountHandler,
   meHandler,
   preferencesHandler,
+  seasonHandler,
   profileHandler,
 } from "./auth-me.js";
 import { changePasswordHandler, loginHandler, signupHandler } from "./auth-password.js";
@@ -186,6 +188,7 @@ authRoutes.post("/login", loginHandler);
 /* A session, acting as itself: */
 authRoutes.get("/me", requireAuth, meHandler);
 authRoutes.patch("/me/preferences", requireAuth, preferencesHandler);
+authRoutes.patch("/me/season", requireAuth, humanSessionsOnly, bodyLimit({ maxSize: 256 }), seasonHandler);
 authRoutes.post("/me/password", requireAuth, humanSessionsOnly, bodyLimit({ maxSize: 4096 }), changePasswordHandler);
 
 /*

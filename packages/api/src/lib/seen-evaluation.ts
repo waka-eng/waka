@@ -1,0 +1,244 @@
+/**
+ * ═══ THE WEEKLY "THAT'S ME" READING (docs/craft/wow-moments-research.md,
+ * "Measuring seen", 2026-12-06) ═══
+ *
+ * Rating a sentence alone cannot tell "true of me" from "true of anyone,
+ * said kindly" (Forer's students gave one identical sketch 4.3 of 5). So
+ * this reads the answers people already give, contrastively and within
+ * each person, and never asks anything new on the page:
+ *
+ *   NET SEEN: of the verdicts given on what WAKA said about someone (the
+ *   claim register's "true / partly / not true"), the share "true" minus the
+ *   share "not true". The subtraction is the point: confident wrongness
+ *   costs, which a cold reading never pays when lines are rated alone.
+ *   QUESTION: how often the post-save question was asked, answered, and why
+ *   it was held back, and the holdout comparison: saves in the week after a
+ *   save whose question was held out, against one whose question was asked.
+ *   FIRST TRUE: days from an account's start to its first "true".
+ *   JUDGES: Cohen's kappa of each judge's labels against the founder's
+ *   weekly ~20 (seen / generic / wrong). Kappa, not agreement, which hides
+ *   10-20 point gaps; a judge below about 0.4 is reprompted or retired
+ *   (a convention, not a sourced number).
+ *   LINEUPS: one real moment among four decoys; an exact one-sided binomial
+ *   test against the 20% chance rate.
+ *
+ * The pure parts are here with their tests; the database read is below
+ * them; the report is `scripts/weekly-seen-report.ts`. Nothing it reads or
+ * writes holds a save's words: ids, counts and verdicts only.
+ */
+import { sql } from 'drizzle-orm';
+
+import { renderTwinLabels, type TwinLabelVerdict } from './twin-labels.js';
+
+export type SeenLabel = 'seen' | 'generic' | 'wrong';
+export const SEEN_LABELS: readonly SeenLabel[] = ['seen', 'generic', 'wrong'];
+/** One real moment among four decoys. */
+export const LINEUP_CHANCE = 0.2;
+/** Below this, a judge is reprompted or retired (a convention). */
+export const JUDGE_KAPPA_FLOOR = 0.4;
+/** The week after a save in which the holdout comparison counts saves. */
+export const HOLDOUT_FOLLOW_DAYS = 7;
+
+export interface VerdictCounts { true: number; partly: number; notTrue: number }
+
+/** True share minus not-true share of the verdicts given; null with none. */
+export function netSeenRate(counts: VerdictCounts): number | null {
+  const given = counts.true + counts.partly + counts.notTrue;
+  return given ? (counts.true - counts.notTrue) / given : null;
+}
+
+/** Cohen's kappa of two raters over the same items; null when undefined. */
+export function cohensKappa<T extends string>(a: readonly T[], b: readonly T[]): number | null {
+  if (a.length !== b.length) throw new Error('kappa needs the same items rated by both');
+  const n = a.length;
+  if (!n) return null;
+  let agree = 0;
+  const left = new Map<T, number>(), right = new Map<T, number>();
+  for (let i = 0; i < n; i += 1) {
+    if (a[i] === b[i]) agree += 1;
+    left.set(a[i]!, (left.get(a[i]!) ?? 0) + 1);
+    right.set(b[i]!, (right.get(b[i]!) ?? 0) + 1);
+  }
+  let expected = 0;
+  for (const [label, count] of left) expected += (count / n) * ((right.get(label) ?? 0) / n);
+  if (expected === 1) return null;
+  return (agree / n - expected) / (1 - expected);
+}
+
+/** P(X >= hits) for X ~ Binomial(trials, chance): the one-sided exact test. */
+export function binomialTailP(hits: number, trials: number, chance = LINEUP_CHANCE): number {
+  if (!Number.isInteger(hits) || !Number.isInteger(trials) || hits < 0 || trials < 0 || hits > trials) {
+    throw new Error('hits and trials must be whole, with hits <= trials');
+  }
+  let p = 0;
+  let term = Math.pow(1 - chance, trials); // P(X = 0)
+  for (let k = 0; k <= trials; k += 1) {
+    if (k >= hits) p += term;
+    term = term * ((trials - k) / (k + 1)) * (chance / (1 - chance));
+  }
+  return Math.min(1, p);
+}
+
+/** Median of whole numbers, or null. */
+export function median(values: readonly number[]): number | null {
+  if (!values.length) return null;
+  const sorted = [...values].sort((x, y) => x - y);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+}
+
+/* ─── Labels and lineups, as the founder writes them by hand ───────────── */
+
+/** `id,founder,<judge>,...` with one label per cell; blank cells are skipped per judge. */
+export function judgeKappas(csv: string): Array<{ judge: string; items: number; kappa: number | null }> {
+  const rows = csv.trim().split(/\r?\n/).map(line => line.split(',').map(cell => cell.trim()));
+  const [head, ...body] = rows;
+  if (!head || head[1] !== 'founder') throw new Error('labels need a header: id,founder,<judge>,...');
+  const label = (cell: string | undefined, where: string): SeenLabel | null => {
+    if (!cell) return null;
+    if (!(SEEN_LABELS as readonly string[]).includes(cell)) throw new Error(`${where}: "${cell}" is not seen, generic or wrong`);
+    return cell as SeenLabel;
+  };
+  return head.slice(2).map((judge, offset) => {
+    const pairs: Array<[SeenLabel, SeenLabel]> = [];
+    body.forEach((row, line) => {
+      const founder = label(row[1], `line ${line + 2}, founder`);
+      const theirs = label(row[offset + 2], `line ${line + 2}, ${judge}`);
+      if (founder && theirs) pairs.push([founder, theirs]);
+    });
+    return { judge, items: pairs.length, kappa: cohensKappa(pairs.map(p => p[0]), pairs.map(p => p[1])) };
+  });
+}
+
+/** `design,hits,trials`: each design's lineup hits, tested against chance. */
+export function lineupResults(csv: string): Array<{ design: string; hits: number; trials: number; p: number }> {
+  const rows = csv.trim().split(/\r?\n/).map(line => line.split(',').map(cell => cell.trim()));
+  const [head, ...body] = rows;
+  if (!head || head.join(',') !== 'design,hits,trials') throw new Error('lineups need a header: design,hits,trials');
+  return body.filter(row => row.length >= 3 && row[0]).map(([design, hits, trials]) => {
+    const h = Number(hits), t = Number(trials);
+    return { design: design!, hits: h, trials: t, p: binomialTailP(h, t) };
+  });
+}
+
+/* ─── The database read ─────────────────────────────────────────────────── */
+
+type Executor = { execute: (query: ReturnType<typeof sql>) => Promise<unknown> };
+const rowsOf = <T>(result: unknown): T[] => (Array.isArray(result) ? result : (result as { rows?: T[] }).rows ?? []) as T[];
+
+export interface SeenWeek {
+  from: Date; to: Date;
+  verdicts: Array<{ targetType: string } & VerdictCounts & { profiles: number }>;
+  question: {
+    reactions: number; asked: number; answered: number;
+    withheld: Record<string, number>;
+    /** Saves made in the following week, per reaction, by whether the question was held out or asked. */
+    followingSaves: { heldOut: number | null; asked: number | null; heldOutReactions: number; askedReactions: number };
+  };
+  firstTrue: { accountsStarted: number; reachedTrue: number; medianDays: number | null };
+  /** Hidden twins found in shadow this week, both saves still in memory, for the founder to label. */
+  twins: { pairs: number; profiles: number };
+}
+
+/** Everything the weekly report says, for [from, to). Read-only. */
+export async function readSeenWeek(db: Executor, from: Date, to: Date): Promise<SeenWeek> {
+  const f = from.toISOString(), t = to.toISOString();
+  const verdicts = rowsOf<{ target_type: string; t: string; partly: string; not_true: string; profiles: string }>(await db.execute(sql`
+    SELECT target_type::text AS target_type,
+      count(*) FILTER (WHERE value = 'true') AS t,
+      count(*) FILTER (WHERE value = 'partly') AS partly,
+      count(*) FILTER (WHERE value = 'not_true') AS not_true,
+      count(DISTINCT profile_id) AS profiles
+    FROM feedback WHERE created_at >= ${f}::timestamptz AND created_at < ${t}::timestamptz
+    GROUP BY target_type ORDER BY target_type`));
+  const [reactionRow] = rowsOf<{ reactions: string; asked: string; answered: string }>(await db.execute(sql`
+    SELECT count(*) AS reactions,
+      count(*) FILTER (WHERE question IS NOT NULL) AS asked,
+      count(*) FILTER (WHERE answered_at IS NOT NULL) AS answered
+    FROM save_reactions WHERE created_at >= ${f}::timestamptz AND created_at < ${t}::timestamptz`));
+  const withheld = rowsOf<{ reason: string; n: string }>(await db.execute(sql`
+    SELECT ask_withheld AS reason, count(*) AS n FROM save_reactions
+    WHERE ask_withheld IS NOT NULL AND created_at >= ${f}::timestamptz AND created_at < ${t}::timestamptz
+    GROUP BY ask_withheld ORDER BY ask_withheld`));
+  /* Only reactions whose following week has ended, so the two arms count
+     the same span. */
+  const following = rowsOf<{ arm: string; reactions: string; mean: string | null }>(await db.execute(sql`
+    SELECT arm, count(*) AS reactions, avg(after) AS mean FROM (
+      SELECT CASE WHEN r.ask_withheld = 'holdout' THEN 'held_out' ELSE 'asked' END AS arm,
+        (SELECT count(*) FROM inspirations i WHERE i.profile_id = r.profile_id
+          AND i.created_at > r.created_at
+          AND i.created_at <= r.created_at + (${HOLDOUT_FOLLOW_DAYS} || ' days')::interval) AS after
+      FROM save_reactions r
+      WHERE (r.ask_withheld = 'holdout' OR r.question IS NOT NULL)
+        AND r.created_at >= ${f}::timestamptz AND r.created_at < ${t}::timestamptz
+        AND r.created_at + (${HOLDOUT_FOLLOW_DAYS} || ' days')::interval <= now()
+    ) AS arms GROUP BY arm`));
+  const firstTrue = rowsOf<{ days: string | null }>(await db.execute(sql`
+    SELECT (SELECT extract(epoch FROM min(fb.created_at) - a.created_at) / 86400
+        FROM profiles p JOIN feedback fb ON fb.profile_id = p.id AND fb.value = 'true'
+        WHERE p.account_id = a.id) AS days
+    FROM accounts a
+    WHERE a.created_at >= ${f}::timestamptz - interval '28 days' AND a.created_at < ${t}::timestamptz
+      AND a.guest_expires_at IS NULL`));
+  const [twinRow] = rowsOf<{ pairs: string; profiles: string }>(await db.execute(sql`
+    SELECT count(*) AS pairs, count(DISTINCT tw.profile_id) AS profiles FROM save_twins tw
+    JOIN inspirations a ON a.profile_id = tw.profile_id AND a.id = tw.inspiration_id AND a.memory_excluded_at IS NULL
+    JOIN inspirations b ON b.profile_id = tw.profile_id AND b.id = tw.twin_id AND b.memory_excluded_at IS NULL
+    WHERE tw.created_at >= ${f}::timestamptz AND tw.created_at < ${t}::timestamptz`));
+  const arm = (name: string) => following.find(row => row.arm === name);
+  const reached = firstTrue.map(row => row.days).filter((d): d is string => d !== null).map(Number);
+  return {
+    from, to,
+    verdicts: verdicts.map(row => ({ targetType: row.target_type, true: Number(row.t), partly: Number(row.partly),
+      notTrue: Number(row.not_true), profiles: Number(row.profiles) })),
+    question: {
+      reactions: Number(reactionRow?.reactions ?? 0), asked: Number(reactionRow?.asked ?? 0), answered: Number(reactionRow?.answered ?? 0),
+      withheld: Object.fromEntries(withheld.map(row => [row.reason, Number(row.n)])),
+      followingSaves: {
+        heldOut: arm('held_out')?.mean == null ? null : Number(arm('held_out')!.mean),
+        asked: arm('asked')?.mean == null ? null : Number(arm('asked')!.mean),
+        heldOutReactions: Number(arm('held_out')?.reactions ?? 0), askedReactions: Number(arm('asked')?.reactions ?? 0),
+      },
+    },
+    twins: { pairs: Number(twinRow?.pairs ?? 0), profiles: Number(twinRow?.profiles ?? 0) },
+    firstTrue: { accountsStarted: firstTrue.length, reachedTrue: reached.length, medianDays: median(reached.map(d => Math.round(d * 10) / 10)) },
+  };
+}
+
+/* ─── The report ────────────────────────────────────────────────────────── */
+
+const pct = (value: number | null) => (value === null ? '—' : `${Math.round(value * 100)}%`);
+const num = (value: number | null, digits = 2) => (value === null ? '—' : value.toFixed(digits));
+
+/** The week as markdown: numbers for the founder, never a save's words. */
+export function renderSeenReport(week: SeenWeek, extras: {
+  judges?: ReturnType<typeof judgeKappas>; lineups?: ReturnType<typeof lineupResults>; twins?: TwinLabelVerdict;
+} = {}): string {
+  const day = (d: Date) => d.toISOString().slice(0, 10);
+  const lines = [`# Seen, ${day(week.from)} to ${day(week.to)}`, ''];
+  lines.push('## Verdicts on what WAKA said', '', '| About | True | Partly | Not true | Net seen | People |', '|---|---|---|---|---|---|');
+  for (const row of week.verdicts) {
+    lines.push(`| ${row.targetType} | ${row.true} | ${row.partly} | ${row.notTrue} | ${pct(netSeenRate(row))} | ${row.profiles} |`);
+  }
+  if (!week.verdicts.length) lines.push('| none this week | | | | | |');
+  const q = week.question;
+  lines.push('', '## The question after a save', '',
+    `Reactions ${q.reactions}; asked ${q.asked}; answered ${q.answered} (${pct(q.asked ? q.answered / q.asked : null)} of asked).`,
+    `Held back: ${Object.entries(q.withheld).map(([reason, n]) => `${reason} ${n}`).join(', ') || 'none'}.`,
+    `Saves in the following ${HOLDOUT_FOLLOW_DAYS} days: after a held-out question ${num(q.followingSaves.heldOut)} (n=${q.followingSaves.heldOutReactions}), after an asked one ${num(q.followingSaves.asked)} (n=${q.followingSaves.askedReactions}). Only reactions whose week has ended count.`);
+  lines.push('', '## Time to the first "true"', '',
+    `Accounts started in the four weeks before and during this one: ${week.firstTrue.accountsStarted}; reached a "true": ${week.firstTrue.reachedTrue}; median days to it: ${num(week.firstTrue.medianDays, 1)}.`);
+  lines.push('', '## Hidden twins, in shadow', '',
+    `Pairs found: ${week.twins.pairs}, for ${week.twins.profiles} people. Nothing says them yet; label them seen, generic or wrong before any is.`);
+  if (extras.twins) lines.push(...renderTwinLabels(extras.twins));
+  if (extras.judges) {
+    lines.push('', '## Judges against the founder', '', '| Judge | Items | Kappa | Keep? |', '|---|---|---|---|');
+    for (const j of extras.judges) lines.push(`| ${j.judge} | ${j.items} | ${num(j.kappa)} | ${j.kappa === null ? '—' : j.kappa >= JUDGE_KAPPA_FLOOR ? 'keep' : 'reprompt or retire'} |`);
+  }
+  if (extras.lineups) {
+    lines.push('', '## Lineups (one real among four decoys; chance 20%)', '', '| Design | Hits | Trials | Hit rate | p (one-sided) |', '|---|---|---|---|---|');
+    for (const l of extras.lineups) lines.push(`| ${l.design} | ${l.hits} | ${l.trials} | ${pct(l.trials ? l.hits / l.trials : null)} | ${num(l.p, 3)} |`);
+  }
+  lines.push('', 'Report positive and neutral moments apart before trusting a rise: flattering lines win acceptance whether or not they are true.');
+  return `${lines.join('\n')}\n`;
+}
