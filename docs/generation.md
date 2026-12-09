@@ -1798,6 +1798,15 @@ place. A profile whose history began with a declared or ordinary principle
 does not take this path. Each claim compares the count it read, so two
 concurrent refreshes cannot both mint into one place.
 
+**Writer, grounding and wording (2026-12-09).** Principle writing and its
+grounding run on the strong model (`infra/model-profile.json`): on the same
+inputs the everyday model proposed in one try of nine and the strong model
+in nine. Grounding is shown each cited save in the person's own words,
+typed or spoken in a voice note (`reading-originals.ts`); typed text alone
+hid every voice note and dropped the principle before it was judged. A
+deed principle names the choice itself, what they do rather than what else,
+anchored in one or two of their nouns, never a list of the saves' objects.
+
 **Generation is mint-or-match, when material changes.** A completed personal
 or agent top-of-mind pass requests an eligibility check. Opening principles
 can request missing work through a POST; GETs only read. The nightly cron
