@@ -182,6 +182,8 @@ export interface ContextPersonaRun {
   rawContext: string;
   answers: Array<{ question: string; arm: ContextArm; text: string }>;
   notes: string[];
+  /** Each signal the pipeline left, with its evidence count: why signals do or do not gather. */
+  signals?: Array<{ statement: string; status: string; evidence: number }>;
 }
 
 export function renderContextReport(meta: Record<string, unknown>, runs: readonly ContextPersonaRun[],
