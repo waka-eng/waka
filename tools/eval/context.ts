@@ -44,6 +44,7 @@ const usage: Record<string, { calls: number; input: number; output: number; reas
   const write = process.stdout.write.bind(process.stdout);
   process.stdout.write = ((chunk: unknown, ...rest: unknown[]) => {
     const text = typeof chunk === 'string' ? chunk : '';
+    if (text.startsWith('{"event":"model_result"')) return true;
     if (text.startsWith('{"event":"model_usage"')) {
       try {
         const row = JSON.parse(text) as { model?: string; Provider?: string; inputTokens?: number | null; outputTokens?: number | null; reasoningTokens?: number | null };
@@ -92,6 +93,10 @@ const selected = requested ? personas.filter(persona => requested.includes(perso
 const label = flag('label') ?? (live ? 'live' : 'fake');
 if (!/^[a-z0-9-]+$/u.test(label)) refuse('--label may use a to z, 0 to 9 and hyphens only');
 const pipelineOnly = flag('stop-after') === 'pipeline';
+/* --contexts-from=report.json: the principles and raw contexts an earlier run built. */
+const savedContexts = flag('contexts-from')
+  ? new Map((JSON.parse((await import('node:fs')).readFileSync(resolve(flag('contexts-from')!), 'utf8')) as { runs: ContextPersonaRun[] }).runs.map(run => [run.personaId, run]))
+  : null;
 
 let calls = 0;
 let callLimit = Number.POSITIVE_INFINITY;
@@ -161,30 +166,40 @@ const stances: { gated: number; read: number } = { gated: 0, read: 0 };
 try {
   for (const persona of selected) {
     console.log(`[eval:context] ${persona.id}: ${persona.saves.length} saves`);
-    const notes: string[] = [];
     const questions = contextQuestions[persona.id] ?? [];
     planned += questions.length;
-    const pipeline = await runPersonaPipeline(database, persona, { provider, embeddingClient, reactions: true });
-    notes.push(...pipeline.notes);
-    const [profile] = await database.sql`SELECT p.id FROM profiles p JOIN accounts a ON a.id = p.account_id WHERE a.email = ${`${persona.id}@reading-eval.test`}`;
-    const profileId = profile!.id as string;
-    const last = [...persona.saves].sort((a, b) => b.at.localeCompare(a.at))[0]!;
-    try {
-      const refreshed = await refreshPrinciplesForProfile({ profileId }, { db: database.db as never, modelProvider: provider,
-        now: new Date(new Date(last.at).getTime() + 2 * 3_600_000) });
-      notes.push(`principles: ${refreshed.status}, minted ${refreshed.minted}`);
-    } catch (error) {
-      notes.push(`principles failed: ${errorLine(error)}`);
-    }
-    /* The save stance (save-stance.ts), live check of the Phase 1 gate: does a reaction
-       record one where the person wrote three or more of their own words? */
-    const [stanceRow] = await database.sql`SELECT count(*)::int AS reactions, count(stance)::int AS read FROM save_reactions WHERE profile_id = ${profileId}`;
-    notes.push(`save reactions ${stanceRow?.reactions ?? 0}, with a stance ${stanceRow?.read ?? 0}`);
-    const views = await loadPrincipleViews(database.db as never, profileId);
-    const principlesMarkdown = renderPrinciplesMarkdown({ name: persona.name, type: 'human' }, views, new Date(last.at));
     const dated = persona.saves.map(save => ({ at: save.at, words: saveWords(save) }));
-    const rawContext = eval_.rawSavesContext(dated, principlesMarkdown.length);
-    const run: ContextPersonaRun = { personaId: persona.id, name: persona.name, principles: views.length, principlesMarkdown, rawContext, answers: [], notes };
+    const saved = savedContexts?.get(persona.id);
+    let run: ContextPersonaRun;
+    if (saved) {
+      /* Phase 2 judges the contexts Phase 1 built: same principles, no second pipeline bill. */
+      run = { ...saved, answers: [], notes: [...saved.notes, 'contexts reused from an earlier run'] };
+    } else {
+      const notes: string[] = [];
+      const pipeline = await runPersonaPipeline(database, persona, { provider, embeddingClient, reactions: true });
+      notes.push(...pipeline.notes);
+      const [profile] = await database.sql`SELECT p.id FROM profiles p JOIN accounts a ON a.id = p.account_id WHERE a.email = ${`${persona.id}@reading-eval.test`}`;
+      const profileId = profile!.id as string;
+      const last = [...persona.saves].sort((a, b) => b.at.localeCompare(a.at))[0]!;
+      try {
+        const refreshed = await refreshPrinciplesForProfile({ profileId }, { db: database.db as never, modelProvider: provider,
+          now: new Date(new Date(last.at).getTime() + 2 * 3_600_000) });
+        notes.push(`principles: ${refreshed.status}, minted ${refreshed.minted}`);
+      } catch (error) {
+        notes.push(`principles failed: ${errorLine(error)}`);
+      }
+      /* The save stance (save-stance.ts), live check of the Phase 1 gate: does a reaction
+         record one where the person wrote three or more of their own words? */
+      const [stanceRow] = await database.sql`SELECT count(*)::int AS reactions, count(stance)::int AS read FROM save_reactions WHERE profile_id = ${profileId}`;
+      notes.push(`save reactions ${stanceRow?.reactions ?? 0}, with a stance ${stanceRow?.read ?? 0}`);
+      const views = await loadPrincipleViews(database.db as never, profileId);
+      const principlesMarkdown = renderPrinciplesMarkdown({ name: persona.name, type: 'human' }, views, new Date(last.at));
+      const rawContext = eval_.rawSavesContext(dated, principlesMarkdown.length);
+      run = { personaId: persona.id, name: persona.name, principles: views.length, principlesMarkdown, rawContext, answers: [], notes };
+    }
+    const { principlesMarkdown, rawContext } = run;
+    const views = { length: run.principles };
+    const notes = run.notes;
     runs.push(run);
     if (pipelineOnly) continue;
     if (!views.length) { notes.push('no principle: its comparisons count against P'); continue; }
