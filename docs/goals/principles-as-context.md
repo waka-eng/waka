@@ -440,3 +440,19 @@ does not drop:
   **Phase 2 on these contexts: P against raw 0 wins, 6 losses** (of the 6
   that ran); **against none 5 wins, 1 tie.** A principle alone has now lost
   to the same length of raw saves in every comparison across three runs.
+- 2026-12-09. **Why signals never gather** (design finding; layer 2 not
+  changed). Across six live runs, both kinds of matching, no persona's
+  signal passed three pieces of evidence (most: 1 or 2; once 3). The cause is
+  in the prompts, by design: extraction bounds each statement "to exactly
+  what the evidence says" and forbids generalizing one event, so each save
+  names its own instance; the merge judge calls two statements the same
+  only when "a reader who held one would learn nothing new from the other";
+  and the gardener, which finds near-duplicates later, only *proposes* a
+  merge for the person to accept (the world never moves unless the user
+  moved it). So two instances of one choice (the walnut table, the cutting
+  board) stay two signals. Not changed here: loosening the judge would merge
+  memory the person did not merge, a founder law. The deed rule reads the
+  saves directly and so goes around it for principles. Consequence to keep
+  in view: top of mind and the ordinary principle path see thin signals.
+  From the next run, the eval report lists each persona's signals with
+  their evidence.
