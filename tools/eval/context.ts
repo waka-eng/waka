@@ -213,9 +213,17 @@ try {
       const profileId = profile!.id as string;
       const last = [...persona.saves].sort((a, b) => b.at.localeCompare(a.at))[0]!;
       try {
-        const refreshed = await refreshPrinciplesForProfile({ profileId }, { db: database.db as never, modelProvider: provider,
-          now: new Date(new Date(last.at).getTime() + 2 * 3_600_000) });
-        notes.push(`principles: ${refreshed.status}, minted ${refreshed.minted}`);
+        /* Live, a refresh follows each save, so deed principles arrive one at
+           a time; here, refresh until one mints nothing (at most five). */
+        let minted = 0;
+        let refreshed: Awaited<ReturnType<typeof refreshPrinciplesForProfile>> | null = null;
+        for (let round = 0; round < 5; round += 1) {
+          refreshed = await refreshPrinciplesForProfile({ profileId }, { db: database.db as never, modelProvider: provider,
+            now: new Date(new Date(last.at).getTime() + 2 * 3_600_000) });
+          minted += refreshed.minted;
+          if (!refreshed.minted) break;
+        }
+        notes.push(`principles: ${refreshed!.status}, minted ${minted}`);
       } catch (error) {
         notes.push(`principles failed: ${errorLine(error)}`);
       }

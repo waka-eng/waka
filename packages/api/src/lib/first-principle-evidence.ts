@@ -136,9 +136,22 @@ export function directFirstPrincipleCitationCurrent(profileId: string) {
       AND ${directFirstPrincipleSourceMatches(sql`signals.id`,sql`direct_i.id`,sql`direct_i.profile_id`)})`;
 }
 
-export function usesFirstPrincipleBar(profileId: string) {
-  return sql<boolean>`EXISTS (SELECT 1 FROM profile_principle_history h
-    WHERE h.profile_id=${profileId}::uuid AND h.first_principle_id=${principles.id})`;
+/* `profileId` stays for the callers' shape; the flag is on the row itself. */
+export function usesFirstPrincipleBar(_profileId: string) {
+  return sql<boolean>`${principles.deedBar}`;
+}
+
+/** How many principles the deed rule may mint for one person. One
+ * covered too little of a life to help a decision (Phase 2, 2026-12-09). */
+export const DEED_PRINCIPLE_LIMIT = 5;
+
+/** The deed path is open to a person with no principle history, or
+ * whose history began on it, while fewer than the limit were minted and none
+ * of those was deleted: a deletion is the person's no, and closes it. */
+export function deedPrincipleOpen(profileId: SQL) {
+  return sql<boolean>`NOT EXISTS (SELECT 1 FROM profile_principle_history h WHERE h.profile_id=${profileId}
+    AND NOT (h.first_principle_id IS NOT NULL AND h.deed_mints < ${DEED_PRINCIPLE_LIMIT}
+      AND h.deed_mints=(SELECT count(*) FROM principles pp WHERE pp.profile_id=h.profile_id AND pp.deed_bar)))`;
 }
 
 /** All citations are checked by personal-output. Here prove that at least two
