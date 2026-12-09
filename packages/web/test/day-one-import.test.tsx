@@ -237,3 +237,23 @@ it('never stands in front of a pattern the bubble is already asking about', asyn
   expect(bubble(), 'the ask hid the question').not.toContain('Saved things in other apps?');
   expect(world.container.querySelector('.waka-home-bar-glyph--lit'), 'the ask stood behind the question').toBeNull();
 });
+
+/* THE LASTING DOOR (goal: principles-as-context, Phase 5). After the ask is
+   answered, Settings' "Bring in saves from other apps" has the creature ask
+   again, with the same acts, and a pick still makes one save per photo. */
+it('asks again from Settings after the day-one ask was answered, and brings each pick in as its own save', async () => {
+  world = await mountWorld(FACTS); await settle();
+  await act(async () => act_('Not now')!.click()); await settle();
+  expect(bubble()).not.toContain('Saved things in other apps?');
+  await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Settings"]')!.click()); await settle();
+  const row = [...document.querySelectorAll<HTMLButtonElement>('.waka-settings-row')].find(button => button.textContent?.trim() === 'Bring in saves from other apps');
+  expect(row, 'Settings has no door to bring saves in').toBeTruthy();
+  await act(async () => row!.click()); await settle();
+  expect(document.querySelector('.waka-settings-row'), 'Settings stayed open over the ask').toBeNull();
+  expect(bubble()).toContain('Saved things in other apps?');
+  expect(act_('Photos') && act_('Files') && act_('Not now')).toBeTruthy();
+  await pick('photos', [photo('d.png'), photo('e.png')]);
+  await settle(400);
+  expect(vi.mocked(createInspiration).mock.calls, 'not one save per photo').toHaveLength(2);
+  expect(bubble()).not.toContain('Saved things in other apps?');
+});

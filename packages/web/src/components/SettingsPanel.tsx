@@ -43,6 +43,8 @@ export interface SettingsPanelProps {
   /** Opens Trash, where deleted inspirations wait 30 days (founder,
       2026-11-26: "put trash in profile or sth"). */
   onOpenTrash?: () => void;
+  /** Closes Settings and has the creature ask for saves from other apps again. */
+  onBringIn?: () => void;
 }
 
 /** The current Settings subpage; null is the overview. */
@@ -125,6 +127,15 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
         <div className="waka-settings-list">
           <ProfileExportControl locale={props.locale} />
           <IntroductionsControl locale={props.locale} />
+          {/* THE LASTING DOOR IN (goal: principles-as-context, Phase 5). The
+              day-one ask comes once; after it, screenshots and notes saved
+              elsewhere had no way in but the notepad, where files join one
+              note. This closes Settings and the creature asks again, in its
+              own bubble, with the same acts: one save per photo or note. */}
+          {props.onBringIn ? <button type="button" className="waka-settings-row" data-settings-bring-in
+            onClick={() => { props.onClose(); props.onBringIn?.(); }}>
+            {say("settingsBringIn")}
+          </button> : null}
           {props.onOpenTrash ? <button type="button" className="waka-settings-row" onClick={() => { props.onClose(); props.onOpenTrash?.(); }}>
             {say("worldDeletedShelf")}
             {/* IT LEAVES SETTINGS FOR A PAGE OF ITS OWN (founder, 2026-11-27:
