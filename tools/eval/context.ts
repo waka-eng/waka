@@ -16,7 +16,9 @@
  * --stop-after=pipeline (live: run Phase 1 only), --embeddings=openai (live: match saves
  * by meaning, text-embedding-3-small), --out=dir (default work/context-eval),
  * --form=beside-saves (P is the principles with the newest saves in the rest of its
- * length), --budget=n (characters for P and R alike; default P's own length).
+ * length), --form=beside-relevant (Talk's shape: P is the principles with the saves
+ * most relevant to each question, R those saves alone), --budget=n (characters for
+ * P and R alike; default P's own length).
  *
  * SAFETY: as eval:wow. Localhost database only, its own schema, dropped at the
  * end; no env file; keys never printed; fake mode removes keys and replaces
@@ -96,7 +98,7 @@ const selected = requested ? personas.filter(persona => requested.includes(perso
 const label = flag('label') ?? (live ? 'live' : 'fake');
 if (!/^[a-z0-9-]+$/u.test(label)) refuse('--label may use a to z, 0 to 9 and hyphens only');
 const pipelineOnly = flag('stop-after') === 'pipeline';
-if (flag('form') && flag('form') !== 'beside-saves') refuse('--form may be beside-saves only');
+if (flag('form') && !['beside-saves', 'beside-relevant'].includes(flag('form')!)) refuse('--form may be beside-saves or beside-relevant');
 if (flag('budget') && !(Number.isInteger(Number(flag('budget'))) && Number(flag('budget')) > 0)) refuse('--budget must be a positive integer');
 /* --contexts-from=report.json: the principles and raw contexts an earlier run built. */
 const savedContexts = flag('contexts-from')
@@ -251,7 +253,11 @@ try {
     for (const question of questions) {
       try {
         const answers = {} as Record<'principles' | 'raw' | 'none', string>;
-        for (const [arm, context] of [['principles', principlesMarkdown], ['raw', rawContext], ['none', null]] as const) {
+        /* Talk's shape: what each arm reads depends on what was asked. */
+        const relevant = flag('form') === 'beside-relevant';
+        const pContext = relevant ? eval_.principlesBesideRelevantSaves(run.principlesMarkdown, dated, question, budget) : principlesMarkdown;
+        const rContext = relevant ? eval_.relevantSavesContext(dated, question, pContext.length) : rawContext;
+        for (const [arm, context] of [['principles', pContext], ['raw', rContext], ['none', null]] as const) {
           answers[arm] = eval_.parseAnswer(await ask('answer', eval_.answerPrompt(context, question)));
           run.answers.push({ question, arm, text: answers[arm] });
         }

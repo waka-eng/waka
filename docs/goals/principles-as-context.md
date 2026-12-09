@@ -456,3 +456,12 @@ does not drop:
   in view: top of mind and the ordinary principle path see thin signals.
   From the next run, the eval report lists each persona's signals with
   their evidence.
+- 2026-12-09. **Form T, Talk's shape** (`--form=beside-relevant`). Talk
+  already reads principles beside the saves retrieved for the question
+  (`conversation-context.ts`), not beside the newest. P: the principles,
+  then the saves sharing the most words with the question, at 3,000
+  characters; R: those saves alone at P's length. This measures what
+  principles add to Talk as built (the goal's Phase 4 check). **Gate**,
+  written before the run: the Phase 2 thresholds (P beats R in at least 9
+  of 12; P beats none in at least 10 of 12). Run on the voice-grounded
+  contexts, about $0.15.
