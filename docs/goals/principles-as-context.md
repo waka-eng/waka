@@ -1,6 +1,6 @@
 # Goal: your principles are the best context you can give
 
-Status: halted at the Phase 1b gate (2026-12-09): three live tries reached a principle for 1, 2 and 1 of 4 personas (3 needed). The cause is structural (signals never gather; see the log), a decision for the founder. Spent $2.50 of $10.
+Status: halted at the Phase 2 gate (2026-12-09), as written: principles beat no context, but at equal length add little over the person's own saves. Now running the forms the halt names (principles beside saves, the choice in their own words). Phase 1b passed (3 of 4); Phase 5 done. Spent $6.13 of $10 before the `choices` run (about $1.10).
 Branch: `claude/eager-dirac-1qwobd`
 Owner: the founder decides what counts as "more me" and says yes to each new surface; Claude builds and measures.
 Follows: `wow-insights.md` (its personas, judge and runner are reused here), `ambition-reading.md` (superseded in spirit: the founder, 2026-12-09, "ambition is just a different way of saying principle").
