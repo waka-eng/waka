@@ -1,6 +1,6 @@
 # Goal: your principles are the best context you can give
 
-Status: halted at the Phase 2 gate (2026-12-09), as written: principles beat no context, but at equal length add little over the person's own saves. Now running the forms the halt names (principles beside saves, the choice in their own words). Phase 1b passed (3 of 4); Phase 5 done. Spent $6.13 of $10 before the `choices` run (about $1.10).
+Status: halted at the Phase 2 gate (2026-12-09), as written: principles beat no context, but at equal length add little over the person's own saves. Now running the forms the halt names (principles beside saves, the choice in their own words). Phase 1b passed (3 of 4); Phase 5 done. Spent $6.92 of $10, before the judging of `choices` and the `talk` run (about $1.3 together).
 Branch: `claude/eager-dirac-1qwobd`
 Owner: the founder decides what counts as "more me" and says yes to each new surface; Claude builds and measures.
 Follows: `wow-insights.md` (its personas, judge and runner are reused here), `ambition-reading.md` (superseded in spirit: the founder, 2026-12-09, "ambition is just a different way of saying principle").
@@ -60,6 +60,8 @@ than double stops.
 | Grounded deeds, pipeline + 2 | 373 (terra 168, sol 58, embedding 147) | terra 319,882 / 22,973; sol 122,967 / 13,510; embedding 7,852 | $0.82 | $5.94 |
 | Form A on grounded deeds | 42 (terra 18, sol 24) | terra 14,094 / 2,386; sol 38,210 / 2,361 | $0.13 | $6.07 |
 | Wording replay | 6 (sol) | sol 21,741 / 1,784 | $0.06 | $6.13 |
+| Choices pipeline | 341 (terra 151, sol 42, embedding 148) | terra 313,259 / 20,619; sol 104,622 / 14,002 | $0.77 | $6.90 |
+| Criticized-choice replay | 3 (sol) | sol 9,405 / 216 | $0.02 | $6.92 |
 
 ## Phases
 
