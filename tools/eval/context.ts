@@ -236,7 +236,7 @@ try {
       const views = await loadPrincipleViews(database.db as never, profileId);
       const principlesMarkdown = renderPrinciplesMarkdown({ name: persona.name, type: 'human' }, views, new Date(last.at));
       const rawContext = eval_.rawSavesContext(dated, principlesMarkdown.length);
-      run = { personaId: persona.id, name: persona.name, principles: views.length, principlesMarkdown, rawContext, answers: [], notes };
+      run = { personaId: persona.id, name: persona.name, principles: views.length, principlesMarkdown, rawContext, answers: [], notes, signals: pipeline.signals };
     }
     const budget = flag('budget') ? Number(flag('budget')) : run.principlesMarkdown.length;
     const besideSaves = flag('form') === 'beside-saves';
