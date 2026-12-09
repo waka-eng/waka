@@ -2277,6 +2277,7 @@ export const SAVE_REACTION_SYSTEM_INSTRUCTION = [
   "The line is a reaction, not a question. No praise, advice or diagnosis.",
   "Then think about WHY this save may have moved them. In readings, write two to four different guesses, each naming a different specific thing in the save that could be what caught them (its maker, its craft, a detail, a feeling, a situation it shows, a contrast with their recent saves). Each guess is a short phrase in the person's language, a few words, grounded in the save. Never a trait, a value or a claim about who they are.",
   "In why, write ONE reason this kind of thing could matter to someone like them, in English whatever language the save is in, at most 20 words, with every domain noun removed: no professions, places, materials, products, brands or names. Describe the shape of what draws them, such as 'someone living inside the thing they made with their own hands' or 'a small daily practice kept up for years without an audience'. Never a trait, a value or a claim about who they are.",
+  "In stance, say what the save is to them, judging only their own words (their text and answers, never the words of a page, a picture or a quote they pasted): 'did' when their own words record a choice, act or cost of their own, such as something they quit, turned down, built, chose or kept doing; 'means' when their own words say what they intend, plan or wish to do; 'admires' for anything else, including someone else's work, a quote, a link or a picture. When unsure, 'admires'.",
   "Ask ONLY when those readings genuinely diverge, meaning knowing which one is theirs would change what this save says about them, and the save alone cannot tell. Otherwise return ask as null. Asking nothing is a good answer: a weak question is worse than none.",
   "When you ask: ask is {question, options}. The question is short (English at most 70 characters, Korean at most 50), names something concrete from the save, and asks them to pick between the readings, like 'The quiet of the room, or who built it?'. Never ask why they saved it, what they think, how it makes them feel, or to tell you more. options are two or three of your readings, each at most 32 characters, as short phrases they can pick with one press, in the same language as the question. No numerals, no dashes, no emoji.",
   "English: at most 110 characters. Korean: at most 70 characters, in friendly 해요 style, never 니다 endings, never 당신.",
@@ -2289,13 +2290,14 @@ export const SAVE_REACTION_SYSTEM_INSTRUCTION = [
 ].join("\n");
 
 const saveReactionResponseSchema: ResponseSchema = {
-  type: "OBJECT", required: ["line", "anchor", "connectsTo", "readings", "why", "ask"],
+  type: "OBJECT", required: ["line", "anchor", "connectsTo", "readings", "why", "stance", "ask"],
   properties: {
     line: { type: "STRING", minLength: 4, maxLength: 160 },
     anchor: { type: "STRING", minLength: 1, maxLength: 60, description: "One to four words copied exactly from the save, the thing the line is about" },
     connectsTo: { type: "ARRAY", items: { type: "STRING" }, maxItems: 3 },
     readings: { type: "ARRAY", items: { type: "STRING", maxLength: 80 }, maxItems: 4, description: "Two to four different grounded guesses at what in the save caught them" },
     why: { type: "STRING", maxLength: 200, description: "One reason in English with every domain noun removed: the shape of what draws them, never a trait" },
+    stance: { type: "STRING", enum: ["did", "means", "admires"], description: "What the save is to them by their own words: a choice they made, what they mean to do, or something they admire" },
     ask: {
       type: "OBJECT", nullable: true, required: ["question", "options"],
       description: "One question that tells the readings apart, or null when they do not genuinely diverge",
@@ -2339,7 +2341,10 @@ export function parseSaveReaction(payload: unknown): SaveReactionResult {
   /* The why on its own: a malformed one is dropped without the question. */
   const whyParsed = z.object({ why: z.string().trim().min(8).max(200) }).safeParse(payload);
   const why = whyParsed.success ? whyParsed.data.why.replace(/\s+/g, ' ') : null;
-  return { line: parsed.data.line, anchor: parsed.data.anchor, connectsTo: parsed.data.connectsTo, readings, why, ask };
+  /* The stance on its own too: anything but the three words is no stance. */
+  const stance = typeof (payload as { stance?: unknown } | null)?.stance === 'string' && ['did', 'means', 'admires'].includes((payload as { stance: string }).stance)
+    ? (payload as { stance: 'did' | 'means' | 'admires' }).stance : null;
+  return { line: parsed.data.line, anchor: parsed.data.anchor, connectsTo: parsed.data.connectsTo, readings, why, stance, ask };
 }
 
 export async function reactToSave(input: SaveReactionInput): Promise<SaveReactionResult> {
