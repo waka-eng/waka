@@ -1,6 +1,6 @@
 # Goal: your principles are the best context you can give
 
-Status: in progress: Phase 1b failed its gate on the first try (1 of 4 reached a principle live; 3 needed); its second try, with signals matched by meaning, is running (2026-12-09). Spent $1.34 of $10.
+Status: in progress: Phase 1b failed its gate on the first try (1 of 4 reached a principle live; 3 needed); its second try reached 2 of 4; a third, on fixes it found, is running (2026-12-09). Spent $1.86 of $10.
 Branch: `claude/eager-dirac-1qwobd`
 Owner: the founder decides what counts as "more me" and says yes to each new surface; Claude builds and measures.
 Follows: `wow-insights.md` (its personas, judge and runner are reused here), `ambition-reading.md` (superseded in spirit: the founder, 2026-12-09, "ambition is just a different way of saying principle").
@@ -48,6 +48,7 @@ than double stops.
 | 1 | 180 (terra 154, sol 26) | terra 298,448 / 19,887; sol 57,162 / 9,810 | $0.61 (terra $0.40 at $1/$5, sol $0.21 at $2/$10 per million) | $0.61 |
 | 1, diagnosis | 46 (terra 37, sol 9) | terra 70,430 / 4,188; sol 20,472 / 3,120 | $0.16 | $0.77 |
 | 1b | 179 (terra 155, sol 24) | terra 300,126 / 19,777; sol 47,349 / 7,102 | $0.57 | $1.34 |
+| 1b, meaning-matched | 300 (terra 152, sol 18, embedding 130) | terra 315,608 / 20,024; sol 29,764 / 4,747; embedding 7,528 | $0.52 | $1.86 |
 
 ## Phases
 
@@ -256,3 +257,31 @@ does not drop:
   meaning (`--embeddings=openai`); the eval had matched saves into signals
   by hashed words, which may starve signals of evidence and so starve the
   ordinary three-signal path. About $0.60.
+- 2026-12-09. **Phase 1b, second try: signals matched by meaning** (300
+  calls, $0.52; `work/context-eval/phase1b-embed-2026-12-09T18-27-06-311Z.md`).
+  **2 of 4** (jiho, ines); rafa ran out of the call cap (embeddings count)
+  before its refresh. Hand checks: jiho, held, "협탁이나 반찬 진열대를 만들
+  때 호두나무로 직접 만들어 본다", on the walnut display for their mother's
+  shop and the walnut side-table joint that finally clicked: two saves of
+  what they did, grounded. ines, held, "When gross receipts are up, set
+  aside more for quarterly taxes", on one save in her words ("being busy
+  isn't bad... it just means set aside more"): grounded, but thin, a
+  bookkeeping rule rather than what she reaches for.
+  **The hypothesis is refuted:** matched by meaning, signals still end with
+  at most one or two pieces of evidence and none active (maren 12 signals,
+  most evidence 1). Each save mints its own near-paraphrase of itself, so
+  no signal reaches three and the ordinary path never opens, however saves
+  are matched. That is a structural finding about the signal layer, for the
+  founder: on 17 to 21 saves, "a signal promotes at 3 evidence" does not
+  happen.
+  **What the run showed instead, and fixed (no spend):** every voice note
+  and every save with nothing typed yielded no signal, because (1) signal
+  extraction called a voice note "a recording they saved", someone else's
+  views, and (2) a save with nothing typed could never be a first-principle
+  origin. A voice note is now the person's own words in extraction, the
+  stance and the principle origins (commits "A voice note the person
+  recorded…", "A voice note can stand behind a first principle…"). The
+  writer now sees saves of what they did first (it saw 6 for maren and
+  still abstained). And unstreamed calls had a 25 s cap on generation, which
+  failed the top-of-mind synthesis on 5 of 19 calls; now 90 s. Third try
+  next, on these fixes, hash matching, about $0.57.
