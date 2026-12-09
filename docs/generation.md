@@ -1781,7 +1781,8 @@ subject is not a shared choice. Saves they *mean* to do may add to two did
 saves but never replace one; a Principle standing only on meant saves mints
 as `aspirational`, never `held`. Saves they only *admire* never establish a
 Principle: the worker refuses a first candidate whose two origins are both
-admires, whatever the writer proposed. The writer sees did saves first.
+admires, whatever the writer proposed. The grounding review reads the same rule: two cited
+saves showing the same kind of choice are support, as a stated default is. The writer sees did saves first.
 Why: on persona saves, signals rarely reach three evidence, and a stated
 default is rarer than a repeated act; the repeated act is what a friend
 would name.

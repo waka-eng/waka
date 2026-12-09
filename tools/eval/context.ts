@@ -115,10 +115,12 @@ const capped = (provider: ModelProvider): ModelProvider => new Proxy(provider, {
     /* What the principle writer was handed and what it said, kept for the
        report: a run with no principle is read, not guessed at. */
     if (key === 'distillPrinciples') distillations.push({ input: input[0], reply });
+    if (key === 'assessPrincipleGrounding') groundings.push({ input: input[0], reply });
     return reply;
   };
 } });
 const distillations: Array<{ input: unknown; reply: unknown }> = [];
+const groundings: Array<{ input: unknown; reply: unknown }> = [];
 let embeddingTokens = 0;
 
 let provider: ModelProvider;
@@ -279,7 +281,7 @@ const meta = { label, mode: live ? 'live' : 'fake', pipeline: pipelineName, star
 const outDir = resolve(flag('out') ?? 'work/context-eval');
 mkdirSync(outDir, { recursive: true });
 const base = resolve(outDir, `${label}${live ? `-${startedAt.replace(/[:.]/gu, '-')}` : ''}`);
-writeFileSync(`${base}.json`, `${JSON.stringify({ meta, summary, runs, results, usage, stances, distillations }, null, 2)}\n`);
+writeFileSync(`${base}.json`, `${JSON.stringify({ meta, summary, runs, results, usage, stances, distillations, groundings }, null, 2)}\n`);
 writeFileSync(`${base}.md`, eval_.renderContextReport(meta, runs, results, summary));
 if (embeddingTokens) console.log(`[eval:context] embedding tokens ${embeddingTokens}`);
 for (const run of runs) console.log(`[eval:context] ${run.personaId}: ${run.principles} principle(s); ${run.notes.join(' | ')}`);
