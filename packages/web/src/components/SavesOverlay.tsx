@@ -44,6 +44,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, us
 
 import { ArchiveDays, DaysPin, daysMonths, goToDay, useHeldGround, useObservedHeight } from "./ArchiveDays";
 import { DialogSurface } from "./DialogSurface";
+import { Grabber } from "./Grabber";
 import { NotePage } from "./NotePage";
 import { SurfaceHeader, useNativeBack } from "./SurfaceHeader";
 import { DUR, prefersStillness, scriptEasing } from "../lib/motion";
@@ -1439,8 +1440,6 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
   useObservedHeight(pinned || held ? heldTop : null, "--days-top-h", ".waka-days-card");
   const heldKey = `${shown.length}|${query}|${category ?? ""}|${shelfOn}`;
   useHeldGround(pinned || held ? heldTop : null, "top", heldKey);
-  const [foot, setFoot] = useState<HTMLDivElement | null>(null);
-  useHeldGround(foot, "bottom", heldKey);
   const findField = (
               <div className="waka-over-find">
                   {/* Decorative in the exact sense `aria-hidden` is for: it says
@@ -1771,6 +1770,11 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
               escapeLeavesAsModal={false}
               onClose={backOut}
             >
+              {/* THE GRABBER, the place's way out (2026-12-06): Saves rose
+                  from the round Saves on the bar, so it goes back down: press,
+                  swipe down or Escape. It replaced a ‹ at the foot, which said
+                  "deeper" of a place that is over home, not under it. */}
+              {shelfOn ? null : <Grabber locale={locale} onClose={backOut} />}
               {/* TRASH IS REACHED FROM SETTINGS and its "<" goes back there
                   (founder, 2026-11-27: "always have a place to come back to"). */}
               {shelfOn ? <SurfaceHeader locale={locale} gesture={gesture} className="waka-days-shelf-head"
@@ -1938,18 +1942,6 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
               {eraseFailed ? (
                 <p className="waka-over-undo" role="alert">{say("worldDeleteFailed")}</p>
               ) : null}
-              {/* "BACK": the visible way out, at the foot where a thumb is.
-                  One word for leaving, everywhere (founder, 2026-11-30). */}
-              {shelfOn ? null : (
-                <div className="waka-days-foot" ref={setFoot}>
-                  {/* IN A PILL WHERE HOME'S BAR IS (founder, 2026-11-30: every
-                      page's bottom line sits exactly where home's entry bar
-                      sits): the pill is the material, the word unfilled. */}
-                  <div className="waka-days-bar">
-                    <button type="button" className="waka-days-now" onClick={backOut}>{say("worldDaysBack")}</button>
-                  </div>
-                </div>
-              )}
             </DialogSurface>
           </div>
         </>

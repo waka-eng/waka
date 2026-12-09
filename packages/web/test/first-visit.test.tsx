@@ -156,7 +156,7 @@ describe('a new person', () => {
     expect(said()).toBe(t('en-US', 'loginWelcome'));
     const words = [...host.querySelectorAll('.waka-first-sheet button')].map((one) => one.textContent);
     /* passkey (where it exists), Google, and a password: no email link yet */
-    expect(words.filter((word) => word !== '' && word !== t('en-US', 'worldClose'))).toEqual([t('en-US', 'loginGoogleContinue'), t('en-US', 'firstVisitUsePassword')]);
+    expect(words.filter((word) => word !== '' && word !== t('en-US', 'worldGoBack'))).toEqual([t('en-US', 'loginGoogleContinue'), t('en-US', 'firstVisitUsePassword')]);
     auth.login.mockResolvedValue(viewer(false));
     await press(t('en-US', 'firstVisitUsePassword'));
     await type('input[type="email"]', 'someone@example.test');

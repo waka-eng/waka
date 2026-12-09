@@ -189,7 +189,7 @@ describe("a signed-out visitor", () => {
     const page = await render("/onboarding");
     await press("Sign in if you have an account");
     expect(page.querySelector("h1")?.textContent).toBe("Welcome back.");
-    expect(page.textContent).toContain("Use email and password");
+    expect(page.textContent).toContain("Other ways to sign in");
     expect(page.querySelector(".waka-surface-back"), "a back arrow came back to the corner").toBeNull();
     await press("New here? Begin");
     expect(page.textContent).toContain("Hi. I’m WAKA.");
@@ -604,7 +604,7 @@ describe("the signed-in question holds its words only after the save itself fail
 describe("Escape on the sign-in beat", () => {
   it("does nothing in a field, folds the fields first (keeping what was typed), then goes back keeping returnTo", async () => {
     const page = await render("/login?returnTo=%2Fdays");
-    await press("Use email and password");
+    await press("Other ways to sign in");
     setField('input[name="email"]', "mina@example.test");
     const email = page.querySelector<HTMLInputElement>('input[name="email"]')!;
     await act(async () => { email.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
@@ -614,7 +614,7 @@ describe("Escape on the sign-in beat", () => {
     await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
     await flush();
     expect(page.querySelector<HTMLElement>(".onb-unfold")!.hidden).toBe(true);
-    await press("Use email and password");
+    await press("Other ways to sign in");
     expect(page.querySelector<HTMLInputElement>('input[name="email"]')!.value).toBe("mina@example.test");
     await press("Fewer options");
 
@@ -622,7 +622,7 @@ describe("Escape on the sign-in beat", () => {
     await flush();
     expect(page.textContent).toContain("Hi. I’m WAKA.");
     await press("Sign in if you have an account");
-    await press("Use email and password");
+    await press("Other ways to sign in");
     expect(page.querySelector("h1")?.textContent).toBe("Welcome back.");
     /* the round trip through the first screen kept where this visit was going */
     vi.mocked(login).mockImplementation(async () => { current = viewer({ name: "Mina", done: "2026-01-01T00:00:00.000Z" }); return current; });

@@ -118,7 +118,7 @@ describe('a chat writes in one input pill, and leaves by "Back" on its row', () 
     await aNewChat();
     const row = world!.container.querySelector('footer.chat-composer > .chat-bar');
     expect(row, 'the chat has no bar row').toBeTruthy();
-    expect([...row!.children].map(node => node.className.split(' ')[0]), 'the row is not Back, then the pill').toEqual(['chat-back-now', 'waka-note-bar']);
+    expect([...row!.children].map(node => node.className.split(' ')[0]), 'the row is not Back, then the pill').toEqual(['waka-back', 'waka-note-bar']);
     const bar = row!.querySelector('[data-note-bar="1"].chat-pill')!;
     expect(bar.querySelector('.waka-note-bar-field .chat-input-label textarea'), 'the words are not inside the pill').toBeTruthy();
     expect(world!.container.querySelector('.chat-paper'), 'the separate paper came back').toBeNull();
@@ -197,7 +197,7 @@ describe('a chat writes in one input pill, and leaves by "Back" on its row', () 
     await act(async () => backToNow()!.click()); await settle();
     expect(location.pathname, 'Back to now left the chat up').not.toContain('/chat/');
     expect(open(), 'Back to now on a chat went somewhere other than home').toBeNull();
-    expect(homeBarShape(world!.container), 'home is not back to the home bar').toEqual(['Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
+    expect(homeBarShape(world!.container), 'home is not back to the home bar').toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
     expect(world!.container.querySelector('.chat-composer'), 'the chat\'s composer outlived the chat').toBeNull();
 
     await pressHomeBar(world!.container, 'Chat'); await settle();
@@ -250,16 +250,16 @@ describe('a chat writes in one input pill, and leaves by "Back" on its row', () 
      the picture and the mic are glyphs alone, decorative and hidden, so each
      is named by its whole act (and titled with it, for a pointer). The round
      Chat is a glyph with a name. */
-  it('reads "Save an inspiration" then a hidden picture and mic glyph, and names the round Chat', async () => {
+  it('reads Saves, then "Save" with a hidden picture and mic glyph, then the round Chat', async () => {
     world = await mountWorld(FACTS, { routerTools: <RouterTools /> }); await settle();
-    expect(homeBarShape(world!.container)).toEqual(['Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
+    expect(homeBarShape(world!.container)).toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
     const named = (name: string) => [...world!.container.querySelectorAll<HTMLButtonElement>('.waka-home-bar-row button')]
       .find(node => (node.getAttribute('aria-label') || node.textContent?.trim()) === name);
     /* The visible words begin with the name, so speech input by the
        visible words still lands. */
     const thought = named('Save an inspiration');
     expect(thought, 'no home bar button reads Save an inspiration').toBeTruthy();
-    expect(thought!.textContent!.trim()).toBe('Save an inspiration');
+    expect(thought!.textContent!.trim(), 'the pill reads more than its one word').toBe('Save');
     expect(thought!.querySelector('svg'), 'Save an inspiration carries a glyph').toBeNull();
     for (const [name, kind] of [['Save a screenshot', 'photo'], ['Save your voice', 'record'], ['Chat', 'bubble']] as const) {
       const button = named(name);

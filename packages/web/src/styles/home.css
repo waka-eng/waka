@@ -1131,12 +1131,20 @@
   list-style: none;
   margin: 0;
   padding: var(--sp-8) var(--sp-12) var(--sp-12) var(--sp-2);
-  max-height: min(48dvh, 460px);
+  /* TALLER, AND SAYING WHEN THERE IS MORE (design audit, 2026-12-07): at
+     48dvh the list stopped on a whole third card with the screen's lower
+     third empty beneath it, so nine more principles read as none. It runs
+     nearer the foot now, and fades out while more is below. */
+  max-height: min(60dvh, 620px);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--jar-faint) transparent;
   text-align: left;
+}
+.jar-principles-list[data-held] {
+  -webkit-mask-image: linear-gradient(to bottom, black calc(100% - var(--sp-48)), transparent);
+  mask-image: linear-gradient(to bottom, black calc(100% - var(--sp-48)), transparent);
 }
 .jar-principles-list > li {
   position: relative;
@@ -1308,7 +1316,10 @@
   .jar-principles-list > li > .jar-values-value {
     max-width: 100%;
   }
-  .jar-principles-list { max-height: 60dvh; }
+  /* MEASURED (Playwright, 2026-12-07, at 390x664 and 375x568): the list
+     starts ~120px down; at 66dvh it ends above the way back's line on both,
+     and the next statement's first line, not only its dot, shows in the fade. */
+  .jar-principles-list { max-height: 66dvh; }
 }
 @media (prefers-reduced-motion: reduce) {
   .jar-principles-list > li { transition: none; }
@@ -1714,17 +1725,8 @@
    reason to say so: it was the last `is-`-prefixed state class in the
    stylesheets, a naming convention from before everything in this tree said
    `--modifier`. One convention fewer for a reader to hold. */
-.jar-roomform-box {
-  width: 100%;
-  padding: 9px 0;
-  background: none;
-  border: 0;
-  border-bottom: 1px solid var(--jar-panel-edge);
-  color: var(--jar-ink);
-  font-family: inherit;
-  font-size: var(--t-input);
-  outline: none;
-}
+/* `.jar-roomform-box` WENT OUT HERE (2026-12-06): the last search that wore
+   it searches in the well (`.waka-over-find`) now. */
 
 /* A WALL THAT HAS NOTHING YET, AND THE LINE THAT SAYS SO.
    These two carried no rules at all: an unstyled <p> inside the wall took the
@@ -4236,24 +4238,6 @@
      well declared up in `product` would lose all three and come out as a flat
      full-bleed strip — the same collision that ate the font size, in the same
      place, for the same reason. */
-  /* THE FOURTH AND FIFTH FACE OF THE SAME COLLISION, and the honest note is
-     that the commit which fixed the third said "sweeping the siblings this
-     time rather than fixing the one that was reported". It swept the siblings
-     THE WALK COULD SEE. The room form sits three clicks deep behind the wall
-     picker, `e2e:dead-css` had never reached it, and so its field was invisible
-     to the sweep that was meant to be exhaustive.
-
-     `chrome.css` gives every bare `input` its placeholder colour and its focus
-     border from the later layer, so the room form's own faint and its own
-     muted underline never applied — it wore the CHROME's tiers on the world's
-     ground. Reached now that the walk enters every state, which is what made
-     the difference between a sweep and a claim of one. */
-  .jar-roomform-box::placeholder {
-    color: var(--jar-faint);
-  }
-  .jar-roomform-box:focus {
-    border-bottom-color: var(--jar-muted);
-  }
   /* AND THE ANSWER BOX'S OWN SHAPE, for the same reason and in the same
      breath. `chrome.css` gives every bare `textarea` `padding: 9px 0` and
      `border-radius: 0` from the `chrome` layer, so the box declared up in

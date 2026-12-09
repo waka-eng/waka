@@ -228,6 +228,13 @@ body {
   --moon-field-edge: rgba(255, 255, 255, 0.38);
   --moon-raised: color-mix(in srgb, var(--moon-warm) 3.5%, transparent);
   --moon-warm: #fff2dc;
+  /* THE WORLD'S LIGHT, OUTSIDE THE WORLD TOO (audit, 2026-12-06). `.jar`
+     names `--jar-live` for the home, and first-visit and onboarding name it
+     again for themselves; every other page that spends it (`/days`, a public
+     page's ground) had nothing, so each colour mixed with it was invalid and
+     drew as nothing: Your days showed no lit day at all. Here it is the same
+     ivory `.jar` names, and anything nearer still names its own. */
+  --jar-live: var(--moon-warm);
 
   /* the flat screens' own vocabulary */
   --w-ground: var(--moon-ground);
@@ -1830,7 +1837,13 @@ button.jar-tile-face,
 .jar-principle-share .jar-share-primary { background:var(--w-ink); border-color:var(--w-ink); color:var(--moon-ground); font-weight:500; }
 
 /* THE FOUR LOOKS, as small cards at the card's own proportions. */
-.jar-share-looks { display:flex; gap:var(--sp-12); justify-content:center; align-items:flex-end; margin-block:var(--sp-4); }
+/* ON THE COLUMN'S EDGE (design audit, 2026-12-06). The looks were centred in
+   the controls column while the name, Edit and Customize start at its left
+   edge, so on a desk the row stood ~40px in from everything under it. It
+   starts on the edge now. The edge is the press target's, not the swatch's:
+   the chosen look draws its frame round the whole target, and pulling the
+   row out past the column cut that frame off on a phone. */
+.jar-share-looks { display:flex; gap:var(--sp-12); justify-content:flex-start; align-items:flex-end; margin-block:var(--sp-4); }
 .jar-thing-share .jar-share-look,
 .jar-principle-share .jar-share-look { display:grid; place-items:center; min-width:var(--sp-44); min-height:var(--sp-44); padding:var(--sp-4); border:1px solid transparent; border-radius:var(--sp-8); opacity:.55; transition:opacity .2s var(--ease-settle), border-color .2s var(--ease-settle); }
 .jar-share-look:hover,.jar-share-look:focus-visible { opacity:.85; }
@@ -1849,7 +1862,13 @@ button.jar-tile-face,
 .jar-share-swatch--light .jar-share-swatch-line { color:var(--moon-ground); }
 .jar-share-swatch-line--short { width:60%; }
 @media (prefers-reduced-motion: reduce) { .jar-share-look { transition:none; } }
-@media (max-width:680px) { .jar-share-columns { grid-template-columns:minmax(0,1fr); } .jar-share-preview { grid-row:1; } .jar-share-controls { grid-column:1; grid-row:2; } }.jar-reflection-flow .jar-reflection-turn button { min-height: var(--sp-44); }
+@media (max-width:680px) { .jar-share-columns { grid-template-columns:minmax(0,1fr); } .jar-share-preview { grid-row:1; } .jar-share-controls { grid-column:1; grid-row:2; } }
+/* ONE SCREEN ON A PHONE (audit, 2026-12-06). With the way back fixed at the
+   foot, a full-width square card left the looks and "Show my name" below the
+   fold, cut mid-row: the card is the part that can give, so it is at most
+   a little under half the screen's height and the choices stand under it. */
+@media (max-width:680px) { .jar-share-preview img { width:auto; max-width:100%; max-height:42dvh; margin-inline:auto; } }
+.jar-reflection-flow .jar-reflection-turn button { min-height: var(--sp-44); }
 .jar-attachment-transcript { margin-top: var(--sp-16); font-size: var(--t-ui); line-height: 1.6; }
 .jar-attachment-transcript header { display: flex; align-items: baseline; gap: var(--sp-12); }
 .jar-attachment-transcript h3 { font-size: var(--t-body); font-weight: 500; margin: 0; }
@@ -1986,4 +2005,34 @@ button.jar-tile-face,
      reason that gate counts rules per sheet rather than trusting that a
      file with `@layer` at the top is layered all the way down. */
   .jar-personal-shortcuts--sky { bottom: calc(128px + env(safe-area-inset-bottom)); }
+
+  /* ═══ A DISCLOSURE AND A CHECK, IN THIS WORLD'S MATERIAL (audit,
+     2026-12-06) ═══ The principle share's "Edit" and "Customize" wore the
+     browser's grey triangles and "Show my name" its white box: the only
+     native chrome left on a crafted sheet. Light is the channel, so a closed
+     disclosure is quiet and an open one is lit (the connect panel's
+     "Advanced" already said it this way), and a check is an outline that
+     fills with ink when it is on. Zero specificity: any sheet's own rule
+     still wins. Every `<summary>` and checkbox in the app, not the one
+     pointed at. */
+  :where(summary) { list-style: none; }
+  :where(summary)::-webkit-details-marker { display: none; }
+  :where(details:not([open])) > :where(summary) { color: var(--muted); }
+  :where(details[open]) > :where(summary) { color: var(--ink); }
+  :where(input[type="checkbox"]) {
+    appearance: none; -webkit-appearance: none;
+    flex: none; display: inline-grid; place-content: center;
+    width: var(--sp-20); height: var(--sp-20); margin: 0;
+    border: 1px solid color-mix(in srgb, var(--ink) 40%, transparent);
+    border-radius: var(--sp-6);
+    background: none; cursor: pointer;
+  }
+  :where(input[type="checkbox"]):checked { border-color: var(--ink); background: var(--ink); }
+  :where(input[type="checkbox"]):checked::after {
+    content: ""; width: 10px; height: 5px; margin-top: -2px;
+    border-left: 2px solid var(--bg); border-bottom: 2px solid var(--bg);
+    transform: rotate(-45deg);
+  }
+  :where(input[type="checkbox"]):focus-visible { box-shadow: var(--glow-quiet); }
+  :where(input[type="checkbox"]):disabled { opacity: .4; cursor: default; }
 }

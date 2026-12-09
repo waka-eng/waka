@@ -70,6 +70,7 @@ import { publicWebOrigin } from '../lib/public-origins';
 import { createConversation, listConversations } from "../lib/api/conversations";
 import { DialogSurface } from "../components/DialogSurface";
 import { SurfaceHeader, useNativeBack } from "../components/SurfaceHeader";
+import { useHeldGround } from "../components/ArchiveDays";
 import { PrincipleEvidence } from "../components/PrincipleEvidence";
 import { useNavigate } from "react-router-dom";
 import { useViewNavigation } from '../lib/use-view-navigation';
@@ -844,6 +845,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
    */
   const [principleMemory, setPrincipleMemory] = useState<{ profileId: string | undefined; rows: ApiPrinciple[]; read: boolean }>({ profileId: undefined, rows: [], read: false });
   const principles = principleMemory.profileId === memoryProfileId ? principleMemory.rows : [];
+  /* MORE OF THEM BELOW (design audit, 2026-12-07). The sky's list scrolls
+     inside its own box, and with many principles it stopped on a whole card
+     with nothing to say others were under it. While more is below, the list
+     is marked held and its last line fades out (home.css). */
+  const [principleList, setPrincipleList] = useState<HTMLUListElement | null>(null);
+  useHeldGround(principleList, "bottom", String(principles.length));
   const principlesRead = principleMemory.profileId === memoryProfileId && principleMemory.read;
   const acceptPrinciples = useCallback((rows: ApiPrinciple[]) => {
     if (memoryScopeRef.current?.profileId === memoryProfileId) setPrincipleMemory({ profileId: memoryProfileId, rows, read: true });
@@ -1807,8 +1814,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      walking to another wall is not a line. */
   const weekScope = phase === 'ready' && atWall.kind === 'self' && !offline ? storageScope : null;
   const offersWeek = weekOffer !== null && weekScope !== null;
+  /* NO LINE ASKS ABOUT PRINCIPLES THAT DO NOT EXIST (journeys audit, item
+     9): "Which principles are guiding you lately?" with none held was a
+     question the person could only answer by feeling behind. */
+  const holdsPrinciples = principles.length > 0;
   const promptLines = useMemo<CompanionPrompt[]>(() => ['reading', ...(offersWeek ? ['week' as const] : []),
-    ...(canOfferReview ? ['review' as const] : []), 'activity', 'principles'], [canOfferReview, offersWeek]);
+    ...(canOfferReview ? ['review' as const] : []), 'activity', ...(holdsPrinciples ? ['principles' as const] : [])], [canOfferReview, offersWeek, holdsPrinciples]);
   const companionPrompt = promptChoice.scope !== promptScope || !promptLines.includes(promptChoice.kind)
     ? 'reading' : promptChoice.kind;
   promptChoiceRef.current = { scope: promptScope, kind: companionPrompt };
@@ -8465,7 +8476,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                         </p>
                     {/* Ranked, and the rank is the order — never a number
                         beside a statement. */}
-                    <ul className="jar-principles-list jar-principles-list--personal" role="list" aria-label={say("worldPrinciplesShortcut")} data-jar-interactive="1">
+                    <ul ref={setPrincipleList} className="jar-principles-list jar-principles-list--personal" role="list" aria-label={say("worldPrinciplesShortcut")} data-jar-interactive="1" data-held-scroller="1">
                     {[...principles]
                       .sort((a, b) => a.rank - b.rank)
                       .map((pr, i, ranked) => (
@@ -8546,6 +8557,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
                               <path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15v5Z" />
                             </svg>
                           </button>
+                          {/* NOTHING TO RANK AGAINST (design audit,
+                              2026-12-06, Law 4). With one principle both
+                              arrows stood greyed, controls that can never
+                              do anything; they come with the second. */}
+                          {ranked.length > 1 ? <>
                           <button type="button" className="jar-principle-move"
                             aria-label={say("worldMattersMore")} title={say("worldMattersMore")}
                             disabled={pBusy || i === 0} onClick={() => movePrinciple(pr.id, -1)}>
@@ -8560,6 +8576,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                               <path d="M12 5v14m-6-6 6 6 6-6" />
                             </svg>
                           </button>
+                          </> : null}
                           </div> : null}
                           {pr.state === "contested" ? (
                             /* An unarbitrated conflict, one layer up — the
@@ -12258,7 +12275,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
           own bar stands on this line, so this one stays to fade its contents
           out where they are (and in again on Back), never reachable. */}
       {phase === 'ready' && (atNowView || (making && !viewNavigation.view?.open && !viewNavigation.view?.principleId)) && !reviewing && !savedNoteOpen && !viewNavigation.view?.sharePrinciple ? (
-        <HomeBar locale={locale} away={backgroundHidden}
+        /* NOT BESIDE THE SKY'S WAY BACK (design audit, 2026-12-07, Law 2):
+           standing in the sky, its "<" back to Principles takes the bar's
+           line, and on a phone the bar's row lay over it, so the way out
+           could not be pressed. The bar steps away in place, as it does
+           under a sheet. */
+        <HomeBar locale={locale} away={backgroundHidden || (inSky && !principlesOpen)}
           /* THE SAME PILL ON AN AGENT'S WALL, saving into the agent (nav
              system: the Kept list's "Keep a thought" was the web's one way
              to keep into an agent, and it went for this). Drawn only where
@@ -12297,13 +12319,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
              if 0"), and none while the count is still unknown, so it never
              flashes in and out. */
           pull={savesOpen ? undefined : standingAsAgent ? { onOpen: openAllSaves }
-            : !inspirations || inspirations.length + fieldBeyond === 0 ? undefined : {
-              onOpen: openAllSaves,
-              /* "{n} KEPT ⌃" (founder: "should be x kept"). The same count
-                 the field keeps true through every keep and removal
-                 (`fieldBeyond`); unknown until the field's first page. */
-              kept: inspirations ? inspirations.length + fieldBeyond : undefined,
-            }}
+            : !inspirations || inspirations.length + fieldBeyond === 0 ? undefined : { onOpen: openAllSaves }}
         />
       ) : null}
       {/* THE DAY ONE ASK'S TWO PICKERS, mounted with the page rather than

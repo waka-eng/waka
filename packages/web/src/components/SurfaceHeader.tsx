@@ -24,7 +24,9 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 
 import { isMobileBuild } from '../lib/platform';
-import { t, type SupportedLocale } from '../lib/locales';
+import { type SupportedLocale } from '../lib/locales';
+import { BackChevron } from './BackChevron';
+import { useHeldGround } from './ArchiveDays';
 
 /** What the "<" does: back to a surface that is not home, or close to home / close a sheet. */
 export type BackKind = 'back' | 'close';
@@ -37,9 +39,6 @@ export interface SurfaceBack {
 }
 
 /** The accessible name of the "<", decided by what it does and nothing else. */
-function backLabel(locale: SupportedLocale, kind: BackKind): string {
-  return t(locale, kind === 'back' ? 'worldBack' : 'worldClose');
-}
 
 function openSheet(): HTMLElement | null {
   /* `.waka-listening` IS A LAYER TOO (code review, 2026-11-09): the full-screen
@@ -133,21 +132,28 @@ export function SurfaceHeader({ locale, back, title, srTitle, right, gesture = n
   titleRef?: Ref<HTMLHeadingElement>;
 }): JSX.Element {
   const distance = useNativeBack(back.onBack, gesture);
-  const label = backLabel(locale, back.kind);
+  /* GROUNDED WHILE THE PAGE RUNS UNDER IT (design audit, 2026-12-06): the
+     way back is fixed on the bar's line, and a list scrolling under it put
+     a row's date straight through the chevron. While there is more of the
+     surface below, the foot stands on a fading ground, as the saves' held
+     top does (`useHeldGround`); at rest, and at the end, it has none. */
+  const [foot, setFoot] = useState<HTMLDivElement | null>(null);
+  useHeldGround(foot, "bottom");
   return (
     <header className={`waka-surface-head${className ? ` ${className}` : ''}`} data-surface-head="1" data-jar-chrome="1" data-jar-interactive="1">
-      <button type="button" className="waka-surface-back" aria-label={label} data-back={back.kind}
-        disabled={back.disabled} onClick={() => { void back.onBack(); }}>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
-          strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-          {/* X CLOSES, "<" GOES BACK (founder meeting, 2026-11-20: a panel
-              rising over home "has a back button", which says the wrong
-              thing; "put an X there"). One control in one place, its glyph
-              decided by what it does, so the rule holds on every surface. */}
-          <path d={back.kind === 'close' ? 'M6.5 6.5l11 11M17.5 6.5l-11 11' : 'm14 5-7 7 7 7'} /></svg>
-        {/* Said to a screen reader only; nothing is ever written beside the "<". */}
-        <span className="sr-only">{label}</span>
-      </button>
+      {/* ONE WAY BACK, ON THE BAR'S LINE (founder, 2026-12-06: "how to go back
+          is also inconsistent", "so many ways to go back"). The "<" and the X
+          in the top corner are gone from every surface this header draws:
+          the way out is the word "Back" on home's bar line at the foot, the
+          same word a chat, the chats list, the writing page and the saves
+          wear. Alone on that line it stands centred in the saves' small
+          raised pill; beside a pill it is the quiet word to its left
+          (`ChatBar`). Its name is the word itself. */}
+      <div ref={setFoot} className="waka-surface-foot" data-jar-chrome="1" data-jar-interactive="1">
+        <div className="waka-bar-line">
+          <BackChevron locale={locale} className="waka-surface-back" kind={back.kind} disabled={back.disabled} onBack={back.onBack} />
+        </div>
+      </div>
       {title !== undefined && title !== null && title !== '' ? (
         <h2 ref={titleRef} tabIndex={titleRef ? -1 : undefined} className="waka-surface-title">{title}</h2>
       ) : srTitle ? <h2 className="waka-surface-title sr-only">{srTitle}</h2> : <span className="waka-surface-title" aria-hidden="true" />}

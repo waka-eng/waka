@@ -208,7 +208,7 @@ it("puts nothing pressable above a new note's words, and keeps a saved note's to
   const seen = host.cloneNode(true) as HTMLElement;
   /* Its one "Back" is the bar's way out (2026-11-30); a "Back" anywhere
      else is the archive door returning under the old word. */
-  seen.querySelectorAll(".sr-only, .waka-note-bar--saved .waka-compose-back").forEach((node) => node.remove());
+  seen.querySelectorAll(".sr-only, .waka-note-row > .waka-compose-back").forEach((node) => node.remove());
   expect(seen.textContent, "a saved note says All inspirations").not.toMatch(/Back|All inspirations/);
 });
 

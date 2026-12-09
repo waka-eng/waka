@@ -272,6 +272,9 @@ const CHAR_SIZE = 120;
  * the top edge reads as margin rather than as a hole.
  */
 const POSTER_SLOT = 300;
+/** The least band a short window keeps above the creature: the corner
+ *  icons' row and a bubble of a few lines under it. */
+const POSTER_SLOT_SHORT = 232;
 /** An orb eases down into its home over this long. */
 const ARRIVE_MS = 520;
 /** How many of the newest orbs share the peek row in section A. */
@@ -3365,7 +3368,17 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
        * things. That is the founder's "information hierarchy" complaint,
        * arrived at by arithmetic.
        */
-      const Y_MIN = POSTER_SLOT + gap + CHAR_SIZE * 0.5;
+      /* ON A SHORT WINDOW THE BAND ITSELF PUSHED THE PAIR DOWN (founder,
+         2026-12-06, of a phone at Safari's 664px: "agent and speech bubble
+         feels too at bottom"). The full 300px band bound there, setting the
+         creature 52px below the centre, so the bubble and the body together
+         sat about 60px under the middle of the space between the top and
+         the bar. On a short window the band shrinks to what a bubble needs
+         under the corner icons (`POSTER_SLOT_SHORT`), and the reading clamps
+         into it as it already does. A window tall enough for the centre to
+         clear the full band is untouched. Still a function of the window
+         alone, so the creature still never moves with what is said. */
+      const Y_MIN = Math.min(POSTER_SLOT, Math.max(POSTER_SLOT_SHORT, view.h * 0.5 - gap - CHAR_SIZE * 0.5)) + gap + CHAR_SIZE * 0.5;
       /* ═══ THE CENTRE, BECAUSE THAT IS WHERE A COMPANION STANDS ════════
          Founder: "I wanted the character to be at the very very center,
          center vertically and center horizontally, but it looks a little

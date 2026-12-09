@@ -44,6 +44,11 @@
       color-mix(in srgb, var(--mat-warm) 1.5%, transparent));
   --mat-raised-ground: color-mix(in srgb, var(--mat-night) 86%, transparent);
   --mat-raised: var(--mat-raised-light), var(--mat-raised-ground);
+  /* A SHEET OVER CONTROLS (design audit, 2026-12-06): the same pebble on a
+     ground that hides what it covers. A pill floats over the world and lets
+     its glow through; a sheet risen from the foot lies over the bar, and at
+     86% the bar's ‹, mic and Save read through under "Delete". */
+  --mat-raised-solid: var(--mat-raised-light), var(--mat-night);
   --mat-raised-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--mat-warm) 13%, transparent),
     inset 0 -10px 20px color-mix(in srgb, black 18%, transparent),
@@ -129,7 +134,11 @@
    a drop of light with a smaller one under it, falling toward the creature.
    It wells up from the tail with a touch of overshoot, its words come into
    focus phrase by phrase, and on a tap it dissolves back into the creature. */
-.jar-char-bubble-body {
+/* THE EMPTY CHAT'S "What's on your mind?" IS THE SAME LIGHT (design audit,
+   2026-12-06, Law 5): it was a flat cream slab on a black drop shadow, the
+   one bubble in the product that was not the creature's light. */
+.jar-char-bubble-body,
+.chat-page[data-paper] .chat-creature-says {
   border-radius: 26px 26px 26px 26px / 24px 24px 28px 28px;
   --bubble-fill: color-mix(in srgb, var(--jar-live) 83%, var(--jar-deep));
   background: radial-gradient(120% 95% at 50% 28%,
@@ -165,7 +174,8 @@
 .waka-page--crossing .waka-ground-bubble.jar-char-bubble-body,
 .waka-page--crossing .waka-ground-bubble > .jar-char-bubble-acts { animation: none; }
 /* The highlight, where the grain was: light caught near the top. */
-.jar-char-bubble-body::before {
+.jar-char-bubble-body::before,
+.chat-page[data-paper] .chat-creature-says::before {
   mix-blend-mode: normal;
   background-image: radial-gradient(58% 42% at 46% 10%,
     color-mix(in srgb, white 55%, transparent),
@@ -358,13 +368,13 @@
    filled: words and glyphs in a quieter ink with a faint glow, full white
    only while pressed or on. */
 .waka-home-bar-pill,
-.waka-home-bar-chat {
+.waka-home-bar-round {
   isolation: isolate;
   background: var(--mat-raised);
   box-shadow: var(--mat-raised-shadow);
 }
 .waka-home-bar-pill::before,
-.waka-home-bar-chat::before {
+.waka-home-bar-round::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -375,22 +385,15 @@
   pointer-events: none;
 }
 .waka-home-bar-door,
-.waka-home-bar-chat { color: var(--ink-soft); text-shadow: 0 0 12px color-mix(in srgb, var(--mat-warm) 18%, transparent); }
+.waka-home-bar-round { color: var(--ink-soft); text-shadow: 0 0 12px color-mix(in srgb, var(--mat-warm) 18%, transparent); }
 .waka-home-bar-door svg,
-.waka-home-bar-chat svg { filter: var(--glow-glyph); }
+.waka-home-bar-round svg { filter: var(--glow-glyph); }
 .waka-home-bar-door:hover:not(:disabled),
-.waka-home-bar-chat:hover:not(:disabled) { color: var(--ink); }
+.waka-home-bar-round:hover:not(:disabled) { color: var(--ink); }
 .waka-home-bar-glyph--lit,
 .waka-home-bar-door[aria-pressed="true"] { color: white; text-shadow: var(--glow-lit); }
 .waka-home-bar-glyph--lit svg,
 .waka-home-bar-door[aria-pressed="true"] svg { filter: var(--glow-glyph-lit); }
-.waka-home-bar-pull { color: var(--ink-label); letter-spacing: 0.01em; text-shadow: var(--glow-quiet); }
-.waka-home-bar-grab {
-  width: 36px; height: 5px; border-radius: 3px;
-  background: color-mix(in srgb, var(--ink) 92%, transparent);
-  box-shadow: 0 0 4px color-mix(in srgb, var(--mat-warm) 60%, transparent), 0 0 16px color-mix(in srgb, var(--mat-warm) 45%, transparent);
-}
-
 /* ═══ c. SHEETS RISE WITH THE GLIDE AND WEAR THE MATERIAL ═══════════════
    From 30% below, floating a touch past their mark as a blur clears; down
    on the settle. The sky shows through; the top edge catches a line of
@@ -437,14 +440,14 @@
    so the material outranks `.waka-action-sheet button { background: none }`
    on Cancel, which is a button as well as a surface. */
 .waka-action-sheet-group:is(#material-weight, *),
-.waka-action-sheet-cancel:is(#material-weight, *) { --pebble-under: var(--mat-raised-light); isolation: isolate; border-radius: var(--r-field); background: var(--mat-raised); box-shadow: var(--mat-raised-shadow); }
+.waka-action-sheet-cancel:is(#material-weight, *) { --pebble-under: var(--mat-raised-light); isolation: isolate; border-radius: var(--r-field); background: var(--mat-raised-solid); box-shadow: var(--mat-raised-shadow); }
 .waka-action-sheet button:not(.waka-action-sheet-scrim) { background: none; }
 .waka-action-sheet-group > button + button,
 .waka-action-sheet .waka-action-sheet-group > button + button { border-top: 0; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--mat-warm) 6%, transparent); }
 @media (pointer: coarse) {
   .jar-note-actions > .waka-add-menu.jar-draft-menu {
     border-radius: var(--r-field);
-    background: var(--mat-raised);
+    background: var(--mat-raised-solid);
     box-shadow: var(--mat-raised-shadow), 0 0 0 100vmax color-mix(in srgb, var(--bg) 55%, transparent);
     animation: waka-sheet-rise var(--dur-glide) var(--ease-float) backwards, waka-sheet-clear 320ms var(--ease-settle) backwards;
   }

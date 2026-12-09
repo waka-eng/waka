@@ -31,11 +31,10 @@ import { prefersStillness } from "./motion";
 
 export const PEBBLES = [
   ".waka-home-bar-door",
-  ".waka-home-bar-chat",
-  ".waka-home-bar-pull",
+  ".waka-home-bar-round",
   ".jar-char-bubble-act",
   ".waka-week-grab",
-  ".waka-surface-back",
+  ".waka-back",
   ".waka-held-share",
   ".waka-tab",
   ".waka-action-sheet-group > button",

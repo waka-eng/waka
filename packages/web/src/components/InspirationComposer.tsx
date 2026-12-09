@@ -34,6 +34,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { DialogSurface } from './DialogSurface';
 import { useNativeBack } from './SurfaceHeader';
+import { BackChevron } from './BackChevron';
 import { ComposeBlocks, type ComposeActions, type SlashChoice } from './ComposeBlocks';
 import { linkLineUrl, type Placement } from '../lib/compose-blocks';
 import { pageDay } from '../lib/words';
@@ -766,7 +767,14 @@ export function InspirationComposer(props: {
       cannotDiscard={discardUnavailable || !props.onDiscard}
       failed={discardFailed} failedLabel={say('worldDiscardInspirationFailed')}
       onKeep={props.onClose} onDiscard={() => { void discardNow(); }} onStay={stay} /> : null}
-    {props.listening ? <ListeningView creature={false} locale={props.locale} words={props.text} onDone={props.listening.onDone} dictation={props.listening.dictation} /> : <NoteBar
+    {/* THE ROW (founder, 2026-12-06: "so many ways to go back"): Back is the
+        quiet word on the bar's line, left of the pill, exactly as on a chat
+        and the chats list (`ChatBar`); the pill holds only what makes the
+        note: its tools, its state and Save. */}
+    {props.listening ? <ListeningView creature={false} locale={props.locale} words={props.text} onDone={props.listening.onDone} dictation={props.listening.dictation} /> : <div className="chat-bar waka-compose-row">
+      {/* BACK, the one way out, keeps the draft (Law 2: always in sight). */}
+      <BackChevron locale={props.locale} className="chat-back-now waka-compose-back" onBack={later} />
+      <NoteBar
       /* ONE ROW, TWO SETS (2026-11-30, the J boards). A phone, in the order
          it reaches for them: Photos, Camera, Voice, Paste, More (Link, File,
          Quote), then Save. A desk: Photos, Voice, Link, File, then "Open as
@@ -810,14 +818,12 @@ export function InspirationComposer(props: {
       </> : null}
       state={props.noteBar?.state}
       action={<>
-        {/* BACK, the one way out, keeps the draft (Law 2: always in sight). */}
-        <button type="button" className="waka-compose-back" onClick={later}>{say('worldGoBack')}</button>
         {/* OPEN AS A PAGE, on a desk, while it is a quick paper (a phone has
             it in More). It only opens the page; the words and caret stay. */}
         {opened || !props.noteBar ? null : <button type="button" className="waka-dock-tool waka-compose-desk" aria-label={say('worldComposeOpenPage')} disabled={blocked}
           onMouseDown={event => event.preventDefault()} onClick={() => { page.current?.focus(); setOpened(true); }}><HomeActionIcon kind="expand" /></button>}
         {props.noteBar?.save}
-      </>} />}
+      </>} /></div>}
     </div>
     {/* THE PILL IN THE BOTTOM-LEFT CORNER IS GONE, AND SO IS THE CORNER.
         Founder, twice, about that corner — "I don't like this thing on the

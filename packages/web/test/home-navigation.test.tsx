@@ -16,7 +16,7 @@ import { mountWorld, dataMockFrom, apiMockFrom, openSavesSheet, chooseFromMenu, 
 import { pressesAboveTheWords, pressesInTopRow } from './helpers/note-top-row';
 import { openNoteActions } from './helpers/note-actions';
 import { loadInspirations, loadInspiration, type InspirationDetail } from '../src/lib/data';
-import {deleteInspiration,listDeletedInspirations,restoreInspiration,fetchProfiles,fetchPrinciples,updatePrinciple,updateInspiration,type ApiPrinciple} from '../src/lib/api';
+import {deleteInspiration,listDeletedInspirations,restoreInspiration,fetchProfiles,fetchPrinciples,updatePrinciple,updateInspiration,reorderPrinciples,type ApiPrinciple} from '../src/lib/api';
 
 /* THE ROOM "Renamed room" IS GONE FROM THESE FACTS (founder, 2026-10-12: "방
    없애"). It held one memory of the viewer's and one of Bo's, and it was the
@@ -28,7 +28,7 @@ const principleState=vi.hoisted(()=>({rows:[] as ApiPrinciple[]}));
 vi.mock('../src/lib/api/principles',async original=>({...await original<typeof import('../src/lib/api/principles')>(),fetchPrincipleRead:vi.fn(async()=>({principles:principleState.rows,status:{phase:'ready',eligible:false}}))}));
 vi.mock('../src/lib/data', async (original) => ({ ...await original<typeof import('../src/lib/data')>(),
   ...dataMockFrom(FACTS), loadInspirations: vi.fn(dataMockFrom(FACTS).loadInspirations), loadInspiration: vi.fn() }));
-vi.mock('../src/lib/api', async (original) => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),fetchProfiles:vi.fn(async()=>[]),fetchPrinciples:vi.fn(async()=>principleState.rows),updatePrinciple:vi.fn(),updateInspiration:vi.fn(),deleteInspiration:vi.fn(),restoreInspiration:vi.fn(),listDeletedInspirations:vi.fn(async()=>[]) }));
+vi.mock('../src/lib/api', async (original) => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),fetchProfiles:vi.fn(async()=>[]),fetchPrinciples:vi.fn(async()=>principleState.rows),updatePrinciple:vi.fn(),reorderPrinciples:vi.fn(async()=>principleState.rows),updateInspiration:vi.fn(),deleteInspiration:vi.fn(),restoreInspiration:vi.fn(),listDeletedInspirations:vi.fn(async()=>[]) }));
 vi.mock('../src/lib/auth-context', async (original) => {
   const session = { status: 'authenticated', account: { id: 'account-1', email: 'you@example.test' },
     profile: { id: VIEWER_ID, name: 'You', type: 'human' }, profiles: [], refresh: async () => undefined, signOut: async () => undefined };
@@ -50,7 +50,7 @@ async function settle() {
 }
 async function navigate(to: string | number) { await act(async () => { if (typeof to === 'number') go(to); else go(to); }); await settle(); }
 
-it.each([0, 60])('keeps the home count current after archive deletion and restore (unloaded: %i)', async (unloaded) => {
+it.each([0, 60])('keeps Saves reachable through archive deletion and restore, with no count on home (unloaded: %i)', async (unloaded) => {
   const facts = { inspirations: [...FACTS.inspirations, { id: 'kept', text: 'Another inspiration', daysAgo: 2 }] };
   const saved = dataMockFrom(facts);
   const date = new Date().toISOString();
@@ -66,11 +66,17 @@ it.each([0, 60])('keeps the home count current after archive deletion and restor
     const inspirations = !profile && unloaded ? active.filter(row => row.id !== 'loaded') : active;
     return { inspirations, total: active.length + unloaded, short: unloaded > 0 };
   });
-  const count = () => world.container.querySelector('.waka-home-bar-pull')?.textContent?.trim();
+  /* No count stands on home any more (2026-12-06): the Saves circle is
+     there while anything is kept, and the bar carries no numeral. */
+  const count = () => {
+    const bar = world.container.querySelector('.waka-home-bar')?.textContent ?? '';
+    expect(bar, 'a numeral reached the home bar').not.toMatch(/\d/);
+    return world.container.querySelector('.waka-home-bar-saves:not([data-none])') ? 'saves' : 'none';
+  };
   try {
     world = await mountWorld(facts, { routerTools: <RouterTools /> });
     await settle();
-    expect(count()).toBe(`${unloaded + 2} inspirations`);
+    expect(count()).toBe('saves');
 
     await navigate('/?open=saves&note=loaded');
     await openNoteActions(world.container);
@@ -80,7 +86,7 @@ it.each([0, 60])('keeps the home count current after archive deletion and restor
     // Closing the archive commits the pending deletion, even as it unmounts.
     await navigate('/');
     expect(deleteMock).toHaveBeenCalledWith('loaded', { profile: VIEWER_ID });
-    expect(count()).toBe(unloaded ? `${unloaded + 1} inspirations` : '1 inspiration');
+    expect(count()).toBe('saves');
 
     /* Trash is in Settings now (founder, 2026-11-26: "put trash in profile"). */
     await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Settings"]')!.click()); await settle();
@@ -91,7 +97,7 @@ it.each([0, 60])('keeps the home count current after archive deletion and restor
       .find(button => button.textContent?.trim() === 'Restore')!.click());
     expect(restoreMock).toHaveBeenCalledWith('loaded', { profile: VIEWER_ID });
     await navigate('/');
-    expect(count()).toBe(`${unloaded + 2} inspirations`);
+    expect(count()).toBe('saves');
   } finally {
     fieldMock.mockImplementation(dataMockFrom(FACTS).loadInspirations);
     shelfMock.mockReset().mockResolvedValue([]);
@@ -118,7 +124,7 @@ it('opens the archive directly from home and returns home without creating a dra
       expect(world.container.querySelector(selector)?.getAttribute('aria-hidden')).toBe('true');
     }
     /* The list's way out is the labelled Back, never inert under the list. */
-    const back=world.container.querySelector<HTMLButtonElement>('.waka-surface-back, .waka-days-now')!;
+    const back=world.container.querySelector<HTMLButtonElement>('.waka-surface-back, .waka-days-card > .waka-grabber')!;
     expect(back?.textContent).toBe('Back');
     expect(back.closest('[inert]')).toBeNull();
     await act(async()=>back.click());await settle();
@@ -206,6 +212,21 @@ it('keeps the sky out of reach until you stand in it',async()=>{
   expect(own()?.hasAttribute('inert')).toBe(false);
 });
 
+/* THE SKY'S WAY BACK, NOT UNDER THE BAR (design audit, 2026-12-07, Law 2):
+   standing in the sky, its "<" back to Principles stands on the bar's line,
+   and on a phone the bar's row lay over it. The bar steps away there; the
+   "<" is pressed and takes you back to Principles. */
+it('steps the bar away in the sky so its way back can be pressed',async()=>{
+  world=await mountWorld(FACTS,{initialEntries:['/?view=sky'],routerTools:<RouterTools/>});await settle();
+  const bar=world.container.querySelector('.waka-home-bar');
+  expect(bar?.classList.contains('waka-home-bar--away'),'the bar stood live beside the way back').toBe(true);
+  expect(bar?.hasAttribute('inert')).toBe(true);
+  const back=world.container.querySelector<HTMLButtonElement>('.waka-surface-strip .waka-surface-foot .waka-back')!;
+  expect(back,'the sky has its way back').not.toBeNull();
+  await act(async()=>back.click());await settle();
+  expect(new URLSearchParams(location.search).get('open')).toBe('principles');
+});
+
 /* Review: `inSky` waits for half-way up, so a sky already partly on screen was
    unreachable. Reachable the moment ANY of it is in frame. */
 it('makes the sky reachable as soon as any of it is in frame, before half-way',async()=>{
@@ -247,7 +268,7 @@ it('offers places in the dock, and nothing that is already on the screen',async(
   /* Since 2026-11-08 (design E1) the bar is where you start: Write · Photo ·
      Say it, and Chat beside it. Nothing in it is a place, so nothing is lit. */
   const rows=homeBarShape(world.container);
-  expect(rows).toEqual(['Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
+  expect(rows).toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
   expect(world.container.querySelector('[aria-current="page"]'),'on Now, the bar names nowhere you are standing').toBeNull();
   expect(world.container.querySelector('.jar-char-principles')).toBeNull();
   expect(rows,'a claim is answered on home; the dock must not offer a second way in').not.toContain('Claims');
@@ -363,6 +384,24 @@ it('shows principle management only after choosing the words to read',async()=>{
   expect(world.container.querySelector('[aria-label="Edit"]')).not.toBeNull();
   await navigate(-1);expect(world.container.querySelector('.jar-principle-tools')).toBeNull();
 });
+/* NOTHING TO RANK AGAINST (design audit, 2026-12-06, Law 4): one principle
+   stood with both arrows greyed, controls that could never do anything.
+   They come with the second, and the second's arrow moves it up. */
+it('offers to rank a principle only when there is another to rank it against',async()=>{
+  const row=(id:string,statement:string,rank:number):ApiPrinciple=>({id,statement,type:'maxim',state:'held',origin:'declared',rank,locked:true,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]});
+  principleState.rows=[row('principle-one','Leave room for thought.',0)];
+  world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-one');
+  expect(world.container.querySelector('[aria-label="Edit"]'),'the card is open').not.toBeNull();
+  expect(world.container.querySelectorAll('.jar-principle-move')).toHaveLength(0);
+  world.unmount();
+  principleState.rows=[row('principle-one','Leave room for thought.',0),row('principle-two','Finish what you start.',1)];
+  world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-two');
+  const moves=[...world.container.querySelectorAll<HTMLButtonElement>('.jar-principle-move')];
+  expect(moves).toHaveLength(2);
+  expect(moves[1]!.disabled,'the last cannot go lower').toBe(true);
+  await act(async()=>moves[0]!.click());await settle();
+  expect(reorderPrinciples).toHaveBeenCalledWith(['principle-two','principle-one'],expect.anything());
+});
 it('hides a principle’s expanded evidence when Back closes that principle',async()=>{
   principleState.rows=[{id:'principle-one',statement:'Leave room for thought.',type:'maxim',state:'held',origin:'minted',rank:0,locked:false,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[{id:'signal-one',statement:'Make space to think.',examples:[{text:'I left an unhurried morning for thinking.',createdAt:'2026-10-03T12:00:00Z'}]}]}];
   world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-one');
@@ -383,7 +422,7 @@ it('starts a review beside the personal reading and restores home through Back',
      it now lives. */
   /* Since 2026-10-15 Now has no row, so at home nothing on the bar is lit —
      a lit row would claim you were on a new note or a chat. */
-  expect(homeBarShape(world.container)).toEqual(['Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
+  expect(homeBarShape(world.container)).toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
   /* Review is not offered any more. It was an activity card beside the
      character, then a menu row, and it is now merged away: Claims is the one
      place that asks a person to rule on their own material, and two surfaces
@@ -771,7 +810,7 @@ it('renders no engineering comment as text on screen', async () => {
  */
 const open = () => new URLSearchParams(location.search).get('open');
 const lit = () => world.container.querySelector<HTMLButtonElement>('.waka-dock .waka-dock-item[aria-current="page"]');
-const row = (name: string) => [...world.container.querySelectorAll<HTMLButtonElement>('.waka-dock .waka-dock-item, .waka-surface-back, .waka-days-now, .waka-home-bar button, .waka-over-new')]
+const row = (name: string) => [...world.container.querySelectorAll<HTMLButtonElement>('.waka-dock .waka-dock-item, .waka-surface-back, .waka-days-card > .waka-grabber, .waka-home-bar button, .waka-over-new')]
   .find(node => node.textContent?.trim() === name || node.getAttribute('aria-label') === name)!;
 const key = async (target: EventTarget, name: string) => {
   await act(async () => { target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })); });
@@ -821,7 +860,7 @@ it('leaves Principles by Escape, and by its labelled Back in one visible press',
   expect(back?.getAttribute('aria-label'), 'Principles has no visible way home').toBe('Home');
   await act(async () => back!.click()); await settle();
   expect(open(), 'Back on Principles left Principles in place').toBeNull();
-  expect(homeBarShape(world.container)).toEqual(['Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
+  expect(homeBarShape(world.container)).toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
 });
 
 it('does not walk to Principles on → while a field has the key', async () => {
@@ -895,7 +934,7 @@ it('makes a new note from Inspiration, and its Close goes home with the draft ke
   expect(open(), 'Close on a note went somewhere other than home').toBeNull();
   expect(world.container.querySelector('textarea.jar-composer-text'), 'the note is still up').toBeNull();
   expect(close(), 'home still offers a Close').toBeNull();
-  expect(homeBarShape(world.container), 'home is not back to the home bar').toEqual(['Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
+  expect(homeBarShape(world.container), 'home is not back to the home bar').toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
 
   await act(async () => row('Save an inspiration').click()); await settle();
   expect(world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')?.value,
@@ -936,7 +975,7 @@ it('keeps archive navigation outside the composer, and reaches chat history from
   world = await mountWorld(FACTS, {routerTools: <RouterTools/>}); await settle();
   /* ON NOW THE BAR IS THE TWO WORDS AND NOTHING ELSE — no list door, no
      Close, no rule. */
-  expect(homeBarShape(world.container), 'Now\'s bar is not the home bar').toEqual(['Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
+  expect(homeBarShape(world.container), 'Now\'s bar is not the home bar').toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
 
   await act(async () => row('Save an inspiration').click()); await settle();
   /* NOTHING IN THE CORNER (2026-10-15): the archive's door is the first
@@ -951,7 +990,7 @@ it('keeps archive navigation outside the composer, and reaches chat history from
   /* Pulled up from the handle it is a sheet over home, with no home bar on
      it (founder, 2026-11-26: "hide buttons"). */
   expect(world.container.querySelector('.waka-home-bar'), 'the home bar stood on the sheet').toBeNull();
-  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-days-now')!.click()); await settle();
+  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-days-card > .waka-grabber')!.click()); await settle();
   expect(open(), '"Back" on the archive did not go home').toBeNull();
 
   await openANewChat(world.container);
@@ -979,7 +1018,7 @@ it('keeps archive navigation outside the composer, and reaches chat history from
  */
 /* The days card's way out is "Back" at its foot (founder,
    2026-11-30: no X in a corner); a saved note's is its "<". */
-const returnRow = () => world.container.querySelector<HTMLButtonElement>('.waka-surface-back, .waka-days-now');
+const returnRow = () => world.container.querySelector<HTMLButtonElement>('.waka-surface-back, .waka-days-card > .waka-grabber');
 const nameOf = (button: HTMLButtonElement | null) => button?.getAttribute('aria-label') ?? button?.textContent?.trim();
 
 it('opens the archive from the handle with nothing lit, and leaves it by "Back"', async () => {
@@ -993,7 +1032,7 @@ it('opens the archive from the handle with nothing lit, and leaves it by "Back"'
     expect(nameOf(returnRow())).toBe('Back');
     await act(async () => returnRow()!.click()); await settle();
     expect(open()).toBeNull();
-    expect(homeBarShape(world.container)).toEqual(['Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
+    expect(homeBarShape(world.container)).toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
   }
 });
 
@@ -1009,7 +1048,7 @@ it('returns home from chat history without stepping back into a chat', async () 
 it('leaves a directly linked archive through Home', async () => {
   world = await mountWorld(FACTS, {routerTools: <RouterTools/>}); await settle();
   await navigate('/?open=saves');
-  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-days-now')!.click()); await settle();
+  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-days-card > .waka-grabber')!.click()); await settle();
   expect(location.pathname + location.search).toBe('/');
 });
 
@@ -1028,7 +1067,7 @@ it('steps back from a saved note open in the archive to the archive\'s list on �
   const shape = barShape(world.container);
   expect(shape, 'a Close came back to the saved note\'s bar').not.toContain('Close');
   expect(world.container.querySelector('.waka-over--note .waka-surface-back'), 'a "<" came back to a saved note\'s corner').toBeNull();
-  const back = world.container.querySelector<HTMLButtonElement>('.waka-note-bar--saved .waka-compose-back');
+  const back = world.container.querySelector<HTMLButtonElement>('.waka-note-row > .waka-compose-back');
   expect(back?.textContent, 'the saved note\'s bar has no Back').toBe('Back');
   expect(world.container.querySelector('.waka-over--note .waka-note-bar--saved'), 'the note\'s tools are not in its note bar').toBeTruthy();
   expect(shape, 'Inspiration is in the bar on a saved note').not.toContain('Save an inspiration');
@@ -1076,7 +1115,8 @@ it('gives a new note a labeled Save and separate Close, without archive navigati
     /* Both widths' presses are in the row; the stylesheet shows a desk's
        (Photos, Voice, Link, File, Later, Save) or a phone's (Photos,
        Camera, Voice, More with Paste, Link, File and Quote, Later, Save). */
-    expect(presses).toEqual(['Add photo', 'Take a picture', 'Your voice', 'Add a link', 'More', 'Add file', 'Back', 'Open as a page', 'Save']);
+    /* Back is on the bar's row, left of the pill (2026-12-06), not in it. */
+    expect(presses).toEqual(['Add photo', 'Take a picture', 'Your voice', 'Add a link', 'More', 'Add file', 'Open as a page', 'Save']);
     expect(row('Back')).toBeUndefined();
     expect(close()?.textContent, 'the notepad has no Back apart from Save').toBe('Back');
     expect(world.container.querySelector('nav.waka-dock'), 'a dock stands under the note bar').toBeNull();
@@ -1107,7 +1147,7 @@ it('closes the archive to home even when the previous history entry is also the 
   world = await mountWorld(FACTS, { routerTools: <RouterTools/> }); await settle();
   await pressDockRow(world.container, 'Inspirations'); await settle();
   await act(async () => go('/?view=sky&open=saves', { state: location.state })); await settle();
-  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-days-now')!.click()); await settle();
+  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-days-card > .waka-grabber')!.click()); await settle();
   expect(location.pathname + location.search).toBe('/');
   expect(world.container.querySelector('.waka-over')).toBeNull();
 });
@@ -1118,7 +1158,7 @@ it.each(['/?compose=1', '/?open=saves', '/?open=conversations', '/chat/new'])(
   'closes a directly opened %s in one press', async path => {
     world = await mountWorld(FACTS, { initialEntries: [path], routerTools: <RouterTools/> }); await settle();
     /* A chat and the chats list leave by "Back to now" in their bar (2026-11-30). */
-    const exit = close() ?? world.container.querySelector<HTMLButtonElement>('.waka-surface-back, .waka-days-now, .chat-back-now')!;
+    const exit = close() ?? world.container.querySelector<HTMLButtonElement>('.waka-surface-back, .waka-days-card > .waka-grabber, .chat-back-now')!;
     expect(exit).toBeTruthy();
     await act(async () => exit.click()); await settle();
     expect(location.pathname + location.search).toBe('/');
@@ -1160,9 +1200,9 @@ it('keeps the count of saves off a new note (founder: "i also dont like seeing 0
 
 it('steps a saved note back to its list by the Back in its bar, then the list home by "Back"', async () => {
   world = await mountWorld(FACTS, { initialEntries: ['/?open=saves&note=loaded'], routerTools: <RouterTools/> }); await settle();
-  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-note-bar--saved .waka-compose-back')!.click()); await settle();
+  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-note-row > .waka-compose-back')!.click()); await settle();
   expect(open()).toBe('saves');
-  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-days-now')!.click()); await settle();
+  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-days-card > .waka-grabber')!.click()); await settle();
   expect(location.pathname + location.search).toBe('/');
 });
 

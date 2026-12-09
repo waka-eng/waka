@@ -14,10 +14,14 @@
  * full ink. The Chat circle is the same raised ground as the pill, not a
  * brighter one.
  *
- * ABOVE THE BAR, ONE THING AT A TIME: "{n} inspirations ⌃", the handle
- * that opens Inspirations (absent at none), or, for a moment after a save lands,
- * "Saved" in its place (F3). The confirmation takes the pull's spot so the
- * screen never stacks two lines over the bar.
+ * ABOVE THE BAR, ONE THING AT A TIME: "Saved" for a moment after a save
+ * lands (F3), or a notice that must outlast the bubble.
+ *
+ * SAVES | SAVE | TALK (2026-12-06). The handle that stood over the bar
+ * ("{n} inspirations ⌃") became the round Saves at the bar's left, the twin
+ * of Talk at its right, so the pill stands on the creature's centre line.
+ * The pill's words became "Save" so a picture and a mic still fit between
+ * the two circles on a phone.
  *
  * "KEEP A THOUGHT…", PICTURE, MIC (2026-11-09). Founder, on the earlier "Keep · a
  * thought · a screenshot · your voice": "sooo ugly". The pill now reads like
@@ -27,21 +31,14 @@
  * whole act ("Keep a thought", "Keep a screenshot", "Keep your voice") for a
  * screen reader and, on the glyphs, a pointer's tooltip.
  *
- * "{n} INSPIRATIONS" ABOVE IT, under a lit grabber. The pull says how many
- * you have kept once that is known; before then, just the word.
- *
  * Past chats and Search are not here. Search is the field at the top of
  * Inspirations; past chats are reached from the chat page, through Chat.
  */
 import { useRef, useState } from 'react';
 
 import { PHOTO_ACCEPT } from '../lib/inspiration-photo';
-import { formatMessage } from '../lib/i18n';
 import { t, type SupportedLocale } from '../lib/locales';
 import { HomeActionIcon } from './HomeActionIcon';
-
-/** How far up the handle is dragged before it opens the inspirations. */
-const PULL_OPEN_PX = 24;
 
 export function HomeBar(props: {
   locale: SupportedLocale;
@@ -65,9 +62,9 @@ export function HomeBar(props: {
   /** A line that must outlast the bubble (day one import: what did not come
       in). It takes the pull's place, before "Saved"; a press puts it away. */
   notice?: { text: string; onDismiss: () => void };
-  /** "{n} kept ⌃": opens the saves, patterns and principles. `kept` is how
-      many you have kept, absent while unknown; at none or unknown it reads "Kept". */
-  pull?: { onOpen: () => void; kept?: number };
+  /** The Saves circle: opens your saves. Absent at none or while unknown:
+      the circle then keeps its place, unseen. */
+  pull?: { onOpen: () => void };
   /** A tap on the creature lit what its line points to: the Save pill or
       Chat. Each new `n` plays the light once. */
   beckon?: { n: number; to: 'save' | 'chat' };
@@ -81,8 +78,6 @@ export function HomeBar(props: {
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(props.locale, key);
   const photos = useRef<HTMLInputElement>(null);
-  const dragFrom = useRef<number | null>(null);
-  const dragged = useRef(false);
   const save = props.save;
   return (
     <div className={`waka-home-bar${props.away ? ' waka-home-bar--away' : ''}`} data-jar-chrome="1" data-jar-interactive="1"
@@ -98,24 +93,20 @@ export function HomeBar(props: {
         </div>
       ) : props.saved ? (
         <p className="waka-home-bar-saved" role="status">{say('worldBubbleKept')}</p>
-      ) : props.pull ? (
-        /* A LIT GRABBER, TAPPED OR DRAGGED UP (founder meeting, 2026-11-20:
-           the chevron read as decoration and the inspirations went unfound).
-           A drag of a few px upward opens it as a tap does; the click that
-           follows that drag is then swallowed so it does not open twice. */
-        <button type="button" className="waka-home-bar-pull" aria-haspopup="dialog"
-          onClick={() => { if (dragged.current) { dragged.current = false; return; } props.pull?.onOpen(); }}
-          onPointerDown={e => { dragFrom.current = e.clientY; dragged.current = false; e.currentTarget.setPointerCapture?.(e.pointerId); }}
-          onPointerMove={e => {
-            if (dragFrom.current === null || dragFrom.current - e.clientY < PULL_OPEN_PX) return;
-            dragFrom.current = null; dragged.current = true; props.pull?.onOpen();
-          }}
-          onPointerUp={() => { dragFrom.current = null; }} onPointerCancel={() => { dragFrom.current = null; }}>
-          <span className="waka-home-bar-grab" aria-hidden="true" />
-          <span>{props.pull.kept ? formatMessage(props.locale, 'worldBarKeptCount', { count: props.pull.kept }) : say('worldBarSaves')}</span>
-        </button>
       ) : null}
       <div className="waka-home-bar-row">
+        {/* SAVES | SAVE | TALK (navigation redesign, 2026-12-06: "love what u
+            built for mobile"). Two equal circles hold the pill exactly under
+            the creature. The handle and its "{n} inspirations" are gone: a
+            count over the bar was a readout, and the handle was a second way
+            to reach the same place. At none the circle keeps its place
+            unseen and unpressable (founder, 2026-11-10: "dont show it if 0"),
+            so the pill never slides off centre. */}
+        <button type="button" className="waka-home-bar-round waka-home-bar-saves" aria-haspopup="dialog"
+          aria-label={say('worldBarSaves')} title={say('worldBarSaves')}
+          {...(props.pull ? { onClick: props.pull.onOpen } : { disabled: true, 'aria-hidden': true, 'data-none': '' })}>
+          <HomeActionIcon kind="saves" />
+        </button>
         {props.answer ? <AnswerPill locale={props.locale} {...props.answer} /> : save ? (
           <nav className="waka-home-bar-pill" aria-label={say('worldBarLabel')}>
             {/* THE BAR ANSWERS THE CREATURE. Founder meeting, 2026-11-20:
@@ -140,7 +131,7 @@ export function HomeBar(props: {
                 if (picked.length) save.onPhotos(picked); }} />
           </nav>
         ) : null}
-        <button type="button" className="waka-home-bar-chat" aria-label={say('worldBarChat')}
+        <button type="button" className="waka-home-bar-round waka-home-bar-chat" aria-label={say('worldBarChat')} title={say('worldBarChat')}
           disabled={props.chatDisabled} onClick={props.onChat}>
           {props.beckon?.to === 'chat' ? <span key={props.beckon.n} className="waka-home-bar-beckon" aria-hidden="true" /> : null}
           <HomeActionIcon kind="bubble" />

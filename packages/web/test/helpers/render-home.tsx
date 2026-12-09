@@ -547,7 +547,7 @@ export async function pressHomeBar(container: HTMLElement, label: string): Promi
 /** The bar's rows. A saved note's Back and ⋯ stand in its own bar since
     2026-11-30 (founder: it "should match" the save page), not in a header. */
 function dockRows(container: HTMLElement): HTMLButtonElement[] {
-  return [...container.querySelectorAll<HTMLButtonElement>(".waka-surface-back, .waka-surface-right button, .waka-note-bar--saved .waka-compose-back, .waka-note-bar--saved .jar-note-actions-trigger, .chat-past, .chat-back-now, .waka-home-bar button")];
+  return [...container.querySelectorAll<HTMLButtonElement>(".waka-surface-back, .waka-surface-right button, .waka-note-row > .waka-compose-back, .waka-note-bar--saved .jar-note-actions-trigger, .chat-past, .chat-back-now, .waka-home-bar button")];
 }
 
 /**
@@ -576,11 +576,11 @@ export async function openSavesSheet(container: HTMLElement): Promise<HTMLElemen
   for (let turn = 0; turn < 40; turn += 1) {
     const page = container.querySelector<HTMLElement>(".waka-over:has(.waka-over-search)");
     if (page) return page;
-    const pull = container.querySelector<HTMLButtonElement>(".waka-home-bar-pull");
+    const pull = container.querySelector<HTMLButtonElement>(".waka-home-bar-saves:not([data-none])");
     if (pull) await act(async () => pull.click());
     else await act(async () => { await Promise.resolve(); });
   }
-  throw new Error("the Saved page never came up (is there a handle above the home bar?)");
+  throw new Error("the Saved page never came up (is the Saves circle on the home bar?)");
 }
 
 /** The whole archive, the way a person reaches it from home now: the
@@ -589,11 +589,11 @@ async function openArchive(container: HTMLElement): Promise<void> {
   if (!container.querySelector(".waka-home-bar")) await closeOverlay(container);
   for (let turn = 0; turn < 40; turn += 1) {
     if (container.querySelector(".waka-over--archive")) return;
-    const pull = container.querySelector<HTMLButtonElement>(".waka-home-bar-pull");
+    const pull = container.querySelector<HTMLButtonElement>(".waka-home-bar-saves:not([data-none])");
     if (pull) await act(async () => pull.click());
     else await act(async () => { await Promise.resolve(); });
   }
-  throw new Error("the home bar's handle did not open the archive");
+  throw new Error("the home bar's Saves circle did not open the archive");
 }
 /* BY ACCESSIBLE NAME, which is what a person navigating by voice or by
    screen reader would say out loud. */
@@ -790,10 +790,10 @@ export async function closeOverlay(container: HTMLElement): Promise<void> {
        (founder, 2026-11-30: "make it part of the action bar"), and a saved
        note's is Back in its own, as on the writing page. */
     const back = [...container.querySelectorAll<HTMLButtonElement>(".waka-surface-back")].at(-1)
-      ?? container.querySelector<HTMLButtonElement>(".jar-inspiration-composer .waka-compose-back, .waka-note-bar--saved .waka-compose-back");
+      ?? container.querySelector<HTMLButtonElement>(".jar-inspiration-composer .waka-compose-back, .waka-note-row > .waka-compose-back");
     /* THE DAYS CARD, A CHAT AND THE CHATS LIST (2026-11-30) have no header:
        "Back to now" at their foot. */
-    const now = back ? null : container.querySelector<HTMLButtonElement>(".waka-days-now, .chat-back-now");
+    const now = back ? null : container.querySelector<HTMLButtonElement>(".waka-days-card > .waka-grabber, .chat-back-now");
     if (container.querySelector(".waka-home-bar") && !back && !now) return;
     if (back) await act(async () => back.click());
     else if (now) await act(async () => now.click());

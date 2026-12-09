@@ -21,10 +21,18 @@ const STYLES = resolve(dirname(fileURLToPath(import.meta.url)), "../src/styles")
 const read = (name: string) => readFileSync(resolve(STYLES, name), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 const SHEETS = readdirSync(STYLES).filter(name => name.endsWith(".css"));
 const MATERIAL = read("material.css");
+/** Every block in material.css whose selector list holds this selector as a
+    whole entry, joined: a rule shared with another surface (the empty chat's
+    bubble wears the creature bubble's own rule) still counts as its own. */
 const rule = (selector: string) => {
-  const at = MATERIAL.indexOf(`${selector} {`);
-  expect(at, `${selector} has no rule in material.css`).toBeGreaterThanOrEqual(0);
-  return MATERIAL.slice(at, MATERIAL.indexOf("}", at));
+  const blocks = [...MATERIAL.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(([, head]) => {
+      const entries = head!.replace(/\/\*[\s\S]*?\*\//g, "").split(",").map(entry => entry.trim());
+      return selector.split(",").every(wanted => entries.includes(wanted.trim()));
+    })
+    .map(([, head, body]) => `${head!.trim()} {${body}`);
+  expect(blocks.length, `${selector} has no rule in material.css`).toBeGreaterThan(0);
+  return blocks.join("}\n");
 };
 
 describe("no grain on the interface", () => {
@@ -57,7 +65,7 @@ describe("an entrance leaves nothing behind", () => {
 
 describe("the material", () => {
   it("is worn by the bar, the sheets, the held cards and the bubble", () => {
-    expect(rule(".waka-home-bar-pill,\n.waka-home-bar-chat")).toContain("background: var(--mat-raised)");
+    expect(rule(".waka-home-bar-pill,\n.waka-home-bar-round")).toContain("background: var(--mat-raised)");
     expect(rule(".waka-week-sheet")).toContain("background: var(--mat-sheet)");
     /* The inspirations days (2026-11-30) are the night, barely warmed, and
        fill the whole window: the founder took the card away ("This box makes

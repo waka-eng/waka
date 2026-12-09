@@ -1,17 +1,18 @@
 // @vitest-environment jsdom
 /**
- * "{n} KEPT ⌃" ABOVE THE HOME BAR (founder, 2026-11-09: "should be x kept").
- *
- * The pull over the bar says how many you have kept once that is known, and
- * only "Saved" before then or at none. The count rides on the catalogue's
- * `worldBarKeptCount`, so Korean says it in its own order.
+ * SAVES | SAVE | TALK (navigation redesign, 2026-12-06). The handle and its
+ * "{n} inspirations" over the bar became the round Saves at the bar's left,
+ * the twin of Talk at its right, so the pill stands on the creature's centre
+ * line. At none the circle keeps its place unseen and unpressable (founder,
+ * 2026-11-10: "dont show it if 0"), so the pill never slides off centre.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): nothing. `HomeBar` is rendered alone,
- * with the count handed in the way Home hands it.
+ * with the Saves door handed in the way Home hands it.
  */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it } from 'vitest';
+
 import { HomeBar } from '../src/components/HomeBar';
 import type { SupportedLocale } from '../src/lib/locales';
 
@@ -23,34 +24,38 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 
-async function pullFor(locale: SupportedLocale, kept: number | undefined): Promise<string> {
-  await act(async () => root.render(<HomeBar locale={locale} onChat={() => undefined} pull={{ onOpen: () => undefined, kept }} />));
-  return host.querySelector('.waka-home-bar-pull')?.textContent?.trim() ?? '';
+const save = { onWrite: () => undefined, onPhotos: () => undefined, onSay: () => undefined, canSay: true };
+
+async function draw(locale: SupportedLocale, onOpen?: () => void): Promise<HTMLElement> {
+  await act(async () => root.render(<HomeBar locale={locale} save={save} onChat={() => undefined} pull={onOpen ? { onOpen } : undefined} />));
+  return host.querySelector<HTMLElement>('.waka-home-bar-row')!;
 }
 
-/* "x inspirations" (founder, 2026-11-10); Home draws no handle at none. */
-it('says how many inspirations, and only "Inspirations" when it is not told', async () => {
-  expect(await pullFor('en-US', 12)).toBe('12 inspirations');
-  expect(await pullFor('en-US', 1)).toBe('1 inspiration');
-  expect(await pullFor('en-US', undefined)).toBe('Inspirations');
+it('stands Saves, the pill and Talk in that order, and says no numeral', async () => {
+  const row = await draw('en-US', () => undefined);
+  expect([...row.children].map(child => child.getAttribute('aria-label'))).toEqual(['Inspirations', 'Save', 'Chat']);
+  expect(host.querySelector('.waka-home-bar-pill .waka-home-bar-field')?.textContent?.trim()).toBe('Save');
+  expect(host.textContent, 'a numeral reached the bar').not.toMatch(/\d/);
+  expect(host.querySelector('.waka-home-bar-pull'), 'the old handle is still drawn').toBeNull();
 });
 
-it('says it in Korean order in Korean', async () => {
-  expect(await pullFor('ko-KR', 12)).toBe('저장한 메모 12개');
-  expect(await pullFor('ko-KR', undefined)).toBe('저장한 메모');
+it('names Saves in Korean', async () => {
+  await draw('ko-KR', () => undefined);
+  expect(host.querySelector('.waka-home-bar-saves')?.getAttribute('aria-label')).toBe('저장한 메모');
 });
 
-/* A LIT GRABBER, TAPPED OR DRAGGED UP (founder meeting, 2026-11-20). */
-it('opens once on a tap, and once on a drag up, never twice for the drag', async () => {
+it('opens Saves once per press', async () => {
   let opened = 0;
-  await act(async () => root.render(<HomeBar locale="en-US" onChat={() => undefined} pull={{ onOpen: () => { opened += 1; }, kept: 3 }} />));
-  const pull = host.querySelector<HTMLButtonElement>('.waka-home-bar-pull')!;
-  expect(pull.querySelector('.waka-home-bar-grab'), 'the handle has no grabber').not.toBeNull();
-  await act(async () => pull.click());
+  await draw('en-US', () => { opened += 1; });
+  await act(async () => host.querySelector<HTMLButtonElement>('.waka-home-bar-saves')!.click());
   expect(opened).toBe(1);
-  const at = (type: string, clientY: number) => pull.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, clientY }), { pointerId: 1 }));
-  await act(async () => { at('pointerdown', 400); at('pointermove', 390); });
-  expect(opened, 'a small move opened it').toBe(1);
-  await act(async () => { at('pointermove', 360); at('pointermove', 300); at('pointerup', 300); pull.click(); });
-  expect(opened, 'the drag did not open it exactly once').toBe(2);
+});
+
+it('keeps the circle in place at none, unseen and unpressable', async () => {
+  await draw('en-US');
+  const saves = host.querySelector<HTMLButtonElement>('.waka-home-bar-saves')!;
+  expect(saves, 'the circle left its place, so the pill slid off centre').not.toBeNull();
+  expect(saves.hasAttribute('data-none')).toBe(true);
+  expect(saves.disabled).toBe(true);
+  expect(saves.getAttribute('aria-hidden')).toBe('true');
 });

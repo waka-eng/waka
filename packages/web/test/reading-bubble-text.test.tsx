@@ -50,7 +50,7 @@ it('opens Edit on the quiet page already editing, closes by Escape, and returns 
     await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.waka-action-sheet button')].find(b => b.textContent === 'Edit')!.click());
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
     await vi.waitFor(() => expect(dialog.querySelector('textarea')?.value).toBe('Every word remains available.'));
-    expect(dialog.querySelector('button')?.getAttribute('aria-label')).toBe('Close');
+    expect(dialog.querySelector('.waka-surface-back')?.textContent).toBe('Back');
     await act(async () => dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(document.activeElement, 'focus fell to the page body').not.toBe(document.body);

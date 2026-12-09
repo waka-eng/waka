@@ -89,25 +89,44 @@ export function TimelessSky({ travel = null }: { travel?: { dir: 1 | -1; going: 
     const node = canvas.current;
     const g = node?.getContext("2d");
     if (!node || !g) return undefined;
-    const width = node.clientWidth || window.innerWidth;
-    const height = node.clientHeight || window.innerHeight;
-    const dpr = renderScale(width, height);
-    node.width = Math.ceil(width * dpr);
-    node.height = Math.ceil(height * dpr);
-    g.scale(dpr, dpr);
-
     const css = getComputedStyle(document.documentElement);
     const light = css.getPropertyValue("--jar-live").trim() || "#fff2dc";
-    /* The pole sits above the page's first line, so the arcs ring the
-       principles rather than cross them. */
-    const pole = { x: width / 2, y: height * 0.12 };
-    const reach = Math.hypot(Math.max(pole.x, width - pole.x), height - pole.y);
-    const stars = Array.from({ length: STARS }, (_, i) => ({
-      r: Math.sqrt(unit(i, 1)) * reach,
-      a: unit(i, 2) * Math.PI * 2,
-      bright: 0.25 + unit(i, 3) * 0.75,
-      w: unit(i, 4) < 0.08 ? 1.1 : 0.6,
-    }));
+    /* MEASURED WHENEVER IT CHANGES, NOT ONCE (design audit, 2026-12-06, Law
+       6): sized at mount only, a turned phone or a widened window stretched
+       the canvas, so the stars went oval and the pole slid off the middle
+       until the page was left and entered again. `fit` sizes the canvas and
+       lays out the sky; an observer runs it again on every resize. */
+    let width = 0, height = 0, reach = 0;
+    let pole = { x: 0, y: 0 };
+    let stars: { r: number; a: number; bright: number; w: number }[] = [];
+    const fit = () => {
+      width = node.clientWidth || window.innerWidth;
+      height = node.clientHeight || window.innerHeight;
+      const dpr = renderScale(width, height);
+      node.width = Math.ceil(width * dpr);
+      node.height = Math.ceil(height * dpr);
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      /* The pole sits above the page's first line, so the arcs ring the
+         principles rather than cross them. */
+      pole = { x: width / 2, y: height * 0.12 };
+      reach = Math.hypot(Math.max(pole.x, width - pole.x), height - pole.y);
+      stars = Array.from({ length: STARS }, (_, i) => ({
+        r: Math.sqrt(unit(i, 1)) * reach,
+        a: unit(i, 2) * Math.PI * 2,
+        bright: 0.25 + unit(i, 3) * 0.75,
+        w: unit(i, 4) < 0.08 ? 1.1 : 0.6,
+      }));
+    };
+    fit();
+    /* What a resize redraws: the sky at rest, or nothing once it has gone
+       dark; a sweep or a crossing in flight draws its own next frame. */
+    let after: "moving" | "rest" | "dark" = "moving";
+    const watch = typeof ResizeObserver === "function" ? new ResizeObserver(() => {
+      if (width === (node.clientWidth || window.innerWidth) && height === (node.clientHeight || window.innerHeight)) return;
+      fit();
+      if (after === "rest") draw(SWEEP, REST_ALPHA);
+    }) : null;
+    watch?.observe(node);
 
     /* Where a crossing has the sky: `shift` slides it sideways, `streak` is
        how fast it is going, drawn as a tail behind each star. */
@@ -174,8 +193,8 @@ export function TimelessSky({ travel = null }: { travel?: { dir: 1 | -1; going: 
         const envelope = Math.min(1, t * 4) * (REST_ALPHA + (1 - REST_ALPHA) * 0.6 * Math.sin(Math.PI * t));
         const alpha = arriving ? envelope : envelope * Math.min(1, (1 - t) / 0.25);
         if (t >= 1) {
-          if (arriving) draw(SWEEP, REST_ALPHA);
-          else g.clearRect(0, 0, width, height);
+          if (arriving) { draw(SWEEP, REST_ALPHA); after = "rest"; }
+          else { g.clearRect(0, 0, width, height); after = "dark"; }
           return;
         }
         drawTravel(shift, streak, alpha);
@@ -185,11 +204,12 @@ export function TimelessSky({ travel = null }: { travel?: { dir: 1 | -1; going: 
       if (travel.going === "out") draw(SWEEP, REST_ALPHA);
       else drawTravel(-away * reachX, 0, 0);
       travelFrame = requestAnimationFrame(fly);
-      return () => cancelAnimationFrame(travelFrame);
+      return () => { cancelAnimationFrame(travelFrame); watch?.disconnect(); };
     }
     if (prefersStillness() || playedToday()) {
       draw(SWEEP, REST_ALPHA);
-      return undefined;
+      after = "rest";
+      return () => watch?.disconnect();
     }
 
     let frame = 0;
@@ -206,10 +226,10 @@ export function TimelessSky({ travel = null }: { travel?: { dir: 1 | -1; going: 
          development and which made the first version skip itself — plays
          it again rather than losing the day's one sweep. */
       if (t < 1) frame = requestAnimationFrame(step);
-      else markPlayed();
+      else { markPlayed(); after = "rest"; }
     };
     frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
+    return () => { cancelAnimationFrame(frame); watch?.disconnect(); };
   }, [travel?.dir, travel?.going]);
 
   return <canvas ref={canvas} className="waka-timeless" aria-hidden="true" />;

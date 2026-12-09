@@ -182,7 +182,7 @@ it("opens How WAKA works as a Settings page, and Back returns to Settings", asyn
   expect(document.querySelector(".waka-surface-title")?.textContent).toBe("How WAKA works");
   expect(document.querySelector(".waka-about-steps"), "the steps did not open in Settings").not.toBeNull();
   const back = document.querySelector<HTMLButtonElement>(".waka-surface-back")!;
-  expect(back.getAttribute("aria-label")).toBe("Back");
+  expect(back.textContent).toBe("Back");
   await act(async () => back.click());
   expect(document.querySelector(".waka-surface-title")?.textContent).toBe("Settings");
   expect(onClose, "Back closed Settings instead of going back").not.toHaveBeenCalled();
@@ -216,4 +216,19 @@ it("rereads introductions when home flips the switch, so the row never offers th
   vi.mocked(fetchIntroductions).mockResolvedValueOnce({ available: true, consent: { enabled: false, answered: true }, offerConsent: false, introduction: null });
   await act(async () => { window.dispatchEvent(new CustomEvent(INTRODUCTIONS_CHANGED, { detail: { enabled: false, source: "home" } })); });
   expect(row()?.textContent).toBe("Turn on introductions");
+});
+
+/* ═══ NOTHING IS NAMED TWICE (design audit, 2026-12-06, Law 4) ═══
+   A region called "Sign out" around a button called "Sign out", and a
+   language menu inside its own "Language" label with the same name again
+   on it: each was said twice to anyone listening. */
+it("names nothing with the words it already shows, on the overview or the account page", async () => {
+  const twice = () => [...host.querySelectorAll<HTMLElement>("[aria-label]")]
+    .filter(node => node.getAttribute("aria-label")!.trim().toLowerCase() === (node.textContent ?? "").trim().toLowerCase())
+    .map(node => `${node.tagName.toLowerCase()}: ${node.getAttribute("aria-label")}`);
+  await render({});
+  expect(twice()).toEqual([]);
+  await renderAccount({});
+  expect(twice()).toEqual([]);
+  expect(host.querySelector("label select[aria-label]"), "a menu inside its label takes the label's name").toBeNull();
 });

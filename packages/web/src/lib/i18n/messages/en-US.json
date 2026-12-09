@@ -616,7 +616,7 @@
   "worldSayYoung1": "Only a few so far.",
   "worldSayYoung2": "Not enough yet to see a pattern.",
   "worldSearchFailed": "Couldn’t search.",
-  "worldSearchMinimum": "Enter at least 2 characters to search.",
+  "worldSearchMinimum": "Keep typing to search.",
   "worldSearchingInspirations": "Searching…",
   "worldSeekPlaceholder": "Search what you saved",
   "worldSettingsOpen": "Settings",
@@ -817,7 +817,6 @@
   "worldHowPrinciplesBody": "Repeated patterns become principles.",
   "worldMoreInspirations": "See more",
   "worldDaysLegend": "Each light is a day you saved",
-  "worldDaysBack": "Back",
   "worldDaysLights": "Days you saved in {month}",
   "worldSearchRefreshFailed": "Couldn’t refresh. Showing earlier results.",
   "worldReadingDetailsFailed": "Couldn’t load this. Try again.",
@@ -839,10 +838,9 @@
   "worldBarKeepThought": "Save an inspiration",
   "worldBarKeepScreenshot": "Save a screenshot",
   "worldBarKeepVoice": "Save your voice",
-  "worldBarThoughtPrompt": "Save an inspiration",
+  "worldBarThoughtPrompt": "Save",
   "worldBarChat": "Chat",
   "worldBarSaves": "Inspirations",
-  "worldBarKeptCount": "{count} {count, plural, one {inspiration} other {inspirations}}",
   "worldReadingWhy": "Why?",
   "worldPrincipleFirstLabel": "Your first principle",
   "worldPrincipleThatsMe": "That’s me",
@@ -981,5 +979,6 @@
   "worldComposeLeadPlaceholder": "Say something about it",
   "worldGoBack": "Back",
   "worldComposeOpenPage": "Open as a page",
-  "worldConversationWriteHere": "Write here"
+  "worldConversationWriteHere": "Write here",
+  "entryOtherWays": "Other ways to sign in"
 }

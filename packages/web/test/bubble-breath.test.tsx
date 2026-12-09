@@ -175,7 +175,7 @@ it('the days card grows from the handle once, and leaves only when its shrink ba
     expect(String(grow[0]!.frames.at(-1)!.transform)).toBe('none');
 
     motion.played.length = 0;
-    await act(async () => { world.container.querySelector<HTMLButtonElement>('.waka-days-now')!.click(); });
+    await act(async () => { world.container.querySelector<HTMLButtonElement>('.waka-days-card > .waka-grabber')!.click(); });
     expect(card()?.dataset.leaving, 'it vanished before moving back').toBe('1');
     const shrink = motion.played.find(one => one.node === card() && one.frames.some(frame => 'transform' in frame));
     expect(String(shrink?.frames.at(-1)?.transform), 'it did not go back into what opened it').toMatch(/^translate\(/);
@@ -196,7 +196,7 @@ it('under reduced motion the days card is simply there, and simply gone', async 
     await openSavesSheet(world.container);
     expect(card(), 'the days did not open').not.toBeNull();
     expect(motion.played.some(one => one.node === card()), 'the card animated in under reduced motion').toBe(false);
-    await act(async () => { world.container.querySelector<HTMLButtonElement>('.waka-days-now')!.click(); });
+    await act(async () => { world.container.querySelector<HTMLButtonElement>('.waka-days-card > .waka-grabber')!.click(); });
     expect(motion.played.some(one => one.node === card()), 'the card animated out under reduced motion').toBe(false);
     expect(card(), '"Back" under reduced motion did not close at once').toBeNull();
   } finally { motion.restore(); reduced.mockRestore(); }

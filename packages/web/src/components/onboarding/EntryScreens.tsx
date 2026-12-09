@@ -68,14 +68,16 @@ function Said({ line, note, sayKey }: { line: string; note?: string | null; sayK
 /** Email and password, folded into one quiet line until asked for. */
 /* Once unfolded the fields stay mounted while folded (hidden), so folding
    never throws away what was typed. */
-function Unfolding({ locale, open, onOpen, onClose, children }: {
+function Unfolding({ locale, open, onOpen, onClose, children, label = "entryUseEmail" }: {
   locale: SupportedLocale; open: boolean; onOpen: () => void; onClose: () => void; children: ReactNode;
+  /** The one quiet word that unfolds the other ways. */
+  label?: "entryUseEmail" | "entryOtherWays";
 }): JSX.Element {
   const [ever, setEver] = useState(open);
   useEffect(() => { if (open) setEver(true); }, [open]);
   return (
     <>
-      {open ? null : <button type="button" className="onb-quiet" onClick={onOpen}>{t(locale, "entryUseEmail")}</button>}
+      {open ? null : <button type="button" className="onb-quiet" onClick={onOpen}>{t(locale, label)}</button>}
       {open || ever ? (
         <div className="onb-unfold" hidden={!open}>
           {children}
@@ -130,8 +132,12 @@ export function SignInScreen({ locale }: { locale: SupportedLocale }): JSX.Eleme
         <div className="onb-ways">
           <AppleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--apple" needsVerification={appleNeedsVerification(code)} />
           <GoogleSignInButton locale={locale} returnTo={returnTo} className="onb-peb" needsVerification={code !== null && GOOGLE_VERIFY.has(code)} />
-          <DoorWaysBack locale={locale} passkeys={passkeys} className="onb-peb" />
-          <Unfolding locale={locale} open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)}>
+          {/* ONE MAIN WAY, ONE QUIET DOOR TO THE REST (founder, 2026-12-06,
+              of four ways in a column: "so many buttons. dont make it
+              overwhelming"). Google (and Apple where it is offered) stand
+              alone; a passkey and email wait behind "Other ways to sign in". */}
+          <Unfolding locale={locale} open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)} label="entryOtherWays">
+            <DoorWaysBack locale={locale} passkeys={passkeys} className="onb-peb" />
             <LoginForm locale={locale} />
           </Unfolding>
           <button type="button" className="onb-quiet" onClick={toFirstScreen}>

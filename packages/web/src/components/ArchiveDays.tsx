@@ -205,7 +205,10 @@ export function DaysPin({ month, now, locale, onDay, finding = false, chips }: {
  */
 export function useHeldGround(node: HTMLElement | null, edge: "top" | "bottom" = "top", refresh = ""): void {
   useEffect(() => {
-    const scroller = node?.closest<HTMLElement>("[data-jar-surface]");
+    /* The surface it stands on, or a list that scrolls on its own inside a
+       place with no surface (the sky's principles, `data-held-scroller`),
+       which may be the node itself. */
+    const scroller = node?.closest<HTMLElement>("[data-held-scroller], [data-jar-surface]");
     if (!node || !scroller) return undefined;
     let frame = 0;
     const read = () => {
@@ -222,12 +225,21 @@ export function useHeldGround(node: HTMLElement | null, edge: "top" | "bottom" =
     scroller.addEventListener("scroll", soon, { passive: true });
     window.addEventListener("resize", soon);
     /* The thread growing or shrinking under it (a page read on, a filter)
-       moves what is under it without a scroll. */
+       moves what is under it without a scroll. NOT ONLY THE DAYS' THREAD
+       (design audit, 2026-12-06): the way back's foot rides on this too, on
+       surfaces whose rows arrive after it mounts (a search's results), and
+       a scroller's own box does not change when its content does. So every
+       child is watched for its size, and the content for rows coming and
+       going. */
     const watch = typeof ResizeObserver === "function" ? new ResizeObserver(soon) : null;
+    const observeChildren = () => { for (const child of scroller.children) watch?.observe(child); };
     watch?.observe(scroller);
+    observeChildren();
     const thread = scroller.querySelector(".waka-days-months");
     if (thread) watch?.observe(thread);
-    return () => { cancelAnimationFrame(frame); watch?.disconnect(); scroller.removeEventListener("scroll", soon); window.removeEventListener("resize", soon); };
+    const rows = typeof MutationObserver === "function" ? new MutationObserver(() => { observeChildren(); soon(); }) : null;
+    rows?.observe(scroller, { childList: true, subtree: true });
+    return () => { cancelAnimationFrame(frame); watch?.disconnect(); rows?.disconnect(); scroller.removeEventListener("scroll", soon); window.removeEventListener("resize", soon); };
   }, [node, edge, refresh]);
 }
 
