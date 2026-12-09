@@ -22,7 +22,7 @@ import { countStances, readAmbition } from './save-stance.js';
 
 import { createHash } from "node:crypto";
 import { readGenerationRevision, assertGenerationRevision, type GenerationRevision } from "./generation-revision.js";
-import { assignFirstPrincipleOrigins, directFirstPrinciplePolicy, firstPrincipleOrigins, firstPrincipleWording, isDirectFirstPrinciplePolicy, loadFirstPrincipleExcerpts, usesFirstPrincipleBar, FIRST_PRINCIPLE_SIGNAL_COUNT, type FirstPrincipleSignal } from './first-principle-evidence.js';
+import { assignFirstPrincipleOrigins, directFirstPrinciplePolicy, deedPrincipleOpen, firstPrincipleOrigins, firstPrincipleWording, isDirectFirstPrinciplePolicy, loadFirstPrincipleExcerpts, usesFirstPrincipleBar, FIRST_PRINCIPLE_SIGNAL_COUNT, type FirstPrincipleSignal } from './first-principle-evidence.js';
 import { personalEntrySupportCurrent, personalPrincipleSupportCurrent, personalSignalReadable, projectPersonalEntries } from "./personal-output.js";
 import { citationStatementCurrent, evidenceSupportCurrent, loadSignalStatementRevisions } from './signal-support-state.js';
 import {
@@ -335,7 +335,8 @@ export interface PrincipleGenerationDependencies {
  * profile may use the first-Principle evidence, with direct owned origins. */
 export async function loadPrincipleMaterial(db: WakaDb | WakaTx, profileId: string, now = new Date()) {
   const [profile] = await db.select({ preferredLocale:profiles.preferredLocale,type:profiles.type,accountId:profiles.accountId,
-    history:profilePrincipleHistory.profileId,firstPrincipleId:profilePrincipleHistory.firstPrincipleId })
+    history:profilePrincipleHistory.profileId,firstPrincipleId:profilePrincipleHistory.firstPrincipleId,
+    deedMints:profilePrincipleHistory.deedMints,deedOpen:deedPrincipleOpen(sql`${profiles.id}`) })
     .from(profiles).leftJoin(profilePrincipleHistory,eq(profilePrincipleHistory.profileId,profiles.id))
     .where(eq(profiles.id,profileId)).limit(1);
   const groupProfile=profile?.type==='group';
@@ -345,7 +346,7 @@ export async function loadPrincipleMaterial(db: WakaDb | WakaTx, profileId: stri
   const evidence=await loadCitationEvidence(db,profileId,activeSignals);
   const ordinary=computeCitationEligibility([...evidence.values()],now);
   const firstSignals: Array<FirstPrincipleSignal & { statement:string;lastEvidenceAt:Date|null }> = [];
-  if (profile?.type==='human' && profile.accountId && !profile.history) {
+  if (profile?.type==='human' && profile.accountId && profile.deedOpen) {
     const rows=await db.execute<{ id:string;statement:string;wording:string;last_evidence_at:string|null;
       origins:FirstPrincipleSignal['origins'] }>(sql`
       SELECT signals.id,signals.statement,${firstPrincipleWording(sql`signals.statement`)} AS wording,
@@ -355,11 +356,13 @@ export async function loadPrincipleMaterial(db: WakaDb | WakaTx, profileId: stri
         FROM (${firstPrincipleOrigins(profileId,sql`signals.id`)}) o
       ) origin
       WHERE ${personalSignalReadable(profileId)} AND signals.status IN ('active','emerging') AND origin.origins IS NOT NULL
+        /* A later deed principle stands on what no principle yet cites. */
+        AND NOT EXISTS (SELECT 1 FROM principle_signals cited WHERE cited.signal_id=signals.id AND cited.profile_id=${profileId}::uuid)
       ORDER BY signals.last_evidence_at DESC NULLS LAST,signals.id LIMIT ${PRINCIPLE_INPUT_LIMITS.signals}`);
     firstSignals.push(...rows.map(row=>({...row,lastEvidenceAt:row.last_evidence_at?new Date(row.last_evidence_at):null})));
   }
   const first=assignFirstPrincipleOrigins(firstSignals);
-  return { activeSignals,evidence,groupProfile,firstSignals,firstPrincipleId:profile?.firstPrincipleId??null,
+  return { activeSignals,evidence,groupProfile,firstSignals,firstPrincipleId:profile?.firstPrincipleId??null,deedMints:profile?.deedMints??0,
     mode:first?'first' as const:ordinary.eligible?'ordinary' as const:null,ordinaryAvailable:ordinary.eligible,
     preferredLocale:profile?.preferredLocale??'en-US',
     eligibility:first&&!ordinary.eligible?{eligible:true,distinctSignals:FIRST_PRINCIPLE_SIGNAL_COUNT,spanDays:0,tomAppearances:0}:ordinary };
@@ -849,9 +852,16 @@ export async function refreshPrinciplesForProfile(
       throw error;
     }
     if(useFirst){
-      const [claimed]=await tx.insert(profilePrincipleHistory)
-        .values({profileId:input.profileId,firstPrincipleId:planned[0]!.mintedId})
-        .onConflictDoNothing().returning({profileId:profilePrincipleHistory.profileId});
+      /* Claim the next deed place against the count this run read: two
+         runs that read the same count cannot both mint. */
+      const [claimed]=material.firstPrincipleId
+        ?await tx.update(profilePrincipleHistory).set({deedMints:sql`${profilePrincipleHistory.deedMints}+1`})
+          .where(and(eq(profilePrincipleHistory.profileId,input.profileId),eq(profilePrincipleHistory.deedMints,material.deedMints),
+            deedPrincipleOpen(sql`${input.profileId}::uuid`)))
+          .returning({profileId:profilePrincipleHistory.profileId})
+        :await tx.insert(profilePrincipleHistory)
+          .values({profileId:input.profileId,firstPrincipleId:planned[0]!.mintedId,deedMints:1})
+          .onConflictDoNothing().returning({profileId:profilePrincipleHistory.profileId});
       if(!claimed)return {...none,status:'superseded'};
     }
     for (const { candidate, matchedId, conflictingId, mintedId } of planned) {
@@ -876,6 +886,7 @@ export async function refreshPrinciplesForProfile(
           id: mintedId,
           profileId: input.profileId,
           statement: candidate.statement,
+          deedBar: useFirst,
           inputPolicy: useFirst&&firstDirect?directFirstPrinciplePolicy(candidate.citedSignalIds[0]!,firstDirect.source.origin):null,
           type: candidate.type,
           /* HELD ONLY ON WHAT THEY DID (founder's yes, 2026-12-09): a first

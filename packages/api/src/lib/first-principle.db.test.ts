@@ -501,6 +501,37 @@ it('holds a principle on what they did, starts one on what they mean as aspirati
   expect(await run(['admires', 'admires']), 'admiration alone made a principle').toEqual({ minted: 0, state: undefined });
 });
 
+it('mints a further principle on the deed bar from saves no principle cites yet, up to the limit', async () => {
+  const a = await actor();
+  await seed(a.id, statements[0]!, choices[0]!);
+  await seed(a.id, statements[1]!, choices[1]!);
+  const refresh = (statement: string) => refreshPrinciplesForProfile({ profileId: a.id }, { db: getDb(),
+    modelProvider: model(async input => ({ candidates: [candidate(input.signals.map(row => row.id), statement)] })) });
+  expect((await refresh(directive)).minted).toBe(1);
+  expect((await loadPrincipleMaterial(getDb(), a.id)).mode, 'every signal is cited: nothing new to stand on').toBeNull();
+
+  const later = [
+    await seed(a.id, 'Borrow a tool for a weekend before buying it.', 'I borrowed a ladder for one weekend before buying one.'),
+    await seed(a.id, 'Rent equipment for a week before owning it.', 'I rented a kayak for one week before ordering one.'),
+  ];
+  const second = await refresh('Borrow it for a week, like the kayak and the ladder, before buying.');
+  expect(second.minted).toBe(1);
+  const views = await loadPrincipleViews(getDb(), a.id);
+  expect(views).toHaveLength(2);
+  const newest = views.find(view => view.statement.includes('kayak'))!;
+  expect(newest.citedSignals.map(row => row.id).sort()).toEqual(later.map(row => row.signal).sort());
+  expect(newest.state).toBe('held');
+  const [history] = await t.sql`SELECT deed_mints FROM profile_principle_history WHERE profile_id=${a.id}`;
+  expect(history?.deed_mints).toBe(2);
+  expect((await t.sql`SELECT count(*)::int AS n FROM principles WHERE profile_id=${a.id} AND deed_bar`)[0]?.n).toBe(2);
+
+  await seed(a.id, 'Test a recipe once before a dinner party.', 'I cooked the stew once for myself before the party.');
+  await seed(a.id, 'Try a class before a membership.', 'I took one pottery class before joining the studio.');
+  await t.sql`UPDATE profile_principle_history SET deed_mints=5 WHERE profile_id=${a.id}`;
+  expect((await loadPrincipleMaterial(getDb(), a.id)).mode, 'past the limit the deed bar is closed').toBeNull();
+  await t.sql`DELETE FROM background_jobs WHERE profile_id=${a.id}`;
+});
+
 it('keeps one waived mint across concurrent work and deletion, then requires ordinary evidence for the next',async()=>{
   const a=await actor();
   await seed(a.id,statements[0]!,choices[0]!);

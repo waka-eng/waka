@@ -1786,6 +1786,17 @@ Why: on persona saves, signals rarely reach three evidence, and a stated
 default is rarer than a repeated act; the repeated act is what a friend
 would name.
 
+**More than the first (2026-12-09, after Phase 2).** One principle could not
+help a decision across a life: against the same length of raw saves it lost
+every time. The deed rule may now mint up to five principles per person
+(`DEED_PRINCIPLE_LIMIT`), each from signals no principle cites yet, each
+marked `deed_bar` so reconciliation keeps its two-save bar. The count lives
+on `profile_principle_history.deed_mints` and includes deleted ones: a
+deleted deed principle closes the path for that person rather than freeing a
+place. A profile whose history began with a declared or ordinary principle
+does not take this path. Each claim compares the count it read, so two
+concurrent refreshes cannot both mint into one place.
+
 **Generation is mint-or-match, when material changes.** A completed personal
 or agent top-of-mind pass requests an eligibility check. Opening principles
 can request missing work through a POST; GETs only read. The nightly cron
