@@ -1511,11 +1511,15 @@
   color: var(--ink); font-family: var(--waka-face); font-size: var(--t-body); white-space: nowrap;
 }
 .chat-more-menu > button svg { width: var(--sp-18); height: var(--sp-18); color: var(--ink-soft); }
-/* The chats list: New chat is the pill's place, the whole pill its press. */
-.chat-list-bar > .chat-pill[data-note-bar] { padding: 0; }
-.chat-list-bar > .chat-pill[data-note-bar] > .waka-note-bar-row { flex: 1 1 auto; height: var(--bar-height); }
+/* The chats list: New chat stands where the chat's pill stands, the whole
+   pill its press, but it HUGS ITS TWO WORDS (founder, 2026-12-09: "isnt this
+   new chat button too big lol"). Stretched to the chat's field width it was
+   a 545px slab on a desk holding nine letters. Centred in the bar's middle
+   column, so its centre is still the creature's. */
+.chat-bar.chat-list-bar > .chat-pill[data-note-bar] { justify-self: center; width: max-content; padding: 0; }
+.chat-list-bar > .chat-pill[data-note-bar] > .waka-note-bar-row { flex: none; height: var(--bar-height); }
 .chat-list-bar > .chat-pill[data-note-bar] .waka-note-bar-row > .chat-pebble {
-  flex: 1 1 auto; height: var(--bar-height); border-radius: inherit; box-shadow: none; color: var(--ink); font-size: var(--t-input);
+  flex: none; height: var(--bar-height); margin: 0; padding: 0 var(--sp-28); border-radius: inherit; box-shadow: none; color: var(--ink); font-size: var(--t-input);
 }
 /* ON THE KEYBOARD the page is the visual viewport (`usePageFollowsKeyboard`
    marks it `data-keyboard`), so the row rides the keys, closer to them. */
@@ -1594,7 +1598,7 @@
    from the list into a chat moved the bar. Same height, same line. And an
    empty list says so in the middle of the page, where the eye is, not as a
    caption tucked under the title. */
-.chat-bar.chat-list-bar > .waka-note-bar.chat-pill[data-note-bar] { padding: 0; min-height: var(--bar-height); }
+.chat-bar.chat-list-bar > .waka-note-bar.chat-pill[data-note-bar] { padding: 0; min-height: var(--bar-height); justify-self: center; width: max-content; }
 .waka-over--chats > .chat-bar.chat-list-bar { margin-top: auto; }
 .waka-over--chats > .waka-over-status { margin: auto 0 0; padding: 0 var(--sp-16); text-align: center; color: var(--ink-soft); font-size: var(--t-body); }
 /* ═══ THE PILL IS CENTRED, NOT THE ROW (design audit, 2026-12-06, P0-2) ═══
