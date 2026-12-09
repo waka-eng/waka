@@ -532,3 +532,12 @@ does not drop:
   says a choice the person criticizes, regrets or wants to stop supports its
   opposite, never itself. Replay of maren's exact second input on the new
   rule: abstains 3 of 3 ($0.02). The `talk` run started before this fix.
+- 2026-12-09. **Why rafa never reaches a principle: correct abstention.**
+  His did saves circle what he never names (the booth with Joel "on my
+  right side", captions, ASL, playing voice memos three times, feeling the
+  kick "in your sternum before you hear it"). The shared choice is hidden
+  behind an unstated cause; naming it would add a motive the saves do not
+  say, which the rule forbids. He stays at zero and counts against P, as
+  the gate says. Minor: his own text to Joel ("Can you text me instead of
+  the voice memos") was read as admires; it is his request, not
+  admiration. Not changed on one case.
