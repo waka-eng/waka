@@ -38,6 +38,10 @@ export const LINEUP_CHANCE = 0.2;
 export const JUDGE_KAPPA_FLOOR = 0.4;
 /** The week after a save in which the holdout comparison counts saves. */
 export const HOLDOUT_FOLLOW_DAYS = 7;
+/** A no and a yes this close, from one person on one kind of thing, make a
+ * pair: what they turned down beside what they kept. The raw material of an
+ * "X over Y" reading. */
+export const NO_PAIR_DAYS = 14;
 
 export interface VerdictCounts { true: number; partly: number; notTrue: number }
 
@@ -138,6 +142,8 @@ export interface SeenWeek {
   firstTrue: { accountsStarted: number; reachedTrue: number; medianDays: number | null };
   /** Hidden twins found in shadow this week, both saves still in memory, for the founder to label. */
   twins: { pairs: number; profiles: number };
+  /** Each no this week, by kind, and how many stand beside a kept yes. */
+  nos: Array<{ kind: string; nos: number; paired: number; profiles: number }>;
 }
 
 /** Everything the weekly report says, for [from, to). Read-only. */
@@ -185,6 +191,30 @@ export async function readSeenWeek(db: Executor, from: Date, to: Date): Promise<
     JOIN inspirations a ON a.profile_id = tw.profile_id AND a.id = tw.inspiration_id AND a.memory_excluded_at IS NULL
     JOIN inspirations b ON b.profile_id = tw.profile_id AND b.id = tw.twin_id AND b.memory_excluded_at IS NULL
     WHERE tw.created_at >= ${f}::timestamptz AND tw.created_at < ${t}::timestamptz`));
+  /* THE NO'S, PAIRED. A verdict of "not true" beside a "true" on the same
+     kind of thing; a declined harvest line beside a kept one; a dismissed
+     signal beside a signal the person called true. Same person, within
+     NO_PAIR_DAYS either side. Counts only: no words leave the database. */
+  const nos = rowsOf<{ kind: string; nos: string; paired: string; profiles: string }>(await db.execute(sql`
+    WITH events AS (
+      SELECT 'verdict on ' || target_type::text AS kind, profile_id, created_at AS at,
+        CASE value WHEN 'not_true' THEN 'no' ELSE 'yes' END AS said
+      FROM feedback WHERE value IN ('true', 'not_true')
+      UNION ALL
+      SELECT 'harvest line', profile_id, decided_at, CASE status WHEN 'declined' THEN 'no' ELSE 'yes' END
+      FROM harvest_candidates WHERE status IN ('kept', 'declined') AND decided_at IS NOT NULL
+      UNION ALL
+      SELECT 'signal', profile_id, dismissed_at, 'no' FROM signals WHERE dismissed_at IS NOT NULL
+      UNION ALL
+      SELECT 'signal', profile_id, created_at, 'yes' FROM feedback WHERE target_type::text = 'signal' AND value = 'true'
+    )
+    SELECT n.kind, count(*) AS nos, count(DISTINCT n.profile_id) AS profiles,
+      count(*) FILTER (WHERE EXISTS (SELECT 1 FROM events y WHERE y.said = 'yes' AND y.kind = n.kind
+        AND y.profile_id = n.profile_id
+        AND y.at BETWEEN n.at - (${NO_PAIR_DAYS} || ' days')::interval AND n.at + (${NO_PAIR_DAYS} || ' days')::interval)) AS paired
+    FROM events n
+    WHERE n.said = 'no' AND n.at >= ${f}::timestamptz AND n.at < ${t}::timestamptz
+    GROUP BY n.kind ORDER BY n.kind`));
   const arm = (name: string) => following.find(row => row.arm === name);
   const reached = firstTrue.map(row => row.days).filter((d): d is string => d !== null).map(Number);
   return {
@@ -201,6 +231,7 @@ export async function readSeenWeek(db: Executor, from: Date, to: Date): Promise<
       },
     },
     twins: { pairs: Number(twinRow?.pairs ?? 0), profiles: Number(twinRow?.profiles ?? 0) },
+    nos: nos.map(row => ({ kind: row.kind, nos: Number(row.nos), paired: Number(row.paired), profiles: Number(row.profiles) })),
     firstTrue: { accountsStarted: firstTrue.length, reachedTrue: reached.length, medianDays: median(reached.map(d => Math.round(d * 10) / 10)) },
   };
 }
@@ -231,6 +262,11 @@ export function renderSeenReport(week: SeenWeek, extras: {
   lines.push('', '## Hidden twins, in shadow', '',
     `Pairs found: ${week.twins.pairs}, for ${week.twins.profiles} people. Nothing says them yet; label them seen, generic or wrong before any is.`);
   if (extras.twins) lines.push(...renderTwinLabels(extras.twins));
+  lines.push('', '## The no\'s, beside a kept yes', '',
+    `A no pairs when the same person kept a yes of the same kind within ${NO_PAIR_DAYS} days either side. A pair is what an "X over Y" principle stands on.`, '',
+    '| Kind | No\'s | Paired | People |', '|---|---|---|---|');
+  for (const row of week.nos) lines.push(`| ${row.kind} | ${row.nos} | ${row.paired} | ${row.profiles} |`);
+  if (!week.nos.length) lines.push('| none this week | | | |');
   if (extras.judges) {
     lines.push('', '## Judges against the founder', '', '| Judge | Items | Kappa | Keep? |', '|---|---|---|---|');
     for (const j of extras.judges) lines.push(`| ${j.judge} | ${j.items} | ${num(j.kappa)} | ${j.kappa === null ? '—' : j.kappa >= JUDGE_KAPPA_FLOOR ? 'keep' : 'reprompt or retire'} |`);
