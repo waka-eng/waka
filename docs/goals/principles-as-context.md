@@ -1,6 +1,6 @@
 # Goal: your principles are the best context you can give
 
-Status: **halted at the Phase 1 gate** (2026-12-09): live, 0 of 4 personas reached a principle, so the thesis test (Phase 2) has nothing to test. Spent $0.61 of $10.
+Status: **halted at the Phase 1 gate** (2026-12-09): live, 0 of 4 personas reached a principle, so the thesis test (Phase 2) has nothing to test. Spent $0.77 of $10.
 Branch: `claude/eager-dirac-1qwobd`
 Owner: the founder decides what counts as "more me" and says yes to each new surface; Claude builds and measures.
 Follows: `wow-insights.md` (its personas, judge and runner are reused here), `ambition-reading.md` (superseded in spirit: the founder, 2026-12-09, "ambition is just a different way of saying principle").
@@ -46,6 +46,7 @@ than double stops.
 | Phase | Calls | Tokens in / out | Cost | Running total |
 | --- | --- | --- | --- | --- |
 | 1 | 180 (terra 154, sol 26) | terra 298,448 / 19,887; sol 57,162 / 9,810 | $0.61 (terra $0.40 at $1/$5, sol $0.21 at $2/$10 per million) | $0.61 |
+| 1, diagnosis | 46 (terra 37, sol 9) | terra 70,430 / 4,188; sol 20,472 / 3,120 | $0.16 | $0.77 |
 
 ## Phases
 
@@ -179,3 +180,27 @@ does not drop:
   candidates on 8 to 11 saves per persona; 3 to 5 lines per persona were
   refused by the copy rules. Verdict: **fail**. Phase 2 is not run: with no
   principles there is no P to compare.
+- 2026-12-09. **Why, from one verbose rerun of maren** (46 calls, $0.16):
+  the refresh took the *first principle* path (`mode: first`), not the
+  ordinary one, with 11 signals and 8 save excerpts, and the model
+  **proposed 0 candidates**: nothing refused, nothing repaired, nothing
+  dropped (`proposed 0, refusedFirstPass 0, dropped 0`). So two things stand
+  between months of saves and a principle. (1) The ordinary path, which needs
+  three or more cited signals with standing, was not available: derivation
+  found no candidates on 6 to 11 saves a persona, so signals stay thin.
+  (2) The first-principle rule (`FIRST_PRINCIPLE_DISTILL_RULE`,
+  `src/queue/gemini.ts`) asks for "one practical default ... the next time
+  the supported situation comes up" and to abstain otherwise. These personas'
+  saves are reflective (a hull, a ferry, a recipe ratio), not stated
+  defaults, and the model abstains, as instructed.
+
+  **What this means for the thesis:** it is not yet testable, and that is
+  itself the finding. A person with 17 to 22 saves over four to six months
+  gets no principle at all, so "your principles are the best context" cannot
+  serve them. The recommended next phase (not run; it changes the plan, so
+  it waits for the founder): **1b, principles are reachable**: let the
+  first principle be distilled from what the person did and means (the save
+  stance, now recorded on 62 of 62 lines) as well as from stated defaults,
+  and measure. Gate: at least 3 of 4 personas reach a principle live, with
+  no principle failing grounding. About 4 personas × 45 calls, $0.70 a try.
+  Then Phase 2 as written.
