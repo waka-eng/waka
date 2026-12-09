@@ -1,6 +1,6 @@
 # Goal: your principles are the best context you can give
 
-Status: halted at the Phase 2 gate (2026-12-09), as written: principles beat no context, but at equal length add little over the person's own saves. Now running the forms the halt names (principles beside saves, the choice in their own words). Phase 1b passed (3 of 4); Phase 5 done. Spent $6.92 of $10, before the judging of `choices` and the `talk` run (about $1.3 together).
+Status: halted at the Phase 2 gate (2026-12-09), as written: principles beat no context, but at equal length add little over the person's own saves. Now running the forms the halt names (principles beside saves, the choice in their own words). Phase 1b passed (3 of 4); Phase 5 done. Spent about $8.14 of $10; the `talk` rerun (about $1) is the last planned spend.
 Branch: `claude/eager-dirac-1qwobd`
 Owner: the founder decides what counts as "more me" and says yes to each new surface; Claude builds and measures.
 Follows: `wow-insights.md` (its personas, judge and runner are reused here), `ambition-reading.md` (superseded in spirit: the founder, 2026-12-09, "ambition is just a different way of saying principle").
@@ -62,6 +62,9 @@ than double stops.
 | Wording replay | 6 (sol) | sol 21,741 / 1,784 | $0.06 | $6.13 |
 | Choices pipeline | 341 (terra 151, sol 42, embedding 148) | terra 313,259 / 20,619; sol 104,622 / 14,002 | $0.77 | $6.90 |
 | Criticized-choice replay | 3 (sol) | sol 9,405 / 216 | $0.02 | $6.92 |
+| Choices, Phase 2 | 63 (terra 27, sol 36) | terra 12,738 / 3,643; sol 62,436 / 3,289 | $0.19 | $7.11 |
+| Choices, Form A | 63 (terra 27, sol 36) | terra 19,998 / 3,822; sol 63,240 / 3,221 | $0.20 | $7.31 |
+| Lost to a container restart: Form T (nearly done) and the first `talk` pipeline (157 model calls) | about 220 | estimated from call counts | about $0.83 | about $8.14 |
 
 ## Phases
 
@@ -543,3 +546,14 @@ does not drop:
   the gate says. Minor: his own text to Joel ("Can you text me instead of
   the voice memos") was read as admires; it is his request, not
   admiration. Not changed on one case.
+- 2026-12-09. **Choices, judged** (`work/context-eval/ch-none-*`,
+  `ch-beside-saves-*`). Phase 2, principles alone: P against raw **0 wins, 9
+  losses**; against none **5 wins, 1 loss, 3 ties**. Fail. Form A at 3,000
+  characters: P against raw **4 wins, 1 loss, 4 ties**; against none **9 of
+  9**. Fail (9 of 12 needed; rafa's three count against), and the best
+  result yet: the first form where principles add more than they cost over
+  the same length of saves. Both include maren's wrong second principle
+  (fixed since). A container restart stopped Form T and the first `talk`
+  run; their spend is estimated in the budget. `talk` reruns in two stages
+  (pipeline, then judging from the saved contexts) so a restart cannot take
+  both.
