@@ -124,7 +124,7 @@ export interface CitationEvidence {
   /** Bounded direct capture IDs already authorized by current signal edges. */
   originalIds?: string[];
   /** Every direct capture the signal rests on, for its stances (shadow). */
-  captureIds?: string[];
+  inspirationIds?: string[];
 }
 
 export interface EligibilityVerdict {
@@ -234,7 +234,7 @@ async function loadCitationEvidence(
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()
         || a.lineage!.unitId.localeCompare(b.lineage!.unitId));
     bucket.originalIds = [...new Set([direct[0], direct.at(-1)].flatMap(row => row?.lineage?.unitId ?? []))];
-    bucket.captureIds = [...new Set(direct.flatMap(row => row.lineage?.unitId ?? []))];
+    bucket.inspirationIds = [...new Set(direct.flatMap(row => row.lineage?.unitId ?? []))];
   }
 
   {
@@ -747,8 +747,8 @@ export async function refreshPrinciplesForProfile(
      still standing the signals and the shown saves it rests on. */
   /* LIVED OR REACHED FOR (`save-stance.ts`), SHADOW: what each standing
      candidate's saves are to the person by their own words. */
-  const capturesOf=(row:{citedSignalIds:string[]})=>[...new Set(row.citedSignalIds.flatMap(id=>evidence.get(id)?.captureIds??[]))];
-  const stanceIds=[...new Set(valid.flatMap(capturesOf))];
+  const inspirationsOf=(row:{citedSignalIds:string[]})=>[...new Set(row.citedSignalIds.flatMap(id=>evidence.get(id)?.inspirationIds??[]))];
+  const stanceIds=[...new Set(valid.flatMap(inspirationsOf))];
   const stanceOf=new Map(stanceIds.length?(await db.select({id:saveReactions.inspirationId,stance:saveReactions.stance}).from(saveReactions)
     .where(and(eq(saveReactions.profileId,input.profileId),inArray(saveReactions.inspirationId,stanceIds)))).map(row=>[row.id,row.stance]):[]);
   console.info('[principles] distillation assessment',JSON.stringify({profileId:input.profileId,mode:material.mode,
@@ -760,7 +760,7 @@ export async function refreshPrinciplesForProfile(
       /* SHADOW, NOT A GATE YET: whether the theme the rule cites has lasted
          (ENDURING in `signal-trajectory.ts`), logged beside the person's
          verdicts so the bar is calibrated before it may refuse a principle. */
-      ambition:(counts=>({...counts,reading:readAmbition(counts)}))(countStances(capturesOf(row).map(id=>stanceOf.get(id)))),
+      ambition:(counts=>({...counts,reading:readAmbition(counts)}))(countStances(inspirationsOf(row).map(id=>stanceOf.get(id)))),
       endurance:(({episodes,returns,spanDays,enduring})=>({episodes,returns,spanDays:Math.round(spanDays),enduring}))(
         enduranceOf(row.citedSignalIds.flatMap(id=>evidence.get(id)?.evidenceAt??[])))}))}));
   if(valid.some(candidate=>candidate!==firstCandidate))valid=valid.filter(candidate=>candidate!==firstCandidate);

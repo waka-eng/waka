@@ -120,7 +120,7 @@ export interface PrincipleView {
   supportChanged?: boolean;
   heldSince: string | null;
   conflictsWithId: string | null;
-  citedSignals: Array<{ id: string; statement: string; examples?: Array<{ text: string; createdAt: string; inspirationId?: string }>; reviewExamples?: Array<{answerId:string;sessionId:string;preview:string;createdAt:string}> }>;
+  citedSignals: Array<{ id: string; statement: string; examples?: Array<{ text: string; createdAt: string; inspirationId?: string; did?: boolean }>; reviewExamples?: Array<{answerId:string;sessionId:string;preview:string;createdAt:string}> }>;
   createdAt: string;
   disputeId?: string | null;
 }
@@ -134,7 +134,7 @@ export async function loadPrincipleViews(db: WakaDb, profileId: string): Promise
   const support=sql<boolean>`(${profiles.groupId} IS NULL AND ${personalPrincipleSupportCurrent(profileId,PRINCIPLE_MIN_SIGNALS)})`;
   const readable=sql<boolean>`(${profiles.groupId} IS NULL AND ${personalPrincipleReadable(profileId,PRINCIPLE_MIN_SIGNALS)})`;
   const direct=isDirectFirstPrinciple();
-  type Citation={id:string;statement:string;current:boolean|null;examples:Array<{text:string;createdAt:string;inspirationId:string}>;
+  type Citation={id:string;statement:string;current:boolean|null;examples:Array<{text:string;createdAt:string;inspirationId:string;did?:boolean}>;
     reviewExamples:Array<{answerId:string;sessionId:string;preview:string;createdAt:string}>};
   const rows=await db.select({...getTableColumns(principles),supportCurrent:support,
     disputeId:sql<string|null>`(SELECT CASE WHEN ${feedback.value}='not_true' THEN ${feedback.id} END
@@ -148,12 +148,15 @@ export async function loadPrincipleViews(db: WakaDb, profileId: string): Promise
           AND (NOT ${direct} OR ${directFirstPrincipleCitationCurrent(profileId)})
           AND ${citationBodyCurrent('principle_signals','principles','principle_statement_revision','statement_revision')}) AS current,
         COALESCE((SELECT jsonb_agg(x) FROM (
-          SELECT left(i.text,240) AS text,i.created_at AS "createdAt",i.id AS "inspirationId"
+          SELECT left(i.text,240) AS text,i.created_at AS "createdAt",i.id AS "inspirationId",
+            /* A save that records what they did is the strongest reason a
+               rule can show (save-stance.ts): it leads, never labeled. */
+            EXISTS (SELECT 1 FROM save_reactions r WHERE r.profile_id=i.profile_id AND r.inspiration_id=i.id AND r.stance='did') AS did
           FROM signal_evidence e JOIN inspirations i ON i.id=e.inspiration_id AND i.profile_id=e.owner_profile_id
           WHERE e.profile_id=${profileId}::uuid AND i.profile_id=${profileId}::uuid
             AND e.signal_id=${signals.id} AND ${evidenceSupportCurrent('e')}
             AND (NOT ${direct} OR ${directFirstPrincipleSourceMatches(sql`e.signal_id`,sql`i.id`,sql`i.profile_id`)})
-          ORDER BY i.created_at DESC,i.id LIMIT 2
+          ORDER BY did DESC,i.created_at DESC,i.id LIMIT 2
         ) x),'[]'::jsonb) AS examples,
         COALESCE((SELECT jsonb_agg(x) FROM (
           SELECT a.id AS "answerId",a.session_id AS "sessionId",
@@ -176,7 +179,7 @@ export async function loadPrincipleViews(db: WakaDb, profileId: string): Promise
       unsupported:row.unsupportedAt!=null,supportChanged:changed||(!row.supportCurrent&&row.heldSince!==null),
       heldSince:row.heldSince?.toISOString()??null,conflictsWithId:row.conflictsWithId,
       citedSignals:(changed?[]:row.citations).map(c=>({id:c.id,statement:c.statement,
-        examples:c.examples.map(x=>({...x,createdAt:new Date(x.createdAt).toISOString()})),
+        examples:c.examples.map(({did,...x})=>({...x,createdAt:new Date(x.createdAt).toISOString(),...(did?{did:true}:{})})),
         reviewExamples:c.reviewExamples.map(x=>({...x,createdAt:new Date(x.createdAt).toISOString()}))})),
       createdAt:row.createdAt.toISOString(),disputeId:row.disputeId,
     };
@@ -246,11 +249,13 @@ export function renderPrinciplesMarkdown(
        gets the reason with the rule, not a bare label. Up to four distinct
        saves, newest first, by their full id (for waka_get_inspiration), the
        day saved and their own words, cut short. Never when support changed. */
-    const saves = new Map<string, { text: string; createdAt: string }>();
+    const saves = new Map<string, { text: string; createdAt: string; did?: boolean }>();
     for (const cited of view.citedSignals) for (const example of cited.examples ?? []) {
       if (example.inspirationId && !saves.has(example.inspirationId)) saves.set(example.inspirationId, example);
     }
-    const newest = [...saves].sort((a, b) => b[1].createdAt.localeCompare(a[1].createdAt) || a[0].localeCompare(b[0])).slice(0, 4);
+    /* What they did leads, then newest (save-stance.ts); never labeled. */
+    const newest = [...saves].sort((a, b) => Number(Boolean(b[1].did)) - Number(Boolean(a[1].did))
+      || b[1].createdAt.localeCompare(a[1].createdAt) || a[0].localeCompare(b[0])).slice(0, 4);
     if (newest.length) {
       lines.push("   From these saves:");
       for (const [id, save] of newest) {
