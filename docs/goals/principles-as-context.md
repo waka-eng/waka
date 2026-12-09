@@ -500,3 +500,15 @@ does not drop:
   thin result). The eval now retries up to three times (23e9275). The
   timeout is unchanged: a shorter one would buy speed in a background job
   nobody waits on.
+- 2026-12-09. **Form `talk`: Phase 4 measured on Talk itself** (5089aee).
+  Each pipeline run now records, per question, what
+  `readConversationContext` returns with the question's embedding (the
+  reply path's own read): principles, top-of-mind entries, retrieved saves.
+  `--form=talk`: P is that text at 3,000 characters; R is the same retrieved
+  saves alone at P's length. Fake plumbing check (hana, teo; no spend): every
+  question recorded, e.g. teo 1 principle, 1 top-of-mind entry, 6 saves.
+  **Gates**, written before any live run: Phase 4's own, P no lower than
+  Phase 2's P (raw 0 of 9, none 6 of 9, as rates); and the thesis gate
+  again (P beats R in at least 9 of 12; P beats none in at least 10 of 12).
+  Needs a fresh pipeline (the `choices` run predates the recording), about
+  $1.
