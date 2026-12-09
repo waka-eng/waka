@@ -15,26 +15,29 @@ It builds on, and does not repeat:
 - [agent-memory-wedge.md](agent-memory-wedge.md): where WAKA stands among
   agent-memory products.
 
-## Questions for you (answer any, in a line each)
+## Your answers (2026-12-09)
 
-1. **Who reads the context first?** Your own chats with Claude and ChatGPT (a
-   paste, or the MCP that already ships)? WAKA's own Talk? Or other apps
-   through an API? This decides the shape of the export, and I've guessed
-   "your own AI chats first" below.
-2. **Should an agent act as who you are, or push you toward who you're
-   becoming?** Tonight's build separates the two (lived vs reached for). An
-   agent deciding *as* you should read the lived principles; a coach should
-   read the reached-for ones. Do you want both, labeled, or only one?
-3. **Is the ambition measure for the person to see, or only fuel?** The laws
-   say states, never numerals. I'd show it as one state per principle, "you
-   live this" or "you're reaching for this", and never as a score. Yes or no?
-4. **Where do you save today when it isn't WAKA?** Screenshots, Notes,
-   bookmarks, sending yourself a message, an Instagram save? The first place
-   people save is whichever is fastest from where they already are, so
-   your honest answer picks the next capture build.
-5. **Budget for one experiment.** The thesis test below needs roughly 60
-   model calls a week, for four weeks, on your account only. Approve it, cap
-   it lower, or wait?
+1. **Who reads the context first: all of them, Talk first.** Talk already
+   reads your principles (up to ten, in your rank), top of mind and the
+   saves nearest the question on every turn (`conversation-context.ts`), so
+   "Talk first" is largely built. The next Talk step is D (deciding with
+   WAKA). Export comes after.
+2. **Lived vs reached for: don't split them.** One concept. My view agrees:
+   a second label would cost more than it tells. The stance stays an
+   *internal* weight that only makes principles better. Its uses:
+   - which saves a principle quotes first (a save where you did it beats
+     one where you admired it);
+   - what the principle writer is told;
+   - what the held-out test counts as strong evidence.
+   No agent, page or document gets a "lived / reaching" label.
+3. **Ambition is a principle.** No separate ambition measure, view or word.
+   "Quantifying ambition" means the principles themselves get more
+   measurable: what they rest on, how long it lasted, and whether they
+   predict your next choice.
+4. **Where you save today: screenshots, inside AI chats, notes and messages
+   to yourself, and app bookmarks** (all four). That ranks E as: save from
+   AI chats first, then screenshots, then a share target that catches
+   bookmarks, then notes.
 
 ## The thesis, sharpened
 
@@ -61,7 +64,7 @@ ambition.
 
 ## Hypotheses, each with its test and its build
 
-### A. Ambition is the gap between lived and reached for  *(built tonight, in shadow)*
+### A. Weigh what you did above what you admire  *(built tonight, in shadow, internal only)*
 
 - **Claim.** Every save has a stance by the person's own words: *did* (a
   choice, act or cost of theirs), *means* (what they intend to do) or
@@ -78,15 +81,11 @@ ambition.
   - Each standing principle candidate logs its stance counts and reading
     beside its endurance in the distillation assessment. Nothing shows it
     yet. See [`lib/save-stance.ts`](../../packages/api/src/lib/save-stance.ts).
-- **Then.**
-  1. Tell the principle writer which evidence was lived, so it can phrase a
-     reached-for principle as one ("you keep choosing… in what you save")
-     and a lived one as a rule.
-  2. Give agents lived principles to act as the person, and reached-for ones
-     only when asked to push.
-  3. One wow moment: the day a reached-for principle gets its first *did*
-     save, the creature notices that it became lived. The time axis makes
-     this a dated event: the day the gap closed.
+- **Then (revised by your answers: internal only).**
+  1. A principle quotes a save you did first.
+  2. The writer is told which evidence was something you did.
+  3. The held-out test weighs a *did* save as the strongest evidence.
+  Nothing renders a lived/reaching label.
 
 ### B. Ambition context beats generic memory as context  *(the thesis test; needs your budget)*
 
@@ -127,9 +126,8 @@ ambition.
      shown only when one is held. It shows the block before copying, so
      nothing leaves WAKA unseen.
   2. **"Held" means demonstrated by saves, and saves are admiration.**
-     Once A's readings pass your verdicts, the document can type each held
-     principle as lived or reached for, and list a *did* save first. That
-     lets an agent tell "acts as them" from "pushes them".
+     The document should list a *did* save first under each principle, the
+     strongest reason an agent can be given. No new label (your answer 2).
   3. **No "lately".** Top of mind isn't in the document. One short section
      ("lately, not standing rules") would give an agent what is hot now,
      typed apart from what has lasted.
@@ -191,12 +189,6 @@ some may exist in part):
 
 What I'd change, in the laws' terms:
 
-- **The principle page says which principles you live.** This depends on A
-  passing your verdicts. One quiet state per principle, never a number: lit
-  for lived, a softer light for reached for (light is the meaning channel).
-- **The day a principle becomes lived** is the one moment worth a line from
-  the creature unasked. It is earned by something the person did. Nothing
-  moves until then.
 - **Copy my context** sits on the principles page, where the ambition is.
   It copies the existing `principles.md`, shows the block before it copies
   (no surprises about what leaves WAKA), and appears only when a principle
@@ -219,5 +211,4 @@ What I'd change, in the laws' terms:
 | 4 | B: the context-fidelity test | budget (Q5) | Proves or breaks the thesis on you. |
 | 5 | D: decide with WAKA | a design yes | Turns use of the context into the best evidence. |
 | 6 | E1: save from any AI chat | no | The first-place-to-save build with the most reach. |
-| 7 | A shown: lived/reached for on principles | your verdicts | Ships only when it matches your gut 8 of 10. |
-| 8 | G: the held-out gate | B's results | Replaces "consistent with" with "predicts". |
+| 7 | G: the held-out gate | B's results | Replaces "consistent with" with "predicts". |
