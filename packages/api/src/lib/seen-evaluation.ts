@@ -147,6 +147,8 @@ export interface SeenWeek {
   /** Saves made this week by what arrived (see ARRIVAL_SHAPES), the baseline
    * for "does the share of saves from outside WAKA rise?". */
   arrivals: Array<{ shape: ArrivalShape; saves: number; profiles: number }>;
+  /** The door each save recorded (`inspirations.arrived_via`, from 2026-12-09); null is typed in WAKA or older. */
+  doors: Array<{ door: string; saves: number }>;
 }
 
 /**
@@ -246,6 +248,10 @@ export async function readSeenWeek(db: Executor, from: Date, to: Date): Promise<
         ELSE 'words' END AS shape
       FROM inspirations i WHERE i.created_at >= ${f}::timestamptz AND i.created_at < ${t}::timestamptz
     ) AS shaped GROUP BY shape`));
+  const doors = rowsOf<{ door: string | null; saves: string }>(await db.execute(sql`
+    SELECT arrived_via AS door, count(*) AS saves FROM inspirations
+    WHERE created_at >= ${f}::timestamptz AND created_at < ${t}::timestamptz
+    GROUP BY arrived_via ORDER BY arrived_via NULLS LAST`));
   const arm = (name: string) => following.find(row => row.arm === name);
   const reached = firstTrue.map(row => row.days).filter((d): d is string => d !== null).map(Number);
   return {
@@ -267,6 +273,7 @@ export async function readSeenWeek(db: Executor, from: Date, to: Date): Promise<
       const row = arrivals.find(r => r.shape === shape);
       return row ? [{ shape, saves: Number(row.saves), profiles: Number(row.profiles) }] : [];
     }),
+    doors: doors.map(row => ({ door: row.door ?? 'typed in WAKA, or not recorded', saves: Number(row.saves) })),
     firstTrue: { accountsStarted: firstTrue.length, reachedTrue: reached.length, medianDays: median(reached.map(d => Math.round(d * 10) / 10)) },
   };
 }
@@ -309,6 +316,10 @@ export function renderSeenReport(week: SeenWeek, extras: {
     '| Arrived as | Saves | People |', '|---|---|---|');
   for (const row of week.arrivals) lines.push(`| ${row.shape} | ${row.saves} | ${row.profiles} |`);
   if (!week.arrivals.length) lines.push('| none this week | | |');
+  if (week.doors.length) {
+    lines.push('', 'The door each save recorded:', '', '| Door | Saves |', '|---|---|');
+    for (const row of week.doors) lines.push(`| ${row.door} | ${row.saves} |`);
+  }
   if (extras.judges) {
     lines.push('', '## Judges against the founder', '', '| Judge | Items | Kappa | Keep? |', '|---|---|---|---|');
     for (const j of extras.judges) lines.push(`| ${j.judge} | ${j.items} | ${num(j.kappa)} | ${j.kappa === null ? '—' : j.kappa >= JUDGE_KAPPA_FLOOR ? 'keep' : 'reprompt or retire'} |`);

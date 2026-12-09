@@ -5941,7 +5941,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
       const reflections = why
         ? [{ question: say('worldMomentAsk'), answer: why }]
         : undefined;
-      inspirationSave.start({ operation: 'inspiration', input: { text, kind, source: 'app',
+      /* The door, counted weekly and never shown: a note that began as a share. */
+      inspirationSave.start({ operation: 'inspiration', input: { text, kind, source: 'app', ...(shareArrived ? { arrivedVia: 'share' as const } : {}),
         ...(attachments.length ? { attachments } : {}), ...(reflections ? { reflections } : {}),
       },
         draft: submittedReference });
@@ -5954,7 +5955,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       if (composerEpoch.current === epoch) sayMouthProblem(draftProblem(reason, 'worldComposerSaveFailed'));
     }
     finally { if (composerEpoch.current === epoch) { preparingInspirationRef.current = false; setPreparingInspiration(false); setUploadingMediaId(null); } }
-  }, [inspirationSave.pending, inspirationSave.busy, inspirationSave.start, composerDraft, recording.phase, momentWhy, say]);
+  }, [inspirationSave.pending, inspirationSave.busy, inspirationSave.start, composerDraft, recording.phase, momentWhy, say, shareArrived]);
 
   /* ═══ A SHARE KEPT IN ONE PRESS (journeys audit, item 5, 2026-12-06) ═══
      "Just save it" in the bubble, beside "Add words": the share goes into the

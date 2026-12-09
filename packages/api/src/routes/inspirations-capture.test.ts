@@ -301,6 +301,18 @@ describe("POST /api/inspirations", () => {
     expect(writtenRows[0]!.source).toBe("app");
   });
 
+  it("records the door a save came through, and refuses one it does not know", async () => {
+    const { db, writtenRows } = fakeDatabase();
+    const app = appFor(sessionFor(humanProfileId, "human"), db);
+    const post = (body: unknown) => app.request("/api/inspirations", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+    expect((await post({ text: "from the share sheet", arrivedVia: "share" })).status).toBe(201);
+    expect(writtenRows[0]!.arrivedVia).toBe("share");
+    expect((await post({ text: "from somewhere", arrivedVia: "carrier pigeon" })).status).toBe(400);
+    expect(writtenRows).toHaveLength(1);
+  });
+
   it("answers a profile in another account as not-found, and writes nothing", async () => {
     // A 403 would confirm the id names a real profile somewhere.
     const { db, writtenRows } = fakeDatabase([

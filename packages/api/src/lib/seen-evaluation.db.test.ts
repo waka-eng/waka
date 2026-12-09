@@ -96,7 +96,9 @@ it('counts the week\'s saves by what arrived, and the share from outside WAKA', 
     VALUES (${who}, ${id}, ${type}, 'https://example.test/x')`;
   await save(a, 1); await save(b, 2);                                        // words
   await attach(await save(a, 3), a, 'image');                               // screenshot
-  await attach(await save(b, 3), b, 'link');                                // link
+  const shared = await save(b, 3);
+  await attach(shared, b, 'link');                                          // link
+  await t.sql`UPDATE inspirations SET arrived_via = 'share' WHERE id = ${shared}`;
   const chat = await save(a, 4);
   await t.sql`UPDATE inspirations SET text = ${'Should I take it?\n\n> It depends.'} WHERE id = ${chat}`;
   await attach(chat, a, 'link');                                            // a quoted reply wins over its link
@@ -114,5 +116,7 @@ it('counts the week\'s saves by what arrived, and the share from outside WAKA', 
   const report = renderSeenReport(week);
   expect(report).toContain('From outside WAKA (an AI chat, a screenshot, a link, a file): 3 of 6 (50%).');
   expect(report).toContain('| ai chat | 1 | 1 |');
+  expect(week.doors).toEqual([{ door: 'share', saves: 1 }, { door: 'typed in WAKA, or not recorded', saves: 5 }]);
+  expect(report).toContain('| share | 1 |');
   expect(report).not.toContain('It depends');
 });

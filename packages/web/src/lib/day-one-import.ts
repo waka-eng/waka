@@ -194,7 +194,7 @@ async function bringOne(item: Ready, profileId: string, signal: AbortSignal): Pr
       /* A FILE DOES NOT NAME A KIND (as in `keepIt`): a photo alone is an
          'image', a file alone is a 'note'. */
       return await createInspiration({
-        text: '', kind: item.type === 'image' ? 'image' : 'note', source: 'app',
+        text: '', kind: item.type === 'image' ? 'image' : 'note', source: 'app', arrivedVia: 'import',
         attachments: [{ type: item.type, ...uploaded, ...(item.name ? { name: item.name } : {}) }],
       }, { profile: profileId, requestId, signal: transfer.signal });
     } catch (reason) {
@@ -217,7 +217,7 @@ async function bringWords(item: Words, profileId: string, requestId: string, sig
   for (let attempt = 0; attempt < 2; attempt += 1) {
     if (signal.aborted) return null;
     try {
-      return await createInspiration({ text: item.text, kind: 'note', source: 'app' }, { profile: profileId, requestId, signal });
+      return await createInspiration({ text: item.text, kind: 'note', source: 'app', arrivedVia: 'import' }, { profile: profileId, requestId, signal });
     } catch (reason) {
       const stop = stopsTheQueue(reason, 'api');
       if (stop) throw stop;

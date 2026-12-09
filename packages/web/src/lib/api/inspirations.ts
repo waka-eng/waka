@@ -116,6 +116,8 @@ export interface CreateInspirationRequest {
   text: string;
   kind?: ApiInspirationKind;
   source?: ApiInspirationSource;
+  /** The door it came through, when not typed in WAKA: counted weekly, never shown. */
+  arrivedVia?: 'share' | 'import' | 'chat';
   /**
    * Omitted means private. The server's column default decides what unset
    * means, so this stays optional rather than defaulting on the client —
