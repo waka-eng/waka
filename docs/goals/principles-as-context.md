@@ -1,6 +1,6 @@
 # Goal: your principles are the best context you can give
 
-Status: in progress: Phase 1b failed its gate on the first try (1 of 4 reached a principle live; 3 needed); its second try reached 2 of 4; a third, on fixes it found, is running (2026-12-09). Spent $1.86 of $10.
+Status: halted at the Phase 1b gate (2026-12-09): three live tries reached a principle for 1, 2 and 1 of 4 personas (3 needed). The cause is structural (signals never gather; see the log), a decision for the founder. Spent $2.50 of $10.
 Branch: `claude/eager-dirac-1qwobd`
 Owner: the founder decides what counts as "more me" and says yes to each new surface; Claude builds and measures.
 Follows: `wow-insights.md` (its personas, judge and runner are reused here), `ambition-reading.md` (superseded in spirit: the founder, 2026-12-09, "ambition is just a different way of saying principle").
@@ -49,6 +49,7 @@ than double stops.
 | 1, diagnosis | 46 (terra 37, sol 9) | terra 70,430 / 4,188; sol 20,472 / 3,120 | $0.16 | $0.77 |
 | 1b | 179 (terra 155, sol 24) | terra 300,126 / 19,777; sol 47,349 / 7,102 | $0.57 | $1.34 |
 | 1b, meaning-matched | 300 (terra 152, sol 18, embedding 130) | terra 315,608 / 20,024; sol 29,764 / 4,747; embedding 7,528 | $0.52 | $1.86 |
+| 1b, third | 183 (terra 155, sol 28) | terra 301,834 / 20,140; sol 64,984 / 10,706 | $0.64 | $2.50 |
 
 ## Phases
 
@@ -285,3 +286,33 @@ does not drop:
   still abstained). And unstreamed calls had a 25 s cap on generation, which
   failed the top-of-mind synthesis on 5 of 19 calls; now 90 s. Third try
   next, on these fixes, hash matching, about $0.57.
+- 2026-12-09. **Phase 1b, third try, on the fixes** (183 calls, $0.64;
+  `work/context-eval/phase1b-third-2026-12-09T18-41-57-565Z.md`). **1 of 4**
+  (jiho: "도마나 협탁은 내 손으로 만들어 본다", on the walnut side-table
+  joint and the crooked first cutting board, both things they did:
+  grounded). The fixes worked where aimed: maren's voice notes now yield
+  signals (16, from 11) and reached the writer, which proposed "Take the
+  ferry after nights" from her ferry voice note; it did not survive the
+  checks, and would have been shallow. ines and rafa: nothing proposed.
+  **Verdict: Phase 1b fails its gate, three tries (1, 2, 1 of 4).** Phase
+  2 is not run. Stopping here rather than a fourth try, because what blocks
+  it is not a bug left to find:
+  1. **Signals never gather.** On 17 to 21 saves a persona, across all
+     three tries and both kinds of matching, no signal passed two pieces of
+     evidence and none became active. Extraction keeps each statement
+     "bounded to exactly what the evidence says", and matching requires a
+     model's "same" with the same time scope and certainty, so each save
+     coins its own near-paraphrase. The ordinary principle path (three
+     signals with standing) cannot open.
+  2. **The first-principle rule asks for a practical default**, and saves
+     about a life mostly show what someone did and is reaching for, not a
+     default. When it fires it gives a true but small rule (a tax set-aside,
+     a ferry), not the thing a friend would name (maren: be there rather
+     than fix; ines: the restaurant as an architect's four years of
+     observation).
+  **For the founder, one decision:** let a principle stand on a pattern
+  across several saves of what the person did (two or more, named in their
+  nouns, checked against each save), instead of requiring three gathered
+  signals or a stated default. That changes the data model's promise
+  ("signal promotes at 3 evidence", docs/generation.md), so it is not made
+  here. With a yes, the next try is the same four personas, about $0.65.
