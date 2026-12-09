@@ -7,7 +7,8 @@
  * than it can, a refusal for capacity stops the queue rather than being
  * retried, a save retried after an ambiguous failure keeps its request id
  * (so the server replays instead of saving twice), and a file of a kind no
- * save takes is left out before anything is uploaded.
+ * save takes is left out before anything is uploaded. A note to self (a .txt
+ * or .md) comes in as its words, uploading nothing.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/api`'s three upload verbs, and
  * `lib/inspiration-photo`'s sniffer (it passes a file through).
@@ -139,4 +140,27 @@ it('waits a moment before trying a dropped upload again', async () => {
   await vi.advanceTimersByTimeAsync(1_200);
   expect(puts).toBe(2);
   expect(await running).toEqual({ landed: 1, leftOut: 0, capacity: false });
+});
+
+it('brings a note to self in as its words, one save per file, with nothing uploaded', async () => {
+  vi.mocked(createInspiration).mockImplementation(async (input) => ({ id: `saved-${input.text}` }) as Awaited<ReturnType<typeof createInspiration>>);
+  const note = (name: string, text: string, type = 'text/plain') => new File([text], name, { type });
+  const landed: string[] = [];
+  const result = await bringInImports({ files: [note('a.txt', '﻿Call Mom back.\r\nShe asked twice.'), note('b.md', '# Idea\nA shop that only sells one thing.', 'text/markdown'),
+    note('empty.txt', '   ')], door: 'files', profileId: 'p1', signal: new AbortController().signal, onLanded: saved => landed.push(saved.id) });
+  expect(vi.mocked(presignAttachment), 'a note was uploaded as a file').not.toHaveBeenCalledWith(expect.objectContaining({ filename: 'a.txt' }));
+  const texts = vi.mocked(createInspiration).mock.calls.map(([input]) => input.text);
+  expect(texts).toContain('Call Mom back.\nShe asked twice.');
+  expect(texts).toContain('# Idea\nA shop that only sells one thing.');
+  expect(vi.mocked(createInspiration).mock.calls.find(([input]) => input.text === 'Call Mom back.\nShe asked twice.')![0]).toMatchObject({ kind: 'note', source: 'app' });
+  expect(result.landed).toBe(3); // the empty one still comes in, as a file
+  expect(landed).toHaveLength(3);
+});
+
+it('lets notes past the upload budget, since they upload nothing', async () => {
+  vi.mocked(createInspiration).mockImplementation(async (input) => ({ id: `saved-${input.text ?? ''}` }) as Awaited<ReturnType<typeof createInspiration>>);
+  const notes = Array.from({ length: IMPORT_MAX_ITEMS + 5 }, (_, i) => new File([`note ${i}`], `${i}.txt`, { type: 'text/plain' }));
+  const result = await run(notes, 'files');
+  expect(result).toEqual({ landed: IMPORT_MAX_ITEMS + 5, leftOut: 0, capacity: false });
+  expect(vi.mocked(presignAttachment)).not.toHaveBeenCalled();
 });
