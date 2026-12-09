@@ -596,6 +596,26 @@ it('sends seven distinct short saves across nine linked signals in the native pr
   }
 });
 
+it('shows the writer the saves of what the person did first, past the cut, when signals are many', async () => {
+  const a = await actor();
+  const did: string[] = [];
+  for (let i = 0; i < 16; i++) {
+    const text = `On market day ${i} I looked at stall number ${i} and its colours for a while.`;
+    const row = await seed(a.id, `Synthetic reflective statement ${i}.`, text);
+    if (i >= 14) {
+      did.push(text);
+      await t.sql`INSERT INTO save_reactions(profile_id, inspiration_id, line, stance) VALUES(${a.id}, ${row.inspiration}, 'l', 'did')`;
+    }
+  }
+  let excerpts: Array<{ text: string; stance?: string }> = [];
+  await refreshPrinciplesForProfile({ profileId: a.id }, { db: getDb(), modelProvider: model(async input => { excerpts = input.firstSaveExcerpts ?? []; return { candidates: [] }; }) });
+  expect(excerpts.length, 'no excerpts reached the writer').toBeGreaterThan(0);
+  for (const text of did) expect(excerpts, 'a save of what they did fell to the cut').toContainEqual(expect.objectContaining({ text, stance: 'did' }));
+  expect(excerpts.slice(0, 2).every(row => row.stance === 'did'), 'what they did is not shown first').toBe(true);
+  /* Its sixteen saves queued work; a later test drains a bounded number of jobs. */
+  await t.sql`DELETE FROM background_jobs WHERE profile_id = ${a.id}`;
+});
+
 it('rechecks source ownership, edit revisions, deletion and memory exclusion at excerpt read', async () => {
   const a = await actor();
   const own = await seed(a.id, 'A current statement.', 'A current synthetic source.');
