@@ -77,6 +77,30 @@ export function principlesBesideRelevantSaves(markdown: string, saves: readonly 
   return head + relevantSavesContext(saves, question, budget - head.length);
 }
 
+/**
+ * What Talk itself read for one question (`readConversationContext`, the
+ * reply path's builder, with the question's embedding): its principles, its
+ * top-of-mind entries and the saves it retrieved, in Talk's order.
+ */
+export interface TalkSources { question: string; principles: string[]; reading: string[]; saves: string[] }
+
+const bullets = (items: readonly string[]) => items.map(item => `- ${item.replace(/\s+/gu, ' ').trim()}`).join('\n');
+
+/** Talk's context as one text, principles first, cut to `budget`. */
+export function talkContext(sources: TalkSources, budget: number): string {
+  const parts = [
+    sources.principles.length ? `Their principles:\n${bullets(sources.principles)}` : '',
+    sources.reading.length ? `On their mind lately:\n${bullets(sources.reading)}` : '',
+    sources.saves.length ? `Their saves about this:\n${bullets(sources.saves)}` : '',
+  ].filter(Boolean);
+  return parts.join('\n\n').slice(0, Math.max(0, budget));
+}
+
+/** The R arm for Talk: the same retrieved saves alone, at `budget`. */
+export function talkSavesContext(sources: TalkSources, budget: number): string {
+  return bullets(sources.saves).slice(0, Math.max(0, budget));
+}
+
 export interface Prompt { system: string; user: string }
 
 /** One answer to the person's question, with or without what we know of them. */
@@ -208,6 +232,8 @@ export interface ContextPersonaRun {
   notes: string[];
   /** Each signal the pipeline left, with its evidence count: why signals do or do not gather. */
   signals?: Array<{ statement: string; status: string; evidence: number }>;
+  /** Talk's own context per question (`--form=talk` reads it); runs before it have none. */
+  talk?: TalkSources[];
 }
 
 export function renderContextReport(meta: Record<string, unknown>, runs: readonly ContextPersonaRun[],
