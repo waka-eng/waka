@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { contextQuestions } from '../../test/fixtures/wow-personas/context-questions.js';
 import { personas } from '../../test/fixtures/wow-personas/index.js';
 import {
-  answerPrompt, judgePrompt, pairOutcome, parseAnswer, parseWinner, rawSavesContext, summarizeContext,
+  answerPrompt, judgePrompt, pairOutcome, parseAnswer, parseWinner, principlesBesideSaves, rawSavesContext, summarizeContext,
   type ComparisonResult, ContextReplyError,
 } from './context-eval.js';
 
@@ -87,5 +87,20 @@ describe('the questions', () => {
         }
       }
     }
+  });
+});
+
+describe('principles beside saves', () => {
+  const markdown = ['# Principles — Ann', '', '> preamble the AI does not need', '',
+    '1. `p-1` (held) — Stay rather than fix.', '   From these saves:', '   - “I just sat.”', '',
+    '— 1 principle · generated from patterns'].join('\n');
+  it('keeps the principles, drops the preamble and footer, and fills the rest with the newest saves', () => {
+    const text = principlesBesideSaves(markdown, saves, 1000);
+    expect(text).toBe('Their principles:\n1. `p-1` (held) — Stay rather than fix.\n   From these saves:\n   - “I just sat.”'
+      + '\n\nTheir newest saves:\n- 2026-03-04: a starter that lived\n- 2026-02-01: ferry at dawn\n- 2026-01-02: the old hull');
+    expect(text).not.toContain('preamble');
+  });
+  it('never runs past the budget, which the raw arm also gets', () => {
+    for (const budget of [0, 10, 90, 120, 400]) expect(principlesBesideSaves(markdown, saves, budget).length).toBeLessThanOrEqual(budget);
   });
 });

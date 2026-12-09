@@ -50,6 +50,10 @@ than double stops.
 | 1b | 179 (terra 155, sol 24) | terra 300,126 / 19,777; sol 47,349 / 7,102 | $0.57 | $1.34 |
 | 1b, meaning-matched | 300 (terra 152, sol 18, embedding 130) | terra 315,608 / 20,024; sol 29,764 / 4,747; embedding 7,528 | $0.52 | $1.86 |
 | 1b, third | 183 (terra 155, sol 28) | terra 301,834 / 20,140; sol 64,984 / 10,706 | $0.64 | $2.50 |
+| 1b, did-pattern | 300 (terra 145, sol 22, embedding 133) | terra 299,895 / 18,969; sol 50,676 / 8,604; embedding 7,329 | $0.58 | $3.08 |
+| 1b, rafa alone | 90 (terra 43, sol 7, embedding 40) | terra 92,967 / 5,410; sol 15,495 / 1,993; embedding 1,884 | $0.17 | $3.25 |
+| 2 | 63 (terra 27, sol 36) | terra 10,368 / 3,525; sol 62,096 / 2,880 | $0.18 | $3.43 |
+| Form A | 63 (terra 27, sol 36) | terra 19,563 / 3,815; sol 63,092 / 2,971 | $0.19 | $3.62 |
 
 ## Phases
 
@@ -322,3 +326,53 @@ does not drop:
   admires alone is refused in code. Tested in `first-principle.db.test.ts`.
   Generation contract updated in docs/generation.md. Next: Phase 1b fourth
   try on the same four personas, about $0.65.
+- 2026-12-09. **Phase 1b, fourth try, did-pattern rule** (300 calls with
+  embeddings, $0.58; `work/context-eval/phase1b-did-2026-12-09T21-24-00-828Z.md`).
+  **3 of 4.** Each read against its saves:
+  - maren (held): "Hold the babies and stay with them, whether in the
+    rocking chair or while their parents sleep." Two did saves, two
+    months apart: "Held my niece for the first time. Didn't fix anything.
+    Just sat in the rocking chair… You can just stay" and "I held him so
+    his parents could sleep for an hour." **Grounded**, and for the first
+    time close to what a friend would name (stay rather than fix), though
+    worded too literally ("the babies").
+  - jiho (held): "도마나 호두나무 협탁 같은 걸 내 손으로 만든다." The walnut
+    joint and the crooked first cutting board, both did. **Grounded.**
+  - ines (held): "When catering makes Lupe's busier, set aside more for
+    taxes." One direct quote: "it is what it is, it just means set aside
+    more". **Grounded, thin.**
+  - rafa: **not evaluated.** The run hit its 300-call cap at his save 16
+    of 21 (embedding calls count against it); principles never ran.
+  **Verdict: Phase 1b passes its gate (3 of 4, each grounded).** Signals
+  still do not gather (most evidence 1 for three personas; ines reached 3,
+  one active). Before Phase 2, rafa's pipeline is run alone so the thesis
+  gate compares four finished contexts, not three and a truncated one.
+- 2026-12-09. **Phase 2, thesis gate** (63 calls, $0.18;
+  `work/context-eval/phase2-did-2026-12-09T21-45-55-673Z.md`, contexts from
+  the fourth 1b try plus rafa run alone, 90 calls, $0.17). **P against raw:
+  0 wins, 9 losses of 12** (rafa's 3 count against: no principle). **P
+  against none: 6 wins, 3 ties of 12.** **Verdict: fail. The goal halts at
+  Phase 2**, as written. Why, read from the answers: the raw arm wins because
+  the newest saves carry what each person is *reaching for* (maren's DNP
+  application and midwifery; jiho's mother's shop; ines's design minor), and
+  the answer weighs the decision against it. One principle carries one thing
+  they did. It helps over nothing, and loses to the saves it replaces.
+  Next, as the halt says: find the form of principle that does help.
+- 2026-12-09. **Form A: principles beside the saves.** P is the principles
+  (no preamble or footer) and then the newest saves, at 3,000 characters; R is
+  the newest saves at 3,000. Same personas, questions and judge. **Gate**,
+  written before the run: the Phase 2 thresholds (P beats R in at least 9 of
+  12; P beats none in at least 10 of 12). Expected 63 calls, about $0.25.
+  **Result** (`work/context-eval/form-a-beside-*.md`): **P against raw 4
+  wins, 2 losses, 3 ties of 12** (rafa's 3 count against); **P against none
+  9 of 12.** **Fail.** Better than the principle alone (0 of 9 to 4 of 9), so
+  a principle beside the saves adds more than the saves it displaces. By
+  persona: jiho's ("I make it with my own hands") won both personal
+  questions; ines's (set aside more) won both money questions; maren's ("Hold
+  the babies…") lost two of three, the judge preferring answers that protect
+  what she is reaching for (midwifery, a beginning). Reading: a principle
+  helps where it names what drives the person, and **one principle per
+  person cannot cover a life's decisions.** Every persona has at most one,
+  because only the first-principle path can open (signals never gather to
+  three). Next: let the did-pattern and aspirational rules mint further
+  principles, not only the first, then rerun Form A.

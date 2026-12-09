@@ -37,6 +37,21 @@ export function rawSavesContext(saves: readonly DatedWords[], budget: number): s
   return text.length <= budget ? text : text.slice(0, budget);
 }
 
+/**
+ * The principles without the document's preamble and footer, then the newest
+ * saves in what is left of `budget`: a principle beside the raw saves it must
+ * earn its place against, at the same length as the raw arm.
+ */
+export function principlesBesideSaves(markdown: string, saves: readonly DatedWords[], budget: number): string {
+  const lines = markdown.split('\n');
+  const start = lines.findIndex(line => /^\d+\. /u.test(line));
+  const end = lines.findIndex((line, index) => index > start && line.startsWith('— '));
+  const principles = start < 0 ? '' : lines.slice(start, end < 0 ? undefined : end).join('\n').trim();
+  const head = principles ? `Their principles:\n${principles}\n\nTheir newest saves:\n` : '';
+  if (head.length >= budget) return head.slice(0, budget);
+  return head + rawSavesContext(saves, budget - head.length);
+}
+
 export interface Prompt { system: string; user: string }
 
 /** One answer to the person's question, with or without what we know of them. */
