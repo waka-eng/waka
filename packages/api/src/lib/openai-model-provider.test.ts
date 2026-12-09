@@ -42,8 +42,10 @@ const cases:Array<[string,(p:ModelProvider)=>Promise<unknown>,unknown,string?,nu
   ['publication review',p=>p.reviewTopOfMind({...locale,entries:[],inspirations:[]}),{entries:[]},'gpt-6.1-sol',2400],
   ['reading judge',p=>p.judgeTopOfMindCandidates!({...locale,candidates:[{body:'A reading.',saveIds:['a']}],saves:[{id:'a',material:'saved 2026-11-01 · note'}]}),
     {candidates:[{index:0,specific:4,surprising:3,connective:3,tension:2,evidenced:4,confident:4,inventsFacts:false,reasons:[]}]},'gpt-6.1-sol',1600],
-  ['principles',p=>p.distillPrinciples({...profile,signals:[],currentPrinciples:[],currentEntries:[]}),{candidates:[]}],
-  ['grounding',p=>p.assessPrincipleGrounding({...locale,signals:[],candidates:[]}),{assessments:[]},undefined,512],
+  // Principles and their grounding run on the strong model (2026-12-09): on the
+  // same saves the everyday model proposed one principle in nine tries, Sol nine.
+  ['principles',p=>p.distillPrinciples({...profile,signals:[],currentPrinciples:[],currentEntries:[]}),{candidates:[]},'gpt-6.1-sol'],
+  ['grounding',p=>p.assessPrincipleGrounding({...locale,signals:[],candidates:[]}),{assessments:[]},'gpt-6.1-sol',512],
   ['principle matching',p=>p.judgePrincipleRelation({...locale,candidateStatement:source.text,existingPrinciples:[{id:'p',statement:source.text}]}),{relations:[{principleId:'p',relation:'independent'}]},undefined,1600],
   ['declaration',p=>p.routeDeclaration({...locale,statement:source.text}),{route:'inspiration',type:null}],
 ];
@@ -74,7 +76,7 @@ it.each([
   [{candidates:[{statement:'PRIVATE_PROPOSAL',citedSignalIds:['a']}]}, 'all_candidates_filtered', 0],
   [{candidates:[{statement:'PRIVATE_PROPOSAL',citedSignalIds:['a','b']}]}, 'candidates_parsed', 1],
 ] as const)('classifies first-Principle output %j as %s without logging source material',async(payload,expected,count)=>{
-  fetchMock.mockResolvedValueOnce(response(payload));
+  fetchMock.mockResolvedValueOnce(response(payload,'gpt-6.1-sol'));
   const result=await createOpenAiModelProvider().distillPrinciples({...profile,firstPrinciple:true,signals:[],currentPrinciples:[],currentEntries:[]});
   expect(result.candidates).toHaveLength(count);
   const logs=write.mock.calls.map(([line])=>String(line)).join('');
