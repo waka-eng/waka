@@ -13,7 +13,8 @@
  * each pair twice in swapped order (packages/api/src/lib/context-eval.ts).
  *
  * Flags: --live, --personas=a,b, --label=name, --max-calls=n (live, default 350),
- * --stop-after=pipeline (live: run Phase 1 only), --out=dir (default work/context-eval).
+ * --stop-after=pipeline (live: run Phase 1 only), --embeddings=openai (live: match saves
+ * by meaning, text-embedding-3-small), --out=dir (default work/context-eval).
  *
  * SAFETY: as eval:wow. Localhost database only, its own schema, dropped at the
  * end; no env file; keys never printed; fake mode removes keys and replaces
@@ -104,8 +105,17 @@ const spend = () => { if (calls >= callLimit) throw new Error(`call cap of ${cal
 const capped = (provider: ModelProvider): ModelProvider => new Proxy(provider, { get(target, key, receiver) {
   const value = Reflect.get(target, key, receiver);
   if (typeof value !== 'function') return value;
-  return async (...input: unknown[]) => { spend(); return (value as (...a: unknown[]) => unknown).apply(target, input); };
+  return async (...input: unknown[]) => {
+    spend();
+    const reply = await (value as (...a: unknown[]) => unknown).apply(target, input);
+    /* What the principle writer was handed and what it said, kept for the
+       report: a run with no principle is read, not guessed at. */
+    if (key === 'distillPrinciples') distillations.push({ input: input[0], reply });
+    return reply;
+  };
 } });
+const distillations: Array<{ input: unknown; reply: unknown }> = [];
+let embeddingTokens = 0;
 
 let provider: ModelProvider;
 let embeddingClient: ReturnType<typeof createFakeEmbeddingClient> | { model: string; dimensions: number; embed(input: string): Promise<number[]> };
@@ -122,7 +132,21 @@ if (live) {
   const { callOpenAi } = await import('../../packages/api/src/lib/openai-http.js');
   const { GPT_SOL, GPT_TERRA } = await import('../../packages/api/src/lib/model-routing.js');
   provider = capped(await getDefaultModelProvider().catch((error: unknown) => refuse(error instanceof Error ? error.message : "no model provider")));
-  embeddingClient = createFakeEmbeddingClient(); // matching by hashed words: the live embedding road is not what is under test
+  /* --embeddings=openai: match saves into signals by meaning, as production
+     does; hash matching only joins saves that share word stems, which starves
+     signals of evidence and so starves principles. */
+  embeddingClient = flag('embeddings') === 'openai' ? {
+    model: 'context-eval-openai-proxy', dimensions: 768,
+    async embed(input: string) {
+      spend();
+      const response = await fetch('https://api.openai.com/v1/embeddings', { method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
+        body: JSON.stringify({ model: 'text-embedding-3-small', input, dimensions: 768 }) });
+      if (!response.ok) throw new Error(`embedding ${response.status}: ${(await response.text()).slice(0, 200)}`);
+      const body = await response.json() as { data: Array<{ embedding: number[] }>; usage?: { total_tokens?: number } };
+      embeddingTokens += body.usage?.total_tokens ?? 0;
+      return body.data[0]!.embedding;
+    } } : createFakeEmbeddingClient();
   /* The answerer is the everyday model; the judge the strongest. */
   ask = async (role, prompt) => {
     spend();
@@ -132,7 +156,7 @@ if (live) {
       input: [{ role: 'system', content: [{ type: 'input_text', text: prompt.system }] },
         { role: 'user', content: [{ type: 'input_text', text: prompt.user }] }] }, role === 'judge' ? 'context judge' : 'context answer');
   };
-  pipelineName = 'production provider (openai), embeddings: hash; answerer terra, judge sol';
+  pipelineName = `production provider (openai), embeddings: ${flag('embeddings') === 'openai' ? 'openai text-embedding-3-small' : 'hash'}; answerer terra, judge sol`;
 } else {
   provider = createFakeModelProvider();
   embeddingClient = createFakeEmbeddingClient();
@@ -178,6 +202,9 @@ try {
       const notes: string[] = [];
       const pipeline = await runPersonaPipeline(database, persona, { provider, embeddingClient, reactions: true });
       notes.push(...pipeline.notes);
+      const active = pipeline.signals.filter(signal => signal.status === 'active').length;
+      const most = Math.max(0, ...pipeline.signals.map(signal => signal.evidence));
+      notes.push(`signals ${pipeline.signals.length}, active ${active}, most evidence ${most}`);
       const [profile] = await database.sql`SELECT p.id FROM profiles p JOIN accounts a ON a.id = p.account_id WHERE a.email = ${`${persona.id}@reading-eval.test`}`;
       const profileId = profile!.id as string;
       const last = [...persona.saves].sort((a, b) => b.at.localeCompare(a.at))[0]!;
@@ -236,8 +263,9 @@ const meta = { label, mode: live ? 'live' : 'fake', pipeline: pipelineName, star
 const outDir = resolve(flag('out') ?? 'work/context-eval');
 mkdirSync(outDir, { recursive: true });
 const base = resolve(outDir, `${label}${live ? `-${startedAt.replace(/[:.]/gu, '-')}` : ''}`);
-writeFileSync(`${base}.json`, `${JSON.stringify({ meta, summary, runs, results, usage, stances }, null, 2)}\n`);
+writeFileSync(`${base}.json`, `${JSON.stringify({ meta, summary, runs, results, usage, stances, distillations }, null, 2)}\n`);
 writeFileSync(`${base}.md`, eval_.renderContextReport(meta, runs, results, summary));
+if (embeddingTokens) console.log(`[eval:context] embedding tokens ${embeddingTokens}`);
 for (const run of runs) console.log(`[eval:context] ${run.personaId}: ${run.principles} principle(s); ${run.notes.join(' | ')}`);
 console.log(`[eval:context] P against raw: ${summary.raw.wins} wins, ${summary.raw.losses} losses, ${summary.raw.ties} ties of ${summary.raw.n} (needs ${summary.gate.rawNeeded})`);
 console.log(`[eval:context] P against none: ${summary.none.wins} wins, ${summary.none.losses} losses, ${summary.none.ties} ties of ${summary.none.n} (needs ${summary.gate.noneNeeded})`);
