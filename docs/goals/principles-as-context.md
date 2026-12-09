@@ -490,3 +490,13 @@ does not drop:
   of saves; a pick makes one save per photo or note, as on day one. No new
   surface. Pressed by `day-one-import.test.tsx`. **Phase 5 is done**: all
   four doors built and pressed, and the weekly report counts saves by door.
+- 2026-12-09. **Hung extractions: an eval artifact, not a product loss.**
+  Of 225 extraction calls in one run, 211 answered in at most 7 s (p50
+  2.8 s, p99 5.9 s) and 14 (6%) hung to the 90 s timeout. Production runs
+  `derive_signals` as a background job with three attempts and backoff
+  (`queue.ts`), so a hang delays a save's signals and loses nothing. The eval
+  called derivation once and dropped the save on failure, so it read
+  people from less evidence than the product would (likely part of rafa's
+  thin result). The eval now retries up to three times (23e9275). The
+  timeout is unchanged: a shorter one would buy speed in a background job
+  nobody waits on.
