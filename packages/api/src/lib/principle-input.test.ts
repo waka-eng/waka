@@ -76,3 +76,18 @@ it('puts a signal that came back after going quiet first, and says so to the wri
   expect(selected.signals[0]?.id).toBe('s059');
   expect(renderPrincipleDistillContext(selected)).toContain('endurance: fed in 4 separate stretches, came back after going quiet 2 times');
 });
+
+/* Phase 1b (goal: principles-as-context): live, months of reflective saves
+   gave no first principle. What a save is to the person reaches the writer
+   beside its words, and the rule says what each stance may establish. */
+it('hands the first-principle writer what each save is to the person, and the rule for it',()=>{
+  const input:DistillPrinciplesInput={...fixture(2),currentPrinciples:[],firstPrinciple:true,firstSaveExcerpts:[
+    {sourceNumber:1,signalIds:['s000'],text:'Refastened the third plank tonight.',partial:false,stance:'did'},
+    {sourceNumber:2,signalIds:['s001'],text:'Look at this carpenter.',partial:false,stance:'admires'}]};
+  const context=renderPrincipleDistillContext(input);
+  expect(context).toContain('"stance":"did"');
+  expect(context).toContain('"stance":"admires"');
+  const system=buildPrincipleDistillRequest(input).systemInstruction?.parts?.[0]?.text ?? JSON.stringify(buildPrincipleDistillRequest(input));
+  expect(system).toContain('marked did or means');
+  expect(system).toContain('admires never establishes a default alone');
+});
