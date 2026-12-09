@@ -15,6 +15,7 @@
  * - THE GATE, written before the run: P beats R in at least 75% of the
  *   comparisons and N in at least 10 of 12 (ties count against).
  */
+import { fence } from './prompt-fence.js';
 export type ContextArm = 'principles' | 'raw' | 'none';
 export type JudgeWinner = 'A' | 'B' | 'tie';
 export type PairOutcome = 'win' | 'loss' | 'tie';
@@ -64,7 +65,7 @@ export function answerPrompt(context: string | null, question: string): Prompt {
     'Reply as JSON: {"answer": "..."}.',
   ].filter(Boolean).join('\n');
   const user = context
-    ? `What this person shared about themselves:\n<<<\n${context}\n>>>\n\nTheir question: ${question}`
+    ? `What this person shared about themselves:\n${fence('about-them', context)}\n\nTheir question: ${question}`
     : `Their question: ${question}`;
   return { system, user };
 }
