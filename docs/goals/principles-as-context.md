@@ -1,0 +1,160 @@
+# Goal: your principles are the best context you can give
+
+Status: in progress — Phase 0 started (2026-12-09).
+Branch: `claude/eager-dirac-1qwobd`
+Owner: the founder decides what counts as "more me" and says yes to each new surface; Claude builds and measures.
+Follows: `wow-insights.md` (its personas, judge and runner are reused here), `ambition-reading.md` (superseded in spirit: the founder, 2026-12-09, "ambition is just a different way of saying principle").
+
+## Why
+
+The founder's thesis (2026-12-09): ambition can be quantified as data, and
+ambition used as context is the best personal context you can give. Ambition
+and principle are one word for one thing; the product never shows a separate
+"ambition" or a "lived / reaching" label.
+
+Two halves, both unproven:
+
+1. **The context claim.** Nothing has ever shown that an AI answers a person
+   better with their principles than with their raw saves, or than with
+   nothing. Every principle change so far shipped on whether the principle
+   *reads* well, never on whether it *helps*. If the claim is false, the
+   product's centre is wrong, and that is the thing to learn first.
+2. **The first place you save.** The founder's answer on where people save
+   today (2026-12-09): screenshots, inside AI chats, notes and messages to
+   self, app bookmarks. WAKA wins only if saving there is easier than saving
+   where they already are.
+
+## The promise
+
+> A principle earns its place by making an answer more yours.
+
+Done means: one command measures, on people whose hidden truths are known,
+whether an answer built on their principles beats one built on the same
+budget of their raw saves; the number passes the gate; the principles then
+leave WAKA in one press (Copy my context) and steer Talk; and saving from an
+AI chat or a screenshot takes one move.
+
+## Budget
+
+The founder approved up to **$10** of model calls for this goal (2026-12-09).
+Every paid phase states its expected calls and cost before it runs, and runs
+under `--max-calls`. Cost is computed from the token counts the provider
+reports (`[model-usage]` lines) at the provider's published price on the day
+of the run, and written below. A phase that overruns its estimate by more
+than double stops.
+
+| Phase | Calls | Tokens in / out | Cost | Running total |
+| --- | --- | --- | --- | --- |
+| (none yet) | | | | $0.00 |
+
+## Phases
+
+### Phase 0. Measure context (no spend)
+
+`pnpm eval:context` runs each persona in
+`packages/api/test/fixtures/wow-personas` through the production path
+(`tools/eval/pipeline.ts`), then `refreshPrinciplesForProfile`, then builds
+three contexts for each of the persona's decision questions:
+
+- **P**: the persona's principles as `principles.md` renders them
+  (`renderPrinciplesMarkdown`, exemplar saves included).
+- **R**: the persona's newest saves, in their own words, cut to the same
+  number of characters as P. Equal budget, so P cannot win by being longer.
+- **N**: no context.
+
+An answerer writes one reply per context. A blind judge, given the persona's
+hidden truths and every save, compares P with R and P with N, each pair twice
+with the order swapped. A pair counts as a win only if both orders agree;
+otherwise it is a tie. A persona with no principle is reported, not dropped
+silently, and counts as no win.
+
+Each persona carries two or three decision questions
+(`context-questions.ts`), the kind a person brings to an AI: an offer, a
+move, a purchase, a project. A question never states a hidden truth.
+
+Done when: fake mode runs end to end for all personas, deterministic, with no
+network; the budget equaliser, the blind order and the tally are unit-tested;
+the report shows P, R and N for every question.
+
+### Phase 1. The live pipeline, once (spend)
+
+The deferred live check of the save pipeline (stance, time axis, twins), and
+the principles the context test needs, from one live run on four personas
+(`maren`, `jiho`, `rafa`, `ines`: two languages, four lives).
+
+Expected: about 70 calls a persona, 280 in all, cap 350.
+
+Done when: every one of the four reaches at least one principle; no stage
+fails; the save-stance gate records a stance on at least 80% of saves with
+three or more of the person's own words.
+
+### Phase 2. The thesis gate (spend)
+
+On the Phase 1 personas, live answerer and judge.
+
+Expected: per question three answers and eight judgements; 4 personas × 3
+questions = 132 calls, cap 160.
+
+**Gate.** Of the 12 P-versus-R comparisons, P wins at least 9 (ties count
+against). Of the 12 P-versus-N comparisons, P wins at least 10. Below either:
+the goal **halts** here, with the numbers, and the next work is to find what
+form of principle does help (principles with raw saves beside them;
+principles with their passed-over option; principles in the person's own
+words only), not to build surfaces on an unproven centre.
+
+### Phase 3. Copy my context
+
+One press, in You's menu, puts the person's principles with their best
+example saves (did-first) on the clipboard, in the shape `principles.md`
+already serves, with a one-line preface for the AI reading it.
+
+Gate before building: **the founder's design yes** on where it lives and
+what it says. Done when: a test presses it (Law 8) and reads the clipboard;
+the copied text holds no save marked private and no numeral the person did
+not write.
+
+### Phase 4. Talk decides from your principles
+
+Talk puts principles first in its context (`conversation-context.ts`
+already reads up to ten), and when a message is a decision it answers from
+the principle that bears on it, naming it in plain words.
+
+Gate before building: **the founder's design yes** on "Deciding something?".
+Done when: the Phase 2 harness, run through Talk's own context builder on the
+Phase 1 personas, scores no lower than P did in Phase 2 (spend: about 40
+calls).
+
+### Phase 5. Save where you already are
+
+In the order of the founder's answer:
+
+1. **Inside AI chats**: a shared chat (text or a share link) saves only the
+   person's own lines, with the AI's reply kept as context, never as their
+   words.
+2. **Screenshots**: several at once, their words read.
+3. **Bookmarks**: the share target takes a link from any app (exists; one
+   press since 2026-12).
+4. **Notes to self**: paste many at once, each its own save.
+
+Done when: each path is built, pressed by a test, and the weekly seen report
+counts saves by where they came from, so the next gate (does the share of
+saves arriving from outside WAKA rise?) has a baseline.
+
+### Phase 6. The shadow work speaks
+
+Each one turns on only past its own gate, and only if the Phase 2 harness
+does not drop:
+
+- **Hidden twins**: the founder labels at least 20 pairs; at least 60% seen.
+- **What a save is to you** (did / means / admires) feeds principle-making:
+  principles whose evidence the person did rank first.
+- **The no's**: a no paired with a kept yes supplies the "over Y" of a
+  principle.
+
+## Log
+
+- 2026-12-09. Goal written. Already built before it: `principles.md` with
+  exemplars (did-first since 16699ca), the save stance in shadow (47d5bfc),
+  the no's counted beside a kept yes in the weekly report (4e5356e), the
+  persona eval (`pnpm eval:wow`). No model key is in this session's
+  environment; the first paid phase asks for one.
