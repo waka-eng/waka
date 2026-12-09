@@ -57,6 +57,7 @@ than double stops.
 | Deeds pipeline | 327 (terra 156, sol 24, embedding 147) | terra 327,592 / 20,230; sol 51,687 / 8,586; embedding 7,896 | $0.62 | $4.24 |
 | Writer replay | 18 (terra 9, sol 9) | terra 34,122 / 849; sol 34,122 / 2,554 | $0.13 | $4.37 |
 | Strong writer, pipeline + 2 + Form A | 362 (terra 168, sol 57, embedding 137) | terra 308,982 / 20,810; sol 112,015 / 11,998; embedding 7,682 | $0.75 | $5.12 |
+| Grounded deeds, pipeline + 2 | 373 (terra 168, sol 58, embedding 147) | terra 319,882 / 22,973; sol 122,967 / 13,510; embedding 7,852 | $0.82 | $5.94 |
 
 ## Phases
 
@@ -419,3 +420,23 @@ does not drop:
   0 wins, 1 loss, 2 ties of 3 (on maren alone). **Fixed:** grounding now
   accepts the same kind of choice made in two cited saves; the eval keeps
   grounding inputs and replies. Next: the same run again.
+- 2026-12-09. **Grounded deeds** (`work/context-eval/grounded-deeds-2026-12-09T22-58-44-650Z.md`;
+  grounding replies now kept). **2 of 4.** Both candidates that reached
+  grounding passed it:
+  - maren (held): "Keep being there with a baby in your arms, as you did with
+    your niece and with the baby whose parents needed an hour to sleep." The
+    same two did saves. **Grounded.**
+  - jiho (held): "도마와 호두나무 협탁처럼, 내 손으로 직접 만드는 일을 이어가자."
+    The walnut joint and the crooked first cutting board. **Grounded.**
+  Three more were proposed and **dropped before grounding**: maren's "hands-on
+  boat projects, from steaming a new rib to building the Whitehall", ines's
+  "working out ideas for Lupe's dining room with sketches, measurements, and
+  cover count math", rafa's "ask Joel to text instead of sending voice
+  memos". Each rests on a **voice note**, and the grounding originals read
+  only typed text, so the voice note was never shown and the candidate was
+  dropped as unexposed. The same bug class fixed earlier for origins and
+  excerpts (Law 7, missed on this path). **Fixed** (commit 6bbd0df), with a
+  db test that fails without it.
+  **Phase 2 on these contexts: P against raw 0 wins, 6 losses** (of the 6
+  that ran); **against none 5 wins, 1 tie.** A principle alone has now lost
+  to the same length of raw saves in every comparison across three runs.
