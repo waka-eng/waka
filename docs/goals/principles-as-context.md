@@ -1,6 +1,6 @@
 # Goal: your principles are the best context you can give
 
-Status: in progress: Phase 1 failed its gate (0 of 4 reached a principle live); Phase 1b, principles reachable from what the person did, is running (2026-12-09). Spent $0.77 of $10.
+Status: in progress: Phase 1b failed its gate on the first try (1 of 4 reached a principle live; 3 needed); its second try, with signals matched by meaning, is running (2026-12-09). Spent $1.34 of $10.
 Branch: `claude/eager-dirac-1qwobd`
 Owner: the founder decides what counts as "more me" and says yes to each new surface; Claude builds and measures.
 Follows: `wow-insights.md` (its personas, judge and runner are reused here), `ambition-reading.md` (superseded in spirit: the founder, 2026-12-09, "ambition is just a different way of saying principle").
@@ -47,6 +47,7 @@ than double stops.
 | --- | --- | --- | --- | --- |
 | 1 | 180 (terra 154, sol 26) | terra 298,448 / 19,887; sol 57,162 / 9,810 | $0.61 (terra $0.40 at $1/$5, sol $0.21 at $2/$10 per million) | $0.61 |
 | 1, diagnosis | 46 (terra 37, sol 9) | terra 70,430 / 4,188; sol 20,472 / 3,120 | $0.16 | $0.77 |
+| 1b | 179 (terra 155, sol 24) | terra 300,126 / 19,777; sol 47,349 / 7,102 | $0.57 | $1.34 |
 
 ## Phases
 
@@ -238,3 +239,20 @@ does not drop:
   migration 0109: share, import, chat) and the weekly report counts it
   beside the shape. A lasting Files door is the next Phase 5 step; it is a
   new control, so it waits for a design yes.
+- 2026-12-09. **Phase 1b, live** (179 calls, $0.57; report
+  `work/context-eval/phase1b-2026-12-09T18-12-45-671Z.md`). The first
+  principle may now stand on two independent saves of what the person did
+  or means (the save stance reaches the writer; the rule names it). Result:
+  **1 of 4** personas reached a principle (gate: 3 of 4). **Fail.**
+  The one, checked by hand against its saves: jiho, held, "도마나 반찬
+  진열대 같은 건 내 손으로 만들어 보기", resting on the walnut side-dish
+  display they asked to have drawn so they could build it ("내가 만들
+  거다") and the crooked first cutting board finished by hand. Both are
+  saves of things they did, independent and specific: grounded. maren,
+  ines and rafa: the writer proposed nothing (ines had 16 signals and 6
+  stanced saves). Stances were recorded on every reaction line again (66
+  of 66). Not yet known: what the writer was handed (this run predates the
+  capture). Next, within the phase: the same run with embeddings matched by
+  meaning (`--embeddings=openai`); the eval had matched saves into signals
+  by hashed words, which may starve signals of evidence and so starve the
+  ordinary three-signal path. About $0.60.
