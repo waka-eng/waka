@@ -10,6 +10,7 @@ import { contextQuestions } from '../../test/fixtures/wow-personas/context-quest
 import { personas } from '../../test/fixtures/wow-personas/index.js';
 import {
   answerPrompt, judgePrompt, pairOutcome, parseAnswer, parseWinner, principlesBesideRelevantSaves, principlesBesideSaves, rawSavesContext, relevantSavesContext, summarizeContext,
+  talkContext, talkSavesContext,
   type ComparisonResult, ContextReplyError,
 } from './context-eval.js';
 
@@ -115,5 +116,25 @@ describe('saves relevant to the question (Talk\'s shape)', () => {
     const text = principlesBesideRelevantSaves(markdown, saves, 'the old hull', 1000);
     expect(text).toBe('Their principles:\n1. `p-1` (held) — Stay.\n\nTheir saves about this:\n- 2026-01-02: the old hull\n- 2026-03-04: a starter that lived\n- 2026-02-01: ferry at dawn');
     for (const budget of [0, 30, 80, 200]) expect(principlesBesideRelevantSaves(markdown, saves, 'hull', budget).length).toBeLessThanOrEqual(budget);
+  });
+});
+
+describe("Talk's own context", () => {
+  const sources = { question: 'q', principles: ['Stay with people.'], reading: ['Night shifts'], saves: ['the old\n hull', 'ferry at dawn'] };
+
+  it('reads principles first, then top of mind, then the retrieved saves', () => {
+    expect(talkContext(sources, 1000)).toBe('Their principles:\n- Stay with people.\n\nOn their mind lately:\n- Night shifts\n\nTheir saves about this:\n- the old hull\n- ferry at dawn');
+  });
+
+  it('leaves out a part Talk read nothing for', () => {
+    expect(talkContext({ ...sources, reading: [] }, 1000)).not.toContain('On their mind');
+  });
+
+  it('R is the same saves alone, and neither arm passes its budget', () => {
+    expect(talkSavesContext(sources, 1000)).toBe('- the old hull\n- ferry at dawn');
+    for (const budget of [0, 20, 60]) {
+      expect(talkContext(sources, budget).length).toBeLessThanOrEqual(budget);
+      expect(talkSavesContext(sources, budget).length).toBeLessThanOrEqual(budget);
+    }
   });
 });

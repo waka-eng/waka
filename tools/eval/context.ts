@@ -17,7 +17,9 @@
  * by meaning, text-embedding-3-small), --out=dir (default work/context-eval),
  * --form=beside-saves (P is the principles with the newest saves in the rest of its
  * length), --form=beside-relevant (Talk's shape: P is the principles with the saves
- * most relevant to each question, R those saves alone), --budget=n (characters for
+ * most relevant to each question, R those saves alone), --form=talk (P is what Talk's own
+ * builder read for the question: principles, top of mind, retrieved saves; R those
+ * saves alone; needs a run that recorded it), --budget=n (characters for
  * P and R alike; default P's own length).
  *
  * SAFETY: as eval:wow. Localhost database only, its own schema, dropped at the
@@ -86,11 +88,13 @@ const eval_ = await import('../../packages/api/src/lib/context-eval.js');
 const { refreshPrinciplesForProfile } = await import('../../packages/api/src/lib/principle-generation.js');
 const { loadPrincipleViews, renderPrinciplesMarkdown } = await import('../../packages/api/src/routes/principles.js');
 const { errorLine, runPersonaPipeline } = await import('./pipeline.js');
+const { readConversationContext } = await import('../../packages/api/src/lib/conversation-context.js');
 const { createFakeEmbeddingClient, createFakeModelProvider } = await import('./fake-model.js');
 type ModelProvider = import('../../packages/api/src/lib/model-provider.js').ModelProvider;
 type Prompt = import('../../packages/api/src/lib/context-eval.js').Prompt;
 type ComparisonResult = import('../../packages/api/src/lib/context-eval.js').ComparisonResult;
 type ContextPersonaRun = import('../../packages/api/src/lib/context-eval.js').ContextPersonaRun;
+type TalkSources = import('../../packages/api/src/lib/context-eval.js').TalkSources;
 
 const requested = flag('personas')?.split(',').filter(Boolean);
 if (requested?.some(id => !personas.some(persona => persona.id === id))) refuse(`unknown persona; known: ${personas.map(p => p.id).join(', ')}`);
@@ -98,7 +102,7 @@ const selected = requested ? personas.filter(persona => requested.includes(perso
 const label = flag('label') ?? (live ? 'live' : 'fake');
 if (!/^[a-z0-9-]+$/u.test(label)) refuse('--label may use a to z, 0 to 9 and hyphens only');
 const pipelineOnly = flag('stop-after') === 'pipeline';
-if (flag('form') && !['beside-saves', 'beside-relevant'].includes(flag('form')!)) refuse('--form may be beside-saves or beside-relevant');
+if (flag('form') && !['beside-saves', 'beside-relevant', 'talk'].includes(flag('form')!)) refuse('--form may be beside-saves, beside-relevant or talk');
 if (flag('budget') && !(Number.isInteger(Number(flag('budget'))) && Number(flag('budget')) > 0)) refuse('--budget must be a positive integer');
 /* --contexts-from=report.json: the principles and raw contexts an earlier run built. */
 const savedContexts = flag('contexts-from')
@@ -238,7 +242,20 @@ try {
       const views = await loadPrincipleViews(database.db as never, profileId);
       const principlesMarkdown = renderPrinciplesMarkdown({ name: persona.name, type: 'human' }, views, new Date(last.at));
       const rawContext = eval_.rawSavesContext(dated, principlesMarkdown.length);
-      run = { personaId: persona.id, name: persona.name, principles: views.length, principlesMarkdown, rawContext, answers: [], notes, signals: pipeline.signals };
+      /* What Talk itself would read for each question: its own builder, with the
+         question's embedding as the reply path does (--form=talk judges it). */
+      const talk: TalkSources[] = [];
+      for (const question of questions) {
+        try {
+          const vector = await embeddingClient.embed(question);
+          const context = await readConversationContext(database.db as never, profileId, question, undefined, null, null, vector);
+          talk.push({ question, principles: context.principles.map(row => row.text), reading: context.reading.map(row => row.text),
+            saves: context.inspirations.map(row => row.text) });
+        } catch (error) {
+          notes.push(`talk context failed (${question.slice(0, 40)}…): ${errorLine(error)}`);
+        }
+      }
+      run = { personaId: persona.id, name: persona.name, principles: views.length, principlesMarkdown, rawContext, answers: [], notes, signals: pipeline.signals, talk };
     }
     const budget = flag('budget') ? Number(flag('budget')) : run.principlesMarkdown.length;
     const besideSaves = flag('form') === 'beside-saves';
@@ -255,8 +272,12 @@ try {
         const answers = {} as Record<'principles' | 'raw' | 'none', string>;
         /* Talk's shape: what each arm reads depends on what was asked. */
         const relevant = flag('form') === 'beside-relevant';
-        const pContext = relevant ? eval_.principlesBesideRelevantSaves(run.principlesMarkdown, dated, question, budget) : principlesMarkdown;
-        const rContext = relevant ? eval_.relevantSavesContext(dated, question, pContext.length) : rawContext;
+        const talkSources = flag('form') === 'talk' ? run.talk?.find(entry => entry.question === question) : undefined;
+        if (flag('form') === 'talk' && !talkSources) throw new Error('no Talk context recorded for this question');
+        const pContext = talkSources ? eval_.talkContext(talkSources, budget)
+          : relevant ? eval_.principlesBesideRelevantSaves(run.principlesMarkdown, dated, question, budget) : principlesMarkdown;
+        const rContext = talkSources ? eval_.talkSavesContext(talkSources, pContext.length)
+          : relevant ? eval_.relevantSavesContext(dated, question, pContext.length) : rawContext;
         for (const [arm, context] of [['principles', pContext], ['raw', rContext], ['none', null]] as const) {
           answers[arm] = eval_.parseAnswer(await ask('answer', eval_.answerPrompt(context, question)));
           run.answers.push({ question, arm, text: answers[arm] });
