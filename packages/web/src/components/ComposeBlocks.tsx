@@ -99,6 +99,8 @@ export interface ComposeBlocksProps {
       await): `update` gets them and returns the new words and caret, or
       null to write nothing. */
   onTextFrom?: (update: (text: string) => { text: string; caret: number } | null) => void;
+  /** An AI chat was pasted in (kept as the person's lines and the AI's quote). */
+  onChatPasted?: () => void;
   /** Which draft this page is: an answer that arrives after it changed is
       dropped. */
   draftKey?: string;
@@ -471,6 +473,7 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
       const value = event.currentTarget.value;
       const edited = editBlock(props.text, block, value.slice(0, local) + chat + value.slice(event.currentTarget.selectionEnd), local + chat.length);
       write(edited.text, edited.caret);
+      props.onChatPasted?.();
       return;
     }
     if (!pasted || !linkLineUrl(pasted) || event.currentTarget.value.slice(0, event.currentTarget.selectionStart).split('\n').pop() !== ''
