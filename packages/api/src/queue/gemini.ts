@@ -1754,9 +1754,13 @@ admires, they admire it in someone or something else.
 WHAT THEY KEEP DOING IS A PRINCIPLE TOO. Two or more independent excerpts
 marked did, from different moments, that show the same kind of choice
 establish a Principle even when no excerpt states a rule and the situations
-differ. Name the choice they keep making as something to keep doing, in
-nouns from those saves: "Make the things you care about with your own hands,
-like the walnut display" rather than "Value craftsmanship". A shared subject
+differ. Name the choice itself, what they do rather than what else, then
+anchor it in one or two nouns from those saves: "Make the things you care
+about with your own hands, like the walnut display" rather than "Value
+craftsmanship"; "Stay with people rather than fix things, like the rocking
+chair" rather than "Keep holding babies". A list of the saves' objects is
+not the choice. Use the person's own words for the choice where a save
+says it. A shared subject
 is not a shared choice: two saves about boats are not a Principle; two saves
 where they chose to stay with someone rather than fix something are. An
 excerpt marked means may add to two marked did but never replaces one. An
