@@ -376,3 +376,10 @@ does not drop:
   because only the first-principle path can open (signals never gather to
   three). Next: let the did-pattern and aspirational rules mint further
   principles, not only the first, then rerun Form A.
+- 2026-12-09. **Up to five deed principles** (commit f7cdf98). Next run: the
+  four personas again with the deed limit at five (cap 450, about $0.80),
+  then Phase 2 (principles alone) and Form A (beside the saves, 3,000
+  characters) on those contexts (about $0.40). **Gates**, written before the
+  runs: unchanged, the Phase 2 thresholds for each form (P beats R in at
+  least 9 of 12; P beats none in at least 10 of 12). Every new principle is
+  read against its saves and quoted here.
