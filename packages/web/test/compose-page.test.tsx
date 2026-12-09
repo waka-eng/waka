@@ -208,6 +208,21 @@ describe('the page, drawn', () => {
     expect(host.querySelector('.waka-compose-link-url')?.textContent).toBe('https://example.com/pasted');
   });
 
+  /* Founder, 2026-12-09: people save inside AI chats first. A chat copied
+     out of one goes in with the AI's lines as quotes, so they are never
+     read as the person's own words. */
+  it('puts a pasted AI chat in with the AI\'s lines as quotes and the person\'s as words', async () => {
+    await show('A title\n');
+    await act(async () => {
+      const event = new Event('paste', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'clipboardData', { value: { files: [],
+        getData: () => 'You said:\nShould I take the charge nurse job?\nChatGPT said:\nIt depends on what you want.\n\nConsider the hours.' } });
+      fields()[1]!.dispatchEvent(event);
+    });
+    expect(texts.at(-1)).toBe('A title\nShould I take the charge nurse job?\n\n> It depends on what you want.\n> Consider the hours.');
+    expect(host.querySelectorAll('.waka-compose-field--quote').length, 'the AI\'s words are not drawn as quotes').toBe(2);
+  });
+
   it('places pictures that arrive while it is open where the caret was, as a grid, and forgets removed ones', async () => {
     await show('A title\nfirst line');
     await act(async () => root.render(<Page key={shown} initial="" media={[picture('p'), picture('q'), picture('r')]} />));

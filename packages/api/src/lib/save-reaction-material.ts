@@ -9,8 +9,9 @@
  *                words and scene, a link's title and page): what the line's
  *                nouns must come from (`gateSaveReaction`).
  *   saveVoice    the person's OWN words only (their caption and answers),
- *                never the words in a screenshot or on a page, which are
- *                someone else's: what decides the line's language.
+ *                never the words in a screenshot, on a page or in a line
+ *                quoted with `>`, which are someone else's: what decides
+ *                the line's language and whether a stance is theirs.
  *   saveExcerpt  a short excerpt of an earlier save, for noticing a
  *                connection.
  */
@@ -38,8 +39,15 @@ export function saveGround(save: Parts): string {
     .filter(value => value.trim()).join('\n');
 }
 
+/** A line quoted with `>` is someone else's: a pasted AI reply (a shared
+ * chat arrives that way, `aiChatShare` on the web), a passage from a book.
+ * It is ground the line may name, never the person's voice. */
+export function unquoted(text: string): string {
+  return text.split('\n').filter(line => !line.startsWith('>')).join('\n');
+}
+
 export function saveVoice(save: Parts): string {
-  return [save.text, ...save.reflections.map(row => row.answer)].filter(value => value.trim()).join('\n');
+  return [unquoted(save.text), ...save.reflections.map(row => row.answer)].filter(value => value.trim()).join('\n');
 }
 
 export function saveExcerpt(save: Parts, max = 160): string {
