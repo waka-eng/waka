@@ -32,7 +32,7 @@ import { safeErrorDiagnostic } from '../lib/error-diagnostics.js';
 import { recordConsultation } from "../lib/consultations.js";
 import { and, asc, desc, eq, getTableColumns, sql } from "drizzle-orm";
 import { personalPrincipleReadable, personalPrincipleSupportCurrent, personalSignalReadable } from '../lib/personal-output.js';
-import { directFirstPrincipleCitationCurrent, directFirstPrincipleSourceMatches, isDirectFirstPrinciple } from '../lib/first-principle-evidence.js';
+import { directFirstPrincipleCitationCurrent, directFirstPrincipleSourceMatches, isDirectFirstPrinciple, ownWords } from '../lib/first-principle-evidence.js';
 import { citationBodyCurrent, citationStatementCurrent, evidenceSupportCurrent } from '../lib/signal-support-state.js';
 import { Hono, type MiddlewareHandler } from "hono";
 import { z } from "zod";
@@ -148,7 +148,7 @@ export async function loadPrincipleViews(db: WakaDb, profileId: string): Promise
           AND (NOT ${direct} OR ${directFirstPrincipleCitationCurrent(profileId)})
           AND ${citationBodyCurrent('principle_signals','principles','principle_statement_revision','statement_revision')}) AS current,
         COALESCE((SELECT jsonb_agg(x) FROM (
-          SELECT left(i.text,240) AS text,i.created_at AS "createdAt",i.id AS "inspirationId",
+          SELECT left(${ownWords('i')},240) AS text,i.created_at AS "createdAt",i.id AS "inspirationId",
             /* A save that records what they did is the strongest reason a
                rule can show (save-stance.ts): it leads, never labeled. */
             EXISTS (SELECT 1 FROM save_reactions r WHERE r.profile_id=i.profile_id AND r.inspiration_id=i.id AND r.stance='did') AS did
