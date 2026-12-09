@@ -1,6 +1,6 @@
 # Goal: your principles are the best context you can give
 
-Status: in progress — Phase 0 passed (2026-12-09); Phase 1 next.
+Status: **halted at the Phase 1 gate** (2026-12-09): live, 0 of 4 personas reached a principle, so the thesis test (Phase 2) has nothing to test. Spent $0.61 of $10.
 Branch: `claude/eager-dirac-1qwobd`
 Owner: the founder decides what counts as "more me" and says yes to each new surface; Claude builds and measures.
 Follows: `wow-insights.md` (its personas, judge and runner are reused here), `ambition-reading.md` (superseded in spirit: the founder, 2026-12-09, "ambition is just a different way of saying principle").
@@ -45,7 +45,7 @@ than double stops.
 
 | Phase | Calls | Tokens in / out | Cost | Running total |
 | --- | --- | --- | --- | --- |
-| (none yet) | | | | $0.00 |
+| 1 | 180 (terra 154, sol 26) | terra 298,448 / 19,887; sol 57,162 / 9,810 | $0.61 (terra $0.40 at $1/$5, sol $0.21 at $2/$10 per million) | $0.61 |
 
 ## Phases
 
@@ -168,3 +168,14 @@ does not drop:
   truth marker; the last caught "taqueria" in ines's third question, which
   now says "her restaurant"). The pipeline gained an optional save-reaction
   step so Phase 1 can read the stance live; eval:wow does not use it.
+- 2026-12-09. **Phase 1 failed its gate.** Live, `--personas=maren,jiho,rafa,ines
+  --stop-after=pipeline --max-calls=350`: 180 calls (estimate 280), $0.61.
+  Criterion 1, every persona reaches a principle: **0 of 4** (each
+  `principles: no_candidates, minted 0`; the cheap material gate passed, so
+  distillation ran and nothing survived). Criterion 2, no stage fails: one
+  derivation timed out (maren S10, `ModelRequestTimeoutError` after 25 s).
+  Criterion 3, a stance on 80% of lines: **62 of 62** reactions recorded one
+  (maren 16/16, jiho 14/14, ines 15/15, rafa 17/17). Derivation found no
+  candidates on 8 to 11 saves per persona; 3 to 5 lines per persona were
+  refused by the copy rules. Verdict: **fail**. Phase 2 is not run: with no
+  principles there is no P to compare.
