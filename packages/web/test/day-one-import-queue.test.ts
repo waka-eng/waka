@@ -152,7 +152,7 @@ it('brings a note to self in as its words, one save per file, with nothing uploa
   const texts = vi.mocked(createInspiration).mock.calls.map(([input]) => input.text);
   expect(texts).toContain('Call Mom back.\nShe asked twice.');
   expect(texts).toContain('# Idea\nA shop that only sells one thing.');
-  expect(vi.mocked(createInspiration).mock.calls.find(([input]) => input.text === 'Call Mom back.\nShe asked twice.')![0]).toMatchObject({ kind: 'note', source: 'app' });
+  expect(vi.mocked(createInspiration).mock.calls.find(([input]) => input.text === 'Call Mom back.\nShe asked twice.')![0]).toMatchObject({ kind: 'note', source: 'app', arrivedVia: 'import' });
   expect(result.landed).toBe(3); // the empty one still comes in, as a file
   expect(landed).toHaveLength(3);
 });

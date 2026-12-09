@@ -173,6 +173,7 @@ export function registerCaptureRoutes(
           ...(parsed.data.fromConversation?{fromConversation:parsed.data.fromConversation}:{}),
           ...(parsed.data.attachments ? { attachments: parsed.data.attachments } : {}),
           experience: parsed.data.experience ?? null, citedPrincipleIds,
+          ...(parsed.data.arrivedVia ? { arrivedVia: parsed.data.arrivedVia } : {}),
           reflections: reflectionInputs.map((reflection) => ({ question: reflection.question, answer: reflection.answer ?? null, skipped: reflection.skipped ?? false })) },
       }, async (tx) => {
       /* A FIRST VISIT SAVES A FEW THINGS, and hears back about fewer
@@ -210,6 +211,7 @@ export function registerCaptureRoutes(
              as WAKA's own words (security review, 2026-11-26). */
           ...(parsed.data.prompt && !standingKey(session) ? { prompt: parsed.data.prompt } : {}),
           source,
+          ...(parsed.data.arrivedVia ? { arrivedVia: parsed.data.arrivedVia } : {}),
           /* absent means private, and that is the column's own default rather
              than a value written here — one place decides what unset means */
           ...(visibility ? { visibility } : {}),

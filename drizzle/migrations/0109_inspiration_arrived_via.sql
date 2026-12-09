@@ -1,0 +1,2 @@
+ALTER TABLE "inspirations" ADD COLUMN "arrived_via" text;--> statement-breakpoint
+ALTER TABLE "inspirations" ADD CONSTRAINT "inspirations_arrived_via_check" CHECK ("inspirations"."arrived_via" IS NULL OR "inspirations"."arrived_via" IN ('share', 'import', 'chat'));

@@ -89,6 +89,7 @@ it('keeps the share in one press on Just save it, with the words it came with', 
   expect(created.calls, 'one press asked for exactly one save').toHaveLength(1);
   expect(JSON.stringify(created.calls[0])).toContain('a line someone sent me');
   expect(JSON.stringify(created.calls[0])).toContain('https://example.com/post');
+  expect(created.calls[0], 'the door it came through is counted').toMatchObject({ arrivedVia: 'share' });
 });
 
 it('names the site a shared page is from, and does not repeat an address already quoted', async () => {
