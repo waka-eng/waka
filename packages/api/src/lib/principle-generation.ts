@@ -586,6 +586,8 @@ export async function refreshPrinciplesForProfile(
   },new Set(focus.flatMap(row=>row.id?[row.id]:[])));
   if(first&&!ordinary&&!assignFirstPrincipleOrigins(material.firstSignals.filter(row=>distillInput.signals.some(signal=>signal.id===row.id))))return none;
   const firstSources = new Map<number, FirstPrincipleExcerpt>();
+  /* Each first-principle origin's stance (save-stance.ts), for the screen below. */
+  let stanceById = new Map<string, 'did' | 'means' | 'admires'>();
   if(first){
     /* WHAT THEY DID, NOT ONLY WHAT THEY SAID (goal: principles-as-context,
        Phase 1b). Live, months of reflective saves gave no first principle:
@@ -596,7 +598,7 @@ export async function refreshPrinciplesForProfile(
        rest, each group in its own order: a person with many signals does not
        lose the saves the rule stands on to the cut. */
     const originIds = [...new Set(distillInput.signals.flatMap(row => firstById.get(row.id)?.origins.map(origin => origin.id) ?? []))];
-    const stanceById = new Map((originIds.length ? await db.select({ id: saveReactions.inspirationId, stance: saveReactions.stance }).from(saveReactions)
+    stanceById = new Map((originIds.length ? await db.select({ id: saveReactions.inspirationId, stance: saveReactions.stance }).from(saveReactions)
       .where(and(eq(saveReactions.profileId, input.profileId), inArray(saveReactions.inspirationId, originIds))) : [])
       .flatMap(row => row.stance === 'did' || row.stance === 'means' || row.stance === 'admires' ? [[row.id, row.stance] as const] : []));
     const rankOf: Record<string, number> = { did: 0, means: 1 };
@@ -676,6 +678,11 @@ export async function refreshPrinciplesForProfile(
       if (first && !ordinaryCandidate && !firstCandidate) {
         if (cited.length===FIRST_PRINCIPLE_SIGNAL_COUNT) {
           assigned=assignFirstPrincipleOrigins(cited.flatMap(id=>firstById.has(id)?[firstById.get(id)!]:[]));
+          /* ADMIRATION NEVER STANDS ALONE (founder's yes, 2026-12-09): an
+             inference whose every cited save is one the person only admired
+             is refused, whatever the writer said. Unread stances do not
+             refuse: a save from before stances were read keeps the old bar. */
+          if (assigned && assigned.every(row => stanceById.get(row.origin.id) === 'admires')) assigned = null;
         } else if (cited.length===1 && candidate.directEvidence) {
           const source=firstSources.get(candidate.directEvidence.sourceNumber);
           if (source?.signalIds.includes(cited[0]!) && source.text.includes(candidate.directEvidence.quote)) {
@@ -871,7 +878,12 @@ export async function refreshPrinciplesForProfile(
           statement: candidate.statement,
           inputPolicy: useFirst&&firstDirect?directFirstPrinciplePolicy(candidate.citedSignalIds[0]!,firstDirect.source.origin):null,
           type: candidate.type,
-          state: "held",
+          /* HELD ONLY ON WHAT THEY DID (founder's yes, 2026-12-09): a first
+             principle whose saves were all read and none is something they
+             did is what they mean or reach for, so it starts aspirational. */
+          state: useFirst && firstOriginals?.length && firstOriginals.every(({ origin }) => {
+            const stance = stanceById.get(origin.id); return stance !== undefined && stance !== 'did';
+          }) ? "aspirational" : "held",
           origin: "minted",
           rank: nextRank(ranks),
           heldSince: now,

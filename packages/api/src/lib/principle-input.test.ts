@@ -88,6 +88,8 @@ it('hands the first-principle writer what each save is to the person, and the ru
   expect(context).toContain('"stance":"did"');
   expect(context).toContain('"stance":"admires"');
   const system=buildPrincipleDistillRequest(input).systemInstruction?.parts?.[0]?.text ?? JSON.stringify(buildPrincipleDistillRequest(input));
-  expect(system).toContain('marked did or means');
-  expect(system).toContain('admires never establishes a default alone');
+  expect(system).toContain('WHAT THEY KEEP DOING IS A PRINCIPLE TOO');
+  expect(system).toContain('marked did, from different moments');
+  expect(system).toContain('admires never establishes a Principle');
+  expect(system).toContain('A shared subject\nis not a shared choice');
 });

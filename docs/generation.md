@@ -1773,6 +1773,19 @@ The first minted Principle keeps its own evidence rule on reads and
 reconciliation. Ordinary generation still uses three active supported
 signals and one citing Top of Mind version.
 
+**What they keep doing is a Principle too (founder decision, 2026-12-09).**
+A first Principle may also name a choice the person keeps making, shown by
+two or more saves of what they *did* (stance `did`), from different moments,
+making the same kind of choice, named in nouns from those saves. A shared
+subject is not a shared choice. Saves they *mean* to do may add to two did
+saves but never replace one; a Principle standing only on meant saves mints
+as `aspirational`, never `held`. Saves they only *admire* never establish a
+Principle: the worker refuses a first candidate whose two origins are both
+admires, whatever the writer proposed. The writer sees did saves first.
+Why: on persona saves, signals rarely reach three evidence, and a stated
+default is rarer than a repeated act; the repeated act is what a friend
+would name.
+
 **Generation is mint-or-match, when material changes.** A completed personal
 or agent top-of-mind pass requests an eligibility check. Opening principles
 can request missing work through a POST; GETs only read. The nightly cron

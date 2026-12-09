@@ -483,6 +483,24 @@ it.each([
   expect(history?.first_principle_id).toBe(ordinarySupported?null:view?.id);
 });
 
+it('holds a principle on what they did, starts one on what they mean as aspirational, and refuses one on admiration alone', async () => {
+  const run = async (stances: Array<'did' | 'means' | 'admires'>) => {
+    const a = await actor();
+    for (const [index, stance] of stances.entries()) {
+      const row = await seed(a.id, statements[index]!, choices[index]!);
+      await t.sql`INSERT INTO save_reactions(profile_id, inspiration_id, line, stance) VALUES(${a.id}, ${row.inspiration}, 'l', ${stance})`;
+    }
+    const result = await refreshPrinciplesForProfile({ profileId: a.id }, { db: getDb(),
+      modelProvider: model(async input => ({ candidates: [candidate(input.signals.map(row => row.id))] })) });
+    const [view] = await loadPrincipleViews(getDb(), a.id);
+    await t.sql`DELETE FROM background_jobs WHERE profile_id = ${a.id}`;
+    return { minted: result.minted, state: view?.state };
+  };
+  expect(await run(['did', 'admires'])).toEqual({ minted: 1, state: 'held' });
+  expect(await run(['means', 'means'])).toEqual({ minted: 1, state: 'aspirational' });
+  expect(await run(['admires', 'admires']), 'admiration alone made a principle').toEqual({ minted: 0, state: undefined });
+});
+
 it('keeps one waived mint across concurrent work and deletion, then requires ordinary evidence for the next',async()=>{
   const a=await actor();
   await seed(a.id,statements[0]!,choices[0]!);

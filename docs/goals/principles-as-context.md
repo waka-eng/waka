@@ -316,3 +316,9 @@ does not drop:
   signals or a stated default. That changes the data model's promise
   ("signal promotes at 3 evidence", docs/generation.md), so it is not made
   here. With a yes, the next try is the same four personas, about $0.65.
+- 2026-12-09. **Founder: yes**, as recommended ("make all decisions as i
+  recommend"). Built: the first-principle rule now accepts the choice the
+  person keeps making across 2+ did saves; means alone mints aspirational;
+  admires alone is refused in code. Tested in `first-principle.db.test.ts`.
+  Generation contract updated in docs/generation.md. Next: Phase 1b fourth
+  try on the same four personas, about $0.65.
