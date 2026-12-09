@@ -23,6 +23,16 @@ export function firstPrincipleWording(statement: SQL) {
   return sql`regexp_replace(lower(normalize(${statement}, NFKC) COLLATE pg_catalog."und-x-icu"), '[^[:alnum:]]', '', 'g')`;
 }
 
+/** A SAVE'S OWN WORDS: what they typed, or, for a voice note with nothing
+ * typed, what they said (their correction first). A recording in the app is
+ * the person speaking (`gemini.ts`, signal extraction); without this a voice
+ * note, often the most candid save, could never stand behind a principle. */
+export function ownWords(i: string) {
+  return sql.raw(`coalesce(nullif(btrim(${i}.text), ''), (SELECT coalesce(a.transcript_correction, a.enrichment_text) FROM attachments a
+    WHERE a.inspiration_id=${i}.id AND a.profile_id=${i}.profile_id AND a.type='audio' AND a.enrichment_status='ready'
+    ORDER BY a.created_at, a.id LIMIT 1), '')`);
+}
+
 /** The fixed ICU root collation works on both CI PG16 and deployed PG17.
  * Direct, current, human-initiated original material. Compare the entire
  * capture, independent of its URL, quote, attached text or excerpt length. Two
@@ -30,7 +40,7 @@ export function firstPrincipleWording(statement: SQL) {
 export function firstPrincipleOrigins(profileId: string, signal: SQL) {
   return sql`SELECT DISTINCT ON (origin.fingerprint) origin.id, origin.fingerprint, origin.revision
     FROM (
-      SELECT i.id,i.created_at,r.personal_revision::text AS revision,encode(sha256(convert_to(${firstPrincipleWording(sql`i.text`)}, 'UTF8')), 'hex') AS fingerprint
+      SELECT i.id,i.created_at,r.personal_revision::text AS revision,encode(sha256(convert_to(${firstPrincipleWording(ownWords('i'))}, 'UTF8')), 'hex') AS fingerprint
       FROM signal_evidence e JOIN inspirations i ON i.id=e.inspiration_id AND i.profile_id=e.owner_profile_id
       JOIN inspiration_revisions r ON r.inspiration_id=i.id AND r.profile_id=i.profile_id
       WHERE e.signal_id=${signal} AND e.profile_id=${profileId}::uuid AND e.owner_profile_id=e.profile_id
@@ -78,7 +88,7 @@ export async function loadFirstPrincipleExcerpts(
   const limit = FIRST_PRINCIPLE_EXCERPT_LIMITS.sourceCharacters;
   const rows = await db.execute<{id:string;text:string;partial:boolean;signalIds:string[]}>(sql`
     WITH requested(id, revision) AS (VALUES ${sql.join(entries, sql`, `)})
-    SELECT i.id, left(i.text, ${limit}) AS text, char_length(i.text) > ${limit} AS partial,
+    SELECT i.id, left(${ownWords('i')}, ${limit}) AS text, char_length(${ownWords('i')}) > ${limit} AS partial,
       ARRAY(SELECT DISTINCT e.signal_id FROM signal_evidence e
         JOIN signals ON signals.id=e.signal_id AND signals.profile_id=e.profile_id
         WHERE e.inspiration_id=i.id AND e.owner_profile_id=i.profile_id AND e.profile_id=i.profile_id

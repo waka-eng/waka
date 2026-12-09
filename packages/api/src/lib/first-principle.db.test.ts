@@ -616,6 +616,25 @@ it('shows the writer the saves of what the person did first, past the cut, when 
   await t.sql`DELETE FROM background_jobs WHERE profile_id = ${a.id}`;
 });
 
+it('hands the writer a voice note\'s spoken words, as the person\'s own, when nothing was typed', async () => {
+  const a = await actor();
+  await seed(a.id, statements[0]!, choices[0]!);
+  const spoken = 'I tried the night ferry for a week before giving up the car. Found it was the only quiet hour.';
+  /* The recording is read before the signal is drawn from it, as in the app. */
+  const [voiceSave] = await t.sql`INSERT INTO inspirations(profile_id, text, source) VALUES(${a.id}, '', 'app') RETURNING id`;
+  await t.sql`INSERT INTO attachments(profile_id, inspiration_id, type, url, name, content_type, enrichment_status, enrichment_kind, enrichment_text)
+    VALUES(${a.id}, ${voiceSave!.id}, 'audio', 'https://attachments.invalid/v.webm', 'v.webm', 'audio/webm', 'ready', 'audio_transcription', ${spoken})`;
+  await seed(a.id, 'Tried the ferry for a week before changing how they commute.', '', 'app', voiceSave!.id as string);
+  await t.sql`UPDATE signal_evidence e SET material_revision = r.personal_revision FROM inspiration_revisions r
+    WHERE r.inspiration_id = e.inspiration_id AND e.inspiration_id = ${voiceSave!.id}`;
+  let excerpts: Array<{ text: string }> = [];
+  const refreshed = await refreshPrinciplesForProfile({ profileId: a.id }, { db: getDb(), modelProvider: model(async input => { excerpts = input.firstSaveExcerpts ?? []; return { candidates: [] }; }) });
+  expect(refreshed.status).not.toBe('below_bar');
+  expect(excerpts.map(row => row.text), 'the voice note never reached the writer').toContain(spoken);
+  expect(excerpts.map(row => row.text)).toContain(choices[0]);
+  await t.sql`DELETE FROM background_jobs WHERE profile_id = ${a.id}`;
+});
+
 it('rechecks source ownership, edit revisions, deletion and memory exclusion at excerpt read', async () => {
   const a = await actor();
   const own = await seed(a.id, 'A current statement.', 'A current synthetic source.');
