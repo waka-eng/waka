@@ -58,6 +58,7 @@ than double stops.
 | Writer replay | 18 (terra 9, sol 9) | terra 34,122 / 849; sol 34,122 / 2,554 | $0.13 | $4.37 |
 | Strong writer, pipeline + 2 + Form A | 362 (terra 168, sol 57, embedding 137) | terra 308,982 / 20,810; sol 112,015 / 11,998; embedding 7,682 | $0.75 | $5.12 |
 | Grounded deeds, pipeline + 2 | 373 (terra 168, sol 58, embedding 147) | terra 319,882 / 22,973; sol 122,967 / 13,510; embedding 7,852 | $0.82 | $5.94 |
+| Form A on grounded deeds | 42 (terra 18, sol 24) | terra 14,094 / 2,386; sol 38,210 / 2,361 | $0.13 | $6.07 |
 
 ## Phases
 
@@ -465,3 +466,10 @@ does not drop:
   written before the run: the Phase 2 thresholds (P beats R in at least 9
   of 12; P beats none in at least 10 of 12). Run on the voice-grounded
   contexts, about $0.15.
+- 2026-12-09. **Form A on grounded deeds** (`work/context-eval/form-a-gd-*.md`):
+  P against raw **1 win, 2 losses, 3 ties** of the 6 that ran (maren 3
+  ties; jiho 1 win, 2 losses); against none **6 of 6**. Fail. Across runs
+  the reading holds: **principles always beat nothing, and at equal length
+  add little or nothing over the saves themselves.** On maren the judge
+  credits "present rather than fix", which her saves say and her principle
+  ("a baby in your arms") does not.
