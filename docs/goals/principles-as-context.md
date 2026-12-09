@@ -54,6 +54,8 @@ than double stops.
 | 1b, rafa alone | 90 (terra 43, sol 7, embedding 40) | terra 92,967 / 5,410; sol 15,495 / 1,993; embedding 1,884 | $0.17 | $3.25 |
 | 2 | 63 (terra 27, sol 36) | terra 10,368 / 3,525; sol 62,096 / 2,880 | $0.18 | $3.43 |
 | Form A | 63 (terra 27, sol 36) | terra 19,563 / 3,815; sol 63,092 / 2,971 | $0.19 | $3.62 |
+| Deeds pipeline | 327 (terra 156, sol 24, embedding 147) | terra 327,592 / 20,230; sol 51,687 / 8,586; embedding 7,896 | $0.62 | $4.24 |
+| Writer replay | 18 (terra 9, sol 9) | terra 34,122 / 849; sol 34,122 / 2,554 | $0.13 | $4.37 |
 
 ## Phases
 
@@ -383,3 +385,22 @@ does not drop:
   runs: unchanged, the Phase 2 thresholds for each form (P beats R in at
   least 9 of 12; P beats none in at least 10 of 12). Every new principle is
   read against its saves and quoted here.
+  **Result** (`work/context-eval/deeds-2026-12-09T22-04-47-775Z.md`): **1 of
+  4** (maren, the same holding principle; a second, "building and fixing
+  things yourself, like the Whitehall and the rocking chair", was rightly
+  dropped: the rocking chair save is about holding her niece). jiho, ines and
+  rafa: the writer **abstained**, though jiho's eight excerpts, all did, were
+  the walnut display, three coats of oil "끝까지", the crooked cutting board
+  finished by hand. Phase 2 and Form A not run on this: nothing to compare.
+- 2026-12-09. **Writer replay** (`pnpm eval:distill-replay`, 18 calls,
+  $0.13): the three abstained inputs, exactly as handed over, three times
+  each. **Everyday model: proposed in 1 of 9. Strong model: 9 of 9**, and
+  what it names is what each person reaches for: jiho, "도마나 반찬
+  진열대는 내 손으로 만들어 가기"; ines, "Keep working out Lupe's dining room
+  layout with sketches and measurements"; rafa, "Keep making signs part of
+  how you communicate". The abstentions were the model, not the material.
+  **Decision:** principles and their grounding run on the strong model
+  (`infra/model-profile.json`; the Claude profile already did). Rare calls,
+  the layer the product stands on. Next: the four personas again (cap 450,
+  about $0.70), then Phase 2 and Form A on those contexts (about $0.40), the
+  same gates as written above.
