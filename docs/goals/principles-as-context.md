@@ -221,3 +221,18 @@ does not drop:
   and measure. Gate: at least 3 of 4 personas reach a principle live, with
   no principle failing grounding. About 4 personas × 45 calls, $0.70 a try.
   Then Phase 2 as written.
+- 2026-12-09. **Phase 5, three of four doors** (no spend). (1) AI chats:
+  a pasted or shared chat keeps the person's lines as theirs and the AI's
+  as a quote (`ai-chat-share.ts`); the save stance reads only the person's
+  lines (`unquoted`, `save-reaction-material.ts`). Pressed by
+  `ai-chat-share.test.ts` and `compose-page.test.tsx`. (2) Screenshots:
+  several at once already came in, one save each, with their words read
+  (`day-one-import.ts`, `image-words.ts`). (4) Notes to self: a picked .txt
+  or .md now comes in as its words, one save per note, spending no upload
+  budget (`day-one-import-queue.test.ts`). The weekly seen report now counts
+  saves by what arrived (agent, AI chat, screenshot, link, file, words) and
+  the share from outside WAKA (`seen-evaluation.db.test.ts`). Two honest
+  limits: no save records its door, so the count reads shape, and a note
+  to self counts as "words"; and after day one the Files door lives only in
+  the notepad, where files join one note. A lasting Files door, and a
+  recorded arrival, are the next Phase 5 steps.
