@@ -1,6 +1,6 @@
 # Goal: your principles are the best context you can give
 
-Status: **halted at the Phase 1 gate** (2026-12-09): live, 0 of 4 personas reached a principle, so the thesis test (Phase 2) has nothing to test. Spent $0.77 of $10.
+Status: in progress: Phase 1 failed its gate (0 of 4 reached a principle live); Phase 1b, principles reachable from what the person did, is running (2026-12-09). Spent $0.77 of $10.
 Branch: `claude/eager-dirac-1qwobd`
 Owner: the founder decides what counts as "more me" and says yes to each new surface; Claude builds and measures.
 Follows: `wow-insights.md` (its personas, judge and runner are reused here), `ambition-reading.md` (superseded in spirit: the founder, 2026-12-09, "ambition is just a different way of saying principle").
@@ -88,6 +88,23 @@ Expected: about 70 calls a persona, 280 in all, cap 350.
 Done when: every one of the four reaches at least one principle; no stage
 fails; the save-stance gate records a stance on at least 80% of saves with
 three or more of the person's own words.
+
+### Phase 1b. Principles are reachable (spend; added 2026-12-09 after Phase 1 failed)
+
+Phase 1 found that the first-principle rule asks for a stated default and
+abstains otherwise, and people mostly save what they did or admire. The
+stance each save now carries (did / means / admires, gated to the person's
+own words) goes to the first-principle writer beside the excerpt, and the
+rule says two independent excerpts marked did or means that show the same
+kind of choice establish a default; admires alone never does. Phase 1's own
+criteria are unchanged: this is a new phase with its own gate.
+
+Expected: the Phase 1 run again, about 180 calls, $0.65; cap 350.
+
+**Gate**, written before the run: at least 3 of the 4 Phase 1 personas
+reach a principle live, and each principle, read against the saves it
+cites, says something those saves show the person chose (checked by hand
+and quoted in the log). Below either: halt.
 
 ### Phase 2. The thesis gate (spend)
 

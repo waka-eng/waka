@@ -593,6 +593,14 @@ export async function refreshPrinciplesForProfile(
       return loadFirstPrincipleExcerpts(tx, input.profileId, distillInput.signals.map(row => row.id), firstById);
     }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
     const seen = new Set<string>();
+    /* WHAT THEY DID, NOT ONLY WHAT THEY SAID (goal: principles-as-context,
+       Phase 1b). Live, months of reflective saves gave no first principle:
+       the rule wanted a stated default, and people mostly save what they did
+       or admire. The save's stance, gated to their own words, tells them apart. */
+    const sourceIds = [...new Set(sources.map(source => source.origin.id))];
+    const stanceById = new Map((sourceIds.length ? await db.select({ id: saveReactions.inspirationId, stance: saveReactions.stance }).from(saveReactions)
+      .where(and(eq(saveReactions.profileId, input.profileId), inArray(saveReactions.inspirationId, sourceIds))) : [])
+      .flatMap(row => row.stance === 'did' || row.stance === 'means' || row.stance === 'admires' ? [[row.id, row.stance] as const] : []));
     const firstSaveExcerpts: NonNullable<typeof distillInput.firstSaveExcerpts> = [];
     const excerptBudget = Math.min(PRINCIPLE_INPUT_LIMITS.characters,
       renderPrincipleDistillContext(distillInput).length + FIRST_PRINCIPLE_EXCERPT_LIMITS.promptCharacters);
@@ -600,7 +608,8 @@ export async function refreshPrinciplesForProfile(
       const fingerprint = readingSourceFingerprint([source.text]);
       if (!fingerprint || seen.has(fingerprint)) continue;
       const sourceNumber = firstSaveExcerpts.length + 1;
-      firstSaveExcerpts.push({sourceNumber,signalIds:source.signalIds,text:source.text,partial:source.partial});
+      const stance = stanceById.get(source.origin.id);
+      firstSaveExcerpts.push({sourceNumber,signalIds:source.signalIds,text:source.text,partial:source.partial,...(stance?{stance}:{})});
       if (renderPrincipleDistillContext({ ...distillInput, firstSaveExcerpts }).length > excerptBudget) {
         firstSaveExcerpts.pop();
         continue;
