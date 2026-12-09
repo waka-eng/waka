@@ -2,7 +2,7 @@
  * provider serializer prove input bounds without a database or model call. */
 import {expect,it} from 'vitest';
 import {FIRST_PRINCIPLE_EXCERPT_LIMITS,PRINCIPLE_DISTILL_CONTEXT_MAX,PRINCIPLE_INPUT_LIMITS,PRINCIPLE_SAVE_LIMITS,renderPrincipleDistillContext,selectPrincipleInput} from './principle-input.js';
-import {buildPrincipleDistillRequest} from '../queue/gemini.js';
+import {buildPrincipleDistillRequest,principleGroundingInstruction} from '../queue/gemini.js';
 import type {DistillPrinciplesInput} from './model-provider.js';
 const fixture=(count=400):DistillPrinciplesInput=>({profileId:'fixture',preferredLocale:'en-US',
   signals:Array.from({length:count},(_,i)=>({id:`s${String(i).padStart(3,'0')}`,statement:`A supported signal ${i}.`,evidenceCount:3,firstEvidenceAt:new Date('2026-01-01'),lastEvidenceAt:new Date('2026-09-01'),tomAppearances:1})),
@@ -92,4 +92,15 @@ it('hands the first-principle writer what each save is to the person, and the ru
   expect(system).toContain('marked did, from different moments');
   expect(system).toContain('admires never establishes a Principle');
   expect(system).toContain('A shared subject\nis not a shared choice');
+});
+
+/* The grounding judge reads the same deed rule as the writer. Its own frame
+   once said only "the same practical default" and "endorsed a recurring
+   choice"; on the strong model it refused four of five deed principles the
+   writer had proposed (goal log, 2026-12-09). */
+it('lets the first-principle grounding accept the same kind of choice made in two saves',()=>{
+  const system=principleGroundingInstruction({candidates:[{id:'candidate-0',statement:'x',citedSignalIds:['a','b'],firstPrinciple:true}]});
+  expect(system).toContain('or show the same kind of choice the person made');
+  expect(system).toContain('nor made the same kind of choice in two cited saves');
+  expect(system).toContain('WHAT THEY KEEP DOING IS A PRINCIPLE TOO');
 });

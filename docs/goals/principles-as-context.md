@@ -56,6 +56,7 @@ than double stops.
 | Form A | 63 (terra 27, sol 36) | terra 19,563 / 3,815; sol 63,092 / 2,971 | $0.19 | $3.62 |
 | Deeds pipeline | 327 (terra 156, sol 24, embedding 147) | terra 327,592 / 20,230; sol 51,687 / 8,586; embedding 7,896 | $0.62 | $4.24 |
 | Writer replay | 18 (terra 9, sol 9) | terra 34,122 / 849; sol 34,122 / 2,554 | $0.13 | $4.37 |
+| Strong writer, pipeline + 2 + Form A | 362 (terra 168, sol 57, embedding 137) | terra 308,982 / 20,810; sol 112,015 / 11,998; embedding 7,682 | $0.75 | $5.12 |
 
 ## Phases
 
@@ -404,3 +405,17 @@ does not drop:
   the layer the product stands on. Next: the four personas again (cap 450,
   about $0.70), then Phase 2 and Form A on those contexts (about $0.40), the
   same gates as written above.
+- 2026-12-09. **Strong writer, live** (`work/context-eval/sol-writer-2026-12-09T22-30-41-298Z.md`).
+  The writer proposed **five of five** times (maren twice), each in the
+  person's nouns: jiho "호두나무 협탁과 엄마 가게 반찬 진열대처럼, 필요한
+  가구를 내 손으로 만들어 가자"; ines "Keep working out plans for Lupe's
+  dining room with your own sketches, measurements, and cover count math";
+  rafa "Keep putting ASL signs into practice"; maren "After nights, keep
+  making time for the boat shed". **Four were dropped after screening, by
+  grounding**: its frame still said "the same practical default" and
+  "endorsed a recurring choice", contradicting the deed rule it quotes; the
+  everyday model had let these through loosely, the strong one applied it.
+  Only maren's holding principle stood: **1 of 4.** Phase 2 0 of 3, Form A
+  0 wins, 1 loss, 2 ties of 3 (on maren alone). **Fixed:** grounding now
+  accepts the same kind of choice made in two cited saves; the eval keeps
+  grounding inputs and replies. Next: the same run again.
