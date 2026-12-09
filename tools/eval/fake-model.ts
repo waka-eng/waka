@@ -19,7 +19,7 @@
  */
 import { createHash } from 'node:crypto';
 
-import type { ModelProvider, SignalCandidateExtractionInput, TopOfMindJudgeInput, TopOfMindSynthesisInput } from '../../packages/api/src/lib/model-provider.js';
+import type { DistillPrinciplesInput, ModelProvider, SignalCandidateExtractionInput, TopOfMindJudgeInput, TopOfMindSynthesisInput } from '../../packages/api/src/lib/model-provider.js';
 import { readingWords } from '../../packages/api/src/lib/top-of-mind-quality.js';
 
 export const FAKE_EMBEDDING_MODEL = 'reading-eval-hash-v1';
@@ -130,6 +130,17 @@ function judgeCandidates(input: TopOfMindJudgeInput) {
   }) };
 }
 
+/** The context eval (docs/goals/principles-as-context.md) needs principles to
+ * exist: one guide over the three best-evidenced signals, named by their
+ * words. Plain on purpose, like every fake reading. */
+function distill(input: DistillPrinciplesInput) {
+  const top = [...input.signals].sort((a, b) => b.evidenceCount - a.evidenceCount || a.id.localeCompare(b.id)).slice(0, 3);
+  if (top.length < 3) return { candidates: [] };
+  const [a = 'this', b = a] = top.map(signal => concreteWord(signal.statement)).filter((word): word is string => Boolean(word));
+  const statement = korean(input.preferredLocale) ? `${a}와 ${b}을 먼저 지킨다.` : `Keep ${a} and ${b} first.`;
+  return { candidates: [{ statement, type: 'maxim' as const, citedSignalIds: top.map(signal => signal.id), over: null, unless: null }] };
+}
+
 const unused = (task: string) => async (): Promise<never> => { throw new Error(`the reading eval does not call ${task}`); };
 
 export function createFakeModelProvider(): ModelProvider {
@@ -154,13 +165,19 @@ export function createFakeModelProvider(): ModelProvider {
         : `Your first saves keep circling ${a} and ${b}. Am I close?`;
       return { hunch, inspirationIds: [newest, next].flatMap(save => save ? [save.id] : []) };
     },
+    /* The creature's line (context eval only): anchored on the save's
+       longest word, and a stance the production gate then checks. */
+    reactToSave: async input => {
+      const anchor = concreteWord(input.save.material) ?? input.save.material.trim().split(/\s+/u)[0] ?? '';
+      return { line: korean(input.preferredLocale) ? `${anchor}, 남겨둘게요.` : `Keeping ${anchor}.`, anchor, connectsTo: [], readings: [], why: null, stance: 'did' as const, ask: null };
+    },
     answerConversation: unused('answerConversation'),
     askReflectionQuestion: unused('askReflectionQuestion'),
     askReviewQuestion: unused('askReviewQuestion'),
     deriveReviewAnswer: unused('deriveReviewAnswer'),
-    distillPrinciples: unused('distillPrinciples'),
-    assessPrincipleGrounding: unused('assessPrincipleGrounding'),
-    judgePrincipleRelation: unused('judgePrincipleRelation'),
+    distillPrinciples: async input => distill(input),
+    assessPrincipleGrounding: async input => ({ assessments: input.candidates.map(candidate => ({ candidateId: candidate.id, supported: true })) }),
+    judgePrincipleRelation: async input => ({ relations: input.existingPrinciples.map(principle => ({ principleId: principle.id, relation: 'independent' as const })) }),
     routeDeclaration: unused('routeDeclaration'),
   };
 }

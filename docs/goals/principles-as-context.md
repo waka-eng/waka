@@ -1,6 +1,6 @@
 # Goal: your principles are the best context you can give
 
-Status: in progress — Phase 0 started (2026-12-09).
+Status: in progress — Phase 0 passed (2026-12-09); Phase 1 next.
 Branch: `claude/eager-dirac-1qwobd`
 Owner: the founder decides what counts as "more me" and says yes to each new surface; Claude builds and measures.
 Follows: `wow-insights.md` (its personas, judge and runner are reused here), `ambition-reading.md` (superseded in spirit: the founder, 2026-12-09, "ambition is just a different way of saying principle").
@@ -158,3 +158,13 @@ does not drop:
   the no's counted beside a kept yes in the weekly report (4e5356e), the
   persona eval (`pnpm eval:wow`). No model key is in this session's
   environment; the first paid phase asks for one.
+- 2026-12-09. **Phase 0 passed.** `pnpm eval:context` (fake) ran all 8
+  personas end to end with no network: 4 of 8 reached a principle with the
+  fake model (hana, teo, ines, seoyeon); the other 4 are reported and count
+  against P. Fake tally, plumbing only and not a result: P against raw 0
+  wins of 24, against none 3 of 24. `context-eval.test.ts`: 8 cases pass
+  (equal budget, both-order wins, the 9-of-12 and 10-of-12 gate, a missing
+  persona counting against P, questions in the persona's language naming no
+  truth marker; the last caught "taqueria" in ines's third question, which
+  now says "her restaurant"). The pipeline gained an optional save-reaction
+  step so Phase 1 can read the stance live; eval:wow does not use it.

@@ -1,0 +1,91 @@
+/**
+ * The context eval's arithmetic and prompts (goal: docs/goals/principles-as-context.md).
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6): nothing. These are pure functions over
+ * strings and verdicts; the model calls live in tools/eval/context.ts.
+ */
+import { describe, expect, it } from 'vitest';
+
+import { contextQuestions } from '../../test/fixtures/wow-personas/context-questions.js';
+import { personas } from '../../test/fixtures/wow-personas/index.js';
+import {
+  answerPrompt, judgePrompt, pairOutcome, parseAnswer, parseWinner, rawSavesContext, summarizeContext,
+  type ComparisonResult, ContextReplyError,
+} from './context-eval.js';
+
+const saves = [
+  { at: '2026-01-02T08:00:00Z', words: 'the old hull' },
+  { at: '2026-03-04T08:00:00Z', words: 'a  starter\nthat lived' },
+  { at: '2026-02-01T08:00:00Z', words: 'ferry at dawn' },
+];
+
+describe('the raw context', () => {
+  it('puts the newest save first, one line each, in their words', () => {
+    expect(rawSavesContext(saves, 1000)).toBe('- 2026-03-04: a starter that lived\n- 2026-02-01: ferry at dawn\n- 2026-01-02: the old hull');
+  });
+  it('is never longer than the principles it stands against', () => {
+    for (const budget of [0, 1, 20, 37, 500]) expect(rawSavesContext(saves, budget).length).toBeLessThanOrEqual(budget);
+    expect(rawSavesContext(saves, 20)).toHaveLength(20);
+  });
+});
+
+describe('a comparison', () => {
+  it('is a win only when both orders pick P', () => {
+    expect(pairOutcome('A', 'B')).toBe('win');
+    expect(pairOutcome('B', 'A')).toBe('loss');
+    /* A judge that always picks the first answer it reads makes a tie, not a win. */
+    expect(pairOutcome('A', 'A')).toBe('tie');
+    expect(pairOutcome('B', 'B')).toBe('tie');
+    expect(pairOutcome('tie', 'B')).toBe('tie');
+  });
+
+  it('reads a winner and an answer, and refuses anything else', () => {
+    expect(parseWinner({ winner: 'B' })).toBe('B');
+    expect(() => parseWinner({ winner: 'P' })).toThrow(ContextReplyError);
+    expect(parseAnswer({ answer: '  Take it.  ' })).toBe('Take it.');
+    expect(() => parseAnswer({ answer: '' })).toThrow(ContextReplyError);
+  });
+
+  it('never tells the judge which answer had which context, and never shows the answerer a truth', () => {
+    const judge = judgePrompt({ question: 'q', truths: ['she fixes things'], saves, a: 'one', b: 'two' });
+    expect(`${judge.system}\n${judge.user}`).not.toMatch(/principle|raw|context/iu);
+    const answer = answerPrompt('Keep the hull first.', 'q');
+    expect(answer.user).toContain('Keep the hull first.');
+    expect(answerPrompt(null, 'q').user).toBe('Their question: q');
+  });
+});
+
+describe('the gate', () => {
+  const result = (against: 'raw' | 'none', outcome: ComparisonResult['outcome']): ComparisonResult =>
+    ({ personaId: 'p', question: 'q', against, outcome, said: ['A', 'B'], why: ['', ''] });
+  const many = (against: 'raw' | 'none', wins: number, others: number) =>
+    [...Array.from({ length: wins }, () => result(against, 'win')), ...Array.from({ length: others }, () => result(against, 'tie'))];
+
+  it('passes at 9 of 12 against raw saves and 10 of 12 against none, as written before the run', () => {
+    expect(summarizeContext([...many('raw', 9, 3), ...many('none', 10, 2)]).gate).toMatchObject({ rawNeeded: 9, noneNeeded: 10, verdict: 'pass' });
+    expect(summarizeContext([...many('raw', 8, 4), ...many('none', 12, 0)]).gate.verdict).toBe('fail');
+    expect(summarizeContext([...many('raw', 12, 0), ...many('none', 9, 3)]).gate.verdict).toBe('fail');
+  });
+
+  it('counts a persona whose comparisons never ran against P', () => {
+    /* 9 wins of the 9 that ran, but 12 were planned: 9 of 12 still passes raw, and none needs 10. */
+    const summary = summarizeContext([...many('raw', 9, 0), ...many('none', 9, 0)], 12);
+    expect(summary.raw.n).toBe(12);
+    expect(summary.gate.nonePassed).toBe(false);
+  });
+});
+
+describe('the questions', () => {
+  it('give every persona two or three, in its own language, none naming a hidden truth', () => {
+    for (const persona of personas) {
+      const questions = contextQuestions[persona.id];
+      expect(questions?.length, persona.id).toBeGreaterThanOrEqual(2);
+      for (const question of questions!) {
+        expect(/\p{Script=Hangul}/u.test(question), `${persona.id}: ${question}`).toBe(persona.locale === 'ko-KR');
+        for (const truth of persona.truths) for (const marker of truth.markers.filter(word => word.length > 6)) {
+          expect(question.toLowerCase(), `${persona.id} names "${marker}"`).not.toContain(marker.toLowerCase());
+        }
+      }
+    }
+  });
+});
