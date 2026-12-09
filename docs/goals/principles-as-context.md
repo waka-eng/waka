@@ -234,5 +234,7 @@ does not drop:
   the share from outside WAKA (`seen-evaluation.db.test.ts`). Two honest
   limits: no save records its door, so the count reads shape, and a note
   to self counts as "words"; and after day one the Files door lives only in
-  the notepad, where files join one note. A lasting Files door, and a
-  recorded arrival, are the next Phase 5 steps.
+  the notepad, where files join one note. Since then the door is recorded (`inspirations.arrived_via`,
+  migration 0109: share, import, chat) and the weekly report counts it
+  beside the shape. A lasting Files door is the next Phase 5 step; it is a
+  new control, so it waits for a design yes.
