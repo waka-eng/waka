@@ -18,6 +18,7 @@ import { z } from "zod";
 
 import {
   fetchModelWithTimeout,
+  getUnstreamedModelTimeoutMs,
   formatSafeGeminiError,
   safeGeminiErrorDetails,
 } from "./gemini-http.js";
@@ -159,7 +160,7 @@ export async function callOpenRouter(
     body: JSON.stringify(dispatched),
     signal: options.signal,
     redirect: "error",
-  });}catch(error){recordModelUsage('openrouter',label,null,performance.now()-started,'unknown');throw error;}
+  }, getUnstreamedModelTimeoutMs());}catch(error){recordModelUsage('openrouter',label,null,performance.now()-started,'unknown');throw error;}
 
   if (!response.ok) {
     const billing=await response.clone().json().catch(()=>null);recordModelUsage('openrouter',label,billing,performance.now()-started,'http_error');
