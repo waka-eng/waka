@@ -55,4 +55,10 @@ describe('a quoted line is not the person\'s voice', () => {
     expect(gateStance('did', saveVoice(parts('> I rebuilt the whole hull myself over a winter.')))).toBe('admires');
     expect(gateStance('did', saveVoice(parts('I rebuilt the hull.\n> Nice work.')))).toBe('did');
   });
+  it('hears a voice note as the person\'s own words, and a page or a picture as not', () => {
+    const spoken = { text: '', reflections: [], attachments: [{ type: 'audio', text: 'Found rot under the forward thwart. Good, something I can actually fix.' }] };
+    expect(gateStance('did', saveVoice(spoken as never))).toBe('did');
+    const page = { text: '', reflections: [], attachments: [{ type: 'link', title: 'Refastening a hull', text: 'Work one plank at a time and never pull every fastener.' }] };
+    expect(gateStance('did', saveVoice(page as never))).toBe('admires');
+  });
 });
