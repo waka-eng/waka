@@ -669,6 +669,9 @@ export interface SaveReactionResult {
   /** One reason with the domain taken out, in English: the save's why for
       the hidden-twin search (`save-twins.ts`), never shown. */
   why?: string | null;
+  /** What the save is to them by their own words (`save-stance.ts`): a
+      choice they made, what they mean to do, or something they admire. */
+  stance?: 'did' | 'means' | 'admires' | null;
   /** ONE question that would tell those readings apart, with each reading
       as a one-press option, or null when the readings do not genuinely
       diverge. `gateSaveReactionAsk` decides whether it is asked. */

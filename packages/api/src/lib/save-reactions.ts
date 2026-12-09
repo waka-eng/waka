@@ -31,6 +31,7 @@ import { isSupportedLocale } from './locales.js';
 import type { ModelProvider, SaveReactionInput } from './model-provider.js';
 import { loadSaveMaterials, renderSaveMaterial, type SaveMaterial } from './save-material.js';
 import { saveExcerpt, saveGround, saveVoice } from './save-reaction-material.js';
+import { gateStance } from './save-stance.js';
 import { gateSaveReaction, gateSaveReactionAsk } from './save-reaction-gates.js';
 import { askWithheld, ASK } from './save-ask-budget.js';
 import { seasonWords } from './seasons.js';
@@ -159,6 +160,8 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
   /* And its why with the domain taken out, for the hidden-twin search in
      shadow (`save-twins.ts`): only a sentence, never a lone word. */
   const why = result.why && result.why.length >= 8 && result.why.length <= 200 && result.why.trim().split(/\s+/).length >= 4 ? result.why.trim() : null;
+  /* What the save is to them, held to their own words (`save-stance.ts`). */
+  const stance = gateStance(result.stance, loaded.voice);
   return db.transaction(async (tx) => {
     await input.beforeCommit?.(tx);
     /* The save it reacted to is still the save (its words, question,
@@ -179,7 +182,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
     if (!before || before !== now) return 'skipped';
     /* Never replace a stored line: it may have been said, or bound to a chat. */
     const written = await tx.insert(saveReactions).values({ profileId: input.profileId, inspirationId: input.inspirationId, line: gated.line, connectsTo: gated.connectsTo,
-        question: ask?.question ?? null, options: ask?.options ?? [], readings, askWithheld: withheld, why })
+        question: ask?.question ?? null, options: ask?.options ?? [], readings, askWithheld: withheld, why, stance })
       .onConflictDoNothing().returning({ id: saveReactions.inspirationId });
     return written.length ? 'written' : 'skipped';
   });
