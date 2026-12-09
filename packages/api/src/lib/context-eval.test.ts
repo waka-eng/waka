@@ -10,7 +10,7 @@ import { contextQuestions } from '../../test/fixtures/wow-personas/context-quest
 import { personas } from '../../test/fixtures/wow-personas/index.js';
 import {
   answerPrompt, judgePrompt, pairOutcome, parseAnswer, parseWinner, principlesBesideRelevantSaves, principlesBesideSaves, rawSavesContext, relevantSavesContext, summarizeContext,
-  talkContext, talkSavesContext,
+  renderContextReport, talkContext, talkSavesContext,
   type ComparisonResult, ContextReplyError,
 } from './context-eval.js';
 
@@ -136,5 +136,16 @@ describe("Talk's own context", () => {
       expect(talkContext(sources, budget).length).toBeLessThanOrEqual(budget);
       expect(talkSavesContext(sources, budget).length).toBeLessThanOrEqual(budget);
     }
+  });
+});
+
+describe("the report shows what Talk read", () => {
+  it('opens each question with Talk\'s sources when the run recorded them', () => {
+    const run = { personaId: 'x', name: 'X', principles: 1, principlesMarkdown: '# p', rawContext: '', notes: [],
+      answers: [{ question: 'Q?', arm: 'principles' as const, text: 'a' }],
+      talk: [{ question: 'Q?', principles: ['Stay.'], reading: [], saves: ['the old hull'] }] };
+    const report = renderContextReport({ label: 't' }, [run], [], summarizeContext([], 1));
+    expect(report).toContain('What Talk read: 1 principle(s), 0 on their mind, 1 save(s)');
+    expect(report).toContain('- the old hull');
   });
 });

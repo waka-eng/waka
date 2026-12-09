@@ -252,6 +252,8 @@ export function renderContextReport(meta: Record<string, unknown>, runs: readonl
     lines.push('', '<details><summary>P: principles.md</summary>', '', '```', run.principlesMarkdown.trim(), '```', '</details>');
     for (const question of [...new Set(run.answers.map(answer => answer.question))]) {
       lines.push('', `### ${question}`);
+      const talk = run.talk?.find(entry => entry.question === question);
+      if (talk) lines.push('', `<details><summary>What Talk read: ${talk.principles.length} principle(s), ${talk.reading.length} on their mind, ${talk.saves.length} save(s)</summary>`, '', '```', talkContext(talk, 3000), '```', '</details>');
       for (const answer of run.answers.filter(item => item.question === question)) lines.push('', `**${answer.arm}**: ${answer.text}`);
       for (const result of results.filter(item => item.personaId === run.personaId && item.question === question)) {
         lines.push('', `P against ${result.against}: **${result.outcome}** (P as A: ${result.said[0]}; P as B: ${result.said[1]}). ${result.why.filter(Boolean).join(' / ')}`);
