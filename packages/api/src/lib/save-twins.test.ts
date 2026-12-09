@@ -46,7 +46,7 @@ describe('the hidden twin', () => {
 describe('the random-pair test', () => {
   const D = 32;
   const unit = (i: number, mix: Array<[number, number]> = []) => {
-    const v = Array.from({ length: D }, (_, k) => (k === i ? 1 : 0));
+    const v: number[] = Array.from({ length: D }, (_, k) => (k === i ? 1 : 0));
     for (const [k, w] of mix) v[k] = w;
     return v;
   };
