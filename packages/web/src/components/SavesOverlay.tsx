@@ -90,6 +90,7 @@ import { wordsCanStand } from "../lib/note-words";
 import { useListFilters, useListScroll, type ListViewState } from '../lib/list-view-state';
 import { useArchiveSearch } from '../lib/use-archive-search';
 import { textLang } from "../lib/text-lang";
+import { SaveBecame } from "./SaveBecame";
 
 type Phase = "loading" | "ready" | "failed";
 /** How long a note's full-text read may take before it is a failed read. */
@@ -1319,6 +1320,13 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
     openNote(row);
     tellAddress.current?.("open", row.id);
   }, [openNote]);
+  /* A save the open one is close to, opened in its place: from the list if it
+     is there, else read by its id. A failed read stays on this note. */
+  const toConnected = useCallback((id: string) => {
+    const listed = rows.find(row => row.id === id) ?? search.rows.find(row => row.id === id);
+    if (listed) { pressNote(listed); return; }
+    void loadInspiration(id, profileId ?? undefined).then(detail => { if (mounted.current) pressNote(detail); }).catch(() => undefined);
+  }, [rows, search.rows, pressNote, profileId]);
 
   // Deleted items and an explicitly scoped evidence list remain local views.
   // The main archive uses server search over complete owned material.
@@ -1671,6 +1679,12 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                   <AttachmentPreview key={item.id} item={item} locale={locale} quiet />
                 ))}
 
+                {/* WHAT IT BECAME: its line, the saves it is close to and the
+                    readings it feeds (`SaveBecame`). Its saves open in place
+                    only while no unsaved word could be left behind. */}
+                {loaded ? <SaveBecame id={open.id} profileId={profileId ?? null} locale={locale}
+                  onOpen={saving || draft.trim() !== (stored?.text ?? "").trim() ? undefined : toConnected} /> : null}
+
                 {/* ═══ AND ITS STATE GOES TO THE BAR WITH EVERYTHING ELSE'S ══
                     Founder: "states should show and disappear in the bottom
                     bar only." They are in the bar below, beside the tools
@@ -1918,6 +1932,17 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                       filters, as an outlined pill). */}
                   {(query || category || focus) ? <> <button type="button" className="waka-over-clear" onClick={resetFilters}>{say(query && !category && !focus ? 'worldClearSearch' : 'worldClearFilters')}</button></> : null}
                 </p>
+              ) : searching && search.meaning.length ? (
+                /* WHEN WORDS FAIL, MEANING (journeys audit, item 8): the saves
+                   the words found, then the ones close in meaning under a
+                   quiet line that says so, never passed off as matches. */
+                <>
+                  {shown.some(row => !search.meaning.includes(row.id)) ? <ArchiveDays rows={shown.filter(row => !search.meaning.includes(row.id))} now={now} locale={locale} onOpen={pressNote}
+                    pinned={pinned} onActiveMonth={setActiveMonth} /> : null}
+                  <p className="waka-over-status waka-search-meaning">{say('worldSearchCloseInMeaning')}</p>
+                  <ArchiveDays rows={shown.filter(row => search.meaning.includes(row.id))} now={now} locale={locale} onOpen={pressNote}
+                    pinned={pinned} onActiveMonth={setActiveMonth} />
+                </>
               ) : (
                 <ArchiveDays rows={shown} now={now} locale={locale} onOpen={pressNote}
                   pinned={pinned} onActiveMonth={setActiveMonth} />

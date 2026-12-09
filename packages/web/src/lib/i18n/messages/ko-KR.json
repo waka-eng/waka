@@ -620,6 +620,7 @@
   "worldSearchFailed": "검색하지 못했어요.",
   "worldSearchMinimum": "조금 더 입력해 주세요.",
   "worldSearchingInspirations": "검색하는 중…",
+  "worldSearchCloseInMeaning": "뜻이 가까운 것",
   "worldSeekPlaceholder": "메모 검색",
   "worldSettingsOpen": "설정",
   "connectTitle": "연결",
@@ -983,5 +984,8 @@
   "worldGoBack": "돌아가기",
   "worldComposeOpenPage": "페이지로 펼치기",
   "worldConversationWriteHere": "여기에 적어 주세요",
-  "entryOtherWays": "다른 방법으로 로그인"
+  "entryOtherWays": "다른 방법으로 로그인",
+  "worldNoteBecame": "이 기록이 이어진 곳",
+  "worldNoteBecameClose": "가까운 기록",
+  "worldNoteBecameFeeds": "이어지는 생각"
 }

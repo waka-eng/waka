@@ -2177,6 +2177,34 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   font-size: var(--t-ui);
   color: var(--muted);
 }
+/* "Close in meaning": the line between the saves the words found and the
+   ones near the query in meaning, set apart from both by air. */
+.waka-search-meaning { margin: var(--sp-24) 0 var(--sp-8); }
+
+/* WHAT A SAVE BECAME, under its words (`SaveBecame`): the note's column,
+   quiet. A reading's state is light alone: an active one lit, an emerging
+   one dim. */
+.waka-became { box-sizing: border-box; width: 100%; max-width: 680px; margin: var(--sp-24) auto 0; display: grid; gap: var(--sp-16); }
+.waka-became-line { margin: 0; color: var(--ink-soft); font-style: italic; }
+.waka-became-part { display: grid; gap: var(--sp-6); }
+.waka-became-what { color: var(--muted); font-size: var(--t-ui); }
+.waka-became-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-6); }
+.waka-became-save { all: unset; color: var(--ink-soft); cursor: default; }
+button.waka-became-save { cursor: pointer; }
+button.waka-became-save:is(:hover, :focus-visible) { color: var(--ink); text-shadow: var(--glow-quiet); }
+/* A close save opens: the app's own way-in mark, quiet, after its words. */
+button.waka-became-save::after { content: " \203A"; color: var(--muted); }
+/* THE WORDS, THEN WHAT THEY BECAME (audit, 2026-12-06): an empty saved page
+   keeps its 40vh to write on, but under a save that became something the
+   blank space pushed the line and its readings down against the bar. Only
+   where the field grows with its words: an older browser without
+   `field-sizing` keeps the floor rather than a two-row box that scrolls. */
+@supports (field-sizing: content) {
+  .waka-over--note:has(.waka-became) .waka-note-page { min-height: 0; }
+}
+.waka-became-theme { color: var(--muted); }
+.waka-became-theme--active { color: var(--ink); text-shadow: var(--glow-quiet); }
+.waka-became-theme--emerging { opacity: 0.72; }
 
 .waka-over-retry,
 .waka-over-new {
@@ -5006,6 +5034,13 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 
 .jar-char-bubble-act:first-child { border-bottom-left-radius: 20px; }
 .jar-char-bubble-act:last-child { border-bottom-right-radius: 20px; }
+/* THE OUTER WORDS CLEAR THE CORNER (audit, 2026-12-06): a bubble is as wide
+   as its row needs, so with three acts ("Just save it / Add words / Not this")
+   the first and last words sat 12px in from a 20px curve, against the edge.
+   The outer side of each end act takes the corner's own measure. Icon acts
+   are a fixed square and keep theirs. */
+.jar-char-bubble-act:first-child:not(.jar-char-bubble-act--icon) { padding-inline-start: var(--sp-20); }
+.jar-char-bubble-act:last-child:not(.jar-char-bubble-act--icon) { padding-inline-end: var(--sp-20); }
 /* SHARE AND EDIT ARE ICONS AT THE ROW'S END (2026-11-12): a thumb's square
    each, so the words keep the width. */
 .jar-char-bubble-act--icon { flex: 0 0 var(--bubble-act-h); padding: 0; }
@@ -5345,6 +5380,12 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   line-height: var(--bubble-lh);
   letter-spacing: normal;
   color: color-mix(in srgb, var(--waka-on-light) 60%, transparent);
+}
+/* THE SITE A SHARED PAGE IS FROM, under its quoted words: quieter still,
+   and a long address breaks rather than widening the bubble. */
+.jar-char-bubble-of.waka-share-site {
+  color: color-mix(in srgb, var(--waka-on-light) 45%, transparent);
+  overflow-wrap: anywhere;
 }
 
 /* ═══ `.jar-char-bubble-go` IS GONE, AND ITS JOB IS `-act`'s NOW ═════════
@@ -8631,7 +8672,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   .waka-page.waka-page--note:is(.waka-page--note, #waka-note) { padding-inline: max(var(--sp-16), env(safe-area-inset-left)) max(var(--sp-16), env(safe-area-inset-right)); }
   .waka-page--note > .waka-over.waka-over--note:is(.waka-over--note, #waka-note) { width: 100%; margin-inline: 0; padding-inline: 0; }
   .waka-over--note .waka-over-one > .waka-note-day { max-width: none; margin: calc(var(--sp-20) - var(--sp-12)) var(--sp-6) var(--sp-14); width: auto; }
-  .waka-over--note :is(.waka-note-page, .waka-note-loading, .waka-sheet-picture, .jar-saved-attachments, .jar-attachment-preview, .waka-note-picture, .waka-note-read) { max-width: none; width: calc(100% - var(--sp-12)); margin-inline: var(--sp-6); }
+  .waka-over--note :is(.waka-note-page, .waka-note-loading, .waka-sheet-picture, .jar-saved-attachments, .jar-attachment-preview, .waka-note-picture, .waka-note-read, .waka-became) { max-width: none; width: calc(100% - var(--sp-12)); margin-inline: var(--sp-6); }
 }
 /* ROOM FOR THE ENDS THAT LEAN OUT (audit, 2026-11-26): the header's ⋯ and
    the bar's Save stand 12px past the words' edges, which overflowed this
