@@ -14,7 +14,9 @@
  *
  * Flags: --live, --personas=a,b, --label=name, --max-calls=n (live, default 350),
  * --stop-after=pipeline (live: run Phase 1 only), --embeddings=openai (live: match saves
- * by meaning, text-embedding-3-small), --out=dir (default work/context-eval).
+ * by meaning, text-embedding-3-small), --out=dir (default work/context-eval),
+ * --form=beside-saves (P is the principles with the newest saves in the rest of its
+ * length), --budget=n (characters for P and R alike; default P's own length).
  *
  * SAFETY: as eval:wow. Localhost database only, its own schema, dropped at the
  * end; no env file; keys never printed; fake mode removes keys and replaces
@@ -94,6 +96,8 @@ const selected = requested ? personas.filter(persona => requested.includes(perso
 const label = flag('label') ?? (live ? 'live' : 'fake');
 if (!/^[a-z0-9-]+$/u.test(label)) refuse('--label may use a to z, 0 to 9 and hyphens only');
 const pipelineOnly = flag('stop-after') === 'pipeline';
+if (flag('form') && flag('form') !== 'beside-saves') refuse('--form may be beside-saves only');
+if (flag('budget') && !(Number.isInteger(Number(flag('budget'))) && Number(flag('budget')) > 0)) refuse('--budget must be a positive integer');
 /* --contexts-from=report.json: the principles and raw contexts an earlier run built. */
 const savedContexts = flag('contexts-from')
   ? new Map((JSON.parse((await import('node:fs')).readFileSync(resolve(flag('contexts-from')!), 'utf8')) as { runs: ContextPersonaRun[] }).runs.map(run => [run.personaId, run]))
@@ -224,7 +228,11 @@ try {
       const rawContext = eval_.rawSavesContext(dated, principlesMarkdown.length);
       run = { personaId: persona.id, name: persona.name, principles: views.length, principlesMarkdown, rawContext, answers: [], notes };
     }
-    const { principlesMarkdown, rawContext } = run;
+    const budget = flag('budget') ? Number(flag('budget')) : run.principlesMarkdown.length;
+    const besideSaves = flag('form') === 'beside-saves';
+    /* The P arm's text, and R cut to the same length. */
+    const principlesMarkdown = besideSaves ? eval_.principlesBesideSaves(run.principlesMarkdown, dated, budget) : run.principlesMarkdown;
+    const rawContext = flag('budget') || besideSaves ? eval_.rawSavesContext(dated, principlesMarkdown.length) : run.rawContext;
     const views = { length: run.principles };
     const notes = run.notes;
     runs.push(run);
