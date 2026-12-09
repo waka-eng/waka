@@ -41,7 +41,10 @@ export interface SaveReactionGateContext {
   voice?: string;
   preferredLocale?: 'en-US' | 'ko-KR';
   /** The recent saves offered to the model, with the day each was saved. */
-  recent: Array<{ id: string; savedOn: string }>;
+  recent: Array<{ id: string; savedOn: string; ago?: { en: string; ko: string } }>;
+  /** Older saves offered as echoes (`save-echoes.ts`), with how long ago
+      each was saved, in the only words the line may use to say so. */
+  echoes?: Array<{ id: string; ago: { en: string; ko: string }; cameBack?: boolean }>;
   /** Saves this profile made before this one; defaults to `recent.length`. */
   earlierCount?: number;
 }
@@ -85,7 +88,7 @@ const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i
 /* Copy rules (feedback_plain_product_copy, the Korean word list). A banned
    WORD is allowed only when that same word is in the save itself (a song
    called "Memory"); the formal endings never are. */
-const BANNED_WORDS = /(?<![\p{L}\p{N}'’-])(?:notes?|signals?|memory)(?![\p{L}\p{N}'’-])|영감|시그널|신호|노트|간직|리뷰|당신|메모리/giu;
+export const BANNED_WORDS = /(?<![\p{L}\p{N}'’-])(?:notes?|signals?|memory)(?![\p{L}\p{N}'’-])|영감|시그널|신호|노트|간직|리뷰|당신|메모리/giu;
 const FORMAL_KO = /니다(?=[\s.?!,]|$)|니까(?=[\s.?!]|$)/u;
 /* "First" or "only" as a claim about their saves: true only of a first save. */
 const FIRST_CLAIM = /\b(?:your|the|my) (?:first|only) (?:one|save|time|inspiration)\b|\bfirst time\b|\bfor the first\b|처음(?:으로|이에요|이네요|이죠| 저장)|첫 번째|첫 저장/iu;
@@ -157,6 +160,15 @@ function monthsIn(sentence: string): string[] {
 }
 const RECURS = /\banother\b|\bagain\b|\bonce more\b|\bkeeps? (?:coming|showing) (?:back|up)\b|(?<![가-힣])또(?![가-힣])|다시|이번에도/iu;
 
+/* A distance back in time ("months ago", "last spring", 몇 달 전). Said
+   only with the words code chose for a cited echo, or copied from the save:
+   a model's own "a year ago" is a date it does not have. */
+const AGO = /\b(?:(?:days?|weeks?|months?|years?|a while|ages)\s+ago|last\s+(?:week|month|year|spring|summer|autumn|fall|winter)|back in|long ago)\b|(?:주|달|개월|년|해)\s*(?:쯤|도\s*더)?\s*전|지난\s*(?:주|달|해|봄|여름|가을|겨울)|오래\s*전/iu;
+
+/* "It came back" claims a return: a forgetting, then the subject again
+   (`cameBack` in save-echoes.ts). Said only of a cited echo that did. */
+const RETURN_CLAIM = /\b(?:came|comes|is|it's|its) back\b|\bback again\b|\breturn(?:s|ed|ing)?\b|돌아왔|돌아온|돌아와/iu;
+
 const sentences = (line: string) => line.split(/(?<=[.!?？。])\s+/u).map(part => part.trim()).filter(Boolean);
 
 /**
@@ -185,9 +197,14 @@ export function gateSaveReaction(result: { line: string; anchor?: string; connec
   /* The anchor: from the save, about something, one to four words. */
   if (!anchor || anchor.split(' ').length > 4 || !saysWord(context.ground, anchor) || !hasContentWord(anchor)) return null;
 
-  const offered = new Set(context.recent.map(row => row.id.toLowerCase()));
+  const offered = new Set([...context.recent, ...context.echoes ?? []].map(row => row.id.toLowerCase()));
   const cited = [...new Set(result.connectsTo.map(id => id.toLowerCase()))];
   if (cited.some(id => !offered.has(id))) return null;
+  /* The words for when, of each echo the line cites. */
+  const citedAgo = [...context.recent, ...context.echoes ?? []].filter(row => row.ago && cited.includes(row.id.toLowerCase()))
+    .flatMap(row => [row.ago!.en, row.ago!.ko]).map(words => words.toLowerCase());
+  const citedReturn = (context.echoes ?? []).some(row => row.cameBack && cited.includes(row.id.toLowerCase()));
+  const saysCitedAgo = (sentence: string) => citedAgo.some(words => sentence.toLowerCase().includes(words));
   const total = cited.length + 1;
   const earlier = context.earlierCount ?? context.recent.length;
 
@@ -195,6 +212,8 @@ export function gateSaveReaction(result: { line: string; anchor?: string; connec
     if (countsIn(sentence).some(({ token, n, strict }) => !saysWord(context.ground, token)
       && !(n === total || !strict && cited.length > 0 && n === cited.length))) return false;
     if (monthsIn(sentence).some(token => !saysWord(context.ground, token))) return false;
+    if (AGO.test(sentence) && !saysCitedAgo(sentence) && !AGO.test(context.ground)) return false;
+    if (RETURN_CLAIM.test(sentence) && !citedReturn && !RETURN_CLAIM.test(context.ground)) return false;
     if (!cited.length && RECURS.test(sentence) && !RECURS.test(context.ground)) return false;
     /* "Your first one about X" is true only of a first save. */
     if (FIRST_CLAIM.test(sentence) && !FIRST_CLAIM.test(context.ground) && earlier > 0) return false;
@@ -207,8 +226,9 @@ export function gateSaveReaction(result: { line: string; anchor?: string; connec
   line = kept.join(' ');
   if (line.length < 4) return null;
   /* What it cites stays cited only while a kept sentence still says so (a
-     recurrence or a count); a dropped "the third" takes its citations too. */
-  const connected = cited.length > 0 && kept.some(sentence => RECURS.test(sentence) || countsIn(sentence).length > 0);
+     recurrence, a count, or when an echo was saved); a dropped "the third"
+     takes its citations too. */
+  const connected = cited.length > 0 && kept.some(sentence => RECURS.test(sentence) || countsIn(sentence).length > 0 || saysCitedAgo(sentence));
 
   const korean = lineIsKorean(line, anchor);
   if (line.length > (korean ? SAVE_REACTION_MAX_KO : SAVE_REACTION_MAX_EN)) return null;
@@ -225,4 +245,76 @@ export function gateSaveReaction(result: { line: string; anchor?: string; connec
      "one-chair"), or the line translates it into the person's language. */
   if (!lineUsesAnchor(line, anchor) && korean === (hangulShare(anchor) > 0.5)) return null;
   return { line, connectsTo: connected ? cited : [] };
+}
+
+/* ═══ ONE QUESTION, OR NONE (founder, 2026-12-06) ════════════════════════
+ *
+ * "right after saving only if it is high quality question (dont ask if not
+ * high quality). also no penalization for not saving." The research behind
+ * the shape (docs/craft/ambition-as-data-research.md): a question is worth
+ * its interruption only when it tells apart readings the save alone cannot
+ * (expected information gain), one-press options are answered far more
+ * often than open ones, and the generic "why did you save this" is the
+ * survey the founder already rejected (2026-11-26). So the model asks only
+ * when its readings diverge, and this gate refuses anything short of a
+ * concrete, contrastive question with two or three distinct options. A
+ * refused question is simply not asked: the line still stands.
+ */
+export const SAVE_REACTION_ASK_MAX_EN = 80;
+export const SAVE_REACTION_ASK_MAX_KO = 56;
+export const SAVE_REACTION_OPTION_MAX = 36;
+
+/* The survey and the open door: questions that would fit any save. */
+const GENERIC_ASK = /\bwhy (?:did|do) you (?:save|keep|like|pick|choose)\b|\bwhat (?:made|makes|drew|draws|caught|catches)\b|\bwhat do you (?:think|feel|like)\b|\bmake(?:s)? you feel\b|\bhow (?:does|did|do)\b[^?]*\bmake you\b|\b(?:matter|mean) (?:to|for) you\b|\btell me (?:more|about)\b|\bwhat about (?:it|this|that)\b|\bwhy (?:this|that|it)\b|\bwhat stood out\b|왜 저장|왜 골랐|어떤 (?:느낌|점이|부분이)|무엇이 (?:좋|끌)|뭐가 (?:좋|끌)|더 (?:말해|얘기해|이야기해)|어땠어요/iu;
+/* What an option may not be: our own escape, or no reading at all. */
+const NON_OPTION = /^(?:something else|other|others|none|neither|both|all of (?:them|it)|not sure|i don'?t know|기타|다른 거|둘 다|모두|없음|모르겠어요)[.!]*$/iu;
+
+/** Whether `text` names at least one content word that is in the save. */
+function namesSomethingFrom(text: string, ground: string): boolean {
+  return (text.match(/[\p{L}\p{N}'’]+/gu) ?? []).some(token => {
+    if (/[가-힣]/u.test(token)) { const stem = koStem(token); return stem.length >= 2 && !KO_STOP.has(stem) && ground.includes(stem); }
+    const word = token.toLowerCase().replace(/['’]s$/u, '');
+    return /\p{L}/u.test(word) && word.length >= 4 && !STOP.has(word) && saysWord(ground, word);
+  });
+}
+
+function cleanPart(value: string): string {
+  return value.replace(/\s+/g, ' ').trim().replace(/^["“'‘](.*)["”'’]$/u, '$1').trim();
+}
+
+function plainEnough(text: string, ground: string): boolean {
+  if (!text || DASH.test(text) || UUID.test(text) || HOROSCOPE.test(text) || FORMAL_KO.test(text) || /\p{Nd}/u.test(text)) return false;
+  for (const m of text.matchAll(BANNED_WORDS)) if (!saysWord(ground, m[0])) return false;
+  return !/\p{Extended_Pictographic}/u.test(text);
+}
+
+/**
+ * The question as it may be asked, or null. Pure. `line` is the gated line
+ * it would follow: a line that already asks something gets no second question.
+ */
+export function gateSaveReactionAsk(ask: { question: string; options: string[] } | null | undefined,
+  context: { ground: string; line: string; anchor?: string }): { question: string; options: string[] } | null {
+  if (!ask) return null;
+  if (/[?？]\s*$/u.test(context.line)) return null;
+  const question = cleanPart(ask.question);
+  if (!/[?？]$/u.test(question) || !plainEnough(question, context.ground) || GENERIC_ASK.test(question)) return null;
+  const korean = lineIsKorean(question, context.anchor ?? '');
+  if (korean !== lineIsKorean(context.line, context.anchor ?? '')) return null;
+  if (question.length > (korean ? SAVE_REACTION_ASK_MAX_KO : SAVE_REACTION_ASK_MAX_EN)) return null;
+  /* Concrete: it names something that is in the save, or the anchor the
+     line was about (translated or not). */
+  const anchor = cleanPart(context.anchor ?? '');
+  if (!namesSomethingFrom(question, context.ground) && !(anchor && (lineUsesAnchor(question, anchor) || korean !== (hangulShare(anchor) > 0.5)))) return null;
+
+  const options: string[] = [];
+  for (const raw of ask.options) {
+    const option = cleanPart(raw).replace(/[.!]+$/u, '');
+    if (!option || option.length > SAVE_REACTION_OPTION_MAX || /[?？]/u.test(option) || NON_OPTION.test(option) || !plainEnough(option, context.ground)) return null;
+    if (lineIsKorean(option, anchor) !== korean && letters(option) >= 4) return null;
+    const folded = option.toLocaleLowerCase();
+    /* Distinct readings: no duplicate, and none merely inside another. */
+    if (options.some(kept => { const other = kept.toLocaleLowerCase(); return other === folded || other.includes(folded) || folded.includes(other); })) return null;
+    options.push(option);
+  }
+  return options.length >= 2 && options.length <= 3 ? { question, options } : null;
 }

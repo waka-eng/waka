@@ -16,7 +16,8 @@
  * qualification tests: docs/generation.md; phases: docs/goals/principles.md.
  */
 
-import { and, asc, eq, getTableColumns, inArray, isNotNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { readTrajectory } from './signal-trajectory.js';
 
 import { createHash } from "node:crypto";
 import { readGenerationRevision, assertGenerationRevision, type GenerationRevision } from "./generation-revision.js";
@@ -33,6 +34,7 @@ import {
   topOfMinds,
   profiles,
   principleGenerationSteps,
+  inspirations,
 } from "../db/index.js";
 import { getDb } from "./db.js";
 import { normalizeSupportedLocale } from "./locales.js";
@@ -76,6 +78,10 @@ export const PRINCIPLE_MIN_TOM_APPEARANCES = 1;
 
 /** Statement ceiling — a principle is a directive, not an essay. */
 export const PRINCIPLE_MAX_STATEMENT_LENGTH = 200;
+
+/** How many of the person's newest saves are read for "came back while
+    saving other things" (the same read top of mind makes for its clock). */
+const PRINCIPLE_CLOCK_SAVES = 400;
 
 /** Candidates one nightly distillation may propose for one profile. */
 export const PRINCIPLE_MAX_CANDIDATES_PER_RUN = 3;
@@ -506,6 +512,12 @@ export async function refreshPrinciplesForProfile(
   if (!snapshot) return none;
   const { revision, material } = snapshot;
   const { activeSignals, evidence } = material;
+  /* The person's own saves, for "came back while saving other things"
+     (`signal-trajectory.ts`); read once, dates only. */
+  const allSavesAt = (await db.select({ at: inspirations.createdAt }).from(inspirations)
+    .where(and(eq(inspirations.profileId, input.profileId), isNull(inspirations.memoryExcludedAt)))
+    .orderBy(desc(inspirations.createdAt)).limit(PRINCIPLE_CLOCK_SAVES)).map(row => row.at);
+  const enduranceOf = (dates: readonly Date[]) => readTrajectory([...new Map(dates.map(date => [date.getTime(), date])).values()], now, { allSavesAt });
   if(deps.expectedMaterialKey&&deps.expectedMaterialKey!==principleMaterialKey(material))return {...none,status:'superseded'};
   if (!material.mode) return none;
   const first=material.mode==='first';
@@ -557,6 +569,7 @@ export async function refreshPrinciplesForProfile(
         firstEvidenceAt: times.length ? new Date(Math.min(...times)) : null,
         lastEvidenceAt: row.lastEvidenceAt,
         tomAppearances: stats?.tomVersionIds.length ?? 0,
+        ...(stats ? (({ episodes, returns }) => ({ episodes, returns }))(enduranceOf(stats.evidenceAt)) : {}),
       };
     }),
     currentPrinciples: existing.filter((row) => row.supportCurrent || row.lockedAt !== null || row.origin === 'declared').map((row) => ({
@@ -658,7 +671,12 @@ export async function refreshPrinciplesForProfile(
         unsound += 1;
         continue;
       }
-      const issue=principleVoiceIssue(statement,cited.flatMap(id=>shownSaves.get(id)?.texts??[]),preferredLocale);
+      /* A GROUNDED TRADE-OFF (audit P0-5): a named passed-over option must
+         be said as one and come from the saves or signals behind the rule;
+         with none named, the rule stays one-sided. */
+      const issue=principleVoiceIssue(statement,cited.flatMap(id=>shownSaves.get(id)?.texts??[]),preferredLocale,
+        {over:candidate.over,unless:candidate.unless,
+          signalStatements:distillInput.signals.filter(row=>cited.includes(row.id)).map(row=>row.statement)});
       if (issue) {
         refused.push({index,issue});
         continue;
@@ -699,6 +717,7 @@ export async function refreshPrinciplesForProfile(
     const citedIds=new Set(valid.flatMap(row=>row.citedSignalIds));
     const groundingInput: PrincipleGroundingInput = {preferredLocale,signals:distillInput.signals.filter(row=>citedIds.has(row.id)).map(row=>({id:row.id,statement:row.statement})),
       candidates:valid.map((row,index)=>({id:`candidate-${index}`,statement:row.statement,citedSignalIds:row.citedSignalIds,
+        ...(row.over?{over:row.over}:{}),...(row.unless?{unless:row.unless}:{}),
         ...(row===firstCandidate?{firstPrinciple:true as const,
           ...(firstDirect?{directEvidence:{sourceNumber:firstDirect.sourceNumber,quote:firstDirect.quote}}:{})}:{})}))};
     const exposed=await addGroundingOriginals(db, revision, evidence, groundingInput,firstOriginals??[],firstDirect);
@@ -726,7 +745,12 @@ export async function refreshPrinciplesForProfile(
     proposed:distilled.candidates.length,voiceRefused:voiceCounts(refused),repaired:repairRefused!==null,
     refusedFirstPass:refused.length,repairNotes:repairedCount,refusedAfterRepair:repairRefused?.length??0,
     ...(repairRefused?{repairRefused:voiceCounts(repairRefused)}:{}),dropped:result.dropped,
-    standing:valid.map(row=>({citedSignalIds:row.citedSignalIds,saveIds:[...new Set(row.citedSignalIds.flatMap(id=>shownSaves.get(id)?.saveIds??[]))]}))}));
+    standing:valid.map(row=>({citedSignalIds:row.citedSignalIds,saveIds:[...new Set(row.citedSignalIds.flatMap(id=>shownSaves.get(id)?.saveIds??[]))],
+      /* SHADOW, NOT A GATE YET: whether the theme the rule cites has lasted
+         (ENDURING in `signal-trajectory.ts`), logged beside the person's
+         verdicts so the bar is calibrated before it may refuse a principle. */
+      endurance:(({episodes,returns,spanDays,enduring})=>({episodes,returns,spanDays:Math.round(spanDays),enduring}))(
+        enduranceOf(row.citedSignalIds.flatMap(id=>evidence.get(id)?.evidenceAt??[])))}))}));
   if(valid.some(candidate=>candidate!==firstCandidate))valid=valid.filter(candidate=>candidate!==firstCandidate);
   const useFirst=valid[0]!==undefined&&valid[0]===firstCandidate;
   if (valid.length === 0) {

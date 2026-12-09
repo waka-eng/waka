@@ -2,7 +2,10 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): the model provider's `reactToSave`
  * (the one outside call, a recorded fake: no live model) and the route's
- * `authMiddleware` (a fixture owner). The save, the job, the queue drain,
+ * `authMiddleware` (a fixture owner), the question's one-in-ten holdout
+ * (pinned, since save ids are random), and for the echo cases the search by
+ * meaning (`findEchoes`: a fake that names which older saves sit near, since
+ * vectors need a live embedding model). The save, the job, the queue drain,
  * the gates, the stored line, the reaction route, the forgetting trigger and
  * the chat opening all run on real disposable SQL. */
 import { randomUUID } from 'node:crypto';
@@ -15,6 +18,7 @@ import { drainBackgroundJobs, enqueueSaveReaction, settleReactionAfterFailedRead
 import { createInspirationsRoutes } from '../routes/inspirations.js';
 import { loadSaveReactionInput, readUnsaidReaction, writeSaveReaction } from './save-reactions.js';
 import { gateSaveReaction, lineIsKorean } from './save-reaction-gates.js';
+import { setAskHoldoutForTests } from './save-ask-budget.js';
 import { enrichAttachment } from './signal-enrichment.js';
 import { prepareConversationOpening, projectConversationOpening, resolveConversationOpening } from './conversation-opening.js';
 
@@ -49,10 +53,13 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   await t.truncateAll(); react.mockReset();
+  /* Save ids are random here, so the one-in-ten holdout is pinned off; the
+     case about it pins it on. */
+  setAskHoldoutForTests(() => false);
   /* Only the reaction is under test; every other job the save asks for waits. */
   setDefaultModelProviderForTests(provider as unknown as ModelProvider);
 });
-afterAll(async () => { setDefaultModelProviderForTests(null); process.env.DB_CONNECTION_URL = originalUrl; await t?.cleanup(); });
+afterAll(async () => { setDefaultModelProviderForTests(null); setAskHoldoutForTests(null); process.env.DB_CONNECTION_URL = originalUrl; await t?.cleanup(); });
 
 async function person(locale: 'en-US' | 'ko-KR' = 'en-US') {
   const [account] = await t.sql`INSERT INTO accounts(email) VALUES (${`react-${++sequence}@example.test`}) RETURNING id`;
@@ -95,7 +102,68 @@ describe('a save gets one line back', () => {
     expect(pass.failed).toBe(0);
     expect(react).toHaveBeenCalledTimes(1);
     expect(react.mock.calls[0]![0].save.material).toContain('their words: A studio with one chair in it');
-    expect(await p.reaction(id)).toEqual({ phase: 'ready', line: 'A one-chair studio. Small on purpose?', connectsTo: [] });
+    expect(await p.reaction(id)).toEqual({ phase: 'ready', line: 'A one-chair studio. Small on purpose?', connectsTo: [], ask: null });
+  });
+
+  it('asks one question only when it passes, and one press keeps the pick as a reflection (founder, 2026-12-06)', async () => {
+    const p = await person();
+    react.mockResolvedValue({ line: 'A whole studio for one chair.', connectsTo: [], readings: ['The single chair', 'Renting by the hour'],
+      ask: { question: 'The single chair, or renting it by the hour?', options: ['The single chair', 'Renting by the hour'] } });
+    const id = await p.saveWords('A studio with one chair in it, rented by the hour.');
+    await runReactions();
+    expect(await p.reaction(id)).toEqual({ phase: 'ready', line: 'A whole studio for one chair.', connectsTo: [],
+      ask: { question: 'The single chair, or renting it by the hour?', options: ['The single chair', 'Renting by the hour'] } });
+    const answer = (pick: number) => p.app.request(`/api/inspirations/${id}/reaction/answer`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pick }) });
+    expect((await answer(5)).status).toBe(400);
+    const first = await answer(1);
+    expect(first.status).toBe(201);
+    const [reflection] = await t.sql`SELECT question, answer, skipped FROM reflections WHERE inspiration_id=${id}`;
+    expect(reflection).toEqual({ question: 'The single chair, or renting it by the hour? [The single chair / Renting by the hour]', answer: 'Renting by the hour', skipped: false });
+    const [derive] = await t.sql`SELECT count(*)::int AS n FROM background_jobs WHERE type='derive_signals' AND payload->>'inspirationId'=${id} AND status='pending'`;
+    expect(derive?.n).toBeGreaterThan(0);
+    /* Answered once: closed, and a second press changes nothing. */
+    expect(await p.reaction(id)).toEqual({ phase: 'ready', line: 'A whole studio for one chair.', connectsTo: [], ask: null });
+    expect((await answer(0)).status).toBe(409);
+    const [{ n }] = await t.sql`SELECT count(*)::int AS n FROM reflections WHERE inspiration_id=${id}`;
+    expect(n).toBe(1);
+  });
+
+  /* RARITY IS CODE (journeys audit M3q): a question that passed its gate is
+     still held back by the budget, and the readings are kept either way. */
+  it('holds a passing question back when code says not now, and keeps the readings either way', async () => {
+    const p = await person();
+    const asking = { line: 'A whole studio for one chair.', connectsTo: [], readings: ['The single chair', 'Renting by the hour'],
+      ask: { question: 'The single chair, or renting it by the hour?', options: ['The single chair', 'Renting by the hour'] } };
+    react.mockResolvedValue(asking);
+    const first = await p.saveWords('A studio with one chair in it, rented by the hour.');
+    await runReactions();
+    expect((await p.reaction(first) as { ask?: unknown }).ask).not.toBeNull();
+    /* The very next save, minutes later: too soon after a question. */
+    const second = await p.saveWords('Another studio, one chair, rented by the hour.');
+    await runReactions();
+    expect(await p.reaction(second)).toEqual({ phase: 'ready', line: 'A whole studio for one chair.', connectsTo: [], ask: null });
+    const rows = await t.sql`SELECT inspiration_id, question, readings, ask_withheld FROM save_reactions WHERE profile_id=${p.profileId} ORDER BY created_at`;
+    expect(rows.map(row => [row.inspiration_id, row.question !== null, row.readings, row.ask_withheld])).toEqual([
+      [first, true, ['The single chair', 'Renting by the hour'], null],
+      [second, false, ['The single chair', 'Renting by the hour'], 'spacing'],
+    ]);
+    /* In the holdout, never asked, and said so. */
+    setAskHoldoutForTests(() => true);
+    for (let i = 0; i < 6; i += 1) await save(p.profileId, `Filler save ${i}`, new Date(Date.now() - (i + 1) * 3600_000).toISOString());
+    const third = await p.saveWords('A third studio with one chair, rented by the hour.');
+    await runReactions();
+    const [held] = await t.sql`SELECT question, ask_withheld FROM save_reactions WHERE inspiration_id=${third}`;
+    expect(held).toEqual({ question: null, ask_withheld: 'holdout' });
+  });
+
+  it('asks nothing when the question fails its gate, and keeps the line', async () => {
+    const p = await person();
+    react.mockResolvedValue({ line: 'A whole studio for one chair.', connectsTo: [], readings: [],
+      ask: { question: 'Why did you save the studio?', options: ['The chair', 'The hours'] } });
+    const id = await p.saveWords('A studio with one chair in it, rented by the hour.');
+    await runReactions();
+    expect(await p.reaction(id)).toEqual({ phase: 'ready', line: 'A whole studio for one chair.', connectsTo: [], ask: null });
+    expect((await p.app.request(`/api/inspirations/${id}/reaction/answer`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pick: 0 }) })).status).toBe(409);
   });
 
   it('runs before the other work the same save asked for, since the bubble is waiting on it', async () => {
@@ -117,7 +185,9 @@ describe('a save gets one line back', () => {
     const now = await save(p.profileId, 'Leaving the studio job to build the app.', '2026-11-28T09:00:00Z');
     const loaded = await loadSaveReactionInput(t.db as never, p.profileId, now);
     expect(loaded?.input.recent.map(row => row.id)).toEqual(older.slice(1, 9).reverse());
-    expect(loaded?.input.recent[0]).toEqual({ id: older[8], savedOn: '2026-10-18', excerpt: 'Earlier save number 8' });
+    /* Six weeks back: old enough to have been forgotten, so it carries the
+       words for when (an echo's words, never a date). */
+    expect(loaded?.input.recent[0]).toEqual({ id: older[8], savedOn: '2026-10-18', excerpt: 'Earlier save number 8', ago: { en: 'about a month ago', ko: '한 달쯤 전' } });
     expect(loaded?.input.save.savedOn).toBe('2026-11-28');
   });
 
@@ -128,7 +198,7 @@ describe('a save gets one line back', () => {
     const now = await save(p.profileId, 'Another founder story about leaving to build.', '2026-11-28T12:00:00Z');
     react.mockResolvedValue({ line: "Another one about leaving to build. That's the third.", connectsTo: [b, a] });
     expect(await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: now })).toBe('written');
-    expect(await p.reaction(now)).toEqual({ phase: 'ready', line: "Another one about leaving to build. That's the third.", connectsTo: [b, a] });
+    expect(await p.reaction(now)).toEqual({ phase: 'ready', line: "Another one about leaving to build. That's the third.", connectsTo: [b, a], ask: null });
   });
 
   /* "Close to" opens the cited save (2026-11-30). The triggers already
@@ -143,8 +213,76 @@ describe('a save gets one line back', () => {
     const now = await save(p.profileId, 'Another founder story about leaving to build.', '2026-11-28T12:00:00Z');
     await t.sql`UPDATE inspirations SET memory_excluded_at=now() WHERE id=${c}`;
     await t.sql`INSERT INTO save_reactions (profile_id, inspiration_id, line, connects_to) VALUES (${p.profileId}, ${now}, 'Another one about leaving to build.', ${[c, randomUUID(), b]}::uuid[])`;
-    expect(await p.reaction(now)).toEqual({ phase: 'ready', line: 'Another one about leaving to build.', connectsTo: [b] });
+    expect(await p.reaction(now)).toEqual({ phase: 'ready', line: 'Another one about leaving to build.', connectsTo: [b], ask: null });
     expect((await readUnsaidReaction(t.db as never, p.profileId, new Date('2026-11-28T13:00:00Z')))?.connectsTo).toEqual([b]);
+  });
+
+  /* AN ECHO ACROSS TIME (founder, 2026-12-06: "time axis is sooo
+     important"). The reaction sees beyond the last eight: an older save near
+     this one by meaning is offered with how long ago in words. It may be said
+     to have COME BACK only when nothing like it was saved in between while
+     the person kept saving other things (the research's top-ranked moment);
+     otherwise only that this sits close to it. */
+  it('offers an older save beyond the eight as an echo, and says it came back only when the subject went quiet in between', async () => {
+    const p = await person();
+    const echo = await save(p.profileId, 'Cabin plans by the lake, one room and a stove.', '2026-09-20T12:00:00Z');
+    const fresh = await save(p.profileId, 'A cabin on a cliff, built in one room.', '2026-11-20T12:00:00Z');
+    for (let i = 0; i < 8; i += 1) await save(p.profileId, `Unrelated save ${i}`, `2026-10-${String(2 + i * 4).padStart(2, '0')}T12:00:00Z`);
+    const now = await save(p.profileId, 'Tiny cabin with one room and a wood stove.', '2026-11-28T12:00:00Z');
+    const at = (iso: string) => new Date(iso);
+    /* Last week's cabin sits near too: the subject never went quiet. */
+    const fedInBetween = vi.fn(async () => ({ older: [{ id: echo, createdAt: at('2026-09-20T12:00:00Z') }],
+      near: [{ id: fresh, createdAt: at('2026-11-20T12:00:00Z') }, { id: echo, createdAt: at('2026-09-20T12:00:00Z') }] }));
+    const loaded = await loadSaveReactionInput(t.db as never, p.profileId, now, fedInBetween);
+    expect(fedInBetween).toHaveBeenCalledWith(expect.objectContaining({ savedBefore: at('2026-11-07T12:00:00Z') }));
+    expect(loaded?.input.echoes).toEqual([{ id: echo, ago: { en: 'a couple of months ago', ko: '두어 달 전' }, excerpt: 'Cabin plans by the lake, one room and a stove.', cameBack: false }]);
+    expect(loaded?.input.recent.map(row => row.id)).not.toContain(echo);
+    react.mockResolvedValue({ line: 'The one room cabin is back, like the one you saved a couple of months ago.', connectsTo: [echo] });
+    expect(await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: now, findEchoes: fedInBetween })).toBe('refused');
+
+    /* Nothing like it since September, and plenty else saved: it came back. */
+    await t.sql`DELETE FROM inspirations WHERE id=${fresh}`;
+    const wentQuiet = async () => ({ older: [{ id: echo, createdAt: at('2026-09-20T12:00:00Z') }], near: [{ id: echo, createdAt: at('2026-09-20T12:00:00Z') }] });
+    expect((await loadSaveReactionInput(t.db as never, p.profileId, now, wentQuiet))?.input.echoes?.[0]?.cameBack).toBe(true);
+    expect(await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: now, findEchoes: wentQuiet })).toBe('written');
+    expect(await p.reaction(now)).toEqual({ phase: 'ready', line: 'The one room cabin is back, like the one you saved a couple of months ago.', connectsTo: [echo], ask: null });
+  });
+
+  it('drops a sentence that says how long ago in words of its own, or claims a return that was not one', async () => {
+    const p = await person();
+    const echo = await save(p.profileId, 'Cabin plans by the lake, one room and a stove.', '2026-09-20T12:00:00Z');
+    for (let i = 0; i < 8; i += 1) await save(p.profileId, `Unrelated save ${i}`, `2026-10-${String(2 + i * 4).padStart(2, '0')}T12:00:00Z`);
+    const now = await save(p.profileId, 'Tiny cabin with one room and a wood stove.', '2026-11-28T12:00:00Z');
+    const found = [{ id: echo, createdAt: new Date('2026-09-20T12:00:00Z') }];
+    const loaded = (await loadSaveReactionInput(t.db as never, p.profileId, now, async () => ({ older: found, near: found })))!;
+    const gate = (line: string, connectsTo: string[], echoes = loaded.input.echoes) => gateSaveReaction({ line, anchor: 'cabin', connectsTo },
+      { ground: loaded.ground, recent: loaded.input.recent, echoes, earlierCount: 1 });
+    expect(gate('A cabin with one room. You saved one a year ago.', [echo])).toEqual({ line: 'A cabin with one room.', connectsTo: [] });
+    expect(gate('A cabin with one room. You saved one months ago.', [])).toEqual({ line: 'A cabin with one room.', connectsTo: [] });
+    expect(gate('The cabin came back from a couple of months ago.', [echo])).toEqual({ line: 'The cabin came back from a couple of months ago.', connectsTo: [echo] });
+    /* An echo that was not a return keeps the weaker, true claim only. */
+    const notReturned = loaded.input.echoes!.map(row => ({ ...row, cameBack: false }));
+    expect(gate('A cabin with one room. It came back from a couple of months ago.', [echo], notReturned)).toEqual({ line: 'A cabin with one room.', connectsTo: [] });
+    expect(gate('This cabin sits close to one from a couple of months ago.', [echo], notReturned)).toEqual({ line: 'This cabin sits close to one from a couple of months ago.', connectsTo: [echo] });
+    /* With no search at all, nothing older is offered and the line is written from the recent saves. */
+    expect((await loadSaveReactionInput(t.db as never, p.profileId, now))?.input.echoes).toEqual([]);
+  });
+
+  /* Few saves yet: the old one is among the recent ones, and it may still
+     be said to sit close to the one from then, in the same words (not to
+     have come back: too little was saved to tell a return). */
+  it('gives a recent save older than a forgetting the same words for when', async () => {
+    const p = await person();
+    const old = await save(p.profileId, 'Cabin plans by the lake, one room and a stove.', '2026-09-20T12:00:00Z');
+    const near = await save(p.profileId, 'A wood stove in a small kitchen.', '2026-11-25T12:00:00Z');
+    const now = await save(p.profileId, 'Tiny cabin with one room and a wood stove.', '2026-11-28T12:00:00Z');
+    const loaded = (await loadSaveReactionInput(t.db as never, p.profileId, now))!;
+    expect(loaded.input.recent).toEqual([
+      { id: near, savedOn: '2026-11-25', excerpt: 'A wood stove in a small kitchen.' },
+      { id: old, savedOn: '2026-09-20', excerpt: 'Cabin plans by the lake, one room and a stove.', ago: { en: 'a couple of months ago', ko: '두어 달 전' } },
+    ]);
+    expect(gateSaveReaction({ line: 'The cabin sits close to one from a couple of months ago.', anchor: 'cabin', connectsTo: [old] },
+      { ground: loaded.ground, recent: loaded.input.recent, echoes: loaded.input.echoes, earlierCount: 2 })?.connectsTo).toEqual([old]);
   });
 
   it('drops an invented count but keeps the rest of the line', async () => {
@@ -291,7 +429,7 @@ describe('a screenshot or a link saved without words', () => {
     react.mockResolvedValue({ line: 'A studio with one chair. Wanting to work alone?', connectsTo: [] });
     await runReactions();
     expect(react.mock.calls[0]![0].save.material).toContain('image words: Rent a studio with one chair');
-    expect(await p.reaction(s.id)).toEqual({ phase: 'ready', line: 'A studio with one chair. Wanting to work alone?', connectsTo: [] });
+    expect(await p.reaction(s.id)).toEqual({ phase: 'ready', line: 'A studio with one chair. Wanting to work alone?', connectsTo: [], ask: null });
   });
 
   it('asks once the link is read, from its title and page', async () => {
@@ -444,7 +582,7 @@ describe('a line that landed after they moved on (founder, 2026-11-28)', () => {
     await reacted(p, 'A studio with one chair.', 'One chair. Small on purpose?', hoursAgo(3));
     const newer = await reacted(p, 'A garden of herbs on a fire escape.', 'Herbs on a fire escape. Which ones?', hoursAgo(1));
     /* `connectsTo` rides along (2026-11-30): home shows the cited save as "Close to". */
-    expect(await unsaid(p)).toEqual({ inspirationId: newer, line: 'Herbs on a fire escape. Which ones?', text: 'A garden of herbs on a fire escape.', connectsTo: [] });
+    expect(await unsaid(p)).toEqual({ inspirationId: newer, line: 'Herbs on a fire escape. Which ones?', text: 'A garden of herbs on a fire escape.', connectsTo: [], ask: null });
     expect((await said(p, newer)).status).toBe(200);
     expect(await unsaid(p), 'an older line came back after the newest was said').toBeNull();
     expect(await unsaid(p), 'a said line repeated').toBeNull();

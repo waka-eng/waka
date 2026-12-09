@@ -407,6 +407,11 @@ export interface PrincipleDistillSignal {
   firstEvidenceAt: Date | null;
   lastEvidenceAt: Date | null;
   tomAppearances: number;
+  /** THE TIME AXIS (`signal-trajectory.ts`): separate stretches the signal
+      was fed in, and how many times it came back after going quiet while
+      the person kept saving other things. Endurance, not volume. */
+  episodes?: number;
+  returns?: number;
 }
 
 export interface DistillPrinciplesInput {
@@ -435,6 +440,12 @@ export interface PrincipleCandidate {
   type: PrincipleType;
   citedSignalIds: string[];
   directEvidence?: FirstPrincipleDirectEvidence;
+  /** What the rule is chosen over, as the cited saves or signals show it;
+   * null when they show no passed-over option and the rule stays one-sided.
+   * Absent from replies written before the trade-off form (audit P0-5). */
+  over?: string | null;
+  /** An exception a cited save shows, or null. */
+  unless?: string | null;
 }
 
 export interface FirstPrincipleDirectEvidence {
@@ -449,7 +460,9 @@ export interface DistillPrinciplesResult {
 export interface PrincipleGroundingInput {
   preferredLocale: SupportedLocale;
   signals: Array<{id:string;statement:string}>;
-  candidates: Array<{id:string;statement:string;citedSignalIds:string[];firstPrinciple?:true;directEvidence?:FirstPrincipleDirectEvidence}>;
+  candidates: Array<{id:string;statement:string;citedSignalIds:string[];firstPrinciple?:true;directEvidence?:FirstPrincipleDirectEvidence;
+    /** The passed-over option the guide names, for the grounding check. */
+    over?:string;unless?:string}>;
   originals?: Array<{
     signalIds: string[];
     sourceNumber?: number;
@@ -610,7 +623,14 @@ export interface SaveReactionInput {
   /** The save, rendered as plain labelled material (`renderSaveMaterial`). */
   save: { id: string; savedOn: string; material: string };
   /** The person's saves before it, newest first, at most eight short excerpts. */
-  recent: Array<{ id: string; savedOn: string; excerpt: string }>;
+  recent: Array<{ id: string; savedOn: string; excerpt: string; ago?: { en: string; ko: string } }>;
+  /** OLDER saves nearest this one by meaning (`save-echoes.ts`): what may
+      have come back after going quiet. `ago` is how long ago, in words code
+      chose; the line may say when only with those words. */
+  echoes?: Array<{ id: string; ago: { en: string; ko: string }; excerpt: string;
+    /** It went quiet since, while the person saved other things (`cameBack`):
+        only then may the line say it came back. */
+    cameBack: boolean }>;
   /** How many saves this profile made before this one (all of them, read or
       not): what "one of their first saves" is decided from. */
   earlierCount: number;
@@ -620,8 +640,15 @@ export interface SaveReactionResult {
   /** One to four words copied exactly from the save's material: the thing
       the line is about. A line with no valid anchor is dropped. */
   anchor: string;
-  /** Ids from `recent` the line notices a connection with; empty when it speaks of the save alone. */
+  /** Ids from `recent` or `echoes` the line notices a connection with; empty when it speaks of the save alone. */
   connectsTo: string[];
+  /** The readings of WHY this save may have moved them that the model held
+      apart: grounded guesses, never shown as such (founder, 2026-12-06). */
+  readings?: string[];
+  /** ONE question that would tell those readings apart, with each reading
+      as a one-press option, or null when the readings do not genuinely
+      diverge. `gateSaveReactionAsk` decides whether it is asked. */
+  ask?: { question: string; options: string[] } | null;
 }
 
 export interface ReviewQuestionInput {

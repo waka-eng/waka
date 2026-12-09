@@ -104,6 +104,53 @@ describe('their nouns, in Korean and without names', () => {
   });
 });
 
+describe('a grounded trade-off (audit P0-5)', () => {
+  const commute = ['I take the stairs at work, never the lift, so I can think.', 'The walk to the station is the only time my head is quiet.'];
+
+  it('keeps "X over Y" when Y is something their saves show them passing over', () => {
+    expect(principleVoiceIssue('Take the stairs over the lift when the meeting can wait.', commute, 'en-US', { over: 'the lift' })).toBeNull();
+    expect(principleVoiceIssue('Walk to the station rather than take the lift down to a cab.', commute, 'en-US', { over: 'the lift' })).toBeNull();
+  });
+
+  it('refuses a named option the statement does not set against the rule', () => {
+    expect(principleVoiceIssue('Prefer the stairs.', commute, 'en-US', { over: 'the lift' })).toEqual({ reason: 'no_alternative' });
+    // a contrast marker alone is not enough: Y must be named in the statement
+    expect(principleVoiceIssue('Prefer the stairs over anything else.', commute, 'en-US', { over: 'the lift' })).toEqual({ reason: 'no_alternative' });
+  });
+
+  it('refuses an option that is only the preferred one negated, or too long to be one option', () => {
+    expect(principleVoiceIssue('Take the stairs over not taking the stairs.', commute, 'en-US', { over: 'not taking the stairs' }))
+      .toEqual({ reason: 'no_alternative' });
+    const long = 'the lift that runs from the lobby to the top floor every few minutes all day long';
+    expect(principleVoiceIssue(`Take the stairs over ${long}.`, commute, 'en-US', { over: long })).toEqual({ reason: 'no_alternative' });
+  });
+
+  it('refuses an invented alternative: one nothing behind the rule shows', () => {
+    expect(principleVoiceIssue('Take the stairs over the escalator.', commute, 'en-US', { over: 'the escalator' }))
+      .toEqual({ reason: 'ungrounded_alternative' });
+    expect(principleVoiceIssue('Take the stairs, unless the elevator is empty.', commute, 'en-US', { unless: 'the elevator is empty' }))
+      .toEqual({ reason: 'ungrounded_alternative' });
+  });
+
+  it('grounds the alternative in the cited signal statements too', () => {
+    const signals = ['You keep choosing the stairs over the escalator.'];
+    expect(principleVoiceIssue('Take the stairs over the escalator.', commute, 'en-US', { over: 'the escalator', signalStatements: signals })).toBeNull();
+  });
+
+  it('leaves a one-sided rule as it was when no passed-over option is grounded', () => {
+    expect(principleVoiceIssue('Prefer the stairs.', commute, 'en-US', { over: null })).toBeNull();
+    expect(principleVoiceIssue('Prefer the stairs.', commute, 'en-US')).toBeNull();
+  });
+
+  it('holds Korean contrasts to the same rules', () => {
+    const ko = ['회사에서는 엘리베이터 대신 계단을 올라요.', '역까지 걷는 길이 제일 조용해요.'];
+    expect(principleVoiceIssue('바쁘지 않은 날엔 엘리베이터보다 계단을 먼저 올라 보기.', ko, 'ko-KR', { over: '엘리베이터' })).toBeNull();
+    expect(principleVoiceIssue('계단을 올라 보기.', ko, 'ko-KR', { over: '엘리베이터' })).toEqual({ reason: 'no_alternative' });
+    expect(principleVoiceIssue('에스컬레이터보다 계단을 먼저 올라 보기.', ko, 'ko-KR', { over: '에스컬레이터' })).toEqual({ reason: 'ungrounded_alternative' });
+    expect(principleVoiceIssue('계단을 올라 보기.', ko, 'ko-KR', { over: null })).toBeNull();
+  });
+});
+
 describe('principleRepairNote', () => {
   it('says what to change in plain words, with no dash, quoting only the candidate', () => {
     const notes = [
@@ -111,8 +158,15 @@ describe('principleRepairNote', () => {
       principleRepairNote(1, { reason: 'stock_phrase', tokens: ['Stay true to yourself'] }),
       principleRepairNote(2, { reason: 'dash' }),
       principleRepairNote(0, { reason: 'korean_style', tokens: ['오릅니다'] }),
+      principleRepairNote(1, { reason: 'no_alternative' }),
+      principleRepairNote(2, { reason: 'ungrounded_alternative' }),
     ];
     expect(notes[0]).toMatch(/^Candidate 1: It names nothing from their saves/);
+    // the trade-off notes name only the candidate number, and always leave
+    // the one-sided rule as the way out rather than an invented option
+    expect(notes[4]).toMatch(/^Candidate 2: Say the option it beats plainly/);
+    expect(notes[5]).toMatch(/^Candidate 3: Its passed-over option or exception is not in their saves/);
+    for (const note of notes.slice(4)) expect(note).toContain('keep the rule one-sided');
     expect(notes[1]).toContain('Change exactly: "Stay true to yourself".');
     for (const note of notes) expect(usesDash(note)).toBe(false);
   });

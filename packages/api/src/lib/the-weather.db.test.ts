@@ -94,8 +94,8 @@ describe("the weather is a view of the record", () => {
     const lines = sentencesOf(weather);
 
     expect(lines).toContain("two days ago: you saved 2 inspirations");
-    expect(lines).toContain("two days ago: a new signal was spoken");
-    expect(lines).toContain("two days ago: a signal found another memory behind it");
+    expect(lines).toContain("two days ago: a new pattern began to form");
+    expect(lines).toContain("two days ago: a pattern found another inspiration behind it");
     expect(lines).toContain(
       "yesterday: refused a candidate because it was too close to what you dismissed",
     );

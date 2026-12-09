@@ -79,6 +79,7 @@ import {fence} from '../lib/prompt-fence.js';
 import {KOREAN_BANNED_WORDS,breaksKoreanStyle,usesDash,usesStockPhrase} from '../lib/top-of-mind-quality.js';
 import {MAX_INSPIRATION_ATTACHMENTS} from '../lib/inspiration-attachment-input.js';
 import {FIRST_PRINCIPLE_DIRECT_QUOTE_MIN,FIRST_PRINCIPLE_EXCERPT_LIMITS,PRINCIPLE_COMPARISON_LIMITS,PRINCIPLE_DISTILL_CONTEXT_MAX,PRINCIPLE_GROUNDING_LIMITS,PRINCIPLE_INPUT_LIMITS,PRINCIPLE_SAVE_LIMITS,renderPrincipleDistillContext,renderPrincipleGroundingContext} from '../lib/principle-input.js';
+import {PRINCIPLE_OVER_MAX_CHARS} from '../lib/principle-quality.js';
 
 import { topOfMindEntryTypeValues } from "../db/index.js";
 import {callOpenRouter,GOOGLE_AI_STUDIO_ROUTING} from '../lib/openrouter-http.js';
@@ -302,6 +303,12 @@ rather than a clinician's.
 Ground every statement. Quote a verbatim span from the capture, its
 reflections, or its attachment context that shows why you named it. If you
 cannot quote a span, leave the quote out rather than inventing one.
+
+A reflection whose question ends with options in square brackets was
+answered with one press among readings WAKA suggested. It tells you which
+reading of this capture is theirs, so prefer that reading, but it is their
+nod, not their words: never quote the picked option as a pattern on its own,
+and never state more than the capture and that pick together show.
 Write any reason in the same language as the statement; keep quotes in their
 original source language.
 
@@ -1694,8 +1701,17 @@ This does not turn one originating event or copied external advice into
 independent choices; those remain insufficient.
 Current entries are context, not independent evidence. Cite only signals
 that actually support this particular rule; do not combine unrelated themes
-or add irrelevant citations to reach three. Do not invent a trade-off or
-requirement absent from those signals.
+or add irrelevant citations to reach three.
+
+State what the rule beats, when the person's own material shows it. Name the
+option it is chosen over only when it is visible in the cited saves or
+signal statements: something they passed over, turned down, or chose
+against. Then write the rule as "X over Y" or "X rather than Y" (or
+"before X, Y"), and put Y alone, short, in over. When nothing cited shows a
+passed-over option, set over to null and keep the rule one-sided. Never
+invent an alternative, a cost, an exception or a motive, and never use a
+default most people would take as the alternative. Set unless only when a
+cited save shows the exception, otherwise null.
 
 Do not restate a principle the person already holds (the standing set is
 provided). Zero candidates is a correct answer when no shared choice rule
@@ -1727,7 +1743,9 @@ const FIRST_PRINCIPLE_DISTILL_RULE = `
 For the first Principle, state one practical default the person can use the
 next time the supported situation comes up. Say what to choose, prefer, or
 try when that situation occurs. Do not invent a reason or turn a narrow
-preference into a rule for the rest of the person's life.
+preference into a rule for the rest of the person's life. If a cited save
+shows the option they chose against, you may say "X over Y" and put Y in
+over; otherwise over is null. Never invent the alternative.
 ${FIRST_PRINCIPLE_EVIDENCE_RULE}
 Cite the strongest two distinct signals from independent saves when both
 support the same default. Inference always requires two independent saves.
@@ -1783,8 +1801,12 @@ function principleDistillResponseSchema(first: boolean, firstOnly: boolean): Res
       items: { type: "STRING" },
       ...(firstOnly ? { minItems: 2, maxItems: 2 } : {}),
     },
+    over: { type: "STRING", nullable: true, maxLength: PRINCIPLE_OVER_MAX_CHARS,
+      description: "The option the rule is chosen over, as the cited saves show it; null when none is shown." },
+    unless: { type: "STRING", nullable: true, maxLength: PRINCIPLE_OVER_MAX_CHARS,
+      description: "An exception a cited save shows; null otherwise." },
   };
-  const required = ["statement", "type", "citedSignalIds"];
+  const required = ["statement", "type", "citedSignalIds", "over"];
   const regular: ResponseSchema = {type:"OBJECT",properties,required};
   const direct: ResponseSchema = {type:"OBJECT",properties:{
     ...properties,
@@ -1837,12 +1859,21 @@ export function parseDistilledPrinciples(payload: unknown, input?: Pick<DistillP
     const proof = direct === undefined ? undefined : firstPrincipleDirectEvidence.safeParse(direct);
     if (input?.firstPrinciple && (new Set(cited).size!==cited.length ||
       (proof ? !proof.success||cited.length!==1 : cited.length<2||(!input.ordinaryAvailable&&cited.length!==2)))) return [];
+    /* the trade-off: kept as given when present, so the gate can judge it;
+       an absent key (an older reply) stays absent */
+    const contrast = (key: 'over' | 'unless') => {
+      if (!(key in item)) return {};
+      const value = (item as Record<string, unknown>)[key];
+      return { [key]: typeof value === 'string' && value.trim() ? value.trim() : null };
+    };
     return [
       {
         statement: statement.trim(),
         type: type === "value" || type === "stance" ? type : "maxim",
         citedSignalIds: cited,
         ...(proof?.success?{directEvidence:proof.data}:{}),
+        ...contrast('over'),
+        ...contrast('unless'),
       },
     ];
   });
@@ -1869,8 +1900,12 @@ narrows the guide. A partial excerpt does not prove that omitted facts are absen
 A capture and its reflection are one source, and repeated copies do not add choices.
 Return one supported boolean for every candidate ID. Do not rewrite a guide.
 A useful abstraction is allowed, but every substantive part must follow from
-the cited choices. Reject an added motive, cause, routine, trade-off, cost,
+the cited choices. Reject an added motive, cause, routine, cost, exception,
 requirement, stronger certainty, or wider scope that those words do not support.
+A guide may name the option it is chosen over (over) or an exception (unless).
+Each must be visible in a cited statement or excerpt as something the person
+passed over, turned down, chose against, or excepted. Reject the guide when
+either is invented, or is only a default other people take.
 For example a preference for flexibility does not support accepting more
 expense or effort. Compatible but unrelated themes do not establish a shared
 rule. Each cited statement must contribute, not pad the minimum citation count.
@@ -1890,8 +1925,10 @@ guide for a recurring choice. Preserve their scope and level of commitment.
 Reject an isolated quote in someone else's voice, an aspiration, or a one-time
 task. An unrelated save does not corroborate a direct statement.
 ${FIRST_PRINCIPLE_EVIDENCE_RULE}
-Reject added motives, trade-offs, requirements, certainty, or wider scope
-that the evidence does not support. If the evidence is uncertain or the person
+Reject added motives, requirements, certainty, or wider scope that the
+evidence does not support. A named passed-over option (over) must be visible
+in the cited save as something the person chose against; reject an invented
+one. If the evidence is uncertain or the person
 has not endorsed a recurring choice, set supported to false. Return one
 supported boolean for each candidate ID. Do not rewrite a candidate or return
 prose.
@@ -2232,9 +2269,13 @@ export const SAVE_REACTION_SYSTEM_INSTRUCTION = [
   "Use the save's own nouns: name a concrete thing, place, person, act or phrase that is in the save. Never a line that would fit any save, such as 'Nice find' or 'Interesting'.",
   "Return in anchor the one to four words, copied exactly from the save as written there (in its language), that the line is about. Use them in the line, or translate them into the person's language.",
   "If a recent save shares the same subject, repeats it, or clearly contrasts with it, you may notice that, briefly, and cite those saves in connectsTo. Otherwise react to the save alone and return connectsTo as [].",
-  "Only count what is shown. If you say a number, write it as a word ('the third', 'twice', 세 번째), never as digits, and it must equal the cited saves plus this one. Never name a month or a date. Never call it their first or only save about something unless you are told this is their first save. Never claim a pattern from one save.",
+  "An older save, when one is listed, was found because it sits close to this one in meaning, from long enough ago that it may have been forgotten. If it is truly about the same thing, that is the best line you can say. When it is marked 'nothing like it since', notice that it came back; otherwise never say it came back or returned, only that this sits close to the one they saved then. Say when with exactly the words given for it, as an older save or an earlier one that carries them (such as 'a couple of months ago' or '두어 달 전'), and cite it in connectsTo. Name the thing that returned, in the save's own nouns. If the closeness is loose, ignore it.",
+  "Only count what is shown. If you say a number, write it as a word ('the third', 'twice', 세 번째), never as digits, and it must equal the cited saves plus this one. Never name a month or a date, and never say how long ago anything was except with the words given for a save. Never call it their first or only save about something unless you are told this is their first save. Never claim a pattern from one save.",
   "Never invent facts: no events, people, actions or feelings that the saves do not state. Saving something is attention, not agreement or a plan. No horoscope lines about who they are, what they value or what they need.",
-  "You may end with one short question that invites them to say more. Plain, everyday words. No praise, advice or diagnosis.",
+  "The line is a reaction, not a question. No praise, advice or diagnosis.",
+  "Then think about WHY this save may have moved them. In readings, write two to four different guesses, each naming a different specific thing in the save that could be what caught them (its maker, its craft, a detail, a feeling, a situation it shows, a contrast with their recent saves). Each guess is a short phrase in the person's language, a few words, grounded in the save. Never a trait, a value or a claim about who they are.",
+  "Ask ONLY when those readings genuinely diverge, meaning knowing which one is theirs would change what this save says about them, and the save alone cannot tell. Otherwise return ask as null. Asking nothing is a good answer: a weak question is worse than none.",
+  "When you ask: ask is {question, options}. The question is short (English at most 70 characters, Korean at most 50), names something concrete from the save, and asks them to pick between the readings, like 'The quiet of the room, or who built it?'. Never ask why they saved it, what they think, how it makes them feel, or to tell you more. options are two or three of your readings, each at most 32 characters, as short phrases they can pick with one press, in the same language as the question. No numerals, no dashes, no emoji.",
   "English: at most 110 characters. Korean: at most 70 characters, in friendly 해요 style, never 니다 endings, never 당신.",
   "When the save is a picture or a link, react to what it shows or says, naming something in it. Words in a screenshot or on a page are usually someone else's; saving them is attention, not their own statement. Never mention reading, describing or not being able to read it.",
   "Write in the language of the person's own words (their words and answers in the save). If they wrote none, use the preferred language. Never take the language from words inside a picture or on a page: those are someone else's.",
@@ -2245,16 +2286,26 @@ export const SAVE_REACTION_SYSTEM_INSTRUCTION = [
 ].join("\n");
 
 const saveReactionResponseSchema: ResponseSchema = {
-  type: "OBJECT", required: ["line", "anchor", "connectsTo"],
+  type: "OBJECT", required: ["line", "anchor", "connectsTo", "readings", "ask"],
   properties: {
     line: { type: "STRING", minLength: 4, maxLength: 160 },
     anchor: { type: "STRING", minLength: 1, maxLength: 60, description: "One to four words copied exactly from the save, the thing the line is about" },
     connectsTo: { type: "ARRAY", items: { type: "STRING" }, maxItems: 3 },
+    readings: { type: "ARRAY", items: { type: "STRING", maxLength: 80 }, maxItems: 4, description: "Two to four different grounded guesses at what in the save caught them" },
+    ask: {
+      type: "OBJECT", nullable: true, required: ["question", "options"],
+      description: "One question that tells the readings apart, or null when they do not genuinely diverge",
+      properties: {
+        question: { type: "STRING", maxLength: 120 },
+        options: { type: "ARRAY", items: { type: "STRING", maxLength: 60 }, minItems: 2, maxItems: 3 },
+      },
+    },
   },
 };
 
 export function buildSaveReactionRequest(input: SaveReactionInput): GenerateContentRequest {
-  const recent = input.recent.slice(0, 8).map(row => fence(`earlier save ${row.id} (saved ${row.savedOn})`, row.excerpt.slice(0, 200))).join("\n");
+  const recent = input.recent.slice(0, 8).map(row => fence(`earlier save ${row.id} (saved ${row.savedOn}${row.ago ? `, ${row.ago.en} / ${row.ago.ko}` : ""})`, row.excerpt.slice(0, 200))).join("\n");
+  const echoes = (input.echoes ?? []).slice(0, 2).map(row => fence(`older save ${row.id} (saved ${row.ago.en} / ${row.ago.ko}${row.cameBack ? "; nothing like it since, while they saved other things" : ""})`, row.excerpt.slice(0, 200))).join("\n");
   return {
     systemInstruction: { parts: [{ text: SAVE_REACTION_SYSTEM_INSTRUCTION }] },
     contents: [{ role: "user", parts: [{ text: [
@@ -2263,8 +2314,9 @@ export function buildSaveReactionRequest(input: SaveReactionInput): GenerateCont
       fence("save", input.save.material.slice(0, 2_400)),
       ...(input.earlierCount === 0 ? ["This is their first save."] : input.earlierCount < 3 ? ["This is one of their first saves."] : []),
       ...(recent ? ["Their saves before it, newest first:", recent] : ["There is nothing earlier to connect with."]),
+      ...(echoes ? ["Older saves close to this one in meaning, from longer ago:", echoes] : []),
     ].join("\n\n") }] }],
-    generationConfig: { temperature: 0.5, maxOutputTokens: 200, responseMimeType: "application/json", responseSchema: saveReactionResponseSchema },
+    generationConfig: { temperature: 0.5, maxOutputTokens: 400, responseMimeType: "application/json", responseSchema: saveReactionResponseSchema },
   };
 }
 
@@ -2272,7 +2324,15 @@ export function buildSaveReactionRequest(input: SaveReactionInput): GenerateCont
 export function parseSaveReaction(payload: unknown): SaveReactionResult {
   const parsed = z.object({ line: z.string().trim().min(4).max(160), anchor: z.string().trim().min(1).max(60), connectsTo: z.array(z.string()).max(3) }).safeParse(payload);
   if (!parsed.success) throw new ModelDidNotAnswerError("save reaction");
-  return { line: parsed.data.line, anchor: parsed.data.anchor, connectsTo: parsed.data.connectsTo };
+  /* The question is optional twice over: a malformed one is dropped, never
+     the line it came with (`gateSaveReactionAsk` judges a well-formed one). */
+  const extra = z.object({
+    readings: z.array(z.string().trim().min(1).max(80)).max(4).optional(),
+    ask: z.object({ question: z.string().trim().min(4).max(120), options: z.array(z.string().trim().min(1).max(60)).min(2).max(3) }).nullable().optional(),
+  }).safeParse(payload);
+  const readings = extra.success ? extra.data.readings ?? [] : [];
+  const ask = extra.success ? extra.data.ask ?? null : null;
+  return { line: parsed.data.line, anchor: parsed.data.anchor, connectsTo: parsed.data.connectsTo, readings, ask };
 }
 
 export async function reactToSave(input: SaveReactionInput): Promise<SaveReactionResult> {

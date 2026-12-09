@@ -23,7 +23,7 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
-import { currentKeep, discardHeldAnswers, heldCount, holdAnswer, useHeldAnswersVersion } from "../../lib/onboarding-answers";
+import { answersLostOnReload, currentKeep, discardHeldAnswers, heldCount, holdAnswer, useHeldAnswersVersion } from "../../lib/onboarding-answers";
 import { useAuth } from "../../lib/auth-context";
 import { t } from "../../lib/locales";
 import { CreatureSlot } from "./CreatureStage";
@@ -44,11 +44,13 @@ export function Welcome(): JSX.Element {
   const location = useLocation();
   const [locale, setLocale] = useState<SupportedLocale>(readStoredLocale);
   /* WHAT THIS PAGE ALREADY HOLDS, in memory only (`onboarding-answers.ts`):
-     coming back to this screen in the same page resumes; a reload or a new
-     tab starts fresh. */
+     coming back to this screen in the same page resumes; a new tab starts
+     fresh, and a reload says plainly that the answers went with it. */
   const [held, setHeld] = useState(heldCount);
   const [phase, setPhase] = useState<Phase>(() => held >= ONBOARDING_QUESTIONS ? { kind: "remember" } : held > 0 ? { kind: "question", index: held } : { kind: "intro" });
   const [calling, setCalling] = useState(true);
+  /* A reload took the answers this tab held: said once, never silent. */
+  const [lost, setLost] = useState(() => held === 0 && answersLostOnReload());
   /* a fresh intro each time it is returned to (Not now), from its first beat */
   const [introKey, setIntroKey] = useState(0);
 
@@ -69,7 +71,22 @@ export function Welcome(): JSX.Element {
   const [asking, setAsking] = useState(false);
   const keep = currentKeep();
 
-  return <CreatureStage>{keep?.state === "for" ? waiting() : render()}</CreatureStage>;
+  return <CreatureStage>{keep?.state === "for" ? waiting() : lost ? lostThem() : render()}</CreatureStage>;
+
+  function lostThem(): JSX.Element {
+    const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+    return (
+      <main className="onb">
+        <div className="onb-stage onb-wait">
+          <CreatureSlot size="large" />
+          <p className="onb-hint" role="alert">{say("onboardingAnswersLost")}</p>
+          <button type="button" className="onb-go" onClick={() => { setLost(false); setIntroKey((key) => key + 1); setPhase({ kind: "intro" }); }}>
+            {say("worldSaveStartAgain")}
+          </button>
+        </div>
+      </main>
+    );
+  }
 
   function waiting(): JSX.Element {
     const say = (key: Parameters<typeof t>[1]) => t(locale, key);

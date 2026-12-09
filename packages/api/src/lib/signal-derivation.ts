@@ -43,7 +43,7 @@ import {readEmbeddingIndexSource} from './embedding-index-source.js';
  * `signal-derivation-thresholds.ts` for the failure it produced.
  */
 
-import { and, count, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 
 import {
   inspirationEmbeddings,
@@ -514,7 +514,7 @@ export async function deriveSignalsForInspiration(
  * already exist. Ordered strongest first, floored, and capped to context
  * size, so the current capture stays the loudest thing in the prompt.
  */
-async function findRelatedInspirations(
+export async function findRelatedInspirations(
   db: WakaDb,
   input: {
     profileId: string;
@@ -522,6 +522,13 @@ async function findRelatedInspirations(
     embedding: number[];
     model: string;
     policy: EmbeddingIndexPolicy;
+    /** Only captures saved before this (the save reaction's echoes: older
+        than a forgetting). Filtered in the scan, so a binge of fresh
+        near-duplicates cannot crowd every older capture out of the top. */
+    savedBefore?: Date;
+    /** How many stored vectors to read, newest first, when the policy's own
+        scan is too short for the question (the echoes read further back). */
+    scanRows?: number;
   },
 ): Promise<RelatedInspirationContext[]> {
   const rules=embeddingCandidateRules(input.policy)?.related,space=embeddingSpaceForClient({model:input.model,dimensions:input.embedding.length});
@@ -544,10 +551,11 @@ async function findRelatedInspirations(
         eq(inspirationEmbeddings.dimensions,space.dimensions),
         eq(inspirationEmbeddings.inputScope, "personal"),
         isNull(inspirations.memoryExcludedAt),
+        ...(input.savedBefore ? [lt(inspirations.createdAt, input.savedBefore)] : []),
       ),
     )
     .orderBy(desc(inspirations.createdAt))
-    .limit(rules?.scan??RELATED_INSPIRATION_SCAN_LIMIT);
+    .limit(Math.max(input.scanRows??0,rules?.scan??RELATED_INSPIRATION_SCAN_LIMIT));
 
   const ranked=rows
     .filter((row) => row.id !== input.inspirationId&&embeddingInSpace(row.embedding,row.dimensions,space))

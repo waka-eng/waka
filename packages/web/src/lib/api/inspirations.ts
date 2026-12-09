@@ -323,16 +323,24 @@ export async function restoreInspiration(id: string, options: ProfileScoped = {}
     itself asked for it; this only looks. `none` means none is coming. */
 /** `pending`: a line may still come. `none`: none will (its job ended
     without one, or there was nothing to ask from). */
-export type SaveReaction = { phase: "pending" | "none" } | { phase: "ready"; line: string; connectsTo: string[] };
+export type SaveReaction = { phase: "pending" | "none" } | { phase: "ready"; line: string; connectsTo: string[]; ask?: SaveReactionAsk | null };
+/** ONE QUESTION, OR NONE (founder, 2026-12-06): asked only when the readings
+    of a save genuinely diverge, answered with one press. Null: nothing open. */
+export type SaveReactionAsk = { question: string; options: string[] };
 export async function fetchSaveReaction(id: string, options: ProfileScoped = {}, signal?: AbortSignal): Promise<SaveReaction> {
   return getJson<SaveReaction>(apiPath(`/inspirations/${encodeURIComponent(id)}/reaction${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read the reaction", signal);
 }
 
 /** A line that landed after the person moved on: the newest not yet said
     (founder, 2026-11-28). `text` is the save's own words, maybe empty. */
-export type UnsaidReaction = { inspirationId: string; line: string; text: string; connectsTo?: string[] };
+export type UnsaidReaction = { inspirationId: string; line: string; text: string; connectsTo?: string[]; ask?: SaveReactionAsk | null };
 export async function fetchUnsaidReaction(options: ProfileScoped = {}, signal?: AbortSignal): Promise<UnsaidReaction | null> {
   return (await getJson<{ reaction: UnsaidReaction | null }>(apiPath(`/inspirations/reactions/unsaid${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read the reaction", signal)).reaction;
+}
+/** One press answers the reaction's question: the pick is kept as the save's
+    reflection and the reading runs again. A second answer is refused (409). */
+export async function answerSaveReaction(id: string, pick: number, options: ProfileScoped = {}): Promise<void> {
+  await postJson(apiPath(`/inspirations/${encodeURIComponent(id)}/reaction/answer${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), { pick }, "Failed to keep the answer");
 }
 /** The creature has said this line (and so never says it, or an older one, again). */
 export async function markReactionSaid(id: string, options: ProfileScoped = {}): Promise<void> {

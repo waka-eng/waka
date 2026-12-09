@@ -31,10 +31,15 @@ let seq = 0;
 const NOW = new Date("2026-08-24T12:00:00Z");
 const secondsAgo = (n: number) => new Date(NOW.getTime() - n * 1000).toISOString();
 
-async function seedProfile(): Promise<string> {
+async function seedProfile(account_?: { createdSecondsAgo: number; onboarded: boolean }): Promise<string> {
   seq += 1;
-  const [account] = await t.sql`
-    INSERT INTO accounts (email) VALUES (${`fairness-${seq}@example.test`}) RETURNING id`;
+  const [account] = account_
+    ? await t.sql`
+      INSERT INTO accounts (email, created_at, onboarding_completed_at)
+      VALUES (${`fairness-${seq}@example.test`}, ${secondsAgo(account_.createdSecondsAgo)},
+              ${account_.onboarded ? secondsAgo(0) : null}) RETURNING id`
+    : await t.sql`
+      INSERT INTO accounts (email) VALUES (${`fairness-${seq}@example.test`}) RETURNING id`;
   const [p] = await t.sql`
     INSERT INTO profiles (account_id, type, name)
     VALUES (${account.id}, 'human', 'Owner') RETURNING id`;
@@ -112,5 +117,46 @@ describe("the queue serves each of an account's job kinds in turn", () => {
     const head = await postgresBackgroundJobStore.headOfQueue(NOW);
     const claimed = await postgresBackgroundJobStore.claimNext(NOW);
     expect(head?.jobId, "peek and claim must choose the same row").toBe(claimed?.id);
+  });
+});
+
+/* JOURNEYS AUDIT M4, 2026-12-06: onboarding waits about twenty seconds for
+   the first read, which waits on each answer's derivation and a reading
+   refresh. A new account still onboarding has those jobs served first,
+   while fresh, ahead of everyone's older work. */
+describe("a new account's first read is watched for", () => {
+  beforeEach(async () => {
+    await t.truncateAll();
+  });
+
+  it("serves a still-onboarding account's fresh derivation before an older backlog", async () => {
+    const busy = await seedProfile();
+    for (let i = 0; i < 5; i += 1) await seedJob(busy, "derive_signals", 600 - i);
+    const newcomer = await seedProfile({ createdSecondsAgo: 120, onboarded: false });
+    const answer = await seedJob(newcomer, "derive_signals", 5);
+
+    const first = await postgresBackgroundJobStore.claimNext(NOW);
+    expect(first?.id, "the first read's derivation waited behind someone else's backlog").toBe(answer);
+  });
+
+  it("still serves a watched save reaction first, ahead of the first read's own work", async () => {
+    const newcomer = await seedProfile({ createdSecondsAgo: 120, onboarded: false });
+    await seedJob(newcomer, "derive_signals", 30);
+    const reaction = await seedJob(newcomer, "react_to_save", 5);
+    expect((await postgresBackgroundJobStore.claimNext(NOW))?.id).toBe(reaction);
+  });
+
+  it("gives no jump once onboarding is done, to an older account, or to a stale job", async () => {
+    const busy = await seedProfile();
+    const oldest = await seedJob(busy, "derive_signals", 600);
+    const done = await seedProfile({ createdSecondsAgo: 120, onboarded: true });
+    await seedJob(done, "derive_signals", 5);
+    const old = await seedProfile({ createdSecondsAgo: 3 * 60 * 60, onboarded: false });
+    await seedJob(old, "derive_signals", 5);
+    const stale = await seedProfile({ createdSecondsAgo: 20 * 60, onboarded: false });
+    await seedJob(stale, "derive_signals", 400);
+
+    const first = await postgresBackgroundJobStore.claimNext(NOW);
+    expect(first?.id, "a job that is nobody's first read jumped the queue").toBe(oldest);
   });
 });

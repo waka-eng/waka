@@ -238,7 +238,7 @@ export const READING_LINES: ReadingLine[] = [
     },
   },
   {
-    sentence: "Every reading of your memory is itself on the record.",
+    sentence: "Every time your inspirations are read, that reading is on the record too.",
     sentenceKo: "내 기억을 조회할 때마다 기록이 남아요.",
     backing: {
       kind: "contract",
@@ -264,7 +264,7 @@ export const READING_LINES: ReadingLine[] = [
      this, the build says so. */
   {
     sentence:
-      "A memory shines by how much of your thinking rests on it: the more sentences read from it, the brighter it stands in the ground.",
+      "An inspiration shines by how much of your thinking rests on it: the more patterns drawn from it, the brighter it stands in the ground.",
     sentenceKo:
       "여러 패턴의 바탕이 된 메모일수록 화면에서 더 밝게 보여요.",
     backing: {

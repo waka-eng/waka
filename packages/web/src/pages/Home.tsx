@@ -109,7 +109,7 @@ import type { ApiSignalReviewEvidence } from '../lib/api/signals';
 import { InspirationAttachments } from '../components/InspirationAttachments';
 import type { InspirationDraftMedia } from '../lib/inspiration-draft-store';
 import type { CreateInspirationRequest } from '../lib/api';
-import { fetchInspiration, fetchSaveReaction, fetchUnsaidReaction, markReactionSaid, fetchWeeklyLine, type ApiWeeklyLine } from '../lib/api';
+import { answerSaveReaction, fetchInspiration, fetchSaveReaction, fetchUnsaidReaction, markReactionSaid, fetchWeeklyLine, type ApiWeeklyLine, type SaveReactionAsk } from '../lib/api';
 import { WeeklyCard } from '../components/WeeklyCard';
 import { IntroductionBubble, IntroductionChat, IntroductionPreview, IntroductionScene, introOnHome } from '../components/IntroductionVisit';
 import { useIntroductions } from '../lib/introductions';
@@ -138,7 +138,7 @@ import { deleteAccount } from "../lib/api/auth";
 import { canKeep, KEEP_FILE_LIMIT, whyNotKept, type KeepReadiness } from "../lib/keep-ready";
 import { dictationAvailable, useDictation } from "../lib/use-dictation";
 import { useImageWords } from "../lib/use-image-words";
-import { bubbleStayMs, reactionLooks } from "../lib/kept-bubble";
+import { bubbleStayMs, keptOpening, reactionLooks } from "../lib/kept-bubble";
 import { PrinciplesOverlay, PrinciplesAsterisk } from "../components/PrinciplesOverlay";
 import { useOpenClaimsLink } from "../lib/open-claims-link";
 import { InspirationReviewCard } from "../components/InspirationReviewCard";
@@ -247,6 +247,7 @@ import {
 } from "../lib/api";
 import { FEW_SAVES, bringInImports, importAnswered, rememberImportAnswer, type ImportDoor } from "../lib/day-one-import";
 import { ImportAsk, ImportPickers } from "../components/ImportAsk";
+import { useFirstReadRunning } from "../lib/first-read";
 import { LoadingHome } from "../components/LoadingHome";
 import { ReadingPausedNotice } from "../components/ReadingPausedNotice";
 import { useReadingPaused } from "../lib/use-reading-paused";
@@ -3439,6 +3440,17 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     setAdopted(lead ? { ambition: lead.body, groupName: null, createdMs: lead.createdMs } : null);
     return true;
   }, [storageScope?.profileId]);
+  /* THE FIRST READ IS STILL COMING (journeys audit M4): onboarding let the
+     person in before it landed. Home says so instead of asking to import,
+     and reads the board the moment it settles. */
+  const firstReadComing = useFirstReadRunning(storageScope?.profileId);
+  const firstReadWasComing = useRef(firstReadComing);
+  useEffect(() => {
+    if (firstReadWasComing.current && !firstReadComing) {
+      void loadPersonalReading().then((tom) => absorbBoard(tom)).catch(() => undefined);
+    }
+    firstReadWasComing.current = firstReadComing;
+  }, [firstReadComing, loadPersonalReading, absorbBoard]);
 
 const AWAY_LONG_ENOUGH_MS = 30_000;
 /** How long a card's Try again may wait before it is a failed read again. */
@@ -4057,6 +4069,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     standingBundle?.inspirationTotal === 0;
   const restingWord = standingAsAgent
     ? agentIsEmpty ? say("worldAgentNoMemories") : wallChromeNow.get(spaceKey(atWall))?.formingAlt ?? say("worldFormingNothingAdopted")
+    : firstReadComing ? say("worldFirstReadStill")
     : say(inspirations?.length || fieldBeyond ? "worldPersonalReadingNotReady" : "worldPersonalReadingEmpty");
 
   /**
@@ -5674,7 +5687,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const importPhotosRef = useRef<HTMLInputElement>(null);
   const importFilesRef = useRef<HTMLInputElement>(null);
   useEffect(() => () => { importAbort.current?.abort(); importTimers.current.forEach(id => window.clearTimeout(id)); }, []);
-  const askToImport = !importAnsweredHere && !importRun && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent &&
+  const askToImport = !importAnsweredHere && !importRun && !firstReadComing && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent &&
     !offline && Boolean(storageScope) && savedCount !== null && savedCount < FEW_SAVES &&
     /* A READING OR A HUNCH IS ALREADY WHAT THE BUBBLE IS FOR: the ask waits
        behind them, since the reading is the product and the ask only hurries
@@ -6508,7 +6521,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* `closeTo`: the earlier save the line itself noticed and cited
      (`connectsTo`, checked by `gateSaveReaction` against the person's own
      recent saves). See "CLOSE TO" below. */
-  const [saveReaction, setSaveReaction] = useState<{ id: string; beat: number; line: string | null; done: boolean; closeTo?: string | null } | null>(null);
+  const [saveReaction, setSaveReaction] = useState<{ id: string; beat: number; line: string | null; done: boolean; closeTo?: string | null; ask?: SaveReactionAsk | null } | null>(null);
   const keptMedia = Boolean(visibleInspiration && visibleInspiration.attachments.some(item => item.type === 'image' || item.type === 'link' || item.type === 'audio'));
   const reactTo = charSay === say('worldBubbleKept') && !standingAsAgent && !offline && visibleInspiration && !visibleInspiration.late && (visibleInspiration.own.trim() || keptMedia) ? visibleInspiration.id : null;
   useEffect(() => {
@@ -6521,7 +6534,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     lateAsked.current = false;
     setSaveReaction({ id: reactTo, beat, line: null, done: false });
     void (async () => {
-      let line: string | null = null, closeTo: string | null = null;
+      let line: string | null = null, closeTo: string | null = null, ask: SaveReactionAsk | null = null;
       try {
         let answer = await fetchSaveReaction(reactTo, profile);
         for (const wait of waits) {
@@ -6529,14 +6542,36 @@ const RETRY_READ_LIMIT_MS = 20_000;
           await new Promise(resolve => window.setTimeout(resolve, wait));
           if (live) answer = await fetchSaveReaction(reactTo, profile);
         }
-        if (answer.phase === 'ready') { line = answer.line; closeTo = answer.connectsTo?.[0] ?? null; }
+        if (answer.phase === 'ready') { line = answer.line; closeTo = answer.connectsTo?.[0] ?? null; ask = answer.ask ?? null; }
       } catch { /* the bubble keeps "Saved"; nothing generic stands in */ }
-      if (live) setSaveReaction({ id: reactTo, beat, line, done: true, closeTo });
+      if (live) setSaveReaction({ id: reactTo, beat, line, done: true, closeTo, ask });
     })();
     return () => { live = false; };
   }, [reactTo, keptSaves, keptMedia, memoryScope?.profileId]);
   const ownReaction = saveReaction && saveReaction.id === visibleInspiration?.id && saveReaction.beat === keptSaves ? saveReaction : null;
   const keptReaction = ownReaction?.line ?? null;
+  /* ═══ ONE QUESTION, OR NONE (founder, 2026-12-06: "right after saving only
+     if it is high quality question (dont ask if not high quality). also no
+     penalization for not saving. once saved, that should end experience,
+     but agent can after saving not just say 'saved' and a generic 'chat
+     about it' but ask a follow up related to what i save") ═══════════════
+     The server asks only when the save's readings genuinely diverge and the
+     question passed `gateSaveReactionAsk`; otherwise there is none and the
+     bubble is the reaction alone. The readings are the foot row, one per
+     line: one press keeps the pick as the save's reflection. Nothing is
+     owed: the bubble passes as it always does, and an unanswered question
+     costs nothing. `picked`: the press, so the row shows what was kept. */
+  const keptAsk = keptReaction ? ownReaction?.ask ?? null : null;
+  const [askPicked, setAskPicked] = useState<{ id: string; pick: number } | null>(null);
+  const keptPick = askPicked && askPicked.id === visibleInspiration?.id ? askPicked.pick : null;
+  const pickReading = (pick: number) => {
+    const id = visibleInspiration?.id;
+    if (!id || keptPick !== null) return;
+    setAskPicked({ id, pick });
+    void answerSaveReaction(id, pick, memoryScope?.profileId ? { profile: memoryScope.profileId } : {})
+      /* Not kept: the row offers the readings again, nothing else is said. */
+      .catch(() => setAskPicked(current => current?.id === id ? null : current));
+  };
   /* ═══ "CLOSE TO" (founder, 2026-11-30: "after it saves, the creature
      reacts to it and says stuff like 'Oh, this is close to this'") ═══════
      The reaction already knows: the one queued model call that wrote the
@@ -6561,6 +6596,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const closeToShown = closeToId && closeTo?.id === closeToId ? closeTo : null;
   /** Still looking for a picture's line: the bubble holds on "Saved". */
   const reactionPending = keptMedia && Boolean(reactTo) && !ownReaction?.done;
+  /** Still looking for any save's line: until then "Saved" stands alone. */
+  const reactionLooking = Boolean(reactTo) && !ownReaction?.done;
   /* ONCE SAID, NEVER AGAIN. A reaction the bubble said is marked on the
      server, so it is not said a second time on the next visit home. */
   const saidReactions = useRef(new Set<string>());
@@ -6596,7 +6633,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       setRecentInspiration({ owner, id: late.inspirationId, text: late.text, own: late.text, attachments: [], late: true });
       const beat = keptBeatRef.current + 1;
       setKeptSaves(beat);
-      setSaveReaction({ id: late.inspirationId, beat, line: late.line, done: true, closeTo: late.connectsTo?.[0] ?? null });
+      setSaveReaction({ id: late.inspirationId, beat, line: late.line, done: true, closeTo: late.connectsTo?.[0] ?? null, ask: late.ask ?? null });
       setCharSay(say('worldBubbleKept'));
     }).catch(() => { /* nothing to say; the next visit asks again */ });
     return () => { live = false; };
@@ -8463,6 +8500,16 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       {/* The header's "<" is the way out (nav system R2). */}
                       {say('worldPrincipleUnavailable')}
                     </p>:null}
+                    {/* AN EMPTIED SKY SAYS HOW IT FILLS (design audit,
+                        2026-12-07; the 08-31 audit's open question). The sky
+                        is reached by opening a principle, but the last one
+                        removed while standing here, or an old link, left a
+                        dark screen with only the way back. It says what the
+                        Principles page says while it waits, in the same words. */}
+                    {here && principlesRead && principles.length === 0 && !pick ? <>
+                      <p className="jar-values-eyebrow jar-label">{say("worldPrinciplesShortcut")}</p>
+                      <p className="jar-values-lead jar-values-empty">{say("worldGroundNone")}</p>
+                    </> : null}
                     {here && principles.length > 0 ? (
                       <>
                         {/* THE LAYER, NOT THE NAME — the same ruling the board
@@ -10585,6 +10632,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
                   <span className="jar-char-bubble-of">{say('worldBubbleKept')}</span>
                   <span className="jar-char-bubble-reading" role="status">{keptWords.status === 'ready' && keptWords.text ? `“${keptWords.text}”`
                     : say('worldReadWordsReading')}</span>
+                </> : charSay === say('worldBubbleKept') && !keptReaction && !reactionLooking && visibleInspiration && keptSubject(visibleInspiration).text.trim() ? <>
+                  {/* NO LINE CAME, SO IT SHOWS WHAT WAS KEPT (journeys audit
+                      M3, 2026-12-06): a bare "Saved" over "Chat about this"
+                      is the generic line the founder ruled out. The save's
+                      own first words are proof it is held, and no template. */}
+                  <span className="jar-char-bubble-of">{say('worldBubbleKept')}</span>
+                  <span className="jar-char-bubble-reading" role="status">{`“${keptOpening(keptSubject(visibleInspiration).text)}”`}</span>
                 </> : <span className="jar-char-bubble-reading" role="status">{
                   /* A SAVE OPENS A CONVERSATION, IT DOES NOT END ONE. Founder
                      meeting, 2026-11-20: "after you save something it should
@@ -10592,6 +10646,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                      So a save with words is answered with a question, and
                      the act under it is the chat about it. */
                   charSay === say('worldBubbleKept') && keptReaction ? <span key={keptReaction} className="jar-char-bubble-reaction">{keptReaction}</span> : companionLine}</span>}
+                {charSay === say('worldBubbleKept') && keptAsk ? <span className="jar-char-bubble-ask">{keptAsk.question}</span> : null}
                 {charSay === say('worldBubbleKept') && keptReaction && closeToShown ? (
                   <button type="button" className="jar-char-bubble-close-to" data-close-to={closeToShown.id}
                     /* OPENS THAT SAVE, as the days card opens one: its own
@@ -10622,7 +10677,24 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 {/* AFTER A SAVE, THE CHAT IS ABOUT WHAT WAS SAVED — not about
                     the words "I'm inspired!". A keep with no words (a file and
                     nothing else) has nothing to talk about yet, so no act. */}
-                {charSay === say('worldBubbleKept') ? (
+                {charSay === say('worldBubbleKept') && keptAsk && visibleInspiration ? (
+                  /* THE READINGS ARE THE FOOT ROW, one per line under the
+                     same hairline, and the last line is the chat for an
+                     answer that is none of them: it opens on this question. */
+                  <span className="jar-char-bubble-acts jar-char-bubble-acts--ask" data-ask-picked={keptPick ?? undefined}>
+                    {keptAsk.options.map((option, index) => keptPick === null || keptPick === index ? (
+                      <button key={option} type="button" className="jar-char-bubble-act" data-reading={index}
+                        aria-pressed={keptPick === index} disabled={keptPick !== null} onClick={() => pickReading(index)}>
+                        {option}
+                      </button>
+                    ) : null)}
+                    {keptPick === null ? <button type="button" className="jar-char-bubble-act" data-invites="chat" disabled={talking}
+                      onClick={() => { const own = visibleInspiration.own.trim(), kept = keptSubject(visibleInspiration);
+                        chatOn({ ask: keptAsk.question, quote: own, inspirationId: kept.id || undefined, selection:{locale,text:own,source:{kind:'inspiration',id:kept.id,reaction:true}} }); }}>
+                      {say(talking ? 'worldTalkOpening' : 'worldAskSomethingElse')}
+                    </button> : null}
+                  </span>
+                ) : charSay === say('worldBubbleKept') ? (
                   /* E4: Talk about it opens a chat with this save on top
                      (E5); See all pulls up the saves. A keep with no words
                      has nothing to talk about yet, so it offers See all. */

@@ -48,14 +48,36 @@ let version = 0;
 const listeners = new Set<() => void>();
 function changed(): void { version += 1; listeners.forEach((listener) => listener()); }
 
+/* ═══ A RELOAD SAYS WHAT IT LOST (journeys audit M4b, 2026-12-06) ═══════
+   iOS Safari reloads a tab evicted while the photo picker is open, and a
+   reload silently restarted the intro: the person's three answers were gone
+   without a word. The answers still never touch the device (the decision
+   above). What is kept is one bare marker with nothing of them in it, in
+   this tab's session only, so the next page load can say they were lost
+   instead of acting as if nothing had been said. */
+const ANSWERING_MARK = "waka.onboarding.answering";
+function mark(on: boolean): void {
+  try { if (on) window.sessionStorage.setItem(ANSWERING_MARK, "1"); else window.sessionStorage.removeItem(ANSWERING_MARK); } catch { /* storage off: nothing to say later */ }
+}
+/** This page load holds no answers, but this tab's last one did: a reload
+    took them. Asked once; the marker goes with the asking. */
+export function answersLostOnReload(): boolean {
+  let marked = false;
+  try { marked = window.sessionStorage.getItem(ANSWERING_MARK) === "1"; } catch { /* storage off */ }
+  if (marked && !answers.length) { mark(false); return true; }
+  return false;
+}
+
 export function holdAnswer(answer: HeldAnswer): void {
   answers = [...answers.filter((row) => row.index !== answer.index), answer].sort((a, b) => a.index - b.index);
+  mark(true);
   changed();
 }
 export function heldAnswers(): HeldAnswer[] { return answers; }
 export function heldCount(): number { return answers.length; }
 /** Forget the answers and any keep on them. */
 export function discardHeldAnswers(): void {
+  mark(false);
   if (!answers.length && !keep) return;
   answers = []; keep = null;
   changed();
@@ -98,7 +120,7 @@ async function upload(profileId: string, signal: AbortSignal): Promise<void> {
     });
     if (saved) answer.savedTo = profileId;
   }
-  answers = []; keep = null;
+  answers = []; keep = null; mark(false);
   changed();
 }
 
