@@ -50,7 +50,7 @@ export const FEW_SAVES = 6;
 export const IMPORT_MAX_ITEMS = 20;
 const IMPORT_MAX_BYTES = 25 * 1024 * 1024 * 6;
 /** Notes to self upload nothing; this only keeps one pick from becoming a flood. */
-export const IMPORT_MAX_NOTES = 100;
+const IMPORT_MAX_NOTES = 100;
 
 /** Modest: a phone on a café's network, not a desktop on fibre. */
 const IMPORT_CONCURRENCY = 3;
@@ -83,7 +83,7 @@ type Ready = Upload | Words;
  * longer than a save holds (the API's 8,192 characters), or empty, comes in
  * as a file, as before.
  */
-export const NOTE_TEXT_MAX = 8_192;
+const NOTE_TEXT_MAX = 8_192;
 const NOTE_TYPES = new Set(['text/plain', 'text/markdown']);
 async function noteWords(file: File, contentType: string): Promise<string | null> {
   if (!NOTE_TYPES.has(contentType) || file.size > NOTE_TEXT_MAX * 4) return null;
