@@ -4,7 +4,7 @@
  * saves, and days to a new account's first "true".
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): nothing. The read is SQL over
- * `feedback`, `save_reactions`, `inspirations`, `profiles` and `accounts`,
+ * `feedback`, `save_reactions`, `inspirations`, `attachments`, `profiles` and `accounts`,
  * and the SQL is what is under test, so rows are written straight in.
  */
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
@@ -87,4 +87,36 @@ it("pairs each no with a yes the same person kept of the same kind, near in time
   const report = renderSeenReport(week);
   expect(report).toContain('| verdict on principle | 3 | 2 | 2 |');
   expect(report).toContain("## The no's, beside a kept yes");
+});
+
+it('counts the week\'s saves by what arrived, and the share from outside WAKA', async () => {
+  const a = await person(-60);
+  const b = await person(-60);
+  const attach = (id: string, who: string, type: string) => t.sql`INSERT INTO attachments (profile_id, inspiration_id, type, url)
+    VALUES (${who}, ${id}, ${type}, 'https://example.test/x')`;
+  await save(a, 1); await save(b, 2);                                        // words
+  await attach(await save(a, 3), a, 'image');                               // screenshot
+  const shared = await save(b, 3);
+  await attach(shared, b, 'link');                                          // link
+  await t.sql`UPDATE inspirations SET arrived_via = 'share' WHERE id = ${shared}`;
+  const chat = await save(a, 4);
+  await t.sql`UPDATE inspirations SET text = ${'Should I take it?\n\n> It depends.'} WHERE id = ${chat}`;
+  await attach(chat, a, 'link');                                            // a quoted reply wins over its link
+  await t.sql`INSERT INTO inspirations (profile_id, text, source, created_at) VALUES (${b}, 'seen', 'agent', ${at(5)})`;
+  await save(a, 20);                                                        // after the week
+
+  const week = await readSeenWeek(t.db, new Date(from), new Date(to));
+  expect(week.arrivals).toEqual([
+    { shape: 'agent', saves: 1, profiles: 1 },
+    { shape: 'ai chat', saves: 1, profiles: 1 },
+    { shape: 'screenshot', saves: 1, profiles: 1 },
+    { shape: 'link', saves: 1, profiles: 1 },
+    { shape: 'words', saves: 2, profiles: 2 },
+  ]);
+  const report = renderSeenReport(week);
+  expect(report).toContain('From outside WAKA (an AI chat, a screenshot, a link, a file): 3 of 6 (50%).');
+  expect(report).toContain('| ai chat | 1 | 1 |');
+  expect(week.doors).toEqual([{ door: 'share', saves: 1 }, { door: 'typed in WAKA, or not recorded', saves: 5 }]);
+  expect(report).toContain('| share | 1 |');
+  expect(report).not.toContain('It depends');
 });

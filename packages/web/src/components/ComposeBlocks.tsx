@@ -22,6 +22,7 @@ import { blockAt, caretMove, composeBlocks, editBlock, isEditable, linkLineUrl, 
   type ComposeBlock, type EditableBlock } from '../lib/compose-blocks';
 import type { InspirationDraftMedia } from '../lib/inspiration-draft-store';
 import { t, type SupportedLocale } from '../lib/locales';
+import { aiChatText } from '../lib/ai-chat-share';
 import { HomeActionIcon } from './HomeActionIcon';
 
 export type SlashChoice = 'picture' | 'link' | 'voice' | 'quote' | 'file';
@@ -98,6 +99,8 @@ export interface ComposeBlocksProps {
       await): `update` gets them and returns the new words and caret, or
       null to write nothing. */
   onTextFrom?: (update: (text: string) => { text: string; caret: number } | null) => void;
+  /** An AI chat was pasted in (kept as the person's lines and the AI's quote). */
+  onChatPasted?: () => void;
   /** Which draft this page is: an answer that arrives after it changed is
       dropped. */
   draftKey?: string;
@@ -461,6 +464,18 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
     /* A LINK PASTED ON AN EMPTY LINE becomes its card at once, and the
        caret goes on to the next line. */
     const pasted = event.clipboardData.getData('text/plain').trim();
+    /* A CHAT COPIED OUT OF AN AI APP: the AI's lines go in as quotes, so they
+       are never read as the person's own words (`aiChatText`). */
+    const chat = props.readOnly ? null : aiChatText(pasted);
+    if (chat) {
+      event.preventDefault();
+      const local = event.currentTarget.selectionStart;
+      const value = event.currentTarget.value;
+      const edited = editBlock(props.text, block, value.slice(0, local) + chat + value.slice(event.currentTarget.selectionEnd), local + chat.length);
+      write(edited.text, edited.caret);
+      props.onChatPasted?.();
+      return;
+    }
     if (!pasted || !linkLineUrl(pasted) || event.currentTarget.value.slice(0, event.currentTarget.selectionStart).split('\n').pop() !== ''
       || (event.currentTarget.value.slice(event.currentTarget.selectionEnd).split('\n')[0] ?? '') !== '') return;
     event.preventDefault();

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { saveVoice, unquoted } from './save-reaction-material.js';
 import { countStances, gateStance, ownWordCount, readAmbition } from './save-stance.js';
 
 describe('a save\'s stance, held to the person\'s own words', () => {
@@ -38,5 +39,20 @@ describe('a principle read by what its saves are to the person', () => {
     expect(readAmbition({ did: 0, means: 0, admires: 1 })).toBe('unread');
     expect(readAmbition(countStances([null, undefined, 'admires']))).toBe('unread');
     expect(countStances(['did', 'admires', 'admires', null, 'x'])).toEqual({ did: 1, means: 0, admires: 2 });
+  });
+});
+
+/* A shared AI chat arrives with the AI's lines quoted (`aiChatText`, web).
+   Quoted lines are someone else's: they are never the person's voice, so a
+   model's paragraph cannot make a save read as something the person did. */
+describe('a quoted line is not the person\'s voice', () => {
+  const parts = (text: string) => ({ text, reflections: [], attachments: [] });
+  it('leaves only the person\'s own lines', () => {
+    expect(saveVoice(parts('Should I take it?\n\n> Take the job, you clearly want to lead.\n> It pays more.'))).toBe('Should I take it?\n');
+    expect(unquoted('> all of it quoted')).toBe('');
+  });
+  it('lets a stance stand only on what the person wrote', () => {
+    expect(gateStance('did', saveVoice(parts('> I rebuilt the whole hull myself over a winter.')))).toBe('admires');
+    expect(gateStance('did', saveVoice(parts('I rebuilt the hull.\n> Nice work.')))).toBe('did');
   });
 });

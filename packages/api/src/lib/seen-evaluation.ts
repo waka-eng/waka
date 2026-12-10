@@ -144,7 +144,29 @@ export interface SeenWeek {
   twins: { pairs: number; profiles: number };
   /** Each no this week, by kind, and how many stand beside a kept yes. */
   nos: Array<{ kind: string; nos: number; paired: number; profiles: number }>;
+  /** Saves made this week by what arrived (see ARRIVAL_SHAPES), the baseline
+   * for "does the share of saves from outside WAKA rise?". */
+  arrivals: Array<{ shape: ArrivalShape; saves: number; profiles: number }>;
+  /** The door each save recorded (`inspirations.arrived_via`, from 2026-12-09); null is typed in WAKA or older. */
+  doors: Array<{ door: string; saves: number }>;
 }
+
+/**
+ * WHAT ARRIVED, read from the save itself: no save records the door it came
+ * through, so the shape stands in for it. First match wins, in this order:
+ * - agent:      an agent wrote it on its own initiative (`source = 'agent'`).
+ * - ai chat:    it holds a quoted reply ("> " lines), which is how a pasted or
+ *               shared AI chat is kept (ai-chat-share.ts). A hand-typed quote
+ *               counts here too; it is rare.
+ * - screenshot: it carries an image.
+ * - link:       it carries a link (a bookmark from another app).
+ * - file:       it carries a file or a voice note.
+ * - words:      only the person's own words, typed in WAKA or noted elsewhere.
+ * Everything but "words" and "agent" came from somewhere else.
+ */
+export const ARRIVAL_SHAPES = ['agent', 'ai chat', 'screenshot', 'link', 'file', 'words'] as const;
+export type ArrivalShape = (typeof ARRIVAL_SHAPES)[number];
+const FROM_ELSEWHERE: ReadonlySet<ArrivalShape> = new Set(['ai chat', 'screenshot', 'link', 'file']);
 
 /** Everything the weekly report says, for [from, to). Read-only. */
 export async function readSeenWeek(db: Executor, from: Date, to: Date): Promise<SeenWeek> {
@@ -215,6 +237,21 @@ export async function readSeenWeek(db: Executor, from: Date, to: Date): Promise<
     FROM events n
     WHERE n.said = 'no' AND n.at >= ${f}::timestamptz AND n.at < ${t}::timestamptz
     GROUP BY n.kind ORDER BY n.kind`));
+  const arrivals = rowsOf<{ shape: ArrivalShape; saves: string; profiles: string }>(await db.execute(sql`
+    SELECT shape, count(*) AS saves, count(DISTINCT profile_id) AS profiles FROM (
+      SELECT i.profile_id, CASE
+        WHEN i.source = 'agent' THEN 'agent'
+        WHEN i.text ~ '(^|\n)>' THEN 'ai chat'
+        WHEN EXISTS (SELECT 1 FROM attachments a WHERE a.inspiration_id = i.id AND a.type = 'image') THEN 'screenshot'
+        WHEN EXISTS (SELECT 1 FROM attachments a WHERE a.inspiration_id = i.id AND a.type = 'link') THEN 'link'
+        WHEN EXISTS (SELECT 1 FROM attachments a WHERE a.inspiration_id = i.id) THEN 'file'
+        ELSE 'words' END AS shape
+      FROM inspirations i WHERE i.created_at >= ${f}::timestamptz AND i.created_at < ${t}::timestamptz
+    ) AS shaped GROUP BY shape`));
+  const doors = rowsOf<{ door: string | null; saves: string }>(await db.execute(sql`
+    SELECT arrived_via AS door, count(*) AS saves FROM inspirations
+    WHERE created_at >= ${f}::timestamptz AND created_at < ${t}::timestamptz
+    GROUP BY arrived_via ORDER BY arrived_via NULLS LAST`));
   const arm = (name: string) => following.find(row => row.arm === name);
   const reached = firstTrue.map(row => row.days).filter((d): d is string => d !== null).map(Number);
   return {
@@ -232,6 +269,11 @@ export async function readSeenWeek(db: Executor, from: Date, to: Date): Promise<
     },
     twins: { pairs: Number(twinRow?.pairs ?? 0), profiles: Number(twinRow?.profiles ?? 0) },
     nos: nos.map(row => ({ kind: row.kind, nos: Number(row.nos), paired: Number(row.paired), profiles: Number(row.profiles) })),
+    arrivals: ARRIVAL_SHAPES.flatMap(shape => {
+      const row = arrivals.find(r => r.shape === shape);
+      return row ? [{ shape, saves: Number(row.saves), profiles: Number(row.profiles) }] : [];
+    }),
+    doors: doors.map(row => ({ door: row.door ?? 'typed in WAKA, or not recorded', saves: Number(row.saves) })),
     firstTrue: { accountsStarted: firstTrue.length, reachedTrue: reached.length, medianDays: median(reached.map(d => Math.round(d * 10) / 10)) },
   };
 }
@@ -267,6 +309,17 @@ export function renderSeenReport(week: SeenWeek, extras: {
     '| Kind | No\'s | Paired | People |', '|---|---|---|---|');
   for (const row of week.nos) lines.push(`| ${row.kind} | ${row.nos} | ${row.paired} | ${row.profiles} |`);
   if (!week.nos.length) lines.push('| none this week | | | |');
+  const total = week.arrivals.reduce((sum, row) => sum + row.saves, 0);
+  const elsewhere = week.arrivals.filter(row => FROM_ELSEWHERE.has(row.shape)).reduce((sum, row) => sum + row.saves, 0);
+  lines.push('', '## Where saves came from', '',
+    `Read from what each save holds; no save records its door. From outside WAKA (an AI chat, a screenshot, a link, a file): ${elsewhere} of ${total} (${pct(total ? elsewhere / total : null)}).`, '',
+    '| Arrived as | Saves | People |', '|---|---|---|');
+  for (const row of week.arrivals) lines.push(`| ${row.shape} | ${row.saves} | ${row.profiles} |`);
+  if (!week.arrivals.length) lines.push('| none this week | | |');
+  if (week.doors.length) {
+    lines.push('', 'The door each save recorded:', '', '| Door | Saves |', '|---|---|');
+    for (const row of week.doors) lines.push(`| ${row.door} | ${row.saves} |`);
+  }
   if (extras.judges) {
     lines.push('', '## Judges against the founder', '', '| Judge | Items | Kappa | Keep? |', '|---|---|---|---|');
     for (const j of extras.judges) lines.push(`| ${j.judge} | ${j.items} | ${num(j.kappa)} | ${j.kappa === null ? '—' : j.kappa >= JUDGE_KAPPA_FLOOR ? 'keep' : 'reprompt or retire'} |`);

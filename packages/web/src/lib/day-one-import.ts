@@ -25,6 +25,7 @@
  */
 import { ApiError, createInspiration, presignAttachment, uploadToPresignedUrl, type ApiInspiration } from './api';
 import { inspectAttachmentFile } from './api/file-accept';
+import { aiChatText } from './ai-chat-share';
 import { inspectInspirationPhoto } from './inspiration-photo';
 import { readProfileText, writeProfileText, type ProfileStorageScope } from './profile-storage';
 
@@ -48,6 +49,8 @@ export const FEW_SAVES = 6;
  */
 export const IMPORT_MAX_ITEMS = 20;
 const IMPORT_MAX_BYTES = 25 * 1024 * 1024 * 6;
+/** Notes to self upload nothing; this only keeps one pick from becoming a flood. */
+const IMPORT_MAX_NOTES = 100;
 
 /** Modest: a phone on a café's network, not a desktop on fibre. */
 const IMPORT_CONCURRENCY = 3;
@@ -66,7 +69,27 @@ export function rememberImportAnswer(scope: ProfileStorageScope | null, answer: 
 }
 
 /** One picked file, checked and typed, ready for the three steps. */
-interface Ready { blob: File; type: 'image' | 'file'; contentType: string; name?: string }
+interface Upload { blob: File; type: 'image' | 'file'; contentType: string; name?: string }
+/** A note to self: its words are the save, with nothing to upload. */
+interface Words { type: 'words'; text: string; blob: File }
+type Ready = Upload | Words;
+
+/**
+ * NOTES TO SELF COME IN AS THEIR WORDS (principles-as-context goal, Phase 5).
+ * Apple Notes and Google Keep export one note per plain-text file, so a .txt
+ * or .md picked through Files is a note the person wrote: its text becomes
+ * the save's words, which the save's reaction and its stance can read as the
+ * person's own voice. A file is one note; picking many makes many saves. One
+ * longer than a save holds (the API's 8,192 characters), or empty, comes in
+ * as a file, as before.
+ */
+const NOTE_TEXT_MAX = 8_192;
+const NOTE_TYPES = new Set(['text/plain', 'text/markdown']);
+async function noteWords(file: File, contentType: string): Promise<string | null> {
+  if (!NOTE_TYPES.has(contentType) || file.size > NOTE_TEXT_MAX * 4) return null;
+  const text = (await file.text()).replace(/\r\n?/g, '\n').replace(/^\uFEFF/, '').trim();
+  return text && text.length <= NOTE_TEXT_MAX ? text : null;
+}
 
 /**
  * THE SAME CHECKS THE NOTEPAD MAKES (`addInspirationFiles` in `Home.tsx`):
@@ -80,6 +103,8 @@ async function readyForImport(file: File, door: ImportDoor): Promise<Ready | nul
     if (door === 'files') {
       const verdict = inspectAttachmentFile(file);
       if (verdict.kind === 'file') {
+        const words = await noteWords(file, verdict.contentType);
+        if (words) return { type: 'words', text: words, blob: file };
         const blob = file.type === verdict.contentType ? file : new File([file], file.name, { type: verdict.contentType, lastModified: file.lastModified });
         return { blob, type: 'file', contentType: verdict.contentType, ...name };
       }
@@ -148,6 +173,7 @@ const TRANSFER_DEADLINE_MS = 120_000;
  */
 async function bringOne(item: Ready, profileId: string, signal: AbortSignal): Promise<ApiInspiration | null> {
   const requestId = crypto.randomUUID();
+  if (item.type === 'words') return bringWords(item, profileId, requestId, signal);
   let uploaded: { key: string; contentType: string; size: number } | null = null;
   let pause = 0;
   for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -169,7 +195,7 @@ async function bringOne(item: Ready, profileId: string, signal: AbortSignal): Pr
       /* A FILE DOES NOT NAME A KIND (as in `keepIt`): a photo alone is an
          'image', a file alone is a 'note'. */
       return await createInspiration({
-        text: '', kind: item.type === 'image' ? 'image' : 'note', source: 'app',
+        text: '', kind: item.type === 'image' ? 'image' : 'note', source: 'app', arrivedVia: 'import',
         attachments: [{ type: item.type, ...uploaded, ...(item.name ? { name: item.name } : {}) }],
       }, { profile: profileId, requestId, signal: transfer.signal });
     } catch (reason) {
@@ -182,6 +208,25 @@ async function bringOne(item: Ready, profileId: string, signal: AbortSignal): Pr
       signal.removeEventListener('abort', abort);
     }
     await waitOut(pause, signal);
+  }
+  return null;
+}
+
+/** A note's words: one save, no upload, the same one retry under the same
+    request id, and the same reading of what stops the queue. */
+async function bringWords(item: Words, profileId: string, requestId: string, signal: AbortSignal): Promise<ApiInspiration | null> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (signal.aborted) return null;
+    try {
+      /* An exported AI chat picked as a note keeps the AI's lines as quotes,
+         as a paste or a share does, so they are never read as the person's words. */
+      return await createInspiration({ text: aiChatText(item.text) ?? item.text, kind: 'note', source: 'app', arrivedVia: 'import' }, { profile: profileId, requestId, signal });
+    } catch (reason) {
+      const stop = stopsTheQueue(reason, 'api');
+      if (stop) throw stop;
+      if (signal.aborted || !triedAgain(reason, 'api')) return null;
+      if (attempt === 0) await waitOut(pauseBefore(reason, 'api'), signal);
+    }
   }
   return null;
 }
@@ -204,10 +249,13 @@ export async function bringInImports(input: {
 }): Promise<ImportOutcome> {
   const checked = await Promise.all(input.files.map(file => readyForImport(file, input.door)));
   const queue: Ready[] = [];
-  let bytes = 0;
+  let bytes = 0, uploads = 0, notes = 0;
   for (const item of checked) {
-    if (!item || queue.length >= IMPORT_MAX_ITEMS || bytes + item.blob.size > IMPORT_MAX_BYTES) continue;
-    queue.push(item); bytes += item.blob.size;
+    if (!item) continue;
+    /* A note uploads nothing, so it spends none of the hour's upload budget. */
+    if (item.type === 'words') { if (notes < IMPORT_MAX_NOTES) { queue.push(item); notes += 1; } continue; }
+    if (uploads >= IMPORT_MAX_ITEMS || bytes + item.blob.size > IMPORT_MAX_BYTES) continue;
+    queue.push(item); uploads += 1; bytes += item.blob.size;
   }
   let landed = 0, next = 0, stopped = false, capacity = false;
   const worker = async () => {
