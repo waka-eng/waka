@@ -66,14 +66,20 @@ const CREATURE: Array<SlotLook & { left: number; top: number }> = [
   { size: "medium", left: 66, top: 300, motion: "lean" },
 ];
 
-/* ── the five props: a note card in A, a light after it ── */
-interface Card { left: number; top: number; w: number; h: number; r: string; ground: string; sink: string; delay: string }
+/* ── the five props: a forgotten save in A, a light after it ──
+   THE PILE RECEDES INTO THE DARK (founder, 2026-12-10: "so uglyyyy"). It was
+   five grey wireframe cards at random angles, printing "(148)", "0:42" and a
+   filename, sinking on a loop nobody started. Now the saves are slips of the
+   same near-black material as everything else, the newest nearest and
+   brightest, the older ones smaller and dimmer above it: time going back.
+   Dim is not gone (fading never deletes); nothing moves until Next. */
+interface Card { top: number; w: number; h: number; r: string; dim: number; glyph: "write" | "photo" | "voice" }
 const CARDS: Card[] = [
-  { left: 34, top: 120, w: 120, h: 80, r: "-8deg", ground: "#2a2c33", sink: "6s", delay: "0s" },
-  { left: 210, top: 96, w: 132, h: 96, r: "6deg", ground: "#26303c", sink: "7s", delay: "1s" },
-  { left: 120, top: 232, w: 150, h: 64, r: "3deg", ground: "#2b2a30", sink: "5.5s", delay: "0.5s" },
-  { left: 22, top: 300, w: 110, h: 60, r: "-4deg", ground: "#2c2a2f", sink: "6.5s", delay: "2s" },
-  { left: 256, top: 268, w: 104, h: 70, r: "9deg", ground: "#292d33", sink: "7.5s", delay: "1.5s" },
+  { top: 256, w: 318, h: 58, r: "-1deg", dim: 0.9, glyph: "write" },
+  { top: 204, w: 284, h: 52, r: "1.5deg", dim: 0.62, glyph: "photo" },
+  { top: 158, w: 250, h: 46, r: "-1.5deg", dim: 0.42, glyph: "write" },
+  { top: 118, w: 218, h: 40, r: "1deg", dim: 0.27, glyph: "voice" },
+  { top: 84, w: 188, h: 34, r: "-0.5deg", dim: 0.16, glyph: "photo" },
 ];
 /** After a prop has travelled to its new place, that beat's own motion starts. */
 const SETTLE = 0.6;
@@ -112,8 +118,8 @@ const INTO: Array<{ left: number; top: number }> = [
 function prop(index: number, beat: number): CSSProperties {
   if (beat === 0) {
     const c = CARDS[index]!;
-    return { left: c.left, top: c.top, width: c.w, height: c.h, borderRadius: 10, background: c.ground,
-      ["--r" as string]: c.r, animation: `onb-sink ${c.sink} var(--ease-settle) ${c.delay} infinite alternate`, opacity: 1 };
+    return { left: (PLATE_W - c.w) / 2, top: c.top, width: c.w, height: c.h, borderRadius: 14,
+      transform: `rotate(${c.r})`, opacity: c.dim, animation: "none" };
   }
   const light = LIGHTS[index]![beat - 1];
   if (!light) {
@@ -134,7 +140,7 @@ const TEXT: Array<{ top: number; title: MessageKey; body?: MessageKey }> = [
   { top: 470, title: "onboardingReadTitle", body: "onboardingReadBody" },
   { top: 470, title: "onboardingPeopleTitle" },
 ];
-const CARD_WORDS: MessageKey[] = ["onboardingPileNotes", "onboardingPileScreenshot", "onboardingPileReadLater", "onboardingPileVoiceMemo", "onboardingPileSavedPost"];
+const CARD_WORDS: MessageKey[] = ["onboardingPileLine", "onboardingPileLight", "onboardingPileRead", "onboardingPileWalk", "onboardingPilePlace"];
 
 /**
  * THE FIRST SCREEN ANYBODY SEES (founder, 2026-11-30: "the experience to be
@@ -212,11 +218,8 @@ export function OnboardingIntro({ locale, onDone, welcome }: { locale: Supported
               {CARDS.map((_, index) => (
                 <div key={index} className="onb-bit" style={prop(index, beat)}>
                   <div className="onb-bit-face">
-                    {index === 0 ? <><div className="onb-pile-line" style={{ width: "80%" }} /><div className="onb-pile-line" style={{ width: "60%", marginTop: 8 }} /></> : null}
-                    {index === 1 ? <div className="onb-bit-shot" /> : null}
-                    <p className={index < 2 ? "onb-pile-meta" : undefined}>{say(CARD_WORDS[index]!)}</p>
-                    {index === 2 || index === 4 ? <div className="onb-pile-line" style={{ width: "70%", marginTop: 10 }} /> : null}
-                    {index === 3 ? <div className="onb-bit-wave" /> : null}
+                    <Glyph kind={CARDS[index]!.glyph} size={16} />
+                    <p>{say(CARD_WORDS[index]!)}</p>
                   </div>
                 </div>
               ))}

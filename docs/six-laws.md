@@ -114,6 +114,7 @@ hints on the settings page; every count and every number on screen.
 > *"Speech bubble doesn't match the grainy texture of the character and the product"*
 > *"why this screen so different?"*
 > *"and talk about this rather than put it in a button"*
+> *"so uglyyyy"* — the first screen's pile of saves (2026-12-10)
 
 The grain, the near-black ground, the Jost ladder, the single meaning channel
 (light). A surface that doesn't wear these reads as another app, and the
@@ -122,6 +123,13 @@ founder notices immediately and every time.
 **Where else to look:** `Login`, `Onboarding`, `PublicProfile`, `Days`,
 `Profile` — none of these has been through a craft pass. Also every surface
 built after the grain landed, which must *opt in* rather than inherit.
+
+The onboarding pile was this law exactly: five blue-grey wireframe cards drawn
+in another app's palette, printing "(148)", "0:42" and a filename (Law 4's
+numerals), sinking on a loop nobody started (Law 6). Its fix is the pattern
+for any *illustration of the person's stuff*: slips in the ground's own
+material, a line in a person's words, dimmer as they recede, still until
+pressed. Look for the same in any other mock content drawn on a surface.
 
 ---
 
