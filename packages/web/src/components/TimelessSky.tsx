@@ -18,7 +18,7 @@
  */
 import { useEffect, useRef } from "react";
 
-import { renderScale } from "../canvas/scale";
+import { onViewportSettle, renderScale } from "../canvas/scale";
 import { prefersStillness } from "../lib/motion";
 import { easeInOut } from "../lib/num";
 import { CROSS_GLIDE_MS, CROSS_TURN_MS, CROSS_WALK_MS } from "./CrossingCompanion";
@@ -127,6 +127,13 @@ export function TimelessSky({ travel = null }: { travel?: { dir: 1 | -1; going: 
       if (after === "rest") draw(SWEEP, REST_ALPHA);
     }) : null;
     watch?.observe(node);
+    /* AND WHEN THE SCREEN'S RATIO CHANGES UNDER IT (founder's iPhone,
+       2026-12-10, see `onViewportSettle`): the box keeps its size, so the
+       observer above never hears of it. */
+    const offRatio = onViewportSettle(() => {
+      fit();
+      if (after === "rest") draw(SWEEP, REST_ALPHA);
+    }, { height: false });
 
     /* Where a crossing has the sky: `shift` slides it sideways, `streak` is
        how fast it is going, drawn as a tail behind each star. */
@@ -204,12 +211,12 @@ export function TimelessSky({ travel = null }: { travel?: { dir: 1 | -1; going: 
       if (travel.going === "out") draw(SWEEP, REST_ALPHA);
       else drawTravel(-away * reachX, 0, 0);
       travelFrame = requestAnimationFrame(fly);
-      return () => { cancelAnimationFrame(travelFrame); watch?.disconnect(); };
+      return () => { cancelAnimationFrame(travelFrame); watch?.disconnect(); offRatio(); };
     }
     if (prefersStillness() || playedToday()) {
       draw(SWEEP, REST_ALPHA);
       after = "rest";
-      return () => watch?.disconnect();
+      return () => { watch?.disconnect(); offRatio(); };
     }
 
     let frame = 0;
@@ -229,7 +236,7 @@ export function TimelessSky({ travel = null }: { travel?: { dir: 1 | -1; going: 
       else { markPlayed(); after = "rest"; }
     };
     frame = requestAnimationFrame(step);
-    return () => { cancelAnimationFrame(frame); watch?.disconnect(); };
+    return () => { cancelAnimationFrame(frame); watch?.disconnect(); offRatio(); };
   }, [travel?.dir, travel?.going]);
 
   return <canvas ref={canvas} className="waka-timeless" aria-hidden="true" />;

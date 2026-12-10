@@ -178,8 +178,9 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavend
 }): JSX.Element {
   const canvas = useRef<HTMLCanvasElement>(null);
   /* A pinch magnifies this bitmap without changing anything the effect below
-     depends on, so a settled zoom is itself a reason to redraw at the scale
-     `renderScale` now answers (see `canvas/scale.ts`). */
+     depends on, so a settled zoom — or a screen ratio that changed under the
+     page — is itself a reason to redraw at the scale `renderScale` now
+     answers (see `canvas/scale.ts`). */
   const [zoomed, setZoomed] = useState(0);
   useEffect(() => onViewportSettle(() => setZoomed((n) => n + 1), { height: false }), []);
   /* The language this browser chose, which is the language the page around

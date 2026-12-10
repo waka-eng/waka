@@ -2332,13 +2332,16 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
      home's stands right of it. The light still spills past both sides,
      centred, as it does over the cards. */
   align-self: stretch;
-  /* THE LIGHT NEVER WIDENS THE PAGE (2026-11-30). The creature's light
-     square is wider than a phone's column, so the column scrolled sideways
-     by what spilled past it (75px at 390, 50 at 440). Clipped across, only:
-     the light is all but gone by the column's edge (the gradient ends at
-     55% of the square), so nothing visible is cut, and it still rises and
-     falls past the row as before. */
-  overflow-x: clip;
+  /* NO CLIP ON THIS ROW (founder's iPhone, 2026-12-10: "principle page's
+     character's bottom light is cut off"). It carried `overflow-x: clip` so
+     the light square, wider than a phone's column, could not scroll the page
+     sideways. WebKit clipped it DOWN as well, and this row ends a little
+     under the body — the being's lower margin pulls the box up into its own
+     light — so the glow stopped on a hard line across the screen sixty
+     pixels below the creature. Chromium clips one axis as asked, which is
+     why it never showed here. The sideways spill is stopped where it is
+     harmless instead: at Principles' column, which already scrolls up and
+     down and whose edge is the screen's (`.waka-over--principles`). */
   gap: var(--sp-16);
   padding-block-start: var(--sp-8);
 }
@@ -7230,19 +7233,17 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
   position: relative;
   display: flex;
   justify-content: center;
-  /* Its light never widens the page either (5px at 390): see
-     `.waka-ground-hero`. */
-  overflow-x: clip;
+  /* No clip here either: see `.waka-ground-hero`. */
   margin: var(--sp-8) 0 var(--sp-16);
 }
-/* WHERE `clip` IS NOT KNOWN (Safari before 16) the rows above spill as they
-   did, so Principles' column hides its own sideways overflow instead. Only
-   across: the column already scrolls up and down (`overflow: auto`), so
-   nothing above or below the creature is cut, and at the column's edge the
-   light is all but gone. */
-@supports not (overflow-x: clip) {
-  .waka-over.waka-over--principles { overflow-x: hidden; }
-}
+/* THE CREATURE'S LIGHT NEVER WIDENS THE PAGE, AND NEVER STOPS ON A LINE.
+   Principles' column hides its own sideways overflow — the light square at
+   104 is wider than a phone's column (75px spilled at 390). Only across: the
+   column already scrolls up and down (`overflow: auto`), so nothing above or
+   below the creature is cut, and at the column's edge the light is all but
+   gone (its gradient ends at 55% of the square). A row-level clip did this
+   once and WebKit cut the glow under the creature with it. */
+.waka-over.waka-over--principles { overflow-x: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
   .waka-page--crossing-in .waka-over,
