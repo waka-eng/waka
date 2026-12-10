@@ -1779,6 +1779,12 @@ at the beginning, not only when it goes wrong, like the midwifery
 application" rather than "Pursue a career change". A wish they voice and
 then drop, or a topic they only read about, is not a direction; what they
 have started on, planned in their own words, or said twice is.
+
+WHAT THEY REACH FOR NOW. An excerpt may carry savedOn, the day it was saved.
+What a person reaches for moves: when newer excerpts move toward something
+the older ones do not, or past a plan an older one states, the newer
+direction is the one they are reaching for now. Name it, not the older plan.
+An older plan still stands only while newer saves still act on it.
 `.trim();
 
 const FIRST_PRINCIPLE_DISTILL_RULE = `

@@ -2495,3 +2495,11 @@ scope/dispatch family. Canonical indexing and generated discovery are separate
 families, not alternate purposes for evading uncertainty. See the prepared
 [operator and recovery contract](../tools/embeddings/README.md) for exact limits
 and the privileged metadata-only signal recovery path.
+
+**What they reach for now (2026-12-10, Form N).** The first Principle's
+excerpts carry the day each save was made, newest first within each stance,
+and the deed rule names the newer direction over an older plan the newer saves
+move past. Form R let a direction stand but still named a person's plan from
+May over the design work they were claiming by October, because nothing said
+which came first.
+
