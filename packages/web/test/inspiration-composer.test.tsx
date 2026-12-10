@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /** WHAT THIS MOCKS, AND WHY (gate G6): `URL` supplies `URL.createObjectURL` and
  * `URL.revokeObjectURL` for jsdom's missing blob transport; `navigator` (its
- * clipboard) for the one Paste case. Hook results
+ * clipboard) for the one Paste case; `matchMedia`, which jsdom lacks,
+ * for the one case that asks what a phone gets. Hook results
  * are passed as props; the composer, event handling and controls run unchanged.
  * `helpers/note-top-row` replaces nothing: it is a DOM query over the tree
  * this suite rendered itself, shared with `one-note.test.tsx` so the two ask
@@ -634,4 +635,18 @@ it('pastes at the end of the field when its words changed after More opened', as
   props.text = 'before after, and words said aloud'; await mount();
   await act(async () => { [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(node => node.textContent === 'Paste')!.click(); await Promise.resolve(); await Promise.resolve(); });
   expect(props.onText).toHaveBeenLastCalledWith('before after, and words said aloudPASTED', 40);
+});
+
+/* ON A PHONE THE NOTE IS THE PAGE FROM THE FIRST KEY (founder, 2026-12-10,
+   of the floating quick paper: "terrible design"). A desk keeps the quick
+   paper for a short note; a phone never shows it. */
+it('opens a short note as the page on a phone and as the quick paper on a desk', async () => {
+  props.media = []; props.text = 'a short thought';
+  await mount();
+  expect(host.querySelector('.jar-composer-body')?.getAttribute('data-open')).toBeNull();
+  await act(async () => root.unmount()); root = createRoot(host);
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width: 899px'), media: query,
+    addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
+  await mount();
+  expect(host.querySelector('.jar-composer-body')?.getAttribute('data-open')).toBe('1');
 });
