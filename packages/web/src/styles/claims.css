@@ -7472,7 +7472,18 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-profile-menu button[aria-checked="true"], .waka-profile-menu button:focus-visible { background: var(--waka-raised); }
 .waka-profile-menu button > span:nth-child(2) { flex: 1; }
 
-.waka-reading-preview { flex-shrink: 0; width: 100%; }
+/* THE READ FITS ITS SLOT, NOT THE SCREEN (founder, 2026-12-10, of a
+   sixty-word read: "alignment of things messed up, super low quality").
+   This wrapper would not shrink, so a read taller than the space above the
+   creature pushed the bubble past its own foot: the last line printed below
+   the bubble's light and "From … · Chat about this" landed behind the
+   creature. It shrinks now, and the read scrolls inside what is left, so the
+   bubble ends where its slot ends and its acts stay at its foot. */
+.waka-reading-preview { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; width: 100%; }
+.waka-reading-preview .jar-char-bubble-reading[data-more] {
+  -webkit-mask-image: linear-gradient(to bottom, currentColor calc(100% - 2.4em), transparent);
+  mask-image: linear-gradient(to bottom, currentColor calc(100% - 2.4em), transparent);
+}
 .jar-char-bubble--reading .waka-reading-preview .jar-char-bubble-reading {
   /* NEVER CUT OFF (founder, 2026-11-12: "on your mind lately should never be
      cut off like this"). It was three lines and an ellipsis; now the whole
@@ -10044,6 +10055,17 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .jar-seek.jar-inspiration-composer .jar-composer-body::after { order: 2; }
 .jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open])::before,
 .jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open])::after { flex-grow: 1; min-height: var(--sp-24); }
+/* ═══ THE ROW KEEPS THE PAPER'S EDGES (founder, 2026-12-10: "alignment of
+   things messed up, super low quality") ════════════════════════════════════
+   The chat's mirrored empty column centres its pill under the creature
+   (audit P0-2). Here there is no creature: the paper is what the eye
+   measures against, and the empty column left the pill's end 44px short of
+   the paper's. Back starts on the paper's left edge, the pill ends on its
+   right one. */
+.jar-seek.jar-inspiration-composer .jar-composer-body > .waka-compose-row > .waka-note-bar {
+  grid-column: 2 / 4; justify-self: stretch; max-width: none;
+}
+.jar-seek.jar-inspiration-composer .jar-composer-body > .waka-compose-row > .waka-note-bar .waka-note-bar-state { flex: 1 1 auto; }
 .jar-seek.jar-inspiration-composer .waka-compose-paper {
   position: relative; isolation: isolate;
   transition: width var(--compose-ease), padding var(--compose-ease), flex-grow var(--compose-ease);
