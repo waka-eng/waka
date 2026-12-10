@@ -69,6 +69,7 @@ than double stops.
 | `talk` judged | 84 (terra 36, sol 48) | terra 11,459 / 4,949; sol 84,706 / 4,355 | $0.25 | about $9.22 |
 | Form R pipeline, first try (every request failed before reaching the provider: Node's fetch ignored the proxy) | 316 attempted, 0 delivered | 0 / 0 | $0 | about $9.22 |
 | Form R pipeline (`reach`) | 376 (terra 162, sol 51, embedding 163) | terra 319,041 / 21,469; sol 134,437 / 14,360; embedding 8,262 | $0.84 | about $10.06 |
+| Form R judged (`reach-judged`) | 84 (terra 36, sol 48) | terra 11,678 / 4,890; sol 84,546 / 4,293 | $0.25 | about $10.31 |
 
 ## Phases
 
@@ -659,6 +660,24 @@ does not drop:
   - rafa "For now, ask Joel to text instead of sending voice memos on the
     train" (aspirational): "Can you text me instead of the voice memos for a
     while?" Shown, one save; a request, not a principle of weight.
-  Gate 2 (the thesis gate on `talk`) is being judged next: 84 calls, about
-  $0.25.
+- 2026-12-10. **Form R, gate 2 (thesis gate on `talk`): FAIL.**
+  (`work/context-eval/reach-judged-2026-12-10T22-54-27-153Z.*`), 84 calls,
+  $0.25. Criterion: P beats R in at least 9 of 12 and none in at least 10
+  of 12. Measured: P vs raw **7 wins, 1 loss, 4 ties** (needs 9); P vs none
+  10 wins, 2 losses (passes). Verdict: fail; the same 7 as `talk2`, so Form R
+  moved nothing on the thesis. Not merged to dev.
+  What the judge says, by persona:
+  - jiho: the mother's shop is now named, and two of three are wins ("이미
+    가업승계를 구체화하고 있는 엄마 가게"). The one tie is a tie of two answers
+    that both used it.
+  - ines: the tie and the loss both say she "is finally claiming design as her
+    own" (the taqueria design, the portfolio). Her principles name the CPA plan
+    of May instead, the older plan her newer saves move away from.
+  - maren: "be there at the beginning" was folded into "stay with people";
+    the sister question ties.
+  - rafa: the head-chef question ties (both answers protect the line's
+    call-and-response).
+  **Reading.** The rule now accepts a direction, but nothing tells the writer
+  that a newer direction outranks an older stated plan, and the excerpts carry
+  no order in time that it could use. Time is the axis this path lacks.
 
