@@ -2327,6 +2327,20 @@
    into anything. Right-aligned opposite the back link, and allowed to wrap on
    a narrow viewport rather than being truncated: of everything on this page,
    this is the one line that must never be half-read. */
+/* Centred on the empty page a door opened offline (see Home). */
+.jar-offline-page {
+  position: fixed;
+  inset-inline: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  margin: 0 auto;
+  padding-inline: var(--sp-24);
+  max-width: 36ch;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--jar-faint);
+}
+
 .jar-offline {
   margin: 0;
   padding: 7px 0;

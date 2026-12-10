@@ -188,6 +188,14 @@ words cover — every string, every control of that kind — and fix them in tha
 commit. If the set is large, that is a reason to write a gate, not a reason to
 do one.
 
+*2026-12-10, after "lol wtf" (the creature under the dock) and "why stop":*
+the sweep of every phone sheet found the same overlap class elsewhere. Back on
+the Settings, Connect and How it works sheets sat on a ghost of home's dock
+under the scrim, so the dock now hands the bar line to any corner sheet, as it
+already did for pages. And Saves and Chat, opened offline, mounted nothing at
+all: a page of sky and a lone Back. That page now says it opens once you are
+back online.
+
 ---
 
 ## Law 8 — A control's handler must be reachable, and a test must press it
