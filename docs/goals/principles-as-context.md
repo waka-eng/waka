@@ -740,4 +740,21 @@ does not drop:
   it (6 of 6 for jiho and ines). What is left is one person's direction that
   never reaches a principle, and one whose older worry outweighs it in the
   rest of Talk's context.
+- 2026-12-10. **Why maren's direction never reaches a principle** (no spend).
+  Her 18 signals hold nothing about midwifery. The direction lives in two
+  saves with no words of hers: the ACNM "Pathways to becoming a certified
+  nurse midwife" page (2026-08-08) and the UW "Nurse-Midwifery DNP:
+  application timeline" page (2026-09-15). A save with no words of the
+  person's own yields no signal, so the pipeline never sees what she is
+  reaching for; her own words carry it once ("I want to be there at the
+  beginning for once") and the personal statement she started once, without
+  naming what it is for. That is layer 2, not the writer: the founder's
+  "the save is the signal" is not true of a bare link today.
+  **Next form (S, the save is the signal):** a bare saved page may yield one
+  signal about the ACT, never the page's claims, in the person's voice ("I
+  saved the application timeline for a nurse-midwifery program"), held to the
+  same rule that page text is never their words. Two such saves on one
+  pursuit, beside one own-words means save, may establish an aspirational
+  direction. Gates as before; the security rule (page text never passes as
+  their words) gets its own test before any paid run.
 
