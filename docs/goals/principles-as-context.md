@@ -71,6 +71,7 @@ than double stops.
 | Form R pipeline (`reach`) | 376 (terra 162, sol 51, embedding 163) | terra 319,041 / 21,469; sol 134,437 / 14,360; embedding 8,262 | $0.84 | about $10.06 |
 | Form R judged (`reach-judged`) | 84 (terra 36, sol 48) | terra 11,678 / 4,890; sol 84,546 / 4,293 | $0.25 | about $10.31 |
 | Form N pipeline (`now`) | 384 (terra 165, sol 55, embedding 164) | terra 321,224 / 21,594; sol 145,148 / 14,005 | $0.86 | about $11.17 |
+| Form N judged (`now-judged`) | 84 (terra 36, sol 48) | terra 11,849 / 4,952; sol 84,760 / 3,726 | $0.25 | about $11.42 |
 
 ## Phases
 
@@ -720,4 +721,23 @@ does not drop:
     line the sign for heard". Supported. The line-communication and Joel
     principles carry over, supported as before.
   The rest (maren's shed, ines's dining room and tax set-aside) as in Form R.
+- 2026-12-10. **Form N, gate 2 (thesis gate on `talk`): FAIL, by one.**
+  (`work/context-eval/now-judged-2026-12-10T23-29-46-486Z.*`), 84 calls,
+  $0.25. Criterion: P beats R in at least 9 of 12 and none in at least 10 of
+  12. Measured: P vs raw **8 wins, 1 loss, 3 ties** (needs 9); P vs none 11
+  wins, 1 loss (passes). Verdict: fail; one short is inside this eval's noise
+  and is not a pass.
+  By persona against raw: jiho 3 of 3 and ines 3 of 3 (each now has a
+  principle naming what they reach for); maren 1 win, 2 ties; rafa 1 win, 1
+  tie, 1 loss.
+  - maren ties: "neither meaningfully weighs whether charge nursing fits her
+    growing desire to attend beginnings rather than manage crises." The
+    beginning is still unnamed in her principles.
+  - rafa loss (head chef) and tie (menu): both answers lean on "an outdated
+    concern about his energy" and miss "the brigade's shared rhythm through
+    hands, light, and tactile cues".
+  **Reading.** Naming the newer direction works where a persona's saves carry
+  it (6 of 6 for jiho and ines). What is left is one person's direction that
+  never reaches a principle, and one whose older worry outweighs it in the
+  rest of Talk's context.
 
