@@ -424,7 +424,9 @@ export interface DistillPrinciplesInput {
   firstSaveExcerpts?: Array<{ sourceNumber?: number; signalIds: string[]; text: string; partial: boolean;
     /** What the save is to them by their own words (`save-stance.ts`): a
         choice they made, what they mean to do, or something they admire. */
-    stance?: 'did' | 'means' | 'admires' }>;
+    stance?: 'did' | 'means' | 'admires';
+    /** The day the save was made, so a newer direction can be told from an older plan. */
+    savedOn?: string }>;
   /** The saves behind the offered signals, each rendered by
    * `renderSaveMaterial` (insight goal, phase 5): a principle is said in the
    * person's own nouns, so distillation reads what they saved. */

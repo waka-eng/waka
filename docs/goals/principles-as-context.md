@@ -680,4 +680,17 @@ does not drop:
   **Reading.** The rule now accepts a direction, but nothing tells the writer
   that a newer direction outranks an older stated plan, and the excerpts carry
   no order in time that it could use. Time is the axis this path lacks.
+- 2026-12-10. **Form N, what they reach for now.** The first-principle
+  excerpts carry `savedOn`, the day each save was made, and within each
+  stance the newest go first. The deed rule (writer and grounding) adds:
+  when newer excerpts move toward something the older ones do not, or past a
+  plan an older one states, the newer direction is the one they are reaching
+  for now; name it, not the older plan, which stands only while newer saves
+  still act on it. Form R's acceptance of a direction is kept.
+  **Gates**, written before the run, unchanged from Form R: (1) every new
+  principle read against the saves it cites and quoted here; one that says
+  something the saves do not show fails the form. (2) The thesis gate on
+  `talk`: P beats R in at least 9 of 12 and none in at least 10 of 12.
+  Expected: a fresh pipeline (about 376 calls, $0.85, cap 450), then judging
+  (84 calls, $0.25). About $1.10; running total after, about $11.41 of $30.
 

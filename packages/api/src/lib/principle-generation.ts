@@ -605,6 +605,16 @@ export async function refreshPrinciplesForProfile(
     stanceById = new Map((originIds.length ? await db.select({ id: saveReactions.inspirationId, stance: saveReactions.stance }).from(saveReactions)
       .where(and(eq(saveReactions.profileId, input.profileId), inArray(saveReactions.inspirationId, originIds))) : [])
       .flatMap(row => row.stance === 'did' || row.stance === 'means' || row.stance === 'admires' ? [[row.id, row.stance] as const] : []));
+    /* WHEN EACH WAS SAVED (Form N, 2026-12-10). Form R let a direction stand
+       and still named an older plan over the newer one it was being left for
+       (ines: the CPA plan of May, not the design she claims by October), because
+       nothing in the excerpts said which came first. Each excerpt now carries
+       the day it was saved, and within each stance the newest go first. */
+    const savedAt = new Map((originIds.length ? await db.select({ id: inspirations.id, at: inspirations.createdAt }).from(inspirations)
+      .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, originIds))) : [])
+      .map(row => [row.id, row.at] as const));
+    const newestOf = (signalId: string) => Math.max(0, ...(firstById.get(signalId)?.origins ?? [])
+      .map(origin => savedAt.get(origin.id)?.getTime() ?? 0));
     const rankOf: Record<string, number> = { did: 0, means: 1 };
     const stanceRank = (signalId: string) => Math.min(2, ...(firstById.get(signalId)?.origins ?? [])
       .map(origin => rankOf[stanceById.get(origin.id) ?? ''] ?? 2));
@@ -613,7 +623,8 @@ export async function refreshPrinciplesForProfile(
        cut at eight, so the direction they say they want never reached the
        writer. Interleaved, neither group crowds the other out; the rest
        follow. */
-    const byStanceRank = (rank: number) => distillInput.signals.map(row => row.id).filter(id => stanceRank(id) === rank);
+    const byStanceRank = (rank: number) => distillInput.signals.map(row => row.id).filter(id => stanceRank(id) === rank)
+      .sort((a, b) => newestOf(b) - newestOf(a));
     const did = byStanceRank(0), means = byStanceRank(1);
     const byStance = [...Array.from({ length: Math.max(did.length, means.length) }, (_, index) =>
       [did[index], means[index]]).flat().filter((id): id is string => id !== undefined), ...byStanceRank(2)];
@@ -631,7 +642,8 @@ export async function refreshPrinciplesForProfile(
       if (!fingerprint || seen.has(fingerprint)) continue;
       const sourceNumber = firstSaveExcerpts.length + 1;
       const stance = stanceById.get(source.origin.id);
-      firstSaveExcerpts.push({sourceNumber,signalIds:source.signalIds,text:source.text,partial:source.partial,...(stance?{stance}:{})});
+      const savedOn = savedAt.get(source.origin.id)?.toISOString().slice(0, 10);
+      firstSaveExcerpts.push({sourceNumber,signalIds:source.signalIds,text:source.text,partial:source.partial,...(stance?{stance}:{}),...(savedOn?{savedOn}:{})});
       if (renderPrincipleDistillContext({ ...distillInput, firstSaveExcerpts }).length > excerptBudget) {
         firstSaveExcerpts.pop();
         continue;
