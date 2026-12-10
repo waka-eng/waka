@@ -1773,6 +1773,40 @@ The first minted Principle keeps its own evidence rule on reads and
 reconciliation. Ordinary generation still uses three active supported
 signals and one citing Top of Mind version.
 
+**What they keep doing is a Principle too (founder decision, 2026-12-09).**
+A first Principle may also name a choice the person keeps making, shown by
+two or more saves of what they *did* (stance `did`), from different moments,
+making the same kind of choice, named in nouns from those saves. A shared
+subject is not a shared choice. Saves they *mean* to do may add to two did
+saves but never replace one; a Principle standing only on meant saves mints
+as `aspirational`, never `held`. Saves they only *admire* never establish a
+Principle: the worker refuses a first candidate whose two origins are both
+admires, whatever the writer proposed. The grounding review reads the same rule: two cited
+saves showing the same kind of choice are support, as a stated default is. The writer sees did saves first.
+Why: on persona saves, signals rarely reach three evidence, and a stated
+default is rarer than a repeated act; the repeated act is what a friend
+would name.
+
+**More than the first (2026-12-09, after Phase 2).** One principle could not
+help a decision across a life: against the same length of raw saves it lost
+every time. The deed rule may now mint up to five principles per person
+(`DEED_PRINCIPLE_LIMIT`), each from signals no principle cites yet, each
+marked `deed_bar` so reconciliation keeps its two-save bar. The count lives
+on `profile_principle_history.deed_mints` and includes deleted ones: a
+deleted deed principle closes the path for that person rather than freeing a
+place. A profile whose history began with a declared or ordinary principle
+does not take this path. Each claim compares the count it read, so two
+concurrent refreshes cannot both mint into one place.
+
+**Writer, grounding and wording (2026-12-09).** Principle writing and its
+grounding run on the strong model (`infra/model-profile.json`): on the same
+inputs the everyday model proposed in one try of nine and the strong model
+in nine. Grounding is shown each cited save in the person's own words,
+typed or spoken in a voice note (`reading-originals.ts`); typed text alone
+hid every voice note and dropped the principle before it was judged. A
+deed principle names the choice itself, what they do rather than what else,
+anchored in one or two of their nouns, never a list of the saves' objects.
+
 **Generation is mint-or-match, when material changes.** A completed personal
 or agent top-of-mind pass requests an eligibility check. Opening principles
 can request missing work through a POST; GETs only read. The nightly cron

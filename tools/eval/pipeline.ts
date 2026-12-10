@@ -23,8 +23,12 @@ import { saveWords } from '../../packages/api/test/fixtures/wow-personas/index.j
 import type { ModelProvider } from '../../packages/api/src/lib/model-provider.js';
 import type { JudgedReading, JudgedSave, ReadingJudgeInput } from '../../packages/api/src/lib/wow-judge.js';
 import { deriveSignalsForInspiration } from '../../packages/api/src/lib/signal-derivation.js';
+
+/** Mirrors the background queue's default max_attempts for derive_signals. */
+const DERIVATION_ATTEMPTS = 3;
 import { refreshTopOfMindForProfile } from '../../packages/api/src/lib/top-of-mind-synthesis.js';
 import { readCurrentHunch, writeHunchForProfile } from '../../packages/api/src/lib/hunches.js';
+import { writeSaveReaction } from '../../packages/api/src/lib/save-reactions.js';
 
 type EmbeddingClient = { readonly model: string; readonly dimensions?: number; embed(input: string): Promise<number[]> };
 
@@ -110,6 +114,10 @@ export async function runPersonaPipeline(t: TestDatabase, persona: Persona, deps
   provider: ModelProvider; embeddingClient: EmbeddingClient;
   /** The refresh's publication assessment lines, by profile id (counts and labels only). */
   assessments?: ReadonlyMap<string, Record<string, unknown>>;
+  /** Also write the creature's line after each save, as production does
+   * (`writeSaveReaction`): the context eval checks the save stance with it.
+   * Off for eval:wow, whose call counts it would change. */
+  reactions?: boolean;
 }): Promise<PipelineResult> {
   const notes: string[] = [];
   const ordered = [...persona.saves].sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
@@ -124,13 +132,28 @@ export async function runPersonaPipeline(t: TestDatabase, persona: Persona, deps
   for (const [index, save] of ordered.entries()) {
     const id = await insertSave(t, profileId, save);
     refById.set(id, saves[index]!.ref);
-    try {
-      const result = await deriveSignalsForInspiration({ inspirationId: id, reason: 'created' }, {
-        db: t.db as never, modelProvider: deps.provider, embeddingClient: deps.embeddingClient, now: new Date(save.at),
-      });
-      if (result.status !== 'derived') notes.push(`derivation ${saves[index]!.ref}: ${result.status}`);
-    } catch (error) {
-      notes.push(`derivation ${saves[index]!.ref} failed: ${errorLine(error)}`);
+    // Production runs derive_signals as a background job with up to 3 attempts
+    // (queue.ts DEFAULT_MAX_ATTEMPTS). Dropping a save after one hung call made
+    // the eval read people from less evidence than the product would.
+    for (let attempt = 1; attempt <= DERIVATION_ATTEMPTS; attempt += 1) {
+      try {
+        const result = await deriveSignalsForInspiration({ inspirationId: id, reason: 'created' }, {
+          db: t.db as never, modelProvider: deps.provider, embeddingClient: deps.embeddingClient, now: new Date(save.at),
+        });
+        if (result.status !== 'derived') notes.push(`derivation ${saves[index]!.ref}: ${result.status}`);
+        if (attempt > 1) notes.push(`derivation ${saves[index]!.ref} succeeded on attempt ${attempt}`);
+        break;
+      } catch (error) {
+        notes.push(`derivation ${saves[index]!.ref} attempt ${attempt} failed: ${errorLine(error)}`);
+      }
+    }
+    if (deps.reactions) {
+      try {
+        const outcome = await writeSaveReaction(t.db as never, deps.provider, { profileId, inspirationId: id });
+        if (outcome !== 'written') notes.push(`reaction ${saves[index]!.ref}: ${outcome}`);
+      } catch (error) {
+        notes.push(`reaction ${saves[index]!.ref} failed: ${errorLine(error)}`);
+      }
     }
     if (index + 1 === Math.min(HUNCH_AFTER_SAVES, ordered.length)) {
       try {

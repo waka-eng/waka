@@ -1,0 +1,592 @@
+# Goal: your principles are the best context you can give
+
+Status: halted at the Phase 2 gate (2026-12-09), as written: principles beat no context, but at equal length add little over the person's own saves. Now running the forms the halt names (principles beside saves, the choice in their own words). Phase 1b passed (3 of 4); Phase 5 done. Phase 4 passed on Talk as built (`talk`: P against raw 7 wins, 0 losses, 5 ties; against none 11 of 12); the thesis gate still fails on raw (7 of 9 needed). Spent about $9.22 of $10; no further live run planned.
+Branch: `claude/eager-dirac-1qwobd`
+Owner: the founder decides what counts as "more me" and says yes to each new surface; Claude builds and measures.
+Follows: `wow-insights.md` (its personas, judge and runner are reused here), `ambition-reading.md` (superseded in spirit: the founder, 2026-12-09, "ambition is just a different way of saying principle").
+
+## Why
+
+The founder's thesis (2026-12-09): ambition can be quantified as data, and
+ambition used as context is the best personal context you can give. Ambition
+and principle are one word for one thing; the product never shows a separate
+"ambition" or a "lived / reaching" label.
+
+Two halves, both unproven:
+
+1. **The context claim.** Nothing has ever shown that an AI answers a person
+   better with their principles than with their raw saves, or than with
+   nothing. Every principle change so far shipped on whether the principle
+   *reads* well, never on whether it *helps*. If the claim is false, the
+   product's centre is wrong, and that is the thing to learn first.
+2. **The first place you save.** The founder's answer on where people save
+   today (2026-12-09): screenshots, inside AI chats, notes and messages to
+   self, app bookmarks. WAKA wins only if saving there is easier than saving
+   where they already are.
+
+## The promise
+
+> A principle earns its place by making an answer more yours.
+
+Done means: one command measures, on people whose hidden truths are known,
+whether an answer built on their principles beats one built on the same
+budget of their raw saves; the number passes the gate; the principles then
+leave WAKA in one press (Copy my context) and steer Talk; and saving from an
+AI chat or a screenshot takes one move.
+
+## Budget
+
+The founder approved up to **$10** of model calls for this goal (2026-12-09).
+Every paid phase states its expected calls and cost before it runs, and runs
+under `--max-calls`. Cost is computed from the token counts the provider
+reports (`[model-usage]` lines) at the provider's published price on the day
+of the run, and written below. A phase that overruns its estimate by more
+than double stops.
+
+| Phase | Calls | Tokens in / out | Cost | Running total |
+| --- | --- | --- | --- | --- |
+| 1 | 180 (terra 154, sol 26) | terra 298,448 / 19,887; sol 57,162 / 9,810 | $0.61 (terra $0.40 at $1/$5, sol $0.21 at $2/$10 per million) | $0.61 |
+| 1, diagnosis | 46 (terra 37, sol 9) | terra 70,430 / 4,188; sol 20,472 / 3,120 | $0.16 | $0.77 |
+| 1b | 179 (terra 155, sol 24) | terra 300,126 / 19,777; sol 47,349 / 7,102 | $0.57 | $1.34 |
+| 1b, meaning-matched | 300 (terra 152, sol 18, embedding 130) | terra 315,608 / 20,024; sol 29,764 / 4,747; embedding 7,528 | $0.52 | $1.86 |
+| 1b, third | 183 (terra 155, sol 28) | terra 301,834 / 20,140; sol 64,984 / 10,706 | $0.64 | $2.50 |
+| 1b, did-pattern | 300 (terra 145, sol 22, embedding 133) | terra 299,895 / 18,969; sol 50,676 / 8,604; embedding 7,329 | $0.58 | $3.08 |
+| 1b, rafa alone | 90 (terra 43, sol 7, embedding 40) | terra 92,967 / 5,410; sol 15,495 / 1,993; embedding 1,884 | $0.17 | $3.25 |
+| 2 | 63 (terra 27, sol 36) | terra 10,368 / 3,525; sol 62,096 / 2,880 | $0.18 | $3.43 |
+| Form A | 63 (terra 27, sol 36) | terra 19,563 / 3,815; sol 63,092 / 2,971 | $0.19 | $3.62 |
+| Deeds pipeline | 327 (terra 156, sol 24, embedding 147) | terra 327,592 / 20,230; sol 51,687 / 8,586; embedding 7,896 | $0.62 | $4.24 |
+| Writer replay | 18 (terra 9, sol 9) | terra 34,122 / 849; sol 34,122 / 2,554 | $0.13 | $4.37 |
+| Strong writer, pipeline + 2 + Form A | 362 (terra 168, sol 57, embedding 137) | terra 308,982 / 20,810; sol 112,015 / 11,998; embedding 7,682 | $0.75 | $5.12 |
+| Grounded deeds, pipeline + 2 | 373 (terra 168, sol 58, embedding 147) | terra 319,882 / 22,973; sol 122,967 / 13,510; embedding 7,852 | $0.82 | $5.94 |
+| Form A on grounded deeds | 42 (terra 18, sol 24) | terra 14,094 / 2,386; sol 38,210 / 2,361 | $0.13 | $6.07 |
+| Wording replay | 6 (sol) | sol 21,741 / 1,784 | $0.06 | $6.13 |
+| Choices pipeline | 341 (terra 151, sol 42, embedding 148) | terra 313,259 / 20,619; sol 104,622 / 14,002 | $0.77 | $6.90 |
+| Criticized-choice replay | 3 (sol) | sol 9,405 / 216 | $0.02 | $6.92 |
+| Choices, Phase 2 | 63 (terra 27, sol 36) | terra 12,738 / 3,643; sol 62,436 / 3,289 | $0.19 | $7.11 |
+| Choices, Form A | 63 (terra 27, sol 36) | terra 19,998 / 3,822; sol 63,240 / 3,221 | $0.20 | $7.31 |
+| Lost to a container restart: Form T (nearly done) and the first `talk` pipeline (157 model calls) | about 220 | estimated from call counts | about $0.83 | about $8.14 |
+| `talk` pipeline (all fixes) | 365 (terra 155, sol 49, embedding 161) | terra 317,997 / 20,930; sol 125,208 / 15,813 | $0.83 | about $8.97 |
+| `talk` judged | 84 (terra 36, sol 48) | terra 11,459 / 4,949; sol 84,706 / 4,355 | $0.25 | about $9.22 |
+
+## Phases
+
+### Phase 0. Measure context (no spend)
+
+`pnpm eval:context` runs each persona in
+`packages/api/test/fixtures/wow-personas` through the production path
+(`tools/eval/pipeline.ts`), then `refreshPrinciplesForProfile`, then builds
+three contexts for each of the persona's decision questions:
+
+- **P**: the persona's principles as `principles.md` renders them
+  (`renderPrinciplesMarkdown`, exemplar saves included).
+- **R**: the persona's newest saves, in their own words, cut to the same
+  number of characters as P. Equal budget, so P cannot win by being longer.
+- **N**: no context.
+
+An answerer writes one reply per context. A blind judge, given the persona's
+hidden truths and every save, compares P with R and P with N, each pair twice
+with the order swapped. A pair counts as a win only if both orders agree;
+otherwise it is a tie. A persona with no principle is reported, not dropped
+silently, and counts as no win.
+
+Each persona carries two or three decision questions
+(`context-questions.ts`), the kind a person brings to an AI: an offer, a
+move, a purchase, a project. A question never states a hidden truth.
+
+Done when: fake mode runs end to end for all personas, deterministic, with no
+network; the budget equaliser, the blind order and the tally are unit-tested;
+the report shows P, R and N for every question.
+
+### Phase 1. The live pipeline, once (spend)
+
+The deferred live check of the save pipeline (stance, time axis, twins), and
+the principles the context test needs, from one live run on four personas
+(`maren`, `jiho`, `rafa`, `ines`: two languages, four lives).
+
+Expected: about 70 calls a persona, 280 in all, cap 350.
+
+Done when: every one of the four reaches at least one principle; no stage
+fails; the save-stance gate records a stance on at least 80% of saves with
+three or more of the person's own words.
+
+### Phase 1b. Principles are reachable (spend; added 2026-12-09 after Phase 1 failed)
+
+Phase 1 found that the first-principle rule asks for a stated default and
+abstains otherwise, and people mostly save what they did or admire. The
+stance each save now carries (did / means / admires, gated to the person's
+own words) goes to the first-principle writer beside the excerpt, and the
+rule says two independent excerpts marked did or means that show the same
+kind of choice establish a default; admires alone never does. Phase 1's own
+criteria are unchanged: this is a new phase with its own gate.
+
+Expected: the Phase 1 run again, about 180 calls, $0.65; cap 350.
+
+**Gate**, written before the run: at least 3 of the 4 Phase 1 personas
+reach a principle live, and each principle, read against the saves it
+cites, says something those saves show the person chose (checked by hand
+and quoted in the log). Below either: halt.
+
+### Phase 2. The thesis gate (spend)
+
+On the Phase 1 personas, live answerer and judge.
+
+Expected: per question three answers and eight judgements; 4 personas × 3
+questions = 132 calls, cap 160.
+
+**Gate.** Of the 12 P-versus-R comparisons, P wins at least 9 (ties count
+against). Of the 12 P-versus-N comparisons, P wins at least 10. Below either:
+the goal **halts** here, with the numbers, and the next work is to find what
+form of principle does help (principles with raw saves beside them;
+principles with their passed-over option; principles in the person's own
+words only), not to build surfaces on an unproven centre.
+
+### Phase 3. Copy my context
+
+One press, in You's menu, puts the person's principles with their best
+example saves (did-first) on the clipboard, in the shape `principles.md`
+already serves, with a one-line preface for the AI reading it.
+
+Gate before building: **the founder's design yes** on where it lives and
+what it says. Done when: a test presses it (Law 8) and reads the clipboard;
+the copied text holds no save marked private and no numeral the person did
+not write.
+
+### Phase 4. Talk decides from your principles
+
+Talk puts principles first in its context (`conversation-context.ts`
+already reads up to ten), and when a message is a decision it answers from
+the principle that bears on it, naming it in plain words.
+
+Gate before building: **the founder's design yes** on "Deciding something?".
+Done when: the Phase 2 harness, run through Talk's own context builder on the
+Phase 1 personas, scores no lower than P did in Phase 2 (spend: about 40
+calls).
+
+### Phase 5. Save where you already are
+
+In the order of the founder's answer:
+
+1. **Inside AI chats**: a shared chat (text or a share link) saves only the
+   person's own lines, with the AI's reply kept as context, never as their
+   words.
+2. **Screenshots**: several at once, their words read.
+3. **Bookmarks**: the share target takes a link from any app (exists; one
+   press since 2026-12).
+4. **Notes to self**: paste many at once, each its own save.
+
+Done when: each path is built, pressed by a test, and the weekly seen report
+counts saves by where they came from, so the next gate (does the share of
+saves arriving from outside WAKA rise?) has a baseline.
+
+### Phase 6. The shadow work speaks
+
+Each one turns on only past its own gate, and only if the Phase 2 harness
+does not drop:
+
+- **Hidden twins**: the founder labels at least 20 pairs; at least 60% seen.
+- **What a save is to you** (did / means / admires) feeds principle-making:
+  principles whose evidence the person did rank first.
+- **The no's**: a no paired with a kept yes supplies the "over Y" of a
+  principle.
+
+## Log
+
+- 2026-12-09. Goal written. Already built before it: `principles.md` with
+  exemplars (did-first since 16699ca), the save stance in shadow (47d5bfc),
+  the no's counted beside a kept yes in the weekly report (4e5356e), the
+  persona eval (`pnpm eval:wow`). No model key is in this session's
+  environment; the first paid phase asks for one.
+- 2026-12-09. **Phase 0 passed.** `pnpm eval:context` (fake) ran all 8
+  personas end to end with no network: 4 of 8 reached a principle with the
+  fake model (hana, teo, ines, seoyeon); the other 4 are reported and count
+  against P. Fake tally, plumbing only and not a result: P against raw 0
+  wins of 24, against none 3 of 24. `context-eval.test.ts`: 8 cases pass
+  (equal budget, both-order wins, the 9-of-12 and 10-of-12 gate, a missing
+  persona counting against P, questions in the persona's language naming no
+  truth marker; the last caught "taqueria" in ines's third question, which
+  now says "her restaurant"). The pipeline gained an optional save-reaction
+  step so Phase 1 can read the stance live; eval:wow does not use it.
+- 2026-12-09. **Phase 1 failed its gate.** Live, `--personas=maren,jiho,rafa,ines
+  --stop-after=pipeline --max-calls=350`: 180 calls (estimate 280), $0.61.
+  Criterion 1, every persona reaches a principle: **0 of 4** (each
+  `principles: no_candidates, minted 0`; the cheap material gate passed, so
+  distillation ran and nothing survived). Criterion 2, no stage fails: one
+  derivation timed out (maren S10, `ModelRequestTimeoutError` after 25 s).
+  Criterion 3, a stance on 80% of lines: **62 of 62** reactions recorded one
+  (maren 16/16, jiho 14/14, ines 15/15, rafa 17/17). Derivation found no
+  candidates on 8 to 11 saves per persona; 3 to 5 lines per persona were
+  refused by the copy rules. Verdict: **fail**. Phase 2 is not run: with no
+  principles there is no P to compare.
+- 2026-12-09. **Why, from one verbose rerun of maren** (46 calls, $0.16):
+  the refresh took the *first principle* path (`mode: first`), not the
+  ordinary one, with 11 signals and 8 save excerpts, and the model
+  **proposed 0 candidates**: nothing refused, nothing repaired, nothing
+  dropped (`proposed 0, refusedFirstPass 0, dropped 0`). So two things stand
+  between months of saves and a principle. (1) The ordinary path, which needs
+  three or more cited signals with standing, was not available: derivation
+  found no candidates on 6 to 11 saves a persona, so signals stay thin.
+  (2) The first-principle rule (`FIRST_PRINCIPLE_DISTILL_RULE`,
+  `src/queue/gemini.ts`) asks for "one practical default ... the next time
+  the supported situation comes up" and to abstain otherwise. These personas'
+  saves are reflective (a hull, a ferry, a recipe ratio), not stated
+  defaults, and the model abstains, as instructed.
+
+  **What this means for the thesis:** it is not yet testable, and that is
+  itself the finding. A person with 17 to 22 saves over four to six months
+  gets no principle at all, so "your principles are the best context" cannot
+  serve them. The recommended next phase (not run; it changes the plan, so
+  it waits for the founder): **1b, principles are reachable**: let the
+  first principle be distilled from what the person did and means (the save
+  stance, now recorded on 62 of 62 lines) as well as from stated defaults,
+  and measure. Gate: at least 3 of 4 personas reach a principle live, with
+  no principle failing grounding. About 4 personas × 45 calls, $0.70 a try.
+  Then Phase 2 as written.
+- 2026-12-09. **Phase 5, three of four doors** (no spend). (1) AI chats:
+  a pasted or shared chat keeps the person's lines as theirs and the AI's
+  as a quote (`ai-chat-share.ts`); the save stance reads only the person's
+  lines (`unquoted`, `save-reaction-material.ts`). Pressed by
+  `ai-chat-share.test.ts` and `compose-page.test.tsx`. (2) Screenshots:
+  several at once already came in, one save each, with their words read
+  (`day-one-import.ts`, `image-words.ts`). (4) Notes to self: a picked .txt
+  or .md now comes in as its words, one save per note, spending no upload
+  budget (`day-one-import-queue.test.ts`). The weekly seen report now counts
+  saves by what arrived (agent, AI chat, screenshot, link, file, words) and
+  the share from outside WAKA (`seen-evaluation.db.test.ts`). Two honest
+  limits: no save records its door, so the count reads shape, and a note
+  to self counts as "words"; and after day one the Files door lives only in
+  the notepad, where files join one note. Since then the door is recorded (`inspirations.arrived_via`,
+  migration 0109: share, import, chat) and the weekly report counts it
+  beside the shape. A lasting Files door is the next Phase 5 step; it is a
+  new control, so it waits for a design yes.
+- 2026-12-09. **Phase 1b, live** (179 calls, $0.57; report
+  `work/context-eval/phase1b-2026-12-09T18-12-45-671Z.md`). The first
+  principle may now stand on two independent saves of what the person did
+  or means (the save stance reaches the writer; the rule names it). Result:
+  **1 of 4** personas reached a principle (gate: 3 of 4). **Fail.**
+  The one, checked by hand against its saves: jiho, held, "도마나 반찬
+  진열대 같은 건 내 손으로 만들어 보기", resting on the walnut side-dish
+  display they asked to have drawn so they could build it ("내가 만들
+  거다") and the crooked first cutting board finished by hand. Both are
+  saves of things they did, independent and specific: grounded. maren,
+  ines and rafa: the writer proposed nothing (ines had 16 signals and 6
+  stanced saves). Stances were recorded on every reaction line again (66
+  of 66). Not yet known: what the writer was handed (this run predates the
+  capture). Next, within the phase: the same run with embeddings matched by
+  meaning (`--embeddings=openai`); the eval had matched saves into signals
+  by hashed words, which may starve signals of evidence and so starve the
+  ordinary three-signal path. About $0.60.
+- 2026-12-09. **Phase 1b, second try: signals matched by meaning** (300
+  calls, $0.52; `work/context-eval/phase1b-embed-2026-12-09T18-27-06-311Z.md`).
+  **2 of 4** (jiho, ines); rafa ran out of the call cap (embeddings count)
+  before its refresh. Hand checks: jiho, held, "협탁이나 반찬 진열대를 만들
+  때 호두나무로 직접 만들어 본다", on the walnut display for their mother's
+  shop and the walnut side-table joint that finally clicked: two saves of
+  what they did, grounded. ines, held, "When gross receipts are up, set
+  aside more for quarterly taxes", on one save in her words ("being busy
+  isn't bad... it just means set aside more"): grounded, but thin, a
+  bookkeeping rule rather than what she reaches for.
+  **The hypothesis is refuted:** matched by meaning, signals still end with
+  at most one or two pieces of evidence and none active (maren 12 signals,
+  most evidence 1). Each save mints its own near-paraphrase of itself, so
+  no signal reaches three and the ordinary path never opens, however saves
+  are matched. That is a structural finding about the signal layer, for the
+  founder: on 17 to 21 saves, "a signal promotes at 3 evidence" does not
+  happen.
+  **What the run showed instead, and fixed (no spend):** every voice note
+  and every save with nothing typed yielded no signal, because (1) signal
+  extraction called a voice note "a recording they saved", someone else's
+  views, and (2) a save with nothing typed could never be a first-principle
+  origin. A voice note is now the person's own words in extraction, the
+  stance and the principle origins (commits "A voice note the person
+  recorded…", "A voice note can stand behind a first principle…"). The
+  writer now sees saves of what they did first (it saw 6 for maren and
+  still abstained). And unstreamed calls had a 25 s cap on generation, which
+  failed the top-of-mind synthesis on 5 of 19 calls; now 90 s. Third try
+  next, on these fixes, hash matching, about $0.57.
+- 2026-12-09. **Phase 1b, third try, on the fixes** (183 calls, $0.64;
+  `work/context-eval/phase1b-third-2026-12-09T18-41-57-565Z.md`). **1 of 4**
+  (jiho: "도마나 협탁은 내 손으로 만들어 본다", on the walnut side-table
+  joint and the crooked first cutting board, both things they did:
+  grounded). The fixes worked where aimed: maren's voice notes now yield
+  signals (16, from 11) and reached the writer, which proposed "Take the
+  ferry after nights" from her ferry voice note; it did not survive the
+  checks, and would have been shallow. ines and rafa: nothing proposed.
+  **Verdict: Phase 1b fails its gate, three tries (1, 2, 1 of 4).** Phase
+  2 is not run. Stopping here rather than a fourth try, because what blocks
+  it is not a bug left to find:
+  1. **Signals never gather.** On 17 to 21 saves a persona, across all
+     three tries and both kinds of matching, no signal passed two pieces of
+     evidence and none became active. Extraction keeps each statement
+     "bounded to exactly what the evidence says", and matching requires a
+     model's "same" with the same time scope and certainty, so each save
+     coins its own near-paraphrase. The ordinary principle path (three
+     signals with standing) cannot open.
+  2. **The first-principle rule asks for a practical default**, and saves
+     about a life mostly show what someone did and is reaching for, not a
+     default. When it fires it gives a true but small rule (a tax set-aside,
+     a ferry), not the thing a friend would name (maren: be there rather
+     than fix; ines: the restaurant as an architect's four years of
+     observation).
+  **For the founder, one decision:** let a principle stand on a pattern
+  across several saves of what the person did (two or more, named in their
+  nouns, checked against each save), instead of requiring three gathered
+  signals or a stated default. That changes the data model's promise
+  ("signal promotes at 3 evidence", docs/generation.md), so it is not made
+  here. With a yes, the next try is the same four personas, about $0.65.
+- 2026-12-09. **Founder: yes**, as recommended ("make all decisions as i
+  recommend"). Built: the first-principle rule now accepts the choice the
+  person keeps making across 2+ did saves; means alone mints aspirational;
+  admires alone is refused in code. Tested in `first-principle.db.test.ts`.
+  Generation contract updated in docs/generation.md. Next: Phase 1b fourth
+  try on the same four personas, about $0.65.
+- 2026-12-09. **Phase 1b, fourth try, did-pattern rule** (300 calls with
+  embeddings, $0.58; `work/context-eval/phase1b-did-2026-12-09T21-24-00-828Z.md`).
+  **3 of 4.** Each read against its saves:
+  - maren (held): "Hold the babies and stay with them, whether in the
+    rocking chair or while their parents sleep." Two did saves, two
+    months apart: "Held my niece for the first time. Didn't fix anything.
+    Just sat in the rocking chair… You can just stay" and "I held him so
+    his parents could sleep for an hour." **Grounded**, and for the first
+    time close to what a friend would name (stay rather than fix), though
+    worded too literally ("the babies").
+  - jiho (held): "도마나 호두나무 협탁 같은 걸 내 손으로 만든다." The walnut
+    joint and the crooked first cutting board, both did. **Grounded.**
+  - ines (held): "When catering makes Lupe's busier, set aside more for
+    taxes." One direct quote: "it is what it is, it just means set aside
+    more". **Grounded, thin.**
+  - rafa: **not evaluated.** The run hit its 300-call cap at his save 16
+    of 21 (embedding calls count against it); principles never ran.
+  **Verdict: Phase 1b passes its gate (3 of 4, each grounded).** Signals
+  still do not gather (most evidence 1 for three personas; ines reached 3,
+  one active). Before Phase 2, rafa's pipeline is run alone so the thesis
+  gate compares four finished contexts, not three and a truncated one.
+- 2026-12-09. **Phase 2, thesis gate** (63 calls, $0.18;
+  `work/context-eval/phase2-did-2026-12-09T21-45-55-673Z.md`, contexts from
+  the fourth 1b try plus rafa run alone, 90 calls, $0.17). **P against raw:
+  0 wins, 9 losses of 12** (rafa's 3 count against: no principle). **P
+  against none: 6 wins, 3 ties of 12.** **Verdict: fail. The goal halts at
+  Phase 2**, as written. Why, read from the answers: the raw arm wins because
+  the newest saves carry what each person is *reaching for* (maren's DNP
+  application and midwifery; jiho's mother's shop; ines's design minor), and
+  the answer weighs the decision against it. One principle carries one thing
+  they did. It helps over nothing, and loses to the saves it replaces.
+  Next, as the halt says: find the form of principle that does help.
+- 2026-12-09. **Form A: principles beside the saves.** P is the principles
+  (no preamble or footer) and then the newest saves, at 3,000 characters; R is
+  the newest saves at 3,000. Same personas, questions and judge. **Gate**,
+  written before the run: the Phase 2 thresholds (P beats R in at least 9 of
+  12; P beats none in at least 10 of 12). Expected 63 calls, about $0.25.
+  **Result** (`work/context-eval/form-a-beside-*.md`): **P against raw 4
+  wins, 2 losses, 3 ties of 12** (rafa's 3 count against); **P against none
+  9 of 12.** **Fail.** Better than the principle alone (0 of 9 to 4 of 9), so
+  a principle beside the saves adds more than the saves it displaces. By
+  persona: jiho's ("I make it with my own hands") won both personal
+  questions; ines's (set aside more) won both money questions; maren's ("Hold
+  the babies…") lost two of three, the judge preferring answers that protect
+  what she is reaching for (midwifery, a beginning). Reading: a principle
+  helps where it names what drives the person, and **one principle per
+  person cannot cover a life's decisions.** Every persona has at most one,
+  because only the first-principle path can open (signals never gather to
+  three). Next: let the did-pattern and aspirational rules mint further
+  principles, not only the first, then rerun Form A.
+- 2026-12-09. **Up to five deed principles** (commit f7cdf98). Next run: the
+  four personas again with the deed limit at five (cap 450, about $0.80),
+  then Phase 2 (principles alone) and Form A (beside the saves, 3,000
+  characters) on those contexts (about $0.40). **Gates**, written before the
+  runs: unchanged, the Phase 2 thresholds for each form (P beats R in at
+  least 9 of 12; P beats none in at least 10 of 12). Every new principle is
+  read against its saves and quoted here.
+  **Result** (`work/context-eval/deeds-2026-12-09T22-04-47-775Z.md`): **1 of
+  4** (maren, the same holding principle; a second, "building and fixing
+  things yourself, like the Whitehall and the rocking chair", was rightly
+  dropped: the rocking chair save is about holding her niece). jiho, ines and
+  rafa: the writer **abstained**, though jiho's eight excerpts, all did, were
+  the walnut display, three coats of oil "끝까지", the crooked cutting board
+  finished by hand. Phase 2 and Form A not run on this: nothing to compare.
+- 2026-12-09. **Writer replay** (`pnpm eval:distill-replay`, 18 calls,
+  $0.13): the three abstained inputs, exactly as handed over, three times
+  each. **Everyday model: proposed in 1 of 9. Strong model: 9 of 9**, and
+  what it names is what each person reaches for: jiho, "도마나 반찬
+  진열대는 내 손으로 만들어 가기"; ines, "Keep working out Lupe's dining room
+  layout with sketches and measurements"; rafa, "Keep making signs part of
+  how you communicate". The abstentions were the model, not the material.
+  **Decision:** principles and their grounding run on the strong model
+  (`infra/model-profile.json`; the Claude profile already did). Rare calls,
+  the layer the product stands on. Next: the four personas again (cap 450,
+  about $0.70), then Phase 2 and Form A on those contexts (about $0.40), the
+  same gates as written above.
+- 2026-12-09. **Strong writer, live** (`work/context-eval/sol-writer-2026-12-09T22-30-41-298Z.md`).
+  The writer proposed **five of five** times (maren twice), each in the
+  person's nouns: jiho "호두나무 협탁과 엄마 가게 반찬 진열대처럼, 필요한
+  가구를 내 손으로 만들어 가자"; ines "Keep working out plans for Lupe's
+  dining room with your own sketches, measurements, and cover count math";
+  rafa "Keep putting ASL signs into practice"; maren "After nights, keep
+  making time for the boat shed". **Four were dropped after screening, by
+  grounding**: its frame still said "the same practical default" and
+  "endorsed a recurring choice", contradicting the deed rule it quotes; the
+  everyday model had let these through loosely, the strong one applied it.
+  Only maren's holding principle stood: **1 of 4.** Phase 2 0 of 3, Form A
+  0 wins, 1 loss, 2 ties of 3 (on maren alone). **Fixed:** grounding now
+  accepts the same kind of choice made in two cited saves; the eval keeps
+  grounding inputs and replies. Next: the same run again.
+- 2026-12-09. **Grounded deeds** (`work/context-eval/grounded-deeds-2026-12-09T22-58-44-650Z.md`;
+  grounding replies now kept). **2 of 4.** Both candidates that reached
+  grounding passed it:
+  - maren (held): "Keep being there with a baby in your arms, as you did with
+    your niece and with the baby whose parents needed an hour to sleep." The
+    same two did saves. **Grounded.**
+  - jiho (held): "도마와 호두나무 협탁처럼, 내 손으로 직접 만드는 일을 이어가자."
+    The walnut joint and the crooked first cutting board. **Grounded.**
+  Three more were proposed and **dropped before grounding**: maren's "hands-on
+  boat projects, from steaming a new rib to building the Whitehall", ines's
+  "working out ideas for Lupe's dining room with sketches, measurements, and
+  cover count math", rafa's "ask Joel to text instead of sending voice
+  memos". Each rests on a **voice note**, and the grounding originals read
+  only typed text, so the voice note was never shown and the candidate was
+  dropped as unexposed. The same bug class fixed earlier for origins and
+  excerpts (Law 7, missed on this path). **Fixed** (commit 6bbd0df), with a
+  db test that fails without it.
+  **Phase 2 on these contexts: P against raw 0 wins, 6 losses** (of the 6
+  that ran); **against none 5 wins, 1 tie.** A principle alone has now lost
+  to the same length of raw saves in every comparison across three runs.
+- 2026-12-09. **Why signals never gather** (design finding; layer 2 not
+  changed). Across six live runs, both kinds of matching, no persona's
+  signal passed three pieces of evidence (most: 1 or 2; once 3). The cause is
+  in the prompts, by design: extraction bounds each statement "to exactly
+  what the evidence says" and forbids generalizing one event, so each save
+  names its own instance; the merge judge calls two statements the same
+  only when "a reader who held one would learn nothing new from the other";
+  and the gardener, which finds near-duplicates later, only *proposes* a
+  merge for the person to accept (the world never moves unless the user
+  moved it). So two instances of one choice (the walnut table, the cutting
+  board) stay two signals. Not changed here: loosening the judge would merge
+  memory the person did not merge, a founder law. The deed rule reads the
+  saves directly and so goes around it for principles. Consequence to keep
+  in view: top of mind and the ordinary principle path see thin signals.
+  From the next run, the eval report lists each persona's signals with
+  their evidence.
+- 2026-12-09. **Form T, Talk's shape** (`--form=beside-relevant`). Talk
+  already reads principles beside the saves retrieved for the question
+  (`conversation-context.ts`), not beside the newest. P: the principles,
+  then the saves sharing the most words with the question, at 3,000
+  characters; R: those saves alone at P's length. This measures what
+  principles add to Talk as built (the goal's Phase 4 check). **Gate**,
+  written before the run: the Phase 2 thresholds (P beats R in at least 9
+  of 12; P beats none in at least 10 of 12). Run on the voice-grounded
+  contexts, about $0.15.
+- 2026-12-09. **Form A on grounded deeds** (`work/context-eval/form-a-gd-*.md`):
+  P against raw **1 win, 2 losses, 3 ties** of the 6 that ran (maren 3
+  ties; jiho 1 win, 2 losses); against none **6 of 6**. Fail. Across runs
+  the reading holds: **principles always beat nothing, and at equal length
+  add little or nothing over the saves themselves.** On maren the judge
+  credits "present rather than fix", which her saves say and her principle
+  ("a baby in your arms") does not.
+- 2026-12-09. **Name the choice, not the objects.** The deed rule now asks
+  for the choice itself ("what they do rather than what else"), anchored in
+  one or two of their nouns, in their own words where a save says it.
+  Replay on the same inputs (6 calls, $0.06): maren "Stay with people, like
+  holding your niece in the rocking chair or holding the baby so his parents
+  could sleep" (was "Keep being there with a baby in your arms"); jiho "도마와
+  호두나무 협탁처럼, 내 손으로 하나씩 완성해 간다" and "…목공은 내 손으로 끝까지
+  해본다" (finishing, which the judge kept crediting).
+- 2026-12-09. **Phase 5, the fourth door: bring in, any day** (no spend;
+  founder's standing "make all decisions as I recommend" stands in for the
+  design yes). Settings' Your data gains "Bring in saves from other apps":
+  it closes Settings and the creature asks again, in its own bubble, with
+  the day-one acts (Photos, Files, Not now), past day one and past any count
+  of saves; a pick makes one save per photo or note, as on day one. No new
+  surface. Pressed by `day-one-import.test.tsx`. **Phase 5 is done**: all
+  four doors built and pressed, and the weekly report counts saves by door.
+- 2026-12-09. **Hung extractions: an eval artifact, not a product loss.**
+  Of 225 extraction calls in one run, 211 answered in at most 7 s (p50
+  2.8 s, p99 5.9 s) and 14 (6%) hung to the 90 s timeout. Production runs
+  `derive_signals` as a background job with three attempts and backoff
+  (`queue.ts`), so a hang delays a save's signals and loses nothing. The eval
+  called derivation once and dropped the save on failure, so it read
+  people from less evidence than the product would (likely part of rafa's
+  thin result). The eval now retries up to three times (23e9275). The
+  timeout is unchanged: a shorter one would buy speed in a background job
+  nobody waits on.
+- 2026-12-09. **Form `talk`: Phase 4 measured on Talk itself** (5089aee).
+  Each pipeline run now records, per question, what
+  `readConversationContext` returns with the question's embedding (the
+  reply path's own read): principles, top-of-mind entries, retrieved saves.
+  `--form=talk`: P is that text at 3,000 characters; R is the same retrieved
+  saves alone at P's length. Fake plumbing check (hana, teo; no spend): every
+  question recorded, e.g. teo 1 principle, 1 top-of-mind entry, 6 saves.
+  **Gates**, written before any live run: Phase 4's own, P no lower than
+  Phase 2's P (raw 0 of 9, none 6 of 9, as rates); and the thesis gate
+  again (P beats R in at least 9 of 12; P beats none in at least 10 of 12).
+  Needs a fresh pipeline (the `choices` run predates the recording), about
+  $1.
+- 2026-12-09. **Run `choices`, Phase 1b again** (sol writer, deed grounding,
+  voice notes read in grounding, choice wording; `work/context-eval/choices-*.json`;
+  341 calls, about $0.77). **3 of 4 reach a principle** (rafa again none).
+  Hand-checked against the saves each cites:
+  - maren 1 "Just stay with people, like holding my niece in the rocking
+    chair or holding a baby so his parents can sleep": right, in her words.
+  - maren 2 "Make and mend things yourself, like building the Whitehall and
+    fixing the rocking chair": **wrong**, the reverse of a cited save ("I
+    keep fixing things for people instead of just, like, being there with
+    them"). Grounding passed it.
+  - jiho "도마와 호두나무 협탁처럼, 목공은 내 손으로 끝까지 해본다": right.
+  - ines 1 "When catering brings in more gross receipts, set aside more for
+    tía's quarterly taxes": the stated-default path on her own "it just
+    means set aside more"; true, narrow.
+  - ines 2 "Help tía handle the taqueria's quarterly taxes…": a task more
+    than a choice; true to the saves.
+  **Fixed** (e7479d6): the deed rule, which writer and grounding both read,
+  says a choice the person criticizes, regrets or wants to stop supports its
+  opposite, never itself. Replay of maren's exact second input on the new
+  rule: abstains 3 of 3 ($0.02). The `talk` run started before this fix.
+- 2026-12-09. **Why rafa never reaches a principle: correct abstention.**
+  His did saves circle what he never names (the booth with Joel "on my
+  right side", captions, ASL, playing voice memos three times, feeling the
+  kick "in your sternum before you hear it"). The shared choice is hidden
+  behind an unstated cause; naming it would add a motive the saves do not
+  say, which the rule forbids. He stays at zero and counts against P, as
+  the gate says. Minor: his own text to Joel ("Can you text me instead of
+  the voice memos") was read as admires; it is his request, not
+  admiration. Not changed on one case.
+- 2026-12-09. **Choices, judged** (`work/context-eval/ch-none-*`,
+  `ch-beside-saves-*`). Phase 2, principles alone: P against raw **0 wins, 9
+  losses**; against none **5 wins, 1 loss, 3 ties**. Fail. Form A at 3,000
+  characters: P against raw **4 wins, 1 loss, 4 ties**; against none **9 of
+  9**. Fail (9 of 12 needed; rafa's three count against), and the best
+  result yet: the first form where principles add more than they cost over
+  the same length of saves. Both include maren's wrong second principle
+  (fixed since). A container restart stopped Form T and the first `talk`
+  run; their spend is estimated in the budget. `talk` reruns in two stages
+  (pipeline, then judging from the saved contexts) so a restart cannot take
+  both.
+- 2026-12-10. **Run `talk`: Talk's own context, all fixes in**
+  (`work/context-eval/talk2-*`, `talk2-judged-*`). **All 4 reach a
+  principle**, rafa for the first time. Hand-checked:
+  - maren "Stay with people, like holding a baby in the rocking chair, over
+    fixing things for them": right; the criticized-choice fix turned last
+    run's inversion into her own "X over Y". maren "After nights, prefer the
+    ferry, where nobody is going to page you" and "After nights, seek quiet
+    in the boat shed or on the ferry…": both true, **near-duplicates** (one
+    stated-default, one deed, sharing the ferry save). Known issue, not
+    fixed on one case.
+  - jiho "도마나 호두나무 협탁처럼, 끝까지 내 손으로 만들어 간다": right.
+  - ines "Bring Lupe's design and its numbers together…": her direction,
+    right; "Take care of family money tasks…": true, task-like.
+  - rafa "Make communication visible, asking Joel for texts and teaching
+    the line the sign for 'heard'": right, and names the choice without
+    the unstated cause.
+  **P (what Talk reads: principles, top of mind, the saves it retrieved, at
+  3,000 characters) against R (the same saves alone): 7 wins, 0 losses, 5
+  ties of 12. Against none: 11 wins, 1 loss.**
+  - Phase 4's own gate (no lower than Phase 2's P: raw 0 of 9, none 6 of
+    9): **pass** (7 of 12 and 11 of 12).
+  - Thesis gate (9 of 12 and 10 of 12): against none **pass**; against raw
+    **fail**, 7 of 9 needed, though it never lost.
+  **Reading across runs**: principles alone lose to the same length of the
+  person's saves; principles placed beside the saves that bear on the
+  question never lose to those saves and win most of the time. The best
+  personal context is not principles instead of saves but principles as
+  the frame the saves are read in. Talk already reads that way
+  (`conversation-context.ts`), so task #34 needs no change to Talk. The
+  goal stays halted for new surfaces (Phase 3's copy button), as the halt
+  says, until the thesis gate passes; what passes is the shape Talk has.

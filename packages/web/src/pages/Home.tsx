@@ -2810,7 +2810,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     listViews.inspirations.onShelf = false;
     setReopenSettings(n => n + 1);
   }, [savesOpenNow]);
+  /* BRING IN, AGAIN (goal: principles-as-context, Phase 5): Settings' row
+     has the creature ask for saves from other apps once more, past day one
+     and past any count of saves. Any answer puts it away (`answerImport`). */
+  const [askImportAgain, setAskImportAgain] = useState(false);
   const settingsCard = auth ? {
+    onBringIn: () => setAskImportAgain(true),
     /* Trash opens the Inspirations page on its deleted view. */
     /* TRASH OPENS IN THE SAME CARD the bar's handle opens (founder,
        2026-11-27: "should open inspirations ... like when opening regular
@@ -5695,7 +5700,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const importPhotosRef = useRef<HTMLInputElement>(null);
   const importFilesRef = useRef<HTMLInputElement>(null);
   useEffect(() => () => { importAbort.current?.abort(); importTimers.current.forEach(id => window.clearTimeout(id)); }, []);
-  const askToImport = !importAnsweredHere && !importRun && !firstReadComing && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent &&
+  const askToImport = askImportAgain ? !importRun && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent && !offline && Boolean(storageScope)
+    : !importAnsweredHere && !importRun && !firstReadComing && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent &&
     !offline && Boolean(storageScope) && savedCount !== null && savedCount < FEW_SAVES &&
     /* A READING OR A HUNCH IS ALREADY WHAT THE BUBBLE IS FOR: the ask waits
        behind them, since the reading is the product and the ask only hurries
@@ -5720,7 +5726,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   };
   /* ANSWERED ON NOT NOW, OR WHEN AN IMPORT ACTUALLY STARTS: opening the
      picker and closing it empty is not an answer, so the ask stays. */
-  const answerImport = (answer: ImportDoor | 'not_now') => { rememberImportAnswer(storageScope, answer); setImportAnsweredHere(true); };
+  const answerImport = (answer: ImportDoor | 'not_now') => { rememberImportAnswer(storageScope, answer); setImportAnsweredHere(true); setAskImportAgain(false); };
   const startImport = (files: File[], door: ImportDoor) => {
     if (!storageScope || importAbort.current) return;
     answerImport(door);

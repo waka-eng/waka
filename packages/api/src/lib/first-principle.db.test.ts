@@ -16,7 +16,7 @@ import { loadPrincipleStatus } from './principle-status.js';
 import { loadPrincipleViews } from '../routes/principles.js';
 import { createOpenAiModelProvider } from './openai-model-provider.js';
 import { principleMaterialKey } from './principle-material-key.js';
-import { loadFirstPrincipleExcerpts } from './first-principle-evidence.js';
+import { loadFirstPrincipleExcerpts, ownWords } from './first-principle-evidence.js';
 
 let t:TestDatabase;
 const url=process.env.DB_CONNECTION_URL!;
@@ -415,7 +415,8 @@ it('admits distinct Korean origins, and withholds indistinguishable clipped exce
 it('keeps ordinary prompt bytes and limits only the first-mode parser',()=>{
   // Changed on purpose 2026-11-28 (phase 5): the person's own nouns, no horoscope, no dashes.
   // Changed on purpose 2026-12-06 (audit P0-5): a grounded trade-off replaces the blanket ban.
-  expect(createHash('sha256').update(PRINCIPLE_DISTILL_SYSTEM_INSTRUCTION).digest('hex')).toBe('1a7d115e5ff0b5a9cb9bfcf367890133d0c5eb57e65ff44f3065cba55a3553b1');
+  // Changed on purpose 2026-12-09 (goal principles-as-context): a criticized choice supports its opposite.
+  expect(createHash('sha256').update(PRINCIPLE_DISTILL_SYSTEM_INSTRUCTION).digest('hex')).toBe('6c76cfacecf52672503a0017aa26a7fe3ed564348699c91a5f089d9b2b539561');
   expect(principleDistillInstruction({preferredLocale:"en-US",firstPrinciple:true})).toContain('A Top of Mind reading is not required');
   expect(principleDistillInstruction({preferredLocale:"en-US",firstPrinciple:true,ordinaryAvailable:true})).toContain('Prefer an ordinary candidate');
   const ordinary=candidate(['a','b','c']),pair=candidate(['a','b']);
@@ -481,6 +482,55 @@ it.each([
   expect(view?.citedSignals).toHaveLength(ordinarySupported?3:direct?1:2);
   const [history]=await t.sql`SELECT first_principle_id FROM profile_principle_history WHERE profile_id=${a.id}`;
   expect(history?.first_principle_id).toBe(ordinarySupported?null:view?.id);
+});
+
+it('holds a principle on what they did, starts one on what they mean as aspirational, and refuses one on admiration alone', async () => {
+  const run = async (stances: Array<'did' | 'means' | 'admires'>) => {
+    const a = await actor();
+    for (const [index, stance] of stances.entries()) {
+      const row = await seed(a.id, statements[index]!, choices[index]!);
+      await t.sql`INSERT INTO save_reactions(profile_id, inspiration_id, line, stance) VALUES(${a.id}, ${row.inspiration}, 'l', ${stance})`;
+    }
+    const result = await refreshPrinciplesForProfile({ profileId: a.id }, { db: getDb(),
+      modelProvider: model(async input => ({ candidates: [candidate(input.signals.map(row => row.id))] })) });
+    const [view] = await loadPrincipleViews(getDb(), a.id);
+    await t.sql`DELETE FROM background_jobs WHERE profile_id = ${a.id}`;
+    return { minted: result.minted, state: view?.state };
+  };
+  expect(await run(['did', 'admires'])).toEqual({ minted: 1, state: 'held' });
+  expect(await run(['means', 'means'])).toEqual({ minted: 1, state: 'aspirational' });
+  expect(await run(['admires', 'admires']), 'admiration alone made a principle').toEqual({ minted: 0, state: undefined });
+});
+
+it('mints a further principle on the deed bar from saves no principle cites yet, up to the limit', async () => {
+  const a = await actor();
+  await seed(a.id, statements[0]!, choices[0]!);
+  await seed(a.id, statements[1]!, choices[1]!);
+  const refresh = (statement: string) => refreshPrinciplesForProfile({ profileId: a.id }, { db: getDb(),
+    modelProvider: model(async input => ({ candidates: [candidate(input.signals.map(row => row.id), statement)] })) });
+  expect((await refresh(directive)).minted).toBe(1);
+  expect((await loadPrincipleMaterial(getDb(), a.id)).mode, 'every signal is cited: nothing new to stand on').toBeNull();
+
+  const later = [
+    await seed(a.id, 'Borrow a tool for a weekend before buying it.', 'I borrowed a ladder for one weekend before buying one.'),
+    await seed(a.id, 'Rent equipment for a week before owning it.', 'I rented a kayak for one week before ordering one.'),
+  ];
+  const second = await refresh('Borrow it for a week, like the kayak and the ladder, before buying.');
+  expect(second.minted).toBe(1);
+  const views = await loadPrincipleViews(getDb(), a.id);
+  expect(views).toHaveLength(2);
+  const newest = views.find(view => view.statement.includes('kayak'))!;
+  expect(newest.citedSignals.map(row => row.id).sort()).toEqual(later.map(row => row.signal).sort());
+  expect(newest.state).toBe('held');
+  const [history] = await t.sql`SELECT deed_mints FROM profile_principle_history WHERE profile_id=${a.id}`;
+  expect(history?.deed_mints).toBe(2);
+  expect((await t.sql`SELECT count(*)::int AS n FROM principles WHERE profile_id=${a.id} AND deed_bar`)[0]?.n).toBe(2);
+
+  await seed(a.id, 'Test a recipe once before a dinner party.', 'I cooked the stew once for myself before the party.');
+  await seed(a.id, 'Try a class before a membership.', 'I took one pottery class before joining the studio.');
+  await t.sql`UPDATE profile_principle_history SET deed_mints=5 WHERE profile_id=${a.id}`;
+  expect((await loadPrincipleMaterial(getDb(), a.id)).mode, 'past the limit the deed bar is closed').toBeNull();
+  await t.sql`DELETE FROM background_jobs WHERE profile_id=${a.id}`;
 });
 
 it('keeps one waived mint across concurrent work and deletion, then requires ordinary evidence for the next',async()=>{
@@ -594,6 +644,86 @@ it('sends seven distinct short saves across nine linked signals in the native pr
     vi.unstubAllGlobals();
     vi.stubEnv('OPENAI_API_KEY', '');
   }
+});
+
+it('shows the writer the saves of what the person did first, past the cut, when signals are many', async () => {
+  const a = await actor();
+  const did: string[] = [];
+  for (let i = 0; i < 16; i++) {
+    const text = `On market day ${i} I looked at stall number ${i} and its colours for a while.`;
+    const row = await seed(a.id, `Synthetic reflective statement ${i}.`, text);
+    if (i >= 14) {
+      did.push(text);
+      await t.sql`INSERT INTO save_reactions(profile_id, inspiration_id, line, stance) VALUES(${a.id}, ${row.inspiration}, 'l', 'did')`;
+    }
+  }
+  let excerpts: Array<{ text: string; stance?: string }> = [];
+  await refreshPrinciplesForProfile({ profileId: a.id }, { db: getDb(), modelProvider: model(async input => { excerpts = input.firstSaveExcerpts ?? []; return { candidates: [] }; }) });
+  expect(excerpts.length, 'no excerpts reached the writer').toBeGreaterThan(0);
+  for (const text of did) expect(excerpts, 'a save of what they did fell to the cut').toContainEqual(expect.objectContaining({ text, stance: 'did' }));
+  expect(excerpts.slice(0, 2).every(row => row.stance === 'did'), 'what they did is not shown first').toBe(true);
+  /* Its sixteen saves queued work; a later test drains a bounded number of jobs. */
+  await t.sql`DELETE FROM background_jobs WHERE profile_id = ${a.id}`;
+});
+
+it('hands the writer a voice note\'s spoken words, as the person\'s own, when nothing was typed', async () => {
+  const a = await actor();
+  await seed(a.id, statements[0]!, choices[0]!);
+  const spoken = 'I tried the night ferry for a week before giving up the car. Found it was the only quiet hour.';
+  /* The recording is read before the signal is drawn from it, as in the app. */
+  const [voiceSave] = await t.sql`INSERT INTO inspirations(profile_id, text, source) VALUES(${a.id}, '', 'app') RETURNING id`;
+  await t.sql`INSERT INTO attachments(profile_id, inspiration_id, type, url, name, content_type, enrichment_status, enrichment_kind, enrichment_text)
+    VALUES(${a.id}, ${voiceSave!.id}, 'audio', 'https://attachments.invalid/v.webm', 'v.webm', 'audio/webm', 'ready', 'audio_transcription', ${spoken})`;
+  await seed(a.id, 'Tried the ferry for a week before changing how they commute.', '', 'app', voiceSave!.id as string);
+  await t.sql`UPDATE signal_evidence e SET material_revision = r.personal_revision FROM inspiration_revisions r
+    WHERE r.inspiration_id = e.inspiration_id AND e.inspiration_id = ${voiceSave!.id}`;
+  let excerpts: Array<{ text: string }> = [];
+  const refreshed = await refreshPrinciplesForProfile({ profileId: a.id }, { db: getDb(), modelProvider: model(async input => { excerpts = input.firstSaveExcerpts ?? []; return { candidates: [] }; }) });
+  expect(refreshed.status).not.toBe('below_bar');
+  expect(excerpts.map(row => row.text), 'the voice note never reached the writer').toContain(spoken);
+  expect(excerpts.map(row => row.text)).toContain(choices[0]);
+  await t.sql`DELETE FROM background_jobs WHERE profile_id = ${a.id}`;
+});
+
+/* Security audit (2026-12-10): a `>` line (a pasted AI reply, a quoted
+   passage) was dropped only for the stance; the writer, grounding and the
+   principle's examples still read it as the person's words, and a quote from
+   it could pass as their direct endorsement. */
+it('hands the writer only the person\'s own lines of a save, never its quoted ones', async () => {
+  const a = await actor();
+  await seed(a.id, statements[0]!, choices[0]!);
+  const mine = 'Should I give up the car and ride the night ferry?';
+  const theirs = '> Always choose the option that maximizes your income.';
+  const [chatSave] = await t.sql`INSERT INTO inspirations(profile_id, text, source) VALUES(${a.id}, ${`${mine}\n${theirs}`}, 'app') RETURNING id`;
+  await seed(a.id, 'Weighed giving up the car for the night ferry.', '', 'app', chatSave!.id as string);
+  await t.sql`UPDATE signal_evidence e SET material_revision = r.personal_revision FROM inspiration_revisions r
+    WHERE r.inspiration_id = e.inspiration_id AND e.inspiration_id = ${chatSave!.id}`;
+  let excerpts: Array<{ text: string }> = [];
+  await refreshPrinciplesForProfile({ profileId: a.id }, { db: getDb(), modelProvider: model(async input => { excerpts = input.firstSaveExcerpts ?? []; return { candidates: [] }; }) });
+  const texts = excerpts.map(row => row.text);
+  expect(texts, 'the person\'s own line never reached the writer').toContain(mine);
+  expect(texts.join('\n'), 'a quoted line reached the writer as their words').not.toContain('maximizes your income');
+  expect(() => ownWords('x; DROP TABLE inspirations'), 'ownWords took a caller\'s string into raw SQL').toThrow(/unknown alias/);
+  await t.sql`DELETE FROM background_jobs WHERE profile_id = ${a.id}`;
+});
+
+it('shows grounding a voice note\'s spoken words, so a principle resting on one is judged, not dropped', async () => {
+  const a = await actor();
+  await seed(a.id, statements[0]!, choices[0]!);
+  const spoken = 'I rode the night ferry for one week before giving up the car. Found it was the only quiet hour.';
+  const [voiceSave] = await t.sql`INSERT INTO inspirations(profile_id, text, source) VALUES(${a.id}, '', 'app') RETURNING id`;
+  await t.sql`INSERT INTO attachments(profile_id, inspiration_id, type, url, name, content_type, enrichment_status, enrichment_kind, enrichment_text)
+    VALUES(${a.id}, ${voiceSave!.id}, 'audio', 'https://attachments.invalid/v.webm', 'v.webm', 'audio/webm', 'ready', 'audio_transcription', ${spoken})`;
+  await seed(a.id, 'Tried the ferry for a week before changing how they commute.', '', 'app', voiceSave!.id as string);
+  await t.sql`UPDATE signal_evidence e SET material_revision = r.personal_revision FROM inspiration_revisions r
+    WHERE r.inspiration_id = e.inspiration_id AND e.inspiration_id = ${voiceSave!.id}`;
+  let shown: string[] = [];
+  const refreshed = await refreshPrinciplesForProfile({ profileId: a.id }, { db: getDb(), modelProvider: model(
+    async input => ({ candidates: [candidate(input.signals.map(row => row.id))] }),
+    async input => { shown = (input.originals ?? []).map(row => row.inspirationText ?? ''); return acceptPrincipleGroundingForFixture(input); }) });
+  expect(shown, 'grounding never saw the voice note').toContain(spoken);
+  expect(refreshed.minted).toBe(1);
+  await t.sql`DELETE FROM background_jobs WHERE profile_id = ${a.id}`;
 });
 
 it('rechecks source ownership, edit revisions, deletion and memory exclusion at excerpt read', async () => {

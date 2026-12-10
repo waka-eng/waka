@@ -421,7 +421,10 @@ export interface DistillPrinciplesInput {
   preferredLocale: SupportedLocale;
   signals: PrincipleDistillSignal[];
   /** A first review may see bounded original app text tied to its selected signals. */
-  firstSaveExcerpts?: Array<{ sourceNumber?: number; signalIds: string[]; text: string; partial: boolean }>;
+  firstSaveExcerpts?: Array<{ sourceNumber?: number; signalIds: string[]; text: string; partial: boolean;
+    /** What the save is to them by their own words (`save-stance.ts`): a
+        choice they made, what they mean to do, or something they admire. */
+    stance?: 'did' | 'means' | 'admires' }>;
   /** The saves behind the offered signals, each rendered by
    * `renderSaveMaterial` (insight goal, phase 5): a principle is said in the
    * person's own nouns, so distillation reads what they saved. */

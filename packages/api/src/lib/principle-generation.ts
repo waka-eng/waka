@@ -22,7 +22,7 @@ import { countStances, readAmbition } from './save-stance.js';
 
 import { createHash } from "node:crypto";
 import { readGenerationRevision, assertGenerationRevision, type GenerationRevision } from "./generation-revision.js";
-import { assignFirstPrincipleOrigins, directFirstPrinciplePolicy, firstPrincipleOrigins, firstPrincipleWording, isDirectFirstPrinciplePolicy, loadFirstPrincipleExcerpts, usesFirstPrincipleBar, FIRST_PRINCIPLE_SIGNAL_COUNT, type FirstPrincipleSignal } from './first-principle-evidence.js';
+import { assignFirstPrincipleOrigins, directFirstPrinciplePolicy, deedPrincipleOpen, firstPrincipleOrigins, firstPrincipleWording, isDirectFirstPrinciplePolicy, loadFirstPrincipleExcerpts, usesFirstPrincipleBar, FIRST_PRINCIPLE_SIGNAL_COUNT, type FirstPrincipleSignal } from './first-principle-evidence.js';
 import { personalEntrySupportCurrent, personalPrincipleSupportCurrent, personalSignalReadable, projectPersonalEntries } from "./personal-output.js";
 import { citationStatementCurrent, evidenceSupportCurrent, loadSignalStatementRevisions } from './signal-support-state.js';
 import {
@@ -335,7 +335,8 @@ export interface PrincipleGenerationDependencies {
  * profile may use the first-Principle evidence, with direct owned origins. */
 export async function loadPrincipleMaterial(db: WakaDb | WakaTx, profileId: string, now = new Date()) {
   const [profile] = await db.select({ preferredLocale:profiles.preferredLocale,type:profiles.type,accountId:profiles.accountId,
-    history:profilePrincipleHistory.profileId,firstPrincipleId:profilePrincipleHistory.firstPrincipleId })
+    history:profilePrincipleHistory.profileId,firstPrincipleId:profilePrincipleHistory.firstPrincipleId,
+    deedMints:profilePrincipleHistory.deedMints,deedOpen:deedPrincipleOpen(sql`${profiles.id}`) })
     .from(profiles).leftJoin(profilePrincipleHistory,eq(profilePrincipleHistory.profileId,profiles.id))
     .where(eq(profiles.id,profileId)).limit(1);
   const groupProfile=profile?.type==='group';
@@ -345,7 +346,7 @@ export async function loadPrincipleMaterial(db: WakaDb | WakaTx, profileId: stri
   const evidence=await loadCitationEvidence(db,profileId,activeSignals);
   const ordinary=computeCitationEligibility([...evidence.values()],now);
   const firstSignals: Array<FirstPrincipleSignal & { statement:string;lastEvidenceAt:Date|null }> = [];
-  if (profile?.type==='human' && profile.accountId && !profile.history) {
+  if (profile?.type==='human' && profile.accountId && profile.deedOpen) {
     const rows=await db.execute<{ id:string;statement:string;wording:string;last_evidence_at:string|null;
       origins:FirstPrincipleSignal['origins'] }>(sql`
       SELECT signals.id,signals.statement,${firstPrincipleWording(sql`signals.statement`)} AS wording,
@@ -355,11 +356,13 @@ export async function loadPrincipleMaterial(db: WakaDb | WakaTx, profileId: stri
         FROM (${firstPrincipleOrigins(profileId,sql`signals.id`)}) o
       ) origin
       WHERE ${personalSignalReadable(profileId)} AND signals.status IN ('active','emerging') AND origin.origins IS NOT NULL
+        /* A later deed principle stands on what no principle yet cites. */
+        AND NOT EXISTS (SELECT 1 FROM principle_signals cited WHERE cited.signal_id=signals.id AND cited.profile_id=${profileId}::uuid)
       ORDER BY signals.last_evidence_at DESC NULLS LAST,signals.id LIMIT ${PRINCIPLE_INPUT_LIMITS.signals}`);
     firstSignals.push(...rows.map(row=>({...row,lastEvidenceAt:row.last_evidence_at?new Date(row.last_evidence_at):null})));
   }
   const first=assignFirstPrincipleOrigins(firstSignals);
-  return { activeSignals,evidence,groupProfile,firstSignals,firstPrincipleId:profile?.firstPrincipleId??null,
+  return { activeSignals,evidence,groupProfile,firstSignals,firstPrincipleId:profile?.firstPrincipleId??null,deedMints:profile?.deedMints??0,
     mode:first?'first' as const:ordinary.eligible?'ordinary' as const:null,ordinaryAvailable:ordinary.eligible,
     preferredLocale:profile?.preferredLocale??'en-US',
     eligibility:first&&!ordinary.eligible?{eligible:true,distinctSignals:FIRST_PRINCIPLE_SIGNAL_COUNT,spanDays:0,tomAppearances:0}:ordinary };
@@ -586,11 +589,29 @@ export async function refreshPrinciplesForProfile(
   },new Set(focus.flatMap(row=>row.id?[row.id]:[])));
   if(first&&!ordinary&&!assignFirstPrincipleOrigins(material.firstSignals.filter(row=>distillInput.signals.some(signal=>signal.id===row.id))))return none;
   const firstSources = new Map<number, FirstPrincipleExcerpt>();
+  /* Each first-principle origin's stance (save-stance.ts), for the screen below. */
+  let stanceById = new Map<string, 'did' | 'means' | 'admires'>();
   if(first){
+    /* WHAT THEY DID, NOT ONLY WHAT THEY SAID (goal: principles-as-context,
+       Phase 1b). Live, months of reflective saves gave no first principle:
+       the rule wanted a stated default, and people mostly save what they did
+       or admire. The save's stance, gated to their own words, tells them apart.
+       Only twelve saves are shortlisted and eight shown, so the signals
+       resting on what the person did go first, then what they mean, then the
+       rest, each group in its own order: a person with many signals does not
+       lose the saves the rule stands on to the cut. */
+    const originIds = [...new Set(distillInput.signals.flatMap(row => firstById.get(row.id)?.origins.map(origin => origin.id) ?? []))];
+    stanceById = new Map((originIds.length ? await db.select({ id: saveReactions.inspirationId, stance: saveReactions.stance }).from(saveReactions)
+      .where(and(eq(saveReactions.profileId, input.profileId), inArray(saveReactions.inspirationId, originIds))) : [])
+      .flatMap(row => row.stance === 'did' || row.stance === 'means' || row.stance === 'admires' ? [[row.id, row.stance] as const] : []));
+    const rankOf: Record<string, number> = { did: 0, means: 1 };
+    const stanceRank = (signalId: string) => Math.min(2, ...(firstById.get(signalId)?.origins ?? [])
+      .map(origin => rankOf[stanceById.get(origin.id) ?? ''] ?? 2));
+    const byStance = distillInput.signals.map(row => row.id).sort((a, b) => stanceRank(a) - stanceRank(b));
     const sources = await db.transaction(async tx => {
       const current = await readGenerationRevision(tx, { profileId: input.profileId });
       if (current?.revision !== revision.revision) throw new Error('Generation inputs changed; retry current inputs');
-      return loadFirstPrincipleExcerpts(tx, input.profileId, distillInput.signals.map(row => row.id), firstById);
+      return loadFirstPrincipleExcerpts(tx, input.profileId, byStance, firstById);
     }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
     const seen = new Set<string>();
     const firstSaveExcerpts: NonNullable<typeof distillInput.firstSaveExcerpts> = [];
@@ -600,7 +621,8 @@ export async function refreshPrinciplesForProfile(
       const fingerprint = readingSourceFingerprint([source.text]);
       if (!fingerprint || seen.has(fingerprint)) continue;
       const sourceNumber = firstSaveExcerpts.length + 1;
-      firstSaveExcerpts.push({sourceNumber,signalIds:source.signalIds,text:source.text,partial:source.partial});
+      const stance = stanceById.get(source.origin.id);
+      firstSaveExcerpts.push({sourceNumber,signalIds:source.signalIds,text:source.text,partial:source.partial,...(stance?{stance}:{})});
       if (renderPrincipleDistillContext({ ...distillInput, firstSaveExcerpts }).length > excerptBudget) {
         firstSaveExcerpts.pop();
         continue;
@@ -659,6 +681,11 @@ export async function refreshPrinciplesForProfile(
       if (first && !ordinaryCandidate && !firstCandidate) {
         if (cited.length===FIRST_PRINCIPLE_SIGNAL_COUNT) {
           assigned=assignFirstPrincipleOrigins(cited.flatMap(id=>firstById.has(id)?[firstById.get(id)!]:[]));
+          /* ADMIRATION NEVER STANDS ALONE (founder's yes, 2026-12-09): an
+             inference whose every cited save is one the person only admired
+             is refused, whatever the writer said. Unread stances do not
+             refuse: a save from before stances were read keeps the old bar. */
+          if (assigned && assigned.every(row => stanceById.get(row.origin.id) === 'admires')) assigned = null;
         } else if (cited.length===1 && candidate.directEvidence) {
           const source=firstSources.get(candidate.directEvidence.sourceNumber);
           if (source?.signalIds.includes(cited[0]!) && source.text.includes(candidate.directEvidence.quote)) {
@@ -825,9 +852,16 @@ export async function refreshPrinciplesForProfile(
       throw error;
     }
     if(useFirst){
-      const [claimed]=await tx.insert(profilePrincipleHistory)
-        .values({profileId:input.profileId,firstPrincipleId:planned[0]!.mintedId})
-        .onConflictDoNothing().returning({profileId:profilePrincipleHistory.profileId});
+      /* Claim the next deed place against the count this run read: two
+         runs that read the same count cannot both mint. */
+      const [claimed]=material.firstPrincipleId
+        ?await tx.update(profilePrincipleHistory).set({deedMints:sql`${profilePrincipleHistory.deedMints}+1`})
+          .where(and(eq(profilePrincipleHistory.profileId,input.profileId),eq(profilePrincipleHistory.deedMints,material.deedMints),
+            deedPrincipleOpen(sql`${input.profileId}::uuid`)))
+          .returning({profileId:profilePrincipleHistory.profileId})
+        :await tx.insert(profilePrincipleHistory)
+          .values({profileId:input.profileId,firstPrincipleId:planned[0]!.mintedId,deedMints:1})
+          .onConflictDoNothing().returning({profileId:profilePrincipleHistory.profileId});
       if(!claimed)return {...none,status:'superseded'};
     }
     for (const { candidate, matchedId, conflictingId, mintedId } of planned) {
@@ -852,9 +886,15 @@ export async function refreshPrinciplesForProfile(
           id: mintedId,
           profileId: input.profileId,
           statement: candidate.statement,
+          deedBar: useFirst,
           inputPolicy: useFirst&&firstDirect?directFirstPrinciplePolicy(candidate.citedSignalIds[0]!,firstDirect.source.origin):null,
           type: candidate.type,
-          state: "held",
+          /* HELD ONLY ON WHAT THEY DID (founder's yes, 2026-12-09): a first
+             principle whose saves were all read and none is something they
+             did is what they mean or reach for, so it starts aspirational. */
+          state: useFirst && firstOriginals?.length && firstOriginals.every(({ origin }) => {
+            const stance = stanceById.get(origin.id); return stance !== undefined && stance !== 'did';
+          }) ? "aspirational" : "held",
           origin: "minted",
           rank: nextRank(ranks),
           heldSince: now,

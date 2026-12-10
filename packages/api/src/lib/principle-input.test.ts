@@ -2,7 +2,7 @@
  * provider serializer prove input bounds without a database or model call. */
 import {expect,it} from 'vitest';
 import {FIRST_PRINCIPLE_EXCERPT_LIMITS,PRINCIPLE_DISTILL_CONTEXT_MAX,PRINCIPLE_INPUT_LIMITS,PRINCIPLE_SAVE_LIMITS,renderPrincipleDistillContext,selectPrincipleInput} from './principle-input.js';
-import {buildPrincipleDistillRequest} from '../queue/gemini.js';
+import {buildPrincipleDistillRequest,principleGroundingInstruction} from '../queue/gemini.js';
 import type {DistillPrinciplesInput} from './model-provider.js';
 const fixture=(count=400):DistillPrinciplesInput=>({profileId:'fixture',preferredLocale:'en-US',
   signals:Array.from({length:count},(_,i)=>({id:`s${String(i).padStart(3,'0')}`,statement:`A supported signal ${i}.`,evidenceCount:3,firstEvidenceAt:new Date('2026-01-01'),lastEvidenceAt:new Date('2026-09-01'),tomAppearances:1})),
@@ -75,4 +75,52 @@ it('puts a signal that came back after going quiet first, and says so to the wri
   const selected=selectPrincipleInput(input);
   expect(selected.signals[0]?.id).toBe('s059');
   expect(renderPrincipleDistillContext(selected)).toContain('endurance: fed in 4 separate stretches, came back after going quiet 2 times');
+});
+
+/* Phase 1b (goal: principles-as-context): live, months of reflective saves
+   gave no first principle. What a save is to the person reaches the writer
+   beside its words, and the rule says what each stance may establish. */
+it('hands the first-principle writer what each save is to the person, and the rule for it',()=>{
+  const input:DistillPrinciplesInput={...fixture(2),currentPrinciples:[],firstPrinciple:true,firstSaveExcerpts:[
+    {sourceNumber:1,signalIds:['s000'],text:'Refastened the third plank tonight.',partial:false,stance:'did'},
+    {sourceNumber:2,signalIds:['s001'],text:'Look at this carpenter.',partial:false,stance:'admires'}]};
+  const context=renderPrincipleDistillContext(input);
+  expect(context).toContain('"stance":"did"');
+  expect(context).toContain('"stance":"admires"');
+  const system=buildPrincipleDistillRequest(input).systemInstruction?.parts?.[0]?.text ?? JSON.stringify(buildPrincipleDistillRequest(input));
+  expect(system).toContain('WHAT THEY KEEP DOING IS A PRINCIPLE TOO');
+  expect(system).toContain('marked did, from different moments');
+  expect(system).toContain('admires never establishes a Principle');
+  expect(system).toContain('A shared subject\nis not a shared choice');
+  expect(system).toContain('A list of the saves\' objects is\nnot the choice.');
+});
+
+/* The grounding judge reads the same deed rule as the writer. Its own frame
+   once said only "the same practical default" and "endorsed a recurring
+   choice"; on the strong model it refused four of five deed principles the
+   writer had proposed (goal log, 2026-12-09). */
+it('lets the first-principle grounding accept the same kind of choice made in two saves',()=>{
+  const system=principleGroundingInstruction({candidates:[{id:'candidate-0',statement:'x',citedSignalIds:['a','b'],firstPrinciple:true}]});
+  expect(system).toContain('or show the same kind of choice the person made');
+  expect(system).toContain('nor made the same kind of choice in two cited saves');
+  expect(system).toContain('WHAT THEY KEEP DOING IS A PRINCIPLE TOO');
+});
+
+/* A choice the person criticizes is the opposite of their default. Live, the
+   deed rule minted "Make and mend things yourself" from Maren's "I keep
+   fixing things for people instead of just being there with them", and the
+   grounding judge passed it (goal log, 2026-12-09, run `choices`). The rule
+   now says so, and both the writer and the judge read it. */
+it('tells the writer and the judge that a choice the person criticizes is not their default',()=>{
+  const said='A choice the person criticizes, regrets, or says they want to stop\nis not their default';
+  const writer=buildPrincipleDistillRequest({...fixture(2),currentPrinciples:[],firstPrinciple:true,firstSaveExcerpts:[]}).systemInstruction?.parts?.[0]?.text ?? '';
+  const judge=principleGroundingInstruction({candidates:[{id:'candidate-0',statement:'x',citedSignalIds:['a','b'],firstPrinciple:true}]});
+  expect(writer).toContain(said);
+  expect(judge).toContain(said);
+  expect(judge).toContain('supports being there, never fixing');
+});
+
+it('tells the ordinary principle writer the same about a criticized choice',()=>{
+  const system=buildPrincipleDistillRequest({...fixture(3),currentPrinciples:[]}).systemInstruction?.parts?.[0]?.text ?? '';
+  expect(system).toContain('A choice the person\n   criticizes, regrets, or says they want to stop supports its opposite');
 });

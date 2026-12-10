@@ -1,4 +1,4 @@
-import { fetchModelWithTimeout } from './gemini-http.js';
+import { fetchModelWithTimeout, getUnstreamedModelTimeoutMs } from './gemini-http.js';
 import { MODEL_DECLINED } from './model-provider.js';
 import { recordModelUsage } from './model-usage.js';
 import { ModelConfigurationError,nativeGptTask, type GenerationTask } from './model-routing.js';
@@ -58,7 +58,7 @@ export async function callOpenAi(request:OpenAiRequest,label:string,options:{api
   try{
     const response=await fetchModelWithTimeout(options.fetchFn??fetch,OPENAI_RESPONSES_URL,{
       method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${key}`},body:JSON.stringify(request),
-    });
+    },getUnstreamedModelTimeoutMs()); // stream is always false here: headers arrive with the whole answer
     if(!response.ok){usage('http_error','http_error');throw new OpenAiHttpError(response.status);}
     try{raw=await response.json();}catch{usage('unknown','invalid_envelope');throw new Error('OpenAI response JSON could not be decoded');}
     if(!object(raw)||!Array.isArray(raw.output)||raw.output.length>32||raw.error){usage('unknown','invalid_envelope');throw new Error('OpenAI response envelope was invalid');}

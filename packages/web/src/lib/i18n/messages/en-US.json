@@ -395,6 +395,7 @@
   "worldDeleteItAnyway": "Delete",
   "worldDeleteWarn": "Patterns made from this inspiration stay after you delete it.",
   "worldDeletedShelf": "Trash",
+  "settingsBringIn": "Bring in saves from other apps",
   "worldDeletedKeptFor": "Gone for good after 30 days.",
   "worldDeletedWhen": "Deleted {date}",
   "worldDeletedAttachmentsGone": "Attachments can’t be restored",

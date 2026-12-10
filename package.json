@@ -64,8 +64,10 @@
     "e2e:coming-back": "tsx tools/e2e/coming-back.ts",
     "e2e:the-character": "tsx tools/e2e/the-character.ts",
     "eval:wow": "tsx tools/eval/wow.ts",
+    "eval:context": "tsx tools/eval/context.ts",
     "mcp:package": "node tools/mcp-distribution/build.mjs",
-    "mcp:check": "node --test tools/mcp-distribution/smoke.test.mjs"
+    "mcp:check": "node --test tools/mcp-distribution/smoke.test.mjs",
+    "eval:distill-replay": "tsx tools/eval/distill-replay.ts"
   },
   "devDependencies": {
     "@types/node": "^22.9.0",

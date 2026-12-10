@@ -54,7 +54,7 @@ it('executes the actual environment initializer for production and dev without l
  expect(source.match(/\.\.\.runtimeEnvironment/g)).toHaveLength(2);expect(source.match(/environment: runtimeEnvironment/g)).toHaveLength(1);
  for(const task of Object.keys(TEXT_TASK_ENV) as Array<keyof typeof TEXT_TASK_ENV>){
   const gpt=nativeGptTask(task),claude=nativeAnthropicTask(task);
-  expect(gpt.model).toBe(task==='synthesize'||task==='review'?'gpt-6.1-sol':'gpt-6.1-terra');expect(gpt.effort).toBe(task==='synthesize'?'medium':'low');
+  expect(gpt.model).toBe(task==='synthesize'||task==='review'||task==='principles'?'gpt-6.1-sol':'gpt-6.1-terra');expect(gpt.effort).toBe(task==='synthesize'?'medium':'low');
   expect(claude.model).toBe(task==='synthesize'?'claude-opus-5-5':task==='review'||task==='principles'?'claude-sonnet-5-5':'claude-haiku-5-5');expect(claude.effort).toBe(task==='synthesize'?'medium':'low');}
 });
 it('sends the same secret through stdin for exact supported stages and keeps child diagnostics private',async()=>{

@@ -47,7 +47,11 @@ export function unquoted(text: string): string {
 }
 
 export function saveVoice(save: Parts): string {
-  return [unquoted(save.text), ...save.reflections.map(row => row.answer)].filter(value => value.trim()).join('\n');
+  /* A voice note is the person speaking (`gemini.ts`, signal extraction): the
+     reaction is only ever made for their own saves, and no door takes an
+     audio file, so its transcript is their voice too. */
+  return [unquoted(save.text), ...save.reflections.map(row => row.answer),
+    ...save.attachments.flatMap(row => row.type === 'audio' ? [row.text ?? ''] : [])].filter(value => value.trim()).join('\n');
 }
 
 export function saveExcerpt(save: Parts, max = 160): string {

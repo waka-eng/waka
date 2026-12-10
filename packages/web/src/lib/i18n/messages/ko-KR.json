@@ -395,6 +395,7 @@
   "worldDeleteItAnyway": "삭제",
   "worldDeleteWarn": "메모를 삭제해도 여기서 발견한 패턴은 남아요.",
   "worldDeletedShelf": "휴지통",
+  "settingsBringIn": "다른 앱에 저장한 것 가져오기",
   "worldDeletedKeptFor": "30일이 지나면 완전히 지워져요.",
   "worldDeletedWhen": "{date}에 삭제",
   "worldDeletedAttachmentsGone": "첨부 파일은 복원할 수 없어요",
