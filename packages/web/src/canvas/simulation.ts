@@ -3407,7 +3407,17 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
          would sit ON the box rather than above it, and an overlap is a worse
          failure than a short window moving the creature once. On every window
          tall enough for `Y_MAX` to be reachable it never binds. */
-      const floor = seam - CHAR_SIZE * 0.62 - gap;
+      /* ═══ AND NEVER UNDER THE BAR THAT IS ACTUALLY THERE (founder's phone,
+         2026-12-10, home after the note composer: the creature gone, the
+         bubble's tail pointing at the Save pill) ═══ `seam` is derived from
+         `view.h`, so it shares any error in it: one tall reading of the root
+         while iOS put the keyboard away, and the clamp meant to keep the body
+         above the bar moved down with the body. The bar's own box is the
+         witness that does not share that error. Read here, inside `measure`,
+         which the observers and the viewport's settle call. */
+      const barBox = root!.querySelector<HTMLElement>(".waka-home-bar")?.getBoundingClientRect();
+      const barTop = barBox && barBox.height > 0 ? barBox.top - root!.getBoundingClientRect().top : Infinity;
+      const floor = Math.min(seam, barTop) - CHAR_SIZE * 0.62 - gap;
       companion.y = compactHome
         ? -view.h * 3
         : Math.min(Math.max(Math.max(Y_MIN, view.h * 0.5), 0), Math.max(floor, CHAR_SIZE));
@@ -5899,7 +5909,18 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
        centres the creature under the bar (founder's phone, 2026-11-05). Both
        arrive as the visual viewport's `resize`, and both wait for it to
        settle (`onViewportSettle`), so a pinch does not re-bake mid-gesture. */
-    const offZoom = onViewportSettle(measure);
+    /* MEASURED AGAIN TWO FRAMES AFTER THE VIEWPORT SETTLES. iOS reports the
+       keyboard gone before it has finished moving the page back, so the
+       settle can read a root that is briefly the wrong height; the observer
+       never saw that size, so it never fires to correct it, and the creature
+       stays where the wrong reading put it (founder's phone, 2026-12-10).
+       Two frames later the page is where it rests. */
+    let settleFrame = 0;
+    const offZoom = onViewportSettle(() => {
+      measure();
+      cancelAnimationFrame(settleFrame);
+      settleFrame = requestAnimationFrame(() => { settleFrame = requestAnimationFrame(() => { settleFrame = 0; measure(); }); });
+    });
 
     measure();
     /* `measure` is the first moment `vw` is real, so the horizontal camera can
@@ -6853,6 +6874,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       cancelAnimationFrame(clock.raf);
       ro.disconnect();
       offZoom();
+      cancelAnimationFrame(settleFrame);
       root.style.cursor = "";
       root.removeEventListener("pointerdown", onDown, true);
       window.removeEventListener("pointermove", onMove);
