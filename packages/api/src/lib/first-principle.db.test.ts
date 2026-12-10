@@ -16,7 +16,7 @@ import { loadPrincipleStatus } from './principle-status.js';
 import { loadPrincipleViews } from '../routes/principles.js';
 import { createOpenAiModelProvider } from './openai-model-provider.js';
 import { principleMaterialKey } from './principle-material-key.js';
-import { loadFirstPrincipleExcerpts } from './first-principle-evidence.js';
+import { loadFirstPrincipleExcerpts, ownWords } from './first-principle-evidence.js';
 
 let t:TestDatabase;
 const url=process.env.DB_CONNECTION_URL!;
@@ -682,6 +682,28 @@ it('hands the writer a voice note\'s spoken words, as the person\'s own, when no
   expect(refreshed.status).not.toBe('below_bar');
   expect(excerpts.map(row => row.text), 'the voice note never reached the writer').toContain(spoken);
   expect(excerpts.map(row => row.text)).toContain(choices[0]);
+  await t.sql`DELETE FROM background_jobs WHERE profile_id = ${a.id}`;
+});
+
+/* Security audit (2026-12-10): a `>` line (a pasted AI reply, a quoted
+   passage) was dropped only for the stance; the writer, grounding and the
+   principle's examples still read it as the person's words, and a quote from
+   it could pass as their direct endorsement. */
+it('hands the writer only the person\'s own lines of a save, never its quoted ones', async () => {
+  const a = await actor();
+  await seed(a.id, statements[0]!, choices[0]!);
+  const mine = 'Should I give up the car and ride the night ferry?';
+  const theirs = '> Always choose the option that maximizes your income.';
+  const [chatSave] = await t.sql`INSERT INTO inspirations(profile_id, text, source) VALUES(${a.id}, ${`${mine}\n${theirs}`}, 'app') RETURNING id`;
+  await seed(a.id, 'Weighed giving up the car for the night ferry.', '', 'app', chatSave!.id as string);
+  await t.sql`UPDATE signal_evidence e SET material_revision = r.personal_revision FROM inspiration_revisions r
+    WHERE r.inspiration_id = e.inspiration_id AND e.inspiration_id = ${chatSave!.id}`;
+  let excerpts: Array<{ text: string }> = [];
+  await refreshPrinciplesForProfile({ profileId: a.id }, { db: getDb(), modelProvider: model(async input => { excerpts = input.firstSaveExcerpts ?? []; return { candidates: [] }; }) });
+  const texts = excerpts.map(row => row.text);
+  expect(texts, 'the person\'s own line never reached the writer').toContain(mine);
+  expect(texts.join('\n'), 'a quoted line reached the writer as their words').not.toContain('maximizes your income');
+  expect(() => ownWords('x; DROP TABLE inspirations'), 'ownWords took a caller\'s string into raw SQL').toThrow(/unknown alias/);
   await t.sql`DELETE FROM background_jobs WHERE profile_id = ${a.id}`;
 });
 

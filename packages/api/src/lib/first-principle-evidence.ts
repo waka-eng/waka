@@ -23,12 +23,20 @@ export function firstPrincipleWording(statement: SQL) {
   return sql`regexp_replace(lower(normalize(${statement}, NFKC) COLLATE pg_catalog."und-x-icu"), '[^[:alnum:]]', '', 'g')`;
 }
 
+/** The only aliases `ownWords` is built for: it is raw SQL, so never a caller's string. */
+const OWN_WORDS_ALIASES = new Set(['i', '"inspirations"']);
+
 /** A SAVE'S OWN WORDS: what they typed, or, for a voice note with nothing
  * typed, what they said (their correction first). A recording in the app is
  * the person speaking (`gemini.ts`, signal extraction); without this a voice
  * note, often the most candid save, could never stand behind a principle. */
+/* A line quoted with `>` is someone else's (a pasted AI reply, a passage from
+   a book; `unquoted` in save-reaction-material.ts does the same for the
+   stance): it never counts as the person's words, here or in what is built on
+   them (first-principle excerpts, direct-evidence quotes, principle examples). */
 export function ownWords(i: string) {
-  return sql.raw(`coalesce(nullif(btrim(${i}.text), ''), (SELECT coalesce(a.transcript_correction, a.enrichment_text) FROM attachments a
+  if (!OWN_WORDS_ALIASES.has(i)) throw new Error(`ownWords: unknown alias ${i}`);
+  return sql.raw(`coalesce(nullif(btrim(regexp_replace(${i}.text, '(^|\\n)>[^\\n]*', '', 'g')), ''), (SELECT coalesce(a.transcript_correction, a.enrichment_text) FROM attachments a
     WHERE a.inspiration_id=${i}.id AND a.profile_id=${i}.profile_id AND a.type='audio' AND a.enrichment_status='ready'
     ORDER BY a.created_at, a.id LIMIT 1), '')`);
 }
