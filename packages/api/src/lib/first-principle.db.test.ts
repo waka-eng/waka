@@ -666,6 +666,25 @@ it('shows the writer the saves of what the person did first, past the cut, when 
   await t.sql`DELETE FROM background_jobs WHERE profile_id = ${a.id}`;
 });
 
+/* Form R (2026-12-10): sorted did-first, a means save was the first cut at
+   eight, so what the person says they reach for never reached the writer. */
+it('shows the writer what the person means to do beside what they did, when what they did fills the cut', async () => {
+  const a = await actor();
+  const means: string[] = [];
+  for (let i = 0; i < 14; i++) {
+    const text = i >= 12 ? `I want to start the course ${i} next spring, I signed up for the open day.` : `On market day ${i} I fixed stall number ${i} myself.`;
+    const row = await seed(a.id, `Synthetic reflective statement ${i}.`, text);
+    if (i >= 12) means.push(text);
+    await t.sql`INSERT INTO save_reactions(profile_id, inspiration_id, line, stance) VALUES(${a.id}, ${row.inspiration}, 'l', ${i >= 12 ? 'means' : 'did'})`;
+  }
+  let excerpts: Array<{ text: string; stance?: string }> = [];
+  await refreshPrinciplesForProfile({ profileId: a.id }, { db: getDb(), modelProvider: model(async input => { excerpts = input.firstSaveExcerpts ?? []; return { candidates: [] }; }) });
+  expect(excerpts.length, 'no excerpts reached the writer').toBeGreaterThan(0);
+  for (const text of means) expect(excerpts, 'what they mean to do fell to the cut').toContainEqual(expect.objectContaining({ text, stance: 'means' }));
+  expect(excerpts[0]?.stance, 'what they did is no longer first').toBe('did');
+  await t.sql`DELETE FROM background_jobs WHERE profile_id = ${a.id}`;
+});
+
 it('hands the writer a voice note\'s spoken words, as the person\'s own, when nothing was typed', async () => {
   const a = await actor();
   await seed(a.id, statements[0]!, choices[0]!);
