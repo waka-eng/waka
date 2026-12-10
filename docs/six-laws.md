@@ -163,6 +163,27 @@ moved both. **A guard must not share the error it guards against**: the body
 is now clamped against the bar's own box, and the world measures again two
 frames after the viewport settles.
 
+Same day, *"its crisp and sharp in principles but why not the main page?"*:
+home's whole world was a picture of one sample per CSS pixel magnified 3x
+(measured on the screenshot: second-difference energy on one column in three,
+edges ramping in straight three-pixel runs), while the sky's creature on the
+same phone was exact. iOS browsers are web views, and a web view can report a
+`devicePixelRatio` of 1 before it is shown; the world sized itself then and
+nothing told it the ratio became 3, because no box resized. **The screen's
+ratio is a measurement too**: `onViewportSettle` now settles on it (a
+`resolution` query, and again whenever the page is shown), every live canvas
+listens through it (world, `Companion`, the sky), and a re-measure at rest
+draws a frame rather than leaving the old picture stretched. Look for any
+`renderScale` read outside an effect that re-runs on it.
+
+And in the same pair of screenshots, *"principle page's character's bottom
+light is cut off"*: `overflow-x: clip` on the row holding the creature, meant
+only to stop its light widening the page. WebKit clipped down as well, at a
+row edge that sits inside the light. **Clip at the edge of the screen, never
+in the middle of the light**: the sideways spill is now hidden by
+Principles' scrolling column. Look for any clip on a box smaller than the
+light it holds.
+
 ---
 
 ## Law 7 — A ruling is applied to the class, not the instance it was pointed at
