@@ -793,6 +793,13 @@ it('coalesces rapid sends and retains one durable sending intent',async()=>{
   const send=host.querySelector<HTMLButtonElement>('.chat-send')!;
   await act(async()=>{send.click();send.click();});expect(saveConversationMessage).toHaveBeenCalledOnce();expect(readConversationDrafts(scope,id)[0].value.pending).toBe(true);
   expect(host.textContent).toContain('Sending…');
+  /* SAID ONCE (founder's iPhone, 2026-12-10: "sending showing in 2 places"):
+     the message's own line says it; WAKA's waiting row only to a reader. And
+     the pebble is not "Send again" while the first send is still going. */
+  const shown=host.cloneNode(true) as HTMLElement;shown.querySelectorAll('.sr-only').forEach(node=>node.remove());
+  expect(shown.textContent?.split('Sending…').length,'"Sending…" is shown in more than one place').toBe(2);
+  expect(host.querySelector('.chat-sending .chat-meta')?.textContent,'the message no longer says it is sending').toBe('Sending…');
+  expect(host.querySelector('.chat-send')?.textContent,'the pebble offers to send again mid-send').not.toBe('Send again');
   expect(host.querySelector('textarea')!.value).toBe('');
   expect(host.querySelectorAll('.chat-message')).toHaveLength(1);
   expect(host.querySelector('.chat-sending')?.textContent).toContain('What has changed in how I think?');
