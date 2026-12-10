@@ -1,6 +1,6 @@
 # Goal: your principles are the best context you can give
 
-Status: halted at the Phase 2 gate (2026-12-09), as written: principles beat no context, but at equal length add little over the person's own saves. Now running the forms the halt names (principles beside saves, the choice in their own words). Phase 1b passed (3 of 4); Phase 5 done. Phase 4 passed on Talk as built (`talk`: P against raw 7 wins, 0 losses, 5 ties; against none 11 of 12); the thesis gate still fails on raw (7 of 9 needed). Spent about $9.22 of $10; no further live run planned.
+Status: halted at the thesis gate (2026-12-10), Form N: P against raw 8 wins, 1 loss, 3 ties (9 needed); against none 11 of 12. Form R (a direction may stand) and Form N (the newer direction is named) took jiho and ines to 3 of 3 each; maren's direction lives only in bare saved pages, which yield no signal, so the next form (S, the save is the signal) is a layer-2 change outside this goal's scope and waits for the founder. Spent about $11.42 of $30. Phase 1b passed (3 of 4); Phase 4 passed on Talk as built; Phase 5 done.
 Branch: `claude/eager-dirac-1qwobd`
 Owner: the founder decides what counts as "more me" and says yes to each new surface; Claude builds and measures.
 Follows: `wow-insights.md` (its personas, judge and runner are reused here), `ambition-reading.md` (superseded in spirit: the founder, 2026-12-09, "ambition is just a different way of saying principle").
