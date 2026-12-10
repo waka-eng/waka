@@ -157,6 +157,18 @@ it('brings a note to self in as its words, one save per file, with nothing uploa
   expect(landed).toHaveLength(3);
 });
 
+/* Security audit (2026-12-10): an exported AI chat picked as a note came in
+   whole, so the AI's paragraphs counted as the person's own words. */
+it('quotes the AI lines of an exported chat brought in as a note', async () => {
+  vi.mocked(createInspiration).mockImplementation(async (input) => ({ id: `saved-${input.text}` }) as Awaited<ReturnType<typeof createInspiration>>);
+  const chat = new File(['You said: should I take the job?\nChatGPT said: Take it, the pay is better.'], 'chat.txt', { type: 'text/plain' });
+  await run([chat], 'files');
+  const text = vi.mocked(createInspiration).mock.calls.map(([input]) => input.text).find(t => t?.includes('job'));
+  expect(text).toContain('should I take the job?');
+  expect(text).toContain('> Take it, the pay is better.');
+  expect(text).not.toContain('ChatGPT said');
+});
+
 it('lets notes past the upload budget, since they upload nothing', async () => {
   vi.mocked(createInspiration).mockImplementation(async (input) => ({ id: `saved-${input.text ?? ''}` }) as Awaited<ReturnType<typeof createInspiration>>);
   const notes = Array.from({ length: IMPORT_MAX_ITEMS + 5 }, (_, i) => new File([`note ${i}`], `${i}.txt`, { type: 'text/plain' }));
