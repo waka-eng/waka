@@ -70,6 +70,7 @@ than double stops.
 | Form R pipeline, first try (every request failed before reaching the provider: Node's fetch ignored the proxy) | 316 attempted, 0 delivered | 0 / 0 | $0 | about $9.22 |
 | Form R pipeline (`reach`) | 376 (terra 162, sol 51, embedding 163) | terra 319,041 / 21,469; sol 134,437 / 14,360; embedding 8,262 | $0.84 | about $10.06 |
 | Form R judged (`reach-judged`) | 84 (terra 36, sol 48) | terra 11,678 / 4,890; sol 84,546 / 4,293 | $0.25 | about $10.31 |
+| Form N pipeline (`now`) | 384 (terra 165, sol 55, embedding 164) | terra 321,224 / 21,594; sol 145,148 / 14,005 | $0.86 | about $11.17 |
 
 ## Phases
 
@@ -693,4 +694,30 @@ does not drop:
   `talk`: P beats R in at least 9 of 12 and none in at least 10 of 12.
   Expected: a fresh pipeline (about 376 calls, $0.85, cap 450), then judging
   (84 calls, $0.25). About $1.10; running total after, about $11.41 of $30.
+- 2026-12-10. **Form N pipeline** (`work/context-eval/now-2026-12-10T23-05-02-318Z.*`),
+  384 calls, $0.86. 12 principles, all 4 personas. **Gate 1: pass, 12 of 12
+  say only what their saves show.** New against Form R:
+  - ines "Make room for design now, with IDES 60 around FAR and REG and the
+    taqueria as portfolio page 1": her screenshot of the catalog with IDES 60
+    highlighted, "it fits around FAR and REG if i take it MW nights. maybe this
+    one is for now"; "portfolio page 1: before/after of the taqueria". The
+    direction Form R missed, and the CPA plan of May is gone from her list.
+  - ines "Explain money to family with aids like tía's napkin diagram and the
+    budgeting video sent to Mom": the napkin diagram; the 50/30/20 video "i
+    sent it to my mom". Supported.
+  - jiho "협탁 짜맞춤이나 엄마 가게 일처럼, 하루의 끝이 보이는 일을 하는 쪽으로 가고 싶다":
+    "이건 끝났다. 끝이 보인다는 게 이런 거구나"; "솔직히 좀 설렌다? … 하루가 끝이
+    딱 보이잖아." Supported, and a direction.
+  - jiho "내 손으로 만드는 일을 이어간다. 이번엔 엄마 가게의 호두나무 반찬 진열대다":
+    "내가 만들 거다"; "끝까지 내 손으로 한 거라". Supported.
+  - maren "Be there with people instead of fixing things for them…": "Didn't
+    fix anything… You can just stay"; "I keep fixing things for people instead
+    of just, like, be…". Supported. "Hold steady for the babies on the unit,
+    even when you do not feel calm yourself": "I fall apart in the car"; "I
+    did not shake once". Supported. Her "beginning" is still not named.
+  - rafa "Make ASL part of daily life, learning again in class and teaching
+    heard to the crew": "ASL week 3. Learned the sign for again"; "I taught the
+    line the sign for heard". Supported. The line-communication and Joel
+    principles carry over, supported as before.
+  The rest (maren's shed, ines's dining room and tax set-aside) as in Form R.
 
