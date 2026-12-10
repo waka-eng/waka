@@ -1022,7 +1022,12 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             {waitingVisible?<div className="chat-waiting" data-phase={busy&&sending?'sending':'waiting'} role="status" aria-live="polite">
               <span className="chat-said" aria-hidden="true">WAKA</span>
               <div className="chat-thinking"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span>
-                <span className={!busy&&!longWait&&!reply.waiting?'sr-only':undefined}>{say(busy&&sending?(longWait?'worldConversationSendWaiting':'worldChatSending'):reply.waiting?'worldConversationReplyWaiting':longWait?'worldConversationLongWait':'worldConversationThinking')}</span>
+                {/* SAID ONCE (founder's iPhone, 2026-12-10: "sending showing in
+                    2 places"). While your message is on its way, its own line
+                    says so under the bubble; this row says it only to a screen
+                    reader, and shows only what that line does not — that
+                    delivery is taking long. */}
+                <span className={(busy&&sending?!longWait:!busy&&!longWait&&!reply.waiting)?'sr-only':undefined}>{say(busy&&sending?(longWait?'worldConversationSendWaiting':'worldChatSending'):reply.waiting?'worldConversationReplyWaiting':longWait?'worldConversationLongWait':'worldConversationThinking')}</span>
               </div>
             </div>:null}
           </div>
@@ -1157,13 +1162,16 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                       response was lost is sent again by the press that sends.
                       ITS WORD IS ITS NAME (WCAG 2.5.3): "Send again" shows on
                       the pebble when that is what the press does. */
-                   aria-label={say(draft?.pending?'worldConversationRetry':'worldConversationSendWord')}
+                   /* NOT WHILE IT IS STILL GOING: a send in flight is not a
+                      send to repeat, so "Send again" waits until it stopped
+                      (same screenshot: the pill said it under "Sending…"). */
+                   aria-label={say(draft?.pending&&!busy?'worldConversationRetry':'worldConversationSendWord')}
                    title={say(whyNoSend??(draft?.pending?'worldConversationRetry':'worldConversationSend'))}
                    disabled={Boolean(whyNoSend)}
                    /* A SEND ARROW (2026-11-30), lit once there is something to
                       send; "Send again" stays a word, since that is what it does. */
                    data-ready={whyNoSend?undefined:'1'}
-                   onClick={()=>void save()}>{draft?.pending?say('worldConversationRetry'):<HomeActionIcon kind="send"/>}</button>}
+                   onClick={()=>void save()}>{draft?.pending&&!busy?say('worldConversationRetry'):<HomeActionIcon kind="send"/>}</button>}
             </>}>
             {/* THE WORDS, INSIDE THE PILL: they grow upward with what is
                   typed (six lines, then they scroll). Only where there is
