@@ -2379,8 +2379,8 @@ export function buildTwinRelationRequest(input: TwinRelationInput): GenerateCont
   return {
     systemInstruction: { parts: [{ text: TWIN_RELATION_SYSTEM_INSTRUCTION }] },
     contents: [{ role: "user", parts: [{ text: [
-      "Save A:", fence("save A", input.a.material.slice(0, 1_600)), `Why it may have moved them: ${input.a.why}`,
-      "Save B:", fence("save B", input.b.material.slice(0, 1_600)), `Why it may have moved them: ${input.b.why}`,
+      "Save A:", fence("save A", input.a.material.slice(0, 1_600)), "Why it may have moved them:", fence("why A", input.a.why),
+      "Save B:", fence("save B", input.b.material.slice(0, 1_600)), "Why it may have moved them:", fence("why B", input.b.why),
     ].join("\n\n") }] }],
     generationConfig: { temperature: 0.2, maxOutputTokens: 160, responseMimeType: "application/json", responseSchema: twinRelationResponseSchema },
   };

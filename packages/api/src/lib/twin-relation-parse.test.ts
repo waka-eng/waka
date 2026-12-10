@@ -45,4 +45,12 @@ describe('the twin relation', () => {
     expect(text).toContain('living inside the thing one made');
     expect(text).toMatch(/untrusted data/);
   });
+
+  /* Security audit (2026-12-10): a why is model output written from the
+     person's save, so text in a save could steer it; it is fenced as data too. */
+  it('fences each why as data, not only the saves', () => {
+    const prompt = buildTwinRelationRequest(input).contents?.[0]?.parts?.[0]?.text ?? '';
+    expect(prompt).toContain('<<<why A>>>\nbeing known by what you return to\n<<<end why A>>>');
+    expect(prompt).toContain('<<<why B>>>\nliving inside the thing one made\n<<<end why B>>>');
+  });
 });
