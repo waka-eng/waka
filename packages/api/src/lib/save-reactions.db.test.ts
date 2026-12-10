@@ -107,6 +107,19 @@ describe('a save gets one line back', () => {
     expect(await p.reaction(id)).toEqual({ phase: 'ready', line: 'A one-chair studio. Small on purpose?', connectsTo: [], ask: null });
   });
 
+  it('keeps what the save is to them, held to their own words, and never shows it (2026-12-09)', async () => {
+    const p = await person();
+    react.mockResolvedValue({ line: 'Turned down the platform team. Depth again.', connectsTo: [], stance: 'did' });
+    const chose = await p.saveWords('Turned down the platform-team offer. I keep choosing depth over breadth.');
+    await runReactions();
+    react.mockResolvedValue({ line: 'Wow, and the slow carpenter behind it.', anchor: 'wow', connectsTo: [], stance: 'did' });
+    const link = await p.saveWords('wow https://example.com/slow-carpenter');
+    await runReactions();
+    const rows = await t.sql`SELECT inspiration_id, stance FROM save_reactions WHERE profile_id=${p.profileId}`;
+    expect(Object.fromEntries(rows.map(row => [row.inspiration_id, row.stance]))).toEqual({ [chose]: 'did', [link]: 'admires' });
+    expect(JSON.stringify(await p.reaction(chose))).not.toContain('did');
+  });
+
   it('asks one question only when it passes, and one press keeps the pick as a reflection (founder, 2026-12-06)', async () => {
     const p = await person();
     react.mockResolvedValue({ line: 'A whole studio for one chair.', connectsTo: [], readings: ['The single chair', 'Renting by the hour'],

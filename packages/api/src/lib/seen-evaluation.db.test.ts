@@ -60,3 +60,31 @@ it('reads the week: verdicts, the question and its holdout, and the first "true"
   expect(report).toContain('| top_of_mind_entry | 2 | 1 | 1 | 25% | 2 |');
   expect(report).not.toContain('q?');
 });
+
+it("pairs each no with a yes the same person kept of the same kind, near in time", async () => {
+  const a = await person(-60);
+  const b = await person(-60);
+  const verdict = (who: string, value: string, day: number, type = 'principle') => t.sql`INSERT INTO feedback (profile_id, target_type, target_id, value, created_at)
+    VALUES (${who}, ${type}, gen_random_uuid(), ${value}, ${at(day)})`;
+  await verdict(a, 'not_true', 2); await verdict(a, 'true', -5);   // paired: a yes a week before
+  await verdict(a, 'not_true', 3); // also paired, by the same yes
+  await verdict(b, 'not_true', 4); await verdict(b, 'true', -30, 'top_of_mind_entry'); // only another kind's yes, and far: not paired
+  await verdict(b, 'not_true', 5, 'top_of_mind_entry'); await verdict(b, 'true', 25, 'top_of_mind_entry'); // 20 days on: too far
+  const harvest = (who: string, status: string, day: number) => t.sql`INSERT INTO harvest_candidates (profile_id, status, reason, decided_at, created_at)
+    VALUES (${who}, ${status}, ${status === 'declined' ? 'not_mine' : null}, ${at(day)}, ${at(day)})`;
+  await harvest(a, 'declined', 1); await harvest(a, 'kept', 6);
+  await harvest(b, 'declined', 1); await harvest(a, 'declined', 20); // the week's end is day 7
+  await t.sql`INSERT INTO signals (profile_id, statement, status, dismissed_at) VALUES (${b}, 's', 'retired', ${at(2)})`;
+  await verdict(b, 'true', 3, 'signal');
+
+  const week = await readSeenWeek(t.db, new Date(from), new Date(to));
+  expect(week.nos).toEqual([
+    { kind: 'harvest line', nos: 2, paired: 1, profiles: 2 },
+    { kind: 'signal', nos: 1, paired: 1, profiles: 1 },
+    { kind: 'verdict on principle', nos: 3, paired: 2, profiles: 2 },
+    { kind: 'verdict on top_of_mind_entry', nos: 1, paired: 0, profiles: 1 },
+  ]);
+  const report = renderSeenReport(week);
+  expect(report).toContain('| verdict on principle | 3 | 2 | 2 |');
+  expect(report).toContain("## The no's, beside a kept yes");
+});

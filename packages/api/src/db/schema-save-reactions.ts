@@ -55,9 +55,16 @@ export const saveReactions = pgTable('save_reactions', {
   why: text('why'),
   whyEmbedding: jsonb('why_embedding').$type<number[]>(),
   whyEmbeddingModel: text('why_embedding_model'),
+  /* ═══ LIVED OR REACHED FOR (`lib/save-stance.ts`, 2026-12-09) ═══
+     What the save is to them by their own words: 'did' (a choice, act or
+     cost of theirs), 'means' (what they intend to do) or 'admires'. Null for
+     saves reacted to before stances were named. Never shown: it types the
+     principles it is evidence for, in shadow. */
+  stance: text('stance'),
 }, (table) => ({
   whyShape: check('save_reactions_why_check', sql`(${table.why} IS NULL OR char_length(${table.why}) BETWEEN 8 AND 200)
     AND (${table.whyEmbedding} IS NULL OR (${table.why} IS NOT NULL AND ${table.whyEmbeddingModel} IS NOT NULL))`),
+  stanceValue: check('save_reactions_stance_check', sql`${table.stance} IS NULL OR ${table.stance} IN ('did', 'means', 'admires')`),
   unseenIdx: index('save_reactions_unseen_idx').on(table.profileId, table.createdAt.desc()).where(sql`${table.shownAt} IS NULL`),
   pk: primaryKey({ columns: [table.profileId, table.inspirationId], name: 'save_reactions_pkey' }),
   inspirationFk: foreignKey({
