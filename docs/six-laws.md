@@ -155,6 +155,14 @@ box with a ceiling must let every child shrink, and content that does not
 fit scrolls *inside* it with its foot fading while more is below (observed,
 `ReadingBubbleText`). Look for `flex-shrink: 0` inside any capped column.
 
+Same day, *"lol wtf"*: home after the note composer with the creature gone
+behind the Save pill and the bubble's tail pointing at it. The clamp meant to
+keep the body above the bar was computed from the same `view.h` it was
+guarding, so one transiently tall reading during iOS's keyboard dismissal
+moved both. **A guard must not share the error it guards against**: the body
+is now clamped against the bar's own box, and the world measures again two
+frames after the viewport settles.
+
 ---
 
 ## Law 7 — A ruling is applied to the class, not the instance it was pointed at
