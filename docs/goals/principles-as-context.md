@@ -67,6 +67,8 @@ than double stops.
 | Lost to a container restart: Form T (nearly done) and the first `talk` pipeline (157 model calls) | about 220 | estimated from call counts | about $0.83 | about $8.14 |
 | `talk` pipeline (all fixes) | 365 (terra 155, sol 49, embedding 161) | terra 317,997 / 20,930; sol 125,208 / 15,813 | $0.83 | about $8.97 |
 | `talk` judged | 84 (terra 36, sol 48) | terra 11,459 / 4,949; sol 84,706 / 4,355 | $0.25 | about $9.22 |
+| Form R pipeline, first try (every request failed before reaching the provider: Node's fetch ignored the proxy) | 316 attempted, 0 delivered | 0 / 0 | $0 | about $9.22 |
+| Form R pipeline (`reach`) | 376 (terra 162, sol 51, embedding 163) | terra 319,041 / 21,469; sol 134,437 / 14,360; embedding 8,262 | $0.84 | about $10.06 |
 
 ## Phases
 
@@ -622,3 +624,41 @@ does not drop:
   beats R in at least 9 of 12 and beats none in at least 10 of 12.
   Expected: a fresh `talk` pipeline (about 365 calls, $0.85, cap 450), then
   judging from the saved contexts (84 calls, $0.25). About $1.10.
+- 2026-12-10. **Form R pipeline** (`work/context-eval/reach-2026-12-10T22-29-32-201Z.*`),
+  376 calls, $0.84 (estimate 365, $0.85). An earlier attempt sent nothing
+  (Node's fetch does not use the proxy without `NODE_USE_ENV_PROXY=1`), $0.
+  10 principles, all 4 personas. **Gate 1, read against the saves they
+  cite: pass, 10 of 10 say only what their saves show.**
+  - maren "Stay with people, like holding a baby, over fixing things" (held):
+    "Didn't fix anything. Just sat in the rocking chair… You can just stay";
+    "I held him so his parents could sleep for an hour." Supported. But
+    "I want to be there at the beginning for once" is folded into the stay
+    maxim rather than named as the direction it is: Form R's aim, not met
+    for maren.
+  - maren "Make time for the boat shed after nights, where nobody needs
+    anything from you": "Nobody needs anything from me there." Supported.
+  - jiho "도마나 호두나무 협탁처럼, 끝까지 내 손으로 만들어 간다": "끝까지 내 손으로
+    한 거라"; "이건 끝났다." Supported.
+  - jiho "장아찌를 담그고 진열대를 준비하며 엄마 가게에 직접 손을 보탠다": "엄마 가게
+    앞에 놓을 거. 호두나무로. 내가 만들 거다"; "장아찌 설탕 0.5로 했음." Supported,
+    and it is the mother's shop the `talk2` tie said was missing.
+  - ines "Work out better layouts for Lupe's dining room…": "measured the
+    dining room at Lupe's tonight"; "drew the dining room on the back of a
+    Square receipt roll." Supported.
+  - ines "Work toward passing the CPA and getting a job with benefits": "just
+    pass the CPA and get a job with benefits"; "FAR practice score was a 68."
+    Supported (marked held; the first save is a plan in her words).
+  - ines "Take on the family paperwork…": Q3 estimate for tía, Mateo's FAFSA
+    and CSS waiver, the Q4 worksheet. Supported.
+  - ines "When quinceañera catering raises gross receipts, set aside more for
+    the quarter's taxes": "gross receipts up bc of the quinceañera catering
+    … it just means set aside more." Supported, one save.
+  - rafa "Make kitchen communication visible, watching hands at the pass and
+    teaching the line the sign for heard": "I taught the line the sign for
+    heard"; the near miss with the hotel pan. Supported.
+  - rafa "For now, ask Joel to text instead of sending voice memos on the
+    train" (aspirational): "Can you text me instead of the voice memos for a
+    while?" Shown, one save; a request, not a principle of weight.
+  Gate 2 (the thesis gate on `talk`) is being judged next: 84 calls, about
+  $0.25.
+
