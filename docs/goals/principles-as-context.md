@@ -590,3 +590,35 @@ does not drop:
   (`conversation-context.ts`), so task #34 needs no change to Talk. The
   goal stays halted for new surfaces (Phase 3's copy button), as the halt
   says, until the thesis gate passes; what passes is the shape Talk has.
+- 2026-12-10. **Budget raised to $30 by the founder** (spent about $9.22).
+  Resuming at the thesis gate, which still fails on raw (`talk`: 7 wins,
+  0 losses, 5 ties; 9 needed).
+- 2026-12-10. **Why the five ties, read from the judge** (no spend). Each
+  tie says both answers missed what the person is *reaching for*: maren
+  "her newer desire to begin things — the Whitehall and midwifery
+  application"; jiho "이미 구체화 중인 엄마 가게 승계"; rafa's menu, the
+  cooking and the kitchen he is building (both answers leaned on an old
+  flu). Talk's context had no principle naming any of these. Two causes in
+  the first-principle path, both against the founder's ruling of
+  2026-12-09 ("means alone mints aspirational"; "ambition is just a
+  different way of saying principle"):
+  1. The deed rule, read by writer and grounding alike, said "An excerpt
+     marked means may add to two marked did but never replaces one", so a
+     direction the person says they mean to take could never stand. The
+     code already marks such a principle aspirational; the prompt forbade
+     proposing it. Every one of the 12 writer replies in `talk` was a
+     maxim about something done.
+  2. Excerpts go did-first and are cut at eight, so a means save is the
+     first thing cut (maren's writer saw six excerpts, all did; "I want to
+     be there at the beginning for once" was not among them).
+  **Form R, what they reach for.** The rule accepts a direction: two
+  independent saves in their own words, at least one marked means, the
+  other means or did, that move toward the same thing; it mints
+  aspirational (code unchanged) and is named as the direction in their
+  words. Excerpts interleave did and means so neither crowds the other out.
+  **Gates**, written before the run: (1) every new principle read against
+  the saves it cites and quoted here; one that says something the saves do
+  not show fails the form. (2) The thesis gate, unchanged, on `talk`: P
+  beats R in at least 9 of 12 and beats none in at least 10 of 12.
+  Expected: a fresh `talk` pipeline (about 365 calls, $0.85, cap 450), then
+  judging from the saved contexts (84 calls, $0.25). About $1.10.

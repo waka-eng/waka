@@ -597,9 +597,10 @@ export async function refreshPrinciplesForProfile(
        the rule wanted a stated default, and people mostly save what they did
        or admire. The save's stance, gated to their own words, tells them apart.
        Only twelve saves are shortlisted and eight shown, so the signals
-       resting on what the person did go first, then what they mean, then the
-       rest, each group in its own order: a person with many signals does not
-       lose the saves the rule stands on to the cut. */
+       resting on what the person did and what they mean go first, taken in
+       turn (below), then the rest, each group in its own order: a person
+       with many signals does not lose the saves the rule stands on to the
+       cut. */
     const originIds = [...new Set(distillInput.signals.flatMap(row => firstById.get(row.id)?.origins.map(origin => origin.id) ?? []))];
     stanceById = new Map((originIds.length ? await db.select({ id: saveReactions.inspirationId, stance: saveReactions.stance }).from(saveReactions)
       .where(and(eq(saveReactions.profileId, input.profileId), inArray(saveReactions.inspirationId, originIds))) : [])
@@ -607,7 +608,15 @@ export async function refreshPrinciplesForProfile(
     const rankOf: Record<string, number> = { did: 0, means: 1 };
     const stanceRank = (signalId: string) => Math.min(2, ...(firstById.get(signalId)?.origins ?? [])
       .map(origin => rankOf[stanceById.get(origin.id) ?? ''] ?? 2));
-    const byStance = distillInput.signals.map(row => row.id).sort((a, b) => stanceRank(a) - stanceRank(b));
+    /* WHAT THEY DID AND WHAT THEY REACH FOR, TAKEN IN TURN (Form R,
+       2026-12-10). Sorted did-first, a person's means saves were the first
+       cut at eight, so the direction they say they want never reached the
+       writer. Interleaved, neither group crowds the other out; the rest
+       follow. */
+    const byStanceRank = (rank: number) => distillInput.signals.map(row => row.id).filter(id => stanceRank(id) === rank);
+    const did = byStanceRank(0), means = byStanceRank(1);
+    const byStance = [...Array.from({ length: Math.max(did.length, means.length) }, (_, index) =>
+      [did[index], means[index]]).flat().filter((id): id is string => id !== undefined), ...byStanceRank(2)];
     const sources = await db.transaction(async tx => {
       const current = await readGenerationRevision(tx, { profileId: input.profileId });
       if (current?.revision !== revision.revision) throw new Error('Generation inputs changed; retry current inputs');
