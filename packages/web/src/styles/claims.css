@@ -7741,6 +7741,19 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
   .waka-home-bar > :not(.waka-home-bar-row), .waka-home-bar-row,
   .waka-home-bar--away > :not(.waka-home-bar-row), .waka-home-bar--away .waka-home-bar-row { transition: none; }
 }
+/* A SHEET OWNS THE BAR LINE. MEASURED (Playwright, 2026-12-10, at 390x664):
+   on a phone the You corner's cards
+   (Settings, Connect, How it works) rise as sheets whose Back sits on the bar
+   line — and home's dock stayed there under the scrim, so Back landed on a
+   ghost of Saves and the Save pill. Same rule as `--away`: one bar at every
+   frame. Keyed on the scrim the corner mounts, so every card is covered. */
+@media (max-width: 899px) {
+  body:has(.waka-menu-scrim) .waka-home-bar > :not(.waka-home-bar-row),
+  body:has(.waka-menu-scrim) .waka-home-bar .waka-home-bar-row {
+    opacity: 0; visibility: hidden;
+    transition: opacity var(--bar-handoff) var(--ease-settle), visibility 0s var(--bar-handoff);
+  }
+}
 /* The page's half of the hand-off: its bar comes in once home's is gone,
    and goes first when the page leaves. */
 .chat-bar {

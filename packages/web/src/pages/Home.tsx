@@ -12539,6 +12539,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
           `HowItWorksPanel.tsx`, which names all three. Nothing in this file
           reaches any of them; this paragraph is the pointer for anyone
           following an old reference here. */}
+      {/* A PAGE THAT CANNOT OPEN STILL SAYS SO (2026-12-10, states render).
+          Offline there is no profile to read, so Saves and Chat mounted
+          nothing: the door opened onto sky and a lone Back. */}
+      {offline&&!(conversationScope&&conversationProfile)&&(viewNavigation.view?.open==='saves'||viewNavigation.view?.open==='conversations'||viewNavigation.view?.conversationId)?
+        <p className="jar-offline-page jar-label" role="status">{say("worldOfflinePage")}</p>:null}
       {conversationScope&&conversationProfile&&viewNavigation.view?.open==='saves'?<SavesOverlay
         canReview={conversationProfile.type==='human'} onRelevanceChanged={()=>verifyReadingRef.current(true)}
         onArchiveChanged={conversationScope.profileId === storageScope?.profileId ? refreshPersonalArchive : undefined}
