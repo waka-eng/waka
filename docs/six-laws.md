@@ -107,6 +107,15 @@ this".
 that duplicate visible text; empty states that explain the obvious; field
 hints on the settings page; every count and every number on screen.
 
+
+2026-12-10, *"sending showing in 2 places"*: one message in flight said
+"Sending…" under its own bubble and again in WAKA's waiting row, with "Send
+again" in the pill beneath both. **One state, one place, and the place is the
+thing it is about**: the message's line says it is sending; WAKA's row says
+so only to a screen reader, and shows text only when it adds something (that
+delivery is taking long); the pill offers "Send again" only once the send has
+stopped. Look for any status a second region repeats for the same moment.
+
 ---
 
 ## Law 5 — The product is one material, and every surface wears it
