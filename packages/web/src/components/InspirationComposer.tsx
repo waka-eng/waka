@@ -31,6 +31,7 @@
  * still renders for a draft that was restored carrying one, so nothing a
  * person already typed is stranded by a button going away.
  */
+import { useMediaQuery } from '../lib/use-media-query';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { DialogSurface } from './DialogSurface';
 import { useNativeBack } from './SurfaceHeader';
@@ -561,7 +562,16 @@ export function InspirationComposer(props: {
     || (!props.text.trim() && props.media.some(item => item.type === 'image'));
   const grown = wordLines.length > 4 || props.text.length > 220 || extras >= 2 || leadsWithPicture
     || wordLines.some(line => line.startsWith('> ') || Boolean(linkLineUrl(line)));
-  const [opened, setOpened] = useState(grown);
+  /* ═══ ON A PHONE THE NOTE IS THE PAGE FROM THE FIRST KEY (founder,
+     2026-12-10, of the quick paper: "terrible design") ═══ A grey box floating
+     on the night, sized to its words, then moved about to look centred, was
+     the "box format" the founder asked to be rid of on 2026-11-30 ("fill the
+     whole page without this box format"). On a phone the words now start on
+     the page itself, top-left under the day, and the bar waits on the keys.
+     A desk keeps the quick paper, which it has the room to float. */
+  const phone = useMediaQuery('(max-width: 899px)');
+  const [openedByHand, setOpened] = useState(grown);
+  const opened = phone || openedByHand;
   useEffect(() => { if (grown) setOpened(true); }, [grown]);
   /* A different draft starts as what it is, quick or open. */
   const openedFor = useRef(props.draftKey);

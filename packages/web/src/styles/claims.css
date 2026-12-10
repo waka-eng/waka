@@ -10115,13 +10115,6 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
      same two growing spaces as a desk, the lower one a little larger so it
      sits at the eye's centre, not the ruler's. */
   .jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open])::after { flex-grow: 1.4; }
-  /* BUT ON THE KEYBOARD THE PAPER STANDS ON ITS BAR (founder, 2026-12-10,
-     a screenshot with the keyboard up: "alignment of things messed up").
-     Centred in the short space left above the keys, it floated with a third
-     of that space empty under it, and the words and the tools that keep them
-     read as two things. Typing, it sits on the bar the way a message sits
-     on its field; the centring above still holds with the keyboard down. */
-  .jar-seek.jar-inspiration-composer[data-keyboard] .jar-composer-body:not([data-open])::after { flex-grow: 0; min-height: var(--sp-12); }
   .jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-paper {
     width: var(--bar-width); padding: var(--sp-22) var(--sp-22) var(--sp-20);
   }
