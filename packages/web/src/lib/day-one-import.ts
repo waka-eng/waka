@@ -25,6 +25,7 @@
  */
 import { ApiError, createInspiration, presignAttachment, uploadToPresignedUrl, type ApiInspiration } from './api';
 import { inspectAttachmentFile } from './api/file-accept';
+import { aiChatText } from './ai-chat-share';
 import { inspectInspirationPhoto } from './inspiration-photo';
 import { readProfileText, writeProfileText, type ProfileStorageScope } from './profile-storage';
 
@@ -217,7 +218,9 @@ async function bringWords(item: Words, profileId: string, requestId: string, sig
   for (let attempt = 0; attempt < 2; attempt += 1) {
     if (signal.aborted) return null;
     try {
-      return await createInspiration({ text: item.text, kind: 'note', source: 'app', arrivedVia: 'import' }, { profile: profileId, requestId, signal });
+      /* An exported AI chat picked as a note keeps the AI's lines as quotes,
+         as a paste or a share does, so they are never read as the person's words. */
+      return await createInspiration({ text: aiChatText(item.text) ?? item.text, kind: 'note', source: 'app', arrivedVia: 'import' }, { profile: profileId, requestId, signal });
     } catch (reason) {
       const stop = stopsTheQueue(reason, 'api');
       if (stop) throw stop;
