@@ -80,15 +80,19 @@ export function excerpt(text: string): string {
 }
 
 const quote = (cell: string) => (/[",\n\r]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell);
+/* Security audit (2026-12-10): a save or a model's line that starts like a
+   formula (=, +, -, @, a tab or a carriage return) would run as one when the
+   file is opened in a spreadsheet. A leading apostrophe makes it text there. */
+const inert = (cell: string) => (/^[=+\-@\t\r]/.test(cell) ? `'${cell}` : cell);
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The file the founder fills in: one row a pair, `verdict` left empty. */
 export function twinLabelsCsv(pairs: readonly TwinPairForLabel[]): string {
   const head = ['pair', 'verdict', 'save', 'twin', 'days_apart', 'save_why', 'twin_why', 'relation'];
   const body = pairs.map(row => [
-    row.pair, '', excerpt(row.save), excerpt(row.twin),
+    row.pair, '', inert(excerpt(row.save)), inert(excerpt(row.twin)),
     String(Math.round(Math.abs(row.savedAt.getTime() - row.twinSavedAt.getTime()) / DAY_MS)),
-    row.saveWhy ?? '', row.twinWhy ?? '', row.relation ?? '',
+    inert(row.saveWhy ?? ''), inert(row.twinWhy ?? ''), inert(row.relation ?? ''),
   ].map(quote).join(','));
   return `${[head.join(','), ...body].join('\n')}\n`;
 }

@@ -146,6 +146,19 @@ describe("a new account's first read is watched for", () => {
     expect((await postgresBackgroundJobStore.claimNext(NOW))?.id).toBe(reaction);
   });
 
+  /* Security audit (2026-12-10): a newcomer that never finishes onboarding
+     and keeps saving must not hold the front of everyone's queue. */
+  it("gives no jump to a new account that has saved more than onboarding makes", async () => {
+    const busy = await seedProfile();
+    const oldest = await seedJob(busy, "derive_signals", 600);
+    const flooder = await seedProfile({ createdSecondsAgo: 120, onboarded: false });
+    for (let i = 0; i < 7; i += 1) await t.sql`INSERT INTO inspirations (profile_id, text, source) VALUES (${flooder}, ${`save ${i}`}, 'app')`;
+    await seedJob(flooder, "derive_signals", 5);
+
+    const first = await postgresBackgroundJobStore.claimNext(NOW);
+    expect(first?.id, "a new account's bulk saves jumped everyone's queue").toBe(oldest);
+  });
+
   it("gives no jump once onboarding is done, to an older account, or to a stale job", async () => {
     const busy = await seedProfile();
     const oldest = await seedJob(busy, "derive_signals", 600);
