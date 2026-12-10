@@ -5916,8 +5916,8 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
        stays where the wrong reading put it (founder's phone, 2026-12-10).
        Two frames later the page is where it rests. */
     let settleFrame = 0;
-    const offZoom = onViewportSettle(() => {
-      measure();
+    const offZoom = onViewportSettle(measure);
+    const offSettledAgain = onViewportSettle(() => {
       cancelAnimationFrame(settleFrame);
       settleFrame = requestAnimationFrame(() => { settleFrame = requestAnimationFrame(() => { settleFrame = 0; measure(); }); });
     });
@@ -6874,6 +6874,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       cancelAnimationFrame(clock.raf);
       ro.disconnect();
       offZoom();
+      offSettledAgain();
       cancelAnimationFrame(settleFrame);
       root.style.cursor = "";
       root.removeEventListener("pointerdown", onDown, true);
