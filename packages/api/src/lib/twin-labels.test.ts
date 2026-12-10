@@ -30,6 +30,17 @@ describe('the file to label', () => {
     expect(row![4]).toBe('90');
   });
 
+  /* Security audit (2026-12-10): a cell that starts like a formula runs as
+     one when the founder opens the file in a spreadsheet. */
+  it('makes a cell that starts like a formula plain text, and leaves the rest alone', () => {
+    const [, row] = parseCsv(twinLabelsCsv([pair(1, { save: '=HYPERLINK("http://x.invalid","hi")', relation: '+1 for this', saveWhy: '@everyone' })]));
+    expect(row![0]).toBe(pair(1).pair);
+    expect(row![2]).toBe('\'=HYPERLINK("http://x.invalid","hi")');
+    expect(row![5]).toBe('\'@everyone');
+    expect(row![7]).toBe('\'+1 for this');
+    expect(row![3]).toBe(pair(1).twin);
+  });
+
   it('cuts a long save at a word and names a save that has none', () => {
     const long = excerpt(`${'word '.repeat(200)}end`);
     expect(long.length).toBeLessThanOrEqual(281);
