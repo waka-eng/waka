@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DialogSurface } from './DialogSurface';
 import { SurfaceHeader } from './SurfaceHeader';
@@ -52,12 +52,28 @@ export function ReadingBubbleText({ text, locale, onShare, onChat, chatDisabled,
   const words = useRef<HTMLSpanElement>(null);
   const hold = () => { window.clearTimeout(held.current); held.current = window.setTimeout(() => setMore(true), 500); };
   const letGo = () => window.clearTimeout(held.current);
+  /* MORE BELOW, SAID IN LIGHT (founder, 2026-12-10). A read taller than its
+     slot scrolls; its foot fades while more of it is below, so the cut reads
+     as "keeps going", not as a sentence chopped in half. Observed, never
+     measured once: the slot changes with the window and the words. */
+  const [moreBelow, setMoreBelow] = useState(false);
+  useEffect(() => {
+    const node = words.current;
+    if (!node) return;
+    const check = () => setMoreBelow(node.scrollHeight - node.scrollTop - node.clientHeight > 2);
+    check();
+    node.addEventListener('scroll', check, { passive: true });
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(check);
+    observer?.observe(node);
+    if (node.firstElementChild) observer?.observe(node.firstElementChild);
+    return () => { node.removeEventListener('scroll', check); observer?.disconnect(); };
+  }, [text]);
   const edit = details ? () => { setEditState({ dirty: false, busy: false }); setConfirmDiscard(false); setEditing({ text, details }); } : null;
   return <>
     <span className="waka-reading-preview">
       {/* A LONG READ SCROLLS INSIDE THE BUBBLE, so it takes focus: a keyboard
           reaches its end too (code review, 2026-11-13). */}
-      <span ref={words} className="jar-char-bubble-reading" tabIndex={0} role="region" aria-label={say('worldNowTitle')}
+      <span ref={words} className="jar-char-bubble-reading" data-more={moreBelow ? "" : undefined} tabIndex={0} role="region" aria-label={say('worldNowTitle')}
         onContextMenu={onShare || edit || onNotQuite ? event => { event.preventDefault(); setMore(true); } : undefined}
         onPointerDown={onShare || edit || onNotQuite ? hold : undefined} onPointerUp={letGo} onPointerLeave={letGo} onPointerCancel={letGo}><BreathWords text={text} /></span>
     </span>

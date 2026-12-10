@@ -140,6 +140,13 @@ animation answers "what did the user just do?"
 **Where else to look:** every `offsetHeight` / `getBoundingClientRect` read
 that is not inside an observer; every mount-time animation.
 
+2026-12-10, *"alignment of things messed up, super low quality"*: a sixty-word
+top of mind printed past the bubble's foot and pushed its acts behind the
+creature, because one wrapper inside the capped bubble refused to shrink. A
+box with a ceiling must let every child shrink, and content that does not
+fit scrolls *inside* it with its foot fading while more is below (observed,
+`ReadingBubbleText`). Look for `flex-shrink: 0` inside any capped column.
+
 ---
 
 ## Law 7 — A ruling is applied to the class, not the instance it was pointed at
