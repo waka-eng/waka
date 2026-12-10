@@ -1,6 +1,6 @@
 # Goal: your principles are the best context you can give
 
-Status: halted at the Phase 2 gate (2026-12-09), as written: principles beat no context, but at equal length add little over the person's own saves. Now running the forms the halt names (principles beside saves, the choice in their own words). Phase 1b passed (3 of 4); Phase 5 done. Spent about $8.14 of $10; the `talk` rerun (about $1) is the last planned spend.
+Status: halted at the Phase 2 gate (2026-12-09), as written: principles beat no context, but at equal length add little over the person's own saves. Now running the forms the halt names (principles beside saves, the choice in their own words). Phase 1b passed (3 of 4); Phase 5 done. Phase 4 passed on Talk as built (`talk`: P against raw 7 wins, 0 losses, 5 ties; against none 11 of 12); the thesis gate still fails on raw (7 of 9 needed). Spent about $9.22 of $10; no further live run planned.
 Branch: `claude/eager-dirac-1qwobd`
 Owner: the founder decides what counts as "more me" and says yes to each new surface; Claude builds and measures.
 Follows: `wow-insights.md` (its personas, judge and runner are reused here), `ambition-reading.md` (superseded in spirit: the founder, 2026-12-09, "ambition is just a different way of saying principle").
@@ -65,6 +65,8 @@ than double stops.
 | Choices, Phase 2 | 63 (terra 27, sol 36) | terra 12,738 / 3,643; sol 62,436 / 3,289 | $0.19 | $7.11 |
 | Choices, Form A | 63 (terra 27, sol 36) | terra 19,998 / 3,822; sol 63,240 / 3,221 | $0.20 | $7.31 |
 | Lost to a container restart: Form T (nearly done) and the first `talk` pipeline (157 model calls) | about 220 | estimated from call counts | about $0.83 | about $8.14 |
+| `talk` pipeline (all fixes) | 365 (terra 155, sol 49, embedding 161) | terra 317,997 / 20,930; sol 125,208 / 15,813 | $0.83 | about $8.97 |
+| `talk` judged | 84 (terra 36, sol 48) | terra 11,459 / 4,949; sol 84,706 / 4,355 | $0.25 | about $9.22 |
 
 ## Phases
 
@@ -557,3 +559,34 @@ does not drop:
   run; their spend is estimated in the budget. `talk` reruns in two stages
   (pipeline, then judging from the saved contexts) so a restart cannot take
   both.
+- 2026-12-10. **Run `talk`: Talk's own context, all fixes in**
+  (`work/context-eval/talk2-*`, `talk2-judged-*`). **All 4 reach a
+  principle**, rafa for the first time. Hand-checked:
+  - maren "Stay with people, like holding a baby in the rocking chair, over
+    fixing things for them": right; the criticized-choice fix turned last
+    run's inversion into her own "X over Y". maren "After nights, prefer the
+    ferry, where nobody is going to page you" and "After nights, seek quiet
+    in the boat shed or on the ferry…": both true, **near-duplicates** (one
+    stated-default, one deed, sharing the ferry save). Known issue, not
+    fixed on one case.
+  - jiho "도마나 호두나무 협탁처럼, 끝까지 내 손으로 만들어 간다": right.
+  - ines "Bring Lupe's design and its numbers together…": her direction,
+    right; "Take care of family money tasks…": true, task-like.
+  - rafa "Make communication visible, asking Joel for texts and teaching
+    the line the sign for 'heard'": right, and names the choice without
+    the unstated cause.
+  **P (what Talk reads: principles, top of mind, the saves it retrieved, at
+  3,000 characters) against R (the same saves alone): 7 wins, 0 losses, 5
+  ties of 12. Against none: 11 wins, 1 loss.**
+  - Phase 4's own gate (no lower than Phase 2's P: raw 0 of 9, none 6 of
+    9): **pass** (7 of 12 and 11 of 12).
+  - Thesis gate (9 of 12 and 10 of 12): against none **pass**; against raw
+    **fail**, 7 of 9 needed, though it never lost.
+  **Reading across runs**: principles alone lose to the same length of the
+  person's saves; principles placed beside the saves that bear on the
+  question never lose to those saves and win most of the time. The best
+  personal context is not principles instead of saves but principles as
+  the frame the saves are read in. Talk already reads that way
+  (`conversation-context.ts`), so task #34 needs no change to Talk. The
+  goal stays halted for new surfaces (Phase 3's copy button), as the halt
+  says, until the thesis gate passes; what passes is the shape Talk has.
