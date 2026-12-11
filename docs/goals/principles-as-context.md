@@ -1,6 +1,6 @@
 # Goal: your principles are the best context you can give
 
-Status: halted at the thesis gate (2026-12-10), Form N: P against raw 8 wins, 1 loss, 3 ties (9 needed); against none 11 of 12. Form R (a direction may stand) and Form N (the newer direction is named) took jiho and ines to 3 of 3 each; maren's direction lives only in bare saved pages, which yield no signal, so the next form (S, the save is the signal) is a layer-2 change outside this goal's scope and waits for the founder. Spent about $11.42 of $30. Phase 1b passed (3 of 4); Phase 4 passed on Talk as built; Phase 5 done.
+Status: halted at the thesis gate (2026-12-11). Best is still Form N: P against raw 8 wins, 1 loss, 3 ties (9 needed); against none 11 of 12. Form S (the save is the signal) failed both halves (3 / 0 / 6 against raw, 8 of 12 against none) and is not merged. Spent about $12.37 of $30. The next work is the instrument, not another form: one run per form on four personas cannot tell forms apart (ines went from 3 of 3 to no principle on the same saves).
 Branch: `claude/eager-dirac-1qwobd`
 Owner: the founder decides what counts as "more me" and says yes to each new surface; Claude builds and measures.
 Follows: `wow-insights.md` (its personas, judge and runner are reused here), `ambition-reading.md` (superseded in spirit: the founder, 2026-12-09, "ambition is just a different way of saying principle").
@@ -72,6 +72,8 @@ than double stops.
 | Form R judged (`reach-judged`) | 84 (terra 36, sol 48) | terra 11,678 / 4,890; sol 84,546 / 4,293 | $0.25 | about $10.31 |
 | Form N pipeline (`now`) | 384 (terra 165, sol 55, embedding 164) | terra 321,224 / 21,594; sol 145,148 / 14,005 | $0.86 | about $11.17 |
 | Form N judged (`now-judged`) | 84 (terra 36, sol 48) | terra 11,849 / 4,952; sol 84,760 / 3,726 | $0.25 | about $11.42 |
+| Form S pipeline (`save`) | 372 (terra 156, sol 39, embedding 177) | terra 324,866 / 20,632; sol 109,864 / 11,794; embedding 8,533 | $0.77 | about $12.19 |
+| Form S judged (`save-judged`) | 63 (terra 27, sol 36) | terra 7,775 / 3,709; sol 60,142 / 3,242 | $0.18 | about $12.37 |
 
 ## Phases
 
@@ -784,3 +786,35 @@ does not drop:
     of 12.
   - Form-specific check, recorded rather than gated: does maren gain a
     principle naming the beginning or midwifery?
+
+- 2026-12-11. **Form S failed the thesis gate.** Pipeline (`save`, 372 calls,
+  $0.77, estimate $0.86) and judging (`save-judged`, 63 calls, $0.18,
+  estimate $0.25); both inside 2x.
+  - Gate 1, hand-check: **pass.** maren "Stay with people, like holding a
+    baby in the rocking chair, over fixing things" (her niece save and the
+    night she held a baby; both show it). jiho "도마를 만들었듯 엄마 가게 반찬
+    진열대도 내 손으로 만들어 간다" (the cutting board and the walnut display
+    stand; both did). rafa "Make signing part of life on the line" (ASL week
+    3 and teaching the line the sign for heard; both did). ines: none. No
+    principle quotes a kept page as their words (0 "Saved a page" lines in
+    the report).
+  - Form-specific check: **no.** maren's principle does not name the
+    beginning or midwifery.
+  - Gate 2: P against raw **3 wins, 0 losses, 6 ties** of 12, with ines's
+    three counting against (needs 9); against none **8 of 12** (needs 10).
+    Verdict: **fail on both halves.** Form S is not merged.
+  - What changed between N and S besides the form: ines reached no
+    principle (`no_candidates`; most evidence 2) where Form N gave her one
+    that won 3 of 3. The material was the same; only the run differed.
+  **Reading.** Between two runs of nearly the same pipeline, a persona moved
+  from 3 wins to 0 on noise alone. With four personas and one run per form,
+  a one-comparison difference (Form N's 8 against the 9 needed) cannot be
+  told from chance, and neither can Form S's loss. The next step is the
+  instrument, not a sixth form: run the best form (N) three times and report
+  the spread, before any further form is judged against it. That changes no
+  criterion; it measures how much a single run can be trusted.
+  Also seen in this run: one save reaction lost to a dropped connection that
+  derivation, which retries, survived (fixed in PR 605), and 3 to 4 of 13 to
+  18 reactions per persona refused by their own gates (PR 605 now logs which
+  check refuses).
+
