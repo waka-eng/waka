@@ -168,7 +168,13 @@ if (live) {
       input: [{ role: 'system', content: [{ type: 'input_text', text: prompt.system }] },
         { role: 'user', content: [{ type: 'input_text', text: prompt.user }] }] }, role === 'judge' ? 'context judge' : 'context answer');
   };
-  pipelineName = `production provider (openai), embeddings: ${flag('embeddings') === 'openai' ? 'openai text-embedding-3-small' : 'hash'}; answerer terra, judge sol`;
+  /* The match thresholds (SIGNAL_MERGE_JUDGE_MIN_COSINE, SIGNAL_MATCH_MIN_COSINE)
+     are calibrated for gemini-embedding-001. Under text-embedding-3-small the
+     same pair scores lower (2026-12-11: two statements of one pattern at 0.53
+     against a 0.70 judge floor), so signals gather less here than in
+     production. The report says so, so its signal counts are not read as
+     production's. */
+  pipelineName = `production provider (openai), embeddings: ${flag('embeddings') === 'openai' ? 'openai text-embedding-3-small (NOT production\'s gemini-embedding-001: signal gathering here understates production)' : 'hash'}; answerer terra, judge sol`;
 } else {
   provider = createFakeModelProvider();
   embeddingClient = createFakeEmbeddingClient();
