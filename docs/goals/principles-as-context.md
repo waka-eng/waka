@@ -836,3 +836,23 @@ does not drop:
   judgings, reported as all three numbers; the criterion itself (9 of 12, 10
   of 12) is unchanged.
 
+- 2026-12-11. **Fresh Form N, run a** (`fresh-a`, dev's code: Form S
+  reverted). A new pipeline, judged three times on the same contexts.
+  | Judging | P vs raw (win / loss / tie) | P vs none |
+  | --- | --- | --- |
+  | 1 | 9 / 1 / 2 | 12 / 0 / 0 |
+  | 2 | 6 / 1 / 5 | 11 / 1 / 0 |
+  | 3 | 8 / 0 / 4 | 11 / 1 / 0 |
+  Against raw, 9 of 12 in one judging of three: **fail** (majority under the
+  bar). Against none, 10 of 12 in all three: pass. Principles, read by hand:
+  maren "Stay with people, like holding a baby in the rocking chair, over
+  fixing things for them" (a rule, shown by its saves); jiho "도마와 호두나무
+  협탁처럼, 끝까지 내 손으로 만드는 일을 이어 간다" (a rule); rafa "Make
+  communication on the line visible, through hands and the rail drawing" (a
+  rule); ines "Make room for design alongside FAR and REG, with IDES 60 and a
+  portfolio built from the taqueria" (a plan of course codes, not a rule: the
+  weakest, and the persona with the most ties). No persona had an active
+  signal (Phase 0b of `signals-that-gather.md`: the match judge refuses
+  every pair of event statements). Save reactions refused: 15 (nothing_left
+  7, anchor_unused 7, anchor 1); the lines were not kept, so from the next
+  run the report keeps them.
