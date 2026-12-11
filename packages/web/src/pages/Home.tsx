@@ -127,11 +127,10 @@ import { AuthoredSaveNotice } from '../components/AuthoredSaveNotice';
 import { LiveWord } from '../components/LiveWord';
 import { acceptsReadingSnapshot } from "../lib/reading-snapshot";
 import { DAY_MS } from "../lib/num";
-import { GRAIN_PX, GRAIN_TILE } from "../canvas/sprites";
 import { renderScale } from "../canvas/scale";
 import { useEditing } from "../space/editing";
 import { deriveAgentChrome } from "../space-kinds/agent";
-import { buildPalette, type Palette } from "../canvas/palette";
+import { buildPalette, FILM_CSS_PX, type Palette } from "../canvas/palette";
 import { SavesOverlay } from "../components/SavesOverlay";
 import { inspectAttachmentFile, FileRefused } from "../lib/api/file-accept";
 import { deleteAccount } from "../lib/api/auth";
@@ -279,6 +278,7 @@ import "../styles/home.css";
 import "../styles/chat.css";
 import { PAGE_LEAVING_EVENT, veilElement, whenVeiled } from '../lib/veil';
 import { linkSite } from '../lib/compose-blocks';
+import { pinDocumentScroll } from '../lib/pin-document';
 
 /**
  * How many dates the dial will list before it rolls up a grain — days to
@@ -688,6 +688,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     checkingFilesCount.current = 0;
     return () => { composerEpoch.current += 1; fileOwnerEpoch.current += 1; uploadController.current?.abort(); };
   }, [memoryScope?.profileId]);
+  /* The main screen and every page over it never scroll the document
+     (founder, "no matter what"; Law 6; `lib/pin-document`). */
+  useLayoutEffect(() => pinDocumentScroll(), []);
   const navigationInteraction = useRef(0);
   useEffect(() => {
     const interacted = () => { navigationInteraction.current += 1; };
@@ -3823,7 +3826,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const grainEl = measured.grain.current;
     if (grainEl && pal.grainUrl) {
       grainEl.style.backgroundImage = `url(${pal.grainUrl})`;
-      grainEl.style.backgroundSize = `${GRAIN_PX * GRAIN_TILE}px ${GRAIN_PX * GRAIN_TILE}px`;
+      grainEl.style.backgroundSize = `${FILM_CSS_PX}px ${FILM_CSS_PX}px`;
       /* AND THE SAME FILM IS AVAILABLE TO THE DOM.
          The world's grain is one layer painted over the canvas, so anything
          drawn ABOVE that layer — the creature's speech, for one — came out
@@ -3835,7 +3838,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
          texture that looks like the first until a DPR change moves one of
          them. */
       root!.style.setProperty("--jar-grain", `url(${pal.grainUrl})`);
-      root!.style.setProperty("--jar-grain-size", `${GRAIN_PX * GRAIN_TILE}px`);
+      root!.style.setProperty("--jar-grain-size", `${FILM_CSS_PX}px`);
     }
     const bag = ballsRef.current;
     if (bag) for (const b of bag.list) colorBall(b, TRef.current);

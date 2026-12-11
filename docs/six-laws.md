@@ -172,6 +172,24 @@ moved both. **A guard must not share the error it guards against**: the body
 is now clamped against the bar's own box, and the world measures again two
 frames after the viewport settles.
 
+2026-12-11, *"it scrolls down weirdly when coming to home from chat or from
+inspirations"*, then *"just dont make the main screen and principles page
+scrollable no matter what"*: Safari's bars expanded on arrival, collapsed a
+moment later, and the fixed world re-laid itself, because the DOCUMENT under it
+could scroll: `100vh` on iOS is the collapsed-bars height, so the body was
+taller than the screen. While the world is mounted the document now cannot
+scroll at all (`html.waka-still`, `lib/pin-document.ts`), and any offset that
+appears is put back at once. **Look for** any full-screen surface whose ground
+is `100vh`, and any document that can scroll under a fixed layer.
+
+Same day, *"still blurry"*, after the device-pixel fix had shipped. The
+creature's edges measured device-sharp on the founder's screenshots; what read
+as out of focus was the film over the world, 2-CSS-px cells magnified 3x into
+a soft mottle on the ground and the creature's nubs, where the principles sky,
+called crisp, has pixel-fine film. The film is now baked at device pixels
+(`rasterFilm`). **Look for** any texture sized in CSS pixels and laid by the
+browser: it is magnified on every retina screen.
+
 Same day, *"its crisp and sharp in principles but why not the main page?"*:
 home's whole world was a picture of one sample per CSS pixel magnified 3x
 (measured on the screenshot: second-difference energy on one column in three,
