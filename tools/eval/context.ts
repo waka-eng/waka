@@ -160,13 +160,26 @@ if (live) {
       return body.data[0]!.embedding;
     } } : createFakeEmbeddingClient();
   /* The answerer is the everyday model; the judge the strongest. */
-  ask = async (role, prompt) => {
+  /* A dropped connection or a provider 429/5xx is asked once more: a
+     network blip must not decide a comparison (2026-12-11: one question
+     lost to "fetch failed" counted as not a win). */
+  const once = async (role: 'answer' | 'judge', prompt: Prompt) => {
     spend();
     return callOpenAi({ model: role === 'judge' ? GPT_SOL : GPT_TERRA, store: false, stream: false,
       reasoning: { effort: role === 'judge' ? 'medium' : 'low' }, max_output_tokens: role === 'judge' ? 1024 : 768,
       text: { format: { type: 'json_object' } },
       input: [{ role: 'system', content: [{ type: 'input_text', text: prompt.system }] },
         { role: 'user', content: [{ type: 'input_text', text: prompt.user }] }] }, role === 'judge' ? 'context judge' : 'context answer');
+  };
+  ask = async (role, prompt) => {
+    try { return await once(role, prompt); }
+    catch (error) {
+      const status = (error as { status?: unknown }).status;
+      const transient = (error instanceof TypeError && /fetch failed|network|ECONNRESET|socket/i.test(`${error.message} ${String((error as { cause?: unknown }).cause ?? '')}`))
+        || (typeof status === 'number' && (status === 429 || (status >= 500 && status <= 599)));
+      if (!transient) throw error;
+      return once(role, prompt);
+    }
   };
   /* The match thresholds (SIGNAL_MERGE_JUDGE_MIN_COSINE, SIGNAL_MATCH_MIN_COSINE)
      are calibrated for gemini-embedding-001. Under text-embedding-3-small the
