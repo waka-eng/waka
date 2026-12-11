@@ -1,6 +1,6 @@
 # Goal: signals that gather
 
-Status: halted (2026-12-11). Phase 1 failed its gate; Phase 0b then showed the match judge, not the embedding, keeps signals from gathering (0 of 200 closest pairs judged same). Earlier, the instrument was found not to match production: the eval embeds with OpenAI text-embedding-3-small against thresholds calibrated for gemini-embedding-001, so its gathering numbers say nothing reliable about production. Blocked on a production-faithful embedding; the founder declined a Gemini key for this session.
+Status: Phase 1C running (2026-12-11): signals written as choices, at the founder's word. Phase 1, 0b and 1K failed; see `## Log`.
 Branch: a new branch from `dev` when Phase 1 starts.
 Owner: the founder decides what a signal may say; Claude builds and measures.
 Follows: `principles-as-context.md` (its eval, personas and budget line are reused).
@@ -138,6 +138,42 @@ eval report:
    pair that only shares a topic counts against).
 3. Every proposed kind is true of both its statements and could not be said
    of another persona (the Barnum check).
+
+### Phase 1C. Signals as choices, the instruction rewritten (spend, added 2026-12-11)
+
+The founder's decision (2026-12-11, after Phase 1K failed): "go" on writing
+signals as choices, not events. Phase 1 added one sentence to an instruction
+whose older rules pulled the other way, and the older rules won. This phase
+rewrites the extraction instruction instead: the statement names the choice
+with no occasion, and never claims how often (frequency is what the evidence
+count is for), so honesty no longer needs the event in the words. The rules
+"one event does not establish a habit" and "restate only when time scope
+matches" are replaced, not stacked; an existing statement is now restated
+whenever a new occasion shows the same choice. Matching, the judge and
+promotion are unchanged.
+
+The eval runs `--embeddings=openai-remapped` (cosine 0.6c + 0.4, restored
+from Phase 1K; written before the run): with it the eval's judge floor sits
+where production's does for wording at this distance. Signal counts from
+this run are still the eval's, not production's.
+
+Expected: one four-persona pipeline, about 390 calls, about $0.90; cap 450.
+
+**Gates**, written before the run. Phase 1's four, unchanged, plus one on
+the words:
+
+1. At least 3 of 4 personas have a signal with 3 or more evidence (active).
+2. Every active signal, read against each save it cites, is shown by that
+   save (checked by hand and quoted in the log). One that is not fails.
+3. No active signal could be said of another persona (Barnum, by hand).
+   One that could fails.
+4. No persona loses a principle it reached in the last dev run (`fresh-a`:
+   maren, jiho, ines, rafa each reached at least one).
+5. Of every statement written for maren and rafa, at most 1 in 10 names its
+   occasion (a proper noun, number or date the choice is not about), by hand.
+
+If all pass, Phase 2 (the thesis gate) runs on this pipeline's contexts,
+judged three times.
 
 ### Phase 2. The thesis gate with the ordinary path open (spend)
 

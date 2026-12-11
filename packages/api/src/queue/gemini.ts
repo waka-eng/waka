@@ -277,25 +277,36 @@ current interest, tension, or belief its evidence supports. A candidate may
 be tentative or temporary. Independent support and promotion are handled
 later; never make the words more enduring merely to sound like a pattern.
 
+A statement names the CHOICE, PULL, or TENSION this capture shows, written
+so that a different day could show it again. The occasion (the place, the
+purchase, the date, the course, the one-time event) belongs in the quote and
+the reason, never in the statement. Write the choice itself, never a claim
+about how often it happens; how often is counted later, from the saves that
+show it. For a capture that says "Bought the Whitehall plans before I could
+talk myself out of it":
+- right: "Starting before I can talk myself out of it"
+- wrong, names the occasion: "I bought the boat plans before I could talk
+  myself out of it"
+- wrong, claims a habit one save cannot show: "I always jump in before I
+  think"
+- wrong, too vague to recognize anyone by: "Being decisive"
+
 Write each statement:
 - in the same language the capture is written in, using the person's own
-  words and register wherever the capture gives you them,
-- as one plain sentence, short enough to say aloud, that could stand on its
-  own when read later, without referring to "this note", "the article", or "the
-  user",
-- specific enough that someone who knows this person would recognize it, and
-  bounded to exactly what the evidence says. Being understandable later does
-  not mean claiming it will remain true later.
+  words and register wherever the capture gives them,
+- as one short line, easy to say aloud, that could stand on its own when read
+  later, without "this note", "the article", or "the user",
+- with no proper noun, number, or date unless the choice is about that very
+  thing (a person they keep choosing to show up for may be named),
+- specific enough that someone who knows this person would recognize it: the
+  choice they made over what, not a virtue.
 
-Preserve time and certainty: "this week", "this month only", "next week",
-"want to try", and "have not decided" are part of the statement's meaning.
-One event or wish does not establish a habit, default choice, lasting belief,
-necessary practice, or motive. Generalize recurring behavior only when the
-person explicitly says it recurs or independent supplied evidence shows it.
-Wanting to try is not choosing or already doing it. Do not invent gender,
-identity, feelings, causes, or stronger value judgments such as "worth having"
-from liking one example. Use the person's own I/you register; never introduce
-he/she unless their own words explicitly establish it.
+Keep certainty, because it is part of what was chosen: wanting is not doing,
+and trying is not done ("Wanting to be there at the beginning, not only when
+things go wrong"). Do not invent gender, identity, feelings, causes, or value
+judgments such as "worth having" from liking one example. Use the person's own
+I/you register; never introduce he/she unless their own words explicitly
+establish it.
 
 One statement names ONE pattern. A capture that witnesses two unrelated
 patterns yields two statements — never one sentence gluing them together
@@ -314,10 +325,11 @@ and never state more than the capture and that pick together show.
 Write any reason in the same language as the statement; keep quotes in their
 original source language.
 
-Existing statements are provided for phrasing only. If this capture is
-evidence of a pattern already listed, restate it the way it is already
-phrased rather than coining a near-duplicate, but only when its certainty and
-time scope also match. Existing wording cannot broaden a temporary wish.
+Existing statements are this person's choices named so far. If this capture
+shows a choice already listed, return that statement exactly as it is written
+rather than coining a near-duplicate, even when the occasion is new: a new
+occasion of the same choice is what makes it count. Only certainty must also
+match: a wish does not restate a deed.
 
 You may also be shown a few of the person's EARLIER captures that sit near
 this one. They are context, not material: every statement you return must be
@@ -360,7 +372,7 @@ const signalExtractionResponseSchema: ResponseSchema = {
       items: {
         type: "OBJECT",
         properties: {
-          statement: { type: "STRING", description: "One supported statement, preserving certainty and time scope." },
+          statement: { type: "STRING", description: "The choice this capture shows, without its occasion." },
           reason: { type: "STRING", description: "Why this capture is evidence of it." },
           quote: { type: "STRING", description: "A verbatim span, or omitted." },
           relatedEvidence: {
