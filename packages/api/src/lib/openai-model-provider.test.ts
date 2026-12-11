@@ -123,7 +123,7 @@ it('sends both match targets in one closed native Responses request', async () =
   const wire = JSON.parse(init.body);
   expect(wire.text.format).toEqual({ type: 'json_schema', name: 'signal_match', strict: true,
     schema: { type: 'object', required: ['decision'], additionalProperties: false,
-      properties: { decision: { type: 'string', enum: ['same_first', 'same_second', 'independent', 'opposed_first', 'opposed_second'] } } } });
+      properties: { decision: { type: 'string', enum: ['same_first', 'same_second', 'kin_first', 'kin_second', 'independent', 'opposed_first', 'opposed_second'] } } } });
   expect(wire.input.find((message: { role: string }) => message.role === 'user').content[0].text)
     .toContain('<<<statement c>>>\n' + input.alternativeStatement + '\n<<<end statement c>>>');
 });

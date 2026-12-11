@@ -152,7 +152,7 @@ function exactWithdrawal(candidate: ResolvedCandidate, matches: ClosestMatches) 
 
 function chosenMatch(verdict: SignalMatchJudgement, matches: ClosestMatches): Match | undefined {
   if (verdict.relation === "independent") return undefined;
-  if (verdict.relation === "same" || verdict.relation === "opposed") {
+  if (verdict.relation === "same" || verdict.relation === "kin" || verdict.relation === "opposed") {
     if (!matches[1] && verdict.target === undefined) return matches[0];
     if (matches[1] && (verdict.target === 1 || verdict.target === 2)) return matches[verdict.target - 1];
   }
@@ -222,6 +222,9 @@ async function prepareJudgements(input: ApplyCandidatesInput, targets: MatchTarg
     const [primary, alternate] = matches;
     if (exactWithdrawal(candidate, matches)) continue;
     let match = primary && classifyMatch(primary.similarity) === "attach" ? primary : undefined;
+    /* Kin evidence joins without rewording: the signal keeps the words it
+       was minted with, and only a same-meaning statement may refine them. */
+    let restate = true;
     if (primary && judgingNeeded(candidate, primary, input)) {
       const targets = comparedTargets(matches);
       const prior = input.priorJudgements?.get(index);
@@ -234,10 +237,11 @@ async function prepareJudgements(input: ApplyCandidatesInput, targets: MatchTarg
         });
       const chosen = chosenMatch(verdict, matches);
       judgements.set(index, { targets, verdict });
-      match = verdict.relation === "same" ? chosen : undefined;
+      match = verdict.relation === "same" || verdict.relation === "kin" ? chosen : undefined;
+      restate = verdict.relation === "same";
     }
     if (match) {
-      if (canRestate(match.target)) {
+      if (restate && canRestate(match.target)) {
         match.target.statement = candidate.statement;
         match.target.embedding = candidate.embedding;
       }
@@ -305,6 +309,7 @@ export async function applyCandidates(
     if (exactWithdrawal(candidate, matches)) continue;
     let match = primary && classifyMatch(primary.similarity) === "attach" ? primary : undefined;
     let opposesSignalId: string | null = null;
+    let restate = true;
 
     if (primary && judgingNeeded(candidate, primary, input)) {
       // Both options bind the verdict, even when it selected neither. A
@@ -315,7 +320,8 @@ export async function applyCandidates(
         throw new Error("Signal judgement plan changed");
       }
       const chosen = chosenMatch(judged.verdict, matches);
-      match = judged.verdict.relation === "same" ? chosen : undefined;
+      match = judged.verdict.relation === "same" || judged.verdict.relation === "kin" ? chosen : undefined;
+      restate = judged.verdict.relation === "same";
       if (judged.verdict.relation === "opposed" && chosen) opposesSignalId = chosen.target.id;
     }
 
@@ -326,7 +332,7 @@ export async function applyCandidates(
 
       // Confirmation may refine an unpublished draft. Published wording
       // still takes new evidence without making the reading's citation stale.
-      if (canRestate(match.target)) {
+      if (restate && canRestate(match.target)) {
         const restated = await restateSignal(tx, match.target, candidate.statement);
         if (restated) {
           await writeSignalEmbedding(tx, {

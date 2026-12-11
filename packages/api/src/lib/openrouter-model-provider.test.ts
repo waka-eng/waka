@@ -188,7 +188,7 @@ describe("the translation", () => {
     expect(chat.model).toBe("deepseek/deepseek-v4.1-flash-1017");
     expect(chat.temperature, "a comparison, not a composition").toBe(0);
     expect(chat.messages[0]!.role).toBe("system");
-    expect(chat.messages[0]!.content).toContain("Exactly one of three answers");
+    expect(chat.messages[0]!.content).toContain("Exactly one of four answers");
     expect(chat.messages[1]!.role).toBe("user");
     expect(chat.messages[1]!.content).toContain("Small tools beat grand systems.");
     expect(chat.response_format).toMatchObject({
@@ -197,7 +197,7 @@ describe("the translation", () => {
         name: "signal_match",
         schema: {
           type: "object",
-          properties: { relation: { type: "string", enum: ["same", "independent", "opposed"] } },
+          properties: { relation: { type: "string", enum: ["same", "kin", "independent", "opposed"] } },
           required: ["relation"],
         },
       },
@@ -366,7 +366,7 @@ it("sends both match targets in one closed OpenRouter request and retains the se
   const wire = JSON.parse(String(init.body));
   expect(wire.response_format).toEqual({ type: "json_schema", json_schema: { name: "signal_match",
     schema: { type: "object", required: ["decision"], additionalProperties: false,
-      properties: { decision: { type: "string", enum: ["same_first", "same_second", "independent", "opposed_first", "opposed_second"] } } } } });
+      properties: { decision: { type: "string", enum: ["same_first", "same_second", "kin_first", "kin_second", "independent", "opposed_first", "opposed_second"] } } } } });
   expect(wire.messages[1].content)
     .toContain("<<<statement c>>>\n" + input.alternativeStatement + "\n<<<end statement c>>>");
 });

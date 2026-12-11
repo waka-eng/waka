@@ -63,6 +63,24 @@ it('allows a confirmed rephrasing to add support without rewriting locked wordin
   expect(judge).toHaveBeenCalledOnce(); expect(outcome.matchedSignalIds).toEqual([f.signalId]); expect(outcome.mintedSignalIds).toEqual([]);
   expect((await t.sql`SELECT statement FROM signals WHERE id=${f.signalId}`)[0]?.statement).toBe(original);
 });
+it('joins kin (the same kind of choice on another occasion) as evidence, never as new words', async () => {
+  const f = await fixture(original, false, true), judge = vi.fn(async () => ({ relation: 'kin' as const }));
+  const outcome = await run(f, 'I did the hard calculations before the house woke up.', judge);
+  expect(judge).toHaveBeenCalledOnce(); expect(outcome.matchedSignalIds).toEqual([f.signalId]); expect(outcome.mintedSignalIds).toEqual([]);
+  expect((await t.sql`SELECT signal_id FROM signal_evidence WHERE inspiration_id=${f.inspirationId}`)[0]?.signal_id).toBe(f.signalId);
+  // An unlocked draft that "same" would refine keeps its words under kin.
+  expect((await t.sql`SELECT statement FROM signals WHERE id=${f.signalId}`)[0]?.statement).toBe(original);
+});
+it('lets "same" refine the same draft that kin leaves alone', async () => {
+  const f = await fixture(original, false, true), judge = vi.fn(async () => ({ relation: 'same' as const }));
+  await run(f, 'Quiet mornings help me focus.', judge);
+  expect((await t.sql`SELECT statement FROM signals WHERE id=${f.signalId}`)[0]?.statement).toBe('Quiet mornings help me focus.');
+});
+it('never lets kin to a dismissed signal refuse the new statement', async () => {
+  const f = await fixture(original, true), judge = vi.fn(async () => ({ relation: 'kin' as const }));
+  const outcome = await run(f, 'Quiet mornings help me focus.', judge);
+  expect(outcome.mintedSignalIds).toHaveLength(1); expect(outcome.matchedSignalIds).toEqual([]);
+});
 it('retries failed semantic checks without changing evidence or inventing another signal', async () => {
   const f = await fixture();
   await expect(run(f, 'Quiet mornings help me focus.', async () => { throw new Error('Provider unavailable'); })).rejects.toThrow('Provider unavailable');

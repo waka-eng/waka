@@ -687,6 +687,16 @@ context: a reader who held one would learn nothing new from the other. A
 rewording must preserve whether this is a trial, wish, preference or practice.
 A narrower or broader statement is not the same if it changes those limits.
 
+kin — not the same statement, but the same KIND of choice, pull or practice
+shown on another occasion: different objects, people or days, one underlying
+pattern a reader would expect to recur. "I can just stay without fixing
+anything" and "I keep fixing things for people instead of just being there"
+are kin. "I'm interested in a beginner ASL class" and "My ASL instructor says
+I sign too fast" are kin (the same pursuit, begun and continued). Both must
+hold the same stance: a wish and a practice are not kin, nor a trial and a
+settled preference. Shared topic or vocabulary alone is NOT kin: "loves
+espresso" and "bought a grinder for a friend" are independent.
+
 opposed — they cannot both hold: each denies what the other asserts about the
 same object in the SAME time and context, with incompatible assertions.
 A held tension is NOT opposition —
@@ -702,14 +712,15 @@ also independent: a person can truthfully describe a change over time.
 independent — anything else: each could gain evidence the other could not,
 however much vocabulary they share.
 
-When genuinely uncertain, answer independent. Wrongly fusing two patterns is
+Prefer same over kin when a reader who held one would learn nothing new from
+the other. When genuinely uncertain, answer independent. Wrongly fusing two patterns is
 invisible afterwards; a duplicate stays visible and can be merged; a phantom
 opposition manufactures a dispute the person never had.
 `.trim();
 
 export const SIGNAL_MATCH_JUDGE_SYSTEM_INSTRUCTION = `
 You compare two statements from one person's memory system and name their
-relation. Exactly one of three answers:
+relation. Exactly one of four answers:
 
 ${SIGNAL_MATCH_RELATION_RULES}
 `.trim();
@@ -722,7 +733,9 @@ ${SIGNAL_MATCH_RELATION_RULES}
 
 Return one decision. If either target has the same meaning as A, choose that
 target and return same_first (B) or same_second (C). If both match, choose the
-closer meaning; if equally close choose B. Otherwise name a clearly opposed
+closer meaning; if equally close choose B. Otherwise, if either target is kin
+to A, return kin_first (B) or kin_second (C), preferring B if equally close.
+Otherwise name a clearly opposed
 target by returning opposed_first (B) or opposed_second (C), preferring B if
 equally clear. Return independent if neither relation is established. Do not
 use related words or topics as proof of shared or contrary meaning.
@@ -731,7 +744,7 @@ use related words or topics as proof of shared or contrary meaning.
 const pairedSignalMatchResponseSchema: ResponseSchema = {
   type: "OBJECT",
   properties: {
-    decision: { type: "STRING", enum: ["same_first", "same_second", "independent", "opposed_first", "opposed_second"] },
+    decision: { type: "STRING", enum: ["same_first", "same_second", "kin_first", "kin_second", "independent", "opposed_first", "opposed_second"] },
   },
   required: ["decision"],
 };
@@ -739,7 +752,7 @@ const pairedSignalMatchResponseSchema: ResponseSchema = {
 const signalMatchJudgementResponseSchema: ResponseSchema = {
   type: "OBJECT",
   properties: {
-    relation: { type: "STRING", enum: ["same", "independent", "opposed"] },
+    relation: { type: "STRING", enum: ["same", "kin", "independent", "opposed"] },
   },
   required: ["relation"],
 };
@@ -785,6 +798,8 @@ export function parseSignalMatchJudgement(payload: unknown, paired = false): Sig
       switch ((payload as { decision?: unknown }).decision) {
         case "same_first": return { relation: "same", target: 1 };
         case "same_second": return { relation: "same", target: 2 };
+        case "kin_first": return { relation: "kin", target: 1 };
+        case "kin_second": return { relation: "kin", target: 2 };
         case "independent": return { relation: "independent" };
         case "opposed_first": return { relation: "opposed", target: 1 };
         case "opposed_second": return { relation: "opposed", target: 2 };
@@ -798,7 +813,7 @@ export function parseSignalMatchJudgement(payload: unknown, paired = false): Sig
       : null;
   // Uncertainty is an explicit independent verdict. An absent/malformed
   // verdict cannot mint a duplicate or bypass the owner's dismissal.
-  if (value === "same" || value === "opposed" || value === "independent") return { relation: value };
+  if (value === "same" || value === "kin" || value === "opposed" || value === "independent") return { relation: value };
   throw new ModelDidNotAnswerError("signal match judgement");
 }
 

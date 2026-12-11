@@ -42,12 +42,21 @@ export const SIGNAL_MATCH_MIN_COSINE = 0.86;
 
 /**
  * Between this and the match bar, distance alone cannot decide: statements
- * this close are sometimes one pattern reworded and sometimes two patterns
- * sharing a vocabulary. The band gets one judge call for the single nearest
- * candidate. Below it, minting needs no judgment. Above the match bar only
- * identical wording may attach directly; rephrasing still asks the judge.
+ * this close are sometimes one pattern reworded, sometimes the same kind of
+ * choice on another occasion (kin), and sometimes two patterns sharing a
+ * vocabulary. The band gets one judge call for the two nearest candidates.
+ * Below it, minting needs no judgment. Above the match bar only identical
+ * wording may attach directly; rephrasing still asks the judge.
+ *
+ * 0.7 until 2026-12-11. Lowered because kin statements name different
+ * occasions and sit far below a reworded statement: under the eval's
+ * embedding the pairs the founder meant ("I can just stay without fixing
+ * anything" / "I keep fixing things for people instead of just being there")
+ * score 0.50 to 0.59 (docs/goals/signals-that-gather.md, Phase 0b). A lower
+ * floor never joins anything by itself; it only lets the judge be asked, at
+ * most one call per candidate statement.
  */
-export const SIGNAL_MERGE_JUDGE_MIN_COSINE = 0.7;
+export const SIGNAL_MERGE_JUDGE_MIN_COSINE = 0.5;
 
 /** What match-or-mint does with a similarity, before any model is consulted. */
 export function classifyMatch(similarity: number | null): "attach" | "judge" | "mint" {

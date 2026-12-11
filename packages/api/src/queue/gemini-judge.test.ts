@@ -22,7 +22,7 @@ const INPUT = {
 };
 
 describe("buildSignalMatchJudgementRequest", () => {
-  it("asks a comparison at temperature zero with the three-way enum schema", () => {
+  it("asks a comparison at temperature zero with the four-way enum schema", () => {
     const request = buildSignalMatchJudgementRequest(INPUT);
 
     expect(request.generationConfig.temperature).toBe(0);
@@ -30,7 +30,7 @@ describe("buildSignalMatchJudgementRequest", () => {
       type: "OBJECT",
       required: ["relation"],
       properties: {
-        relation: { type: "STRING", enum: ["same", "independent", "opposed"] },
+        relation: { type: "STRING", enum: ["same", "kin", "independent", "opposed"] },
       },
     });
   });
@@ -51,8 +51,13 @@ describe("buildSignalMatchJudgementRequest", () => {
     }
   });
 
-  it("tells the judge all three verdicts, that tension is not opposition, and that uncertainty means independent", () => {
+  it("tells the judge all four verdicts, that tension is not opposition, and that uncertainty means independent", () => {
     expect(SIGNAL_MATCH_JUDGE_SYSTEM_INSTRUCTION).toMatch(/^same — /m);
+    /* kin: the same kind of choice on another occasion (founder, 2026-12-11);
+       a shared topic alone is not kin, and same wins when nothing is new. */
+    expect(SIGNAL_MATCH_JUDGE_SYSTEM_INSTRUCTION).toMatch(/^kin — /m);
+    expect(SIGNAL_MATCH_JUDGE_SYSTEM_INSTRUCTION).toMatch(/Shared topic or vocabulary alone is NOT kin/);
+    expect(SIGNAL_MATCH_JUDGE_SYSTEM_INSTRUCTION).toMatch(/Prefer same over kin/);
     expect(SIGNAL_MATCH_JUDGE_SYSTEM_INSTRUCTION).toMatch(/^opposed — /m);
     expect(SIGNAL_MATCH_JUDGE_SYSTEM_INSTRUCTION).toMatch(/^independent — /m);
     expect(SIGNAL_MATCH_JUDGE_SYSTEM_INSTRUCTION).toMatch(/tension is NOT opposition/);
@@ -63,6 +68,7 @@ describe("buildSignalMatchJudgementRequest", () => {
 describe("parseSignalMatchJudgement", () => {
   it("reads each clear verdict", () => {
     expect(parseSignalMatchJudgement({ relation: "same" })).toEqual({ relation: "same" });
+    expect(parseSignalMatchJudgement({ relation: "kin" })).toEqual({ relation: "kin" });
     expect(parseSignalMatchJudgement({ relation: "opposed" })).toEqual({
       relation: "opposed",
     });
@@ -99,6 +105,8 @@ describe("paired signal match judgement", () => {
   it.each([
     ["same_first", { relation: "same", target: 1 }],
     ["same_second", { relation: "same", target: 2 }],
+    ["kin_first", { relation: "kin", target: 1 }],
+    ["kin_second", { relation: "kin", target: 2 }],
     ["independent", { relation: "independent" }],
     ["opposed_first", { relation: "opposed", target: 1 }],
     ["opposed_second", { relation: "opposed", target: 2 }],
