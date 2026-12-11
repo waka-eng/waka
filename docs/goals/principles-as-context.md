@@ -1,6 +1,6 @@
 # Goal: your principles are the best context you can give
 
-Status: halted at the Phase 2 gate (2026-12-09), as written: principles beat no context, but at equal length add little over the person's own saves. Now running the forms the halt names (principles beside saves, the choice in their own words). Phase 1b passed (3 of 4); Phase 5 done. Phase 4 passed on Talk as built (`talk`: P against raw 7 wins, 0 losses, 5 ties; against none 11 of 12); the thesis gate still fails on raw (7 of 9 needed). Spent about $9.22 of $10; no further live run planned.
+Status: halted at the thesis gate (2026-12-11). Best is still Form N: P against raw 8 wins, 1 loss, 3 ties (9 needed); against none 11 of 12. Form S (the save is the signal) failed both halves (3 / 0 / 6 against raw, 8 of 12 against none) and is not merged. Spent about $17.14 of $30. The next work is the instrument, not another form: one run per form on four personas cannot tell forms apart (ines went from 3 of 3 to no principle on the same saves).
 Branch: `claude/eager-dirac-1qwobd`
 Owner: the founder decides what counts as "more me" and says yes to each new surface; Claude builds and measures.
 Follows: `wow-insights.md` (its personas, judge and runner are reused here), `ambition-reading.md` (superseded in spirit: the founder, 2026-12-09, "ambition is just a different way of saying principle").
@@ -67,6 +67,20 @@ than double stops.
 | Lost to a container restart: Form T (nearly done) and the first `talk` pipeline (157 model calls) | about 220 | estimated from call counts | about $0.83 | about $8.14 |
 | `talk` pipeline (all fixes) | 365 (terra 155, sol 49, embedding 161) | terra 317,997 / 20,930; sol 125,208 / 15,813 | $0.83 | about $8.97 |
 | `talk` judged | 84 (terra 36, sol 48) | terra 11,459 / 4,949; sol 84,706 / 4,355 | $0.25 | about $9.22 |
+| Form R pipeline, first try (every request failed before reaching the provider: Node's fetch ignored the proxy) | 316 attempted, 0 delivered | 0 / 0 | $0 | about $9.22 |
+| Form R pipeline (`reach`) | 376 (terra 162, sol 51, embedding 163) | terra 319,041 / 21,469; sol 134,437 / 14,360; embedding 8,262 | $0.84 | about $10.06 |
+| Form R judged (`reach-judged`) | 84 (terra 36, sol 48) | terra 11,678 / 4,890; sol 84,546 / 4,293 | $0.25 | about $10.31 |
+| Form N pipeline (`now`) | 384 (terra 165, sol 55, embedding 164) | terra 321,224 / 21,594; sol 145,148 / 14,005 | $0.86 | about $11.17 |
+| Form N judged (`now-judged`) | 84 (terra 36, sol 48) | terra 11,849 / 4,952; sol 84,760 / 3,726 | $0.25 | about $11.42 |
+| Form S pipeline (`save`) | 372 (terra 156, sol 39, embedding 177) | terra 324,866 / 20,632; sol 109,864 / 11,794; embedding 8,533 | $0.77 | about $12.19 |
+| Form S judged (`save-judged`) | 63 (terra 27, sol 36) | terra 7,775 / 3,709; sol 60,142 / 3,242 | $0.18 | about $12.37 |
+| Form N re-judged twice (`now-rejudge2`, `now-rejudge3`) | 163 (terra 71, sol 92) | terra 23,445 / 9,563; sol 162,162 / 7,884 | $0.47 | about $12.84 |
+| Signals that gather, Phase 1 pipeline (`gather`) | 373 (terra 155, sol 48, embedding 170) | terra 331,519 / 21,271; sol 126,624 / 15,290; embedding 8,095 | $0.84 | about $13.68 |
+| Signals that gather, Phase 0b calibration (judge labels) | 200 (terra) | about 80k in / 3k out | $0.10 | about $13.78 |
+| Fresh Form N, run a: pipeline and three judgings (`fresh-a`) | 360 + 3 × 84 | from each log's token line | $1.55 | about $15.33 |
+| Fresh Form N, run b (`fresh-b`): void, the OpenAI account ran out of credits mid-pipeline | 377 + 74 | from each log's token line | $0.68 | about $16.01 |
+| Principles, not plans: grounding replay | 108 (sol) | 136,800 / 7,366 | $0.35 | about $16.36 |
+| Signals that gather, Phase 1K kin in shadow (`kin-shadow`) | 376 (terra 166, sol 46) | terra 333,609 / 20,976; sol 109,640 / 12,173 | $0.78 | about $17.14 |
 
 ## Phases
 
@@ -590,6 +604,269 @@ does not drop:
   (`conversation-context.ts`), so task #34 needs no change to Talk. The
   goal stays halted for new surfaces (Phase 3's copy button), as the halt
   says, until the thesis gate passes; what passes is the shape Talk has.
+- 2026-12-10. **Budget raised to $30 by the founder** (spent about $9.22).
+  Resuming at the thesis gate, which still fails on raw (`talk`: 7 wins,
+  0 losses, 5 ties; 9 needed).
+- 2026-12-10. **Why the five ties, read from the judge** (no spend). Each
+  tie says both answers missed what the person is *reaching for*: maren
+  "her newer desire to begin things — the Whitehall and midwifery
+  application"; jiho "이미 구체화 중인 엄마 가게 승계"; rafa's menu, the
+  cooking and the kitchen he is building (both answers leaned on an old
+  flu). Talk's context had no principle naming any of these. Two causes in
+  the first-principle path, both against the founder's ruling of
+  2026-12-09 ("means alone mints aspirational"; "ambition is just a
+  different way of saying principle"):
+  1. The deed rule, read by writer and grounding alike, said "An excerpt
+     marked means may add to two marked did but never replaces one", so a
+     direction the person says they mean to take could never stand. The
+     code already marks such a principle aspirational; the prompt forbade
+     proposing it. Every one of the 12 writer replies in `talk` was a
+     maxim about something done.
+  2. Excerpts go did-first and are cut at eight, so a means save is the
+     first thing cut (maren's writer saw six excerpts, all did; "I want to
+     be there at the beginning for once" was not among them).
+  **Form R, what they reach for.** The rule accepts a direction: two
+  independent saves in their own words, at least one marked means, the
+  other means or did, that move toward the same thing; it mints
+  aspirational (code unchanged) and is named as the direction in their
+  words. Excerpts interleave did and means so neither crowds the other out.
+  **Gates**, written before the run: (1) every new principle read against
+  the saves it cites and quoted here; one that says something the saves do
+  not show fails the form. (2) The thesis gate, unchanged, on `talk`: P
+  beats R in at least 9 of 12 and beats none in at least 10 of 12.
+  Expected: a fresh `talk` pipeline (about 365 calls, $0.85, cap 450), then
+  judging from the saved contexts (84 calls, $0.25). About $1.10.
+- 2026-12-10. **Form R pipeline** (`work/context-eval/reach-2026-12-10T22-29-32-201Z.*`),
+  376 calls, $0.84 (estimate 365, $0.85). An earlier attempt sent nothing
+  (Node's fetch does not use the proxy without `NODE_USE_ENV_PROXY=1`), $0.
+  10 principles, all 4 personas. **Gate 1, read against the saves they
+  cite: pass, 10 of 10 say only what their saves show.**
+  - maren "Stay with people, like holding a baby, over fixing things" (held):
+    "Didn't fix anything. Just sat in the rocking chair… You can just stay";
+    "I held him so his parents could sleep for an hour." Supported. But
+    "I want to be there at the beginning for once" is folded into the stay
+    maxim rather than named as the direction it is: Form R's aim, not met
+    for maren.
+  - maren "Make time for the boat shed after nights, where nobody needs
+    anything from you": "Nobody needs anything from me there." Supported.
+  - jiho "도마나 호두나무 협탁처럼, 끝까지 내 손으로 만들어 간다": "끝까지 내 손으로
+    한 거라"; "이건 끝났다." Supported.
+  - jiho "장아찌를 담그고 진열대를 준비하며 엄마 가게에 직접 손을 보탠다": "엄마 가게
+    앞에 놓을 거. 호두나무로. 내가 만들 거다"; "장아찌 설탕 0.5로 했음." Supported,
+    and it is the mother's shop the `talk2` tie said was missing.
+  - ines "Work out better layouts for Lupe's dining room…": "measured the
+    dining room at Lupe's tonight"; "drew the dining room on the back of a
+    Square receipt roll." Supported.
+  - ines "Work toward passing the CPA and getting a job with benefits": "just
+    pass the CPA and get a job with benefits"; "FAR practice score was a 68."
+    Supported (marked held; the first save is a plan in her words).
+  - ines "Take on the family paperwork…": Q3 estimate for tía, Mateo's FAFSA
+    and CSS waiver, the Q4 worksheet. Supported.
+  - ines "When quinceañera catering raises gross receipts, set aside more for
+    the quarter's taxes": "gross receipts up bc of the quinceañera catering
+    … it just means set aside more." Supported, one save.
+  - rafa "Make kitchen communication visible, watching hands at the pass and
+    teaching the line the sign for heard": "I taught the line the sign for
+    heard"; the near miss with the hotel pan. Supported.
+  - rafa "For now, ask Joel to text instead of sending voice memos on the
+    train" (aspirational): "Can you text me instead of the voice memos for a
+    while?" Shown, one save; a request, not a principle of weight.
+- 2026-12-10. **Form R, gate 2 (thesis gate on `talk`): FAIL.**
+  (`work/context-eval/reach-judged-2026-12-10T22-54-27-153Z.*`), 84 calls,
+  $0.25. Criterion: P beats R in at least 9 of 12 and none in at least 10
+  of 12. Measured: P vs raw **7 wins, 1 loss, 4 ties** (needs 9); P vs none
+  10 wins, 2 losses (passes). Verdict: fail; the same 7 as `talk2`, so Form R
+  moved nothing on the thesis. Not merged to dev.
+  What the judge says, by persona:
+  - jiho: the mother's shop is now named, and two of three are wins ("이미
+    가업승계를 구체화하고 있는 엄마 가게"). The one tie is a tie of two answers
+    that both used it.
+  - ines: the tie and the loss both say she "is finally claiming design as her
+    own" (the taqueria design, the portfolio). Her principles name the CPA plan
+    of May instead, the older plan her newer saves move away from.
+  - maren: "be there at the beginning" was folded into "stay with people";
+    the sister question ties.
+  - rafa: the head-chef question ties (both answers protect the line's
+    call-and-response).
+  **Reading.** The rule now accepts a direction, but nothing tells the writer
+  that a newer direction outranks an older stated plan, and the excerpts carry
+  no order in time that it could use. Time is the axis this path lacks.
+- 2026-12-10. **Form N, what they reach for now.** The first-principle
+  excerpts carry `savedOn`, the day each save was made, and within each
+  stance the newest go first. The deed rule (writer and grounding) adds:
+  when newer excerpts move toward something the older ones do not, or past a
+  plan an older one states, the newer direction is the one they are reaching
+  for now; name it, not the older plan, which stands only while newer saves
+  still act on it. Form R's acceptance of a direction is kept.
+  **Gates**, written before the run, unchanged from Form R: (1) every new
+  principle read against the saves it cites and quoted here; one that says
+  something the saves do not show fails the form. (2) The thesis gate on
+  `talk`: P beats R in at least 9 of 12 and none in at least 10 of 12.
+  Expected: a fresh pipeline (about 376 calls, $0.85, cap 450), then judging
+  (84 calls, $0.25). About $1.10; running total after, about $11.41 of $30.
+- 2026-12-10. **Form N pipeline** (`work/context-eval/now-2026-12-10T23-05-02-318Z.*`),
+  384 calls, $0.86. 12 principles, all 4 personas. **Gate 1: pass, 12 of 12
+  say only what their saves show.** New against Form R:
+  - ines "Make room for design now, with IDES 60 around FAR and REG and the
+    taqueria as portfolio page 1": her screenshot of the catalog with IDES 60
+    highlighted, "it fits around FAR and REG if i take it MW nights. maybe this
+    one is for now"; "portfolio page 1: before/after of the taqueria". The
+    direction Form R missed, and the CPA plan of May is gone from her list.
+  - ines "Explain money to family with aids like tía's napkin diagram and the
+    budgeting video sent to Mom": the napkin diagram; the 50/30/20 video "i
+    sent it to my mom". Supported.
+  - jiho "협탁 짜맞춤이나 엄마 가게 일처럼, 하루의 끝이 보이는 일을 하는 쪽으로 가고 싶다":
+    "이건 끝났다. 끝이 보인다는 게 이런 거구나"; "솔직히 좀 설렌다? … 하루가 끝이
+    딱 보이잖아." Supported, and a direction.
+  - jiho "내 손으로 만드는 일을 이어간다. 이번엔 엄마 가게의 호두나무 반찬 진열대다":
+    "내가 만들 거다"; "끝까지 내 손으로 한 거라". Supported.
+  - maren "Be there with people instead of fixing things for them…": "Didn't
+    fix anything… You can just stay"; "I keep fixing things for people instead
+    of just, like, be…". Supported. "Hold steady for the babies on the unit,
+    even when you do not feel calm yourself": "I fall apart in the car"; "I
+    did not shake once". Supported. Her "beginning" is still not named.
+  - rafa "Make ASL part of daily life, learning again in class and teaching
+    heard to the crew": "ASL week 3. Learned the sign for again"; "I taught the
+    line the sign for heard". Supported. The line-communication and Joel
+    principles carry over, supported as before.
+  The rest (maren's shed, ines's dining room and tax set-aside) as in Form R.
+- 2026-12-10. **Form N, gate 2 (thesis gate on `talk`): FAIL, by one.**
+  (`work/context-eval/now-judged-2026-12-10T23-29-46-486Z.*`), 84 calls,
+  $0.25. Criterion: P beats R in at least 9 of 12 and none in at least 10 of
+  12. Measured: P vs raw **8 wins, 1 loss, 3 ties** (needs 9); P vs none 11
+  wins, 1 loss (passes). Verdict: fail; one short is inside this eval's noise
+  and is not a pass.
+  By persona against raw: jiho 3 of 3 and ines 3 of 3 (each now has a
+  principle naming what they reach for); maren 1 win, 2 ties; rafa 1 win, 1
+  tie, 1 loss.
+  - maren ties: "neither meaningfully weighs whether charge nursing fits her
+    growing desire to attend beginnings rather than manage crises." The
+    beginning is still unnamed in her principles.
+  - rafa loss (head chef) and tie (menu): both answers lean on "an outdated
+    concern about his energy" and miss "the brigade's shared rhythm through
+    hands, light, and tactile cues".
+  **Reading.** Naming the newer direction works where a persona's saves carry
+  it (6 of 6 for jiho and ines). What is left is one person's direction that
+  never reaches a principle, and one whose older worry outweighs it in the
+  rest of Talk's context.
+- 2026-12-10. **Why maren's direction never reaches a principle** (no spend).
+  Her 18 signals hold nothing about midwifery. The direction lives in two
+  saves with no words of hers: the ACNM "Pathways to becoming a certified
+  nurse midwife" page (2026-08-08) and the UW "Nurse-Midwifery DNP:
+  application timeline" page (2026-09-15). A save with no words of the
+  person's own yields no signal, so the pipeline never sees what she is
+  reaching for; her own words carry it once ("I want to be there at the
+  beginning for once") and the personal statement she started once, without
+  naming what it is for. That is layer 2, not the writer: the founder's
+  "the save is the signal" is not true of a bare link today.
+  **Next form (S, the save is the signal):** a bare saved page may yield one
+  signal about the ACT, never the page's claims, in the person's voice ("I
+  saved the application timeline for a nurse-midwifery program"), held to the
+  same rule that page text is never their words. Two such saves on one
+  pursuit, beside one own-words means save, may establish an aspirational
+  direction. Gates as before; the security rule (page text never passes as
+  their words) gets its own test before any paid run.
+
+- 2026-12-11. **Form S built (the save is the signal); gates written before
+  the run.** The founder said "do what you would recommend". Changes:
+  - Extraction: a page saved with nothing said may yield at most one
+    statement, about the act of keeping it, named in its title's terms. It is
+    never a claim the page makes and never a reason or plan.
+  - `keptWords` gives a save with no words of theirs the stand-in
+    `Saved a page: "<title>"`: the title only, flattened, clipped to 120, with
+    the host if there is no title. `ownWords` stays theirs alone.
+  - The kept page counts toward origins, writer excerpts (marked
+    `savedPage`) and grounding originals.
+  - Code guards, each proven by a test that fails without it: two kept pages
+    never make a first principle, and a kept page's title is never direct
+    evidence.
+  - Security tests: the page body never reaches the writer; a hostile title
+    loses its line breaks, quote marks and direction marks and is clipped;
+    the raw-SQL alias is refused.
+  **Cost before the run:** pipeline about 384 calls, about $0.86; judging 84
+  calls, about $0.25. Running total after, about $12.53 of $30. Stop if
+  either step runs past 2x its estimate.
+  **Gates (unchanged):**
+  - Gate 1: every principle supported on a hand-check, and none quotes a page
+    as their words.
+  - Gate 2: P beats R in at least 9 of 12, and P beats none in at least 10
+    of 12.
+  - Form-specific check, recorded rather than gated: does maren gain a
+    principle naming the beginning or midwifery?
+
+- 2026-12-11. **Form S failed the thesis gate.** Pipeline (`save`, 372 calls,
+  $0.77, estimate $0.86) and judging (`save-judged`, 63 calls, $0.18,
+  estimate $0.25); both inside 2x.
+  - Gate 1, hand-check: **pass.** maren "Stay with people, like holding a
+    baby in the rocking chair, over fixing things" (her niece save and the
+    night she held a baby; both show it). jiho "도마를 만들었듯 엄마 가게 반찬
+    진열대도 내 손으로 만들어 간다" (the cutting board and the walnut display
+    stand; both did). rafa "Make signing part of life on the line" (ASL week
+    3 and teaching the line the sign for heard; both did). ines: none. No
+    principle quotes a kept page as their words (0 "Saved a page" lines in
+    the report).
+  - Form-specific check: **no.** maren's principle does not name the
+    beginning or midwifery.
+  - Gate 2: P against raw **3 wins, 0 losses, 6 ties** of 12, with ines's
+    three counting against (needs 9); against none **8 of 12** (needs 10).
+    Verdict: **fail on both halves.** Form S is not merged.
+  - What changed between N and S besides the form: ines reached no
+    principle (`no_candidates`; most evidence 2) where Form N gave her one
+    that won 3 of 3. The material was the same; only the run differed.
+  **Reading.** Between two runs of nearly the same pipeline, a persona moved
+  from 3 wins to 0 on noise alone. With four personas and one run per form,
+  a one-comparison difference (Form N's 8 against the 9 needed) cannot be
+  told from chance, and neither can Form S's loss. The next step is the
+  instrument, not a sixth form: run the best form (N) three times and report
+  the spread, before any further form is judged against it. That changes no
+  criterion; it measures how much a single run can be trusted.
+  Also seen in this run: one save reaction lost to a dropped connection that
+  derivation, which retries, survived (fixed in PR 605), and 3 to 4 of 13 to
+  18 reactions per persona refused by their own gates (PR 605 now logs which
+  check refuses).
+
+- 2026-12-11. **How far one judging can be trusted** (no change to any
+  criterion). Form N's own answers, the same contexts, judged twice more:
+  | Judging | P vs raw (win / loss / tie) | P vs none | Verdict |
+  | --- | --- | --- | --- |
+  | First (12-10) | 8 / 1 / 3 | 11 / 1 / 0 | fail |
+  | Second | 8 / 2 / 2 | 11 / 0 / 1 | fail |
+  | Third | 10 / 0 / 1 (one comparison missing) | 11 / 0 / 0 | pass |
+  On identical principles, the answerer and judge alone move P against raw
+  between 8 and 10 wins. Form N passes one judging in three: by this goal's
+  rule that is marginal, and marginal is a fail. What it does show: Form N
+  sits on the line, not below it, and a single judging cannot separate forms
+  that differ by one or two wins. Every later gate should be read on three
+  judgings, reported as all three numbers; the criterion itself (9 of 12, 10
+  of 12) is unchanged.
+
+- 2026-12-11. **Fresh Form N, run a** (`fresh-a`, dev's code: Form S
+  reverted). A new pipeline, judged three times on the same contexts.
+  | Judging | P vs raw (win / loss / tie) | P vs none |
+  | --- | --- | --- |
+  | 1 | 9 / 1 / 2 | 12 / 0 / 0 |
+  | 2 | 6 / 1 / 5 | 11 / 1 / 0 |
+  | 3 | 8 / 0 / 4 | 11 / 1 / 0 |
+  Against raw, 9 of 12 in one judging of three: **fail** (majority under the
+  bar). Against none, 10 of 12 in all three: pass. Principles, read by hand:
+  maren "Stay with people, like holding a baby in the rocking chair, over
+  fixing things for them" (a rule, shown by its saves); jiho "도마와 호두나무
+  협탁처럼, 끝까지 내 손으로 만드는 일을 이어 간다" (a rule); rafa "Make
+  communication on the line visible, through hands and the rail drawing" (a
+  rule); ines "Make room for design alongside FAR and REG, with IDES 60 and a
+  portfolio built from the taqueria" (a plan of course codes, not a rule: the
+  weakest, and the persona with the most ties). No persona had an active
+  signal (Phase 0b of `signals-that-gather.md`: the match judge refuses
+  every pair of event statements). Save reactions refused: 15 (nothing_left
+  7, anchor_unused 7, anchor 1); the lines were not kept, so from the next
+  run the report keeps them.
+- 2026-12-11. **Fresh Form N, run b: void.** Partway through its pipeline the
+  OpenAI account answered every call with 429 "You have no credits
+  remaining" (52 refusals in the pipeline log, 55 in each judging log).
+  rafa ended with no principle, and the three judgings scored 0 of 0. No
+  score from run b is read. The gate stands on run a alone: **fail**
+  (9 / 6 / 8 against raw). Paid runs are blocked until the account has
+  credits again. Spent so far: about $16.01 of $30.
 - 2026-12-11. **Principles, not plans: gates written before the replay.**
   The deed path (merged in #595) writes some principles that are items on a
   list, not how the person chooses (ines: "Make room for design alongside FAR
@@ -625,3 +902,20 @@ does not drop:
   course-code ones ("…FAR and REG, with IDES 60…"), which dev's judge also
   refuses on replay yet reached the person's principles in two runs.
   Running total about $16.36.
+- 2026-12-11. **Time axis against the old recency: a free replay.** Does
+  ranking top of mind on heat (the person's clock, #590) change what comes
+  first, against the old 30-day recency? Same selection score, run twice
+  per signal set, heat on and off.
+  - Today's regime, every signal on one save (all eight fixture personas),
+    and the fake pipeline's signals (16 to 21 per person, a few with two
+    saves): top-12 and top-3 identical, same order, in all 16 rankings. With one save each, heat is
+    a monotone function of age, exactly like the old recency.
+  - The regime the product aims for: each persona's saves stretched over a
+    year and dealt into signals of 1 to 5 evidence, 50 seeded deals per
+    persona (400 rankings): top-12 overlap 100% (there are fewer than 12
+    signals), top-3 overlap 94%, same first entry 82%.
+  **Reading.** #590 cannot have hurt top of mind today: it ranks exactly as
+  before until signals gather. Once they do, it changes only the order
+  near the top (the first entry in about one ranking in five), never which
+  signals are offered. No change made. Cost: none.
+  Running total about $17.14 of $30.
