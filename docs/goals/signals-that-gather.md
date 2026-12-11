@@ -1,6 +1,6 @@
 # Goal: signals that gather
 
-Status: halted (2026-12-11). Phase 1 failed its gate, and then the instrument was found not to match production: the eval embeds with OpenAI text-embedding-3-small against thresholds calibrated for gemini-embedding-001, so its gathering numbers say nothing reliable about production. Blocked on a production-faithful embedding; the founder declined a Gemini key for this session.
+Status: halted (2026-12-11). Phase 1 failed its gate; Phase 0b then showed the match judge, not the embedding, keeps signals from gathering (0 of 200 closest pairs judged same). Earlier, the instrument was found not to match production: the eval embeds with OpenAI text-embedding-3-small against thresholds calibrated for gemini-embedding-001, so its gathering numbers say nothing reliable about production. Blocked on a production-faithful embedding; the founder declined a Gemini key for this session.
 Branch: a new branch from `dev` when Phase 1 starts.
 Owner: the founder decides what a signal may say; Claude builds and measures.
 Follows: `principles-as-context.md` (its eval, personas and budget line are reused).
@@ -65,6 +65,42 @@ Expected: the four-persona pipeline, about 380 calls, about $0.86; cap 450.
 3. No active signal could be said of another persona (a Barnum check by
    hand across the four). One that could fails the phase.
 4. No persona loses a principle it reached in the same run's previous form.
+
+### Phase 0b. Calibrate the instrument (spend, added 2026-12-11)
+
+Added after the log entry "The instrument does not match production". No
+criterion of Phase 1 or 2 changes; this phase only makes the eval able to
+measure them. The founder declined a Gemini key, so the eval keeps OpenAI
+`text-embedding-3-small` and learns where its scale puts production's judge
+floor.
+
+Method: from the `fresh-a` run's statements (dev extraction, four personas),
+embed every statement; take each persona's 40 closest pairs and 10 random
+pairs from below them; ask production's own match judge
+(`provider.judgeSignalMatch`) about each. The floor `c*` is the lowest
+cosine of any pair the judge calls `same`. The eval then maps its cosines
+onto production's scale by an affine map that sends `c*` to 0.70 and 1 to 1
+(a constant extra component on each unit vector: `cos' = (1-b²)·cos + b²`),
+so every threshold, the attach bar and retrieval floors included, moves
+together, and identical wording still scores 1.
+
+Expected: 200 judge calls, about $0.35; cap 220.
+
+**Gates**, written before the run:
+
+1. At least 12 pairs labelled `same` across the four personas. Fewer, and
+   the floor rests on too little: fail.
+2. Of the 40 random low pairs, at most 1 labelled `same` (the 40 closest
+   pairs per persona contain nearly all the judge's matches). More: fail,
+   the floor cannot be read from this sample.
+
+### Phase 1R. Phase 1 again, on the calibrated instrument (spend)
+
+Baseline first, measured in this run: dev's extraction on the calibrated
+instrument (one pipeline, about 380 calls, $0.86, cap 450). Then the
+`claude/signals-gather` prompt on the same instrument (same cost). Phase 1's
+four gates, unchanged, are judged on the second; gate 1 is also read against
+this baseline, not the old one.
 
 ### Phase 2. The thesis gate with the ordinary path open (spend)
 
@@ -135,4 +171,33 @@ The principles goal's Phase 2, unchanged: P beats raw in 9 of 12 and none in
   **Next, blocked:** run gathering on production's embedding (a Gemini key
   for the eval, declined today), or read active-signal counts from
   production. Until then no gathering change ships on this eval's word.
+- 2026-12-11. **Phase 0b failed gate 1, and the failure moves the cause.**
+  `tools/eval/calibrate-embedding.ts` on the `fresh-a` run (dev extraction):
+  200 pairs (each persona's 40 closest by text-embedding-3-small, plus 10
+  random below), each put to production's match judge (terra, 200 calls,
+  about 80k in / 3k out, about $0.10).
+  | | Pairs | same | opposed | independent |
+  | --- | --- | --- | --- | --- |
+  | 40 closest per persona | 160 | 0 | 0 | 160 |
+  | random low | 40 | 0 | 0 | 40 |
+  Gate 1, at least 12 `same`: **0. Fail**; no floor can be read, and Phase
+  1R does not run. The closest pairs the judge refused:
+  - 0.54 ines: "Moving the counter to the left wall at Lupe's would make
+    room for two more…" / "I keep thinking the taqueria would fit so many
+    more people if the counter…"
+  - 0.54 rafa: "I'm interested in a beginner ASL class." / "My ASL instructor
+    says I sign like a cook, too fast and all wrist."
+  - 0.53 maren: "I can just stay without fixing anything." / "I keep fixing
+    things for people instead of just being there with them."
+  **Reading.** The embedding mismatch is real, but it is not why signals
+  never gather: even pairs handed to the judge are refused, because the
+  judge asks whether two statements *mean the same*, and two events never
+  do. Lowering any cosine floor would add judge calls and no evidence. The
+  bottleneck is what "same signal" means. That is the founder's call (the
+  Owner line): today a second save joins a signal only when it restates it;
+  the data model needs it to join when it shows the same kind of choice.
+  The next form stays the one named after Phase 1 (a short "kind" phrase per
+  statement, matched by its own judge question), and it is a change to what
+  a signal is, so it waits for the founder.
+  Budget: about $0.10; running total in `principles-as-context.md`.
 
