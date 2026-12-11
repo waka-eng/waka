@@ -1,6 +1,6 @@
 # Goal: signals that gather
 
-Status: proposed (2026-12-11), from the product audit. Not started.
+Status: halted at the Phase 1 gate (2026-12-11): 1 of 4 personas reached an active signal (3 needed). The prompt change on `claude/signals-gather` is not merged.
 Branch: a new branch from `dev` when Phase 1 starts.
 Owner: the founder decides what a signal may say; Claude builds and measures.
 Follows: `principles-as-context.md` (its eval, personas and budget line are reused).
@@ -92,3 +92,28 @@ The principles goal's Phase 2, unchanged: P beats raw in 9 of 12 and none in
   crude and undercounts: read by hand, most unmarked signals are also single
   events ("Heat off the pass tells me when the plancha is ready"). Phase 1's
   gate 1 is judged against the 0 to 1 active here.
+- 2026-12-11. **Phase 1 failed gate 1.** Pipeline `gather` on
+  `claude/signals-gather` (373 calls; terra 331,519 / 21,271, sol 126,624 /
+  15,290, embedding 8,095; about $0.84, estimate $0.86).
+  | Persona | Signals | Evidence 1 / 2 / 3 | Active | Principles |
+  | --- | --- | --- | --- | --- |
+  | maren | 21 | 19 / 2 / 0 | 0 | 2 |
+  | jiho | 20 | 18 / 2 / 0 | 0 | 1 |
+  | ines | 19 | 16 / 2 / 1 | 1 | 2 |
+  | rafa | 22 | 22 / 0 / 0 | 0 | 3 |
+  Gate 1, 3 of 4 personas with an active signal: **1 of 4. Fail.** Gates 2
+  to 4 are not judged; Phase 2 is not run.
+  What moved: signals at two or more evidence rose from 2 (Form S run) to 7.
+  What did not: the wording. maren's "I bought the Whitehall plans before I
+  could talk myself out of it" became "I bought the boat plans before I could
+  talk myself out of it": the proper noun went, the occasion stayed. The new
+  paragraph sits among older rules that pull the other way ("bounded to
+  exactly what the evidence says", "one event does not establish a habit",
+  restate an existing statement only when certainty and time scope match),
+  and the model follows the older, stricter ones.
+  **Reading.** A prompt sentence is not enough to change the level a
+  statement is written at. The next form, not built: keep extraction as it
+  is and let matching compare the kind of choice rather than the wording
+  (a second, short "kind" phrase per statement, matched on its own), so
+  honesty stays in the statement and gathering happens in the match.
+
