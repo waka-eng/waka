@@ -758,3 +758,29 @@ does not drop:
   direction. Gates as before; the security rule (page text never passes as
   their words) gets its own test before any paid run.
 
+- 2026-12-11. **Form S built (the save is the signal); gates written before
+  the run.** The founder said "do what you would recommend". Changes:
+  - Extraction: a page saved with nothing said may yield at most one
+    statement, about the act of keeping it, named in its title's terms. It is
+    never a claim the page makes and never a reason or plan.
+  - `keptWords` gives a save with no words of theirs the stand-in
+    `Saved a page: "<title>"`: the title only, flattened, clipped to 120, with
+    the host if there is no title. `ownWords` stays theirs alone.
+  - The kept page counts toward origins, writer excerpts (marked
+    `savedPage`) and grounding originals.
+  - Code guards, each proven by a test that fails without it: two kept pages
+    never make a first principle, and a kept page's title is never direct
+    evidence.
+  - Security tests: the page body never reaches the writer; a hostile title
+    loses its line breaks, quote marks and direction marks and is clipped;
+    the raw-SQL alias is refused.
+  **Cost before the run:** pipeline about 384 calls, about $0.86; judging 84
+  calls, about $0.25. Running total after, about $12.53 of $30. Stop if
+  either step runs past 2x its estimate.
+  **Gates (unchanged):**
+  - Gate 1: every principle supported on a hand-check, and none quotes a page
+    as their words.
+  - Gate 2: P beats R in at least 9 of 12, and P beats none in at least 10
+    of 12.
+  - Form-specific check, recorded rather than gated: does maren gain a
+    principle naming the beginning or midwifery?
