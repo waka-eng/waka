@@ -1,0 +1,138 @@
+# Goal: signals that gather
+
+Status: halted (2026-12-11). Phase 1 failed its gate, and then the instrument was found not to match production: the eval embeds with OpenAI text-embedding-3-small against thresholds calibrated for gemini-embedding-001, so its gathering numbers say nothing reliable about production. Blocked on a production-faithful embedding; the founder declined a Gemini key for this session.
+Branch: a new branch from `dev` when Phase 1 starts.
+Owner: the founder decides what a signal may say; Claude builds and measures.
+Follows: `principles-as-context.md` (its eval, personas and budget line are reused).
+
+## Why
+
+The data model's promise is that a signal promotes `emerging → active` at
+three evidence (`docs/generation.md`). On the four live personas it has never
+happened. In every run since 2026-12-09, each persona ends with 20 to 25
+signals from 17 to 21 saves, **none active, most evidence 1 or 2**.
+
+The cause is visible in the signals themselves (Form S run, 2026-12-11):
+
+- maren: "I bought the Whitehall plans before I could talk myself out of it."
+- jiho: "레고 75313 AT-AT 6785피스 조립 타임랩스를 저장했어요."
+- rafa: "Heat off the pass tells me when the plancha is ready."
+
+Each is the save restated as one event, with its date, object and number.
+Extraction is told to stay "bounded to exactly what the evidence says", and
+matching asks a model whether two statements are the same, with the same
+time scope and certainty. An event never recurs, so nothing ever matches.
+
+What this costs the product: top of mind runs on still-forming signals; the
+ordinary principle path (three signals with standing) never opens; principles
+reach people only through the two-save shortcut; the time axis (heat and
+endurance) measures events that cannot return.
+
+## The promise
+
+> A second save about the same kind of choice finds the first.
+
+## Budget
+
+Inside the $30 the founder approved for the principles goal (about $15 spent
+when this was written). Every paid phase states calls and cost first and runs
+under `--max-calls`; a phase past 2x its estimate stops.
+
+## Phases
+
+### Phase 0. Measure the gap (no spend)
+
+From the stored eval runs (`work/context-eval/*.json`, `runs[].signals`):
+signals per save, the evidence distribution, and the share of signals that
+name one event (a date, a number, a proper noun or a single occasion). Record
+the numbers below. No gate: this is the baseline Phase 1 is judged against.
+
+### Phase 1. Name the kind of choice, keep the event as its quote (spend)
+
+Extraction writes each statement at the level a second save could share: the
+kind of choice or pull, in the person's nouns ("I start before I can talk
+myself out of it"), with the event kept as the verbatim quote that is its
+evidence. Matching and promotion are unchanged.
+
+Expected: the four-persona pipeline, about 380 calls, about $0.86; cap 450.
+
+**Gates**, written before the run:
+
+1. At least 3 of 4 personas have a signal with 3 or more evidence (active).
+2. Every active signal, read against each save it cites, is shown by that
+   save (checked by hand and quoted in the log). One that is not fails the
+   phase.
+3. No active signal could be said of another persona (a Barnum check by
+   hand across the four). One that could fails the phase.
+4. No persona loses a principle it reached in the same run's previous form.
+
+### Phase 2. The thesis gate with the ordinary path open (spend)
+
+The principles goal's Phase 2, unchanged: P beats raw in 9 of 12 and none in
+10 of 12. About 84 calls, $0.25.
+
+## Log
+
+- 2026-12-11. Goal written from the audit.
+- 2026-12-11. **Phase 0, the baseline** (no spend), every stored live run:
+
+  | Run | Signals | Active | Evidence 1 / 2 / 3 | Marked as one event |
+  | --- | --- | --- | --- | --- |
+  | choices (12-09) | 72 | 0 | 67 / 5 / 0 | 26% |
+  | talk (12-09) | 74 | 0 | 72 / 2 / 0 | 22% |
+  | reach, Form R (12-10) | 75 | 1 | 72 / 2 / 1 | 24% |
+  | now, Form N (12-10) | 77 | 1 | 75 / 1 / 1 | 25% |
+  | save, Form S (12-11) | 90 | 0 | 88 / 2 / 0 | 21% |
+  | fake model (plumbing) | 36 | 6 | 22 / 8 / 5 (+1 at 4) | 2% |
+
+  93% to 98% of live signals rest on one save; at most one per run ever
+  becomes active. The fake model, which writes general patterns, gathers:
+  the matching step works when statements are at a sharable level. The
+  "one event" marker (a digit, today, tonight, first time, 오늘, 처음) is
+  crude and undercounts: read by hand, most unmarked signals are also single
+  events ("Heat off the pass tells me when the plancha is ready"). Phase 1's
+  gate 1 is judged against the 0 to 1 active here.
+- 2026-12-11. **Phase 1 failed gate 1.** Pipeline `gather` on
+  `claude/signals-gather` (373 calls; terra 331,519 / 21,271, sol 126,624 /
+  15,290, embedding 8,095; about $0.84, estimate $0.86).
+  | Persona | Signals | Evidence 1 / 2 / 3 | Active | Principles |
+  | --- | --- | --- | --- | --- |
+  | maren | 21 | 19 / 2 / 0 | 0 | 2 |
+  | jiho | 20 | 18 / 2 / 0 | 0 | 1 |
+  | ines | 19 | 16 / 2 / 1 | 1 | 2 |
+  | rafa | 22 | 22 / 0 / 0 | 0 | 3 |
+  Gate 1, 3 of 4 personas with an active signal: **1 of 4. Fail.** Gates 2
+  to 4 are not judged; Phase 2 is not run.
+  What moved: signals at two or more evidence rose from 2 (Form S run) to 7.
+  What did not: the wording. maren's "I bought the Whitehall plans before I
+  could talk myself out of it" became "I bought the boat plans before I could
+  talk myself out of it": the proper noun went, the occasion stayed. The new
+  paragraph sits among older rules that pull the other way ("bounded to
+  exactly what the evidence says", "one event does not establish a habit",
+  restate an existing statement only when certainty and time scope match),
+  and the model follows the older, stricter ones.
+  **Reading.** A prompt sentence is not enough to change the level a
+  statement is written at. The next form, not built: keep extraction as it
+  is and let matching compare the kind of choice rather than the wording
+  (a second, short "kind" phrase per statement, matched on its own), so
+  honesty stays in the statement and gathering happens in the match.
+- 2026-12-11. **The instrument does not match production** (no model spend;
+  embeddings of 43 statements, under a cent). The eval embeds with OpenAI
+  `text-embedding-3-small` (768d); production's thresholds
+  (`SIGNAL_MERGE_JUDGE_MIN_COSINE` 0.70, `SIGNAL_MATCH_MIN_COSINE` 0.86) are
+  calibrated for `gemini-embedding-001`. Under the eval's model, on the
+  `gather` run's own statements:
+  | Persona | Pairs | Max cosine | >= 0.70 (judge asked) | >= 0.50 |
+  | --- | --- | --- | --- | --- |
+  | maren | 210 | 0.77 | 1 | 9 |
+  | rafa | 231 | 0.62 | 0 | 5 |
+  Pairs a reader would call one pattern sit far below the judge floor: "I
+  can just stay without fixing anything" / "I keep fixing things for people
+  instead of just being there" 0.53; "I'm interested in beginner sign
+  language" / "I'm learning ASL" 0.56. So in the eval the match judge is
+  almost never asked and nearly every statement mints. Phase 0's baseline
+  and Phase 1's fail describe the eval, not production.
+  **Next, blocked:** run gathering on production's embedding (a Gemini key
+  for the eval, declined today), or read active-signal counts from
+  production. Until then no gathering change ships on this eval's word.
+
