@@ -65,7 +65,7 @@ const PUBLIC_DOMAINS: Partial<Record<string, string>> = {
   production: "waka.im",
 };
 const WAKA_CERT_ARN =
-  "arn:aws:acm:us-east-1:182498323408:certificate/742541cb-5e84-4d88-9e5b-d2695f92df12";
+  "arn:aws:acm:us-east-1:182498323408:certificate/48bb8857-2759-4756-adae-5981a7e9e8b7";
 
 export default $config({
   app(input) {
