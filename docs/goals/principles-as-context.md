@@ -74,6 +74,7 @@ than double stops.
 | Form N judged (`now-judged`) | 84 (terra 36, sol 48) | terra 11,849 / 4,952; sol 84,760 / 3,726 | $0.25 | about $11.42 |
 | Form S pipeline (`save`) | 372 (terra 156, sol 39, embedding 177) | terra 324,866 / 20,632; sol 109,864 / 11,794; embedding 8,533 | $0.77 | about $12.19 |
 | Form S judged (`save-judged`) | 63 (terra 27, sol 36) | terra 7,775 / 3,709; sol 60,142 / 3,242 | $0.18 | about $12.37 |
+| Form N re-judged twice (`now-rejudge2`, `now-rejudge3`) | 163 (terra 71, sol 92) | terra 23,445 / 9,563; sol 162,162 / 7,884 | $0.47 | about $12.84 |
 
 ## Phases
 
@@ -817,4 +818,19 @@ does not drop:
   derivation, which retries, survived (fixed in PR 605), and 3 to 4 of 13 to
   18 reactions per persona refused by their own gates (PR 605 now logs which
   check refuses).
+
+- 2026-12-11. **How far one judging can be trusted** (no change to any
+  criterion). Form N's own answers, the same contexts, judged twice more:
+  | Judging | P vs raw (win / loss / tie) | P vs none | Verdict |
+  | --- | --- | --- | --- |
+  | First (12-10) | 8 / 1 / 3 | 11 / 1 / 0 | fail |
+  | Second | 8 / 2 / 2 | 11 / 0 / 1 | fail |
+  | Third | 10 / 0 / 1 (one comparison missing) | 11 / 0 / 0 | pass |
+  On identical principles, the answerer and judge alone move P against raw
+  between 8 and 10 wins. Form N passes one judging in three: by this goal's
+  rule that is marginal, and marginal is a fail. What it does show: Form N
+  sits on the line, not below it, and a single judging cannot separate forms
+  that differ by one or two wins. Every later gate should be read on three
+  judgings, reported as all three numbers; the criterion itself (9 of 12, 10
+  of 12) is unchanged.
 
