@@ -1,6 +1,6 @@
 # Goal: signals that gather
 
-Status: halted at the Phase 1 gate (2026-12-11): 1 of 4 personas reached an active signal (3 needed). The prompt change on `claude/signals-gather` is not merged.
+Status: halted (2026-12-11). Phase 1 failed its gate, and then the instrument was found not to match production: the eval embeds with OpenAI text-embedding-3-small against thresholds calibrated for gemini-embedding-001, so its gathering numbers say nothing reliable about production. Blocked on a production-faithful embedding; the founder declined a Gemini key for this session.
 Branch: a new branch from `dev` when Phase 1 starts.
 Owner: the founder decides what a signal may say; Claude builds and measures.
 Follows: `principles-as-context.md` (its eval, personas and budget line are reused).
@@ -116,4 +116,23 @@ The principles goal's Phase 2, unchanged: P beats raw in 9 of 12 and none in
   is and let matching compare the kind of choice rather than the wording
   (a second, short "kind" phrase per statement, matched on its own), so
   honesty stays in the statement and gathering happens in the match.
+- 2026-12-11. **The instrument does not match production** (no model spend;
+  embeddings of 43 statements, under a cent). The eval embeds with OpenAI
+  `text-embedding-3-small` (768d); production's thresholds
+  (`SIGNAL_MERGE_JUDGE_MIN_COSINE` 0.70, `SIGNAL_MATCH_MIN_COSINE` 0.86) are
+  calibrated for `gemini-embedding-001`. Under the eval's model, on the
+  `gather` run's own statements:
+  | Persona | Pairs | Max cosine | >= 0.70 (judge asked) | >= 0.50 |
+  | --- | --- | --- | --- | --- |
+  | maren | 210 | 0.77 | 1 | 9 |
+  | rafa | 231 | 0.62 | 0 | 5 |
+  Pairs a reader would call one pattern sit far below the judge floor: "I
+  can just stay without fixing anything" / "I keep fixing things for people
+  instead of just being there" 0.53; "I'm interested in beginner sign
+  language" / "I'm learning ASL" 0.56. So in the eval the match judge is
+  almost never asked and nearly every statement mints. Phase 0's baseline
+  and Phase 1's fail describe the eval, not production.
+  **Next, blocked:** run gathering on production's embedding (a Gemini key
+  for the eval, declined today), or read active-signal counts from
+  production. Until then no gathering change ships on this eval's word.
 
