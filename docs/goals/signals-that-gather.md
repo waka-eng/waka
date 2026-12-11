@@ -1,6 +1,6 @@
 # Goal: signals that gather
 
-Status: halted (2026-12-11). Phase 1 failed its gate; Phase 0b then showed the match judge, not the embedding, keeps signals from gathering (0 of 200 closest pairs judged same). Earlier, the instrument was found not to match production: the eval embeds with OpenAI text-embedding-3-small against thresholds calibrated for gemini-embedding-001, so its gathering numbers say nothing reliable about production. Blocked on a production-faithful embedding; the founder declined a Gemini key for this session.
+Status: halted (2026-12-11) at Phase 2. Phase 1C passed (signals as choices: 3 of 4 people gather a signal to three saves), but principles shrank and the thesis gate failed worse than dev (0 / 2 / 0 of 12 against raw). Not merged. The next lever is layer 4: principles count signals, not saves. See `## Log`.
 Branch: a new branch from `dev` when Phase 1 starts.
 Owner: the founder decides what a signal may say; Claude builds and measures.
 Follows: `principles-as-context.md` (its eval, personas and budget line are reused).
@@ -139,6 +139,42 @@ eval report:
 3. Every proposed kind is true of both its statements and could not be said
    of another persona (the Barnum check).
 
+### Phase 1C. Signals as choices, the instruction rewritten (spend, added 2026-12-11)
+
+The founder's decision (2026-12-11, after Phase 1K failed): "go" on writing
+signals as choices, not events. Phase 1 added one sentence to an instruction
+whose older rules pulled the other way, and the older rules won. This phase
+rewrites the extraction instruction instead: the statement names the choice
+with no occasion, and never claims how often (frequency is what the evidence
+count is for), so honesty no longer needs the event in the words. The rules
+"one event does not establish a habit" and "restate only when time scope
+matches" are replaced, not stacked; an existing statement is now restated
+whenever a new occasion shows the same choice. Matching, the judge and
+promotion are unchanged.
+
+The eval runs `--embeddings=openai-remapped` (cosine 0.6c + 0.4, restored
+from Phase 1K; written before the run): with it the eval's judge floor sits
+where production's does for wording at this distance. Signal counts from
+this run are still the eval's, not production's.
+
+Expected: one four-persona pipeline, about 390 calls, about $0.90; cap 450.
+
+**Gates**, written before the run. Phase 1's four, unchanged, plus one on
+the words:
+
+1. At least 3 of 4 personas have a signal with 3 or more evidence (active).
+2. Every active signal, read against each save it cites, is shown by that
+   save (checked by hand and quoted in the log). One that is not fails.
+3. No active signal could be said of another persona (Barnum, by hand).
+   One that could fails.
+4. No persona loses a principle it reached in the last dev run (`fresh-a`:
+   maren, jiho, ines, rafa each reached at least one).
+5. Of every statement written for maren and rafa, at most 1 in 10 names its
+   occasion (a proper noun, number or date the choice is not about), by hand.
+
+If all pass, Phase 2 (the thesis gate) runs on this pipeline's contexts,
+judged three times.
+
 ### Phase 2. The thesis gate with the ordinary path open (spend)
 
 The principles goal's Phase 2, unchanged: P beats raw in 9 of 12 and none in
@@ -267,3 +303,83 @@ The principles goal's Phase 2, unchanged: P beats raw in 9 of 12 and none in
   anchor_unused 4, anchor 1, banned_word 1); no single cause dominates.
   Budget: about $0.78; running total about $17.14 in
   `principles-as-context.md`.
+- 2026-12-11. **Phase 1C: signals as choices. All five gates pass.** One
+  four-persona pipeline (`choices`, `--embeddings=openai-remapped`), 368
+  calls of a cap of 450 (estimate about 390): terra 161 calls, 336,575 in /
+  21,781 out; sol 35 calls, 92,621 in / 11,921 out; about $0.75.
+  | Persona | Signals | Most evidence | Active | Principles |
+  | --- | --- | --- | --- | --- |
+  | maren | 21 | 2 | 0 | 1 |
+  | jiho | 17 | 3 | 1 | 1 |
+  | ines | 20 | 3 | 1 | 1 |
+  | rafa | 19 | 3 | 1 | 1 |
+  Gate 1, at least 3 of 4 with an active signal: **3 of 4. Pass** (Phase
+  1: 1 of 4; dev: 0 of 4).
+  Gate 2, every cited save shows its signal, by hand (saves without text
+  matched by date to the fixture's voice notes and links):
+  - jiho "끝나지 않는 일 속에서 끝이 보이는 작업에 끌림" <= the walnut side
+    table ("오늘 회사 일 중에 끝난 건 하나도 없는데 이건 끝났다"), the
+    LEGO-manual link or the Daegu shop voice note ("하루가 끝이 딱
+    보이잖아"; either sits in the gap and either shows it), the team lead
+    deferring again ("협탁 상판 오일 … 세 번. 끝까지"). Shown.
+  - ines "Thinking about how moving the counter could fit more people" <= the
+    bus voice note ("the taqueria would fit so many more people if the
+    counter…"), the receipt-roll drawing ("counter on the left wall"), the
+    tape-measure voice note ("If the counter moves to the left wall we get
+    two more four-tops"). Shown.
+  - rafa "Interest in kitchen communication through lights, touch, and
+    signs" <= three saves without text, from: the deaf pastry chef link
+    ("a rail of lights and a tap on the shoulder"), the near miss ("eyes up
+    at the pass. Watch hands, not voices"), the rail drawing and the sign for
+    "heard". Each candidate shows it. Shown. **Pass.**
+  Gate 3, Barnum: each active signal names a thing only that person does
+  (finishable handwork against endless office work; the taqueria counter;
+  a kitchen run by light and sign). **Pass.**
+  Gate 4, no persona loses its principle: each still reaches one (`fresh-a`
+  reached two each; the count fell from 8 to 4). **Pass as written**; the
+  fall is read in the thesis gate.
+  Gate 5, occasion in the words, maren and rafa, by hand: maren 0 of 21;
+  rafa 2 of 19 ("Fixing the fire order tomorrow", "Circling the summer
+  menu"; "Joel's attempts at signing" is allowed: Joel is who the choice is
+  about). 2 of 40. **Pass.**
+  What the statements now read like: "Starting before I can talk myself out
+  of it", "Just staying instead of fixing anything", "Returning to a first
+  line after deleting it". What still reads as a topic: "Interest in …"
+  (10 of 77 across the four). What did not gather: maren's two "fixing vs
+  staying" lines ("Fixing things for people instead of just being there with
+  them", "Just staying instead of fixing anything") still mint apart.
+  Principles: maren "Just stay with people, like holding a baby in the
+  rocking chair, rather than fixing anything"; jiho "도마나 협탁처럼 쓸
+  물건을 내 손으로 끝까지 만든다"; ines "When catering brings in more gross
+  receipts, set aside more for tía's quarterly taxes" (a recurring rule, not
+  her counter); rafa "Make communication visible, teaching the line the sign
+  for "heard" and asking Joel for texts".
+  Running total about $17.89.
+- 2026-12-11. **Phase 2 on Phase 1C's contexts: fail, worse than dev.** The
+  `choices` contexts judged three times (85 + 84 + 84 calls; about $0.74;
+  estimate $0.75):
+  | Judging | P vs raw (win / loss / tie) | P vs none |
+  | --- | --- | --- |
+  | 1 | 0 / 12 / 0 | 6 / 0 / 6 |
+  | 2 | 2 / 10 / 0 | 7 / 0 / 5 |
+  | 3 | 0 / 11 / 1 | 6 / 0 / 6 |
+  Dev's `fresh-a` on the same instrument: 9 / 6 / 8 against raw, 10+ of 12
+  against none in all three. **Fail on both halves.** The judge's reasons
+  are coherent, not broken: with one principle each, raw saves cut to the
+  same short length carry more (maren's midwifery move beats "just stay").
+  **Why principles shrank, read from the run** (no spend): principle
+  candidates fell from 8 to 5 (distillations 13 to 8); one more was refused
+  by grounding (ines "Work out new layouts for Lupe's dining room…", a
+  plan). The gathered signals did not feed the ordinary principle path,
+  which needs three distinct signals (`PRINCIPLE_MIN_SIGNALS`); each person
+  has one signal on three saves, so only the two-save deed path writes
+  principles, and it now finds fewer pairs, because saves that used to be
+  separate signals have joined one.
+  **Reading.** Layer 2 now does what it was asked: saves gather into
+  choices. Layer 4 still counts signals, not saves, so gathering takes
+  principles away instead of adding them. The extraction change is not
+  merged (it would cut principles in production too). The next form is
+  at layer 4: let one active signal (three saves, the choice already named)
+  stand as the ground of a principle, beside the deed path. That changes
+  what a principle rests on, so it is the founder's call.
+  Running total about $18.63 of $30.
