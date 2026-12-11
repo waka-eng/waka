@@ -76,7 +76,9 @@ than double stops.
 | Form S judged (`save-judged`) | 63 (terra 27, sol 36) | terra 7,775 / 3,709; sol 60,142 / 3,242 | $0.18 | about $12.37 |
 | Form N re-judged twice (`now-rejudge2`, `now-rejudge3`) | 163 (terra 71, sol 92) | terra 23,445 / 9,563; sol 162,162 / 7,884 | $0.47 | about $12.84 |
 | Signals that gather, Phase 1 pipeline (`gather`) | 373 (terra 155, sol 48, embedding 170) | terra 331,519 / 21,271; sol 126,624 / 15,290; embedding 8,095 | $0.84 | about $13.68 |
-| Signals that gather, Phase 0b calibration (judge labels) | 200 (terra) | about 80k in / 3k out | $0.10 | about $13.78 (fresh Form N runs, in progress, not yet added) |
+| Signals that gather, Phase 0b calibration (judge labels) | 200 (terra) | about 80k in / 3k out | $0.10 | about $13.78 |
+| Fresh Form N, run a: pipeline and three judgings (`fresh-a`) | 360 + 3 × 84 | from each log's token line | $1.55 | about $15.33 |
+| Fresh Form N, run b (`fresh-b`): void, the OpenAI account ran out of credits mid-pipeline | 377 + 74 | from each log's token line | $0.68 | about $16.01 |
 
 ## Phases
 
@@ -856,3 +858,10 @@ does not drop:
   every pair of event statements). Save reactions refused: 15 (nothing_left
   7, anchor_unused 7, anchor 1); the lines were not kept, so from the next
   run the report keeps them.
+- 2026-12-11. **Fresh Form N, run b: void.** Partway through its pipeline the
+  OpenAI account answered every call with 429 "You have no credits
+  remaining" (52 refusals in the pipeline log, 55 in each judging log).
+  rafa ended with no principle, and the three judgings scored 0 of 0. No
+  score from run b is read. The gate stands on run a alone: **fail**
+  (9 / 6 / 8 against raw). Paid runs are blocked until the account has
+  credits again. Spent so far: about $16.01 of $30.
