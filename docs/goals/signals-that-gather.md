@@ -102,6 +102,43 @@ instrument (one pipeline, about 380 calls, $0.86, cap 450). Then the
 four gates, unchanged, are judged on the second; gate 1 is also read against
 this baseline, not the old one.
 
+### Phase 1K. Kin, in shadow (built and measured 2026-12-11: fail, code removed)
+
+The founder's decision (2026-12-11): "yes, let signals join on the same kind
+of choice", then, on review of the first build: "rework kin into shadow
+mode". The match judge gains a fourth answer, **kin**: the same kind of
+choice, pull or practice on another occasion, with the same stance, and with
+it proposes the shared kind in one first-person sentence. In shadow, kin
+mints exactly as `independent` does; `signal_kin_shadow` records the join
+it would have made (both statements, the proposed kind, the cosine). Nothing
+in the product reads it. The judge floor stays at 0.70, so production makes
+no extra calls; kin is only seen among pairs the judge was already asked
+about.
+
+When kin turns on (a later change, after this phase passes), a kin join
+attaches the evidence AND rewrites an unedited signal to the proposed kind,
+so the words match their evidence; the old wording stays in its history.
+
+The eval cannot see kin at 0.70 (its embedding scores kin pairs 0.50 to
+0.59, Phase 0b). The measuring run uses `--embeddings=openai-remapped`:
+every cosine c becomes 0.6c + 0.4, so the eval's 0.50 sits on production's
+0.70 and identical wording still scores 1 (written 2026-12-11, before the
+run). The remap also lets the judge see more `same` candidates than
+production would; signal counts from this run are not production's.
+
+Expected: one four-persona pipeline, about 450 calls (more pairs reach the
+judge), about $1.10; cap 520. No judging: kin in shadow changes no context.
+
+**Gates**, written before the measuring run, read off the kin rows in the
+eval report:
+
+1. At least 3 of 4 personas have a kin pair that would bring a signal to
+   three evidence.
+2. Of all kin pairs, by hand: at least 90% are the same kind of choice (a
+   pair that only shares a topic counts against).
+3. Every proposed kind is true of both its statements and could not be said
+   of another persona (the Barnum check).
+
 ### Phase 2. The thesis gate with the ordinary path open (spend)
 
 The principles goal's Phase 2, unchanged: P beats raw in 9 of 12 and none in
@@ -200,4 +237,33 @@ The principles goal's Phase 2, unchanged: P beats raw in 9 of 12 and none in
   statement, matched by its own judge question), and it is a change to what
   a signal is, so it waits for the founder.
   Budget: about $0.10; running total in `principles-as-context.md`.
-
+- 2026-12-11. **Phase 1K built, then reworked into shadow** at the
+  founder's word, after review found three problems with kin joining live:
+  kin evidence would sit under words naming one event, wrong joins are
+  silent and unmeasured, and the 0.50 floor was a guess for production's
+  embedding. Not yet measured: the eval's OpenAI account has no credits.
+- 2026-12-11. **Phase 1K measured: fail.** One four-persona pipeline on
+  `--embeddings=openai-remapped`, 376 calls of a cap of 520 (estimate about
+  450): terra 166 calls, 333,609 in / 20,976 out; sol 46 calls, 109,640 in /
+  12,173 out; about $0.78. Signals 19 / 18 / 20 / 20, active 0 everywhere,
+  most evidence 1 everywhere.
+  The judge said kin **once** in four people:
+  - rafa 0.71: "I'm in week 3 of ASL and learned the sign for “again.”" +
+    "My ASL instructor says I sign like a cook, too fast and all wrist." =>
+    "I'm learning ASL."
+  Gate 1, at least 3 of 4 personas with a kin pair reaching three evidence:
+  **0 of 4. Fail.** Gate 2, at least 90% the same kind of choice: **0 of 1**
+  (the pair shares a topic, ASL, not a choice). **Fail.** Gate 3: the one
+  kind is true of both and is no Barnum line, but it names a topic, so it
+  could not stand as a signal either.
+  **Reading.** Even with every pair the judge sees widened, the statements
+  being compared are events ("week 3 of ASL"), and two events rarely share
+  a choice the judge can name. Kin cannot gather what derivation never
+  wrote as a choice. The losing code (the kin answer, `signal_kin_shadow`,
+  the remap flag) is deleted per the goal rules; PR #608 keeps only this
+  record. What is left is upstream: the statements themselves (Phase 1's
+  "name the kind of choice" at derivation), which waits for the founder.
+  Save reactions in the same run: 65 shown, 10 refused (nothing_left 4,
+  anchor_unused 4, anchor 1, banned_word 1); no single cause dominates.
+  Budget: about $0.78; running total about $17.14 in
+  `principles-as-context.md`.
