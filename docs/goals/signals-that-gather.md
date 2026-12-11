@@ -303,3 +303,55 @@ The principles goal's Phase 2, unchanged: P beats raw in 9 of 12 and none in
   anchor_unused 4, anchor 1, banned_word 1); no single cause dominates.
   Budget: about $0.78; running total about $17.14 in
   `principles-as-context.md`.
+- 2026-12-11. **Phase 1C: signals as choices. All five gates pass.** One
+  four-persona pipeline (`choices`, `--embeddings=openai-remapped`), 368
+  calls of a cap of 450 (estimate about 390): terra 161 calls, 336,575 in /
+  21,781 out; sol 35 calls, 92,621 in / 11,921 out; about $0.75.
+  | Persona | Signals | Most evidence | Active | Principles |
+  | --- | --- | --- | --- | --- |
+  | maren | 21 | 2 | 0 | 1 |
+  | jiho | 17 | 3 | 1 | 1 |
+  | ines | 20 | 3 | 1 | 1 |
+  | rafa | 19 | 3 | 1 | 1 |
+  Gate 1, at least 3 of 4 with an active signal: **3 of 4. Pass** (Phase
+  1: 1 of 4; dev: 0 of 4).
+  Gate 2, every cited save shows its signal, by hand (saves without text
+  matched by date to the fixture's voice notes and links):
+  - jiho "끝나지 않는 일 속에서 끝이 보이는 작업에 끌림" <= the walnut side
+    table ("오늘 회사 일 중에 끝난 건 하나도 없는데 이건 끝났다"), the
+    LEGO-manual link or the Daegu shop voice note ("하루가 끝이 딱
+    보이잖아"; either sits in the gap and either shows it), the team lead
+    deferring again ("협탁 상판 오일 … 세 번. 끝까지"). Shown.
+  - ines "Thinking about how moving the counter could fit more people" <= the
+    bus voice note ("the taqueria would fit so many more people if the
+    counter…"), the receipt-roll drawing ("counter on the left wall"), the
+    tape-measure voice note ("If the counter moves to the left wall we get
+    two more four-tops"). Shown.
+  - rafa "Interest in kitchen communication through lights, touch, and
+    signs" <= three saves without text, from: the deaf pastry chef link
+    ("a rail of lights and a tap on the shoulder"), the near miss ("eyes up
+    at the pass. Watch hands, not voices"), the rail drawing and the sign for
+    "heard". Each candidate shows it. Shown. **Pass.**
+  Gate 3, Barnum: each active signal names a thing only that person does
+  (finishable handwork against endless office work; the taqueria counter;
+  a kitchen run by light and sign). **Pass.**
+  Gate 4, no persona loses its principle: each still reaches one (`fresh-a`
+  reached two each; the count fell from 8 to 4). **Pass as written**; the
+  fall is read in the thesis gate.
+  Gate 5, occasion in the words, maren and rafa, by hand: maren 0 of 21;
+  rafa 2 of 19 ("Fixing the fire order tomorrow", "Circling the summer
+  menu"; "Joel's attempts at signing" is allowed: Joel is who the choice is
+  about). 2 of 40. **Pass.**
+  What the statements now read like: "Starting before I can talk myself out
+  of it", "Just staying instead of fixing anything", "Returning to a first
+  line after deleting it". What still reads as a topic: "Interest in …"
+  (8 of 77 across the four). What did not gather: maren's two "fixing vs
+  staying" lines ("Fixing things for people instead of just being there with
+  them", "Just staying instead of fixing anything") still mint apart.
+  Principles: maren "Just stay with people, like holding a baby in the
+  rocking chair, rather than fixing anything"; jiho "도마나 협탁처럼 쓸
+  물건을 내 손으로 끝까지 만든다"; ines "When catering brings in more gross
+  receipts, set aside more for tía's quarterly taxes" (a recurring rule, not
+  her counter); rafa "Make communication visible, teaching the line the sign
+  for "heard" and asking Joel for texts".
+  Running total about $17.89.
