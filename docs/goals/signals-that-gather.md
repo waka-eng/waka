@@ -1,6 +1,6 @@
 # Goal: signals that gather
 
-Status: Phase 1C running (2026-12-11): signals written as choices, at the founder's word. Phase 1, 0b and 1K failed; see `## Log`.
+Status: halted (2026-12-11) at Phase 2. Phase 1C passed (signals as choices: 3 of 4 people gather a signal to three saves), but principles shrank and the thesis gate failed worse than dev (0 / 2 / 0 of 12 against raw). Not merged. The next lever is layer 4: principles count signals, not saves. See `## Log`.
 Branch: a new branch from `dev` when Phase 1 starts.
 Owner: the founder decides what a signal may say; Claude builds and measures.
 Follows: `principles-as-context.md` (its eval, personas and budget line are reused).
@@ -355,3 +355,31 @@ The principles goal's Phase 2, unchanged: P beats raw in 9 of 12 and none in
   her counter); rafa "Make communication visible, teaching the line the sign
   for "heard" and asking Joel for texts".
   Running total about $17.89.
+- 2026-12-11. **Phase 2 on Phase 1C's contexts: fail, worse than dev.** The
+  `choices` contexts judged three times (85 + 84 + 84 calls; about $0.74;
+  estimate $0.75):
+  | Judging | P vs raw (win / loss / tie) | P vs none |
+  | --- | --- | --- |
+  | 1 | 0 / 12 / 0 | 6 / 0 / 6 |
+  | 2 | 2 / 10 / 0 | 7 / 0 / 5 |
+  | 3 | 0 / 11 / 1 | 6 / 0 / 6 |
+  Dev's `fresh-a` on the same instrument: 9 / 6 / 8 against raw, 10+ of 12
+  against none in all three. **Fail on both halves.** The judge's reasons
+  are coherent, not broken: with one principle each, raw saves cut to the
+  same short length carry more (maren's midwifery move beats "just stay").
+  **Why principles shrank, read from the run** (no spend): principle
+  candidates fell from 8 to 5 (distillations 13 to 8); one more was refused
+  by grounding (ines "Work out new layouts for Lupe's dining room…", a
+  plan). The gathered signals did not feed the ordinary principle path,
+  which needs three distinct signals (`PRINCIPLE_MIN_SIGNALS`); each person
+  has one signal on three saves, so only the two-save deed path writes
+  principles, and it now finds fewer pairs, because saves that used to be
+  separate signals have joined one.
+  **Reading.** Layer 2 now does what it was asked: saves gather into
+  choices. Layer 4 still counts signals, not saves, so gathering takes
+  principles away instead of adding them. The extraction change is not
+  merged (it would cut principles in production too). The next form is
+  at layer 4: let one active signal (three saves, the choice already named)
+  stand as the ground of a principle, beside the deed path. That changes
+  what a principle rests on, so it is the founder's call.
+  Running total about $18.63 of $30.
