@@ -11,8 +11,6 @@ export interface FirstPrincipleOrigin {
   id: string;
   fingerprint: string;
   revision: string;
-  /** A save with no words of their own: only a page they kept (`savedPage`). */
-  page?: boolean;
 }
 
 export interface FirstPrincipleSignal {
@@ -43,43 +41,14 @@ export function ownWords(i: string) {
     ORDER BY a.created_at, a.id LIMIT 1), '')`);
 }
 
-/* THE SAVE IS THE SIGNAL (Form S, 2026-12-11). A page saved with nothing
-   said about it is still an act: they kept it. Maren's turn toward midwifery
-   lived only in two such saves, so no principle could ever name it. The act
-   stands in, and only where the save holds no words of theirs: the page's
-   TITLE (never its body, which is someone else's argument), clipped, flat,
-   and labelled so no reader takes it for their words. Its host stands in for
-   a missing title. The title is written by a stranger's web page, so control
-   characters, line breaks and quote marks come out before it is fenced in
-   quotes. It is never their words: `ownWords` stays theirs alone, a page is
-   never direct evidence, and never half of a first principle on its own
-   (`assignFirstPrincipleOrigins`). */
-export const SAVED_PAGE_PREFIX = 'Saved a page: ';
-const SAVED_PAGE_TITLE_CHARACTERS = 120;
-export function savedPage(i: string) {
-  if (!OWN_WORDS_ALIASES.has(i)) throw new Error(`savedPage: unknown alias ${i}`);
-  return sql.raw(`coalesce((SELECT nullif(btrim(regexp_replace(left(coalesce(nullif(btrim(a.title), ''), a.hostname, ''), ${SAVED_PAGE_TITLE_CHARACTERS * 2}),
-      '[[:cntrl:][:space:]"\\u201c\\u201d\\u00ab\\u00bb\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069]+', ' ', 'g')), '') FROM attachments a
-    WHERE a.inspiration_id=${i}.id AND a.profile_id=${i}.profile_id AND a.type='link'
-    ORDER BY a.created_at, a.id LIMIT 1), '')`);
-}
-
-/** What a save keeps for a principle: their own words, else the page they kept. */
-export function keptWords(i: string) {
-  return sql`(CASE WHEN ${ownWords(i)} <> '' THEN ${ownWords(i)}
-    WHEN ${savedPage(i)} <> '' THEN ${sql.raw(`'${SAVED_PAGE_PREFIX}"'`)} || left(${savedPage(i)}, ${sql.raw(String(SAVED_PAGE_TITLE_CHARACTERS))}) || '"'
-    ELSE '' END)`;
-}
-
 /** The fixed ICU root collation works on both CI PG16 and deployed PG17.
  * Direct, current, human-initiated original material. Compare the entire
  * capture, independent of its URL, quote, attached text or excerpt length. Two
  * distinct fingerprints per signal suffice for deciding a two-signal match. */
 export function firstPrincipleOrigins(profileId: string, signal: SQL) {
-  return sql`SELECT DISTINCT ON (origin.fingerprint) origin.id, origin.fingerprint, origin.revision, origin.page
+  return sql`SELECT DISTINCT ON (origin.fingerprint) origin.id, origin.fingerprint, origin.revision
     FROM (
-      SELECT i.id,i.created_at,r.personal_revision::text AS revision,encode(sha256(convert_to(${firstPrincipleWording(keptWords('i'))}, 'UTF8')), 'hex') AS fingerprint,
-        ${ownWords('i')} = '' AS page
+      SELECT i.id,i.created_at,r.personal_revision::text AS revision,encode(sha256(convert_to(${firstPrincipleWording(ownWords('i'))}, 'UTF8')), 'hex') AS fingerprint
       FROM signal_evidence e JOIN inspirations i ON i.id=e.inspiration_id AND i.profile_id=e.owner_profile_id
       JOIN inspiration_revisions r ON r.inspiration_id=i.id AND r.profile_id=i.profile_id
       WHERE e.signal_id=${signal} AND e.profile_id=${profileId}::uuid AND e.owner_profile_id=e.profile_id
@@ -96,9 +65,7 @@ export function assignFirstPrincipleOrigins(signals: readonly FirstPrincipleSign
     for (const right of signals.slice(index+1)) {
       if (!right.wording || left.id===right.id || left.wording===right.wording) continue;
       for (const a of left.origins) {
-        /* Two kept pages are a reading list, not a direction: one of the pair
-           must be in their own words. */
-        const b=right.origins.find(origin=>origin.id!==a.id && origin.fingerprint!==a.fingerprint && !(a.page && origin.page));
+        const b=right.origins.find(origin=>origin.id!==a.id && origin.fingerprint!==a.fingerprint);
         if (b) return [{signalId:left.id,origin:a},{signalId:right.id,origin:b}];
       }
     }
@@ -129,7 +96,7 @@ export async function loadFirstPrincipleExcerpts(
   const limit = FIRST_PRINCIPLE_EXCERPT_LIMITS.sourceCharacters;
   const rows = await db.execute<{id:string;text:string;partial:boolean;signalIds:string[]}>(sql`
     WITH requested(id, revision) AS (VALUES ${sql.join(entries, sql`, `)})
-    SELECT i.id, left(${keptWords('i')}, ${limit}) AS text, char_length(${keptWords('i')}) > ${limit} AS partial,
+    SELECT i.id, left(${ownWords('i')}, ${limit}) AS text, char_length(${ownWords('i')}) > ${limit} AS partial,
       ARRAY(SELECT DISTINCT e.signal_id FROM signal_evidence e
         JOIN signals ON signals.id=e.signal_id AND signals.profile_id=e.profile_id
         WHERE e.inspiration_id=i.id AND e.owner_profile_id=i.profile_id AND e.profile_id=i.profile_id
@@ -201,11 +168,11 @@ export function firstPrincipleCitationsIndependent(profileId: string) {
   return sql<boolean>`EXISTS (
     WITH origins AS MATERIALIZED (
       SELECT signals.id AS signal_id,${firstPrincipleWording(sql`signals.statement`)} AS wording,
-        origin.id AS source_id,origin.fingerprint,origin.page
+        origin.id AS source_id,origin.fingerprint
       FROM principle_signals pc JOIN signals ON signals.id=pc.signal_id AND signals.profile_id=pc.profile_id
       CROSS JOIN LATERAL (${firstPrincipleOrigins(profileId,sql`signals.id`)}) origin
       WHERE pc.principle_id=${principles.id} AND pc.profile_id=${profileId}::uuid
     ) SELECT 1 FROM origins a JOIN origins b ON a.signal_id<b.signal_id
-      AND a.wording<>b.wording AND a.source_id<>b.source_id AND a.fingerprint<>b.fingerprint AND NOT (a.page AND b.page)
+      AND a.wording<>b.wording AND a.source_id<>b.source_id AND a.fingerprint<>b.fingerprint
     WHERE a.wording<>'' AND b.wording<>'' LIMIT 1)`;
 }

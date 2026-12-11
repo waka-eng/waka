@@ -2503,16 +2503,3 @@ move past. Form R let a direction stand but still named a person's plan from
 May over the design work they were claiming by October, because nothing said
 which came first.
 
-
-**The save is the signal (2026-12-11, Form S).** A page saved with nothing
-said about it may yield one statement, about the act of keeping it and named
-in the terms of the page's title. It never states the page's claims, and
-never a reason or plan the person did not state. For the first Principle,
-such a save stands in by its title alone: `keptWords` gives
-`Saved a page: "<title>"`, flattened and clipped to 120 characters, with the
-host if there is no title. The writer sees it marked `savedPage`. It is
-never the person's own words (`ownWords` is unchanged) and never direct
-evidence. It is never half of a first principle beside another kept page or
-beside a save they only admired: one of the pair must be something they
-said they do or want. Signals resting only on kept pages take their turn
-with did and means in the excerpt order, so they are not always cut.
