@@ -37,7 +37,6 @@ import {
   topOfMindEntries,
   topOfMinds,
   type SignalStatus,
-  signalKinShadow,
 } from "../db/index.js";
 import { cosineSimilarity } from "../scoring/vector.js";
 import {embeddingNeedsMeaningReview,embeddingCandidateRules,type EmbeddingIndexPolicy} from './embedding-policy.js';
@@ -153,7 +152,7 @@ function exactWithdrawal(candidate: ResolvedCandidate, matches: ClosestMatches) 
 
 function chosenMatch(verdict: SignalMatchJudgement, matches: ClosestMatches): Match | undefined {
   if (verdict.relation === "independent") return undefined;
-  if (verdict.relation === "same" || verdict.relation === "kin" || verdict.relation === "opposed") {
+  if (verdict.relation === "same" || verdict.relation === "opposed") {
     if (!matches[1] && verdict.target === undefined) return matches[0];
     if (matches[1] && (verdict.target === 1 || verdict.target === 2)) return matches[verdict.target - 1];
   }
@@ -306,10 +305,6 @@ export async function applyCandidates(
     if (exactWithdrawal(candidate, matches)) continue;
     let match = primary && classifyMatch(primary.similarity) === "attach" ? primary : undefined;
     let opposesSignalId: string | null = null;
-    /* KIN, IN SHADOW: the same kind of choice on another occasion. It mints
-       exactly as independent does; the join it would have made is only
-       recorded (`signal_kin_shadow`), until those pairs read right by hand. */
-    let kinShadow: { target: MatchTarget; similarity: number; kind: string | null } | null = null;
 
     if (primary && judgingNeeded(candidate, primary, input)) {
       // Both options bind the verdict, even when it selected neither. A
@@ -322,9 +317,6 @@ export async function applyCandidates(
       const chosen = chosenMatch(judged.verdict, matches);
       match = judged.verdict.relation === "same" ? chosen : undefined;
       if (judged.verdict.relation === "opposed" && chosen) opposesSignalId = chosen.target.id;
-      if (judged.verdict.relation === "kin" && chosen && !chosen.target.withdrawn &&
-        isPersonalSave(input.profileId, input.evidenceOwnerProfileId, input.inspirationId))
-        kinShadow = { target: chosen.target, similarity: chosen.similarity, kind: judged.verdict.kind ?? null };
     }
 
     if (match) {
@@ -447,12 +439,6 @@ export async function applyCandidates(
       },
       candidate.relatedEvidence,
     );
-
-    if (kinShadow) await tx.insert(signalKinShadow).values({
-      profileId: input.profileId, inspirationId: input.inspirationId!, signalId: kinShadow.target.id,
-      mintedSignalId: minted.id, candidateStatement: candidate.statement, targetStatement: kinShadow.target.statement,
-      kind: kinShadow.kind, similarity: kinShadow.similarity,
-    }).onConflictDoNothing();
 
     mintedSignalIds.push(minted.id);
     touched.add(minted.id);

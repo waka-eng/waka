@@ -1,5 +1,4 @@
-/** WHAT THIS MOCKS, AND WHY (gate G6): `judgeSignalMatch` (including kin
- * verdicts, recorded in shadow) and
+/** WHAT THIS MOCKS, AND WHY (gate G6): `judgeSignalMatch` and
  * `extractSignalCandidates` supply controlled semantic verdicts;
  * `embeddingClient` supplies deliberately identical vectors, reproducing
  * negation/temporal-scope collisions. Real matching, locks, evidence,
@@ -63,38 +62,6 @@ it('allows a confirmed rephrasing to add support without rewriting locked wordin
   const outcome = await run(f, 'Quiet mornings help me focus.', judge);
   expect(judge).toHaveBeenCalledOnce(); expect(outcome.matchedSignalIds).toEqual([f.signalId]); expect(outcome.mintedSignalIds).toEqual([]);
   expect((await t.sql`SELECT statement FROM signals WHERE id=${f.signalId}`)[0]?.statement).toBe(original);
-});
-it('records kin in shadow and mints exactly as independent would', async () => {
-  const f = await fixture(original, false, true);
-  const judge = vi.fn(async () => ({ relation: 'kin' as const, kind: 'I do the hard thinking before the day starts.' }));
-  const outcome = await run(f, 'I did the hard calculations before the house woke up.', judge);
-  expect(judge).toHaveBeenCalledOnce(); expect(outcome.matchedSignalIds).toEqual([]); expect(outcome.mintedSignalIds).toHaveLength(1);
-  // Nothing joins: the save's evidence is on its own new signal, the draft keeps its words.
-  expect((await t.sql`SELECT signal_id FROM signal_evidence WHERE inspiration_id=${f.inspirationId}`)[0]?.signal_id).toBe(outcome.mintedSignalIds[0]);
-  expect((await t.sql`SELECT statement FROM signals WHERE id=${f.signalId}`)[0]?.statement).toBe(original);
-  const rows = await t.sql`SELECT signal_id, minted_signal_id, candidate_statement, target_statement, kind FROM signal_kin_shadow`;
-  expect(rows).toEqual([{ signal_id: f.signalId, minted_signal_id: outcome.mintedSignalIds[0],
-    candidate_statement: 'I did the hard calculations before the house woke up.', target_statement: original,
-    kind: 'I do the hard thinking before the day starts.' }]);
-  // The record goes with the save.
-  await t.sql`DELETE FROM inspirations WHERE id=${f.inspirationId}`;
-  expect(await t.sql`SELECT id FROM signal_kin_shadow`).toHaveLength(0);
-});
-it('records nothing in shadow for an independent verdict', async () => {
-  const f = await fixture(original, false, true), judge = vi.fn(async () => ({ relation: 'independent' as const }));
-  await run(f, 'I did the hard calculations before the house woke up.', judge);
-  expect(await t.sql`SELECT id FROM signal_kin_shadow`).toHaveLength(0);
-});
-it('lets "same" refine the same draft that kin leaves alone', async () => {
-  const f = await fixture(original, false, true), judge = vi.fn(async () => ({ relation: 'same' as const }));
-  await run(f, 'Quiet mornings help me focus.', judge);
-  expect((await t.sql`SELECT statement FROM signals WHERE id=${f.signalId}`)[0]?.statement).toBe('Quiet mornings help me focus.');
-});
-it('never lets kin to a dismissed signal refuse the new statement', async () => {
-  const f = await fixture(original, true), judge = vi.fn(async () => ({ relation: 'kin' as const }));
-  const outcome = await run(f, 'Quiet mornings help me focus.', judge);
-  expect(outcome.mintedSignalIds).toHaveLength(1); expect(outcome.matchedSignalIds).toEqual([]);
-  expect(await t.sql`SELECT id FROM signal_kin_shadow`).toHaveLength(0);
 });
 it('retries failed semantic checks without changing evidence or inventing another signal', async () => {
   const f = await fixture();

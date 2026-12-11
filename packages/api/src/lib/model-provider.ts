@@ -393,11 +393,7 @@ export interface SignalMatchJudgementInput {
  * callers retain the existing shape. Unusable replies are never independent. */
 export type SignalMatchJudgement =
   | { relation: "independent" }
-  | { relation: "same" | "opposed"; target?: 1 | 2 }
-  /* kin: another occasion of the same kind of choice (founder, 2026-12-11).
-     In shadow: recorded with the shared kind the judge proposes, never
-     joined (`signal_kin_shadow`). */
-  | { relation: "kin"; target?: 1 | 2; kind?: string };
+  | { relation: "same" | "opposed"; target?: 1 | 2 };
 
 // ---------------------------------------------------------------------------
 // Layer 4 — principles
