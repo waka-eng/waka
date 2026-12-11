@@ -352,7 +352,7 @@ export async function loadPrincipleMaterial(db: WakaDb | WakaTx, profileId: stri
       SELECT signals.id,signals.statement,${firstPrincipleWording(sql`signals.statement`)} AS wording,
         signals.last_evidence_at::text, origin.origins
       FROM signals CROSS JOIN LATERAL (
-        SELECT jsonb_agg(jsonb_build_object('id',o.id,'fingerprint',o.fingerprint,'revision',o.revision,'page',o.page) ORDER BY o.fingerprint) AS origins
+        SELECT jsonb_agg(jsonb_build_object('id',o.id,'fingerprint',o.fingerprint,'revision',o.revision) ORDER BY o.fingerprint) AS origins
         FROM (${firstPrincipleOrigins(profileId,sql`signals.id`)}) o
       ) origin
       WHERE ${personalSignalReadable(profileId)} AND signals.status IN ('active','emerging') AND origin.origins IS NOT NULL
@@ -602,12 +602,9 @@ export async function refreshPrinciplesForProfile(
        with many signals does not lose the saves the rule stands on to the
        cut. */
     const originIds = [...new Set(distillInput.signals.flatMap(row => firstById.get(row.id)?.origins.map(origin => origin.id) ?? []))];
-    const pageOrigins = new Set(distillInput.signals.flatMap(row => firstById.get(row.id)?.origins.filter(origin => origin.page).map(origin => origin.id) ?? []));
     stanceById = new Map((originIds.length ? await db.select({ id: saveReactions.inspirationId, stance: saveReactions.stance }).from(saveReactions)
       .where(and(eq(saveReactions.profileId, input.profileId), inArray(saveReactions.inspirationId, originIds))) : [])
-      .flatMap(row => row.stance === 'did' || row.stance === 'means' || row.stance === 'admires' ? [[row.id, row.stance] as const] : [])
-      /* A kept page has no words of theirs to carry a stance. */
-      .filter(([id]) => !pageOrigins.has(id)));
+      .flatMap(row => row.stance === 'did' || row.stance === 'means' || row.stance === 'admires' ? [[row.id, row.stance] as const] : []));
     /* WHEN EACH WAS SAVED (Form N, 2026-12-10). Form R let a direction stand
        and still named an older plan over the newer one it was being left for
        (ines: the CPA plan of May, not the design she claims by October), because
@@ -628,14 +625,9 @@ export async function refreshPrinciplesForProfile(
        follow. */
     const byStanceRank = (rank: number) => distillInput.signals.map(row => row.id).filter(id => stanceRank(id) === rank)
       .sort((a, b) => newestOf(b) - newestOf(a));
-    /* A KEPT PAGE TAKES ITS TURN (Form S, 2026-12-11): a signal resting only
-       on pages they kept, with no words of theirs, is read as no stance and
-       would always fall past the cut; it is taken in turn with the others. */
-    const pageOnly = (signalId: string) => { const origins = firstById.get(signalId)?.origins ?? []; return origins.length > 0 && origins.every(origin => origin.page); };
     const did = byStanceRank(0), means = byStanceRank(1);
-    const pages = byStanceRank(2).filter(pageOnly), rest = byStanceRank(2).filter(id => !pageOnly(id));
-    const byStance = [...Array.from({ length: Math.max(did.length, means.length, pages.length) }, (_, index) =>
-      [did[index], means[index], pages[index]]).flat().filter((id): id is string => id !== undefined), ...rest];
+    const byStance = [...Array.from({ length: Math.max(did.length, means.length) }, (_, index) =>
+      [did[index], means[index]]).flat().filter((id): id is string => id !== undefined), ...byStanceRank(2)];
     const sources = await db.transaction(async tx => {
       const current = await readGenerationRevision(tx, { profileId: input.profileId });
       if (current?.revision !== revision.revision) throw new Error('Generation inputs changed; retry current inputs');
@@ -651,7 +643,7 @@ export async function refreshPrinciplesForProfile(
       const sourceNumber = firstSaveExcerpts.length + 1;
       const stance = stanceById.get(source.origin.id);
       const savedOn = savedAt.get(source.origin.id)?.toISOString().slice(0, 10);
-      firstSaveExcerpts.push({sourceNumber,signalIds:source.signalIds,text:source.text,partial:source.partial,...(source.origin.page?{savedPage:true}:{}),...(stance?{stance}:{}),...(savedOn?{savedOn}:{})});
+      firstSaveExcerpts.push({sourceNumber,signalIds:source.signalIds,text:source.text,partial:source.partial,...(stance?{stance}:{}),...(savedOn?{savedOn}:{})});
       if (renderPrincipleDistillContext({ ...distillInput, firstSaveExcerpts }).length > excerptBudget) {
         firstSaveExcerpts.pop();
         continue;
@@ -714,13 +706,10 @@ export async function refreshPrinciplesForProfile(
              inference whose every cited save is one the person only admired
              is refused, whatever the writer said. Unread stances do not
              refuse: a save from before stances were read keeps the old bar. */
-          /* A kept page is no endorsement either (Form S): beside admiration it
-             is still nothing they said they do or want. */
-          if (assigned && assigned.every(row => row.origin.page || stanceById.get(row.origin.id) === 'admires')) assigned = null;
+          if (assigned && assigned.every(row => stanceById.get(row.origin.id) === 'admires')) assigned = null;
         } else if (cited.length===1 && candidate.directEvidence) {
           const source=firstSources.get(candidate.directEvidence.sourceNumber);
-          /* A page's title is a stranger's words: never their direct evidence. */
-          if (source && !source.origin.page && source.signalIds.includes(cited[0]!) && source.text.includes(candidate.directEvidence.quote)) {
+          if (source?.signalIds.includes(cited[0]!) && source.text.includes(candidate.directEvidence.quote)) {
             assigned=[{signalId:cited[0]!,origin:source.origin}];
             direct={...candidate.directEvidence,source};
           }
