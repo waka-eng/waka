@@ -32,7 +32,7 @@ import type { ModelProvider, SaveReactionInput } from './model-provider.js';
 import { loadSaveMaterials, renderSaveMaterial, type SaveMaterial } from './save-material.js';
 import { saveExcerpt, saveGround, saveVoice } from './save-reaction-material.js';
 import { gateStance } from './save-stance.js';
-import { gateSaveReaction, gateSaveReactionAsk } from './save-reaction-gates.js';
+import { gateSaveReactionAsk, judgeSaveReaction } from './save-reaction-gates.js';
 import { askWithheld, ASK } from './save-ask-budget.js';
 import { seasonWords } from './seasons.js';
 import { agoWords, cameBack, ECHO_MIN_AGE_DAYS, echoCutoff, pickEchoes, type FindEchoes } from './save-echoes.js';
@@ -168,8 +168,12 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
       return 'failed';
     }
   }
-  const gated = gateSaveReaction(result, { ground: loaded.ground, voice: loaded.voice, preferredLocale: loaded.input.preferredLocale, recent: loaded.input.recent, echoes: loaded.input.echoes, earlierCount: loaded.input.earlierCount });
-  if (!gated) return 'refused';
+  const gated = judgeSaveReaction(result, { ground: loaded.ground, voice: loaded.voice, preferredLocale: loaded.input.preferredLocale, recent: loaded.input.recent, echoes: loaded.input.echoes, earlierCount: loaded.input.earlierCount });
+  if ('refused' in gated) {
+    /* The reason only, never the line: which check costs a save its line. */
+    console.warn('[save-reaction] refused; the bubble keeps "Saved"', { reason: gated.refused });
+    return 'refused';
+  }
   /* A question rides on a line that stands, or is not asked at all. */
   const gatedAsk = gateSaveReactionAsk(result.ask, { ground: loaded.ground, line: gated.line, anchor: result.anchor });
   /* And only as often as code allows (`save-ask-budget.ts`). */

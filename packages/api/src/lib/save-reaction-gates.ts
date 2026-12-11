@@ -193,18 +193,31 @@ export function lineIsKorean(line: string, anchor = ''): boolean {
  * provider returned, a fake one in tests included.
  */
 export function gateSaveReaction(result: { line: string; anchor?: string; connectsTo: string[] }, context: SaveReactionGateContext): GatedSaveReaction | null {
+  const judged = judgeSaveReaction(result, context);
+  return 'refused' in judged ? null : judged;
+}
+
+/** Why a line was refused: a code, never its words, so the refusals can be
+    counted without keeping what the model wrote. */
+export type SaveReactionRefusal = 'empty' | 'dash' | 'stock_phrase' | 'formal_ko' | 'banned_word' | 'anchor' | 'uncited_save'
+  | 'nothing_left' | 'too_long' | 'wrong_language' | 'anchor_unused';
+
+export function judgeSaveReaction(result: { line: string; anchor?: string; connectsTo: string[] }, context: SaveReactionGateContext): GatedSaveReaction | { refused: SaveReactionRefusal } {
+  const no = (refused: SaveReactionRefusal) => ({ refused });
   let line = result.line.replace(/\s+/g, ' ').trim().replace(/^["“'‘](.*)["”'’]$/u, '$1').trim();
   const anchor = (result.anchor ?? '').replace(/\s+/g, ' ').trim().replace(/^["“'‘](.*)["”'’]$/u, '$1').trim();
-  if (!line || DASH.test(line) || UUID.test(line) || HOROSCOPE.test(line) || GENERIC.test(line) || GENERIC_KO.test(line)) return null;
-  if (FORMAL_KO.test(line)) return null;
-  for (const m of line.matchAll(BANNED_WORDS)) if (!saysWord(context.ground, m[0])) return null;
+  if (!line) return no('empty');
+  if (DASH.test(line)) return no('dash');
+  if (UUID.test(line) || HOROSCOPE.test(line) || GENERIC.test(line) || GENERIC_KO.test(line)) return no('stock_phrase');
+  if (FORMAL_KO.test(line)) return no('formal_ko');
+  for (const m of line.matchAll(BANNED_WORDS)) if (!saysWord(context.ground, m[0])) return no('banned_word');
 
   /* The anchor: from the save, about something, one to four words. */
-  if (!anchor || anchor.split(' ').length > 4 || !saysWord(context.ground, anchor) || !hasContentWord(anchor)) return null;
+  if (!anchor || anchor.split(' ').length > 4 || !saysWord(context.ground, anchor) || !hasContentWord(anchor)) return no('anchor');
 
   const offered = new Set([...context.recent, ...context.echoes ?? []].map(row => row.id.toLowerCase()));
   const cited = [...new Set(result.connectsTo.map(id => id.toLowerCase()))];
-  if (cited.some(id => !offered.has(id))) return null;
+  if (cited.some(id => !offered.has(id))) return no('uncited_save');
   /* The words for when, of each echo the line cites. */
   const citedAgo = [...context.recent, ...context.echoes ?? []].filter(row => row.ago && cited.includes(row.id.toLowerCase()))
     .flatMap(row => [row.ago!.en, row.ago!.ko]).map(words => words.toLowerCase());
@@ -234,26 +247,26 @@ export function gateSaveReaction(result: { line: string; anchor?: string; connec
     return true;
   });
   line = kept.join(' ');
-  if (line.length < 4) return null;
+  if (line.length < 4) return no('nothing_left');
   /* What it cites stays cited only while a kept sentence still says so (a
      recurrence, a count, or when an echo was saved); a dropped "the third"
      takes its citations too. */
   const connected = cited.length > 0 && kept.some(sentence => RECURS.test(sentence) || countsIn(sentence).length > 0 || saysCitedAgo(sentence));
 
   const korean = lineIsKorean(line, anchor);
-  if (line.length > (korean ? SAVE_REACTION_MAX_KO : SAVE_REACTION_MAX_EN)) return null;
+  if (line.length > (korean ? SAVE_REACTION_MAX_KO : SAVE_REACTION_MAX_EN)) return no('too_long');
   /* THE PERSON'S LANGUAGE, NOT THE PICTURE'S: the words in a screenshot or
      on a page are someone else's. Their own words decide when there are
      enough to tell; otherwise their preferred language does. */
   const voice = context.voice ?? context.ground;
   if (letters(voice) >= 6) {
     const share = hangulShare(voice);
-    if (share > 0.5 && !korean) return null;
-    if (share < 0.05 && korean) return null;
-  } else if (context.preferredLocale && korean !== (context.preferredLocale === 'ko-KR')) return null;
+    if (share > 0.5 && !korean) return no('wrong_language');
+    if (share < 0.05 && korean) return no('wrong_language');
+  } else if (context.preferredLocale && korean !== (context.preferredLocale === 'ko-KR')) return no('wrong_language');
   /* The anchor is in the line (a plural or a compound will do: "chairs",
      "one-chair"), or the line translates it into the person's language. */
-  if (!lineUsesAnchor(line, anchor) && korean === (hangulShare(anchor) > 0.5)) return null;
+  if (!lineUsesAnchor(line, anchor) && korean === (hangulShare(anchor) > 0.5)) return no('anchor_unused');
   return { line, connectsTo: connected ? cited : [] };
 }
 
