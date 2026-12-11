@@ -906,9 +906,9 @@ does not drop:
   ranking top of mind on heat (the person's clock, #590) change what comes
   first, against the old 30-day recency? Same selection score, run twice
   per signal set, heat on and off.
-  - Today's regime, every signal on one save (all four eval personas, and
-    the fake pipeline, which also ended at evidence 1): top-12 and top-3
-    identical, same order, in every persona. With one save each, heat is
+  - Today's regime, every signal on one save (all eight fixture personas),
+    and the fake pipeline's signals (16 to 21 per person, a few with two
+    saves): top-12 and top-3 identical, same order, in all 16 rankings. With one save each, heat is
     a monotone function of age, exactly like the old recency.
   - The regime the product aims for: each persona's saves stretched over a
     year and dealt into signals of 1 to 5 evidence, 50 seeded deals per
