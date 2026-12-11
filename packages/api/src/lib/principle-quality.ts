@@ -23,7 +23,7 @@ import {
 } from './top-of-mind-quality.js';
 
 export type PrincipleVoiceReason = 'names_nothing' | 'dash' | 'stock_phrase' | 'korean_style'
-  | 'no_alternative' | 'ungrounded_alternative';
+  | 'no_alternative' | 'ungrounded_alternative' | 'plan_like';
 
 export interface PrincipleVoiceIssue {
   reason: PrincipleVoiceReason;
@@ -62,7 +62,7 @@ function principleStockPhrases(text: string): string[] {
 export interface PrincipleGateSource { text: string; title?: true }
 
 /** Bump when the gate's rules change, so a cached repair is never reused under new rules. */
-export const PRINCIPLE_GATE_VERSION = 'principle-voice-v3';
+export const PRINCIPLE_GATE_VERSION = 'principle-voice-v4';
 
 /** The passed-over option is a short noun phrase, not a second rule. */
 export const PRINCIPLE_OVER_MAX_CHARS = 80;
@@ -190,7 +190,26 @@ export function principleVoiceIssue(statement: string, sources: ReadonlyArray<st
   const stock = principleStockPhrases(statement);
   if (stock.length) return { reason: 'stock_phrase', tokens: stock };
   if (namesTheirThing(statement, sources) === false) return { reason: 'names_nothing' };
+  const plan = planTokens(statement);
+  if (plan.length) return { reason: 'plan_like', tokens: plan };
   return contrastIssue(statement, sources, contrast);
+}
+
+/**
+ * PRINCIPLES, NOT PLANS (2026-12-11). A principle is how the person chooses
+ * again and again; a course code or a figure marks an item on their list
+ * ("Make room for design alongside FAR and REG, with IDES 60…"). Outside a
+ * quote, any digit, or two or more all-capital codes, refuses the statement
+ * for one repair. One acronym alone (ASL) is a subject, not a plan. Across
+ * the 66 principles of the stored eval runs it flags exactly the three
+ * course-code ones. Meaning-level plans are not caught here: a judge rule for
+ * them failed its replay gate (docs/goals/principles-as-context.md).
+ */
+export function planTokens(statement: string): string[] {
+  const own = withoutQuotes(statement);
+  const digits = own.match(/[^\s]*\p{Nd}[^\s]*/gu) ?? [];
+  const codes = own.match(/\b[A-Z]{2,}\b/g) ?? [];
+  return [...digits, ...(codes.length >= 2 ? codes : [])];
 }
 
 /**
@@ -256,6 +275,7 @@ export function principleRepairNote(index: number, issue: PrincipleVoiceIssue): 
       case 'stock_phrase': return 'It is advice that fits anyone. Drop the stock phrase and say the particular choice their saves show.';
       case 'korean_style': return `End no Korean sentence in 니다, and never use these words: ${KOREAN_BANNED_WORDS.join(', ')}.`;
       case 'no_alternative': return 'Say the option it beats plainly, as "X over Y", with Y short, named, and never X negated. If their saves show none, set over to null and keep the rule one-sided.';
+      case 'plan_like': return 'It reads as a plan for one thing (a course code or a figure), not how they choose. Say the choice they make again and again, with no codes or numbers.';
       case 'ungrounded_alternative': return 'Its passed-over option or exception is not in their saves. Name only what the cited saves show them choosing against, or set over and unless to null and keep the rule one-sided.';
     }
   })();

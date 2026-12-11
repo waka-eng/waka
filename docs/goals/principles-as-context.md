@@ -590,3 +590,38 @@ does not drop:
   (`conversation-context.ts`), so task #34 needs no change to Talk. The
   goal stays halted for new surfaces (Phase 3's copy button), as the halt
   says, until the thesis gate passes; what passes is the shape Talk has.
+- 2026-12-11. **Principles, not plans: gates written before the replay.**
+  The deed path (merged in #595) writes some principles that are items on a
+  list, not how the person chooses (ines: "Make room for design alongside FAR
+  and REG, with IDES 60…", "Keep Mom's phone bill manageable…", "Work toward
+  passing the CPA…"; rafa: "For now, ask Joel to text…"). Change: a code
+  gate refuses a digit or two or more capital codes outside a quote (one
+  repair), and both grounding judges gain PRINCIPLE_NOT_A_PLAN_RULE.
+  Replay: every distinct candidate in the stored runs' `groundings`, judged
+  twice today, by dev's grounding judge (baseline) and by the new one.
+  Labels, by hand before the run: **plan** = names a course code, the CPA, a
+  bill, quarterly taxes or receipts, or says "for now"; **choice** = every
+  maren, jiho and rafa candidate that is not "for now"; the rest (ines's
+  family money roles) unlabelled. Expected about 110 calls, about $1; cap 130.
+  **Gates:** (1) of plan candidates the baseline supports, the new judge
+  refuses at least two thirds; (2) of choice candidates the baseline
+  supports, the new judge refuses at most one.
+- 2026-12-11. **Principles, not plans: the replay.** 54 distinct candidates,
+  each judged by dev's grounding judge and by the new one (108 sol calls,
+  136,800 in / 7,366 out, about $0.35).
+  | Label | Candidates | Baseline supports | New judge refuses of those |
+  | --- | --- | --- | --- |
+  | plan | 17 | 11 | 4 |
+  | choice | 32 | 25 | 1 |
+  | unlabelled | 5 | 4 | 2 |
+  Gate 1, at least two thirds of supported plans refused: **4 of 11. Fail.**
+  Gate 2, at most one supported choice refused: 1 (jiho, "장아찌를 담그고
+  진열대를 준비하며 엄마 가게에 직접 손을 보탠다"). Pass. The new judge
+  refused all three "For now, ask Joel…" and the phone bill; it kept the
+  conditional tax rules ("When catering brings in more gross receipts, set
+  aside more for…"), which read as recurring rules, and it newly supported
+  "Take on the family paperwork…". **The judge rule is removed.** The code
+  gate stays: across all 66 stored principles it flags exactly the three
+  course-code ones ("…FAR and REG, with IDES 60…"), which dev's judge also
+  refuses on replay yet reached the person's principles in two runs.
+  Running total about $16.36.
