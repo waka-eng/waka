@@ -345,7 +345,7 @@ The principles goal's Phase 2, unchanged: P beats raw in 9 of 12 and none in
   What the statements now read like: "Starting before I can talk myself out
   of it", "Just staying instead of fixing anything", "Returning to a first
   line after deleting it". What still reads as a topic: "Interest in …"
-  (8 of 77 across the four). What did not gather: maren's two "fixing vs
+  (10 of 77 across the four). What did not gather: maren's two "fixing vs
   staying" lines ("Fixing things for people instead of just being there with
   them", "Just staying instead of fixing anything") still mint apart.
   Principles: maren "Just stay with people, like holding a baby in the
