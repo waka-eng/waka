@@ -223,6 +223,12 @@ body {
 
 body {
   min-height: 100vh;
+  /* THE VISIBLE HEIGHT, NOT THE COLLAPSED-BARS ONE (2026-12-11). On iOS
+     `100vh` is the height with Safari's bars collapsed, so with them expanded
+     the body was taller than the screen and the document under the fixed
+     world could scroll: "it scrolls down weirdly when coming to home"
+     (`lib/pin-document.ts`). */
+  min-height: 100dvh;
   position: relative;
   overflow-x: hidden;
   transition: background var(--duration-base) var(--ease-organic);
@@ -230,6 +236,19 @@ body {
 
 #root {
   min-height: 100vh;
+  min-height: 100dvh;
+}
+
+/* THE WORLD'S SCREENS NEVER SCROLL, NO MATTER WHAT (founder, 2026-12-11).
+   Set on <html> while the world is mounted (`lib/pin-document.ts`): every
+   surface in it is a fixed layer, so the document holds nothing to scroll,
+   and now cannot. */
+html.waka-still,
+html.waka-still body {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
 /* ---------------------------------------------------------------------------

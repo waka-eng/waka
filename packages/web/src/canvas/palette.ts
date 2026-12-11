@@ -266,6 +266,49 @@ export function rasterGrain(cast: [number, number, number]): HTMLCanvasElement |
 }
 
 /**
+ * ═══ THE FILM OVER THE WORLD, AT THE SCREEN'S OWN PIXELS ═══════════════
+ *
+ * Founder, 2026-12-11, with home beside the principles sky after the
+ * device-pixel fix had shipped: "still blurry". Measured on those
+ * screenshots, not reproduced here:
+ *   - the creature's body and edges are now device-sharp (an edge is one or
+ *     two device px; no 3-phase upscale signature);
+ *   - home's GROUND and the creature's NUBS carry a soft ~6-device-px
+ *     mottle and almost no pixel-level detail (fine std 0.2 and 0.16);
+ *   - the principles sky's ground, which the founder calls crisp, has
+ *     pixel-level film (fine std 1.68) at the same coarse strength.
+ * That mottle is this layer: `rasterGrain`'s 2-CSS-px cells, magnified 3x
+ * and smoothed by the browser. Its strength (0.035, about 4.5 levels over a
+ * light nub) is too faint to soften an edge, but over a flat light surface
+ * a smoothed blotch is exactly what out-of-focus looks like.
+ *
+ * So the film is now baked at the screen's own pixels, one value for each.
+ * This answers the note in `rasterGrain`: the dither argument there was
+ * against HARD 6-px cells, which make runs of six identical pixels; a value
+ * per device pixel breaks a run at every pixel, the best dither there is.
+ * The creature's own matte (`rasterBody`) keeps `rasterGrain`, so its body is
+ * unchanged. The tile repeats every `FILM_CSS_PX` CSS px: at 3% opacity
+ * random noise shows no repeat, and the tile stays a small data URI.
+ */
+export const FILM_CSS_PX = 64;
+export function rasterFilm(cast: [number, number, number], dpr: number): HTMLCanvasElement | null {
+  const D = Math.max(1, Math.round(FILM_CSS_PX * Math.min(Math.max(dpr, 1), 4)));
+  const [c, g] = makeSprite(D);
+  if (!g) return null;
+  const img = g.createImageData(D, D);
+  const px = img.data;
+  for (let i = 0; i < px.length; i += 4) {
+    const n = (Math.random() - 0.5) * 255 * GRAIN_AMP;
+    px[i] = 128 + n + (cast[0] - 128) * 0.16;
+    px[i + 1] = 128 + n + (cast[1] - 128) * 0.16;
+    px[i + 2] = 128 + n + (cast[2] - 128) * 0.16;
+    px[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+}
+
+/**
  * A photographic vignette: nothing in the middle, darkening to the corners.
  * Baked square and stretched over whatever viewport it finds — a vignette is
  * soft enough that the stretch is invisible, and this way a resize costs
@@ -364,7 +407,8 @@ export function buildPalette(
     })(),
     /* nothing tainted has ever touched this canvas — it is generated noise —
        so reading it back is safe */
-    grainUrl: grainTile ? grainTile.toDataURL() : null,
+    /* the DOM film is its own bake, at device pixels (`rasterFilm`) */
+    grainUrl: (() => { const film = rasterFilm(ramp.dorm, dpr); return film ? film.toDataURL() : null; })(),
     vignette: rasterVignette(dpr),
     body: bodyTiers,
     bodyGrain,
