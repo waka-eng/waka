@@ -1777,20 +1777,12 @@ signals and one citing Top of Mind version.
 A first Principle may also name a choice the person keeps making, shown by
 two or more saves of what they *did* (stance `did`), from different moments,
 making the same kind of choice, named in nouns from those saves. A shared
-subject is not a shared choice. Saves they only *admire* never establish a
+subject is not a shared choice. Saves they *mean* to do may add to two did
+saves but never replace one; a Principle standing only on meant saves mints
+as `aspirational`, never `held`. Saves they only *admire* never establish a
 Principle: the worker refuses a first candidate whose two origins are both
 admires, whatever the writer proposed. The grounding review reads the same rule: two cited
-saves showing the same kind of choice are support, as a stated default is.
-
-**What they reach for is a Principle too (2026-12-10, Form R; the founder's
-"ambition is just a different way of saying principle").** Two or more
-independent saves in their own words, at least one *meant* (stance `means`)
-and the other meant or did, that move toward the same thing establish a
-Principle of direction, named in their words. Any origin that is not `did`
-mints it `aspirational`, never `held` (unchanged code). Until this date the
-rule told the writer a meant save "never replaces" a did one, which forbade
-what the worker already allowed. The writer sees did and meant saves taken
-in turn, then the rest, so neither crowds the other out of the eight shown.
+saves showing the same kind of choice are support, as a stated default is. The writer sees did saves first.
 Why: on persona saves, signals rarely reach three evidence, and a stated
 default is rarer than a repeated act; the repeated act is what a friend
 would name.
@@ -2495,11 +2487,3 @@ scope/dispatch family. Canonical indexing and generated discovery are separate
 families, not alternate purposes for evading uncertainty. See the prepared
 [operator and recovery contract](../tools/embeddings/README.md) for exact limits
 and the privileged metadata-only signal recovery path.
-
-**What they reach for now (2026-12-10, Form N).** The first Principle's
-excerpts carry the day each save was made, newest first within each stance,
-and the deed rule names the newer direction over an older plan the newer saves
-move past. Form R let a direction stand but still named a person's plan from
-May over the design work they were claiming by October, because nothing said
-which came first.
-

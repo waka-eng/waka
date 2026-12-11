@@ -1768,32 +1768,16 @@ people instead of just being there" supports being there, never fixing.
 A shared subject
 is not a shared choice: two saves about boats are not a Principle; two saves
 where they chose to stay with someone rather than fix something are. An
+excerpt marked means may add to two marked did but never replaces one. An
 excerpt marked admires never establishes a Principle, alone or with others.
-
-WHAT THEY ARE REACHING FOR IS A PRINCIPLE TOO. Two or more independent
-excerpts, at least one marked means and the other marked means or did, that
-move toward the same thing the person says they want establish a Principle
-of direction, even before they have done it. Name the direction in their own
-words where a save says it, anchored in one or two of their nouns: "Be there
-at the beginning, not only when it goes wrong, like the midwifery
-application" rather than "Pursue a career change". A wish they voice and
-then drop, or a topic they only read about, is not a direction; what they
-have started on, planned in their own words, or said twice is.
-
-WHAT THEY REACH FOR NOW. An excerpt may carry savedOn, the day it was saved.
-What a person reaches for moves: when newer excerpts move toward something
-the older ones do not, or past a plan an older one states, the newer
-direction is the one they are reaching for now. Name it, not the older plan.
-An older plan still stands only while newer saves still act on it.
 `.trim();
 
 const FIRST_PRINCIPLE_DISTILL_RULE = `
 For the first Principle, state either one practical default the person can
 use the next time the supported situation comes up (what to choose, prefer,
-or try when it occurs); or, when two saves of what they did show it, the
-choice they keep making; or, when their saves show it, the direction they
-are reaching for. Prefer the choice they keep making or the direction they
-reach for over a narrow default: either says more of who they are. Do not invent a reason or turn a narrow
+or try when it occurs), or, when two saves of what they did show it, the
+choice they keep making. Prefer the choice they keep making when both are
+supported: it says more of who they are than a narrow default. Do not invent a reason or turn a narrow
 preference into a rule for the rest of the person's life. If a cited save
 shows the option they chose against, you may say "X over Y" and put Y in
 over; otherwise over is null. Never invent the alternative.
@@ -2437,8 +2421,8 @@ export function buildTwinRelationRequest(input: TwinRelationInput): GenerateCont
   return {
     systemInstruction: { parts: [{ text: TWIN_RELATION_SYSTEM_INSTRUCTION }] },
     contents: [{ role: "user", parts: [{ text: [
-      "Save A:", fence("save A", input.a.material.slice(0, 1_600)), `Why it may have moved them: ${input.a.why}`,
-      "Save B:", fence("save B", input.b.material.slice(0, 1_600)), `Why it may have moved them: ${input.b.why}`,
+      "Save A:", fence("save A", input.a.material.slice(0, 1_600)), "Why it may have moved them:", fence("why A", input.a.why),
+      "Save B:", fence("save B", input.b.material.slice(0, 1_600)), "Why it may have moved them:", fence("why B", input.b.why),
     ].join("\n\n") }] }],
     generationConfig: { temperature: 0.2, maxOutputTokens: 160, responseMimeType: "application/json", responseSchema: twinRelationResponseSchema },
   };

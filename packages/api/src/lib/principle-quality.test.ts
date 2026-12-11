@@ -2,7 +2,7 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): nothing. The gates are pure. */
 import { describe, expect, it } from 'vitest';
-import { hangulStem, principleGateTexts, principleRepairInput, principleRepairNote, principleVoiceIssue, properNouns } from './principle-quality.js';
+import { hangulStem, planTokens, principleGateTexts, principleRepairInput, principleRepairNote, principleVoiceIssue, properNouns } from './principle-quality.js';
 import { PRINCIPLE_DISTILL_CONTEXT_MAX, PRINCIPLE_INPUT_LIMITS, PRINCIPLE_SAVE_LIMITS, renderPrincipleDistillContext } from './principle-input.js';
 import type { DistillPrinciplesInput } from './model-provider.js';
 import { usesDash } from './top-of-mind-quality.js';
@@ -193,5 +193,21 @@ describe('principleRepairNote', () => {
     expect(principleRepairInput(atMax, refused)).toBeNull();
     // Each note names the candidate by number and carries no statement.
     expect(repaired.repair![0]).toBe('Candidate 1: It is advice that fits anyone. Drop the stock phrase and say the particular choice their saves show. Change exactly: "trust the process".');
+  });
+});
+
+describe('principles, not plans (2026-12-11)', () => {
+  const ines = ['Studying FAR and REG this spring, and IDES 60 fits around them.', 'The taqueria is page one of my portfolio.'];
+  it('refuses course codes and figures outside a quote, for one repair', () => {
+    expect(planTokens('Make room for design alongside FAR and REG, with IDES 60 and a portfolio built from the taqueria.'))
+      .toEqual(['60', 'FAR', 'REG', 'IDES']);
+    expect(principleVoiceIssue('Make room for design alongside FAR and REG, with IDES 60 and a portfolio built from the taqueria.', ines, 'en-US'))
+      .toEqual({ reason: 'plan_like', tokens: ['60', 'FAR', 'REG', 'IDES'] });
+    expect(principleRepairNote(0, { reason: 'plan_like', tokens: ['60'] })).toMatch(/again and again/);
+  });
+  it('keeps one acronym as a subject, and a figure inside their own quoted words', () => {
+    expect(planTokens('Make signing part of life on the line, learning ASL and teaching the crew the sign for "heard."')).toEqual([]);
+    expect(planTokens('Keep the promise in "page 1 is the taqueria".')).toEqual([]);
+    expect(planTokens('Stay with people, like holding a baby in the rocking chair, over fixing things.')).toEqual([]);
   });
 });

@@ -265,7 +265,7 @@ it('publishes a readable Principle from two ordinary saves before the reading ca
     if (!choices.every(text => prompt.includes(text))) return {candidates:[]};
     for (const [index, text] of choices.entries()) {
       const signalId = input.signals.find(row => row.statement === summaries[index])!.id;
-      expect(input.firstSaveExcerpts).toContainEqual({sourceNumber:expect.any(Number),signalIds:[signalId],text,partial:false,savedOn:expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/)});
+      expect(input.firstSaveExcerpts).toContainEqual({sourceNumber:expect.any(Number),signalIds:[signalId],text,partial:false});
     }
     return {candidates:[candidate(input.signals.map(row=>row.id))]};
   },async input=>{
@@ -628,7 +628,7 @@ it('sends seven distinct short saves across nine linked signals in the native pr
       .map(([, row]) => JSON.parse(row!));
     expect(excerpts).toHaveLength(7);
     expect(excerpts).toEqual(expect.arrayContaining([...signalByText].map(([text, { signals }]) => ({
-      text, signalIds: signals.slice().sort(), partial: false, sourceNumber:expect.any(Number), savedOn:expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      text, signalIds: signals.slice().sort(), partial: false, sourceNumber:expect.any(Number),
     }))));
     return Response.json({ status: 'completed', model: body.model, output: [{ type: 'message', role: 'assistant',
       content: [{ type: 'output_text', text: '{"candidates":[]}' }] }] });
@@ -663,45 +663,6 @@ it('shows the writer the saves of what the person did first, past the cut, when 
   for (const text of did) expect(excerpts, 'a save of what they did fell to the cut').toContainEqual(expect.objectContaining({ text, stance: 'did' }));
   expect(excerpts.slice(0, 2).every(row => row.stance === 'did'), 'what they did is not shown first').toBe(true);
   /* Its sixteen saves queued work; a later test drains a bounded number of jobs. */
-  await t.sql`DELETE FROM background_jobs WHERE profile_id = ${a.id}`;
-});
-
-/* Form R (2026-12-10): sorted did-first, a means save was the first cut at
-   eight, so what the person says they reach for never reached the writer. */
-it('shows the writer what the person means to do beside what they did, when what they did fills the cut', async () => {
-  const a = await actor();
-  const means: string[] = [];
-  for (let i = 0; i < 14; i++) {
-    const text = i >= 12 ? `I want to start the course ${i} next spring, I signed up for the open day.` : `On market day ${i} I fixed stall number ${i} myself.`;
-    const row = await seed(a.id, `Synthetic reflective statement ${i}.`, text);
-    if (i >= 12) means.push(text);
-    await t.sql`INSERT INTO save_reactions(profile_id, inspiration_id, line, stance) VALUES(${a.id}, ${row.inspiration}, 'l', ${i >= 12 ? 'means' : 'did'})`;
-  }
-  let excerpts: Array<{ text: string; stance?: string }> = [];
-  await refreshPrinciplesForProfile({ profileId: a.id }, { db: getDb(), modelProvider: model(async input => { excerpts = input.firstSaveExcerpts ?? []; return { candidates: [] }; }) });
-  expect(excerpts.length, 'no excerpts reached the writer').toBeGreaterThan(0);
-  for (const text of means) expect(excerpts, 'what they mean to do fell to the cut').toContainEqual(expect.objectContaining({ text, stance: 'means' }));
-  expect(excerpts[0]?.stance, 'what they did is no longer first').toBe('did');
-  await t.sql`DELETE FROM background_jobs WHERE profile_id = ${a.id}`;
-});
-
-/* Form N (2026-12-10): the writer named an older plan over the newer
-   direction it was being left for, because no excerpt said which came first. */
-it('tells the writer when each save was made, and shows the newest of each stance first', async () => {
-  const a = await actor();
-  const days = ['2026-05-04', '2026-08-23', '2026-10-28'];
-  for (const [i, day] of days.entries()) {
-    const [save] = await t.sql`INSERT INTO inspirations(profile_id, text, source, created_at)
-      VALUES(${a.id}, ${`I mean to keep going with plan ${i}, I signed up for it.`}, 'app', ${`${day}T12:00:00Z`}::timestamptz) RETURNING id`;
-    const row = await seed(a.id, `Synthetic reflective statement ${i}.`, '', 'app', save!.id as string);
-    await t.sql`INSERT INTO save_reactions(profile_id, inspiration_id, line, stance) VALUES(${a.id}, ${row.inspiration}, 'l', 'means')`;
-  }
-  let excerpts: Array<{ text: string; savedOn?: string }> = [];
-  await refreshPrinciplesForProfile({ profileId: a.id }, { db: getDb(), modelProvider: model(async input => { excerpts = input.firstSaveExcerpts ?? []; return { candidates: [] }; }) });
-  expect(excerpts.length, 'no excerpts reached the writer').toBeGreaterThan(1);
-  for (const row of excerpts) expect(days, `an excerpt came without the day it was saved: ${row.text}`).toContain(row.savedOn);
-  const shown = excerpts.map(row => row.savedOn!);
-  expect(shown, 'the newest save is not shown first').toEqual([...shown].sort().reverse());
   await t.sql`DELETE FROM background_jobs WHERE profile_id = ${a.id}`;
 });
 

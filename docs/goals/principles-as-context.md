@@ -1,6 +1,6 @@
 # Goal: your principles are the best context you can give
 
-Status: halted at the thesis gate (2026-12-11). Best is still Form N: P against raw 8 wins, 1 loss, 3 ties (9 needed); against none 11 of 12. Form S (the save is the signal) failed both halves (3 / 0 / 6 against raw, 8 of 12 against none) and is not merged. Spent about $12.37 of $30. The next work is the instrument, not another form: one run per form on four personas cannot tell forms apart (ines went from 3 of 3 to no principle on the same saves).
+Status: halted at the thesis gate (2026-12-11). Best is still Form N: P against raw 8 wins, 1 loss, 3 ties (9 needed); against none 11 of 12. Form S (the save is the signal) failed both halves (3 / 0 / 6 against raw, 8 of 12 against none) and is not merged. Spent about $17.14 of $30. The next work is the instrument, not another form: one run per form on four personas cannot tell forms apart (ines went from 3 of 3 to no principle on the same saves).
 Branch: `claude/eager-dirac-1qwobd`
 Owner: the founder decides what counts as "more me" and says yes to each new surface; Claude builds and measures.
 Follows: `wow-insights.md` (its personas, judge and runner are reused here), `ambition-reading.md` (superseded in spirit: the founder, 2026-12-09, "ambition is just a different way of saying principle").
@@ -76,6 +76,11 @@ than double stops.
 | Form S judged (`save-judged`) | 63 (terra 27, sol 36) | terra 7,775 / 3,709; sol 60,142 / 3,242 | $0.18 | about $12.37 |
 | Form N re-judged twice (`now-rejudge2`, `now-rejudge3`) | 163 (terra 71, sol 92) | terra 23,445 / 9,563; sol 162,162 / 7,884 | $0.47 | about $12.84 |
 | Signals that gather, Phase 1 pipeline (`gather`) | 373 (terra 155, sol 48, embedding 170) | terra 331,519 / 21,271; sol 126,624 / 15,290; embedding 8,095 | $0.84 | about $13.68 |
+| Signals that gather, Phase 0b calibration (judge labels) | 200 (terra) | about 80k in / 3k out | $0.10 | about $13.78 |
+| Fresh Form N, run a: pipeline and three judgings (`fresh-a`) | 360 + 3 × 84 | from each log's token line | $1.55 | about $15.33 |
+| Fresh Form N, run b (`fresh-b`): void, the OpenAI account ran out of credits mid-pipeline | 377 + 74 | from each log's token line | $0.68 | about $16.01 |
+| Principles, not plans: grounding replay | 108 (sol) | 136,800 / 7,366 | $0.35 | about $16.36 |
+| Signals that gather, Phase 1K kin in shadow (`kin-shadow`) | 376 (terra 166, sol 46) | terra 333,609 / 20,976; sol 109,640 / 12,173 | $0.78 | about $17.14 |
 
 ## Phases
 
@@ -835,3 +840,82 @@ does not drop:
   judgings, reported as all three numbers; the criterion itself (9 of 12, 10
   of 12) is unchanged.
 
+- 2026-12-11. **Fresh Form N, run a** (`fresh-a`, dev's code: Form S
+  reverted). A new pipeline, judged three times on the same contexts.
+  | Judging | P vs raw (win / loss / tie) | P vs none |
+  | --- | --- | --- |
+  | 1 | 9 / 1 / 2 | 12 / 0 / 0 |
+  | 2 | 6 / 1 / 5 | 11 / 1 / 0 |
+  | 3 | 8 / 0 / 4 | 11 / 1 / 0 |
+  Against raw, 9 of 12 in one judging of three: **fail** (majority under the
+  bar). Against none, 10 of 12 in all three: pass. Principles, read by hand:
+  maren "Stay with people, like holding a baby in the rocking chair, over
+  fixing things for them" (a rule, shown by its saves); jiho "도마와 호두나무
+  협탁처럼, 끝까지 내 손으로 만드는 일을 이어 간다" (a rule); rafa "Make
+  communication on the line visible, through hands and the rail drawing" (a
+  rule); ines "Make room for design alongside FAR and REG, with IDES 60 and a
+  portfolio built from the taqueria" (a plan of course codes, not a rule: the
+  weakest, and the persona with the most ties). No persona had an active
+  signal (Phase 0b of `signals-that-gather.md`: the match judge refuses
+  every pair of event statements). Save reactions refused: 15 (nothing_left
+  7, anchor_unused 7, anchor 1); the lines were not kept, so from the next
+  run the report keeps them.
+- 2026-12-11. **Fresh Form N, run b: void.** Partway through its pipeline the
+  OpenAI account answered every call with 429 "You have no credits
+  remaining" (52 refusals in the pipeline log, 55 in each judging log).
+  rafa ended with no principle, and the three judgings scored 0 of 0. No
+  score from run b is read. The gate stands on run a alone: **fail**
+  (9 / 6 / 8 against raw). Paid runs are blocked until the account has
+  credits again. Spent so far: about $16.01 of $30.
+- 2026-12-11. **Principles, not plans: gates written before the replay.**
+  The deed path (merged in #595) writes some principles that are items on a
+  list, not how the person chooses (ines: "Make room for design alongside FAR
+  and REG, with IDES 60…", "Keep Mom's phone bill manageable…", "Work toward
+  passing the CPA…"; rafa: "For now, ask Joel to text…"). Change: a code
+  gate refuses a digit or two or more capital codes outside a quote (one
+  repair), and both grounding judges gain PRINCIPLE_NOT_A_PLAN_RULE.
+  Replay: every distinct candidate in the stored runs' `groundings`, judged
+  twice today, by dev's grounding judge (baseline) and by the new one.
+  Labels, by hand before the run: **plan** = names a course code, the CPA, a
+  bill, quarterly taxes or receipts, or says "for now"; **choice** = every
+  maren, jiho and rafa candidate that is not "for now"; the rest (ines's
+  family money roles) unlabelled. Expected about 110 calls, about $1; cap 130.
+  **Gates:** (1) of plan candidates the baseline supports, the new judge
+  refuses at least two thirds; (2) of choice candidates the baseline
+  supports, the new judge refuses at most one.
+- 2026-12-11. **Principles, not plans: the replay.** 54 distinct candidates,
+  each judged by dev's grounding judge and by the new one (108 sol calls,
+  136,800 in / 7,366 out, about $0.35).
+  | Label | Candidates | Baseline supports | New judge refuses of those |
+  | --- | --- | --- | --- |
+  | plan | 17 | 11 | 4 |
+  | choice | 32 | 25 | 1 |
+  | unlabelled | 5 | 4 | 2 |
+  Gate 1, at least two thirds of supported plans refused: **4 of 11. Fail.**
+  Gate 2, at most one supported choice refused: 1 (jiho, "장아찌를 담그고
+  진열대를 준비하며 엄마 가게에 직접 손을 보탠다"). Pass. The new judge
+  refused all three "For now, ask Joel…" and the phone bill; it kept the
+  conditional tax rules ("When catering brings in more gross receipts, set
+  aside more for…"), which read as recurring rules, and it newly supported
+  "Take on the family paperwork…". **The judge rule is removed.** The code
+  gate stays: across all 66 stored principles it flags exactly the three
+  course-code ones ("…FAR and REG, with IDES 60…"), which dev's judge also
+  refuses on replay yet reached the person's principles in two runs.
+  Running total about $16.36.
+- 2026-12-11. **Time axis against the old recency: a free replay.** Does
+  ranking top of mind on heat (the person's clock, #590) change what comes
+  first, against the old 30-day recency? Same selection score, run twice
+  per signal set, heat on and off.
+  - Today's regime, every signal on one save (all eight fixture personas),
+    and the fake pipeline's signals (16 to 21 per person, a few with two
+    saves): top-12 and top-3 identical, same order, in all 16 rankings. With one save each, heat is
+    a monotone function of age, exactly like the old recency.
+  - The regime the product aims for: each persona's saves stretched over a
+    year and dealt into signals of 1 to 5 evidence, 50 seeded deals per
+    persona (400 rankings): top-12 overlap 100% (there are fewer than 12
+    signals), top-3 overlap 94%, same first entry 82%.
+  **Reading.** #590 cannot have hurt top of mind today: it ranks exactly as
+  before until signals gather. Once they do, it changes only the order
+  near the top (the first entry in about one ranking in five), never which
+  signals are offered. No change made. Cost: none.
+  Running total about $17.14 of $30.

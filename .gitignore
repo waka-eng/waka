@@ -87,3 +87,5 @@ packages/api/test-results/
 # Optional local engineering coordination; never commit runtime identities/queue.
 /.paseo/team-session.json
 /.paseo/team-queue.md
+__pycache__/
+*.pyc

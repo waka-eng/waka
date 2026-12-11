@@ -1953,7 +1953,9 @@ function rankedRunnableJobs(nowIso: string,overdueBeforeIso?:string) {
           WHERE owner.id = candidate.profile_id
             AND account.onboarding_completed_at IS NULL
             AND account.created_at <= ${nowIso}::timestamptz
-            AND account.created_at > ${nowIso}::timestamptz - (${FIRST_READ_NEW_ACCOUNT_MINUTES} || ' minutes')::interval)) THEN 1
+            AND account.created_at > ${nowIso}::timestamptz - (${FIRST_READ_NEW_ACCOUNT_MINUTES} || ' minutes')::interval
+            AND NOT EXISTS (SELECT 1 FROM inspirations AS kept WHERE kept.profile_id = owner.id
+              OFFSET ${FIRST_READ_MAX_SAVES} LIMIT 1))) THEN 1
       ELSE 0 END) AS waited_on,
       turn.last_started,
       candidate.run_after,
@@ -1982,6 +1984,12 @@ const SAVE_REACTION_FRESH_SECONDS = 60;
     import's (the August starvation this queue's fairness exists to stop). */
 const FIRST_READ_FRESH_SECONDS = 180;
 const FIRST_READ_NEW_ACCOUNT_MINUTES = 30;
+/** Security audit (2026-12-10): "three answers' worth, never a bulk import's"
+    was a comment, not a rule. An account that never finished onboarding
+    could post saves for half an hour and keep every one of their jobs ahead
+    of everyone else's. Onboarding makes about three saves and the day-one
+    import waits for the first read, so past this many saves nothing jumps. */
+const FIRST_READ_MAX_SAVES = 6;
 /** Past this, a reaction job is settled without a call: nobody is waiting. */
 export const SAVE_REACTION_STALE_MS = 10 * 60 * 1000;
 
