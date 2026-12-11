@@ -102,23 +102,42 @@ instrument (one pipeline, about 380 calls, $0.86, cap 450). Then the
 four gates, unchanged, are judged on the second; gate 1 is also read against
 this baseline, not the old one.
 
-### Phase 1K. Kin joins (built 2026-12-11; measured when credits return)
+### Phase 1K. Kin, in shadow (built 2026-12-11; measured when credits return)
 
 The founder's decision (2026-12-11): "yes, let signals join on the same kind
-of choice". The match judge gains a fourth answer, **kin**: the same kind of
-choice, pull or practice on another occasion, with the same stance. Kin adds
-evidence to the signal and never changes its words (only `same` may refine an
-unpublished draft); kin never suppresses against a dismissed signal; the
-gardener still merges on `same` only. The judge floor
-(`SIGNAL_MERGE_JUDGE_MIN_COSINE`) drops from 0.70 to 0.50 so kin pairs reach
-the judge; the floor only decides whether the judge is asked, at most one
-call per candidate statement.
+of choice", then, on review of the first build: "rework kin into shadow
+mode". The match judge gains a fourth answer, **kin**: the same kind of
+choice, pull or practice on another occasion, with the same stance, and with
+it proposes the shared kind in one first-person sentence. In shadow, kin
+mints exactly as `independent` does; `signal_kin_shadow` records the join
+it would have made (both statements, the proposed kind, the cosine). Nothing
+in the product reads it. The judge floor stays at 0.70, so production makes
+no extra calls; kin is only seen among pairs the judge was already asked
+about.
 
-Expected: the four-persona pipeline, about 420 calls (up to one more judge
-call per statement), about $0.90; cap 500.
+When kin turns on (a later change, after this phase passes), a kin join
+attaches the evidence AND rewrites an unedited signal to the proposed kind,
+so the words match their evidence; the old wording stays in its history.
 
-**Gates**: Phase 1's four, unchanged, judged on this form; gate 1 read
-against a baseline measured in the same session on dev before this change.
+The eval cannot see kin at 0.70 (its embedding scores kin pairs 0.50 to
+0.59, Phase 0b). The measuring run uses `--embeddings=openai-remapped`:
+every cosine c becomes 0.6c + 0.4, so the eval's 0.50 sits on production's
+0.70 and identical wording still scores 1 (written 2026-12-11, before the
+run). The remap also lets the judge see more `same` candidates than
+production would; signal counts from this run are not production's.
+
+Expected: one four-persona pipeline, about 450 calls (more pairs reach the
+judge), about $1.10; cap 520. No judging: kin in shadow changes no context.
+
+**Gates**, written before the measuring run, read off the kin rows in the
+eval report:
+
+1. At least 3 of 4 personas have a kin pair that would bring a signal to
+   three evidence.
+2. Of all kin pairs, by hand: at least 90% are the same kind of choice (a
+   pair that only shares a topic counts against).
+3. Every proposed kind is true of both its statements and could not be said
+   of another persona (the Barnum check).
 
 ### Phase 2. The thesis gate with the ordinary path open (spend)
 
@@ -218,9 +237,8 @@ The principles goal's Phase 2, unchanged: P beats raw in 9 of 12 and none in
   statement, matched by its own judge question), and it is a change to what
   a signal is, so it waits for the founder.
   Budget: about $0.10; running total in `principles-as-context.md`.
-- 2026-12-11. **Phase 1K built** on `claude/signals-join-by-kind` at the
-  founder's word; not yet measured: the eval's OpenAI account has no credits
-  (429 "You have no credits remaining"). Unit and database tests: kin
-  attaches as evidence and keeps the draft's words; same still refines the
-  draft; kin to a dismissed signal does not refuse the new statement.
-
+- 2026-12-11. **Phase 1K built, then reworked into shadow** at the
+  founder's word, after review found three problems with kin joining live:
+  kin evidence would sit under words naming one event, wrong joins are
+  silent and unmeasured, and the 0.50 floor was a guess for production's
+  embedding. Not yet measured: the eval's OpenAI account has no credits.

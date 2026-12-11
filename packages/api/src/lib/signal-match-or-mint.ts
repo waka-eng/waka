@@ -37,6 +37,7 @@ import {
   topOfMindEntries,
   topOfMinds,
   type SignalStatus,
+  signalKinShadow,
 } from "../db/index.js";
 import { cosineSimilarity } from "../scoring/vector.js";
 import {embeddingNeedsMeaningReview,embeddingCandidateRules,type EmbeddingIndexPolicy} from './embedding-policy.js';
@@ -222,9 +223,6 @@ async function prepareJudgements(input: ApplyCandidatesInput, targets: MatchTarg
     const [primary, alternate] = matches;
     if (exactWithdrawal(candidate, matches)) continue;
     let match = primary && classifyMatch(primary.similarity) === "attach" ? primary : undefined;
-    /* Kin evidence joins without rewording: the signal keeps the words it
-       was minted with, and only a same-meaning statement may refine them. */
-    let restate = true;
     if (primary && judgingNeeded(candidate, primary, input)) {
       const targets = comparedTargets(matches);
       const prior = input.priorJudgements?.get(index);
@@ -237,11 +235,10 @@ async function prepareJudgements(input: ApplyCandidatesInput, targets: MatchTarg
         });
       const chosen = chosenMatch(verdict, matches);
       judgements.set(index, { targets, verdict });
-      match = verdict.relation === "same" || verdict.relation === "kin" ? chosen : undefined;
-      restate = verdict.relation === "same";
+      match = verdict.relation === "same" ? chosen : undefined;
     }
     if (match) {
-      if (restate && canRestate(match.target)) {
+      if (canRestate(match.target)) {
         match.target.statement = candidate.statement;
         match.target.embedding = candidate.embedding;
       }
@@ -309,7 +306,10 @@ export async function applyCandidates(
     if (exactWithdrawal(candidate, matches)) continue;
     let match = primary && classifyMatch(primary.similarity) === "attach" ? primary : undefined;
     let opposesSignalId: string | null = null;
-    let restate = true;
+    /* KIN, IN SHADOW: the same kind of choice on another occasion. It mints
+       exactly as independent does; the join it would have made is only
+       recorded (`signal_kin_shadow`), until those pairs read right by hand. */
+    let kinShadow: { target: MatchTarget; similarity: number; kind: string | null } | null = null;
 
     if (primary && judgingNeeded(candidate, primary, input)) {
       // Both options bind the verdict, even when it selected neither. A
@@ -320,9 +320,11 @@ export async function applyCandidates(
         throw new Error("Signal judgement plan changed");
       }
       const chosen = chosenMatch(judged.verdict, matches);
-      match = judged.verdict.relation === "same" || judged.verdict.relation === "kin" ? chosen : undefined;
-      restate = judged.verdict.relation === "same";
+      match = judged.verdict.relation === "same" ? chosen : undefined;
       if (judged.verdict.relation === "opposed" && chosen) opposesSignalId = chosen.target.id;
+      if (judged.verdict.relation === "kin" && chosen && !chosen.target.withdrawn &&
+        isPersonalSave(input.profileId, input.evidenceOwnerProfileId, input.inspirationId))
+        kinShadow = { target: chosen.target, similarity: chosen.similarity, kind: judged.verdict.kind ?? null };
     }
 
     if (match) {
@@ -332,7 +334,7 @@ export async function applyCandidates(
 
       // Confirmation may refine an unpublished draft. Published wording
       // still takes new evidence without making the reading's citation stale.
-      if (restate && canRestate(match.target)) {
+      if (canRestate(match.target)) {
         const restated = await restateSignal(tx, match.target, candidate.statement);
         if (restated) {
           await writeSignalEmbedding(tx, {
@@ -445,6 +447,12 @@ export async function applyCandidates(
       },
       candidate.relatedEvidence,
     );
+
+    if (kinShadow) await tx.insert(signalKinShadow).values({
+      profileId: input.profileId, inspirationId: input.inspirationId!, signalId: kinShadow.target.id,
+      mintedSignalId: minted.id, candidateStatement: candidate.statement, targetStatement: kinShadow.target.statement,
+      kind: kinShadow.kind, similarity: kinShadow.similarity,
+    }).onConflictDoNothing();
 
     mintedSignalIds.push(minted.id);
     touched.add(minted.id);

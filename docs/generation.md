@@ -302,8 +302,8 @@ The original cosine bands remain in
 | Similarity to nearest existing signal | Decision |
 |---|---|
 | ≥ `SIGNAL_MATCH_MIN_COSINE` (0.86) | **Attach identical wording**; changed wording asks the judge before adding evidence |
-| ≥ `SIGNAL_MERGE_JUDGE_MIN_COSINE` (0.5), < 0.86 | **Ask the judge** — one bounded call for up to two eligible statements; same meaning attaches (and may refine an unpublished draft's words), **kin** (the same kind of choice on another occasion) attaches without changing the words, independent or opposed meanings mint separately |
-| < 0.5, or no comparable vector | **Mint** — a new signal is born `emerging` |
+| ≥ `SIGNAL_MERGE_JUDGE_MIN_COSINE` (0.7), < 0.86 | **Ask the judge** — one bounded call for up to two eligible statements; same meaning attaches, independent or opposed meanings mint separately |
+| < 0.7, or no comparable vector | **Mint** — a new signal is born `emerging` |
 
 The asymmetry is deliberate. A wrong merge fuses two patterns invisibly and
 corrupts both evidence trails; a wrong mint is a visible near-duplicate the
@@ -1970,7 +1970,7 @@ The authoritative values. Machine-checked against code — see
 | Constant | Value | One line |
 |---|---|---|
 | `SIGNAL_MATCH_MIN_COSINE` | 0.86 | At or above: identical wording may attach; changed wording still needs semantic judgment |
-| `SIGNAL_MERGE_JUDGE_MIN_COSINE` | 0.5 | Band floor: ask the judge instead of minting blind (0.7 until 2026-12-11; lowered so kin, the same kind of choice on another occasion, reaches the judge) |
+| `SIGNAL_MERGE_JUDGE_MIN_COSINE` | 0.7 | Band floor: ask the judge instead of minting blind |
 | `SIGNAL_SUPPRESSION_MIN_COSINE` | 0.86 | At or above a dismissed signal's vector: refuse the candidate, on the record |
 | `SIGNAL_PROMOTION_MIN_EVIDENCE` | 3 | Evidence count where emerging becomes active |
 | `GARDENER_SUSPECT_MIN_COSINE` | 0.86 | Two STANDING signals this close are worth a judge's minute |

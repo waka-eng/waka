@@ -152,17 +152,27 @@ if (live) {
   /* --embeddings=openai: match saves into signals by meaning, as production
      does; hash matching only joins saves that share word stems, which starves
      signals of evidence and so starves principles. */
-  embeddingClient = flag('embeddings') === 'openai' ? {
+  /* --embeddings=openai-remapped (signals-that-gather, Phase 1K): the same
+     model, with every cosine c moved to 0.6c + 0.4 (a constant last
+     component of sqrt(0.4) on each unit vector of 767 dimensions scaled by
+     sqrt(0.6)), so the eval's 0.50 lands on production's 0.70 judge floor and
+     identical wording still scores 1. An instrument choice for the eval
+     only; production's numbers are untouched. */
+  const remapped = flag('embeddings') === 'openai-remapped';
+  embeddingClient = flag('embeddings') === 'openai' || remapped ? {
     model: 'context-eval-openai-proxy', dimensions: 768,
     async embed(input: string) {
       spend();
       const response = await fetch('https://api.openai.com/v1/embeddings', { method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
-        body: JSON.stringify({ model: 'text-embedding-3-small', input, dimensions: 768 }) });
+        body: JSON.stringify({ model: 'text-embedding-3-small', input, dimensions: remapped ? 767 : 768 }) });
       if (!response.ok) throw new Error(`embedding ${response.status}: ${(await response.text()).slice(0, 200)}`);
       const body = await response.json() as { data: Array<{ embedding: number[] }>; usage?: { total_tokens?: number } };
       embeddingTokens += body.usage?.total_tokens ?? 0;
-      return body.data[0]!.embedding;
+      const vector = body.data[0]!.embedding;
+      if (!remapped) return vector;
+      const norm = Math.hypot(...vector) || 1;
+      return [...vector.map(x => x / norm * Math.sqrt(0.6)), Math.sqrt(0.4)];
     } } : createFakeEmbeddingClient();
   /* The answerer is the everyday model; the judge the strongest. */
   /* A dropped connection or a provider 429/5xx is asked once more: a
@@ -192,7 +202,7 @@ if (live) {
      against a 0.70 judge floor), so signals gather less here than in
      production. The report says so, so its signal counts are not read as
      production's. */
-  pipelineName = `production provider (openai), embeddings: ${flag('embeddings') === 'openai' ? 'openai text-embedding-3-small (NOT production\'s gemini-embedding-001: signal gathering here understates production)' : 'hash'}; answerer terra, judge sol`;
+  pipelineName = `production provider (openai), embeddings: ${flag('embeddings') === 'openai' ? 'openai text-embedding-3-small (NOT production\'s gemini-embedding-001: signal gathering here understates production)' : remapped ? 'openai text-embedding-3-small, cosines remapped to 0.6c + 0.4 (eval-only, Phase 1K)' : 'hash'}; answerer terra, judge sol`;
 } else {
   provider = createFakeModelProvider();
   embeddingClient = createFakeEmbeddingClient();
@@ -263,6 +273,11 @@ try {
          record one where the person wrote three or more of their own words? */
       const [stanceRow] = await database.sql`SELECT count(*)::int AS reactions, count(stance)::int AS read FROM save_reactions WHERE profile_id = ${profileId}`;
       notes.push(`save reactions ${stanceRow?.reactions ?? 0}, with a stance ${stanceRow?.read ?? 0}`);
+      /* Kin in shadow (signals-that-gather, Phase 1K): every join kin would
+         have made, with the shared kind the judge proposed, to read by hand. */
+      const kin = await database.sql`SELECT candidate_statement, target_statement, kind, similarity FROM signal_kin_shadow WHERE profile_id = ${profileId} ORDER BY created_at`;
+      notes.push(`kin in shadow ${kin.length}`);
+      for (const row of kin) notes.push(`kin ${Number(row.similarity).toFixed(2)}: "${row.target_statement}" + "${row.candidate_statement}" => ${row.kind ? `"${row.kind}"` : 'no kind'}`);
       const views = await loadPrincipleViews(database.db as never, profileId);
       const principlesMarkdown = renderPrinciplesMarkdown({ name: persona.name, type: 'human' }, views, new Date(last.at));
       const rawContext = eval_.rawSavesContext(dated, principlesMarkdown.length);

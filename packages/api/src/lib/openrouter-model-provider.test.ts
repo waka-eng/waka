@@ -366,7 +366,8 @@ it("sends both match targets in one closed OpenRouter request and retains the se
   const wire = JSON.parse(String(init.body));
   expect(wire.response_format).toEqual({ type: "json_schema", json_schema: { name: "signal_match",
     schema: { type: "object", required: ["decision"], additionalProperties: false,
-      properties: { decision: { type: "string", enum: ["same_first", "same_second", "kin_first", "kin_second", "independent", "opposed_first", "opposed_second"] } } } } });
+      properties: { decision: { type: "string", enum: ["same_first", "same_second", "kin_first", "kin_second", "independent", "opposed_first", "opposed_second"] },
+        kind: { type: ["string", "null"], maxLength: 160 } } } } });
   expect(wire.messages[1].content)
     .toContain("<<<statement c>>>\n" + input.alternativeStatement + "\n<<<end statement c>>>");
 });

@@ -525,3 +525,44 @@ export const signalSharesRelations = relations(signalShares, ({ one }) => ({
     references: [groups.id],
   }),
 }));
+
+/**
+ * KIN, IN SHADOW (founder, 2026-12-11: "let signals join on the same kind of
+ * choice"; held in shadow until pairs read right by hand). When the match
+ * judge answers `kin` (another occasion of the same kind of choice), the
+ * candidate still mints its own signal exactly as an independent one would,
+ * and this row records the join that kin WOULD have made: the signal it would
+ * have joined, the signal it minted instead, both statements as the judge
+ * read them, and the shared kind the judge proposed as the joined signal's
+ * words. Nothing reads this table in the product; it exists to be read by
+ * hand (`docs/goals/signals-that-gather.md`, Phase 1K). Personal saves only.
+ * Every row goes with its save or either signal.
+ */
+export const signalKinShadow = pgTable(
+  "signal_kin_shadow",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    profileId: uuid("profile_id").notNull(),
+    inspirationId: uuid("inspiration_id").notNull(),
+    signalId: uuid("signal_id").notNull(),
+    mintedSignalId: uuid("minted_signal_id").notNull(),
+    candidateStatement: text("candidate_statement").notNull(),
+    targetStatement: text("target_statement").notNull(),
+    kind: text("kind"),
+    similarity: real("similarity").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    pairUnique: uniqueIndex("signal_kin_shadow_pair_unique_idx").on(table.signalId, table.mintedSignalId),
+    profileCreatedIdx: index("signal_kin_shadow_profile_created_idx").on(table.profileId, table.createdAt),
+    inspirationFk: foreignKey({ columns: [table.profileId, table.inspirationId],
+      foreignColumns: [inspirations.profileId, inspirations.id], name: "signal_kin_shadow_inspiration_fk" }).onDelete("cascade"),
+    signalFk: foreignKey({ columns: [table.profileId, table.signalId],
+      foreignColumns: [signals.profileId, signals.id], name: "signal_kin_shadow_signal_fk" }).onDelete("cascade"),
+    mintedFk: foreignKey({ columns: [table.profileId, table.mintedSignalId],
+      foreignColumns: [signals.profileId, signals.id], name: "signal_kin_shadow_minted_fk" }).onDelete("cascade"),
+    notSelf: check("signal_kin_shadow_not_self", sql`${table.signalId} <> ${table.mintedSignalId}`),
+    kindLength: check("signal_kin_shadow_kind_length", sql`${table.kind} IS NULL OR char_length(${table.kind}) BETWEEN 4 AND 160`),
+  }),
+);
+

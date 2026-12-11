@@ -69,6 +69,11 @@ describe("parseSignalMatchJudgement", () => {
   it("reads each clear verdict", () => {
     expect(parseSignalMatchJudgement({ relation: "same" })).toEqual({ relation: "same" });
     expect(parseSignalMatchJudgement({ relation: "kin" })).toEqual({ relation: "kin" });
+    /* The shared kind rides only on kin, only as one sane sentence. */
+    expect(parseSignalMatchJudgement({ relation: "kin", kind: "  I stay  instead of fixing. " })).toEqual({ relation: "kin", kind: "I stay instead of fixing." });
+    expect(parseSignalMatchJudgement({ relation: "kin", kind: "no" })).toEqual({ relation: "kin" });
+    expect(parseSignalMatchJudgement({ relation: "kin", kind: "x".repeat(161) })).toEqual({ relation: "kin" });
+    expect(parseSignalMatchJudgement({ relation: "same", kind: "I stay instead of fixing." })).toEqual({ relation: "same" });
     expect(parseSignalMatchJudgement({ relation: "opposed" })).toEqual({
       relation: "opposed",
     });
@@ -106,12 +111,14 @@ describe("paired signal match judgement", () => {
     ["same_first", { relation: "same", target: 1 }],
     ["same_second", { relation: "same", target: 2 }],
     ["kin_first", { relation: "kin", target: 1 }],
+    ["kin_first", { relation: "kin", target: 1, kind: "I start before I can talk myself out of it." }, "I start before I can talk myself out of it."],
     ["kin_second", { relation: "kin", target: 2 }],
     ["independent", { relation: "independent" }],
     ["opposed_first", { relation: "opposed", target: 1 }],
     ["opposed_second", { relation: "opposed", target: 2 }],
-  ])("reads the closed choice %s", (decision, expected) => {
-    expect(parseSignalMatchJudgement({ decision }, true)).toEqual(expected);
+  ] as Array<[string, object, string?]>)("reads the closed choice %s", (decision, expected, kind) => {
+    /* Strict providers send kind: null beside every decision. */
+    expect(parseSignalMatchJudgement({ decision, kind: kind ?? null }, true)).toEqual(expected);
   });
 
   it.each([{}, { relation: "same" }, { decision: "same_third" }, { decision: "independent", target: 2 }])(
