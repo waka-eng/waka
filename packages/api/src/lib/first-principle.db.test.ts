@@ -886,6 +886,15 @@ it('never lets two kept pages make a first principle, and never takes a kept pag
   const b = await actor();
   const { signal } = await keptPage(b.id, 'Saving pages on becoming a nurse-midwife.', 'Be there at the beginning: midwifery', 'b');
   await seed(b.id, statements[0]!, choices[0]!);
+  const c = await actor();
+  const kept = await keptPage(c.id, 'Saving pages on becoming a nurse-midwife.', 'Midwives at the beginning', 'b');
+  const admired = await seed(c.id, statements[0]!, choices[0]!);
+  await t.sql`INSERT INTO save_reactions(profile_id, inspiration_id, line, stance) VALUES(${c.id}, ${admired.inspiration}, 'l', 'admires')`;
+  const admiredOnly = await refreshPrinciplesForProfile({ profileId: c.id }, { db: getDb(), modelProvider: model(async () =>
+    ({ candidates: [candidate([kept.signal, admired.signal], 'Try a choice for one week, like the evening bus, before a midwifery commitment.')] })) });
+  expect(admiredOnly.status, 'a kept page beside admiration made a principle').not.toBe('published');
+  expect((await t.sql`SELECT id FROM principles WHERE profile_id = ${c.id}`).length).toBe(0);
+
   const result = await refreshPrinciplesForProfile({ profileId: b.id }, { db: getDb(), modelProvider: model(async input => {
     const page = input.firstSaveExcerpts?.find(row => row.savedPage);
     expect(page, 'the kept page beside their own words never reached the writer').toBeTruthy();
@@ -895,5 +904,5 @@ it('never lets two kept pages make a first principle, and never takes a kept pag
   expect(result.status, 'a kept page\'s title passed as their direct evidence').not.toBe('published');
   const [principle] = await t.sql`SELECT id FROM principles WHERE profile_id = ${b.id}`;
   expect(principle).toBeUndefined();
-  await t.sql`DELETE FROM background_jobs WHERE profile_id IN (${a.id}, ${b.id})`;
+  await t.sql`DELETE FROM background_jobs WHERE profile_id IN (${a.id}, ${b.id}, ${c.id})`;
 });

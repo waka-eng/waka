@@ -714,7 +714,9 @@ export async function refreshPrinciplesForProfile(
              inference whose every cited save is one the person only admired
              is refused, whatever the writer said. Unread stances do not
              refuse: a save from before stances were read keeps the old bar. */
-          if (assigned && assigned.every(row => stanceById.get(row.origin.id) === 'admires')) assigned = null;
+          /* A kept page is no endorsement either (Form S): beside admiration it
+             is still nothing they said they do or want. */
+          if (assigned && assigned.every(row => row.origin.page || stanceById.get(row.origin.id) === 'admires')) assigned = null;
         } else if (cited.length===1 && candidate.directEvidence) {
           const source=firstSources.get(candidate.directEvidence.sourceNumber);
           /* A page's title is a stranger's words: never their direct evidence. */
