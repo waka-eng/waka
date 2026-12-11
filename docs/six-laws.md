@@ -107,6 +107,15 @@ this".
 that duplicate visible text; empty states that explain the obvious; field
 hints on the settings page; every count and every number on screen.
 
+
+2026-12-10, *"sending showing in 2 places"*: one message in flight said
+"Sending…" under its own bubble and again in WAKA's waiting row, with "Send
+again" in the pill beneath both. **One state, one place, and the place is the
+thing it is about**: the message's line says it is sending; WAKA's row says
+so only to a screen reader, and shows text only when it adds something (that
+delivery is taking long); the pill offers "Send again" only once the send has
+stopped. Look for any status a second region repeats for the same moment.
+
 ---
 
 ## Law 5 — The product is one material, and every surface wears it
@@ -162,6 +171,45 @@ guarding, so one transiently tall reading during iOS's keyboard dismissal
 moved both. **A guard must not share the error it guards against**: the body
 is now clamped against the bar's own box, and the world measures again two
 frames after the viewport settles.
+
+2026-12-11, *"it scrolls down weirdly when coming to home from chat or from
+inspirations"*, then *"just dont make the main screen and principles page
+scrollable no matter what"*: Safari's bars expanded on arrival, collapsed a
+moment later, and the fixed world re-laid itself, because the DOCUMENT under it
+could scroll: `100vh` on iOS is the collapsed-bars height, so the body was
+taller than the screen. While the world is mounted the document now cannot
+scroll at all (`html.waka-still`, `lib/pin-document.ts`), and any offset that
+appears is put back at once. **Look for** any full-screen surface whose ground
+is `100vh`, and any document that can scroll under a fixed layer.
+
+Same day, *"still blurry"*, after the device-pixel fix had shipped. The
+creature's edges measured device-sharp on the founder's screenshots; what read
+as out of focus was the film over the world, 2-CSS-px cells magnified 3x into
+a soft mottle on the ground and the creature's nubs, where the principles sky,
+called crisp, has pixel-fine film. The film is now baked at device pixels
+(`rasterFilm`). **Look for** any texture sized in CSS pixels and laid by the
+browser: it is magnified on every retina screen.
+
+Same day, *"its crisp and sharp in principles but why not the main page?"*:
+home's whole world was a picture of one sample per CSS pixel magnified 3x
+(measured on the screenshot: second-difference energy on one column in three,
+edges ramping in straight three-pixel runs), while the sky's creature on the
+same phone was exact. iOS browsers are web views, and a web view can report a
+`devicePixelRatio` of 1 before it is shown; the world sized itself then and
+nothing told it the ratio became 3, because no box resized. **The screen's
+ratio is a measurement too**: `onViewportSettle` now settles on it (a
+`resolution` query, and again whenever the page is shown), every live canvas
+listens through it (world, `Companion`, the sky), and a re-measure at rest
+draws a frame rather than leaving the old picture stretched. Look for any
+`renderScale` read outside an effect that re-runs on it.
+
+And in the same pair of screenshots, *"principle page's character's bottom
+light is cut off"*: `overflow-x: clip` on the row holding the creature, meant
+only to stop its light widening the page. WebKit clipped down as well, at a
+row edge that sits inside the light. **Clip at the edge of the screen, never
+in the middle of the light**: the sideways spill is now hidden by
+Principles' scrolling column. Look for any clip on a box smaller than the
+light it holds.
 
 ---
 

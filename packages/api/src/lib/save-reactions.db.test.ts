@@ -17,7 +17,8 @@ import type { AuthEnv } from './middleware.js';
 import { setDefaultModelProviderForTests, type ModelProvider, type SaveReactionInput, type SaveReactionResult } from './model-provider.js';
 import { drainBackgroundJobs, enqueueSaveReaction, settleReactionAfterFailedRead } from './queue.js';
 import { createInspirationsRoutes } from '../routes/inspirations.js';
-import { loadSaveReactionInput, readUnsaidReaction, writeSaveReaction } from './save-reactions.js';
+import { loadSaveReactionInput, readUnsaidReaction, transientReactionFailure, writeSaveReaction } from './save-reactions.js';
+import { OpenRouterHttpError } from './openrouter-http.js';
 import { gateSaveReaction, lineIsKorean } from './save-reaction-gates.js';
 import { setAskHoldoutForTests } from './save-ask-budget.js';
 import { enrichAttachment } from './signal-enrichment.js';
@@ -389,6 +390,43 @@ describe('a save gets one line back', () => {
     expect(again.claimed).toBe(0);
     expect(react).toHaveBeenCalledTimes(1);
     expect(await p.reaction(id)).toEqual({ phase: 'none' });
+  });
+
+  it('asks once more at once when the connection drops or the provider says come back, and the line still lands (2026-12-11)', async () => {
+    const p = await person();
+    react.mockRejectedValueOnce(new TypeError('fetch failed'))
+      .mockResolvedValueOnce({ line: 'A one-chair studio. Small on purpose?', connectsTo: [] });
+    const id = await p.saveWords('A studio with one chair in it, rented by the hour.');
+    await runReactions();
+    expect(react).toHaveBeenCalledTimes(2);
+    expect(await p.reaction(id)).toMatchObject({ phase: 'ready', line: 'A one-chair studio. Small on purpose?' });
+
+    react.mockReset();
+    react.mockRejectedValueOnce(new OpenRouterHttpError('busy', 503))
+      .mockResolvedValueOnce({ line: 'Two chairs now. Room for a guest?', connectsTo: [] });
+    const second = await p.saveWords('A second chair for the studio, for a guest.');
+    await runReactions();
+    expect(react).toHaveBeenCalledTimes(2);
+    expect(await p.reaction(second)).toMatchObject({ phase: 'ready' });
+  });
+
+  it('asks only once more: a second drop leaves "Saved"', async () => {
+    const p = await person();
+    react.mockRejectedValue(new TypeError('fetch failed'));
+    const id = await p.saveWords('A studio with one chair in it.');
+    await runReactions();
+    expect(react).toHaveBeenCalledTimes(2);
+    expect(await p.reaction(id)).toEqual({ phase: 'none' });
+  });
+
+  it('tells a passing failure from one that would fail the same way again', () => {
+    expect(transientReactionFailure(new TypeError('fetch failed'))).toBe(true);
+    expect(transientReactionFailure(new OpenRouterHttpError('rate', 429))).toBe(true);
+    expect(transientReactionFailure(new OpenRouterHttpError('down', 502))).toBe(true);
+    expect(transientReactionFailure(new OpenRouterHttpError('bad request', 400))).toBe(false);
+    expect(transientReactionFailure(new OpenRouterHttpError('no credit', 402))).toBe(false);
+    expect(transientReactionFailure(new TypeError("Cannot read properties of undefined (reading 'line')"))).toBe(false);
+    expect(transientReactionFailure(Object.assign(new Error('Model request timed out after 90000ms'), { name: 'ModelRequestTimeoutError' }))).toBe(false);
   });
 
   it('decides at save time, and a save with something to read waits for it instead of asking now', async () => {

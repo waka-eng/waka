@@ -2023,6 +2023,16 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
     const riseA = new Float32Array(4);
     const inspTop = new Float32Array(8);
 
+    /** One frame at rest, for a picture that went stale without anything
+        moving (a resize). Unlike `wake`, it stirs nothing: the loop draws,
+        finds the world still at rest past its grace, and parks again. */
+    function repaint() {
+      if (document.hidden || clock.running) return;
+      clock.running = true;
+      clock.prev = performance.now();
+      clock.raf = requestAnimationFrame(tick);
+    }
+
     function wake() {
       // Data/resize callbacks can arrive after the visibility handler parked
       // the loop. They must not restart animation in a background tab.
@@ -3069,6 +3079,18 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       }
       canvas!.style.width = `${view.w}px`;
       canvas!.style.height = `${view.h}px`;
+      /* AND THE NEW SIZE IS DRAWN, NOT ONLY STRETCHED INTO (founder's
+         iPhone, 2026-12-10: "its crisp and sharp in principles but why not
+         the main page?"). The carry above is meant to live one frame, but a
+         world at rest has no next frame: the loop parks after its grace. The
+         re-measure that matters most arrives exactly then — the screen's
+         ratio going from the 1 a web view reports before it is shown to the
+         3 it really is (`onViewportSettle`) — and without this the 1x
+         picture would simply be stretched to the new size and left there,
+         the very blur the re-measure exists to end. One frame, without a
+         stir: the world does not move, it is only drawn where it already
+         is. */
+      repaint();
       /* DPR changed (zoom / monitor move): halo sprites are rastered in
          device pixels, so they re-raster here. */
       if (nextDpr !== view.dpr) {

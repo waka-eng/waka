@@ -428,12 +428,16 @@ it("stands home's star as far right of the creature as this one stands left", as
      creature's light square, wider than a phone's column, and the star at
      its left was cut in half. The row is the column's width. */
   expect(claims.match(/\.waka-ground-hero\s*\{([^}]*)\}/)?.[1] ?? "", "the empty page's row shrinks to the creature's light again").toMatch(/align-self:\s*stretch/);
-  /* THE LIGHT NEVER WIDENS THE PAGE: both rows clip it across only, and
-     where that is not known Principles' column hides its sideways overflow. */
+  /* THE LIGHT NEVER WIDENS THE PAGE, AND IS NEVER CUT UNDER THE CREATURE
+     (founder's iPhone, 2026-12-10: "principle page's character's bottom
+     light is cut off"). A clip on either row clipped down too in WebKit, at
+     the row's bottom, which sits inside the light; so no row clips, and
+     Principles' column, whose edges are the screen's, hides the sideways
+     spill. */
   for (const row of [".waka-ground-hero", ".waka-held-hero"]) {
-    expect(claims.match(new RegExp(`\\${row}\\s*\\{([^}]*)\\}`))?.[1] ?? "", `${row}'s light widens the page again`).toMatch(/overflow-x:\s*clip/);
+    expect(claims.match(new RegExp(`\\${row}\\s*\\{([^}]*)\\}`))?.[1] ?? "", `${row} clips the creature's light again`).not.toMatch(/overflow(-x|-y)?:\s*(clip|hidden)/);
   }
-  expect(claims, "no fallback where overflow-x: clip is unknown").toMatch(/@supports not \(overflow-x: clip\)\s*\{\s*\.waka-over\.waka-over--principles\s*\{\s*overflow-x:\s*hidden/);
+  expect(claims, "Principles' column lets the light widen the page").toMatch(/(?:^|\})\s*(?:\/\*[\s\S]*?\*\/\s*)?\.waka-over\.waka-over--principles\s*\{\s*overflow-x:\s*hidden;\s*\}/);
   await act(async () => root.render(
     <PrinciplesOverlay locale="en-US" profileId={PROFILE} title="Principles" onClose={() => {}} onOpen={() => {}} />,
   ));
