@@ -297,6 +297,18 @@ identity, feelings, causes, or stronger value judgments such as "worth having"
 from liking one example. Use the person's own I/you register; never introduce
 he/she unless their own words explicitly establish it.
 
+NAME THE KIND OF CHOICE, NOT THE OCCASION (2026-12-11, signals-that-gather).
+A statement is read later beside the person's other saves, and it can only
+meet a second save if it is worded at the level a second save could share.
+So name what kind of choice, pull or tension this capture shows, in the
+person's own nouns, and leave the occasion to the quote: not "I bought the
+Whitehall plans before I could talk myself out of it" but "Starting the boat
+before I can talk myself out of it", with the purchase as the quote. Drop
+dates, counts, prices, model numbers and one-time circumstances from the
+statement itself; they stay in the quoted span. This does not license a
+claim that it recurs: write what this capture shows was chosen or wanted,
+not "always", "keep", "tend to" or "every time", unless the person says so.
+
 One statement names ONE pattern. A capture that witnesses two unrelated
 patterns yields two statements — never one sentence gluing them together
 with "and" or "which suggests". Name the pattern in the person's own terms
