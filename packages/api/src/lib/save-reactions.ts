@@ -36,6 +36,9 @@ import { gateSaveReaction, gateSaveReactionAsk } from './save-reaction-gates.js'
 import { askWithheld, ASK } from './save-ask-budget.js';
 import { seasonWords } from './seasons.js';
 import { agoWords, cameBack, ECHO_MIN_AGE_DAYS, echoCutoff, pickEchoes, type FindEchoes } from './save-echoes.js';
+import { OpenRouterHttpError } from './openrouter-http.js';
+import { OpenAiHttpError } from './openai-http.js';
+import { AnthropicHttpError } from './anthropic-http.js';
 
 type Db = ReturnType<typeof getDb>;
 type Reader = Pick<Db, 'select'>;
@@ -116,6 +119,16 @@ export async function loadSaveReactionInput(db: Reader, profileId: string, inspi
   return { input, ground, voice: saveVoice(save), text: save.text, materials, savedAt: save.createdAt };
 }
 
+/** A dropped connection (Node's fetch reports it as a TypeError, usually
+    before the provider did any work) or a provider saying come back. At
+    worst one extra call is paid for. */
+export function transientReactionFailure(error: unknown): boolean {
+  if (error instanceof OpenRouterHttpError || error instanceof OpenAiHttpError || error instanceof AnthropicHttpError) {
+    return error.status === 429 || (error.status >= 500 && error.status <= 599);
+  }
+  return error instanceof TypeError && /fetch failed|network|ECONNRESET|socket/i.test(`${error.message} ${String((error as { cause?: unknown }).cause ?? '')}`);
+}
+
 const withSeason = (season: { en: string; ko: string } | null) => (season ? { season } : {});
 
 /** Everything a line rests on: the save's own material, and the excerpt of
@@ -143,10 +156,17 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
   const loaded = await loadSaveReactionInput(db, input.profileId, input.inspirationId, input.findEchoes);
   if (!loaded) return 'skipped';
   let result;
-  try { result = await provider.reactToSave(loaded.input); }
-  catch (error) {
-    console.warn('[save-reaction] no line; the bubble keeps "Saved"', { reason: error instanceof Error ? error.name : 'unknown' });
-    return 'failed';
+  /* A dropped connection or a provider's 429/5xx is asked once more, at
+     once: the line is the moment right after a save, and without this a
+     network blip loses it for good. A timeout is not asked again (the
+     person has already waited, and the paid work may have run). */
+  for (let attempt = 1; ; attempt += 1) {
+    try { result = await provider.reactToSave(loaded.input); break; }
+    catch (error) {
+      if (attempt === 1 && transientReactionFailure(error)) continue;
+      console.warn('[save-reaction] no line; the bubble keeps "Saved"', { reason: error instanceof Error ? error.name : 'unknown', attempts: attempt });
+      return 'failed';
+    }
   }
   const gated = gateSaveReaction(result, { ground: loaded.ground, voice: loaded.voice, preferredLocale: loaded.input.preferredLocale, recent: loaded.input.recent, echoes: loaded.input.echoes, earlierCount: loaded.input.earlierCount });
   if (!gated) return 'refused';
