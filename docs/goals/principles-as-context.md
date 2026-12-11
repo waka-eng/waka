@@ -75,6 +75,7 @@ than double stops.
 | Form S pipeline (`save`) | 372 (terra 156, sol 39, embedding 177) | terra 324,866 / 20,632; sol 109,864 / 11,794; embedding 8,533 | $0.77 | about $12.19 |
 | Form S judged (`save-judged`) | 63 (terra 27, sol 36) | terra 7,775 / 3,709; sol 60,142 / 3,242 | $0.18 | about $12.37 |
 | Form N re-judged twice (`now-rejudge2`, `now-rejudge3`) | 163 (terra 71, sol 92) | terra 23,445 / 9,563; sol 162,162 / 7,884 | $0.47 | about $12.84 |
+| Signals that gather, Phase 1 pipeline (`gather`) | 373 (terra 155, sol 48, embedding 170) | terra 331,519 / 21,271; sol 126,624 / 15,290; embedding 8,095 | $0.84 | about $13.68 |
 
 ## Phases
 
