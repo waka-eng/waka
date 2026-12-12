@@ -1,6 +1,6 @@
 # Goal: your principles are the best context you can give
 
-Status: halted at the thesis gate (2026-12-11). Best is still Form N: P against raw 8 wins, 1 loss, 3 ties (9 needed); against none 11 of 12. Form S (the save is the signal) failed both halves (3 / 0 / 6 against raw, 8 of 12 against none) and is not merged. Spent about $17.14 of $30. The next work is the instrument, not another form: one run per form on four personas cannot tell forms apart (ines went from 3 of 3 to no principle on the same saves).
+Status: halted at the thesis gate (2026-12-11). Best is still Form N: P against raw 8 wins, 1 loss, 3 ties (9 needed); against none 11 of 12. Form S (the save is the signal) failed both halves (3 / 0 / 6 against raw, 8 of 12 against none) and is not merged. Spent about $21.53 of $30. The next work is the instrument, not another form: one run per form on four personas cannot tell forms apart (ines went from 3 of 3 to no principle on the same saves).
 Branch: `claude/eager-dirac-1qwobd`
 Owner: the founder decides what counts as "more me" and says yes to each new surface; Claude builds and measures.
 Follows: `wow-insights.md` (its personas, judge and runner are reused here), `ambition-reading.md` (superseded in spirit: the founder, 2026-12-09, "ambition is just a different way of saying principle").
@@ -81,6 +81,12 @@ than double stops.
 | Fresh Form N, run b (`fresh-b`): void, the OpenAI account ran out of credits mid-pipeline | 377 + 74 | from each log's token line | $0.68 | about $16.01 |
 | Principles, not plans: grounding replay | 108 (sol) | 136,800 / 7,366 | $0.35 | about $16.36 |
 | Signals that gather, Phase 1K kin in shadow (`kin-shadow`) | 376 (terra 166, sol 46) | terra 333,609 / 20,976; sol 109,640 / 12,173 | $0.78 | about $17.14 |
+| Signals that gather, Phase 1C pipeline (`choices`) | 368 (terra 161, sol 35) | terra 336,575 / 21,781; sol 92,621 / 11,921 | $0.75 | about $17.89 |
+| Signals that gather, Phase 2 on 1C, judged three times (void: wrong form, see signals-that-gather log) | 253 (terra 108, sol 145) | terra 42,129 / 13,988; sol 251,244 / 12,308 | $0.74 | about $18.63 |
+| Signals that gather, Phase 4G pipeline (`gathered`) | 380 (terra 168, sol 40) | terra 337,739 / 21,640; sol 113,064 / 14,346 | $0.82 | about $19.45 |
+| Phase 4G judged three times without `--form=talk` (void) | 254 (terra 109, sol 145) | terra 48,474 / 14,610; sol 252,546 / 11,591 | $0.74 | about $20.19 |
+| Control: `fresh-a` contexts judged without `--form=talk` | 84 (terra 36, sol 48) | terra 18,516 / 4,884; sol 84,636 / 3,793 | $0.25 | about $20.44 |
+| `--form=talk` judgings: 4G three times, 1C three times (two cut short: no credits) | 430 | from each log's token line | $1.09 | about $21.53 |
 
 ## Phases
 
