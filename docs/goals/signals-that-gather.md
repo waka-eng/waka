@@ -1,6 +1,6 @@
 # Goal: signals that gather
 
-Status: halted (2026-12-11) at Phase 2. Phase 1C passed (signals as choices: 3 of 4 people gather a signal to three saves), but principles shrank and the thesis gate failed worse than dev (0 / 2 / 0 of 12 against raw). Not merged. The next lever is layer 4: principles count signals, not saves. See `## Log`.
+Status: blocked (2026-12-12): the OpenAI account has no credits. Phase 4G failed (one gathered signal grounding a principle: 6 / 6 / 6 of 12 against raw). Phase 1C's thesis gate is undecided: one valid judging passed (9 of 12), two were cut short. An earlier 1C fail was void (wrong eval form). See `## Log`.
 Branch: a new branch from `dev` when Phase 1 starts.
 Owner: the founder decides what a signal may say; Claude builds and measures.
 Follows: `principles-as-context.md` (its eval, personas and budget line are reused).
@@ -174,6 +174,32 @@ the words:
 
 If all pass, Phase 2 (the thesis gate) runs on this pipeline's contexts,
 judged three times.
+
+### Phase 4G. One gathered signal grounds a principle (spend, added 2026-12-12)
+
+The founder's go (2026-12-12), after Phase 1C: signals gathered, but the
+principle bar counted distinct signals (three), so gathering three saves
+into one signal took principles away. On top of Phase 1C's extraction, the
+ordinary principle bar now counts distinct SAVES behind the citing active
+signals (`PRINCIPLE_MIN_SAVES` = 3): one active signal is enough. The
+top-of-mind appearance, voice and grounding checks are unchanged; the
+two-save deed path is unchanged. The writer is told a signal seen in three
+or more captures may stand alone.
+
+Expected: one four-persona pipeline (about 380 calls, about $0.80, cap 450)
+and three judgings of its contexts (about 255 calls, about $0.75, cap 90
+each).
+
+**Gates**, written before the run:
+
+1. At least 3 of 4 personas hold a principle that cites an active signal.
+2. Every such principle is shown by the saves behind the signal it cites
+   (by hand, quoted in the log), and none is a plan (a course code, a
+   figure, a one-off task). One that fails, fails the phase.
+3. The thesis gate, read on three judgings: P against raw at least 9 of 12,
+   and P against none at least 10 of 12, each in at least 2 of the 3.
+
+If all pass, both changes (Phase 1C and 4G) merge to dev together.
 
 ### Phase 2. The thesis gate with the ordinary path open (spend)
 
@@ -383,3 +409,56 @@ The principles goal's Phase 2, unchanged: P beats raw in 9 of 12 and none in
   stand as the ground of a principle, beside the deed path. That changes
   what a principle rests on, so it is the founder's call.
   Running total about $18.63 of $30.
+- 2026-12-12. **Correction: the Phase 2 entry on 1C above is void.** Its
+  three judgings, and the first three of Phase 4G below, ran without
+  `--form=talk`, so P was the principles document alone against raw saves,
+  not what Talk reads (principles, the reading and the retrieved saves).
+  Every thesis judging in `principles-as-context.md` used `--form=talk`. A
+  control proves the form, not the principles, made the collapse: `fresh-a`'s
+  own stored contexts, judged the same wrong way today, scored 1 / 10 / 1
+  against raw (84 calls, about $0.25), where on `--form=talk` they scored
+  9 / 6 / 8. Also corrected: `fresh-a` ran at `bb19ffb`, on
+  `claude/reaching-principles`, whose principle writer carries Form N
+  ("what they reach for now"); its log calls that dev's code. The baseline
+  is Form N's, not dev's.
+- 2026-12-12. **Phase 2 on 1C, judged on `--form=talk`: incomplete.**
+  | Judging | P vs raw (win / loss / tie) | P vs none |
+  | --- | --- | --- |
+  | 1 | 9 / 2 / 1 | 12 / 0 / 0 |
+  | 2 | 3 / 1 / 1 of 5 judged | 5 / 0 / 0 of 5 judged |
+  | 3 | none judged | none judged |
+  Judgings 2 and 3 hit HTTP 429: the OpenAI account ran out of credits
+  ("You have no credits remaining"). One valid judging passes both halves;
+  the rule needs two of three, so 1C's thesis gate is **not yet decided**.
+  Two more complete judgings decide it (about 170 calls, about $0.50).
+- 2026-12-12. **Phase 4G: fail.** Pipeline `gathered` (380 calls of a cap
+  of 450: terra 168 calls, 337,739 in / 21,640 out; sol 40 calls, 113,064 in
+  / 14,346 out; about $0.82).
+  | Persona | Signals | Most evidence | Active | Principles |
+  | --- | --- | --- | --- | --- |
+  | maren | 21 | 2 | 0 | 2 |
+  | jiho | 17 | 2 | 0 | 1 |
+  | ines | 20 | 3 | 1 | 2 |
+  | rafa | 19 | 3 | 1 | 1 |
+  Gate 1, at least 3 of 4 holding a principle on an active signal: **1 of 4
+  (rafa). Fail.** ines's active signal ("Saving the look of tile in low
+  sunlight") was cited by no candidate. Gathering itself was 2 of 4 this run
+  (1C's run: 3 of 4), so one run of the pipeline moves it by a person.
+  Gate 2: rafa "Use your hands to communicate, with signs like “again” and
+  “heard, chef.”" rests on the ASL week 3 note ("Say it again with my
+  hands") and the rail drawing ("I taught the line the sign for heard"):
+  shown, not a plan. Pass.
+  Gate 3 on `--form=talk` (84 + 84 + 84 calls; about $0.74):
+  | Judging | P vs raw (win / loss / tie) | P vs none |
+  | --- | --- | --- |
+  | 1 | 6 / 3 / 3 | 11 / 0 / 1 |
+  | 2 | 6 / 4 / 2 | 11 / 1 / 0 |
+  | 3 | 6 / 2 / 4 | 11 / 0 / 1 |
+  Against raw, 6 in all three: **fail**; against none: pass.
+  **Reading.** Letting one gathered signal ground a principle did not make
+  better principles: only one person's principle came from a gathered
+  signal, and the score against raw sits at 6, under both 1C's one valid
+  judging (9) and the Form N baseline (9 / 6 / 8). The 4G code is not merged.
+  Spend this round: 4G pipeline $0.82, void judgings $0.74, control $0.25,
+  `--form=talk` judgings $1.09 (four complete, two cut short). Running total
+  about $21.53 of $30.
