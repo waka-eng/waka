@@ -1,6 +1,6 @@
 # Goal: your principles are the best context you can give
 
-Status: halted at the thesis gate (2026-12-11). Best is still Form N: P against raw 8 wins, 1 loss, 3 ties (9 needed); against none 11 of 12. Form S (the save is the signal) failed both halves (3 / 0 / 6 against raw, 8 of 12 against none) and is not merged. Spent about $21.53 of $30. The next work is the instrument, not another form: one run per form on four personas cannot tell forms apart (ines went from 3 of 3 to no principle on the same saves).
+Status: halted at the thesis gate (2026-12-11). Best is still Form N: P against raw 8 wins, 1 loss, 3 ties (9 needed); against none 11 of 12. Form S (the save is the signal) failed both halves (3 / 0 / 6 against raw, 8 of 12 against none) and is not merged. Spent about $22.26 of $30. The next work is the instrument, not another form: one run per form on four personas cannot tell forms apart (ines went from 3 of 3 to no principle on the same saves).
 Branch: `claude/eager-dirac-1qwobd`
 Owner: the founder decides what counts as "more me" and says yes to each new surface; Claude builds and measures.
 Follows: `wow-insights.md` (its personas, judge and runner are reused here), `ambition-reading.md` (superseded in spirit: the founder, 2026-12-09, "ambition is just a different way of saying principle").
@@ -87,6 +87,7 @@ than double stops.
 | Phase 4G judged three times without `--form=talk` (void) | 254 (terra 109, sol 145) | terra 48,474 / 14,610; sol 252,546 / 11,591 | $0.74 | about $20.19 |
 | Control: `fresh-a` contexts judged without `--form=talk` | 84 (terra 36, sol 48) | terra 18,516 / 4,884; sol 84,636 / 3,793 | $0.25 | about $20.44 |
 | `--form=talk` judgings: 4G three times, 1C three times (two cut short: no credits) | 430 | from each log's token line | $1.09 | about $21.53 |
+| 1C decided: two `--form=talk` judgings, plus one void (no `--personas`) | 288 (terra 126, sol 121) | from each log's token line | $0.73 | about $22.26 |
 
 ## Phases
 
