@@ -20,7 +20,9 @@
  * most relevant to each question, R those saves alone), --form=talk (P is what Talk's own
  * builder read for the question: principles, top of mind, retrieved saves; R those
  * saves alone; needs a run that recorded it), --budget=n (characters for
- * P and R alike; default P's own length).
+ * P and R alike; default P's own length), --embeddings=openai-remapped (as openai,
+ * cosines moved to 0.6c + 0.4), --history=long (each persona's saves plus about
+ * nine more months of them, test/fixtures/wow-personas/long-history/).
  *
  * SAFETY: as eval:wow. Localhost database only, its own schema, dropped at the
  * end; no env file; keys never printed; fake mode removes keys and replaces
@@ -98,7 +100,15 @@ type TalkSources = import('../../packages/api/src/lib/context-eval.js').TalkSour
 
 const requested = flag('personas')?.split(',').filter(Boolean);
 if (requested?.some(id => !personas.some(persona => persona.id === id))) refuse(`unknown persona; known: ${personas.map(p => p.id).join(', ')}`);
-const selected = requested ? personas.filter(persona => requested.includes(persona.id)) : [...personas];
+/* --history=long (principles-as-context, Phase 7): each persona's saves
+   followed by about nine more months of them (long-history/), most of them
+   ordinary life, so Talk must find the person in a year of saves rather than
+   twenty. */
+if (flag('history') && flag('history') !== 'long') refuse('--history may only be long');
+const { laterSaves } = await import('../../packages/api/test/fixtures/wow-personas/long-history/index.js');
+const chosen = requested ? personas.filter(persona => requested.includes(persona.id)) : [...personas];
+if (flag('history') === 'long' && chosen.some(persona => !laterSaves[persona.id])) refuse(`--history=long has saves for ${Object.keys(laterSaves).join(', ')} only`);
+const selected = flag('history') === 'long' ? chosen.map(persona => ({ ...persona, saves: [...persona.saves, ...laterSaves[persona.id]!] })) : chosen;
 const label = flag('label') ?? (live ? 'live' : 'fake');
 if (!/^[a-z0-9-]+$/u.test(label)) refuse('--label may use a to z, 0 to 9 and hyphens only');
 const pipelineOnly = flag('stop-after') === 'pipeline';
@@ -152,17 +162,27 @@ if (live) {
   /* --embeddings=openai: match saves into signals by meaning, as production
      does; hash matching only joins saves that share word stems, which starves
      signals of evidence and so starves principles. */
-  embeddingClient = flag('embeddings') === 'openai' ? {
+  /* --embeddings=openai-remapped (signals-that-gather, Phase 1C): the same
+     model, with every cosine c moved to 0.6c + 0.4 (a constant last
+     component of sqrt(0.4) on each unit vector of 767 dimensions scaled by
+     sqrt(0.6)), so the eval's 0.50 lands on production's 0.70 judge floor and
+     identical wording still scores 1. An instrument choice for the eval
+     only; production's numbers are untouched. */
+  const remapped = flag('embeddings') === 'openai-remapped';
+  embeddingClient = flag('embeddings') === 'openai' || remapped ? {
     model: 'context-eval-openai-proxy', dimensions: 768,
     async embed(input: string) {
       spend();
       const response = await fetch('https://api.openai.com/v1/embeddings', { method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
-        body: JSON.stringify({ model: 'text-embedding-3-small', input, dimensions: 768 }) });
+        body: JSON.stringify({ model: 'text-embedding-3-small', input, dimensions: remapped ? 767 : 768 }) });
       if (!response.ok) throw new Error(`embedding ${response.status}: ${(await response.text()).slice(0, 200)}`);
       const body = await response.json() as { data: Array<{ embedding: number[] }>; usage?: { total_tokens?: number } };
       embeddingTokens += body.usage?.total_tokens ?? 0;
-      return body.data[0]!.embedding;
+      const vector = body.data[0]!.embedding;
+      if (!remapped) return vector;
+      const norm = Math.hypot(...vector) || 1;
+      return [...vector.map(x => x / norm * Math.sqrt(0.6)), Math.sqrt(0.4)];
     } } : createFakeEmbeddingClient();
   /* The answerer is the everyday model; the judge the strongest. */
   /* A dropped connection or a provider 429/5xx is asked once more: a
@@ -192,7 +212,7 @@ if (live) {
      against a 0.70 judge floor), so signals gather less here than in
      production. The report says so, so its signal counts are not read as
      production's. */
-  pipelineName = `production provider (openai), embeddings: ${flag('embeddings') === 'openai' ? 'openai text-embedding-3-small (NOT production\'s gemini-embedding-001: signal gathering here understates production)' : 'hash'}; answerer terra, judge sol`;
+  pipelineName = `production provider (openai), embeddings: ${flag('embeddings') === 'openai' ? 'openai text-embedding-3-small (NOT production\'s gemini-embedding-001: signal gathering here understates production)' : remapped ? 'openai text-embedding-3-small, cosines remapped to 0.6c + 0.4 (eval-only, Phase 1C)' : 'hash'}; answerer terra, judge sol`;
 } else {
   provider = createFakeModelProvider();
   embeddingClient = createFakeEmbeddingClient();
@@ -243,6 +263,13 @@ try {
       notes.push(`signals ${pipeline.signals.length}, active ${active}, most evidence ${most}`);
       const [profile] = await database.sql`SELECT p.id FROM profiles p JOIN accounts a ON a.id = p.account_id WHERE a.email = ${`${persona.id}@reading-eval.test`}`;
       const profileId = profile!.id as string;
+      /* Signals as choices (signals-that-gather, Phase 1C): every statement as
+         written, and each signal on two or more saves with the saves it cites,
+         to read the gates by hand. */
+      const written = await database.sql`SELECT s.statement, count(ev.id)::int AS n FROM signals s JOIN signal_evidence ev ON ev.signal_id = s.id WHERE s.profile_id = ${profileId} GROUP BY s.id, s.statement ORDER BY n DESC, s.statement`;
+      for (const row of written) notes.push(`signal ${row.n}: "${row.statement}"`);
+      const cited = await database.sql`SELECT s.statement, left(regexp_replace(i.text, '\\s+', ' ', 'g'), 140) AS save FROM signals s JOIN signal_evidence ev ON ev.signal_id = s.id JOIN inspirations i ON i.id = ev.inspiration_id WHERE s.profile_id = ${profileId} AND s.id IN (SELECT signal_id FROM signal_evidence GROUP BY signal_id HAVING count(*) >= 2) ORDER BY s.statement, i.created_at`;
+      for (const row of cited) notes.push(`  cites "${row.statement}" <= "${row.save}"`);
       const last = [...persona.saves].sort((a, b) => b.at.localeCompare(a.at))[0]!;
       try {
         /* Live, a refresh follows each save, so deed principles arrive one at
