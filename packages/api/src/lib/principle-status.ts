@@ -6,7 +6,7 @@ import { loadPrincipleMaterial } from "./principle-generation.js";
 import { enqueueRefreshPrinciples, enqueueTopOfMindRefresh, recoverPendingSignalSupport, STALE_LOCK_SECONDS, wakeCommittedBackgroundJobs } from "./queue.js";
 import { FIRST_PRINCIPLE_SIGNAL_COUNT, isDirectFirstPrinciple, deedPrincipleOpen } from './first-principle-evidence.js';
 import { personalPrincipleSupportCurrent } from './personal-output.js';
-import { PRINCIPLE_MIN_SIGNALS } from './principle-generation.js';
+import { PRINCIPLE_MIN_SAVES } from './principle-generation.js';
 import { loadSignalSupportWorkState } from './signal-support-state.js';
 
 type Database = ReturnType<typeof getDb>;
@@ -69,7 +69,7 @@ export async function loadPrincipleStatus(db: Db, profileId: string) {
   const [servedFirst]=!material.mode&&material.firstPrincipleId
     ?await db.select({direct:isDirectFirstPrinciple()}).from(principles)
       .where(and(eq(principles.profileId,profileId),eq(principles.id,material.firstPrincipleId),
-        personalPrincipleSupportCurrent(profileId,PRINCIPLE_MIN_SIGNALS)))
+        personalPrincipleSupportCurrent(profileId,PRINCIPLE_MIN_SAVES)))
     :[];
   const liveSince = Date.now() - STALE_LOCK_SECONDS * 1000;
   const phase = support.active ? support.latestClaimAt >= liveSince ? 'processing' : 'pending' : support.failed ? 'failed' : servedFirst ? 'ready' : !material.eligibility.eligible ? "waiting"

@@ -1,6 +1,6 @@
 # Goal: signals that gather
 
-Status: halted (2026-12-11) at Phase 2. Phase 1C passed (signals as choices: 3 of 4 people gather a signal to three saves), but principles shrank and the thesis gate failed worse than dev (0 / 2 / 0 of 12 against raw). Not merged. The next lever is layer 4: principles count signals, not saves. See `## Log`.
+Status: Phase 4G running (2026-12-12): one gathered signal may ground a principle, at the founder's word. Phase 1C passed and its thesis gate failed; see `## Log`.
 Branch: a new branch from `dev` when Phase 1 starts.
 Owner: the founder decides what a signal may say; Claude builds and measures.
 Follows: `principles-as-context.md` (its eval, personas and budget line are reused).
@@ -174,6 +174,32 @@ the words:
 
 If all pass, Phase 2 (the thesis gate) runs on this pipeline's contexts,
 judged three times.
+
+### Phase 4G. One gathered signal grounds a principle (spend, added 2026-12-12)
+
+The founder's go (2026-12-12), after Phase 1C: signals gathered, but the
+principle bar counted distinct signals (three), so gathering three saves
+into one signal took principles away. On top of Phase 1C's extraction, the
+ordinary principle bar now counts distinct SAVES behind the citing active
+signals (`PRINCIPLE_MIN_SAVES` = 3): one active signal is enough. The
+top-of-mind appearance, voice and grounding checks are unchanged; the
+two-save deed path is unchanged. The writer is told a signal seen in three
+or more captures may stand alone.
+
+Expected: one four-persona pipeline (about 380 calls, about $0.80, cap 450)
+and three judgings of its contexts (about 255 calls, about $0.75, cap 90
+each).
+
+**Gates**, written before the run:
+
+1. At least 3 of 4 personas hold a principle that cites an active signal.
+2. Every such principle is shown by the saves behind the signal it cites
+   (by hand, quoted in the log), and none is a plan (a course code, a
+   figure, a one-off task). One that fails, fails the phase.
+3. The thesis gate, read on three judgings: P against raw at least 9 of 12,
+   and P against none at least 10 of 12, each in at least 2 of the 3.
+
+If all pass, both changes (Phase 1C and 4G) merge to dev together.
 
 ### Phase 2. The thesis gate with the ordinary path open (spend)
 

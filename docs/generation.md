@@ -1669,11 +1669,14 @@ qualifies.
    project name is deleted; otherwise it is a rule → evidence.
 2. **Directive** — prescribes the next choice; a fact about the person is a
    signal, not a principle.
-3. **Evidence** — cites at least `PRINCIPLE_MIN_SIGNALS` (3) distinct
-   signals with distinct statements from this profile's own history; duplicate
-   wording under multiple IDs does not clear the count. Case, whitespace and
-   Unicode compatibility variants count once, including on eligibility checks,
-   reads, promotion and support-loss maintenance. Uncited virtue is a horoscope.
+3. **Evidence** — cites active signals from this profile's own history that
+   together rest on at least `PRINCIPLE_MIN_SAVES` (3) distinct saves. One
+   active signal is enough: it already rests on three saves of one choice
+   (signals-that-gather, Phase 4G, 2026-12-12; before, three distinct
+   signals were required, and gathering saves into one signal took
+   principles away). A save behind several citing signals counts once,
+   including on eligibility checks, reads, promotion and support-loss
+   maintenance. Uncited virtue is a horoscope.
 4. **Support** — evidence spanning at least `PRINCIPLE_MIN_SPAN_DAYS` (0)
    days and selected into at least `PRINCIPLE_MIN_TOM_APPEARANCES` (1)
    top-of-mind versions. Both computed over the UNION of the citing signals — the
@@ -2050,7 +2053,7 @@ The authoritative values. Machine-checked against code — see
 
 | Constant | Value | One line |
 |---|---|---|
-| `PRINCIPLE_MIN_SIGNALS` | 3 | Distinct citing signals for ordinary generation |
+| `PRINCIPLE_MIN_SAVES` | 3 | Distinct saves behind the citing active signals for ordinary generation; one active signal (already three saves) is enough |
 | `PRINCIPLE_MIN_SPAN_DAYS` | 0 | Initial principles require evidence, without a calendar wait |
 | `PRINCIPLE_MIN_TOM_APPEARANCES` | 1 | Distinct top-of-mind versions citing the signals |
 | `PRINCIPLE_MAX_STATEMENT_LENGTH` | 200 | A principle is a directive, not an essay |

@@ -371,8 +371,25 @@ describe("principles across personal profiles", () => {
     expect(row.statement).toBe("My own words");
   });
 
-  it('does not count duplicate wording under different IDs as distinct patterns',async()=>{
+  /* ONE GATHERED SIGNAL IS ENOUGH (Phase 4G): an active signal already
+     rests on three saves of one choice, so it can ground a principle alone. */
+  it('mints a principle on one active signal resting on three saves',async()=>{
     const profileId=await person(),ids=await material(profileId,[profileId]);
+    const result=await refreshPrinciplesForProfile({profileId},{db:t.db as never,modelProvider:{...provider,
+      distillPrinciples:async()=>({candidates:[{statement:'Prefer small, reversible experiments.',type:'maxim' as const,citedSignalIds:[ids[0]!]}]})}});
+    expect(result).toMatchObject({minted:1});
+    const [row]=await t.sql`SELECT count(*)::int AS n FROM principle_signals WHERE profile_id=${profileId}`;
+    expect(row!.n).toBe(1);
+  });
+
+  /* SAVES, NOT SIGNALS (Phase 4G): the bar counts the saves behind the
+     citing signals, so copies of one pattern standing on one save are one
+     save, however many IDs carry the wording. */
+  it('does not count one save behind duplicate wording under different IDs as more support',async()=>{
+    const profileId=await person(),ids=await material(profileId,[profileId]);
+    const [shared]=await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${profileId},${`One save behind every copy. ${SAVE_WORDS}`}) RETURNING id`;
+    await t.sql`DELETE FROM signal_evidence WHERE signal_id IN ${t.sql(ids)}`;
+    for(const id of ids)await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id) VALUES (${profileId},${profileId},${id},${shared!.id})`;
     await t.sql`UPDATE signals SET statement='The same repeated wording.' WHERE id IN ${t.sql(ids)}`;
     await t.sql`UPDATE signal_evidence e SET statement_revision=s.statement_revision FROM signals s WHERE s.id=e.signal_id AND s.profile_id=${profileId}`;
     await t.sql`UPDATE top_of_mind_entry_signals c SET statement_revision=s.statement_revision FROM signals s WHERE s.id=c.signal_id AND s.profile_id=${profileId}`;

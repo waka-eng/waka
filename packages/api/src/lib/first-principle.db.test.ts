@@ -416,12 +416,18 @@ it('keeps ordinary prompt bytes and limits only the first-mode parser',()=>{
   // Changed on purpose 2026-11-28 (phase 5): the person's own nouns, no horoscope, no dashes.
   // Changed on purpose 2026-12-06 (audit P0-5): a grounded trade-off replaces the blanket ban.
   // Changed on purpose 2026-12-09 (goal principles-as-context): a criticized choice supports its opposite.
-  expect(createHash('sha256').update(PRINCIPLE_DISTILL_SYSTEM_INSTRUCTION).digest('hex')).toBe('6c76cfacecf52672503a0017aa26a7fe3ed564348699c91a5f089d9b2b539561');
+  // Changed on purpose 2026-12-12 (signals-that-gather, Phase 4G): one signal on three saves may ground a rule.
+  expect(createHash('sha256').update(PRINCIPLE_DISTILL_SYSTEM_INSTRUCTION).digest('hex')).toBe('01eb05a67fd4547f07e7ddf3f4e7e7ec9d9ae29fdaf76028bc5f157062498ead');
   expect(principleDistillInstruction({preferredLocale:"en-US",firstPrinciple:true})).toContain('A Top of Mind reading is not required');
   expect(principleDistillInstruction({preferredLocale:"en-US",firstPrinciple:true,ordinaryAvailable:true})).toContain('Prefer an ordinary candidate');
   const ordinary=candidate(['a','b','c']),pair=candidate(['a','b']);
   expect(parseDistilledPrinciples({candidates:[ordinary,pair,pair]},{firstPrinciple:true}).candidates).toEqual([pair]);
   expect(parseDistilledPrinciples({candidates:[ordinary,pair]},{firstPrinciple:true,ordinaryAvailable:true}).candidates).toEqual([ordinary,pair]);
+  /* with the ordinary path open, one citation may stand alone (an active signal
+     on three saves); the generator decides which signals those are */
+  const single=candidate(['a']);
+  expect(parseDistilledPrinciples({candidates:[single]},{firstPrinciple:true,ordinaryAvailable:true}).candidates).toEqual([single]);
+  expect(parseDistilledPrinciples({candidates:[single]},{firstPrinciple:true}).candidates).toEqual([]);
 });
 
 async function ordinaryEvidence(profileId:string,directSource?:string) {
@@ -449,18 +455,22 @@ it.each([
   {ordinarySupported:true,direct:true},{ordinarySupported:false,direct:true},
 ])('prefers an ordinary candidate when supported=$ordinarySupported (direct fallback=$direct)',async ({ordinarySupported,direct})=>{
   const directSource='When scheduling projects, I prefer to start with a short trial.';
-  const a=await actor(),ids=await ordinaryEvidence(a.id,direct?directSource:undefined);
+  const a=await actor(),ids=await ordinaryEvidence(a.id);
+  /* The two-save fallback stands on emerging signals: any active signal
+     already rests on three saves, so citing one makes a candidate ordinary
+     (Phase 4G). */
+  const emerging=[await seed(a.id,statements[0]!,direct?directSource:choices[0]!),await seed(a.id,statements[1]!,choices[1]!)].map(row=>row.signal);
   const ordinary='Keep time in reserve before promising more work.';
   const fallback=direct?directSource:directive;
   let proposed=0,checked=0;
   const provider=model(async input=>{
     proposed++;
     expect([input.firstPrinciple,input.ordinaryAvailable]).toEqual([true,true]);
-    if (!direct) return {candidates:[candidate(ids,ordinary),candidate(ids.slice(0,2))]};
+    if (!direct) return {candidates:[candidate(ids,ordinary),candidate(emerging)]};
     const source=input.firstSaveExcerpts?.find(row=>row.text===directSource);
-    expect(source?.signalIds).toEqual([ids[0]]);
+    expect(source?.signalIds).toEqual([emerging[0]]);
     return {candidates:[
-      {...candidate([ids[0]!],fallback),directEvidence:{sourceNumber:source!.sourceNumber!,quote:directSource}},
+      {...candidate([emerging[0]!],fallback),directEvidence:{sourceNumber:source!.sourceNumber!,quote:directSource}},
       candidate(ids,ordinary),
     ]};
   },async input=>{

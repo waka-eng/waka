@@ -1691,10 +1691,12 @@ Five tests. Propose a candidate only when ALL hold:
 2. Directive: it prescribes the next choice ("prefer X over Y", "before X,
    require Y") — never a description of the person. Second-person facts like
    "You keep choosing..." are the INPUT patterns, not the output.
-3. Evidence: cite the ids of the signals it generalizes — at least three
-   DISTINCT signals with distinct statements from the provided list, and
-   only ids from that list. Duplicate wording under different IDs is one
-   pattern, not additional support for a new rule.
+3. Evidence: cite the ids of the signals it generalizes, only ids from the
+   provided list. A signal seen in three or more captures is already a
+   choice the person made again and again: one such signal is enough when
+   the rule says that choice. Cite more only when each supports the same
+   rule. Duplicate wording under different IDs is one pattern, not
+   additional support for a new rule.
 4. Supported: the cited signals must have capture evidence and collectively
    appear in at least one top-of-mind version. Months of history are not
    required for an initial read. Prefer repeated choices across distinct
@@ -1711,9 +1713,9 @@ Five tests. Propose a candidate only when ALL hold:
 Never echo a current entry verbatim or produce another descriptive summary.
 The distinction is PURPOSE, not a new theme: Top of Mind describes current
 attention; a Principle guides the next choice. A shared theme already being
-in the reading is expected, not a reason to abstain. When at least three
-distinct signals support one repeated choice rule across contexts, propose
-that rule even on the first pass. Dates are capture dates, not necessarily
+in the reading is expected, not a reason to abstain. When a signal seen in
+three or more captures, or several signals together, show one repeated
+choice, propose that rule even on the first pass. Dates are capture dates, not necessarily
 the dates of the experiences: a same-day span alone is not disqualifying.
 An evidence span of zero is not a reason to reject explicit repeated choices
 across different contexts. Evaluate the statements, not a required age or a
@@ -1724,7 +1726,7 @@ This does not turn one originating event or copied external advice into
 independent choices; those remain insufficient.
 Current entries are context, not independent evidence. Cite only signals
 that actually support this particular rule; do not combine unrelated themes
-or add irrelevant citations to reach three.
+or add irrelevant citations.
 
 State what the rule beats, when the person's own material shows it. Name the
 option it is chosen over only when it is visible in the cited saves or
@@ -1815,8 +1817,8 @@ default nor a choice made in two or more saves of what they did.
 export const FIRST_PRINCIPLE_DISTILL_SYSTEM_INSTRUCTION =
   FIRST_PRINCIPLE_DISTILL_RULE + '\nOffer at most one candidate.';
 const FIRST_OR_ORDINARY_PRINCIPLE_DISTILL_SYSTEM_INSTRUCTION = `
-Apply the following ordinary rules only to ordinary candidates with three or
-more citations. Prefer an ordinary candidate when its cited evidence supports
+Apply the following ordinary rules only to ordinary candidates: ones whose
+cited signals together rest on three or more captures. Prefer an ordinary candidate when its cited evidence supports
 it. Then consider at most one first-Principle fallback using only the separate
 first-Principle rule below.
 
@@ -1906,7 +1908,9 @@ export function parseDistilledPrinciples(payload: unknown, input?: Pick<DistillP
     const direct = input?.firstPrinciple ? (item as { directEvidence?: unknown }).directEvidence : undefined;
     const proof = direct === undefined ? undefined : firstPrincipleDirectEvidence.safeParse(direct);
     if (input?.firstPrinciple && (new Set(cited).size!==cited.length ||
-      (proof ? !proof.success||cited.length!==1 : cited.length<2||(!input.ordinaryAvailable&&cited.length!==2)))) return [];
+      /* with the ordinary path open, one signal on three saves may stand
+         alone; the generator checks which signals those are */
+      (proof ? !proof.success||cited.length!==1 : input.ordinaryAvailable ? cited.length<1 : cited.length!==2))) return [];
     /* the trade-off: kept as given when present, so the gate can judge it;
        an absent key (an older reply) stays absent */
     const contrast = (key: 'over' | 'unless') => {

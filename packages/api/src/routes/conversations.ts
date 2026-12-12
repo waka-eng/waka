@@ -16,7 +16,7 @@ import {wakeCommittedBackgroundJobs} from '../lib/queue.js';
 import {measurePerformanceStage} from '../lib/performance-stages.js';
 import {createConversationApiTiming} from '../lib/conversation-timing.js';
 import {personalPrincipleReadable} from '../lib/personal-output.js';
-import {PRINCIPLE_MIN_SIGNALS} from '../lib/principle-generation.js';
+import {PRINCIPLE_MIN_SAVES} from '../lib/principle-generation.js';
 import {ConversationAttachmentError,MAX_MESSAGE_ATTACHMENTS,conversationAttachmentKeys,linkMessageAttachments,readMessageAttachments} from '../lib/conversation-attachments.js';
 import {sweepAttachmentObjects,type DeleteAttachmentObjects} from '../lib/attachment-sweep.js';
 
@@ -63,7 +63,7 @@ async function readConversation(db:Reader,profileId:string,id:string,window?:Mes
   const start=window?messageWindowStart(row.revision,window):1;
   const messages=await db.select().from(conversationMessages).where(and(eq(conversationMessages.profileId,profileId),eq(conversationMessages.conversationId,id),gte(conversationMessages.position,start))).orderBy(asc(conversationMessages.position)).limit(CONVERSATION_LIMITS.messages);
   const [initialPrinciple]=row.initialPrincipleId?await db.select({id:principles.id,statement:principles.statement,state:principles.state}).from(principles)
-    .where(and(eq(principles.profileId,profileId),eq(principles.id,row.initialPrincipleId),personalPrincipleReadable(profileId,PRINCIPLE_MIN_SIGNALS))):[];
+    .where(and(eq(principles.profileId,profileId),eq(principles.id,row.initialPrincipleId),personalPrincipleReadable(profileId,PRINCIPLE_MIN_SAVES))):[];
   /* The chip above the composer: which keep this conversation is pointed at.
    * Trimmed to 120 characters because that is this route's one and only text
    * budget for a label — `GET /` previews a thread with
@@ -204,7 +204,7 @@ export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMid
       }
       const [count]=await tx.select({n:sql<number>`count(*)::int`}).from(conversations).where(and(eq(conversations.profileId,profileId),isNull(conversations.deletedAt)));
       if(count.n>=CONVERSATION_LIMITS.conversations)throw new ConversationError('Conversation limit reached. Delete an old conversation first.',429,'conversation_limit_reached');
-      if(input.data.principleId){const [source]=await tx.select({id:principles.id}).from(principles).where(and(eq(principles.profileId,profileId),eq(principles.id,input.data.principleId),personalPrincipleReadable(profileId,PRINCIPLE_MIN_SIGNALS)));if(!source)throw new ConversationError('This principle is not available.',404);}
+      if(input.data.principleId){const [source]=await tx.select({id:principles.id}).from(principles).where(and(eq(principles.profileId,profileId),eq(principles.id,input.data.principleId),personalPrincipleReadable(profileId,PRINCIPLE_MIN_SAVES)));if(!source)throw new ConversationError('This principle is not available.',404);}
       if(input.data.inspirationId)await requireOwnedInspiration(tx,profileId,input.data.inspirationId);
       if(input.data.opening&&!(await resolveConversationOpening(tx,profileId,input.data.opening,{display:false}))?.available)throw new ConversationError('This opening changed or is no longer available.',409,'conversation_opening_unavailable');
       const first=input.data.firstMessage;

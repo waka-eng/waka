@@ -19,7 +19,6 @@ import { profilePrincipleHistory, profiles, signals } from "./db/index.js";
 import { getDb } from "./lib/db.js";
 import { safeErrorDiagnostic } from "./lib/error-diagnostics.js";
 import { FIRST_PRINCIPLE_SIGNAL_COUNT, deedPrincipleOpen } from "./lib/first-principle-evidence.js";
-import { PRINCIPLE_MIN_SIGNALS } from "./lib/principle-generation.js";
 import {
   enqueueTendSignalGarden,
   runBackgroundJobWorker,
@@ -70,7 +69,8 @@ async function runNightlyRefresh() {
       await enqueueTendSignalGarden(row.profileId, weekKey);
     }
     const firstPossible = row.firstAvailable && Number(row.standing) >= FIRST_PRINCIPLE_SIGNAL_COUNT;
-    if (!firstPossible && Number(row.actives) < PRINCIPLE_MIN_SIGNALS) continue;
+    /* one active signal already rests on PRINCIPLE_MIN_SAVES saves */
+    if (!firstPossible && Number(row.actives) < 1) continue;
     await requestPrincipleRefresh(db, row.profileId);
     enqueued += 1;
   }

@@ -69,8 +69,13 @@ type WakaTx = Parameters<Parameters<WakaDb["transaction"]>[0]>[0];
 // them (drift-locked in Phase 6 of the goal), tuned only with real data.
 // ---------------------------------------------------------------------------
 
-/** Distinct citing signals a principle must rest on. */
-export const PRINCIPLE_MIN_SIGNALS = 3;
+/** Distinct saves behind a principle's citing active signals. Saves, not
+    signals (signals-that-gather, Phase 4G, founder's go 2026-12-12): once a
+    second save joins a signal on the same choice, three saves gather into
+    ONE active signal, and counting signals made that gathering take
+    principles away. An active signal already rests on three saves, so one
+    can ground a principle; the top-of-mind and grounding bars still hold. */
+export const PRINCIPLE_MIN_SAVES = 3;
 
 /** No calendar wait for an initial principle; evidence is still required. */
 export const PRINCIPLE_MIN_SPAN_DAYS = 0;
@@ -104,7 +109,7 @@ function bar(name: "SPAN" | "SIGNALS" | "TOM"): number {
   return name === "SPAN"
     ? PRINCIPLE_MIN_SPAN_DAYS
     : name === "SIGNALS"
-      ? PRINCIPLE_MIN_SIGNALS
+      ? PRINCIPLE_MIN_SAVES
       : PRINCIPLE_MIN_TOM_APPEARANCES;
 }
 
@@ -130,6 +135,8 @@ export interface CitationEvidence {
 export interface EligibilityVerdict {
   eligible: boolean;
   distinctSignals: number;
+  /** Distinct saves behind the citing signals: what the bar counts. */
+  distinctSaves: number;
   spanDays: number;
   tomAppearances: number;
 }
@@ -149,6 +156,11 @@ export function computeCitationEligibility(
   const distinctSignals = Math.min(new Set(citations.map(row=>row.signalId)).size,
     new Set(citations.map((row) => row.statement.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase())).size);
 
+  /* A save shared by two citing signals counts once; a signal whose saves
+     are not identified counts its independent evidence. */
+  const distinctSaves = new Set(citations.flatMap(row => row.inspirationIds ?? [])).size
+    + citations.filter(row => row.inspirationIds === undefined).reduce((sum, row) => sum + row.evidenceAt.length, 0);
+
   const times = citations
     .flatMap((row) => row.evidenceAt)
     .map((date) => date.getTime())
@@ -160,11 +172,13 @@ export function computeCitationEligibility(
 
   return {
     eligible:
-      distinctSignals >= bar("SIGNALS") &&
+      distinctSignals >= 1 &&
+      distinctSaves >= bar("SIGNALS") &&
       citations.every((row) => row.evidenceAt.some((at) => at <= now)) &&
       spanDays >= bar("SPAN") &&
       tomAppearances >= bar("TOM"),
     distinctSignals,
+    distinctSaves,
     spanDays,
     tomAppearances,
   };
@@ -365,7 +379,7 @@ export async function loadPrincipleMaterial(db: WakaDb | WakaTx, profileId: stri
   return { activeSignals,evidence,groupProfile,firstSignals,firstPrincipleId:profile?.firstPrincipleId??null,deedMints:profile?.deedMints??0,
     mode:first?'first' as const:ordinary.eligible?'ordinary' as const:null,ordinaryAvailable:ordinary.eligible,
     preferredLocale:profile?.preferredLocale??'en-US',
-    eligibility:first&&!ordinary.eligible?{eligible:true,distinctSignals:FIRST_PRINCIPLE_SIGNAL_COUNT,spanDays:0,tomAppearances:0}:ordinary };
+    eligibility:first&&!ordinary.eligible?{eligible:true,distinctSignals:FIRST_PRINCIPLE_SIGNAL_COUNT,distinctSaves:FIRST_PRINCIPLE_SIGNAL_COUNT,spanDays:0,tomAppearances:0}:ordinary };
 }
 
 type FirstPrincipleExcerpt = Awaited<ReturnType<typeof loadFirstPrincipleExcerpts>>[number];
@@ -544,7 +558,7 @@ export async function refreshPrinciplesForProfile(
   const preferredLocale = normalizeSupportedLocale(profileRow?.preferredLocale);
 
   const existing = await db
-    .select({ ...getTableColumns(principles), supportCurrent: personalPrincipleSupportCurrent(input.profileId, PRINCIPLE_MIN_SIGNALS) })
+    .select({ ...getTableColumns(principles), supportCurrent: personalPrincipleSupportCurrent(input.profileId, PRINCIPLE_MIN_SAVES) })
     .from(principles)
     .where(eq(principles.profileId, input.profileId)).orderBy(asc(principles.rank),asc(principles.id));
 
@@ -913,7 +927,7 @@ export async function refreshPrinciplesForProfile(
       if(useFirst){
         const [confirmed]=await tx.select({id:principles.id}).from(principles).where(and(
           eq(principles.id,row!.id),eq(principles.profileId,input.profileId),
-          personalPrincipleSupportCurrent(input.profileId,PRINCIPLE_MIN_SIGNALS)));
+          personalPrincipleSupportCurrent(input.profileId,PRINCIPLE_MIN_SAVES)));
         if(!confirmed)throw new Error('First Principle support changed before publication');
       }
       // The chain begins at birth — the machine's sentence every later
@@ -992,7 +1006,7 @@ export async function promoteIfDemonstrated(
   // Three surviving links cannot silently repair a fourth withdrawn link.
   const [current] = await db
     .select({ state: principles.state, unsupportedAt: principles.unsupportedAt, first:usesFirstPrincipleBar(profileId),
-      supportCurrent:personalPrincipleSupportCurrent(profileId,PRINCIPLE_MIN_SIGNALS) })
+      supportCurrent:personalPrincipleSupportCurrent(profileId,PRINCIPLE_MIN_SAVES) })
     .from(principles)
     .where(and(eq(principles.id, principleId),eq(principles.profileId,profileId)))
     .limit(1);
@@ -1019,7 +1033,7 @@ export async function promoteIfDemonstrated(
       unsupportedAt: null, heldSince: now, updatedAt: now,
     })
     .where(and(eq(principles.id, principleId), eq(principles.profileId, profileId),
-      personalPrincipleSupportCurrent(profileId,PRINCIPLE_MIN_SIGNALS),
+      personalPrincipleSupportCurrent(profileId,PRINCIPLE_MIN_SAVES),
       or(eq(principles.state, "aspirational"), isNotNull(principles.unsupportedAt))))
     .returning({ id: principles.id });
   return updated.length > 0;
@@ -1062,7 +1076,7 @@ export async function reconcilePrinciplesAfterSignalLoss(
       // Read standing under the row lock: a committed human edit must be
       // observed before deciding whether automatic deletion is allowed.
       const [row] = await tx
-        .select({...getTableColumns(principles),first:usesFirstPrincipleBar(input.profileId),supportCurrent:personalPrincipleSupportCurrent(input.profileId,PRINCIPLE_MIN_SIGNALS)})
+        .select({...getTableColumns(principles),first:usesFirstPrincipleBar(input.profileId),supportCurrent:personalPrincipleSupportCurrent(input.profileId,PRINCIPLE_MIN_SAVES)})
         .from(principles)
         .where(and(eq(principles.id, principleId), eq(principles.profileId, input.profileId)))
         .for("update")

@@ -202,7 +202,7 @@ async function main(): Promise<void> {
       WAIT FOR THE BAR THE SERVER ACTUALLY USES, NOT A COPY OF THE PRODUCTION
       CONSTANT.
 
-      This waited for three active signals because `PRINCIPLE_MIN_SIGNALS` is
+      This waited for three active signals because `PRINCIPLE_MIN_SAVES` is
       3 — and then the stack it is talking to has that bar OVERRIDDEN, which
       is the only reason this step can run at all. So the harness was holding
       out for a condition stricter than the one being tested, and whether it

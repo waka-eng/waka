@@ -63,16 +63,17 @@ export function personalEntryReadable(profileId: string) {
     OR ${personalEntrySupportCurrent(profileId)})`;
 }
 
-export function personalPrincipleSupportCurrent(profileId: string, minimumSignals: number) {
-  // Separate IDs with the same normalized wording are still one pattern.
+export function personalPrincipleSupportCurrent(profileId: string, minimumSaves: number) {
+  // Saves, not signals: one active signal resting on three saves is enough
+  // (PRINCIPLE_MIN_SAVES); a save behind two citing signals counts once.
   const first = usesFirstPrincipleBar(profileId);
   const direct = isDirectFirstPrinciple();
   return sql<boolean>`((CASE WHEN ${direct} THEN ${first} AND (SELECT count(*) FROM principle_signals pc
       WHERE pc.principle_id=${principles.id} AND pc.profile_id=${profileId}::uuid) = 1
     WHEN ${first} THEN ${firstPrincipleCitationsIndependent(profileId)}
-    ELSE (SELECT count(DISTINCT lower(btrim(regexp_replace(normalize(signals.statement, NFKC), '[[:space:]]+', ' ', 'g'))))
-      FROM principle_signals ps JOIN signals ON signals.id=ps.signal_id
-      WHERE ps.principle_id = "principles"."id") >= ${minimumSignals} END)
+    ELSE (SELECT count(DISTINCT e.inspiration_id)
+      FROM principle_signals ps JOIN signal_evidence e ON e.signal_id=ps.signal_id AND e.profile_id=ps.profile_id
+      WHERE ps.principle_id = "principles"."id") >= ${minimumSaves} END)
     AND NOT EXISTS (SELECT 1 FROM principle_signals ps LEFT JOIN signals ON signals.id = ps.signal_id
       WHERE ps.principle_id = "principles"."id" AND ((${personalSignalReadable(profileId)}) IS NOT TRUE
         OR (NOT ${first} AND signals.status <> 'active')
@@ -81,9 +82,9 @@ export function personalPrincipleSupportCurrent(profileId: string, minimumSignal
         OR (${citationBodyCurrent('ps', 'principles', 'principle_statement_revision', 'statement_revision')}) IS NOT TRUE)))`;
 }
 
-export function personalPrincipleReadable(profileId: string, minimumSignals: number) {
+export function personalPrincipleReadable(profileId: string, minimumSaves: number) {
   return sql`(${principles.lockedAt} IS NOT NULL OR ${principles.origin} = 'declared'
-    OR ${personalPrincipleSupportCurrent(profileId, minimumSignals)})`;
+    OR ${personalPrincipleSupportCurrent(profileId, minimumSaves)})`;
 }
 
 interface EntryForProjection {

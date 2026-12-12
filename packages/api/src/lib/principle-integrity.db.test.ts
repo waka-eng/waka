@@ -152,8 +152,13 @@ it('does not silently discard a withdrawn fourth citation to promote or retain a
   expect(await reconcilePrinciplesAfterSignalLoss(t.db as never,{profileId:f.profileId,signalIds:[retired.id]})).toEqual({demoted:[],removed:[held]});
 });
 
-it('counts repeated wording once in eligibility, promotion, reads and support-loss maintenance',async()=>{
+/* SAVES, NOT SIGNALS (Phase 4G): duplicate-worded signals standing on one
+   shared save are one save in every path that reads support. */
+it('counts one save behind repeated wording once in eligibility, promotion, reads and support-loss maintenance',async()=>{
   const f=await fixture();
+  const [shared]=await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${f.profileId},'One save behind every copy: small reversible trials') RETURNING id`;
+  await t.sql`DELETE FROM signal_evidence WHERE signal_id IN ${t.sql(f.ids)}`;
+  for(const id of f.ids)await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id) VALUES(${f.profileId},${f.profileId},${id},${shared!.id})`;
   for(let i=0;i<f.ids.length;i++)await t.sql`UPDATE signals SET statement=${['Same choice','  same   choice  ','ＳＡＭＥ choice'][i]!} WHERE id=${f.ids[i]!}`;
   await t.sql`UPDATE signal_evidence e SET statement_revision=s.statement_revision FROM signals s WHERE s.id=e.signal_id AND s.profile_id=${f.profileId}`;
   await t.sql`UPDATE top_of_mind_entry_signals c SET statement_revision=s.statement_revision FROM signals s WHERE s.id=c.signal_id AND s.profile_id=${f.profileId}`;

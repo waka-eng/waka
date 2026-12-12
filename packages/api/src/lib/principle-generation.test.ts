@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import {
   computeCitationEligibility,
   nextRank,
-  PRINCIPLE_MIN_SIGNALS,
+  PRINCIPLE_MIN_SAVES,
   PRINCIPLE_MIN_SPAN_DAYS,
   PRINCIPLE_MIN_TOM_APPEARANCES,
   promoteDecision,
@@ -54,14 +54,23 @@ describe("the longevity bar", () => {
     expect(verdict.spanDays).toBeCloseTo(60, 5);
   });
 
-  it("fails on too few distinct signals, whatever their depth", () => {
-    // Two signals with abundant evidence and versions — depth is not breadth.
+  /* SAVES, NOT SIGNALS (signals-that-gather, Phase 4G): an active signal
+     already rests on three saves, so one is enough; what is counted is the
+     saves behind the citing signals, and a shared save counts once. */
+  it("passes one signal resting on three saves", () => {
+    const one = [{ ...citation("s1", [30, 20, 10], ["v1"]), inspirationIds: ["a", "b", "c"] }];
+    expect(computeCitationEligibility(one, NOW)).toMatchObject({ eligible: true, distinctSignals: 1, distinctSaves: 3 });
+  });
+
+  it("fails on fewer than three saves, however many signals cite them", () => {
     const set = [
-      citation("s1", [90, 60, 30, 0], ["v1", "v2", "v3"]),
-      citation("s2", [80, 45, 10], ["v4", "v5", "v6"]),
+      { ...citation("s1", [30, 20], ["v1"]), inspirationIds: ["a", "b"] },
+      { ...citation("s2", [25, 15], ["v2"]), inspirationIds: ["a", "b"] },
+      { ...citation("s3", [12, 2], ["v3"]), inspirationIds: ["b"] },
     ];
     const verdict = computeCitationEligibility(set, NOW);
-    expect(verdict.distinctSignals).toBe(2);
+    expect(verdict.distinctSignals).toBe(3);
+    expect(verdict.distinctSaves).toBe(2);
     expect(verdict.eligible).toBe(false);
   });
 
@@ -77,8 +86,9 @@ describe("the longevity bar", () => {
   });
 
   it('counts normalized duplicate statements once even when their IDs differ',()=>{
-    const set=clearingSet().map((row,index)=>({...row,statement:['Same choice','  same   choice  ','ＳＡＭＥ choice'][index]!}));
-    expect(computeCitationEligibility(set,NOW)).toMatchObject({distinctSignals:1,eligible:false});
+    /* the same save behind three duplicate-worded signals is one save */
+    const set=clearingSet().map((row,index)=>({...row,statement:['Same choice','  same   choice  ','ＳＡＭＥ choice'][index]!,inspirationIds:['a']}));
+    expect(computeCitationEligibility(set,NOW)).toMatchObject({distinctSignals:1,distinctSaves:1,eligible:false});
   });
 
   it("fails without enough top-of-mind survivals", () => {
@@ -116,7 +126,7 @@ describe("the longevity bar", () => {
   });
 
   it("keeps the bars ordered sanely, whatever the tuning", () => {
-    expect(PRINCIPLE_MIN_SIGNALS).toBeGreaterThan(0);
+    expect(PRINCIPLE_MIN_SAVES).toBeGreaterThan(0);
     expect(PRINCIPLE_MIN_SPAN_DAYS).toBe(0);
     expect(PRINCIPLE_MIN_TOM_APPEARANCES).toBeGreaterThan(0);
   });
