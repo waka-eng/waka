@@ -1,6 +1,6 @@
 # Goal: signals that gather
 
-Status: blocked (2026-12-12): the OpenAI account has no credits. Phase 4G failed (one gathered signal grounding a principle: 6 / 6 / 6 of 12 against raw). Phase 1C's thesis gate is undecided: one valid judging passed (9 of 12), two were cut short. An earlier 1C fail was void (wrong eval form). See `## Log`.
+Status: halted (2026-12-12). Phase 1C fails its thesis gate on `--form=talk` (against raw 9 / 6 / 6 of 12; 9 needed in two of three) and Phase 4G failed (6 / 6 / 6). Signals now gather as choices, but neither change makes principles better context than the saves. Neither is merged. See `## Log`.
 Branch: a new branch from `dev` when Phase 1 starts.
 Owner: the founder decides what a signal may say; Claude builds and measures.
 Follows: `principles-as-context.md` (its eval, personas and budget line are reused).
@@ -462,3 +462,26 @@ The principles goal's Phase 2, unchanged: P beats raw in 9 of 12 and none in
   Spend this round: 4G pipeline $0.82, void judgings $0.74, control $0.25,
   `--form=talk` judgings $1.09 (four complete, two cut short). Running total
   about $21.53 of $30.
+- 2026-12-12. **Phase 2 on 1C, decided on `--form=talk`: fail.** With credit
+  restored, two complete judgings of the same contexts
+  (`choices-2026-12-11T07-26-04-101Z.json`, personas maren, jiho, rafa, ines;
+  84 calls each: terra 36 calls, 10,361 in / 4,820 and 4,971 out; sol 48
+  calls, 84,392 and 84,774 in / 3,937 and 4,246 out; about $0.50):
+  | Judging | P vs raw (win / loss / tie) | P vs none |
+  | --- | --- | --- |
+  | 1 (`choices-talk1`) | 9 / 2 / 1 | 12 / 0 / 0 |
+  | 4 (`choices-talk6`) | 6 / 4 / 2 | 11 / 1 / 0 |
+  | 5 (`choices-talk7`) | 6 / 3 / 3 | 10 / 1 / 1 |
+  Against raw, 9 needed in two of three: reached once. **Fail.** Against
+  none: pass in all three. The cut-short judgings 2 and 3 are not counted.
+  A judging labelled `choices-talk4` is void: it ran without `--personas`, so
+  it rebuilt four other people's pipelines and hit its 120-call cap after 6
+  of 24 comparisons (120 calls: terra 54, 84,775 in / 8,643 out; sol 25,
+  39,364 in / 2,483 out; about $0.23). `choices-talk5` was stopped before it
+  judged anything.
+  **Reading.** Writing signals as choices does what Phase 1C asked of it:
+  saves gather into signals. But one principle per person, built on them,
+  is not better context than the same length of raw saves (6 of 12 twice,
+  as with 4G and as with Form N's 6 in its middle judging). The 1C code stays
+  on `claude/signals-as-choices`, not merged. Spend this round about $0.73;
+  running total about $22.26 of $30.
