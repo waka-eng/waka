@@ -210,6 +210,79 @@ does not drop:
 - **The no's**: a no paired with a kept yes supplies the "over Y" of a
   principle.
 
+### Phase 7. A year of saves (spend; added 2026-12-12)
+
+The founder's go (2026-12-12), after both recipes of the signals goal failed:
+test the case principles exist for. With about twenty saves a person, the
+saves Talk retrieves already hold most of the person, and principles only
+repeat them. A real person who has used WAKA for a year has hundreds of
+saves, most of them ordinary life; retrieval must then find them among
+groceries and recipes, and a principle is the person said in one line.
+
+What changes: only the history. Four personas (maren, jiho, ines, rafa)
+each gain 45 saves over the following nine months
+(`packages/api/test/fixtures/wow-personas/long-history/`): about 32 ordinary
+life, about 13 that show the same truths again in new situations, none that
+adds a truth or decides a context question. Dev's own pipeline and principle
+code, `--embeddings=openai-remapped`, `--history=long`, judged on
+`--form=talk` exactly as before. No product code changes.
+
+Expected, from the 1C run (76 saves, 368 calls, $0.75) and the talk
+judgings (84 calls, about $0.25 each, the judge reading every save):
+
+- Pipeline: about 255 saves, about 1,250 calls, about $2.80. Cap 1,500 calls.
+- Three `--form=talk` judgings: 84 calls each; the judge reads three times as
+  many saves, so about $0.55 each, $1.65 in all. Cap 120 calls each.
+- In all about $4.45; the goal's running total would reach about $26.70 of
+  $30. Stop if the running total would pass $29, or any run passes twice its
+  estimate.
+
+**Gates**, written before the run:
+
+1. **Instrument.** At least 3 of 4 personas hold a principle after the
+   pipeline. Fewer: the comparison is void, not a verdict on principles, and
+   is recorded as such.
+2. **Thesis, a year in** (the same bar as Phase 2, on `--form=talk`): P beats
+   raw at least 9 of 12 AND P beats nothing at least 10 of 12, each in at
+   least 2 of 3 judgings. Pass: principles are the better context once a
+   person has a year of saves, and Phase 4 (Talk decides from your
+   principles) is open. Fail: principles are not better context than
+   retrieved saves even a year in, and their worth is to be shown to the
+   person (the founder's own "that's me" check), not as machine context.
+
+The short-history numbers on these four personas, for reading the result
+beside: Form N 9 / 6 / 8 against raw; 1C 9 / 6 / 6; 4G 6 / 6 / 6.
+
+### Phase 8. Real people say whether their principles are true (no spend; founder-run)
+
+The model judge reads truths a writer invented; whether a principle lands as
+"that's me" can only be said by the person it is about. Nothing needs
+building: a principle already takes **True / Partly / Not true** in the app,
+and `packages/api/scripts/weekly-seen-report.ts` counts those verdicts
+("Verdicts on what WAKA said", row `principle`).
+
+Protocol, run by the founder:
+
+1. Recruit 5 to 8 people who are not on the team and do not know how
+   principles are made. Each saves anything that moves them, as they
+   would, for two weeks. No coaching on what to save.
+2. When a person has at least one principle, they open it and mark each
+   principle True, Partly or Not true, alone, without being told what a good
+   one looks like.
+3. Then one spoken question, its answer written down word for word: "If an
+   AI you use read only this page, would it know you better than if it read
+   your saves?"
+4. Read the week with
+   `DB_CONNECTION_URL=<read-only production url> npx tsx packages/api/scripts/weekly-seen-report.ts --to <day after the last verdict>`
+   and log the `principle` row and every spoken answer here.
+
+**Gate**, written before any verdict: at least 5 people reach a principle
+and mark it. Of their principle verdicts, at least 60% True and at most 20%
+Not true. Below either: principles do not yet land as the person, whatever
+the model judge says, and that is the first thing to fix. Fewer than 5
+people reaching a principle in two weeks is its own finding (principles come
+too slowly to matter) and is logged as such.
+
 ## Log
 
 - 2026-12-09. Goal written. Already built before it: `principles.md` with
