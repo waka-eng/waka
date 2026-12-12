@@ -251,12 +251,12 @@ describe('actual Dynamo request protocol and exact operation budget',()=>{
     await expect(work).rejects.toThrow(/^monitor_/);expect(send).toHaveBeenCalledTimes(1);
   });
   it.each([undefined,'wrong-mode'])('handler fails closed on missing/wrong send gate %s before storage or network',async marker=>{
-    vi.stubEnv('WAKA_STAGE','production');vi.stubEnv('AWS_REGION','us-west-2');vi.stubEnv('MONITOR_ACCOUNT',account);vi.stubEnv('MONITOR_SEND_GATE',marker);
+    vi.spyOn(Date,'now').mockReturnValue(now);vi.stubEnv('WAKA_STAGE','production');vi.stubEnv('AWS_REGION','us-west-2');vi.stubEnv('MONITOR_ACCOUNT',account);vi.stubEnv('MONITOR_SEND_GATE',marker);
     const send=vi.spyOn(DynamoDBClient.prototype,'send'),fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);vi.spyOn(console,'warn').mockImplementation(()=>{});
     await expect(handler(event())).rejects.toThrow('monitor_send_gate_invalid');expect(send).not.toHaveBeenCalled();expect(fetcher).not.toHaveBeenCalled();
   });
   it('actual handler with exact guard reaches the six-request protocol using synthetic transport only',async()=>{
-    vi.stubEnv('WAKA_STAGE','production');vi.stubEnv('AWS_REGION','us-west-2');vi.stubEnv('MONITOR_ACCOUNT',account);vi.stubEnv('MONITOR_SEND_GATE',SEND_GATE);vi.stubEnv('WAKA_DISCORD_WEBHOOK_URL',destination);vi.stubEnv('MONITOR_TABLE','local-fixture');
+    vi.spyOn(Date,'now').mockReturnValue(now);vi.stubEnv('WAKA_STAGE','production');vi.stubEnv('AWS_REGION','us-west-2');vi.stubEnv('MONITOR_ACCOUNT',account);vi.stubEnv('MONITOR_SEND_GATE',SEND_GATE);vi.stubEnv('WAKA_DISCORD_WEBHOOK_URL',destination);vi.stubEnv('MONITOR_TABLE','local-fixture');
     const requests=adapterTransport(),fetcher=vi.fn(async()=>new Response(null,{status:200}));vi.stubGlobal('fetch',fetcher);
     await handler(event());expect(requests).toHaveLength(6);expect(fetcher).toHaveBeenCalledTimes(1);expect(SEND_LEASE_MS).toBe(30000);
   });
