@@ -1,6 +1,6 @@
 # Goal: your principles are the best context you can give
 
-Status: halted at the thesis gate (2026-12-11). Best is still Form N: P against raw 8 wins, 1 loss, 3 ties (9 needed); against none 11 of 12. Form S (the save is the signal) failed both halves (3 / 0 / 6 against raw, 8 of 12 against none) and is not merged. Spent about $22.26 of $30. The next work is the instrument, not another form: one run per form on four personas cannot tell forms apart (ines went from 3 of 3 to no principle on the same saves).
+Status: halted at the thesis gate, a year in (2026-12-12). Phase 7: with about 63 saves a person over sixteen months, Talk's context with principles beats the same retrieved saves alone 5 / 7 / 5 of 12 (9 needed) and beats nothing 11 / 11 / 11. Principles are good context but not better context than the saves, short history or long. Phase 8 (real people mark their principles) is the founder's to run. Spent about $25.80 of $30.
 Branch: `claude/eager-dirac-1qwobd`
 Owner: the founder decides what counts as "more me" and says yes to each new surface; Claude builds and measures.
 Follows: `wow-insights.md` (its personas, judge and runner are reused here), `ambition-reading.md` (superseded in spirit: the founder, 2026-12-09, "ambition is just a different way of saying principle").
@@ -88,6 +88,8 @@ than double stops.
 | Control: `fresh-a` contexts judged without `--form=talk` | 84 (terra 36, sol 48) | terra 18,516 / 4,884; sol 84,636 / 3,793 | $0.25 | about $20.44 |
 | `--form=talk` judgings: 4G three times, 1C three times (two cut short: no credits) | 430 | from each log's token line | $1.09 | about $21.53 |
 | 1C decided: two `--form=talk` judgings, plus one void (no `--personas`) | 288 (terra 126, sol 121) | from each log's token line | $0.73 | about $22.26 |
+| Phase 7 pipeline: a year of saves, four personas | 1,049 (terra 552, sol 44, rest embeddings) | terra 1,245,508 / 56,214; sol 129,282 / 16,336 | $1.95 | about $24.21 |
+| Phase 7: three `--form=talk` judgings | 252 (terra 108, sol 144) | terra 43,197 / 14,795; sol 678,600 / 13,171 | $1.59 | about $25.80 |
 
 ## Phases
 
@@ -999,3 +1001,44 @@ too slowly to matter) and is logged as such.
   near the top (the first entry in about one ranking in five), never which
   signals are offered. No change made. Cost: none.
   Running total about $17.14 of $30.
+- 2026-12-12. **Phase 7: a year of saves. Gate 1 passes; the thesis fails.**
+  Pipeline `year` (`--history=long`, 254 saves: maren 63, jiho 62, ines 64,
+  rafa 65; 1,049 calls of a cap of 1,500; about $1.95, estimate $2.80):
+  | Persona | Signals | Most evidence | Active | Principles |
+  | --- | --- | --- | --- | --- |
+  | maren | 38 | 2 | 0 | 2 |
+  | jiho | 42 | 2 | 0 | 1 |
+  | ines | 57 | 3 | 1 | 1 |
+  | rafa | 47 | 2 | 0 | 2 |
+  The principles, as written:
+  - maren: "Stay with people, like holding a baby in the rocking chair, over
+    fixing things for them." / "After nights, spend time in the boat shed
+    with the cedar planks and the radio on low."
+  - jiho: "도마나 호두나무 협탁처럼, 내 손으로 하나씩 만들어 간다."
+  - ines: "Handle the family's tax and financial aid paperwork, including
+    tía's estimated payments and Mateo's FAFSA." (a duty, close to a plan)
+  - rafa: "Choose a seat with people to one side, like the end seat at
+    Dana's or the booth with Joel on your right." / "Say it with my hands,
+    like “again” in ASL and “heard” on the line."
+  Gate 1, at least 3 of 4 holding a principle: **4 of 4. Pass.** Even over a
+  year, signals barely gather on dev's extraction (most evidence 2 or 3, one
+  active signal in four people); every principle came by the first-principle
+  path.
+  Gate 2 on `--form=talk` (84 calls each; about $0.53 each, estimate $0.55):
+  | Judging | P vs raw (win / loss / tie) | P vs none |
+  | --- | --- | --- |
+  | 1 | 5 / 2 / 5 | 11 / 0 / 1 |
+  | 2 | 7 / 2 / 3 | 11 / 0 / 1 |
+  | 3 | 5 / 3 / 4 | 11 / 0 / 1 |
+  Against raw, 9 needed in two of three: never. **Fail.** Against none: pass
+  in all three.
+  **Reading.** A year of saves did not open a gap. P loses rarely (2 or 3 of
+  12) but mostly ties: with Talk's retrieval, the saves that bear on a
+  question are found among a year of ordinary ones, and the principles add
+  little beside them. Short history on the same four (Form N 9 / 6 / 8, 1C
+  9 / 6 / 6) and a year (5 / 7 / 5) sit in the same band. The claim that
+  principles are the *best* context is not supported; the claim that what
+  WAKA knows of a person makes an AI's answers better is, at 11 of 12 every
+  time. What remains open is whether the person reads their principle as
+  themselves: Phase 8, real people. Spend this phase about $3.54; running
+  total about $25.80 of $30.
