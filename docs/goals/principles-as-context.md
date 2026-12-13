@@ -255,6 +255,32 @@ judgings (84 calls, about $0.25 each, the judge reading every save):
 The short-history numbers on these four personas, for reading the result
 beside: Form N 9 / 6 / 8 against raw; 1C 9 / 6 / 6; 4G 6 / 6 / 6.
 
+### Phase 7b. The writer refuses duties and settled traits (spend; added 2026-12-13)
+
+From `docs/craft/stronger-principles.md`: two of the five causes of loss are
+in the writer's own wording (a duty carried for others written as a
+principle; a choice still being learned written as settled). Branch
+`claude/stronger-principles` adds both rules to the distill instructions.
+Everything else exactly as Phase 7: the same year of saves, the same flags.
+
+Expected: pipeline about 1,050 calls, about $1.95 (cap 1,500); three
+`--form=talk` judgings, 84 calls and about $0.53 each (cap 120). Then, only
+if the running total is under $29.50, one judging with no `--form` (the
+principles page alone against raw at the same length; cap 84). The goal's
+budget is spent with this phase.
+
+**Gates**, written before the run:
+
+1. **Instrument.** At least 3 of 4 personas hold a principle.
+2. **The rule holds.** Read by hand: no principle is a duty carried for
+   others, and none states as settled a choice the cited saves show still
+   new.
+3. **Thesis, a year in.** As Phase 7: P beats raw at least 9 of 12 AND
+   beats nothing at least 10 of 12, each in at least 2 of 3 judgings. Pass:
+   the writer change merges to dev. Fail with gate 2 passing: the change
+   still merges only if it does not lower P against raw below Phase 7
+   (5 / 7 / 5), since it removes a known harm; otherwise it is not merged.
+
 ### Phase 8. Real people say whether their principles are true (no spend; founder-run)
 
 The model judge reads truths a writer invented; whether a principle lands as
