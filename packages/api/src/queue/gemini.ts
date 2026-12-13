@@ -1693,6 +1693,9 @@ Five tests. Propose a candidate only when ALL hold:
    an explicit time/project limit to manufacture one. A choice the person
    criticizes, regrets, or says they want to stop supports its opposite,
    never itself, however often the signals show it.
+   An obligation is not a choice either: paperwork, bills or chores they
+   carry for others are not their rule when the saves show them putting off
+   something they want for themselves to carry it.
 5. Never completes: anything that could be finished or checked off is a goal,
    not a principle. Do not propose it.
 
@@ -1723,6 +1726,11 @@ passed-over option, set over to null and keep the rule one-sided. Never
 invent an alternative, a cost, an exception or a motive, and never use a
 default most people would take as the alternative. Set unless only when a
 cited save shows the exception, otherwise null.
+
+When the newest cited saves show the choice still new to them, or the old
+pull still there, say so in the statement ("more and more, X over Y",
+"learning to X rather than Y"); never write a choice they are still making
+as a settled trait.
 
 Do not restate a principle the person already holds (the standing set is
 provided). Zero candidates is a correct answer when no shared choice rule
@@ -1765,6 +1773,11 @@ not the choice. Use the person's own words for the choice where a save
 says it. A choice the person criticizes, regrets, or says they want to stop
 is not their default, however often they make it: "I keep fixing things for
 people instead of just being there" supports being there, never fixing.
+An obligation is not their default either: paperwork, bills or chores they
+keep doing for others are not a Principle when their saves show them putting
+off something they want for themselves to do it. When the choice is still
+new to them, or the old pull is still in their saves, say so ("learning to
+stay with people rather than fix things"), never as a settled trait.
 A shared subject
 is not a shared choice: two saves about boats are not a Principle; two saves
 where they chose to stay with someone rather than fix something are. An
