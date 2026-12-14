@@ -1,6 +1,6 @@
 # Goal: your principles are the best context you can give
 
-Status: Phase 7c passes the thesis gate (2026-12-14): a portrait of at most seven lines, written once from a year of saves, beats the newest raw saves at the same length 11 / 10 / 9 of 12 and beats nothing 12 / 12 / 12. The first form to pass. Principles beside Talk's saves still hold at 6 / 6 / 6 (Phase 7b, merged). Phase 8 (real people) is the founder's to run. About $31.51 of $35 spent.
+Status: Phase 7d fails its gate (2026-12-14): inside Talk, the portrait in place of principles beat the retrieved saves alone 6 / 9 / 7 of 12 (needs 9 in 2 of 3). Phase 7c passes: a portrait of at most seven lines, written once from a year of saves, beats the newest raw saves at the same length 11 / 10 / 9 and nothing 12 / 12 / 12, the first form to pass. So the portrait is the better compact context to hand over; inside Talk, retrieval already carries what it adds. Phase 8 (real people) is the founder's to run. About $33.18 of $35 spent.
 Branch: `claude/eager-dirac-1qwobd`
 Owner: the founder decides what counts as "more me" and says yes to each new surface; Claude builds and measures.
 Follows: `wow-insights.md` (its personas, judge and runner are reused here), `ambition-reading.md` (superseded in spirit: the founder, 2026-12-09, "ambition is just a different way of saying principle").
@@ -93,6 +93,7 @@ than double stops.
 | Phase 7b pipeline: the stronger writer, a year of saves | 1,060 (terra 556, sol 43, rest embeddings) | terra 1,252,045 / 56,697; sol 131,268 / 14,235 | $1.94 | about $27.74 |
 | Phase 7b: three `--form=talk` judgings and one alone | 336 (terra 144, sol 192) | terra 58,677 / 19,616; sol 903,406 / 17,899 | $2.14 | about $29.88 |
 | Phase 7c: three `--form=portrait` judgings | 264 (terra 120, sol 144) | terra 80,622 / 16,540; sol 677,910 / 11,354 | $1.63 | about $31.51 |
+| Phase 7d: three `--form=talk-portrait` judgings | 264 (terra 120, sol 144) | terra 95,869 / 17,933; sol 680,226 / 12,327 | $1.67 | about $33.18 |
 
 ## Phases
 
@@ -1186,3 +1187,21 @@ too slowly to matter) and is logged as such.
   that reads the truths may favour description; real people (Phase 8) are
   the check that does not share that bias; (3) a portrait carries numbers
   and names, which is fine as context for an AI but is not copy for the app.
+- 2026-12-14. **Phase 7d: the portrait inside Talk. Fail.** Contexts of
+  `strong`, `--history=long --form=talk-portrait`: P is the portrait in
+  place of principles, with top of mind and the retrieved saves unchanged; R
+  is the retrieved saves alone at P's length. Each judging wrote its own
+  portraits (88 calls each; about $0.56 each):
+  | Judging | P vs retrieved saves (win / loss / tie) | vs none |
+  | --- | --- | --- |
+  | 1 | 6 / 2 / 4 | 12 / 0 / 0 |
+  | 2 | 9 / 1 / 2 | 12 / 0 / 0 |
+  | 3 | 7 / 2 / 3 | 12 / 0 / 0 |
+  At least 9 against the retrieved saves in only 1 of 3: **fail**, under
+  the rule written before the run. Losses are few (1 to 2 of 12); most of
+  what does not win ties. Against principles in the same seat (Phase 7b:
+  6 / 6 / 6) the portrait reads as better, but not by enough to clear the
+  bar. **Reading.** The portrait is the better compact context to hand
+  over (Phase 7c). Inside Talk, the saves retrieved for each question
+  already carry most of what it adds. Talk keeps its context as it is; a
+  portrait layer stays the founder's call, with Phase 8 as the check.
