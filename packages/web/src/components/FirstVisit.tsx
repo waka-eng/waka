@@ -1,7 +1,17 @@
 /**
- * ═══ THE FIRST VISIT: THE EXPERIENCE FIRST, THE ACCOUNT LAST ═══════════
+ * ═══ THE FIRST VISIT: HELLO, THEN THE ACCOUNT, THEN THE FIRST SAVE ═════
  *
- * Founder, 2026-11-29: "it's such a standard login experience ... it
+ * Founder, 2026-12-14, reversing the order below: "we should make people
+ * create an account first because they might not have something that's
+ * stuck with them like right now ... let's just do the intro and then the
+ * first save ... should come after they create an account." So the visit
+ * is the greeting, then one sheet that makes the account, with "I already
+ * have an account" on it, and the first save happens at home, where every
+ * later one does. A guest still exists for the length of that sheet (the
+ * passkey, Google and Apple keeps all attach to one); a guest who saved
+ * under the old order keeps those saves, shown on the sheet.
+ *
+ * Founder, 2026-11-29 (the order this replaced): "it's such a standard login experience ... it
  * requires them to create an account even before they know what they're
  * getting themselves into." Board "First visit" (a. new person, b.
  * returning, c. desktop), built as drawn, with its caveats answered:
@@ -25,9 +35,8 @@
  *
  * The material is the dreamy pass's (`material.css`, `motion.css`): the
  * creature's own light, no grain, the home bar's pill and pebbles, home's
- * bubble. Motion only answers the person: a save lands as a mote of light
- * and a flare on the creature, a sheet rises when it is asked for, and
- * nothing moves while nobody does.
+ * bubble. Motion only answers the person: a sheet rises when it is asked
+ * for, and nothing moves while nobody does.
  */
 import { browserSupportsWebAuthn } from '@simplewebauthn/browser';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -37,20 +46,17 @@ import { Companion } from './Companion';
 import { DialogSurface } from './DialogSurface';
 import { googleLoginUrl, oauthErrorMessageKey } from './GoogleSignIn';
 import { AppleMark, appleErrorMessageKey, appleLoginUrl, useAppleWay } from './AppleSignIn';
-import { HomeActionIcon } from './HomeActionIcon';
 import { SignupAdmission } from './SignupAdmission';
 import { SayBubble } from './onboarding/SayBubble';
 import { SurfaceHeader } from './SurfaceHeader';
 import { PasskeyMark } from './PasskeyMark';
 import {
-  ApiError, beginGuest, createInspiration, fetchInspirationPage, fetchSaveReaction, keepWithPassword, markReactionSaid,
-  presignAttachment, registerPasskey, signInWithPasskey, updateGuestProfile, uploadToPresignedUrl,
+  ApiError, beginGuest, fetchInspirationPage, keepWithPassword,
+  registerPasskey, signInWithPasskey, updateGuestProfile,
   type ApiViewer, type FirstVisitConfiguration,
 } from '../lib/api';
 import { useAuth } from '../lib/auth-context';
-import { keepErrorKey, moteSpots, PASSKEY_LABEL, PASSKEY_WAIT, passkeyFlavor, REMEMBER_EVERY, saveLabel, writtenSave } from '../lib/first-visit';
-import { inspectInspirationPhoto, PHOTO_ACCEPT, PhotoRefused } from '../lib/inspiration-photo';
-import { reactionLooks } from '../lib/kept-bubble';
+import { keepErrorKey, moteSpots, PASSKEY_LABEL, PASSKEY_WAIT, passkeyFlavor, saveLabel } from '../lib/first-visit';
 import { applyDocumentLocale, formatMessage, t, writeStoredLocale, type MessageKey, type SupportedLocale } from '../lib/locales';
 import { resolveRedirect } from '../lib/sign-in-destination';
 import { useMediaQuery } from '../lib/use-media-query';
@@ -58,11 +64,10 @@ import { useMediaQuery } from '../lib/use-media-query';
 type Ready = Extract<FirstVisitConfiguration, { enabled: true }>;
 type Act = { label: string; onPress: () => void };
 type Line = { id: number; text: string; acts?: Act[] };
-type SheetName = 'write' | 'keep' | 'keep-password' | 'ways' | 'password' | 'waiting';
+type SheetName = 'keep' | 'keep-password' | 'ways' | 'password' | 'waiting';
 type Saved = { id: string; label: string };
 
 const WIDE = '(min-width: 720px)';
-const REMEMBER_AFTER_MS = 2_600;
 
 export function FirstVisit({ config, locale: startLocale }: { config: Ready; locale: SupportedLocale }): JSX.Element {
   const navigate = useNavigate();
@@ -76,8 +81,7 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
   const [begun, setBegun] = useState(Boolean(account?.guest));
   const [checking, setChecking] = useState(false);
   const [saves, setSavesState] = useState<Saved[]>([]);
-  /* Read by lines asked for later (the ask to remember), so they see the
-     saves as they are then, not as they were when the save was made. */
+  /* Saves a guest made under the old order, shown on the sheet. */
   const savesRef = useRef<Saved[]>([]);
   const setSaves = (next: Saved[] | ((now: Saved[]) => Saved[])) => {
     const value = typeof next === 'function' ? next(savesRef.current) : next;
@@ -85,18 +89,13 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
   };
   const [sheet, setSheet] = useState<SheetName | null>(null);
   const [busy, setBusy] = useState(false);
-  const [flare, setFlare] = useState(0);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [draft, setDraft] = useState('');
   const [sheetError, setSheetError] = useState<string | null>(null);
   const lineSeq = useRef(0);
-  const saveSeq = useRef(0);
-  const timers = useRef<number[]>([]);
   const alive = useRef(true);
-  useEffect(() => () => { alive.current = false; timers.current.forEach((id) => window.clearTimeout(id)); }, []);
-  const later = (run: () => void, ms: number) => { timers.current.push(window.setTimeout(() => { if (alive.current) run(); }, ms)); };
+  useEffect(() => () => { alive.current = false; }, []);
 
   const [line, setLineState] = useState<Line | null>(null);
   const speak = useCallback((text: string, acts?: Act[]) => setLineState({ id: ++lineSeq.current, text, ...(acts ? { acts } : {}) }), []);
@@ -106,21 +105,18 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
   const apple = useAppleWay() === true;
   const flavor = useMemo(() => passkeyFlavor(typeof navigator === 'undefined' ? '' : navigator.userAgent), []);
   const turnstile = config.admission.mode === 'turnstile';
-  /* With the first visit switched off, a guest can still keep what it
-     saved, and cannot save more. */
-  const atLimit = saves.length >= config.limits.saves || !config.saving;
 
   const finish = useCallback((viewer: ApiViewer) => {
     adoptViewer(viewer);
     navigate(resolveRedirect(location, viewer.account.id), { replace: true });
   }, [adoptViewer, location, navigate]);
 
-  const askToRemember = useCallback(() => {
-    speak(say('firstVisitRemember'), [
-      { label: say('firstVisitRememberYes'), onPress: () => { setSheetError(null); setSheet('keep'); } },
-      ...(config.saving && savesRef.current.length < config.limits.saves ? [{ label: say('firstVisitRememberNotYet'), onPress: () => speak(say('firstVisitMore')) }] : []),
-    ]);
-  }, [config.limits.saves, config.saving, say, speak]);
+  /* The one sheet that makes the account, opened with a line saying what
+     comes after it. */
+  const askToKeep = useCallback(() => {
+    setSheetError(null); setSheet('keep');
+    speak(say('firstVisitAccountFirst'));
+  }, [say, speak]);
 
   /* ═══ WHERE THE VISIT STANDS WHEN THE PAGE OPENS ═══════════════════════
      A Google round trip that came back refused, a guest who reloaded, or
@@ -144,8 +140,8 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
         if (!alive.current) return;
         const restored = page.inspirations.slice().reverse().map((row) => ({ id: row.id, label: saveLabel(row.textPreview, say('worldBarKeepScreenshot')) }));
         setSaves(restored);
-        if (!error) { if (restored.length >= REMEMBER_EVERY || !config.saving) askToRemember(); else speak(say('firstVisitAsk')); }
-      }).catch(() => { if (!error) speak(say('firstVisitAsk')); });
+        if (!error) askToKeep();
+      }).catch(() => { if (!error) askToKeep(); });
     } else if (!error) {
       speak(say('firstVisitHello'), [{ label: say('firstVisitShowMe'), onPress: () => showMe() }]);
     }
@@ -158,76 +154,16 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
       const viewer = await beginGuest(locale);
       adoptViewer(viewer);
       setBegun(true);
-      speak(say('firstVisitAsk'));
+      askToKeep();
     } catch (reason) {
       const code = reason instanceof ApiError ? reason.code : undefined;
       speak(say(code === 'guest_capacity' || code === 'signup_capacity' ? 'firstVisitBusy'
         : code?.startsWith('signup_') ? 'signupVerificationUnavailable' : reason instanceof ApiError && reason.status === 0 ? 'loginNetworkError' : 'firstVisitSaveFailed'));
     } finally { setChecking(false); }
-  }, [adoptViewer, locale, say, speak]);
+  }, [adoptViewer, askToKeep, locale, say, speak]);
   const showMe = () => {
-    if (turnstile) { setChecking(true); speak(say('firstVisitAsk')); return; }
+    if (turnstile) { setChecking(true); return; }
     void begin();
-  };
-
-  /* ═══ A SAVE, AND THE LINE BACK ════════════════════════════════════════ */
-  const hearBack = useCallback((id: string, media: boolean, count: number, seq: number) => {
-    const looks = reactionLooks(media);
-    const settle = () => { if (seq === saveSeq.current && count % REMEMBER_EVERY === 0) later(askToRemember, REMEMBER_AFTER_MS); };
-    const look = (index: number) => {
-      if (seq !== saveSeq.current) return;
-      if (index >= looks.length) { settle(); return; }
-      later(() => {
-        void fetchSaveReaction(id).then((reaction) => {
-          if (seq !== saveSeq.current) return;
-          if (reaction.phase === 'ready') { speak(reaction.line); void markReactionSaid(id).catch(() => undefined); settle(); }
-          else if (reaction.phase === 'none') settle();
-          else look(index + 1);
-        }).catch(() => settle());
-      }, looks[index]!);
-    };
-    look(0);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [askToRemember, speak]);
-
-  const landed = (id: string, label: string, media: boolean) => {
-    const count = savesRef.current.length + 1;
-    setSaves((now) => [...now, { id, label }]);
-    setFlare((n) => n + 1);
-    speak(say('worldBubbleKept'));
-    hearBack(id, media, count, ++saveSeq.current);
-  };
-  const refused = (reason: unknown) => {
-    if (reason instanceof ApiError && reason.code === 'guest_save_limit') { speak(say('firstVisitAtLimit'), [{ label: say('firstVisitRememberYes'), onPress: () => setSheet('keep') }]); return; }
-    if (reason instanceof ApiError && reason.status === 401) { setBegun(false); speak(say('firstVisitGone'), [{ label: say('firstVisitShowMe'), onPress: () => showMe() }]); return; }
-    if (reason instanceof PhotoRefused) { speak(say(reason.reason)); return; }
-    speak(say(reason instanceof ApiError && reason.status === 0 ? 'loginNetworkError' : 'firstVisitSaveFailed'));
-  };
-
-  const saveWords = async (event: FormEvent) => {
-    event.preventDefault();
-    const words = draft.trim();
-    if (!words || busy || !begun) return;
-    setBusy(true); setSheet(null);
-    try {
-      const made = await createInspiration(writtenSave(words), { requestId: crypto.randomUUID() });
-      setDraft('');
-      landed(made.id, saveLabel(words, ''), writtenSave(words).attachments !== undefined);
-    } catch (reason) { refused(reason); } finally { setBusy(false); }
-  };
-
-  const photos = useRef<HTMLInputElement>(null);
-  const savePicture = async (file: File) => {
-    if (busy || !begun) return;
-    setBusy(true);
-    try {
-      const checked = await inspectInspirationPhoto(file);
-      const signed = await presignAttachment({ filename: checked.name || 'picture', contentType: checked.type, size: checked.size });
-      await uploadToPresignedUrl(signed.uploadUrl, checked, signed.headers);
-      const made = await createInspiration({ text: '', kind: 'image', source: 'app',
-        attachments: [{ type: 'image', key: signed.key, contentType: checked.type, size: checked.size }] }, { requestId: crypto.randomUUID() });
-      landed(made.id, say('worldBarKeepScreenshot'), true);
-    } catch (reason) { refused(reason); } finally { setBusy(false); }
   };
 
   /* ═══ KEEPING IT, AND COMING BACK ══════════════════════════════════════ */
@@ -311,7 +247,7 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
           {motes.map((spot, index) => (
             <span key={index} className="waka-first-mote" aria-hidden="true" style={{ translate: `${spot.x}px ${spot.y}px` }} />
           ))}
-          <Companion size={size} flareKey={flare} />
+          <Companion size={size} />
         </div>
       </section>
 
@@ -321,47 +257,11 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
         </div>
       ) : null}
 
-      {begun && config.saving ? (
-        <div className="waka-home-bar waka-first-bar">
-          <div className="waka-home-bar-row">
-            {wide ? (
-              <form className="waka-home-bar-pill waka-first-inline" onSubmit={saveWords}>
-                <input className="waka-first-inline-field" value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={10_000}
-                  placeholder={say('firstVisitWritePlaceholder')} aria-label={say('worldBarKeepThought')} enterKeyHint="send" disabled={atLimit} />
-                <button type="submit" className="waka-home-bar-door waka-first-inline-save" disabled={busy || atLimit || !draft.trim()}>{say('firstVisitSave')}</button>
-                <button type="button" className="waka-home-bar-door waka-home-bar-glyph" aria-label={say('worldBarKeepScreenshot')} title={say('worldBarKeepScreenshot')}
-                  disabled={busy || atLimit} onClick={() => photos.current?.click()}><HomeActionIcon kind="photo" /></button>
-              </form>
-            ) : (
-              <nav className="waka-home-bar-pill" aria-label={say('worldBarLabel')}>
-                <button type="button" className="waka-home-bar-door waka-home-bar-field" aria-label={say('worldBarKeepThought')} disabled={atLimit}
-                  onClick={() => { setSheetError(null); setSheet('write'); }}>
-                  <span>{say('worldBarThoughtPrompt')}</span>
-                </button>
-                <button type="button" className="waka-home-bar-door waka-home-bar-glyph" aria-label={say('worldBarKeepScreenshot')} title={say('worldBarKeepScreenshot')}
-                  disabled={busy || atLimit} onClick={() => photos.current?.click()}><HomeActionIcon kind="photo" /></button>
-              </nav>
-            )}
-            <input ref={photos} type="file" hidden accept={PHOTO_ACCEPT}
-              onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void savePicture(file); }} />
-          </div>
-        </div>
-      ) : begun ? null : (
+      {begun ? (
+        sheet === null && !busy ? <button type="button" className="waka-first-quiet" onClick={askToKeep}>{say('firstVisitMakeAccount')}</button> : null
+      ) : (
         <button type="button" className="waka-first-quiet" onClick={openWays}>{say('firstVisitBeenHere')}</button>
       )}
-
-      {sheet === 'write' ? (
-        <Sheet locale={locale} onClose={close} srTitle={say('firstVisitWriteLabel')}>
-          <form className="waka-first-form" onSubmit={saveWords}>
-            <label className="waka-first-field">
-              <span className="waka-first-label">{say('firstVisitWriteLabel')}</span>
-              <textarea className="waka-first-well waka-first-well--tall" value={draft} autoFocus maxLength={10_000}
-                placeholder={say('firstVisitWritePlaceholder')} onChange={(event) => setDraft(event.target.value)} />
-            </label>
-            <button type="submit" className="waka-first-lit" disabled={busy || !draft.trim()}>{say('firstVisitSave')}</button>
-          </form>
-        </Sheet>
-      ) : null}
 
       {sheet === 'keep' ? (
         <Sheet locale={locale} onClose={close} title={say('firstVisitKeepTitle')}>
@@ -381,6 +281,7 @@ export function FirstVisit({ config, locale: startLocale }: { config: Ready; loc
           {apple ? <AppleWay locale={locale} disabled={busy} onPress={() => void withApple(true)} /> : null}
           <GoogleWay locale={locale} lit={!passkeys && !apple} disabled={busy} onPress={() => void withGoogle(true)} />
           <button type="button" className="waka-first-text waka-first-text--quiet" onClick={() => { setSheetError(null); setSheet('keep-password'); }}>{say('firstVisitUsePassword')}</button>
+          <button type="button" className="waka-first-text waka-first-text--quiet" onClick={openWays}>{say('firstVisitHaveAccount')}</button>
         </Sheet>
       ) : null}
 
