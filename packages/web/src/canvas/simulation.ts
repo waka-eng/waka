@@ -91,6 +91,7 @@ import type { MutableRefObject, RefObject } from "react";
 
 import { bakeBeing, buildPalette, MACHINE_CELLS, type BeingSprites, type Palette } from "./palette";
 import { onViewportSettle, renderScale } from "./scale";
+import { creatureLayer as makeCreatureLayer } from "./creature-layer";
 import { VIGNETTE, mix, rgbCss } from "./sprites";
 import type { Measured } from "./measured";
 import { ANTICIPATE_MS, ANTICIPATE_SQ, HOP_MS, hopLift } from "../character/hop";
@@ -1303,6 +1304,9 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
     if (!root || !canvas || !inspirations || !agents) return undefined;
     const ctx = canvas.getContext("2d");
     if (!ctx) return undefined;
+    /* Home's creature draws on a canvas of its own, sized from the screen
+       every frame (`creature-layer.ts`). */
+    const creatureLayer = makeCreatureLayer(canvas);
 
     /* ONE FIELD, BUILT ONCE, WHOLE. What you kept and what your agents kept
        live in the same ground — that is the whole of the direction, and it is
@@ -4126,6 +4130,12 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
 
 
     function draw(now: number) {
+      /* THE WORLD ASKS THE SCREEN TOO, every frame it draws, rather than
+         waiting to be told (founder's phone, 2026-12-14: still soft after the
+         ratio was listened for and polled). One read of two numbers; only a
+         scale that really moved re-measures. */
+      if (renderScale(view.w, view.h) !== view.dpr) measure();
+      let drewBody = false;
       const pal = paletteRef.current;
       ctx!.setTransform(view.dpr, 0, 0, view.dpr, -cam.x * view.dpr, -cam.y * view.dpr);
       /* ═══ NO FILTER HINT HERE, AND THE MEASUREMENT IS WHY ═════════════
@@ -4477,6 +4487,24 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         }
 
         ctx!.globalCompositeOperation = "source-over";
+        /* ═══ THE BODY HAS ITS OWN CANVAS, AS IT DOES IN PRINCIPLES ═══════
+           Founder, 2026-12-14, after two fixes to the world's scale had
+           shipped and the screenshot was still soft: "look at how the
+           character is rendered in the principles page and do that same
+           exact code ... in the home page as well." Principles' creature is
+           crisp because its canvas is its own, sized from the screen's ratio
+           when it is drawn (`Companion`). The world's canvas is sized once
+           and then only when something says the screen changed, and on the
+           founder's phone nothing we listen for ever said so.
+
+           So the body, nubs, eyes and glasses are drawn here into a small
+           canvas of their own (`creatureLayer`), whose scale is read from
+           `renderScale` on EVERY frame it draws — no event to miss. The
+           aura and the motes stay on the world: they are light, and soft by
+           nature. Everything below is the same drawing it always was, on a
+           different pen. */
+        const pen = creatureLayer.begin(charSX - cam.x, cyC - cam.y, companion.size, cam.x, cam.y) ?? ctx!;
+        drewBody = true;
         /* THE TURNAROUND. The companion is a round, lathe-symmetric form, so
            it turns like a PLANET: the silhouette never changes shape — it is
            never scaled, never squashed toward a card — and the features
@@ -4486,8 +4514,8 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
            foreshortens as it approaches the edge. The aura stayed outside
            this frame: emitted light is not part of the form. */
         const cosY = Math.cos(companion.yaw);
-        ctx!.save();
-        ctx!.translate(charSX, cyC);
+        pen.save();
+        pen.translate(charSX, cyC);
         /* leading, it leans a couple of degrees into the direction — the
            walking read on a floating form. Still a pebble, not a biped. */
         /* one tilt, composed from both axes: it leans into the direction it
@@ -4512,7 +4540,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
             companion.attendHold +
             thinkLean) * settle;
         const turn = lean + (move?.rot ?? 0);
-        if (turn !== 0) ctx!.rotate(turn);
+        if (turn !== 0) pen.rotate(turn);
 
         /* The two soft nubs: not limbs — they swell with the glow, and they
            are the companion's only piece of body language. They sit a quarter
@@ -4553,7 +4581,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
           if (Math.cos(a) < 0 !== behind) return;
           const s = Math.sin(a);
           /* pointing at or away from you, a nub reads smaller */
-          ctx!.fillStyle = behind ? nubBack : nubFront;
+          pen.fillStyle = behind ? nubBack : nubFront;
           const nx = s * bw * NUB_X;
           const ny = bh * NUB_Y;
           const nr = nubR * Math.max(Math.abs(s), 0.35);
@@ -4580,7 +4608,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
             const wCells = Math.max(1, Math.floor((nr * 2) / cx));
             const hCells = Math.max(1, Math.floor((nr * 2) / cy));
             const inset = nx === 0 ? 0 : Math.sign(nx) * cx;
-            ctx!.fillRect(
+            pen.fillRect(
               Math.round((nx - inset - (wCells * cx) / 2) / cx) * cx,
               Math.round((ny - (hCells * cy) / 2) / cy) * cy,
               wCells * cx,
@@ -4588,11 +4616,11 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
             );
             return;
           }
-          ctx!.beginPath();
-          ctx!.arc(nx, ny, nr, 0, TAU);
-          ctx!.fill();
+          pen.beginPath();
+          pen.arc(nx, ny, nr, 0, TAU);
+          pen.fill();
         };
-        ctx!.globalAlpha = 1;
+        pen.globalAlpha = 1;
         drawNub(-NUB_LON, true);
         drawNub(NUB_LON, true);
 
@@ -4616,36 +4644,36 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
            * reaches 1 — a few pixels at the edge of a bounded envelope, at the
            * end of a dissolve that is happening mid-turn.
            */
-          ctx!.drawImage(form.prevBody[bodyTier], -bw / 2, -bh / 2, bw, bh);
-          ctx!.globalAlpha = formMix;
-          ctx!.drawImage(wear.body[bodyTier], -bw / 2, -bh / 2, bw, bh);
-          ctx!.globalAlpha = 1;
+          pen.drawImage(form.prevBody[bodyTier], -bw / 2, -bh / 2, bw, bh);
+          pen.globalAlpha = formMix;
+          pen.drawImage(wear.body[bodyTier], -bw / 2, -bh / 2, bw, bh);
+          pen.globalAlpha = 1;
         } else if (settle < 1 && bodyTier !== BODY_TIERS - 1) {
           /* HANDED BACK FULLY LIT, the way the walk drew it, and down to its
              own tier as the idle comes in: the same opaque ground under a
              fade as the dissolve above, so the body is never see-through. */
-          ctx!.drawImage(wear.body[BODY_TIERS - 1], -bw / 2, -bh / 2, bw, bh);
-          ctx!.globalAlpha = settle;
-          ctx!.drawImage(wear.body[bodyTier], -bw / 2, -bh / 2, bw, bh);
-          ctx!.globalAlpha = 1;
+          pen.drawImage(wear.body[BODY_TIERS - 1], -bw / 2, -bh / 2, bw, bh);
+          pen.globalAlpha = settle;
+          pen.drawImage(wear.body[bodyTier], -bw / 2, -bh / 2, bw, bh);
+          pen.globalAlpha = 1;
         } else {
-          ctx!.drawImage(wear.body[bodyTier], -bw / 2, -bh / 2, bw, bh);
+          pen.drawImage(wear.body[bodyTier], -bw / 2, -bh / 2, bw, bh);
         }
 
         /* everything ON the form is clipped to the form — to THIS form, so a
            machine's features stop at a machine's stepped edge rather than at
            the owner's curve */
-        ctx!.save();
-        bodyPath(ctx!, bw, bh, formBe);
-        ctx!.clip();
+        pen.save();
+        bodyPath(pen, bw, bh, formBe);
+        pen.clip();
 
         /* looking at the back of its head: a gentle overall shading, so the
            far side is a different side rather than a blank face */
         const back = clamp01(-cosY);
         if (back > 0.01) {
-          ctx!.globalAlpha = 0.08 * back;
-          ctx!.fillStyle = "#141a26";
-          ctx!.fillRect(-bw / 2, -bh / 2, bw, bh);
+          pen.globalAlpha = 0.08 * back;
+          pen.fillStyle = "#141a26";
+          pen.fillRect(-bw / 2, -bh / 2, bw, bh);
         }
         /* and the lit seam drifting across it — the rotation stays legible
            even when no feature is showing. It is nothing at rest, so the
@@ -4653,8 +4681,8 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         const seamA = 0.1 * clamp01(1 - cosY);
         if (seamA > 0.004) {
           const seamW = bw * 0.35;
-          ctx!.globalAlpha = seamA;
-          ctx!.drawImage(
+          pen.globalAlpha = seamA;
+          pen.drawImage(
             pal.seam,
             Math.sin(companion.yaw + Math.PI) * bw * 0.25 - seamW / 2,
             -bh / 2,
@@ -4667,7 +4695,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
            one is a dot on the equator: it slides toward the silhouette,
            foreshortens, and fades out over the last quarter-radian rather
            than popping off the edge. */
-        ctx!.fillStyle = EYE_INK;
+        pen.fillStyle = EYE_INK;
         const er = companion.size * EYE_R;
         /* THE LOOK, AS LATITUDE. The eyes sit on the surface of a turning
            form, so looking up or down is a latitude offset in exactly the way
@@ -4694,14 +4722,14 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         const lenses = think > 0.01 ? glassLenses(companion.size, bw, companion.yaw, cosLat, clamp01(think * 1.6)) : [];
         const glassCells = formMachine ? { x: bw / MACHINE_CELLS, y: bh / MACHINE_CELLS } : null;
         /* the tint first, so the eyes are read THROUGH the lens */
-        drawGlasses(ctx!, lenses, lensY, companion.size, "tint", glassCells);
+        drawGlasses(pen, lenses, lensY, companion.size, "tint", glassCells);
         for (const lon of [-EYE_LON, EYE_LON]) {
           const a = companion.yaw + lon;
           const ca = Math.cos(a);
           if (ca <= 0) continue;
           /* at the edge a blink is a flicker, so it is suppressed there */
           const eh = (ca < 0.3 ? 1 : Math.max(EYE_SHUT, 1 - blinkNow)) * lerp(1, THINK_SQUINT, companion.thinkNow);
-          ctx!.globalAlpha = clamp01(ca / Math.sin(0.25));
+          pen.globalAlpha = clamp01(ca / Math.sin(0.25));
           const ex = Math.sin(a) * bw * FACE_R * cosLat + gazeX * ca;
           if (formMachine) {
             /*
@@ -4732,7 +4760,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
             const wC = Math.max(1, Math.round(2 * Math.max(ca * cosLat, 0.5)));
             const shut = ca >= 0.3 && blinkNow > 0.5;
             const hC = shut ? 1 : Math.max(1, Math.round(2 * Math.max(cosLat, 0.5)));
-            ctx!.fillRect(
+            pen.fillRect(
               Math.round((ex - (wC * cx) / 2) / cx) * cx,
               Math.round((eyY - (hC * cy) / 2) / cy) * cy,
               wC * cx,
@@ -4742,8 +4770,8 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
           }
           /* behind a lens the eye reads a touch larger, as through glass */
           const mag = lerp(1, GLASS_MAGNIFY, companion.thinkNow);
-          ctx!.beginPath();
-          ctx!.ellipse(
+          pen.beginPath();
+          pen.ellipse(
             ex,
             eyY,
             er * mag * Math.max(ca * cosLat, 0.2),
@@ -4752,19 +4780,19 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
             0,
             TAU,
           );
-          ctx!.fill();
+          pen.fill();
         }
         /* ═══ BIG SOFT ROUNDS, WHILE REVIEWING ═══ — the rims, glint and
            bridge over the eyes. Drawn by `drawGlasses`, which the page's rest
            pose calls too: one pair of glasses in the product. */
-        drawGlasses(ctx!, lenses, lensY, companion.size, "rims", glassCells);
-        ctx!.globalAlpha = 1;
-        ctx!.restore();
+        drawGlasses(pen, lenses, lensY, companion.size, "rims", glassCells);
+        pen.globalAlpha = 1;
+        pen.restore();
 
         /* the near nub last of all: it passes IN FRONT of the face */
         drawNub(-NUB_LON, false);
         drawNub(NUB_LON, false);
-        ctx!.restore();
+        pen.restore();
       }
 
       /* pass 4 — the vignette. (The film grain used to be painted here too,
@@ -4780,6 +4808,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       ctx!.drawImage(pal.vignette, cam.x, cam.y, view.w, view.h);
       ctx!.globalAlpha = 1;
       ctx!.globalCompositeOperation = "source-over";
+      if (!drewBody) creatureLayer.idle();
     }
 
     /** Camera-following DOM: the volume and the HQ both ride at 1x. */
@@ -6881,6 +6910,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
     wake();
 
     return () => {
+      creatureLayer.dispose();
       /* Whoever waited on a landing is told, once this teardown is done: a
          rebuilt world must not strand the walk that was waiting on it. */
       const landed = companion.landed.splice(0);
