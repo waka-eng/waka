@@ -32,6 +32,7 @@ import { RequireAuth } from "./components/RequireAuth";
 import { ShareArrival } from "./components/ShareArrival";
 import { AuthDone } from "./components/AuthDone";
 import { returnPageAttempt } from "./lib/auth-popup";
+import { startScaleProbe } from "./lib/scale-probe";
 import { SurfaceBoundary } from "./components/SurfaceBoundary";
 import { AuthProvider, useAuth } from "./lib/auth-context";
 import { ArchiveRecordingBoundary } from "./lib/archive-recording-boundary";
@@ -190,6 +191,9 @@ if (!root) {
 
 /* A GOOGLE OR APPLE POPUP'S RETURN PAGE never draws the app: it reports to
    the page that opened it and closes (`lib/auth-popup.ts`, `AuthDone`). */
+/* Opt-in (`?scale-probe`): prints each canvas's real resolution for a
+   screenshot. See `lib/scale-probe.ts`. */
+startScaleProbe();
 if (returnPageAttempt() !== null) {
   ReactDOM.createRoot(root).render(<AuthDone />);
 } else ReactDOM.createRoot(root).render(
