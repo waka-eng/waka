@@ -5199,6 +5199,10 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* `.jar` is `touch-action: none`, so a finger could not scroll a reading
+     too long for its slot; compact's band said `pan-y` for itself, and now
+     that a long reading stays in the bubble (2026-12-14), so does this. */
+  touch-action: pan-y;
   overflow-wrap: anywhere;
 }
 

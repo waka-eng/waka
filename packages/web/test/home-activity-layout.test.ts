@@ -20,3 +20,19 @@ describe('home activity space budget',()=>{
     expect(homeActivityLayout(800,1100,48,120)).toEqual(layout);
   });
 });
+
+/* FOUNDER'S iPHONE, 2026-12-14: a long top of mind sent the creature off
+   screen and stretched the bubble to the bar. The band that voted for compact
+   had yielded (height 0, unseen): its hidden reading was measured anyway. */
+import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
+describe('a yielded band asks for no room',()=>{
+  it('keeps the creature on a 673px phone when nothing visible needs the space',()=>{
+    expect(homeActivityLayout(673,0,48,120).compact).toBe(false);
+  });
+  it('measures a yielded band as empty, not by what it hides',()=>{
+    const sim=readFileSync(join('src','canvas','simulation.ts'),'utf8');
+    expect(sim,'the hidden band\'s content decides compact again').toMatch(/const naturalActivityHeight=yieldedBand\?0:/);
+    expect(sim).toContain("const yieldedBand=hqEl?.classList.contains('jar-hq-inner--yielded');");
+  });
+});
