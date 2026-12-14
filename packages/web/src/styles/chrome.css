@@ -448,11 +448,17 @@ a {
   color: var(--w-muted);
   text-decoration: none;
   transition: color 0.2s var(--ease-settle);
-}.login-link:hover,
-a:hover,
-.login-link:focus-visible,
+}.login-link:focus-visible,
 a:focus-visible {
   color: var(--w-ink);
+}
+/* A hover only where a pointer hovers: a phone keeps :hover on the last tap's
+   spot, and lit whatever link the next screen put there (onboarding.css). */
+@media (hover: hover) {
+  .login-link:hover,
+  a:hover {
+    color: var(--w-ink);
+  }
 }
 
 /* ---------- panels ----------
