@@ -137,7 +137,7 @@ import { deleteAccount } from "../lib/api/auth";
 import { canKeep, KEEP_FILE_LIMIT, whyNotKept, type KeepReadiness } from "../lib/keep-ready";
 import { dictationAvailable, useDictation } from "../lib/use-dictation";
 import { useImageWords } from "../lib/use-image-words";
-import { bubbleStayMs, keptOpening, reactionLooks } from "../lib/kept-bubble";
+import { bubbleStayMs, reactionLooks } from "../lib/kept-bubble";
 import { PrinciplesOverlay, PrinciplesAsterisk } from "../components/PrinciplesOverlay";
 import { useOpenClaimsLink } from "../lib/open-claims-link";
 import { InspirationReviewCard } from "../components/InspirationReviewCard";
@@ -6653,7 +6653,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
   }, [closeToId, memoryScope?.profileId]); // eslint-disable-line react-hooks/exhaustive-deps
   const closeToShown = closeToId && closeTo?.id === closeToId ? closeTo : null;
   /** Still looking for a picture's line: the bubble holds on "Saved". */
-  const reactionPending = keptMedia && Boolean(reactTo) && !ownReaction?.done;
   /** Still looking for any save's line: until then "Saved" stands alone. */
   const reactionLooking = Boolean(reactTo) && !ownReaction?.done;
   /* ONCE SAID, NEVER AGAIN. A reaction the bubble said is marked on the
@@ -10689,17 +10688,20 @@ const RETRY_READ_LIMIT_MS = 20_000;
                     (founder, 2026-11-12): only words read, or reading. */}
                 {/* A picture's reaction, or the wait for it, outranks its raw
                     words: they show only when no line came (2026-11-28). */}
-                {charSay === say('worldBubbleKept') && !keptReaction && !reactionPending && keptWords && (keptWords.status === 'reading' || (keptWords.status === 'ready' && keptWords.text)) ? <>
-                  <span className="jar-char-bubble-of">{say('worldBubbleKept')}</span>
-                  <span className="jar-char-bubble-reading" role="status">{keptWords.status === 'ready' && keptWords.text ? `“${keptWords.text}”`
-                    : say('worldReadWordsReading')}</span>
-                </> : charSay === say('worldBubbleKept') && !keptReaction && !reactionLooking && visibleInspiration && keptSubject(visibleInspiration).text.trim() ? <>
-                  {/* NO LINE CAME, SO IT SHOWS WHAT WAS KEPT (journeys audit
-                      M3, 2026-12-06): a bare "Saved" over "Chat about this"
-                      is the generic line the founder ruled out. The save's
-                      own first words are proof it is held, and no template. */}
-                  <span className="jar-char-bubble-of">{say('worldBubbleKept')}</span>
-                  <span className="jar-char-bubble-reading" role="status">{`“${keptOpening(keptSubject(visibleInspiration).text)}”`}</span>
+                {charSay === say('worldBubbleKept') && !keptReaction && reactionLooking ? <>
+                  {/* ═══ IT THINKS ABOUT WHAT YOU SAID; IT DOES NOT READ IT
+                      BACK (founder, 2026-12-14: "instead of rereading what I
+                      say maybe it should kind of process it and ask me
+                      follow-up questions"). "Saved" stands at once, and while
+                      the server writes its line back — a reaction, and a
+                      question when one is worth asking — the creature says it
+                      is thinking. The save's own words, or a picture's words,
+                      were shown here before (journeys audit M3); a person's
+                      own sentence handed back to them is an echo, not a
+                      reply, so it is gone everywhere, not only for text. When
+                      no line comes, "Saved" stands alone with its chat. */}
+                  <span className="jar-char-bubble-reading" role="status">{say('worldBubbleKept')}</span>
+                  <span className="jar-char-bubble-thinking">{say('worldBubbleThinking')}</span>
                 </> : <span className="jar-char-bubble-reading" role="status">{
                   /* A SAVE OPENS A CONVERSATION, IT DOES NOT END ONE. Founder
                      meeting, 2026-11-20: "after you save something it should

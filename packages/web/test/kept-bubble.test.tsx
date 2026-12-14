@@ -20,7 +20,7 @@ import { useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, pressHomeBar, type MountedWorld } from './helpers/render-home';
-import { bubbleStayMs, keptOpening, KEPT_STAY_MS, KEPT_WORDS_CAP_MS, LINE_STAY_MS } from '../src/lib/kept-bubble';
+import { bubbleStayMs, KEPT_STAY_MS, KEPT_WORDS_CAP_MS, LINE_STAY_MS } from '../src/lib/kept-bubble';
 import { answerSaveReaction, ApiError, fetchInspiration, fetchSaveReaction, fetchUnsaidReaction, markReactionSaid } from '../src/lib/api';
 import { prepareConversationOpening } from '../src/lib/api/conversations';
 import { IDBFactory } from 'fake-indexeddb';
@@ -163,7 +163,10 @@ it.each([
   world = await mountWorld(FACTS); await settle();
   await saveWords('Glued the chair myself.');
   await settle(400, 14); // five and a half seconds on
-  expect(said()).toBe(_name === 'it is still being written after fifteen seconds' ? 'Saved' : 'Saved | “Glued the chair myself.”');
+  /* Still looking, it says it is thinking; once none is coming, "Saved"
+     alone. Never the person's own words read back (founder, 2026-12-14). */
+  expect(said()).toBe(_name === 'it is still being written after fifteen seconds' ? 'Saved' : 'Saved');
+  expect(world.container.querySelector('.jar-char-bubble-thinking')?.textContent ?? null).toBe(_name === 'it is still being written after fifteen seconds' ? 'Thinking about it…' : null);
   expect(world.container.querySelector('.jar-char-bubble-acts')?.textContent ?? '').toContain('Chat about this');
   /* It keeps looking for up to fifteen seconds (2026-12-06: three missed
      nearly every real line), then stops. */
@@ -212,52 +215,49 @@ it('holds a screenshot on "Saved" while its line is coming, then says the reacti
   expect(world.container.querySelector('.jar-char-bubble-acts')?.textContent ?? '').toContain('Chat about this');
 });
 
-/* "none" means none is coming (its job ended without a line): the words it
-   read stand at once, not after the whole wait (code review, 2026-11-28). */
-it('shows a screenshot\'s words as soon as the server says no line is coming', async () => {
+/* "none" means none is coming (its job ended without a line): it stops
+   thinking at once, and does not read the picture's words back either
+   (founder, 2026-12-14: process it, do not reread it). */
+it('stops thinking as soon as the server says no line is coming, without reading the picture back', async () => {
   vi.mocked(fetchSaveReaction).mockReset().mockResolvedValueOnce({ phase: 'pending' }).mockResolvedValue({ phase: 'none' });
   world = await mountWorld(FACTS); await settle();
   await saveWords('SCREENSHOT');
   await settle(400, 4); // under two seconds on
-  expect(bubble(), 'it kept waiting after "none"').toContain('Rent a studio with one chair.');
+  expect(world.container.querySelector('.jar-char-bubble-thinking'), 'it kept waiting after "none"').toBeNull();
+  expect(bubble()).toBe('Saved');
+  expect(world.container.querySelector('.jar-char-bubble')?.textContent ?? '').not.toContain('Rent a studio');
   expect(vi.mocked(fetchSaveReaction)).toHaveBeenCalledTimes(2);
 });
 
-it('falls back to the screenshot\'s words only when no line came in fifteen seconds', async () => {
+it('stops looking after fifteen seconds and stays "Saved", without the screenshot\'s words', async () => {
   vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'pending' });
   world = await mountWorld(FACTS); await settle();
   await saveWords('SCREENSHOT');
   await settle(500, 12); // six seconds on: still looking
   expect(bubble()).toBe('Saved');
   await settle(500, 22); // seventeen seconds on: it gave up
-  expect(bubble()).toContain('Rent a studio with one chair.');
+  expect(world.container.querySelector('.jar-char-bubble-thinking')).toBeNull();
+  expect(world.container.querySelector('.jar-char-bubble')?.textContent ?? '').not.toContain('Rent a studio');
   const looked = vi.mocked(fetchSaveReaction).mock.calls.length;
   await settle(500, 6);
   expect(vi.mocked(fetchSaveReaction).mock.calls.length, 'it kept looking past fifteen seconds').toBe(looked);
 });
 
-/* NO LINE CAME, SO IT SHOWS WHAT WAS KEPT (journeys audit M3, 2026-12-06):
-   "Saved" over a generic chat invite is the line the founder ruled out; the
-   save's own opening words are proof it is held, with no template. */
-it('shows the save\'s own words under "Saved" when no line is coming, and asks for nothing more', async () => {
+/* NO LINE CAME: "Saved" stands alone with its chat. It used to show the
+   save's own opening words (journeys audit M3); founder, 2026-12-14:
+   "instead of rereading what I say maybe it should kind of process it and
+   ask me follow-up questions". While it looks, it says it is thinking. */
+it('thinks while it looks, and never reads the save back when no line comes', async () => {
   vi.mocked(fetchSaveReaction).mockReset().mockResolvedValueOnce({ phase: 'pending' }).mockResolvedValue({ phase: 'none' });
   world = await mountWorld(FACTS); await settle();
   await saveWords('Glued the chair myself.');
+  await settle(10, 1);
+  expect(said()).toBe('Saved');
+  expect(world.container.querySelector('.jar-char-bubble-thinking')?.textContent).toBe('Thinking about it…');
   await settle(400, 4);
-  expect(bubble()).toBe('“Glued the chair myself.”');
-  expect(world.container.querySelector('.jar-char-bubble .jar-char-bubble-of')?.textContent).toBe('Saved');
+  expect(said()).toBe('Saved');
+  expect(world.container.querySelector('.jar-char-bubble')?.textContent ?? '').not.toContain('Glued the chair');
   expect(world.container.textContent).not.toMatch(/save (?:a few )?more/i);
-});
-
-describe('the opening of a save, as "Saved" shows it', () => {
-  it('folds space and cuts a long save at a word', () => {
-    expect(keptOpening('  Glued\n the chair  ')).toBe('Glued the chair');
-    const long = 'A quiet room with one chair and a long table where the light comes in sideways every morning before anyone wakes';
-    const opening = keptOpening(long);
-    expect(opening.endsWith('…')).toBe(true);
-    expect(opening.length).toBeLessThanOrEqual(91);
-    expect(long.startsWith(opening.slice(0, -1))).toBe(true);
-  });
 });
 
 /* A CAPTIONED screenshot is answered after the read too, so the bubble
