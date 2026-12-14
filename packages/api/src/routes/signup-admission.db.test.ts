@@ -65,6 +65,69 @@ async function googleStart(cookie='',mobile=false){
 }
 const callback=(s:Awaited<ReturnType<typeof googleStart>>)=>request('callback/google?code=synthetic-code&state='+encodeURIComponent(s.state),s.cookie);
 
+function productionSignupWithoutChallenge() {
+ vi.stubEnv('WAKA_SIGNUP_ADMISSION','off');
+ vi.stubEnv('WAKA_TURNSTILE_SITE_KEY',undefined);
+ vi.stubEnv('WAKA_TURNSTILE_SECRET',undefined);
+}
+
+it('shares the rolling production limit of 50 creation starts across password and Google',async()=>{
+ productionSignupWithoutChallenge();
+ vi.stubEnv('WAKA_SIGNUP_CREATE_HOUR',undefined);
+ vi.stubEnv('WAKA_SIGNUP_CREATE_DAY',undefined);
+ for (const flow of ['password','google']) {
+  expect(await (await request('signup-admission?flow='+flow)).json()).toEqual({mode:'off'});
+ }
+ // The first 50 rows fill the former daily cap but fall outside this hour.
+ // The next 48 are recent starts across both flows, including unfinished ones.
+ await t.sql`
+  WITH starts AS (
+   SELECT lpad(i::text,64,'0') AS hash, CASE WHEN i%2=0 THEN 'password' ELSE 'google' END AS flow,
+    clock_timestamp()-CASE WHEN i<=50 THEN interval '2 hours' ELSE interval '10 minutes' END AS started
+   FROM generate_series(1,98) AS i
+  )
+  INSERT INTO signup_admissions(nonce_hash,token_hash,stage,flow,state,created_at,expires_at,creation_started_at)
+  SELECT hash,hash,'production',flow,'creating',started,started+interval '5 minutes',started FROM starts`;
+ const passwordEmail=randomUUID()+'@example.test';
+ expect((await signup('',passwordEmail)).status).toBe(201);
+ // Known duplicate email responses must leave the final slot for a new identity.
+ expect((await signup('',passwordEmail)).status).toBe(409);
+ expect((await signup('',passwordEmail)).status).toBe(409);
+ expect(new URL((await callback(await googleStart())).headers.get('location')!).pathname).toBe('/');
+ expect(await t.sql`SELECT id FROM accounts`).toHaveLength(2);
+ expect(await t.sql`SELECT id FROM profiles WHERE type='human'`).toHaveLength(2);
+ expect(await t.sql`SELECT flow,state,nonce_hash=token_hash AS server_reservation FROM signup_admissions WHERE state='consumed' ORDER BY flow`).toEqual([
+  {flow:'google',state:'consumed',server_reservation:true},
+  {flow:'password',state:'consumed',server_reservation:true},
+ ]);
+ // Returning sign-in still works when the 51st creation attempt is blocked.
+ expect((await request('login','',{email:passwordEmail,password:'synthetic-password-123'})).status).toBe(200);
+ expect(new URL((await callback(await googleStart())).headers.get('location')!).pathname).toBe('/');
+ const blocked=await signup('');
+ expect(blocked.status).toBe(429);
+ expect(await blocked.json()).toMatchObject({code:'signup_capacity',error:expect.stringContaining('Existing accounts can still sign in')});
+ expect(blocked.headers.get('retry-after')).toBe('3600');
+ claims={email:randomUUID()+'@example.test',sub:'google-'+randomUUID()};
+ expect(new URL((await callback(await googleStart())).headers.get('location')!).searchParams.get('error')).toBe('signup_capacity');
+ expect(await t.sql`SELECT id FROM accounts`).toHaveLength(2);
+ expect((await t.sql`SELECT count(*)::int AS starts FROM signup_admissions`)[0]?.starts).toBe(100);
+ expect(verifyCalls).toBe(0);
+});
+
+it('keeps creation capacity across a Turnstile rollback without charging server reservations as verifications',async()=>{
+ productionSignupWithoutChallenge();
+ vi.stubEnv('WAKA_SIGNUP_CREATE_HOUR','1');
+ expect((await signup('')).status).toBe(201);
+ vi.stubEnv('WAKA_SIGNUP_ADMISSION','turnstile');
+ vi.stubEnv('WAKA_TURNSTILE_SITE_KEY','synthetic-site-key');
+ vi.stubEnv('WAKA_TURNSTILE_SECRET','synthetic-secret-key');
+ vi.stubEnv('WAKA_SIGNUP_VERIFY_HOUR','1');
+ const proof=await grant('password');
+ expect(verifyCalls).toBe(1);
+ expect((await signup(proof.cookie)).status).toBe(429);
+ expect(await t.sql`SELECT id FROM accounts`).toHaveLength(1);
+});
+
 it('leaves the creation allowance available after rejecting a known password signup',async()=>{
  const email=randomUUID()+'@example.test',g=await grant('password');
  vi.stubEnv('WAKA_SIGNUP_CREATE_HOUR','1');

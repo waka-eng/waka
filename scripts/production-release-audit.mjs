@@ -18,21 +18,30 @@ export function isolatedCleanupRole({roleArn,queueArn,bucket,read}){
  const managed=read(['iam','list-attached-role-policies','--role-name',roleName]).AttachedPolicies??[];
  const approvedManaged=new Set(['arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole','arn:aws:iam::aws:policy/AWSXRayDaemonWriteAccess']);
  if(managed.some(p=>!approvedManaged.has(p.PolicyArn)))return false;
- const names=read(['iam','list-role-policies','--role-name',roleName]).PolicyNames??[],allowedResources=new Set([queueArn,`arn:aws:s3:::${bucket}/*`]);
- const poll=new Set(['sqs:ChangeMessageVisibility','sqs:DeleteMessage','sqs:GetQueueAttributes','sqs:GetQueueUrl','sqs:ReceiveMessage']);
- let hasQueue=false,hasBucket=false;
+ const names=read(['iam','list-role-policies','--role-name',roleName]).PolicyNames??[];
+ const bucketArn=`arn:aws:s3:::${bucket}`;
+ const required=new Map([
+  ['sqs:ChangeMessageVisibility',queueArn],['sqs:DeleteMessage',queueArn],
+  ['sqs:GetQueueAttributes',queueArn],['sqs:GetQueueUrl',queueArn],['sqs:ReceiveMessage',queueArn],
+  ['s3:ListBucketVersions',bucketArn],['s3:DeleteObject',`${bucketArn}/*`],['s3:DeleteObjectVersion',`${bucketArn}/*`],
+ ]);
+ const granted=new Set();
  for(const name of names){
   const p=read(['iam','get-role-policy','--role-name',roleName,'--policy-name',name]);
   for(const s of list(document(p.PolicyDocument)?.Statement??[])){
    if(s.Effect!=='Allow')continue;if(s.NotAction||s.NotResource)return false;
    const actions=list(s.Action),resources=list(s.Resource);
+   if(!actions.length||!resources.length)return false;
    if(actions.every(a=>['logs:CreateLogGroup','logs:CreateLogStream','logs:PutLogEvents','logs:DescribeLogStreams','xray:PutTraceSegments','xray:PutTelemetryRecords'].includes(a)))continue;
-   if(!actions.length||!resources.length||resources.some(r=>!allowedResources.has(r))||actions.some(a=>!poll.has(a)&&a!=='s3:DeleteObject'))return false;
-   if(actions.some(a=>poll.has(a))&&resources.includes(queueArn))hasQueue=true;
-   if(actions.includes('s3:DeleteObject')&&resources.includes(`arn:aws:s3:::${bucket}/*`))hasBucket=true;
+   // IAM applies all actions to all resources in a statement.
+   for(const action of actions){
+    const resource=required.get(action);
+    if(!resource||resources.some(r=>r!==resource))return false;
+    granted.add(action);
+   }
   }
  }
- return hasQueue&&hasBucket;
+ return granted.size===required.size;
 }
 export function auditProductionRelease({outputs,expected,read}){
  const modelProfile=hostedModelProfile(expected.provider);
@@ -44,7 +53,15 @@ export function auditProductionRelease({outputs,expected,read}){
   if(typeof name!=='string'||!name){checks[role+'Identity']=false;checks.signupAdmissionIsolated=false;continue;}
   const fn=read(['lambda','get-function-configuration','--function-name',name]),env=fn.Environment?.Variables??{};
   environments[role]=env;resources[role]=name;
-  checks.signupAdmissionIsolated=(checks.signupAdmissionIsolated??true)&&env.WAKA_TURNSTILE_SECRET===undefined&&env.WAKA_TURNSTILE_SITE_KEY===undefined&&(role==='api'?env.WAKA_SIGNUP_ADMISSION==='closed':env.WAKA_SIGNUP_ADMISSION===undefined);
+  const mode=expected.signupMode;
+  const configured=mode==='turnstile'&&[expected.turnstileSiteKey,expected.turnstileSecret].every(v=>typeof v==='string'&&/^[\x21-\x7e]{10,256}$/.test(v)&&!(/^[123]x0/.test(v)));
+  const noChallengeMaterial=['WAKA_TURNSTILE_SECRET','WAKA_TURNSTILE_SITE_KEY','SST_RESOURCE_TurnstileSecret'].every(key=>env[key]===undefined);
+  const apiModeMatches=env.WAKA_SIGNUP_ADMISSION===mode&&(
+   mode==='closed'||mode==='off' ? noChallengeMaterial&&(mode==='closed'||env.PUBLIC_WEB_URL==='https://waka.im') :
+   configured&&env.PUBLIC_WEB_URL==='https://waka.im'&&env.WAKA_TURNSTILE_SITE_KEY===expected.turnstileSiteKey&&env.WAKA_TURNSTILE_SECRET===expected.turnstileSecret
+  );
+  const signupMatches=role==='api'?apiModeMatches:env.WAKA_SIGNUP_ADMISSION===undefined&&noChallengeMaterial;
+  checks.signupAdmissionIsolated=(checks.signupAdmissionIsolated??true)&&signupMatches;
   checks[role+'Identity']=typeof account==='string'&&/^\d{12}$/.test(account)&&fn.FunctionName===name&&fn.FunctionArn===`arn:aws:lambda:us-west-2:${account}:function:${name}`;
   let app;try{app=JSON.parse(env.SST_RESOURCE_App??'null');}catch{}
   checks[role+'StageProduction']=env.WAKA_STAGE==='production'&&app?.name==='waka'&&app?.stage==='production';
@@ -96,7 +113,7 @@ export function auditProductionRelease({outputs,expected,read}){
    checks.cleanupDatabaseMatches=!!expected.database&&env.DB_CONNECTION_URL===expected.database;
    checks.cleanupBucketMatches=env.ATTACHMENTS_BUCKET===expected.attachments;
    checks.cleanupRegionMatches=env.ATTACHMENTS_REGION==='us-west-2';
-   checks.cleanupNoSignupSecrets=['WAKA_TURNSTILE_SECRET','WAKA_TURNSTILE_SITE_KEY','WAKA_SIGNUP_ADMISSION'].every(key=>env[key]===undefined);
+   checks.cleanupNoSignupSecrets=['WAKA_TURNSTILE_SECRET','WAKA_TURNSTILE_SITE_KEY','WAKA_SIGNUP_ADMISSION','SST_RESOURCE_TurnstileSecret'].every(key=>env[key]===undefined);
    checks.signupAdmissionIsolated=checks.signupAdmissionIsolated===true&&checks.cleanupNoSignupSecrets;
    checks.cleanupNoModelKeys=!env.OPENROUTER_API_KEY&&!env.GEMINI_API_KEY&&!env.OPENAI_API_KEY&&!env.ANTHROPIC_API_KEY&&!env.SST_RESOURCE_AnthropicApiKey&&!env.SST_RESOURCE_OpenAiApiKey;
    checks.cleanupIsolated=['cleanupFunctionBinding','cleanupStackIdentity','cleanupTimeout','cleanupDatabaseMatches','cleanupBucketMatches','cleanupRegionMatches','cleanupNoModelKeys','cleanupNoSignupSecrets'].every(key=>checks[key]===true);
@@ -113,7 +130,7 @@ export function auditProductionRelease({outputs,expected,read}){
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  try{
   const outputs=readAuditOutputs();
-  const report=auditProductionRelease({outputs,expected:{database:process.env.DB_CONNECTION_URL,openRouter:process.env.OPENROUTER_API_KEY,provider:process.env.WAKA_GENERATION_PROVIDER,anthropic:process.env.ANTHROPIC_API_KEY,openAi:process.env.OPENAI_API_KEY,attachments:'waka-production-attachmentsbucket-rceuztkc',vault:'waka-production-vaultbucket-baskzfwm'},read:readAuditAwsJson});
+  const report=auditProductionRelease({outputs,expected:{database:process.env.DB_CONNECTION_URL,openRouter:process.env.OPENROUTER_API_KEY,provider:process.env.WAKA_GENERATION_PROVIDER,anthropic:process.env.ANTHROPIC_API_KEY,openAi:process.env.OPENAI_API_KEY,attachments:'waka-production-attachmentsbucket-rceuztkc',vault:'waka-production-vaultbucket-baskzfwm',signupMode:process.env.WAKA_SIGNUP_ADMISSION||'closed',turnstileSiteKey:process.env.WAKA_TURNSTILE_SITE_KEY,turnstileSecret:process.env.WAKA_TURNSTILE_SECRET},read:readAuditAwsJson});
   printAuditReport(report,'production-release-audit.json');
  }catch(error){printAuditReport(auditFailure('release_audit',error,{actualLatePutExercise:false,externalAlertDeliveryVerified:false,finiteErasureSlaEstablished:false}),'production-release-audit.json');}
 }

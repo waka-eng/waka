@@ -49,7 +49,7 @@ import { isSupportedLocale, supportedLocaleSchema, type SupportedLocale } from '
 import { expectedMobileAppId, mobileBindingSchema, type MobileAppId } from '../lib/mobile-handoff.js';
 import { wakeCommittedBackgroundJobs } from '../lib/queue.js';
 import type { AuthenticatedSession } from '../lib/session.js';
-import { bindOAuthSignup, readOAuthSignupGrant, signupAdmissionResponse, signupConfiguration, SignupAdmissionError } from '../lib/signup-admission.js';
+import { bindOAuthSignup, readOAuthSignupGrant, serverSignupGrant, signupAdmissionResponse, signupConfiguration, SignupAdmissionError } from '../lib/signup-admission.js';
 import { passwordRequestRefusal } from './auth-password.js';
 import { mintMobileSession } from './auth-mobile.js';
 
@@ -344,7 +344,8 @@ appleAuthRoutes.post('/native', small, async (c) => {
     /* An installed app holds no browser grant: with signup admission on,
        a new account is made in the browser, as a password one is. */
     admission: () => {
-      if (signupConfiguration().mode === 'off') return null;
+      const config = signupConfiguration();
+      if (config.mode === 'off') return serverSignupGrant(config, 'apple');
       throw new SignupAdmissionError('signup_verify_required');
     },
   }));
