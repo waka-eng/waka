@@ -85,6 +85,7 @@ import "./styles/first-visit.css";
 // on `/login`, which the eager login page draws before onboarding's own
 // chunk could bring it.
 import "./styles/onboarding.css";
+import { startSharpnessReadout } from "./lib/sharpness-readout";
 
 /*
   THE WORLD IS HOME.
@@ -187,6 +188,9 @@ if (!root) {
     "Could not find #root element to mount the React app. Check index.html.",
   );
 }
+
+/* `?sharpness`: what each canvas was drawn at (lib/sharpness-readout.ts). */
+startSharpnessReadout();
 
 /* A GOOGLE OR APPLE POPUP'S RETURN PAGE never draws the app: it reports to
    the page that opened it and closes (`lib/auth-popup.ts`, `AuthDone`). */
