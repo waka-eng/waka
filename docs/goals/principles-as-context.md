@@ -1,6 +1,6 @@
 # Goal: your principles are the best context you can give
 
-Status: halted at the thesis gate, a year in (2026-12-12). Phase 7: with about 63 saves a person over sixteen months, Talk's context with principles beats the same retrieved saves alone 5 / 7 / 5 of 12 (9 needed) and beats nothing 11 / 11 / 11. Principles are good context but not better context than the saves, short history or long. Phase 8 (real people mark their principles) is the founder's to run. Spent about $25.80 of $30.
+Status: halted at the thesis gate, a year in (2026-12-14). Phase 7b's writer (no duties, no settled traits) holds Talk's context at 6 / 6 / 6 of 12 against the same retrieved saves (9 needed) and 11 / 11 / 11 against nothing; merged under its pre-written rule. The principles page alone, a year in, now meets raw at the same length 5 / 6 / 1 (win / loss / tie) where short histories lost about 11 of 12. Phase 8 (real people) is the founder's to run. The $30 budget is spent (about $29.88).
 Branch: `claude/eager-dirac-1qwobd`
 Owner: the founder decides what counts as "more me" and says yes to each new surface; Claude builds and measures.
 Follows: `wow-insights.md` (its personas, judge and runner are reused here), `ambition-reading.md` (superseded in spirit: the founder, 2026-12-09, "ambition is just a different way of saying principle").
@@ -90,6 +90,8 @@ than double stops.
 | 1C decided: two `--form=talk` judgings, plus one void (no `--personas`) | 288 (terra 126, sol 121) | from each log's token line | $0.73 | about $22.26 |
 | Phase 7 pipeline: a year of saves, four personas | 1,049 (terra 552, sol 44, rest embeddings) | terra 1,245,508 / 56,214; sol 129,282 / 16,336 | $1.95 | about $24.21 |
 | Phase 7: three `--form=talk` judgings | 252 (terra 108, sol 144) | terra 43,197 / 14,795; sol 678,600 / 13,171 | $1.59 | about $25.80 |
+| Phase 7b pipeline: the stronger writer, a year of saves | 1,060 (terra 556, sol 43, rest embeddings) | terra 1,252,045 / 56,697; sol 131,268 / 14,235 | $1.94 | about $27.74 |
+| Phase 7b: three `--form=talk` judgings and one alone | 336 (terra 144, sol 192) | terra 58,677 / 19,616; sol 903,406 / 17,899 | $2.14 | about $29.88 |
 
 ## Phases
 
@@ -1028,8 +1030,8 @@ too slowly to matter) and is logged as such.
   signals are offered. No change made. Cost: none.
   Running total about $17.14 of $30.
 - 2026-12-12. **Phase 7: a year of saves. Gate 1 passes; the thesis fails.**
-  Pipeline `year` (`--history=long`, 254 saves: maren 63, jiho 62, ines 64,
-  rafa 65; 1,049 calls of a cap of 1,500; about $1.95, estimate $2.80):
+  Pipeline `year` (`--history=long`, 255 saves: maren 63, jiho 62, ines 64,
+  rafa 66; 1,049 calls of a cap of 1,500; about $1.95, estimate $2.80):
   | Persona | Signals | Most evidence | Active | Principles |
   | --- | --- | --- | --- | --- |
   | maren | 38 | 2 | 0 | 2 |
@@ -1068,3 +1070,50 @@ too slowly to matter) and is logged as such.
   time. What remains open is whether the person reads their principle as
   themselves: Phase 8, real people. Spend this phase about $3.54; running
   total about $25.80 of $30.
+- 2026-12-14. Correction to the Phase 7 entry: rafa had 66 saves, not 65
+  (255 in all).
+- 2026-12-14. **Phase 7b: the writer refuses duties and settled traits.
+  Gates 1 and 2 pass; the thesis fails; merged under its rule.** Pipeline
+  `strong` on `claude/stronger-principles` (1,060 calls of 1,500; about
+  $1.94, estimate $1.95):
+  | Persona | Signals | Most evidence | Active | Principles |
+  | --- | --- | --- | --- | --- |
+  | maren | 39 | 3 | 1 | 1 |
+  | jiho | 47 | 3 | 1 | 1 |
+  | ines | 55 | 2 | 0 | 1 |
+  | rafa | 51 | 2 | 0 | 4 |
+  The principles, as written:
+  - maren: "Keep learning to just stay with people, like holding a baby in the
+    rocking chair, over fixing things for them."
+  - jiho: "도마나 엄마 가게 진열대처럼, 내 손으로 끝까지 만든다."
+  - ines: "Work out ideas for Lupe's dining room by sketching the layout and
+    measuring the space."
+  - rafa: "Choose an edge seat at dinner, like the end of Dana’s table or the
+    booth by the wall." / "Make double the feijão tropeiro next time you cook
+    it for staff meal." / "Use signs to communicate, like “again” in ASL
+    class and “heard” on the line." / "When making feijão tropeiro, add the
+    farofa last so it stays crunchy."
+  Gate 1: 4 of 4. **Pass.** Gate 2, by hand: ines's duty principle is gone
+  (her one principle is now her own design work); maren's is worded as
+  still being learned; none is a duty or a settled trait. **Pass.** But two
+  of rafa's four are recipe tips, one a "next time" plan: the plan guard
+  (`docs/goals/principles-as-context.md`, task "refuse plan-like
+  principles") let them through. A finding for the writer, not a gate here.
+  Gate 3 on `--form=talk`:
+  | Judging | P vs raw (win / loss / tie) | P vs none |
+  | --- | --- | --- |
+  | 1 | 6 / 3 / 3 | 11 / 0 / 1 |
+  | 2 | 6 / 2 / 4 | 11 / 0 / 1 |
+  | 3 | 6 / 3 / 3 | 11 / 0 / 1 |
+  Against raw: never 9. **Fail.** Against none: pass. Under the rule written
+  before the run, the change merges: it does not lower P against raw below
+  Phase 7 (6 / 6 / 6 against 5 / 7 / 5) and gate 2 passes.
+  One judging with no `--form`, the principles page alone against the newest
+  raw saves at the same length: **5 / 6 / 1** against raw (maren 2 / 1 / 0,
+  jiho 0 / 3 / 0, ines 2 / 0 / 1, rafa 1 / 2 / 0), 8 / 0 / 4 against
+  nothing. With twenty saves the same comparison lost 76 of 84 across seven
+  judgings (older writers). Two things changed at once (a year of history
+  and the writer), so this does not say which did it; it does say that a
+  year in, a page of principles holds its own against the same length of
+  saves, which is the founder's efficiency case.
+  Spend this phase about $4.08; the goal's $30 is spent (about $29.88).
