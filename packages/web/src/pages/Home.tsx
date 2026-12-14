@@ -127,7 +127,7 @@ import { AuthoredSaveNotice } from '../components/AuthoredSaveNotice';
 import { LiveWord } from '../components/LiveWord';
 import { acceptsReadingSnapshot } from "../lib/reading-snapshot";
 import { DAY_MS } from "../lib/num";
-import { renderScale } from "../canvas/scale";
+import { onViewportSettle, renderScale } from "../canvas/scale";
 import { useEditing } from "../space/editing";
 import { deriveAgentChrome } from "../space-kinds/agent";
 import { buildPalette, FILM_CSS_PX, type Palette } from "../canvas/palette";
@@ -3822,28 +3822,48 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const dpr = renderScale(window.innerWidth, window.innerHeight);
     const pal = buildPalette(root, dpr, ctx2d);
     paletteRef.current = pal;
-    /* the film is laid on the DOM layer once, here — never per frame */
-    const grainEl = measured.grain.current;
-    if (grainEl && pal.grainUrl) {
-      grainEl.style.backgroundImage = `url(${pal.grainUrl})`;
-      grainEl.style.backgroundSize = `${FILM_CSS_PX}px ${FILM_CSS_PX}px`;
-      /* AND THE SAME FILM IS AVAILABLE TO THE DOM.
-         The world's grain is one layer painted over the canvas, so anything
-         drawn ABOVE that layer — the creature's speech, for one — came out
-         clean while everything under it carried the emulsion. Founder: "the
-         speech bubble doesn't match the grainy texture of the character and
-         the product."
-         The tile is published as a variable rather than copied, so there is
-         one film and it is baked once: a second tile would be a second
-         texture that looks like the first until a DPR change moves one of
-         them. */
-      root!.style.setProperty("--jar-grain", `url(${pal.grainUrl})`);
-      root!.style.setProperty("--jar-grain-size", `${FILM_CSS_PX}px`);
-    }
+    /* the film is laid on the DOM layer here — never per frame */
+    let laid: string | null = null;
+    const layFilm = (grainUrl: string | null) => {
+      const grainEl = measured.grain.current;
+      if (grainEl && grainUrl && grainUrl !== laid) {
+        laid = grainUrl;
+        grainEl.style.backgroundImage = `url(${grainUrl})`;
+        grainEl.style.backgroundSize = `${FILM_CSS_PX}px ${FILM_CSS_PX}px`;
+        /* AND THE SAME FILM IS AVAILABLE TO THE DOM.
+           The world's grain is one layer painted over the canvas, so anything
+           drawn ABOVE that layer — the creature's speech, for one — came out
+           clean while everything under it carried the emulsion. Founder: "the
+           speech bubble doesn't match the grainy texture of the character and
+           the product."
+           The tile is published as a variable rather than copied, so there is
+           one film and it is baked once: a second tile would be a second
+           texture that looks like the first until a DPR change moves one of
+           them. */
+        root!.style.setProperty("--jar-grain", `url(${grainUrl})`);
+        root!.style.setProperty("--jar-grain-size", `${FILM_CSS_PX}px`);
+      }
+    };
+    layFilm(pal.grainUrl);
     const bag = ballsRef.current;
     if (bag) for (const b of bag.list) colorBall(b, TRef.current);
     simApiRef.current?.wake();
-    /* one surface, so this bakes once — and again only on a DPR change */
+    /* one surface, so this bakes once — and again only on a DPR change.
+       THE WORLD RE-BAKES ITS PALETTE AT A NEW RATIO (`measure` in the
+       simulation) AND THE FILM HAS TO FOLLOW IT (founder's iPhone,
+       2026-12-14: "why character in home still blurry when its fine in
+       principles"). It was laid once, here: a page that mounted while the
+       web view still said 1 kept a film of 1x cells magnified 3x over the
+       creature after the world itself had become sharp — the soft mottle
+       `rasterFilm` exists to end. So when the viewport settles, a frame
+       after the world has re-measured, the film is laid again if the
+       palette it came from is a new one. */
+    let frame = 0;
+    const off = onViewportSettle(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => { frame = 0; layFilm(paletteRef.current?.grainUrl ?? null); });
+    });
+    return () => { off(); cancelAnimationFrame(frame); };
   }, []);
 
   /* NO IMAGE EVER RIDES AN ORB (founder, 2026-09-08, over a screenshot of a
