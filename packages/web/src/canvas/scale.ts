@@ -214,14 +214,25 @@ const RATIO_POLL_MS = 1000;
 export function onViewportSettle(onChange: () => void, { height = true }: { height?: boolean } = {}): () => void {
   const vv = typeof window === "undefined" ? null : window.visualViewport;
   if (!vv) return () => {};
-  const read = () => ({ zoom: zoomNow(), height: height ? vv.height : 0, ratio: window.devicePixelRatio });
+  /* `box` is the layout viewport (the world's root is `position: fixed;
+     inset: 0`), for the same reason as the ratio below: a web view can lay a
+     page out at a size it does not have once shown. */
+  const read = () => ({
+    zoom: zoomNow(),
+    height: height ? vv.height : 0,
+    box: height ? `${window.innerWidth}x${window.innerHeight}` : "",
+    ratio: window.devicePixelRatio,
+  });
+  type Reading = ReturnType<typeof read>;
+  const same = (a: Reading, b: Reading) =>
+    a.zoom === b.zoom && a.height === b.height && a.box === b.box && a.ratio === b.ratio;
   let last = read();
   let timer = 0;
   const settle = () => {
     window.clearTimeout(timer);
     timer = window.setTimeout(() => {
       const now = read();
-      if (now.zoom === last.zoom && now.height === last.height && now.ratio === last.ratio) return;
+      if (same(now, last)) return;
       last = now;
       onChange();
     }, ZOOM_SETTLE_MS);
@@ -246,9 +257,14 @@ export function onViewportSettle(onChange: () => void, { height = true }: { heig
      drawn at 3, so by then the ratio read 3; the world, sized at 1, never
      heard it change. Whatever the web view does or does not fire, reading
      one number a second cannot miss it. Only while the page is shown, and
-     only a ratio that moved asks for a settle. */
+     only a reading that moved asks for a settle.
+     THE SIZE TOO (same phone, same day): home's bubble hung over an empty
+     field with its tail on the Save pill, the creature behind the bar, placed
+     at the middle of a screen about 1180px tall on one 673px tall. The world
+     measured a size the web view had before it was shown and was never told
+     it changed. Every reading above is asked on this clock, not only heard. */
   const poll = window.setInterval(() => {
-    if (!document.hidden && window.devicePixelRatio !== last.ratio) settle();
+    if (!document.hidden && !same(read(), last)) settle();
   }, RATIO_POLL_MS);
   vv.addEventListener("resize", settle);
   document.addEventListener("visibilitychange", onShown);
