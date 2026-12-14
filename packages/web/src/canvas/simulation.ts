@@ -3248,7 +3248,17 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       // it cannot make the mode flip as a person scrolls through the reading.
       const alreadyCompact=hqEl?.classList.contains('jar-hq-inner--compact');
       const activityInset=hqEl?parseFloat(getComputedStyle(hqEl)[alreadyCompact?'marginTop':'paddingTop'])||0:0;
-      const naturalActivityHeight=hqEl?(hqEl.scrollHeight+(alreadyCompact?activityInset:0)):hqH;
+      /* A BAND THAT HAS YIELDED TAKES NO ROOM, SO IT CANNOT ASK FOR ANY
+         (founder's iPhone, 2026-12-14: "the character doesn't show and only
+         this shows ... it's just stuck here"). While the creature's bubble
+         speaks, this band is `--yielded`: height 0, inert, unseen. But
+         `scrollHeight` still counts what is inside it — the same reading,
+         printed large — so a long top of mind on a phone-height window voted
+         for compact, the creature was sent off screen and the bubble
+         stretched to the bar, all to make room for content nobody could see.
+         The room a band asks for is the room it takes. */
+      const yieldedBand=hqEl?.classList.contains('jar-hq-inner--yielded');
+      const naturalActivityHeight=yieldedBand?0:hqEl?(hqEl.scrollHeight+(alreadyCompact?activityInset:0)):hqH;
       const activityLayout = homeActivityLayout(view.h, naturalActivityHeight, view.dialH, CHAR_SIZE);
       const compactHome = Boolean(activityHome && activityLayout.compact);
       if(compactHome) view.layout.fieldTop = view.h + 8;

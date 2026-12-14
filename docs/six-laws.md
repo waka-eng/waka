@@ -220,6 +220,16 @@ time for size. **Anything a web view can report before it is shown is read on
 the clock, not only heard**: the settle's poll now compares every reading it
 keeps (zoom, visible height, the layout viewport, the ratio).
 
+Then the real cause, same evening, *"the character doesn't show and only this
+shows ... it's just stuck here because we made it unscrollable"*: home's
+compact mode (creature off screen, bubble stretched to the bar) was chosen
+from the `scrollHeight` of a band that had yielded to the bubble, height 0
+and unseen, so a long top of mind voted for room on behalf of content nobody
+could see. **The room a thing asks for is the room it takes**: look for any
+layout decision fed by `scrollHeight` or content size of something hidden.
+The size theory above was a wrong guess; its checks stay because they are
+cheap and true.
+
 And in the same pair of screenshots, *"principle page's character's bottom
 light is cut off"*: `overflow-x: clip` on the row holding the creature, meant
 only to stop its light widening the page. WebKit clipped down as well, at a
