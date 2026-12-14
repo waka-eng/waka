@@ -48,7 +48,7 @@ vi.mock("../src/lib/auth-context", () => ({ useAuth: () => ({ refresh: f.refresh
 
 import { GoogleSignInButton } from "../src/components/GoogleSignIn";
 import { MobileShell } from "../src/components/MobileShell";
-import { currentKeep, discardHeldAnswers, holdAnswer, keepNative } from "../src/lib/onboarding-answers";
+import { currentKeep, discardHeldAnswers, keepNative } from "../src/lib/onboarding-answers";
 import { t } from "../src/lib/locales";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -62,7 +62,6 @@ beforeEach(() => {
   vi.stubEnv("VITE_PUBLIC_WEB_URL", "https://waka.im");
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   discardHeldAnswers();
-  holdAnswer({ index: 0, requestId: "00000000-0000-4000-8000-000000000000", text: "a", prompt: "q", media: [] });
   f.link = null; vi.clearAllMocks(); f.pending.mockResolvedValue(true);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllEnvs(); });
