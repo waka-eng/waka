@@ -213,6 +213,13 @@ over a creature that had itself become sharp. The film is laid again whenever
 the palette it came from is rebuilt. **A re-bake has to reach everything the
 bake fed**: look for any value copied out of a palette into the DOM once.
 
+Same day, a screenshot of home with the bubble over an empty field and its
+tail on the Save pill: the creature placed at the middle of a screen about
+1180px tall on one 673px tall, behind the bar. The same unshown web view, this
+time for size. **Anything a web view can report before it is shown is read on
+the clock, not only heard**: the settle's poll now compares every reading it
+keeps (zoom, visible height, the layout viewport, the ratio).
+
 And in the same pair of screenshots, *"principle page's character's bottom
 light is cut off"*: `overflow-x: clip` on the row holding the creature, meant
 only to stop its light widening the page. WebKit clipped down as well, at a

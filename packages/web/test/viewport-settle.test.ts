@@ -151,3 +151,22 @@ it('lays the film again when the world re-bakes its palette at a new ratio', () 
   expect(body, 'the film is laid once and never follows the palette').toMatch(/onViewportSettle\([\s\S]*layFilm\(paletteRef\.current/);
   expect(body, 'the settle listener is never removed').toMatch(/return \(\) => \{ off\(\);/);
 });
+
+/* Same phone, same day: the creature sat behind the Save pill, placed for a
+   screen taller than the one shown. A size no event reported is read on the
+   clock too, for the world (which watches height), not for a lone creature. */
+it('notices a viewport size that moved with no event, for the world only', () => {
+  const world = vi.fn();
+  const lone = vi.fn();
+  const offWorld = onViewportSettle(world);
+  const offLone = onViewportSettle(lone, { height: false });
+  vi.advanceTimersByTime(3000);
+  expect(world, 'nothing moved and the clock re-measured').not.toHaveBeenCalled();
+  const was = window.innerHeight;
+  Object.defineProperty(window, 'innerHeight', { configurable: true, value: was - 300 });
+  vi.advanceTimersByTime(3000);
+  expect(world, 'the window shrank silently and the world never re-measured').toHaveBeenCalledTimes(1);
+  expect(lone, 'a zoom-only listener re-measured for size').not.toHaveBeenCalled();
+  Object.defineProperty(window, 'innerHeight', { configurable: true, value: was });
+  offWorld(); offLone();
+});
