@@ -116,7 +116,7 @@ describe("one accepted set of photos, stated once", () => {
     ).toEqual(sorted(BY_HAND));
   });
 
-  it("knows that exactly seven upload paths consult the sniffer", () => {
+  it("knows that exactly six upload paths consult the sniffer", () => {
     /**
      * AND THE HALF THAT IS NOT ABOUT THE PICKER AT ALL.
      *
@@ -168,8 +168,10 @@ describe("one accepted set of photos, stated once", () => {
      *   day one ask's Photos and Files, each picked photo sniffed before it
      *   is uploaded as its own save.
      *
-     *   `FirstVisit`'s `savePicture` — THE SEVENTH, 2026-11-29: a first
-     *   visit's picture, sniffed before it is presigned and uploaded.
+     *   `FirstVisit`'s `savePicture` was the seventh, 2026-11-29, and left
+     *   on 2026-12-14 with the guest save itself: the account now comes
+     *   before the first save, which is made at home (Home.tsx's paths).
+     *   The path was removed, not left unchecked, so the count is SIX.
      *
      * THERE IS NO UNCOUNTED PATH LEFT. When this paragraph said there was,
      * it named `SavesOverlay`; `grep -rn "finalizeAttachment" src` now
@@ -186,6 +188,6 @@ describe("one accepted set of photos, stated once", () => {
       calls.length,
       "the number of upload paths that sniff the bytes changed. If it went UP, somebody closed " +
         "another path — raise this number and name it. If it went DOWN, a path stopped checking.",
-    ).toBe(7);
+    ).toBe(6);
   });
 });

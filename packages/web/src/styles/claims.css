@@ -5390,6 +5390,14 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 }
 /* THE SITE A SHARED PAGE IS FROM, under its quoted words: quieter still,
    and a long address breaks rather than widening the bubble. */
+/* Under "Saved" while the reply is being written: the creature thinking
+   about what was said, quieter than what it says (founder, 2026-12-14). */
+.jar-char-bubble-thinking {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--t-meta);
+  opacity: 0.62;
+}
 .jar-char-bubble-of.waka-share-site {
   color: color-mix(in srgb, var(--waka-on-light) 45%, transparent);
   overflow-wrap: anywhere;

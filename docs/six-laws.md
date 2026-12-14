@@ -238,6 +238,17 @@ in the middle of the light**: the sideways spill is now hidden by
 Principles' scrolling column. Look for any clip on a box smaller than the
 light it holds.
 
+Then, 2026-12-14, after the ratio was listened for, polled and still soft on
+the founder's phone: *"look at how the character is rendered in the
+principles page and do that same exact code ... in the home page as well."*
+Principles' creature owns its canvas and sizes it when it draws; home's was
+painted into the world's canvas, sized once and re-sized only when an event
+said so. Home's body, eyes and glasses now draw on a canvas of their own
+(`canvas/creature-layer.ts`) whose scale is asked of the screen every frame,
+and the world asks too before each frame. **Ask the screen when you draw,
+don't wait to be told it changed**: look for any backing store sized from a
+measurement and kept until an event.
+
 ---
 
 ## Law 7 — A ruling is applied to the class, not the instance it was pointed at

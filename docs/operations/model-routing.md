@@ -43,8 +43,14 @@ SST binds the selected generation credential to the API, BackgroundWorker and Pr
 model key. The production credential must be independently ready before any
 production operation; its existence or entitlement is not established by source.
 
-GitHub uses explicit `OPENAI_API_KEY_DEVELOPMENT` and
-`OPENAI_API_KEY_PRODUCTION` names, mapped to setup/audit `OPENAI_API_KEY` only.
+For the owner-authorized 2026-11-17 release, development and production explicitly
+reference the existing `OPENAI_API_KEY_DEVELOPMENT` GitHub secret temporarily.
+Production has four step-scoped consumers: validation, read-only preview, stdin
+setup and private runtime comparison. There is no automatic fallback to another
+secret name and no key copy into source, local env files or artifacts. The
+existing setter still receives `SST_STAGE=production` for production and writes
+only that stage's SST namespace; DB/auth/Google/other-provider credentials keep
+their production bindings. A later dedicated production-key change is separate.
 Development exposure remains limited to validation, stdin setup and private
 runtime comparison. Production additionally supplies `SST_SECRET_OpenAiApiKey`
 to the existing read-only preview step. Install/web-build/job/global environment

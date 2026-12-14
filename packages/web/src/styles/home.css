@@ -4525,3 +4525,15 @@
 @media (max-width:560px) {
   .jar-up:not(.jar-up--down) { top:calc(56px + env(safe-area-inset-top)); }
 }
+
+/* Home's creature, on a canvas of its own (`canvas/creature-layer.ts`): right
+   above the world's, placed by a transform the loop writes every frame. */
+.jar-creature {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  display: block;
+  pointer-events: none;
+  visibility: hidden;
+}
