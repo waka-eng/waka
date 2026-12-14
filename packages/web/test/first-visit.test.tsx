@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-/** THE FIRST VISIT (founder, 2026-11-29: experience first, account last).
+/** THE FIRST VISIT (founder, 2026-12-14: hello, then the account, then the
+ * first save at home).
  *
  * WHAT THIS MOCKS, AND WHY: `lib/api` (the HTTP seam: no server, no model,
  * no WebAuthn ceremony), `lib/auth-context` (the session seam) and
  * `matchMedia` (jsdom has none; a phone width is asked for). The real
- * `FirstVisit` renders, with the real bubble, bar, sheets, copy and the real
- * reaction cadence (`reactionLooks`), run on fake timers. */
+ * `FirstVisit` renders, with the real bubble, sheets and copy. */
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
@@ -13,16 +13,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/lib/api', async (original) => ({
   ...await original<typeof import('../src/lib/api')>(),
-  beginGuest: vi.fn(), createInspiration: vi.fn(), fetchSaveReaction: vi.fn(), markReactionSaid: vi.fn(async () => undefined),
+  beginGuest: vi.fn(),
   keepWithPassword: vi.fn(), updateGuestProfile: vi.fn(),
   fetchInspirationPage: vi.fn(), registerPasskey: vi.fn(), signInWithPasskey: vi.fn(),
 }));
 const auth = vi.hoisted(() => ({ account: null as null | { id: string; guest?: boolean }, adoptViewer: vi.fn(), login: vi.fn() }));
 vi.mock('../src/lib/auth-context', () => ({ useAuth: () => auth }));
 
-import { ApiError, beginGuest, createInspiration, fetchInspirationPage, fetchSaveReaction, keepWithPassword, updateGuestProfile, type ApiViewer } from '../src/lib/api';
+import { ApiError, beginGuest, fetchInspirationPage, keepWithPassword, updateGuestProfile, type ApiViewer } from '../src/lib/api';
 import { FirstVisit } from '../src/components/FirstVisit';
-import { keepErrorKey, moteSpots, passkeyFlavor, saveLabel, writtenSave } from '../src/lib/first-visit';
+import { keepErrorKey, moteSpots, passkeyFlavor, saveLabel } from '../src/lib/first-visit';
 import { t } from '../src/lib/locales';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -57,55 +57,24 @@ beforeEach(() => {
   vi.clearAllMocks(); auth.account = null;
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
   vi.mocked(beginGuest).mockResolvedValue(viewer(true));
-  let n = 0;
-  vi.mocked(createInspiration).mockImplementation(async () => ({ id: `00000000-0000-4000-8000-00000000000${++n}` }) as never);
   vi.mocked(updateGuestProfile).mockResolvedValue(viewer(true));
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('a new person', () => {
-  it('is greeted, begins as a guest only when they ask, saves, and hears the real line back', async () => {
-    vi.useFakeTimers();
-    vi.mocked(fetchSaveReaction).mockResolvedValueOnce({ phase: 'pending' }).mockResolvedValue({ phase: 'ready', line: 'A one chair studio. Small on purpose?', connectsTo: [] });
+  it('is greeted, and Show me opens the account before anything is saved', async () => {
+    vi.mocked(keepWithPassword).mockResolvedValue(viewer(false));
     await open();
     expect(said()).toBe(t('en-US', 'firstVisitHello'));
     expect(beginGuest).not.toHaveBeenCalled();
-    expect(host.querySelector('.waka-home-bar')).toBeNull();
     await press(t('en-US', 'firstVisitShowMe'));
     expect(beginGuest).toHaveBeenCalledWith('en-US');
-    expect(auth.adoptViewer).toHaveBeenCalled();
-    expect(said()).toBe(t('en-US', 'firstVisitAsk'));
-    /* the board's mic and chat are not drawn: neither is wired for a guest */
-    expect(host.querySelectorAll('.waka-home-bar-glyph')).toHaveLength(1);
-    expect(host.querySelector('.waka-home-bar-chat')).toBeNull();
-    await press(t('en-US', 'worldBarKeepThought'));
-    await type('textarea', 'A studio with one chair in it');
-    await submit();
-    expect(createInspiration).toHaveBeenCalledWith({ text: 'A studio with one chair in it', kind: 'note', source: 'app' }, expect.objectContaining({ requestId: expect.any(String) }));
-    expect(said()).toBe(t('en-US', 'worldBubbleKept'));
-    expect(host.querySelectorAll('.waka-first-mote')).toHaveLength(1);
-    await act(async () => { await vi.advanceTimersByTimeAsync(400); });
-    await act(async () => { await vi.advanceTimersByTimeAsync(400); });
-    expect(said()).toBe('A one chair studio. Small on purpose?');
-  });
-
-  it('after three saves asks to remember them, and keeping with a password lands home', async () => {
-    vi.useFakeTimers();
-    vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: 'none' });
-    vi.mocked(keepWithPassword).mockResolvedValue(viewer(false));
-    await open();
-    await press(t('en-US', 'firstVisitShowMe'));
-    for (const words of ['One', 'Two', 'Three']) {
-      await press(t('en-US', 'worldBarKeepThought'));
-      await type('textarea', words);
-      await submit();
-      await act(async () => { await vi.advanceTimersByTimeAsync(500); });
-    }
-    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
-    expect(said()).toBe(t('en-US', 'firstVisitRemember'));
-    await press(t('en-US', 'firstVisitRememberYes'));
+    expect(said()).toBe(t('en-US', 'firstVisitAccountFirst'));
+    /* no save here: the first one is made at home, once the account is */
+    expect(host.querySelector('.waka-home-bar')).toBeNull();
+    expect(host.querySelector('textarea')).toBeNull();
     expect(host.textContent).toContain(t('en-US', 'firstVisitKeepTitle'));
-    expect([...host.querySelectorAll('.waka-first-chip')].map((chip) => chip.textContent)).toEqual(['One', 'Two', 'Three']);
+    expect(host.querySelector('.waka-first-chip')).toBeNull();
     await type('input[autocomplete="name"]', 'Yunji');
     await press('한국어');
     await press(t('ko-KR', 'firstVisitUsePassword'));
@@ -118,14 +87,37 @@ describe('a new person', () => {
     expect(at).toBe('/');
   });
 
-  it('comes back to a guest who reloaded, and says plainly when an address already has an account', async () => {
+  it('lets someone with an account sign in from the account sheet', async () => {
+    auth.login.mockResolvedValue(viewer(false));
+    await open();
+    await press(t('en-US', 'firstVisitShowMe'));
+    await press(t('en-US', 'firstVisitHaveAccount'));
+    expect(said()).toBe(t('en-US', 'loginWelcome'));
+    await press(t('en-US', 'firstVisitUsePassword'));
+    await type('input[type="email"]', 'someone@example.test');
+    await type('input[type="password"]', 'synthetic-password');
+    await submit();
+    expect(auth.login).toHaveBeenCalledWith({ email: 'someone@example.test', password: 'synthetic-password' });
+    expect(at).toBe('/');
+  });
+
+  it('closing the sheet leaves a way back to it, never a save', async () => {
+    await open();
+    await press(t('en-US', 'firstVisitShowMe'));
+    await press(t('en-US', 'worldClose'));
+    expect(host.querySelector('.waka-first-sheet')).toBeNull();
+    expect(host.querySelector('.waka-home-bar')).toBeNull();
+    await press(t('en-US', 'firstVisitMakeAccount'));
+    expect(host.textContent).toContain(t('en-US', 'firstVisitKeepTitle'));
+  });
+
+  it('comes back to a guest who saved under the old order, and says plainly when an address already has an account', async () => {
     vi.mocked(keepWithPassword).mockRejectedValue(new ApiError({ status: 409, message: 'taken', code: 'email_taken' }));
     auth.account = { id: 'a1', guest: true };
     vi.mocked(fetchInspirationPage).mockResolvedValue({ inspirations: ['Three', 'Two', 'One'].map((textPreview, index) => ({ id: `id-${index}`, textPreview })) } as never);
     await open();
     await act(async () => {});
-    expect(said()).toBe(t('en-US', 'firstVisitRemember'));
-    await press(t('en-US', 'firstVisitRememberYes'));
+    expect(said()).toBe(t('en-US', 'firstVisitAccountFirst'));
     expect([...host.querySelectorAll('.waka-first-chip')].map((chip) => chip.textContent)).toEqual(['One', 'Two', 'Three']);
     await press(t('en-US', 'firstVisitUsePassword'));
     await type('input[type="email"]', 'taken@example.test');
@@ -133,21 +125,11 @@ describe('a new person', () => {
     await submit();
     expect(keepWithPassword).toHaveBeenCalledWith('taken@example.test', 'synthetic-password');
     expect(host.querySelector('[role="alert"]')?.textContent).toBe(t('en-US', 'firstVisitEmailTaken'));
-    /* "<" steps back to the keep sheet; X closes it */
+    /* "<" steps back to the account sheet; X closes it */
     await press(t('en-US', 'worldBack'));
     expect(host.textContent).toContain(t('en-US', 'firstVisitKeepTitle'));
     await press(t('en-US', 'worldClose'));
     expect(host.querySelector('.waka-first-sheet')).toBeNull();
-  });
-
-  it('with the first visit switched off, a guest can keep but not save', async () => {
-    auth.account = { id: 'a1', guest: true };
-    vi.mocked(fetchInspirationPage).mockResolvedValue({ inspirations: [{ id: 'x', textPreview: 'Saved before' }] } as never);
-    await open('/login', { saving: false });
-    await act(async () => {});
-    expect(host.querySelector('.waka-home-bar')).toBeNull();
-    expect(said()).toBe(t('en-US', 'firstVisitRemember'));
-    expect([...host.querySelectorAll('.waka-first-acts button')].map((one) => one.textContent)).toEqual([t('en-US', 'firstVisitRememberYes')]);
   });
 
   it('greets a returning person with a passkey, Google and a password, the passkey only where it exists', async () => {
@@ -180,11 +162,6 @@ describe('the parts a test can run', () => {
     expect(passkeyFlavor('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)')).toBe('touch');
     expect(passkeyFlavor('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')).toBe('passkey');
     expect(passkeyFlavor('Mozilla/5.0 (Linux; Android 15)')).toBe('passkey');
-  });
-  it('sends a typed save as home does, its links as links', () => {
-    expect(writtenSave(' Make room ')).toEqual({ text: 'Make room', kind: 'note', source: 'app' });
-    expect(writtenSave('Read https://example.com/essay')).toEqual({ text: 'Read https://example.com/essay', kind: 'mixed', source: 'app',
-      attachments: [{ type: 'link', url: 'https://example.com/essay' }] });
   });
   it('shortens a long save for the keep sheet, and has a word for a picture', () => {
     expect(saveLabel('a'.repeat(100), 'Picture')).toHaveLength(80);
