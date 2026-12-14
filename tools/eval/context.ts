@@ -19,7 +19,8 @@
  * length), --form=beside-relevant (Talk's shape: P is the principles with the saves
  * most relevant to each question, R those saves alone), --form=talk (P is what Talk's own
  * builder read for the question: principles, top of mind, retrieved saves; R those
- * saves alone; needs a run that recorded it), --budget=n (characters for
+ * saves alone; needs a run that recorded it), --form=portrait (P is a few lines
+ * written once from every save, R the newest saves at its length), --budget=n (characters for
  * P and R alike; default P's own length), --embeddings=openai-remapped (as openai,
  * cosines moved to 0.6c + 0.4), --history=long (each persona's saves plus about
  * nine more months of them, test/fixtures/wow-personas/long-history/).
@@ -112,7 +113,7 @@ const selected = flag('history') === 'long' ? chosen.map(persona => ({ ...person
 const label = flag('label') ?? (live ? 'live' : 'fake');
 if (!/^[a-z0-9-]+$/u.test(label)) refuse('--label may use a to z, 0 to 9 and hyphens only');
 const pipelineOnly = flag('stop-after') === 'pipeline';
-if (flag('form') && !['beside-saves', 'beside-relevant', 'talk'].includes(flag('form')!)) refuse('--form may be beside-saves, beside-relevant or talk');
+if (flag('form') && !['beside-saves', 'beside-relevant', 'talk', 'portrait'].includes(flag('form')!)) refuse('--form may be beside-saves, beside-relevant, talk or portrait');
 if (flag('budget') && !(Number.isInteger(Number(flag('budget'))) && Number(flag('budget')) > 0)) refuse('--budget must be a positive integer');
 /* --contexts-from=report.json: the principles and raw contexts an earlier run built. */
 const savedContexts = flag('contexts-from')
@@ -219,6 +220,9 @@ if (live) {
   /* Fake answers repeat the first line of their context; the fake judge
      prefers the answer sharing more of the hidden truths' marker words. */
   ask = async (role, prompt) => {
+    if (role === 'answer' && prompt.system.includes('short portrait')) {
+      return { portrait: prompt.user.split('\n').filter(line => line.startsWith('- ')).slice(-3).map(line => line.slice(14)).join('\n') };
+    }
     if (role === 'answer') {
       const context = /<<<\n([\s\S]*?)\n>>>/u.exec(prompt.user)?.[1];
       const line = context?.split('\n').find(text => /\p{L}{3}/u.test(text) && !text.startsWith('>') && !text.startsWith('#'));
@@ -311,13 +315,25 @@ try {
     const budget = flag('budget') ? Number(flag('budget')) : run.principlesMarkdown.length;
     const besideSaves = flag('form') === 'beside-saves';
     /* The P arm's text, and R cut to the same length. */
-    const principlesMarkdown = besideSaves ? eval_.principlesBesideSaves(run.principlesMarkdown, dated, budget) : run.principlesMarkdown;
-    const rawContext = flag('budget') || besideSaves ? eval_.rawSavesContext(dated, principlesMarkdown.length) : run.rawContext;
+    /* --form=portrait (Phase 7c): P is a few lines written once from every
+       save, never the truths; R the newest saves cut to the same length. */
+    let portrait: string | null = null;
+    if (flag('form') === 'portrait' && !pipelineOnly) {
+      try {
+        portrait = eval_.parsePortrait(await ask('answer', eval_.portraitPrompt(dated)));
+        run.notes.push(`portrait (${portrait.length} characters):`, ...portrait.split('\n').map(line => `  ${line}`));
+      } catch (error) {
+        run.notes.push(`portrait failed: ${errorLine(error)}`);
+      }
+    }
+    const principlesMarkdown = portrait ?? (besideSaves ? eval_.principlesBesideSaves(run.principlesMarkdown, dated, budget) : run.principlesMarkdown);
+    const rawContext = portrait || flag('budget') || besideSaves ? eval_.rawSavesContext(dated, principlesMarkdown.length) : run.rawContext;
     const views = { length: run.principles };
     const notes = run.notes;
     runs.push(run);
     if (pipelineOnly) continue;
-    if (!views.length) { notes.push('no principle: its comparisons count against P'); continue; }
+    if (flag('form') === 'portrait' && !portrait) { notes.push('no portrait: its comparisons count against P'); continue; }
+    if (!views.length && !portrait) { notes.push('no principle: its comparisons count against P'); continue; }
     for (const question of questions) {
       try {
         const answers = {} as Record<'principles' | 'raw' | 'none', string>;

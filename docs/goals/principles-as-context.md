@@ -1,6 +1,6 @@
 # Goal: your principles are the best context you can give
 
-Status: halted at the thesis gate, a year in (2026-12-14). Phase 7b's writer (no duties, no settled traits) holds Talk's context at 6 / 6 / 6 of 12 against the same retrieved saves (9 needed) and 11 / 11 / 11 against nothing; merged under its pre-written rule. The principles page alone, a year in, now meets raw at the same length 5 / 6 / 1 (win / loss / tie) where short histories lost about 11 of 12. Phase 8 (real people) is the founder's to run. The $30 budget is spent (about $29.88).
+Status: halted at the thesis gate, a year in (2026-12-14). Phase 7b's writer (no duties, no settled traits) holds Talk's context at 6 / 6 / 6 of 12 against the same retrieved saves (9 needed) and 11 / 11 / 11 against nothing; merged under its pre-written rule. The principles page alone, a year in, now meets raw at the same length 5 / 6 / 1 (win / loss / tie) where short histories lost about 11 of 12. Phase 8 (real people) is the founder's to run. The founder added $5 (2026-12-14): budget $35, about $29.88 spent.
 Branch: `claude/eager-dirac-1qwobd`
 Owner: the founder decides what counts as "more me" and says yes to each new surface; Claude builds and measures.
 Follows: `wow-insights.md` (its personas, judge and runner are reused here), `ambition-reading.md` (superseded in spirit: the founder, 2026-12-09, "ambition is just a different way of saying principle").
@@ -282,6 +282,30 @@ budget is spent with this phase.
    the writer change merges to dev. Fail with gate 2 passing: the change
    still merges only if it does not lower P against raw below Phase 7
    (5 / 7 / 5), since it removes a known harm; otherwise it is not merged.
+
+### Phase 7c. A portrait in a few lines (spend; added 2026-12-14)
+
+The founder's aim, in their words: "reading raw saves takes too much time,
+too much compute… a few lines of principles should be more efficient." The
+efficiency test is the few lines alone against the same length of raw saves.
+From the judge's reasons (`docs/craft/stronger-principles.md`), a
+**portrait**: at most seven lines, under 800 characters, written once from
+every save (never the truths), covering every recurring thread, where each
+is heading, both sides of a tension, no duty taken for a want. Eval-only
+(`--form=portrait`); no product code. Each judging writes its own portrait,
+so the three judgings also show how steady the writer is.
+
+Expected: per judging, 4 portrait calls and 84 answer and judge calls
+(cap 92), about $0.57; three judgings about $1.70. Running total about
+$31.60 of $35.
+
+**Gate**, written before the run: the portrait alone beats the newest raw
+saves at the same length at least 9 of 12, and beats nothing at least 10 of
+12, each in at least 2 of 3 judgings. For reading beside it: the principles
+page alone, a year in, 5 / 6 / 1 (Phase 7b). Pass: a few lines can stand in
+for a year of saves, and a portrait layer is worth building (the founder's
+call). Fail: the lines lose to raw at equal length, and what to try is in
+the judge's reasons, logged here.
 
 ### Phase 8. Real people say whether their principles are true (no spend; founder-run)
 

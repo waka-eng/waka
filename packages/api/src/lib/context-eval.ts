@@ -118,6 +118,40 @@ export function answerPrompt(context: string | null, question: string): Prompt {
   return { system, user };
 }
 
+/** The most characters a portrait may hold (principles-as-context, Phase 7c). */
+export const PORTRAIT_MAX_CHARS = 900;
+
+/**
+ * A PORTRAIT (principles-as-context, Phase 7c): a few lines that stand in for
+ * every save, written once from all of them. What the judge's reasons said
+ * principles lacked (docs/craft/stronger-principles.md): every recurring
+ * thread rather than one or two, where each is heading, both sides of a
+ * tension, and no duty mistaken for a want. Eval-only until it is measured.
+ */
+export function portraitPrompt(saves: readonly DatedWords[]): Prompt {
+  const system = [
+    'You write a short portrait of one person from everything they saved, for an AI that will help them with their decisions.',
+    `At most seven lines, together under ${PORTRAIT_MAX_CHARS - 100} characters, in the language most of their saves are written in.`,
+    'Each line names something that recurs across different parts of their life in these saves: a choice they keep making, a pull, or a tension between two pulls. Cover every such thread, the most important first, and never spend two lines on one thread.',
+    'Say where each is heading when the dates show it: what is growing lately, what is fading, what they are moving toward.',
+    'When two pulls compete, name both and which way they are moving; never pick a side they have not picked.',
+    'A duty they carry for others is not what they want: when the saves show them putting something off for it, say that.',
+    'Use their own nouns, one concrete thing in each line, so they would know it is them. No advice, no diagnosis, nothing that would fit anyone.',
+    'Most saves are ordinary life; leave out what shows nothing about them.',
+    'Reply as JSON: {"portrait": "first line\nsecond line"}.',
+  ].join('\n');
+  const lines = [...saves].sort((a, b) => a.at.localeCompare(b.at))
+    .map(save => `- ${save.at.slice(0, 10)}: ${save.words.replace(/\s+/gu, ' ').trim().slice(0, 400)}`);
+  return { system, user: `Everything they saved, oldest first, with the day saved:\n${fence('their-saves', lines.join('\n'))}` };
+}
+
+/** The portrait's text, cut to PORTRAIT_MAX_CHARS; refuses an empty one. */
+export function parsePortrait(payload: unknown): string {
+  const portrait = payload && typeof payload === 'object' ? (payload as { portrait?: unknown }).portrait : undefined;
+  if (typeof portrait !== 'string' || !portrait.trim()) throw new ContextReplyError('the writer gave no portrait');
+  return portrait.trim().slice(0, PORTRAIT_MAX_CHARS);
+}
+
 export interface JudgeMaterial {
   question: string;
   /** What a perceptive friend knows about them: hidden from the answerer. */
