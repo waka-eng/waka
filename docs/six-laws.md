@@ -203,6 +203,16 @@ listens through it (world, `Companion`, the sky), and a re-measure at rest
 draws a frame rather than leaving the old picture stretched. Look for any
 `renderScale` read outside an effect that re-runs on it.
 
+2026-12-14, *"why character in home still blurry when its fine in
+principles"*, with that shipped. The web view moved its ratio and fired
+neither the query nor the page-shown event, so the ratio is now also read once
+a second while the page is shown (`onViewportSettle`, every listener at once).
+And the world's re-bake left one thing behind: the film over it was laid once,
+at mount, so a home that started at ratio 1 kept 1x film cells magnified 3x
+over a creature that had itself become sharp. The film is laid again whenever
+the palette it came from is rebuilt. **A re-bake has to reach everything the
+bake fed**: look for any value copied out of a palette into the DOM once.
+
 And in the same pair of screenshots, *"principle page's character's bottom
 light is cut off"*: `overflow-x: clip` on the row holding the creature, meant
 only to stop its light widening the page. WebKit clipped down as well, at a
