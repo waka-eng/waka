@@ -1147,6 +1147,16 @@ body .waka-mcp-choice select {
   background-position: right var(--sp-14) center;
   background-size: 12px 8px;
 }
+/* THE SAME AIR ON BOTH SIDES (founder, 2026-12-14: "it's too near the
+   thing ... the same amount of padding on the left and the right"). The
+   boxed selects keep their words `--sp-12` in from the left edge, so the
+   arrow sits `--sp-12` in from the right, and the words stop a full inset
+   short of it. */
+body .waka-account-field select,
+body .waka-mcp-choice select {
+  padding-right: calc(var(--sp-12) * 2 + 12px);
+  background-position: right var(--sp-12) center;
+}
 
 body .login-shell .field-input:focus {
   border-color: color-mix(in srgb, var(--w-ink) 80%, transparent);
