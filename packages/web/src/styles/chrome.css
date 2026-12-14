@@ -1143,6 +1143,21 @@ body .login-shell .field-input {
 
 body .login-shell .field-input:focus {
   border-color: color-mix(in srgb, var(--w-ink) 80%, transparent);
+}
+/* THE LANGUAGE CHOICE ON THE DOOR (founder, 2026-12-14: "fix this arrow,
+   it's too near the thing ... the same amount of padding on the left and
+   the right"). The browser's own arrow sat against the right edge. A drawn
+   one sits `--sp-14` in from the right, the same inset the words keep from
+   the left, and the words stop a full inset short of it. */
+body .login-shell select.field-input,
+body select.field-input {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: calc(var(--sp-14) * 2 + 12px);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23f2ece1' stroke-opacity='.7' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right var(--sp-14) center;
+  background-size: 12px 8px;
 }body .login-title {
   /* The token, not its value. `--waka-face` IS this stack; writing it out
      means the next person changes the token, watches the product follow, and
