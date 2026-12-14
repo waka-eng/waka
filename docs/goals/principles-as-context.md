@@ -308,6 +308,25 @@ for a year of saves, and a portrait layer is worth building (the founder's
 call). Fail: the lines lose to raw at equal length, and what to try is in
 the judge's reasons, logged here.
 
+### Phase 7d. The portrait inside Talk (spend; added 2026-12-14)
+
+Phase 7c's opponent was the newest saves. Talk does better than that: it
+retrieves the saves that bear on each question, and against those,
+principles only ever reached 6 / 6 / 6 (Phase 7b). `--form=talk-portrait`
+puts the portrait where Talk's principles were (top of mind and retrieved
+saves unchanged, the same length budget), against the same retrieved saves
+alone at that length. Each judging writes its own portraits.
+
+Expected: as Phase 7c, about $0.57 a judging, $1.70 for three (cap 92
+each); running total about $33.20 of $35.
+
+**Gate**, written before the run: P beats the retrieved saves alone at
+least 9 of 12 and beats nothing at least 10 of 12, each in at least 2 of 3
+judgings. Pass: Talk should read the portrait rather than the principles,
+and Phase 4 opens with a portrait layer (the founder's call). Fail: the
+portrait is the better compact context to hand over, but inside Talk the
+retrieved saves already carry what it adds.
+
 ### Phase 8. Real people say whether their principles are true (no spend; founder-run)
 
 The model judge reads truths a writer invented; whether a principle lands as
