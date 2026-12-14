@@ -158,8 +158,10 @@ const longRow = {
 it("keeps all 1,000 characters through open → edit → Save", async () => {
   expect(LONG).toHaveLength(1000);
   await openSave(longRow, LONG);
-  /* Before the text arrives: the preview stands in, read-only, nothing can be saved. */
-  expect(page().readOnly).toBe(true);
+  /* Before the text arrives: "Loading", never a preview that reshapes when
+     the words land (founder, 2026-11-27); nothing can be typed or saved. */
+  expect(page(), "a preview stood in for the words").toBeNull();
+  expect(host.querySelector(".waka-note-loading")?.textContent).toBe("Loading…");
   expect(save()).toBeNull(); // no making tool is offered until there is a note to act on
   expect(bar()).toBe("Loading…");
   await openNoteActions();
@@ -192,7 +194,7 @@ it("keeps all 1,000 characters through the autosave on the way out", async () =>
 
 it("writes nothing while the full text is still on its way, even on the way out", async () => {
   await openSave(longRow, LONG);
-  await type("typed too early");
+  expect(page(), "there was a field to type into before the words came").toBeNull();
   await act(async () => closer!());
   expect(state.written).toEqual([]);
 });
@@ -279,7 +281,6 @@ it("on an agent's archive, writes and deletes name the same profile the read did
   await openNoteActions();
     const del = () => document.querySelector<HTMLButtonElement>("[aria-label='Delete']")!;
     await act(async () => del().click());
-    expect(document.activeElement?.textContent).toBe("Undo");
     await act(async () => { vi.advanceTimersByTime(10_000); });
     expect(state.profiles.filter((item) => item.act === "delete")).toEqual([{ act: "delete", profile: "agent-7" }]);
   } finally {
@@ -320,7 +321,7 @@ it("folds Share and Delete into a More menu with the bar's menu keys", async () 
   await act(async () => more.click());
   await act(async () => rows()[1]!.click());
   expect(host.querySelector(".waka-note-page"), "its Delete row deletes the note").toBeNull();
-  expect(document.activeElement?.textContent, "and focus lands on the Undo line, not the page body").toBe("Undo");
+  expect(document.activeElement, "focus fell to the page body").not.toBe(document.body);
 });
 
 it("keeps one note's upload failure on that note: not on the next, still on its own", async () => {
@@ -347,9 +348,9 @@ it("keeps one note's upload failure on that note: not on the next, still on its 
 
 /* HOME RE-RENDERS BEHIND THE ARCHIVE ALL THE TIME, and its callbacks are new
    functions each time. They once rebuilt the delete's flush, whose cleanup
-   ran — and FLUSHED the pending delete — on every one, so the six-second
-   Undo was gone the moment anything behind the archive moved. */
-it("keeps a delete undoable while the world behind re-renders", async () => {
+   ran on every one. There is no Undo now (2026-11-26), but the delete must
+   still go out exactly once, however often the world behind moves. */
+it("sends a delete exactly once while the world behind re-renders", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   try {
     await openSave(longRow, LONG);
@@ -357,13 +358,9 @@ it("keeps a delete undoable while the world behind re-renders", async () => {
   await openNoteActions();
     await act(async () => document.querySelector<HTMLButtonElement>("[aria-label='Delete']")!.click());
     for (let turn = 0; turn < 3; turn += 1) await renderArchive();
-    await act(async () => { vi.advanceTimersByTime(1_000); });
-    expect(state.profiles.filter((item) => item.act === "delete"), "no delete sent while Undo still stands").toEqual([]);
-    const undo = [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Undo");
-    expect(undo, "Undo is still offered").toBeTruthy();
-    await act(async () => undo!.click());
     await act(async () => { vi.advanceTimersByTime(10_000); });
-    expect(state.profiles.filter((item) => item.act === "delete"), "and Undo meant it: nothing was ever sent").toEqual([]);
+    for (let turn = 0; turn < 3; turn += 1) await renderArchive();
+    expect(state.profiles.filter((item) => item.act === "delete"), "the delete went out other than once").toHaveLength(1);
   } finally {
     vi.useRealTimers();
   }
@@ -414,7 +411,8 @@ it('reopens every saved photo, recording and file through an owned read URL', as
     { id: 'document', type: 'file', label: 'notes.txt' },
   ] }, LONG);
   await answer(true);
-  expect([...host.querySelectorAll('.jar-saved-attachments img')].map(image => image.getAttribute('src')))
+  /* Each picture is the page's own (`NotePicture`, 2026-11-27). */
+  expect([...host.querySelectorAll('.waka-note-picture img')].map(image => image.getAttribute('src')))
     .toEqual(['https://bucket.test/photo-one', 'https://bucket.test/photo-two']);
   expect(host.querySelector('audio')?.getAttribute('src')).toBe('https://bucket.test/recording');
   expect(host.querySelector('audio')?.hasAttribute('controls')).toBe(true);

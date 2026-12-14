@@ -63,6 +63,7 @@ import { normalizeSupportedLocale, writeStoredLocale } from "./locales";
 import type { SupportedLocale } from "./locales";
 import { isMobileBuild } from './platform';
 import { resetAnalyticsIdentity } from './analytics';
+import { reportSeasonZone } from './season-zone';
 import {ThumbnailProvider} from './thumbnail-reads';
 
 // ---------------------------------------------------------------------------
@@ -109,6 +110,7 @@ function readCachedViewer(): ApiViewer | null {
             ? account.onboardingCompletedAt
             : null,
         isAdmin: account.isAdmin === true,
+        ...(account.guest === true ? { guest: true } : {}),
       },
       profile: {
         id: profile.id,
@@ -233,6 +235,9 @@ export interface AuthContextValue {
   updatePreferredLocale: (preferredLocale: SupportedLocale) => Promise<ApiViewer>;
   updateProfile: (input: UpdateProfileInput) => Promise<ApiViewer>;
   deleteAccount: () => Promise<void>;
+  /** Take a viewer the server just answered with (a first visit begun or
+      kept, a passkey sign in) as the session's own. */
+  adoptViewer: (next: ApiViewer) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -261,6 +266,10 @@ export interface AuthProviderProps {
 export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
   const [viewer, setViewer] = useState<ApiViewer | null>(() => readCachedViewer());
   useEffect(() => { resetAnalyticsIdentity(); }, [viewer?.account.id]);
+  /* WHICH WAY THE SEASONS RUN HERE, for echoes' season words: one word, from
+     this device, for the account holder's own profile (`season-zone.ts`). */
+  const seasonProfile = viewer?.profile.type === 'human' ? viewer.profile.id : null;
+  useEffect(() => { if (seasonProfile) void reportSeasonZone(seasonProfile).catch(() => undefined); }, [seasonProfile]);
   const viewerRef = useRef(viewer);
   viewerRef.current = viewer;
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -402,6 +411,11 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
     [applyViewer],
   );
 
+  const adoptViewer = useCallback((next: ApiViewer): void => {
+    setServerUnreachable(false);
+    applyViewer({ account: next.account, profile: next.profile });
+  }, [applyViewer]);
+
   const signup = useCallback(
     async (input: SignupRequest): Promise<ApiViewer> => {
       const startedAt = ++authMutationRef.current;
@@ -522,6 +536,7 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
       updatePreferredLocale,
       updateProfile,
       deleteAccount,
+      adoptViewer,
     }),
     [
       viewer,
@@ -534,6 +549,7 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
       updatePreferredLocale,
       updateProfile,
       deleteAccount,
+      adoptViewer,
     ],
   );
 

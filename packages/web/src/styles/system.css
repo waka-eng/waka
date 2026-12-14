@@ -131,6 +131,11 @@
   /* --- the reading cluster. Everything else lives here. --- */
   --t-reading: clamp(21px, 2.2vw, 30px);
   --t-bubble-reading: 22px;
+  /* The week's picture (`WeeklyCard`) is drawn at a fixed 390 wide and
+     scaled as an image, so its line cannot follow the viewport the way
+     `--t-reading` does: 28px, inside the reveal's 24 to 32, and the same
+     28 the shared file is drawn at (`lib/week-artifact.ts`). */
+  --t-reveal: 28px;
   --t-lead: clamp(16px, 1.2vw, 19px);
   /* Home leaves more room around the statement without crowding short
      windows. Both limits come from the existing reading/lead scale. */
@@ -145,6 +150,62 @@
      big"). The regular typing size, on the notepad, a saved note and the
      listening view alike, so Done drops what you said in without a jump. */
   --t-writing: var(--t-input);
+  /* THE DUMP-ANYTHING PAGE (2026-11-30): its words quiet, 18px on a desk
+     and 17px on a phone (founder: "the text is too big ... make it a bit
+     more silent"), the same on the quick paper and the opened page so
+     nothing jumps as it opens; a short first line drawn larger. */
+  --t-page-body: clamp(17px, 1.41vw, 18px);
+  --t-page-title: clamp(30px, 2.8vw, 36px);
+  /* THE WRITING PAGE'S MATERIAL (2026-11-30, the J boards' own values): the
+     quick paper a step lighter than the night, lit along its top edge, and
+     how it eases open into the page; its bar wears home's (`--bar-*`). */
+  --compose-paper: linear-gradient(180deg, #1a202b 0%, #151a23 100%);
+  --compose-paper-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 40px 100px rgba(0, 0, 0, 0.55), 0 0 110px rgba(236, 227, 210, 0.05);
+  --compose-paper-shadow-phone: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 24px 60px rgba(0, 0, 0, 0.5);
+  --compose-ease: 520ms var(--ease-settle);
+  /* ═══ ONE BAR LINE (founder, 2026-11-30: "the bottom bar should stay at
+     the same exact placement as the save-an-inspiration entry bar on the
+     main screen") ═══ Home's entry bar, the save page's bar, a chat's input
+     row and the chats list's row all stand here: the same distance from the
+     foot (safe area included), the same 64px height, the same width rule,
+     centred, the same pill and the same raised material (`material.css`'s
+     `--mat-raised`, with its catch light on `::before`). Any other bar that
+     must sit on this line (the Days view's Back) uses these. On a phone with
+     the keyboard up the bar rides the keyboard, `--bar-bottom-keyboard` above
+     it: the one move allowed. */
+  --bar-bottom: calc(var(--sp-28) + env(safe-area-inset-bottom));
+  --bar-bottom-keyboard: var(--sp-8);
+  --bar-height: var(--sp-64);
+  --bar-width: min(560px, calc(100vw - var(--sp-32) - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  --bar-radius: var(--r-pill);
+  --bar-gap: var(--sp-8);
+  /* A PAGE OVER THE WORLD, NOT INSTEAD OF IT (founder, 2026-11-30: opening
+     save or chat must not swap to a different-looking screen): home's
+     ground, dust and vignette stay drawn behind, dimmed by its own ground. */
+  --page-veil: color-mix(in srgb, var(--moon-ground) 60%, transparent);
+  /* how long it takes to come in; the world parks its creature after it
+     (`VEIL_MS` in Home.tsx) */
+  --veil-ms: 260ms;
+  /* home's bar and a page's bar trade places in halves of the veil */
+  --bar-handoff: calc(var(--veil-ms) / 2);
+  --compose-tool: var(--ink-soft);
+  --compose-later: var(--ink-soft);
+  --compose-quiet: var(--moon-faint);
+  --compose-faint: var(--moon-faint);
+  --compose-rule: rgba(239, 233, 222, 0.12);
+  --compose-edge: rgba(239, 233, 222, 0.25);
+  --compose-glow: rgba(236, 227, 210, 0.12);
+  --compose-quote-rule: rgba(236, 227, 210, 0.35);
+  --compose-card: rgba(255, 255, 255, 0.035);
+  --compose-x: radial-gradient(circle at center, rgba(11, 15, 22, 0.62) 13px, transparent 14px);
+  --compose-x-ink: rgba(239, 233, 222, 0.9);
+  /* THE CHAT ON THE SAME MATERIAL (2026-11-30): its words, read and typed,
+     at 18px (a step under the page's 19 because a conversation runs long
+     and alternates; at 16 the replies read as small print beside the
+     paper), and your own messages lit like the paper but lighter, since a
+     column of them must not stack forty shadows. */
+  --t-chat: 18px;
+  --chat-bubble-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 10px 28px rgba(0, 0, 0, 0.32);
   /**
    * ═══ SIX STEPS BECAME THREE, AND THE DECISION WAS THE FOUNDER'S ═══════
    *
@@ -252,7 +313,7 @@
    * things that travel, `--dur-slow` only for something arriving or leaving
    * the screen entirely.
    * -------------------------------------------------------------------- */
-  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease: var(--ease-settle);
   --dur-fast: 150ms;
   --dur: 280ms;
   --dur-slow: 520ms;
@@ -384,11 +445,10 @@
   color: var(--ink-2);
 }
 /* `.field-hint` LED THIS GROUP UNTIL 2026-10-11; it was `Profile.tsx`'s and
-   went with it. The four below are live on the door. */
+   went with it. The three below are live on the door. */
 .login-footer,
 .login-link,
-.login-divider__label,
-.login-tabs {
+.login-divider__label {
   font-family: var(--voice-you);
   font-size: var(--t-ui);
   letter-spacing: 0;
@@ -509,7 +569,6 @@ body {
  * DECLARED ONCE MEANS LAYERS STOP MATTERING. There is no longer any rule in
  * any layer to out-rank; `type-scale.test.ts` holds it at one. */
 .jar-label,
-.jar-saved,
 /* `.jar-mouth-field::placeholder` LEFT THIS REGISTER on 2026-10-11. It was
    right while that field was a one-line box on the home screen: a short
    signpost, in the voice signposts use. The field is now the whole notepad
@@ -532,11 +591,15 @@ body {
    register has nothing to rule about it. Same reason as the six `.profile-*`
    names below: a register entry for a class nothing emits is a declaration
    for nothing. */
-.login-eyebrow,
-.field-label,
-.login-divider,
-.login-divider__label,
-.login-tab,
+/* ═══ THE DOOR LEFT THIS REGISTER (craft audit, 2026-11-26) ═══════════
+   `.login-eyebrow`, `.field-label`, `.login-divider`, `.login-divider__label`,
+   `.login-tab` and `.btn-google` rendered "EMAIL", "SIGN IN", "OR" and
+   "CONTINUE WITH GOOGLE" at 10 to 12px tracked capitals, while the same
+   labels inside the product ("Your name", "Language" in Settings) are
+   sentence case at 12px. The door and the set-up step now speak in the
+   product's register; `chrome.css` sizes them (`THE DOOR SPEAKS IN THE
+   PRODUCT'S REGISTER`). The eyebrow itself is no longer rendered. */
+.jar-saved
 /* ═══ SIX `.profile-*` NAMES AND `.btn-destructive` LEFT THIS REGISTER ══
    Not because the register changed its mind — because `Profile.tsx` was
    deleted on 2026-10-11 with the `/profile` route and nothing renders any
@@ -567,10 +630,9 @@ body {
    you press, listed here, already rendering uppercase — should join the
    sign-out verb in lower case. Both are gone, so the register no longer
    contains a single thing you press, and the question is closed by
-   deletion rather than by answer. `.btn-google` is the last entry below;
-   it is a thing you press, and it is still here, so the question is only
-   mostly closed. */
-.btn-google {
+   deletion rather than by answer. `.btn-google` was the last thing you
+   press in it and left on 2026-11-26 (above), so the question is closed. */
+{
   /* The register's voice stays shared; an interactive label can opt into a
      larger named type step without losing its uppercase/tracking. Metadata
      keeps the original ten-pixel default. */

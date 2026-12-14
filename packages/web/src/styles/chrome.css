@@ -228,6 +228,13 @@ body {
   --moon-field-edge: rgba(255, 255, 255, 0.38);
   --moon-raised: color-mix(in srgb, var(--moon-warm) 3.5%, transparent);
   --moon-warm: #fff2dc;
+  /* THE WORLD'S LIGHT, OUTSIDE THE WORLD TOO (audit, 2026-12-06). `.jar`
+     names `--jar-live` for the home, and first-visit and onboarding name it
+     again for themselves; every other page that spends it (`/days`, a public
+     page's ground) had nothing, so each colour mixed with it was invalid and
+     drew as nothing: Your days showed no lit day at all. Here it is the same
+     ivory `.jar` names, and anything nearer still names its own. */
+  --jar-live: var(--moon-warm);
 
   /* the flat screens' own vocabulary */
   --w-ground: var(--moon-ground);
@@ -318,7 +325,7 @@ select {
   font-family: inherit;
   font-size: var(--t-input);
   outline: none;
-  transition: border-color 0.2s ease;
+  transition: border-color 0.2s var(--ease-settle);
 }
 .field-input::placeholder,
 input::placeholder,
@@ -357,9 +364,6 @@ select:focus {
    word you can press; nothing here earns more weight than that — including,
    and especially, the destructive ones. There is no red anywhere in Waka:
    colour temperature means aliveness and is not spent on warnings. */
-.login-tab {
-  --t-label-size: var(--t-meta);
-}
 /* ═══ `.btn-destructive`, `.field-hint` AND `.form-success` ARE GONE ════
    All three were `Profile.tsx`'s vocabulary, and `Profile.tsx` was deleted
    on 2026-10-11 with the `/profile` route (`main.tsx:182` records it).
@@ -404,8 +408,13 @@ select:focus {
    the only thing that could have found it. A missing custom property has no
    error state; it has a fallback. */
 .btn-google { --t-label-size: var(--t-meta); }
+/* ONLY THE PRIMARY AND A SUBMIT THAT NAMES NO CLASS (code review,
+   2026-11-27). A submit with its own class (Change password's edged pill,
+   the bar's Send, onboarding's Save) is drawn by that class; this rule's
+   7px/32px/t-ui reached them through their type alone and beat their own
+   44px and type step at (0,1,1). */
 .btn-primary,
-button[type="submit"] {
+button[type="submit"]:not([class]) {
   appearance: none;
   -webkit-appearance: none;
   border: 0;
@@ -416,32 +425,19 @@ button[type="submit"] {
   font-family: inherit;
   font-size: var(--t-ui);
   cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 5px;
-  text-decoration-thickness: 1px;
-  /* THE RULE UNDER THE WORD IS WHERE THIS ANSWERS THE HAND.
-     An action here is a word at full ink, which leaves it nothing to
-     brighten: `e2e:answers-the-hand` put a pointer on `save profile` and
-     measured no change of any kind. There WAS a hover — `.btn-primary:hover`
-     in `global.css` — but `global.css` is the product layer and this rule is
-     the chrome layer, so chrome's flat `color` beat the hover's, and the
-     hover had been painting nothing since the layers landed. Specificity
-     never entered into it, which is exactly why reading the sheets could not
-     have found this and the engine could.
-     So the light moves to the underline: dim at rest, full when the hand
-     arrives. The word keeps its weight either way — what changes is the rule
-     beneath it, which is this product's own way of marking a thing. */
-  text-decoration-color: rgba(242, 236, 225, 0.4);
+  /* A BUTTON IS NOT UNDERLINED (founder, 2026-11-27: "dont underline the
+     buttons"). This rule used to draw a dim line under every submit and
+     light it on hover, because a word at full ink had nothing left to
+     brighten (`e2e:answers-the-hand` measured no change on `save profile`:
+     `global.css`'s hover is in the product layer and this flat `color` in
+     the chrome layer beat it). The line is gone; the answer is still light,
+     a soft glow round the word when the hand or the keyboard arrives (the
+     shared rule in claims.css, "A WORD THAT CAN BE PRESSED"). */
+  text-decoration: none;
   transition:
-    color 0.2s ease,
-    opacity 0.2s ease,
-    text-decoration-color 0.2s ease;
-}
-.btn-primary:hover:not(:disabled),
-button[type="submit"]:hover:not(:disabled),
-.btn-primary:focus-visible:not(:disabled),
-button[type="submit"]:focus-visible:not(:disabled) {
-  text-decoration-color: var(--w-ink);
+    color 0.2s var(--ease-settle),
+    opacity 0.2s var(--ease-settle),
+    text-shadow 0.2s var(--ease-settle);
 }
 .btn-primary:disabled,
 button:disabled {
@@ -451,7 +447,7 @@ button:disabled {
 a {
   color: var(--w-muted);
   text-decoration: none;
-  transition: color 0.2s ease;
+  transition: color 0.2s var(--ease-settle);
 }.login-link:hover,
 a:hover,
 .login-link:focus-visible,
@@ -553,7 +549,7 @@ a:focus-visible {
   background: color-mix(in srgb, var(--moon-warm) 6%, transparent);
   color: var(--w-ink);
   border: 1px solid var(--w-edge);
-  transition: border-color 0.2s ease;
+  transition: border-color 0.2s var(--ease-settle);
 }
 /* it still has to answer the hand, and it cannot do it the way everything
    else does: `global.css` wanted to invert it to ink on hover, which is the
@@ -610,42 +606,8 @@ a:focus-visible {
   color: var(--w-faint);
   white-space: nowrap;
 }
-/* the tab pair: a filled black tab reads as a hole punched in a dark page, so
-   the selected one is carried by ink and a rule under it — the same way the
-   world marks the wall you are standing on */
-.login-tabs {
-  display: flex;
-  gap: var(--sp-22);
-  background: none;
-  border: 0;
-  border-radius: 0;
-  padding: 0;
-}
-.login-tabs button {
-  flex: 0 0 auto;
-  background: none;
-  border: 0;
-  border-bottom: 1px solid transparent;
-  border-radius: 0;
-  padding: var(--sp-8) var(--sp-2);
-  color: var(--w-muted);
-  text-decoration: none;
-}
-.login-tabs button[aria-selected="true"] {
-  color: var(--w-ink);
-  border-bottom-color: var(--w-ink);
-}
-/* AND THE ONE YOU ARE NOT ON ANSWERS TOO. Muted to ink is this world's whole
-   hover vocabulary — the ways at the side, the forming line, the board's
-   verbs all say it that way. The door's other tab was the one place a person
-   meets it first and it said nothing back: `global.css` had the rule, the
-   chrome layer above beat it. `:not([aria-selected])` so the tab you are
-   already on stays still — its light IS its state, and lighting it under the
-   hand would claim the press did something. */
-.login-tabs button:hover:not([aria-selected="true"]),
-.login-tabs button:focus-visible:not([aria-selected="true"]) {
-  color: var(--w-ink);
-}
+/* THE TAB PAIR IS GONE (sign-in board, 2026-11-28): the door switches
+   faces with one sentence, `.waka-door-switch` in `door.css`. */
 
 /* ================= THE ACCOUNT SCREEN, IN THE WORLD'S VOICE =================
    The profile page grew rooms, memories and connections — three lists that
@@ -655,7 +617,9 @@ a:focus-visible {
 
    The world's rules, applied to a screen that is deliberately NOT the world:
    a rule under things instead of a border around them, one uppercase register
-   for eyebrows only, actions as underlined words, and state carried by ink
+   for eyebrows only, actions as full-ink words that glow when pointed at
+   (they were underlined until the founder, 2026-11-27: "dont underline the
+   buttons"), and state carried by ink
    weight rather than by a coloured chip. No red anywhere — colour temperature
    means aliveness here and is not spent on warnings. */
 
@@ -771,10 +735,10 @@ a:focus-visible {
   line-height: 1.6;
   letter-spacing: 0;
 }
-.login-card:lang(ko) {
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-}
+/* `.login-card:lang(ko) { word-break: keep-all; overflow-wrap: anywhere }`
+   stood here. Both declarations are inherited now from `[lang|="ko"]` in
+   `global.css`, which `<html lang="ko-KR">` carries, so the door, onboarding
+   and every other surface wrap Korean the same way. */
 .login-card:lang(ko) .btn-google span {
   text-transform: none;
 }
@@ -944,21 +908,9 @@ a:focus-visible {
    The two that keep it have no canvas behind them: the door and the public
    page are the only surfaces in this product that are genuinely flat, and
    the tile is the one thing stopping them looking like a different app. */
-.login-shell::after,
-.waka-public::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 3;
-  pointer-events: none;
-  mix-blend-mode: overlay;
-  opacity: 0.09;
-  background-image: url("data:image/svg+xml;utf8,\
-<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'>\
-<filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/></filter>\
-<rect width='140' height='140' filter='url(%23n)' opacity='0.55'/></svg>");
-  background-repeat: repeat;
-}
+/* The film grain this page wore over its ground is gone with the rest of
+   the interface's grain (founder, 2026-11-28: "bubbly but not like noisy
+   gradient styles"). The world's canvas keeps its own. */
 
 /* THE RHYTHM. The world breathes between its three sections; this page had
    form-density — every label 22px under the last. Sections now separate by a
@@ -1079,11 +1031,10 @@ body .login-shell .login-form:not([hidden]) {
 body .login-shell .login-form .field {
   margin-bottom: 0;
 }
-body .login-shell .login-tabs {
-  margin-bottom: var(--sp-12);
-}
 /* A SHORT WINDOW (a 1280x720 laptop, a phone in a browser with its bars
-   showing) still has the four-field "Create account" to fit: the headline
+   showing) still has "Create account" to fit. The door's own short-window
+   sizes are in `door.css` (it out-ranks this block); these still dress the
+   other `.login-shell` screens. The headline
    steps down to the reading size and the creature's light
    tucks in further, so the submit is on screen without scrolling. */
 @media (max-height: 800px) {
@@ -1098,10 +1049,6 @@ body .login-shell .login-tabs {
   }
 }
 
-body .login-shell .login-tabs {
-  justify-content: center;
-}
-
 /* A LABEL OVER A FIELD READS LEFT, even in a centred card. Centring a
    four-letter label over a full-width box leaves it floating with nothing
    under it to align to.
@@ -1114,6 +1061,49 @@ body .login-shell .login-tabs {
 body .login-shell .field {
   width: 100%;
   text-align: left;
+}
+
+/* ═══ THE DOOR SPEAKS IN THE PRODUCT'S REGISTER (craft audit, 2026-11-26) ══
+   MEASURED at 390: a 270px column with 60px each side (the shell's 24 and
+   the card's own 36) where every other screen keeps 16; 10px uppercase
+   tracked labels and tabs ("EMAIL", "SIGN IN") where Settings says "Your
+   name" at 12px; 35px tabs; and the Google note at 16px full ink, louder
+   than the subtitle and every label. Now the gutter is the product's 16,
+   labels are sentence case like Settings and the note is a quiet 12px line.
+   (The tabs went on 2026-11-28 for one switch; `door.css` dresses the door
+   itself.) */
+body .login-shell {
+  padding-inline: max(var(--sp-16), env(safe-area-inset-left)) max(var(--sp-16), env(safe-area-inset-right));
+}
+body .login-shell .login-card {
+  padding-inline: 0;
+}
+/* A TITLE WITH NO SUBTITLE STILL STANDS APART FROM ITS FORM (craft audit,
+   2026-11-29). The door's subtitle carries the 28px that separates the
+   heading from what follows it. The set-up step has a title and no
+   subtitle, so "Let's get you set up." sat 4px above "Your name", closer to
+   the first label than the two fields are to each other (12px). The same
+   28 the subtitle gives, given by the title when it stands alone. ONLY on
+   the set-up step (code review): the door has a subtitle, and a sign-in
+   error banner there must not open a second 28 under the title. */
+body .login-shell .login-card--setup > .login-title + :is(.login-form, .form-error) {
+  margin-top: var(--sp-28);
+}
+body .login-shell .field-label,
+body .login-shell .login-divider__label,
+body .login-shell .btn-google {
+  text-transform: none;
+  letter-spacing: normal;
+}
+body .login-shell .field-label {
+  font-size: var(--t-meta);
+  font-weight: 400;
+}
+body .login-shell .login-google-hint {
+  margin: var(--sp-8) 0 0;
+  color: var(--w-muted);
+  font-size: var(--t-meta);
+  line-height: 1.5;
 }
 
 /* ═══ THE DOOR'S FIELDS ARE BOXES, LIKE THE REST OF THE PRODUCT ══════════
@@ -1139,6 +1129,33 @@ body .login-shell .field-input {
   padding: 0 var(--sp-14);
   border: 1px solid var(--field-edge);
   border-radius: 12px;
+}
+
+/* EVERY LANGUAGE PICKER WEARS ONE ARROW. The browser's own arrow sat flush
+   against the right edge and pushed the choice off the left inset the name
+   field above it uses. Founder meeting, 2026-11-20: "the language drop
+   button is misplaced". So the native arrow goes, and a drawn one sits
+   inside the same inset the text keeps on the left. */
+body select.field-input,
+body .waka-account-field select,
+body .waka-mcp-choice select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: calc(var(--sp-14) + 18px);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23f2ece1' stroke-opacity='.7' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right var(--sp-14) center;
+  background-size: 12px 8px;
+}
+/* THE SAME AIR ON BOTH SIDES (founder, 2026-12-14: "it's too near the
+   thing ... the same amount of padding on the left and the right"). The
+   boxed selects keep their words `--sp-12` in from the left edge, so the
+   arrow sits `--sp-12` in from the right, and the words stop a full inset
+   short of it. */
+body .waka-account-field select,
+body .waka-mcp-choice select {
+  padding-right: calc(var(--sp-12) * 2 + 12px);
+  background-position: right var(--sp-12) center;
 }
 
 body .login-shell .field-input:focus {
@@ -1266,11 +1283,16 @@ body .login-card .btn-doorway {
   background: var(--w-ink);
   color: var(--w-ground);
   font-size: var(--t-body);
-  /* the underline is the world's signal that a WORD can be pressed; a pill
-     already says so by being one, and both at once reads as a mistake */
+  /* a pill says it can be pressed by being one; no line under its word
+     (founder, 2026-11-27: "dont underline the buttons") */
   text-decoration: none;
-  transition: opacity 0.18s ease;
+  transition: opacity 0.18s var(--ease-settle);
 }
+/* THE PAIR STANDS AT ONE HEIGHT (polish pass, founder 2026-11-27: "make it
+   look 'polished' for all buttons"). Sign in is 48 tall; Continue with
+   Google, a full-width pill one row under it, was 45 (12 + 12 padding on a
+   19px line and its edge). Same height, words centred in it. */
+body .login-shell .btn-google { min-height: var(--sp-48); padding-block: 0; }
 body .login-card .btn-doorway:hover:not(:disabled),
 body .login-card .btn-doorway:focus-visible:not(:disabled) {
   opacity: 0.88;
@@ -1350,18 +1372,6 @@ body textarea {
   color: var(--w-ink);
   font-size: var(--t-input);
 }
-/* THE DOOR'S OWN TABS, ON A THUMB. Measured 2026-08-25 at 390px:
-   `.login-tab` renders 58x30 and 112x30 — past WCAG 2.2 AA's 24x24 and short
-   of the 44 a phone wants for the control that chooses between signing in and
-   signing up, which is the first decision anyone makes here. Six pixels of
-   air, on coarse pointers only. */
-@media (pointer: coarse) {
-  .login-tab {
-    padding-top: 7px;
-    padding-bottom: 7px;
-  }
-}
-
 /* SIXTEEN PIXELS ON A TOUCH DEVICE, AND IT IS NOT A TYPOGRAPHY CHOICE.
    Mobile Safari ZOOMS THE WHOLE PAGE when a text field under 16px takes
    focus, and does not zoom back out. Measured 2026-08-25: every input in this
@@ -1422,10 +1432,16 @@ body textarea {
     font-size: var(--t-lead) !important;
   }
   /* Writing is set at the size it was spoken (`--t-writing`, system.css). */
-  body .waka-over--note .waka-note-page,
   body .jar-seek.jar-inspiration-composer .jar-composer-body > .jar-composer-text {
     font-size: var(--t-writing) !important;
   }
+  body .waka-over--note .waka-note-page { font-size: var(--t-page-body) !important; }  /* The dump-anything page (2026-11-30): its words, its first line and its
+     quotes, each at its own size. */
+  body .jar-seek.jar-inspiration-composer .waka-compose-page .waka-compose-field { font-size: var(--t-page-body) !important; }
+  body .jar-seek.jar-inspiration-composer .waka-compose-page .waka-compose-field--title { font-size: var(--t-page-title) !important; }
+  body .jar-seek.jar-inspiration-composer .waka-compose-page .waka-compose-field--quote { font-size: var(--t-lead) !important; }
+  /* The chat's quick paper (2026-11-30), at the size its words are read. */
+  body .chat-page[data-paper] .chat-paper textarea { font-size: var(--t-chat) !important; }
 }
 @media (pointer: coarse) and (max-width: 600px) {
   body .jar-attachment-transcript textarea { font-size: var(--t-lead) !important; }
@@ -1796,7 +1812,7 @@ button.jar-tile-face,
    the canvas wraps — at spaces only, so Korean keeps its words whole
    (`keep-all`), and inside a word only when one word is wider than the
    line (`anywhere`) — and no scrollbar, at rest or while typing. */
-.jar-thing-share .jar-share-inline { position:absolute; box-sizing:border-box; min-height:0; margin:0; border:0; resize:none; overflow:hidden; background:transparent; color:transparent; caret-color:transparent; cursor:text; text-wrap:wrap; word-break:keep-all; overflow-wrap:anywhere; hyphens:none; transition:background-color .18s ease, color .18s ease; }
+.jar-thing-share .jar-share-inline { position:absolute; box-sizing:border-box; min-height:0; margin:0; border:0; resize:none; overflow:hidden; background:transparent; color:transparent; caret-color:transparent; cursor:text; text-wrap:wrap; word-break:keep-all; overflow-wrap:anywhere; hyphens:none; transition:background-color .18s var(--ease-settle), color .18s var(--ease-settle); }
 /* While typing the field grows to its words (`--share-grow`, set by the
    sheet) down to the card's foot, so no line and no caret is hidden; only
    past the foot does it scroll. */
@@ -1819,8 +1835,10 @@ button.jar-tile-face,
 .jar-thing-share .jar-share-actions { gap:var(--sp-24); }
 .jar-thing-share .jar-share-icon { display:grid; place-items:center; width:var(--sp-44); min-width:var(--sp-44); height:var(--sp-44); padding:0; border:0; border-radius:50%; background:none; color:var(--w-ink); opacity:.7; }
 .jar-thing-share .jar-share-icon:disabled { opacity:.3; }
-/* A link, not a button: it opens something optional. */
-.jar-thing-share .jar-share-link { border:0; padding-inline:var(--sp-4); color:var(--w-muted); text-decoration:underline; text-underline-offset:.2em; }
+/* It opens something optional, so it is muted; it is a button, so it is not
+   underlined (founder, 2026-11-27: "dont underline the buttons"). Pointed
+   at, it steps to ink. */
+.jar-thing-share .jar-share-link { border:0; padding-inline:var(--sp-4); color:var(--w-muted); text-decoration:none; }
 .jar-share-link:hover,.jar-share-link:focus-visible { color:var(--w-ink); }
 /* THE COMMIT CONTROL IS THE ONE PRIMARY. The claim answers refuse a primary
    because they are peers; this is not a choice among answers, it is the
@@ -1829,9 +1847,15 @@ button.jar-tile-face,
 .jar-principle-share .jar-share-primary { background:var(--w-ink); border-color:var(--w-ink); color:var(--moon-ground); font-weight:500; }
 
 /* THE FOUR LOOKS, as small cards at the card's own proportions. */
-.jar-share-looks { display:flex; gap:var(--sp-12); justify-content:center; align-items:flex-end; margin-block:var(--sp-4); }
+/* ON THE COLUMN'S EDGE (design audit, 2026-12-06). The looks were centred in
+   the controls column while the name, Edit and Customize start at its left
+   edge, so on a desk the row stood ~40px in from everything under it. It
+   starts on the edge now. The edge is the press target's, not the swatch's:
+   the chosen look draws its frame round the whole target, and pulling the
+   row out past the column cut that frame off on a phone. */
+.jar-share-looks { display:flex; gap:var(--sp-12); justify-content:flex-start; align-items:flex-end; margin-block:var(--sp-4); }
 .jar-thing-share .jar-share-look,
-.jar-principle-share .jar-share-look { display:grid; place-items:center; min-width:var(--sp-44); min-height:var(--sp-44); padding:var(--sp-4); border:1px solid transparent; border-radius:var(--sp-8); opacity:.55; transition:opacity .2s ease, border-color .2s ease; }
+.jar-principle-share .jar-share-look { display:grid; place-items:center; min-width:var(--sp-44); min-height:var(--sp-44); padding:var(--sp-4); border:1px solid transparent; border-radius:var(--sp-8); opacity:.55; transition:opacity .2s var(--ease-settle), border-color .2s var(--ease-settle); }
 .jar-share-look:hover,.jar-share-look:focus-visible { opacity:.85; }
 .jar-share-look[aria-pressed="true"] { opacity:1; border-color:var(--w-edge); }
 .jar-share-swatch { display:flex; flex-direction:column; justify-content:center; gap:var(--sp-4); box-sizing:border-box; width:28px; padding:0 var(--sp-6); border-radius:var(--sp-4); border:1px solid var(--w-edge); }
@@ -1848,13 +1872,24 @@ button.jar-tile-face,
 .jar-share-swatch--light .jar-share-swatch-line { color:var(--moon-ground); }
 .jar-share-swatch-line--short { width:60%; }
 @media (prefers-reduced-motion: reduce) { .jar-share-look { transition:none; } }
-@media (max-width:680px) { .jar-share-columns { grid-template-columns:minmax(0,1fr); } .jar-share-preview { grid-row:1; } .jar-share-controls { grid-column:1; grid-row:2; } }.jar-reflection-flow .jar-reflection-turn button { min-height: var(--sp-44); }
+@media (max-width:680px) { .jar-share-columns { grid-template-columns:minmax(0,1fr); } .jar-share-preview { grid-row:1; } .jar-share-controls { grid-column:1; grid-row:2; } }
+/* ONE SCREEN ON A PHONE (audit, 2026-12-06). With the way back fixed at the
+   foot, a full-width square card left the looks and "Show my name" below the
+   fold, cut mid-row: the card is the part that can give, so it is at most
+   a little under half the screen's height and the choices stand under it. */
+@media (max-width:680px) { .jar-share-preview img { width:auto; max-width:100%; max-height:42dvh; margin-inline:auto; } }
+.jar-reflection-flow .jar-reflection-turn button { min-height: var(--sp-44); }
 .jar-attachment-transcript { margin-top: var(--sp-16); font-size: var(--t-ui); line-height: 1.6; }
 .jar-attachment-transcript header { display: flex; align-items: baseline; gap: var(--sp-12); }
 .jar-attachment-transcript h3 { font-size: var(--t-body); font-weight: 500; margin: 0; }
 .jar-attachment-transcript small { color: var(--w-muted); }
 .jar-transcript-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .jar-transcript-actions { display: flex; flex-wrap: wrap; gap: var(--sp-8); margin-block: var(--sp-12); }
+/* Every press is 44 (polish pass, founder 2026-11-27): the transcript's
+   Save changes and Cancel, and the link field's Cancel, wore the surface's
+   bare `button` and stood 32 tall. */
+.jar-transcript-actions > button,
+.jar-composer-link > button { min-height: var(--sp-44); }
 .jar-attachment-transcript textarea { display: block; box-sizing: border-box; width: 100%; min-height: calc(var(--sp-44) * 3); padding: var(--sp-12); margin-block: var(--sp-12); font-size: var(--t-body); line-height: 1.6; color: var(--w-ink); background: var(--w-raised); border: 1px solid var(--w-edge); border-radius: var(--sp-8); }
 .jar-attachment-transcript summary { min-height: var(--sp-44); cursor: pointer; }
 @media (max-width: 600px) { .jar-attachment-transcript textarea { font-size: var(--t-lead); } }
@@ -1930,12 +1965,12 @@ button.jar-tile-face,
   content:""; position:absolute; inset:calc(-1 * var(--sp-12)) calc(-1 * var(--sp-18));
   z-index:-1; pointer-events:none; border-radius:50%; opacity:.2;
   background:radial-gradient(ellipse,color-mix(in srgb,var(--w-warm) 30%,transparent),transparent 70%);
-  transition:opacity 180ms ease,transform 180ms ease;
+  transition:opacity 180ms var(--ease-settle),transform 180ms var(--ease-settle);
 }
 .jar-mouth-rest:not(.jar-mouth-rest--said):hover::before,.jar-mouth-rest:not(.jar-mouth-rest--said):focus-visible::before,
 .jar .jar-capture-shortcut:hover::before,.jar .jar-capture-shortcut:focus-visible::before { opacity:.75; transform:scale(1.04); }
 .jar-mouth-rest:not(.jar-mouth-rest--said):hover,.jar .jar-capture-shortcut:hover { background:linear-gradient(110deg,var(--w-warm),var(--w-ink) 65%,var(--w-warm)); }
-.jar-spark-core,.jar-spark-rays { transform-box:view-box; transform-origin:center; transition:opacity 180ms ease,transform 180ms ease; }
+.jar-spark-core,.jar-spark-rays { transform-box:view-box; transform-origin:center; transition:opacity 180ms var(--ease-settle),transform 180ms var(--ease-settle); }
 .jar-spark-rays { opacity:.6; }
 .jar-mouth-rest:not(.jar-mouth-rest--said):hover .jar-spark-rays,.jar-mouth-rest:not(.jar-mouth-rest--said):focus-visible .jar-spark-rays,.jar-mouth-rest:not(.jar-mouth-rest--said):active .jar-spark-rays,
 .jar .jar-capture-shortcut:hover .jar-spark-rays,.jar .jar-capture-shortcut:focus-visible .jar-spark-rays,.jar .jar-capture-shortcut:active .jar-spark-rays { opacity:1; transform:scale(1.12); }
@@ -1949,7 +1984,8 @@ button.jar-tile-face,
 .jar-reading-actions { flex-direction:column; gap:var(--sp-4); }
 .jar-reading-heading { align-items:center; }
 .jar-reading-heading .jar-reading-changes { margin-left:auto; min-height:var(--sp-44); padding:var(--sp-8) var(--sp-4); border:0; border-radius:var(--sp-8); color:var(--w-muted); background:none; font:inherit; cursor:pointer; pointer-events:auto; }
-.jar-reading-heading .jar-reading-changes:hover,.jar-reading-heading .jar-reading-changes:focus-visible { color:var(--w-ink); text-decoration:underline; text-underline-offset:var(--sp-4); }
+/* Muted to ink, no line (founder, 2026-11-27: "dont underline the buttons"). */
+.jar-reading-heading .jar-reading-changes:hover,.jar-reading-heading .jar-reading-changes:focus-visible { color:var(--w-ink); }
 .jar-hq-inner.jar-hq-inner--compact { margin-top:calc(clamp(48px,10.6vh,72px) + env(safe-area-inset-top)); padding-top:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; pointer-events:auto; touch-action:pan-y; }
 .jar-hq-inner--compact:focus-visible { outline:1px solid var(--w-muted); outline-offset:-2px; }
 @media (max-width:560px) { .jar-hq-inner.jar-hq-inner--compact { margin-top:calc(118px + env(safe-area-inset-top)); } }
@@ -1979,4 +2015,34 @@ button.jar-tile-face,
      reason that gate counts rules per sheet rather than trusting that a
      file with `@layer` at the top is layered all the way down. */
   .jar-personal-shortcuts--sky { bottom: calc(128px + env(safe-area-inset-bottom)); }
+
+  /* ═══ A DISCLOSURE AND A CHECK, IN THIS WORLD'S MATERIAL (audit,
+     2026-12-06) ═══ The principle share's "Edit" and "Customize" wore the
+     browser's grey triangles and "Show my name" its white box: the only
+     native chrome left on a crafted sheet. Light is the channel, so a closed
+     disclosure is quiet and an open one is lit (the connect panel's
+     "Advanced" already said it this way), and a check is an outline that
+     fills with ink when it is on. Zero specificity: any sheet's own rule
+     still wins. Every `<summary>` and checkbox in the app, not the one
+     pointed at. */
+  :where(summary) { list-style: none; }
+  :where(summary)::-webkit-details-marker { display: none; }
+  :where(details:not([open])) > :where(summary) { color: var(--muted); }
+  :where(details[open]) > :where(summary) { color: var(--ink); }
+  :where(input[type="checkbox"]) {
+    appearance: none; -webkit-appearance: none;
+    flex: none; display: inline-grid; place-content: center;
+    width: var(--sp-20); height: var(--sp-20); margin: 0;
+    border: 1px solid color-mix(in srgb, var(--ink) 40%, transparent);
+    border-radius: var(--sp-6);
+    background: none; cursor: pointer;
+  }
+  :where(input[type="checkbox"]):checked { border-color: var(--ink); background: var(--ink); }
+  :where(input[type="checkbox"]):checked::after {
+    content: ""; width: 10px; height: 5px; margin-top: -2px;
+    border-left: 2px solid var(--bg); border-bottom: 2px solid var(--bg);
+    transform: rotate(-45deg);
+  }
+  :where(input[type="checkbox"]):focus-visible { box-shadow: var(--glow-quiet); }
+  :where(input[type="checkbox"]):disabled { opacity: .4; cursor: default; }
 }

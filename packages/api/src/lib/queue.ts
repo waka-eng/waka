@@ -1,7 +1,9 @@
+import { profileIsGuest } from "./guest-profile.js";
 import {indexEmbeddingSource,EmbeddingIndexNeedsRetry} from './embedding-indexer.js';
+import {readEmbeddingIndexPolicy} from './embedding-index-coordination.js';
 import {EMBEDDING_2_SPACE} from './embedding-2-space.js';
 import {EmbeddingPolicyWait,embeddingPolicyWaitBlocked} from './embedding-policy-wait.js';
-import {EmbeddingProviderUnavailableError} from './embedding-provider.js';
+import {EmbeddingProviderUnavailableError,configuredEmbeddingClient} from './embedding-provider.js';
 /**
  * Postgres is the queue.
  *
@@ -130,7 +132,7 @@ import {EmbeddingProviderUnavailableError} from './embedding-provider.js';
  * Splitting the guard from the claim is the one move that must not be made.
  */
 
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import {AsyncLocalStorage} from 'node:async_hooks';
 
 import {
@@ -188,6 +190,11 @@ import {
 } from "./signal-derivation.js";
 import { isSupportedLocale } from "./locales.js";
 import { loadReflectionQuestionContext } from './reflection-question-context.js';
+import { hasLiveReading, hunchWindowIds, writeHunchForProfile } from './hunches.js';
+import { writeSaveReaction } from './save-reactions.js';
+import { embeddingEchoes } from './save-echoes.js';
+import { checkTwinRelation, recordWhyTwin } from './save-twins.js';
+import { introductionsAvailable, matchIntroductionsForProfile, sweepIntroductionPasses, type FollowUp, type SweepResult } from './introductions.js';
 import { loadReviewQuestionContext } from './review-dialogue-context.js';
 import { reconcilePrinciplesAfterSignalLoss, refreshPrinciplesForProfile } from "./principle-generation.js";
 import { tendSignalGarden } from "./signal-gardener.js";
@@ -360,6 +367,25 @@ export interface BackgroundJobStore {
  */
 const TERMINAL_JOB_STATUS = sql`background_jobs.status IN ('succeeded'::background_job_status, 'failed'::background_job_status)`;
 const RUNNING_JOB_STATUS = sql`background_jobs.status = 'running'::background_job_status`;
+/**
+ * THE CHOSEN RERUN TIME, ONE HELPER FOR EVERY PATH (code review, 2026-11-29).
+ * Only the hunch job's asks choose one (`rerunAfterMs` stores
+ * `payload.rerunAfter`); every other type is untouched. Every path that
+ * clears `rerun_requested` (a settle on success or failure, a lock deferral,
+ * a hold, an embedding policy hold, an abandoned lease, a claim) clears the
+ * stored time with it, and every path that turns a flag into a pending run
+ * starts it no sooner than that time, so a flagged rerun never fires back to
+ * back and a stale time never outlives its flag.
+ */
+const RERUN_AFTER = sql`CASE WHEN type = 'generate_hunch'::background_job_type AND jsonb_typeof(payload) = 'object'
+  THEN (payload->>'rerunAfter')::timestamptz END`;
+/** When a flagged rerun may start: `base`, or the chosen time if later. */
+export function rerunRunAfter(base: SQL): SQL {
+  return sql`GREATEST(${base}, coalesce(${RERUN_AFTER}, ${base}))`;
+}
+/** The payload with the chosen rerun time cleared. */
+export const WITHOUT_RERUN_AFTER = sql`CASE WHEN type = 'generate_hunch'::background_job_type AND jsonb_typeof(payload) = 'object'
+  THEN payload - 'rerunAfter' ELSE payload END`;
 
 /**
  * One enqueue path for every keyed job type, so the ON CONFLICT clause and
@@ -378,7 +404,10 @@ async function enqueueKeyedJob(input: {
     | "generate_reflection_question"
     | "generate_review_question"
     | "generate_conversation_reply"
-    | "derive_review_answer";
+    | "derive_review_answer"
+    | "generate_hunch"
+    | "match_introductions"
+    | "react_to_save";
   payload:
     | EnrichAttachmentPayload
     | DeriveSignalsPayload
@@ -390,17 +419,36 @@ async function enqueueKeyedJob(input: {
     | GenerateReflectionQuestionPayload
     | GenerateReviewQuestionPayload
     | {conversationId:string;replyRequestId:string}
-    | {answerId:string;sessionId:string;signalIds?:string[]};
+    | {answerId:string;sessionId:string;signalIds?:string[]}
+    | GenerateHunchPayload
+    | { inspirationId: string }
+    | { reason: string };
   idempotencyKey: string;
+  /** Not before this moment (default now). Used for an introduction's quiet lapse. */
+  runAfter?: Date;
+  /** One try only where a late or repeated answer is worth less than its cost. */
+  maxAttempts?: number;
+  /** An ask landing mid-run schedules the run it flags this long after the
+   * ask (`payload.rerunAfter`, read when the run settles), so a steady
+   * stream gets one run per window, never runs back to back. The first such
+   * ask fixes the time; a later `pullEarlier` ask only moves it sooner. */
+  rerunAfterMs?: number;
+  /** A pending row's run moves to this ask's `runAfter` if that is sooner;
+   * otherwise a pending row's time never moves, so no ask pulls it earlier
+   * than a retry backoff, a hold or a budget deferral. */
+  pullEarlier?: boolean;
 }, transaction?: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> {
+  const rerunAt = input.rerunAfterMs === undefined ? null
+    : sql`now() + (${input.pullEarlier ? 0 : input.rerunAfterMs} || ' milliseconds')::interval`;
   const rows = await (transaction ?? getDb()).execute(sql<{ id: string }>`
-    INSERT INTO background_jobs (profile_id, type, payload, max_attempts, idempotency_key)
+    INSERT INTO background_jobs (profile_id, type, payload, max_attempts, idempotency_key, run_after)
     VALUES (
       ${input.profileId}::uuid,
       ${input.type}::background_job_type,
       ${JSON.stringify(input.payload)}::jsonb,
-      ${DEFAULT_MAX_ATTEMPTS},
-      ${input.idempotencyKey}
+      ${input.maxAttempts ?? DEFAULT_MAX_ATTEMPTS},
+      ${input.idempotencyKey},
+      coalesce(${input.runAfter?.toISOString() ?? null}::timestamptz, now())
     )
     ON CONFLICT (idempotency_key)
     WHERE idempotency_key IS NOT NULL
@@ -412,10 +460,16 @@ async function enqueueKeyedJob(input: {
       END,
       payload = CASE
         WHEN ${TERMINAL_JOB_STATUS} THEN EXCLUDED.payload
+        ${rerunAt ? sql`WHEN ${RUNNING_JOB_STATUS} AND jsonb_typeof(background_jobs.payload) = 'object' THEN jsonb_set(background_jobs.payload, '{rerunAfter}',
+          to_jsonb(LEAST(coalesce((background_jobs.payload->>'rerunAfter')::timestamptz, ${rerunAt}), ${rerunAt})::text))` : sql``}
         ELSE background_jobs.payload
       END,
       attempts = CASE WHEN ${TERMINAL_JOB_STATUS} THEN 0 ELSE background_jobs.attempts END,
-      run_after = CASE WHEN ${TERMINAL_JOB_STATUS} THEN now() ELSE background_jobs.run_after END,
+      run_after = CASE
+        WHEN ${TERMINAL_JOB_STATUS} THEN EXCLUDED.run_after
+        ${input.pullEarlier ? sql`WHEN background_jobs.status = 'pending'::background_job_status THEN LEAST(background_jobs.run_after, EXCLUDED.run_after)` : sql``}
+        ELSE background_jobs.run_after
+      END,
       locked_at = CASE WHEN ${TERMINAL_JOB_STATUS} THEN NULL ELSE background_jobs.locked_at END,
       last_error = CASE WHEN ${TERMINAL_JOB_STATUS} THEN NULL ELSE background_jobs.last_error END,
       rerun_requested = CASE
@@ -678,6 +732,171 @@ export async function enqueueTopOfMindRefresh(
   }
   return { jobId: job.id, requestVersion: job.requestVersion, created: job.created };
 }
+
+/** The profile's one hunch job; the per-save shapes are jobs queued before
+ * round 4, collapsed when claimed. */
+export type GenerateHunchPayload = { burst: true } | { inspirationId: string } | { afterHunchId: string };
+
+/** A burst of saves is read once, this long after its first ask: every ask
+ * inside the window joins the same run. Kept inside the half minute the home
+ * screen polls for a hunch after a save. */
+export const HUNCH_BURST_MS = 15_000;
+
+/** The profile's hunch job key: one per profile, never per save. */
+export function hunchJobKey(profileId: string): string {
+  return `generate_hunch:${profileId}`;
+}
+
+/**
+ * ONE HUNCH JOB PER PROFILE, ONE RUN PER WINDOW (code review rounds 4 and 5,
+ * 2026-11-29). Every ask (a save, a read landing, a Not quite) upserts the
+ * same keyed job. A settled job starts a burst due `HUNCH_BURST_MS` from now
+ * with fresh attempts; a pending one keeps its time, so a burst's later asks
+ * join it and no ask pulls it earlier than a retry backoff (its run time is
+ * set once, so its wake is armed once); a running one is flagged to run once
+ * more, a window after the first mid-run ask. `immediate` (a Not quite: the
+ * person is waiting) runs it now, or as soon as a run in progress ends. When
+ * it runs it reads the profile's newest saves, so the hunch is always for
+ * the newest save. Only while no reading is live.
+ */
+export async function enqueueProfileHunch(profileId: string,
+  transaction?: Pick<ReturnType<typeof getDb>, "execute" | "select">, options: { immediate?: boolean } = {}): Promise<EnqueueResult | null> {
+  return askForProfileHunch(profileId, transaction ?? getDb(), options);
+}
+
+/* THE ONE PATH every hunch ask takes, cheapest refusal first: never for a
+   first visit not yet kept (`guest-profile.ts`), then not while a reading
+   is live, then (after an attachment read) only for a save the hunch would
+   read. */
+async function askForProfileHunch(profileId: string, db: Pick<ReturnType<typeof getDb>, "execute" | "select">,
+  options: { immediate?: boolean; forSave?: string } = {}): Promise<EnqueueResult | null> {
+  if (await profileIsGuest(db, profileId)) return null;
+  if (await hasLiveReading(db, profileId)) return null;
+  if (options.forSave && !(await hunchWindowIds(db as ReturnType<typeof getDb>, profileId)).includes(options.forSave)) return null;
+  return upsertProfileHunch(profileId, db, options);
+}
+
+function upsertProfileHunch(profileId: string, transaction?: Pick<ReturnType<typeof getDb>, "execute">,
+  options: { immediate?: boolean } = {}): Promise<EnqueueResult> {
+  return enqueueKeyedJob({ profileId, type: "generate_hunch", payload: { burst: true }, idempotencyKey: hunchJobKey(profileId),
+    runAfter: new Date(Date.now() + (options.immediate ? 0 : HUNCH_BURST_MS)), rerunAfterMs: HUNCH_BURST_MS,
+    ...(options.immediate ? { pullEarlier: true } : {}) }, transaction);
+}
+
+/** A hunch after a save, while the profile has no reading yet (insight goal,
+ * phase 3): the profile's one job. */
+export async function enqueueHunchAfterSave(profileId: string,
+  transaction?: Pick<ReturnType<typeof getDb>, "execute" | "select">): Promise<EnqueueResult | null> {
+  return enqueueProfileHunch(profileId, transaction);
+}
+
+/**
+ * A hunch for a save that had no typed words, once an attachment reading is
+ * ready: it joins (or starts) the profile's window, but only while the hunch
+ * would read that save (`hunchWindowIds`, the window `loadHunchInput`
+ * reads). A re-read of a recent save may cost one extra run; a re-read of an
+ * old one asks nothing.
+ */
+export async function enqueueHunchAfterEnrichment(profileId: string, inspirationId: string): Promise<EnqueueResult | null> {
+  return askForProfileHunch(profileId, getDb(), { forSave: inspirationId });
+}
+
+/** The one job a save's reaction is, by save. */
+export function saveReactionJobKey(profileId: string, inspirationId: string): string {
+  return `react_to_save:${profileId}:${inspirationId}`;
+}
+
+/** How long a save's reaction waits for its attachments to be read: the
+ * same day the late line may still be said (`LATE_LINE_WINDOW_MS`). A wait
+ * that runs out wakes the job past its staleness, so it settles unspent. */
+const SAVE_REACTION_READ_WAIT_MS = 24 * 60 * 60 * 1000;
+
+/** One line back to a save (founder, 2026-11-28), decided ONCE, at save
+ * time, by the caller (code review round 3): the person at the app, on
+ * their own wall. A save with something still to read is enqueued WAITING
+ * for that read (`waitingForRead`, due a day out) and woken by
+ * `enqueueSaveReactionAfterRead`; nothing else may start one. A single
+ * attempt: a retry minutes later would spend a second call on a line
+ * nobody is waiting for. */
+export async function enqueueSaveReaction(profileId: string, inspirationId: string,
+  transaction: Pick<ReturnType<typeof getDb>, "execute">, options: { waitingForRead?: boolean } = {}): Promise<EnqueueResult> {
+  return enqueueKeyedJob({ profileId, type: "react_to_save", payload: { inspirationId, ...(options.waitingForRead ? { waitingForRead: true } : {}) },
+    idempotencyKey: saveReactionJobKey(profileId, inspirationId), maxAttempts: 1,
+    ...(options.waitingForRead ? { runAfter: new Date(Date.now() + SAVE_REACTION_READ_WAIT_MS) } : {}) }, transaction);
+}
+
+/** The read a waiting reaction was waiting for has landed: wake it, once
+ * nothing of the save is still being read. Only a job the save itself
+ * decided on (`waitingForRead`) is woken, so an agent's save, a keeper
+ * key's, a backfill or a re-read of an old save never starts one; a job
+ * already woken or run is never touched again. Called inside the enrichment
+ * commit; the commit's own wake starts the worker. */
+export async function enqueueSaveReactionAfterRead(profileId: string, inspirationId: string,
+  transaction: Pick<ReturnType<typeof getDb>, "execute">): Promise<boolean> {
+  const rows = await transaction.execute(sql`
+    UPDATE background_jobs AS j
+    SET run_after = now(), payload = j.payload - 'waitingForRead', request_version = j.request_version + 1, updated_at = now()
+    WHERE j.idempotency_key = ${saveReactionJobKey(profileId, inspirationId)} AND j.profile_id = ${profileId}::uuid
+      AND j.status = 'pending'::background_job_status AND j.payload->>'waitingForRead' = 'true'
+      -- a save of the last day, still in memory: never a re-read of an old one
+      AND EXISTS (SELECT 1 FROM inspirations i WHERE i.profile_id = j.profile_id AND i.id = ${inspirationId}::uuid
+        AND i.memory_excluded_at IS NULL AND i.created_at > now() - (${SAVE_REACTION_READ_WAIT_MS / 1000} || ' seconds')::interval)
+      -- nothing still being read: pending, or failed with its read job still
+      -- to retry (a terminal failure wakes it from the drain)
+      AND NOT EXISTS (SELECT 1 FROM attachments a WHERE a.profile_id = j.profile_id AND a.inspiration_id = ${inspirationId}::uuid
+        AND (a.enrichment_status = 'pending'::attachment_enrichment_status
+          OR (a.enrichment_status = 'failed'::attachment_enrichment_status AND EXISTS (SELECT 1 FROM background_jobs b
+            WHERE b.profile_id = a.profile_id AND b.type = 'enrich_attachment'::background_job_type AND b.payload->>'attachmentId' = a.id::text
+              AND b.status IN ('pending'::background_job_status, 'running'::background_job_status)))))
+    RETURNING j.id`);
+  return (rows as unknown as unknown[]).length > 0;
+}
+
+/** A read that failed for good still ends the wait: the waiting reaction is
+ * woken to react on what is readable (or end with none), so the bubble's
+ * route reports "none" rather than "pending" forever. Never throws. */
+export async function settleReactionAfterFailedRead(job: Pick<BackgroundJob, "profileId" | "payload">): Promise<void> {
+  const inspirationId = readString(job.payload, "inspirationId");
+  if (!inspirationId) return;
+  try {
+    if (await enqueueSaveReactionAfterRead(job.profileId, inspirationId, getDb())) await wakeCommittedBackgroundJobs();
+  } catch (error) {
+    console.warn("[save-reaction] could not wake after a failed read", { reason: error instanceof Error ? error.name : "unknown" });
+  }
+}
+
+/** A new hunch that must honour the Not quite on a hunch: the profile's one
+ * job, run now (the person is waiting). The correction is read with the saves. */
+export async function enqueueHunchAfterCorrection(profileId: string,
+  transaction?: Pick<ReturnType<typeof getDb>, "execute" | "select">): Promise<EnqueueResult | null> {
+  return enqueueProfileHunch(profileId, transaction, { immediate: true });
+}
+
+/** A match pass for a person who is free now, or will be at `runAfter` (an
+ * ask or a waiting yes lapsing quietly). Only where `WAKA_INTRODUCTIONS=1`;
+ * otherwise nothing is enqueued. Keyed per person and reason, so a burst
+ * asks once and a delayed lapse is never absorbed by an immediate pass. */
+export async function enqueueIntroductionMatch(followUp: FollowUp,
+  transaction?: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult | null> {
+  if (!introductionsAvailable()) return null;
+  const { profileId, key, runAfter } = followUp;
+  return enqueueKeyedJob({ profileId, type: "match_introductions", payload: { reason: key },
+    idempotencyKey: `match_introductions:${profileId}:${key}`, ...(runAfter ? { runAfter } : {}) }, transaction);
+}
+
+
+/** The scheduled run's readiness sweep: match passes for every consenting
+ * person whose meaning is ready. Flag gated. A failure of the sweep itself
+ * reaches `runScheduledSweeps`; a person who could not be queued is counted
+ * in `failed`, which it records as a maintenance fault. */
+export async function sweepIntroductionPassesScheduled(): Promise<SweepResult> {
+  if (!introductionsAvailable()) return { queued: 0, skipped: 0, failed: 0 };
+  return sweepIntroductionPasses(getDb(), (followUp, tx) => enqueueIntroductionMatch(followUp, tx));
+}
+
+/* The after-save question (AFTER_SAVE_REFLECTION_ID, 2026-11-26) went when
+   the save reaction took its place (2026-11-28); nothing asks it. A
+   follow-up is asked only after a saved answer. */
 
 /** One generated follow-up per saved answer, even across repeated opens. */
 export function reflectionQuestionJobKey(profileId: string, inspirationId: string, afterReflectionId: string): string {
@@ -999,6 +1218,7 @@ export async function drainBackgroundJobs(
         : job.attempts >= job.maxAttempts || malformedRetrySpent;
       const terminal = failureDisposition(err, budgetSpent) !== 'retryable';
       await store.markFailedOrPending(job, err, terminal, failedAt, lockDeferral);
+      if (terminal && job.type === "enrich_attachment" && !options.store) await settleReactionAfterFailedRead(job);
       if (terminal) result.failed += 1;
       else {
         if (lockDeferral) result.held += 1;
@@ -1177,12 +1397,61 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
         await tx.update(backgroundJobs).set({payload}).where(and(eq(backgroundJobs.id,job.id),eq(backgroundJobs.profileId,job.profileId)));
       });return;
     }
+    case "generate_hunch": {
+      /* A per-save job queued before round 4 makes no call: it asks the
+         profile's one job (now, since it already waited) and settles. */
+      if (readString(job.payload, "inspirationId") || readString(job.payload, "afterHunchId")) {
+        await enqueueProfileHunch(job.profileId, undefined, { immediate: true });
+        return;
+      }
+      if ((job.payload as Record<string, unknown> | null)?.burst !== true) return dropPoisonPayload(job);
+      const provider = await getDefaultModelProvider();
+      await writeHunchForProfile(getDb(), provider, { profileId: job.profileId,
+        beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
+      return;
+    }
+    case "react_to_save": {
+      const save = readString(job.payload, "inspirationId");
+      if (!save) return dropPoisonPayload(job);
+      /* Nobody waits for a line this late (a backlog after an outage, or a
+         read that never landed): settled without a model call. Measured
+         from when it became due, so a job woken by its read is fresh. */
+      if ((job.payload as Record<string, unknown> | null)?.waitingForRead === true) return;
+      if (Date.now() - Math.max(coerceDate(job.createdAt).getTime(), coerceDate(job.runAfter).getTime()) > SAVE_REACTION_STALE_MS) return;
+      const provider = await getDefaultModelProvider();
+      const outcome = await writeSaveReaction(getDb(), provider, { profileId: job.profileId, inspirationId: save, findEchoes: embeddingEchoes(getDb()),
+        beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
+      /* After the line is committed, so it never waits on this: the save's
+         why is embedded and its hidden twin looked for, in shadow. */
+      if (outcome === 'written' && await recordWhyTwin(getDb(), { profileId: job.profileId, inspirationId: save })) {
+        /* A twin found: its relation is named and held to random pairs of
+           the person's own saves (gate G3), still in shadow. */
+        await checkTwinRelation(getDb(), provider, { profileId: job.profileId, inspirationId: save });
+      }
+      return;
+    }
+    case "match_introductions": {
+      /* Meaning only: Embedding2 signal vectors, read as numbers. The one
+         model call is embedding WAKA's own theme phrases when one is missing
+         (never a person's words), through the policy bound client, so it is
+         metered like every other queue embedding. The flag is read again
+         here, so a job queued before it was turned off does nothing. */
+      const policy = await readEmbeddingIndexPolicy(getDb(), job.profileId);
+      const { client } = configuredEmbeddingClient({ timeoutMs: 10_000, exchangeTimeoutMs: 12_000 }, policy);
+      await matchIntroductionsForProfile(getDb(), job.profileId, {
+        themeEmbedder: client ? { model: client.model, embed: (input) => client.embed(input, "RETRIEVAL_DOCUMENT") } : null,
+        beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true),
+        onMatched: async (tx, followUps) => { for (const followUp of followUps) await enqueueIntroductionMatch(followUp, tx); },
+        onLater: async (followUp) => { await enqueueIntroductionMatch(followUp); },
+      });
+      return;
+    }
     case "generate_reflection_question": {
       const payload = parseGenerateReflectionQuestionPayload(job.payload);
       if (!payload) return dropPoisonPayload(job);
       const db = getDb();
       const context = await loadReflectionQuestionContext(db, job.profileId, payload.inspirationId);
-      if (!context || context.latestId !== payload.afterReflectionId) return dropPoisonPayload(job);
+      if (!context || !context.latestId || context.latestId !== payload.afterReflectionId) return dropPoisonPayload(job);
       await db.transaction(tx=>assertBackgroundJobOwnership(tx,job,true));
       const savedHash=readString(job.payload,'contextHash'),savedQuestion=readString(job.payload,'question');
       if(savedHash===context.hash&&savedQuestion){
@@ -1252,6 +1521,17 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
         throw new Error(
           `Attachment enrichment failed for ${payload.attachmentId}: ${enrichment.reason}`,
         );
+      }
+
+      /* A SAVE WITHOUT TYPED WORDS STILL COUNTS (2026-11-28). An image, link
+         or recording saved alone asked for no hunch, because at capture there
+         was nothing to read yet. Once its reading is ready, it asks, keyed by
+         the save as the capture would have been, while no reading is live. */
+      if (enrichment.status === 'ready') {
+        const [owner] = await getDb().select({ source: inspirations.source, text: inspirations.text }).from(inspirations)
+          .where(and(eq(inspirations.id, payload.inspirationId), eq(inspirations.profileId, job.profileId))).limit(1);
+        // Only a save with no typed words: a typed save already asked at capture.
+        if (owner?.source === 'app' && !owner.text.trim()) await enqueueHunchAfterEnrichment(job.profileId, payload.inspirationId);
       }
 
       // The enrichment writer already committed scope-correct derivation
@@ -1627,10 +1907,11 @@ export async function settleAbandonedExhaustedLeases(database:Pick<ReturnType<ty
     UPDATE background_jobs AS job
     SET status=CASE WHEN job.rerun_requested THEN 'pending'::background_job_status ELSE 'failed'::background_job_status END,
         locked_at=CASE WHEN job.rerun_requested THEN NULL ELSE job.locked_at END,
-        run_after=CASE WHEN job.rerun_requested THEN ${nowIso}::timestamptz ELSE job.run_after END,
+        run_after=CASE WHEN job.rerun_requested THEN ${rerunRunAfter(sql`${nowIso}::timestamptz`)} ELSE job.run_after END,
         attempts=CASE WHEN job.rerun_requested THEN 0 ELSE job.attempts END,
         last_error=CASE WHEN job.rerun_requested THEN NULL
           ELSE 'abandoned_lease: the final attempt''s worker never finished it' END,
+        payload=${WITHOUT_RERUN_AFTER},
         rerun_requested=false,
         result=NULL,
         updated_at=${nowIso}::timestamptz
@@ -1661,6 +1942,21 @@ function rankedRunnableJobs(nowIso: string,overdueBeforeIso?:string) {
       candidate.id,
       candidate.profile_id,
       (candidate.status = 'running'::background_job_status) AS reclaimed,
+      -- 2: a save's reaction someone is watching for; 1: a new account's
+      -- first read; 0: everything else. A reaction still comes first.
+      (CASE WHEN candidate.type = 'react_to_save'::background_job_type
+        AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${SAVE_REACTION_FRESH_SECONDS} || ' seconds')::interval THEN 2
+      WHEN (candidate.type IN ('enrich_attachment'::background_job_type, 'derive_signals'::background_job_type, 'refresh_top_of_mind'::background_job_type)
+        AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${FIRST_READ_FRESH_SECONDS} || ' seconds')::interval
+        AND EXISTS (
+          SELECT 1 FROM profiles AS owner JOIN accounts AS account ON account.id = owner.account_id
+          WHERE owner.id = candidate.profile_id
+            AND account.onboarding_completed_at IS NULL
+            AND account.created_at <= ${nowIso}::timestamptz
+            AND account.created_at > ${nowIso}::timestamptz - (${FIRST_READ_NEW_ACCOUNT_MINUTES} || ' minutes')::interval
+            AND NOT EXISTS (SELECT 1 FROM inspirations AS kept WHERE kept.profile_id = owner.id
+              OFFSET ${FIRST_READ_MAX_SAVES} LIMIT 1))) THEN 1
+      ELSE 0 END) AS waited_on,
       turn.last_started,
       candidate.run_after,
       candidate.created_at
@@ -1675,9 +1971,37 @@ function rankedRunnableJobs(nowIso: string,overdueBeforeIso?:string) {
   `;
 }
 
-/** The same order the claim takes rows in: longest-unserved kind first
-    (never-served first of all), then oldest due, then oldest made. */
-const RUNNABLE_JOB_ORDER = sql`ORDER BY fair.last_started ASC NULLS FIRST, fair.run_after ASC, fair.created_at ASC`;
+/** A save's reaction jumps the queue only while someone may be watching for
+    it; after that it takes its turn like any other job. */
+const SAVE_REACTION_FRESH_SECONDS = 60;
+/** THE FIRST READ IS WATCHED FOR TOO (journeys audit M4, 2026-12-06). An
+    account still in onboarding is on a screen that waits about twenty
+    seconds for its first read, and that read waits on each answer's
+    enrichment and derivation and then a reading refresh. Those jobs jump the
+    queue like a watched reaction, but only for an account made within the
+    last FIRST_READ_NEW_ACCOUNT_MINUTES that has not finished onboarding, and
+    only while each job is fresh: three answers' worth of work, never a bulk
+    import's (the August starvation this queue's fairness exists to stop). */
+const FIRST_READ_FRESH_SECONDS = 180;
+const FIRST_READ_NEW_ACCOUNT_MINUTES = 30;
+/** Security audit (2026-12-10): "three answers' worth, never a bulk import's"
+    was a comment, not a rule. An account that never finished onboarding
+    could post saves for half an hour and keep every one of their jobs ahead
+    of everyone else's. Onboarding makes about three saves and the day-one
+    import waits for the first read, so past this many saves nothing jumps. */
+const FIRST_READ_MAX_SAVES = 6;
+/** Past this, a reaction job is settled without a call: nobody is waiting. */
+export const SAVE_REACTION_STALE_MS = 10 * 60 * 1000;
+
+/** The same order the claim takes rows in: a fresh job someone is watching for
+    first (a save's reaction, or a new account's first read), then longest-unserved kind (never-served first of all), then
+    oldest due, then oldest made.
+
+    WATCHED FOR: a save's reaction (founder, 2026-11-28). The bubble looks
+    for it for three seconds, so it cannot wait behind the derivation the
+    same save asked for. One single-attempt job per save with words, so it
+    cannot starve the kinds behind it. */
+const RUNNABLE_JOB_ORDER = sql`ORDER BY fair.waited_on DESC, fair.last_started ASC NULLS FIRST, fair.run_after ASC, fair.created_at ASC`;
 
 /**
  * Read the head of the queue and whose account owns it, taking nothing.
@@ -1842,7 +2166,8 @@ async function claimNextBackgroundJob(now = new Date(), overdueBefore?: Date, ca
     UPDATE background_jobs AS job
     SET
       status = 'running'::background_job_status,
-      payload = CASE WHEN jsonb_typeof(job.payload) = 'object' THEN job.payload - 'embeddingPolicyWaitVersion' ELSE job.payload END,
+      -- A claimed run reads everything: a flag and its stored time both go.
+      payload = CASE WHEN jsonb_typeof(job.payload) = 'object' THEN ${WITHOUT_RERUN_AFTER} - 'embeddingPolicyWaitVersion' ELSE job.payload END,
       attempts = job.attempts + 1,
       rerun_requested = false,
       result = NULL,
@@ -1938,7 +2263,9 @@ async function markJobSucceeded(job: BackgroundJob, completion: BackgroundJobRes
         completed_version = GREATEST(completed_version, ${job.requestVersion.toString()}::bigint),
         rerun_requested = false,
         attempts = CASE WHEN rerun_requested THEN 0 ELSE attempts END,
-        run_after = CASE WHEN rerun_requested THEN now() ELSE run_after END,
+        -- A flagged run waits for the window its ask chose (\`rerunAfter\`).
+        run_after = CASE WHEN rerun_requested THEN ${rerunRunAfter(sql`now()`)} ELSE run_after END,
+        payload = ${WITHOUT_RERUN_AFTER},
         locked_at = NULL,
         last_error = NULL,
         updated_at = now()
@@ -1965,9 +2292,11 @@ async function holdBackgroundJob(job: BackgroundJob, until: Date, reason: 'suppo
         started_at = NULL,
         attempts = GREATEST(attempts - 1, 0),
         last_error = NULL,
-        run_after = CASE WHEN ${reason} = 'cadence' AND payload->>'reason' = 'manual' THEN now()
+        -- A flagged rerun keeps the window its ask chose, never sooner.
+        run_after = GREATEST(CASE WHEN ${reason} = 'cadence' AND payload->>'reason' = 'manual' THEN now()
           WHEN ${reason} = 'support' AND rerun_requested THEN LEAST(${until.toISOString()}::timestamptz, now() + interval '5 seconds')
-          ELSE ${until.toISOString()}::timestamptz END,
+          ELSE ${until.toISOString()}::timestamptz END, CASE WHEN rerun_requested THEN ${rerunRunAfter(sql`now()`)} END),
+        payload = ${WITHOUT_RERUN_AFTER},
         result = NULL,
         rerun_requested = false,
         updated_at = now()
@@ -1992,7 +2321,8 @@ async function holdForEmbeddingPolicy(job: ClaimedBackgroundJob, retainClaimMete
     WITH held AS (
       UPDATE background_jobs SET status = 'pending', locked_at = NULL, started_at = NULL,
         attempts = attempts - 1, rerun_requested = false, updated_at = now(),
-        payload = payload || jsonb_build_object('embeddingPolicyWaitVersion', ${job.requestVersion.toString()}::text)
+        run_after = CASE WHEN rerun_requested THEN ${rerunRunAfter(sql`run_after`)} ELSE run_after END,
+        payload = ${WITHOUT_RERUN_AFTER} || jsonb_build_object('embeddingPolicyWaitVersion', ${job.requestVersion.toString()}::text)
       WHERE id = ${job.id}::uuid AND profile_id = ${job.profileId}::uuid AND status = 'running'
         AND locked_at = ${lockedAt}::timestamptz AND attempts = ${job.attempts}
         AND request_version >= ${job.requestVersion.toString()}::bigint
@@ -2023,14 +2353,15 @@ async function markJobFailedOrPending(
     UPDATE background_jobs
     SET status = CASE WHEN rerun_requested THEN 'pending'::background_job_status ELSE ${status}::background_job_status END,
         locked_at = CASE WHEN rerun_requested THEN NULL ELSE ${lockedAt}::timestamptz END,
-        run_after = CASE WHEN rerun_requested THEN ${now.toISOString()}::timestamptz ELSE ${runAfter}::timestamptz END,
+        run_after = CASE WHEN rerun_requested THEN ${rerunRunAfter(sql`${now.toISOString()}::timestamptz`)} ELSE ${runAfter}::timestamptz END,
         last_error = CASE WHEN rerun_requested THEN NULL ELSE ${diagnostic} END,
         attempts = CASE WHEN rerun_requested THEN 0 WHEN ${Boolean(lockDeferral)} THEN attempts - 1 ELSE attempts END,
         -- Return the retry attempt while keeping the job run in the model
         -- budget ledger. A lock can occur after a provider call.
+        -- A stored rerun time goes with every settle, flagged or not.
         payload = CASE WHEN jsonb_typeof(payload) <> 'object' THEN payload
-          WHEN rerun_requested THEN payload - 'failureDisposition'
-          ELSE payload || jsonb_build_object('failureDisposition', ${disposition}::text)
+          WHEN rerun_requested THEN ${WITHOUT_RERUN_AFTER} - 'failureDisposition'
+          ELSE ${WITHOUT_RERUN_AFTER} || jsonb_build_object('failureDisposition', ${disposition}::text)
             || CASE WHEN ${Boolean(lockDeferral?.runAfter)}
               AND request_version = ${job.requestVersion.toString()}::bigint
               THEN jsonb_build_object('lockDeferral', ${JSON.stringify(lockDeferral?.checkpoint ?? null)}::jsonb)

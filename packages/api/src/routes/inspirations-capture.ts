@@ -31,13 +31,15 @@ import {
 import { getDb } from "../lib/db.js";
 import type { AuthEnv } from "../lib/middleware.js";
 import type { AuthenticatedSession } from "../lib/session.js";
+import { standingKey } from "../lib/mcp-reads.js";
 import { validationDetails } from "../lib/validation.js";
 import { requestSignalDerivation } from "../lib/inspiration-derivation-requests.js";
-import { enqueueEnrichAttachment, wakeCommittedBackgroundJobs } from "../lib/queue.js";
+import { enqueueEnrichAttachment, enqueueHunchAfterSave, enqueueSaveReaction, wakeCommittedBackgroundJobs } from "../lib/queue.js";
 import { assertAttachmentKeysUnused, prepareInspirationAttachments, InspirationAttachmentError, type AttachmentHead } from '../lib/inspiration-attachments.js';
 import { attachmentSelection, serializeAttachment } from './attachments.js';
 import { inspirationSaveFailure, parseInspirationSaveRequestId, runInspirationSave } from '../lib/inspiration-save-requests.js';
 import { readSavedInspiration } from './inspirations-save-requests.js';
+import { guestAllowance, GuestSaveLimitError } from '../lib/first-visit.js';
 import {prepareConversationOrigin} from '../lib/conversation-capture.js';
 import {
   inspirationSelection,
@@ -171,8 +173,12 @@ export function registerCaptureRoutes(
           ...(parsed.data.fromConversation?{fromConversation:parsed.data.fromConversation}:{}),
           ...(parsed.data.attachments ? { attachments: parsed.data.attachments } : {}),
           experience: parsed.data.experience ?? null, citedPrincipleIds,
+          ...(parsed.data.arrivedVia ? { arrivedVia: parsed.data.arrivedVia } : {}),
           reflections: reflectionInputs.map((reflection) => ({ question: reflection.question, answer: reflection.answer ?? null, skipped: reflection.skipped ?? false })) },
       }, async (tx) => {
+      /* A FIRST VISIT SAVES A FEW THINGS, and hears back about fewer
+         (`lib/first-visit.ts`): counted here, in the save's own commit. */
+      const allowance = session.guest ? await guestAllowance(tx, target.profileId) : null;
       const origin=parsed.data.fromConversation?await prepareConversationOrigin(tx,target.profileId,parsed.data.fromConversation,parsed.data.text):null;
       /* THE NAMED GROUND, found or made in the same transaction as the
          memory that stands on it. Find-or-create by name because a name is
@@ -200,7 +206,12 @@ export function registerCaptureRoutes(
           profileId: target.profileId,
           text: parsed.data.text,
           kind: parsed.data.kind ?? null,
+          /* The question WAKA asked is set only by the person's own app
+             session (onboarding), never by a standing key: a model reads it
+             as WAKA's own words (security review, 2026-11-26). */
+          ...(parsed.data.prompt && !standingKey(session) ? { prompt: parsed.data.prompt } : {}),
           source,
+          ...(parsed.data.arrivedVia ? { arrivedVia: parsed.data.arrivedVia } : {}),
           /* absent means private, and that is the column's own default rather
              than a value written here — one place decides what unset means */
           ...(visibility ? { visibility } : {}),
@@ -265,6 +276,25 @@ export function registerCaptureRoutes(
 
         const processing = await requestSignalDerivation({ profileId: target.profileId, inspirationId: inserted.id,
           reason: "created" }, tx);
+        /* Before any reading exists, a save with words asks for a hunch
+           (insight goal, phase 3); an agent's own observation does not. */
+        if (parsed.data.text && source === "app" && !session.guest) await enqueueHunchAfterSave(target.profileId, tx);
+        /* And the creature says one line back about it (founder,
+           2026-11-28), in the same commit so the worker can start at once.
+           A save with something still to be read (a picture, a link, a
+           recording) is answered once that read lands instead, so the line
+           sees it (`enqueueSaveReactionAfterRead`). */
+        /* DECIDED ONCE, HERE (code review round 3): only the person at
+           the app, on their own wall. An agent session sending source
+           "app" and a keeper key (an MCP config file, no bubble to answer
+           in) never get one, and nothing after a read can start one this
+           did not decide on. */
+        const personAtApp = !session.keyScoped && session.profile.type === "human";
+        if (personAtApp && source === "app" && target.profileId === session.profile.id && (allowance?.reaction ?? true)) {
+          const reading = insertedAttachments.some((row) => row.enrichmentStatus === "pending");
+          if (reading) await enqueueSaveReaction(target.profileId, inserted.id, tx, { waitingForRead: true });
+          else if (parsed.data.text.trim()) await enqueueSaveReaction(target.profileId, inserted.id, tx);
+        }
         const saved={inspirationId:inserted.id,reflectionId:null,processing:processing.receipt};
         return {...saved,response:origin?await readSavedInspiration(tx,target.profileId,saved):{inspiration:{...serializeInspirationDetail(inserted,{attachments:insertedAttachments.map(serializeAttachment),reflections:insertedReflections}),conversationOrigin:null},processing:processing.receipt}};
       }, (tx, saved) => readSavedInspiration(tx, target.profileId, saved));
@@ -274,6 +304,7 @@ export function registerCaptureRoutes(
       persisted = await persistInspiration();
     } catch (err) {
       if (err instanceof InspirationAttachmentError) return c.json({ error: err.message, code: err.code }, err.status);
+      if (err instanceof GuestSaveLimitError) return c.json({ error: "Keep what you saved to save more.", code: "guest_save_limit" }, 429);
       const failure = inspirationSaveFailure(err);
       if (failure) return c.json({ error: failure.message, code: failure.code }, failure.status);
       /* The composite FK doing its job: the cited id is not a principle of

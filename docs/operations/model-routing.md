@@ -3,14 +3,15 @@
 The default hosted OpenAI task profile is [model-profile.json](../../infra/model-profile.json).
 SST uses it for explicit `development`, `dev` and `production` stages; other
 stages retain their existing selection. A source candidate is not a live rollout.
-OpenAI Responses uses Terra-low for text and supported vision, Sol-medium for
-Top of Mind drafts, and Sol-low for ranking candidates and mandatory publication
-review. Direct Anthropic Messages uses ephemeral system-prompt caching with
-Opus 5.5 (`claude-opus-5-5`, adaptive thinking, medium effort) for Top of Mind
-drafts, Sonnet 5.5 (`claude-sonnet-5-5`, `between_tools` low effort) for
-ranking candidates, mandatory publication review, and Principle distillation, and
-Haiku 5.5 (`claude-haiku-5-5`, adaptive thinking, low effort) for chat,
-reflection/review questions, per-save plumbing, and supported vision.
+Its native providers use task-specific models: OpenAI Responses uses Terra-low
+for text and supported vision, Sol-medium for reading drafts and the hunch, and
+Sol-low for mandatory publication review and the judge that ranks and critiques
+reading drafts; direct Anthropic Messages uses ephemeral system-prompt caching
+with Opus 5.5 (`claude-opus-5-5`, adaptive thinking, medium effort) for reading
+drafts and the hunch, Sonnet 5.5 (`claude-sonnet-5-5`, `between_tools` low
+effort) for publication review, candidate judging, and Principle distillation,
+and Haiku 5.5 (`claude-haiku-5-5`, adaptive thinking, low effort) for chat,
+per-save plumbing, reflection/save reactions, and supported vision.
 The existing prompt builders and application parsers are shared. No tool use,
 streaming, Pro mode, server-side conversation history or automatic paid fallback
 is added. Existing completion caps, human locks, ownership, citations, currentness,
@@ -39,8 +40,8 @@ native IDs must be `claude-haiku-5-5`, `claude-sonnet-5-5` or `claude-opus-5-5`,
 without an OR prefix.
 
 SST binds the selected generation credential to the API, BackgroundWorker and PrincipleRefresh. OpenAI uses `OpenAiApiKey` and `OPENAI_API_KEY`. Claude uses `AnthropicApiKey` and `ANTHROPIC_API_KEY`. Web, cleanup, monitoring, probe and budget functions receive no
-model key. Release preflight must establish credential readiness; provider
-entitlement is not established by source or by sharing a key reference.
+model key. The production credential must be independently ready before any
+production operation; its existence or entitlement is not established by source.
 
 For the owner-authorized 2026-11-17 release, development and production explicitly
 reference the existing `OPENAI_API_KEY_DEVELOPMENT` GitHub secret temporarily.
@@ -55,7 +56,7 @@ runtime comparison. Production additionally supplies `SST_SECRET_OpenAiApiKey`
 to the existing read-only preview step. Install/web-build/job/global environment
 receives neither OpenAI value. Validation fails before stage reads, secret writes,
 migrations or deployment if the required production credential is absent.
-Secret-name metadata alone does not establish a value or provider entitlement.
+Name-presence metadata for a generic key does not attest either suffixed key.
 
 [`set-generation-secret.mjs`](../../scripts/set-generation-secret.mjs) is the one stdin
 mechanism for all three exact stages. It rejects aliases/whitespace/unknown
@@ -66,22 +67,18 @@ use synthetic keys and fake children. Running it still requires an authorized
 same-stage setup; this change performs no secret write. Preserve DB/auth/provider
 credentials and never reuse local S3-only credentials for deployment.
 
-Fresh-human enrollment now has one stage-neutral name,
-`WAKA_ENROLL_NEW_EMPTY_HUMAN_EMBEDDING_2`. Enabled enrollment requires exact
-`WAKA_STAGE` and trusted `SST_RESOURCE_App` name/stage agreement for one of the
-three supported stages. SST sets API dev/development/production to `1` and omits it from workers and
-PrincipleRefresh. Only genuinely newly inserted empty human profiles enroll. There is no legacy flag alias,
-missing-control flip, existing-profile migration or paid call in the helper.
-The old name is ignored/off if only that name is supplied. Deployment of the new
-API supplies the new name atomically; the preserved owner local launcher and
-loaded backend were not updated or restarted. A future local source update must
-review its launcher separately before expecting new-human model2 enrollment.
+The signup API enrolls each newly created, empty human profile when
+`WAKA_ENROLL_NEW_EMPTY_HUMAN_EMBEDDING_2=1` and `WAKA_STAGE` matches the
+trusted `SST_RESOURCE_App` name and stage. Workers do not create enrollment
+rows. Existing profiles require verified coverage and an atomic cutover.
 
-Existing production profiles still require their separately reviewed, current
-coverage and atomic cutover. Enabling the new-human default does not migrate them. The exact
-compiled `embedding2.dev-candidates.v1` is an explicitly limited dev policy,
-not independent calibration or evidence of broad production quality. See the
-[production readiness gates](production-readiness.md).
+Development deploys from `dev`, and production deploys from `main`. Both
+deployed signup APIs enable enrollment, and both branches now configure the
+production API flag as `1`, so a release from `dev` cannot switch it off. For a
+production incident,
+check the deployed API flag and count profiles whose active space and threshold
+policy match the compiled Embedding2 policy (`embedding2.dev-candidates.v1`).
+A signup flag describes new profiles only.
 
 ## OpenAI Responses contract and privacy
 
@@ -132,13 +129,14 @@ without recounting the approved monitoring cost envelope.
 ## Dev acceptance and rollback
 
 The existing exact-SHA CI guard and serialized, no-auto-unlock dev deployment
-remain. The official migration/schema gates are retained; this change adds no
-SQL migration. The existing read-only dev audit privately compares all task/profile,
+remain. Provider switching requires no schema changes. The existing read-only
+dev audit privately compares all task/profile,
 key, stage/SST identity, function ARN, DB target and API-worker pointer bindings
 for all three model runtimes. Production release audit now compares the same
 canonical task/provider profile, credential, exact account/function/SST identity
-and stores for API, BackgroundWorker and PrincipleRefresh, requiring production API
-new-human enrollment enabled and absent from all other consumers. It preserves all cleanup no-model-key/queue/IAM gates.
+and stores for API, BackgroundWorker and PrincipleRefresh. The production audit
+requires the signup API flag to be `1` and the flag to be absent from
+the two workers. The separate cleanup-role checks still apply.
 Both audits emit booleans and safe resource names only.
 Runtime metadata acceptance does not establish live model quality or entitlement.
 

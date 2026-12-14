@@ -19,6 +19,7 @@ import { z } from "zod";
 import { inspirationAttachmentInputSchema, MAX_INSPIRATION_ATTACHMENTS } from '../lib/inspiration-attachment-input.js';
 
 import {
+  inspirationArrivalValues,
   inspirationKindValues,
   inspirationSourceValues,
   inspirationVisibilityValues,
@@ -61,6 +62,9 @@ export const createInspirationSchema = z.object({
     .max(MAX_TEXT_CHARS, "Inspiration text is too long")
     .default(''),
   attachments: z.array(inspirationAttachmentInputSchema).min(1).max(MAX_INSPIRATION_ATTACHMENTS).optional(),
+  /** The question this save answers, when WAKA asked one (onboarding). Context
+      for the readings, never the save's own words. */
+  prompt: z.string().trim().min(1).max(300, "prompt must be <= 300 characters").optional(),
   kind: z.preprocess(
     (v) => (typeof v === "string" ? v.trim() || undefined : v),
     z
@@ -93,6 +97,8 @@ export const createInspirationSchema = z.object({
     .min(1, "experience cannot be empty")
     .max(80, "experience must be <= 80 characters")
     .optional(),
+  /** The door it came through (share sheet, import, AI chat); omitted when typed in WAKA. */
+  arrivedVia: z.enum(inspirationArrivalValues).optional(),
   /** Honored only for an agent session — see the provenance note in `inspirations.ts`. */
   source: z
     .enum(inspirationSourceValues, {

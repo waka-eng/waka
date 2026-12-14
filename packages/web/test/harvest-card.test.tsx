@@ -255,3 +255,20 @@ it("keeps the question open with its reason when letting go fails", async () => 
   expect(declineHarvest).toHaveBeenCalledTimes(3);
   expect(world.container.querySelector(".jar-harvest-why")).toBeNull();
 });
+
+/* ═══ THE WHY PANEL IS THE TOP LAYER OVER ITS SITTING (code review,
+   2026-11-29) ═══ Escape closes the panel first; the sitting stays. */
+it("closes the why panel on Escape, and keeps the sitting", async () => {
+  vi.mocked(listHarvest).mockResolvedValue([CANDIDATE] as never);
+  /* one more card after it, so the sitting has something left to ask */
+  vi.mocked(listClaims).mockResolvedValue({ claims: [CLAIM], more: false } as never);
+  vi.mocked(declineHarvest).mockResolvedValue(undefined);
+  world = await mountWorld(FACTS);
+  await diveIntoReview(world.container, world.step);
+  const why = () => world.container.querySelector(".jar-harvest-why");
+  await act(async () => button("Not this").click()); await leaves();
+  expect(why(), "the why panel did not open").not.toBeNull();
+  await act(async () => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+  expect(why(), "Escape left the why panel up").toBeNull();
+  expect(world.container.querySelector(".jar-pick-later"), "Escape ended the sitting under the why panel").not.toBeNull();
+});

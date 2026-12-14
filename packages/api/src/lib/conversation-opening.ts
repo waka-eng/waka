@@ -1,6 +1,6 @@
 import {and,asc,eq,inArray,sql} from 'drizzle-orm';
 import {z} from 'zod';
-import {attachments,inspirations,signals,topOfMindEntries,topOfMindEntrySignals} from '../db/index.js';
+import {attachments,inspirations,saveReactions,signals,topOfMindEntries,topOfMindEntrySignals} from '../db/index.js';
 import type {getDb} from './db.js';
 import {conversationHash,currentConversationReferences,readConversationContext,type ConversationSource} from './conversation-context.js';
 import {readConversationReadings} from './conversation-readings.js';
@@ -20,22 +20,36 @@ const reference=z.object({kind:z.enum(['principle','top_of_mind_entry','inspirat
 const promptKeys=['worldCompanionChatPrompt','worldInspirationReviewQuestion','worldGroundNone','worldGroundSome','worldGroundReady','worldBubbleKept','worldHarvestKept','worldTalkFailed','worldHarvestKeepFailed','worldLinkCopied','worldLinkCopyFailed','worldNotSaved','worldDisputeNotRecorded','worldPrincipleStillHere','worldOrderNotSaved','profileSignOutError','worldSittingDone'] as const;
 const base={version:z.literal(1),locale,hash:z.string().regex(/^[a-f0-9]{64}$/)};
 export const conversationOpeningSchema=z.discriminatedUnion('kind',[
-  z.object({...base,kind:z.literal('source'),source:reference,why:z.boolean(),supports:z.array(reference).max(3),question:z.literal('worldInspirationReviewQuestion').optional(),imageId:uuid.optional()}).strict(),
+  z.object({...base,kind:z.literal('source'),source:reference,why:z.boolean(),supports:z.array(reference).max(3),question:z.literal('worldInspirationReviewQuestion').optional(),imageId:uuid.optional(),reaction:z.string().regex(/^[a-f0-9]{64}$/).optional()}).strict(),
   z.object({...base,kind:z.literal('prompt'),key:z.enum(promptKeys)}).strict(),
   z.object({...base,kind:z.literal('activity'),asOf:z.string().datetime(),day:z.number().int().min(0).max(13),backing:z.enum(['inspirations','suppressions','top_of_minds','consultations'])}).strict(),
 ]);
 export type ConversationOpening=z.infer<typeof conversationOpeningSchema>;
-export const openingSelectionSchema=z.object({locale,text:z.string().max(16000),source:z.object({kind:reference.shape.kind,id:uuid,why:z.boolean().optional(),question:z.literal('worldInspirationReviewQuestion').optional(),imageId:uuid.optional(),supportIds:z.array(uuid).max(3).optional()}).strict().optional()}).strict();
+export const openingSelectionSchema=z.object({locale,text:z.string().max(16000),source:z.object({kind:reference.shape.kind,id:uuid,why:z.boolean().optional(),question:z.literal('worldInspirationReviewQuestion').optional(),imageId:uuid.optional(),reaction:z.literal(true).optional(),supportIds:z.array(uuid).max(3).optional()}).strict().optional()}).strict();
 type Reader=Pick<ReturnType<typeof getDb>,'select'|'execute'>;
 const identity=(row:{kind:string;id:string;hash:string})=>[row.kind,row.id,row.hash];
 /** JSONB key order is not an idempotency token. Compare a canonical tuple. */
 export function openingIdentity(value:unknown):string{
   if(value==null)return 'none';const row=conversationOpeningSchema.parse(value);
-  return conversationHash(row.kind==='source'?[1,row.locale,row.kind,row.hash,identity(row.source),row.why,row.supports.map(identity),row.question??null,row.imageId??null]:row.kind==='prompt'?[1,row.locale,row.kind,row.hash,row.key]:[1,row.locale,row.kind,row.hash,row.asOf,row.day,row.backing]);
+  return conversationHash(row.kind==='source'?[1,row.locale,row.kind,row.hash,identity(row.source),row.why,row.supports.map(identity),row.question??null,row.imageId??null,...(row.reaction?[row.reaction]:[])]:row.kind==='prompt'?[1,row.locale,row.kind,row.hash,row.key]:[1,row.locale,row.kind,row.hash,row.asOf,row.day,row.backing]);
 }
 const ref=(row:ConversationSource)=>({kind:row.kind,id:row.id,hash:row.hash});
 const same=(a:unknown,b:unknown)=>conversationHash(a)===conversationHash(b);
 const catalogue=(lang:'en-US'|'ko-KR')=>lang==='ko-KR'?ko:en;
+/* THE CREATURE'S LINE BACK TO A SAVE (founder, 2026-11-28) opens the chat
+   about it: the stored line is WAKA's first turn, named in the binding by
+   its digest. The digest is NOT part of the source proof: when the line is
+   forgotten (the save it cited was deleted) or no longer matches, the chat
+   still opens on the save, without that line, instead of "unavailable"
+   (code review round 3). */
+const reactionDigest=(line:string)=>conversationHash(['save_reaction',line]);
+async function storedReaction(db:Reader,profileId:string,inspirationId:string){
+  const [row]=await db.select({line:saveReactions.line}).from(saveReactions).where(and(eq(saveReactions.profileId,profileId),eq(saveReactions.inspirationId,inspirationId))).limit(1);
+  return row?.line;
+}
+/** The binding hash: the source proof alone. */
+const sourceHash=(source:unknown,why:boolean,supports:unknown,question:string|null,imageId:string|null)=>
+  conversationHash([source,why,supports,question,imageId]);
 async function sourceText(db:Reader,profileId:string,source:ConversationSource,imageId?:string,question?:string){
   if(source.kind==='top_of_mind_entry')return (await readConversationReadings(db,profileId,'',[source.id]))[0]?.text;
   if(source.kind==='inspiration'){
@@ -80,8 +94,12 @@ export async function prepareConversationOpening(db:Reader,profileId:string,sele
     if(why&&primary.kind!=='top_of_mind_entry'||(selection.source.question||selection.source.imageId)&&primary.kind!=='inspiration'||selection.source.supportIds&&!why)return null;
     const witnesses=why?await whyReferences(db,profileId,primary.id,selection.source.supportIds):[];if(!witnesses)return null;
     const supports=witnesses.map(ref);
-    const question=selection.source.question,imageId=selection.source.imageId;
-    return {version:1,locale:lang,kind:'source',source:ref(primary),why,supports,...(question?{question}:{}),...(imageId?{imageId}:{}),hash:conversationHash([ref(primary),why,supports,question??null,imageId??null])};
+    const question=selection.source.question,imageId=selection.source.imageId,wantsReaction=selection.source.reaction===true;
+    if(wantsReaction&&(primary.kind!=='inspiration'||question||imageId))return null;
+    /* A line gone since the bubble said it (its cited save deleted) opens
+       the chat on the save alone, never a refusal (code review round 4). */
+    const line=wantsReaction?await storedReaction(db,profileId,primary.id):undefined;
+    return {version:1,locale:lang,kind:'source',source:ref(primary),why,supports,...(question?{question}:{}),...(imageId?{imageId}:{}),...(line?{reaction:reactionDigest(line)}:{}),hash:sourceHash(ref(primary),why,supports,question??null,imageId??null)};
   }
   const key=promptKeys.find(key=>catalogue(lang)[key]===selection.text);
   if(key)return {version:1,locale:lang,kind:'prompt',key,hash:conversationHash(selection.text)};
@@ -95,12 +113,17 @@ export async function resolveConversationOpening(db:Reader,profileId:string,valu
   if(!parsed.success)return {available:false as const,provenance:'application' as const};
   const binding=parsed.data,missing={binding,available:false as const,provenance:'application' as const};
   if(binding.kind==='source'){
-    if(binding.why&&binding.source.kind!=='top_of_mind_entry'||!binding.why&&binding.supports.length||binding.supports.some(row=>row.kind!=='inspiration')||new Set(binding.supports.map(row=>row.id)).size!==binding.supports.length||(binding.question||binding.imageId)&&binding.source.kind!=='inspiration')return missing;
+    if(binding.why&&binding.source.kind!=='top_of_mind_entry'||!binding.why&&binding.supports.length||binding.supports.some(row=>row.kind!=='inspiration')||new Set(binding.supports.map(row=>row.id)).size!==binding.supports.length||(binding.question||binding.imageId||binding.reaction)&&binding.source.kind!=='inspiration'||binding.reaction&&(binding.question||binding.imageId))return missing;
+    /* Read once per resolve (code review round 3). A line gone or changed
+       is simply not said: the chat opens on the save alone. */
+    const stored=binding.reaction?await storedReaction(db,profileId,binding.source.id):undefined;
+    const line=stored&&reactionDigest(stored)===binding.reaction?stored:undefined;
+    const ask=line??(binding.question?catalogue(binding.locale)[binding.question]:undefined);
     const references=[binding.source,...binding.supports],sources=await currentConversationReferences(db,profileId,references);
     if(sources.some(row=>!row))return missing;
     if(binding.why){const witnesses=await whyReferences(db,profileId,binding.source.id,binding.supports.map(row=>row.id));if(!witnesses||!same(witnesses.map(ref),binding.supports))return missing;}
-    if(!same([binding.source,binding.why,binding.supports],[ref(sources[0]!),binding.why,binding.supports])||binding.hash!==conversationHash([binding.source,binding.why,binding.supports,binding.question??null,binding.imageId??null]))return missing;
-    if(options.display===false)return {binding,available:true as const,provenance:'application' as const,...(binding.source.kind==='inspiration'?{quote:sources[0]!.text,...(binding.question?{ask:catalogue(binding.locale)[binding.question]}:{})}:{ask:sources[0]!.text}),sources:[],context:sources as ConversationSource[]};
+    if(!same([binding.source,binding.why,binding.supports],[ref(sources[0]!),binding.why,binding.supports])||binding.hash!==sourceHash(binding.source,binding.why,binding.supports,binding.question??null,binding.imageId??null))return missing;
+    if(options.display===false)return {binding,available:true as const,provenance:'application' as const,...(binding.source.kind==='inspiration'?{quote:sources[0]!.text,...(ask!==undefined?{ask}:{})}:{ask:sources[0]!.text}),sources:[],context:sources as ConversationSource[]};
     const text=await sourceText(db,profileId,sources[0]!,binding.imageId,binding.question);if(text===undefined)return missing;
     const supportIds=binding.supports.map(row=>row.id);
     const supportRows=supportIds.length?await db.select({id:inspirations.id,text:inspirations.text,photoId:sql<string|null>`(SELECT a.id FROM attachments a WHERE a.profile_id=${profileId}::uuid AND a.inspiration_id=${sql.raw('"inspirations"."id"')} AND a.type='image' ORDER BY a.created_at,a.id LIMIT 1)`}).from(inspirations).where(and(eq(inspirations.profileId,profileId),inArray(inspirations.id,supportIds))):[];
@@ -113,7 +136,7 @@ export async function resolveConversationOpening(db:Reader,profileId:string,valu
     // with an old hash when an editor interleaves the statements.
     if((await currentConversationReferences(db,profileId,references)).some(row=>!row))return missing;
     if(binding.why){const witnesses=await whyReferences(db,profileId,binding.source.id,binding.supports.map(row=>row.id));if(!witnesses||!same(witnesses.map(ref),binding.supports))return missing;}
-    return {binding,available:true as const,provenance:'application' as const,...(photo?{photoId:photo.id}:{}),wordless:binding.source.kind==='inspiration'&&!binding.imageId&&!raw?.text.trim(),...(binding.source.kind==='inspiration'?{quote:text,...(binding.question?{ask:catalogue(binding.locale)[binding.question]}:{})}:{ask:text}),sources:supports,context:sources as ConversationSource[]};
+    return {binding,available:true as const,provenance:'application' as const,...(photo?{photoId:photo.id}:{}),wordless:binding.source.kind==='inspiration'&&!binding.imageId&&!raw?.text.trim(),...(binding.source.kind==='inspiration'?{quote:text,...(ask!==undefined?{ask}:{})}:{ask:text}),sources:supports,context:sources as ConversationSource[]};
   }
   const text=binding.kind==='prompt'?catalogue(binding.locale)[binding.key]:(await activity(db,profileId,binding.locale,binding.asOf)).find(row=>row.day===binding.day&&row.backing===binding.backing)?.text;
   if(typeof text!=='string'||conversationHash(text)!==binding.hash)return missing;

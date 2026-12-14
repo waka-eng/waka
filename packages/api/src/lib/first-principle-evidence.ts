@@ -23,6 +23,24 @@ export function firstPrincipleWording(statement: SQL) {
   return sql`regexp_replace(lower(normalize(${statement}, NFKC) COLLATE pg_catalog."und-x-icu"), '[^[:alnum:]]', '', 'g')`;
 }
 
+/** The only aliases `ownWords` is built for: it is raw SQL, so never a caller's string. */
+const OWN_WORDS_ALIASES = new Set(['i', '"inspirations"']);
+
+/** A SAVE'S OWN WORDS: what they typed, or, for a voice note with nothing
+ * typed, what they said (their correction first). A recording in the app is
+ * the person speaking (`gemini.ts`, signal extraction); without this a voice
+ * note, often the most candid save, could never stand behind a principle. */
+/* A line quoted with `>` is someone else's (a pasted AI reply, a passage from
+   a book; `unquoted` in save-reaction-material.ts does the same for the
+   stance): it never counts as the person's words, here or in what is built on
+   them (first-principle excerpts, direct-evidence quotes, principle examples). */
+export function ownWords(i: string) {
+  if (!OWN_WORDS_ALIASES.has(i)) throw new Error(`ownWords: unknown alias ${i}`);
+  return sql.raw(`coalesce(nullif(btrim(regexp_replace(${i}.text, '(^|\\n)>[^\\n]*', '', 'g')), ''), (SELECT coalesce(a.transcript_correction, a.enrichment_text) FROM attachments a
+    WHERE a.inspiration_id=${i}.id AND a.profile_id=${i}.profile_id AND a.type='audio' AND a.enrichment_status='ready'
+    ORDER BY a.created_at, a.id LIMIT 1), '')`);
+}
+
 /** The fixed ICU root collation works on both CI PG16 and deployed PG17.
  * Direct, current, human-initiated original material. Compare the entire
  * capture, independent of its URL, quote, attached text or excerpt length. Two
@@ -30,7 +48,7 @@ export function firstPrincipleWording(statement: SQL) {
 export function firstPrincipleOrigins(profileId: string, signal: SQL) {
   return sql`SELECT DISTINCT ON (origin.fingerprint) origin.id, origin.fingerprint, origin.revision
     FROM (
-      SELECT i.id,i.created_at,r.personal_revision::text AS revision,encode(sha256(convert_to(${firstPrincipleWording(sql`i.text`)}, 'UTF8')), 'hex') AS fingerprint
+      SELECT i.id,i.created_at,r.personal_revision::text AS revision,encode(sha256(convert_to(${firstPrincipleWording(ownWords('i'))}, 'UTF8')), 'hex') AS fingerprint
       FROM signal_evidence e JOIN inspirations i ON i.id=e.inspiration_id AND i.profile_id=e.owner_profile_id
       JOIN inspiration_revisions r ON r.inspiration_id=i.id AND r.profile_id=i.profile_id
       WHERE e.signal_id=${signal} AND e.profile_id=${profileId}::uuid AND e.owner_profile_id=e.profile_id
@@ -78,7 +96,7 @@ export async function loadFirstPrincipleExcerpts(
   const limit = FIRST_PRINCIPLE_EXCERPT_LIMITS.sourceCharacters;
   const rows = await db.execute<{id:string;text:string;partial:boolean;signalIds:string[]}>(sql`
     WITH requested(id, revision) AS (VALUES ${sql.join(entries, sql`, `)})
-    SELECT i.id, left(i.text, ${limit}) AS text, char_length(i.text) > ${limit} AS partial,
+    SELECT i.id, left(${ownWords('i')}, ${limit}) AS text, char_length(${ownWords('i')}) > ${limit} AS partial,
       ARRAY(SELECT DISTINCT e.signal_id FROM signal_evidence e
         JOIN signals ON signals.id=e.signal_id AND signals.profile_id=e.profile_id
         WHERE e.inspiration_id=i.id AND e.owner_profile_id=i.profile_id AND e.profile_id=i.profile_id
@@ -126,9 +144,22 @@ export function directFirstPrincipleCitationCurrent(profileId: string) {
       AND ${directFirstPrincipleSourceMatches(sql`signals.id`,sql`direct_i.id`,sql`direct_i.profile_id`)})`;
 }
 
-export function usesFirstPrincipleBar(profileId: string) {
-  return sql<boolean>`EXISTS (SELECT 1 FROM profile_principle_history h
-    WHERE h.profile_id=${profileId}::uuid AND h.first_principle_id=${principles.id})`;
+/* `profileId` stays for the callers' shape; the flag is on the row itself. */
+export function usesFirstPrincipleBar(_profileId: string) {
+  return sql<boolean>`${principles.deedBar}`;
+}
+
+/** How many principles the deed rule may mint for one person. One
+ * covered too little of a life to help a decision (Phase 2, 2026-12-09). */
+export const DEED_PRINCIPLE_LIMIT = 5;
+
+/** The deed path is open to a person with no principle history, or
+ * whose history began on it, while fewer than the limit were minted and none
+ * of those was deleted: a deletion is the person's no, and closes it. */
+export function deedPrincipleOpen(profileId: SQL) {
+  return sql<boolean>`NOT EXISTS (SELECT 1 FROM profile_principle_history h WHERE h.profile_id=${profileId}
+    AND NOT (h.first_principle_id IS NOT NULL AND h.deed_mints < ${DEED_PRINCIPLE_LIMIT}
+      AND h.deed_mints=(SELECT count(*) FROM principles pp WHERE pp.profile_id=h.profile_id AND pp.deed_bar)))`;
 }
 
 /** All citations are checked by personal-output. Here prove that at least two

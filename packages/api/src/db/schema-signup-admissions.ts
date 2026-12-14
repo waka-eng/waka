@@ -15,7 +15,7 @@ export const signupAdmissions=pgTable('signup_admissions',{
  index('signup_admissions_created_idx').on(t.stage,t.createdAt),
  index('signup_admissions_creation_idx').on(t.stage,t.creationStartedAt),
  check('signup_admissions_shape',sql`${t.nonceHash} ~ '^[0-9a-f]{64}$' AND ${t.tokenHash} ~ '^[0-9a-f]{64}$'
- AND ${t.stage} IN ('development','dev','production') AND ${t.flow} IN ('password','google')
+ AND ${t.stage} IN ('development','dev','production') AND ${t.flow} IN ('password','google','apple','guest')
  AND ${t.state} IN ('reserved','verified','rejected','unknown','creating','oauth_bound','consumed')
  AND ${t.expiresAt} > ${t.createdAt}
  AND ((${t.oauthStateHash} IS NULL AND ${t.oauthPkceHash} IS NULL) OR (${t.oauthStateHash} IS NOT NULL AND ${t.oauthPkceHash} IS NOT NULL AND ${t.oauthStateHash} ~ '^[0-9a-f]{64}$' AND ${t.oauthPkceHash} ~ '^[0-9a-f]{64}$'))

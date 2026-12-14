@@ -29,6 +29,12 @@ import {
   parsePrincipleGrounding,
   buildPrincipleRelationRequest,
   buildReflectionQuestionRequest,
+  buildHunchRequest,
+  parseHunch,
+  buildSaveReactionRequest,
+  parseSaveReaction,
+  buildTwinRelationRequest,
+  parseTwinRelation,
   buildReviewQuestionRequest,
   buildConversationReplyRequest,
   parseConversationReply,
@@ -172,6 +178,22 @@ export function createOpenRouterModelProvider(): ModelProvider {
       const payload=await ask(()=>buildReviewQuestionRequest(input),'review question','WAKA_MODEL_REFLECT','review_question');
       if(payload===null||payload===MODEL_DECLINED)throw new ModelDidNotAnswerError('review question');
       return parseReviewQuestion(payload,input);
+    },
+    async writeHunch(input) {
+      // The hunch is a first reading: the strong (synthesize) route since 2026-11-28.
+      const payload = await callOpenRouter(topOfMindRequest(buildHunchRequest(input), 'WAKA_MODEL_SYNTHESIZE', 'hunch'), "hunch");
+      if (payload === null || payload === MODEL_DECLINED) throw new ModelDidNotAnswerError("hunch");
+      return parseHunch(payload, input);
+    },
+    async reactToSave(input) {
+      const payload = await ask(() => buildSaveReactionRequest(input), "save reaction", "WAKA_MODEL_REFLECT", "save_reaction");
+      if (payload === null || payload === MODEL_DECLINED) throw new ModelDidNotAnswerError("save reaction");
+      return parseSaveReaction(payload);
+    },
+    async relateTwin(input) {
+      const payload = await ask(() => buildTwinRelationRequest(input), "twin relation", "WAKA_MODEL_REFLECT", "twin_relation");
+      if (payload === null || payload === MODEL_DECLINED) throw new ModelDidNotAnswerError("twin relation");
+      return parseTwinRelation(payload, input);
     },
     async askReflectionQuestion(input) {
       const payload = await ask(

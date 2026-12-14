@@ -11,6 +11,7 @@ import {installCanvasStub,setViewport} from './helpers/canvas-stub';
 import {apiMockFrom,dataMockFrom,mountWorld,VIEWER_ID,type MountedWorld, keepBox} from './helpers/render-home';
 import type {TopOfMind} from '../src/lib/data';
 import {profileStorageKey} from '../src/lib/profile-storage';
+import {rememberImportAnswer} from '../src/lib/day-one-import';
 const facts=vi.hoisted(()=>({inspirations:[{id:'source-one',text:'A synthetic source',daysAgo:0}],groups:[]}));
 const reads=vi.hoisted(()=>({owner:'profile-viewer',requests:[] as Array<{profile?:string;signal?:AbortSignal;resolve:(value:TopOfMind|null)=>void;reject:(reason:Error)=>void}>}));
 vi.mock('../src/lib/api',async original=>({...await original<typeof import('../src/lib/api')>(),...apiMockFrom(facts),refreshTopOfMind:vi.fn(),fetchInspirationProcessing:vi.fn(),fetchPrincipleStatus:vi.fn()}));
@@ -46,7 +47,7 @@ const retry=()=>[...world!.container.querySelectorAll<HTMLButtonElement>('.jar-h
 const expectLoading=()=>{
   expect(forming()?.textContent).toContain('Loading your reading…');
   expect(forming()?.getAttribute('role')).toBe('status');
-  expect(world!.container.textContent).not.toContain('Nothing to say yet. Save a few more things.');
+  expect(world!.container.textContent).not.toContain('Nothing to say yet. I’m still taking these in.');
   expect(world!.container.textContent).not.toContain('Capture your first inspiration');
   expect(world!.container.querySelector('.waka-corners')).not.toBeNull();
 };
@@ -57,6 +58,8 @@ it('keeps Home usable while a delayed reading loads, without claiming it is empt
   expect(world.container.textContent).not.toContain('Loading your reading…');expect(refreshTopOfMind).not.toHaveBeenCalled();
 });
 it('shows the real empty state only after the owned response confirms no reading',async()=>{
+  /* The day one ask (2026-11-27) is answered: this is the line under it. */
+  rememberImportAnswer({accountId:'owner',profileId:VIEWER_ID},'not_now');
   world=await mountWorld(facts);expectLoading();await act(async()=>reads.requests[0]!.resolve(null));
   /* THE WORDS CHANGED AND THE CLAIM DID NOT. Founder: "this should say no
      top of mind formed yet, add more inspirations. Don't say no reading."
@@ -66,6 +69,9 @@ it('shows the real empty state only after the owned response confirms no reading
      response has confirmed there is nothing, never while a read is still in
      flight. */
   expect(settled()?.textContent).toContain('Nothing to say yet');
+  /* Never answers a save with a quota (journeys audit M3, 2026-12-06:
+     "I just saved. Why is it telling me to save more?"). */
+  expect(settled()?.textContent).not.toMatch(/save (?:a few )?more/i);
   /* AND THE POSTER NO LONGER SAYS IT TOO. The same sentence in two registers
      sixty pixels apart, with the bubble overlapping the words, is exactly
      what the founder reported. */
@@ -73,6 +79,7 @@ it('shows the real empty state only after the owned response confirms no reading
   expect(world.container.textContent).not.toContain('Loading your reading…');expect(refreshTopOfMind).not.toHaveBeenCalled();
 });
 it('does not tell someone to capture their first inspiration until both reads confirm the empty state',async()=>{
+  rememberImportAnswer({accountId:'owner',profileId:VIEWER_ID},'not_now');
   facts.inspirations=[];world=await mountWorld(facts);expectLoading();
   await act(async()=>reads.requests[0]!.resolve(null));
   expect(settled()?.textContent).toContain('Nothing saved yet.');
@@ -83,7 +90,7 @@ it('shows a read failure, preserves a Capture draft, and coalesces explicit read
   await act(async()=>reads.requests[0]!.reject(new Error('Unavailable')));
   expect(forming()?.textContent).toContain('Couldn’t load what’s on your mind');
   expect(forming()?.getAttribute('role')).toBe('alert');
-  expect(world.container.textContent).not.toContain('Nothing to say yet. Save a few more things.');
+  expect(world.container.textContent).not.toContain('Nothing to say yet. I’m still taking these in.');
   const capture=keepBox(world.container);
   const textarea=capture;
   await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(textarea,'Keep my unfinished spark');textarea.dispatchEvent(new Event('input',{bubbles:true}));});

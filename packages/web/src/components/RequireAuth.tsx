@@ -31,6 +31,9 @@ import { useAuth } from "../lib/auth-context";
 import { onboardingPreviewRequested } from "../lib/onboarding-preview";
 import { onboardingExit } from "../lib/onboarding-progress";
 import { safeInAppPath } from "../lib/sign-in-destination";
+import { firstVisitBuilt } from "../lib/first-visit";
+import { currentKeep } from "../lib/onboarding-answers";
+import { pendingShare } from "./ShareArrival";
 import { LoadingHome } from "./LoadingHome";
 
 export interface RequireAuthProps {
@@ -39,7 +42,7 @@ export interface RequireAuthProps {
 }
 
 export function RequireAuth({ children, requireAdmin = false }: RequireAuthProps): JSX.Element {
-  const { isAuthenticated, isLoading, account, profile } = useAuth();
+  const { isAuthenticated, isLoading, account, profile, serverUnreachable } = useAuth();
   const location = useLocation();
   /* The account this guard has seen CONFIRMED (`/auth/me` answered, not the
      cached hint). When it ends, the place it ended is that account's, so the
@@ -65,7 +68,24 @@ export function RequireAuth({ children, requireAdmin = false }: RequireAuthProps
     // less drops query params and fragment-based UI state.
     const from = `${location.pathname}${location.search}${location.hash}`;
     const owner = confirmedRef.current;
+    /* THE FRONT DOOR IS ONBOARDING (founder, 2026-11-30). A visitor who
+       simply arrives — `/`, nothing asked for, no session ever confirmed
+       here — meets onboarding's first screen, which carries the sign-in
+       line. A link that needs an account (any other address, or `/` with a
+       view in its query) goes to the sign-in beat with its destination kept,
+       and so does a session that just ended or a server that did not answer
+       (they are somebody who was signed in). The first visit, when built,
+       keeps its own door at /login. A share handed in from the share sheet
+       or the bookmarklet is somebody who already uses WAKA: sign in. */
+    const arriving = from === "/" && !owner && !serverUnreachable && !firstVisitBuilt && !pendingShare();
+    if (arriving) return <Navigate to="/onboarding" replace />;
     return <Navigate to="/login" replace state={owner ? { from, owner } : { from }} />;
+  }
+
+  /* A FIRST VISIT NOT YET KEPT has no world to enter: its saves, the
+     creature's lines and the keep all live on the door (`FirstVisit`). */
+  if (account?.guest) {
+    return <Navigate to="/login" replace />;
   }
 
   if (account && !account.onboardingCompletedAt && location.pathname !== "/onboarding") {
@@ -75,7 +95,10 @@ export function RequireAuth({ children, requireAdmin = false }: RequireAuthProps
 
   /* A dev server's `?preview=1` lets an onboarded account walk the flow; it
      saves nothing and stamps nothing (`lib/onboarding-preview.ts`). */
-  if (account?.onboardingCompletedAt && location.pathname === "/onboarding" && !onboardingPreviewRequested(location.search)) {
+  /* An account that already existed, met from "Want me to remember this?"
+     (Google that already had a WAKA, Sign in instead), stays on onboarding
+     just long enough to receive the answers held in memory (`onboarding-answers.ts`). */
+  if (account?.onboardingCompletedAt && location.pathname === "/onboarding" && !onboardingPreviewRequested(location.search) && !currentKeep()) {
     /* Onboarding names where it is going before it stamps itself done (Talk
        about this opens a chat), so the stamp lands the person there rather
        than racing a second navigation to it. */

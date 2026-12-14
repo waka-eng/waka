@@ -76,6 +76,8 @@ export { ApiError, apiPath } from "./http";
 export type { ApiFieldErrors, ApiProfileType, ProfileScoped } from "./http";
 
 export * from "./auth";
+export * from "./first-visit";
+export * from "./apple";
 export * from "./profiles";
 export * from "./sessions";
 export * from "./inspirations";
@@ -98,6 +100,8 @@ export * from "./inspiration-days";
 export * from "./principles";
 export * from "./top-of-mind";
 export * from "./feedback";
+export * from "./hunch";
+export * from "./introductions";
 export * from "./public-profiles";
 export * from "./weather";
 

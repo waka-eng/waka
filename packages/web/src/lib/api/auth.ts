@@ -38,6 +38,9 @@ export interface ApiAccount {
   email: string;
   onboardingCompletedAt: string | null;
   isAdmin: boolean;
+  /** A first visit not yet kept (`lib/api/first-visit.ts`). Such a session
+      reaches only the first visit, never the world. */
+  guest?: boolean;
 }
 
 /** The unit that owns memory. Every session acts as exactly one of these. */

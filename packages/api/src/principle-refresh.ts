@@ -18,7 +18,7 @@ import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { profilePrincipleHistory, profiles, signals } from "./db/index.js";
 import { getDb } from "./lib/db.js";
 import { safeErrorDiagnostic } from "./lib/error-diagnostics.js";
-import { FIRST_PRINCIPLE_SIGNAL_COUNT } from "./lib/first-principle-evidence.js";
+import { FIRST_PRINCIPLE_SIGNAL_COUNT, deedPrincipleOpen } from "./lib/first-principle-evidence.js";
 import { PRINCIPLE_MIN_SIGNALS } from "./lib/principle-generation.js";
 import {
   enqueueTendSignalGarden,
@@ -46,7 +46,7 @@ async function runNightlyRefresh() {
   const eligible = await db
     .select({
       profileId: signals.profileId,
-      firstAvailable: sql<boolean>`${profiles.type} = 'human' AND ${profilePrincipleHistory.profileId} IS NULL`,
+      firstAvailable: sql<boolean>`${profiles.type} = 'human' AND ${deedPrincipleOpen(sql`${signals.profileId}`)}`,
       actives: sql<number>`count(*) FILTER (WHERE ${signals.status} = 'active')`,
       standing: sql<number>`count(*) FILTER (WHERE ${signals.dismissedAt} IS NULL)`,
     })

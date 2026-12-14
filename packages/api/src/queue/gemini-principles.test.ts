@@ -70,7 +70,7 @@ describe('bounded semantic grounding',()=>{
     expect(mixed.systemInstruction!.parts[0]!.text).toContain(ordinary);
     expect(mixed.systemInstruction!.parts[0]!.text).toContain('firstPrinciple');
     expect(mixed.contents[0]!.parts[0]!.text).toContain('"firstPrinciple":true');
-    expect(createHash('sha256').update(ordinary).digest('hex')).toBe('3967be5f9aecc66d8bc0db04608ac09608beb6b1e1fe138226c291e326d444f2');
+    expect(createHash('sha256').update(ordinary).digest('hex')).toBe('a88125c390518d1d4ea3a7e87120fd472285d6d8841715263476ebfe4a5095a5');
   });
   it.each([null,{}, {assessments:[]},{assessments:[{candidateId:'c1',supported:true}]},
     {assessments:[{candidateId:'c1',supported:true},{candidateId:'c1',supported:false}]},
@@ -140,6 +140,20 @@ describe("distillation request", () => {
     expect(PRINCIPLE_DISTILL_SYSTEM_INSTRUCTION).toMatch(/Zero candidates is a correct answer/);
     expect(PRINCIPLE_DISTILL_SYSTEM_INSTRUCTION).toMatch(/never echo/i);
   });
+  it('asks for a grounded trade-off and never an invented one (audit P0-5)', () => {
+    expect(PRINCIPLE_DISTILL_SYSTEM_INSTRUCTION).not.toContain('Do not invent a trade-off');
+    expect(PRINCIPLE_DISTILL_SYSTEM_INSTRUCTION).toContain('"X over Y"');
+    expect(PRINCIPLE_DISTILL_SYSTEM_INSTRUCTION).toContain('set over to null and keep the rule one-sided');
+    expect(PRINCIPLE_DISTILL_SYSTEM_INSTRUCTION).toMatch(/Never\s+invent an alternative/);
+    expect(PRINCIPLE_GROUNDING_SYSTEM_INSTRUCTION).toMatch(/Reject the guide when\s+either is invented/);
+    const items = buildPrincipleDistillRequest(DISTILL_INPUT).generationConfig.responseSchema?.properties?.candidates?.items;
+    expect(items?.required).toContain('over');
+    expect(items?.required).not.toContain('unless');
+    expect(items?.properties?.over).toMatchObject({ type: 'STRING', nullable: true, maxLength: 80 });
+    expect(items?.properties?.unless).toMatchObject({ type: 'STRING', nullable: true });
+    const first = buildPrincipleDistillRequest({ ...DISTILL_INPUT, firstPrinciple: true }).generationConfig.responseSchema;
+    for (const branch of first?.properties?.candidates?.items?.anyOf ?? []) expect(branch.required).toContain('over');
+  });
   it('does not turn capture age into a calendar gate for repeated choices',()=>{
     const request=buildPrincipleDistillRequest(DISTILL_INPUT);
     expect(request.contents[0]!.parts[0]!.text).toContain('Current supported signals');
@@ -168,6 +182,15 @@ describe("reading distillation", () => {
     expect(parsed.candidates).toEqual([
       { statement: "Prefer X over Y.", type: "maxim", citedSignalIds: ["s1", "s2"] },
     ]);
+  });
+
+  it("keeps the passed-over option as given, reads a blank one as none, and leaves an older reply without one", () => {
+    const base = { statement: "Take the stairs over the lift.", type: "maxim", citedSignalIds: ["s1", "s2", "s3"] };
+    expect(parseDistilledPrinciples({ candidates: [{ ...base, over: " the lift ", unless: null }] }).candidates[0])
+      .toMatchObject({ over: "the lift", unless: null });
+    expect(parseDistilledPrinciples({ candidates: [{ ...base, over: "  " }] }).candidates[0]?.over).toBeNull();
+    expect(parseDistilledPrinciples({ candidates: [{ ...base, over: 7 }] }).candidates[0]?.over).toBeNull();
+    expect("over" in parseDistilledPrinciples({ candidates: [base] }).candidates[0]!).toBe(false);
   });
 
   it.each([2,'','   '])('rejects a whole candidate containing a malformed citation: %j',citation=>{

@@ -1,5 +1,5 @@
 /**
- * The reading judge's deterministic half (goal: tools/eval/README.md).
+ * The reading judge's deterministic half (goal: docs/goals/wow-insights.md).
  *
  * WHAT THIS MOCKS, AND WHY: nothing is mocked. The hard-fail detectors, the
  * lexical judge, the reply parser and the report arithmetic are pure, so
@@ -378,7 +378,7 @@ describe('the report', () => {
 
 describe('round-2 review edge cases (2026-11-28)', () => {
   it('reads a Korean noun that starts like a verb as a thing', async () => {
-    const { hangulVerbForm } = await import('./wow-words.js');
+    const { hangulVerbForm } = await import('./top-of-mind-quality.js');
     for (const noun of ['해변에서', '하늘은', '하와이는']) expect(hangulVerbForm(noun), noun).toBe(false);
     for (const verb of ['있었어요', '하고', '했던']) expect(hangulVerbForm(verb), verb).toBe(true);
   });

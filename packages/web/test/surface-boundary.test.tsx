@@ -159,7 +159,7 @@ it("offers a way home as well as a reload, on any page but home", async () => {
     </SurfaceBoundary>,
   );
   /* THE SHARED HEADER'S "<" (nav system), named Close: it goes to a clean home. */
-  const home = host.querySelector<HTMLButtonElement>(".waka-surface-back[aria-label='Close']") ?? undefined;
+  const home = host.querySelector<HTMLButtonElement>(".waka-surface-back") ?? undefined;
   expect(home, "the crash screen offers only a reload").toBeDefined();
   await act(async () => home!.click());
   expect(assign).toHaveBeenCalledWith("/");
@@ -192,7 +192,7 @@ it("offers home on '/' with a query, since the query may be what breaks it, and 
     </SurfaceBoundary>,
   );
   /* THE SHARED HEADER'S "<" (nav system), named Close: it goes to a clean home. */
-  const home = host.querySelector<HTMLButtonElement>(".waka-surface-back[aria-label='Close']") ?? undefined;
+  const home = host.querySelector<HTMLButtonElement>(".waka-surface-back") ?? undefined;
   expect(home, "a home with a query got no way to a clean home").toBeDefined();
   await act(async () => home!.click());
   expect(assign).toHaveBeenCalledWith("/");

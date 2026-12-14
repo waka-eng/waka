@@ -1,0 +1,318 @@
+/**
+ * ═══ THE CREATURE REACTS TO WHAT YOU JUST SAVED (founder, 2026-11-28) ═══
+ *
+ * "when I save something this is so generic I think it should have like a
+ * reaction to what I saved and prompt me to chat about it."
+ *
+ * The bubble says "Saved" at once. Right after the save commits, one
+ * background job asks the reflect route for ONE line back about this save,
+ * in its own nouns, and may notice a grounded connection with the person's
+ * last eight saves, or with an older save that sits near it by meaning and
+ * came back after going quiet (`save-echoes.ts`). The line passes `gateSaveReaction` or is not kept. The
+ * web polls for about three seconds and swaps the line in; when nothing
+ * lands in time the bubble stays "Saved". A late line is still stored, so a
+ * chat opened on the save later binds to it.
+ *
+ * A SAVE WITH NO WORDS (a screenshot, a link) asks once what was read off
+ * it has landed (`enqueueSaveReactionAfterRead`, from the enrichment
+ * commit), and the web keeps looking for up to fifteen seconds for those.
+ *
+ * BUDGET: one model call per save, never retried (the job has a
+ * single attempt; a failure is logged and leaves no line). The input is at
+ * most ~2.4k characters of the save plus ten 160-character excerpts (eight
+ * recent, two echoes); the echo search reuses the save's stored vector; the
+ * output is capped at 400 tokens (the line, its readings and at most one
+ * question with its options).
+ */
+import { and, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { attachments, inspirations, profiles, reflections, saveReactions } from '../db/index.js';
+import type { getDb } from './db.js';
+import { isSupportedLocale } from './locales.js';
+import type { ModelProvider, SaveReactionInput } from './model-provider.js';
+import { loadSaveMaterials, renderSaveMaterial, type SaveMaterial } from './save-material.js';
+import { saveExcerpt, saveGround, saveVoice } from './save-reaction-material.js';
+import { gateStance } from './save-stance.js';
+import { gateSaveReactionAsk, judgeSaveReaction } from './save-reaction-gates.js';
+import { askWithheld, ASK } from './save-ask-budget.js';
+import { seasonWords } from './seasons.js';
+import { agoWords, cameBack, ECHO_MIN_AGE_DAYS, echoCutoff, pickEchoes, type FindEchoes } from './save-echoes.js';
+import { OpenRouterHttpError } from './openrouter-http.js';
+import { OpenAiHttpError } from './openai-http.js';
+import { AnthropicHttpError } from './anthropic-http.js';
+
+type Db = ReturnType<typeof getDb>;
+type Reader = Pick<Db, 'select'>;
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+/** Enough of the saves between an echo and now to tell a return. */
+const SAVE_ECHO_BETWEEN_READ = 40;
+
+/** How many earlier saves a reaction may notice a connection with. */
+export const SAVE_REACTION_RECENT = 8;
+
+const day = (at: Date) => at.toISOString().slice(0, 10);
+/** The save as the model sees it, through the shared renderer. */
+export const SAVE_REACTION_MATERIAL_CHARS = 2_400;
+
+/** What a reaction is written from, or null for a save it cannot speak about. */
+export async function loadSaveReactionInput(db: Reader, profileId: string, inspirationId: string, findEchoes?: FindEchoes) {
+  const [[profile], [own]] = await Promise.all([
+    db.select({ preferredLocale: profiles.preferredLocale, seasonZone: profiles.seasonZone }).from(profiles).where(eq(profiles.id, profileId)).limit(1),
+    db.select({ id: inspirations.id, createdAt: inspirations.createdAt }).from(inspirations)
+      .where(and(eq(inspirations.profileId, profileId), eq(inspirations.id, inspirationId), isNull(inspirations.memoryExcludedAt))).limit(1),
+  ]);
+  if (!profile || !own) return null;
+  /* "One of their first saves" is decided from every earlier save, read or
+     not, never from the excerpts that happened to be offered. */
+  const earlierThanThis = or(lt(inspirations.createdAt, own.createdAt), and(eq(inspirations.createdAt, own.createdAt), lt(inspirations.id, own.id)));
+  const [{ earlierCount }] = await db.select({ earlierCount: sql<number>`count(*)::int` }).from(inspirations)
+    .where(and(eq(inspirations.profileId, profileId), ne(inspirations.id, inspirationId), earlierThanThis)) as [{ earlierCount: number }];
+  const recent = await db.select({ id: inspirations.id }).from(inspirations)
+    .where(and(eq(inspirations.profileId, profileId), ne(inspirations.id, inspirationId), isNull(inspirations.memoryExcludedAt),
+      or(lt(inspirations.createdAt, own.createdAt), and(eq(inspirations.createdAt, own.createdAt), lt(inspirations.id, own.id)))))
+    .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(SAVE_REACTION_RECENT);
+  /* Older saves nearest this one by meaning, from across the whole history
+     (`save-echoes.ts`); never one already among the recent ones. */
+  const found = findEchoes ? await findEchoes({ profileId, inspirationId, savedBefore: echoCutoff(own.createdAt) }) : { older: [], near: [] };
+  const echoIds = pickEchoes(found.older, own.createdAt, new Set([own.id, ...recent.map(row => row.id)]));
+  /* Whether each echo CAME BACK (`cameBack`): the person's saves between
+     it and this one, dates only, at most a few dozen. */
+  const returned = new Map<string, boolean>();
+  for (const id of echoIds) {
+    const echoAt = found.older.find(row => row.id === id)!.createdAt;
+    const between = await db.select({ at: inspirations.createdAt }).from(inspirations)
+      .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt),
+        gt(inspirations.createdAt, echoAt), lt(inspirations.createdAt, own.createdAt)))
+      .orderBy(desc(inspirations.createdAt)).limit(SAVE_ECHO_BETWEEN_READ);
+    returned.set(id, cameBack(echoAt, own.createdAt, found.near.filter(row => row.id !== own.id), between.map(row => row.at)));
+  }
+  const materials = await loadSaveMaterials(db, profileId, [own.id, ...recent.map(row => row.id), ...echoIds]);
+  const save = materials.get(own.id);
+  if (!save) return null;
+  /* A screenshot or a link with nothing read off it yet has nothing to
+     react to; its line is asked for again once the read lands. */
+  const ground = saveGround(save);
+  if (!ground.trim()) return null;
+  const input: SaveReactionInput = {
+    preferredLocale: isSupportedLocale(profile.preferredLocale) ? profile.preferredLocale : 'en-US',
+    save: { id: save.id, savedOn: day(save.createdAt), material: renderSaveMaterial(save, SAVE_REACTION_MATERIAL_CHARS) },
+    earlierCount,
+    recent: recent.flatMap(row => {
+      const earlier = materials.get(row.id);
+      const excerpt = earlier ? saveExcerpt(earlier) : '';
+      if (!earlier || !excerpt) return [];
+      /* One old enough to have been forgotten may be said to have come
+         back, in the same words an echo gets. */
+      const days = (save.createdAt.getTime() - earlier.createdAt.getTime()) / 86_400_000;
+      const season = days >= ECHO_MIN_AGE_DAYS ? seasonWords(earlier.createdAt, save.createdAt, profile.seasonZone) : null;
+      return [{ id: row.id, savedOn: day(earlier.createdAt), excerpt, ...(days >= ECHO_MIN_AGE_DAYS ? { ago: agoWords(days) } : {}), ...(season ? { season } : {}) }];
+    }),
+    echoes: echoIds.flatMap(id => {
+      const older = materials.get(id);
+      const excerpt = older ? saveExcerpt(older) : '';
+      /* Its age is read from the row as loaded now, not from the search. */
+      return older && excerpt && older.createdAt.getTime() < save.createdAt.getTime()
+        ? [{ id, ago: agoWords((save.createdAt.getTime() - older.createdAt.getTime()) / 86_400_000), excerpt, cameBack: returned.get(id) ?? false,
+          ...withSeason(seasonWords(older.createdAt, save.createdAt, profile.seasonZone)) }] : [];
+    }),
+  };
+  return { input, ground, voice: saveVoice(save), text: save.text, materials, savedAt: save.createdAt };
+}
+
+/** A dropped connection (Node's fetch reports it as a TypeError, usually
+    before the provider did any work) or a provider saying come back. At
+    worst one extra call is paid for. */
+export function transientReactionFailure(error: unknown): boolean {
+  if (error instanceof OpenRouterHttpError || error instanceof OpenAiHttpError || error instanceof AnthropicHttpError) {
+    return error.status === 429 || (error.status >= 500 && error.status <= 599);
+  }
+  return error instanceof TypeError && /fetch failed|network|ECONNRESET|socket/i.test(`${error.message} ${String((error as { cause?: unknown }).cause ?? '')}`);
+}
+
+const withSeason = (season: { en: string; ko: string } | null) => (season ? { season } : {});
+
+/** Everything a line rests on: the save's own material, and the excerpt of
+    each save it cites. */
+function fingerprint(materials: Map<string, SaveMaterial>, inspirationId: string, cited: readonly string[]): string | null {
+  const save = materials.get(inspirationId);
+  if (!save || cited.some(id => !materials.has(id))) return null;
+  return JSON.stringify([renderSaveMaterial(save, SAVE_REACTION_MATERIAL_CHARS), saveGround(save), saveVoice(save), save.text,
+    cited.map(id => saveExcerpt(materials.get(id)!))]);
+}
+
+export type SaveReactionOutcome = 'written' | 'skipped' | 'refused' | 'failed';
+
+/**
+ * Writes one reaction for a save, or nothing. Never throws for the model:
+ * a reaction is a nicety, and a failed one must leave "Saved", not a retry
+ * storm or a failure notice.
+ */
+export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'reactToSave'>, input: {
+  profileId: string; inspirationId: string; beforeCommit?: (tx: Tx) => Promise<void>; findEchoes?: FindEchoes;
+}): Promise<SaveReactionOutcome> {
+  if (!provider.reactToSave) return 'skipped';
+  /* One line per save: a second read landing never buys a second call. */
+  if (await readSaveReaction(db, input.profileId, input.inspirationId)) return 'skipped';
+  const loaded = await loadSaveReactionInput(db, input.profileId, input.inspirationId, input.findEchoes);
+  if (!loaded) return 'skipped';
+  let result;
+  /* A dropped connection or a provider's 429/5xx is asked once more, at
+     once: the line is the moment right after a save, and without this a
+     network blip loses it for good. A timeout is not asked again (the
+     person has already waited, and the paid work may have run). */
+  for (let attempt = 1; ; attempt += 1) {
+    try { result = await provider.reactToSave(loaded.input); break; }
+    catch (error) {
+      if (attempt === 1 && transientReactionFailure(error)) continue;
+      console.warn('[save-reaction] no line; the bubble keeps "Saved"', { reason: error instanceof Error ? error.name : 'unknown', attempts: attempt });
+      return 'failed';
+    }
+  }
+  const gated = judgeSaveReaction(result, { ground: loaded.ground, voice: loaded.voice, preferredLocale: loaded.input.preferredLocale, recent: loaded.input.recent, echoes: loaded.input.echoes, earlierCount: loaded.input.earlierCount });
+  if ('refused' in gated) {
+    /* The reason only, never the line: which check costs a save its line. */
+    console.warn('[save-reaction] refused; the bubble keeps "Saved"', { reason: gated.refused });
+    return 'refused';
+  }
+  /* A question rides on a line that stands, or is not asked at all. */
+  const gatedAsk = gateSaveReactionAsk(result.ask, { ground: loaded.ground, line: gated.line, anchor: result.anchor });
+  /* And only as often as code allows (`save-ask-budget.ts`). */
+  const withheld = gatedAsk ? askWithheld(input.inspirationId, loaded.savedAt, await readAskHistory(db, input.profileId, input.inspirationId, loaded.savedAt)) : null;
+  const ask = withheld ? null : gatedAsk;
+  /* The readings are kept every time, asked or not: the save's why guesses. */
+  const readings = (result.readings ?? []).map(reading => reading.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 4);
+  /* And its why with the domain taken out, for the hidden-twin search in
+     shadow (`save-twins.ts`): only a sentence, never a lone word. */
+  const why = result.why && result.why.length >= 8 && result.why.length <= 200 && result.why.trim().split(/\s+/).length >= 4 ? result.why.trim() : null;
+  /* What the save is to them, held to their own words (`save-stance.ts`). */
+  const stance = gateStance(result.stance, loaded.voice);
+  return db.transaction(async (tx) => {
+    await input.beforeCommit?.(tx);
+    /* The save it reacted to is still the save (its words, question,
+       answers and what was read off it) and each save it cites still reads
+       the same and is in memory: a fingerprint of exactly that, read under
+       share locks so an edit cannot slip between the check and the write.
+       Otherwise the line is about something gone. */
+    const ids = [input.inspirationId, ...gated.connectsTo];
+    const held = await tx.select({ id: inspirations.id }).from(inspirations)
+      .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, ids), isNull(inspirations.memoryExcludedAt))).for('share');
+    if (held.length !== ids.length) return 'skipped';
+    await tx.select({ id: attachments.id }).from(attachments)
+      .where(and(eq(attachments.profileId, input.profileId), inArray(attachments.inspirationId, ids))).for('share');
+    await tx.select({ id: reflections.id }).from(reflections)
+      .where(and(eq(reflections.profileId, input.profileId), inArray(reflections.inspirationId, ids))).for('share');
+    const before = fingerprint(loaded.materials, input.inspirationId, gated.connectsTo);
+    const now = fingerprint(await loadSaveMaterials(tx, input.profileId, ids), input.inspirationId, gated.connectsTo);
+    if (!before || before !== now) return 'skipped';
+    /* Never replace a stored line: it may have been said, or bound to a chat. */
+    const written = await tx.insert(saveReactions).values({ profileId: input.profileId, inspirationId: input.inspirationId, line: gated.line, connectsTo: gated.connectsTo,
+        question: ask?.question ?? null, options: ask?.options ?? [], readings, askWithheld: withheld, why, stance })
+      .onConflictDoNothing().returning({ id: saveReactions.inspirationId });
+    return written.length ? 'written' : 'skipped';
+  });
+}
+
+/** What `askWithheld` decides from: the earlier questions, the saves since
+    the newest, and the saves just before this one. */
+async function readAskHistory(db: Reader, profileId: string, inspirationId: string, savedAt: Date) {
+  const asks = await db.select({ askedAt: saveReactions.createdAt, answeredAt: saveReactions.answeredAt, savedAt: inspirations.createdAt })
+    .from(saveReactions).innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
+    .where(and(eq(saveReactions.profileId, profileId), ne(saveReactions.inspirationId, inspirationId), sql`${saveReactions.question} IS NOT NULL`))
+    .orderBy(desc(saveReactions.createdAt)).limit(ASK.maxBackoffDoublings + ASK.perDay + 2);
+  const lastAskedSave = asks[0]?.savedAt;
+  const [{ since }] = lastAskedSave ? await db.select({ since: sql<number>`count(*)::int` }).from(inspirations)
+    .where(and(eq(inspirations.profileId, profileId), gt(inspirations.createdAt, lastAskedSave), lt(inspirations.createdAt, savedAt))) as [{ since: number }]
+    : [{ since: 0 }];
+  const before = await db.select({ at: inspirations.createdAt }).from(inspirations)
+    .where(and(eq(inspirations.profileId, profileId), ne(inspirations.id, inspirationId), lt(inspirations.createdAt, savedAt),
+      gt(inspirations.createdAt, new Date(savedAt.getTime() - ASK.burstMinutes * 60_000))))
+    .orderBy(desc(inspirations.createdAt)).limit(ASK.burstSaves);
+  return { asks: asks.map(row => ({ askedAt: row.askedAt, answered: row.answeredAt !== null })), savesSinceLastAsk: since + 1, savesBefore: before.map(row => row.at) };
+}
+
+export async function readSaveReaction(db: Reader, profileId: string, inspirationId: string) {
+  const [row] = await db.select({ line: saveReactions.line, connectsTo: saveReactions.connectsTo, question: saveReactions.question,
+    options: saveReactions.options, answeredAt: saveReactions.answeredAt }).from(saveReactions)
+    .where(and(eq(saveReactions.profileId, profileId), eq(saveReactions.inspirationId, inspirationId))).limit(1);
+  if (!row) return null;
+  const { question, options, answeredAt, ...rest } = row;
+  return { ...rest, connectsTo: await stillHeld(db, profileId, row.connectsTo), ask: openAsk({ question, options, answeredAt }) };
+}
+
+/**
+ * ═══ A CITED SAVE IS SHOWN ONLY WHILE IT IS STILL THERE (code review,
+ * 2026-11-30) ═══ Home shows the first cited save as "Close to" and opens it
+ * on a press. A save deleted, or taken out of memory, since the line was
+ * written is not offered: the line keeps its words, the citation goes.
+ * Read in the order the line cited them.
+ */
+async function stillHeld(db: Reader, profileId: string, cited: readonly string[]): Promise<string[]> {
+  if (!cited.length) return [];
+  const held = await db.select({ id: inspirations.id }).from(inspirations)
+    .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, [...cited]), isNull(inspirations.memoryExcludedAt)));
+  const ids = new Set(held.map(row => row.id));
+  return cited.filter(id => ids.has(id));
+}
+
+/**
+ * ═══ A LINE THAT LANDED AFTER THEY MOVED ON (founder, 2026-11-28) ═══════
+ * Said once, the next time they are home, with "Chat about this": only the
+ * newest one not yet said, and only while its save is still in memory.
+ */
+/** A late line is offered only for a save from about the last day: a day
+    on, "said back to what you just saved" is no longer what it would be. */
+export const LATE_LINE_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+export async function readUnsaidReaction(db: Reader, profileId: string, now = new Date()) {
+  const [row] = await db.select({ inspirationId: saveReactions.inspirationId, line: saveReactions.line, connectsTo: saveReactions.connectsTo, text: inspirations.text,
+    question: saveReactions.question, options: saveReactions.options, answeredAt: saveReactions.answeredAt })
+    .from(saveReactions)
+    .innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
+    .where(and(eq(saveReactions.profileId, profileId), isNull(saveReactions.shownAt), isNull(inspirations.memoryExcludedAt),
+      gt(inspirations.createdAt, new Date(now.getTime() - LATE_LINE_WINDOW_MS))))
+    .orderBy(desc(saveReactions.createdAt), desc(saveReactions.inspirationId)).limit(1);
+  if (!row) return null;
+  const { question, options, answeredAt, ...rest } = row;
+  return { ...rest, connectsTo: await stillHeld(db, profileId, row.connectsTo), ask: openAsk({ question, options, answeredAt }) };
+}
+
+/** The question still open on a reaction: asked, and not yet answered. */
+function openAsk(row: { question: string | null; options: string[]; answeredAt: Date | null }) {
+  return row.question && row.options.length >= 2 && !row.answeredAt ? { question: row.question, options: row.options } : null;
+}
+
+/**
+ * ═══ ONE PRESS ANSWERS IT (founder, 2026-12-06) ══════════════════════════
+ * The picked option is kept as the save's reflection, the same layer-1
+ * detail a typed answer is, so the reading runs again with it. Its question
+ * keeps the options that were offered in brackets: a pick among suggested
+ * readings is the person's nod, weaker than their own words (choice
+ * blindness: people readily defend choices they were handed), and the
+ * extraction prompt reads it that way. Answered once: the question is then
+ * closed. Returns the reflection's question and answer to write, or null
+ * when there is nothing open to answer or the pick is not one offered.
+ */
+export function pickedAnswer(ask: { question: string; options: string[] } | null, pick: number) {
+  if (!ask || !Number.isInteger(pick) || pick < 0 || pick >= ask.options.length) return null;
+  return { question: `${ask.question} [${ask.options.join(' / ')}]`, answer: ask.options[pick]! };
+}
+
+export async function markReactionAnswered(db: Pick<Db, 'update'> | Tx, profileId: string, inspirationId: string): Promise<boolean> {
+  const rows = await db.update(saveReactions).set({ answeredAt: new Date() })
+    .where(and(eq(saveReactions.profileId, profileId), eq(saveReactions.inspirationId, inspirationId), isNull(saveReactions.answeredAt), sql`${saveReactions.question} IS NOT NULL`))
+    .returning({ id: saveReactions.inspirationId });
+  return rows.length > 0;
+}
+
+/** It has been said: this line, and every older one not yet said, which is
+    never said now that a newer one stood in its place. */
+export async function markReactionSaid(db: Pick<Db, 'execute'>, profileId: string, inspirationId: string): Promise<boolean> {
+  const rows = await db.execute(sql`
+    UPDATE save_reactions AS r SET shown_at = now()
+    FROM save_reactions AS said
+    WHERE said.profile_id = ${profileId}::uuid AND said.inspiration_id = ${inspirationId}::uuid
+      AND r.profile_id = said.profile_id AND r.shown_at IS NULL
+      AND (r.inspiration_id = said.inspiration_id OR r.created_at <= said.created_at)
+    RETURNING r.inspiration_id`);
+  return (rows as unknown as unknown[]).length > 0;
+}

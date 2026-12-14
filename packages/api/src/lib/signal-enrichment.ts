@@ -51,7 +51,7 @@ import {
 } from "../db/index.js";
 import { getDb } from "./db.js";
 import { requestSignalDerivation } from "./inspiration-derivation-requests.js";
-import { wakeCommittedBackgroundJobs } from "./queue.js";
+import { enqueueSaveReactionAfterRead, wakeCommittedBackgroundJobs } from "./queue.js";
 import {
   describeImage,
   ImageDescriptionError,
@@ -881,6 +881,9 @@ export async function enrichAttachment(
       await requestSignalDerivation({ profileId: attachment.profileId, inspirationId,
         reason: "edited" }, tx);
     }
+    /* A screenshot or a link saved without words gets the creature's line
+       back once it has been read (founder, 2026-11-28). */
+    await enqueueSaveReactionAfterRead(attachment.profileId, inspirationId, tx);
     return result;
   });
 

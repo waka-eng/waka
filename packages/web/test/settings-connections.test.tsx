@@ -13,7 +13,8 @@ beforeEach(()=>{globalThis.IS_REACT_ACT_ENVIRONMENT=true;host=document.createEle
  vi.stubGlobal('fetch',vi.fn(async(input,init)=>{const path=String(input),method=init?.method??'GET';requests.push({path,method});if(method==='GET'&&failRead||method==='DELETE'&&failDelete)return Response.json({error:'Offline'},{status:500});return Response.json(method==='GET'?{sessions:rows}:{id:path.split('/').at(-1),endedCurrent:false});}));
 });
 afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();});
-async function open(){await act(async()=>root.render(<SettingsPanel {...props}/>));await act(async()=>button('Signed-in devices').click());}
+/* Signed-in devices sits on the Account page (founder, 2026-11-27: "use more progressive disclosure"). */
+async function open(){await act(async()=>root.render(<SettingsPanel {...props}/>));await act(async()=>host.querySelector<HTMLButtonElement>('button[data-settings-target="account"]')!.click());await act(async()=>button('Signed-in devices').click());}
 it('lists devices from retained credentials without selecting or managing profiles',async()=>{
  await open();expect(host.textContent).toContain('Work laptop');expect(host.textContent).toContain('Other laptop');expect(host.textContent).not.toMatch(/Secret|Agent profiles|Set up MCP/);expect(host.querySelectorAll('.waka-session-card')).toHaveLength(2);
 });
@@ -27,4 +28,13 @@ it('keeps failed revocation recoverable and its credential on screen',async()=>{
 });
 it('distinguishes failure from empty and refreshes safely',async()=>{
  failRead=true;await open();expect(host.querySelector('[role="alert"]')).not.toBeNull();failRead=false;rows=[];await act(async()=>button('Refresh').click());expect(host.querySelector('[role="alert"]')).toBeNull();expect(host.querySelectorAll('.waka-session-card')).toHaveLength(0);
+});
+/* Craft audit, 2026-11-26: thirty identical cards, no marker for the device in hand and no way out of them but one press each. */
+it('puts this device first and signs every other one out after one confirmation',async()=>{
+ await open();const first=host.querySelector('.waka-session-current');expect(first?.textContent).toContain('Current browser');expect(first?.textContent).toContain('This device');
+ expect(first!.compareDocumentPosition(host.querySelector('.waka-session-card')!)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+ await act(async()=>button('Sign out everywhere else').click());expect(requests.filter(r=>r.method==='DELETE')).toEqual([]);
+ await act(async()=>button('Sign them out').click());
+ expect(requests.filter(r=>r.method==='DELETE').map(r=>r.path)).toEqual(['/api/sessions/legacy-one','/api/sessions/legacy-two']);
+ expect(host.querySelectorAll('.waka-session-card')).toHaveLength(0);expect(host.textContent).toContain('Signed out of every other device.');expect(requests.some(r=>r.path.endsWith('/browser')&&r.method==='DELETE')).toBe(false);
 });

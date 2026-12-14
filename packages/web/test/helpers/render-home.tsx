@@ -150,7 +150,8 @@ export function dataMockFrom(facts: WorldFacts) {
  *   member as its contributors, which was also the smallest wall that
  *   satisfied the serve gate's two-voices rule.
  *
- * Three verbs remain and all three answer with nothing, which is what the
+ * Three verbs remain and all three answer with nothing (and introductions
+ * answer "not offered"), which is what the
  * world needs them to do: a mounted world asks for them on boot and a
  * fixture that left them undefined would fail on a missing function rather
  * than on anything a test is about.
@@ -161,6 +162,11 @@ export function apiMockFrom(_facts: WorldFacts) {
     fetchProfiles: none,
     listInspirationReviews: none,
     fetchTopOfMindVersions: none,
+    /* Introductions are not offered in a fixture world unless a test says so. */
+    fetchIntroductions: async () => ({ available: false, consent: { enabled: false, answered: false }, offerConsent: false, introduction: null }),
+    /* No save's reaction is waiting to be said unless a test says so. */
+    fetchUnsaidReaction: async () => null,
+    markReactionSaid: async () => {},
   };
 }
 
@@ -538,9 +544,10 @@ export async function pressHomeBar(container: HTMLElement, label: string): Promi
   throw new Error(`the home bar has no ${label}`);
 }
 
-/** The bar's rows. */
+/** The bar's rows. A saved note's Back and ⋯ stand in its own bar since
+    2026-11-30 (founder: it "should match" the save page), not in a header. */
 function dockRows(container: HTMLElement): HTMLButtonElement[] {
-  return [...container.querySelectorAll<HTMLButtonElement>(".waka-surface-back, .waka-surface-right button, .waka-home-bar button")];
+  return [...container.querySelectorAll<HTMLButtonElement>(".waka-surface-back, .waka-surface-right button, .waka-note-row > .waka-compose-back, .waka-note-bar--saved .jar-note-actions-trigger, .chat-past, .chat-back-now, .waka-home-bar button")];
 }
 
 /**
@@ -552,9 +559,10 @@ function dockRows(container: HTMLElement): HTMLButtonElement[] {
  * place the route moved.
  */
 const MOVED: Record<string, "archive" | "chats"> = { Inspirations: "archive", Chats: "chats" };
-/** A chat's list door is its top-right "Past chats" (2026-11-08), not a bar row. */
+/** A chat's list door is "Past chats" under its creature (2026-11-30; top
+    right from 2026-11-08), not a bar row. */
 async function pressPastChatsAside(container: HTMLElement): Promise<boolean> {
-  const aside = container.querySelector<HTMLButtonElement>(".waka-surface-right .waka-surface-act");
+  const aside = container.querySelector<HTMLButtonElement>(".chat-past");
   if (!aside) return false;
   await act(async () => aside.click());
   return true;
@@ -568,11 +576,11 @@ export async function openSavesSheet(container: HTMLElement): Promise<HTMLElemen
   for (let turn = 0; turn < 40; turn += 1) {
     const page = container.querySelector<HTMLElement>(".waka-over:has(.waka-over-search)");
     if (page) return page;
-    const pull = container.querySelector<HTMLButtonElement>(".waka-home-bar-pull");
+    const pull = container.querySelector<HTMLButtonElement>(".waka-home-bar-saves:not([data-none])");
     if (pull) await act(async () => pull.click());
     else await act(async () => { await Promise.resolve(); });
   }
-  throw new Error("the Saved page never came up (is there a handle above the home bar?)");
+  throw new Error("the Saved page never came up (is the Saves circle on the home bar?)");
 }
 
 /** The whole archive, the way a person reaches it from home now: the
@@ -581,11 +589,11 @@ async function openArchive(container: HTMLElement): Promise<void> {
   if (!container.querySelector(".waka-home-bar")) await closeOverlay(container);
   for (let turn = 0; turn < 40; turn += 1) {
     if (container.querySelector(".waka-over--archive")) return;
-    const pull = container.querySelector<HTMLButtonElement>(".waka-home-bar-pull");
+    const pull = container.querySelector<HTMLButtonElement>(".waka-home-bar-saves:not([data-none])");
     if (pull) await act(async () => pull.click());
     else await act(async () => { await Promise.resolve(); });
   }
-  throw new Error("the home bar's handle did not open the archive");
+  throw new Error("the home bar's Saves circle did not open the archive");
 }
 /* BY ACCESSIBLE NAME, which is what a person navigating by voice or by
    screen reader would say out loud. */
@@ -669,11 +677,11 @@ function dockClose(container: HTMLElement): HTMLButtonElement | null {
  */
 export async function chatField(container: HTMLElement): Promise<HTMLTextAreaElement> {
   for (let turn = 0; turn < 40; turn += 1) {
-    const field = container.querySelector<HTMLTextAreaElement>(".chat-composer .waka-note-bar textarea");
+    const field = container.querySelector<HTMLTextAreaElement>(".chat-composer .chat-pill textarea");
     if (field) return field;
     await act(async () => { await Promise.resolve(); });
   }
-  throw new Error("the chat's own field never arrived (.chat-composer .waka-note-bar textarea)");
+  throw new Error("the chat's own field never arrived (.chat-composer .chat-pill textarea)");
 }
 
 /**
@@ -752,9 +760,9 @@ export async function chooseFromMenu(container: HTMLElement, label: string): Pro
 export async function pressChatCorner(container: HTMLElement): Promise<void> {
   if (!container.querySelector(".waka-home-bar")) await closeOverlay(container);
   /* NO DIRECT DOOR FROM HOME SINCE 2026-11-08: the round Chat is the way in,
-     and the chat page carries Past chats, top right. */
+     and the chat page carries Past chats under its creature (2026-11-30). */
   await pressHomeBar(container, "Chat");
-  await pressWhenItAppears(container, ".waka-surface-right .waka-surface-act", "the chat page's Past chats, top right");
+  await pressWhenItAppears(container, ".chat-past", "the chat page's Past chats, under the creature");
 }
 
 /**
@@ -778,9 +786,17 @@ export async function closeOverlay(container: HTMLElement): Promise<void> {
      bar is back, never more than a few times; Escape for Principles. */
   for (let turn = 0; turn < 4; turn += 1) {
     /* THE SHARED HEADER'S "<" (nav system): the topmost one on screen. */
-    const back = [...container.querySelectorAll<HTMLButtonElement>(".waka-surface-back")].at(-1) ?? null;
-    if (container.querySelector(".waka-home-bar") && !back) return;
+    /* The writing page has no header: its way out is Later in its bar
+       (founder, 2026-11-30: "make it part of the action bar"), and a saved
+       note's is Back in its own, as on the writing page. */
+    const back = [...container.querySelectorAll<HTMLButtonElement>(".waka-surface-back")].at(-1)
+      ?? container.querySelector<HTMLButtonElement>(".jar-inspiration-composer .waka-compose-back, .waka-note-row > .waka-compose-back");
+    /* THE DAYS CARD, A CHAT AND THE CHATS LIST (2026-11-30) have no header:
+       "Back to now" at their foot. */
+    const now = back ? null : container.querySelector<HTMLButtonElement>(".waka-days-card > .waka-grabber, .chat-back-now");
+    if (container.querySelector(".waka-home-bar") && !back && !now) return;
     if (back) await act(async () => back.click());
+    else if (now) await act(async () => now.click());
     else if (container.querySelector(".waka-over[data-jar-surface]")) await pressKey(container, "Escape");
     else throw new Error("no visible way out: no \"<\" on screen");
     for (let wait = 0; wait < 10; wait += 1) await act(async () => { await Promise.resolve(); });

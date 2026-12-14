@@ -27,6 +27,7 @@ import {
   refreshTopOfMind,
   type ApiTopOfMind,
 } from "./api";
+import { useSyncExternalStore } from "react";
 
 export interface FirstReadDeps {
   processing: typeof fetchInspirationProcessing;
@@ -94,6 +95,24 @@ async function runFirstRead(profileId: string, inspirationIds: string[], deps: F
 }
 
 const running = new Map<string, Promise<string | null>>();
+const listeners = new Set<() => void>();
+const told = () => { for (const listener of listeners) listener(); };
+
+/* ═══ HOME KNOWS THE READ IS STILL COMING (journeys audit M4, 2026-12-06) ══
+   The screen lets the person in after its patience; the read goes on here.
+   Home used to meet them with the import ask, which said nothing about the
+   three things they had just told it. While this is true for the profile,
+   home says it is still reading instead, keeps the ask back, and re-reads
+   the moment the read settles rather than at its next thirty-second check. */
+function firstReadRunning(profileId: string | null | undefined): boolean {
+  return Boolean(profileId) && running.has(profileId!);
+}
+export function useFirstReadRunning(profileId: string | null | undefined): boolean {
+  return useSyncExternalStore(
+    (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    () => firstReadRunning(profileId),
+  );
+}
 
 /**
  * Start (or join) the first read for this profile. The promise resolves with
@@ -104,8 +123,9 @@ export function requestFirstRead(profileId: string, inspirationIds: string[], de
   if (already) return already;
   const work = runFirstRead(profileId, inspirationIds, deps)
     .catch(() => null)
-    .finally(() => { running.delete(profileId); });
+    .finally(() => { running.delete(profileId); told(); });
   running.set(profileId, work);
+  told();
   return work;
 }
 

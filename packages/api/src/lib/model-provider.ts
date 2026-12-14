@@ -65,6 +65,8 @@ export interface SignalCandidateExtractionInput {
     /** "app" when the words are the human's, "agent" when an agent observed. */
     source: "app" | "agent";
     createdAt: Date;
+    /** The question this capture answered (onboarding asks three), if any. */
+    prompt?: string | null;
   };
   /** The human's own answers — the strongest context a capture carries. */
   reflections: Array<{ question: string; answer: string }>;
@@ -173,6 +175,20 @@ export interface TopOfMindSynthesisSignal {
    * metadata, while the Locale line governs what the artifact speaks.
    */
   timeShape?: string;
+  /**
+   * ACROSS TIME (insight goal, phase 4): the earliest and the latest save
+   * behind this signal when they are 60 or more days apart, so the change
+   * candidate can name what moved. Set only when distant groups are offered
+   * and the change candidate will run; both saves are in `saves` (reserved
+   * inside its budget), so the judge reads them too. Rendered only in the
+   * change draft's prompt.
+   */
+  span?: {
+    firstSavedAt: Date;
+    latestSavedAt: Date;
+    early?: { saveId: string };
+    recent?: { saveId: string };
+  };
 }
 
 /**
@@ -241,6 +257,14 @@ export interface TopOfMindSynthesisInput {
    */
   saves?: Array<{ id: string; savedAt: Date; signalIds: string[]; material: string }>;
   /**
+   * DISTANT SAVES THAT MEET (insight goal, phase 4): pairs and triads of
+   * saves far apart in context or in time that share one concrete hook,
+   * picked deterministically by `selectDistantGroups`. Every save named here
+   * is also in `saves`; `signalIds` together cover all of them and are the
+   * citations an entry built on the group uses. `reason` is prompt-internal.
+   */
+  distantGroups?: Array<{ saveIds: string[]; signalIds: string[]; reason: string }>;
+  /**
    * Nothing new since the live reading was written: one write that may say
    * nothing meaningfully changed (`noChange`) and keep the reading.
    */
@@ -251,7 +275,9 @@ export interface TopOfMindSynthesisInput {
    * Harness only: a draft to improve and the concrete reasons it fell short
    * (a judge's critique, or the publication checks' rejection reasons).
    */
-  revision?: { draft: TopOfMindSynthesisEntry[]; reasons: string[] };
+  revision?: { draft: TopOfMindSynthesisEntry[]; reasons: string[];
+    /** Phase 4: the angle of the draft being revised, so a change draft's revision keeps its span lines. */
+    angle?: TopOfMindCandidateAngle };
 }
 
 export type TopOfMindCandidateAngle = 'cross_context' | 'tension' | 'change';
@@ -326,6 +352,9 @@ export interface TopOfMindJudgeInput {
   preferredLocale: SupportedLocale;
   candidates: Array<{ body: string; belief?: string | null; prompt?: string | null; saveIds: string[] }>;
   saves: Array<{ id: string; material: string }>;
+  /** The distant groups the writer was given, so a lead that explains one is
+   * judged on what that pairing reveals (surprise, connection). */
+  groups?: Array<{ saveIds: string[]; reason: string }>;
 }
 
 export const TOP_OF_MIND_JUDGE_CRITERIA = ['specific', 'surprising', 'connective', 'tension', 'evidenced', 'confident'] as const;
@@ -378,6 +407,11 @@ export interface PrincipleDistillSignal {
   firstEvidenceAt: Date | null;
   lastEvidenceAt: Date | null;
   tomAppearances: number;
+  /** THE TIME AXIS (`signal-trajectory.ts`): separate stretches the signal
+      was fed in, and how many times it came back after going quiet while
+      the person kept saving other things. Endurance, not volume. */
+  episodes?: number;
+  returns?: number;
 }
 
 export interface DistillPrinciplesInput {
@@ -387,7 +421,17 @@ export interface DistillPrinciplesInput {
   preferredLocale: SupportedLocale;
   signals: PrincipleDistillSignal[];
   /** A first review may see bounded original app text tied to its selected signals. */
-  firstSaveExcerpts?: Array<{ sourceNumber?: number; signalIds: string[]; text: string; partial: boolean }>;
+  firstSaveExcerpts?: Array<{ sourceNumber?: number; signalIds: string[]; text: string; partial: boolean;
+    /** What the save is to them by their own words (`save-stance.ts`): a
+        choice they made, what they mean to do, or something they admire. */
+    stance?: 'did' | 'means' | 'admires' }>;
+  /** The saves behind the offered signals, each rendered by
+   * `renderSaveMaterial` (insight goal, phase 5): a principle is said in the
+   * person's own nouns, so distillation reads what they saved. */
+  saves?: Array<{ signalIds: string[]; material: string }>;
+  /** Only on the one repair call: why the last candidates were refused,
+   * built from controlled codes and the candidates' own offending words. */
+  repair?: string[];
   /** The standing set — context for no-duplication; matching is the judge's job. */
   currentPrinciples: Array<{ id: string; statement: string; state: string }>;
   /** Live top-of-mind entries — what a principle must generalize beyond, never echo. */
@@ -399,6 +443,12 @@ export interface PrincipleCandidate {
   type: PrincipleType;
   citedSignalIds: string[];
   directEvidence?: FirstPrincipleDirectEvidence;
+  /** What the rule is chosen over, as the cited saves or signals show it;
+   * null when they show no passed-over option and the rule stays one-sided.
+   * Absent from replies written before the trade-off form (audit P0-5). */
+  over?: string | null;
+  /** An exception a cited save shows, or null. */
+  unless?: string | null;
 }
 
 export interface FirstPrincipleDirectEvidence {
@@ -413,7 +463,9 @@ export interface DistillPrinciplesResult {
 export interface PrincipleGroundingInput {
   preferredLocale: SupportedLocale;
   signals: Array<{id:string;statement:string}>;
-  candidates: Array<{id:string;statement:string;citedSignalIds:string[];firstPrinciple?:true;directEvidence?:FirstPrincipleDirectEvidence}>;
+  candidates: Array<{id:string;statement:string;citedSignalIds:string[];firstPrinciple?:true;directEvidence?:FirstPrincipleDirectEvidence;
+    /** The passed-over option the guide names, for the grounding check. */
+    over?:string;unless?:string}>;
   originals?: Array<{
     signalIds: string[];
     sourceNumber?: number;
@@ -543,12 +595,90 @@ export class MalformedModelOutputError extends ModelDidNotAnswerError {
 export interface ReflectionQuestionInput {
   preferredLocale: SupportedLocale;
   inspirationText: string;
+  /** The question the inspiration answered, if it was an answer. */
+  inspirationPrompt?: string | null;
   reflections: Array<{ question: string; answer: string }>;
   attachments?: Array<{ type: 'link' | 'image' | 'audio' | 'file'; status: string; kind: string | null; text: string | null }>;
 }
 
 export interface ReflectionQuestionResult {
   question: string;
+}
+
+/** A hunch: one tentative line from the first saves (insight goal, phase 3). */
+export interface HunchInput {
+  preferredLocale: SupportedLocale;
+  /** Newest first, at most six. `material` is the save rendered by
+   * `renderSaveMaterial`, so an image, link or recording saved without typed
+   * words still counts; `text` alone is the legacy shape. */
+  saves: Array<{ id: string; text: string; prompt: string | null; material?: string }>;
+  /** Earlier hunches the person said Not quite to, with what they said instead. */
+  declined: Array<{ body: string; correction: string }>;
+}
+export interface HunchResult {
+  hunch: string;
+  inspirationIds: string[];
+}
+
+/** THE HIDDEN TWIN'S RELATION, in shadow (docs/craft/wow-moments-research.md,
+    design 2 and gate G3): the one reason two far-apart saves share for this
+    person, naming neither domain, with a detail copied from each to hold it
+    to both. Nothing on a page says it; it is checked against random pairs. */
+export interface TwinRelationInput {
+  a: { material: string; why: string };
+  b: { material: string; why: string };
+}
+export interface TwinRelationResult {
+  /** At most fifteen words, in English, naming neither save's domain. */
+  relation: string;
+  /** Copied exactly from save a, and from save b: what grounds it in each. */
+  detailA: string;
+  detailB: string;
+  /** Both details were found, as written, in their own saves. */
+  held: boolean;
+}
+
+/** One line back to what was just saved (founder, 2026-11-28). */
+export interface SaveReactionInput {
+  preferredLocale: SupportedLocale;
+  /** The save, rendered as plain labelled material (`renderSaveMaterial`). */
+  save: { id: string; savedOn: string; material: string };
+  /** The person's saves before it, newest first, at most eight short excerpts. */
+  recent: Array<{ id: string; savedOn: string; excerpt: string; ago?: { en: string; ko: string }; season?: { en: string; ko: string } }>;
+  /** OLDER saves nearest this one by meaning (`save-echoes.ts`): what may
+      have come back after going quiet. `ago` is how long ago, in words code
+      chose; the line may say when only with those words. */
+  echoes?: Array<{ id: string; ago: { en: string; ko: string }; excerpt: string;
+    /** The season it was saved in, in words code chose (`seasons.ts`), when
+        that says something; the line may name a season only with these. */
+    season?: { en: string; ko: string };
+    /** It went quiet since, while the person saved other things (`cameBack`):
+        only then may the line say it came back. */
+    cameBack: boolean }>;
+  /** How many saves this profile made before this one (all of them, read or
+      not): what "one of their first saves" is decided from. */
+  earlierCount: number;
+}
+export interface SaveReactionResult {
+  line: string;
+  /** One to four words copied exactly from the save's material: the thing
+      the line is about. A line with no valid anchor is dropped. */
+  anchor: string;
+  /** Ids from `recent` or `echoes` the line notices a connection with; empty when it speaks of the save alone. */
+  connectsTo: string[];
+  /** The readings of WHY this save may have moved them that the model held
+      apart: grounded guesses, never shown as such (founder, 2026-12-06). */
+  readings?: string[];
+  /** One reason with the domain taken out, in English: the save's why for
+      the hidden-twin search (`save-twins.ts`), never shown. */
+  why?: string | null;
+  /** What the save is to them by their own words (`save-stance.ts`): a
+      choice they made, what they mean to do, or something they admire. */
+  stance?: 'did' | 'means' | 'admires' | null;
+  /** ONE question that would tell those readings apart, with each reading
+      as a one-press option, or null when the readings do not genuinely
+      diverge. `gateSaveReactionAsk` decides whether it is asked. */
+  ask?: { question: string; options: string[] } | null;
 }
 
 export interface ReviewQuestionInput {
@@ -593,6 +723,12 @@ export interface ModelProvider {
   readonly pinnedModel?: string;
   answerConversation(input:ConversationReplyInput):Promise<ConversationReplyResult>;
   askReflectionQuestion(input: ReflectionQuestionInput): Promise<ReflectionQuestionResult>;
+  /** Optional so a provider without it simply writes no hunch. */
+  writeHunch?(input: HunchInput): Promise<HunchResult>;
+  /** Optional so a provider without it leaves the bubble at "Saved". */
+  reactToSave?(input: SaveReactionInput): Promise<SaveReactionResult>;
+  /** Optional so a provider without it leaves a twin unchecked (shadow only). */
+  relateTwin?(input: TwinRelationInput): Promise<TwinRelationResult>;
   askReviewQuestion(input:ReviewQuestionInput):Promise<ReviewQuestionResult>;
   deriveReviewAnswer(input:ReviewAnswerDerivationInput):Promise<ReviewAnswerDerivationResult>;
   extractSignalCandidates(

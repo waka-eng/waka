@@ -25,6 +25,17 @@ it('resumes completed steps without repaying them and caps each pass at four cal
   for(let i=0;i<5;i++)await second.run(String(i),operation,validate);
   expect(operation).toHaveBeenCalledTimes(5);
 });
+/* The one distillation repair (phase 5) never takes a pass's call. */
+it('lets the repair run outside the per-pass cap without shrinking what the pass may do',async()=>{
+  const options=await fixture(),operation=vi.fn(async()=>({ok:true})),work=principleWork(options);
+  await work.run('distill',operation,validate);
+  await work.run('distill:repair',operation,validate,{outsidePassCap:true});
+  for(let i=0;i<3;i++)await work.run(String(i),operation,validate);
+  await expect(work.run('3',operation,validate)).rejects.toBeInstanceOf(BackgroundJobHeldError);
+  expect(operation).toHaveBeenCalledTimes(5);
+  // Still in the hourly ledger: every dispatch keeps its receipt.
+  expect(await t.sql`SELECT id FROM principle_generation_steps WHERE profile_id=${options.profileId} AND kind='model'`).toHaveLength(5);
+});
 it('calls the model outside both profile and generation locks',async()=>{
   const options=await fixture(),url=new URL(process.env.DB_CONNECTION_URL!);url.searchParams.set('options',`-c search_path=${t.schemaName}`);
   const peer=postgres(url.toString(),{max:1,prepare:false,onnotice:()=>{}});

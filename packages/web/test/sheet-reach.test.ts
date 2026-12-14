@@ -115,6 +115,14 @@ function bareSelectors(): string[] {
  */
 const KNOWN = [
   ":root",
+  /* every disclosure in the product (audit, 2026-12-06): the principle
+     share's "Edit" and "Customize" wore the browser's grey triangle, and so
+     did the transcript's and a link's page text. A disclosure is a quiet word
+     that is lit when open; that is one rule for every `<summary>`, which is
+     why it is global, and `:where` keeps it at zero specificity so a sheet's
+     own summary rule still sets its size and padding. */
+  ":where(summary)",
+  ":where(summary)::-webkit-details-marker",
   "a",
   "a:hover",
   /* the focus twin of `a:hover`, and global for the same reason it is: the

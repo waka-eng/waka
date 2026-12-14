@@ -43,18 +43,18 @@ it('holds a failed public read without loading the widget or dispatching mutatio
  vi.stubGlobal('fetch',vi.fn(async()=>{throw Error('SYNTHETIC_PRIVATE_NETWORK');}));await render(createElement(SignupForm,{locale:'en-US'}));expect(host.textContent).toContain(t('en-US','signupVerificationUnavailable'));expect(host.textContent).not.toContain('SYNTHETIC');expect(f.signup).not.toHaveBeenCalled();expect(f.openBrowser).not.toHaveBeenCalled();
 });
 it('preserves OFF native password signup after exactly one readonly configuration GET',async()=>{
- mode={mode:'off'};f.signup.mockResolvedValue({account:{id:'synthetic-new-account'}});await render(createElement(SignupForm,{locale:'en-US'}));await fill({email:'synthetic@example.test',password:'synthetic-password-123',name:'Synthetic'});
+ mode={mode:'off'};f.signup.mockResolvedValue({account:{id:'synthetic-new-account'}});await render(createElement(SignupForm,{locale:'en-US'}));await fill({email:'synthetic@example.test',password:'synthetic-password-123'});
  await act(async()=>host.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));expect(f.signup).toHaveBeenCalledOnce();expect(calls).toHaveLength(1);expect(calls[0]!.method).toBe('GET');expect(f.openBrowser).not.toHaveBeenCalled();
 });
 it('keeps native OFF signup usable after duplicate email, then submits the corrected email',async()=>{
  mode={mode:'off'};f.signup.mockRejectedValueOnce(new ApiError({status:409,message:'Email already exists'})).mockResolvedValueOnce({account:{id:'synthetic-corrected-account'}});
- await render(createElement(SignupForm,{locale:'en-US'}));await fill({email:'duplicate@example.test',password:'synthetic-password-123',name:'Synthetic'});
+ await render(createElement(SignupForm,{locale:'en-US'}));await fill({email:'duplicate@example.test',password:'synthetic-password-123'});
  await act(async()=>host.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));expect(f.signup).toHaveBeenCalledOnce();expect(host.querySelector<HTMLButtonElement>('button[type=submit]')!.disabled).toBe(false);
  await fill({email:'corrected@example.test'});await act(async()=>host.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
  expect(f.signup.mock.calls.map(c=>c[0].email)).toEqual(['duplicate@example.test','corrected@example.test']);expect(calls).toHaveLength(1);expect(f.openBrowser).not.toHaveBeenCalled();
 });
 it.each([new ApiError({status:503,message:'unknown'}),new ApiError({status:403,message:'policy closed',code:'signup_closed'})])('does not reopen native OFF signup after unknown/policy refusal %#',async error=>{
- mode={mode:'off'};f.signup.mockRejectedValueOnce(error);await render(createElement(SignupForm,{locale:'en-US'}));await fill({email:'synthetic@example.test',password:'synthetic-password-123',name:'Synthetic'});
+ mode={mode:'off'};f.signup.mockRejectedValueOnce(error);await render(createElement(SignupForm,{locale:'en-US'}));await fill({email:'synthetic@example.test',password:'synthetic-password-123'});
  const form=host.querySelector('form')!;await act(async()=>form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));expect(host.querySelector<HTMLButtonElement>('button[type=submit]')!.disabled).toBe(true);await act(async()=>form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));expect(f.signup).toHaveBeenCalledOnce();
 });
 it('refuses an untrusted origin before public fetch or OS browser dispatch',async()=>{
@@ -66,9 +66,9 @@ it('rechecks the trusted origin at the browser handoff seam',async()=>{
 it('keeps returning password login independent of signup readiness',async()=>{
  f.login.mockResolvedValue({account:{id:'synthetic-existing-account'}});await render(createElement(LoginForm));await fill({email:'synthetic@example.test',password:'old'});await act(async()=>host.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));expect(f.login).toHaveBeenCalledOnce();expect(calls).toHaveLength(0);expect(f.openBrowser).not.toHaveBeenCalled();
 });
-it('a literal signup routing hint selects only the tab; closed admission cannot create',async()=>{
- mode={mode:'closed'};await render(createElement(LoginPage),'/login?signup=1&preferredLocale=ko-KR');expect(document.documentElement.lang).toBe('ko-KR');expect(host.textContent).toContain('이용약관(영문)');expect(host.querySelector('#login-tab-signup')?.getAttribute('aria-selected')).toBe('true');expect(f.signup).not.toHaveBeenCalled();expect(calls).toHaveLength(1);
- await act(async()=>host.querySelector<HTMLButtonElement>('#login-tab-login')!.click());expect(host.querySelector('input[name=password]')).not.toBeNull();expect(calls).toHaveLength(1);
+it('a literal signup routing hint selects only the face; closed admission cannot create',async()=>{
+ mode={mode:'closed'};await render(createElement(LoginPage),'/login?signup=1&preferredLocale=ko-KR');expect(document.documentElement.lang).toBe('ko-KR');expect(host.textContent).toContain('이용약관(영문)');expect(host.querySelector('#login-switch')?.textContent).toBe(t('ko-KR','loginSwitchHaveAccount')+' '+t('ko-KR','loginTab'));expect(f.signup).not.toHaveBeenCalled();expect(calls).toHaveLength(1);
+ await act(async()=>host.querySelector<HTMLButtonElement>('#login-switch')!.click());expect(host.querySelector('input[name=password]')).not.toBeNull();expect(calls).toHaveLength(1);
 });
 
 it('shows a Korean sign-in error when a cold native callback fails on an already-mounted login', async()=>{
@@ -96,4 +96,9 @@ it('shows Korean field and capacity errors without rendering the API body', asyn
   await act(async()=>{submit();});
   expect(host.textContent).toContain(t('ko-KR','profilePasswordWait'));
   expect(host.textContent).not.toMatch(/SYNTHETIC_/);
+});
+it('tells the remember beat plainly that the answers cannot come along to the browser',async()=>{
+ await render(createElement(SignupForm,{locale:'en-US',handoffNote:'onboardingHandoffNote'}));
+ expect(host.textContent).toContain('Your answers can’t come along to the browser. You can start there instead.');
+ expect(host.textContent).not.toContain(t('en-US','signupNativeBrowserHint'));
 });

@@ -100,7 +100,7 @@ describe('the explicit Claude route',()=>{
       {body:'synthetic first',inspirationIds:['a','b']},
       {body:'synthetic second',inspirationIds:['a','b']},
     ],inspirations:[{id:'a',text:'synthetic material one',truncated:false},{id:'b',text:'synthetic material two',truncated:false}]};
-    const verdict={languageMatches:true,grounded:true,synthesized:true,supportingInspirationIds:['a','b']};
+    const verdict={languageMatches:true,grounded:true,synthesized:true,specific:true,supportingInspirationIds:['a','b']};
     fetchFn.mockResolvedValueOnce(mockMessage({entries:[{index:0,...verdict},{index:1,...verdict}]},{},SONNET))
       .mockResolvedValueOnce(mockMessage({coverage:[
         {index:0,coveredByIndices:[1],coveredByLeadingEntry:true},{index:1,coveredByIndices:[],coveredByLeadingEntry:false},

@@ -150,6 +150,13 @@ describe("an agent session cannot act as the account holder", () => {
     ).toBe(false);
   });
 
+  it("refuses PATCH /me/season — where the person lives is not an agent's to report", async () => {
+    reached.handler = false;
+    const res = await app().request("/api/auth/me/season", json({ seasonZone: "south" }));
+    expect(res.status).toBe(403);
+    expect(reached.handler, "the request reached the handler — humanSessionsOnly is missing from PATCH /me/season").toBe(false);
+  });
+
   it("still lets an agent read its own session", async () => {
     /* The other direction. Without this, a build that refused every request
        would pass the two cases above. */

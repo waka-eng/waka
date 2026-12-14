@@ -194,45 +194,26 @@ async function doorText(): Promise<string> {
       ),
     );
   });
-  /* The page fetches its own archive; the count cannot be read before it has. */
-  for (let turn = 0; turn < 12 && !host.querySelector(".jar-saved-count"); turn += 1) {
+  /* The page fetches its own archive; nothing can be read before it has. */
+  for (let turn = 0; turn < 12 && !host.querySelector(".waka-list-row"); turn += 1) {
     await act(async () => { await Promise.resolve(); });
   }
-  const door = host.querySelector(".jar-saved-count");
-  return (door?.textContent ?? "").replace(/\s+/g, " ").trim();
+  return (host.querySelector(".jar-saved-count")?.textContent ?? "").replace(/\s+/g, " ").trim();
 }
 
-describe("the count under the door", () => {
-  it("is one number when the walk reached the end of the archive", async () => {
-    heldTotal = 9;
-    /* The ordinary case, and the one every account lives in for a long time:
-       nine kept, nine held, and nothing said about a ceiling nobody met. */
-    expect(await doorText()).toBe("(9)");
-  });
-
-  it("says both when the archive holds more than the walk reached", async () => {
-    heldTotal = 2500;
-    /* The first number is still the orbs in the ground the caret takes you
-       into (founder, 2026-08-25). The second is what is actually kept. */
-    expect(await doorText()).toBe("(9/2500)");
-  });
-
-  it("never states a size smaller than what it is standing on", async () => {
-    /**
-     * THE INVARIANT, STATED AS ITS OWN CASE.
-     *
-     * A total is fetched, a ground is edited in place, and the two can only
-     * disagree in one direction that makes sense. If a stale or wrong total
-     * ever came back BELOW the number of orbs actually present, `N of M` would
-     * print a memory count lower than the memories on screen — the product
-     * contradicting itself in one sentence, which is worse than the silence
-     * this replaced.
-     *
-     * `loadInspirations` holds this with a `max` and the door only speaks when
-     * the total is strictly greater, so a smaller total is absorbed into the
-     * ordinary case rather than printed.
-     */
-    heldTotal = 2;
-    expect(await doorText()).toBe("(9)");
+/* ═══ THE COUNT WENT WITH THE DRAWER (2026-11-30) ═══ The archive is the
+   days card now ("C · Days"): how much you kept is said by the day lights,
+   brighter for a busier day, and never as a number. The founder had already
+   taken "(2)" off the drawer ("get rid of inspirations (2) here"); the card
+   has no title row to carry one. What stays true is the half of the old
+   invariant that is about the person: everything that arrived is on the
+   card, whatever total the server reports, and no figure is printed that
+   could understate it. */
+describe("the size of the archive, said in light", () => {
+  it.each([9, 2500, 2])("prints no count, and shows every save that arrived (server total %i)", async (held) => {
+    heldTotal = held;
+    expect(await doorText()).toBe("");
+    expect(host!.querySelectorAll(".waka-list-row").length).toBeGreaterThan(0);
+    expect(host!.querySelector(".waka-days-lights"), "the month's lights are the archive's size").not.toBeNull();
   });
 });

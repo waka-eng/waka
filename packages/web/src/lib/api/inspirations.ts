@@ -106,6 +106,8 @@ export interface CreateReflectionRequest {
 
 export interface CreateInspirationRequest {
   fromConversation?:{conversationId:string;messageId:string;selectedText:string;adopted:boolean};
+  /** The question this save answers, when WAKA asked one (onboarding). */
+  prompt?: string;
   /* `{ type: 'file' }` (2026-10-15, `FILE_ATTACHMENT_CONTENT_TYPES` in
      `./file-accept`) is in the union now that the note composer has "Add
      file". There is no 'file' KIND, so a note whose attachments are files
@@ -114,6 +116,8 @@ export interface CreateInspirationRequest {
   text: string;
   kind?: ApiInspirationKind;
   source?: ApiInspirationSource;
+  /** The door it came through, when not typed in WAKA: counted weekly, never shown. */
+  arrivedVia?: 'share' | 'import' | 'chat';
   /**
    * Omitted means private. The server's column default decides what unset
    * means, so this stays optional rather than defaulting on the client —
@@ -149,6 +153,9 @@ export interface ApiInspirationPage {
       Absent from an older server, which is why every reader treats a missing
       total as "no better information than the length of what arrived". */
   total?: number;
+  /** Ids added because they are close to the query in meaning, after the
+      word matches (journeys audit, item 8). Absent when words were enough. */
+  meaning?: string[];
 }
 
 export async function fetchInspirationSnapshot(profileId:string,signal?:AbortSignal):Promise<{profileId:string;total:number;fingerprint:string|null}>{
@@ -237,6 +244,7 @@ export async function fetchInspirationPage(
     categories: Array.isArray(body.categories) ? body.categories : undefined,
     nextCursor: body.nextCursor,
     total: typeof body.total === "number" ? body.total : undefined,
+    meaning: Array.isArray(body.meaning) ? body.meaning.filter((id): id is string => typeof id === "string") : undefined,
   };
 }
 
@@ -316,6 +324,46 @@ export async function listDeletedInspirations(options: ProfileScoped = {}, signa
 export async function restoreInspiration(id: string, options: ProfileScoped = {}): Promise<void> {
   await requestVoid(apiPath(`/inspirations/deleted/${encodeURIComponent(id)}/restore${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "POST", undefined, "Failed to bring this back");
 }
+
+/** The creature's one line back to a save (founder, 2026-11-28). The save
+    itself asked for it; this only looks. `none` means none is coming. */
+/** `pending`: a line may still come. `none`: none will (its job ended
+    without one, or there was nothing to ask from). */
+export type SaveReaction = { phase: "pending" | "none" } | { phase: "ready"; line: string; connectsTo: string[]; ask?: SaveReactionAsk | null };
+/** ONE QUESTION, OR NONE (founder, 2026-12-06): asked only when the readings
+    of a save genuinely diverge, answered with one press. Null: nothing open. */
+export type SaveReactionAsk = { question: string; options: string[] };
+export async function fetchSaveReaction(id: string, options: ProfileScoped = {}, signal?: AbortSignal): Promise<SaveReaction> {
+  return getJson<SaveReaction>(apiPath(`/inspirations/${encodeURIComponent(id)}/reaction${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read the reaction", signal);
+}
+
+/** What a save feeds: the live readings that cite it, active first, three at
+    most (journeys audit, item 7). Their state is drawn in light, never named. */
+export type SaveTheme = { id: string; statement: string; state: "emerging" | "active" };
+export async function fetchSaveThemes(id: string, options: ProfileScoped = {}, signal?: AbortSignal): Promise<SaveTheme[]> {
+  return (await getJson<{ themes: SaveTheme[] }>(apiPath(`/inspirations/${encodeURIComponent(id)}/themes${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read what this save feeds", signal)).themes ?? [];
+}
+
+/** A line that landed after the person moved on: the newest not yet said
+    (founder, 2026-11-28). `text` is the save's own words, maybe empty. */
+export type UnsaidReaction = { inspirationId: string; line: string; text: string; connectsTo?: string[]; ask?: SaveReactionAsk | null };
+export async function fetchUnsaidReaction(options: ProfileScoped = {}, signal?: AbortSignal): Promise<UnsaidReaction | null> {
+  return (await getJson<{ reaction: UnsaidReaction | null }>(apiPath(`/inspirations/reactions/unsaid${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read the reaction", signal)).reaction;
+}
+/** One press answers the reaction's question: the pick is kept as the save's
+    reflection and the reading runs again. A second answer is refused (409). */
+export async function answerSaveReaction(id: string, pick: number, options: ProfileScoped = {}): Promise<void> {
+  await postJson(apiPath(`/inspirations/${encodeURIComponent(id)}/reaction/answer${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), { pick }, "Failed to keep the answer");
+}
+/** The creature has said this line (and so never says it, or an older one, again). */
+export async function markReactionSaid(id: string, options: ProfileScoped = {}): Promise<void> {
+  await postJson(apiPath(`/inspirations/${encodeURIComponent(id)}/reaction/said${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), {}, "Failed to mark the reaction said");
+}
+
+/* The after-save question (askSaveQuestion, 2026-11-26) went when the
+   reaction above took its place (2026-11-28): a survey, not a reaction.
+   The API's reflection-question route stays for the follow-ups after an
+   answer. */
 
 /** Off the shelf for good, before the thirty days are up. */
 export async function forgetDeletedInspiration(id: string, options: ProfileScoped = {}): Promise<void> {

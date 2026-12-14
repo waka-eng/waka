@@ -59,9 +59,20 @@ export function InspirationSearch(props: InspirationSearchProps) {
   };
   return <DialogSurface className="jar-seek jar-inspiration-search" aria-label={label} onClose={props.onClose}>
     <SurfaceHeader locale={props.locale} back={{ kind: 'close', onBack: props.onClose }} title={label} />
-    <input autoFocus className="jar-roomform-box" aria-label={label} value={props.query}
-      placeholder={t(props.locale, 'worldSeekPlaceholder')} onChange={(event) => props.onQuery(event.target.value)} />
-    {query.length < 2 ? <p role="status">{t(props.locale, 'worldSearchMinimum')}</p> : null}
+    {/* ONE SEARCH FIELD IN THE PRODUCT (design audit, 2026-12-06, Law 5):
+        this was the room form's underlined box, left over from rooms, while
+        Saves searched in the well with its glyph. Same well here. No clear
+        button: the field holds the whole page, so emptied it shows nothing
+        to return to; the "<" and Escape leave. */}
+    <div className="waka-over-find">
+      <span className="waka-over-find-glyph" aria-hidden="true" />
+      <input autoFocus type="search" className="waka-over-search" aria-label={label} value={props.query}
+        placeholder={t(props.locale, 'worldSeekPlaceholder')} onChange={(event) => props.onQuery(event.target.value)} />
+    </div>
+    {/* NOTHING UNTIL THERE IS SOMETHING TO SAY (Law 4): an empty field is
+        its own invitation; a single letter is told to keep going, in words
+        and not a count. */}
+    {query.length === 1 ? <p role="status">{t(props.locale, 'worldSearchMinimum')}</p> : null}
     {query.length >= 2 && (!current || current.phase === 'loading') ? <p role="status">{t(props.locale, 'worldSearchingInspirations')}</p> : null}
     {current?.phase === 'failed' ? <p role="alert">{t(props.locale, 'worldSearchFailed')} <button type="button" onClick={() => current.rows.length && current.cursor ? void more() : setRetry((value) => value + 1)}>{t(props.locale, 'worldRoomHistoryRetry')}</button></p> : null}
     {current?.phase === 'ready' && !current.rows.length ? <p role="status">{t(props.locale, 'worldNothingSaysThat')}</p> : null}

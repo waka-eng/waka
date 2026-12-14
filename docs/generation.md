@@ -650,7 +650,7 @@ one that never stopped — the return is the person's attention re-landing. A
 0.57, worth about 8.5 points.
 
 Up to `TOP_OF_MIND_SIGNAL_LIMIT` (12) go to synthesis. Up to
-`TOP_OF_MIND_FOCUS_LIMIT` (3) diverse signals supported within
+`TOP_OF_MIND_FOCUS_LIMIT` (3) signals supported within
 `TOP_OF_MIND_FOCUS_DAYS` (14) days lead, ordered by recency, score and id.
 An emerging focus needs `TOP_OF_MIND_EMERGING_MIN_EVIDENCE` (2) independent
 current units on an established profile. Ranked active patterns fill the
@@ -680,9 +680,49 @@ selection, synthesis makes no model call unless human-kept wording needs to
 be considered for renewed support. The first reading waits for enough
 material to derive a connection; human-kept wording remains available.
 
-Selection keeps the ranked claims within the existing caps. Model2 cosine
-does not prune a claim from the reading. Publication review still checks its
-support and whether the resulting entries say distinct things.
+**Two saves when possible.** `chooseSelection` receives each signal's
+evidence origins. When its pick would rest on fewer than two different saves
+(three signals drawn from one save filling the cold-start floor, observed
+2026-11) and another standing signal would add a second save, that signal
+takes the last ordinary slot, or a new one under the cap. A recent focus and
+a side of a standing contested pair never give way; with no ordinary slot at
+the cap the pick stays as it is. Emerging signals widen only a
+cold start, the same rule as the backfill. Without this, the pick could make a
+reading impossible while a second save sat unread.
+
+**No two slots saying one thing.** Before the focus slice and the fill, the
+scored pool is re-ordered by greedy maximal marginal relevance
+(`rankForDistinctSelection`, arithmetic in
+`packages/api/src/lib/meaning-distinctness.ts`): each step picks the signal
+maximising `λ·score/100 − (1−λ)·max cos'` to the signals already picked, with
+`SELECTION_MMR_LAMBDA` (0.7). `cos'` is cosine between the signals' current
+vectors after subtracting the profile's mean signal vector and renormalizing.
+Raw cosine cannot do this: everything one person saves shares a direction (a
+mean pairwise cosine of 0.804 on Waka's pool, `docs/goals/board-selection.md`),
+so an absolute raw bar prunes all or nothing. A candidate whose centered
+cosine to a picked signal reaches `SELECTION_REDUNDANT_CENTERED_COSINE` (0.6)
+is held back rather than penalized; the slot stays empty rather than holding
+an echo. That bar is a starting value to calibrate on labelled pairs. A held
+signal is untouched in memory and may still widen a pick that rests on one
+save. A side of a standing contested pair is never held back, and a signal
+with no current vector is never penalized. Below `SELECTION_CENTERING_MIN_POOL`
+(8) standing vectors the mean is mostly the vectors themselves, and raw Embedding2
+cosine does not prune a reading (`reading.cosinePruning: false` in the active
+Embedding2 policy), so a small pool keeps its score order. The vectors are the
+ones already stored in `signal_embeddings`; no model is called. Publication
+review checks each entry's support; it does not compare entries with each
+other (the cross-entry comparison exists only in the disabled novelty
+experiment).
+
+**How many ideas the board holds, in shadow.** The publication assessment
+logs `distinctness`: each entry placed at the centroid of its cited signals'
+centered vectors, and the Vendi score of those centroids (`boardDistinctness`
+in `packages/api/src/lib/top-of-mind-quality.ts`), the effective number of
+distinct entries: five entries saying one thing score 1, five different ones
+score 5. Below `TOP_OF_MIND_VENDI_ALERT_RATIO` (0.8) of the entry count the
+board is flagged low and a warning is logged. It is a state for operators,
+never rendered, and it enforces nothing until it has been calibrated on
+labelled boards.
 
 **A tension needs both voices.** When a chosen signal stands in an open
 contested pair (the judge answered `opposed` and the owner has not
@@ -725,11 +765,150 @@ the saves are the material:
   id and the signals it supports.
 - Each save is rendered by `renderSaveMaterial` (`packages/api/src/lib/save-material.ts`)
   in at most `TOP_OF_MIND_SAVE_CHARS` (400) characters: its date and kind, the
-  person's words, their reflections, an
+  onboarding question it answered, the person's words, their reflections, an
   image's "Words:" line and what it shows, a link's title and page excerpt,
   the start of a recording. The person's words are spent first. The same
   renderer serves the candidate judge, the publication reviewer (at
-  `REVIEW_SOURCE_CHARS`, 1,600) so the reviewer sees the writer’s sources. All of it is fenced as data.
+  `REVIEW_SOURCE_CHARS`, 1,600) and the hunch, so every model that reads a
+  save reads it the same way. All of it is fenced as data.
+
+**Distant saves that meet** (phase 4, 2026-11-28). Readings connected saves,
+but mostly saves from the same day and the same part of a life: related-save
+retrieval finds near-duplicates (similarity of about 0.75 or more) and the
+writer read saves grouped by signal, so two far saves rarely met. The deepest
+truths in the live eval were exactly those (a teacher's "show, don't tell"
+on every rubric while his family never says anything out loud; a father's
+"밥 먹었어?" answered the same way by his son months later).
+`selectDistantGroups` (`packages/api/src/lib/distant-pairs.ts`) now picks
+them on purpose, deterministically and with no model call:
+
+- **When.** Only when a reading will be written from the material: never on
+  the maintain path (nothing new, not manual), and only when the selection
+  already reaches two different saves. Groups are an addition, never a
+  dependency: any error reading the pool or choosing groups falls back to no
+  groups (#550's path), inside a savepoint so a failed query cannot abort
+  the snapshot, and only the error's name is logged.
+- **Pool.** The newest `DISTANT_POOL_LIMIT` (200) owned, memory-included
+  saves, read as text only (the person's words, reflection answers and ready
+  attachment readings), their category, and their stored vector when the
+  profile's embedding space is readable (read only for saves a selected
+  signal covers; the rest count only toward how rare a hook is). Vectors only rank distance; nothing
+  a vector says reaches the writer. Groups use only saves the selected
+  signals cover, whose full material the refresh already reads; the pool
+  reuses that material rather than reading those saves again.
+- **Only the person's own words.** Each text is mined from at most
+  `HOOK_TEXT_CHARS` (2,000) characters, and URLs and email addresses are
+  removed first (a link's path is not a phrase, its "?" is not a question)
+  by a pattern that runs in linear time (each alternative may only start
+  where a run of address characters starts, so "a.a.a…" cannot make it
+  quadratic) and ends a domain where the word ends ("ok.Coming home" keeps
+  "Coming"). The 2,000-character cap also bounds the capitalised-name
+  pattern, which is quadratic on long runs of whitespace. Hooks are mined from what they typed,
+  their reflection answers and the transcript of their own voice. The
+  transcribed "Words:" line of a screenshot or photo counts at
+  `SEEN_WORDS_WEIGHT` (0.6): kept, not written. Never the app's onboarding
+  question, a link's title or page, or a model's description of an image.
+- **Hooks.** What two saves concretely share: a phrase of two to four words
+  with at least two content words at both ends ("watch what happens", "밥
+  먹었어"; never "in the morning", never numbers alone), the same person (a
+  kinship or role word) or name (a word both saves capitalise mid-sentence,
+  never a day, month, language, common place or brand, and never a word the
+  pool also writes in lower case), a rare word or a clock
+  time ("6:40"), a mirrored act from a small lexicon (hold, write, show,
+  feed, 먹, 말, 보여주…), or the same register (both questions, both someone's
+  words quoted; only when far apart in both context and time). Words are
+  stemmed: English suffixes, and Korean particles and stacked endings only
+  when the stem keeps two syllables (바다, 바지, 사과, 사고 stay whole; 아이가 and
+  고양이를 become 아이 and 고양이) or is a common one-syllable noun or verb
+  stem (밥, 먹, 말…). 이, 아 and 야 are never stripped, and nothing more comes
+  off once a strip reaches a person word or a whole noun (할머니가, 어머니께서,
+  아버지가 and 강아지가 meet 할머니, 어머니, 아버지 and 강아지). Function words and
+  pronouns (내가, 아니, 있어요…) are not hooks. A hook held by many saves is a
+  theme, not a hook, and is skipped (words in more than about 5% of the
+  pool, phrases and people in more than 10%).
+- **Distance.** Context distance averages what is known: the signals behind
+  each save (no shared signal is far; ignored when the pool has only one
+  signal), their categories (compared case-insensitively, as the reason
+  counts them), and embedding similarity (0.85 and above is the
+  same context, 0.5 and below far), or, with no vectors, how few words
+  besides the hook they share (weighted lower). No shared words to measure
+  is no information, and reads as near, never far. Each pair's distance is
+  measured once. A pair weighs its hook as the weaker of its two saves holds
+  it (a phrase one wrote and the other only kept in a screenshot weighs as
+  kept). A pair counts when context distance is at least
+  `DISTANT_MIN_CONTEXT` (0.5) or the saves are `DISTANT_MIN_DAYS` (21) or
+  more apart. Score: hook weight (phrase highest, register lowest) × rarity
+  × context × time; a third save holding the same hook and far from both
+  grows the pair into a triad.
+- **Choice.** Up to `DISTANT_CANDIDATE_LIMIT` (12) candidates, one per
+  hook, a save in at most two, each with a plain reason that counts saves
+  and is true of every save it names. A hook is quoted as shared only when
+  each save wrote the same surface form ("same phrase "show, don't tell" in
+  two classroom saves and a family save, 4 months apart"); when the forms
+  differ each save's own wording is shown ("a similar phrase: "밥 먹었어" in
+  one save and "밥 먹었니" in the other"); a hook one save only kept in a
+  screenshot says so ("typed in one save, in a screenshot in the other"),
+  never "same phrase". At most `DISTANT_GROUP_LIMIT` (6) are offered, chosen
+  against the writer's saves (`planReaderSaves`, below), with later
+  candidates standing in when one drops.
+- **Citations stay valid.** Every save in a group must be covered by a
+  selected signal; a group with any save that only a signal outside the
+  selection covers is not offered. Nothing outside the selection is ever
+  brought in, so a reading built on a group cites signals the refresh
+  already reads, and later refreshes (maintained or rewritten) hold it
+  exactly as #550 holds any reading. An earlier design pulled standing
+  signals in to cite a far save; it broke later refreshes (#550 carries a
+  live entry's citations only through the carried entry, never into the
+  selection) and was removed. A group whose save repeats another offered
+  save's material is not offered, and nothing is cited through a loosely
+  "nearest" signal, because the reviewer reads only the cited signals'
+  saves.
+- **Budget.** The offered groups' saves are reserved first within the same
+  `TOP_OF_MIND_SAVE_LIMIT` (24), at most `DISTANT_SAVE_LIMIT` (10) of them;
+  lower-priority saves make room, and #550's guarantee still holds: a
+  reserved save counts as its signals' save for that round, so every
+  selected signal gets one save before any gets a second
+  (`planReaderSaves`). Candidates are taken strongest first within the
+  group and save limits, never a save whose material another offered save
+  carries (the reader's own fingerprint). The offer is what was read: a
+  group whose saves did not all make it is dropped and the next candidate
+  may stand in; if the reserves would leave a selected signal without the
+  save #550 gives it, the span reserves go first, then the lowest-ranked
+  offered group, until it holds. Saves are chosen by id throughout and only
+  the final set is rendered. In the prompt each group's saves are shown
+  side by side in a fenced "distant groups" block with its reason and the
+  signals to cite; a save in two groups is shown in the first and named in
+  the second, so no save is rendered twice.
+
+Of #550's two leads, the cross-context lead is told to start from one of
+these groups and explain what its saves, read together, reveal that no
+single one says; when no group holds a real shape, any pairing across
+contexts or months. The hook is a clue, never the reading. The judge reads
+the groups too, with the material of every save in them, and is told what a
+group explanation earns only when groups were supplied.
+
+**With no offered group the refresh is #550's exactly**: the same writer
+input, saves, prompts, judge request and lead keys, which a test pins
+against the same refresh with distant groups switched off
+(`distantGroups: false`).
+
+**Across time.** Only beside offered groups (coupled on purpose: with no
+group offered the refresh, change draft included, is #550's exactly; the
+pin tests hold that), and only when #550's change
+lead will actually be written (`changeAngleRuns` in the harness, the one
+rule both the harness and the refresh ask: a reading is visible, the full
+harness runs and its two drafts fit the budget): never on a first reading, the single
+call path or the maintain path. Then a signal whose earliest and latest save
+are `TIME_SPAN_MIN_DAYS` (60) or more apart names both, and they are read
+among the writer's saves (reserved after the groups', at most
+`TIME_SPAN_SAVE_LIMIT` (4) in all, counted once across signals), so the
+judge reads them as evidence too. The span line is rendered only in the
+change lead's prompt (and in a revision of the change lead, which keeps
+its angle when groups were offered and gets the same one-sentence
+explanation of the span lines), which is told to read the two together and name what
+moved, or what stayed while everything around it moved. Dates are the UTC
+day of each save: across 60 days or more a day of timezone drift is
+immaterial, and the writer never narrates dates.
 
 **What the instruction asks.** It leads with what the reading is for (a
 perceptive friend naming the shape across the saves that the person has not
@@ -771,7 +950,7 @@ is decided by the material alone (a visible reading, not manual, nothing new);
 a queue retry never turns it on. Words a maintained reply returns unchanged
 are judged by the rules they were published under. New material is counted
 from when the live version's material was read: each version records its
-snapshot's start in `top_of_minds.material_as_of` (migration `0095_reading_material_as_of`), because
+snapshot's start in `top_of_minds.material_as_of` (migration 0098), because
 its commit lands later than that read by the length of the model calls and a
 save in that gap is new. Versions written before the column fall back to
 their commit time. Always
@@ -796,7 +975,10 @@ a failed pending row raises the request version and gets the full harness.
    surviving machine entry of each draft is offered to the judge. Equivalent
    lead wording and evidence are judged once.
 3. One `judgeTopOfMindCandidates` call scores viable leads on six criteria,
-   using the rendered saves behind them. A fact flag excludes the lead from
+   using the rendered saves behind them and the distant groups the writer
+   was given (a lead that explains what one group's saves reveal together
+   scores highest on connective and surprising; one that only names the
+   shared hook does not). A fact flag excludes the lead from
    selection. Among unflagged leads the highest total wins, with cross-context
    first on an exact tie.
 4. The writer can revise a lead once when there is concrete feedback and two
@@ -834,7 +1016,7 @@ failed the job and the queue
 retried with the same input and no reasons, which mostly wrote the same
 rejected reading. Still rejected, the job fails through the queue's bounded
 retries as before. Still empty, the current reading stands (`no_change`), and
-with no reading yet nothing is written at all.
+with no reading yet nothing is written at all (see the hunch, below).
 
 **The model-call budget.** One refresh can make at most
 `TOP_OF_MIND_MAX_MODEL_CALLS` (8) calls. Ordinary refreshes reserve three calls
@@ -848,6 +1030,14 @@ two calls. Maintaining a current reading without material changes can still
 use one write and one review. Failed calls count toward the same cap. The
 pre-commit assessment log records counts by step, the chosen path, viable
 leads and the winning score. It contains no wording, reasons or source text.
+It also carries why the reading surfaced (`surfaced`, 2026-11-28): the
+winning draft's angle and whether it was the revision, its six judge scores,
+the angle and six scores of each draft it beat in its last comparison, and
+the save ids its lead rests on. Angles, scores and ids only, never wording;
+the eval prints it per persona as a "why it surfaced" line.
+Distant groups and the time spans add no model call: they are input and
+prompt work, read in the refresh's snapshot transaction. The assessment log
+also counts the distant groups offered.
 
 Routing: the synthesize route writes candidates, the revision and the retry
 (Sol, medium effort, in the reviewed profile); the reviewer and the judge run
@@ -988,6 +1178,46 @@ locale and durable refresh request in one transaction. Enqueue failure rolls
 back the setting (and onboarding, if included). After commit the worker is woken;
 wake failure cannot lose the durable job or turn the save into a failed request.
 
+**The hunch reads the same material.** Before a reading can be published the
+creature guesses from the newest saves (`packages/api/src/lib/hunches.ts`),
+now up to `MAX_HUNCH_SAVES` (10), each rendered with its date, on the
+synthesize (strong) route. It must never describe a single save back: it
+connects at least two, or names what is unusual about keeping one. A claim
+alone, or a claim with a short question, is accepted; the exact "Am I close?"
+suffix is no longer forced. Its prompt carries invented examples and
+anti-examples, and its parser applies the dash, stock-phrase and Korean
+gates. It reads each save through `renderSaveMaterial`, so an image, link or
+recording saved without typed words counts: a save is read when its rendering
+carries anything, and one still being read is skipped until it is ready. Every
+ask goes to the profile's ONE hunch job (`generate_hunch:<profile>`, rounds 4
+and 5, 2026-11-29), through the shared keyed enqueue: a typed app save at
+capture; an app save with no typed words each time an attachment reading of
+it is `ready`, while the hunch would read that save (`hunchWindowIds`, the
+same window `loadHunchInput` reads; a re-read of a recent save may cost one
+extra run); and a Not quite, run at once (the person is waiting). A settled job starts a burst due `HUNCH_BURST_MS` (15
+seconds) from now with fresh attempts, inside the half minute the home screen
+polls. A pending job keeps its time: a burst's later asks join it, its wake
+is armed once, and no save pulls it earlier than a retry backoff or a budget
+deferral (only a Not quite moves it sooner). A running job is flagged to run
+once more, a window after the first ask that landed mid-run (the settle reads
+`payload.rerunAfter`, through one helper: every path that clears the flag
+(a settle on success or failure, a lock deferral, a hold, an embedding
+policy hold, an abandoned lease, a claim) clears the time with it, and every
+path that turns the flag into a pending run starts it no sooner; other job
+types are untouched), so a steady
+stream gets one run per window and never runs back to back. When it runs it reads the profile's newest saves, so the
+hunch is for the newest save. A failed run is retried by the queue's
+ordinary policy, and after it fails for good the next ask starts it again.
+An agent's save asks for nothing. Before anything else the run reads the
+profile's latest answer stamp (the answer route stamps a Yes or Not quite
+with the clock, under the per-profile hunch lock), and its commit, under the
+same lock, writes nothing if any hunch was answered after that stamp: a Not
+quite has its own run, which reads the correction, and after a Yes the
+reading is coming, so no new guess. A hunch the forget trigger deletes with
+its save is no answer and never stops it. The lock also keeps
+two overlapping writers (a reclaimed lease) to one pending hunch. Per-save hunch jobs queued before round 4 make
+no call when claimed: they ask the profile's job and settle.
+
 ### 4. What code enforces after the model answers
 
 | Guarantee | Mechanism |
@@ -1000,6 +1230,7 @@ wake failure cannot lose the durable job or turn the save into a failed request.
 | Cosmetic machine echoes do not repeat in one reading | Normalize Unicode, case, whitespace and final punctuation for duplicate detection on proposals and no-change carry. Retain stored human choices verbatim, including deliberate duplicates. |
 | Rejected output cannot clear a valid reading | Keep the supported fallback, publish no unchecked proposal, and fail/retry the job instead of recording empty success. |
 | "Nothing changed" is a decision, not a silence | A no-move/no-signal pass carries the support-projected reading, not withheld machine conclusions. It compares that result to stored entries; removing stale text or updating citations is a change even if the model reports `noChange`. |
+| No empty first reading | With no reading yet, a pass whose result shows no entry writes no version and returns `nothing_to_synthesize`. A live reading counts for the hunch (`hasLiveReading`) only while it shows a non-dismissed entry, so an empty or all-dismissed reading never switches the hunch off. |
 | Stale generation cannot replace newer material | A per-profile revision is captured before input reads and locked/rechecked at commit, alongside the artifact-family lock and worker claim. Concurrent source, statement or human edits make generation retry. |
 | Order-shuffled citations are not a change | The no-change comparison treats citations as a set. |
 | Rejected content does not return | Entries whose latest verdict is `not_true` may not come back in the same form; corrections outrank model phrasing. |
@@ -1390,7 +1621,7 @@ evaluated — a decay term only exists if something actually runs it.
 |---|---|---|
 | Confidence recency (weight 15) | half-life `CONFIDENCE_RECENCY_HALF_LIFE_DAYS` (45) since the newest evidence | Live, at every personal read and every selection **[checked]** |
 | Confidence spread (weight 30) | span of evidence, saturating at `CONFIDENCE_SATURATION_SPREAD_DAYS` (30) | Same — but monotonic: spread never shrinks as time passes |
-| Selection recency (weight 0.2) | half-life `SELECTION_RECENCY_HALF_LIFE_DAYS` (30) since last evidence | Live, at every refresh |
+| Selection recency (weight 0.2) | the signal's heat: every piece of evidence counts and halves on the person's own clock (`SELECTION_CLOCK_SAVES`, `signal-trajectory.ts`); `SELECTION_RECENCY_HALF_LIFE_DAYS` (30) since last evidence only where no heat is given | Live, at every refresh |
 | Comeback bonus (weight 0.15) | needs a gap ≥ `COMEBACK_MIN_DORMANT_DAYS` (21); the return must be ≤ `COMEBACK_MAX_RETURN_AGE_DAYS` (14) old | Live, at every refresh |
 
 Two distinct direct saves since the last substantive reading can bring one of
@@ -1452,7 +1683,18 @@ qualifies.
 
 Tests 3 and 4 are hard numbers checked in SQL; tests 1, 2, and 5 are
 semantic properties no formula can check, applied by the model under
-instruction. Matching the current reading's theme is allowed: a Principle
+instruction.
+
+**The time axis, in shadow (2026-12-06).** Endurance, not volume, is what a
+principle should rest on (`signal-trajectory.ts`: separate stretches a signal
+was fed in, and returns after going quiet while the person kept saving other
+things). The distillation input is ordered by returns, then stretches, then
+top-of-mind appearances, span and evidence, and each signal's endurance is
+told to the writer. Each standing candidate's cited theme is read as one
+trajectory and logged with the assessment (`endurance: {episodes, returns,
+spanDays, enduring}`). It does not refuse a principle yet: `ENDURING` is
+calibrated against the owner's verdicts first, because as a hard gate today it
+would leave every new person without a principle for a month or more. Matching the current reading's theme is allowed: a Principle
 guides the next choice rather than describing current attention. Capture dates
 alone do not impose a calendar wait; explicit cross-context choices still need
 current, distinct supporting statements. Temporary intentions and saved external
@@ -1531,6 +1773,40 @@ The first minted Principle keeps its own evidence rule on reads and
 reconciliation. Ordinary generation still uses three active supported
 signals and one citing Top of Mind version.
 
+**What they keep doing is a Principle too (founder decision, 2026-12-09).**
+A first Principle may also name a choice the person keeps making, shown by
+two or more saves of what they *did* (stance `did`), from different moments,
+making the same kind of choice, named in nouns from those saves. A shared
+subject is not a shared choice. Saves they *mean* to do may add to two did
+saves but never replace one; a Principle standing only on meant saves mints
+as `aspirational`, never `held`. Saves they only *admire* never establish a
+Principle: the worker refuses a first candidate whose two origins are both
+admires, whatever the writer proposed. The grounding review reads the same rule: two cited
+saves showing the same kind of choice are support, as a stated default is. The writer sees did saves first.
+Why: on persona saves, signals rarely reach three evidence, and a stated
+default is rarer than a repeated act; the repeated act is what a friend
+would name.
+
+**More than the first (2026-12-09, after Phase 2).** One principle could not
+help a decision across a life: against the same length of raw saves it lost
+every time. The deed rule may now mint up to five principles per person
+(`DEED_PRINCIPLE_LIMIT`), each from signals no principle cites yet, each
+marked `deed_bar` so reconciliation keeps its two-save bar. The count lives
+on `profile_principle_history.deed_mints` and includes deleted ones: a
+deleted deed principle closes the path for that person rather than freeing a
+place. A profile whose history began with a declared or ordinary principle
+does not take this path. Each claim compares the count it read, so two
+concurrent refreshes cannot both mint into one place.
+
+**Writer, grounding and wording (2026-12-09).** Principle writing and its
+grounding run on the strong model (`infra/model-profile.json`): on the same
+inputs the everyday model proposed in one try of nine and the strong model
+in nine. Grounding is shown each cited save in the person's own words,
+typed or spoken in a voice note (`reading-originals.ts`); typed text alone
+hid every voice note and dropped the principle before it was judged. A
+deed principle names the choice itself, what they do rather than what else,
+anchored in one or two of their nouns, never a list of the saves' objects.
+
 **Generation is mint-or-match, when material changes.** A completed personal
 or agent top-of-mind pass requests an eligibility check. Opening principles
 can request missing work through a POST; GETs only read. The nightly cron
@@ -1567,9 +1843,88 @@ does not wait for midnight. Rooms use their own signals and top-of-mind
 versions. Every room signal must still pass the wall's current-member and
 visibility checks; principle reads expose only those signal statements.
 
+**In the person's own nouns (insight goal, phase 5, 2026-11-28).**
+Distillation used to read only signal statements, so a Principle could only
+be the self-help that fits anyone. Each offered signal now brings its earliest
+and latest direct saves, rendered by the shared `renderSaveMaterial` exactly
+as the reader's are (dates, the question answered, their words, reflections,
+image words and scene, link and page, recording), fenced, interleaved across
+signals so one cannot fill the space, at most 12 saves of at most 300
+characters each, in their own 4,200-character budget beside the signal
+budget (a save never pushes out a signal; one that does not fit is left out
+whole). A save a first review already reads as an excerpt is not shown twice.
+The instruction asks for at least one ordinary concrete thing from the cited
+saves, while the context test still bars proper nouns, amounts and dates.
+Then a deterministic gate in the reader's style (`principle-quality.ts`): a
+candidate that clears the structural checks must reuse at least one ordinary
+concrete word from the person's own words in the saves behind its cited
+signals: what they typed, their reflection answers, a transcript, the words
+in an image, a link's title. Never WAKA's onboarding or reflection question,
+a machine's description of a picture or page, a hostname or a file name.
+Proper nouns do not count, since principles stay free of them: in "Jeju Olle
+trail" only the trail does, and saves that offer only names leave nothing to
+ask for. A word is a proper noun only when it is capitalised mid-sentence in
+mixed case running prose and never written in lower case in those saves. A
+sentence's first word (or the word after an ellipsis) is never a name, nor is
+any word of a title, a markdown heading, a bullet line, or a line whose words
+are all capitalised ("Rainy Morning Walk", "With Minji"). The gate may let a
+name through this way; the prompt already forbids names, and a good principle
+is never dropped for one. Korean
+words meet across particles (책은 and 책을, 집으로 and 집에서); a conjugated act
+may stay apart. The gate is silent across scripts. A candidate must also
+carry no dash, none of the reading's stock phrases nor the self-help tells in
+English ("stay true to yourself", "trust the process") or Korean (나 자신에게,
+진정한 나, 과정을 믿), and for Korean no formal 니다 ending or retired word.
+When the gates refuse every otherwise sound candidate, ONE repair call
+(`distill:repair`, cached and fenced like every step) carries the reasons:
+each refused candidate by its number, a controlled instruction and only its
+own offending words, never its statement or any save. The repair's receipt
+is keyed by its notes and the gate's version (`PRINCIPLE_GATE_VERSION`, also
+in the work fingerprint), so a cached repair answers only the same refusal,
+and the log line reports `refusedFirstPass`, `repairNotes` and
+`refusedAfterRepair` separately. `dropped` counts what failed the structural
+checks in either pass, the first pass's refusals not sent to the repair, the
+repair's outputs the gates refused, and the refusals sent to the repair that
+it returned no candidate for: a refusal the repair rewrote was not dropped
+twice. The whole repair
+context stays within the provider ceiling (the saves' budget leaves room for
+it); when not even one note fits, no repair is asked. What still fails is
+dropped. The repair sits outside the four-calls-per-pass cap, so a repairing
+pass can ground and compare as much as any other, and inside the hourly
+account budget. No other model call is added. A pre-grounding
+log line (`[principles] distillation assessment`) records why a Principle
+surfaced: the mode, signals, saves and excerpts shown, candidates proposed,
+refusals by gate, whether the repair ran, and for each candidate still
+standing its cited signal ids and the save ids behind them. Counts and ids
+only, never wording.
+
+**A grounded trade-off (algorithm audit 2026-12-06, P0-5).** Every gate above
+tests agreement with the evidence; none tested whether a rule picks a side,
+and the old instruction "Do not invent a trade-off" guaranteed one-sided
+rules that fit anyone. Distillation now states what a rule beats when the
+person's own material shows it: the option it is chosen over must be visible
+in the cited saves or signal statements (something passed over, turned down
+or chosen against), the rule is written "X over Y" or "X rather than Y", and
+Y goes alone in the reply's required `over` field (at most 80 characters).
+When nothing cited shows a passed-over option, `over` is null and the rule
+stays one-sided, as before: a default other people take is never used as
+the alternative, and no cost, exception or motive is invented. An optional
+`unless` carries an exception only a cited save shows. The deterministic gate
+adds two refusals, applied only when an option is named: `no_alternative`
+(the statement does not set Y against the rule with a contrast marker, in
+English over, rather than, instead of, before, in Korean 보다, 대신, 말고, 먼저;
+Y is not named in it, is the preferred option negated, or is too long) and
+`ungrounded_alternative` (Y or the exception shares no ordinary concrete word
+with the saves or signal statements behind the rule; across scripts the gate
+is silent and the grounding judge decides). Both repair notes offer the
+one-sided rule as the way out. Grounding receives `over` and `unless` and
+rejects a guide whose passed-over option or exception is invented.
+`PRINCIPLE_GATE_VERSION` is `principle-voice-v3`. Only the statement is
+stored; `over` is not persisted.
+
 Distillation input is separately bounded: at most 48 signals, 24 standing
 Principles as advisory context, seven current entries and 16,000 serialized
-context characters. Current reading signals get up to half the signal space;
+context characters, plus the saves' and repair notes' own budgets above. Current reading signals get up to half the signal space;
 established evidence fills the remainder. Whole items are omitted to fit, never
 rewritten or truncated. The provider boundary rejects oversized inputs. The
 24-item standing-context limit does not remove any Principle from the subsequent
@@ -1651,19 +2006,37 @@ The authoritative values. Machine-checked against code — see
 | `SELECTION_RECENCY_WEIGHT` | 0.2 | Selection: recency term |
 | `SELECTION_COMEBACK_WEIGHT` | 0.15 | Selection: comeback term |
 | `SELECTION_DISPUTED_MULTIPLIER` | 0.4 | Damping when the latest verdict is not_true |
+| `SELECTION_MMR_LAMBDA` | 0.7 | Selection MMR: relevance weight against redundancy |
+| `SELECTION_REDUNDANT_CENTERED_COSINE` | 0.6 | Centered cosine at which a candidate is held back as a restatement; to be calibrated |
+| `SELECTION_CENTERING_MIN_POOL` | 8 | Fewest standing vectors for which the profile mean is subtracted; below it, score order |
 | `SELECTION_EVIDENCE_SATURATION` | 6 | Support saturates at this evidence count |
 | `SELECTION_RECENCY_HALF_LIFE_DAYS` | 30 | Selection recency half-life |
+| `SELECTION_CLOCK_SAVES` | 400 | How many of the person's newest saves set their own heat clock (`personalHalfLifeDays`: six of their usual gaps between saves, between 7 and 30 days); with it, the selection's recency term is the signal's heat on that clock (`signal-trajectory.ts`) |
 | `COMEBACK_MIN_DORMANT_DAYS` | 21 | Minimum gap for a return to count |
 | `COMEBACK_SATURATION_DAYS` | 90 | Gap length where the bonus saturates |
 | `COMEBACK_MAX_RETURN_AGE_DAYS` | 14 | A return older than this is just history |
 | `TOP_OF_MIND_SAVE_LIMIT` | 24 | Supporting saves the reading writer reads per refresh |
 | `TOP_OF_MIND_SAVE_CHARS` | 400 | Characters of each save the writer reads, rendered by `renderSaveMaterial` |
+| `DISTANT_CANDIDATE_LIMIT` | 12 | Groups the selector may propose before citing; at most `DISTANT_GROUP_LIMIT` are offered |
+| `DISTANT_SAVE_LIMIT` | 10 | Of the writer's 24 saves, at most this many are reserved for distant groups |
+| `TIME_SPAN_MIN_DAYS` | 60 | A signal whose saves span this long shows the writer its earliest and latest save |
+| `TIME_SPAN_SAVE_LIMIT` | 4 | Of the writer's saves, at most this many are the earliest and latest saves of signals spanning months |
+
+### Layer 3 — distant saves that meet (`packages/api/src/lib/distant-pairs.ts`)
+
+| Constant | Value | One line |
+|---|---|---|
+| `DISTANT_POOL_LIMIT` | 200 | Newest saves the selector reads |
+| `DISTANT_GROUP_LIMIT` | 6 | Groups handed to the writer at most |
+| `DISTANT_MIN_DAYS` | 21 | Saves this many days apart are far apart in time |
+| `DISTANT_MIN_CONTEXT` | 0.5 | Context distance (0..1) from which saves are far apart in context |
+| `HOOK_TEXT_CHARS` | 2000 | Characters of each text hooks are mined from |
+| `SEEN_WORDS_WEIGHT` | 0.6 | Hook weight of a screenshot's transcribed words, against the person's own |
 
 ### Layer 3 — the reading harness and its gates (`packages/api/src/lib/top-of-mind-harness.ts`, `packages/api/src/lib/top-of-mind-quality.ts`)
 
 | Constant | Value | One line |
 |---|---|---|
-| `MAX_TOP_OF_MIND_JUDGE_CANDIDATES` | 4 | Most lead entries one reading-judge call scores |
 | `TOP_OF_MIND_CANDIDATES` | 2 | Angled candidate readings written before the judge chooses |
 | `TOP_OF_MIND_MAX_MODEL_CALLS` | 8 | Every model call one refresh may make, counted and logged |
 | `READING_QUOTE_MAX_WORDS` | 8 | One quoted span of the person's words per entry, at most this long |
@@ -1671,6 +2044,7 @@ The authoritative values. Machine-checked against code — see
 | `READING_COPY_MIN_OWN_CHARS` | 12 | With the quote removed, less own text than this is not measured |
 | `READING_COPY_MAX_SHARE` | 0.6 | An entry is a copy when one source sentence is more than this share of it |
 | `REVIEW_SOURCE_CHARS` | 1600 | Characters of one original the publication reviewer reads |
+| `TOP_OF_MIND_VENDI_ALERT_RATIO` | 0.8 | Shadow only: below this Vendi share of the entry count, the assessment flags the board as low; nothing is dropped |
 
 ### Layer 4 — principles (`packages/api/src/lib/principle-generation.ts`)
 
@@ -1817,6 +2191,8 @@ are deterministic application rules, not separate LLM calls. Current vector rows
 | `MAX_CATEGORY_CHARS` | 32 | A capture's own subject, in words — longer is a sentence, not a shelf |
 | `MAX_EXISTING_CATEGORIES` | 24 | Shelves the reading is shown before it names a new one, busiest first |
 | `MAX_TOP_OF_MIND_ENTRIES` | 7 | Entries one artifact may hold |
+| `MAX_TOP_OF_MIND_JUDGE_CANDIDATES` | 4 | Most lead entries one reading-judge call scores |
+| `MAX_HUNCH_SAVES` | 10 | Newest rendered saves one hunch reads |
 
 Generation remains schema-constrained JSON. All user-originated text and
 enrichment output is delimiter-fenced, and the system instructions pin the

@@ -77,11 +77,14 @@ function sources(dir: string, found: string[] = []): string[] {
  * above it would be deleted within a month.
  */
 const SHEETS: ReadonlyArray<{ file: string; what: string }> = [
+  { file: "components/FirstVisit.tsx", what: "the first visit's sheets: the scrim and the grab close them, except while the platform's passkey prompt is up" },
   { file: "components/ReadingBubbleText.tsx", what: "the full reading closes with its visible Close button or Escape" },
   { file: "components/InspirationSearch.tsx", what: "the archive's search — holds a typed query" },
   { file: "components/PrincipleShare.tsx", what: "sharing a principle — never opted in" },
   { file: "components/ReadingChanges.tsx", what: "what changed in the reading — never opted in" },
   { file: "components/ShareSheet.tsx", what: "sharing a save or the top of mind — never opted in, like the principle share" },
+  { file: "components/SavesOverlay.tsx", what: "the inspirations days card: its own dim, \"Back to now\" and Escape close it; a note opened from it is a page" },
+  { file: "components/IntroductionVisit.tsx", what: "an introduction's preview — its own scrim closes it, back to the visit, never answering for the person" },
   /* TWO ROWS LEFT THIS LEDGER ON 2026-10-12 (founder: "방 없애" — remove
      rooms): `space-kinds/GroupPanel.tsx`, the room form, which held a
      half-typed name and never opted in; and `space/settings/

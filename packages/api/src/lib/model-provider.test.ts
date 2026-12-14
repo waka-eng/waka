@@ -124,11 +124,14 @@ describe("extractSignalCandidates", () => {
     }
   });
 
-  it('labels a saved recording as transcript material without attributing its speaker to the owner', async () => {
+  it('labels a recording an agent saved as transcript material without attributing its speaker to the owner', async () => {
     process.env.OPENROUTER_API_KEY = 'test-key';
     const fetchFn = vi.fn().mockResolvedValue(geminiResponse({ statements: [], category: null }));
     vi.stubGlobal('fetch', fetchFn);
+    /* An agent's save may carry anyone's recording; an app save's audio is
+       only ever the person's own voice note (voice-note-extraction.test.ts). */
     await createGeminiModelProvider().extractSignalCandidates({ ...EXTRACTION_INPUT,
+      inspiration: { ...EXTRACTION_INPUT.inspiration, source: 'agent' },
       attachments: [{ kind: 'audio_transcription', label: 'Recording', text: 'Words in the recording.' }],
     });
     const prompt: string = requestBodyOf(fetchFn).messages.find((item:{role:string})=>item.role==="user").content;

@@ -25,6 +25,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 import { READING_LINES, renderTheReading } from "./the-reading.js";
+import { BANNED_WORDS } from "./save-reaction-gates.js";
 import { renderTheWeather } from "./the-weather.js";
 
 const DASH = /[—–]| - /;
@@ -81,6 +82,20 @@ describe("no dashes in user-facing API copy", () => {
     const visit = (node: ts.Node): void => {
       const text = literalText(node);
       if (text !== null && DASH.test(text)) hits.push(text);
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    expect(hits).toEqual([]);
+  });
+
+  it("every sentence the weather speaks keeps to the plain-copy word list", () => {
+    /* A sentence has a space; a bare literal ("signals", "signal_evidence")
+       is a table name the sentence is backed by, never spoken. */
+    const sf = parse(join(SRC, "lib/the-weather.ts"));
+    const hits: string[] = [];
+    const visit = (node: ts.Node): void => {
+      const text = literalText(node);
+      if (text !== null && /\s/.test(text) && [...text.matchAll(BANNED_WORDS)].length > 0) hits.push(text);
       ts.forEachChild(node, visit);
     };
     visit(sf);

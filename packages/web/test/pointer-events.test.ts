@@ -120,6 +120,9 @@ const MUST_TAKE_A_PRESS: ReadonlyArray<readonly [string, string, readonly string
   /* THE COMPANION ON A PAGE LIGHTS WHEN PRESSED (2026-11): its aura box
      stays light and takes no press, but the body inside it is a button. */
   ["claims.css", ".waka-companion", ["waka-companion-press"]],
+  /* AN INTRODUCTION ON HOME (2026-11-29): the pool and the guest are light,
+     the pebbles under them (Say hello, Not now, Start a chat, Done) are not. */
+  ["claims.css", ".waka-intro-scene", ["waka-intro-acts", "waka-intro-done"]],
   [
     "claims.css",
     ".waka-corners",
@@ -231,6 +234,14 @@ describe("nothing visible loses its press", () => {
           ![
             ".jar-canvas",
             ".waka-back-swipe", // Decorative progress only; never a hit target.
+            /* Founder meeting, 2026-11-20: the creature's line dots and the
+               bar's answering light are aria-hidden paint with nothing to
+               press in them. */
+            ".jar-char-lines",
+            ".waka-home-bar-beckon",
+            /* Day one import (2026-11-27): the lights rising from the bar into
+               the creature are aria-hidden paint, one span each. */
+            ".waka-import-lights",
             ".jar-atmos",
             ".jar-topbar",
             ".jar-offline",
@@ -263,6 +274,10 @@ describe("nothing visible loses its press", () => {
                2026-11), revived in `MUST_TAKE_A_PRESS` above; the aura
                around it still takes none. */
             ".waka-companion",
+            /* Introductions on home: the shared light and the guest take
+               no press; the acts under them are revived in
+               `MUST_TAKE_A_PRESS` above. */
+            ".waka-intro-scene",
             /* THE TAG ON A CLAIM SLIP (2026-10-15): one word, `aria-hidden`,
                on the slip's edge while it is dragged or leaving. The press
                under it is the drag itself; the named buttons under the slip
@@ -290,6 +305,17 @@ describe("nothing visible loses its press", () => {
                it, so as a hit target it swallowed that card's presses. The
                pull home is the page's, not the creature's. */
             ".waka-ground-being",
+            /* THE PRINCIPLES ASTERISK AND ITS FLARE (code review,
+               2026-11-27): `aria-hidden` light inside the press, whose glow
+               box reaches past it so the glow can fade. The box takes no
+               presses so the press stays exactly the 44px button, which
+               holds all of the asterisk's ink. */
+            ".waka-principles-mark",
+            ".waka-principles-spark-beckon",
+            /* WHAT A DAY'S LIGHT IS (founder, 2026-11-30): one quiet line of
+               text over the strip's end, shown on hover or focus; nothing in
+               it to press, and it must never take the press of a light. */
+            ".waka-days-legend",
           ].includes(selector),
       );
     expect(

@@ -1,4 +1,6 @@
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, type HTMLAttributes, type KeyboardEvent } from "react";
+import { keyboardUp } from "../lib/use-page-follows-keyboard";
+import { PAGE_LEAVING_EVENT } from "../lib/veil";
 
 interface DialogSurfaceProps extends HTMLAttributes<HTMLDivElement> {
   onClose: () => void;
@@ -188,6 +190,8 @@ export function leaveAsModal(then: () => void, from?: Element | null): void {
      timer); it is the same leave, so it is ignored. */
   if (node.dataset.leaving) return;
   node.dataset.leaving = "1";
+  /* The world under a veiled page comes back now, as the page goes. */
+  node.dispatchEvent(new CustomEvent(PAGE_LEAVING_EVENT, { bubbles: true }));
   window.setTimeout(() => {
     /* AND IF THE PAGE IS STILL HERE AFTERWARDS — a close that waits on
        something that failed — it comes back rather than staying on screen
@@ -216,11 +220,17 @@ export const DialogSurface = forwardRef<HTMLDivElement, DialogSurfaceProps>(func
       node.style.setProperty('--dialog-visible-height', `${viewport.height}px`);
       node.style.setProperty('--dialog-visible-top', `${viewport.offsetTop}px`);
       node.dataset.visualViewport = 'true';
+      /* A keyboard is up where the visible part is much shorter than the
+         layout viewport (iOS): a bar riding it sits closer to the keys. */
+      if (keyboardUp(viewport)) node.dataset.keyboard = '1'; else delete node.dataset.keyboard;
     };
     update(); viewport.addEventListener('resize', update); viewport.addEventListener('scroll', update);
+    /* Focus into or out of a field is the other half of "a keyboard is up". */
+    document.addEventListener('focusin', update); document.addEventListener('focusout', update);
     return () => {
       viewport.removeEventListener('resize', update); viewport.removeEventListener('scroll', update);
-      delete node.dataset.visualViewport;
+      document.removeEventListener('focusin', update); document.removeEventListener('focusout', update);
+      delete node.dataset.visualViewport; delete node.dataset.keyboard;
       node.style.removeProperty('--dialog-visible-height'); node.style.removeProperty('--dialog-visible-top');
     };
   }, [active]);

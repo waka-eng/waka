@@ -15,10 +15,10 @@ vi.mock('../src/lib/platform', () => ({ isMobileBuild: true, platformServices: a
 vi.mock('@capacitor/browser', () => ({ Browser: {
   close: async () => {}, addListener: async (_event: string, listener: () => void) => { fixture.dismissal = listener; return { remove: fixture.remove }; },
 } }));
-import { startNativeGoogleSignIn, hasNativeGoogleSignIn, noteNativeAuthorizationCallback, completeNativeGoogleSignIn, cancelNativeGoogleSignIn } from '../src/lib/platform/google-sign-in';
+import { startNativeGoogleSignIn, hasNativeGoogleSignIn, noteNativeAuthorizationCallback, completeNativeGoogleSignInFor, cancelNativeGoogleSignIn } from '../src/lib/platform/google-sign-in';
 import { nativeSession } from '../src/lib/api/transport';
 const token = 'synthetic_human_session_token_only';
-const response = () => Response.json({ token, account: { id: 'account-one' }, profile: { accountId: 'account-one', type: 'human' } });
+const response = () => Response.json({ token, account: { id: 'account-one' }, profile: { id: 'profile-one', accountId: 'account-one', type: 'human' } });
 beforeEach(async () => {
   vi.stubGlobal('window', new EventTarget()); vi.stubEnv('VITE_API_URL', 'https://dev.waka.im'); vi.stubEnv('VITE_APP_ID', 'im.waka.app.dev');
   await cancelNativeGoogleSignIn(); await nativeSession.clear(); fixture.values.clear(); fixture.browser.mockClear();
@@ -40,7 +40,7 @@ it('valid URL delivery prevents browser-close from cancelling the in-flight exch
   expect(start.pathname).toBe('/api/auth/mobile/google');
   const raw = callback(); noteNativeAuthorizationCallback(raw); fixture.dismissal!();
   vi.stubGlobal('fetch', vi.fn(async () => response()));
-  expect(await completeNativeGoogleSignIn(raw)).toBe('/inspirations/owned-id');
+  expect(await completeNativeGoogleSignInFor(raw)).toEqual({ destination: '/inspirations/owned-id', profileId: 'profile-one' });
   expect(await nativeSession.read()).toBe(token); expect(await hasNativeGoogleSignIn()).toBe(false);
   expect(fixture.remove).toHaveBeenCalled();
 });

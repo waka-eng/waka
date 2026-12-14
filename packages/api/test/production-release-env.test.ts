@@ -90,7 +90,9 @@ it('reconciles only source-established values and same-stage credentials, preser
 it('rejects invalid privacy/destination settings without manufacturing missing choices',async()=>{
   const {validateStageOptions}=await load('stage-env-policy.mjs');
   expect(()=>validateStageOptions({})).not.toThrow();
-  for(const x of [{WAKA_OPENROUTER_DATA_COLLECTION:'allow'},{WAKA_OPENROUTER_REQUIRE_ZDR:'yes'},{WAKA_OPERATIONS_ALERT_TOPIC_ARN:'https://example.test'},{WAKA_TRUSTED_PROXY_HOPS:'guess'}])expect(()=>validateStageOptions(x)).toThrow();
+  for(const x of [{WAKA_OPENROUTER_DATA_COLLECTION:'allow'},{WAKA_OPENROUTER_REQUIRE_ZDR:'yes'},{WAKA_OPERATIONS_ALERT_TOPIC_ARN:'https://example.test'},{WAKA_TRUSTED_PROXY_HOPS:'guess'},{WAKA_TRUSTED_PROXY_HOPS:'1'},{WAKA_TRUSTED_PROXY_HOPS:'0'}])expect(()=>validateStageOptions(x)).toThrow();
+  /* empty is unset: the reconciled default */
+  expect(()=>validateStageOptions({WAKA_TRUSTED_PROXY_HOPS:''})).not.toThrow();
 });
 
 it('preview has no route into any production mutation and supplies only the missing proposed secret in memory',()=>{

@@ -16,6 +16,7 @@
 import { relations } from "drizzle-orm";
 import { sql } from "drizzle-orm";
 import {
+  check,
   boolean,
   index,
   pgEnum,
@@ -68,6 +69,13 @@ export const profiles = pgTable(
     avatarUrl: text("avatar_url"),
     /** Generation is locale-aware, and generation is per-profile. */
     preferredLocale: text("preferred_locale").notNull().default("en-US"),
+    /**
+     * WHICH WAY THE SEASONS RUN where this person is: north, south, or none
+     * (the tropics). Worked out on their device from its time zone and sent
+     * alone; the time zone itself is never stored (founder, 2026-12-06).
+     * Null until a device has said, and then no season is ever named.
+     */
+    seasonZone: text("season_zone"),
 
     /** Public surface — a public page is a profile's surface, not an account's. */
     publicHandle: text("public_handle"),
@@ -85,6 +93,7 @@ export const profiles = pgTable(
      * than by convention: a partial unique index over account_id restricted
      * to human rows. Agent rows are unconstrained.
      */
+    seasonZoneCheck: check("profiles_season_zone_check", sql`${table.seasonZone} IS NULL OR ${table.seasonZone} IN ('north', 'south', 'none')`),
     oneHumanPerAccount: uniqueIndex("profiles_one_human_per_account_idx")
       .on(table.accountId)
       .where(sql`${table.type} = 'human'`),

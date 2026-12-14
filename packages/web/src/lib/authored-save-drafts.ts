@@ -1,3 +1,4 @@
+import { forgetLegacyMarks } from './compose-blocks';
 /* THE REFLECTION HALF OF THIS MODULE IS GONE (2026-10-10):
    `ReflectionDraft`, `readReflectionDraft`, `settleReflectionDraft` and
    `restoreReflectionDraft`. Four functions whose whole job was to keep ONE
@@ -20,7 +21,9 @@
 export function settleInspirationDraft(key: string | null, submitted: string, current: string): string {
   const matches = (value: string) => value.trim() === submitted.trim();
   if (!key) throw new Error('No owned draft storage');
-  const stored = localStorage.getItem(key) ?? '';
+  /* Compared and kept as words only: a mark a first-version page left in
+     the journal is never a difference and never comes back. */
+  const stored = forgetLegacyMarks(localStorage.getItem(key) ?? '');
   const next = !matches(current) ? current : !matches(stored) ? stored : '';
   // Do not overwrite another tab's newer draft just because this save finished.
   if (!stored || matches(stored)) {
@@ -30,7 +33,7 @@ export function settleInspirationDraft(key: string | null, submitted: string, cu
 }
 export function restoreInspirationDraft(key: string | null, original: string, current: string): string {
   if (!key) throw new Error('No owned draft storage');
-  const next = current || localStorage.getItem(key) || original;
+  const next = forgetLegacyMarks(current || localStorage.getItem(key) || original);
   localStorage.setItem(key, next);
   return next;
 }

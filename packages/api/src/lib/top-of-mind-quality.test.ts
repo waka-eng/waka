@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { breaksKoreanStyle, copiesSource, koreanStyleViolations, readingFeedback, readingMatchesLocale, readingQualityIssue, reviewReadingEntries, usesDash, usesStockPhrase, type TopOfMindQualityContext } from './top-of-mind-quality.js';
+import { boardDistinctness, breaksKoreanStyle, copiesSource, koreanStyleViolations, readingFeedback, readingMatchesLocale, readingQualityIssue, reviewReadingEntries, TOP_OF_MIND_VENDI_ALERT_RATIO, usesDash, usesStockPhrase, type TopOfMindQualityContext } from './top-of-mind-quality.js';
 import { approveReadingReview } from '../../test/helpers/top-of-mind-review.js';
 import { applyTopOfMindComparison, buildTopOfMindComparisonRequest, buildTopOfMindReviewRequest, buildTopOfMindSynthesisRequest, parseTopOfMindReview } from '../queue/gemini.js';
 import type { TopOfMindSynthesisInput } from './model-provider.js';
@@ -396,5 +396,46 @@ describe('the chosen language governs generated wording', () => {
     expect(readingQualityIssue({ ...entry, body: '작은 실험을 통해 더 명확한 방향을 찾고 있어요.' }, context)).toBe('language');
     expect(readingQualityIssue({ ...entry, prompt: '어떤 작은 실험을 해보고 싶나요?' }, context)).toBe('language');
     expect(readingMatchesLocale('This entire sentence is English with 한국어 at the end.', 'ko-KR')).toBe(false);
+  });
+});
+
+describe('boardDistinctness: shadow, by meaning (audit P0-2)', () => {
+  const axis = (i: number) => Array.from({ length: 6 }, (_, k) => (k === i ? 1 : 0));
+  const vectors = (byId: Record<string, number[]>) => ({ basis: 'centered' as const, byId: new Map(Object.entries(byId)) });
+
+  it('counts five entries that cite one idea as one, and flags the board as low', () => {
+    const one = vectors({ a: axis(0), b: axis(0), c: axis(0) });
+    const board = ['a', 'b', 'c', 'a', 'b'].map(id => ({ citedSignalIds: [id] }));
+    const measured = boardDistinctness(board, one)!;
+    expect(measured.measured).toBe(5);
+    expect(measured.boardVendi).toBeCloseTo(1, 3);
+    expect(measured.boardVendiPerEntry).toBeCloseTo(0.2, 3);
+    expect(measured.low).toBe(true);
+  });
+
+  it('counts entries on orthogonal ideas as that many, and does not flag them', () => {
+    const apart = vectors({ a: axis(0), b: axis(1), c: axis(2), d: axis(3) });
+    const measured = boardDistinctness(['a', 'b', 'c', 'd'].map(id => ({ citedSignalIds: [id] })), apart)!;
+    expect(measured.boardVendi).toBeCloseTo(4, 3);
+    expect(measured.boardVendiPerEntry).toBeCloseTo(1, 3);
+    expect(measured.low).toBe(false);
+    expect(measured.basis).toBe('centered');
+  });
+
+  it('places an entry at the centroid of everything it cites', () => {
+    const v = vectors({ a: axis(0), b: axis(1), ab: [1, 1, 0, 0, 0, 0] });
+    // an entry citing a and b sits exactly where a signal "ab" sits
+    const measured = boardDistinctness([{ citedSignalIds: ['a', 'b'] }, { citedSignalIds: ['ab'] }], v)!;
+    expect(measured.boardVendi).toBeCloseTo(1, 3);
+  });
+
+  it('measures nothing when fewer than two entries can be placed', () => {
+    const v = vectors({ a: axis(0) });
+    expect(boardDistinctness([{ citedSignalIds: ['a'] }, { citedSignalIds: ['missing'] }], v)).toBeNull();
+    expect(boardDistinctness([], v)).toBeNull();
+  });
+
+  it('starts the alert at the documented share', () => {
+    expect(TOP_OF_MIND_VENDI_ALERT_RATIO).toBe(0.8);
   });
 });

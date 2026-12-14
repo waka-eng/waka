@@ -71,6 +71,7 @@
  */
 
 import { Hono, type MiddlewareHandler } from "hono";
+import type { GeminiEmbeddingClient } from '../lib/inspiration-embeddings.js';
 
 import { getDb } from "../lib/db.js";
 import { type AuthEnv, requireAuth } from "../lib/middleware.js";
@@ -78,6 +79,7 @@ import { registerCaptureRoutes } from "./inspirations-capture.js";
 import { registerEditingRoutes } from "./inspirations-editing.js";
 import { registerRecallRoutes } from "./inspirations-recall.js";
 import { registerReflectionRoutes } from "./inspirations-reflections.js";
+import { registerReactionRoutes } from "./inspirations-reaction.js";
 import { registerProcessingRoutes } from "./inspirations-processing.js";
 import { registerSaveRequestRoutes } from './inspirations-save-requests.js';
 import { registerDeletedRoutes } from './inspirations-deleted.js';
@@ -92,6 +94,8 @@ export interface InspirationsRouteDependencies {
   /** One clock for the delete and the deleted shelf, so a copy's month is
       measured the same way where it is filed and where it lapses. */
   now?: () => Date;
+  /** Hermetic tests only: the query embedder for search by meaning. */
+  meaningClient?: GeminiEmbeddingClient;
 }
 
 export function createInspirationsRoutes(
@@ -115,9 +119,10 @@ export function createInspirationsRoutes(
   const now = deps.now ?? (() => new Date());
   registerDeletedRoutes(routes, getDatabase, now);
   registerProcessingRoutes(routes, getDatabase);
-  registerRecallRoutes(routes, getDatabase);
+  registerRecallRoutes(routes, getDatabase, deps.meaningClient);
   registerEditingRoutes(routes, getDatabase, now);
   registerReflectionRoutes(routes, getDatabase);
+  registerReactionRoutes(routes, getDatabase);
   registerSaveRequestRoutes(routes, getDatabase);
 
   return routes;

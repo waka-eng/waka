@@ -8,6 +8,7 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { approveReadingReview } from '../../test/helpers/top-of-mind-review.js';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import { refreshTopOfMindForProfile } from './top-of-mind-synthesis.js';
+import { hasLiveReading } from './hunches.js';
 import { TOP_OF_MIND_MAX_MODEL_CALLS } from './top-of-mind-harness.js';
 import type { ModelProvider, TopOfMindJudgeInput, TopOfMindJudgeResult, TopOfMindReviewInput, TopOfMindReviewResult, TopOfMindSynthesisInput, TopOfMindSynthesisResult } from './model-provider.js';
 
@@ -88,6 +89,9 @@ it('writes from the saves themselves, including a photo with no typed words, wit
     const logged = JSON.parse(assessment[1] as string);
     expect(logged.modelCalls).toEqual({ total: 4, limit: TOP_OF_MIND_MAX_MODEL_CALLS, candidate: 2, critique: 1, revise: 0, select: 0, review: 1, retry: 0 });
     expect(logged.harness).toMatchObject({ chosen: 'candidate', candidates: 2, viable: 1 });
+    // Why it surfaced: the winning angle, its scores and its save ids, never wording.
+    expect(logged.harness.surfaced).toMatchObject({ angle: 'cross_context', revised: false, beat: [] });
+    expect(logged.harness.surfaced.saveIds.every((id: string) => saveIds.includes(id))).toBe(true);
     expect(JSON.stringify(info.mock.calls)).not.toContain('grandmother');
   } finally { info.mockRestore(); }
   expect((await liveBodies()).map(row => row.body)).toEqual([lead]);
@@ -205,13 +209,14 @@ it('retries once with the reviewer\'s reasons, then publishes what passes', asyn
   expect((await liveBodies()).map(row => row.body)).toEqual([lead]);
 });
 
-it('never writes an empty first reading: one retry, then nothing', async () => {
+it('never writes an empty first reading: one retry, then nothing, and the hunch keeps speaking', async () => {
   const provider = recordedProvider({ judge: false, reply: () => ({ entries: [] }) });
   const result = await refresh(provider);
   expect(result).toMatchObject({ status: 'nothing_to_synthesize', topOfMindId: null });
   expect(provider.synthesizeTopOfMind).toHaveBeenCalledTimes(2);
   expect(provider.synthesizeTopOfMind.mock.calls[1]![0].revision!.reasons).toEqual([expect.stringContaining('at least the lead entry')]);
   expect(await t.sql`SELECT id FROM top_of_minds WHERE profile_id=${profileId}`).toHaveLength(0);
+  expect(await hasLiveReading(t.db as never, profileId)).toBe(false);
 });
 
 it('keeps the current reading when a later reply is empty', async () => {

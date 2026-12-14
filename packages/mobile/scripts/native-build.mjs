@@ -27,7 +27,7 @@ if (platform === 'ios') {
   // not manually codesign restricted iOS entitlements into a macOS signature.
   // Device/archive builds must use Apple's provisioned team identity instead.
   const associatedDomains = target.fixturePlatform ? '' : `<key>com.apple.developer.associated-domains</key><array><string>applinks:${new URL(target.webOrigin).hostname}</string></array>`;
-  writeFileSync(entitlements, `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>application-identifier</key><string>${target.appId}</string><key>keychain-access-groups</key><array><string>${target.appId}</string></array>${associatedDomains}</dict></plist>\n`);
+  writeFileSync(entitlements, `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>application-identifier</key><string>${target.appId}</string><key>keychain-access-groups</key><array><string>${target.appId}</string></array><key>com.apple.developer.applesignin</key><array><string>Default</string></array>${associatedDomains}</dict></plist>\n`);
   result = spawnSync('xcodebuild', ['-quiet', '-project', 'ios/App/App.xcodeproj', '-scheme', 'App',
     '-configuration', target.environment === 'production' ? 'Release' : 'Debug', '-sdk', 'iphonesimulator',
     '-destination', 'generic/platform=iOS Simulator', `ARCHS=${process.arch === 'arm64' ? 'arm64' : 'x86_64'}`,

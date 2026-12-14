@@ -22,6 +22,7 @@
 import { relations, sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   foreignKey,
   index,
   integer,
@@ -63,6 +64,9 @@ export const principles = pgTable(
     statementRevision: bigint('statement_revision', { mode: 'bigint' }).notNull().default(sql`1`),
     /** Stored derivation policy, including historic room tags or an exact direct first-Principle source binding. */
     inputPolicy: text("input_policy"),
+    /** Minted under the first-Principle (deed) evidence bar: two
+     * independent saves stand in for three gathered signals, for life. */
+    deedBar: boolean("deed_bar").notNull().default(false),
 
     type: principleTypeEnum("type").notNull().default("maxim"),
     state: principleStateEnum("state").notNull().default("held"),
@@ -117,8 +121,12 @@ export const principles = pgTable(
 /** Survives Principle deletion, but contains no Principle wording or evidence. */
 export const profilePrincipleHistory = pgTable("profile_principle_history", {
   profileId: uuid("profile_id").primaryKey().references(() => profiles.id, { onDelete: "cascade" }),
-  /** The single mint made under the first-Principle evidence bar, if any. */
+  /** The first mint made under the first-Principle evidence bar, if any. */
   firstPrincipleId: uuid("first_principle_id"),
+  /** Mints made under that bar (the deed rule, founder yes 2026-12-09),
+   * deleted ones included: at most DEED_PRINCIPLE_LIMIT, and a deletion
+   * closes the path rather than freeing a place. */
+  deedMints: integer("deed_mints").notNull().default(0),
 });
 
 export const principleSignals = pgTable(

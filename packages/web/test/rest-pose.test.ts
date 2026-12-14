@@ -89,7 +89,10 @@ describe("the creature is drawn from one anatomy", () => {
     const raster = readFileSync(RASTER, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     const loop = readFileSync(LOOP, "utf8");
     expect(raster, "the rest pose's shut eye must squash by EYE_SHUT, not a number of its own").toMatch(/shut \? EYE_SHUT : 1/);
-    expect(loop, "the loop's blink must stop at EYE_SHUT, not a literal").toMatch(/Math\.max\(EYE_SHUT, 1 - companion\.blink\)/);
+    /* `blinkNow` is the blink held off while the world takes the creature
+       back from the walk home (`settleIn`), the same floor either way. */
+    expect(loop, "the loop's blink must stop at EYE_SHUT, not a literal").toMatch(/Math\.max\(EYE_SHUT, 1 - blinkNow\)/);
+    expect(loop).toMatch(/const blinkNow = companion\.blink \* settle/);
     expect(loop).not.toMatch(/Math\.max\(0\.12, 1 - companion\.blink\)/);
   });
 

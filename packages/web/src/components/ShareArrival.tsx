@@ -26,6 +26,8 @@
 import { useEffect, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 
+import { aiChatText } from '../lib/ai-chat-share';
+
 /** Where a share waits for the home to pick it up. One tab, one share. */
 export const SHARED_KEY = 'waka:shared';
 /** A share older than this is not acted on: it was not this arrival's. */
@@ -39,7 +41,9 @@ export function sharedText(payload: Pick<SharedPayload, 'title' | 'text' | 'url'
   /* Android puts the page's address in `text` when the app has no `url`. */
   const textUrl = !url && /^https?:\/\/\S+$/i.test(payload.text.trim()) ? payload.text.trim() : null;
   const link = url ?? textUrl;
-  const words = (textUrl ? '' : payload.text.trim()) || (link ? payload.title.trim() : '');
+  const shared = textUrl ? '' : payload.text.trim();
+  /* A chat out of an AI app: the AI's lines arrive as quotes, never as the person's words. */
+  const words = (aiChatText(shared) ?? shared) || (link ? payload.title.trim() : '');
   const lines = [words, link].filter((line): line is string => Boolean(line));
   return { text: [...new Set(lines)].join('\n'), url: link };
 }

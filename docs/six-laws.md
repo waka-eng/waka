@@ -107,6 +107,15 @@ this".
 that duplicate visible text; empty states that explain the obvious; field
 hints on the settings page; every count and every number on screen.
 
+
+2026-12-10, *"sending showing in 2 places"*: one message in flight said
+"Sending…" under its own bubble and again in WAKA's waiting row, with "Send
+again" in the pill beneath both. **One state, one place, and the place is the
+thing it is about**: the message's line says it is sending; WAKA's row says
+so only to a screen reader, and shows text only when it adds something (that
+delivery is taking long); the pill offers "Send again" only once the send has
+stopped. Look for any status a second region repeats for the same moment.
+
 ---
 
 ## Law 5 — The product is one material, and every surface wears it
@@ -114,6 +123,7 @@ hints on the settings page; every count and every number on screen.
 > *"Speech bubble doesn't match the grainy texture of the character and the product"*
 > *"why this screen so different?"*
 > *"and talk about this rather than put it in a button"*
+> *"so uglyyyy"* — the first screen's pile of saves (2026-12-10)
 
 The grain, the near-black ground, the Jost ladder, the single meaning channel
 (light). A surface that doesn't wear these reads as another app, and the
@@ -122,6 +132,13 @@ founder notices immediately and every time.
 **Where else to look:** `Login`, `Onboarding`, `PublicProfile`, `Days`,
 `Profile` — none of these has been through a craft pass. Also every surface
 built after the grain landed, which must *opt in* rather than inherit.
+
+The onboarding pile was this law exactly: five blue-grey wireframe cards drawn
+in another app's palette, printing "(148)", "0:42" and a filename (Law 4's
+numerals), sinking on a loop nobody started (Law 6). Its fix is the pattern
+for any *illustration of the person's stuff*: slips in the ground's own
+material, a line in a person's words, dimmer as they recede, still until
+pressed. Look for the same in any other mock content drawn on a surface.
 
 ---
 
@@ -139,6 +156,87 @@ animation answers "what did the user just do?"
 
 **Where else to look:** every `offsetHeight` / `getBoundingClientRect` read
 that is not inside an observer; every mount-time animation.
+
+2026-12-10, *"alignment of things messed up, super low quality"*: a sixty-word
+top of mind printed past the bubble's foot and pushed its acts behind the
+creature, because one wrapper inside the capped bubble refused to shrink. A
+box with a ceiling must let every child shrink, and content that does not
+fit scrolls *inside* it with its foot fading while more is below (observed,
+`ReadingBubbleText`). Look for `flex-shrink: 0` inside any capped column.
+
+Same day, *"lol wtf"*: home after the note composer with the creature gone
+behind the Save pill and the bubble's tail pointing at it. The clamp meant to
+keep the body above the bar was computed from the same `view.h` it was
+guarding, so one transiently tall reading during iOS's keyboard dismissal
+moved both. **A guard must not share the error it guards against**: the body
+is now clamped against the bar's own box, and the world measures again two
+frames after the viewport settles.
+
+2026-12-11, *"it scrolls down weirdly when coming to home from chat or from
+inspirations"*, then *"just dont make the main screen and principles page
+scrollable no matter what"*: Safari's bars expanded on arrival, collapsed a
+moment later, and the fixed world re-laid itself, because the DOCUMENT under it
+could scroll: `100vh` on iOS is the collapsed-bars height, so the body was
+taller than the screen. While the world is mounted the document now cannot
+scroll at all (`html.waka-still`, `lib/pin-document.ts`), and any offset that
+appears is put back at once. **Look for** any full-screen surface whose ground
+is `100vh`, and any document that can scroll under a fixed layer.
+
+Same day, *"still blurry"*, after the device-pixel fix had shipped. The
+creature's edges measured device-sharp on the founder's screenshots; what read
+as out of focus was the film over the world, 2-CSS-px cells magnified 3x into
+a soft mottle on the ground and the creature's nubs, where the principles sky,
+called crisp, has pixel-fine film. The film is now baked at device pixels
+(`rasterFilm`). **Look for** any texture sized in CSS pixels and laid by the
+browser: it is magnified on every retina screen.
+
+Same day, *"its crisp and sharp in principles but why not the main page?"*:
+home's whole world was a picture of one sample per CSS pixel magnified 3x
+(measured on the screenshot: second-difference energy on one column in three,
+edges ramping in straight three-pixel runs), while the sky's creature on the
+same phone was exact. iOS browsers are web views, and a web view can report a
+`devicePixelRatio` of 1 before it is shown; the world sized itself then and
+nothing told it the ratio became 3, because no box resized. **The screen's
+ratio is a measurement too**: `onViewportSettle` now settles on it (a
+`resolution` query, and again whenever the page is shown), every live canvas
+listens through it (world, `Companion`, the sky), and a re-measure at rest
+draws a frame rather than leaving the old picture stretched. Look for any
+`renderScale` read outside an effect that re-runs on it.
+
+2026-12-14, *"why character in home still blurry when its fine in
+principles"*, with that shipped. The web view moved its ratio and fired
+neither the query nor the page-shown event, so the ratio is now also read once
+a second while the page is shown (`onViewportSettle`, every listener at once).
+And the world's re-bake left one thing behind: the film over it was laid once,
+at mount, so a home that started at ratio 1 kept 1x film cells magnified 3x
+over a creature that had itself become sharp. The film is laid again whenever
+the palette it came from is rebuilt. **A re-bake has to reach everything the
+bake fed**: look for any value copied out of a palette into the DOM once.
+
+Same day, a screenshot of home with the bubble over an empty field and its
+tail on the Save pill: the creature placed at the middle of a screen about
+1180px tall on one 673px tall, behind the bar. The same unshown web view, this
+time for size. **Anything a web view can report before it is shown is read on
+the clock, not only heard**: the settle's poll now compares every reading it
+keeps (zoom, visible height, the layout viewport, the ratio).
+
+Then the real cause, same evening, *"the character doesn't show and only this
+shows ... it's just stuck here because we made it unscrollable"*: home's
+compact mode (creature off screen, bubble stretched to the bar) was chosen
+from the `scrollHeight` of a band that had yielded to the bubble, height 0
+and unseen, so a long top of mind voted for room on behalf of content nobody
+could see. **The room a thing asks for is the room it takes**: look for any
+layout decision fed by `scrollHeight` or content size of something hidden.
+The size theory above was a wrong guess; its checks stay because they are
+cheap and true.
+
+And in the same pair of screenshots, *"principle page's character's bottom
+light is cut off"*: `overflow-x: clip` on the row holding the creature, meant
+only to stop its light widening the page. WebKit clipped down as well, at a
+row edge that sits inside the light. **Clip at the edge of the screen, never
+in the middle of the light**: the sideways spill is now hidden by
+Principles' scrolling column. Look for any clip on a box smaller than the
+light it holds.
 
 ---
 
@@ -164,6 +262,14 @@ rule on the next screen, which reads to them like being ignored, because it is.
 words cover — every string, every control of that kind — and fix them in that
 commit. If the set is large, that is a reason to write a gate, not a reason to
 do one.
+
+*2026-12-10, after "lol wtf" (the creature under the dock) and "why stop":*
+the sweep of every phone sheet found the same overlap class elsewhere. Back on
+the Settings, Connect and How it works sheets sat on a ghost of home's dock
+under the scrim, so the dock now hands the bar line to any corner sheet, as it
+already did for pages. And Saves and Chat, opened offline, mounted nothing at
+all: a page of sky and a lone Back. That page now says it opens once you are
+back online.
 
 ---
 

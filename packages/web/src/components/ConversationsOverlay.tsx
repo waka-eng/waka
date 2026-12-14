@@ -35,9 +35,12 @@ import { useEffect, useRef, useState } from "react";
 
 import { deleteConversation, listConversations, type ConversationSummary } from "../lib/api/conversations";
 import { DialogSurface } from "./DialogSurface";
-import { SurfaceHeader, type BackKind } from "./SurfaceHeader";
+import { ChatBar } from "./ChatBar";
+import { usePageFollowsKeyboard } from "../lib/use-page-follows-keyboard";
+import { useNativeBack } from "./SurfaceHeader";
 import { t, type SupportedLocale } from "../lib/locales";
 import { dateWords, timeOf } from "../lib/words";
+import { textLang } from "../lib/text-lang";
 import { useListFilters, useListScroll, type ListViewState } from '../lib/list-view-state';
 
 type Phase = "loading" | "ready" | "failed";
@@ -92,7 +95,7 @@ function clock(row: ConversationSummary, locale: SupportedLocale): string {
   return Number.isNaN(when.getTime()) ? "" : timeOf(when.getTime(), locale);
 }
 
-export function ConversationsOverlay({ locale, profileId, title, onBack, backKind = "close", gesture = null, onOpen, viewState, topRequest, still = false }: {
+export function ConversationsOverlay({ locale, profileId, title, onBack, gesture = null, onOpen, viewState, topRequest, still = false }: {
   topRequest?: number;
   /** Arrived from a chat: no fade, so the header and the bar that both
       pages share hold still while only the middle changes. */
@@ -102,9 +105,8 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, backKin
   /** Whose conversations — so an agent's talks are its own. */
   profileId: string | null | undefined;
   title: string;
-  /** The "<" and Escape, one handler: Close to home, or Back to the chat this list was opened from. */
+  /** "Back to now" and Escape, one handler: home (2026-11-30). */
   onBack: () => void;
-  backKind?: BackKind;
   /** The page's address, for the native back gestures. */
   gesture?: string | null;
   onOpen: (conversationId: string | null) => void;
@@ -134,7 +136,6 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, backKin
    * that failed, and because the honest message is "it is still here" —
    * which is only true of one row.
    */
-  const [asking, setAsking] = useState<string | null>(null);
   const [going, setGoing] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const live = useRef(true);
@@ -170,6 +171,10 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, backKin
   }, [profileId, attempt, search]);
 
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  /* The platform's back gesture, now that no corner carries it. */
+  useNativeBack(onBack, gesture);
+  /* Its bar stands on the keyboard while the search is typed into, as a chat's does. */
+  usePageFollowsKeyboard(listScroll.ref);
 
   /**
    * TODAY, YESTERDAY, THE DAY ITSELF, THEN OLDER.
@@ -238,17 +243,21 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, backKin
           changes — Escape still leaves, and there is no scrim to press
           away on, because `.waka-page` is the ground rather than a film
           over one. */}
-      <DialogSurface {...listScroll} className="waka-over" motion={still ? undefined : "modal"} aria-label={title} modal={false} escapeLeavesAsModal={false} onClose={onBack}>
-        <SurfaceHeader locale={locale} gesture={gesture} back={{ kind: backKind, onBack }} title={title}
-          right={<button type="button" className="waka-over-new" onClick={() => onOpen(null)}>{say("worldConversationNew")}</button>} />
-        <div className="waka-over-find">
+      <DialogSurface {...listScroll} className="waka-over waka-over--chats" motion={still ? undefined : "modal"} aria-label={title} modal={false} escapeLeavesAsModal={false} onClose={onBack}>
+        {/* NOTHING IN THE TOP CORNERS (2026-11-30), as in the chat: the title
+            alone at the top, the way out and New chat in the bar at the foot. */}
+        <h2 className="chat-list-title">{title}</h2>
+        {/* NOTHING TO SEARCH, NO SEARCH (founder, 2026-12-06, of an empty
+            list: "like wtf is this"): the field appears once there is a chat
+            to find. A query typed before stays reachable. */}
+        {phase === "ready" && rows.length === 0 && !query ? null : <div className="waka-over-find">
           <span className="waka-over-find-glyph" aria-hidden="true" />
           <input ref={searchField} className="waka-over-search" type="search" maxLength={200}
             aria-label={say("worldChatsSearch")} placeholder={say("worldChatsSearch")}
             value={query} onChange={event => setQuery(event.target.value)} />
           {query ? <button type="button" className="waka-over-find-clear" aria-label={say("worldInspirationsSearchClear")}
             onClick={() => { setQuery(''); searchField.current?.focus(); }} /> : null}
-        </div>
+        </div>}
 
         {phase === "loading" ? (
           <p className="waka-over-status" role="status">{say("worldChatLoading")}</p>
@@ -297,7 +306,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, backKin
                             which conversation this is, and a leading blank
                             line or a stray backtick spends that recognition
                             on punctuation. */}
-                        <span className="waka-list-lead">
+                        <span className="waka-list-lead" lang={textLang(lead(row))}>
                           {lead(row) || say("worldConversationNew")}
                         </span>
                         {/* THE SECOND LINE IS THE ONE THAT DECIDES IT, the
@@ -312,52 +321,23 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, backKin
                           {rest(row) ? <span className="waka-list-rest">{rest(row)}</span> : null}
                         </span>
                       </button>
-                      {/* ERASING ONE, ASKED ON THE ROW. This verb had no home
-                          in the product at all for a while: it lived in a
-                          `···` menu inside the conversation you were reading,
-                          where "delete" sits one slip from "send", and the
-                          sweep that cut that menu left the capability
-                          homeless. It belongs beside the row it removes, and
-                          it asks first — inline, because a sheet over a list
-                          makes you lose your place in the list to answer a
-                          question about one line of it. */}
-                      {asking === row.id ? (
-                        <span className="waka-rail-ask">
-                          <span className="waka-rail-question">{say("worldChatDeleteQuestion")}</span>
-                          {failed === row.id ? (
-                            <span className="waka-rail-warn" role="alert">{say("worldDeleteFailed")}</span>
-                          ) : null}
-                          <button
-                            type="button"
-                            className="waka-rail-go"
-                            disabled={going === row.id}
-                            onClick={() => {
-                              setGoing(row.id);
-                              setFailed(null);
-                              void deleteConversation(profileId!, row.id)
-                                .then(() => {
-                                  /* The list holds what was loaded, so it has
-                                     to agree without a refetch — otherwise the
-                                     row you just removed is still sitting
-                                     there. */
-                                  setRows((all) => all.filter((item) => item.id !== row.id));
-                                  setAsking(null);
-                                })
-                                .catch(() => setFailed(row.id))
-                                .finally(() => setGoing(null));
-                            }}
-                          >
-                            {say(going === row.id ? "worldDeleting" : "worldChatDelete")}
-                          </button>
-                          <button type="button" disabled={going === row.id} onClick={() => { setAsking(null); setFailed(null); }}>
-                            {say("worldCancel")}
-                          </button>
-                        </span>
-                      ) : (
-                        <button type="button" className="waka-rail-del" onClick={() => setAsking(row.id)}>
-                          {say("worldDelete")}
-                        </button>
-                      )}
+                      {/* ERASING ONE, ON THE ROW, AT ONCE (founder, 2026-11-26:
+                          "dont confirm and just delete"). The verb sits beside
+                          the row it removes; a failure is said there. */}
+                      {failed === row.id ? <span className="waka-rail-warn" role="alert">{say("worldDeleteFailed")}</span> : null}
+                      <button type="button" className="waka-rail-del" disabled={going === row.id}
+                        onClick={() => {
+                          setGoing(row.id);
+                          setFailed(null);
+                          void deleteConversation(profileId!, row.id)
+                            /* The list holds what was loaded, so it agrees
+                               without a refetch. */
+                            .then(() => setRows((all) => all.filter((item) => item.id !== row.id)))
+                            .catch(() => setFailed(row.id))
+                            .finally(() => setGoing(null));
+                        }}>
+                        {say(going === row.id ? "worldDeleting" : "worldDelete")}
+                      </button>
                     </li>
                   ))}
                 </ul>
@@ -365,6 +345,11 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, backKin
             ))}
           </nav>
         )}
+        {/* ═══ ONE BAR, THE CHAT'S (2026-11-30) ═══ The list's way out is the
+            chat's: "Back to now" in a floating pill at the foot, with New
+            chat as its pebble. Escape and the platform's back do the same. */}
+        <ChatBar locale={locale} onBack={onBack} className="chat-list-bar"
+          action={<button type="button" className="waka-over-new chat-list-new chat-pebble" onClick={() => onOpen(null)}>{say("worldConversationNew")}</button>} />
       </DialogSurface>
     </div>
   );

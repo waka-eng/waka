@@ -42,6 +42,8 @@ vi.mock("../lib/queue.js", () => ({
   enqueueDeriveSignals: vi.fn(async () => ({ id: "job", created: true })),
   enqueueTopOfMindRefresh: vi.fn(async () => ({ id: "job", created: true })),
   enqueueEnrichAttachment: vi.fn(async () => ({ id: "job", created: true })),
+  enqueueHunchAfterSave: vi.fn(async () => null),
+  enqueueSaveReaction: vi.fn(async () => ({ jobId: "job", requestVersion: "1", created: true })),
   enqueueReflectionQuestion: vi.fn(async () => ({ jobId: "job", created: true })),
   reflectionQuestionJobKey: vi.fn((profileId: string, inspirationId: string, afterId: string) =>
     `generate_reflection_question:${profileId}:${inspirationId}:${afterId}`),
@@ -299,6 +301,18 @@ describe("POST /api/inspirations", () => {
     expect(writtenRows[0]!.source).toBe("app");
   });
 
+  it("records the door a save came through, and refuses one it does not know", async () => {
+    const { db, writtenRows } = fakeDatabase();
+    const app = appFor(sessionFor(humanProfileId, "human"), db);
+    const post = (body: unknown) => app.request("/api/inspirations", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+    expect((await post({ text: "from the share sheet", arrivedVia: "share" })).status).toBe(201);
+    expect(writtenRows[0]!.arrivedVia).toBe("share");
+    expect((await post({ text: "from somewhere", arrivedVia: "carrier pigeon" })).status).toBe(400);
+    expect(writtenRows).toHaveLength(1);
+  });
+
   it("answers a profile in another account as not-found, and writes nothing", async () => {
     // A 403 would confirm the id names a real profile somewhere.
     const { db, writtenRows } = fakeDatabase([
@@ -317,5 +331,27 @@ describe("POST /api/inspirations", () => {
 
     expect(response.status).toBe(404);
     expect(writtenRows).toHaveLength(0);
+  });
+});
+
+/* SECURITY REVIEW, 2026-11-26: the question WAKA asked (onboarding's) is set
+   only by the person's own app session. A model reads it as WAKA's own words,
+   so a standing key must not be able to plant one. */
+describe("the question a save answers", () => {
+  const post = async (session: AuthenticatedSession) => {
+    const { db, writtenRows } = fakeDatabase([{ id: humanProfileId, accountId }]);
+    const app = appFor(session, db);
+    const response = await app.request("/api/inspirations", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: "My friend asked why I stay.", prompt: "Tell me about a conversation you keep thinking about" }) });
+    return { response, writtenRows };
+  };
+  it("keeps it from the person's own session", async () => {
+    const { writtenRows } = await post(sessionFor(humanProfileId, "human"));
+    expect(writtenRows[0]?.prompt).toBe("Tell me about a conversation you keep thinking about");
+  });
+  it("drops it from a standing key", async () => {
+    const { writtenRows } = await post({ ...sessionFor(humanProfileId, "human"), sessionId: "keeper-key:00000000-0000-4000-8000-0000000000aa", keyScoped: true });
+    expect(writtenRows[0], "the key's save was not written").toBeTruthy();
+    expect(writtenRows[0]!.prompt, "a key set the question WAKA asked").toBeUndefined();
   });
 });

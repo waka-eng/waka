@@ -1,6 +1,6 @@
 /**
  * The reading report: per persona, per criterion, averages, the readings
- * themselves and every failure (goal: tools/eval/README.md).
+ * themselves and every failure (goal: docs/goals/wow-insights.md).
  *
  * Pure: given judged runs it returns numbers and markdown, so the unit suite
  * pins the arithmetic without a model or a database.
