@@ -166,6 +166,9 @@ export function renderScale(w: number, h: number): number {
  */
 const ZOOM_SETTLE_MS = 160;
 
+/** How often the screen's ratio is read, in case no event says it moved. */
+const RATIO_POLL_MS = 1000;
+
 /**
  * Calls `onChange` once the visual viewport has SETTLED on a different zoom
  * step — or, unless `height` is false, a different visible height — and
@@ -236,11 +239,23 @@ export function onViewportSettle(onChange: () => void, { height = true }: { heig
   function onRatio() { watchRatio(); settle(); }
   watchRatio();
   const onShown = () => { if (!document.hidden) settle(); };
+  /* AND THE RATIO IS ASKED, NOT ONLY LISTENED FOR (founder's iPhone,
+     2026-12-14, after the query and the page-shown asks above had shipped:
+     "why character in home still blurry when its fine in principles"). The
+     principles page's creature, a canvas made later on the same phone, was
+     drawn at 3, so by then the ratio read 3; the world, sized at 1, never
+     heard it change. Whatever the web view does or does not fire, reading
+     one number a second cannot miss it. Only while the page is shown, and
+     only a ratio that moved asks for a settle. */
+  const poll = window.setInterval(() => {
+    if (!document.hidden && window.devicePixelRatio !== last.ratio) settle();
+  }, RATIO_POLL_MS);
   vv.addEventListener("resize", settle);
   document.addEventListener("visibilitychange", onShown);
   window.addEventListener("pageshow", settle);
   return () => {
     window.clearTimeout(timer);
+    window.clearInterval(poll);
     vv.removeEventListener("resize", settle);
     ratioQuery?.removeEventListener?.("change", onRatio);
     document.removeEventListener("visibilitychange", onShown);

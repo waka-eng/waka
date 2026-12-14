@@ -416,7 +416,10 @@ it('keeps ordinary prompt bytes and limits only the first-mode parser',()=>{
   // Changed on purpose 2026-11-28 (phase 5): the person's own nouns, no horoscope, no dashes.
   // Changed on purpose 2026-12-06 (audit P0-5): a grounded trade-off replaces the blanket ban.
   // Changed on purpose 2026-12-09 (goal principles-as-context): a criticized choice supports its opposite.
-  expect(createHash('sha256').update(PRINCIPLE_DISTILL_SYSTEM_INSTRUCTION).digest('hex')).toBe('6c76cfacecf52672503a0017aa26a7fe3ed564348699c91a5f089d9b2b539561');
+  // Changed on purpose 2026-12-13 (docs/craft/stronger-principles.md): an obligation is not a choice; a choice still being made is not written as settled.
+  expect(createHash('sha256').update(PRINCIPLE_DISTILL_SYSTEM_INSTRUCTION).digest('hex')).toBe('fe3b617f70e94b092faa4a8dfa890fbd55f696446098b2fd71dd2b4e0aa90117');
+  expect(PRINCIPLE_DISTILL_SYSTEM_INSTRUCTION).toContain('An obligation is not a choice either');
+  expect(principleDistillInstruction({preferredLocale:"en-US",firstPrinciple:true})).toContain('An obligation is not their default either');
   expect(principleDistillInstruction({preferredLocale:"en-US",firstPrinciple:true})).toContain('A Top of Mind reading is not required');
   expect(principleDistillInstruction({preferredLocale:"en-US",firstPrinciple:true,ordinaryAvailable:true})).toContain('Prefer an ordinary candidate');
   const ordinary=candidate(['a','b','c']),pair=candidate(['a','b']);

@@ -120,3 +120,34 @@ it('draws the re-measured world at rest rather than leaving the stretched pictur
   const sky = readFileSync(join('src', 'components', 'TimelessSky.tsx'), 'utf8');
   expect(sky, 'the sky does not hear a ratio change').toContain('onViewportSettle(');
 });
+
+/* FOUNDER'S iPHONE, 2026-12-14, with the query and the page-shown asks
+   shipped: "why character in home still blurry when its fine in principles".
+   The web view moved its ratio and fired neither, so the ratio is also read
+   on a clock — and the film over the world follows the palette it came from. */
+it('notices a ratio that moved with no event at all, once, and not while hidden', () => {
+  standUpRatio(1);
+  const measure = vi.fn();
+  const off = onViewportSettle(measure, { height: false });
+  vi.advanceTimersByTime(3000);
+  expect(measure, 'nothing moved and the clock re-measured').not.toHaveBeenCalled();
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+  (window as { devicePixelRatio: number }).devicePixelRatio = 3;
+  vi.advanceTimersByTime(3000);
+  expect(measure, 'a hidden page re-measured').not.toHaveBeenCalled();
+  Reflect.deleteProperty(document, 'hidden');
+  vi.advanceTimersByTime(3000);
+  expect(measure, 'the ratio went 1 -> 3 silently and nothing re-measured').toHaveBeenCalledTimes(1);
+  off();
+  (window as { devicePixelRatio: number }).devicePixelRatio = 2;
+  vi.advanceTimersByTime(3000);
+  expect(measure, 'the clock outlived its unsubscribe').toHaveBeenCalledTimes(1);
+});
+
+it('lays the film again when the world re-bakes its palette at a new ratio', () => {
+  const home = readFileSync(join('src', 'pages', 'Home.tsx'), 'utf8');
+  const effect = home.slice(home.indexOf('const pal = buildPalette(root, dpr, ctx2d);'));
+  const body = effect.slice(0, effect.indexOf('}, []);'));
+  expect(body, 'the film is laid once and never follows the palette').toMatch(/onViewportSettle\([\s\S]*layFilm\(paletteRef\.current/);
+  expect(body, 'the settle listener is never removed').toMatch(/return \(\) => \{ off\(\);/);
+});
