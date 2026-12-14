@@ -76,6 +76,7 @@ import {
   clearOnboardingExit,
   leaveOnboardingFor,
   ONBOARDING_QUESTIONS,
+  introSeenBeforeAccount,
   onboardingStep,
   readOnboardingMarker,
   writeOnboardingMarker,
@@ -115,6 +116,12 @@ type Phase =
   | { kind: "keepFailed" }
   | OnboardingStep
   | { kind: "reveal"; reading: string };
+
+/* The browser's marker, with the intro passed before the account existed
+   (`markIntroSeenBeforeAccount`) counted as seen, so it is not shown twice. */
+function markerNow(accountId: string | null): ReturnType<typeof readOnboardingMarker> {
+  return { ...readOnboardingMarker(accountId), ...(introSeenBeforeAccount() ? { introSeen: true } : {}) };
+}
 
 export default function OnboardingPage(): JSX.Element {
   const { account, profile, updateProfile, logout } = useAuth();
@@ -172,7 +179,12 @@ export default function OnboardingPage(): JSX.Element {
     setPhase({ kind: "loading" });
     void (async () => {
       const keep = skipHeld.current ? null : currentKeep();
-      if (keep && !heldCount()) endKeep();
+      if (keep && !heldCount()) {
+        endKeep();
+        /* An account that already existed, met from the account screen
+           (Sign in instead, Google that already had a WAKA): home. */
+        if (account?.onboardingCompletedAt) { leaveHome(); return; }
+      }
       else if (keep) {
         /* the action has not answered yet: its answer re-runs this */
         /* the app's own Google sheet answers by a deep link; MobileShell binds
@@ -192,7 +204,7 @@ export default function OnboardingPage(): JSX.Element {
       const snapshot = await fetchInspirationSnapshot(profileId, controller.signal);
       if (controller.signal.aborted) return;
       savedCount.current = snapshot.total;
-      setPhase(onboardingStep({ saved: snapshot.total, marker: readOnboardingMarker(accountId), hasName: Boolean(profile?.name.trim()) }));
+      setPhase(onboardingStep({ saved: snapshot.total, marker: markerNow(accountId), hasName: Boolean(profile?.name.trim()) }));
     })().catch(() => { if (!controller.signal.aborted) setPhase({ kind: "unreachable" }); });
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -318,7 +330,7 @@ export default function OnboardingPage(): JSX.Element {
        coming back; a browser that keeps nothing (private mode, blocked site
        data) would read "not named" straight back and ask the name forever —
        and onboarding is mandatory, so that is a person stuck at the door. */
-    return <NameStep kept={kept} onNamed={() => setPhase(onboardingStep({ saved: savedCount.current, marker: { ...readOnboardingMarker(accountId), named: true }, hasName: true }))} />;
+    return <NameStep kept={kept} onNamed={() => setPhase(onboardingStep({ saved: savedCount.current, marker: { ...markerNow(accountId), named: true }, hasName: true }))} />;
   }
   if (phase.kind === "intro") {
     return <OnboardingIntro locale={locale} onDone={() => { if (!preview) writeOnboardingMarker(accountId, { introSeen: true }); setPhase({ kind: "question", index: 0 }); }} />;

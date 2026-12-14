@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
 /**
- * ONBOARDING FIRST, SIGN UP AS ITS LAST BEAT (founder, 2026-11-30).
+ * THE INTRO, THEN THE ACCOUNT, THEN THE FIRST SAVES (founder, 2026-12-14,
+ * reversing 2026-11-30's "sign up as its last beat").
  *
  * A signed-out visitor lands on onboarding's first screen, whose quiet foot
- * line is the only way to the sign-in beat. The three answers are held in
- * this page's memory only (`lib/onboarding-answers.ts`): nothing is stored
- * on the device or sent before an account exists. The remember beat's
- * account actions never navigate the page away (email in-page, Google and
- * Apple in a popup), and the answers go up exactly once, only to the account
- * that action returned.
+ * line is the only way to the sign-in beat. Passing the intro leads straight
+ * to the account screen: no question is asked and nothing is saved, held or
+ * sent before an account exists. The account actions never navigate the
+ * page away (email in-page, Google and Apple in a popup). Once the account
+ * exists the signed-in onboarding asks the name, then the first question,
+ * without showing the intro a second time.
  *
  * WHAT THIS MOCKS, AND WHY: `lib/api`, the layer under the pages (no
  * server); `lib/first-read`, the model's first reading (no model; it never
@@ -28,7 +29,7 @@ import { RequireAuth } from "../src/components/RequireAuth";
 import { Welcome } from "../src/components/onboarding/Welcome";
 import { ApiError, createInspiration, fetchCurrentViewer, fetchInspirationSnapshot, login, signup, updateAuthProfile, type ApiViewer } from "../src/lib/api";
 import { AuthProvider, useAuth } from "../src/lib/auth-context";
-import { currentKeep, discardHeldAnswers, heldAnswers, heldCount, holdAnswer, keepFor } from "../src/lib/onboarding-answers";
+import { currentKeep, discardHeldAnswers, heldCount, keepFor } from "../src/lib/onboarding-answers";
 import LoginPage from "../src/pages/Login";
 import OnboardingPage from "../src/pages/Onboarding";
 import { OnboardingQuestion } from "../src/components/onboarding/OnboardingQuestion";
@@ -141,12 +142,23 @@ function setField(selector: string, value: string): void {
   const proto = node instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
   act(() => { Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(node, value); node.dispatchEvent(new Event("input", { bubbles: true })); });
 }
-function holdThree(): void {
-  for (let index = 0; index < 3; index += 1) {
-    holdAnswer({ index, requestId: `00000000-0000-4000-8000-00000000000${index}`, text: `answer ${index + 1}`, prompt: `question ${index + 1}`, media: [] });
-  }
-}
 const sentRequestIds = () => vi.mocked(createInspiration).mock.calls.map(([, options]) => options?.requestId);
+const ACCOUNT_ASK = "First, make your WAKA.";
+/* from the first screen through the intro to the account screen */
+async function toAccount(path = "/onboarding"): Promise<HTMLDivElement> {
+  const page = await render(path);
+  await press("Begin");
+  await press("Skip");
+  await settle(400);
+  return page;
+}
+/* the signed-in onboarding's name, then on */
+async function name(page: HTMLDivElement): Promise<void> {
+  setField('input[name="name"]', "Mina");
+  await act(async () => { page.querySelector<HTMLFormElement>(".onb-name-form")!.requestSubmit(); });
+  await flush();
+  await settle(400);
+}
 
 beforeEach(async () => {
   window.localStorage.clear();
@@ -213,57 +225,29 @@ describe("a signed-out visitor", () => {
     expect(skip.previousElementSibling?.textContent).toBe("Next");
   });
 
-  it("answers without an account: the answer is held on the device and nothing is sent", async () => {
-    const page = await render("/onboarding");
-    await press("Begin");
-    await press("Skip");
-    await settle(400);
-    expect(page.textContent).toContain("Tell me one thing that’s stuck with you lately.");
-    await press("Save an inspiration");
-    setField("textarea", "The garden is a letter to next spring.");
-    await press("Save");
-    await settle(2200);
+  it("passes the intro straight to the account screen: no question, nothing saved or held", async () => {
+    const page = await toAccount();
+    expect(page.querySelector("h1")?.textContent).toBe(ACCOUNT_ASK);
+    expect(page.textContent).not.toContain("Tell me one thing that’s stuck with you lately.");
+    expect(page.querySelector("textarea")).toBeNull();
     expect(createInspiration).not.toHaveBeenCalled();
     expect(signup).not.toHaveBeenCalled();
-    const held = heldAnswers();
-    expect(held.map((row) => [row.index, row.text, row.prompt])).toEqual([[0, "The garden is a letter to next spring.", "Tell me one thing that’s stuck with you lately."]]);
-    expect(page.textContent).toContain("Tell me about a conversation you keep thinking about.");
+    expect(heldCount()).toBe(0);
+    /* the only thing kept is that the intro was seen, in this tab's session */
+    expect(Object.keys(window.localStorage)).toEqual([]);
+    expect(Object.entries(window.sessionStorage)).toEqual([["waka.onboarding.intro-before-account", "1"]]);
   });
 
-  it("comes back to the next question in the same page; a reload (a fresh page) starts fresh", async () => {
-    holdAnswer({ index: 0, requestId: "00000000-0000-4000-8000-000000000000", text: "first", prompt: "question 1", media: [] });
-    const page = await render("/onboarding");
-    await settle(400);
-    expect(page.textContent).toContain("Tell me about a conversation you keep thinking about.");
-    /* nothing of it is anywhere a reload could find it */
-    expect(Object.keys(window.localStorage).filter((key) => key.includes("held"))).toEqual([]);
-    expect(Object.keys(window.sessionStorage).filter((key) => key.includes("held"))).toEqual([]);
-    vi.resetModules();
-    const fresh = await import("../src/lib/onboarding-answers");
-    expect(fresh.heldCount()).toBe(0);
-  });
-
-  it("after the third answer asks to remember; Not now lets the answers go and returns to the first screen", async () => {
-    holdThree();
-    const page = await render("/onboarding");
-    await settle(400);
-    expect(page.textContent).toContain("Want me to remember this?");
-    expect(page.textContent).toContain("I’ll let these go for now.");
+  it("Not now on the account screen returns to the first screen", async () => {
+    const page = await toAccount();
+    expect(page.textContent).toContain("Nothing is kept until you make one.");
     await press("Not now");
     await settle(300);
     expect(page.textContent).toContain("Hi. I’m WAKA.");
-    expect(heldCount()).toBe(0);
-  });
-
-  it("opening the ordinary sign-in beat lets the answers go", async () => {
-    holdThree();
-    await render("/login");
-    await settle(100);
-    expect(heldCount()).toBe(0);
   });
 });
 
-describe("making the account on remember keeps the answers, exactly once", () => {
+describe("making the account, then the first saves", () => {
   async function signUpByEmail(page: HTMLDivElement): Promise<void> {
     await press("Use email and password");
     setField('input[name="email"]', "mina@example.test");
@@ -273,111 +257,43 @@ describe("making the account on remember keeps the answers, exactly once", () =>
     await settle(300);
   }
 
-  it("signs up by email in the page, uploads the three by their own ids to that account, then asks the name", async () => {
-    holdThree();
+  it("signs up by email in the page, then asks the name and the first question, without the intro again", async () => {
     vi.mocked(signup).mockImplementation(async () => { current = viewer(); return current; });
-    const page = await render("/onboarding");
-    await settle(400);
+    const page = await toAccount();
     await signUpByEmail(page);
 
     expect(signup).toHaveBeenCalledOnce();
-    expect(sentRequestIds()).toEqual(["00000000-0000-4000-8000-000000000000", "00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"]);
-    expect(vi.mocked(createInspiration).mock.calls.map(([input, options]) => [input.prompt, options?.profile])).toEqual([["question 1", "prof-1"], ["question 2", "prof-1"], ["question 3", "prof-1"]]);
-    expect(heldCount()).toBe(0);
+    expect(createInspiration).not.toHaveBeenCalled();
     expect(currentKeep()).toBeNull();
-    expect(page.querySelector("#onboarding-title")?.textContent).toBe("I’ll remember. What should I call you?");
-    unmount();
-    await render("/onboarding");
-    await settle(300);
-    expect(createInspiration).toHaveBeenCalledTimes(3);
+    expect(page.querySelector("#onboarding-title")?.textContent).toBe("What should I call you?");
+    await name(page);
+    expect(page.textContent).toContain("Tell me one thing that’s stuck with you lately.");
+    expect(page.textContent).not.toContain("How many things have you saved and never looked at again?");
     /* nothing of this ever touched IndexedDB */
     expect(indexedDBSeen.open).not.toHaveBeenCalled();
   });
 
-  it("a refused signup ends the keep and keeps the answers in the page", async () => {
-    holdThree();
+  it("a refused signup ends the keep and stays on the account screen", async () => {
     vi.mocked(signup).mockRejectedValue(new ApiError({ status: 409, message: "taken" }));
-    const page = await render("/onboarding");
-    await settle(400);
+    const page = await toAccount();
     await signUpByEmail(page);
     expect(currentKeep()).toBeNull();
     expect(page.textContent).toContain("That email already has a WAKA.");
-    expect(heldCount()).toBe(3);
+    expect(createInspiration).not.toHaveBeenCalled();
   });
 
-  it("Sign in instead signs in in the page and the answers go to that account; it already existed, so home", async () => {
-    holdThree();
+  it("Sign in instead signs in in the page; the account already existed, so home", async () => {
     vi.mocked(signup).mockRejectedValue(new ApiError({ status: 409, message: "taken" }));
     vi.mocked(login).mockImplementation(async () => { current = viewer({ name: "Mina", done: "2026-01-01T00:00:00.000Z" }); return current; });
-    const page = await render("/onboarding");
-    await settle(400);
+    const page = await toAccount();
     await signUpByEmail(page);
     await press("Sign in instead");
     await settle(300);
-    expect(serverSaves.size).toBe(3);
+    expect(createInspiration).not.toHaveBeenCalled();
     expect(page.textContent).toContain("HOME");
   });
 
-  it("a session whose profile is not the one the action returned receives nothing and is told so", async () => {
-    holdThree();
-    keepFor("prof-someone-else");
-    current = viewer({ name: "Mina" });
-    const page = await render("/onboarding");
-    await settle(300);
-    expect(createInspiration).not.toHaveBeenCalled();
-    expect(page.textContent).toContain("Your saves didn’t reach WAKA yet.");
-    await press("Start without these");
-    await settle(300);
-    expect(heldCount()).toBe(0);
-    expect(page.querySelector("#onboarding-title")?.textContent).toBe("What should I call you?");
-  });
-
-  it("a failed upload keeps the answers in the page and a retry finishes with the same ids", async () => {
-    holdThree();
-    keepFor("prof-1");
-    current = viewer({ name: "Mina" });
-    let failOnce = true;
-    const accept = vi.mocked(createInspiration).getMockImplementation()!;
-    vi.mocked(createInspiration).mockImplementation(async (input, options) => {
-      if (options?.requestId?.endsWith("1") && failOnce) { failOnce = false; throw new Error("network"); }
-      return accept(input, options);
-    });
-    const page = await render("/onboarding");
-    await settle(300);
-    expect(page.textContent).toContain("Your saves didn’t reach WAKA yet.");
-    expect(heldCount()).toBe(3);
-    await press("Try again");
-    await settle(300);
-    expect(sentRequestIds()).toEqual([
-      "00000000-0000-4000-8000-000000000000",
-      "00000000-0000-4000-8000-000000000001",
-      "00000000-0000-4000-8000-000000000001",
-      "00000000-0000-4000-8000-000000000002",
-    ]);
-    expect(serverSaves.size).toBe(3);
-    expect(heldCount()).toBe(0);
-    expect(page.textContent).toContain("Thinking…");
-  });
-
-  it("a 409 conflict is never a success: the answer goes under a new id, once", async () => {
-    holdThree();
-    keepFor("prof-1");
-    current = viewer({ name: "Mina" });
-    const accept = vi.mocked(createInspiration).getMockImplementation()!;
-    vi.mocked(createInspiration).mockImplementation(async (input, options) => {
-      if (options?.requestId === "00000000-0000-4000-8000-000000000000") throw new ApiError({ status: 409, code: "save_request_conflict", message: "conflict" });
-      return accept(input, options);
-    });
-    await render("/onboarding");
-    await settle(300);
-    const ids = sentRequestIds();
-    expect(ids).toHaveLength(4);
-    expect(ids[1]).not.toBe("00000000-0000-4000-8000-000000000000");
-    expect(serverSaves.size).toBe(3);
-  });
-
   it("an account that simply signs in (no keep) skips onboarding and receives nothing", async () => {
-    holdThree();
     current = viewer({ name: "Mina", done: "2026-01-01T00:00:00.000Z" });
     const page = await render("/onboarding");
     expect(page.textContent).toContain("HOME");
@@ -385,7 +301,7 @@ describe("making the account on remember keeps the answers, exactly once", () =>
   });
 });
 
-describe("Google and Apple from remember, in a popup", () => {
+describe("Google and Apple from the account screen, in a popup", () => {
   let popupMessage: (data: unknown, origin?: string) => Promise<void>;
   beforeEach(() => {
     /* the page stands in for the popup window, so a message can name it */
@@ -404,29 +320,23 @@ describe("Google and Apple from remember, in a popup", () => {
   };
 
   it("opens each attempt in its own named window", async () => {
-    holdThree();
-    await render("/onboarding");
-    await settle(400);
+    await toAccount();
     await press("Continue with Google");
     expect(String(vi.mocked(window.open).mock.calls[0]![1])).toBe(`waka-auth-${attemptOf()}`);
   });
 
   it("a new attempt clears what the last one came back with; a later arrival of the same error shows again", async () => {
-    holdThree();
-    const page = await render("/onboarding?error=oauth_denied");
-    await settle(400);
+    const page = await toAccount("/onboarding?error=oauth_denied");
     expect(page.querySelector("h1")?.textContent).toBe("That didn’t finish. No problem.");
     await press("Continue with Google");
-    expect(page.querySelector("h1")?.textContent).toBe("Want me to remember this?");
+    expect(page.querySelector("h1")?.textContent).toBe(ACCOUNT_ASK);
     await act(async () => { goTo!("/onboarding?error=oauth_denied"); });
     await settle(200);
     expect(page.querySelector("h1")?.textContent).toBe("That didn’t finish. No problem.");
   });
 
-  it("opens Google in a popup to /auth/done; its message, from this origin and that popup, uploads once to the account", async () => {
-    holdThree();
-    const page = await render("/onboarding");
-    await settle(400);
+  it("opens Google in a popup to /auth/done; its message, from this origin and that popup, reaches the signed-in onboarding once", async () => {
+    const page = await toAccount();
     await press("Continue with Google");
     expect(window.open).toHaveBeenCalledOnce();
     const url = String(vi.mocked(window.open).mock.calls[0]![0]);
@@ -436,18 +346,19 @@ describe("Google and Apple from remember, in a popup", () => {
     current = viewer();
     await popupMessage({ type: "waka-auth-done", attempt: attemptOf() });
     await settle(300);
-    expect(serverSaves.size).toBe(3);
-    expect(vi.mocked(createInspiration).mock.calls.every(([, options]) => options?.profile === "prof-1")).toBe(true);
-    expect(page.querySelector("#onboarding-title")?.textContent).toBe("I’ll remember. What should I call you?");
+    expect(currentKeep()).toBeNull();
+    expect(page.querySelector("#onboarding-title")?.textContent).toBe("What should I call you?");
+    const asked = vi.mocked(fetchCurrentViewer).mock.calls.length;
     await popupMessage({ type: "waka-auth-done", attempt: attemptOf() });
     await settle(100);
-    expect(createInspiration).toHaveBeenCalledTimes(3);
+    expect(vi.mocked(fetchCurrentViewer).mock.calls.length, "a second message for the same attempt asked again").toBe(asked);
+    await name(page);
+    expect(page.textContent).toContain("Tell me one thing that’s stuck with you lately.");
+    expect(createInspiration).not.toHaveBeenCalled();
   });
 
   it("ignores a message from another origin, or for another attempt", async () => {
-    holdThree();
-    const page = await render("/onboarding");
-    await settle(400);
+    const page = await toAccount();
     await press("Continue with Google");
     current = viewer();
     await popupMessage({ type: "waka-auth-done", attempt: attemptOf() }, "https://evil.example");
@@ -455,13 +366,11 @@ describe("Google and Apple from remember, in a popup", () => {
     await settle(200);
     expect(fetchCurrentViewer).toHaveBeenCalledTimes(1);
     expect(createInspiration).not.toHaveBeenCalled();
-    expect(page.textContent).toContain("Want me to remember this?");
+    expect(page.textContent).toContain(ACCOUNT_ASK);
   });
 
   it("a cancelled popup ends the keep and says so; a blocked one says the window closed", async () => {
-    holdThree();
-    const page = await render("/onboarding");
-    await settle(400);
+    const page = await toAccount();
     await press("Continue with Google");
     await popupMessage({ type: "waka-auth-done", attempt: attemptOf(), error: "oauth_denied" });
     expect(currentKeep()).toBeNull();
@@ -469,21 +378,31 @@ describe("Google and Apple from remember, in a popup", () => {
     vi.mocked(window.open).mockReturnValue(null);
     await press("Continue with Google");
     expect(page.textContent).toContain("The sign-in window closed. Try again.");
-    expect(heldCount()).toBe(3);
   });
 });
 
 describe("an account made but not yet answering", () => {
-  it("shows the choices on onboarding, and Try again asks for the session again, then uploads", async () => {
-    holdThree();
+  it("shows the choices on onboarding, and Try again asks for the session again, then asks the name", async () => {
     keepFor("prof-1");
     const page = await render("/onboarding");
     await settle(200);
-    expect(page.textContent).toContain("Your saves didn’t reach WAKA yet.");
+    expect(page.textContent).toContain("WAKA couldn’t confirm your account yet.");
     current = viewer();
     await press("Try again");
     await settle(400);
-    expect(serverSaves.size).toBe(3);
+    expect(currentKeep()).toBeNull();
+    expect(createInspiration).not.toHaveBeenCalled();
+    expect(page.querySelector("#onboarding-title")?.textContent).toBe("What should I call you?");
+  });
+
+  it("Start over ends the keep and returns to the first screen", async () => {
+    keepFor("prof-1");
+    const page = await render("/onboarding");
+    await settle(200);
+    await press("Start over");
+    await settle(200);
+    expect(currentKeep()).toBeNull();
+    expect(page.textContent).toContain("Hi. I’m WAKA.");
   });
 });
 
@@ -501,11 +420,9 @@ describe("the popup's soft close and late answers", () => {
   };
 
   it("a popup that reads closed is not called closed until three seconds pass with no answer, and a late answer still counts", async () => {
-    holdThree();
     const severed = { closed: true } as unknown as Window;
     vi.spyOn(window, "open").mockReturnValue(severed);
-    const page = await render("/onboarding");
-    await settle(400);
+    const page = await toAccount();
     await press("Continue with Google");
     await settle(1200);
     expect(page.textContent).not.toContain("The sign-in window closed.");
@@ -514,14 +431,12 @@ describe("the popup's soft close and late answers", () => {
     current = viewer();
     await broadcast({ type: "waka-auth-done", attempt: attempts()[0] });
     await settle(300);
-    expect(serverSaves.size).toBe(3);
+    expect(page.querySelector("#onboarding-title")?.textContent).toBe("What should I call you?");
   }, 15_000);
 
   it("an earlier attempt's answer is still taken after a new attempt starts", async () => {
-    holdThree();
     vi.spyOn(window, "open").mockReturnValue({ closed: false } as unknown as Window);
-    await render("/onboarding");
-    await settle(400);
+    const page = await toAccount();
     await press("Continue with Google");
     await press("Continue with Google");
     const [first, second] = attempts();
@@ -529,7 +444,7 @@ describe("the popup's soft close and late answers", () => {
     current = viewer();
     await broadcast({ type: "waka-auth-done", attempt: first });
     await settle(300);
-    expect(serverSaves.size).toBe(3);
+    expect(page.querySelector("#onboarding-title")?.textContent).toBe("What should I call you?");
   });
 });
 
