@@ -7,9 +7,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { contextQuestions } from '../../test/fixtures/wow-personas/context-questions.js';
-import { personas } from '../../test/fixtures/wow-personas/index.js';
+import { personas, saveWords } from '../../test/fixtures/wow-personas/index.js';
 import {
-  answerPrompt, judgePrompt, pairOutcome, parseAnswer, parseWinner, principlesBesideRelevantSaves, principlesBesideSaves, rawSavesContext, relevantSavesContext, summarizeContext,
+  answerPrompt, judgePrompt, parsePortrait, portraitPrompt, PORTRAIT_MAX_CHARS, pairOutcome, parseAnswer, parseWinner, principlesBesideRelevantSaves, principlesBesideSaves, rawSavesContext, relevantSavesContext, summarizeContext,
   renderContextReport, talkContext, talkSavesContext,
   type ComparisonResult, ContextReplyError,
 } from './context-eval.js';
@@ -147,5 +147,23 @@ describe("the report shows what Talk read", () => {
     const report = renderContextReport({ label: 't' }, [run], [], summarizeContext([], 1));
     expect(report).toContain('What Talk read: 1 principle(s), 0 on their mind, 1 save(s)');
     expect(report).toContain('- the old hull');
+  });
+});
+
+describe('the portrait (Phase 7c)', () => {
+  it('reads every save oldest first, fenced, and never the truths', () => {
+    const maren = personas.find(persona => persona.id === 'maren')!;
+    const dated = maren.saves.map(save => ({ at: save.at, words: saveWords(save) }));
+    const prompt = portraitPrompt([...dated].reverse());
+    const days = [...prompt.user.matchAll(/^- (\d{4}-\d{2}-\d{2}):/gmu)].map(match => match[1]!);
+    expect(days).toHaveLength(dated.length);
+    expect([...days].sort()).toEqual(days);
+    for (const truth of maren.truths) expect(prompt.user).not.toContain(truth.claim);
+    expect(prompt.system).toContain('never pick a side');
+  });
+  it('keeps a portrait within its length and refuses an empty one', () => {
+    expect(parsePortrait({ portrait: ` ${'a'.repeat(2000)} ` })).toHaveLength(PORTRAIT_MAX_CHARS);
+    expect(() => parsePortrait({ portrait: '  ' })).toThrow();
+    expect(() => parsePortrait({ answer: 'x' })).toThrow();
   });
 });
