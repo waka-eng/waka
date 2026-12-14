@@ -338,7 +338,8 @@
   text-align: left;
 }
 .onb-choice--field > span { overflow: hidden; text-overflow: ellipsis; }
-.onb-choice--field:hover, .onb-choice--field:focus-visible { color: var(--onb-white); }
+.onb-choice--field:focus-visible { color: var(--onb-white); }
+@media (hover: hover) { .onb-choice--field:hover { color: var(--onb-white); } }
 .onb-choice--glyph { flex: none; width: 48px; }
 
 .onb-hint { margin: 0 0 var(--sp-8); font-size: var(--t-ui); line-height: 1.4; color: var(--onb-ink-soft); text-align: center; }
@@ -582,11 +583,11 @@
 }
 .onb .onb-peb--lit,
 .onb .onb-unfold .btn-primary { background: var(--onb-peb-lit); box-shadow: var(--onb-peb-lit-rim); }
-.onb .onb-peb:hover:not(:disabled), .onb .onb-unfold .btn-primary:hover:not(:disabled) { box-shadow: var(--onb-peb-lit-rim); }
+@media (hover: hover) { .onb .onb-peb:hover:not(:disabled), .onb .onb-unfold .btn-primary:hover:not(:disabled) { box-shadow: var(--onb-peb-lit-rim); } }
 .onb .onb-peb:disabled, .onb .onb-unfold .btn-primary:disabled { color: var(--onb-ink-faint); cursor: default; }
 /* Apple's own style: white, its black logo and words, nothing recoloured. */
 .onb .onb-peb--apple { background: #ffffff; color: #000000; font-weight: 500; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); }
-.onb .onb-peb--apple:hover:not(:disabled) { box-shadow: 0 0 30px rgba(243, 236, 223, 0.16), 0 12px 32px rgba(0, 0, 0, 0.35); }
+@media (hover: hover) { .onb .onb-peb--apple:hover:not(:disabled) { box-shadow: 0 0 30px rgba(243, 236, 223, 0.16), 0 12px 32px rgba(0, 0, 0, 0.35); } }
 .onb .onb-peb .btn-apple__icon { width: 17px; height: 20px; }
 .onb .onb-peb svg { flex: none; }
 /* A quiet line: plain words, never underlined, never filled. */
@@ -595,13 +596,14 @@
   color: var(--onb-quiet-ink); font-family: Jost, Pretendard, sans-serif; font-size: var(--t-body); line-height: 1.2;
   text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
 }
-.onb .onb-quiet:hover:not(:disabled), .onb .onb-quiet:focus-visible { color: var(--onb-white); }
+.onb .onb-quiet:focus-visible { color: var(--onb-white); }
+@media (hover: hover) { .onb .onb-quiet:hover:not(:disabled) { color: var(--onb-white); } }
 .onb .onb-quiet--gone { visibility: hidden; }
 .onb .onb-text-act {
   height: 44px; padding: 0 var(--sp-12); border: 0; border-radius: 999px; background: none;
   color: var(--onb-quiet-ink); font-size: var(--t-body); cursor: pointer; white-space: nowrap;
 }
-.onb .onb-text-act:hover:not(:disabled) { color: var(--onb-white); }
+@media (hover: hover) { .onb .onb-text-act:hover:not(:disabled) { color: var(--onb-white); } }
 .onb .onb-photo-remove { align-self: center; margin-top: var(--sp-4); }
 
 /* ─── the first screen: hello, language, the foot ───────────────────── */
@@ -642,12 +644,19 @@
 .onb-ways-one { display: contents; }
 .onb-ways .form-error { margin: 0; color: var(--onb-ink); font-size: var(--t-body); text-align: center; background: none; border: 0; padding: 0; }
 .onb-ways .waka-settings-note { margin: 0; color: var(--onb-ink-soft); font-size: var(--t-ui); text-align: center; }
-.onb-not-now { display: flex; flex-direction: column; align-items: center; }
-.onb-not-now .onb-quiet { min-height: 36px; }
-.onb-not-now-note { font-size: var(--t-meta); line-height: 1.3; color: rgba(239, 233, 222, 0.5); }
-.onb-ways .waka-legal-links { display: flex; justify-content: center; gap: var(--sp-12); font-size: var(--t-meta); }
-.onb-ways .waka-legal-links a { color: rgba(239, 233, 222, 0.45); text-decoration: none; }
-.onb-ways .waka-legal-links a:hover { color: var(--onb-ink); }
+/* A HOVER ONLY WHERE A POINTER HOVERS: on a phone the last tap's spot keeps
+   :hover, and the next screen's link under it was lit as if chosen (the
+   founder's "Terms of Service" in white, 2026-12-14). Every hover in this
+   sheet sits in `@media (hover: hover)`; focus-visible stays outside it. */
+/* THE FOOT IS ONE LADDER (founder, 2026-12-14, "so ugly", Law 4): the pebble,
+   then quiet lines that all wear `.onb-quiet` (no line explains another), then
+   the legal links as one line of fine print, set apart, both the same dim. */
+.onb .onb-ways .waka-legal-links { display: flex; justify-content: center; gap: 0; margin-top: var(--sp-12); font-size: var(--t-meta); }
+.onb .onb-ways .waka-legal-links a,
+.onb .onb-ways .waka-legal-links a:visited { min-height: 32px; padding: 0 var(--sp-4); color: rgba(239, 233, 222, 0.4); text-decoration: none; }
+.onb .onb-ways .waka-legal-links a + a::before { content: "·"; margin-right: var(--sp-8); color: rgba(239, 233, 222, 0.28); }
+.onb .onb-ways .waka-legal-links a:focus-visible { color: var(--onb-ink); }
+@media (hover: hover) { .onb .onb-ways .waka-legal-links a:hover { color: var(--onb-ink); } }
 /* The fields unfold in place, in the same column. */
 .onb-unfold { display: flex; flex-direction: column; gap: var(--sp-12); }
 .onb-unfold[hidden] { display: none; }

@@ -558,9 +558,13 @@ body .login-shell.waka-door .login-card .waka-legal-links a + a::before {
   margin-right: 8px;
   color: var(--door-faint);
 }
-body .login-shell.waka-door .login-card .waka-legal-links a:hover,
 body .login-shell.waka-door .login-card .waka-legal-links a:focus-visible {
   color: var(--w-ink);
+}
+@media (hover: hover) {
+  body .login-shell.waka-door .login-card .waka-legal-links a:hover {
+    color: var(--w-ink);
+  }
 }
 
 /* ---------- a wider window ---------- */

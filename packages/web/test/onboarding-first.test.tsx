@@ -240,7 +240,7 @@ describe("a signed-out visitor", () => {
 
   it("Not now on the account screen returns to the first screen", async () => {
     const page = await toAccount();
-    expect(page.textContent).toContain("Nothing is kept until you make one.");
+    expect(page.textContent).not.toContain("Nothing is kept until you make one."); /* Law 4: Not now explains nothing */
     await press("Not now");
     await settle(300);
     expect(page.textContent).toContain("Hi. I’m WAKA.");
