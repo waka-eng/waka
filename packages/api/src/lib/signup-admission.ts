@@ -13,7 +13,10 @@ export type SignupFlow='password'|'google'|'apple'|'guest';
  * to the round trip (`bindOAuthSignup`) before it can make an account. */
 export type OAuthSignupFlow='google'|'apple';
 const oauthFlow=(flow:SignupFlow):flow is OAuthSignupFlow=>flow==='google'||flow==='apple';
-export type SignupConfig={mode:'off'|'closed'}|{mode:'turnstile';stage:string;origin:string;hostname:string;siteKey:string;secret:string;signing:string;limits:{verifyHour:number;verifyDay:number;createHour:number;createDay:number;guestVerifyHour:number;guestVerifyDay:number;guestCreateHour:number;guestCreateDay:number}};
+/** Production without a challenge: one rolling hourly ceiling on new-account
+ * creation starts, shared by every account flow. */
+type HourlyCreationConfig={stage:'production';limits:{createHour:number}};
+export type SignupConfig={mode:'off';creation?:HourlyCreationConfig}|{mode:'closed'}|{mode:'turnstile';stage:string;origin:string;hostname:string;siteKey:string;secret:string;signing:string;limits:{verifyHour:number;verifyDay:number;createHour:number;createDay:number;guestVerifyHour:number;guestVerifyDay:number;guestCreateHour:number;guestCreateDay:number}};
 const ENDPOINT='https://challenges.cloudflare.com/turnstile/v0/siteverify';
 const TTL=300,LOCK='waka.signup-admission.v1';
 const digest=(value:string)=>createHash('sha256').update(value).digest('hex');
@@ -31,6 +34,14 @@ export function signupConfiguration(env:Record<string,string|undefined>=process.
   if(stage!==undefined&&!['development','dev','production','local','test'].includes(stage))return {mode:'closed'};
   if(env.NODE_ENV==='production'&&!app&&!['development','dev','local','test'].includes(stage??''))return {mode:'closed'};
   if((mode===undefined||mode==='off')&&stage!=='production'&&app?.stage!=='production')return {mode:'off'};
+  const read=(name:string,fallback:number,max:number)=>{const raw=env[name];if(raw===undefined)return fallback;if(!/^[1-9]\d*$/.test(raw))throw 0;const n=Number(raw);if(!Number.isSafeInteger(n)||n>max)throw 0;return n;};
+  if (mode === 'off' && stage === 'production') {
+   if (app?.stage !== 'production' || env.PUBLIC_WEB_URL !== 'https://waka.im' ||
+       ['WAKA_TURNSTILE_SECRET', 'WAKA_TURNSTILE_SITE_KEY', 'SST_RESOURCE_TurnstileSecret'].some(key => env[key] !== undefined)) {
+    return { mode: 'closed' };
+   }
+   return { mode: 'off', creation: { stage, limits: { createHour: read('WAKA_SIGNUP_CREATE_HOUR',50,50) } } };
+  }
   if(mode!=='turnstile')return {mode:'closed'};
   const origin={development:'https://dev.waka.im',dev:'https://dev.waka.im',production:'https://waka.im'}[stage??''];
   const url=new URL(env.PUBLIC_WEB_URL??'');
@@ -39,7 +50,6 @@ export function signupConfiguration(env:Record<string,string|undefined>=process.
   if(!/^[\x21-\x7e]{10,256}$/.test(siteKey)||!/^[\x21-\x7e]{10,256}$/.test(secret)||!signing)return {mode:'closed'};
   // Official public testing keys are never an activation path in production.
   if(stage==='production'&&(/^[123]x0/.test(siteKey)||/^[123]x0/.test(secret)))return {mode:'closed'};
-  const read=(name:string,fallback:number,max:number)=>{const raw=env[name];if(raw===undefined)return fallback;if(!/^[1-9]\d*$/.test(raw))throw 0;const n=Number(raw);if(!Number.isSafeInteger(n)||n>max)throw 0;return n;};
   const limits={verifyHour:read('WAKA_SIGNUP_VERIFY_HOUR',20,100),verifyDay:read('WAKA_SIGNUP_VERIFY_DAY',100,500),createHour:read('WAKA_SIGNUP_CREATE_HOUR',10,50),createDay:read('WAKA_SIGNUP_CREATE_DAY',50,200),
    /* A first visit (flow 'guest') is counted apart from new accounts: a
       crowd of visitors must never use up the slots a person needs to make
@@ -83,11 +93,18 @@ async function fenced<T>(db:Db,body:(tx:Tx)=>Promise<T>){return db.transaction(a
  const [lock]=await tx.execute<{locked:boolean}>(sql`SELECT pg_try_advisory_xact_lock(hashtextextended(${LOCK},0)) AS locked`);
  if(!lock?.locked)throw new SignupAdmissionError('signup_busy',429,1);return body(tx);
  },{isolationLevel:'read committed'});}
+/** Verification slots never count server reservations (equal digests). */
 async function capacity(tx:Tx,config:Ready,flow:SignupFlow,creation=false){
  const guest=flow==='guest';
- const [n]=await tx.execute<{hour:number;day:number}>(creation?sql`SELECT count(*) FILTER(WHERE creation_started_at>clock_timestamp()-interval '1 hour')::int AS hour,count(*)::int AS day FROM signup_admissions WHERE stage=${config.stage} AND (flow='guest')=${guest} AND creation_started_at>clock_timestamp()-interval '1 day'`:sql`SELECT count(*) FILTER(WHERE created_at>clock_timestamp()-interval '1 hour')::int AS hour,count(*)::int AS day FROM signup_admissions WHERE stage=${config.stage} AND (flow='guest')=${guest} AND created_at>clock_timestamp()-interval '1 day'`);
+ const [n]=await tx.execute<{hour:number;day:number}>(creation?sql`SELECT count(*) FILTER(WHERE creation_started_at>clock_timestamp()-interval '1 hour')::int AS hour,count(*)::int AS day FROM signup_admissions WHERE stage=${config.stage} AND (flow='guest')=${guest} AND creation_started_at>clock_timestamp()-interval '1 day'`:sql`SELECT count(*) FILTER(WHERE created_at>clock_timestamp()-interval '1 hour')::int AS hour,count(*)::int AS day FROM signup_admissions WHERE stage=${config.stage} AND (flow='guest')=${guest} AND created_at>clock_timestamp()-interval '1 day' AND nonce_hash<>token_hash`);
  const l=config.limits,hour=guest?(creation?l.guestCreateHour:l.guestVerifyHour):(creation?l.createHour:l.verifyHour),day=guest?(creation?l.guestCreateDay:l.guestVerifyDay):(creation?l.createDay:l.verifyDay);
  if(!n||n.hour>=hour||n.day>=day)throw new SignupAdmissionError('signup_capacity',429,n&&n.day>=day?86400:3600);
+}
+async function pruneAdmissions(tx:Tx){
+ // Bounded expiry pruning, not a new maintenance job. Retain claims well past
+ // token validity and the longest capacity window; final challenge_ts and
+ // signed nonce expiry also fail closed.
+ await tx.execute(sql`DELETE FROM signup_admissions WHERE nonce_hash IN(SELECT nonce_hash FROM signup_admissions WHERE created_at<clock_timestamp()-interval '7 days' ORDER BY created_at LIMIT 500)`);
 }
 /** No provider retry, including uncertain HTTP. Full response shapes come from
  * fake transports in tests; vendor dummy responses cannot bypass field checks. */
@@ -114,9 +131,7 @@ export async function verifySignupAdmission(c:Context,db:Db,flow:SignupFlow,toke
  if(!proof||proof.nonce!==nonce||typeof token!=='string'||!token||token.length>2048)throw new SignupAdmissionError('signup_verify_required');
  const nonceHash=digest(proof.nonce),tokenHash=digest(token);
  await fenced(db,async tx=>{
-  // Bounded expiry pruning, not a new maintenance job. Retain claims well past
-  // token validity; final challenge_ts and signed nonce expiry also fail closed.
-  await tx.execute(sql`DELETE FROM signup_admissions WHERE nonce_hash IN(SELECT nonce_hash FROM signup_admissions WHERE created_at<clock_timestamp()-interval '7 days' ORDER BY created_at LIMIT 500)`);
+  await pruneAdmissions(tx);
   await capacity(tx,config,flow);
   const rows=await tx.execute(sql`INSERT INTO signup_admissions(nonce_hash,token_hash,stage,flow,state,expires_at) VALUES(${nonceHash},${tokenHash},${config.stage},${flow},'reserved',to_timestamp(${proof.expires})) ON CONFLICT DO NOTHING RETURNING nonce_hash`);
   if(rows.length!==1)throw new SignupAdmissionError('signup_admission_used');
@@ -126,17 +141,38 @@ export async function verifySignupAdmission(c:Context,db:Db,flow:SignupFlow,toke
  if(updated.length!==1||outcome!=='verified')throw new SignupAdmissionError(outcome==='unknown'?'signup_verify_unknown':'signup_verify_failed',outcome==='unknown'?503:403);
  writeCookie(c,config,'grant',flow,proof);return {verified:true};
 }
-export type SignupGrant={config:Ready;proof:Proof;nonceHash:string};
+export type SignupGrant=
+ | {kind:'challenge';config:Ready;proof:Proof;nonceHash:string}
+ | {kind:'server';config:HourlyCreationConfig;nonceHash:string};
+/** Production signup without a challenge still reserves a server-side slot
+ * for every new ACCOUNT. A first visit (flow 'guest') is bounded by its own
+ * guest capacity instead, as it is wherever admission is off. */
+export function serverSignupGrant(config:SignupConfig,flow:SignupFlow):SignupGrant|null{
+ return config.mode==='off'&&config.creation&&flow!=='guest'?{kind:'server',config:config.creation,nonceHash:randomBytes(32).toString('hex')}:null;
+}
 export function readSignupGrant(c:Context,flow:SignupFlow):SignupGrant|null{
- const config=signupConfiguration();if(config.mode==='off')return null;
+ const config=signupConfiguration();if(config.mode==='off')return serverSignupGrant(config,flow);
  const ready=requireReady(config);requireSignupOrigin(c,ready);
  const proof=unpack(ready,'grant',flow,getCookie(c,cookieName('grant',flow)));if(!proof)throw new SignupAdmissionError('signup_verify_required');
- return {config:ready,proof,nonceHash:digest(proof.nonce)};
+ return {kind:'challenge',config:ready,proof,nonceHash:digest(proof.nonce)};
 }
 /** Reserve before bcrypt. A failed/uncertain creation still uses this slot;
  * the grant cannot buy repeated hashing or recreate an ambiguous account. */
 export async function beginSignupCreation(db:Db,grant:SignupGrant|null,flow:SignupFlow){if(!grant)return;
  await fenced(db,async tx=>{
+  if(grant.kind==='server'){
+   const [current]=await tx.execute<{starts:number}>(sql`SELECT count(*)::int AS starts FROM signup_admissions
+     WHERE stage=${grant.config.stage} AND flow<>'guest' AND creation_started_at>clock_timestamp()-interval '1 hour'`);
+   if(!current||current.starts>=grant.config.limits.createHour)throw new SignupAdmissionError('signup_capacity',429,3600);
+   await pruneAdmissions(tx);
+   // Equal digests mark a server reservation in the existing schema. These
+   // rows share the creation ceiling but do not spend Turnstile verify slots.
+   const rows=await tx.execute(sql`INSERT INTO signup_admissions(nonce_hash,token_hash,stage,flow,state,expires_at,creation_started_at)
+     VALUES(${grant.nonceHash},${grant.nonceHash},${grant.config.stage},${flow},'creating',clock_timestamp()+interval '5 minutes',clock_timestamp())
+     ON CONFLICT DO NOTHING RETURNING nonce_hash`);
+   if(rows.length!==1)throw new SignupAdmissionError('signup_admission_used');
+   return;
+  }
   await capacity(tx,grant.config,flow,true);
   const rows=await tx.execute(sql`UPDATE signup_admissions SET state='creating',creation_started_at=clock_timestamp() WHERE nonce_hash=${grant.nonceHash} AND stage=${grant.config.stage} AND flow=${flow} AND state=${oauthFlow(flow)?'oauth_bound':'verified'} AND expires_at>clock_timestamp() AND (${oauthFlow(flow)?'oauth':'direct'}<>'oauth' OR (oauth_state_hash=${grant.proof.oauth?digest(grant.proof.oauth.state):null} AND oauth_pkce_hash=${grant.proof.oauth?digest(grant.proof.oauth.pkce):null})) RETURNING nonce_hash`);
   if(rows.length!==1)throw new SignupAdmissionError('signup_admission_used');
@@ -160,10 +196,10 @@ export async function bindOAuthSignup(c:Context,getDatabase:()=>Db,flow:OAuthSig
 /** Called only on the NEW-account path after verified provider claims. No Origin
  * header exists on a provider redirect; state/PKCE + the signed flow grant are CSRF. */
 export function readOAuthSignupGrant(c:Context,flow:OAuthSignupFlow,state:string,pkce:string):SignupGrant|null{
- const config=signupConfiguration();if(config.mode==='off')return null;
+ const config=signupConfiguration();if(config.mode==='off')return serverSignupGrant(config,flow);
  const ready=requireReady(config),proof=unpack(ready,'grant',flow,getCookie(c,cookieName('grant',flow)));
  if(!proof?.oauth||proof.oauth.state!==mac(ready,'oauth-state',flow,state)||proof.oauth.pkce!==mac(ready,'oauth-pkce',flow,pkce))throw new SignupAdmissionError('signup_verify_required');
- return {config:ready,proof,nonceHash:digest(proof.nonce)};
+ return {kind:'challenge',config:ready,proof,nonceHash:digest(proof.nonce)};
 }
 /** Global capacity lock precedes the admission row and new account/profile locks.
  * No HTTP; consume and identity INSERTs commit or roll back together. */
@@ -171,8 +207,11 @@ export async function consumeSignupAdmission(tx:Tx,grant:SignupGrant|null,flow:S
  await tx.execute(sql`SET LOCAL statement_timeout='2000ms'`);
  await tx.execute(sql`SET LOCAL lock_timeout='100ms'`);
  const [lock]=await tx.execute<{locked:boolean}>(sql`SELECT pg_try_advisory_xact_lock(hashtextextended(${LOCK},0)) AS locked`);if(!lock?.locked)throw new SignupAdmissionError('signup_busy',429,1);
+ const proof=grant.kind==='server'
+  ? sql`nonce_hash=token_hash`
+  : sql`(${oauthFlow(flow)?'oauth':'direct'}<>'oauth' OR (oauth_state_hash=${grant.proof.oauth?digest(grant.proof.oauth.state):null} AND oauth_pkce_hash=${grant.proof.oauth?digest(grant.proof.oauth.pkce):null}))`;
  const rows=await tx.execute(sql`UPDATE signup_admissions SET state='consumed',consumed_at=clock_timestamp(),creation_started_at=coalesce(creation_started_at,clock_timestamp()) WHERE nonce_hash=${grant.nonceHash} AND stage=${grant.config.stage} AND flow=${flow} AND state='creating' AND expires_at>clock_timestamp()
- AND (${oauthFlow(flow)?'oauth':'direct'}<>'oauth' OR (oauth_state_hash=${grant.proof.oauth?digest(grant.proof.oauth.state):null} AND oauth_pkce_hash=${grant.proof.oauth?digest(grant.proof.oauth.pkce):null})) RETURNING nonce_hash`);
+ AND ${proof} RETURNING nonce_hash`);
  if(rows.length!==1)throw new SignupAdmissionError('signup_admission_used');
 }
 export function signupAdmissionResponse(c:Context,error:unknown){
@@ -195,5 +234,7 @@ export function signupAdmissionResponse(c:Context,error:unknown){
  * 'verified', so the same human check can try again. Never for a consumed
  * grant, and only while it is in date. */
 export async function restoreSignupAdmission(db:Db,grant:SignupGrant|null,flow:SignupFlow){if(!grant)return;
+ // A server reservation has no human check to keep: give its slot back.
+ if(grant.kind==='server'){await db.execute(sql`DELETE FROM signup_admissions WHERE nonce_hash=${grant.nonceHash} AND stage=${grant.config.stage} AND flow=${flow} AND state='creating' AND consumed_at IS NULL`);return;}
  await db.execute(sql`UPDATE signup_admissions SET state='verified',creation_started_at=NULL WHERE nonce_hash=${grant.nonceHash} AND stage=${grant.config.stage} AND flow=${flow} AND state='creating' AND consumed_at IS NULL AND expires_at>clock_timestamp()`);
 }
