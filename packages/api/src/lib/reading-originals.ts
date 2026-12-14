@@ -1,6 +1,7 @@
 import {and,eq,inArray,isNull,sql} from 'drizzle-orm';
 import {inspirations,reflections} from '../db/index.js';
 import type {getDb} from './db.js';
+import {ownWords as ownWordsOf} from './first-principle-evidence.js';
 
 export const READING_ORIGINAL_LIMIT=48;
 const partLimit=1200;
@@ -16,7 +17,10 @@ export async function loadOwnedReadingOriginals(
   const originalId = sql`"inspirations"."id"`;
   return db.select({
     id:inspirations.id,kind:inspirations.kind,
-    text:sql<string>`left(${inspirations.text},${partLimit+1})`,
+    /* The person's own words: typed, or spoken in a voice note. Typed text
+       alone hid every voice note from grounding, which then dropped each
+       principle resting on one before it was judged (2026-12-09). */
+    text:sql<string>`left(${ownWordsOf('"inspirations"')},${partLimit+1})`,
     reflections:sql<string[]>`ARRAY(SELECT left(${reflections.answer},${partLimit+1}) FROM ${reflections}
       WHERE ${reflections.profileId}=${profileId}::uuid AND ${reflections.inspirationId}=${originalId}
         AND NOT ${reflections.skipped} AND btrim(${reflections.answer})<>''

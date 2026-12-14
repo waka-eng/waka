@@ -6,6 +6,17 @@ import { parseAppLink } from '../lib/platform/links';
 import { useAuth } from '../lib/auth-context';
 import { AuthorizationCancelled } from '../lib/platform/authorization';
 import { nativeLinkDestination } from '../lib/platform/navigation';
+import { currentKeep, endKeep, keepFor } from '../lib/onboarding-answers';
+
+/** The session was adopted; ask for it a few times (never sleeping after
+    the last try, never past this shell's life). True once it answers. */
+async function refreshWithPatience(refresh: () => Promise<unknown>, stopped: () => boolean, tries = 3): Promise<boolean> {
+  for (let attempt = 0; attempt < tries && !stopped(); attempt += 1) {
+    try { if (await refresh()) return true; } catch { /* asked again below */ }
+    if (attempt < tries - 1) await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+  }
+  return false;
+}
 
 export function MobileShell() {
   const navigate = useNavigate();
@@ -18,6 +29,13 @@ export function MobileShell() {
   useEffect(() => {
     if (!isMobileBuild) return;
     let stopped = false, release: (() => void) | undefined;
+    /* A sign in that did not finish goes back where it started: onboarding's
+       remember beat (its keep ended, its answers kept in memory, the line
+       saying so) when it started there, else the sign-in beat. */
+    const failedTo = (reason: string) => {
+      if (currentKeep()?.state === 'native') { endKeep(); navigation.current(`/onboarding?error=${reason}`); return; }
+      navigation.current(`/login?error=${reason}`);
+    };
     void platformServices().then(async services => {
       const google = await import('../lib/platform/google-sign-in');
       const identity = await services.identity();
@@ -32,21 +50,32 @@ export function MobileShell() {
             void google.hasNativeGoogleSignIn().then(async pending => {
               if (pending) {
                 try {
-                  const destination = await google.completeNativeGoogleSignIn(raw);
-                  await refreshAuth.current();
-                  if (!stopped) navigation.current(destination);
+                  const { destination, profileId } = await google.completeNativeGoogleSignInFor(raw);
+                  /* started on onboarding's remember beat: the answers in
+                     memory go to exactly the profile this exchange signed in
+                     (onboarding compares it with the session, and says so
+                     if they differ). Bound before the session is asked, so
+                     a slow or failed revalidation never ends the keep. */
+                  const fromRemember = currentKeep()?.state === 'native';
+                  if (fromRemember) keepFor(profileId);
+                  await refreshWithPatience(() => refreshAuth.current(), () => stopped);
+                  /* From remember it stays on onboarding whatever the session
+                     said: there the upload runs, or (no session yet) the
+                     choices show with Try again. Never a guarded address,
+                     whose bounce to /login would let the answers go. */
+                  if (!stopped) navigation.current(fromRemember ? '/onboarding' : destination);
                 } catch (error) {
                   await google.cancelNativeGoogleSignIn().catch(() => {});
                   const reason = error instanceof AuthorizationCancelled && error.reason === 'cancelled' ? 'oauth_denied' : 'native_sign_in_failed';
-                  if (!stopped) navigation.current(`/login?error=${reason}`);
+                  if (!stopped) failedTo(reason);
                 }
               } else if (mobileDiagnosticsEnabled && link.searchParams.get('code') === 'synthetic_authorization_code') {
                 navigation.current(`/mobile-check?${new URLSearchParams({ phase: 'callback', callback: raw })}`);
               } else if (!stopped) {
-                navigation.current('/login?error=state_expired');
+                failedTo('state_expired');
               }
             }).catch(() => {
-              if (!stopped) navigation.current('/login?error=native_sign_in_failed');
+              if (!stopped) failedTo('native_sign_in_failed');
             });
             return;
           }

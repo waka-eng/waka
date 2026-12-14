@@ -33,6 +33,7 @@ import { getDb } from "../lib/db.js";
 import { databaseSqlState } from "../lib/error-diagnostics.js";
 import { enqueueTopOfMindRefresh, wakeCommittedBackgroundJobs } from "../lib/queue.js";
 import { supportedLocaleSchema } from "../lib/locales.js";
+import { SEASON_ZONES, type SeasonZone } from "../lib/seasons.js";
 import type { AuthEnv } from "../lib/middleware.js";
 import {
   isPublicHandleTaken,
@@ -184,6 +185,26 @@ export async function preferencesHandler(c: Context<AuthEnv>): Promise<Response>
     account: serializeAccount(identity.account),
     profile: serializeProfile(identity.profile),
   });
+}
+
+/**
+ * PATCH /api/auth/me/season — which way the seasons run where this person is.
+ *
+ * The device works out north, south or none (the tropics) from its own time
+ * zone and sends only that (founder, 2026-12-06: the time zone is never
+ * stored). Echoes then name the season an earlier save was made in
+ * (`lib/seasons.ts`). The account holder's own profile only: an agent
+ * credential has no calendar of its own to report.
+ */
+const seasonSchema = z.object({ seasonZone: z.enum(SEASON_ZONES as [SeasonZone, ...SeasonZone[]]) }).strict();
+export async function seasonHandler(c: Context<AuthEnv>): Promise<Response> {
+  let rawBody: unknown;
+  try { rawBody = await c.req.json(); } catch { return c.json({ error: "Request body must be valid JSON" }, 400); }
+  const parsed = seasonSchema.safeParse(rawBody);
+  if (!parsed.success) return c.json({ error: "Invalid season zone", details: validationDetails(parsed.error) }, 400);
+  await getDb().update(profiles).set({ seasonZone: parsed.data.seasonZone })
+    .where(eq(profiles.id, c.get("session").profile.id));
+  return c.body(null, 204);
 }
 
 /**

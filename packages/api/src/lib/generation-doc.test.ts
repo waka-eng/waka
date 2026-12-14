@@ -19,6 +19,7 @@
  * That is the point.
  */
 
+import { DELETED_KEEP_DAYS } from '../db/index.js';
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,6 +34,7 @@ import * as derivation from "./signal-derivation.js";
 import * as derivationThresholds from "./signal-derivation-thresholds.js";
 import * as synthesis from "./top-of-mind-synthesis.js";
 import * as harness from "./top-of-mind-harness.js";
+import * as distantPairs from "./distant-pairs.js";
 import * as quality from "./top-of-mind-quality.js";
 import * as gemini from "../queue/gemini.js";
 import * as signalRoutes from '../routes/signals.js';
@@ -72,6 +74,8 @@ const MODULES: Record<string, Record<string, unknown>> = {
   // quality gates decide what may be quoted: tuning like any other.
   "top-of-mind-harness.ts": harness,
   "top-of-mind-quality.ts": quality,
+  // Which far-apart saves the writer reads side by side.
+  "distant-pairs.ts": distantPairs,
   "gemini.ts": gemini,
   "inspiration-embeddings.ts": embeddings,
   // What the pipeline is allowed to spend is tuning like any other: the
@@ -159,7 +163,11 @@ describe("docs/generation.md stays true to the code", () => {
     for(const locale of ['en-US','ko-KR'] as const){
       const catalog=JSON.parse(readFileSync(resolve(REPO_ROOT,`packages/web/src/lib/i18n/messages/${locale}.json`),'utf8')) as Record<string,string>;
       for(const [key,value] of Object.entries(catalog)){
-        for(const days of stated(value)){expect(days,`${locale} ${key} states an interval the server does not keep`).toBe(signalRoutes.CLAIM_REASK_DAYS);}
+        /* Trash states its own interval, the 30 days a deleted save is kept
+           (founder, 2026-11-26: "truly gone after 30 days"), held to the
+           server's `DELETED_KEEP_DAYS` the same way. */
+        const kept=key==='worldDeletedKeptFor'?DELETED_KEEP_DAYS:signalRoutes.CLAIM_REASK_DAYS;
+        for(const days of stated(value)){expect(days,`${locale} ${key} states an interval the server does not keep`).toBe(kept);}
       }
     }
   });

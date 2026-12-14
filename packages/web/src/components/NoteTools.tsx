@@ -32,8 +32,8 @@
  * and still saves; it simply cannot take an attachment, which is honest —
  * there is nowhere to put the control.
  */
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { BackChevron } from "./BackChevron";
+import { useEffect, useRef } from "react";
 
 import { PHOTO_ACCEPT } from "../lib/inspiration-photo";
 import { FILE_ACCEPT } from "../lib/api/file-accept";
@@ -43,9 +43,6 @@ import { LiveWord } from "./LiveWord";
 import { clockWords } from "../lib/words";
 import { supportedRecordingType, type useAudioRecording } from "../lib/use-audio-recording";
 import { useDockMenu } from "../lib/use-dock-menu";
-
-/** The id of the saved note's header slot the "⋯" renders into. */
-export const NOTE_ACTIONS_SLOT = "waka-note-actions";
 
 export function NoteTools(props: {
   attaching: boolean;
@@ -70,8 +67,11 @@ export function NoteTools(props: {
   readFailed?: string;
   retryLabel?: string;
   onRetry?: () => void;
-  /** The header menu keeps secondary actions away from Save on every screen. */
+  /** The ⋯ keeps the verbs about the note (share, download, delete) away from Save. */
   moreLabel?: string;
+  /** The way out, in the bar as on the save page (founder, 2026-11-30). */
+  backLabel?: string;
+  onBack?: () => void;
   recordLabel: string;
   /** THE MIC WRITES WORDS when this browser can turn speech into text: the
       same press as the notepad's and a chat's, opening the listening view
@@ -124,6 +124,12 @@ export function NoteTools(props: {
       never kept has nothing yet to show anyone. */
   shareLabel?: string;
   onShare?: () => void;
+  /** Download the original of a picture this note holds. Absent when it
+      holds none. The page shows a picture trimmed; this is the whole file,
+      untouched (founder, 2026-11-27: "Open original image ↗" left the page,
+      and the original stays one press away here). */
+  downloadLabel?: string;
+  onDownload?: () => void;
   /** A chosen photo, OR a finished recording — `SavesOverlay` hands the same
       callback to the recorder, so one destination takes both kinds. That is
       why this component does not sniff the bytes before calling it even
@@ -137,15 +143,6 @@ export function NoteTools(props: {
       rather than edited because the file is under other hands.) */
   onFile: (file: File, door: "photo" | "file") => void;
 }): JSX.Element | null {
-  /* THE SLOT IS FOUND AFTER THE FIRST PAINT, NOT DURING RENDER. `Home`
-     mounts it in the same commit this component first renders in, and the
-     order of two siblings' effects is not something to rely on — so the
-     target is read in an effect and kept in state, which re-renders once
-     with it. A `querySelector` during render would be a one-frame miss on
-     the first open and a correct result on every subsequent one, which is
-     the worst kind of bug to find. */
-  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
-  useEffect(() => { setActionsSlot(document.getElementById(NOTE_ACTIONS_SLOT)); });
   /* AN ARMED DELETE TAKES FOCUS TO ITS CONFIRMATION. The press that armed
      it is gone from the bar (the group becomes the question), so focus
      would otherwise fall to the page; "Delete it anyway" is what a keyboard
@@ -162,9 +159,19 @@ export function NoteTools(props: {
   const menu = <MoreMenu label={props.moreLabel ?? "More"} disabled={props.saving}
     rows={[
       ...(props.onShare && props.shareLabel ? [{ label: props.shareLabel, icon: "share" as const, act: props.onShare }] : []),
+      ...(props.onDownload && props.downloadLabel ? [{ label: props.downloadLabel, icon: "download" as const, act: props.onDownload }] : []),
       { label: props.eraseLabel, icon: "erase" as const, act: props.onErase, disabled: props.eraseDisabled },
     ]} />;
-  const actions = actionsSlot ? createPortal(menu, actionsSlot) : menu;
+  /* BACK THEN SAVE after the tools' rule, the save page's order; the ⋯ is
+     the last of the tools. */
+  const back = props.onBack && props.backLabel ? (
+    <BackChevron label={props.backLabel} className="chat-back-now waka-compose-back" onBack={props.onBack} />
+  ) : null;
+  /* THE ROW (founder, 2026-12-06: "so many ways to go back"): Back is the
+     quiet word on the bar's line, left of the pill, as on a chat, the chats
+     list and the writing page; the pill holds only the note's own presses.
+     An armed delete keeps the whole row to its question, Back included. */
+  const row = (bar: JSX.Element, withBack = true) => <div className="chat-bar waka-note-row">{withBack ? back : null}{bar}</div>;
   /* ═══ AN ARMED DELETE IS THE WHOLE BAR FOR ITS MOMENT ═════════════════
      On an archive with no deleted shelf the first press asks. The question,
      the confirming press and "Not now" are the only three things in the
@@ -194,7 +201,7 @@ export function NoteTools(props: {
     </>
   ) : null;
   if (props.erasePending && props.eraseQuestion) {
-    return (
+    return row(
       <NoteBar className="waka-note-bar--saved"
         tools={<>
           {stopClock}
@@ -206,7 +213,7 @@ export function NoteTools(props: {
         state={<span className="waka-dock-state" role="status">{props.eraseQuestion}</span>}
         action={<button type="button" className="waka-dock-item waka-dock-retry waka-note-bar-action" onClick={props.onCancelErase}>
           {props.cancelEraseLabel}
-        </button>} />
+        </button>} />, false
     );
   }
 
@@ -223,7 +230,7 @@ export function NoteTools(props: {
      alert holds the sentence only; the press is a dock item with the 44px
      floor beside it. */
   if (props.reading || props.readFailed) {
-    return (
+    return row(
       <NoteBar className="waka-note-bar--saved"
         tools={stopClock}
         state={<>
@@ -247,28 +254,14 @@ export function NoteTools(props: {
             {props.retryLabel}
           </button>
         ) : null}
-        {actions}
+        {menu}
         </>} />
     );
   }
   const busy = props.attaching || props.saving;
-  return (
+  return row(
     <NoteBar className="waka-note-bar--saved"
       tools={<>
-      {props.dictate && props.recording.phase === "idle" ? (
-        <button type="button" className="waka-dock-tool" data-listen-mic="" disabled={busy || props.recordDisabled || props.dictate.listening}
-          aria-label={props.recordLabel}
-          onClick={props.dictate.start}><HomeActionIcon kind="record" /></button>
-      ) : supportedRecordingType() ? (
-        props.recording.phase === "idle" ? (
-          <button type="button" className="waka-dock-tool" disabled={busy || props.recordDisabled}
-            aria-label={props.recordLabel}
-            onClick={() => void props.recording.start()}><HomeActionIcon kind="record" /></button>
-        ) : (
-          /* The same Stop and clock the other states keep (above). */
-          stopClock
-        )
-      ) : null}
       {/* ═══ THE PHOTO BECAME ＋, HERE AS ON THE NOTEPAD (2026-10-16) ═════
           Founder: "the bar's PHOTO icon becomes ＋ … two rows: 'Add photo'
           and 'Add file'" — on a new note and on a saved one open in the
@@ -286,8 +279,27 @@ export function NoteTools(props: {
           pages stay one page. */}
       <button type="button" className="waka-dock-tool" aria-label={props.photoLabel}
         disabled={busy || props.recording.phase !== "idle"} onClick={() => photoInput.current?.click()}><HomeActionIcon kind="photo" /></button>
+      {/* THE VOICE AFTER THE PHOTO (2026-11-30), in the notepad's order:
+          Photos first, the order a phone reaches for them. */}
+      {props.dictate && props.recording.phase === "idle" ? (
+        <button type="button" className="waka-dock-tool" data-listen-mic="" disabled={busy || props.recordDisabled || props.dictate.listening}
+          aria-label={props.recordLabel}
+          onClick={props.dictate.start}><HomeActionIcon kind="record" /></button>
+      ) : supportedRecordingType() ? (
+        props.recording.phase === "idle" ? (
+          <button type="button" className="waka-dock-tool" disabled={busy || props.recordDisabled}
+            aria-label={props.recordLabel}
+            onClick={() => void props.recording.start()}><HomeActionIcon kind="record" /></button>
+        ) : (
+          /* The same Stop and clock the other states keep (above). */
+          stopClock
+        )
+      ) : null}
       <button type="button" className="waka-dock-tool" aria-label={props.fileLabel}
         disabled={busy || props.recording.phase !== "idle"} onClick={() => fileInput.current?.click()}><HomeActionIcon kind="file" /></button>
+      {/* THE ⋯ IS THE LAST TOOL, where the save page keeps its own ⋯ on a
+          phone, so the bar reads the same: tools, a rule, Back, Save. */}
+      {menu}
       <input ref={photoInput} type="file" hidden accept={PHOTO_ACCEPT}
         onChange={(event) => { const picked = event.target.files?.[0]; event.target.value = ""; if (picked) props.onFile(picked, "photo"); }} />
       <input ref={fileInput} type="file" hidden accept={FILE_ACCEPT}
@@ -333,9 +345,9 @@ export function NoteTools(props: {
           `saving`", which was a statement about a contract that did not
           exist: the prop was a hand-written dirty check and the claim was
           true of it only by luck. It is a contract now. */
-      action={<button type="button" className="waka-dock-tool waka-dock-tool--keep waka-dock-save waka-note-bar-action"
+      action={<><button type="button" className="waka-dock-tool waka-dock-tool--keep waka-dock-save waka-note-bar-action"
         aria-label={props.keepLabel} disabled={!props.canKeep}
-        onClick={props.onKeep}>{props.saveLabel ?? props.keepLabel}</button>}
+        onClick={props.onKeep}>{props.saveLabel ?? props.keepLabel}</button></>}
       /* ═══ AND THE WAY TO UNDO KEEPING IT, IN THE SAME BAR ══════════════
           Founder: "let's just add delete icon next to the save icon."
 
@@ -375,7 +387,7 @@ export function NoteTools(props: {
       /* the recorder's own problem arrives inside `failed`, already said:
           `recording.error` is a catalogue key and this has no locale (dev,
           #443). An armed delete is its own branch above. */
-      state={<>{actions}{props.failed ? (
+      state={<>{props.failed ? (
         <span className="waka-dock-state" role="alert">{props.failed}</span>
       ) : props.attaching ? (
         <span className="waka-dock-state" role="status">{props.uploading}</span>
@@ -395,7 +407,7 @@ export function NoteTools(props: {
 function MoreMenu(props: {
   label: string;
   disabled?: boolean;
-  rows: Array<{ label: string; icon: "share" | "erase"; act: () => void; disabled?: boolean }>;
+  rows: Array<{ label: string; icon: "share" | "download" | "erase"; act: () => void; disabled?: boolean }>;
 }): JSX.Element {
   const menu = useDockMenu(props.disabled);
   return (

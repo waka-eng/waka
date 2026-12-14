@@ -232,7 +232,7 @@ describe("a surface you can enter has a visible way out, and it costs one press"
   it("has one header and no corners", async () => {
     await open("/days", <Days />);
     expect(host.querySelector(".waka-corners")).toBeNull();
-    expect(exit().getAttribute("aria-label")).toBe("Close");
+    expect(exit().textContent).toBe("Back");
     expect(host.querySelector(".waka-surface-title")?.textContent).toBe("Your days");
   });
 

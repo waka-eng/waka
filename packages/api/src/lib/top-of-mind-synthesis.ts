@@ -49,11 +49,16 @@ import {
   type BackgroundJobResult,
   feedback,
   signalContradictions,
+  inspirations,
 } from "../db/index.js";
 import {embeddingCandidateRules,type EmbeddingIndexPolicy} from "./embedding-policy.js";
+import { readableEmbeddingSpace } from './embedding-provider.js';
+import { loadSignalVectors } from './signal-vectors.js';
+import { centerOnPoolMean, rerankForDistinctness, type PreparedVectors } from './meaning-distinctness.js';
 import { getDb } from "./db.js";
 import { computeSignalConfidence, selectIndependentEvidence, type ConfidenceEvidence } from "./signal-lifecycle.js";
 import {loadSignalEvidence} from './review-evidence.js';
+import { heatShare, personalHalfLifeDays, readTrajectory } from './signal-trajectory.js';
 import { normalizeSupportedLocale } from "./locales.js";
 import {
   getDefaultModelProvider,
@@ -61,12 +66,14 @@ import {
   type TopOfMindSynthesisEntry,
   type TopOfMindSynthesisInput,
   type TopOfMindSynthesisResult,
+  type TopOfMindSynthesisSignal,
   type TopOfMindRecentFeedback,
 } from "./model-provider.js";
 import { acquireTopOfMindArtifactLock } from "./top-of-mind-family-lock.js";
-import { loadSaveMaterials, renderSaveMaterial, saveSourceTexts } from './save-material.js';
-import { distinctReadingOrigins, readingFeedback, readingQualityIssue, readingSourceFingerprint, reviewReadingEntries, type TopOfMindQualityContext } from './top-of-mind-quality.js';
-import { ReadingCallBudget, readingLeadKey, writeReading, type WrittenReading } from './top-of-mind-harness.js';
+import { loadSaveMaterials, renderSaveMaterial, saveSourceTexts, type SaveMaterial } from './save-material.js';
+import { citeDistantGroups, DISTANT_GROUP_LIMIT, loadDistantPool, selectDistantGroups, type CitedDistantGroup } from './distant-pairs.js';
+import { boardDistinctness, distinctReadingOrigins, readingFeedback, readingQualityIssue, readingSourceFingerprint, reviewReadingEntries, type TopOfMindQualityContext } from './top-of-mind-quality.js';
+import { changeAngleRuns, ReadingCallBudget, readingLeadKey, writeReading, type WrittenReading } from './top-of-mind-harness.js';
 
 type WakaDb = ReturnType<typeof getDb>;
 type WakaTx = Parameters<Parameters<WakaDb["transaction"]>[0]>[0];
@@ -99,19 +106,50 @@ export const SELECTION_DISPUTED_MULTIPLIER = 0.4;
 /**
  * NO TWO VOICES ON THE BOARD SAYING ONE THING. Selection is score-ranked, and
  * a dominant theme can spend every slot restating itself — twelve sentences
- * about work is not a top of MIND. At or above this cosine, two candidates
- * are close enough that the judge band would already be asking whether they
- * are the same pattern (0.70–0.86, docs/generation.md §4), so the stronger
- * one holds the slot. A shorter board is preferable to filling empty slots
- * with echoes. The signals remain in memory, not deleted or demoted.
- * Deliberately conservative: genuinely different signals about one theme
- * (0.5–0.7 apart) are untouched until the funnel earns a lower bar.
+ * about work is not a top of MIND. The ranked pool is re-ordered by greedy
+ * maximal marginal relevance before the focus slice and the fill:
+ *
+ *   pick argmax  λ·(score/100) − (1−λ)·max cos'(candidate, picked)
+ *
+ * where cos' is cosine between signal vectors CENTERED on this profile's mean
+ * signal vector (`meaning-distinctness.ts`). Raw cosine cannot do this job:
+ * everything one person saves shares a direction (Waka's pool had a mean
+ * pairwise cosine of 0.804, docs/goals/board-selection.md), so an absolute
+ * raw bar prunes all or nothing. A candidate whose centered cosine to an
+ * already-picked signal reaches the hard bar is held back, not merely pushed
+ * down: a shorter list is preferable to filling slots with echoes. A held
+ * signal stays in memory, untouched, and may still widen the pick to a
+ * second save. A side of a contested pair is never held back, and a signal
+ * with no current vector is never penalized.
+ *
+ * Below `SELECTION_CENTERING_MIN_POOL` vectors the mean is mostly the vectors
+ * themselves, and the active Embedding2 policy says raw Embedding2 cosine does
+ * not prune a reading (`reading.cosinePruning: false`), so a small pool keeps
+ * its score order. Removed by accident on 2026-11-18 (1a74ead) with the
+ * legacy embedding path; restored here by the algorithm audit of 2026-12-06
+ * (P0-1).
  */
+/** MMR's relevance weight against redundancy. */
+export const SELECTION_MMR_LAMBDA = 0.7;
+/** Centered cosine at which a candidate is held back as a restatement of a
+    picked signal. A starting value, to be calibrated on labelled pairs. */
+export const SELECTION_REDUNDANT_CENTERED_COSINE = 0.6;
+/** Fewest standing vectors for which the profile mean is worth subtracting. */
+export const SELECTION_CENTERING_MIN_POOL = 8;
 
 /** Evidence count at which the support term saturates. */
 export const SELECTION_EVIDENCE_SATURATION = 6;
-/** Half-life of the recency term, in days. */
+/** Half-life of the recency term, in days, when no heat is given. */
 export const SELECTION_RECENCY_HALF_LIFE_DAYS = 30;
+/**
+ * THE TIME AXIS LEADS TOP OF MIND (founder, 2026-12-06: "x axis should be
+ * time and y axis should be magnitude"). The recency term is the pattern's
+ * HEAT (`signal-trajectory.ts`): every save it rests on counts, halving on
+ * the person's own clock, so three saves this week outrank one, and a
+ * person who saves monthly is not read as having nothing on their mind.
+ * Their own clock is read off this many of their newest saves.
+ */
+export const SELECTION_CLOCK_SAVES = 400;
 
 /**
  * A signal that went quiet and then came back is more interesting than one
@@ -190,6 +228,10 @@ export interface TopOfMindRefreshDependencies {
   experimentalNoveltyReview?: boolean;
   /** false: write once, no candidate harness (a queue retry after a failed attempt). */
   harness?: boolean;
+  /** false: no distant groups (phase 4); the refresh is exactly #550's. */
+  distantGroups?: boolean;
+  /** Tests only: how the distant pool is read (defaults to `loadDistantPool`). */
+  distantPool?: typeof loadDistantPool;
   /** Worker claim fence, inside the final transaction after input validation. */
   beforeCommit?: (tx: Pick<WakaTx, "select">) => Promise<void>;
   onPublished?: (tx: WakaTx, publication: { profileId: string; result: BackgroundJobResult }) => Promise<void>;
@@ -318,15 +360,17 @@ export function computeSelectionScore(input: {
   comebackBonus: number;
   /** True when the owner's latest verdict on this signal is "not_true". */
   disputed?: boolean;
+  /** The pattern's heat on the person's clock; when given it is the recency
+      term (SELECTION_CLOCK_SAVES), otherwise the newest save's age is. */
+  heat?: number;
   now: Date;
 }): number {
   const support = Math.min(1, input.evidenceCount / SELECTION_EVIDENCE_SATURATION);
   const quietDays = input.lastEvidenceAt
     ? Math.max(0, (input.now.getTime() - input.lastEvidenceAt.getTime()) / MS_PER_DAY)
     : Number.POSITIVE_INFINITY;
-  const recency = Number.isFinite(quietDays)
-    ? Math.pow(2, -quietDays / SELECTION_RECENCY_HALF_LIFE_DAYS)
-    : 0;
+  const recency = input.heat !== undefined ? heatShare(input.heat)
+    : Number.isFinite(quietDays) ? Math.pow(2, -quietDays / SELECTION_RECENCY_HALF_LIFE_DAYS) : 0;
 
   const score =
     SELECTION_CONFIDENCE_WEIGHT * input.confidence +
@@ -364,6 +408,39 @@ interface SelectionOutcome {
   contested: ReadonlyMap<string, readonly string[]>;
   /** True when the selection includes a still-forming interest. */
   provisional: boolean;
+  /** Standing signal vectors as selection compared them (centered when the
+      pool allowed). Read again by the board's distinctness measure. */
+  vectors: PreparedVectors;
+  /** Standing signals held back as restatements of a picked one. */
+  redundant: number;
+}
+
+/**
+ * The redundancy step of selection, pure: center the standing vectors, then
+ * re-rank by MMR with the hard bar. Rows come back in MMR order; `redundant`
+ * holds the restatements in the order they were met. Below the centering
+ * pool the rows keep their incoming order and nothing is held back.
+ *
+ * Relevance is an input: by default the selection score over 100, so the
+ * ranking terms above can change without touching the redundancy step.
+ */
+export function rankForDistinctSelection<T extends { id: string; score: number }>(
+  rows: readonly T[],
+  rawVectors: ReadonlyMap<string, readonly number[]>,
+  essential: (row: T) => boolean = () => false,
+  relevance: (row: T) => number = row => row.score / 100,
+): { ranked: T[]; redundant: T[]; vectors: PreparedVectors } {
+  // The mean is the pool's own: vectors of rows outside it never shift it.
+  const ids = new Set(rows.map(row => row.id));
+  const vectors = centerOnPoolMean(new Map([...rawVectors].filter(([id]) => ids.has(id))), SELECTION_CENTERING_MIN_POOL);
+  if (vectors.basis !== 'centered') return { ranked: [...rows], redundant: [], vectors };
+  const { ranked, redundant } = rerankForDistinctness(rows, vectors.byId, {
+    lambda: SELECTION_MMR_LAMBDA,
+    redundantCosine: SELECTION_REDUNDANT_CENTERED_COSINE,
+    exempt: essential,
+    relevance,
+  });
+  return { ranked, redundant, vectors };
 }
 
 async function selectSignals(
@@ -394,9 +471,13 @@ async function selectSignals(
     )
     .orderBy(desc(signals.confidence), desc(signals.lastEvidenceAt));
 
-  if (rows.length === 0) return { signals: [], evidence: new Map(), provisional: false, contested:new Map() };
+  if (rows.length === 0) return { signals: [], evidence: new Map(), provisional: false, contested:new Map(), vectors: { basis: 'raw', byId: new Map() }, redundant: 0 };
 
   const {witnesses:evidenceBySignal}=await loadSignalEvidence(db,profileId,rows.map(row=>row.id));
+  const clock = await db.select({ at: inspirations.createdAt }).from(inspirations)
+    .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt)))
+    .orderBy(desc(inspirations.createdAt)).limit(SELECTION_CLOCK_SAVES);
+  const halfLifeDays = personalHalfLifeDays(clock.map(row => row.at));
 
   // The latest verdict per signal decides `disputed` — newest first, first
   // write wins per target. A later "true" therefore lifts an older "not_true",
@@ -451,6 +532,7 @@ async function selectSignals(
           lastEvidenceAt: row.lastEvidenceAt,
           comebackBonus: computeComebackBonus(evidenceAt, now),
           disputed: latestVerdict.get(row.id) === "not_true",
+          heat: readTrajectory(evidenceAt, now, { halfLifeDays }).heat,
           now,
         }),
       };
@@ -503,9 +585,12 @@ async function selectSignals(
     };
   };
 
-  // No supported embedding policy uses cosine pruning for this surface.
-  // Publication still requires the existing synthesis review.
-  const recentFocus = scored.filter(row=>row.lastEvidenceAt !== null &&
+  /* the board's twelve slots are worth one bounded read of the standing
+     vectors: jsonb rows, cosine in process, no model anywhere */
+  const space = readableEmbeddingSpace(embeddingPolicy);
+  const rawVectors = space ? await loadSignalVectors(db, profileId, scored, space) : new Map<string, number[]>();
+  const distinct = rankForDistinctSelection(scored, rawVectors, row => opposing.has(row.id));
+  const recentFocus = distinct.ranked.filter(row=>row.lastEvidenceAt !== null &&
     row.lastEvidenceAt.getTime()>=now.getTime()-TOP_OF_MIND_FOCUS_DAYS*MS_PER_DAY &&
     (row.status==='active'||row.evidenceCount>=TOP_OF_MIND_EMERGING_MIN_EVIDENCE))
     .sort((a,b)=>(b.lastEvidenceAt?.getTime()??0)-(a.lastEvidenceAt?.getTime()??0)||b.score-a.score||a.id.localeCompare(b.id));
@@ -518,12 +603,14 @@ async function selectSignals(
     if (growing) focus = [growing, ...focus.filter(row => row.id !== growing.id)].slice(0, focusLimit);
   }
   const chosen = chooseSelection(
-    scored.filter((s) => s.status === "active"),
-    scored.filter((s) => s.status === "emerging"),
+    distinct.ranked.filter((s) => s.status === "active"),
+    distinct.ranked.filter((s) => s.status === "emerging"),
     focus,
     embeddingPolicy,
     row => [...new Set((evidenceBySignal.get(row.id) ?? []).flatMap(item => item.lineage?.originIds ?? []))],
     row => opposing.has(row.id),
+    { active: distinct.redundant.filter((s) => s.status === "active"),
+      emerging: distinct.redundant.filter((s) => s.status === "emerging") },
   );
 
   const finalList = keepContestedTogether(
@@ -535,7 +622,8 @@ async function selectSignals(
 
   const standingIds=new Set(scored.map(row=>row.id));
   const standingContested=new Map([...opposing].filter(([id])=>standingIds.has(id)).map(([id,partners])=>[id,partners.filter(partner=>standingIds.has(partner))]));
-  return { signals: finalList.map((s) => strip(s, inList)), evidence: evidenceBySignal, provisional: chosen.provisional, contested:standingContested };
+  return { signals: finalList.map((s) => strip(s, inList)), evidence: evidenceBySignal, provisional: chosen.provisional, contested:standingContested,
+    vectors: distinct.vectors, redundant: distinct.redundant.length };
 }
 
 /** Prefer at most one growing signal within the existing focus budget.
@@ -600,7 +688,21 @@ export function chooseReadingSaves(
   context: Pick<TopOfMindQualityContext, 'signalOrigins' | 'sourceTexts' | 'materials'>,
   limit = TOP_OF_MIND_SAVE_LIMIT,
   chars = TOP_OF_MIND_SAVE_CHARS,
+  /** Read first, within `limit`: the distant groups' saves, then the time spans'. */
+  reserved: readonly string[] = [],
 ): NonNullable<TopOfMindSynthesisInput['saves']> {
+  return renderReadingSaves(chooseReadingSaveIds(selectedSignals, context, limit, reserved), context, chars);
+}
+
+interface ReadingSaveIds { ids: string[]; cites: ReadonlyMap<string, string[]> }
+
+/** `chooseReadingSaves` without rendering: which saves, newest first, and the signals behind each. */
+export function chooseReadingSaveIds(
+  selectedSignals: ReadonlyArray<{ id: string }>,
+  context: Pick<TopOfMindQualityContext, 'signalOrigins' | 'sourceTexts' | 'materials'>,
+  limit = TOP_OF_MIND_SAVE_LIMIT,
+  reserved: readonly string[] = [],
+): ReadingSaveIds {
   const materials = context.materials ?? new Map();
   const cites = new Map<string, string[]>();
   const queues = selectedSignals.map(signal => {
@@ -612,8 +714,21 @@ export function chooseReadingSaves(
   for (const queue of queues) queue.sort((a, b) => cites.get(b)!.length - cites.get(a)!.length || newest(a, b));
   const chosen: string[] = [];
   const prints = new Set<string>();
-  while (chosen.length < limit && queues.some(queue => queue.length)) {
-    for (const queue of queues) {
+  for (const id of reserved) {
+    if (chosen.length >= limit || !cites.has(id) || chosen.includes(id)) continue;
+    const print = readingSourceFingerprint(context.sourceTexts.get(id) ?? []) ?? `save:${id}`;
+    if (prints.has(print)) continue;
+    prints.add(print); chosen.push(id);
+  }
+  /* #550's guarantee holds with reserves: a reserved save counts as its
+     signals' save for that round, so a signal a reserve already covers
+     skips the round, and every signal gets one save before any gets a
+     second. With nothing reserved this is #550's loop exactly. */
+  const taken = queues.map(queue => queue.filter(id => chosen.includes(id)).length);
+  for (let round = 0; chosen.length < limit && queues.some(queue => queue.length); round++) {
+    for (const [index, queue] of queues.entries()) {
+      if (taken[index]! > round) continue;
+      taken[index]!++;
       while (queue.length) {
         const id = queue.shift()!;
         const print = readingSourceFingerprint(context.sourceTexts.get(id) ?? []) ?? `save:${id}`;
@@ -623,8 +738,170 @@ export function chooseReadingSaves(
       if (chosen.length >= limit) break;
     }
   }
-  return chosen.sort(newest).map(id => ({ id, savedAt: materials.get(id)!.createdAt, signalIds: cites.get(id)!,
+  return { ids: chosen.sort(newest), cites };
+}
+
+function renderReadingSaves(chosen: ReadingSaveIds, context: Pick<TopOfMindQualityContext, 'materials'>, chars: number): NonNullable<TopOfMindSynthesisInput['saves']> {
+  const materials = context.materials ?? new Map();
+  return chosen.ids.map(id => ({ id, savedAt: materials.get(id)!.createdAt, signalIds: chosen.cites.get(id)!,
     material: renderSaveMaterial(materials.get(id)!, chars) }));
+}
+
+/** At most this many of the writer's saves are reserved for distant groups. */
+export const DISTANT_SAVE_LIMIT = 10;
+/** Groups the selector may propose before citing; at most `DISTANT_GROUP_LIMIT` are offered. */
+export const DISTANT_CANDIDATE_LIMIT = 12;
+/** A signal whose saves span at least this many days shows its earliest and latest. */
+export const TIME_SPAN_MIN_DAYS = 60;
+/** At most this many of the writer's saves are reserved for those earliest and latest saves. */
+export const TIME_SPAN_SAVE_LIMIT = 4;
+
+const NO_GROUPS: { groups: CitedDistantGroup[] } = { groups: [] };
+
+/**
+ * Distant groups are an addition, never a dependency: any error reading the
+ * pool or choosing groups falls back to no groups (#550's path), inside a
+ * savepoint so a failed query cannot abort the snapshot. Only the error's
+ * name is logged.
+ */
+async function findDistantGroupsOrNone(db: WakaTx, profileId: string, selection: SelectionOutcome,
+  policy: EmbeddingIndexPolicy | undefined, readPool: typeof loadDistantPool, known: ReadonlyMap<string, SaveMaterial>): Promise<{ groups: CitedDistantGroup[] }> {
+  try {
+    return await db.transaction(savepoint => findDistantGroups(savepoint as unknown as WakaTx, profileId, selection, policy, readPool, known));
+  } catch (error) {
+    console.warn('[top-of-mind] distant groups unavailable', JSON.stringify({ error: error instanceof Error ? error.name : 'unknown' }));
+    return NO_GROUPS;
+  }
+}
+
+/**
+ * DISTANT SAVES THAT MEET, for one refresh: the CANDIDATE groups. Reads the
+ * newest saves as text only (bounded; a save the refresh already read is not
+ * read again), finds up to `DISTANT_CANDIDATE_LIMIT` groups among saves the
+ * SELECTED signals cover, and cites each through those signals. Nothing
+ * outside the selection is ever brought in, so a later refresh holds a
+ * reading built on a group exactly as #550 holds any citation. Which
+ * candidates are offered (at most `DISTANT_GROUP_LIMIT`, within
+ * `DISTANT_SAVE_LIMIT` saves, never the same material twice, the next ones
+ * standing in when one drops) is decided against the writer's saves by
+ * `planReaderSaves`. No model call.
+ */
+async function findDistantGroups(db: WakaTx, profileId: string, selection: SelectionOutcome,
+  policy: EmbeddingIndexPolicy | undefined, readPool: typeof loadDistantPool, known: ReadonlyMap<string, SaveMaterial>): Promise<{ groups: CitedDistantGroup[] }> {
+  const covered = new Map<string, string[]>();
+  for (const row of selection.signals) {
+    for (const id of new Set((selection.evidence.get(row.id) ?? []).flatMap(item => item.lineage?.originIds ?? []))) {
+      const list = covered.get(id);
+      if (list) list.push(row.id); else covered.set(id, [row.id]);
+    }
+  }
+  // Vectors are read only for saves a selected signal covers; the rest count
+  // only toward how rare a hook is.
+  const pool = await readPool(db, profileId, policy, undefined, new Set(covered.keys()), known);
+  const candidates = selectDistantGroups(pool.saves.map(save => ({ ...save, signalIds: covered.get(save.id) ?? [] })),
+    { limit: DISTANT_CANDIDATE_LIMIT });
+  return { groups: citeDistantGroups(candidates, covered).groups };
+}
+
+/** A signal's earliest and latest save, when they are `TIME_SPAN_MIN_DAYS` or more apart. */
+export function signalSpanEnds(origins: readonly string[], materials: ReadonlyMap<string, SaveMaterial>): { first: SaveMaterial; last: SaveMaterial; months: boolean } | null {
+  const saves = [...new Set(origins)].flatMap(id => materials.has(id) ? [materials.get(id)!] : [])
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id));
+  if (!saves.length) return null;
+  const first = saves[0]!, last = saves[saves.length - 1]!;
+  return { first, last, months: last.createdAt.getTime() - first.createdAt.getTime() >= TIME_SPAN_MIN_DAYS * MS_PER_DAY };
+}
+
+/**
+ * ACROSS TIME: a signal's earliest and latest save, when they are months
+ * apart and both are among the saves the writer reads (reserved inside the
+ * same budget, `TIME_SPAN_SAVE_LIMIT`). The judge reads the same saves, so a
+ * change named from them is evidenced.
+ */
+export function describeSignalSpan(origins: readonly string[], materials: ReadonlyMap<string, SaveMaterial>,
+  shown: ReadonlySet<string>): TopOfMindSynthesisSignal['span'] {
+  const ends = signalSpanEnds(origins, materials);
+  // Only a span of months, with both ends among the saves read: never a
+  // same-day or same-week pair dressed as a change.
+  if (!ends?.months || !shown.has(ends.first.id) || !shown.has(ends.last.id)) return undefined;
+  return { firstSavedAt: ends.first.createdAt, latestSavedAt: ends.last.createdAt, early: { saveId: ends.first.id }, recent: { saveId: ends.last.id } };
+}
+
+/** The earliest and latest saves of the strongest signals whose saves span months, at most `limit`. */
+export function reserveSpanSaves(signalIds: readonly string[], origins: ReadonlyMap<string, readonly string[]>,
+  materials: ReadonlyMap<string, SaveMaterial>, taken: readonly string[], limit = TIME_SPAN_SAVE_LIMIT): string[] {
+  const out: string[] = [];
+  for (const id of signalIds) {
+    const ends = signalSpanEnds(origins.get(id) ?? [], materials);
+    if (!ends?.months) continue;
+    const added = [ends.first.id, ends.last.id].filter(save => !taken.includes(save) && !out.includes(save));
+    if (out.length + added.length > limit) continue;
+    out.push(...added);
+  }
+  return out;
+}
+
+/**
+ * THE WRITER'S SAVES WHEN GROUPS ARE OFFERED, and which candidates are
+ * offered. Candidates are taken strongest first, at most
+ * `DISTANT_GROUP_LIMIT` within `DISTANT_SAVE_LIMIT` saves, never a save whose
+ * material another offered save already carries (the reader's own
+ * fingerprint). Their saves, then (when the change draft runs) the time
+ * spans', are read first within the same budget, and the offer is what was
+ * read:
+ *   - a group whose saves did not all make it is dropped, and the next
+ *     candidate may stand in;
+ *   - every selected signal #550 would give a save must still get one: if
+ *     the reserves crowd one out, the span reserves go first, then the
+ *     lowest-ranked offered group (a later candidate may stand in), until
+ *     it holds.
+ * Saves are chosen by id throughout; only the final set is rendered. With
+ * no group offered the writer reads exactly #550's saves (spans are coupled
+ * to groups).
+ */
+export function planReaderSaves(selected: ReadonlyArray<{ id: string }>,
+  quality: Pick<TopOfMindQualityContext, 'signalOrigins' | 'sourceTexts' | 'materials'>,
+  candidates: readonly CitedDistantGroup[], spansRun: boolean, limit = TOP_OF_MIND_SAVE_LIMIT, chars = TOP_OF_MIND_SAVE_CHARS,
+): { saves: NonNullable<TopOfMindSynthesisInput['saves']>; groups: CitedDistantGroup[]; spans: boolean } {
+  const baseline = chooseReadingSaveIds(selected, quality, limit);
+  const coveredBy = (chosen: ReadingSaveIds) => new Set(chosen.ids.flatMap(id => chosen.cites.get(id) ?? []));
+  const needed = coveredBy(baseline);
+  const printOf = (id: string) => readingSourceFingerprint(quality.sourceTexts.get(id) ?? []) ?? `save:${id}`;
+  const take = (pool: readonly CitedDistantGroup[]) => {
+    const offered: CitedDistantGroup[] = [];
+    const saves: string[] = [];
+    const prints = new Map<string, string>();
+    for (const group of pool) {
+      if (offered.length >= DISTANT_GROUP_LIMIT) break;
+      const added = group.saveIds.filter(id => !saves.includes(id));
+      if (saves.length + added.length > DISTANT_SAVE_LIMIT) continue;
+      const own = group.saveIds.map(id => [id, printOf(id)] as const);
+      if (own.some(([id, print]) => (prints.has(print) && prints.get(print) !== id) ||
+        own.some(([other, otherPrint]) => other !== id && otherPrint === print))) continue;
+      for (const [id, print] of own) prints.set(print, id);
+      offered.push(group); saves.push(...added);
+    }
+    return { offered, saves };
+  };
+  let pool = [...candidates];
+  let withSpans = spansRun;
+  for (;;) {
+    const { offered, saves: groupSaves } = take(pool);
+    if (!offered.length) break;
+    const spanSaves = withSpans
+      ? reserveSpanSaves(selected.map(row => row.id), quality.signalOrigins, quality.materials ?? new Map(), groupSaves) : [];
+    const chosen = chooseReadingSaveIds(selected, quality, limit, [...groupSaves, ...spanSaves]);
+    const read = new Set(chosen.ids);
+    const unread = offered.filter(group => !group.saveIds.every(id => read.has(id)));
+    if (unread.length) { pool = pool.filter(group => !unread.includes(group)); continue; }
+    const covered = coveredBy(chosen);
+    // Spans are on whenever they ran: a span's saves may already be a group's.
+    if ([...needed].every(id => covered.has(id))) return { saves: renderReadingSaves(chosen, quality, chars), groups: offered, spans: withSpans };
+    if (withSpans && spanSaves.length) { withSpans = false; continue; }
+    const lowest = offered[offered.length - 1]!;
+    pool = pool.filter(group => group !== lowest);
+  }
+  return { saves: renderReadingSaves(baseline, quality, chars), groups: [], spans: false };
 }
 
 /**
@@ -662,8 +939,9 @@ export function keepContestedTogether<T extends { id: string }>(
  * The cold-start rule, isolated from the database so it can be reasoned about
  * directly. Both lists arrive already ranked, strongest first.
  *
- * The caller supplies at most three diverse recent focuses with current
- * support. They lead; stable ranked patterns fill the remaining slots.
+ * The caller supplies at most three recent focuses with current support,
+ * already freed of restatements by `rankForDistinctSelection`. They lead;
+ * ranked patterns fill the remaining slots in that same distinct order.
  * Cold-start backfill still permits a first tentative read from one save.
  */
 export function chooseSelection<T>(
@@ -674,6 +952,9 @@ export function chooseSelection<T>(
   originsOf?: (row: T) => readonly string[],
   /** Rows that must keep their slot: a side of a standing contested pair. */
   essential?: (row: T) => boolean,
+  /** Rows held back as restatements: never a slot of their own, but they
+      may still widen a pick that rests on fewer than two saves. */
+  held: { active: T[]; emerging: T[] } = { active: [], emerging: [] },
 ): { signals: T[]; provisional: boolean } {
   const rules=embeddingCandidateRules(embeddingPolicy)?.reading;
   const max=rules?.maxSignals??TOP_OF_MIND_SIGNAL_LIMIT;
@@ -692,7 +973,8 @@ export function chooseSelection<T>(
   if(originsOf){
     const covered=new Set(selected.flatMap(row=>originsOf(row)));
     if(covered.size<2){
-      const pool=[...active,...(primary.length<TOP_OF_MIND_MIN_SIGNALS?emerging:[])].filter(row=>!selected.includes(row));
+      const cold=primary.length<TOP_OF_MIND_MIN_SIGNALS;
+      const pool=[...active,...(cold?emerging:[]),...held.active,...(cold?held.emerging:[])].filter(row=>!selected.includes(row));
       const widen=pool.find(row=>originsOf(row).some(id=>!covered.has(id)));
       if(widen){
         if(selected.length<max)selected.push(widen);
@@ -704,7 +986,7 @@ export function chooseSelection<T>(
       }
     }
   }
-  return {signals:selected,provisional:selected.some(row=>emerging.includes(row))};
+  return {signals:selected,provisional:selected.some(row=>emerging.includes(row)||held.emerging.includes(row))};
 }
 
 // ---------------------------------------------------------------------------
@@ -1201,11 +1483,20 @@ export async function refreshTopOfMindForProfile(
     const newMaterial = since === null || Boolean(verdict) ||
       selection.signals.some(signal => signal.lastEvidenceAt !== null && signal.lastEvidenceAt > since) ||
       [...(quality.materials?.values() ?? [])].some(save => save.createdAt > since);
-    return { revision, preferredLocale, selection, liveBefore, quality, newMaterial, materialAsOf };
+    // The live state, once: whether a reading is visible and whether this
+    // refresh only maintains it (a fact about the material, never a retry).
+    const liveVisible = (liveBefore?.entries ?? []).some(entry => entry.dismissedAt === null);
+    const maintain = liveVisible && input.reason !== 'manual' && !newMaterial;
+    /* DISTANT SAVES THAT MEET (phase 4), only when a reading will actually be
+       written from the material: never on the maintain path, and only when
+       the selection already reaches two different saves. */
+    const distant = deps.distantGroups !== false && !maintain && distinctReadingOrigins(selection.signals.map(row => row.id), quality) >= 2
+      ? await findDistantGroupsOrNone(tx, input.profileId, selection, revision.embeddingPolicy, deps.distantPool ?? loadDistantPool, quality.materials ?? new Map()) : NO_GROUPS;
+    return { revision, preferredLocale, selection, liveBefore, quality, materialAsOf, liveVisible, maintain, distant };
   }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
   if (!snapshot) return { status: 'nothing_to_synthesize', topOfMindId: null, version: 0,
     reason: null, entryCount: 0, droppedCitations: 0, lockViolations: 0 };
-  const { revision, preferredLocale, selection, liveBefore, quality, newMaterial, materialAsOf } = snapshot;
+  const { revision, preferredLocale, selection, liveBefore, quality, materialAsOf, liveVisible, maintain, distant } = snapshot;
   const lockedBefore = (liveBefore?.entries ?? []).filter(
     (entry) => (entry.lockedAt !== null || entry.pinnedAt !== null) && entry.dismissedAt === null,
   );
@@ -1276,8 +1567,16 @@ export async function refreshTopOfMindForProfile(
   const retryReserve = 1 + reviewCost;
   const publicationReserve = reviewCost + retryReserve;
   let rejectedLeadKeys: ReadonlySet<string> = new Set();
-  const readerSaves = chooseReadingSaves(selected, quality);
+  const fullHarness = deps.harness !== false && !maintain;
+  /* Spans are coupled to groups on purpose: with no group offered the
+     refresh is #550's exactly, change draft included (docs/generation.md). */
+  const spansRun = changeAngleRuns({ hasJudge: fullHarness && Boolean(provider.judgeTopOfMindCandidates),
+    budget, publicationReserve, priorReadingVisible: liveVisible });
+  const reading = planReaderSaves(selected, quality, distant.groups, spansRun);
+  const readerSaves = reading.saves;
   const readerSaveIds = new Set(readerSaves.map(save => save.id));
+  const offeredGroups = reading.groups;
+  const spansShown = reading.spans;
   const savesFor = (entry: TopOfMindSynthesisEntry) =>
     [...new Set(entry.citedSignalIds.flatMap(id => quality.signalOrigins.get(id) ?? []))].filter(id => readerSaveIds.has(id));
 
@@ -1357,11 +1656,10 @@ export async function refreshTopOfMindForProfile(
      write may say nothing meaningfully changed (noChange) and keep the
      reading. A queue retry after a failed attempt also takes the single
      write, so a failing refresh never spends the whole budget again. */
-  const liveVisible = (liveBefore?.entries ?? []).some(entry => entry.dismissedAt === null);
-  // Maintaining is a fact about the material, never about a retry: a retried
-  // first reading or new-material refresh still has to write entries.
-  const maintain = liveVisible && input.reason !== 'manual' && !newMaterial;
-  const fullHarness = deps.harness !== false && !maintain;
+  const spanOf = (signalId: string) => {
+    const span = describeSignalSpan(quality.signalOrigins.get(signalId) ?? [], quality.materials ?? new Map(), readerSaveIds);
+    return span ? { span } : {};
+  };
   const synthesisInput: TopOfMindSynthesisInput | null = selected.length === 0 ? null : {
     ...(maintain ? { maintain: true } : {}),
     recentFeedback: await loadRecentFeedback(db, input.profileId),
@@ -1376,10 +1674,12 @@ export async function refreshTopOfMindForProfile(
       evidenceCount: signal.evidenceCount,
       lastEvidenceAt: signal.lastEvidenceAt,
       timeShape: signal.timeShape ?? undefined,
+      ...(spansShown ? spanOf(signal.id) : {}),
       contestedWithIds: signal.contestedWithIds,
       inspirationIds: [...(quality.signalOrigins.get(signal.id) ?? [])],
     })),
     saves: readerSaves,
+    ...(offeredGroups.length ? { distantGroups: offeredGroups.map(({ saveIds, signalIds, reason }) => ({ saveIds, signalIds, reason })) } : {}),
     lockedEntries: lockedBefore.map((entry, index) => ({
       id: `${liveBefore?.id ?? "pending"}:${index}`,
       type: entry.type,
@@ -1491,13 +1791,29 @@ export async function refreshTopOfMindForProfile(
   // Still nothing after the retry: the current reading stands unchanged.
   if (generationFailure === null && emptyReply) modelSaidNoChange = true;
 
+  /* SHADOW DISTINCTNESS (P0-2): how many different ideas the board this
+     refresh would publish holds, by meaning. Logged only; nothing is dropped.
+     With no accepted text the standing reading is what stays up. */
+  const boardMeasured = generated.length > 0 ? 'proposed' as const : 'standing' as const;
+  const distinctness = boardDistinctness(generated.length > 0 ? generated
+    : (liveBefore?.entries ?? []).filter(entry => entry.dismissedAt === null), selection.vectors);
+  if (distinctness?.low) console.warn('[top-of-mind] board distinctness low', JSON.stringify({ profileId: input.profileId,
+    board: boardMeasured, ...distinctness }));
   console.info('[top-of-mind] publication assessment', JSON.stringify({ profileId: input.profileId,
     locale: preferredLocale, acceptedEntries: generated.filter(entry => !keptWording(entry)).length,
     rejected, meaningfullyChanged: reviewedChange ?? null, canPublish: generationFailure === null,
     // Counts and labels only: never wording, reasons or source text.
     modelCalls: { total: budget.total, limit: budget.limit, ...budget.calls },
-    harness: harness ? { chosen: harness.chosen, candidates: harness.candidates, viable: harness.viable, score: harness.score } : null,
-    saves: readerSaves.length }));
+    harness: harness ? { chosen: harness.chosen, candidates: harness.candidates, viable: harness.viable, score: harness.score,
+      // Why it surfaced: angles, six scores and save ids, never wording.
+      surfaced: harness.surfaced } : null,
+    saves: readerSaves.length, distantGroups: offeredGroups.length,
+    // Selection's redundancy step: how many restatements it held back, and
+    // whether the standing vectors were centered (P0-1).
+    selection: { offered: selected.length, heldBack: selection.redundant, basis: selection.vectors.basis },
+    // A state for operators, never rendered: null when fewer than two
+    // entries could be placed by their cited signals' vectors.
+    distinctness: distinctness ? { board: boardMeasured, ...distinctness } : null }));
 
   const written = await db.transaction(async (tx) => {
     await acquireTopOfMindArtifactLock(tx, { profileId: input.profileId });

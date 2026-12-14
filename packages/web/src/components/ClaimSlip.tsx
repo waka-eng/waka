@@ -60,8 +60,11 @@ export type PickAnswer = "keep" | "not";
    chat button (founder, 2026-10-15: "remove chat about it under the claim"). */
 interface Drag { pointerId: number; startX: number; startY: number; lastX: number; lastAt: number; velocity: number; moved: boolean }
 
-export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, failureLabel, header, more, children, onAnswer, onLeft, onOpen, middle }: {
+export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, failureLabel, header, more, children, onAnswer, onLeft, onOpen, middle, className }: {
   id: string;
+  /** A further class on the slip's root: what the slip holds, when that
+      changes its material (`jar-pick--low`, a save of yours). */
+  className?: string;
   /** A reading WAKA made of you (warm, plain) or a sentence your agent picked (cool, quoted). */
   tone: "reading" | "pick";
   /** What the slip says, for assistive technology. */
@@ -107,6 +110,13 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
   const committing=useRef(false);
   const timer = useRef<number | null>(null);
   const still = prefersStillness();
+  /* AN ANSWER ON ITS WAY OUT IS FINISHED EVEN IF THE SLIP IS TAKEN AWAY
+     (code review, 2026-11-29: Yes, then Later inside the leave trip, asked
+     the same card again in the next sitting). The answer was sent at the
+     press; if the slip unmounts before its trip ends, the advance it owes
+     (`onLeft`) still happens, once the answer is known to have landed. */
+  const inFlight = useRef<{ answer: PickAnswer; accepted: boolean; gone: boolean; done: boolean } | null>(null);
+  const onLeftNow = useRef(onLeft); onLeftNow.current = onLeft;
 
   useEffect(() => {
     attempt.current++;
@@ -118,7 +128,13 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
     setLeaving(null);
     setSaving(false);setFailed(false);
   }, [id]);
-  useEffect(() => () => { attempt.current++;if (timer.current !== null) window.clearTimeout(timer.current); }, []);
+  useEffect(() => () => {
+    attempt.current++;if (timer.current !== null) window.clearTimeout(timer.current);
+    const pending = inFlight.current;
+    if (!pending || pending.done) return;
+    pending.gone = true;
+    if (pending.accepted) { pending.done = true; onLeftNow.current(pending.answer); }
+  }, []);
 
   const commit = useCallback((answer: PickAnswer) => {
     if (leaving || committing.current) return;
@@ -133,9 +149,10 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
     committing.current=true;
     const current=++attempt.current;
     let animationDone=still,accepted=false;
+    const flight={answer,accepted:false,gone:false,done:false};inFlight.current=flight;
     const advance=()=>{
-      if(current!==attempt.current||!animationDone||!accepted)return;
-      committing.current=false;setSaving(false);
+      if(current!==attempt.current||!animationDone||!accepted||flight.done)return;
+      flight.done=true;committing.current=false;setSaving(false);
       onLeft(answer);setLeaving(null);setDx(0);
     };
     setFailed(false);setLeaving(answer);
@@ -146,9 +163,10 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
     try{response=onAnswer(answer);}catch{response=false;}
     setSaving(Boolean(response&&typeof response==='object'));
     void Promise.resolve(response).then(result=>{
+      if(result!==false&&flight.gone&&!flight.done){flight.accepted=true;flight.done=true;onLeftNow.current(answer);return;}
       if(current!==attempt.current)return;
       if(result===false)throw new Error('Review answer was not saved');
-      accepted=true;setSaving(false);advance();
+      accepted=true;flight.accepted=true;setSaving(false);advance();
     }).catch(()=>{
       if(current!==attempt.current)return;
       if(timer.current!==null){window.clearTimeout(timer.current);timer.current=null;}
@@ -230,7 +248,7 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
        you are moving toward lights up and leans out. */
     <div
       ref={root}
-      className={`${tone === "reading" ? "jar-pick jar-pick--reading" : "jar-pick"}${(leaving ?? leaning) === "keep" ? " jar-pick--toward-keep" : (leaving ?? leaning) === "not" ? " jar-pick--toward-not" : ""}`}
+      className={`${tone === "reading" ? "jar-pick jar-pick--reading" : "jar-pick"}${className ? ` ${className}` : ""}${(leaving ?? leaning) === "keep" ? " jar-pick--toward-keep" : (leaving ?? leaning) === "not" ? " jar-pick--toward-not" : ""}`}
       data-moving={held || leaving ? "1" : undefined}
       aria-busy={saving||undefined}
       style={{ "--near": leaving ? 1 : progress } as CSSProperties}

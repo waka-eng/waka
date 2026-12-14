@@ -16,6 +16,11 @@ import {
   describeTimeShape,
   assembleEntries,
   chooseSelection,
+  rankForDistinctSelection,
+  SELECTION_MMR_LAMBDA,
+  SELECTION_REDUNDANT_CENTERED_COSINE,
+  SELECTION_CENTERING_MIN_POOL,
+  TOP_OF_MIND_FOCUS_LIMIT,
   SELECTION_DISPUTED_MULTIPLIER,
   TOP_OF_MIND_MIN_SIGNALS,
   TOP_OF_MIND_SIGNAL_LIMIT,
@@ -262,6 +267,16 @@ describe("selection favours what returned after a silence", () => {
     });
     expect(strong).toBeGreaterThan(thin);
   });
+
+  /* THE TIME AXIS LEADS (founder, 2026-12-06): with heat given, three saves
+     this week outrank one, where the newest save's age alone tied them. */
+  it("reads recency as heat, so a pattern fed three times this week outranks one fed once", () => {
+    const base = { confidence: 60, evidenceCount: 3, lastEvidenceAt: new Date(NOW.getTime() - DAY), comebackBonus: 0, now: NOW };
+    const once = computeSelectionScore({ ...base, heat: 1 });
+    const thrice = computeSelectionScore({ ...base, heat: 2.8 });
+    expect(thrice).toBeGreaterThan(once);
+    expect(computeSelectionScore(base)).toBe(computeSelectionScore({ ...base }));
+  });
 });
 
 describe("selection listens to the owner's verdicts", () => {
@@ -444,5 +459,95 @@ describe("assessShiftFloor — the board shifts at most once a day", () => {
   it("passes once the floor has opened", () => {
     expect(assessShiftFloor(hoursAgo(24.1), NOW)).toEqual({ held: false });
     expect(assessShiftFloor(hoursAgo(24), NOW)).toEqual({ held: false });
+  });
+});
+
+describe("redundancy in selection: MMR on centered signal vectors (audit P0-1)", () => {
+  const DIMS = 24;
+  const SHARED = DIMS - 1;
+  /* every signal leans on one shared axis, the way all of one person's saves
+     do (raw pairwise cosine about 0.8); `theme` is the private part, and a
+     tiny private wobble keeps duplicates from being byte-identical */
+  const vector = (theme: number, wobble: number | null = null) =>
+    Array.from({ length: DIMS }, (_, i) =>
+      (i === SHARED ? 0.9 : 0) + (i === theme ? 0.44 : 0) + (wobble !== null && i === 12 + wobble ? 0.03 : 0));
+  const row = (id: string, score: number) => ({ id, score });
+
+  // five near-duplicates of one theme, all scoring above five distinct themes
+  const duplicates = [0, 1, 2, 3, 4].map((i) => row(`dup-${i}`, 90 - i));
+  const distinct = [0, 1, 2, 3, 4].map((i) => row(`distinct-${i}`, 60 - i));
+  const pool = [...duplicates, ...distinct];
+  const vectors = new Map<string, number[]>([
+    ...duplicates.map((r, i) => [r.id, vector(0, i)] as [string, number[]]),
+    ...distinct.map((r, i) => [r.id, vector(1 + i)] as [string, number[]]),
+  ]);
+
+  it("selects the distinct signals over duplicates 2..5", () => {
+    const { ranked, redundant, vectors: prepared } = rankForDistinctSelection(pool, vectors);
+    expect(prepared.basis).toBe("centered");
+    expect(redundant.map((r) => r.id).sort()).toEqual(["dup-1", "dup-2", "dup-3", "dup-4"]);
+    expect(ranked[0]!.id).toBe("dup-0");
+    // the second pick is a distinct theme, not the next duplicate
+    expect(ranked[1]!.id.startsWith("distinct")).toBe(true);
+    const chosen = chooseSelection(ranked, [], [], undefined, undefined, undefined, { active: redundant, emerging: [] });
+    expect(chosen.signals.map((r) => r.id).sort()).toEqual(["dup-0", ...distinct.map((r) => r.id)].sort());
+    // score order alone would have spent five of the first six slots on one theme
+    expect(pool.slice(0, 6).filter((r) => r.id.startsWith("dup"))).toHaveLength(5);
+  });
+
+  it("gives the same answer whatever order the rows arrive in", () => {
+    const expected = rankForDistinctSelection(pool, vectors);
+    const order = [3, 7, 0, 9, 1, 5, 2, 8, 4, 6];
+    for (const shuffled of [[...pool].reverse(), order.map((i) => pool[i]!)]) {
+      const again = rankForDistinctSelection(shuffled, vectors);
+      expect(again.ranked.map((r) => r.id)).toEqual(expected.ranked.map((r) => r.id));
+      expect(again.redundant.map((r) => r.id)).toEqual(expected.redundant.map((r) => r.id));
+    }
+  });
+
+  it("never holds back a side of a contested pair", () => {
+    const { ranked, redundant } = rankForDistinctSelection(pool, vectors, (r) => r.id === "dup-2");
+    expect(ranked.map((r) => r.id)).toContain("dup-2");
+    expect(redundant.map((r) => r.id)).not.toContain("dup-2");
+  });
+
+  it("never penalizes or holds back a signal with no current vector", () => {
+    const unembedded = row("no-vector", 89.5);
+    const { ranked, redundant } = rankForDistinctSelection([...pool, unembedded], vectors);
+    expect(redundant.map((r) => r.id)).not.toContain("no-vector");
+    expect(ranked.map((r) => r.id)).toContain("no-vector");
+  });
+
+  it("lets three near-identical recent focuses lead as one, the next focus going to a different signal", () => {
+    const recent = new Set(["dup-0", "dup-1", "dup-2", "distinct-3"]);
+    const { ranked } = rankForDistinctSelection(pool, vectors);
+    const focus = ranked.filter((r) => recent.has(r.id)).slice(0, TOP_OF_MIND_FOCUS_LIMIT);
+    expect(focus.map((r) => r.id)).toEqual(["dup-0", "distinct-3"]);
+  });
+
+  it("keeps score order and holds nothing back below the centering pool", () => {
+    const small = pool.slice(0, SELECTION_CENTERING_MIN_POOL - 1);
+    const { ranked, redundant, vectors: prepared } = rankForDistinctSelection(small, vectors);
+    expect(prepared.basis).toBe("raw");
+    expect(redundant).toEqual([]);
+    expect(ranked.map((r) => r.id)).toEqual(small.map((r) => r.id));
+  });
+
+  it("lets a held restatement still widen a pick that rests on one save", () => {
+    const origins: Record<string, string[]> = { kept: ["save-1"], held: ["save-2"] };
+    const chosen = chooseSelection(["kept"], [], [], undefined, (id) => origins[id] ?? [], undefined, { active: ["held"], emerging: [] });
+    expect(chosen.signals).toEqual(["kept", "held"]);
+  });
+
+  it("takes relevance as an input, so the ranking terms can change without touching it", () => {
+    // a relevance that favours the weakest-scoring rows leads with them, and
+    // still holds back every restatement of a picked theme
+    const { ranked, redundant } = rankForDistinctSelection(pool, vectors, () => false, (r) => 1 - r.score / 100);
+    expect(ranked[0]!.id).toBe("distinct-4");
+    expect(redundant).toHaveLength(4);
+  });
+
+  it("starts from documented values", () => {
+    expect([SELECTION_MMR_LAMBDA, SELECTION_REDUNDANT_CENTERED_COSINE, SELECTION_CENTERING_MIN_POOL]).toEqual([0.7, 0.6, 8]);
   });
 });

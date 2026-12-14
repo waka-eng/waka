@@ -18,9 +18,14 @@ const FACTS = vi.hoisted(() => ({
   inspirations: [{ id: 'kept', text: 'Something I kept', daysAgo: 1 }],
   groups: [] as never[],
 }));
+/* One principle held: the principles line is offered only to a person who
+   holds one (journeys audit, item 9), and these presses cycle through it.
+   Hoisted because `vi.mock` factories run before module-level consts. */
+const { HELD } = vi.hoisted(() => ({ HELD: { id: '44444444-4444-4444-8444-444444444444', statement: 'Choose what you can undo.', type: 'maxim', state: 'held',
+  origin: 'minted', rank: 1, locked: false, heldSince: null, conflictsWithId: null, createdAt: '2026-10-01T00:00:00Z', citedSignals: [] } as never }));
 vi.mock('../src/lib/api/principles', async original => ({
   ...await original<typeof import('../src/lib/api/principles')>(),
-  fetchPrincipleRead: vi.fn(async () => ({ principles: [], status: { phase: 'ready', eligible: false } })),
+  fetchPrincipleRead: vi.fn(async () => ({ principles: [HELD], status: { phase: 'ready', eligible: false } })),
 }));
 vi.mock('../src/lib/data', async original => ({
   ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
@@ -28,7 +33,7 @@ vi.mock('../src/lib/data', async original => ({
 vi.mock('../src/lib/api', async original => ({
   ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
   fetchProfiles: vi.fn(async () => [{ id: 'ouroboros-maintainer', type: 'agent', name: 'Ouroboros maintainer', createdAt: '2026-08-01T00:00:00Z' }]),
-  fetchPrinciples: vi.fn(async () => []),
+  fetchPrinciples: vi.fn(async () => [HELD]),
   fetchTheWeather: vi.fn(),
 }));
 vi.mock('../src/lib/auth-context', async original => {

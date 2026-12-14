@@ -1,6 +1,6 @@
 /**
  * The reading eval's people hold the shape the goal promises
- * (tools/eval/README.md, phase 0): eight of them, 12 to 30 saves over
+ * (docs/goals/wow-insights.md, phase 0): eight of them, 12 to 30 saves over
  * 3 to 6 months, mixed kinds, two Korean and one mixed-language, three to
  * five hidden truths each, and phrases they actually use.
  *

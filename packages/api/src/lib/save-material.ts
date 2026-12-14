@@ -46,7 +46,7 @@ export async function loadSaveMaterials(db: Db, profileId: string, ids: readonly
   const out = new Map<string, SaveMaterial>();
   if (!unique.length) return out;
   const [saves, answers, media] = await Promise.all([
-    db.select({ id: inspirations.id, text: inspirations.text, kind: inspirations.kind, createdAt: inspirations.createdAt })
+    db.select({ id: inspirations.id, text: inspirations.text, kind: inspirations.kind, prompt: inspirations.prompt, createdAt: inspirations.createdAt })
       .from(inspirations)
       .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, unique), isNull(inspirations.memoryExcludedAt))),
     db.select({ id: reflections.inspirationId, question: reflections.question, answer: reflections.answer }).from(reflections)
@@ -57,7 +57,7 @@ export async function loadSaveMaterials(db: Db, profileId: string, ids: readonly
       .where(and(eq(attachments.profileId, profileId), inArray(attachments.inspirationId, unique)))
       .orderBy(asc(attachments.id)),
   ]);
-  for (const row of saves) out.set(row.id, { id: row.id, createdAt: row.createdAt, kind: row.kind, text: row.text, prompt: null, reflections: [], attachments: [] });
+  for (const row of saves) out.set(row.id, { id: row.id, createdAt: row.createdAt, kind: row.kind, text: row.text, prompt: row.prompt, reflections: [], attachments: [] });
   for (const row of answers) {
     if (row.id && row.answer) out.get(row.id)?.reflections.push({ question: row.question, answer: row.answer });
   }
@@ -108,6 +108,21 @@ const clipTo = (value: string, max: number) => value.length <= max ? value : `${
  */
 export function renderSaveMaterial(save: SaveMaterial, budget: number): string {
   const header = `saved ${save.createdAt.toISOString().slice(0, 10)} · ${save.kind ?? 'note'}`;
+  const lines = [header];
+  let remaining = budget - header.length;
+  for (const part of saveMaterialParts(save)) {
+    const space = Math.min(Math.floor(budget * part.share), remaining - part.label.length - 3);
+    if (space < 12) continue;
+    const line = `${part.label}: ${clipTo(part.text, space)}`;
+    lines.push(line);
+    remaining -= line.length + 1;
+  }
+  return clipTo(lines.join('\n'), budget);
+}
+
+/** The labelled parts a rendering of one save is made of, in order: the one
+ * predicate both `renderSaveMaterial` and `hasSaveMaterial` read. */
+function saveMaterialParts(save: SaveMaterial): Array<{ label: string; text: string; share: number }> {
   const parts: Array<{ label: string; text: string; share: number }> = [];
   const add = (label: string, text: string | null | undefined, share: number) => {
     const value = text ? oneLine(text) : '';
@@ -115,7 +130,8 @@ export function renderSaveMaterial(save: SaveMaterial, budget: number): string {
   };
   add('asked', save.prompt, 0.3);
   add('their words', save.text, 0.6);
-  for (const row of save.reflections) add('their reflection', `${oneLine(row.answer)} (answering: ${clipTo(oneLine(row.question), 80)})`, 0.4);
+  // A reflection is its answer: a blank one is not a part, whatever it asked.
+  for (const row of save.reflections) if (oneLine(row.answer)) add('their reflection', `${oneLine(row.answer)} (answering: ${clipTo(oneLine(row.question), 80)})`, 0.4);
   for (const row of save.attachments) {
     if (row.type === 'image') {
       const { words, scene } = row.text ? splitImageReading(row.text) : { words: null, scene: null };
@@ -130,19 +146,10 @@ export function renderSaveMaterial(save: SaveMaterial, budget: number): string {
       add('file', [row.name, row.text].filter(Boolean).join(': '), 0.3);
     }
   }
-  const lines = [header];
-  let remaining = budget - header.length;
-  for (const part of parts) {
-    const space = Math.min(Math.floor(budget * part.share), remaining - part.label.length - 3);
-    if (space < 12) continue;
-    const line = `${part.label}: ${clipTo(part.text, space)}`;
-    lines.push(line);
-    remaining -= line.length + 1;
-  }
-  return clipTo(lines.join('\n'), budget);
+  return parts;
 }
 
 /** True when a rendering carries something besides its date line. */
 export function hasSaveMaterial(save: SaveMaterial): boolean {
-  return renderSaveMaterial(save, 400).includes('\n');
+  return saveMaterialParts(save).length > 0;
 }

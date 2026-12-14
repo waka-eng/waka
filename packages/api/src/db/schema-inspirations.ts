@@ -24,6 +24,7 @@
 
 import { relations, sql } from "drizzle-orm";
 import {
+  check,
   index,
   customType,
   integer,
@@ -50,6 +51,15 @@ const tsvector=customType<{data:string;driverData:string}>({dataType:()=> 'tsvec
 export const inspirationKindValues = ["note", "link", "image", "mixed", "decision", "audio"] as const;
 export type InspirationKind = (typeof inspirationKindValues)[number];
 export const inspirationKindEnum = pgEnum("inspiration_kind", inspirationKindValues);
+
+/**
+ * THE DOOR A SAVE CAME THROUGH, when the app knows it (principles-as-context
+ * goal, Phase 5): the share sheet, the day-one import, or an AI chat pasted
+ * or shared (kept as the person's lines and the AI's quote). NULL is typed
+ * in WAKA, or saved before this was recorded. Never shown; counted weekly.
+ */
+export const inspirationArrivalValues = ["share", "import", "chat"] as const;
+export type InspirationArrival = (typeof inspirationArrivalValues)[number];
 
 /** Whose initiative the content is — never inferred from the connection. */
 export const inspirationSourceValues = ["app", "agent"] as const;
@@ -110,6 +120,13 @@ export const inspirations = pgTable(
      * downstream may treat null as a category named "null".
      */
     category: text("category"),
+    /**
+     * THE QUESTION THIS WAS AN ANSWER TO, when it was one (insight goal,
+     * phase 3, 2026-11-26): onboarding asks three, and an answer without its
+     * question loses what it means. Context for the readings, never shown as
+     * the save's own words. NULL for an ordinary save.
+     */
+    prompt: text("prompt"),
     source: inspirationSourceEnum("source").notNull().default("app"),
     visibility: inspirationVisibilityEnum("visibility").notNull().default("private"),
     /**
@@ -122,6 +139,7 @@ export const inspirations = pgTable(
      * composite key would null `profile_id` too).
      */
     experienceId: uuid("experience_id"),
+    arrivedVia: text("arrived_via").$type<InspirationArrival>(),
 
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -164,6 +182,8 @@ export const inspirations = pgTable(
       table.profileId,
       table.id,
     ),
+    arrivedVia: check("inspirations_arrived_via_check",
+      sql`${table.arrivedVia} IS NULL OR ${table.arrivedVia} IN ('share', 'import', 'chat')`),
   }),
 );
 

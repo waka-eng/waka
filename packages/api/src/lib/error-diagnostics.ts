@@ -1,18 +1,24 @@
 import { DrizzleQueryError } from 'drizzle-orm/errors';
 
 const sqlStates = new Set([
-  '08000', '08001', '08003', '08004', '08006', '08P01',
+  '08000', '08001', '08003', '08004', '08006', '08007', '08P01',
   '22001', '22003', '22P02', '23502', '23503', '23505', '23514', '23P01',
-  '40001', '40P01', '42501', '42703', '42P01', '53300', '55P03', '57014', '57P01', '57P03', 'P0001',
+  '40001', '40P01', '42501', '42703', '42P01', '53300', '55P03', '57014', '57P01', '57P02', '57P03', 'P0001',
 ]);
 const constraints = new Map([
   ['accounts_email_unique_idx', 'account_email'],
   ['accounts_google_sub_unique_idx', 'google_identity'],
+  ['accounts_apple_sub_unique_idx', 'apple_identity'],
   ['profiles_public_handle_unique_idx', 'public_handle'],
 ] as const);
-const systemCodes = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EPIPE', 'ENOTFOUND', 'EAI_AGAIN', 'CONNECT_TIMEOUT', 'CONNECTION_CLOSED']);
+/* Node's socket errors and every connection error postgres.js throws
+   (CONNECT_TIMEOUT, CONNECTION_CLOSED, CONNECTION_DESTROYED, CONNECTION_ENDED). */
+const systemCodes = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EPIPE', 'ENOTFOUND', 'EAI_AGAIN',
+  'CONNECT_TIMEOUT', 'CONNECTION_CLOSED', 'CONNECTION_DESTROYED', 'CONNECTION_ENDED']);
+/* The server going away: admin shutdown, crash shutdown, cannot connect now. */
+const shutdownStates = new Set(['57P01', '57P02', '57P03']);
 
-type Failure = { category: 'database' | 'transport' | 'unexpected'; code?: string; constraint?: string };
+export type Failure = { category: 'database' | 'transport' | 'unexpected'; code?: string; constraint?: string };
 
 /** Only fixed diagnostic values may cross a logger or persistence boundary.
  * Drizzle puts a SQL statement and its values in the wrapper message. Both
@@ -43,7 +49,23 @@ export function safeErrorDiagnostic(error: unknown): Failure {
   return { category: 'unexpected' };
 }
 
+/** Which known unique index a failure hit (`account_email`, `apple_identity`, ...), if any. */
+export function databaseConstraint(error: unknown): string | undefined {
+  return safeErrorDiagnostic(error).constraint;
+}
+
 export function databaseSqlState(error: unknown): string | undefined {
   const failure = safeErrorDiagnostic(error);
   return failure.category === 'database' && failure.code && sqlStates.has(failure.code) ? failure.code : undefined;
+}
+
+/** Whether a diagnosed failure is the connection to the database itself
+ * (a socket or driver connection error, wrapped or not; a class 08 state; or
+ * the server shutting down), as opposed to a failure of the work. A
+ * statement timeout (57014) is the work's. */
+export function isTransportFailure(failure: Failure): boolean {
+  if (failure.category === 'transport') return true;
+  const code = failure.code;
+  if (failure.category !== 'database' || !code) return false;
+  return systemCodes.has(code) || code.startsWith('08') || shutdownStates.has(code);
 }

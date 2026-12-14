@@ -100,7 +100,7 @@ it('ignores stale queries and late results after switching profiles', async () =
   expect(leads()).toEqual(['Capture anotherone']);
 });
 
-it('refreshes a search after an edit and keeps deleted results hidden through Undo', async () => {
+it('refreshes a search after an edit and keeps a deleted result out of it', async () => {
   await show(); await search('needle'); await click('Capture older');
   await act(async () => {
     const input = host.querySelector('textarea')!;
@@ -114,7 +114,8 @@ it('refreshes a search after an edit and keeps deleted results hidden through Un
   vi.mocked(fetchInspirationPage).mockResolvedValue({ inspirations: [summary('older')], total: 1 });
   await search('changed'); await click('Capture older'); await openNoteActions(); await click('Delete');
   expect(leads()).toEqual([]);
-  await click('Undo'); await settle(); expect(leads()).toEqual(['Capture older']);
+  /* No Undo (founder, 2026-11-26): it went to Trash, and stays out. */
+  await settle(); expect(leads()).toEqual([]);
 });
 
 
@@ -142,4 +143,23 @@ it('never reuses cached results after a source write or a different account view
   memories.set(profile, { query: 'needle', category: null, onShelf: false, scrollTop: 0 });
   vi.mocked(fetchInspirationPage).mockResolvedValueOnce({ inspirations: [], total: 0 });
   await show(); expect(leads()).toEqual([]); await settle(); expect(leads()).toEqual([]);
+});
+
+/* JOURNEYS AUDIT, ITEM 8 (2026-12-06): "craft that takes time" found
+   nothing though two saves were exactly that. When the server adds saves
+   close in meaning, they come under a line that says so, after any word
+   match, never passed off as one; and a press opens them like any other. */
+it('shows saves close in meaning under their own line, after the word matches, and opens them', async () => {
+  vi.mocked(fetchInspirationPage).mockResolvedValue({ inspirations: [summary('worded', 'Craft words'), summary('cabin', 'A cabin built alone')], total: 1, meaning: ['cabin'] });
+  await show(); await search('craft that takes time');
+  const text = host.textContent ?? '';
+  expect(text).toContain('Close in meaning');
+  expect(text.indexOf('Craft words')).toBeLessThan(text.indexOf('Close in meaning'));
+  expect(text.indexOf('Close in meaning')).toBeLessThan(text.indexOf('A cabin built alone'));
+  await click('A cabin built alone');
+  expect(host.querySelector('textarea')).not.toBeNull();
+  await act(async () => closeNote?.());
+  vi.mocked(fetchInspirationPage).mockResolvedValue({ inspirations: [summary('older')], total: 1 });
+  await search('needle');
+  expect(host.textContent).not.toContain('Close in meaning');
 });

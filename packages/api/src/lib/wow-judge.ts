@@ -1,5 +1,5 @@
 /**
- * ═══ THE READING ON TRIAL (goal: tools/eval/README.md, phase 0) ═══
+ * ═══ THE READING ON TRIAL (goal: docs/goals/wow-insights.md, phase 0) ═══
  *
  * What WAKA tells a person is the product, and until this existed nothing
  * measured it. The publication reviewer (`reviewReadingEntries`) asks whether
@@ -35,8 +35,7 @@
 import { z } from 'zod';
 
 import { fence } from './prompt-fence.js';
-import { copiesSource, usesDash } from './top-of-mind-quality.js';
-import { readingWords, reusesConcreteSourceWord, sameStem } from './wow-words.js';
+import { copiesSource, readingWords, reusesConcreteSourceWord, sameStem, usesDash } from './top-of-mind-quality.js';
 import type { SupportedLocale } from './locales.js';
 
 export const READING_CRITERIA = ['specific', 'surprising', 'connective', 'tension_or_change', 'evidenced', 'confident'] as const;

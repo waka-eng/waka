@@ -26,6 +26,7 @@ import { accounts, profiles, type ProfileType } from "../db/index.js";
 import { isAdminUser } from "../lib/admin-auth.js";
 import { getDb } from "../lib/db.js";
 import { normalizeSupportedLocale } from "../lib/locales.js";
+import { isPlaceholderEmail } from "../lib/first-visit.js";
 
 export type WakaDb = ReturnType<typeof getDb>;
 
@@ -34,6 +35,7 @@ export const accountColumns = {
   id: accounts.id,
   email: accounts.email,
   onboardingCompletedAt: accounts.onboardingCompletedAt,
+  guestExpiresAt: accounts.guestExpiresAt,
 } as const;
 
 /** Columns of the profile a session acts as. */
@@ -53,6 +55,8 @@ export interface AccountRow {
   id: string;
   email: string;
   onboardingCompletedAt: Date | null;
+  /** Set only on a first visit not yet kept (`lib/first-visit.ts`). */
+  guestExpiresAt: Date | null;
 }
 
 export interface ProfileRow {
@@ -86,11 +90,15 @@ export function sessionProfileRow(
 }
 
 export function serializeAccount(account: AccountRow) {
+  /* A guest's address, and a passkey-only account's, is a placeholder in
+     the reserved `.invalid` domain: it is never shown as an address. */
+  const placeholder = isPlaceholderEmail(account.email);
   return {
     id: account.id,
-    email: account.email,
+    email: placeholder ? "" : account.email,
     onboardingCompletedAt: account.onboardingCompletedAt?.toISOString() ?? null,
-    isAdmin: isAdminUser({ email: account.email }),
+    isAdmin: placeholder ? false : isAdminUser({ email: account.email }),
+    guest: account.guestExpiresAt !== null,
   };
 }
 

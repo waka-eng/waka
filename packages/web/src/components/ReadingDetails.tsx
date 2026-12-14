@@ -45,7 +45,7 @@ export default function ReadingDetails({ text, locale, actions, onClose, onEditS
     finally { finish?.(); if (alive.current) setBusy(false); }
   };
   if (loading) return <p role="status">{t(locale, 'worldSourceChecking')}</p>;
-  if (!entry) return <p role={failed ? 'alert' : 'status'}>{t(locale, failed ? 'worldReadingDetailsFailed' : 'worldReadingDetailsChanged')}
+  if (!entry) return <p role={failed ? 'alert' : 'status'}>{t(locale, failed ? 'worldReadingDetailsFailedBeside' : 'worldReadingDetailsChanged')}
     {failed ? <button onClick={() => setRetry(n => n + 1)}>{t(locale, 'worldRetry')}</button> : null}</p>;
   return <div className="waka-reading-details">
     {/* THE READ, WRITABLE, AND NOTHING AROUND IT (founder, 2026-11-12, of

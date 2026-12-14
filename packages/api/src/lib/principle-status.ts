@@ -1,10 +1,10 @@
 import {principleMaterialKey} from './principle-material-key.js';
 import { and, desc, eq, sql } from "drizzle-orm";
-import { backgroundJobs, principles, profilePrincipleHistory, profiles } from "../db/index.js";
+import { backgroundJobs, principles, profiles } from "../db/index.js";
 import { getDb } from "./db.js";
 import { loadPrincipleMaterial } from "./principle-generation.js";
 import { enqueueRefreshPrinciples, enqueueTopOfMindRefresh, recoverPendingSignalSupport, STALE_LOCK_SECONDS, wakeCommittedBackgroundJobs } from "./queue.js";
-import { FIRST_PRINCIPLE_SIGNAL_COUNT, isDirectFirstPrinciple } from './first-principle-evidence.js';
+import { FIRST_PRINCIPLE_SIGNAL_COUNT, isDirectFirstPrinciple, deedPrincipleOpen } from './first-principle-evidence.js';
 import { personalPrincipleSupportCurrent } from './personal-output.js';
 import { PRINCIPLE_MIN_SIGNALS } from './principle-generation.js';
 import { loadSignalSupportWorkState } from './signal-support-state.js';
@@ -117,8 +117,7 @@ export async function enqueuePrinciplesAfterReading(tx: Transaction, profileId: 
 /** Called from the current save's derivation transaction, before any reading. */
 export async function enqueueFirstPrincipleAfterSave(tx: Transaction, profileId: string) {
   const [unserved]=await tx.select({id:profiles.id}).from(profiles)
-    .where(and(eq(profiles.id,profileId),eq(profiles.type,'human'),sql`NOT EXISTS(
-      SELECT 1 FROM ${profilePrincipleHistory} WHERE ${profilePrincipleHistory.profileId}=${profileId}::uuid)`));
+    .where(and(eq(profiles.id,profileId),eq(profiles.type,'human'),deedPrincipleOpen(sql`${profileId}::uuid`)));
   if(!unserved)return;
   await enqueueEligiblePrinciples(tx,profileId,false,tx);
 }

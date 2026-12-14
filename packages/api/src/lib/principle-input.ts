@@ -6,6 +6,13 @@ export const FIRST_PRINCIPLE_EXCERPT_LIMITS={sources:12, excerpts:8, sourceChara
 export const FIRST_PRINCIPLE_DIRECT_QUOTE_MIN = 8;
 export const PRINCIPLE_COMPARISON_LIMITS={items:20,characters:12000,outputTokens:1600} as const;
 export const PRINCIPLE_GROUNDING_LIMITS={items:3,characters:18000,outputTokens:512} as const;
+/** The saves behind the offered signals, rendered by `renderSaveMaterial`
+ * (insight goal, phase 5). Their own budget beside the signal budget, so
+ * showing the saves never pushes a signal out; the repair notes of the one
+ * repair call have theirs. */
+export const PRINCIPLE_SAVE_LIMITS={saves:12,saveCharacters:300,promptCharacters:4200,repairCharacters:900} as const;
+/** The largest distillation context a provider may be sent. */
+export const PRINCIPLE_DISTILL_CONTEXT_MAX=PRINCIPLE_INPUT_LIMITS.characters+PRINCIPLE_SAVE_LIMITS.promptCharacters+PRINCIPLE_SAVE_LIMITS.repairCharacters;
 
 export function renderPrincipleGroundingContext(input: PrincipleGroundingInput): string {
   return `Locale: ${input.preferredLocale}\n${fence('grounding data', JSON.stringify(input))}`;
@@ -22,12 +29,19 @@ export function renderPrincipleDistillContext(input:DistillPrinciplesInput){
      verbatim — so attacker-controlled page text can shape a statement that
      carries a delimiter, and this prompt writes the principles. */
   for(const signal of input.signals)sections.push(fence('signal',[`id: ${signal.id}`,`statement: ${signal.statement}`,
-    `evidence: ${signal.evidenceCount} captures, first ${signal.firstEvidenceAt?.toISOString().slice(0,10)??'unknown'}, last ${signal.lastEvidenceAt?.toISOString().slice(0,10)??'unknown'}, selected into ${signal.tomAppearances} top-of-mind versions`].join('\n')));
+    `evidence: ${signal.evidenceCount} captures, first ${signal.firstEvidenceAt?.toISOString().slice(0,10)??'unknown'}, last ${signal.lastEvidenceAt?.toISOString().slice(0,10)??'unknown'}, selected into ${signal.tomAppearances} top-of-mind versions`,
+    ...(signal.episodes!==undefined?[`endurance: fed in ${signal.episodes} separate stretches, came back after going quiet ${signal.returns??0} times`]:[])].join('\n')));
   if(input.firstPrinciple && input.firstSaveExcerpts){
     for(const excerpt of input.firstSaveExcerpts)sections.push(fence('source excerpt',JSON.stringify(excerpt)));
   }
+  if(input.saves?.length){
+    sections.push('Their saves behind these signals (each names the signal ids it supports; say the principle in their nouns):');
+    for(const save of input.saves)sections.push(fence('save',`signals: ${save.signalIds.join(', ')}\n${save.material}`));
+  }
   if(input.currentPrinciples.length){sections.push('Principles the person already holds (do not restate):');for(const row of input.currentPrinciples)sections.push(fence('principle',row.statement));}
   if(input.currentEntries.length){sections.push('Current top-of-mind entries (shared themes are expected; derive a decision constraint from signals, not another summary):');for(const row of input.currentEntries)sections.push(fence('entry',row.body));}
+  if(input.repair?.length)sections.push('Your last candidates were refused by these checks. Write them again so they pass:',
+    fence('repair notes',input.repair.join('\n')));
   return sections.join('\n\n');
 }
 
@@ -35,7 +49,12 @@ export function renderPrincipleDistillContext(input:DistillPrinciplesInput){
  * Standing context is advisory only: matching must still check the full set. */
 export function selectPrincipleInput(input:DistillPrinciplesInput,focusIds:ReadonlySet<string>=new Set()):DistillPrinciplesInput{
   const span=(row:DistillPrinciplesInput['signals'][number])=>Math.max(0,(row.lastEvidenceAt?.getTime()??0)-(row.firstEvidenceAt?.getTime()??0));
-  const ordered=[...input.signals].sort((a,b)=>b.tomAppearances-a.tomAppearances||span(b)-span(a)||b.evidenceCount-a.evidenceCount||a.id.localeCompare(b.id));
+  /* ENDURANCE FIRST (founder, 2026-12-06: "each topic as it reaches certain
+     x and y … becomes top of mind or principle"): a signal that came back
+     after going quiet, in more separate stretches, is the likelier principle;
+     surviving the board, span and volume break ties. */
+  const ordered=[...input.signals].sort((a,b)=>(b.returns??0)-(a.returns??0)||(b.episodes??0)-(a.episodes??0)||
+    b.tomAppearances-a.tomAppearances||span(b)-span(a)||b.evidenceCount-a.evidenceCount||a.id.localeCompare(b.id));
   const focused=ordered.filter(row=>focusIds.has(row.id)),background=ordered.filter(row=>!focusIds.has(row.id));
   const chosen=[...focused.slice(0,24),...background];
   chosen.push(...focused.slice(24));

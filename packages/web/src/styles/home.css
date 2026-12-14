@@ -307,7 +307,7 @@
 .jar > .jar-atmos,
 .jar > .jar-hq,
 .jar > .jar-mouth {
-  transition: opacity 0.2s ease;
+  transition: opacity 0.2s var(--ease-settle);
 }
 .jar--aside > .jar-atmos,
 .jar--aside > .jar-hq,
@@ -527,7 +527,7 @@
      what the reading rests on has been unreachable by pointer ever since. */
   pointer-events: auto;
   cursor: pointer;
-  transition: text-shadow 0.2s ease;
+  transition: text-shadow 0.2s var(--ease-settle);
 }
 .jar-reading-heading { display:flex; align-items:baseline; flex-wrap:wrap; justify-content:center; gap:var(--sp-12); margin:0 0 var(--sp-8); color:var(--w-muted); font-size:var(--t-ui); line-height:1.5; }
 .jar-reading-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:var(--sp-4) var(--sp-12); margin-top:var(--sp-8); pointer-events:auto; }
@@ -535,7 +535,8 @@
 .jar-forming.jar-forming--personal { font-size:var(--t-body); font-style:normal; color:var(--w-muted); line-height:1.6; }
 
 
-.jar-reading-actions button:hover,.jar-reading-actions button:focus-visible { color:var(--jar-ink); text-decoration:underline; text-underline-offset:var(--sp-4); }
+/* Pointed at is a step to ink, no line (founder, 2026-11-27: "dont underline the buttons"). */
+.jar-reading-actions button:hover,.jar-reading-actions button:focus-visible { color:var(--jar-ink); }
 .jar-poster[role="button"]:hover,
 .jar-poster[role="button"]:focus-visible {
   text-shadow: 0 0 22px rgba(242, 236, 225, 0.32);
@@ -622,7 +623,7 @@
 .jar-word {
   display: inline-block;
   opacity: 0;
-  animation: jar-word 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: jar-word 0.4s var(--ease-float) forwards;
 }
 /* A WORD THAT SURVIVED THE REWRITE IS ALREADY LIT, AND DOES NOT ARRIVE AGAIN.
    The motion has to explain which part of a self-description is the spine and
@@ -662,7 +663,7 @@
 }
 .jar-asof {
   margin: var(--sp-12) 0 0;
-  animation: jar-arrive 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: jar-arrive 0.3s var(--ease-float);
 }
 
 /* ═══ 69 BLOCKS WENT OUT OF THIS SHEET WITH ROOMS (2026-10-12) ═══════════
@@ -769,7 +770,7 @@
   font: inherit;
   color: inherit;
   cursor: pointer;
-  transition: color 0.2s ease;
+  transition: color 0.2s var(--ease-settle);
 }
 .jar-ask button:hover,
 .jar-ask button:focus-visible {
@@ -852,7 +853,7 @@
      looking perfectly fine. That is the same failure wearing a new hat, so it
      is stated rather than implied. */
   pointer-events: auto;
-  transition: opacity 0.25s ease;
+  transition: opacity 0.25s var(--ease-settle);
 }
 .jar-board-acts:hover,
 .jar-hq:focus-within .jar-board-acts {
@@ -892,7 +893,7 @@
   color: var(--jar-muted);
   cursor: pointer;
   text-decoration: none;
-  transition: color 0.2s ease, opacity 0.2s ease;
+  transition: color 0.2s var(--ease-settle), opacity 0.2s var(--ease-settle);
 }
 /* ONE UNDERLINE IN THE WORLD, AND IT MARKS WHERE YOU ARE.
    Everything pressable was underlined, so the page was full of rules that
@@ -935,8 +936,9 @@
   font: inherit;
   color: var(--jar-ink);
   cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  /* Full ink, not underlined (founder, 2026-11-27: "dont underline the
+     buttons"); it glows on hover and focus (chrome.css). */
+  text-decoration: none;
 }
 /* ONE CENTRED LINE, NOT THREE THINGS ACROSS 680px. This was a three-column
    grid — mark, copy at `1fr`, action — so the copy took every spare pixel and
@@ -971,7 +973,7 @@
 
 .jar-source-mark { color: var(--jar-ink); margin-top: 2px; }
 .jar-source-mark circle { opacity: .55; }
-.jar-source-mark[data-processing] circle { animation: jar-source-glow 3s ease-in-out infinite; }
+.jar-source-mark[data-processing] circle { animation: jar-source-glow 3s var(--ease-settle) infinite; }
 .jar-source-mark[data-processing] circle:nth-of-type(2) { animation-delay: .5s; }
 .jar-source-mark[data-processing] circle:nth-of-type(3) { animation-delay: 1s; }
 @keyframes jar-source-glow { 0%, 100% { opacity: .4; } 50% { opacity: 1; } }
@@ -1129,12 +1131,20 @@
   list-style: none;
   margin: 0;
   padding: var(--sp-8) var(--sp-12) var(--sp-12) var(--sp-2);
-  max-height: min(48dvh, 460px);
+  /* TALLER, AND SAYING WHEN THERE IS MORE (design audit, 2026-12-07): at
+     48dvh the list stopped on a whole third card with the screen's lower
+     third empty beneath it, so nine more principles read as none. It runs
+     nearer the foot now, and fades out while more is below. */
+  max-height: min(60dvh, 620px);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--jar-faint) transparent;
   text-align: left;
+}
+.jar-principles-list[data-held] {
+  -webkit-mask-image: linear-gradient(to bottom, black calc(100% - var(--sp-48)), transparent);
+  mask-image: linear-gradient(to bottom, black calc(100% - var(--sp-48)), transparent);
 }
 .jar-principles-list > li {
   position: relative;
@@ -1142,7 +1152,7 @@
   padding: var(--sp-20) var(--sp-20) var(--sp-22) var(--sp-40);
   border-bottom: 1px solid color-mix(in srgb, var(--jar-ink) 10%, transparent);
   border-radius: 2px 14px 14px 2px;
-  transition: background 180ms ease;
+  transition: background 180ms var(--ease-settle);
 }
 .jar-principles-list--personal > li { padding-top:calc(var(--sp-44) + var(--sp-12)); }
 .jar-principles-list > li + li,
@@ -1306,7 +1316,10 @@
   .jar-principles-list > li > .jar-values-value {
     max-width: 100%;
   }
-  .jar-principles-list { max-height: 60dvh; }
+  /* MEASURED (Playwright, 2026-12-07, at 390x664 and 375x568): the list
+     starts ~120px down; at 66dvh it ends above the way back's line on both,
+     and the next statement's first line, not only its dot, shows in the fade. */
+  .jar-principles-list { max-height: 66dvh; }
 }
 @media (prefers-reduced-motion: reduce) {
   .jar-principles-list > li { transition: none; }
@@ -1314,6 +1327,13 @@
 /* The layer names itself over the set — the board's TOP OF MIND ruling,
    applied standing in the sky, where the signpost that names the place is
    hidden. */
+/* The emptied sky's one sentence (2026-12-07): the lead's voice, at a
+   reading width, a step under the layer's name. */
+.jar-values-empty {
+  max-width: 26ch;
+  margin: var(--sp-16) auto 0;
+  padding: 0 var(--sp-20);
+}
 .jar-values-eyebrow {
   margin: 0 0 var(--sp-24);
   color: var(--jar-faint);
@@ -1345,7 +1365,7 @@
    grounds carry (#307), one layer up, and the same stillness under
    reduced motion: half-settled ink, state shown, motion home. */
 .jar-values-value--contested {
-  animation: jar-contested-pull 6s ease-in-out infinite;
+  animation: jar-contested-pull 6s var(--ease-settle) infinite;
 }
 @media (prefers-reduced-motion: reduce) {
   .jar-values-value--contested {
@@ -1406,7 +1426,7 @@
   color: var(--jar-faint);
   cursor: pointer;
   pointer-events: auto;
-  transition: color 0.22s ease;
+  transition: color 0.22s var(--ease-settle);
 }
 .jar-up:hover,
 .jar-up:focus-visible {
@@ -1521,7 +1541,7 @@
   white-space: nowrap;
   cursor: pointer;
   pointer-events: auto;
-  transition: color 0.22s ease;
+  transition: color 0.22s var(--ease-settle);
 }
 .jar-saved:hover,
 .jar-saved:focus-visible {
@@ -1712,17 +1732,8 @@
    reason to say so: it was the last `is-`-prefixed state class in the
    stylesheets, a naming convention from before everything in this tree said
    `--modifier`. One convention fewer for a reader to hold. */
-.jar-roomform-box {
-  width: 100%;
-  padding: 9px 0;
-  background: none;
-  border: 0;
-  border-bottom: 1px solid var(--jar-panel-edge);
-  color: var(--jar-ink);
-  font-family: inherit;
-  font-size: var(--t-input);
-  outline: none;
-}
+/* `.jar-roomform-box` WENT OUT HERE (2026-12-06): the last search that wore
+   it searches in the well (`.waka-over-find`) now. */
 
 /* A WALL THAT HAS NOTHING YET, AND THE LINE THAT SAYS SO.
    These two carried no rules at all: an unstyled <p> inside the wall took the
@@ -1820,7 +1831,7 @@
      it, and a faint here was silently winning over it by file order for who
      knows how long. Gate 3 surfaced the drift the day the count joined the
      muted tier and the ways failed to match it. */
-  transition: opacity 0.3s ease, color 0.2s ease;
+  transition: opacity 0.3s var(--ease-settle), color 0.2s var(--ease-settle);
 }
 /* placed by its wall's column, so the inline `left` is its RIGHT edge */
 
@@ -1908,7 +1919,7 @@
   /* the air between the last word and the field's top edge */
   padding: 0 var(--sp-20) var(--sp-14);
   text-align: center;
-  transition: opacity 0.28s ease;
+  transition: opacity 0.28s var(--ease-settle);
 }
 /* Wind the dial back and the mouth goes quiet: you cannot keep something
    into last March, and a mouth that pretended you could would put a memory
@@ -1977,7 +1988,7 @@
   line-height: 1.9;
   pointer-events: auto;
   cursor: pointer;
-  transition: color 0.2s ease;
+  transition: color 0.2s var(--ease-settle);
 }
 .jar-mouth-rest:hover {
   color: var(--jar-ink);
@@ -2154,7 +2165,7 @@
      the arrival is a fade and nothing moves — the world is still there and
      still where it was. (The slide-up belonged to the drawer, an object
      with a below-the-frame to come from; a veil has no elsewhere.) */
-  animation: jar-veil-in 0.36s ease-out both;
+  animation: jar-veil-in 0.36s var(--ease-settle) both;
   /* A SOLID THING STOPS THE POINTER. `.jar-mouth` is pointer-events: none so
      the world can be dragged through it; the sheet is the exception, because
      a press that lands on a drawer and pans the sky behind it is a press that
@@ -2316,6 +2327,20 @@
    into anything. Right-aligned opposite the back link, and allowed to wrap on
    a narrow viewport rather than being truncated: of everything on this page,
    this is the one line that must never be half-read. */
+/* Centred on the empty page a door opened offline (see Home). */
+.jar-offline-page {
+  position: fixed;
+  inset-inline: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  margin: 0 auto;
+  padding-inline: var(--sp-24);
+  max-width: 36ch;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--jar-faint);
+}
+
 .jar-offline {
   margin: 0;
   padding: 7px 0;
@@ -2430,7 +2455,7 @@
   border-radius: 8px;
   white-space: nowrap;
   color: var(--jar-muted);
-  transition: color 0.18s ease, background-color 0.18s ease;
+  transition: color 0.18s var(--ease-settle), background-color 0.18s var(--ease-settle);
 }
 .jar-dial-stop:hover {
   color: var(--jar-ink);
@@ -2654,7 +2679,7 @@
 /* The entire animation: a cross-fade with a 6px rise. Its content is already
    in hand when it mounts, so this is the only latency between tap and read. */
 .jar-panel--in {
-  animation: jar-panel-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: jar-panel-in 0.2s var(--ease-float) both;
   /* the hint lives with the change it is hinting at, and expires with it */
   will-change: opacity, transform;
 }
@@ -2709,7 +2734,7 @@
 }
 
 .jar-panel--out {
-  animation: jar-panel-out 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: jar-panel-out 0.18s var(--ease-settle) both;
   will-change: opacity, transform;
   pointer-events: none;
 }
@@ -2842,7 +2867,8 @@
   background: none;
   color: var(--jar-ink);
   font: inherit;
-  text-decoration: underline;
+  /* not underlined (founder, 2026-11-27: "dont underline the buttons") */
+  text-decoration: none;
   cursor: pointer;
 }
 /* ---------- marks inside the memory ----------
@@ -2884,7 +2910,7 @@
 /* the question and the box arrive together, once, whole */
 .jar-reflect {
   margin-top: var(--sp-20);
-  animation: jar-panel-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: jar-panel-in 0.2s var(--ease-float) both;
 }
 .jar-reflect-q {
   margin: 0 0 var(--sp-10);
@@ -3025,14 +3051,14 @@
     transition: none;
   }
   .jar-panel--in {
-    animation: jar-panel-swap-in 0.01ms linear both;
+    animation: jar-panel-swap-in 0.01ms var(--ease-settle) both;
   }
   .jar-panel--out {
-    animation: jar-panel-swap-out 0.01ms linear both;
+    animation: jar-panel-swap-out 0.01ms var(--ease-settle) both;
   }
   /* the sky arrives parked: no drift, no breathing, nothing sliding in */
   .jar-reflect {
-    animation: jar-panel-swap-in 0.01ms linear both;
+    animation: jar-panel-swap-in 0.01ms var(--ease-settle) both;
   }
 }
 
@@ -3124,7 +3150,7 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.2s ease;
+  transition: border-color 0.2s var(--ease-settle);
 }
 .jar-prov-row:hover,
 .jar-prov-row:focus-visible {
@@ -3149,11 +3175,14 @@
   padding: 0;
   background: none;
   font-family: inherit;
-  color: var(--jar-faint);
+  /* Its mark is light now, not a line (founder, 2026-11-27: "dont underline
+     the buttons"): full ink at rest against the faint labels round it, so
+     on a phone, where nothing hovers, it still reads as the one word that
+     opens something; it glows when pointed at. */
+  color: var(--jar-ink);
   cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  transition: color 0.2s ease;
+  text-decoration: none;
+  transition: color 0.2s var(--ease-settle);
 }
 .jar-prov-open:hover,
 .jar-prov-open:focus-visible {
@@ -3175,7 +3204,7 @@
   display: flex;
   flex-direction: column;
   pointer-events: auto;
-  animation: jar-panel-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: jar-panel-in 0.2s var(--ease-float) both;
 }
 /* the claim, in the poster's face at reading size — this is the sentence the
    whole room is accounting for, so it leads and nothing shares its line */
@@ -3554,7 +3583,7 @@
   /* the dim state is still READ — it is the recalibration queue — so it
      dims to the readable step, and answered lifts to full ink above it */
   color: var(--jar-muted);
-  transition: border-color 0.2s ease;
+  transition: border-color 0.2s var(--ease-settle);
 }
 .jar-ground:hover,
 .jar-ground:focus-visible {
@@ -3590,7 +3619,7 @@
    purpose: motion explains the state, it does not wave for attention. */
 .jar-ground--contested {
   color: var(--jar-ink);
-  animation: jar-contested-pull 6s ease-in-out infinite;
+  animation: jar-contested-pull 6s var(--ease-settle) infinite;
 }
 @keyframes jar-contested-pull {
   0%,
@@ -3677,7 +3706,7 @@
 .jar-star-act::before {
   content: "\2736\00a0";
   display: inline-block;
-  animation: jar-star-turn 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: jar-star-turn 0.6s var(--ease-float) both;
 }
 /* THE RULE COMES BEFORE THE EXCEPTION TO IT, and not only for reading order:
    `motion.test.ts` reads this file as text and takes the FIRST rule matching
@@ -3751,7 +3780,7 @@
   color: var(--jar-faint);
   cursor: pointer;
   white-space: nowrap;
-  transition: color 0.2s ease;
+  transition: color 0.2s var(--ease-settle);
 }
 .jar-when-place {
   position: relative;
@@ -3856,7 +3885,7 @@
        transition lives here rather than on the modifier so the page lights
        and un-lights at the same speed; a wash that fades in and snaps off
        reads as a glitch rather than as an answer. */
-    transition: background 160ms ease;
+    transition: background 160ms var(--ease-settle);
   }
 
   /**
@@ -4230,24 +4259,6 @@
      well declared up in `product` would lose all three and come out as a flat
      full-bleed strip — the same collision that ate the font size, in the same
      place, for the same reason. */
-  /* THE FOURTH AND FIFTH FACE OF THE SAME COLLISION, and the honest note is
-     that the commit which fixed the third said "sweeping the siblings this
-     time rather than fixing the one that was reported". It swept the siblings
-     THE WALK COULD SEE. The room form sits three clicks deep behind the wall
-     picker, `e2e:dead-css` had never reached it, and so its field was invisible
-     to the sweep that was meant to be exhaustive.
-
-     `chrome.css` gives every bare `input` its placeholder colour and its focus
-     border from the later layer, so the room form's own faint and its own
-     muted underline never applied — it wore the CHROME's tiers on the world's
-     ground. Reached now that the walk enters every state, which is what made
-     the difference between a sweep and a claim of one. */
-  .jar-roomform-box::placeholder {
-    color: var(--jar-faint);
-  }
-  .jar-roomform-box:focus {
-    border-bottom-color: var(--jar-muted);
-  }
   /* AND THE ANSWER BOX'S OWN SHAPE, for the same reason and in the same
      breath. `chrome.css` gives every bare `textarea` `padding: 9px 0` and
      `border-radius: 0` from the `chrome` layer, so the box declared up in
@@ -4444,7 +4455,10 @@
      the fix is NOT to give the old gutter a job: the two side columns that
      used to fill it were deleted on 2026-10-10 for a recorded reason — "so
      many different buttons that I have no idea what its supposed to do". */
-  width: min(650px, 100%);
+  /* THE WHOLE WINDOW, ON THE NIGHT (2026-11-30): "no boxes around the
+     page". The chat's column (`--chat-measure`, chat.css) centres inside it;
+     the scroller is the window's width so its edge is the window's. */
+  width: 100%;
   height: auto;
   /* THE PAGE'S HEIGHT IS THE CAP (founder, 2026-11-09: "so much wasted space
      at bottom"). 88dvh was a sheet's cap, from before a chat was a page, and

@@ -3,7 +3,7 @@
  * WHAT THIS MOCKS, AND WHY: the model provider, with recorded replies. No
  * live model is called; the harness's choices are pure given those replies. */
 import { describe, expect, it, vi } from 'vitest';
-import { ReadingCallBudget, ReadingCallBudgetError, TOP_OF_MIND_MAX_MODEL_CALLS, writeReading } from './top-of-mind-harness.js';
+import { changeAngleRuns, ReadingCallBudget, ReadingCallBudgetError, TOP_OF_MIND_MAX_MODEL_CALLS, writeReading } from './top-of-mind-harness.js';
 import type { TopOfMindJudgeInput, TopOfMindJudgeResult, TopOfMindSynthesisInput, TopOfMindSynthesisResult } from './model-provider.js';
 
 const input: TopOfMindSynthesisInput = { profileId: 'p', preferredLocale: 'en-US', provisional: false,
@@ -139,6 +139,62 @@ describe('writeReading', () => {
 });
 
 describe('ReadingCallBudget', () => {
+  it('hands the judge the distant groups the writer was given, within the same calls', async () => {
+    const fake = provider(request => ({ candidates: request.candidates.map((_, index) => verdict(index, 4)) }));
+    const groups = [{ saveIds: ['s1', 's2'], signalIds: ['a', 'b'], reason: 'same phrase "x" in saves behind different patterns, 4 months apart' }];
+    const budget = new ReadingCallBudget();
+    const written = await writeReading({ provider: fake, input: { ...input, distantGroups: groups }, check: pass, savesFor, budget, priorReadingVisible: true, publicationReserve: 3 });
+    expect(fake.synthesizeTopOfMind.mock.calls.map(([call]) => call.angle)).toEqual(['cross_context', 'change']);
+    expect(fake.judgeTopOfMindCandidates.mock.calls[0]![0].groups).toEqual([{ saveIds: ['s1', 's2'], reason: groups[0]!.reason }]);
+    // An exact tie keeps the cross-context lead.
+    expect(written.result.entries[0]!.body).toBe('Draft from cross_context.');
+    expect(budget.total).toBe(3);
+  });
+
+  it('revises a change draft as a change draft when groups were offered, and leaves #550\'s revision alone otherwise', async () => {
+    const judge = (request: TopOfMindJudgeInput) => ({ candidates: request.candidates.map((row, index) =>
+      verdict(index, row.body.includes('change') ? 5 : 3, row.body.includes('change') ? ['tighten'] : [])) });
+    const groups = [{ saveIds: ['s1', 's2'], signalIds: ['a', 'b'], reason: 'r' }];
+    const withGroups = provider(judge);
+    await writeReading({ provider: withGroups, input: { ...input, distantGroups: groups }, check: pass, savesFor, budget: new ReadingCallBudget(), priorReadingVisible: true, publicationReserve: 3 });
+    expect(withGroups.synthesizeTopOfMind.mock.calls.find(([call]) => call.revision)![0].revision!.angle).toBe('change');
+    const without = provider(judge);
+    await writeReading({ provider: without, input, check: pass, savesFor, budget: new ReadingCallBudget(), priorReadingVisible: true, publicationReserve: 3 });
+    expect(without.synthesizeTopOfMind.mock.calls.find(([call]) => call.revision)![0].revision).not.toHaveProperty('angle');
+  });
+
+  it('says when the change draft runs: two drafts fit after the reserve, and a reading is visible', () => {
+    expect(changeAngleRuns({ hasJudge: true, budget: new ReadingCallBudget(), publicationReserve: 3, priorReadingVisible: true })).toBe(true);
+    expect(changeAngleRuns({ hasJudge: true, budget: new ReadingCallBudget(), publicationReserve: 3, priorReadingVisible: false })).toBe(false);
+    expect(changeAngleRuns({ hasJudge: false, budget: new ReadingCallBudget(), publicationReserve: 3, priorReadingVisible: true })).toBe(false);
+    expect(changeAngleRuns({ hasJudge: true, budget: new ReadingCallBudget(), publicationReserve: 6, priorReadingVisible: true })).toBe(false);
+  });
+
+  /* WHY IT SURFACED (Mithril brief, 2026-11-28): the record names the
+     winning angle, what it beat and every score, and carries no wording. */
+  it('records why the winner surfaced: its angle, what it beat, the six scores and its saves, never words', async () => {
+    const fake = provider(request => ({
+      candidates: request.candidates.map((row, index) => row.body.includes('tension')
+        ? { index, scores: { ...scores(1), connective: 2, tension: 2 }, inventsFacts: false, reasons: [] } : verdict(index, 1)),
+    }));
+    const written = await writeReading({ provider: fake, input, check: pass, savesFor, budget: new ReadingCallBudget(), priorReadingVisible: false, publicationReserve: 3 });
+    expect(written.surfaced).toEqual({ angle: 'tension', revised: false, scores: { ...scores(1), connective: 2, tension: 2 },
+      beat: [{ angle: 'cross_context', revised: false, scores: scores(1) }], saveIds: ['s1', 's2'] });
+    const logged = JSON.stringify(written.surfaced);
+    for (const words of ['Draft from', 'their words', 'image shows', 'one', 'two']) expect(logged).not.toContain(words);
+
+    const revising = provider(request => request.candidates.some(row => row.body === 'Revised reading.')
+      ? { candidates: [verdict(0, 3), verdict(1, 5)] }
+      : { candidates: request.candidates.map((_, index) => index === 0 ? verdict(0, 4, ['shorten']) : verdict(index, 3)) });
+    const revised = await writeReading({ provider: revising, input, check: pass, savesFor, budget: new ReadingCallBudget(), priorReadingVisible: false, publicationReserve: 3 });
+    expect(revised.surfaced).toMatchObject({ angle: 'cross_context', revised: true, scores: scores(5),
+      beat: [{ angle: 'cross_context', revised: false, scores: scores(3) }] });
+
+    const single = await writeReading({ provider: { synthesizeTopOfMind: fake.synthesizeTopOfMind }, input, check: pass, savesFor,
+      budget: new ReadingCallBudget(), priorReadingVisible: false, publicationReserve: 3 });
+    expect(single.surfaced).toEqual({ angle: null, revised: false, scores: null, beat: [], saveIds: ['s1', 's2'] });
+  });
+
   it('bounds every refresh at the documented number of calls', async () => {
     const budget = new ReadingCallBudget();
     for (let i = 0; i < TOP_OF_MIND_MAX_MODEL_CALLS; i++) await budget.spend('review', async () => i);

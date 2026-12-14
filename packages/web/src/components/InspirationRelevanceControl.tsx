@@ -27,6 +27,6 @@ export function InspirationRelevanceControl({id,profileId,locale,onChanged}: {id
         void reviewInspiration(item,profileId,'relevant',intent.current).then(()=>{if(run===epoch.current){onChanged?.();setAttempt(v=>v+1);}})
           .catch(()=>{if(run===epoch.current){setFailed(true);setItem(null);}}).finally(()=>{committing.current=false;if(run===epoch.current)setBusy(false);});
       }}>{say(busy?'worldReviewAnswerSaving':'worldInspirationMakeRelevant')}</button></>:null}
-    {failed?<p role="alert">{say('worldReviewAnswerFailed')} <button type="button" className="waka-inspiration-review-action" onClick={()=>setAttempt(v=>v+1)}>{say('worldRetry')}</button></p>:null}
+    {failed?<p role="alert">{say('worldReviewAnswerFailedBeside')} <button type="button" className="waka-inspiration-review-action" onClick={()=>setAttempt(v=>v+1)}>{say('worldRetry')}</button></p>:null}
   </div>;
 }

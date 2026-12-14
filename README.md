@@ -142,6 +142,7 @@ The variables that matter:
 | `DB_CONNECTION_URL` | API, worker, `drizzle-kit` | `DATABASE_URL` is accepted as a fallback name. |
 | `AUTH_SECRET`, `JWT_SECRET` | session signing | `openssl rand -base64 48` |
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | `/api/auth/google` | Redirect URI must match the running API. |
+| `WAKA_APPLE_CLIENT_IDS` | `/api/auth/apple` | Optional. The web Services ID and the app bundle id, comma separated. Unset hides Apple. See `docs/operations/sign-in-with-apple.md`. |
 | `GEMINI_API_KEY` | Existing deployment secret wiring and historical evaluation | Server-only. Runtime model dispatch now uses the reviewed OpenAI and OpenRouter routes. |
 | `OPENROUTER_API_KEY` | Terra for Top of Mind synthesis/review; DeepSeek text/vision | Never reaches the browser. |
 | `ATTACHMENTS_BUCKET`, `ATTACHMENTS_ENDPOINT` | photo / file / voice uploads | **Leave both unset for local work.** `pnpm dev:local` starts a local object store and sets them, so uploads work with no AWS account; see `.env.example`. Set `ATTACHMENTS_BUCKET` and `WAKA_NO_LOCAL_S3=1` to use real S3 instead. |

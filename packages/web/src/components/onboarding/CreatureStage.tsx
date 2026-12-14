@@ -26,8 +26,8 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { HOP_MS, hopArc, hopLift } from "../../character/hop";
 import { easeInOut } from "../../lib/num";
 import { Companion } from "../Companion";
-import { rampFromCss, rasterGrain } from "../../canvas/palette";
-import { GRAIN_PX, GRAIN_TILE } from "../../canvas/sprites";
+import { FILM_CSS_PX, rampFromCss, rasterFilm } from "../../canvas/palette";
+import { renderScale } from "../../canvas/scale";
 import { prefersStillness } from "../../lib/motion";
 
 export type CreatureSize = "tiny" | "small" | "medium" | "large";
@@ -182,7 +182,10 @@ export function CreatureStage({ children, fading = false }: { children: ReactNod
   /* Keep standing in the slot as the layout around it changes. */
   useEffect(() => {
     if (!claim) return undefined;
-    const watched = [claim.node, claim.node.parentElement, claim.node.closest(".onb-stage")].filter(Boolean) as Element[];
+    /* the stage's other children too: ways unfolding under a centred column
+       move the slot without resizing anything the slot is inside */
+    const column = claim.node.closest(".onb-stage");
+    const watched = [claim.node, claim.node.parentElement, column, ...Array.from(column?.children ?? [])].filter(Boolean) as Element[];
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => follow());
     watched.forEach((node) => observer?.observe(node));
     window.addEventListener("resize", follow);
@@ -200,10 +203,10 @@ export function CreatureStage({ children, fading = false }: { children: ReactNod
     const node = scene.current;
     if (!node) return;
     try {
-      const tile = rasterGrain(rampFromCss(document.documentElement).dorm);
+      const tile = rasterFilm(rampFromCss(document.documentElement).dorm, renderScale(window.innerWidth, window.innerHeight));
       if (!tile) return;
       node.style.setProperty("--jar-grain", `url(${tile.toDataURL()})`);
-      node.style.setProperty("--jar-grain-size", `${GRAIN_PX * GRAIN_TILE}px`);
+      node.style.setProperty("--jar-grain-size", `${FILM_CSS_PX}px`);
     } catch { /* no film is a smoother bubble, not a broken one */ }
   }, []);
 

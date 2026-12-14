@@ -200,8 +200,8 @@ function tellCounts(c: WindowCounts, locale: ProseLocale = "en-US"): WeatherSent
           ? "새 메모를 하나 남겼어요"
           : `새 메모를 ${exactCount(c.kept)}개 남겼어요`
         : c.kept === 1
-          ? "you kept a memory"
-          : `you kept ${exactCount(c.kept)} memories`,
+          ? "you saved one inspiration"
+          : `you saved ${exactCount(c.kept)} inspirations`,
       backing: "inspirations",
     });
   }
@@ -212,8 +212,8 @@ function tellCounts(c: WindowCounts, locale: ProseLocale = "en-US"): WeatherSent
           ? "새로운 패턴을 하나 발견했어요"
           : `새로운 패턴을 ${exactCount(c.minted)}개 발견했어요`
         : c.minted === 1
-          ? "a new signal was spoken"
-          : `${exactCount(c.minted)} new signals were spoken`,
+          ? "a new pattern began to form"
+          : `${exactCount(c.minted)} new patterns began to form`,
       backing: "signals",
     });
   }
@@ -224,8 +224,8 @@ function tellCounts(c: WindowCounts, locale: ProseLocale = "en-US"): WeatherSent
           ? "기존 패턴을 뒷받침하는 메모를 하나 더 찾았어요"
           : `기존 패턴과 메모 사이에서 새로운 연결을 ${exactCount(c.roots)}개 찾았어요`
         : c.roots === 1
-          ? "a signal found another memory behind it"
-          : `your signals found ${exactCount(c.roots)} more memories behind them`,
+          ? "a pattern found another inspiration behind it"
+          : `your patterns found ${exactCount(c.roots)} more inspirations behind them`,
       backing: "signal_evidence",
     });
   }
@@ -289,8 +289,8 @@ function tellCounts(c: WindowCounts, locale: ProseLocale = "en-US"): WeatherSent
           ? "내 기억을 한 번 참고했어요"
           : `내 기억을 ${exactTimes(c.consulted, locale)} 참고했어요`
         : c.consulted === 1
-          ? "your memory was consulted"
-          : `your memory was consulted ${exactTimes(c.consulted)}`,
+          ? "your inspirations were consulted"
+          : `your inspirations were consulted ${exactTimes(c.consulted)}`,
       backing: "consultations",
     });
   }

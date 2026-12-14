@@ -17,7 +17,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { PrinciplesGround } from "../src/components/PrinciplesGround";
 import { PrinciplesOverlay } from "../src/components/PrinciplesOverlay";
-import { fetchPrincipleStatus, fetchPrinciples, fetchSignals, listClaims, type ApiPrinciple, type ApiSignal } from "../src/lib/api";
+import { createFeedback, fetchPrincipleStatus, fetchPrinciples, fetchSignals, listClaims, type ApiPrinciple, type ApiSignal } from "../src/lib/api";
 
 vi.mock("../src/lib/api", async (original) => ({
   ...await original<typeof import("../src/lib/api")>(),
@@ -25,6 +25,7 @@ vi.mock("../src/lib/api", async (original) => ({
   fetchPrincipleStatus: vi.fn(),
   listClaims: vi.fn(),
   fetchPrinciples: vi.fn(),
+  createFeedback: vi.fn(),
 }));
 
 const PROFILE = "33333333-3333-4333-8333-333333333333";
@@ -71,7 +72,7 @@ it("says nothing but the creature's line before any pattern exists", async () =>
   expect(host.querySelector(".waka-ground-card"), "the explaining card came back").toBeNull();
   expect(host.querySelector(".waka-ground-definition, .waka-ground-how, .waka-ground-foot")).toBeNull();
   expect(host.querySelectorAll(".waka-ground-seat--held")).toHaveLength(0);
-  expect(line()).toContain("Save a few more things. Your first principle comes from patterns in them.");
+  expect(line()).toContain("Your first principle forms from what keeps coming back in your saves.");
 });
 
 it("puts each holding pattern's own words in a seat and says what is left, in words", async () => {
@@ -80,7 +81,7 @@ it("puts each holding pattern's own words in a seat and says what is left, in wo
   const held = [...host.querySelectorAll(".waka-ground-seat--held")].map((node) => node.textContent);
   /* Longest-held first: it is the likeliest ground for the first principle. */
   expect(held).toEqual(["You keep reversible doors open.", "You choose small first moves."]);
-  expect(line()).toBe("I’ve found patterns that could shape your first principle. Save more to help it form.");
+  expect(line()).toBe("I’ve found patterns that could shape your first principle. It forms as they keep coming back.");
   expect(line(), "states render, numerals never").not.toMatch(/\d/);
 });
 
@@ -178,6 +179,35 @@ it("meets the first principle once, and only for someone who waited for it", asy
   expect(host.querySelector(".waka-held-first"), "the greeting is once").toBeNull();
 });
 
+/* THE FIRST PRINCIPLE, ONCE, IN LIGHT (insight goal, phase 5): the saves
+   drift in, then the words form, answerable. That's me affirms it. */
+it("reveals the first principle from its saves, and That's me affirms it", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    const overlay = () => act(async () => root.render(
+      <PrinciplesOverlay locale="en-US" profileId={PROFILE} name="Agi" title="Principles" onClose={() => {}} onOpen={() => {}} />,
+    ));
+    vi.mocked(fetchSignals).mockResolvedValue([]);
+    vi.mocked(fetchPrinciples).mockResolvedValue([]);
+    vi.mocked(createFeedback).mockResolvedValue({} as never);
+    await overlay();
+    vi.mocked(fetchPrinciples).mockResolvedValue([{ ...PRINCIPLE, citedSignals: [{ id: "s", statement: "x",
+      examples: [{ text: "Walked home the long way", createdAt: "" }, { text: "I want to quit my job", createdAt: "" }] }] }]);
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await overlay();
+    expect([...host.querySelectorAll(".waka-reveal-mote")].map(node => node.textContent)).toEqual(["Walked home the long way", "I want to quit my job"]);
+    expect(host.querySelector(".waka-reveal-statement"), "the words formed before the saves gathered").toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(2700); });
+    expect(host.querySelector(".waka-reveal-statement")?.textContent).toBe("Choose what you can undo.");
+    expect(host.querySelector(".waka-reveal-from")?.textContent).toBe("From 2 inspirations");
+    const yes = [...host.querySelectorAll<HTMLButtonElement>(".waka-reveal-acts button")].find(b => b.textContent === "That’s me")!;
+    await act(async () => yes.click());
+    expect(vi.mocked(createFeedback)).toHaveBeenCalledWith({ targetType: "principle", targetId: PRINCIPLE.id, value: "true" });
+    expect(host.querySelector(".waka-reveal"), "the reveal stayed after the answer").toBeNull();
+  } finally { vi.useRealTimers(); }
+});
+
 it("does not greet principles that were already there on the first visit", async () => {
   vi.mocked(fetchPrinciples).mockResolvedValue([PRINCIPLE]);
   await act(async () => root.render(
@@ -219,12 +249,13 @@ it("holds only the top three, and the creature, not a title, says these are your
      experience"). */
   expect(host.querySelector(".waka-held-hero .waka-held-says"), "the explaining bubble came back").toBeNull();
   expect(host.querySelector(".waka-held-hero [data-crossing-target]")).not.toBeNull();
-  /* NO TITLE AND NO "<" ROW (founder: "remove your principles text at the
-     top", and 2026-11-19, of the header: "remove"). The name stays for a
-     screen reader; the star at the left edge walks home. */
+  /* NO TITLE (founder: "remove your principles text at the top"). The way
+     home is the star at the left edge (2026-11-26: "remove < and bring back
+     the star"). */
   expect(host.querySelector(".waka-over-title"), "the large title came back").toBeNull();
-  expect(host.querySelector(".waka-surface-head"), "the header row came back").toBeNull();
+  expect(host.querySelector(".waka-over .waka-surface-head"), "a header row came back inside the page").toBeNull();
   expect(host.querySelector(".waka-over")?.getAttribute("aria-label")).toBe("Principles");
+  expect(document.querySelector(".waka-principles-back"), "the \"<\" came back").toBeNull();
   expect(document.querySelector(".waka-principles-spark--home")?.getAttribute("aria-label")).toBe("Home");
   expect(host.querySelector(".waka-over-what"), "the one-visit line is gone").toBeNull();
 });
@@ -310,4 +341,118 @@ it('names the creature over the ground for the creature', async () => {
   const being = document.querySelector<HTMLButtonElement>('.waka-ground-being button');
   expect(being?.getAttribute('aria-label')).toBe('WAKA');
   expect(document.getElementById(being!.getAttribute('aria-describedby')!)?.textContent).toBe('Light up WAKA');
+});
+
+/* THE STAR STANDS IN THE CREATURE'S ROW, AND THE CARDS ARE CENTRED UNDER IT
+   (App Store capture, 2026-11-29: the cards sat right of centre, the star at
+   the left beside the third card). It is laid out in the creature's row, not
+   fixed on the window, so scrolling the column carries it with the creature
+   and never sets it over a card; the column keeps no lane for it. */
+it("stands the home star in the creature's row, never fixed over the cards", async () => {
+  vi.mocked(fetchPrinciples).mockResolvedValue([PRINCIPLE]);
+  await act(async () => root.render(
+    <PrinciplesOverlay locale="en-US" profileId={PROFILE} title="Principles" onClose={() => {}} onOpen={() => {}} />,
+  ));
+  const star = document.querySelector<HTMLElement>(".waka-principles-spark--home");
+  const row = star?.closest<HTMLElement>(".waka-held-hero");
+  expect(row, "the star is not in the creature's row").not.toBeNull();
+  expect(row!.querySelector(".waka-ground-being"), "the row the star is in has no creature").not.toBeNull();
+  expect(star!.closest(".waka-held"), "the star is among the cards").toBeNull();
+  /* The row's own measures place it: the body's box and its drawn box. */
+  expect(row!.style.getPropertyValue("--being")).toBe("90px");
+  expect(row!.style.getPropertyValue("--being-box")).toBe("368px");
+  const { readFileSync } = await import("node:fs");
+  const { dirname, resolve } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const claims = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../src/styles/claims.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const rule = claims.match(/\.waka-principles-spark--home\s*\{([^}]*)\}/)?.[1] ?? "";
+  expect(rule, "the star is fixed on the window again").toMatch(/position:\s*absolute/);
+  expect(rule).not.toMatch(/position:\s*fixed/);
+  expect(claims, "the cards' column keeps a lane for the star again").not.toMatch(/\.waka-page\.waka-page--timeless \.waka-over\s*\{[^}]*padding-inline/);
+});
+
+it("heads a page with no creature yet with the star, so the way home is there", async () => {
+  vi.mocked(fetchPrinciples).mockRejectedValue(new Error("down"));
+  await act(async () => root.render(
+    <PrinciplesOverlay locale="en-US" profileId={PROFILE} title="Principles" onClose={() => {}} onOpen={() => {}} />,
+  ));
+  expect(document.querySelector(".waka-principles-home-row > .waka-principles-spark--home")?.getAttribute("aria-label")).toBe("Home");
+});
+
+/* HOME'S STAR MIRRORS THIS ONE (founder, 2026-11-30: "I like how the star is
+   near the creature here, let's do the same for the main page"). This star
+   stands at its column's left edge; home's stands with its right edge on the
+   mirror of that line, from the same measure, so the two are the same
+   distance from the creature at every width, never a number of its own. */
+it("stands home's star as far right of the creature as this one stands left", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { dirname, resolve } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const claims = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../src/styles/claims.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  /* Every rule for a selector, and the custom properties its declarations read. */
+  const reads = (selector: string, property: string): Set<string> => {
+    const found = new Set<string>();
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    for (const match of claims.matchAll(new RegExp(`(?:^|[{},])\\s*${escaped}\\s*\\{([^}]*)\\}`, "g"))) {
+      for (const declaration of match[1]!.split(";")) {
+        const [name, ...value] = declaration.split(":");
+        if (name?.trim() !== property) continue;
+        let text = value.join(":");
+        /* A property the rule defines for itself counts as what it reads. */
+        for (const local of match[1]!.matchAll(/(--[\w-]+)\s*:([^;]*)/g)) text = text.replaceAll(`var(${local[1]})`, local[2]!);
+        for (const token of text.matchAll(/var\((--[\w-]+)/g)) found.add(token[1]!);
+      }
+    }
+    return found;
+  };
+  /* ONE SOURCE: the page's gutter, the column's measure and its padding are
+     tokens the page and the column read themselves, and the star reads the
+     same three, so moving any of them moves the star with the column. */
+  const page = reads(".waka-page", "padding-inline");
+  const column = new Set([...reads(".waka-over", "width"), ...reads(".waka-over", "padding")]);
+  const star = reads(".waka-principles-spark", "right");
+  expect(page, "the page's gutter is not the shared token").toContain("--waka-gutter");
+  expect(column, "the column's measure is not the shared token").toContain("--waka-measure");
+  expect(column, "the column's padding is not the shared token").toContain("--waka-column-pad");
+  for (const token of ["--waka-gutter", "--waka-measure", "--waka-column-pad"]) {
+    expect(star, `home's star does not read ${token}, so it can drift from the column`).toContain(token);
+  }
+  expect(reads(".waka-principles-spark", "top"), "home's star left the creature's line").toContain("--jar-char-mid");
+  /* Each side's gutter takes that side's inset, as the page's does. */
+  const starRule = claims.match(/(?:^|[{},])\s*\.waka-principles-spark\s*\{([^}]*)\}/)?.[1] ?? "";
+  for (const side of ["left", "right"]) expect(starRule, `home's star ignores the ${side} inset the page keeps`).toContain(`safe-area-inset-${side}`);
+  /* No width of its own: the phone's values are the tokens', never a second
+     rule for the star. */
+  expect(claims, "home's star has its own breakpoint again").not.toMatch(/@media[^{]*\{\s*\.waka-principles-spark[^{]*\{[^}]*\bright\s*:/);
+  /* BEFORE ANY PRINCIPLE (2026-11-30): the ground's row shrank to the
+     creature's light square, wider than a phone's column, and the star at
+     its left was cut in half. The row is the column's width. */
+  expect(claims.match(/\.waka-ground-hero\s*\{([^}]*)\}/)?.[1] ?? "", "the empty page's row shrinks to the creature's light again").toMatch(/align-self:\s*stretch/);
+  /* THE LIGHT NEVER WIDENS THE PAGE, AND IS NEVER CUT UNDER THE CREATURE
+     (founder's iPhone, 2026-12-10: "principle page's character's bottom
+     light is cut off"). A clip on either row clipped down too in WebKit, at
+     the row's bottom, which sits inside the light; so no row clips, and
+     Principles' column, whose edges are the screen's, hides the sideways
+     spill. */
+  for (const row of [".waka-ground-hero", ".waka-held-hero"]) {
+    expect(claims.match(new RegExp(`\\${row}\\s*\\{([^}]*)\\}`))?.[1] ?? "", `${row} clips the creature's light again`).not.toMatch(/overflow(-x|-y)?:\s*(clip|hidden)/);
+  }
+  expect(claims, "Principles' column lets the light widen the page").toMatch(/(?:^|\})\s*(?:\/\*[\s\S]*?\*\/\s*)?\.waka-over\.waka-over--principles\s*\{\s*overflow-x:\s*hidden;\s*\}/);
+  await act(async () => root.render(
+    <PrinciplesOverlay locale="en-US" profileId={PROFILE} title="Principles" onClose={() => {}} onOpen={() => {}} />,
+  ));
+  expect(document.querySelector(".waka-over.waka-over--principles"), "Principles' column lost the class its fallback hangs on").not.toBeNull();
+});
+
+it("stands the star in the empty page's row too, the column's row and not the creature's light", async () => {
+  vi.mocked(fetchPrinciples).mockResolvedValue([]);
+  vi.mocked(fetchSignals).mockResolvedValue([]);
+  await act(async () => root.render(
+    <PrinciplesOverlay locale="en-US" profileId={PROFILE} title="Principles" onClose={() => {}} onOpen={() => {}} onNewSave={() => {}} />,
+  ));
+  const star = document.querySelector<HTMLElement>(".waka-principles-spark--home");
+  const row = star?.closest<HTMLElement>(".waka-ground-hero");
+  expect(row, "the star is not in the empty page's creature row").not.toBeNull();
+  expect(row!.parentElement?.classList.contains("waka-ground"), "the row left the ground").toBe(true);
+  expect(row!.querySelector(".waka-ground-being")).not.toBeNull();
 });

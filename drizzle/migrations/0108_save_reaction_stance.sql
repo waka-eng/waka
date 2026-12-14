@@ -1,0 +1,2 @@
+ALTER TABLE "save_reactions" ADD COLUMN "stance" text;--> statement-breakpoint
+ALTER TABLE "save_reactions" ADD CONSTRAINT "save_reactions_stance_check" CHECK ("save_reactions"."stance" IS NULL OR "save_reactions"."stance" IN ('did', 'means', 'admires'));

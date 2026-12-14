@@ -7,11 +7,14 @@
  * draft is kept on this device — without a press. It arrives in the
  * creature's bubble with a short preview: "Add words" puts it in the notepad
  * (after anything already written there), "Not this" drops it, and only Save
- * keeps it.
+ * keeps it — or "Just save it", the same save in one press, offered only
+ * while the notepad is empty.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/data` and `lib/api` via
  * `dataMockFrom` / `apiMockFrom` — the seams Home reads through — and
- * `createInspiration`, recorded, so a save on arrival would show, and
+ * `createInspiration`, recorded, so a save on arrival would show, with the
+ * save's recovery read (`fetchInspirationSaveRequest`) answering that no such
+ * save exists yet, as it does for a fresh one, and
  * `fetchProfiles`, so an agent's wall can be stood on.
  * `lib/auth-context` states the owner. `helpers/canvas-stub` and
  * `helpers/render-home` replace drawing and time.
@@ -26,9 +29,11 @@ const FACTS = vi.hoisted(() => ({ inspirations: [] as Array<{ id: string; text: 
 const created = vi.hoisted(() => ({ calls: [] as unknown[] }));
 const AGENTS = vi.hoisted(() => ({ rows: [] as unknown[] }));
 vi.mock('../src/lib/data', async (original) => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS) }));
-vi.mock('../src/lib/api', async (original) => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
+vi.mock('../src/lib/api', async (original) => { const real = await original<typeof import('../src/lib/api')>(); return { ...real, ...apiMockFrom(FACTS),
+  /* A fresh save is one the server has not seen: its recovery read answers so. */
+  fetchInspirationSaveRequest: async () => { throw new real.ApiError({ status: 404, code: 'save_not_found', message: 'no such save' }); },
   createInspiration: async (input: unknown) => { created.calls.push(input); throw new Error('not in this test'); },
-  fetchProfiles: async () => AGENTS.rows }));
+  fetchProfiles: async () => AGENTS.rows }; });
 vi.mock('../src/lib/auth-context', async (original) => {
   const session = { status: 'authenticated', account: { id: 'account-1', email: 'you@example.test' },
     profile: { id: VIEWER_ID, name: 'You', type: 'human' }, profiles: [], refresh: async () => undefined, signOut: async () => undefined };
@@ -51,6 +56,10 @@ function share(text: string, url = '') {
 
 const bubbleText = () => world.container.querySelector('.jar-char-bubble')?.textContent ?? '';
 const field = () => world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text');
+/* THE PAGE, READ BACK AS ITS ONE TEXT (2026-11-30): the first line is the
+   title's field, and a url on a line of its own is drawn as a link card. */
+const page = () => [...world.container.querySelectorAll('.waka-compose-page textarea, .waka-compose-page .waka-compose-link-url')]
+  .map(node => node instanceof HTMLTextAreaElement ? node.value : node.textContent ?? '').filter(Boolean).join('\n');
 async function press(label: string) {
   const button = [...world.container.querySelectorAll<HTMLButtonElement>('button')].find(node => node.textContent?.trim() === label);
   expect(button, `no control named ${label}`).toBeTruthy();
@@ -67,8 +76,48 @@ it('offers the share in the bubble and leaves the notepad alone until asked', as
   expect(sessionStorage.getItem(SHARED_KEY), 'the share was left to be taken twice').toBeNull();
   expect(created.calls).toEqual([]);
   await press('Add words');
-  expect(field()!.value).toBe('a line someone sent me\nhttps://example.com/post');
+  expect(field()!.value).toBe('a line someone sent me');
+  expect(page()).toBe('a line someone sent me\nhttps://example.com/post');
   expect(created.calls, 'the share was saved without a press').toEqual([]);
+});
+
+it('keeps the share in one press on Just save it, with the words it came with', async () => {
+  share('a line someone sent me', 'https://example.com/post');
+  world = await mountWorld(FACTS); await settle();
+  expect(created.calls).toEqual([]);
+  await press('Just save it');
+  expect(created.calls, 'one press asked for exactly one save').toHaveLength(1);
+  expect(JSON.stringify(created.calls[0])).toContain('a line someone sent me');
+  expect(JSON.stringify(created.calls[0])).toContain('https://example.com/post');
+  expect(created.calls[0], 'the door it came through is counted').toMatchObject({ arrivedVia: 'share' });
+});
+
+it('names the site a shared page is from, and does not repeat an address already quoted', async () => {
+  share('a line someone sent me', 'https://www.example.com/post');
+  world = await mountWorld(FACTS); await settle();
+  const site = () => world.container.querySelector('.jar-char-bubble .waka-share-site')?.textContent ?? null;
+  expect(site(), 'Just save it keeps the page too, so the offer says which').toBe('example.com');
+  await act(async () => world.unmount());
+  share('https://example.com/post');
+  world = await mountWorld(FACTS); await settle();
+  expect(bubbleText()).toContain('https://example.com/post');
+  expect(site(), 'the address said twice').toBeNull();
+});
+
+it('offers no one-press save while the notepad holds words of its own', async () => {
+  world = await mountWorld(FACTS, { initialEntries: ['/?compose=1'] }); await settle();
+  const typed = field()!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(typed, 'half a thought');
+    typed.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await settle();
+  world.unmount();
+  share('words from someone else');
+  world = await mountWorld(FACTS); await settle();
+  expect(bubbleText()).toContain('Want to say why?');
+  expect(bubbleText(), 'a save that would fold the share into half a thought').not.toContain('Just save it');
+  expect(created.calls).toEqual([]);
 });
 
 it('drops the share on Not this, and the draft never sees it', async () => {
@@ -93,7 +142,9 @@ it('puts the share after what is already in the notepad, not over it', async () 
   share('https://example.com/later');
   world = await mountWorld(FACTS); await settle();
   await press('Add words');
-  expect(field()?.value).toBe('half a thought\n\nhttps://example.com/later');
+  /* The blank line between is the body's first (empty) line; the link is its card. */
+  expect(field()?.value).toBe('half a thought');
+  expect(world.container.querySelector('.waka-compose-link-url')?.textContent).toBe('https://example.com/later');
 });
 
 it('ignores a share left behind long ago', async () => {

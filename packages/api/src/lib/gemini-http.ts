@@ -35,6 +35,21 @@ export function getModelRequestTimeoutMs(): number {
   return Math.max(1_000, Math.min(parsed, 120_000));
 }
 
+/**
+ * A RESPONSE THAT IS NOT STREAMED SENDS ITS HEADERS ONLY WHEN THE ANSWER IS
+ * DONE, so its header deadline is a cap on generation, not on connecting.
+ * Live (principles-as-context goal, 2026-12-09), the top-of-mind synthesis
+ * ran a 17 s median on the reasoning model and hit the 25 s default on 5 of
+ * 19 calls. Unstreamed calls get 90 s by default; an explicit
+ * `WAKA_MODEL_TIMEOUT_MS` still wins, and the exchange deadline still bounds it.
+ */
+const DEFAULT_UNSTREAMED_MODEL_TIMEOUT_MS = 90_000;
+export function getUnstreamedModelTimeoutMs(): number {
+  const set = Number.parseInt(process.env.WAKA_MODEL_TIMEOUT_MS ?? "", 10);
+  return Number.isFinite(set) ? getModelRequestTimeoutMs()
+    : Math.min(DEFAULT_UNSTREAMED_MODEL_TIMEOUT_MS, getModelExchangeTimeoutMs());
+}
+
 export function getModelExchangeTimeoutMs(): number {
   const parsed = Number.parseInt(process.env.WAKA_MODEL_EXCHANGE_TIMEOUT_MS ?? "", 10);
   if (!Number.isFinite(parsed)) return DEFAULT_MODEL_EXCHANGE_TIMEOUT_MS;

@@ -1,11 +1,21 @@
 /**
  * One persona through the CURRENT production path, on a disposable schema.
  *
- * The runner inserts each fictional save and its fixture attachment text in a
- * disposable schema, then calls the production derivation and final reading
- * refresh. The supplied embedding client keeps local runs independent of
- * hosted enrollment. The production branch generates final Top of Mind
- * readings; it has no early-hunch writer.
+ * Exactly what a person's saves go through, minus HTTP and the queue's
+ * scheduling: each save is written with its date and its attachment text
+ * (image words, page excerpt, transcript) already enriched, then
+ * `deriveSignalsForInspiration` runs on it at that date. After the first three
+ * saves the hunch writer runs (it only writes while no reading is live, which
+ * is when a person would see one). After the last save one manual
+ * `refreshTopOfMindForProfile` writes the reading, through the candidate
+ * harness whenever the provider has `judgeTopOfMindCandidates`. Nothing here re-implements
+ * selection, matching or publication: those are the code under test.
+ *
+ * The one deliberate difference from production: the embedding client is
+ * injected. A new profile is not enrolled in the live embedding space, and
+ * production's `createEmbeddingClient` refuses it (`compatibility_held`), so
+ * derivation never runs for that person at all. That is Phase 1 of the goal.
+ * The eval measures what derivation WOULD produce once it runs.
  */
 import type { TestDatabase } from '../../packages/api/test/helpers/db.js';
 import type { Persona, PersonaSave } from '../../packages/api/test/fixtures/wow-personas/index.js';
@@ -13,7 +23,12 @@ import { saveWords } from '../../packages/api/test/fixtures/wow-personas/index.j
 import type { ModelProvider } from '../../packages/api/src/lib/model-provider.js';
 import type { JudgedReading, JudgedSave, ReadingJudgeInput } from '../../packages/api/src/lib/wow-judge.js';
 import { deriveSignalsForInspiration } from '../../packages/api/src/lib/signal-derivation.js';
+
+/** Mirrors the background queue's default max_attempts for derive_signals. */
+const DERIVATION_ATTEMPTS = 3;
 import { refreshTopOfMindForProfile } from '../../packages/api/src/lib/top-of-mind-synthesis.js';
+import { readCurrentHunch, writeHunchForProfile } from '../../packages/api/src/lib/hunches.js';
+import { writeSaveReaction } from '../../packages/api/src/lib/save-reactions.js';
 
 type EmbeddingClient = { readonly model: string; readonly dimensions?: number; embed(input: string): Promise<number[]> };
 
@@ -22,6 +37,9 @@ export interface PipelineResult {
   notes: string[];
   signals: Array<{ statement: string; status: string; evidence: number }>;
 }
+
+/** How many saves the hunch is written after: onboarding's answers. */
+export const HUNCH_AFTER_SAVES = 3;
 
 export function buildPersonaJudgeInput(
   persona: Pick<Persona, 'locale' | 'truths' | 'phrases'>,
@@ -49,11 +67,27 @@ export function errorLine(error: unknown): string {
   return text.replace(/(?:sk|or)-[A-Za-z0-9_-]{8,}/gu, '[redacted]').replace(/postgres(?:ql)?:\/\/\S+/gu, '[redacted]').slice(0, 300);
 }
 
+/** The refresh's why-it-surfaced record as one report line: the winning
+ * angle, what it beat, the criteria it won on, the saves it rests on. Built
+ * from angles, scores and ids only; the record carries no wording. */
+export function surfacedNote(value: unknown, refById: ReadonlyMap<string, string>): string | null {
+  const record = value as { angle?: string | null; revised?: boolean; scores?: Record<string, number> | null;
+    beat?: Array<{ scores: Record<string, number> }>; saveIds?: string[] } | null | undefined;
+  if (!record) return null;
+  const beat = record.beat ?? [];
+  const best = (criterion: string) => Math.max(...beat.map(row => row.scores[criterion] ?? 0));
+  const won = record.scores && beat.length ? Object.keys(record.scores).filter(criterion => record.scores![criterion]! > best(criterion)) : [];
+  const refs = (record.saveIds ?? []).map(id => refById.get(id) ?? '?');
+  return `why it surfaced: ${record.angle ?? 'single write'}${record.revised ? ' (revised)' : ''}, beat ${beat.length}`
+    + `${won.length ? `, won on ${won.join(', ')}` : ''}, rests on ${refs.length ? refs.join(', ') : 'no saves'}`;
+}
+
 async function insertSave(t: TestDatabase, profileId: string, save: PersonaSave): Promise<string> {
-  const text = save.text ?? '';
+  const text = save.kind === 'note' || save.kind === 'onboarding' ? save.text : save.text ?? '';
+  const prompt = save.kind === 'onboarding' ? save.question : null;
   const [row] = await t.sql`
-    INSERT INTO inspirations (profile_id, text, kind, created_at, updated_at)
-    VALUES (${profileId}, ${text}, ${INSPIRATION_KIND[save.kind]}, ${save.at}::timestamptz, ${save.at}::timestamptz)
+    INSERT INTO inspirations (profile_id, text, prompt, kind, created_at, updated_at)
+    VALUES (${profileId}, ${text}, ${prompt}, ${INSPIRATION_KIND[save.kind]}, ${save.at}::timestamptz, ${save.at}::timestamptz)
     RETURNING id`;
   const id = row!.id as string;
   if (save.kind === 'screenshot') {
@@ -80,10 +114,14 @@ export async function runPersonaPipeline(t: TestDatabase, persona: Persona, deps
   provider: ModelProvider; embeddingClient: EmbeddingClient;
   /** The refresh's publication assessment lines, by profile id (counts and labels only). */
   assessments?: ReadonlyMap<string, Record<string, unknown>>;
+  /** Also write the creature's line after each save, as production does
+   * (`writeSaveReaction`): the context eval checks the save stance with it.
+   * Off for eval:wow, whose call counts it would change. */
+  reactions?: boolean;
 }): Promise<PipelineResult> {
   const notes: string[] = [];
   const ordered = [...persona.saves].sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
-  const saves: JudgedSave[] = ordered.map((save, index) => ({ ref: `S${index + 1}`, at: save.at, kind: save.kind, words: save.kind === 'onboarding' ? save.text : saveWords(save) }));
+  const saves: JudgedSave[] = ordered.map((save, index) => ({ ref: `S${index + 1}`, at: save.at, kind: save.kind, words: saveWords(save) }));
   const refById = new Map<string, string>();
   const [account] = await t.sql`INSERT INTO accounts (email) VALUES (${`${persona.id}@reading-eval.test`}) RETURNING id`;
   const [profile] = await t.sql`
@@ -94,13 +132,40 @@ export async function runPersonaPipeline(t: TestDatabase, persona: Persona, deps
   for (const [index, save] of ordered.entries()) {
     const id = await insertSave(t, profileId, save);
     refById.set(id, saves[index]!.ref);
-    try {
-      const result = await deriveSignalsForInspiration({ inspirationId: id, reason: 'created' }, {
-        db: t.db as never, modelProvider: deps.provider, embeddingClient: deps.embeddingClient, now: new Date(save.at),
-      });
-      if (result.status !== 'derived') notes.push(`derivation ${saves[index]!.ref}: ${result.status}`);
-    } catch (error) {
-      notes.push(`derivation ${saves[index]!.ref} failed: ${errorLine(error)}`);
+    // Production runs derive_signals as a background job with up to 3 attempts
+    // (queue.ts DEFAULT_MAX_ATTEMPTS). Dropping a save after one hung call made
+    // the eval read people from less evidence than the product would.
+    for (let attempt = 1; attempt <= DERIVATION_ATTEMPTS; attempt += 1) {
+      try {
+        const result = await deriveSignalsForInspiration({ inspirationId: id, reason: 'created' }, {
+          db: t.db as never, modelProvider: deps.provider, embeddingClient: deps.embeddingClient, now: new Date(save.at),
+        });
+        if (result.status !== 'derived') notes.push(`derivation ${saves[index]!.ref}: ${result.status}`);
+        if (attempt > 1) notes.push(`derivation ${saves[index]!.ref} succeeded on attempt ${attempt}`);
+        break;
+      } catch (error) {
+        notes.push(`derivation ${saves[index]!.ref} attempt ${attempt} failed: ${errorLine(error)}`);
+      }
+    }
+    if (deps.reactions) {
+      try {
+        const outcome = await writeSaveReaction(t.db as never, deps.provider, { profileId, inspirationId: id });
+        if (outcome !== 'written') notes.push(`reaction ${saves[index]!.ref}: ${outcome}`);
+      } catch (error) {
+        notes.push(`reaction ${saves[index]!.ref} failed: ${errorLine(error)}`);
+      }
+    }
+    if (index + 1 === Math.min(HUNCH_AFTER_SAVES, ordered.length)) {
+      try {
+        const outcome = await writeHunchForProfile(t.db as never, deps.provider, { profileId });
+        const hunch = outcome === 'written' ? await readCurrentHunch(t.db as never, profileId) : null;
+        if (hunch) readings.push(buildPersonaJudgeInput(persona, {
+          path: 'hunch', text: hunch.body, citedRefs: hunch.inspirationIds.map(ref => refById.get(ref) ?? '?'),
+        }, saves.slice(0, index + 1)));
+        else notes.push(`hunch after ${index + 1} saves: ${outcome}`);
+      } catch (error) {
+        notes.push(`hunch failed: ${errorLine(error)}`);
+      }
     }
   }
 
@@ -116,6 +181,8 @@ export async function runPersonaPipeline(t: TestDatabase, persona: Persona, deps
     const calls = (assessment?.modelCalls as { total?: number } | undefined)?.total;
     if (harness) notes.push(`reading harness: chose ${harness.chosen}, ${harness.candidates} candidates, ${harness.viable} viable, judge score ${harness.score ?? "n/a"}, ${calls ?? "?"} model calls`);
     else if (assessment) notes.push(`reading harness: not used, ${calls ?? "?"} model calls`);
+    const why = surfacedNote((assessment?.harness as { surfaced?: unknown } | null | undefined)?.surfaced, refById);
+    if (why) notes.push(why);
   } catch (error) {
     notes.push(`top of mind failed: ${errorLine(error)}`);
   }

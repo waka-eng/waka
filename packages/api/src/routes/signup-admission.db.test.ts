@@ -128,6 +128,16 @@ it('keeps creation capacity across a Turnstile rollback without charging server 
  expect(await t.sql`SELECT id FROM accounts`).toHaveLength(1);
 });
 
+it('leaves the creation allowance available after rejecting a known password signup',async()=>{
+ const email=randomUUID()+'@example.test',g=await grant('password');
+ vi.stubEnv('WAKA_SIGNUP_CREATE_HOUR','1');
+ await t.sql`INSERT INTO accounts(email) VALUES (${email})`;
+ expect((await signup(g.cookie,email)).status).toBe(409);
+ expect(await t.sql`SELECT nonce_hash FROM signup_admissions WHERE creation_started_at IS NOT NULL`).toHaveLength(0);
+ expect((await signup(g.cookie)).status).toBe(201);
+ expect(await t.sql`SELECT nonce_hash FROM signup_admissions WHERE creation_started_at IS NOT NULL`).toHaveLength(1);
+});
+
 it('consumes a password proof once with a native-empty human, preserving count after deletion',async()=>{
  const g=await grant('password'),email=randomUUID()+'@example.test';expect((await signup(g.cookie,email)).status).toBe(201);
  expect((await t.sql`SELECT state,creation_started_at IS NOT NULL AS reserved FROM signup_admissions`)[0]).toMatchObject({state:'consumed',reserved:true});expect(await t.sql`SELECT * FROM profile_embedding_indexes`).toHaveLength(0);

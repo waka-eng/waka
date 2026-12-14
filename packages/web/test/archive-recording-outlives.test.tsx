@@ -192,9 +192,10 @@ it("attaches the clip to its note when the archive is closed with Close mid-reco
   world = await mountWorld(FACTS, { routerTools: <RouterTools /> }); await settle();
   await openArchive();
   await recordOn("own-1");
-  /* Leaving by the visible "<" (2026-11-08: the note steps back to its
-     list, the list goes home), mid-recording. */
-  expect(q(".waka-surface-back"), "the note has no visible way out").toBeTruthy();
+  /* Leaving by the visible way back (2026-11-08: the note steps back to its
+     list, the list goes home; since 2026-11-30 the note's is "Back" in its
+     bar), mid-recording. */
+  expect(q(".waka-note-row > .waka-compose-back"), "the note has no visible way out").toBeTruthy();
   await closeOverlay(world.container);
   await settle();
   expect(archiveOpen(), "the \"<\" did not close the archive").toBe(false);
@@ -385,7 +386,7 @@ it("re-points the open note only when the clip landed on it", async () => {
   await openArchive();
   await recordOn("own-1");
   /* back to the list (the recording stops there), and into another note */
-  await act(async () => q<HTMLButtonElement>('.waka-surface-back')!.click());
+  await act(async () => q<HTMLButtonElement>('.waka-note-row > .waka-compose-back')!.click());
   await settle(2);
   const other = [...document.querySelectorAll<HTMLButtonElement>(".waka-list-row")]
     .find((item) => item.textContent?.includes("something I kept, 0"));
@@ -497,7 +498,9 @@ it("says a clip's note was deleted here, and keeps the clip for its restore", as
    and Try again then lands. */
 
 
-it("does not send a clip to a note whose delete is pending, and lets Undo bring it back", async () => {
+/* No Undo since 2026-11-26 (founder: "lets not have deleted undo"): a
+   deleted note goes to Trash, so its clip is held, not sent. */
+it("does not send a clip to a note whose delete is pending", async () => {
   world = await mountWorld(FACTS, { routerTools: <RouterTools /> }); await settle();
   await openArchive();
   await recordOn("own-1");
@@ -515,16 +518,7 @@ it("does not send a clip to a note whose delete is pending, and lets Undo bring 
   await settle(2);
   expect(S.presigned.length, "Try again sent the clip to a note whose delete is pending").toBe(presignedBefore);
   expect(line()?.textContent).toContain("The inspiration was deleted. Restore it to attach the recording.");
-  /* Undo: the note is back, and so is the plain line */
-  const undo = [...document.querySelectorAll<HTMLButtonElement>(".waka-dock-undo")].find((button) => button.textContent === "Undo");
-  expect(undo, "no Undo").toBeTruthy();
-  await act(async () => undo!.click());
-  await settle(2);
-  expect(line()?.textContent).toContain("Couldn’t attach your recording to “something I kept, 1”.");
-  await act(async () => retry()!.click());
-  await settle(4);
-  expect(S.finalized, "after Undo, Try again did not attach the clip").toEqual(["own-1"]);
-  expect(S.deleted, "the undone delete was sent").toEqual([]);
+  expect(document.querySelector(".waka-dock-undo"), "an Undo came back").toBeNull();
 });
 
 /* Deleting a note cancels a recording made ON IT. It used to cancel the one
@@ -535,7 +529,7 @@ it("does not throw away another note's finishing clip when a note is deleted", a
   await openArchive();
   await recordOn("own-1");
   /* back to the list stops A's recording; the browser has not handed it over */
-  await act(async () => q<HTMLButtonElement>('.waka-surface-back')!.click());
+  await act(async () => q<HTMLButtonElement>('.waka-note-row > .waka-compose-back')!.click());
   await settle(2);
   const other = [...document.querySelectorAll<HTMLButtonElement>(".waka-list-row")]
     .find((item) => item.textContent?.includes("something I kept, 0"))!;
@@ -598,14 +592,14 @@ it("re-points the open note when its clip lands in the same render as another no
   await recordOn("own-1");
   await act(async () => q<HTMLButtonElement>('.waka-dock-tool--live[aria-label="Done"]')!.click());
   await deliverStops();
-  await act(async () => q<HTMLButtonElement>('.waka-surface-back')!.click());
+  await act(async () => q<HTMLButtonElement>('.waka-note-row > .waka-compose-back')!.click());
   await settle(2);
   await recordOn("own-0");
   await act(async () => q<HTMLButtonElement>('.waka-dock-tool--live[aria-label="Done"]')!.click());
   await deliverStops();
   expect(S.heldFinalizes, "both uploads should be waiting").toHaveLength(2);
   /* back on note A, which does not yet know about its clip */
-  await act(async () => q<HTMLButtonElement>('.waka-surface-back')!.click());
+  await act(async () => q<HTMLButtonElement>('.waka-note-row > .waka-compose-back')!.click());
   await settle(2);
   const rowA = [...document.querySelectorAll<HTMLButtonElement>(".waka-list-row")].find((item) => item.textContent?.includes("something I kept, 1"))!;
   await act(async () => rowA.click());

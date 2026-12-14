@@ -1,1 +1,0 @@
-ALTER TABLE "top_of_minds" ADD COLUMN "material_as_of" timestamp with time zone;

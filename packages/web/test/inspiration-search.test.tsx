@@ -79,14 +79,18 @@ it('removes an old profile result before the next profile read arrives', async (
   expect(vi.mocked(fetchInspirationPage).mock.calls[1]?.[0]).toMatchObject({ profile: 'profile-2' });
 });
 
-it.each(['en-US', 'ko-KR'] as const)('explains the trimmed minimum without requesting short queries in %s', async locale => {
+it.each(['en-US', 'ko-KR'] as const)('says nothing on an empty field, asks a single letter to keep going, and requests neither in %s', async locale => {
   vi.mocked(fetchInspirationPage).mockResolvedValue({ inspirations: [] });
   const props = { profileId: 'profile-1', locale, onQuery: vi.fn(), onPick: pick, onClose: vi.fn() };
-  for (const query of ['  ', ' g ']) {
+  for (const [query, says] of [['  ', false], [' g ', true]] as const) {
     await act(async () => root.render(<InspirationSearch {...props} query={query} />));
-    expect(host.querySelector('[role="status"]')).not.toBeNull();
+    expect(host.querySelector('[role="status"]') !== null, `a status under "${query}"`).toBe(says);
+    /* States render, numerals never: the hint is words, not a count. */
+    expect(host.querySelector('[role="status"]')?.textContent ?? '').not.toMatch(/\d|두 글자/);
     await tick(); expect(fetchInspirationPage).not.toHaveBeenCalled();
   }
+  /* The one search field the product has: the well, with its glyph. */
+  expect(host.querySelector('.waka-over-find > input.waka-over-search')).not.toBeNull();
   await act(async () => root.render(<InspirationSearch {...props} query=" ga " />));
   await tick();
   expect(fetchInspirationPage).toHaveBeenCalledExactlyOnceWith({ profile: 'profile-1', q: 'ga', limit: 50 }, expect.any(AbortSignal));

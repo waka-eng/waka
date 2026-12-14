@@ -70,10 +70,17 @@
  *   product   global.css:10 (58 rules), system.css:2 (12), home.css:10 (358)
  *   chrome    chrome.css:2 (260), chat.css:1 (65), claims.css:26 (318),
  *             home.css:4584 (22), onboarding.css:13 (about 100 — the
- *             onboarding screens, loaded with that page), legal.css (13)
+ *             onboarding screens, loaded with that page), legal.css (13),
+ *             material.css (the one material every surface wears, imported
+ *             after all but door.css, so at equal weight it wins on surfaces)
+ *             door.css:1 (the sign-in door's own material, imported by
+ *             `main.tsx` after this file so it cannot declare the order),
+ *             first-visit.css:1 (the first visit's own, scoped to
+ *             `.waka-first` and imported right after door.css)
  *   register  system.css:432 (1 rule, see below)
- *   base      nothing yet — declared so resets and element defaults have a
- *             floor to land on when they are separated out
+ *   base      motion.css (the motion tokens on `:root`; its `@property`
+ *             and opacity-only `@keyframes` sit outside any layer, as
+ *             at-rules that order nothing)
  *
  *   UNLAYERED, AND THEREFORE BEATING ALL OF THE ABOVE — 32 rules, down from
  *   350:

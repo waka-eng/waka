@@ -173,3 +173,19 @@ describe("the words a person reads", () => {
     ).toEqual([]);
   });
 });
+
+/* NO QUOTA, EVER (journeys audit M3, 2026-12-06): "I just saved. Why is it
+   telling me to save more?" The creature answered every save, at save six
+   and save twelve, with "Save a few more things." A principle forms from what
+   keeps coming back, not from a count of saves, so no line in either language
+   asks the person to save more. */
+describe("no line asks for more saves", () => {
+  it("in English or Korean", () => {
+    const offenders: string[] = [];
+    for (const [file, ask] of [["en-US.json", /\bsave (?:a few |some )?more\b|\bfew more things\b/i], ["ko-KR.json", /조금 더 남겨|더 남겨 보세요|더 쌓이면/u]] as const) {
+      const messages = JSON.parse(readFileSync(resolve(SRC, "lib/i18n/messages", file), "utf8")) as Record<string, string>;
+      for (const [key, text] of Object.entries(messages)) if (ask.test(text)) offenders.push(`${file} ${key}: ${text}`);
+    }
+    expect(offenders).toEqual([]);
+  });
+});

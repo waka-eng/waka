@@ -23,7 +23,7 @@ vi.mock('../src/lib/api/inspiration-relevance',async original=>({...await origin
 vi.mock('../src/lib/api/conversations',async original=>({...await original<typeof import('../src/lib/api/conversations')>(),prepareConversationOpening:vi.fn(),listConversations:vi.fn(async(profile:string)=>({profileId:profile,conversations:[],generationEnabled:true}))}));
 vi.mock('../src/lib/data',async original=>({...await original<typeof import('../src/lib/data')>(),...dataMockFrom({inspirations:[]})}));
 vi.mock('../src/lib/auth-context',async original=>({...await original<typeof import('../src/lib/auth-context')>(),useOptionalAuth:()=>({status:'authenticated',account:{id:'account',email:'owner@example.test'},profile:{id:VIEWER_ID,name:'Owner',type:'human'},profiles:[]})}));
-const original:InspirationRelevance={id:'66666666-6666-4666-8666-666666666666',text:'Build a business I can run alone.',kind:'note',createdAt:'2026-08-01T12:00:00Z',sourceRevision:'3',reviewVersion:0,memoryExcludedAt:null,reviewAfter:null,attachmentLabel:null};
+const original:InspirationRelevance={id:'66666666-6666-4666-8666-666666666666',text:'Build a business I can run alone.',kind:'note',createdAt:'2026-08-01T12:00:00Z',sourceRevision:'3',reviewVersion:0,memoryExcludedAt:null,reviewAfter:null,attachmentLabel:null,photoId:null,labelType:null};
 let world:MountedWorld;
 beforeAll(()=>{installCanvasStub();setViewport(390,844);(globalThis as {IS_REACT_ACT_ENVIRONMENT?:boolean}).IS_REACT_ACT_ENVIRONMENT=true;});
 beforeEach(()=>{
@@ -187,4 +187,58 @@ it('opens a chat on the same question, with the inspiration quoted',async()=>{
   expect(turns[1]?.getAttribute('data-role')).toBe('assistant');
   expect(turns[1]?.textContent).toContain('Does this still matter to you?');
   expect(reviewInspiration,'opening a chat answered the card').not.toHaveBeenCalled();
+});
+it('shows a picture save as its picture, not its file name (founder, 2026-11-27)',async()=>{
+  vi.mocked(listInspirationReviews).mockResolvedValue([{...original,text:'',attachmentLabel:'IMG_1431.png',photoId:'77777777-7777-4777-8777-777777777777',labelType:'image'}]);
+  await open();
+  expect(world.container.querySelector('.waka-review-photo'),'the picture is on the card').not.toBeNull();
+  /* Seen nowhere, but spoken, and still the chat's quote the server binds. */
+  expect(world.container.querySelector('.waka-review-photo + .sr-only')?.textContent).toBe('A photo');
+  const visible=[...world.container.querySelectorAll('.jar-pick-statement, .jar-pick-source')].map(n=>n.textContent).join(' ');
+  expect(visible).not.toContain('IMG_1431.png');
+});
+it('keeps a link title beside a picture even with no words (code review, 2026-11-27)',async()=>{
+  vi.mocked(listInspirationReviews).mockResolvedValue([{...original,text:'',attachmentLabel:'A link',photoId:'77777777-7777-4777-8777-777777777777',labelType:'link'}]);
+  await open();
+  expect([...world.container.querySelectorAll('.jar-pick-source')].map(n=>n.textContent)).toContain('A link');
+});
+it('never shows a file name beside a picture (code review, 2026-11-27)',async()=>{
+  vi.mocked(listInspirationReviews).mockResolvedValue([{...original,text:'',attachmentLabel:'scan_0042.pdf',photoId:'77777777-7777-4777-8777-777777777777',labelType:'file'}]);
+  await open();
+  expect(world.container.textContent).not.toContain('scan_0042.pdf');
+});
+
+/* ═══ THE SITTING'S WAY OUT IS "LATER", OR THE CREATURE (founder, 2026-11-29,
+   over the corner's X) ═══ The question is the creature's, in its bubble;
+   the card is the save itself, never a cream slab. Later leaves without an
+   answer, so the card stays due; the creature takes its glasses off. */
+it('asks in the creature\'s bubble, and leaves by Later or the creature without answering', async () => {
+  await open();
+  expect(world.container.querySelector('.jar-char-bubble')?.textContent, 'the question is not in the creature\'s bubble').toContain('Does this still matter to you?');
+  expect(world.container.querySelector('.jar-pick .waka-review-ask'), 'the question is loose above the card again').toBeNull();
+  expect(world.container.querySelector('.jar-pick.jar-pick--low'), 'the card is not the save').not.toBeNull();
+  /* The save has the room while the creature asks: the block is the
+     review's own (hung under the creature, no bar), and a picture is never
+     cropped to a shape or a fixed thumbnail. */
+  expect(world.container.querySelector('.jar-char-say.jar-char-say--review'), 'the review block is not the review\'s own').not.toBeNull();
+  const { readFileSync } = await import('node:fs'); const { dirname, resolve } = await import('node:path'); const { fileURLToPath } = await import('node:url');
+  const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src/styles/claims.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const img = css.match(/\.jar-pick--photo \.waka-saved-photo\.waka-review-photo > img \{([^}]*)\}/)?.[1] ?? '';
+  expect(img, 'the picture is cropped').toMatch(/object-fit: contain/);
+  expect(img, 'the picture is held to a thumbnail').toMatch(/max-height: min\(46dvh, calc\(var\(--review-room/);
+  expect(document.querySelector('.waka-surface-strip .waka-surface-back'), 'the corner X came back').toBeNull();
+  const think = vi.spyOn(sim(), 'think');
+  await act(async () => button('Later').click()); await settle();
+  expect(world.container.querySelector('.jar-pick-slip'), 'Later did not leave the sitting').toBeNull();
+  expect(reviewInspiration, 'Later answered the card').not.toHaveBeenCalled();
+  expect(think, 'the glasses stayed on').toHaveBeenLastCalledWith(false);
+  /* The card is still due: the next sitting asks it again, and the creature,
+     pressed while it asks, leaves the same way. */
+  await diveIntoReview(world.container, world.step);
+  expect(world.container.textContent).toContain(original.text);
+  const creature = world.container.querySelector<HTMLButtonElement>('.jar-char-press');
+  expect(creature?.getAttribute('aria-label')).toBe('Leave for now');
+  await act(async () => creature!.click()); await settle();
+  expect(world.container.querySelector('.jar-pick-slip'), 'the creature did not leave the sitting').toBeNull();
+  expect(reviewInspiration).not.toHaveBeenCalled();
 });

@@ -8,6 +8,7 @@
 import type {
   ModelProvider,
   TopOfMindCandidateAngle,
+  TopOfMindJudgeCriterion,
   TopOfMindJudgeInput,
   TopOfMindJudgeResult,
   TopOfMindSynthesisEntry,
@@ -65,6 +66,23 @@ export interface WriteReadingOptions {
   publicationReserve: number;
 }
 
+/**
+ * WHY IT SURFACED (insight goal, Mithril brief, 2026-11-28): which draft won,
+ * which it beat in its last comparison, and on which of the six criteria.
+ * Angles, scores and save ids only, never wording, so it may be logged
+ * beside the publication assessment and shown per persona by the eval.
+ */
+export interface SurfacedRecord {
+  /** The winning draft's angle (a revision keeps its draft's); null for a single write. */
+  angle: TopOfMindCandidateAngle | null;
+  revised: boolean;
+  /** The winner's six scores, when a judge scored it. */
+  scores: Record<TopOfMindJudgeCriterion, number> | null;
+  beat: Array<{ angle: TopOfMindCandidateAngle | null; revised: boolean; scores: Record<TopOfMindJudgeCriterion, number> }>;
+  /** The saves the winning lead rests on. */
+  saveIds: string[];
+}
+
 export interface WrittenReading {
   result: TopOfMindSynthesisResult;
   /** Which path produced the result, for the refresh's log line. */
@@ -73,9 +91,24 @@ export interface WrittenReading {
   viable: number;
   /** Totals of the six scores of the published lead, when a judge scored it. */
   score: number | null;
+  surfaced: SurfacedRecord;
   /** Private comparison identities used only to keep known rejected claims
    * out of another draft or the unscored publication repair. */
   rejectedLeadKeys: ReadonlySet<string>;
+}
+
+/** Whether the two complementary drafts are written: a judge to choose
+ * between them, and room for both plus their critique after the publication
+ * reserve. Otherwise one draft is written. */
+export function readingDraftsRun(options: { hasJudge: boolean; budget: ReadingCallBudget; publicationReserve: number }): boolean {
+  return options.hasJudge && options.budget.remaining() - options.publicationReserve >= TOP_OF_MIND_CANDIDATES + 1;
+}
+
+/** Whether the change draft is written: two drafts run and a prior reading
+ * is visible to change from (on a first reading the second draft looks for
+ * tension). The refresh asks this before building the change draft's input. */
+export function changeAngleRuns(options: { hasJudge: boolean; budget: ReadingCallBudget; publicationReserve: number; priorReadingVisible: boolean }): boolean {
+  return options.priorReadingVisible && readingDraftsRun(options);
 }
 
 function judgeCandidate(entry: TopOfMindSynthesisEntry, savesFor: WriteReadingOptions['savesFor']): TopOfMindJudgeInput['candidates'][number] {
@@ -88,6 +121,12 @@ export function readingLeadKey(entry: TopOfMindSynthesisEntry, savesFor: WriteRe
   const { body, belief, prompt, saveIds } = judgeCandidate(entry, savesFor);
   const words = (value?: string | null) => value?.normalize('NFC').trim().replace(/\s+/gu, ' ') || null;
   return JSON.stringify([words(body), words(belief), words(prompt), [...new Set(saveIds)].sort()]);
+}
+
+interface Ranked {
+  candidate: Viable;
+  verdict: TopOfMindJudgeResult['candidates'][number];
+  score: number;
 }
 
 interface Viable {
@@ -103,17 +142,23 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
   const discretionary = () => budget.remaining() - publicationReserve;
   const rejectedLeadKeys = new Set<string>();
   if (discretionary() < 1) throw new ReadingCallBudgetError();
-  if (!judge || discretionary() < TOP_OF_MIND_CANDIDATES + 1) {
+  if (!readingDraftsRun({ hasJudge: Boolean(judge), budget, publicationReserve })) {
     const result = await budget.spend('candidate', () => provider.synthesizeTopOfMind(input));
-    return { result, chosen: 'single', candidates: 1, viable: check(result).lead ? 1 : 0, score: null, rejectedLeadKeys };
+    const lead = check(result).lead;
+    return { result, chosen: 'single', candidates: 1, viable: lead ? 1 : 0, score: null, rejectedLeadKeys,
+      surfaced: { angle: null, revised: false, scores: null, beat: [], saveIds: lead ? [...new Set(savesFor(lead))] : [] } };
   }
 
+  // readingDraftsRun answered for the judge: it is there from here on.
+  const judgeNow = judge!;
   // Keep the across-context search. A prior reading gives the change angle
   // a visible baseline; on the first reading, look for tension instead.
-  const angles: TopOfMindCandidateAngle[] = ['cross_context', priorReadingVisible ? 'change' : 'tension'];
+  const angles: TopOfMindCandidateAngle[] = ['cross_context',
+    changeAngleRuns({ hasJudge: true, budget, publicationReserve, priorReadingVisible }) ? 'change' : 'tension'];
   const settled = await Promise.allSettled(angles.slice(0, TOP_OF_MIND_CANDIDATES)
     .map(angle => budget.spend('candidate', () => provider.synthesizeTopOfMind({ ...input, angle }))));
   const written = settled.flatMap(row => row.status === 'fulfilled' ? [row.value] : []);
+  const angleOf = new Map(settled.flatMap((row, index) => row.status === 'fulfilled' ? [[row.value, angles[index]!] as const] : []));
   if (!written.length) throw (settled.find((row): row is PromiseRejectedResult => row.status === 'rejected')!.reason);
   const assess = (result: TopOfMindSynthesisResult): Viable | null => {
     const { lead, reasons } = check(result);
@@ -125,23 +170,38 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
     if (candidate && !byLead.has(candidate.key)) byLead.set(candidate.key, candidate);
   }
   const viable = [...byLead.values()];
-  const finish = (result: TopOfMindSynthesisResult, chosen: WrittenReading['chosen'], score: number | null = null): WrittenReading =>
-    ({ result, chosen, candidates: written.length, viable: viable.length, score, rejectedLeadKeys });
+  const revisions = new Set<TopOfMindSynthesisResult>();
+  /* The comparison that decided, for the why-it-surfaced record: the winner
+     is the row holding `result`, the rest are what it beat. */
+  let decided: Ranked[] = [];
+  const finish = (result: TopOfMindSynthesisResult, chosen: WrittenReading['chosen'], score: number | null = null): WrittenReading => {
+    const winner = decided.find(row => row.candidate.result === result);
+    const lead = winner?.candidate.lead ?? viable.find(row => row.result === result)?.lead ?? check(result).lead;
+    const label = (row: TopOfMindSynthesisResult) => ({ angle: angleOf.get(row) ?? null, revised: revisions.has(row) });
+    return { result, chosen, candidates: written.length, viable: viable.length, score, rejectedLeadKeys,
+      surfaced: { ...label(result), scores: winner ? { ...winner.verdict.scores } : null,
+        beat: decided.filter(row => row !== winner).map(row => ({ ...label(row.candidate.result), scores: { ...row.verdict.scores } })),
+        saveIds: lead ? [...new Set(savesFor(lead))] : [] } };
+  };
   // Preserve the deterministic reasons for the existing publication repair.
   if (!viable.length) return finish(written[0]!, 'candidate');
 
   const judgeInput = (rows: Viable[]): TopOfMindJudgeInput => {
     const candidates = rows.map(row => judgeCandidate(row.lead, savesFor));
-    const ids = [...new Set(candidates.flatMap(row => row.saveIds))];
+    // Phase 4: the judge reads every save of every supplied group, not only those a lead cites.
+    const ids = [...new Set([...candidates.flatMap(row => row.saveIds), ...(input.distantGroups ?? []).flatMap(group => group.saveIds)])];
     const material = new Map((input.saves ?? []).map(save => [save.id, save.material]));
     return {
       preferredLocale: input.preferredLocale,
       candidates,
       saves: ids.flatMap(id => material.has(id) ? [{ id, material: material.get(id)! }] : []),
+      // Phase 4: the distant groups the writer was given, so a lead that
+      // explains one is judged on what the pairing reveals.
+      ...(input.distantGroups?.length ? { groups: input.distantGroups.map(({ saveIds, reason }) => ({ saveIds, reason })) } : {}),
     };
   };
 
-  const rank = (rows: Viable[], result: TopOfMindJudgeResult) => {
+  const rank = (rows: Viable[], result: TopOfMindJudgeResult): Ranked[] => {
     for (const verdict of result.candidates) {
       if (verdict.inventsFacts) rejectedLeadKeys.add(rows[verdict.index]!.key);
     }
@@ -153,7 +213,8 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
   };
   let ranked;
   try {
-    ranked = rank(viable, await budget.spend('critique', () => judge(judgeInput(viable))));
+    ranked = rank(viable, await budget.spend('critique', () => judgeNow(judgeInput(viable))));
+    decided = ranked;
   } catch (error) {
     // A judge outage costs the revision, not the reading.
     console.warn('[top-of-mind] candidate judge unavailable', JSON.stringify({ step: 'critique', error: error instanceof Error ? error.name : 'unknown' }));
@@ -167,7 +228,15 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
 
   let revised: Viable | null;
   try {
-    const result = await budget.spend('revise', () => provider.synthesizeTopOfMind({ ...input, revision: { draft: candidate.result.entries, reasons } }));
+    /* Phase 4: a revision of the change draft keeps seeing its span lines.
+       Only when groups were offered: otherwise the call is #550's exactly. */
+    const angle = input.distantGroups?.length ? angleOf.get(candidate.result) : undefined;
+    const result = await budget.spend('revise', () => provider.synthesizeTopOfMind({ ...input,
+      revision: { draft: candidate.result.entries, reasons, ...(angle ? { angle } : {}) } }));
+    // A revision keeps its draft's angle in the record.
+    const draftAngle = angleOf.get(candidate.result);
+    if (draftAngle) angleOf.set(result, draftAngle);
+    revisions.add(result);
     revised = assess(result);
   } catch (error) {
     console.warn('[top-of-mind] revision unavailable', JSON.stringify({ step: 'revise', error: error instanceof Error ? error.name : 'unknown' }));
@@ -177,7 +246,9 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
 
   try {
     const compared = [candidate, revised];
-    const [winner] = rank(compared, await budget.spend('select', () => judge(judgeInput(compared))));
+    const selected = rank(compared, await budget.spend('select', () => judgeNow(judgeInput(compared))));
+    const [winner] = selected;
+    if (winner) decided = selected;
     if (winner) return finish(winner.candidate.result, winner.candidate === revised ? 'revision' : 'candidate', winner.score);
     const fallback = ranked.find(row => !rejectedLeadKeys.has(row.candidate.key));
     return fallback ? finish(fallback.candidate.result, 'candidate', fallback.score) : finish(candidate.result, 'abstained');

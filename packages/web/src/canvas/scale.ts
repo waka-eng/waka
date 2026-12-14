@@ -166,6 +166,9 @@ export function renderScale(w: number, h: number): number {
  */
 const ZOOM_SETTLE_MS = 160;
 
+/** How often the screen's ratio is read, in case no event says it moved. */
+const RATIO_POLL_MS = 1000;
+
 /**
  * Calls `onChange` once the visual viewport has SETTLED on a different zoom
  * step — or, unless `height` is false, a different visible height — and
@@ -181,25 +184,97 @@ const ZOOM_SETTLE_MS = 160;
  * gesture (code review, 2026-11-08). Both now wait for the same 160ms of
  * stillness. A single drawn creature (`Companion`) cares only about the
  * zoom, so it passes `{ height: false }`.
+ *
+ * ═══ AND THE SCREEN'S OWN RATIO, WHICH CAN CHANGE UNDER A PAGE AT REST ═══
+ *
+ * Founder's iPhone, 2026-12-10, Chrome for iOS: "its crisp and sharp in
+ * principles but why not the main page?" MEASURED on the screenshot itself:
+ * across home's creature the second-difference energy sat on one column in
+ * three (2.19 against 0.54 and 0.54, rows the same), and an edge ramped in
+ * straight three-pixel runs — a picture drawn at ONE sample per CSS pixel and
+ * magnified 3x by the compositor. Every vector the world draws (the nubs,
+ * the eyes) carried it, so it was the world's backing store, not a sprite.
+ * The sky's creature on the same phone, a canvas made later, showed no
+ * period at all.
+ *
+ * `renderScale` cannot answer 1 on a ratio-3 screen. The screen said 1 when
+ * it was asked: a WKWebView (every iOS browser is one) can lay a page out
+ * before it is in a window — a restored tab, a page loaded behind another —
+ * and reports `devicePixelRatio` 1 until it is shown. Nothing then told the
+ * world the ratio changed: the box did not resize, so neither the
+ * `ResizeObserver` nor the visual viewport fired, and a canvas sized at 1
+ * stayed at 1 for the life of the page. Chromium's ratio never moves under a
+ * page, which is why this never reproduced there.
+ *
+ * So the ratio is one more thing this settles on: a `resolution` query
+ * that matches the current ratio says when it stops matching, and the page
+ * becoming visible or shown asks again, because that is when a web view
+ * learns its window. The read compares, so an extra ask changes nothing.
  */
 export function onViewportSettle(onChange: () => void, { height = true }: { height?: boolean } = {}): () => void {
   const vv = typeof window === "undefined" ? null : window.visualViewport;
   if (!vv) return () => {};
-  const read = () => ({ zoom: zoomNow(), height: height ? vv.height : 0 });
+  /* `box` is the layout viewport (the world's root is `position: fixed;
+     inset: 0`), for the same reason as the ratio below: a web view can lay a
+     page out at a size it does not have once shown. */
+  const read = () => ({
+    zoom: zoomNow(),
+    height: height ? vv.height : 0,
+    box: height ? `${window.innerWidth}x${window.innerHeight}` : "",
+    ratio: window.devicePixelRatio,
+  });
+  type Reading = ReturnType<typeof read>;
+  const same = (a: Reading, b: Reading) =>
+    a.zoom === b.zoom && a.height === b.height && a.box === b.box && a.ratio === b.ratio;
   let last = read();
   let timer = 0;
   const settle = () => {
     window.clearTimeout(timer);
     timer = window.setTimeout(() => {
       const now = read();
-      if (now.zoom === last.zoom && now.height === last.height) return;
+      if (same(now, last)) return;
       last = now;
       onChange();
     }, ZOOM_SETTLE_MS);
   };
+  /* The query matches the ratio it was written for, so it fires once, when
+     that stops being true; it is written again for the new ratio. */
+  let ratioQuery: MediaQueryList | null = null;
+  const watchRatio = () => {
+    ratioQuery?.removeEventListener?.("change", onRatio);
+    ratioQuery = typeof window.matchMedia === "function"
+      ? window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`)
+      : null;
+    ratioQuery?.addEventListener?.("change", onRatio);
+  };
+  function onRatio() { watchRatio(); settle(); }
+  watchRatio();
+  const onShown = () => { if (!document.hidden) settle(); };
+  /* AND THE RATIO IS ASKED, NOT ONLY LISTENED FOR (founder's iPhone,
+     2026-12-14, after the query and the page-shown asks above had shipped:
+     "why character in home still blurry when its fine in principles"). The
+     principles page's creature, a canvas made later on the same phone, was
+     drawn at 3, so by then the ratio read 3; the world, sized at 1, never
+     heard it change. Whatever the web view does or does not fire, reading
+     one number a second cannot miss it. Only while the page is shown, and
+     only a reading that moved asks for a settle.
+     THE SIZE TOO (same phone, same day): home's bubble hung over an empty
+     field with its tail on the Save pill, the creature behind the bar, placed
+     at the middle of a screen about 1180px tall on one 673px tall. The world
+     measured a size the web view had before it was shown and was never told
+     it changed. Every reading above is asked on this clock, not only heard. */
+  const poll = window.setInterval(() => {
+    if (!document.hidden && !same(read(), last)) settle();
+  }, RATIO_POLL_MS);
   vv.addEventListener("resize", settle);
+  document.addEventListener("visibilitychange", onShown);
+  window.addEventListener("pageshow", settle);
   return () => {
     window.clearTimeout(timer);
+    window.clearInterval(poll);
     vv.removeEventListener("resize", settle);
+    ratioQuery?.removeEventListener?.("change", onRatio);
+    document.removeEventListener("visibilitychange", onShown);
+    window.removeEventListener("pageshow", settle);
   };
 }

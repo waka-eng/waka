@@ -37,7 +37,8 @@ it('seeds a bounded inactive shadow atomically and resumes without resetting com
 });
 it('enforces manifest-wide call/byte caps across restarts without retrying a rejected reservation',async()=>{
  const f=await fixture();f.m.maxRequests=1;f.hash=embeddingShadowManifestHash(f.m);await prepareEmbeddingShadowBuild(t.db,f.m,f.hash);const client={model:EMBEDDING_2_SPACE.id,embed:vi.fn(async()=>vector())};
- await expect(runEmbeddingShadowBatch(t.db,f.m,f.hash,{client})).rejects.toMatchObject({code:'budget'});await expect(runEmbeddingShadowBatch(t.db,f.m,f.hash,{client})).rejects.toMatchObject({code:'budget'});expect(client.embed).toHaveBeenCalledOnce();expect(await t.sql`SELECT id FROM embedding_index_attempts WHERE manifest_hash=${f.hash}`).toHaveLength(1);
+ // A refused reservation sends no request; D1 returns its explicit stop reason.
+ for(let i=0;i<2;i++)expect(await runEmbeddingShadowBatch(t.db,f.m,f.hash,{client})).toMatchObject({stoppedBecause:'ledger_exhausted',moreWork:true});expect(client.embed).toHaveBeenCalledOnce();expect(await t.sql`SELECT id FROM embedding_index_attempts WHERE manifest_hash=${f.hash}`).toHaveLength(1);
 });
 it('refuses a changed manifest, foreign owner, stale epoch or inventory ceiling before seeding/HTTP',async()=>{
  const f=await fixture();await expect(prepareEmbeddingShadowBuild(t.db,{...f.m,maxRequests:2},f.hash)).rejects.toMatchObject({code:'identity'});

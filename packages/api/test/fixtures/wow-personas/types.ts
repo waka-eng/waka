@@ -1,5 +1,5 @@
 /**
- * THE PEOPLE A READING IS MEASURED AGAINST (goal: tools/eval/README.md).
+ * THE PEOPLE A READING IS MEASURED AGAINST (goal: docs/goals/wow-insights.md).
  *
  * Each persona is a fictional person with months of saves, written the way
  * WAKA stores them: typed words, screenshots as the words the image reader

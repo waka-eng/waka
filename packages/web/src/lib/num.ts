@@ -23,6 +23,10 @@ export const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 export const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 
 export const clamp01 = (v: number) => clamp(v, 0, 1);
+/** The smoothstep, clamped to 0…1: still at both ends. The one copy, for the
+    creature's moves (`flourish.ts`), the walk's settle (`walk.ts`) and the
+    crossing's glance (`CrossingCompanion`). */
+export const smoothstep = (t: number) => { const x = clamp01(t); return x * x * (3 - 2 * x); };
 
 /**
  * The page's one easing curve in numbers: cubic-bezier(0.22, 1, 0.36, 1),

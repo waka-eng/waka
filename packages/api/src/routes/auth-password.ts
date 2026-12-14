@@ -34,6 +34,8 @@ import { z } from "zod";
 
 import {readSignupGrant,beginSignupCreation,consumeSignupAdmission,signupAdmissionResponse,SignupAdmissionError,type SignupGrant} from "../lib/signup-admission.js";
 import {insertHumanProfile} from "../lib/new-human-profile.js";
+import { isReservedEmail } from "../lib/first-visit.js";
+import { APPLE_RELAY_REFUSAL, isAppleRelayEmail } from "../lib/apple-sign-in.js";
 import { accounts, profiles, sessions } from "../db/index.js";
 import {
   buildSessionCookie,
@@ -103,7 +105,10 @@ const signupSchema = z.object({
     .trim()
     .toLowerCase()
     .email("Invalid email address")
-    .max(254, "Email is too long"),
+    .max(254, "Email is too long")
+    /* `.invalid` is reserved, and it is where a first visit's placeholder
+       address lives (`lib/first-visit.ts`): never an address to register. */
+    .refine((value) => !isReservedEmail(value), "Invalid email address"),
   password: newPasswordSchema,
   name: z
     .string()
@@ -155,7 +160,7 @@ export type LoginInput = z.infer<typeof loginSchema>;
  * browser, compare to the configured public web origin. Native API clients
  * use the existing bearer-only origins. Unconfigured local loopback remains
  * usable without trusting a public request Host or proxy header. */
-function passwordRequestRefusal(c: Context<AuthEnv>): Response | undefined {
+export function passwordRequestRefusal(c: Context): Response | undefined {
   const mime = c.req.header('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase();
   if (mime !== 'application/json') return c.json({ error: 'Content-Type must be application/json' }, 415);
   const origin = c.req.header('Origin');
@@ -224,6 +229,10 @@ export async function signupHandler(c: Context<AuthEnv>): Promise<Response> {
   }
 
   const { email, password, name, preferredLocale } = parsed.data;
+  /* A "Hide My Email" relay address is Apple's to prove. A password set on
+     one by anyone would sit on an address its Apple owner can never take
+     back by Apple (a relay never links), so it is refused here. */
+  if (isAppleRelayEmail(email)) return c.json(APPLE_RELAY_REFUSAL, 400);
   const db = getDb();
   let admission: SignupGrant | null;
   try {

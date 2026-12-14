@@ -1,21 +1,26 @@
 /**
  * THE FAKE CLIENT: a deterministic stand-in for the model, so the reading
- * eval runs in CI with no key and no network (goal: tools/eval/README.md).
+ * eval runs in CI with no key and no network (goal: docs/goals/wow-insights.md).
  *
  * It is not a model and does not pretend to be one. Each call answers from
  * the words it was handed with fixed string rules: extraction names a save's
  * longest concrete word, synthesis joins two signals from different saves,
- * the reviewer approves the entries, and the candidate judge requests a
- * revision. Derivation, matching, selection and publication run against the
- * disposable database. The deterministic output exercises the benchmark.
+ * the hunch names the two newest saves' words, the reviewer approves, and the
+ * candidate judge always asks for one fix so the reading harness runs all of
+ * its steps (three candidates, critique, revision, choice). The
+ * point is that the CURRENT production code around those calls (derivation,
+ * matching, promotion, selection, publication checks, the hunch writer) runs
+ * for real on a disposable database, and that the same input gives the same
+ * report every time. The readings it writes are deliberately plain; a fake
+ * report scoring well would be a bug in the judge.
  *
  * The embedding stand-in hashes stems into 768 dimensions, so saves that
  * share words land near each other and matching has something to do.
  */
 import { createHash } from 'node:crypto';
 
-import type { ModelProvider, SignalCandidateExtractionInput, TopOfMindJudgeInput, TopOfMindSynthesisInput } from '../../packages/api/src/lib/model-provider.js';
-import { readingWords } from '../../packages/api/src/lib/wow-words.js';
+import type { DistillPrinciplesInput, ModelProvider, SignalCandidateExtractionInput, TopOfMindJudgeInput, TopOfMindSynthesisInput } from '../../packages/api/src/lib/model-provider.js';
+import { readingWords } from '../../packages/api/src/lib/top-of-mind-quality.js';
 
 export const FAKE_EMBEDDING_MODEL = 'reading-eval-hash-v1';
 const DIMENSIONS = 768;
@@ -78,7 +83,7 @@ function extract(input: SignalCandidateExtractionInput) {
   return { statements: [...again, ...fresh], category: null };
 }
 
-/* One template per harness angle, so the candidates differ; a revision
+/* One template per harness angle, so the three candidates differ; a revision
    says the draft's pair again in the revised template. None uses a stock
    phrase, a dash, a 니다 ending or a banned Korean word: the fake has to
    pass the same gates a real reading does. */
@@ -125,6 +130,17 @@ function judgeCandidates(input: TopOfMindJudgeInput) {
   }) };
 }
 
+/** The context eval (docs/goals/principles-as-context.md) needs principles to
+ * exist: one guide over the three best-evidenced signals, named by their
+ * words. Plain on purpose, like every fake reading. */
+function distill(input: DistillPrinciplesInput) {
+  const top = [...input.signals].sort((a, b) => b.evidenceCount - a.evidenceCount || a.id.localeCompare(b.id)).slice(0, 3);
+  if (top.length < 3) return { candidates: [] };
+  const [a = 'this', b = a] = top.map(signal => concreteWord(signal.statement)).filter((word): word is string => Boolean(word));
+  const statement = korean(input.preferredLocale) ? `${a}와 ${b}을 먼저 지킨다.` : `Keep ${a} and ${b} first.`;
+  return { candidates: [{ statement, type: 'maxim' as const, citedSignalIds: top.map(signal => signal.id), over: null, unless: null }] };
+}
+
 const unused = (task: string) => async (): Promise<never> => { throw new Error(`the reading eval does not call ${task}`); };
 
 export function createFakeModelProvider(): ModelProvider {
@@ -140,13 +156,28 @@ export function createFakeModelProvider(): ModelProvider {
     judgeTopOfMindCandidates: async input => judgeCandidates(input),
     reviewTopOfMind: async input => ({ entries: input.entries.map((entry, index) => ({
       index, languageMatches: true, grounded: true, synthesized: true, specific: true, supportingInspirationIds: entry.inspirationIds })) }),
+    writeHunch: async input => {
+      const [newest, next] = input.saves;
+      const words = [newest, next].flatMap(save => save ? [concreteWord(save.material ?? save.text)] : []).filter((word): word is string => Boolean(word));
+      const [a = korean(input.preferredLocale) ? '처음 저장한 것' : 'what you saved first', b = a] = words;
+      const hunch = korean(input.preferredLocale)
+        ? `요즘 저장한 것들이 ${a}와 ${b} 주변을 맴돌아요. 맞아요?`
+        : `Your first saves keep circling ${a} and ${b}. Am I close?`;
+      return { hunch, inspirationIds: [newest, next].flatMap(save => save ? [save.id] : []) };
+    },
+    /* The creature's line (context eval only): anchored on the save's
+       longest word, and a stance the production gate then checks. */
+    reactToSave: async input => {
+      const anchor = concreteWord(input.save.material) ?? input.save.material.trim().split(/\s+/u)[0] ?? '';
+      return { line: korean(input.preferredLocale) ? `${anchor}, 남겨둘게요.` : `Keeping ${anchor}.`, anchor, connectsTo: [], readings: [], why: null, stance: 'did' as const, ask: null };
+    },
     answerConversation: unused('answerConversation'),
     askReflectionQuestion: unused('askReflectionQuestion'),
     askReviewQuestion: unused('askReviewQuestion'),
     deriveReviewAnswer: unused('deriveReviewAnswer'),
-    distillPrinciples: unused('distillPrinciples'),
-    assessPrincipleGrounding: unused('assessPrincipleGrounding'),
-    judgePrincipleRelation: unused('judgePrincipleRelation'),
+    distillPrinciples: async input => distill(input),
+    assessPrincipleGrounding: async input => ({ assessments: input.candidates.map(candidate => ({ candidateId: candidate.id, supported: true })) }),
+    judgePrincipleRelation: async input => ({ relations: input.existingPrinciples.map(principle => ({ principleId: principle.id, relation: 'independent' as const })) }),
     routeDeclaration: unused('routeDeclaration'),
   };
 }

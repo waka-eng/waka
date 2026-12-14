@@ -33,7 +33,7 @@ it('fetches and renders only 50 first, adds older pages on demand, and retains r
   expect(fetchInspirationPage).toHaveBeenCalledTimes(1);
   expect(vi.mocked(fetchInspirationPage).mock.lastCall?.[0]).toMatchObject({ profile: 'noah', limit: 50, includeCategories: true });
   expect(host.querySelectorAll('.waka-list-row')).toHaveLength(50);
-  expect(host.querySelector('.waka-list-index')?.textContent).toBe('#120');
+  expect(host.querySelector('.waka-list-index'), 'the days card names no save by number').toBeNull();
   vi.mocked(fetchInspirationPage).mockRejectedValueOnce(new Error('offline'));
   await click('See more');
   expect(host.querySelectorAll('.waka-list-row')).toHaveLength(50);

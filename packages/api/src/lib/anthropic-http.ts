@@ -1,4 +1,4 @@
-import { fetchModelWithTimeout, ModelRequestTimeoutError } from './gemini-http.js';
+import { fetchModelWithTimeout, getUnstreamedModelTimeoutMs, ModelRequestTimeoutError } from './gemini-http.js';
 import { toJsonSchema, type GeminiShapedRequest, type GeminiShapedSchema } from './generation-schema.js';
 import { MODEL_DECLINED } from './model-provider.js';
 import { CLAUDE_SONNET, ModelConfigurationError, nativeAnthropicTask, type GenerationTask } from './model-routing.js';
@@ -105,7 +105,7 @@ async function callMessages(task: GenerationTask, system: string, content: Conte
       method:'POST', redirect:'error', signal,
       headers:{'Content-Type':'application/json', 'x-api-key':key, 'anthropic-version':API_VERSION},
       body: JSON.stringify(request),
-    }, undefined, undefined, undefined, {maxBytes:MAX_RESPONSE_BYTES,skipErrorBody:true});
+    }, getUnstreamedModelTimeoutMs(), undefined, undefined, {maxBytes:MAX_RESPONSE_BYTES,skipErrorBody:true});
     if (!response.ok) {
       usage('http_error', 'http_error');
       throw new AnthropicHttpError(response.status);

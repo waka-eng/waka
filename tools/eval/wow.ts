@@ -1,11 +1,11 @@
 /**
- * THE READING EVAL (goal: tools/eval/README.md, phase 0).
+ * THE READING EVAL (goal: docs/goals/wow-insights.md, phase 0).
  *
- *     pnpm eval:wow                                   # fake model and loopback Postgres
+ *     pnpm eval:wow                                   # fake client, deterministic, no network
  *     WAKA_EVAL_LIVE=1 pnpm eval:wow --live           # the configured models, keys from YOUR shell
  *
  * Every persona in `packages/api/test/fixtures/wow-personas` goes through the
- * current production path (tools/eval/pipeline.ts), every Top of Mind reading
+ * current production path (tools/eval/pipeline.ts), every reading and hunch
  * it writes is judged (packages/api/src/lib/wow-judge.ts), and a markdown and
  * a JSON report land in `work/wow-eval/` (gitignored).
  *

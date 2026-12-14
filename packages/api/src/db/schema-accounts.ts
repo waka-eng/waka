@@ -19,8 +19,8 @@
  *     bumped in application code (Drizzle does not auto-update on UPDATE).
  */
 
-import { relations } from "drizzle-orm";
-import { pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { relations, sql } from "drizzle-orm";
+import { index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 import { profiles } from "./schema-profiles";
 
@@ -33,18 +33,17 @@ export const accounts = pgTable(
     /** bcrypt hash. Nullable so OAuth-only accounts are valid. */
     passwordHash: text("password_hash"),
     /*
-     * THERE IS NO `email_verified_at`, AND ADDING ONE BACK NEEDS A DECISION
-     * MADE FIRST — see drizzle/migrations/0010_the_address_stays_unproven.sql.
-     *
-     * An address proven by password signup was tracked here and gated joining
-     * a group. No mail transport was ever wired, so no account could prove
-     * anything and every account that predated the feature was locked out of
-     * joining. The owner dropped the requirement rather than wire a provider.
-     * Reintroducing the column without a working provider recreates that.
-     *
-     * This is NOT the Google `email_verified` claim, which is a different
-     * thing and still enforced — routes/auth-google.ts.
+     * WHEN THE ADDRESS WAS LAST PROVEN, or null if it never was (2026-11-29,
+     * the coordinator's decision for the first visit; this reverses the
+     * column's removal in drizzle/migrations/0010_the_address_stays_unproven.sql
+     * ONLY as a record, and gates nothing a person does: joining, saving and
+     * signing in never read it). Set by Google (`email_verified`), at sign in
+     * and when a first visit is kept with Google; a password never proves it.
+     * Read by one thing: `applyReproof` in `lib/account-reproof.ts`,
+     * which drops an unproven password when the address is proven, and
+     * leaves a proven account's password alone.
      */
+    emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
 
     /**
      * Google OIDC "sub" claim — the immutable subject identifier. Google's
@@ -54,7 +53,28 @@ export const accounts = pgTable(
      */
     googleSub: text("google_sub"),
 
+    /**
+     * Sign in with Apple's "sub" claim: the stable identifier Apple gives
+     * this person for this team. It is the ONLY key an Apple sign in is
+     * found by: Apple sends the name once, may hand out a private relay
+     * address, and may send no address at all on a later sign in
+     * (`lib/apple-sign-in.ts`). Nullable, unique when present.
+     */
+    appleSub: text("apple_sub"),
+
     onboardingCompletedAt: timestamp("onboarding_completed_at", { withTimezone: true }),
+
+    /**
+     * A FIRST VISIT THAT HAS NOT BEEN KEPT (founder, 2026-11-29: "the
+     * onboarding experience needs to come first"). Set only on an account
+     * made for a visitor before they chose a way back in; null on every
+     * other account, and set to null the moment a guest keeps what they
+     * saved (`lib/guest-accounts.ts`). Past this instant the account and
+     * everything it owns is erased by the daily sweep, and no session may
+     * act for it. The email on such an account is a placeholder in the
+     * reserved `.invalid` domain, never an address anyone can receive at.
+     */
+    guestExpiresAt: timestamp("guest_expires_at", { withTimezone: true }),
 
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -65,6 +85,9 @@ export const accounts = pgTable(
     // unique. Postgres allows multiple NULLs in a UNIQUE index, which is
     // exactly what email/password accounts need.
     googleSubUnique: uniqueIndex("accounts_google_sub_unique_idx").on(table.googleSub),
+    appleSubUnique: uniqueIndex("accounts_apple_sub_unique_idx").on(table.appleSub),
+    /* The daily sweep reads only unkept first visits, oldest first. */
+    guestExpiryIdx: index("accounts_guest_expiry_idx").on(table.guestExpiresAt).where(sql`${table.guestExpiresAt} IS NOT NULL`),
   }),
 );
 
