@@ -189,11 +189,11 @@ if (!root) {
   );
 }
 
-/* A GOOGLE OR APPLE POPUP'S RETURN PAGE never draws the app: it reports to
-   the page that opened it and closes (`lib/auth-popup.ts`, `AuthDone`). */
 /* Opt-in (`?scale-probe`): prints each canvas's real resolution for a
    screenshot. See `lib/scale-probe.ts`. */
 startScaleProbe();
+/* A GOOGLE OR APPLE POPUP'S RETURN PAGE never draws the app: it reports to
+   the page that opened it and closes (`lib/auth-popup.ts`, `AuthDone`). */
 if (returnPageAttempt() !== null) {
   ReactDOM.createRoot(root).render(<AuthDone />);
 } else ReactDOM.createRoot(root).render(
