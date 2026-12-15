@@ -179,33 +179,40 @@ describe("a signed-out visitor", () => {
     expect(page.textContent).toContain("Hi. I’m WAKA.");
     expect(page.textContent).toContain("How many things have you saved and never looked at again?");
     expect(button("Begin")).toBeDefined();
-    expect(button("Sign in if you have an account")).toBeDefined();
+    expect(button("Sign in")).toBeDefined();
     expect(page.textContent).not.toContain("Create account");
     expect(page.querySelector(".onb-skip"), "Skip on the first screen").toBeNull();
   });
 
   it("opens the sign-in beat from that line; the foot line and Escape return to the first screen", async () => {
     const page = await render("/onboarding");
-    await press("Sign in if you have an account");
+    await press("Sign in");
     expect(page.querySelector("h1")?.textContent).toBe("Welcome back.");
     expect(page.textContent).toContain("Other ways to sign in");
     expect(page.querySelector(".waka-surface-back"), "a back arrow came back to the corner").toBeNull();
     await press("New here? Begin");
     expect(page.textContent).toContain("Hi. I’m WAKA.");
 
-    await press("Sign in if you have an account");
+    await press("Sign in");
     expect(page.querySelector("h1")?.textContent).toBe("Welcome back.");
     await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
     await flush();
     expect(page.textContent).toContain("Hi. I’m WAKA.");
   });
 
-  it("keeps nothing in a corner: the language sits just above Begin, Skip under Next", async () => {
+  it("keeps nothing in a corner: Sign in and the other language share one line under Begin, Skip under Next", async () => {
     const page = await render("/onboarding");
     const foot = page.querySelector(".onb-intro-foot")!;
-    const language = foot.querySelector('[role="radiogroup"]')!;
-    expect([...language.querySelectorAll('[role="radio"]')].map((radio) => radio.textContent)).toEqual(["English", "한국어"]);
-    expect(language.nextElementSibling?.textContent).toBe("Begin");
+    const line = foot.querySelector(".onb-foot-line")!;
+    expect([...line.querySelectorAll("button")].map((choice) => choice.textContent)).toEqual(["Sign in", "한국어"]);
+    expect(line.previousElementSibling?.textContent).toBe("Begin");
+    /* three rows: the dots, Begin, the one quiet line */
+    expect(foot.children.length).toBe(3);
+    await act(async () => { line.querySelector<HTMLButtonElement>('[lang="ko-KR"]')!.click(); });
+    await flush();
+    expect([...foot.querySelectorAll(".onb-foot-line button")].map((choice) => choice.textContent)).toEqual(["로그인", "English"]);
+    await act(async () => { foot.querySelector<HTMLButtonElement>('.onb-foot-line [lang="en-US"]')!.click(); });
+    await flush();
     await press("Begin");
     const skip = button("Skip");
     expect(foot.contains(skip), "Skip left the foot").toBe(true);
@@ -474,7 +481,7 @@ describe("Escape on the sign-in beat", () => {
     await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
     await flush();
     expect(page.textContent).toContain("Hi. I’m WAKA.");
-    await press("Sign in if you have an account");
+    await press("Sign in");
     await press("Other ways to sign in");
     expect(page.querySelector("h1")?.textContent).toBe("Welcome back.");
     /* the round trip through the first screen kept where this visit was going */
