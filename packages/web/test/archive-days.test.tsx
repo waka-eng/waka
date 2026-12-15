@@ -535,7 +535,7 @@ describe('code review, 2026-11-30', () => {
     const before = window.matchMedia;
     window.matchMedia = ((query: string) => ({ matches: query.includes('max-width: 900px'), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as unknown as typeof window.matchMedia;
     try {
-      await show({ focus: { label: 'From 1 inspiration', ids: ['oct-12'] }, onClearFocus: vi.fn() });
+      await show({ focus: { label: 'From your inspirations', ids: ['oct-12'] }, onClearFocus: vi.fn() });
       const pin = host.querySelector<HTMLElement>('.waka-days-pin')!;
       expect(pin.querySelector('.waka-days-month-name')?.textContent).toBe('October');
       expect([...pin.querySelectorAll('button.waka-days-light')].map(node => node.getAttribute('aria-label'))).toEqual(['Monday, October 12']);

@@ -472,7 +472,6 @@ function FirstPrincipleReveal({ locale, row, onAffirm, onNotQuite }: {
   const [formed, setFormed] = useState(Boolean(still));
   useEffect(() => { if (formed) return; const id = window.setTimeout(() => setFormed(true), 2600); return () => window.clearTimeout(id); }, [formed]);
   const motes = row.citedSignals.flatMap(signal => signal.examples ?? []).slice(0, 4);
-  const count = new Set(row.citedSignals.flatMap(signal => (signal.examples ?? []).map(example => example.text))).size || row.citedSignals.length;
   return (
     <div className={`waka-reveal${formed ? " waka-reveal--formed" : ""}`} role="dialog" aria-modal="true" aria-label={say("worldPrincipleFirstLabel")}>
       {formed ? null : motes.map((mote, index) => (
@@ -482,7 +481,7 @@ function FirstPrincipleReveal({ locale, row, onAffirm, onNotQuite }: {
         </span>
       ))}
       {formed ? <RevealWords label={say("worldPrincipleFirstLabel")} statement={row.statement}
-        from={formatMessage(locale, "worldReadingFromCount", { count })}>
+        from={say("worldReadingFrom")}>
         <span className="waka-reveal-acts">
           <button type="button" autoFocus onClick={onAffirm}>{say("worldPrincipleThatsMe")}</button>
           <button type="button" className="waka-reveal-act--quiet" onClick={onNotQuite}>{say("worldReadingNotQuite")}</button>

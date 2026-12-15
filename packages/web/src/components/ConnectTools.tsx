@@ -193,7 +193,7 @@ function Connected({ locale, profile, live, reads, onChanged }: {
 function readWords(locale: SupportedLocale, read: ApiMcpRead): string {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   switch (read.tool) {
-    case 'principles': return read.detail && read.detail !== '0' ? formatMessage(locale, 'mcpReadPrinciplesCount', { count: Number(read.detail) }) : say('mcpReadPrinciples');
+    case 'principles': return say('mcpReadPrinciples');
     case 'recall': return read.detail ? formatMessage(locale, 'mcpReadSearched', { words: read.detail }) : say('mcpReadSearchedPlain');
     case 'inspirations': return say('mcpReadInspirations');
     case 'inspiration': return say('mcpReadInspiration');
