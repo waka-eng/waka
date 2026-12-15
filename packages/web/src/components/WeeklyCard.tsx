@@ -38,7 +38,7 @@ function weekPictureWords(locale: SupportedLocale, week: { line: string; from: s
   return {
     label: t(locale, 'worldWeekLabel'),
     statement: week.line,
-    from: formatMessage(locale, 'worldReadingFromCount', { count: week.saves }),
+    from: t(locale, 'worldReadingFrom'),
     foot: formatMessage(locale, 'worldWeekFoot', { range: weekRange(week.from, week.to, locale, 'long') }),
   };
 }

@@ -30,7 +30,7 @@ export function ReadingBubbleText({ text, locale, onShare, onChat, chatDisabled,
       from (founder, 2026-11-12: "when clicking on why, open chat and tell
       user how this was formed"). */
   onWhy?: () => void;
-  /** What the Why? act says: "From 3 inspirations" on home. */
+  /** What the Why? act says: "From your inspirations" on home (no count: states render, numerals never). */
   whyLabel?: string;
   /** "Not quite": the person says the read is off, and says what is closer. */
   onNotQuite?: () => void;

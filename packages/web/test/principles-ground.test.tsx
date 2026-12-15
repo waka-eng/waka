@@ -200,7 +200,7 @@ it("reveals the first principle from its saves, and That's me affirms it", async
     expect(host.querySelector(".waka-reveal-statement"), "the words formed before the saves gathered").toBeNull();
     await act(async () => { await vi.advanceTimersByTimeAsync(2700); });
     expect(host.querySelector(".waka-reveal-statement")?.textContent).toBe("Choose what you can undo.");
-    expect(host.querySelector(".waka-reveal-from")?.textContent).toBe("From 2 inspirations");
+    expect(host.querySelector(".waka-reveal-from")?.textContent).toBe("From your inspirations");
     const yes = [...host.querySelectorAll<HTMLButtonElement>(".waka-reveal-acts button")].find(b => b.textContent === "That’s me")!;
     await act(async () => yes.click());
     expect(vi.mocked(createFeedback)).toHaveBeenCalledWith({ targetType: "principle", targetId: PRINCIPLE.id, value: "true" });
