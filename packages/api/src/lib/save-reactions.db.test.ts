@@ -15,9 +15,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import type { AuthEnv } from './middleware.js';
 import { setDefaultModelProviderForTests, type ModelProvider, type SaveReactionInput, type SaveReactionResult } from './model-provider.js';
+import { buildSaveReactionRequest } from '../queue/gemini.js';
 import { drainBackgroundJobs, enqueueSaveReaction, settleReactionAfterFailedRead } from './queue.js';
 import { createInspirationsRoutes } from '../routes/inspirations.js';
-import { loadSaveReactionInput, readUnsaidReaction, transientReactionFailure, writeSaveReaction } from './save-reactions.js';
+import { loadSaveReactionInput, readSaveReaction, readUnsaidReaction, transientReactionFailure, writeSaveReaction } from './save-reactions.js';
 import { OpenRouterHttpError } from './openrouter-http.js';
 import { gateSaveReaction, lineIsKorean } from './save-reaction-gates.js';
 import { setAskHoldoutForTests } from './save-ask-budget.js';
@@ -627,6 +628,40 @@ describe('a screenshot or a link saved without words', () => {
       react.mockReset().mockResolvedValue({ line, connectsTo: [] });
       expect(await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: s.id }), `${locale}: ${line}`).toBe(kept ? 'written' : 'refused');
     }
+  });
+
+  /* ONE REFUSAL NO LONGER COSTS THE SAVE ITS LINE (founder, 2026-12-15:
+     replies often missing): asked once more, told which check failed, and
+     held to the same checks. Never a third ask. */
+  it('asks once more after a refused line, naming the check, and keeps a second line that passes', async () => {
+    const p = await person();
+    const id = await save(p.profileId, 'a quiet bench under the plane trees', new Date().toISOString());
+    react.mockReset();
+    react.mockResolvedValueOnce({ line: 'A bench — somewhere to stop.', connectsTo: [] })
+      .mockResolvedValueOnce({ line: 'A bench under trees, somewhere to stop?', connectsTo: [] });
+    expect(await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: id })).toBe('written');
+    expect(react).toHaveBeenCalledTimes(2);
+    expect(react.mock.calls[0]![0].refused).toBeUndefined();
+    expect(react.mock.calls[1]![0].refused).toBe('dash');
+    expect((await readSaveReaction(t.db as never, p.profileId, id))?.line).toBe('A bench under trees, somewhere to stop?');
+  });
+
+  it('asks only once more: a second refusal leaves the save without a line', async () => {
+    const p = await person();
+    const id = await save(p.profileId, 'a quiet bench under the plane trees', new Date().toISOString());
+    react.mockReset();
+    react.mockResolvedValue({ line: 'A bench — somewhere to stop.', connectsTo: [] });
+    expect(await writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: id })).toBe('refused');
+    expect(react).toHaveBeenCalledTimes(2);
+  });
+
+  it('tells the second ask the check, never the refused words', () => {
+    const request = buildSaveReactionRequest({ preferredLocale: 'en-US', save: { id: 's', savedOn: '2026-12-15', material: 'a bench' },
+      recent: [], earlierCount: 0, refused: 'dash' });
+    const text = JSON.stringify(request.contents);
+    expect(text).toContain('A first line was not used: it used a dash.');
+    expect(buildSaveReactionRequest({ preferredLocale: 'en-US', save: { id: 's', savedOn: '2026-12-15', material: 'a bench' }, recent: [], earlierCount: 0 })
+      .contents[0]!.parts![0]!).not.toHaveProperty('text', expect.stringContaining('not used'));
   });
 
   it('takes the language from the person\'s caption, not the picture', async () => {
