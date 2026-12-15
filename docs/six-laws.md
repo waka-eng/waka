@@ -89,6 +89,13 @@ governs — not every call site *on this screen*.
 **Where else to look:** any stylesheet not in `GOVERNED`; any component
 rendered only in a state the founder has not happened to open.
 
+2026-12-15, *"when there's nothing saved, make … the bottom bar centered with
+what's already there"*: the empty Saves circle was held in place, unseen, so
+the pill sat on the creature's line, and the pair it left looked off centre
+on the first screen every new person sees. A rule made for the full bar was
+judged only in the full bar. At none the circle now gives up its place.
+Where else: any control kept `visibility: hidden` to hold a layout.
+
 ---
 
 ## Law 4 — Don't print what the person can already see or already knows

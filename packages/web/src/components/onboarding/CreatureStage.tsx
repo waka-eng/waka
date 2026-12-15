@@ -96,10 +96,6 @@ export function CreatureSlot({ size, eyes = "open", motion, glasses = false, pla
     style={{ width: f.w, height: f.h, ...style }} />;
 }
 
-export function useCreatureStage(): Stage | null {
-  return useContext(StageContext);
-}
-
 interface Spot { x: number; y: number; scale: number }
 
 function spotOf(claim: Claim): Spot | null {
