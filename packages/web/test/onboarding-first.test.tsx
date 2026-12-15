@@ -347,6 +347,19 @@ describe("Google and Apple from the account screen, in a popup", () => {
     expect(page.querySelector("h1")?.textContent).toBe("That didn’t finish. No problem.");
   });
 
+  /* THE NAME GOOGLE GAVE IS NOT ASKED AGAIN (founder, 2026-12-15): the
+     intro was seen before the account, so a named Google account lands home. */
+  it("takes a Google account that came with a name straight home: no name screen", async () => {
+    const page = await toAccount();
+    await press("Continue with Google");
+    current = viewer({ name: "Mina" });
+    await popupMessage({ type: "waka-auth-done", attempt: attemptOf() });
+    await until(atHome);
+    expect(page.textContent).toContain("HOME");
+    expect(page.textContent).not.toContain("What should I call you?");
+    expect(updateAuthProfile).toHaveBeenCalledWith(expect.objectContaining({ name: "Mina", completeOnboarding: true }));
+  });
+
   it("opens Google in a popup to /auth/done; its message, from this origin and that popup, reaches the signed-in onboarding once", async () => {
     const page = await toAccount();
     await press("Continue with Google");
