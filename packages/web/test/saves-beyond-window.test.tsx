@@ -49,14 +49,14 @@ beforeEach(() => { localStorage.clear(); });
 afterEach(() => { world?.unmount(); world = undefined; });
 async function settle() { for (let turn = 0; turn < 6; turn += 1) { await world!.step(20); await act(async () => { await Promise.resolve(); }); } }
 
-/* "From n inspirations" is the Why now (founder, 2026-11-26: too many
+/* "From your inspirations" (no count since 2026-12-15: numerals never) is the Why now (founder, 2026-11-26: too many
    acts in the bubble): it opens the sheet on exactly the saves the read
    rests on, the ones outside the loaded window included. */
 it('opens the saves a read rests on, with a cited save the field had not loaded', async () => {
   let here = '', query = '';
   function Where() { const at = useLocation(); here = at.pathname; query = at.search; return null; }
   world = await mountWorld(FACTS, { routerTools: <Where /> }); await settle();
-  const from = [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble-act')].find(b => /^From \d+ inspirations?$/.test(b.textContent ?? ''));
+  const from = [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble-act')].find(b => b.textContent === 'From your inspirations');
   expect(from, 'the read does not say what it came from').toBeTruthy();
   await act(async () => from!.click());
   for (let turn = 0; turn < 6; turn += 1) { await settle(); await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)); }); }

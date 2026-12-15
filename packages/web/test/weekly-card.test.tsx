@@ -121,7 +121,7 @@ it('offers the week once, opens it as a card, and shares the line alone', async 
   const picture = document.querySelector<HTMLElement>('.waka-week .waka-week-picture');
   expect(picture, 'the week has no picture').not.toBeNull();
   expect([...picture!.querySelectorAll('.waka-reveal-words > *')].map(node => node.textContent)).toEqual([
-    'This week you came back to', WEEK.line, 'From 2 inspirations',
+    'This week you came back to', WEEK.line, 'From your inspirations',
     `My week · ${weekRange(WEEK.week.from, WEEK.week.to, 'en-US', 'long')}`, 'WAKA']);
   expect(picture!.querySelector('button'), 'a button is inside the picture').toBeNull();
   expect(picture!.querySelector('.waka-week-being canvas, .waka-week-being .waka-companion'), 'the creature is not in the picture').not.toBeNull();

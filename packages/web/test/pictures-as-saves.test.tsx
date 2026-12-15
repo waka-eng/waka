@@ -113,7 +113,7 @@ describe('Inspirations rows, led by pictures', () => {
   });
 
   it('shows a reading\'s "From N inspirations" sources as these same rows', async () => {
-    await renderList({ label: 'From 2 inspirations', ids: ['save-read', 'save-bare'] });
+    await renderList({ label: 'From your inspirations', ids: ['save-read', 'save-bare'] });
     const rows = [...host.querySelectorAll('.waka-list-row')];
     expect(rows).toHaveLength(2);
     expect(rows.every(node => node.querySelector('.waka-list-photo'))).toBe(true);
