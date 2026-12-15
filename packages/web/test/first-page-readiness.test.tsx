@@ -58,7 +58,7 @@ it('cancels the archive continuation on leaving Home and ignores its late comple
    example line that used to sit under it went on 2026-11-12 (founder: "strip
    all unnecessary descriptive text across the experience"); the reading's own
    empty line is what remains to guard. */
-const EMPTY_LINE='Nothing saved yet.';
+const EMPTY_LINE='What’s something that recently inspired you?';
 it('labels loading on a cold field link instead of presenting the unfinished field as empty',async()=>{
   /* A COLD LINK LANDS IN THE FIELD BEFORE THE FIELD EXISTS, which is the one
      arrival where "not painted yet" and "nothing was ever kept" look

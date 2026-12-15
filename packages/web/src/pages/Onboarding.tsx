@@ -14,10 +14,11 @@
  *
  * ═══ AND SINCE 2026-11 IT IS THE FIRST OF FIVE STEPS ════════════════════
  *
- * The name and language, then four intro frames, then three questions whose
- * answers are ordinary saves, then the first read across them, then home.
- * Mandatory, resumable (`lib/onboarding-progress.ts`), and stamped complete
- * only after the third save. The flow lives in `components/onboarding/`.
+ * The name and language, then four intro frames, then home. It asks no
+ * questions (founder, 2026-12-15: "we should just not ask for the things and
+ * then start with this screen"): home's creature asks for the first save,
+ * glasses on. Resumable (`lib/onboarding-progress.ts`), and stamped complete
+ * as it leaves for home. The flow lives in `components/onboarding/`.
  *
  * The exit says two different true things depending on who is standing here,
  * and that is the whole reason it is not one button:
@@ -51,18 +52,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
-import { createConversation } from "../lib/api/conversations";
-import { fetchInspirationPage, fetchInspirationSnapshot, type ApiInspiration } from "../lib/api";
+import { fetchInspirationSnapshot } from "../lib/api";
 import { Companion } from "../components/Companion";
 import { CreatureSlot, CreatureStage } from "../components/onboarding/CreatureStage";
 import { SayBubble } from "../components/onboarding/SayBubble";
 import { pendingShare, renewShare } from "../components/ShareArrival";
 import { OnboardingIntro } from "../components/onboarding/OnboardingIntro";
-import { OnboardingQuestion } from "../components/onboarding/OnboardingQuestion";
-import { OnboardingReading, OnboardingReveal } from "../components/onboarding/OnboardingRead";
-import { attachmentLabel } from "../lib/attachment-label";
 import { useAuth } from "../lib/auth-context";
-import { requestFirstRead, withinBudget } from "../lib/first-read";
 import {
   normalizeSupportedLocale,
   readStoredLocale,
@@ -75,7 +71,6 @@ import {
   clearOnboardingMarker,
   clearOnboardingExit,
   leaveOnboardingFor,
-  ONBOARDING_QUESTIONS,
   introSeenBeforeAccount,
   onboardingStep,
   readOnboardingMarker,
@@ -91,22 +86,10 @@ function safeRedirect(from: unknown): string {
   return safeInAppPath(from) ?? '/';
 }
 
-/** How long the reading screen waits before letting the person in anyway. */
-export const FIRST_READ_PATIENCE_MS = 20_000;
-/** Listing the three answers, before the read can wait on them. */
-const ANSWER_TRIES = 3;
-const ANSWER_RETRY_MS = 1000;
 /** How long keeping the held answers runs before its choices show. */
 const KEEP_PATIENCE_MS = 20_000;
 /** The fade from the last onboarding screen into home. */
 const LEAVE_FADE_MS = 250;
-
-/** One line per answer, for "Why?": its words, else what it is. */
-function lineOf(locale: SupportedLocale, words: string, attachment?: "image" | "audio" | "file" | "link" | null): string {
-  const first = words.trim().split("\n")[0]?.trim() ?? "";
-  if (first) return first.length > 140 ? `${first.slice(0, 139)}…` : first;
-  return attachment ? attachmentLabel(locale, attachment) : "";
-}
 
 type Phase =
   | { kind: "loading" }
@@ -114,8 +97,7 @@ type Phase =
   /* the answers held on this device going up as the first three saves */
   | { kind: "keeping" }
   | { kind: "keepFailed" }
-  | OnboardingStep
-  | { kind: "reveal"; reading: string };
+  | OnboardingStep;
 
 /* The browser's marker, with the intro passed before the account existed
    (`markIntroSeenBeforeAccount`) counted as seen, so it is not shown twice. */
@@ -131,13 +113,11 @@ export default function OnboardingPage(): JSX.Element {
   const locale = normalizeSupportedLocale(profile?.preferredLocale ?? readStoredLocale());
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
-  const [calling, setCalling] = useState(true);
-  const [answers, setAnswers] = useState<Array<{ id: string; line: string }>>([]);
   const [leaving, setLeaving] = useState(false);
   const [leaveError, setLeaveError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const accountId = account?.id ?? null;
-  /** How many answers the server holds, so naming resumes where they were. */
+  /** How many saves the server holds, so naming resumes where they were. */
   const savedCount = useRef(0);
   const profileId = profile?.id ?? null;
   /* DEV ONLY: `?preview=1` walks the flow without saving or stamping anything. */
@@ -254,69 +234,15 @@ export default function OnboardingPage(): JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile, accountId, navigate, updateProfile, locale, preview]);
 
-  /* THE READ. Asked once the three are in, raced against the screen's
-     patience; past it, the person goes in and home shows the read when it
-     lands (founder decision, onboarding canvas question 2). */
+  /* DONE IS HOME. Nothing is asked here past the intro: the stamp and the
+     move land together, once; a stamp that fails says so, with Retry. */
+  const leftOnce = useRef(false);
   useEffect(() => {
-    if (phase.kind !== "reading" || !profileId) return;
-    let live = true;
-    if (preview) {
-      const timer = window.setTimeout(() => { if (live) setPhase({ kind: "reveal", reading: say("onboardingPreviewRead") }); }, 2500);
-      return () => { live = false; window.clearTimeout(timer); };
-    }
-    void (async () => {
-      let known = answers;
-      /* THE ANSWERS, NAMED — tried a few times, because the read waits on
-         each of them; without them it is never asked for (see
-         `requestFirstRead`) and the screen simply waits out its patience. */
-      for (let attempt = 0; known.length < ONBOARDING_QUESTIONS && attempt < ANSWER_TRIES && live; attempt += 1) {
-        if (attempt) await new Promise((resolve) => window.setTimeout(resolve, ANSWER_RETRY_MS));
-        try {
-          const page = await fetchInspirationPage({ profile: profileId, limit: ONBOARDING_QUESTIONS });
-          known = page.inspirations.slice(0, ONBOARDING_QUESTIONS).reverse().map((row) => ({
-            id: row.id, line: lineOf(locale, row.textPreview, row.attachmentSummary?.[0]?.type ?? null),
-          }));
-          if (live) setAnswers(known);
-        } catch { known = []; }
-      }
-      if (!live) return;
-      const ids = known.map((row) => row.id);
-      const reading = await withinBudget(ids.length ? requestFirstRead(profileId, ids) : new Promise<string | null>(() => {}), FIRST_READ_PATIENCE_MS);
-      if (!live) return;
-      if (reading) setPhase({ kind: "reveal", reading });
-      else void finish(safeRedirect(state?.from));
-    })();
-    return () => { live = false; };
+    if (phase.kind !== "done" || leftOnce.current) return;
+    leftOnce.current = true;
+    void finish(safeRedirect(state?.from));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase.kind, profileId]);
-
-  const saved = (index: number) => (inspiration: ApiInspiration) => {
-    const attachment = inspiration.attachments?.[0]?.type
-      ?? (inspiration.kind === "image" || inspiration.kind === "audio" ? inspiration.kind : null);
-    setAnswers((rows) => [...rows.filter((row) => row.id !== inspiration.id), { id: inspiration.id, line: lineOf(locale, inspiration.text, attachment) }]);
-    setPhase(index + 1 >= ONBOARDING_QUESTIONS ? { kind: "reading" } : { kind: "question", index: index + 1 });
-  };
-
-  /* ONE CONVERSATION, HOWEVER MANY PRESSES. The conversation is opened before
-     onboarding is stamped done; if the stamp fails and the person presses
-     again, the same conversation (same ids) is reused rather than a second
-     one opened with a second generated reply. */
-  const talking = useRef<{ id: string; messageId: string; opened: boolean } | null>(null);
-  const talk = async (reading: string) => {
-    if (!profileId) return;
-    if (preview) { await fadeOut(); navigate("/", { replace: true }); return; }
-    setLeaving(true); setLeaveError("");
-    const conversation = talking.current ?? (talking.current = { id: crypto.randomUUID(), messageId: crypto.randomUUID(), opened: false });
-    if (!conversation.opened) {
-      try {
-        await createConversation(profileId, conversation.id, undefined, undefined, { id: conversation.messageId, content: reading, requestReply: true });
-        conversation.opened = true;
-      } catch {
-        setLeaveError(say("worldTalkFailed")); setLeaving(false); return;
-      }
-    }
-    await finish(`/chat/${encodeURIComponent(conversation.id)}`);
-  };
+  }, [phase.kind]);
 
   const marker = preview ? <p className="onb-preview-mark" aria-label={say("onboardingPreviewMarkLabel")}>{say("onboardingPreviewMark")}</p> : null;
   /* ONE CREATURE FOR EVERY STEP (`CreatureStage`): the stage stays mounted
@@ -333,27 +259,18 @@ export default function OnboardingPage(): JSX.Element {
     return <NameStep kept={kept} onNamed={() => setPhase(onboardingStep({ saved: savedCount.current, marker: { ...markerNow(accountId), named: true }, hasName: true }))} />;
   }
   if (phase.kind === "intro") {
-    return <OnboardingIntro locale={locale} onDone={() => { if (!preview) writeOnboardingMarker(accountId, { introSeen: true }); setPhase({ kind: "question", index: 0 }); }} />;
-  }
-  if (phase.kind === "question" && profileId) {
-    return <OnboardingQuestion locale={locale} index={phase.index} profileId={profileId}
-      calling={calling} onTouched={() => setCalling(false)} onSaved={saved(phase.index)} simulate={preview}
-      onSkip={() => { void finish("/"); }} />;
-  }
-  if (phase.kind === "reading") {
-    return <OnboardingReading locale={locale} error={leaveError} busy={leaving}
-      onContinue={() => { void finish(safeRedirect(state?.from)); }} />;
-  }
-  if (phase.kind === "reveal") {
-    return <OnboardingReveal locale={locale} reading={phase.reading} behind={answers.map((row) => row.line).filter(Boolean)}
-      busy={leaving} error={leaveError} onTalk={() => { void talk(phase.reading); }}
-      onContinue={() => { void finish(safeRedirect(state?.from)); }} />;
+    return <OnboardingIntro locale={locale} onDone={() => { if (!preview) writeOnboardingMarker(accountId, { introSeen: true }); setPhase({ kind: "done" }); }} />;
   }
   return (
     <main className="onb">
       <div className="onb-stage onb-wait">
         <Companion size={88} />
-        {phase.kind === "unreachable" || phase.kind === "keepFailed" || (phase.kind === "keeping" && keepSlow) ? (
+        {phase.kind === "done" && leaveError && !leaving ? (
+          <>
+            <p className="onb-hint" role="alert">{leaveError}</p>
+            <button type="button" className="onb-go" onClick={() => { void finish(safeRedirect(state?.from)); }}>{say("worldRetry")}</button>
+          </>
+        ) : phase.kind === "unreachable" || phase.kind === "keepFailed" || (phase.kind === "keeping" && keepSlow) ? (
           <>
             <p className="onb-hint" role="alert">{say(phase.kind === "unreachable" ? "onboardingLoadFailed" : phase.kind === "keeping" ? "onboardingKeeping" : "onboardingKeepFailed")}</p>
             <button type="button" className="onb-go" onClick={() => setAttempt((value) => value + 1)}>{say("worldRetry")}</button>

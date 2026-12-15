@@ -2286,7 +2286,14 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
        second tap goes one further, it does not repeat the first. */
     const said = promptChoiceRef.current.scope === promptScope ? promptChoiceRef.current.kind : 'reading';
     const current = pendingLine.current ?? said;
-    const next = to && promptLines.includes(to) ? to : promptLines[(promptLines.indexOf(current) + 1) % promptLines.length]!;
+    /* A TAP MOVES PAST THE IMPORT ASK, for this visit only (founder,
+       2026-12-15: "start with this screen … and then as you tap on it, it
+       would be like, what is something that recently inspired you"). The
+       ask is not answered, so it is asked again next time. Set aside as the
+       next line lands, not at the tap, so the dissolve still shows it. */
+    const passImport = askToImportRef.current && noneSavedRef.current;
+    /* past the ask, the first line is the reading's (its ask, at none) */
+    const next = passImport ? 'reading' : to && promptLines.includes(to) ? to : promptLines[(promptLines.indexOf(current) + 1) % promptLines.length]!;
     pendingLine.current = next;
     /* THE CAPTURED LINE, NOT THE REF AT FIRE TIME. The ref is written back
        to the line on screen at every render, so reading it 480ms later said
@@ -2305,6 +2312,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       speechSealed.current = false;
       if (graceTimer.current !== null) { window.clearTimeout(graceTimer.current); graceTimer.current = null; }
       setCharSay('');
+      if (passImport) setImportSetAside(true);
       if (kind === 'activity' && sayLineRef.current) sayTheWeatherRef.current(sayLineRef.current);
     };
     setLit(true);
@@ -2817,6 +2825,11 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      has the creature ask for saves from other apps once more, past day one
      and past any count of saves. Any answer puts it away (`answerImport`). */
   const [askImportAgain, setAskImportAgain] = useState(false);
+  /* The import ask, tapped past for this visit (see `creatureSpeaks`). */
+  const [importSetAside, setImportSetAside] = useState(false);
+  const askToImportRef = useRef(false);
+  /* Only with nothing saved does a tap move past it (founder's case). */
+  const noneSavedRef = useRef(false);
   const settingsCard = auth ? {
     onBringIn: () => setAskImportAgain(true),
     /* Trash opens the Inspirations page on its deleted view. */
@@ -4099,7 +4112,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const restingWord = standingAsAgent
     ? agentIsEmpty ? say("worldAgentNoMemories") : wallChromeNow.get(spaceKey(atWall))?.formingAlt ?? say("worldFormingNothingAdopted")
     : firstReadComing ? say("worldFirstReadStill")
-    : say(inspirations?.length || fieldBeyond ? "worldPersonalReadingNotReady" : "worldPersonalReadingEmpty");
+    : say(inspirations?.length || fieldBeyond ? "worldPersonalReadingNotReady" : "worldEmptyAsk");
 
   /**
    * WHAT EACH WALL'S CLAIM RESTS ON.
@@ -5723,7 +5736,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const importPhotosRef = useRef<HTMLInputElement>(null);
   const importFilesRef = useRef<HTMLInputElement>(null);
   useEffect(() => () => { importAbort.current?.abort(); importTimers.current.forEach(id => window.clearTimeout(id)); }, []);
-  const askToImport = askImportAgain ? !importRun && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent && !offline && Boolean(storageScope)
+  const askToImport = importSetAside ? false : askImportAgain ? !importRun && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent && !offline && Boolean(storageScope)
     : !importAnsweredHere && !importRun && !firstReadComing && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent &&
     !offline && Boolean(storageScope) && savedCount !== null && savedCount < FEW_SAVES &&
     /* A READING OR A HUNCH IS ALREADY WHAT THE BUBBLE IS FOR: the ask waits
@@ -5735,6 +5748,20 @@ const RETRY_READ_LIMIT_MS = 20_000;
        the bubble ("Yes" / "Not really"), and it is never hidden (final review,
        2026-11-27). */
     !claimQueue.some(claim => claim.status === 'emerging');
+  askToImportRef.current = askToImport;
+  noneSavedRef.current = savedCount === 0 && !canOfferReview;
+  /* ═══ NOTHING SAVED YET: THE CREATURE ASKS, GLASSES ON ═══ (founder,
+     2026-12-15). Onboarding no longer asks its three questions; home asks
+     the one that matters, in the creature's own bubble, wearing the reading
+     glasses the onboarding question wore. The bar is where it is answered
+     (`data-invites="save"` lights it). Glasses otherwise stay the review's
+     alone (2026-11-09). */
+  const asksForFirst = !standingAsAgent && atWall.kind === 'self' && phase === 'ready' && savedCount === 0 &&
+    !askToImport && !importRun && !lead && !hunch && !firstReadComing && !canOfferReview && companionPrompt === 'reading';
+  useEffect(() => {
+    if (reviewing) return;
+    simApiRef.current?.think(asksForFirst && !mouthOpen);
+  }, [asksForFirst, mouthOpen, reviewing]);
   /* THE SAME LANDING A SAVE FROM THE NOTEPAD GETS (`onResolved` above):
      known to the details, born on the field, counted, its processing tracked. */
   const landImported = (made: ApiInspiration) => {
@@ -9042,7 +9069,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                a cold load of a large archive — the hardest
                                state to catch by looking, and the one where
                                being told you have nothing is worst. */
-                            :say(inspirations?.length||fieldBeyond?'worldPersonalReadingNotReady':'worldPersonalReadingEmpty')
+                            :say(inspirations?.length||fieldBeyond?'worldPersonalReadingNotReady':'worldEmptyAsk')
                           :c.formingAlt ?? say("worldFormingNothingAdopted")}
                       </p>
                     )}

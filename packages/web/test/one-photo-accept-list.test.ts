@@ -116,7 +116,7 @@ describe("one accepted set of photos, stated once", () => {
     ).toEqual(sorted(BY_HAND));
   });
 
-  it("knows that exactly six upload paths consult the sniffer", () => {
+  it("knows that exactly five upload paths consult the sniffer", () => {
     /**
      * AND THE HALF THAT IS NOT ABOUT THE PICKER AT ALL.
      *
@@ -160,18 +160,19 @@ describe("one accepted set of photos, stated once", () => {
      *   notepad's and the archive note's "Add file" rows reach the sniffer
      *   through the two calls already counted, by their 'file' door.
      *
-     *   `OnboardingQuestion`'s `pickPhoto` — THE FIFTH, 2026-11: the
-     *   onboarding questions' Photo answer, sniffed before it is shown or
-     *   uploaded, through the same `uploadInspirationMedia` the notepad uses.
+     *   `OnboardingQuestion`'s `pickPhoto` was the fifth, 2026-11, and
+     *   left on 2026-12-15 with the onboarding questions themselves
+     *   (founder: "we should just not ask for the things"): home's creature
+     *   asks for the first save, through Home.tsx's paths already counted.
      *
-     *   `lib/day-one-import`'s `readyForImport` — THE SIXTH, 2026-11-27: the
+     *   `lib/day-one-import`'s `readyForImport` — THE FIFTH, 2026-11-27: the
      *   day one ask's Photos and Files, each picked photo sniffed before it
      *   is uploaded as its own save.
      *
      *   `FirstVisit`'s `savePicture` was the seventh, 2026-11-29, and left
      *   on 2026-12-14 with the guest save itself: the account now comes
      *   before the first save, which is made at home (Home.tsx's paths).
-     *   The path was removed, not left unchecked, so the count is SIX.
+     *   Both paths were removed, not left unchecked, so the count is FIVE.
      *
      * THERE IS NO UNCOUNTED PATH LEFT. When this paragraph said there was,
      * it named `SavesOverlay`; `grep -rn "finalizeAttachment" src` now
@@ -188,6 +189,6 @@ describe("one accepted set of photos, stated once", () => {
       calls.length,
       "the number of upload paths that sniff the bytes changed. If it went UP, somebody closed " +
         "another path — raise this number and name it. If it went DOWN, a path stopped checking.",
-    ).toBe(6);
+    ).toBe(5);
   });
 });
