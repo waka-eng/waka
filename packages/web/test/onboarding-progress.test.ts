@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
- * WHERE A PERSON IS IN ONBOARDING, and the first read across their answers.
+ * WHERE A PERSON IS IN ONBOARDING, and the first read across a person's saves.
  *
- * WHAT THIS MOCKS, AND WHY: nothing for the step rule and the marker — they
+ * WHAT THIS MOCKS, AND WHY (gate G6): nothing for the step rule and the marker — they
  * are pure functions over a count and the browser's storage. The first read
  * takes its HTTP calls as injected deps, so the order it asks in (each answer
  * past derivation, THEN the refresh, THEN the current read) is asserted on
@@ -20,25 +20,24 @@ import {
 import type { ApiTopOfMind } from "../src/lib/api";
 
 describe("onboardingStep", () => {
-  it("asks the name first, then the intro, then the first question", () => {
+  it("asks the name first, then the intro, then is done", () => {
     expect(onboardingStep({ saved: 0, marker: {}, hasName: false })).toEqual({ kind: "name" });
+    expect(onboardingStep({ saved: 0, marker: {}, hasName: true })).toEqual({ kind: "name" });
     expect(onboardingStep({ saved: 0, marker: { named: true }, hasName: true })).toEqual({ kind: "intro" });
-    expect(onboardingStep({ saved: 0, marker: { named: true, introSeen: true }, hasName: true })).toEqual({ kind: "question", index: 0 });
+    expect(onboardingStep({ saved: 0, marker: { named: true, introSeen: true }, hasName: true })).toEqual({ kind: "done" });
   });
 
-  it("resumes at the next unanswered question from the server's count, whatever the browser forgot", () => {
-    expect(onboardingStep({ saved: 1, marker: {}, hasName: true })).toEqual({ kind: "question", index: 1 });
-    expect(onboardingStep({ saved: 2, marker: {}, hasName: true })).toEqual({ kind: "question", index: 2 });
+  it("is done once anything is saved, whatever the browser forgot", () => {
+    /* An account from before the questions were dropped: the server's count
+       wins over a marker that was lost. */
+    expect(onboardingStep({ saved: 1, marker: {}, hasName: true })).toEqual({ kind: "done" });
+    expect(onboardingStep({ saved: 3, marker: {}, hasName: true })).toEqual({ kind: "done" });
+    expect(onboardingStep({ saved: 9, marker: { named: true }, hasName: true })).toEqual({ kind: "done" });
   });
 
-  it("goes to the read once three answers exist", () => {
-    expect(onboardingStep({ saved: 3, marker: {}, hasName: true })).toEqual({ kind: "reading" });
-    expect(onboardingStep({ saved: 9, marker: {}, hasName: true })).toEqual({ kind: "reading" });
-  });
-
-  it("asks the name before anything else when the profile has none, however many answers exist", () => {
+  it("asks the name before anything else when the profile has none, however much is saved", () => {
     /* Finishing sends the profile's name, and the server refuses an empty
-       one — so a nameless profile past its answers was stuck for good. */
+       one — so a nameless profile let past the name was stuck for good. */
     expect(onboardingStep({ saved: 2, marker: { named: true, introSeen: true }, hasName: false })).toEqual({ kind: "name" });
     expect(onboardingStep({ saved: 3, marker: {}, hasName: false })).toEqual({ kind: "name" });
   });

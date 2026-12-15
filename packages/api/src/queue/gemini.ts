@@ -2359,6 +2359,23 @@ const saveReactionResponseSchema: ResponseSchema = {
   },
 };
 
+/** What the second ask is told, by the check the first line failed
+    (`SaveReactionRefusal`). Instructions only: never the refused words. */
+const SAVE_REACTION_RETRY_NOTES: Record<string, string> = {
+  empty: "it said nothing once checked. Say one plain, specific thing about this save.",
+  nothing_left: "nothing in it survived the checks. Say one plain thing about this save, with no numbers, dates or claims about when.",
+  dash: "it used a dash. Use no dashes of any kind.",
+  stock_phrase: "it was a stock phrase. Say something only this save could prompt.",
+  formal_ko: "its Korean was formal. Use the friendly polite ending (-요).",
+  banned_word: "it used a word the save does not. Use only plain words, and the save's own.",
+  anchor: "its anchor was not words copied exactly from the save. The anchor must be one to four words copied exactly from the save.",
+  anchor_unused: "it did not say its anchor. The line must use the anchor's words.",
+  uncited_save: "it cited a save that was not listed. Cite only the ids listed above, or none.",
+  too_long: "it was too long. One short sentence.",
+  wrong_language: "it was in the wrong language. Write in the preferred language.",
+  other: "it did not pass the checks. Say one plain, specific thing about this save.",
+};
+
 export function buildSaveReactionRequest(input: SaveReactionInput): GenerateContentRequest {
   const recent = input.recent.slice(0, 8).map(row => fence(`earlier save ${row.id} (saved ${row.savedOn}${row.ago ? `, ${row.ago.en} / ${row.ago.ko}` : ""}${row.season ? `; season: ${row.season.en} / ${row.season.ko}` : ""})`, row.excerpt.slice(0, 200))).join("\n");
   const echoes = (input.echoes ?? []).slice(0, 2).map(row => fence(`older save ${row.id} (saved ${row.ago.en} / ${row.ago.ko}${row.season ? `; season: ${row.season.en} / ${row.season.ko}` : ""}${row.cameBack ? "; nothing like it since, while they saved other things" : ""})`, row.excerpt.slice(0, 200))).join("\n");
@@ -2371,6 +2388,7 @@ export function buildSaveReactionRequest(input: SaveReactionInput): GenerateCont
       ...(input.earlierCount === 0 ? ["This is their first save."] : input.earlierCount < 3 ? ["This is one of their first saves."] : []),
       ...(recent ? ["Their saves before it, newest first:", recent] : ["There is nothing earlier to connect with."]),
       ...(echoes ? ["Older saves close to this one in meaning, from longer ago:", echoes] : []),
+      ...(input.refused ? [`A first line was not used: ${SAVE_REACTION_RETRY_NOTES[input.refused] ?? SAVE_REACTION_RETRY_NOTES.other}`] : []),
     ].join("\n\n") }] }],
     generationConfig: { temperature: 0.5, maxOutputTokens: 400, responseMimeType: "application/json", responseSchema: saveReactionResponseSchema },
   };

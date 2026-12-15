@@ -1,17 +1,11 @@
 /**
  * ═══ WHERE A PERSON IS IN ONBOARDING, AND HOW THEY GET BACK THERE ════════
  *
- * Onboarding is: the name and language, four intro frames, three questions
- * whose answers are ordinary saves, then the first read. It is mandatory
- * ("five minutes, mandatory"), so it has to survive being left halfway — a
- * person who closes the app after the second answer comes back to the
- * third, not to the start.
- *
- * THE SERVER IS THE RECORD OF THE ANSWERS. Each answer is an inspiration, so
- * how many this profile holds IS how many questions are answered — read from
- * `GET /inspirations/snapshot`, which counts the profile's own live saves.
- * That survives a cleared browser and a second device, which a local marker
- * cannot.
+ * Onboarding is: the name and language, then the four intro frames, then
+ * home. It asks nothing else (founder, 2026-12-15: "we should just not ask
+ * for the things"): home's creature asks for the first save itself, glasses
+ * on, once the person is there. It survives being left halfway — a person who
+ * closes the app after the name comes back to the intro, not to the start.
  *
  * THE BROWSER IS THE RECORD OF THE TWO STEPS THAT SAVE NOTHING — the name was
  * confirmed, the intro was seen. Scoped to the ACCOUNT, because onboarding is
@@ -19,13 +13,10 @@
  * one screen shown twice, never an answer.
  */
 
-export const ONBOARDING_QUESTIONS = 3;
-
 export type OnboardingStep =
   | { kind: "name" }
   | { kind: "intro" }
-  | { kind: "question"; index: number }
-  | { kind: "reading" };
+  | { kind: "done" };
 
 export interface OnboardingMarker {
   /** The name and language were confirmed (here, or at password signup). */
@@ -79,20 +70,18 @@ export function clearOnboardingMarker(accountId: string | null | undefined): voi
 
 /**
  * The step to show. Any save at all means the person is past the name and the
- * intro — they could not have answered otherwise — so the server count wins
- * over a marker that was lost.
+ * intro (an account from before the questions were dropped), so the server
+ * count wins over a marker that was lost.
  */
 export function onboardingStep(input: { saved: number; marker: OnboardingMarker; hasName: boolean }): OnboardingStep {
-  const saved = Math.max(0, Math.floor(input.saved));
   /* A NAME BEFORE ANYTHING ELSE, whatever has been saved: finishing sends the
      profile's name, and an empty one is refused — so a nameless profile let
      past this would be stuck at the end for good. */
   if (!input.hasName) return { kind: "name" };
-  if (saved >= ONBOARDING_QUESTIONS) return { kind: "reading" };
-  if (saved > 0) return { kind: "question", index: saved };
+  if (input.saved > 0) return { kind: "done" };
   if (!input.marker.named) return { kind: "name" };
   if (!input.marker.introSeen) return { kind: "intro" };
-  return { kind: "question", index: 0 };
+  return { kind: "done" };
 }
 
 /* WHERE ONBOARDING IS GOING AS IT FINISHES. The moment onboarding is stamped

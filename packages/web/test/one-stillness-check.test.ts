@@ -16,7 +16,6 @@ const CALLERS = [
   "components/Companion.tsx",
   "components/WalkingCompanion.tsx",
   "components/onboarding/CreatureStage.tsx",
-  "components/onboarding/OnboardingQuestion.tsx",
   "components/onboarding/SayBubble.tsx",
 ];
 

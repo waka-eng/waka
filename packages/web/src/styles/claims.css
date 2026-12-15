@@ -7724,7 +7724,12 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 /* Saves first, Talk last, whatever stands between them (an answer, the pill). */
 .waka-home-bar-row > .waka-home-bar-saves { order: -1; }
 .waka-home-bar-row > .waka-home-bar-chat { order: 1; }
-.waka-home-bar-saves[data-none] { visibility: hidden; }
+/* AT NONE THE CIRCLE GIVES UP ITS PLACE (founder, 2026-12-15: "when
+   there's nothing saved, make … the bottom bar centered with what's already
+   there"): the pill and Talk centre as one group. It was held unseen so the
+   pill stayed on the creature's line, which left the pair visibly off
+   centre on the first screen anyone sees. */
+.waka-home-bar-saves[data-none] { display: none; }
 /* MEASURED 2026-12-06 at 320px (the smallest phone): the cluster is 313px
    and the bar 288px, so "Save" was cut. Narrower glyphs and pads fit it. */
 @media (max-width: 359px) {

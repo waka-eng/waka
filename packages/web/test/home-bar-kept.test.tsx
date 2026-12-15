@@ -51,10 +51,10 @@ it('opens Saves once per press', async () => {
   expect(opened).toBe(1);
 });
 
-it('keeps the circle in place at none, unseen and unpressable', async () => {
+it('takes the circle out of the row at none, unseen and unpressable', async () => {
   await draw('en-US');
   const saves = host.querySelector<HTMLButtonElement>('.waka-home-bar-saves')!;
-  expect(saves, 'the circle left its place, so the pill slid off centre').not.toBeNull();
+  expect(saves).not.toBeNull();
   expect(saves.hasAttribute('data-none')).toBe(true);
   expect(saves.disabled).toBe(true);
   expect(saves.getAttribute('aria-hidden')).toBe('true');
