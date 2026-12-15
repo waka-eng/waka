@@ -31,7 +31,6 @@ import { useAuth } from "../lib/auth-context";
 import { onboardingPreviewRequested } from "../lib/onboarding-preview";
 import { onboardingExit } from "../lib/onboarding-progress";
 import { safeInAppPath } from "../lib/sign-in-destination";
-import { firstVisitBuilt } from "../lib/first-visit";
 import { currentKeep } from "../lib/onboarding-answers";
 import { pendingShare } from "./ShareArrival";
 import { LoadingHome } from "./LoadingHome";
@@ -74,16 +73,16 @@ export function RequireAuth({ children, requireAdmin = false }: RequireAuthProps
        line. A link that needs an account (any other address, or `/` with a
        view in its query) goes to the sign-in beat with its destination kept,
        and so does a session that just ended or a server that did not answer
-       (they are somebody who was signed in). The first visit, when built,
-       keeps its own door at /login. A share handed in from the share sheet
+       (they are somebody who was signed in). A share handed in from the share sheet
        or the bookmarklet is somebody who already uses WAKA: sign in. */
-    const arriving = from === "/" && !owner && !serverUnreachable && !firstVisitBuilt && !pendingShare();
+    const arriving = from === "/" && !owner && !serverUnreachable && !pendingShare();
     if (arriving) return <Navigate to="/onboarding" replace />;
     return <Navigate to="/login" replace state={owner ? { from, owner } : { from }} />;
   }
 
-  /* A FIRST VISIT NOT YET KEPT has no world to enter: its saves, the
-     creature's lines and the keep all live on the door (`FirstVisit`). */
+  /* A GUEST SESSION (a first visit the API can still begin when its own
+     flag is on; the web screen for it was removed 2026-12-15) has no world
+     to enter: it is sent to the sign-in beat. */
   if (account?.guest) {
     return <Navigate to="/login" replace />;
   }

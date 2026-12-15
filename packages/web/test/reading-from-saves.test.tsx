@@ -3,7 +3,7 @@
  * A READING SHOWS THE SAVES IT CAME FROM (insight goal, phase 1, 2026-11-26).
  *
  * A read you can trace is a read you believe. Under the home reading stand the
- * saves it rests on: "From 2 inspirations" opens exactly those, in the sheet.
+ * saves it rests on: "From your inspirations" opens exactly those, in the sheet.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): through `helpers/render-home`, `lib/data`
  * (the three layers the world reads: two saves, one signal citing both, one reading citing the signal),
@@ -46,7 +46,7 @@ async function settle() { for (let turn = 0; turn < 8; turn += 1) { await world!
 it('says how many saves a reading rests on, and opens exactly those', async () => {
   world = await mountWorld(FACTS, { routerTools: <Where /> }); await settle();
   expect(world.container.querySelector('.waka-reading-from'), 'the saves came back as chips').toBeNull();
-  const from = [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble-act')].find(b => b.textContent === 'From 2 inspirations');
+  const from = [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble-act')].find(b => b.textContent === 'From your inspirations');
   expect(from, 'the reading does not say what it came from').toBeTruthy();
   await act(async () => from!.click()); await settle();
   expect(new URLSearchParams(location.search).get('open')).toBe('saves');

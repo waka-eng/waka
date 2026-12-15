@@ -337,7 +337,8 @@ export default function OnboardingPage(): JSX.Element {
   }
   if (phase.kind === "question" && profileId) {
     return <OnboardingQuestion locale={locale} index={phase.index} profileId={profileId}
-      calling={calling} onTouched={() => setCalling(false)} onSaved={saved(phase.index)} simulate={preview} />;
+      calling={calling} onTouched={() => setCalling(false)} onSaved={saved(phase.index)} simulate={preview}
+      onSkip={() => { void finish("/"); }} />;
   }
   if (phase.kind === "reading") {
     return <OnboardingReading locale={locale} error={leaveError} busy={leaving}

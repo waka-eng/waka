@@ -10488,10 +10488,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                saves the read rests on and opens exactly
                                those, in the sheet; Chat about this is the
                                conversation. */
-                            whyLabel={formatMessage(locale, 'worldReadingFromCount', { count: whyIds(lead, Infinity).length })}
+                            whyLabel={t(locale, 'worldReadingFrom')}
                             onWhy={() => {
                               const ids = whyIds(lead, Infinity);
-                              setSavesFocus({ label: formatMessage(locale, 'worldReadingFromCount', { count: ids.length }), ids });
+                              setSavesFocus({ label: t(locale, 'worldReadingFrom'), ids });
                               openSheet();
                             }}
                             details={storageScope && !offline ? { profileId: storageScope.profileId, onMutation: beginReadingMutation,

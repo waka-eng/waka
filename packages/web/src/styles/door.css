@@ -539,6 +539,9 @@ body .login-shell.waka-door .waka-door-switch:focus-visible {
   text-shadow: 0 0 12px rgba(255, 242, 220, 0.22);
 }
 
+/* The passkey's mark beside its words (`PasskeyMark`). */
+.waka-passkey-mark { flex: none; width: var(--sp-20); height: var(--sp-20); }
+
 /* ---------- Terms · Privacy ---------- */
 body .login-shell.waka-door .login-card .waka-legal-links {
   justify-content: center;
