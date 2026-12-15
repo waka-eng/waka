@@ -28,7 +28,7 @@ import { and, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm
 import { attachments, inspirations, profiles, reflections, saveReactions } from '../db/index.js';
 import type { getDb } from './db.js';
 import { isSupportedLocale } from './locales.js';
-import type { ModelProvider, SaveReactionInput } from './model-provider.js';
+import type { ModelProvider, SaveReactionInput, SaveReactionResult } from './model-provider.js';
 import { loadSaveMaterials, renderSaveMaterial, type SaveMaterial } from './save-material.js';
 import { saveExcerpt, saveGround, saveVoice } from './save-reaction-material.js';
 import { gateStance } from './save-stance.js';
@@ -155,7 +155,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
   if (await readSaveReaction(db, input.profileId, input.inspirationId)) return 'skipped';
   const loaded = await loadSaveReactionInput(db, input.profileId, input.inspirationId, input.findEchoes);
   if (!loaded) return 'skipped';
-  let result;
+  let result: SaveReactionResult;
   /* A dropped connection or a provider's 429/5xx is asked once more, at
      once: the line is the moment right after a save, and without this a
      network blip loses it for good. A timeout is not asked again (the
@@ -168,7 +168,24 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
       return 'failed';
     }
   }
-  const gated = judgeSaveReaction(result, { ground: loaded.ground, voice: loaded.voice, preferredLocale: loaded.input.preferredLocale, recent: loaded.input.recent, echoes: loaded.input.echoes, earlierCount: loaded.input.earlierCount });
+  const judge = (answer: typeof result) => judgeSaveReaction(answer, { ground: loaded.ground, voice: loaded.voice, preferredLocale: loaded.input.preferredLocale, recent: loaded.input.recent, echoes: loaded.input.echoes, earlierCount: loaded.input.earlierCount });
+  let gated = judge(result);
+  /* A REFUSED LINE IS ASKED FOR ONCE MORE, told which check it failed
+     (founder, 2026-12-15: replies "often" missing). One refusal used to cost
+     the save its line for good, and the checks are strict on purpose; the
+     second answer is held to the same checks, and its question rides with
+     it. Never a third ask, and never a stock line in its place. */
+  if ('refused' in gated) {
+    console.warn('[save-reaction] refused; asking once more', { reason: gated.refused });
+    try {
+      const second = await provider.reactToSave({ ...loaded.input, refused: gated.refused });
+      const judged = judge(second);
+      if (!('refused' in judged)) { result = second; gated = judged; }
+      else gated = judged;
+    } catch (error) {
+      console.warn('[save-reaction] no second line', { reason: error instanceof Error ? error.name : 'unknown' });
+    }
+  }
   if ('refused' in gated) {
     /* The reason only, never the line: which check costs a save its line. */
     console.warn('[save-reaction] refused; the bubble keeps "Saved"', { reason: gated.refused });

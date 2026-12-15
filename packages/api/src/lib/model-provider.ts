@@ -658,6 +658,10 @@ export interface SaveReactionInput {
   /** How many saves this profile made before this one (all of them, read or
       not): what "one of their first saves" is decided from. */
   earlierCount: number;
+  /** The check the first line failed, on the one second ask
+      (`writeSaveReaction`): named so the second line avoids it. A code
+      only, never the refused words. */
+  refused?: string;
 }
 export interface SaveReactionResult {
   line: string;

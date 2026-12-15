@@ -1,17 +1,18 @@
 // @vitest-environment jsdom
 /**
- * ONBOARDING, END TO END IN THE BROWSER LAYER: the gate, resuming, the three
- * saves, and going in when the read is slow.
+ * ONBOARDING, END TO END IN THE BROWSER LAYER: the gate, the name, the intro,
+ * resuming, and landing at home with onboarding stamped complete.
  *
- * WHAT THIS MOCKS, AND WHY: `lib/api` — the HTTP client, the layer directly
- * under the page and the auth provider (the real module is spread back in so
- * `ApiError` stays the product's own class), and `lib/api/conversations`, the
- * same client's conversation module, which Talk about this writes through.
- * `lib/first-read`'s
- * `requestFirstRead`, because the read's own ordering is asserted in
- * `onboarding-progress.test.ts` and here only its OUTCOME matters: a read,
- * or none in time. Left real: `AuthProvider`, `RequireAuth`, the router, the
- * page and every control, which a test presses (Law 8).
+ * Since 2026-12-15 onboarding asks nothing past the name and the intro
+ * (founder: "we should just not ask for the things"): the intro's end stamps
+ * onboarding and goes home, where the creature asks for the first save.
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6): `lib/api` — the HTTP client, the layer
+ * directly under the page and the auth provider (the real module is spread
+ * back in so `ApiError` stays the product's own class). `createInspiration`
+ * is mocked so the suite can assert onboarding never saves anything. Left
+ * real: `AuthProvider`, `RequireAuth`, the router, the page and every
+ * control, which a test presses (Law 8).
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -22,14 +23,12 @@ import { RequireAuth } from "../src/components/RequireAuth";
 import {
   createInspiration,
   fetchCurrentViewer,
-  fetchInspirationPage,
   fetchInspirationSnapshot,
   updateAuthProfile,
   type ApiViewer,
 } from "../src/lib/api";
-import { requestFirstRead } from "../src/lib/first-read";
 import { AuthProvider } from "../src/lib/auth-context";
-import OnboardingPage, { FIRST_READ_PATIENCE_MS } from "../src/pages/Onboarding";
+import OnboardingPage from "../src/pages/Onboarding";
 
 vi.mock("../src/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/lib/api")>();
@@ -38,15 +37,9 @@ vi.mock("../src/lib/api", async (importOriginal) => {
     fetchCurrentViewer: vi.fn(),
     updateAuthProfile: vi.fn(),
     fetchInspirationSnapshot: vi.fn(),
-    fetchInspirationPage: vi.fn(),
     createInspiration: vi.fn(),
   };
 });
-vi.mock("../src/lib/api/conversations", () => ({ createConversation: vi.fn(async () => ({})) }));
-vi.mock("../src/lib/first-read", async (importOriginal) => ({
-  ...await importOriginal<typeof import("../src/lib/first-read")>(),
-  requestFirstRead: vi.fn(),
-}));
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -79,7 +72,6 @@ async function render(path = "/onboarding"): Promise<HTMLDivElement> {
           <Routes>
             <Route path="/onboarding" element={<RequireAuth><OnboardingPage /></RequireAuth>} />
             <Route path="/" element={<RequireAuth><main>HOME</main></RequireAuth>} />
-            <Route path="/chat/:id" element={<RequireAuth><main>CHAT</main></RequireAuth>} />
           </Routes>
         </AuthProvider>
       </MemoryRouter>,
@@ -96,27 +88,26 @@ function press(label: string): void {
   act(() => { button.click(); });
 }
 
-function type(words: string): void {
-  const area = container!.querySelector("textarea")!;
-  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
-  act(() => { setter.call(area, words); area.dispatchEvent(new Event("input", { bubbles: true })); });
-}
-
 /* Real time, for the beats onboarding stages on purpose: the intro steps
-   aside before the questions, an answer is handed to the creature before
-   the next is asked, and the scene fades before home. Generous on purpose —
-   the suite asserts order, not timing. */
+   aside, and the scene fades before home. Generous on purpose — the suite
+   asserts order, not timing. */
 async function settle(ms: number): Promise<void> {
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
   await flush();
 }
 
-async function answer(words: string): Promise<void> {
-  press("Save an inspiration");
-  type(words);
-  press("Save");
-  await flush();
-  await settle(2200);
+/* Until the page reaches a state, in real time: the intro steps aside and
+   the scene fades before the stamp, and the suite asserts order, not timing. */
+async function until(reached: () => boolean, ms = 4000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!reached() && Date.now() < end) await settle(50);
+}
+
+const atHome = () => Boolean(container?.textContent?.includes("HOME"));
+
+async function passIntro(): Promise<void> {
+  for (let i = 0; i < 3; i += 1) press("Next");
+  press("Start");
 }
 
 const completions = () => vi.mocked(updateAuthProfile).mock.calls.filter(([input]) => input.completeOnboarding === true);
@@ -131,12 +122,10 @@ beforeEach(() => {
     return current;
   });
   vi.mocked(fetchInspirationSnapshot).mockImplementation(async () => ({ profileId: "prof-1", total: saved, fingerprint: null }));
-  vi.mocked(fetchInspirationPage).mockResolvedValue({ inspirations: [3, 2, 1].map((n) => ({ id: `insp-${n}`, textPreview: `Answer ${n}`, attachmentSummary: [] })) as never });
   vi.mocked(createInspiration).mockImplementation(async (input) => {
     saved += 1;
     return { id: `insp-${saved}`, profileId: "prof-1", text: input.text, kind: input.kind ?? "note", source: "app" } as never;
   });
-  vi.mocked(requestFirstRead).mockResolvedValue("You keep choosing slow mornings over the right rooms.");
 });
 
 afterEach(() => {
@@ -158,7 +147,7 @@ describe("the onboarding gate", () => {
     expect(page.textContent).toContain("HOME");
   });
 
-  it("confirms the name without finishing onboarding, then shows the intro", async () => {
+  it("confirms the name without finishing onboarding, then shows the intro, then goes home", async () => {
     vi.mocked(fetchCurrentViewer).mockResolvedValue(viewer({ name: "" }));
     const page = await render();
     const input = page.querySelector<HTMLInputElement>('input[name="name"]')!;
@@ -168,11 +157,11 @@ describe("the onboarding gate", () => {
     await flush();
     expect(vi.mocked(updateAuthProfile).mock.calls[0]![0]).toEqual({ name: "Mina", preferredLocale: "en-US" });
     expect(page.textContent).toContain("How many things have you saved and never looked at again?");
-    for (let i = 0; i < 3; i += 1) press("Next");
-    press("Start");
-    await settle(400);
-    expect(page.textContent).toContain("Tell me one thing that’s stuck with you lately.");
     expect(completions()).toHaveLength(0);
+    await passIntro();
+    await until(atHome);
+    expect(completions()).toHaveLength(1);
+    expect(page.textContent).toContain("HOME");
   });
 });
 
@@ -200,85 +189,64 @@ describe("the name step wears onboarding's own material", () => {
 });
 
 describe("resuming", () => {
-  it("opens on the third question when two answers are already saved", async () => {
-    saved = 2;
+  it("opens on the intro when the name was confirmed but the intro not seen", async () => {
+    window.localStorage.setItem("waka.onboarding:acc-1", JSON.stringify({ named: true }));
     const page = await render();
-    expect(page.textContent).toContain("Tell me something you want more of in your life.");
-    expect(page.textContent).not.toContain("How many notes");
+    expect(page.textContent).toContain("How many things have you saved and never looked at again?");
+    expect(page.querySelector('input[name="name"]')).toBeNull();
+    expect(completions()).toHaveLength(0);
   });
 
-  it("skips the name and intro this browser already passed", async () => {
+  it("skips the name and intro this browser already passed, and goes home", async () => {
     window.localStorage.setItem("waka.onboarding:acc-1", JSON.stringify({ named: true, introSeen: true }));
     const page = await render();
-    expect(page.textContent).toContain("Tell me one thing that’s stuck with you lately.");
+    await until(atHome);
+    expect(completions()).toHaveLength(1);
+    expect(page.textContent).toContain("HOME");
+  });
+
+  it("goes home when the account already has saves, whatever this browser forgot", async () => {
+    saved = 2;
+    const page = await render();
+    await until(atHome);
+    expect(page.querySelector('input[name="name"]')).toBeNull();
+    expect(completions()).toHaveLength(1);
+    expect(page.textContent).toContain("HOME");
   });
 });
 
-describe("three saves, then the first read", () => {
+describe("the intro's end is home", () => {
   beforeEach(() => {
-    window.localStorage.setItem("waka.onboarding:acc-1", JSON.stringify({ named: true, introSeen: true }));
+    window.localStorage.setItem("waka.onboarding:acc-1", JSON.stringify({ named: true }));
   });
 
-  it("saves each answer as an inspiration, reads across them, and finishes only on leaving", async () => {
+  it("stamps onboarding complete, lands at home, and saves nothing", async () => {
     const page = await render();
-    await answer("The guy who quit to make furniture");
-    expect(page.textContent).toContain("Tell me about a conversation you keep thinking about.");
-    await answer("My sister saying she finally sleeps");
-    expect(page.textContent).toContain("Tell me something you want more of in your life.");
-    expect(completions()).toHaveLength(0);
-    await answer("Slow mornings with no plan");
-
-    const inputs = vi.mocked(createInspiration).mock.calls;
-    expect(inputs.map(([input]) => input.text)).toEqual([
-      "The guy who quit to make furniture", "My sister saying she finally sleeps", "Slow mornings with no plan",
-    ]);
-    expect(inputs.every(([input]) => input.kind === "note" && input.source === "app")).toBe(true);
-    expect(new Set(inputs.map(([, options]) => options?.requestId)).size).toBe(3);
-    expect(vi.mocked(requestFirstRead)).toHaveBeenCalledWith("prof-1", ["insp-1", "insp-2", "insp-3"]);
-
-    expect(page.textContent).toContain("On your mind, so far");
-    expect(page.textContent).toContain("You keep choosing slow mornings over the right rooms.");
-    expect(page.textContent).not.toMatch(/\d/);
-    expect(completions()).toHaveLength(0);
-
-    press("Why?");
-    expect(page.textContent).toContain("My sister saying she finally sleeps");
-
-    press("Continue");
-    await settle(400);
+    await passIntro();
+    await until(atHome);
     expect(completions()).toHaveLength(1);
+    expect(completions()[0]![0]).toEqual({ name: "Mina", preferredLocale: "en-US", completeOnboarding: true });
     expect(page.textContent).toContain("HOME");
+    expect(vi.mocked(createInspiration)).not.toHaveBeenCalled();
     expect(window.localStorage.getItem("waka.onboarding:acc-1")).toBeNull();
   });
 
-  it("does not let Save press with nothing written", async () => {
+  it("says so when the stamp fails, and its Retry finishes", async () => {
+    const pass = vi.mocked(updateAuthProfile).getMockImplementation()!;
+    let refused = false;
+    vi.mocked(updateAuthProfile).mockImplementation(async (input) => {
+      if (input.completeOnboarding && !refused) { refused = true; throw new Error("down"); }
+      return pass(input);
+    });
     const page = await render();
-    press("Save an inspiration");
-    const save = [...page.querySelectorAll("button")].find((node) => node.textContent === "Save")!;
-    expect(save.disabled).toBe(true);
-  });
-
-  it("opens a conversation about the read from Talk about this", async () => {
-    saved = 3;
-    const page = await render();
-    press("Chat about this");
-    await settle(400);
-    expect(completions()).toHaveLength(1);
-    expect(page.textContent).toContain("CHAT");
-  });
-
-  it("goes into home when the read is not back in time", async () => {
-    saved = 3;
-    vi.mocked(requestFirstRead).mockReturnValue(new Promise(() => {}));
-    vi.useFakeTimers({ shouldAdvanceTime: false });
-    const page = await render();
-    expect(page.textContent).toContain("Thinking…");
-    expect(completions()).toHaveLength(0);
-    await act(async () => { vi.advanceTimersByTime(FIRST_READ_PATIENCE_MS); });
-    await flush();
-    await act(async () => { vi.advanceTimersByTime(400); });
-    await flush();
-    expect(completions()).toHaveLength(1);
+    await passIntro();
+    await until(() => Boolean(page.querySelector('[role="alert"]')));
+    expect(page.textContent).not.toContain("HOME");
+    expect(page.querySelector('[role="alert"]')?.textContent).toBe("Couldn’t save your name.");
+    press("Try again");
+    await until(atHome);
+    expect(completions()).toHaveLength(2);
     expect(page.textContent).toContain("HOME");
+    expect(vi.mocked(createInspiration)).not.toHaveBeenCalled();
   });
 });
