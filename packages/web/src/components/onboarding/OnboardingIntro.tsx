@@ -90,7 +90,10 @@ const ARRIVED = `${(SET_OFF_MS + WALK_MS) / 1000}s`;
 
 interface Light { left: number; top: number; size: number; colour: string; glow: string; animation: string; dx?: string; d?: string }
 const rise = (at: number, dx: string, delay: number, colour: string): Light =>
-  ({ left: at, top: 696, size: 12, colour, glow: `0 0 18px ${colour}`, dx, animation: `onb-rise 2.4s var(--ease-settle) ${SETTLE + delay}s infinite` });
+  /* FROM JUST ABOVE ITS GLYPH, never over it (founder, 2026-12-15: "i dont
+     like the dot cover the icons"): the glyphs sit at 600, the light starts
+     clear of them and rises to the same place it always reached. */
+  ({ left: at, top: 576, size: 12, colour, glow: `0 0 18px ${colour}`, dx, animation: `onb-rise 2.4s var(--ease-settle) ${SETTLE + delay}s infinite` });
 const orbit = (d: string, size: number, duration: string, delay: string, colour: string): Light =>
   ({ left: 190, top: 300, size, colour, glow: `0 0 14px ${colour}`, d,
     animation: `onb-orbit ${duration} linear ${delay} infinite, onb-thin 6s var(--ease-settle) ${SETTLE}s infinite alternate` });

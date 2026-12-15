@@ -199,7 +199,10 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: 690px;
+  /* Up from 690px (founder, 2026-12-15: "the dots at the bottom feel too
+     close to the a thought a screenshot text"): the three ways sit with the
+     words they illustrate, with clear room above the dots. */
+  top: 600px;
   display: flex;
   justify-content: center;
 }
@@ -535,9 +538,12 @@
 @keyframes onb-swap { from { opacity: 0; } to { opacity: 1; } }
 @keyframes onb-grow-in { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: none; } }
 @keyframes onb-rise-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
-@keyframes onb-rise { 0% { transform: translate(0, 0) scale(.6); opacity: 0; } 12% { opacity: 1; } 80% { opacity: 1; } 100% { transform: translate(var(--dx), -322px) scale(1); opacity: 0; } }
+@keyframes onb-rise { 0% { transform: translate(0, 0) scale(.6); opacity: 0; } 12% { opacity: 1; } 80% { opacity: 1; } 100% { transform: translate(var(--dx), -202px) scale(1); opacity: 0; } }
 @keyframes onb-catch { 0%, 78%, 100% { transform: scale(1, 1); } 86% { transform: scale(1.07, .93); } 93% { transform: scale(.97, 1.04); } }
-@keyframes onb-tap { 0%, 70%, 100% { color: var(--onb-ink); } 76% { color: var(--onb-white); text-shadow: 0 0 12px var(--onb-white); } }
+/* A press, as light on the word and glyph alone: no glow. The glow's halo
+   sat over the small glyphs and read as a dot covering them (founder,
+   2026-12-15: "i dont like the dot cover the icons"). */
+@keyframes onb-tap { 0%, 70%, 100% { color: var(--onb-ink-quiet); } 76% { color: var(--onb-white); } }
 @keyframes onb-orbit { 0% { transform: rotate(0deg) translateX(var(--d)) rotate(0deg); } 100% { transform: rotate(360deg) translateX(var(--d)) rotate(-360deg); } }
 @keyframes onb-gather { 0%, 55% { opacity: 0; transform: scale(.4); } 75% { opacity: 1; transform: scale(1.15); } 100% { opacity: 1; transform: scale(1); } }
 @keyframes onb-thin { 0%, 50% { opacity: 1; } 70%, 100% { opacity: 0; } }
