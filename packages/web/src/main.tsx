@@ -79,8 +79,6 @@ import "./styles/material.css";
 // layer first, which made chrome the LOWEST layer in the whole app. Measured
 // on the dev server, 2026-11-29: a 102px dark headline on the door.
 import "./styles/door.css";
-// The first visit wears the same material; scoped to `.waka-first`.
-import "./styles/first-visit.css";
 // Onboarding's material: the first screen anybody sees, and the sign-in beat
 // on `/login`, which the eager login page draws before onboarding's own
 // chunk could bring it.
