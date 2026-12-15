@@ -22,12 +22,15 @@ export const KEPT_WORDS_CAP_MS = 30_000;
    four missed, and the person saw the generic "Saved" nearly every time
    (journeys audit, 2026-12-06). Now the bubble keeps looking for most of
    the time it stands: every 400ms at first, for the fast call, then
-   gently less often, up to fifteen seconds. A screenshot or a link is read
+   gently less often, for as long as "Saved" stands (`KEPT_STAY_MS`; it
+   was fifteen seconds, which cut off the one second ask a refused line now
+   gets, 2026-12-15). A line later still is asked for once the bubble is
+   free (`lateAsked`). A screenshot or a link is read
    by the server first, so it starts slower over the same span. The server
    says "none" once no line will come, and the looking stops at once. */
 const REACTION_POLL_MS = 400;
 const REACTION_FAST_MS = 3_000;
-const REACTION_WAIT_MS = 15_000;
+const REACTION_WAIT_MS = KEPT_STAY_MS;
 
 /** The pauses between looks for a save's reaction, in order. */
 export function reactionLooks(media: boolean): number[] {
