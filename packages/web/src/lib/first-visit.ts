@@ -11,15 +11,9 @@
  * `WAKA_FIRST_VISIT=1`. Either one off, and the door is today's door,
  * with no extra request on its first paint.
  */
-import type { CreateInspirationRequest } from './api';
-import { inspirationLinks } from './inspiration-input';
 import type { MessageKey } from './locales';
 
 export const firstVisitBuilt = import.meta.env.VITE_FIRST_VISIT === '1';
-
-/** After how many saves the creature asks to remember them, and again at
-    every multiple: the board's "after a few saves". */
-export const REMEMBER_EVERY = 3;
 
 /** What to call the platform's own prompt, so the button names what will
     happen (Law 1): Face ID on an iPhone, Touch ID on a Mac, a passkey
@@ -32,14 +26,6 @@ export function passkeyFlavor(userAgent: string): PasskeyFlavor {
 }
 export const PASSKEY_LABEL: Record<PasskeyFlavor, MessageKey> = { face: 'firstVisitFaceId', touch: 'firstVisitTouchId', passkey: 'firstVisitPasskey' };
 export const PASSKEY_WAIT: Record<PasskeyFlavor, MessageKey> = { face: 'firstVisitWaitFaceId', touch: 'firstVisitWaitTouchId', passkey: 'firstVisitWaitPasskey' };
-
-/** A typed save, as the home's save sends one: the words as written, and
-    each link in them as a link the server reads. */
-export function writtenSave(text: string): CreateInspirationRequest {
-  const words = text.trim();
-  const links = inspirationLinks(words).flatMap((item) => item.url ? [{ type: 'link' as const, url: item.url }] : []);
-  return { text: words, kind: links.length ? 'mixed' : 'note', source: 'app', ...(links.length ? { attachments: links } : {}) };
-}
 
 /** The line a save shows in the keep sheet: its own words, shortened. */
 export function saveLabel(text: string, fallback: string): string {

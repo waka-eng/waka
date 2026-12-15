@@ -258,10 +258,7 @@ export function RememberScreen({ locale, onNotNow }: {
                   onSubmitting={() => { freshAttempt(); keepPending(); }} onFailed={endKeep} onSignedIn={signedIn}
                   onEmailTaken={(credentials) => setTaken(credentials)} />
               </Unfolding>
-              <div className="onb-not-now">
-                <button type="button" className="onb-quiet" onClick={onNotNow}>{t(locale, "onboardingNotNow")}</button>
-                <span className="onb-not-now-note">{t(locale, "onboardingNotNowNote")}</span>
-              </div>
+              <button type="button" className="onb-quiet" onClick={onNotNow}>{t(locale, "onboardingNotNow")}</button>
               <LegalLinks locale={locale} />
             </>
           )}

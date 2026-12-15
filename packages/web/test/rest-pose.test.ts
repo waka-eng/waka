@@ -171,8 +171,8 @@ describe("the creature is drawn from one anatomy", () => {
     expect(raster).toMatch(/export function drawGlasses\(/);
     expect(raster).toMatch(/export function glassLenses\(/);
     /* the world draws them through the shared pair, tint and rims */
-    expect(loop, "the loop's glasses must be `drawGlasses`'s").toMatch(/drawGlasses\(ctx!, lenses, lensY, companion\.size, "tint"/);
-    expect(loop).toMatch(/drawGlasses\(ctx!, lenses, lensY, companion\.size, "rims"/);
+    expect(loop, "the loop's glasses must be `drawGlasses`'s").toMatch(/drawGlasses\(pen, lenses, lensY, companion\.size, "tint"/);
+    expect(loop).toMatch(/drawGlasses\(pen, lenses, lensY, companion\.size, "rims"/);
     expect(loop).toMatch(/glassLenses\(/);
     /* and so does the page: `restPose` is `turnedPose` at zero, and
        `turnedPose` lays the lenses out and draws both layers the same way */

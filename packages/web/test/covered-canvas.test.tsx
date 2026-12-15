@@ -29,9 +29,12 @@ it.each(['Inspirations', 'Chats'])('parks the covered canvas on %s and resumes w
   const context = world.container.querySelector<HTMLCanvasElement>('.jar-canvas')!.getContext('2d')!;
   const draw = vi.fn(context.clearRect);
   context.clearRect = draw;
-  // Only the companion paints ellipses on the main canvas (eyes/glasses).
-  const features = vi.fn(context.ellipse);
-  context.ellipse = features;
+  // Only the companion paints ellipses (eyes/glasses), on its own canvas.
+  /* The body, eyes and glasses are drawn on the creature's own canvas
+     (`canvas/creature-layer.ts`), right above the home canvas. */
+  const creature = world.container.querySelector<HTMLCanvasElement>('.jar-creature')!.getContext('2d')!;
+  const features = vi.fn(creature.ellipse);
+  creature.ellipse = features;
   await world.step(120);
   expect(draw.mock.calls.length).toBe(120);
   expect(features).toHaveBeenCalled();
@@ -144,8 +147,11 @@ it('keeps drawing the creature under save\'s veil until it is in, then sets it a
   document.documentElement.style.setProperty('--veil-ms', '260ms');
   world = await mountWorld(facts);
   const context = world.container.querySelector<HTMLCanvasElement>('.jar-canvas')!.getContext('2d')!;
-  const features = vi.fn(context.ellipse);
-  context.ellipse = features;
+  /* The body, eyes and glasses are drawn on the creature's own canvas
+     (`canvas/creature-layer.ts`), right above the home canvas. */
+  const creature = world.container.querySelector<HTMLCanvasElement>('.jar-creature')!.getContext('2d')!;
+  const features = vi.fn(creature.ellipse);
+  creature.ellipse = features;
   await act(async () => pressDockRow(world.container, 'Save an inspiration')); await world.step(2);
   expect(world.container.querySelector('.jar-inspiration-composer'), 'save did not open').not.toBeNull();
   features.mockClear();
@@ -170,8 +176,11 @@ it('brings the world\'s creature back when a page starts to leave, not after', a
   world = await mountWorld(facts, { initialEntries: ['/chat/new'] });
   await world.step(3);
   const context = world.container.querySelector<HTMLCanvasElement>('.jar-canvas')!.getContext('2d')!;
-  const features = vi.fn(context.ellipse);
-  context.ellipse = features;
+  /* The body, eyes and glasses are drawn on the creature's own canvas
+     (`canvas/creature-layer.ts`), right above the home canvas. */
+  const creature = world.container.querySelector<HTMLCanvasElement>('.jar-creature')!.getContext('2d')!;
+  const features = vi.fn(creature.ellipse);
+  creature.ellipse = features;
   const page = world.container.querySelector<HTMLElement>('.waka-over--talk')!;
   await act(async () => { page.dispatchEvent(new CustomEvent('waka-page-leaving', { bubbles: true })); });
   await world.step(3);

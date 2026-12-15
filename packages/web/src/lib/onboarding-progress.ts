@@ -59,6 +59,18 @@ export function writeOnboardingMarker(accountId: string | null | undefined, patc
   }
 }
 
+/* THE INTRO SEEN BEFORE THE ACCOUNT (founder, 2026-12-14: the intro, then
+   the account, then the first saves). The signed-out intro is passed before
+   any account id exists, so it is marked in this tab's session; the
+   signed-in onboarding reads it and does not show the intro twice. */
+const INTRO_BEFORE_ACCOUNT = "waka.onboarding.intro-before-account";
+export function markIntroSeenBeforeAccount(): void {
+  try { window.sessionStorage.setItem(INTRO_BEFORE_ACCOUNT, "1"); } catch { /* costs the intro once more, never an answer */ }
+}
+export function introSeenBeforeAccount(): boolean {
+  try { return window.sessionStorage.getItem(INTRO_BEFORE_ACCOUNT) === "1"; } catch { return false; }
+}
+
 /** Finished onboarding leaves nothing behind for the next person on this machine. */
 export function clearOnboardingMarker(accountId: string | null | undefined): void {
   if (!accountId) return;

@@ -82,25 +82,13 @@ function flyInto(from: HTMLElement | null, to: { x: number; y: number }): void {
 
 const WAVE = [10, 18, 26, 14, 22, 30, 16, 24, 12, 20, 28, 14, 10];
 
-/** An answer given before any account exists, for the device to hold
-    (`lib/onboarding-answers.ts`, in memory). Nothing in it has been sent anywhere. */
-export interface AnswerToHold {
-  requestId: string;
-  text: string;
-  prompt: string;
-  media: Array<{ type: "image" | "audio"; name?: string; blob: Blob }>;
-}
-
-export function OnboardingQuestion({ locale, index, profileId, calling, onTouched, onSaved, simulate = false, hold }: {
+export function OnboardingQuestion({ locale, index, profileId, calling, onTouched, onSaved, simulate = false }: {
   locale: SupportedLocale;
-  /** Signed out: the answer is held on this device instead of saved, and
-      handed back as though it had been. No model reads it (none can). */
-  hold?: (answer: AnswerToHold) => Promise<void>;
   /** Dev preview: nothing is uploaded or saved; the answer is handed back as
       though it had been (`lib/onboarding-preview.ts`). */
   simulate?: boolean;
   index: number;
-  /** Absent while signed out (`hold` takes the answer instead). */
+  /** Absent only while the preview runs. */
   profileId: string | null;
   /** The bar glows until the person first touches it. */
   calling: boolean;
@@ -276,17 +264,6 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
     const media: AnswerMedia[] = [];
     if (photo) media.push({ type: "image", ...(photo.file.name ? { name: photo.file.name.slice(0, 255) } : {}), blob: photo.file, uploaded: uploaded.current.get(photo.file) });
     if (audio) media.push({ type: "audio", name: audio.name, blob: audio, uploaded: uploaded.current.get(audio) });
-    if (hold) {
-      try {
-        await hold({ requestId: requestId.current, text: words, prompt: say(question.ask), media: media.map(({ uploaded: _receipt, ...item }) => item) });
-        setSaving(false);
-        receive({ id: `held-${index}`, profileId: "", text: words, kind: "note", source: "app" } as ApiInspiration);
-      } catch {
-        setError(say("worldComposerSaveFailed"));
-        setSaving(false);
-      }
-      return;
-    }
     if (!profileId) { setSaving(false); return; }
     try {
       /* THE SAME SAVE the held answers take after sign up (`saveAnswer`). */
