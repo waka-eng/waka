@@ -20,9 +20,11 @@ import {
 import type { ApiTopOfMind } from "../src/lib/api";
 
 describe("onboardingStep", () => {
-  it("asks the name first, then the intro, then is done", () => {
+  it("asks the name only where there is none, then the intro, then is done", () => {
     expect(onboardingStep({ saved: 0, marker: {}, hasName: false })).toEqual({ kind: "name" });
-    expect(onboardingStep({ saved: 0, marker: {}, hasName: true })).toEqual({ kind: "name" });
+    /* Google or Apple gave a name: it is not asked again (2026-12-15) */
+    expect(onboardingStep({ saved: 0, marker: {}, hasName: true })).toEqual({ kind: "intro" });
+    expect(onboardingStep({ saved: 0, marker: { introSeen: true }, hasName: true })).toEqual({ kind: "done" });
     expect(onboardingStep({ saved: 0, marker: { named: true }, hasName: true })).toEqual({ kind: "intro" });
     expect(onboardingStep({ saved: 0, marker: { named: true, introSeen: true }, hasName: true })).toEqual({ kind: "done" });
   });

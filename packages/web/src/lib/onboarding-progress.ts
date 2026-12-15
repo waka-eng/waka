@@ -79,7 +79,9 @@ export function onboardingStep(input: { saved: number; marker: OnboardingMarker;
      past this would be stuck at the end for good. */
   if (!input.hasName) return { kind: "name" };
   if (input.saved > 0) return { kind: "done" };
-  if (!input.marker.named) return { kind: "name" };
+  /* A NAME ALREADY GIVEN IS NOT ASKED AGAIN (founder, 2026-12-15): Google
+     and Apple hand one over, and the language was chosen on the intro's
+     first screen, so the name screen only stands where there is no name. */
   if (!input.marker.introSeen) return { kind: "intro" };
   return { kind: "done" };
 }
