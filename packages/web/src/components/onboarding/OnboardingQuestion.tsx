@@ -82,7 +82,7 @@ function flyInto(from: HTMLElement | null, to: { x: number; y: number }): void {
 
 const WAVE = [10, 18, 26, 14, 22, 30, 16, 24, 12, 20, 28, 14, 10];
 
-export function OnboardingQuestion({ locale, index, profileId, calling, onTouched, onSaved, simulate = false }: {
+export function OnboardingQuestion({ locale, index, profileId, calling, onTouched, onSaved, onSkip, simulate = false }: {
   locale: SupportedLocale;
   /** Dev preview: nothing is uploaded or saved; the answer is handed back as
       though it had been (`lib/onboarding-preview.ts`). */
@@ -94,6 +94,10 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
   calling: boolean;
   onTouched: () => void;
   onSaved: (saved: ApiInspiration) => void;
+  /** "Skip for now" (founder, 2026-12-14: a newcomer "might not have
+      something that's stuck with them like right now"): onboarding ends and
+      home is where the first save waits. Absent where nothing can be skipped. */
+  onSkip?: () => void;
 }): JSX.Element {
   const say = (key: MessageKey) => t(locale, key);
   const question = QUESTIONS[index] ?? QUESTIONS[0]!;
@@ -456,6 +460,10 @@ export function OnboardingQuestion({ locale, index, profileId, calling, onTouche
             {listenBar}
           </>
         )}
+        {onSkip ? (
+          <button type="button" className={`onb-quiet onb-ask-skip${locked || saving || unsettled ? " onb-quiet--gone" : ""}`}
+            disabled={locked || saving || unsettled} onClick={onSkip}>{say("onboardingSkipForNow")}</button>
+        ) : null}
         </div>
       </div>
       {fileField}

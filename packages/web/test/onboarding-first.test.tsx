@@ -273,6 +273,20 @@ describe("making the account, then the first saves", () => {
     expect(indexedDBSeen.open).not.toHaveBeenCalled();
   });
 
+  it("Skip for now on a question ends onboarding and goes home, nothing saved", async () => {
+    vi.mocked(signup).mockImplementation(async () => { current = viewer(); return current; });
+    const page = await toAccount();
+    await signUpByEmail(page);
+    await name(page);
+    expect(page.textContent).toContain("Tell me one thing that’s stuck with you lately.");
+    await press("Skip for now");
+    await flush();
+    await settle(400);
+    expect(updateAuthProfile).toHaveBeenLastCalledWith(expect.objectContaining({ completeOnboarding: true }));
+    expect(createInspiration).not.toHaveBeenCalled();
+    expect(page.textContent).toContain("HOME");
+  });
+
   it("a refused signup ends the keep and stays on the account screen", async () => {
     vi.mocked(signup).mockRejectedValue(new ApiError({ status: 409, message: "taken" }));
     const page = await toAccount();
