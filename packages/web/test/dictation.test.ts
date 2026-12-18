@@ -258,3 +258,42 @@ describe("pausing and discarding what was said", () => {
     expect(d.now.active).toBe(false);
   });
 });
+
+/* "마이크 안 눌림" (founder, 2026-12-18, an iPhone). Safari has the engine and
+   refuses it with `service-not-allowed` while Siri & Dictation is off, so the
+   microphone answered every press with a line cut to "The mi…". A refused
+   engine stops counting as one, so the page's microphones fall through to
+   their recorders. A fresh copy of the module: the refusal is page state. */
+describe("a refused engine", () => {
+  it("stops being offered once the browser refuses it, so the microphone records instead", async () => {
+    vi.resetModules();
+    const fresh = await import("../src/lib/use-dictation");
+    expect(fresh.dictationAvailable()).toBe(true);
+    let latest!: ReturnType<typeof fresh.useDictation>;
+    function Probe(): ReactNode { latest = fresh.useDictation(() => "", () => {}, "ko-KR"); return null; }
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    mounted.push(root);
+    act(() => root.render(createElement(Probe)));
+    act(() => latest.start());
+    act(() => FakeEngine.live!.onerror?.({ error: "service-not-allowed" }));
+    expect(latest.error).toBe("dictation-denied");
+    expect(fresh.dictationAvailable()).toBe(false);
+  });
+
+  it("is still offered after a failure that is not a refusal", async () => {
+    vi.resetModules();
+    const fresh = await import("../src/lib/use-dictation");
+    let latest!: ReturnType<typeof fresh.useDictation>;
+    function Probe(): ReactNode { latest = fresh.useDictation(() => "", () => {}, "en-US"); return null; }
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    mounted.push(root);
+    act(() => root.render(createElement(Probe)));
+    act(() => latest.start());
+    act(() => FakeEngine.live!.onerror?.({ error: "network" }));
+    expect(fresh.dictationAvailable()).toBe(true);
+  });
+});
