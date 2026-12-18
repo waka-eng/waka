@@ -72,6 +72,16 @@ const subjectColumn = (provider: OAuthSignupFlow) => provider === 'google' ? acc
 const subjectField = (provider: OAuthSignupFlow) => provider === 'google' ? 'googleSub' as const : 'appleSub' as const;
 
 /**
+ * True when the stored name is the provider's own name read one byte per
+ * character: Google's token was once decoded that way, so 김은기 was stored
+ * as 'ê¹\u0080...'. Nobody types that form, so it is ours to repair.
+ */
+function misreadName(stored: string | null, given: string): boolean {
+  if (!stored || !given || stored === given) return false;
+  return stored === Buffer.from(given, 'utf8').toString('latin1');
+}
+
+/**
  * The human profile the sign in acts as. A name edited in WAKA is the
  * person's: the provider's fills only an empty one. The insert is a repair
  * for an account that somehow lost its profile, serialized on the account.
@@ -81,10 +91,11 @@ async function resolveHumanProfile(db: Db, accountId: string, input: Pick<Provid
     .where(and(eq(profiles.accountId, accountId), eq(profiles.type, 'human'))).limit(1);
   if (found) {
     const owned = input.avatarUrl !== undefined;
-    if (owned || (!found.name && input.name)) {
+    const garbled = misreadName(found.name, input.name);
+    if (owned || garbled || (!found.name && input.name)) {
       await db.update(profiles).set({
         ...(owned ? { avatarUrl: input.avatarUrl ?? null } : {}),
-        name: found.name && found.name.length > 0 ? found.name : input.name,
+        name: found.name && found.name.length > 0 && !garbled ? found.name : input.name,
         updatedAt: new Date(),
       }).where(eq(profiles.id, found.id));
     }
