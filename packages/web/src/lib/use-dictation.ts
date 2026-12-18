@@ -111,9 +111,19 @@ function engine(): RecognitionClass | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
+/* A REFUSED ENGINE IS NOT AN ENGINE (founder, 2026-12-18, on an iPhone:
+   "마이크 안 눌림"). Safari has `webkitSpeechRecognition` and refuses it with
+   `service-not-allowed` whenever Siri & Dictation is off, so the press
+   ended in "The microphone is blocked…", cut to "The mi…" by the bar — a
+   microphone that does nothing. Once refused, this page stops offering
+   dictation and every microphone falls through to its recorder, which needs
+   only the microphone itself. Kept for the page's life, not stored: turning
+   dictation on in Settings and reloading brings it back. */
+let refused = false;
+
 /** Whether this browser can turn speech into text at all. */
 export function dictationAvailable(): boolean {
-  return typeof window !== "undefined" && engine() !== null;
+  return !refused && typeof window !== "undefined" && engine() !== null;
 }
 
 export interface Dictation {
@@ -238,9 +248,9 @@ export function useDictation(
          when they stop it themselves. Reporting either as an error would
          put a red line under a note for doing nothing wrong. */
       if (kind === "no-speech" || kind === "aborted") return;
-      setError(kind === "not-allowed" || kind === "service-not-allowed"
-        ? "dictation-denied"
-        : "dictation-failed");
+      const denied = kind === "not-allowed" || kind === "service-not-allowed";
+      if (denied) refused = true;
+      setError(denied ? "dictation-denied" : "dictation-failed");
       setListening(false);
       session.current = null;
     };

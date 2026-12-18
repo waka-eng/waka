@@ -211,6 +211,32 @@ describe("Google OAuth callback email verification", () => {
     expect(db.setCalls[1]!.values).toMatchObject({ name: "Existing" });
   });
 
+  it("reads a Korean name from Google as Korean, not byte by byte", async () => {
+    const db = makeDb([[], []]);
+    mockState.db = db;
+    mockGoogleToken({ email_verified: true, name: "김은기" });
+
+    await callbackRequest();
+
+    expect(db.insertCalls[1]!.values).toMatchObject({ name: "김은기" });
+  });
+
+  it("repairs a name an earlier sign-in stored byte by byte", async () => {
+    const misread = Buffer.from("김은기", "utf8").toString("latin1");
+    const db = makeDb([
+      [],
+      [{ id: "account-1", email: "user@example.com", googleSub: null, passwordHash: null }],
+      [{ googleSub: null, passwordHash: null }],
+      [{ id: "profile-1", name: misread }],
+    ]);
+    mockState.db = db;
+    mockGoogleToken({ email_verified: true, name: "김은기" });
+
+    await callbackRequest();
+
+    expect(db.setCalls[1]!.values).toMatchObject({ name: "김은기" });
+  });
+
   it("creates the account and its human profile together on a first sign-in", async () => {
     const db = makeDb([[], []]);
     mockState.db = db;
