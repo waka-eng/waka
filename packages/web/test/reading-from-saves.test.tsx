@@ -52,7 +52,8 @@ it('says how many saves a reading rests on, and opens exactly those', async () =
   expect(new URLSearchParams(location.search).get('open')).toBe('saves');
   const rows = [...world.container.querySelectorAll('.waka-days-card .waka-list-lead')].map(row => row.textContent);
   expect(rows, 'the days card did not show exactly the saves the reading rests on').toEqual([
-    'I want to quit my job and build something of my own.', 'Walked home the long way to hear the river.']);
+    /* newest first, as the list reads everywhere: the river is a day old */
+    'Walked home the long way to hear the river.', 'I want to quit my job and build something of my own.']);
   /* CLOSED, IT FORGETS (founder, 2026-11-27): opened next from the bar's
      count, the sheet holds every save, not the reading's two. */
   await closeOverlay(world.container); await settle();
