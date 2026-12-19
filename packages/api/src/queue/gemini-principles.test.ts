@@ -217,8 +217,12 @@ describe("the relation judge", () => {
     ]);
   });
 
-  it("tells the judge uncertainty means independent", () => {
-    expect(PRINCIPLE_RELATION_JUDGE_SYSTEM_INSTRUCTION).toMatch(/uncertain, answer "independent"/);
+  it("tells the judge the same advice in other words is the same; only doubt about conflict means independent", () => {
+    /* A tester's sky showed one principle twice in other words (2026-12-15):
+       "when uncertain, independent" minted the paraphrase. */
+    expect(PRINCIPLE_RELATION_JUDGE_SYSTEM_INSTRUCTION).toMatch(/same advice for the same kind of moment are "same"/);
+    expect(PRINCIPLE_RELATION_JUDGE_SYSTEM_INSTRUCTION).toMatch(/if acting on one would already be acting on the\nother, answer "same"/);
+    expect(PRINCIPLE_RELATION_JUDGE_SYSTEM_INSTRUCTION).toMatch(/uncertain whether two principles\nconflict, answer "independent"/);
   });
 
   it('requires one verdict per supplied ID and restores input order',()=>{

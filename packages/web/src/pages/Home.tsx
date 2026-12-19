@@ -5826,6 +5826,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
     mouthWasOpen.current = mouthOpen;
     if (!mouthOpen && composerDraft.ready && !freshUnderway.current) void composerDraft.resumeLatest(() => !freshUnderway.current);
   }, [mouthOpen, composerDraft.ready, composerDraft.draft.id, composerDraft.resumeLatest]);
+  /* DICTATION REFUSED, SO THE SAME PRESS RECORDS (see `refused` in
+     `lib/use-dictation`). The person pressed a microphone; the recorder is a
+     microphone. */
+  useEffect(() => {
+    if (dictation.error === 'dictation-denied' && supportedRecordingType()) startNotepadRecording();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dictation.error]);
   const sayIntoNewNote = () => {
     setMouthNote('');
     freshNoteFromHome();
@@ -5902,7 +5909,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
        first after `mouthNote`; it went at the founder's word (2026-11-10). */
     /* both are catalogue keys, said here in the reader's language */
     || (composerDraft.error ? say(composerDraft.error) : '') || (recording.error ? say(recording.error) : '')
-    || (dictation.error === 'dictation-denied' ? say('worldComposerDictateDenied') : '')
+    /* A refusal is not said here: the press goes on to the recorder (below),
+       whose own error speaks if the microphone itself is blocked too. */
     || (dictation.error === 'dictation-failed' ? say('worldComposerDictateFailed') : '')
     || (!composerDraft.ready ? say('worldComposerOpening') : '')
     || (uploadingMediaId ? say('worldComposerUploading') : '')

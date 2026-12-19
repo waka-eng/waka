@@ -90,7 +90,10 @@ const ARRIVED = `${(SET_OFF_MS + WALK_MS) / 1000}s`;
 
 interface Light { left: number; top: number; size: number; colour: string; glow: string; animation: string; dx?: string; d?: string }
 const rise = (at: number, dx: string, delay: number, colour: string): Light =>
-  ({ left: at, top: 696, size: 12, colour, glow: `0 0 18px ${colour}`, dx, animation: `onb-rise 2.4s var(--ease-settle) ${SETTLE + delay}s infinite` });
+  /* FROM JUST ABOVE ITS GLYPH, never over it (founder, 2026-12-15: "i dont
+     like the dot cover the icons"): the glyphs sit at 600, the light starts
+     clear of them and rises to the same place it always reached. */
+  ({ left: at, top: 576, size: 12, colour, glow: `0 0 18px ${colour}`, dx, animation: `onb-rise 2.4s var(--ease-settle) ${SETTLE + delay}s infinite` });
 const orbit = (d: string, size: number, duration: string, delay: string, colour: string): Light =>
   ({ left: 190, top: 300, size, colour, glow: `0 0 14px ${colour}`, d,
     animation: `onb-orbit ${duration} linear ${delay} infinite, onb-thin 6s var(--ease-settle) ${SETTLE}s infinite alternate` });
@@ -254,33 +257,29 @@ export function OnboardingIntro({ locale, onDone, welcome }: { locale: Supported
         </div>
         <div className="onb-foot onb-intro-foot">
           <Dots count={BEATS} on={beat + 1} className="onb-dots--center" />
-          {/* The language sits just above Begin on the first screen (it
-              relabels everything, so it is chosen before anything else); its
-              room is kept on every beat so the plate never changes size. */}
-          {welcome ? (
-            <div className={`onb-lang${beat === 0 ? "" : " onb-quiet--gone"}`} role="radiogroup" aria-label={say("profileLanguageLabel")}
-              aria-hidden={beat === 0 ? undefined : true} onPointerDown={event => event.stopPropagation()}>
-              {supportedLocales.map((option, at) => (
-                <span key={option.code} className="onb-lang-item">
-                  {at ? <span className="onb-lang-dot" aria-hidden="true">·</span> : null}
-                  <button type="button" role="radio" lang={option.code} aria-checked={locale === option.code}
-                    className={`onb-lang-choice${locale === option.code ? " onb-lang-choice--on" : ""}`}
-                    tabIndex={beat === 0 ? undefined : -1} disabled={beat !== 0}
-                    onClick={() => welcome.onLocale(option.code)}>{option.nativeLabel}</button>
-                </span>
-              ))}
-            </div>
-          ) : null}
           <button type="button" className="onb-peb onb-peb--lit" onClick={forward} disabled={leaving}
             onPointerDown={event => event.stopPropagation()}>
             {last ? say("onboardingStart") : welcome && beat === 0 ? say("onboardingBegin") : say("onboardingNext")}
           </button>
-          {/* ONE QUIET LINE UNDER THE PEBBLE, never a corner: the sign-in line
-              on the first screen, Skip on the beats after it, and nothing
-              (its room kept) beside Start. */}
+          {/* ONE QUIET LINE UNDER THE PEBBLE, never a corner (founder,
+              2026-12-15: "the bottom … can be more simple and prettier"): on
+              the first screen, Sign in and the other language share it, so
+              the foot is three rows, not four. The language names the one
+              you would switch to, in its own words; it relabels everything,
+              so it is still chosen before anything else. Skip on the beats
+              after it, and nothing (its room kept) beside Start. */}
           {welcome && beat === 0 ? (
-            <button type="button" className="onb-quiet" onClick={welcome.onSignIn} disabled={leaving}
-              onPointerDown={event => event.stopPropagation()}>{say("onboardingSignInLine")}</button>
+            <div className="onb-foot-line" onPointerDown={event => event.stopPropagation()}>
+              <button type="button" className="onb-quiet" onClick={welcome.onSignIn} disabled={leaving}>{say("onboardingSignInLine")}</button>
+              {supportedLocales.filter(option => option.code !== locale).map(option => (
+                <span key={option.code} className="onb-lang-item">
+                  <span className="onb-lang-dot" aria-hidden="true">·</span>
+                  <button type="button" className="onb-quiet" lang={option.code} disabled={leaving}
+                    aria-label={`${say("profileLanguageLabel")}: ${option.nativeLabel}`}
+                    onClick={() => welcome.onLocale(option.code)}>{option.nativeLabel}</button>
+                </span>
+              ))}
+            </div>
           ) : (
             <button type="button" className={`onb-quiet onb-skip${last ? " onb-quiet--gone" : ""}`} onClick={skip}
               disabled={leaving || last} aria-hidden={last ? true : undefined} tabIndex={last ? -1 : undefined}

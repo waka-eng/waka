@@ -256,13 +256,9 @@ function decodeIdToken(idToken: string): GoogleIdTokenClaims {
   if (parts.length !== 3) {
     throw new Error("Malformed ID token: expected three dot-separated parts");
   }
-  const payload = parts[1]!;
-  // base64url → base64 (re-add padding so atob accepts it).
-  const padded = payload
-    .replace(/-/g, "+")
-    .replace(/_/g, "/")
-    .padEnd(payload.length + ((4 - (payload.length % 4)) % 4), "=");
-  const json = atob(padded);
+  // The payload is UTF-8 JSON. atob would hand back one character per byte,
+  // so a Korean name (김은기) arrived as mojibake and was stored that way.
+  const json = Buffer.from(parts[1]!, "base64url").toString("utf8");
   return JSON.parse(json) as GoogleIdTokenClaims;
 }
 
