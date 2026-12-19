@@ -28,7 +28,7 @@ const supported = { assessSignalSupport: async (input: SignalSupportAssessmentIn
 async function fixture(locked = false) {
   const [account] = await t.sql`INSERT INTO accounts(email) VALUES (${`pending-${++sequence}@example.test`}) RETURNING id`;
   const [profile] = await t.sql`INSERT INTO profiles(account_id, type, name) VALUES (${account.id}, 'human', 'Owner') RETURNING id`;
-  const [source] = await t.sql`INSERT INTO inspirations(profile_id, text) VALUES (${profile.id}, 'Quiet helps me decide') RETURNING id`;
+  const [source] = await t.sql`INSERT INTO inspirations(profile_id, text, created_at) VALUES (${profile.id}, 'Quiet helps me decide', now() - interval '1 day') RETURNING id`;
   const [signal] = await t.sql`INSERT INTO signals(profile_id, statement) VALUES (${profile.id}, 'I seek quiet before deciding') RETURNING id`;
   const material = await loadInspirationMaterial(t.db as never, profile.id as string, source.id as string, 'personal');
   await t.sql`INSERT INTO signal_evidence(profile_id, owner_profile_id, signal_id, inspiration_id, material)
@@ -117,8 +117,8 @@ describe('pending support is not current proof', () => {
 
   it('an explicit read waits for active support without publishing an empty success', async () => {
     const f = await fixture();
-    const [other] = await t.sql`INSERT INTO inspirations(profile_id,text)
-      VALUES (${f.profileId}, 'A separate quiet walk clarified a difficult decision.') RETURNING id`;
+    const [other] = await t.sql`INSERT INTO inspirations(profile_id,text,created_at)
+      VALUES (${f.profileId}, 'A separate quiet walk clarified a difficult decision.', now() - interval '2 days') RETURNING id`;
     await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id)
       VALUES (${f.profileId},${f.profileId},${f.signalId},${other.id})`;
     await t.sql`UPDATE inspirations SET text = 'Quiet still helps me decide' WHERE id = ${f.sourceId}`;
@@ -186,7 +186,7 @@ describe('pending support is not current proof', () => {
     }
     for (const id of ids) {
       for (let n = 0; n < 3; n++) {
-        const [source] = await t.sql`INSERT INTO inspirations(profile_id, text) VALUES (${f.profileId}, ${`Synthetic witness ${n}`}) RETURNING id`;
+        const [source] = await t.sql`INSERT INTO inspirations(profile_id, text, created_at) VALUES (${f.profileId}, ${`Synthetic witness ${n}`}, now() - ${`${13 * n} hours`}::interval) RETURNING id`;
         await t.sql`INSERT INTO signal_evidence(profile_id, owner_profile_id, signal_id, inspiration_id)
           VALUES (${f.profileId}, ${f.profileId}, ${id}, ${source.id})`;
       }

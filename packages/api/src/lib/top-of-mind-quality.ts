@@ -334,6 +334,30 @@ export function readingSourceFingerprint(texts:readonly string[]):string|null {
   return parts.length ? JSON.stringify(parts) : null;
 }
 
+/** Saves closer together than this are one sitting: one dinner, one night
+ * reading. Twelve hours, the same line the week card draws for a return. */
+export const READING_SITTING_GAP_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * How many separate sittings the saves behind these signals come from. A
+ * reading is about what keeps returning, so two saves from one evening are
+ * one occasion, however many patterns they yield (founder, 2026-12-19: "my
+ * top of mind was written from just this one inspiration"). Re-saved
+ * identical material counts once, as in `distinctReadingOrigins`; a save
+ * whose material was not loaded cannot vouch for a time and is left out.
+ */
+export function readingOccasions(ids: readonly string[], context: TopOfMindQualityContext): number {
+  const firstByOriginal = new Map<string, number>();
+  for (const id of new Set(ids.flatMap(id => context.signalOrigins.get(id) ?? []))) {
+    const fingerprint = readingSourceFingerprint(context.sourceTexts.get(id) ?? []);
+    const at = context.materials?.get(id)?.createdAt.getTime();
+    if (!fingerprint || at === undefined) continue;
+    firstByOriginal.set(fingerprint, Math.min(at, firstByOriginal.get(fingerprint) ?? at));
+  }
+  const times = [...firstByOriginal.values()].sort((a, b) => a - b);
+  return times.filter((at, index) => index === 0 || at - times[index - 1]! >= READING_SITTING_GAP_MS).length;
+}
+
 export function distinctReadingOrigins(ids: readonly string[], context: TopOfMindQualityContext): number {
   const originals = new Set<string>();
   for (const id of new Set(ids.flatMap(id => context.signalOrigins.get(id) ?? []))) {

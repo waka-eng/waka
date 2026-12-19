@@ -22,7 +22,7 @@ async function fixture() {
   const [profile] = await t.sql`INSERT INTO profiles(account_id,type,name) VALUES (${account.id},'human','Owner') RETURNING id`;
   const sources: string[] = [], signals: string[] = [];
   for (let index = 0; index < 2; index += 1) {
-    const [source] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${profile.id},${`Source ${index}`}) RETURNING id`;
+    const [source] = await t.sql`INSERT INTO inspirations(profile_id,text,created_at) VALUES (${profile.id},${`Source ${index}`},now() - ${`${13 * index} hours`}::interval) RETURNING id`;
     const [signal] = await t.sql`INSERT INTO signals(profile_id,statement) VALUES (${profile.id},${`Claim ${index}`}) RETURNING id`;
     await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id) VALUES (${profile.id},${profile.id},${signal.id},${source.id})`;
     sources.push(source.id as string); signals.push(signal.id as string);
@@ -147,8 +147,8 @@ describe('feedback stays with its words, not just its ID', () => {
     for (let n = 0; n < 25; n++) await t.sql`INSERT INTO feedback(profile_id,target_type,target_id,value,correction_text)
       VALUES (${f.profileId},'signal',${f.signals[0]!},'partly','Outdated')`;
     await t.sql`UPDATE inspirations SET text='Different source' WHERE id=${f.sources[0]!}`;
-    const [other] = await t.sql`INSERT INTO inspirations(profile_id,text)
-      VALUES (${f.profileId}, 'Another independent witness of the remaining claim') RETURNING id`;
+    const [other] = await t.sql`INSERT INTO inspirations(profile_id,text,created_at)
+      VALUES (${f.profileId}, 'Another independent witness of the remaining claim', now() - interval '2 days') RETURNING id`;
     await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id)
       VALUES (${f.profileId},${f.profileId},${f.signals[1]!},${other.id})`;
     expect(await context(f.profileId)).toMatchObject([{ about: 'Claim 1', correction: 'Still relevant' }]);
