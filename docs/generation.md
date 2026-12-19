@@ -698,6 +698,10 @@ the distinct originals (re-saves count once) whose save times are at least
 Until something comes back on a second occasion there is no reading, and a
 reading already standing is kept only if a person kept an entry. Observed
 2026-12-19: a reading written from the two saves of one dinner ("kinda odd").
+When `chooseSelection` is given save times and its pick holds one sitting
+only, the same one-slot widening first reaches for a signal whose save makes a
+second sitting, and only then, if the pick also rests on one save, for any
+second save.
 
 **No two slots saying one thing.** Before the focus slice and the fill, the
 scored pool is re-ordered by greedy maximal marginal relevance

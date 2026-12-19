@@ -354,8 +354,13 @@ export function readingOccasions(ids: readonly string[], context: TopOfMindQuali
     if (!fingerprint || at === undefined) continue;
     firstByOriginal.set(fingerprint, Math.min(at, firstByOriginal.get(fingerprint) ?? at));
   }
-  const times = [...firstByOriginal.values()].sort((a, b) => a - b);
-  return times.filter((at, index) => index === 0 || at - times[index - 1]! >= READING_SITTING_GAP_MS).length;
+  return countSittings([...firstByOriginal.values()]);
+}
+
+/** Save times, in any order, as a count of sittings `READING_SITTING_GAP_MS` apart. */
+export function countSittings(times: readonly number[]): number {
+  const sorted = [...times].sort((a, b) => a - b);
+  return sorted.filter((at, index) => index === 0 || at - sorted[index - 1]! >= READING_SITTING_GAP_MS).length;
 }
 
 export function distinctReadingOrigins(ids: readonly string[], context: TopOfMindQualityContext): number {

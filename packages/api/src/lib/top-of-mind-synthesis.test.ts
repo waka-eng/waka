@@ -357,6 +357,21 @@ describe("cold start: the artifact appears before patterns have recurred", () =>
     expect(chosen.provisional).toBe(true);
   });
 
+  /* Tonight's three signals filled the floor while yesterday's save sat
+     outside it, so no reading could be written (2026-12-19). */
+  it('reaches another sitting when the pick holds only one evening', () => {
+    const origin: Record<string, string[]> = { 'emerging-0': ['tonight-1'], 'emerging-1': ['tonight-2'], 'emerging-2': ['tonight-2'], 'emerging-3': ['tonight-1'], 'emerging-4': ['yesterday'] };
+    const hour = 3_600_000;
+    const at: Record<string, number> = { 'tonight-1': 30 * hour, 'tonight-2': 31 * hour, yesterday: 0 };
+    const chosen = chooseSelection([], e(5), [], undefined, row => origin[row] ?? [], undefined, undefined, id => at[id]);
+    expect(chosen.signals).toEqual(['emerging-0', 'emerging-1', 'emerging-2', 'emerging-4']);
+    // Without save times, two saves are enough, as before.
+    expect(chooseSelection([], e(5), [], undefined, row => origin[row] ?? []).signals).toEqual(['emerging-0', 'emerging-1', 'emerging-2']);
+    // No other sitting to reach: the pick stays as it is.
+    expect(chooseSelection([], e(4), [], undefined, row => origin[row] ?? [], undefined, undefined, id => at[id]).signals)
+      .toEqual(['emerging-0', 'emerging-1', 'emerging-2']);
+  });
+
   /* Three signals from one save filled the floor and no reading could be
      written while a second save sat unread (2026-11-28). */
   it('reaches a second save when the pick would otherwise rest on one', () => {
