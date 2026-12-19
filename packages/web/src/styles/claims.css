@@ -8369,12 +8369,19 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
    themselves, at the reveal's top on a 390 wide screen. */
 .waka-week-frame { align-self: center; }
 .waka-week-picture {
-  position: relative; transform-origin: 0 0; overflow: hidden; display: flex; justify-content: center;
+  position: relative; transform-origin: 0 0; overflow: hidden; display: flex; flex-direction: column; align-items: center;
   background: linear-gradient(to bottom, color-mix(in srgb, var(--moon-warm) 2%, var(--moon-ground)), var(--moon-ground));
 }
-.waka-week-picture > .waka-reveal-words { margin-top: calc(var(--sp-48) * 3); width: calc(100% - 2 * var(--sp-36)); }
-.waka-week-picture .waka-reveal-statement { font-size: var(--t-reveal); color: var(--moon-warm); }
-.waka-week-being { position: absolute; left: 50%; top: 520px; transform: translate(-50%, -50%); }
+.waka-week-picture > .waka-reveal-words { margin-top: calc(var(--sp-48) * 3); margin-bottom: var(--sp-24); width: calc(100% - 2 * var(--sp-36)); }
+.waka-week-picture .waka-reveal-statement { font-size: var(--t-reveal); color: var(--moon-warm); text-wrap: balance; }
+/* THE CREATURE UNDER THE WORDS, NEVER ON THEM ("so ugly", 2026-12-19: a long
+   line ran down into a creature pinned at 520). It sits in the column after
+   the words: centred near 520 (693 - 120 - 104/2) while the words are short,
+   pushed down by them when they are not. `week-artifact.ts` does the same. */
+.waka-week-being { order: 1; flex: none; position: relative; width: 104px; height: 104px; margin-top: auto; margin-bottom: calc(var(--sp-96) + var(--sp-24)); }
+/* The creature's box is its body; its light spills past it, so it is drawn
+   from the middle and takes no room in the column. */
+.waka-week-being > * { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
 .waka-week-foot { margin-top: var(--sp-16); font-size: var(--t-ui); color: var(--muted); }
 .waka-week-mark { margin-top: calc(-1 * var(--sp-10)); font-size: var(--t-label); font-weight: 500; letter-spacing: 0.08em; color: color-mix(in srgb, var(--muted) 70%, transparent); }
 .waka-week-notice { margin: 0; color: var(--muted); font-family: var(--waka-face); font-size: var(--t-meta); }

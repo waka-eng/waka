@@ -37,8 +37,8 @@ async function fixture() {
   const [source] = await t.sql`INSERT INTO inspirations(profile_id, text) VALUES (${profile.id}, 'A saved source') RETURNING id`;
   // Reading completion needs another original, not more signals from the
   // source whose save receipt this suite exercises.
-  const [other] = await t.sql`INSERT INTO inspirations(profile_id,text)
-    VALUES (${profile.id}, 'Pausing before a difficult decision clarified the options.') RETURNING id`;
+  const [other] = await t.sql`INSERT INTO inspirations(profile_id,text,created_at)
+    VALUES (${profile.id}, 'Pausing before a difficult decision clarified the options.', now() - interval '1 day') RETURNING id`;
   const [prior] = await t.sql`INSERT INTO signals(profile_id,statement)
     VALUES (${profile.id}, 'Pausing can clarify a decision') RETURNING id`;
   await seedFixtureSignalVector(t,profile.id as string,prior.id as string,'Pausing can clarify a decision');
@@ -65,7 +65,7 @@ describe('saved material reaches an actual reading', () => {
     const all = await t.sql`SELECT id FROM signals WHERE profile_id = ${f.profileId}`;
     for (const signal of all) {
       for (let n = 0; n < 3; n++) {
-        const [source] = await t.sql`INSERT INTO inspirations(profile_id, text) VALUES (${f.profileId}, ${`Evidence ${n}`}) RETURNING id`;
+        const [source] = await t.sql`INSERT INTO inspirations(profile_id, text, created_at) VALUES (${f.profileId}, ${`Evidence ${n}`}, now() - ${`${13 * n} hours`}::interval) RETURNING id`;
         await t.sql`INSERT INTO signal_evidence(profile_id, owner_profile_id, signal_id, inspiration_id) VALUES (${f.profileId}, ${f.profileId}, ${signal.id}, ${source.id})`;
       }
       await t.sql`UPDATE signals SET status = 'active' WHERE id = ${signal.id}`;

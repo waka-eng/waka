@@ -35,8 +35,10 @@ beforeEach(async () => {
   const [profile] = await t.sql`INSERT INTO profiles(account_id,type,name,preferred_locale)
     VALUES (${account.id},'human','Reader','en-US') RETURNING id`;
   profileId = profile.id as string; signalIds = []; inspirationIds = [];
-  for (const text of originals) {
-    const [original] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${profileId},${text}) RETURNING id`;
+  // Two sittings a day apart: a reading needs something that came back.
+  for (const [index, text] of originals.entries()) {
+    const [original] = await t.sql`INSERT INTO inspirations(profile_id,text,created_at)
+      VALUES (${profileId},${text},now() - ${`${originals.length - index} days`}::interval) RETURNING id`;
     const [signal] = await t.sql`INSERT INTO signals(profile_id,statement)
       VALUES (${profileId},${`Possible attention to navigation: ${text}`}) RETURNING id`;
     await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id)
@@ -46,6 +48,34 @@ beforeEach(async () => {
   synthesize.mockClear(); reply = async () => proposed(); review = approveReadingReview;
 });
 afterAll(async () => { await t?.cleanup(); });
+
+it('writes no reading from two saves of one sitting, and one once a second sitting arrives (2026-12-19)', async () => {
+  // Founder: "my top of mind was written from just this one inspiration".
+  // Two saves an hour apart are one dinner, however many patterns they yield.
+  await t.sql`DELETE FROM signal_evidence WHERE profile_id=${profileId}`;
+  await t.sql`DELETE FROM signals WHERE profile_id=${profileId}`;
+  await t.sql`DELETE FROM inspirations WHERE profile_id=${profileId}`;
+  signalIds = [];
+  const save = async (text: string, hoursAgo: number) => {
+    const [original] = await t.sql`INSERT INTO inspirations(profile_id,text,created_at)
+      VALUES (${profileId},${text},now() - ${`${hoursAgo} hours`}::interval) RETURNING id`;
+    const [signal] = await t.sql`INSERT INTO signals(profile_id,statement)
+      VALUES (${profileId},${`Possible attention to navigation: ${text}`}) RETURNING id`;
+    await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id)
+      VALUES (${profileId},${profileId},${signal.id},${original.id})`;
+    signalIds.push(signal.id as string);
+  };
+  await save(originals[0]!, 2);
+  await save(originals[1]!, 1);
+  expect((await refresh()).status).toBe('nothing_to_synthesize');
+  expect(synthesize).not.toHaveBeenCalled();
+  expect(await stored()).toEqual([]);
+  await save('Another day, the back arrow again took me somewhere I did not expect.', 30);
+  reply = async () => proposed();
+  await refresh();
+  expect(synthesize).toHaveBeenCalled();
+  expect((await stored()).map(row => row.body)).toEqual([fresh]);
+});
 
 it('keeps the failed novelty experiment off for ordinary refreshes', async () => {
   await refresh();
@@ -516,7 +546,8 @@ it('holds back restatements of one theme from the writer once the pool is large 
   for (let index = 0; index < 8; index++) {
     const restates = index < 3;
     const text = `Navigation note ${index}: the save button hid behind a confusing return path.`;
-    const [original] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${profileId},${text}) RETURNING id`;
+    const [original] = await t.sql`INSERT INTO inspirations(profile_id,text,created_at)
+      VALUES (${profileId},${text},now() - ${`${index} days`}::interval) RETURNING id`;
     const [signal] = await t.sql`INSERT INTO signals(profile_id,statement,last_evidence_at)
       VALUES (${profileId},${`Possible attention to navigation, variant ${index}`},${new Date(now.getTime() - (restates ? 0 : 20) * 86_400_000).toISOString()}::timestamptz) RETURNING id`;
     await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id)

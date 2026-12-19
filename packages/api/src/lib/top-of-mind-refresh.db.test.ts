@@ -33,8 +33,9 @@ async function material({ active = false } = {}) {
       VALUES (${profileId}, ${`Distinct fixture pattern ${i}`}) RETURNING id`;
     ids.push(signal.id as string);
     for (let j = 0; j < (active ? 3 : 1); j++) {
-      const [inspiration] = await t.sql`INSERT INTO inspirations (profile_id, text, visibility)
-        VALUES (${profileId}, ${`An independent fixture ${i}-${j}`}, 'private') RETURNING id`;
+      // each save its own sitting: a reading needs something that came back
+      const [inspiration] = await t.sql`INSERT INTO inspirations (profile_id, text, visibility, created_at)
+        VALUES (${profileId}, ${`An independent fixture ${i}-${j}`}, 'private', now() - ${`${13 * (i * 3 + j)} hours`}::interval) RETURNING id`;
       await t.sql`INSERT INTO signal_evidence (profile_id, owner_profile_id, signal_id, inspiration_id)
         VALUES (${profileId}, ${profileId}, ${signal.id}, ${inspiration.id})`;
     }

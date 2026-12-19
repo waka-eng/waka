@@ -9,7 +9,8 @@
  *   - the reveal's words from 144 down: a small muted label, the line in
  *     Jost 300 (28 on the 390 picture), "From n inspirations", and where the
  *     reveal's acts sit, "My week · November 20 to 26" and a tiny WAKA;
- *   - the real creature at rest in the middle, in its warm light.
+ *   - the real creature at rest in the middle, in its warm light, pushed
+ *     down under the words when a line reaches it.
  *
  * Nothing boxed, no rule, no buttons.
  */
@@ -59,8 +60,33 @@ export async function renderWeekCard(words: { label: string; statement: string; 
     ctx.fillStyle = `rgba(255,242,220,${0.04 + rand() * 0.12})`; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
   }
 
-  /* THE CREATURE, in the middle, in its warm light. */
-  const being = WEEK_PICTURE.being * K, cx = width / 2, cy = WEEK_PICTURE.beingCenterY * K;
+  /* THE REVEAL'S WORDS, centred, from the reveal's top: laid out once to
+     learn where they end, then drawn over the creature's light. */
+  const textW = WEEK_PICTURE.wordsWidth * K, cx = width / 2;
+  const muted = 'rgba(232,237,244,0.6)';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  ctx.font = `300 ${SIZE.line * K}px ${family}`;
+  if (wrapArtifactText(line, textW, value => ctx.measureText(value).width).length > MAX_LINES + 1) throw new ArtifactLayoutError('too_long');
+  let y = 0;
+  const words_ = (draw: boolean) => {
+    y = WEEK_PICTURE.wordsTop * K;
+    const say = (text: string, size: number, weight: number, ink: string, leading = 1.35) => {
+      ctx.font = `${weight} ${size * K}px ${family}`; ctx.fillStyle = ink;
+      for (const one of wrapArtifactText(text, textW, value => ctx.measureText(value).width)) { if (draw) ctx.fillText(one, cx, y); y += size * K * leading; }
+    };
+    say(words.label, SIZE.label, 400, muted); y += SIZE.gap * K;
+    say(line, SIZE.line, 300, '#fff6e6', SIZE.lineLeading); y += SIZE.gap * K;
+    say(words.from, SIZE.from, 400, muted); y += SIZE.gap * 2 * K;
+    say(words.foot, SIZE.foot, 400, muted); y += 6 * K;
+    ctx.font = `500 ${SIZE.mark * K}px ${family}`; ctx.fillStyle = 'rgba(232,237,244,0.4)';
+    if (draw) ctx.fillText('WAKA', cx, y);
+    y += SIZE.mark * K;
+  };
+  words_(false);
+
+  /* THE CREATURE, in its warm light: at its place in the middle, or under
+     the words when they reach it, never on them (the sheet does the same). */
+  const being = WEEK_PICTURE.being * K, cy = Math.max(WEEK_PICTURE.beingCenterY * K, y + 24 * K + being / 2);
   const light = ctx.createRadialGradient(cx, cy, 0, cx, cy, being * 2);
   light.addColorStop(0, 'rgba(255,242,220,0.26)'); light.addColorStop(0.4, 'rgba(255,242,220,0.08)'); light.addColorStop(1, 'rgba(255,242,220,0)');
   ctx.fillStyle = light; ctx.fillRect(0, cy - being * 2, width, being * 4);
@@ -68,25 +94,8 @@ export async function renderWeekCard(words: { label: string; statement: string; 
   restPose(ctx, being, rampFromCss(document.documentElement), OWNER_BEING, 1, 1);
   ctx.restore();
 
-  /* THE REVEAL'S WORDS, centred, from the reveal's top. */
-  const textW = WEEK_PICTURE.wordsWidth * K;
-  const muted = 'rgba(232,237,244,0.6)';
   ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-  let y = WEEK_PICTURE.wordsTop * K;
-  const say = (text: string, size: number, weight: number, ink: string, leading = 1.35) => {
-    ctx.font = `${weight} ${size * K}px ${family}`; ctx.fillStyle = ink;
-    const lines = wrapArtifactText(text, textW, value => ctx.measureText(value).width);
-    for (const one of lines) { ctx.fillText(one, cx, y); y += size * K * leading; }
-    return lines.length;
-  };
-  say(words.label, SIZE.label, 400, muted); y += SIZE.gap * K;
-  ctx.font = `300 ${SIZE.line * K}px ${family}`;
-  if (wrapArtifactText(line, textW, value => ctx.measureText(value).width).length > MAX_LINES + 1) throw new ArtifactLayoutError('too_long');
-  say(line, SIZE.line, 300, '#fff6e6', SIZE.lineLeading); y += SIZE.gap * K;
-  say(words.from, SIZE.from, 400, muted); y += SIZE.gap * 2 * K;
-  say(words.foot, SIZE.foot, 400, muted); y += 6 * K;
-  ctx.font = `500 ${SIZE.mark * K}px ${family}`; ctx.fillStyle = 'rgba(232,237,244,0.4)';
-  ctx.fillText('WAKA', cx, y);
+  words_(true);
 
   return new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new ArtifactLayoutError('unavailable')), 'image/png'));
 }
