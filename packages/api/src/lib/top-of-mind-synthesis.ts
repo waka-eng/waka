@@ -72,7 +72,7 @@ import {
 import { acquireTopOfMindArtifactLock } from "./top-of-mind-family-lock.js";
 import { loadSaveMaterials, renderSaveMaterial, saveSourceTexts, type SaveMaterial } from './save-material.js';
 import { citeDistantGroups, DISTANT_GROUP_LIMIT, loadDistantPool, selectDistantGroups, type CitedDistantGroup } from './distant-pairs.js';
-import { boardDistinctness, distinctReadingOrigins, readingFeedback, readingQualityIssue, readingSourceFingerprint, reviewReadingEntries, type TopOfMindQualityContext } from './top-of-mind-quality.js';
+import { boardDistinctness, distinctReadingOrigins, readingFeedback, readingOccasions, readingQualityIssue, readingSourceFingerprint, reviewReadingEntries, type TopOfMindQualityContext } from './top-of-mind-quality.js';
 import { changeAngleRuns, ReadingCallBudget, readingLeadKey, writeReading, type WrittenReading } from './top-of-mind-harness.js';
 
 type WakaDb = ReturnType<typeof getDb>;
@@ -1500,9 +1500,13 @@ export async function refreshTopOfMindForProfile(
   const lockedBefore = (liveBefore?.entries ?? []).filter(
     (entry) => (entry.lockedAt !== null || entry.pinnedAt !== null) && entry.dismissedAt === null,
   );
-  // Several signals extracted from one capture are still only one source.
+  // Several signals extracted from one capture are still only one source,
+  // and several saves from one sitting are still only one occasion: a
+  // reading waits until something has come back on a second occasion.
   // Human-kept entries may still regain support without changing their words.
-  const selected = lockedBefore.length > 0 || distinctReadingOrigins(selection.signals.map(row => row.id), quality) >= 2
+  const pickedIds = selection.signals.map(row => row.id);
+  const selected = lockedBefore.length > 0 ||
+    (distinctReadingOrigins(pickedIds, quality) >= 2 && readingOccasions(pickedIds, quality) >= 2)
     ? selection.signals : [];
   const provisional = selection.provisional;
 

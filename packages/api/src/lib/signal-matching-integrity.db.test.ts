@@ -190,9 +190,11 @@ const same = async (): Promise<{ relation: 'same' }> => ({ relation: 'same' });
 
 async function supportedDraft() {
   const f = await fixture(original, false, true);
-  for (const text of ['Before the school run, I could think through the budget.',
-    'At sunrise I wrote a complicated reply while the street stayed still.']) {
-    const [source] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${f.profileId},${text}) RETURNING id`;
+  // Earlier sittings: a reading needs something that came back.
+  for (const [index, text] of ['Before the school run, I could think through the budget.',
+    'At sunrise I wrote a complicated reply while the street stayed still.'].entries()) {
+    const [source] = await t.sql`INSERT INTO inspirations(profile_id,text,created_at)
+      VALUES (${f.profileId},${text},now() - ${`${index + 1} days`}::interval) RETURNING id`;
     await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id)
       VALUES (${f.profileId},${f.profileId},${f.signalId},${source.id})`;
   }

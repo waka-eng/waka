@@ -120,8 +120,8 @@ async function saveThreeAnswers() {
   expect(await t.sql`SELECT id FROM reflections`).toHaveLength(3);
   // The three answers belong to one capture. A separate prior observation
   // gives the resulting reading genuinely different inspiration material.
-  const [other] = await t.sql`INSERT INTO inspirations(profile_id,text)
-    VALUES (${f.profileId}, 'Pausing before a difficult decision made the options clearer.') RETURNING id`;
+  const [other] = await t.sql`INSERT INTO inspirations(profile_id,text,created_at)
+    VALUES (${f.profileId}, 'Pausing before a difficult decision made the options clearer.', now() - interval '1 day') RETURNING id`;
   const [signal] = await t.sql`INSERT INTO signals(profile_id,statement)
     VALUES (${f.profileId}, 'A pause can clarify difficult decisions') RETURNING id`;
   await seedFixtureSignalVector(t,f.profileId,signal.id as string,'A pause can clarify difficult decisions');
