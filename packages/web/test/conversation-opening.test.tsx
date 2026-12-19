@@ -80,3 +80,17 @@ it('renders server-resolved photo-only opening and Why cards after history/reloa
   expect(host.querySelectorAll('.chat-shared .waka-saved-photo')).toHaveLength(2);expect(host.querySelector('.chat-message--shared')).not.toBeNull();
   expect(host.textContent).not.toContain('https://private.example');
 });
+/* "Chat about this" opened on "The opening changed…" (founder, 2026-12-19):
+   an unsent draft kept the binding of its first press, and once what it named
+   was re-proved every later press replayed the stale binding into a refusal. */
+it('asks again from the selection when an unsent draft holds an old binding, and keeps the words',async()=>{
+  const selection={locale:'en-US' as const,text:'Original saved words',source:{kind:'inspiration' as const,id:sourceId}},journal=await openingJournal(selection);
+  const stale:ConversationOpening={...binding,source:{...binding.source,hash:'an-older-proof'} as ConversationOpening['source'],hash:'9'.repeat(64)} as ConversationOpening;
+  storeConversationDraft(scope,journal,{id:crypto.randomUUID(),writer:crypto.randomUUID(),content:'Words I had started',revision:0,pending:false,updatedAt:Date.now(),opening:stale});
+  vi.mocked(prepareConversationOpening).mockImplementation(async(_profile,input)=>{if('binding' in input)throw new ApiError({status:409,code:'conversation_opening_unavailable',message:'changed'});return view;});
+  await mount(selection);
+  expect(vi.mocked(prepareConversationOpening).mock.calls.every(([,input])=>!('binding' in input))).toBe(true);
+  expect(host.textContent).not.toContain(en.worldConversationOpeningUnavailable);
+  expect(host.querySelector('textarea')!.value).toBe('Words I had started');
+  expect(readConversationDrafts(scope,journal)[0].value.opening).toEqual(binding);
+});

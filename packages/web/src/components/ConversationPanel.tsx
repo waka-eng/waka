@@ -483,13 +483,19 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     const controller=new AbortController(),held=draftRef.current;
     // A pre-opening journal is replayed byte-for-byte under its existing IDs.
     if(held?.opening===null||held?.pending&&!held.opening){setOpeningView(null);setOpeningBusy(false);return;}
-    const input=held?.opening?{binding:held.opening}:selection;
+    /* A SENT DRAFT REPLAYS ITS BINDING; AN UNSENT ONE ASKS AGAIN (founder,
+       2026-12-19: "Chat about this" opened on "The opening changed or is no
+       longer available"). An unsent draft kept the binding its first press
+       made, and any later change to what it names (a top of mind re-read,
+       its support re-proved) turned every later press into that refusal,
+       for good. Only a pending send must keep its exact binding. */
+    const input=held?.pending&&held.opening?{binding:held.opening}:selection??(held?.opening?{binding:held.opening}:undefined);
     if(!input){setOpeningBusy(false);return;}
     setOpeningBusy(true);setOpeningFailed(false);setOpeningReadFailed(false);
     void prepareConversationOpening(scope.profileId,input,controller.signal).then(view=>{
       if(controller.signal.aborted)return;setOpeningView(view);
       const current=draftRef.current;
-      if(current&&!current.pending&&!current.opening&&view.binding)keep({...current,opening:view.binding});
+      if(current&&!current.pending&&view.binding&&JSON.stringify(current.opening??null)!==JSON.stringify(view.binding))keep({...current,opening:view.binding});
     }).catch(reason=>{if(!controller.signal.aborted){setOpeningView(null);setOpeningFailed(true);setOpeningReadFailed(!(reason instanceof ApiError&&reason.status===409));}}).finally(()=>{if(!controller.signal.aborted)setOpeningBusy(false);});
     return()=>controller.abort();
   },[scope.accountId,scope.profileId,id,journal,openingAttempt]);
