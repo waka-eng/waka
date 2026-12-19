@@ -471,6 +471,7 @@ it("leaves the questions by Later, with no bar and no corner X while they are up
 });
 
 it("keeps → for the card while reviewing, and gives it back to Principles when the last card is answered", async () => {
+  vi.mocked(fetchPrinciples).mockResolvedValue([HELD]); // → walks only once a principle exists
   vi.mocked(createFeedback).mockResolvedValue({} as Awaited<ReturnType<typeof createFeedback>>);
   await mountQueue(CLAIM);
   await diveIntoReview(world.container, world.step);
@@ -493,6 +494,7 @@ it("keeps → for the card while reviewing, and gives it back to Principles when
 });
 
 it("does not walk to Principles on → off the card while reviewing", async () => {
+  vi.mocked(fetchPrinciples).mockResolvedValue([HELD]); // → walks only once a principle exists
   await mountQueue(CLAIM, SECOND);
   await diveIntoReview(world.container, world.step);
   await press(document.body, "ArrowRight");
