@@ -119,6 +119,23 @@ describe('writing a hunch', () => {
     expect(await readCurrentHunch(t.db as never, p.profileId)).toMatchObject({ body: 'About a thing. Am I close?' });
   });
 
+  /* Founder, 2026-12-22, of hunches that joined unrelated saves: "stupid".
+     Which saves belong together is the signals' finding, never the writer's. */
+  it('offers as kin only saves one standing signal holds together', async () => {
+    const p = await person();
+    const river = await save(p.profileId, 'Walked home the long way to hear the river.');
+    const stairs = await save(p.profileId, 'Took the stairs so I could think.');
+    const market = await save(p.profileId, 'A loud market at noon.');
+    const [walking] = await t.sql`INSERT INTO signals(profile_id,statement) VALUES (${p.profileId},'Thinking while walking') RETURNING id`;
+    const [alone] = await t.sql`INSERT INTO signals(profile_id,statement) VALUES (${p.profileId},'Noise') RETURNING id`;
+    const [gone] = await t.sql`INSERT INTO signals(profile_id,statement,status,dismissed_at) VALUES (${p.profileId},'Dismissed',${'retired'},now()) RETURNING id`;
+    for (const [signal, save] of [[walking, river], [walking, stairs], [alone, market], [gone, market], [gone, river]] as const)
+      await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id) VALUES (${p.profileId},${p.profileId},${signal!.id},${save})`;
+    const input = await loadHunchInput(t.db as never, p.profileId);
+    expect(input?.kin).toEqual([{ statement: 'Thinking while walking', saveIds: expect.arrayContaining([river, stairs]) }]);
+    expect(input?.kin?.[0]?.saveIds).toHaveLength(2);
+  });
+
   it('reads an image, link or recording saved without typed words', async () => {
     const p = await person();
     const photo = await save(p.profileId, '');

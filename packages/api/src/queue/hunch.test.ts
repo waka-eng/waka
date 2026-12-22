@@ -25,10 +25,12 @@ describe("the hunch request", () => {
     const system = request.systemInstruction!.parts[0]!.text;
     // No forced "Am I close?" suffix since 2026-11-28: a claim alone, or a claim and a short question.
     expect(system).not.toMatch(/ends with exactly/);
-    expect(system).toMatch(/A claim alone is fine/);
+    expect(system).toMatch(/No question/);
     expect(system).toMatch(/Never describe a single save/);
-    expect(system).toMatch(/connect at least two saves/);
-    expect(system).toMatch(/name what is unusual about choosing to keep it/);
+    expect(system).toMatch(/Join saves ONLY when they are listed together/);
+    expect(system).toMatch(/Time is never a reason/);
+    expect(prompt).toContain("No saves belong together yet");
+    expect(system).toMatch(/Name what is unusual about choosing to keep a save/);
     expect(system).toMatch(/Never a trait that would fit anyone/);
     expect(system).toMatch(/must honour what they said instead/);
     expect(system).toMatch(/Not this \(it restates one save\)/);
@@ -44,23 +46,38 @@ describe("the hunch request", () => {
 });
 
 describe("parsing a hunch", () => {
-  it("keeps a particular claim, with or without a short question, citing only offered saves", () => {
-    expect(parseHunch({ hunch: "You keep choosing room to grow over the safe desk. Am I close?", inspirationIds: ["quit", "invented"] }, input))
-      .toEqual({ hunch: "You keep choosing room to grow over the safe desk. Am I close?", inspirationIds: ["quit"] });
-    expect(parseHunch({ hunch: "You walk the long way home and stay where you feel small.", inspirationIds: ["walk", "quit"] }, input).hunch)
-      .toBe("You walk the long way home and stay where you feel small.");
+  it("keeps a particular claim, citing only offered saves", () => {
+    expect(parseHunch({ hunch: "You keep choosing room to grow over the safe desk.", inspirationIds: ["quit", "invented"] }, input))
+      .toEqual({ hunch: "You keep choosing room to grow over the safe desk.", inspirationIds: ["quit"] });
+  });
+  /* Founder, 2026-12-22, of hunches that joined unrelated saves with "yet"
+     and "a day after", ending on a question: "stupid". */
+  it("joins two saves only when a signal already holds them together, and never asks or reads cause into timing", () => {
+    const joined = { hunch: "You walk the long way home and stay where you feel small.", inspirationIds: ["walk", "quit"] };
+    expect(() => parseHunch(joined, input)).toThrow(ModelDidNotAnswerError);
+    expect(parseHunch(joined, { ...input, kin: [{ statement: "Choosing the longer way", saveIds: ["walk", "quit"] }] }).hunch).toBe(joined.hunch);
+    for (const hunch of [
+      "You kept the river walk. Is the long way where you think?",
+      "You kept a countdown a day after writing about the river walk.",
+      "It is less about the river and more about the walk home.",
+      "강 소리를 들으려고 먼 길로 돌아가요. 맞아요?",
+      "다음 날 강가 산책을 남겼어요.",
+    ]) expect(() => parseHunch({ hunch, inspirationIds: ["walk"] }, input), hunch).toThrow(ModelDidNotAnswerError);
+    const request = buildHunchRequest({ ...input, kin: [{ statement: "Choosing the longer way", saveIds: ["walk", "quit"] }] }).contents[0]!.parts[0]!.text;
+    expect(request).toContain("Choosing the longer way");
+    expect(request).toContain("saves: walk, quit");
   });
   it("refuses a line that cites nothing real, uses a dash or a stock phrase, breaks the Korean rule, or repeats a declined line", () => {
     for (const payload of [
       { hunch: "These saves suggest you want room to grow.", inspirationIds: ["quit"] },
-      { hunch: "You keep choosing room to grow. Am I close?", inspirationIds: ["invented"] },
-      { hunch: "Room to grow — not leaving. Am I close?", inspirationIds: ["quit"] },
+      { hunch: "You keep choosing room to grow.", inspirationIds: ["invented"] },
+      { hunch: "Room to grow — not leaving.", inspirationIds: ["quit"] },
       { hunch: "You want to leave. Am I close?", inspirationIds: ["quit"] },
     ]) expect(() => parseHunch(payload, input)).toThrow(ModelDidNotAnswerError);
     const korean: HunchInput = { ...input, preferredLocale: "ko-KR" };
     expect(() => parseHunch({ hunch: "강가로 돌아가는 길을 고르는 사람입니다.", inspirationIds: ["walk"] }, korean)).toThrow(ModelDidNotAnswerError);
     expect(() => parseHunch({ hunch: "당신은 먼 길로 돌아가는 걸 좋아해요.", inspirationIds: ["walk"] }, korean)).toThrow(ModelDidNotAnswerError);
-    expect(parseHunch({ hunch: "강 소리를 들으려고 먼 길로 돌아가요. 맞아요?", inspirationIds: ["walk"] }, korean).hunch).toBe("강 소리를 들으려고 먼 길로 돌아가요. 맞아요?");
+    expect(parseHunch({ hunch: "강 소리를 들으려고 먼 길로 돌아가요.", inspirationIds: ["walk"] }, korean).hunch).toBe("강 소리를 들으려고 먼 길로 돌아가요.");
   });
 });
 
