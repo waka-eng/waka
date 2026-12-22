@@ -10741,7 +10741,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       reply, so it is gone everywhere, not only for text. When
                       no line comes, "Saved" stands alone with its chat. */}
                   <span className="jar-char-bubble-reading" role="status">{say('worldBubbleKept')}</span>
-                  <span className="jar-char-bubble-thinking">{say('worldBubbleThinking')}</span>
+                  {/* THE WAIT RENDERS, IT IS NOT PRINTED (founder, 2026-12-22,
+                      of "Thinking about it…": "so ugly"). A second, greyer
+                      line of words under "Saved" said one state twice (Law 4)
+                      in a voice the bubble has nowhere else. It is the chat's
+                      own three lights now (Law 5: one material), the words
+                      kept for a screen reader only. */}
+                  <span className="jar-char-bubble-thinking"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{say('worldBubbleThinking')}</span></span>
                 </> : <span className="jar-char-bubble-reading" role="status">{
                   /* A SAVE OPENS A CONVERSATION, IT DOES NOT END ONE. Founder
                      meeting, 2026-11-20: "after you save something it should
