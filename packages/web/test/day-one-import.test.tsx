@@ -107,6 +107,9 @@ it('makes one save per picked photo, each with its own upload, and lands them al
   expect(new Set(saves.map(([input]) => input.attachments![0]!.type === 'image' && input.attachments![0]!.key))).toEqual(new Set(['uploads/a.png', 'uploads/b.png', 'uploads/c.png']));
   expect(vi.mocked(uploadToPresignedUrl)).toHaveBeenCalledTimes(3);
   expect(bubble()).toContain('Reading them now');
+  // Drawn, not printed: the words are a screen reader's only (2026-12-22).
+  expect(world.container.querySelector('.jar-char-bubble .sr-only')?.textContent).toBe('Reading them now…');
+  expect(world.container.querySelectorAll('.jar-char-bubble .chat-thinking-dots i')).toHaveLength(3);
   expect(bubble(), 'a count reached the bubble').not.toMatch(/\d/);
   expect(world.container.querySelector('.waka-home-bar-saves:not([data-none])'), 'the saves did not reach the field').not.toBeNull();
   expect(bubble()).not.toContain('Saved things in other apps?');

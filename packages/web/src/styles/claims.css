@@ -4131,6 +4131,10 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 }
 
 .jar-pick-act--not { justify-self: start; }
+/* An answer on its way: the two answers step back (their places kept, so
+   nothing jumps) and the three lights stand where the slip was asked. */
+.jar-pick[data-saving] .jar-pick-acts { visibility: hidden; }
+.jar-pick-wait { display: flex; justify-content: center; margin: var(--sp-16) 0 0; color: var(--ink-label); }
 .jar-pick-act--keep { justify-self: end; grid-column: 3; }
 
 .jar-pick-act {
