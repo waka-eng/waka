@@ -1195,9 +1195,15 @@ wake failure cannot lose the durable job or turn the save into a failed request.
 creature guesses from the newest saves (`packages/api/src/lib/hunches.ts`),
 now up to `MAX_HUNCH_SAVES` (10), each rendered with its date, on the
 synthesize (strong) route. It must never describe a single save back: it
-connects at least two, or names what is unusual about keeping one. A claim
-alone, or a claim with a short question, is accepted; the exact "Am I close?"
-suffix is no longer forced. Its prompt carries invented examples and
+names what is unusual about keeping one, or joins saves that one standing
+signal already holds together (`kin`, read in `loadHunchInput`). Which saves
+belong together is the signals' finding, never the writer's: on 2026-12-22 it
+joined unrelated saves with an invented contrast ("yet you kept…") and with
+cause read into timing ("a day after…"), each ending on a leading question,
+and the founder called both stupid. So the parser refuses joined saves no
+signal holds, any question (the bubble already asks Yes or Not quite), cause
+read from when things were saved, and the "less about X, more about Y"
+reframe (`inventsHunchLink`). Its prompt carries invented examples and
 anti-examples, and its parser applies the dash, stock-phrase and Korean
 gates. It reads each save through `renderSaveMaterial`, so an image, link or
 recording saved without typed words counts: a save is read when its rendering
