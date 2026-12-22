@@ -255,6 +255,9 @@ it('thinks while it looks, and never reads the save back when no line comes', as
   await settle(10, 1);
   expect(said()).toBe('Saved');
   expect(world.container.querySelector('.jar-char-bubble-thinking')?.textContent).toBe('Thinking about it…');
+  // The wait is drawn as light; its words are for a screen reader only (2026-12-22, "so ugly").
+  expect(world.container.querySelectorAll('.jar-char-bubble-thinking .chat-thinking-dots i')).toHaveLength(3);
+  expect(world.container.querySelector('.jar-char-bubble-thinking .sr-only')?.textContent).toBe('Thinking about it…');
   await settle(400, 4);
   expect(said()).toBe('Saved');
   expect(world.container.querySelector('.jar-char-bubble')?.textContent ?? '').not.toContain('Glued the chair');
