@@ -614,6 +614,9 @@ export interface HunchInput {
   saves: Array<{ id: string; text: string; prompt: string | null; material?: string }>;
   /** Earlier hunches the person said Not quite to, with what they said instead. */
   declined: Array<{ body: string; correction: string }>;
+  /** Saves among these that one standing signal already holds together: the
+   * only saves a hunch may join (2026-12-22). Absent or empty, it speaks of one. */
+  kin?: Array<{ statement: string; saveIds: string[] }>;
 }
 export interface HunchResult {
   hunch: string;

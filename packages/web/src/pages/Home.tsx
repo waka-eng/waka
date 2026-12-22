@@ -10598,8 +10598,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
                         importRun && !standingAsAgent ? (
                           /* ═══ BRINGING THEM IN, THEN READING THEM (day one
                              import) ═══ A state, never a count. */
-                          <span className="jar-char-bubble-reading" role="status">
-                            {say(importRun === 'bringing' ? 'worldImportBringing' : 'worldImportReading')}</span>
+                          /* Drawn, not printed (founder, 2026-12-22, "Reading
+                             them now…" among the "broken / ugly"): the same
+                             three lights the creature thinks in after a save. */
+                          <span className="jar-char-bubble-reading jar-char-bubble-thinking" role="status">
+                            <span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span>
+                            <span className="sr-only">{say(importRun === 'bringing' ? 'worldImportBringing' : 'worldImportReading')}</span></span>
                         ) : hunch && !standingAsAgent ? (
                           /* ═══ A HUNCH (insight goal, phase 3) ═══ See
                              `pollHunch`: asked, then answered in place. */
@@ -10741,7 +10745,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       reply, so it is gone everywhere, not only for text. When
                       no line comes, "Saved" stands alone with its chat. */}
                   <span className="jar-char-bubble-reading" role="status">{say('worldBubbleKept')}</span>
-                  <span className="jar-char-bubble-thinking">{say('worldBubbleThinking')}</span>
+                  {/* THE WAIT RENDERS, IT IS NOT PRINTED (founder, 2026-12-22,
+                      of "Thinking about it…": "so ugly"). A second, greyer
+                      line of words under "Saved" said one state twice (Law 4)
+                      in a voice the bubble has nowhere else. It is the chat's
+                      own three lights now (Law 5: one material), the words
+                      kept for a screen reader only. */}
+                  <span className="jar-char-bubble-thinking"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{say('worldBubbleThinking')}</span></span>
                 </> : <span className="jar-char-bubble-reading" role="status">{
                   /* A SAVE OPENS A CONVERSATION, IT DOES NOT END ONE. Founder
                      meeting, 2026-11-20: "after you save something it should
@@ -10836,11 +10846,16 @@ const RETRY_READ_LIMIT_MS = 20_000;
                     <button type="button" className="jar-char-bubble-act" data-invites="chat"
                       disabled={talking}
                       onClick={() => {
-                        if (charSay) { chatOn({ ask: charSay, turn: true }); return; }
-                        /* The chat asks the same question the bubble did, and
-                           opens in place, not with a fade (founder,
-                           2026-11-12). */
-                        chatOpener.current = { ask: say('worldCompanionChatPrompt'),selection:{locale,text:say('worldCompanionChatPrompt')}, id: null }; chatSwap.current = true;
+                        /* An offer to chat is not what the chat asks once
+                           open (founder, 2026-12-22, Law 4): the chat asks
+                           its own question. */
+                        if (charSay) { chatOn(charSay === say('worldCompanionChatPrompt') ? { ask: say('worldConversationFirst') } : { ask: charSay, turn: true }); return; }
+                        /* The chat opens in place, not with a fade (founder,
+                           2026-11-12), and asks the question itself: "Want
+                           to chat about…?" asked again inside the chat the
+                           person just opened was among the "broken / ugly"
+                           (founder, 2026-12-22; Law 4). */
+                        chatOpener.current = { ask: say('worldConversationFirst'),selection:{locale,text:say('worldConversationFirst')}, id: null }; chatSwap.current = true;
                         viewNavigation.write({ ...EMPTY_VIEW, wallId: atWall.kind === 'agent' ? atWall.id : null, conversationId: 'new' });
                       }}>
                       {say('worldTalkAboutThis')}

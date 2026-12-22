@@ -251,6 +251,7 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
       className={`${tone === "reading" ? "jar-pick jar-pick--reading" : "jar-pick"}${className ? ` ${className}` : ""}${(leaving ?? leaning) === "keep" ? " jar-pick--toward-keep" : (leaving ?? leaning) === "not" ? " jar-pick--toward-not" : ""}`}
       data-moving={held || leaving ? "1" : undefined}
       aria-busy={saving||undefined}
+      data-saving={saving?"1":undefined}
       style={{ "--near": leaving ? 1 : progress } as CSSProperties}
     >
       {header}
@@ -301,7 +302,12 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
           <svg viewBox="0 0 7 12" width="7" height="12" aria-hidden="true"><path d="M1 1l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </button>
       </p>
-      {saving&&savingLabel?<p className="jar-pick-source" role="status">{savingLabel}</p>:null}
+      {/* THE WAIT RENDERS, IT IS NOT PRINTED (founder, 2026-12-22: the card
+          gone, both answers still standing, "Saving…" printed between them,
+          "broken / ugly"). Once the slip has left and the answer is still on
+          its way, the answers step back and the wait is the chat's three
+          lights; the words are for a screen reader. */}
+      {saving&&savingLabel?<p className="jar-pick-wait" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{savingLabel}</span></p>:null}
       {failed&&failureLabel?<p className="jar-pick-source" role="alert">{failureLabel}</p>:null}
     </div>
   );

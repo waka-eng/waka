@@ -4131,6 +4131,10 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 }
 
 .jar-pick-act--not { justify-self: start; }
+/* An answer on its way: the two answers step back (their places kept, so
+   nothing jumps) and the three lights stand where the slip was asked. */
+.jar-pick[data-saving] .jar-pick-acts { visibility: hidden; }
+.jar-pick-wait { display: flex; justify-content: center; margin: var(--sp-16) 0 0; color: var(--ink-label); }
 .jar-pick-act--keep { justify-self: end; grid-column: 3; }
 
 .jar-pick-act {
@@ -5391,12 +5395,13 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 /* THE SITE A SHARED PAGE IS FROM, under its quoted words: quieter still,
    and a long address breaks rather than widening the bubble. */
 /* Under "Saved" while the reply is being written: the creature thinking
-   about what was said, quieter than what it says (founder, 2026-12-14). */
+   about what was said (founder, 2026-12-14), drawn as the chat's three
+   lights, not printed (founder, 2026-12-22: the words were "so ugly"). */
 .jar-char-bubble-thinking {
-  display: block;
-  margin-top: 4px;
-  font-size: var(--t-meta);
-  opacity: 0.62;
+  display: flex;
+  justify-content: center;
+  margin-top: var(--sp-8);
+  opacity: 0.55;
 }
 .jar-char-bubble-of.waka-share-site {
   color: color-mix(in srgb, var(--waka-on-light) 45%, transparent);

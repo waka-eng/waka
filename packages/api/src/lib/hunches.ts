@@ -92,6 +92,24 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string):
   const saves = (await hunchWindow(db, profileId)).map(row =>
     ({ id: row.id, text: row.text, prompt: row.prompt, material: renderSaveMaterial(row.material, HUNCH_SAVE_CHARS) }));
   if (!saves.length) return null;
+  /* WHICH SAVES BELONG TOGETHER is the signals' finding, never the
+     writer's (founder, 2026-12-22, of two hunches that joined unrelated
+     saves with "yet" and "a day after": "stupid"). A hunch may join only
+     saves one standing signal already holds; otherwise it speaks of one. */
+  const ids = saves.map(save => save.id);
+  const held = await db.select({ signalId: signals.id, statement: signals.statement, inspirationId: signalEvidence.inspirationId })
+    .from(signalEvidence).innerJoin(signals, eq(signals.id, signalEvidence.signalId))
+    .where(and(eq(signalEvidence.profileId, profileId), eq(signals.profileId, profileId), inArray(signalEvidence.inspirationId, ids),
+      inArray(signals.status, ['emerging', 'active']), isNull(signals.dismissedAt)));
+  const bySignal = new Map<string, { statement: string; saveIds: Set<string> }>();
+  for (const row of held) {
+    if (!row.inspirationId) continue;
+    const group = bySignal.get(row.signalId) ?? { statement: row.statement, saveIds: new Set<string>() };
+    group.saveIds.add(row.inspirationId);
+    bySignal.set(row.signalId, group);
+  }
+  const kin = [...bySignal.values()].filter(group => group.saveIds.size >= 2)
+    .map(group => ({ statement: group.statement, saveIds: ids.filter(id => group.saveIds.has(id)) }));
   const declined = await db.select({ body: hunches.body, correction: hunches.correction }).from(hunches)
     .where(and(eq(hunches.profileId, profileId), eq(hunches.status, 'declined')))
     .orderBy(desc(hunches.updatedAt)).limit(2);
@@ -99,6 +117,7 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string):
     preferredLocale: isSupportedLocale(profile.preferredLocale) ? profile.preferredLocale : 'en-US',
     saves,
     declined: declined.filter((row): row is { body: string; correction: string } => Boolean(row.correction)),
+    kin,
   };
 }
 
