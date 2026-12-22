@@ -81,6 +81,19 @@ describe("parsing a hunch", () => {
   });
 });
 
+/* Founder, 2026-12-22: a review card read "그 대화에 한국어가 더 많이
+   들리기를 바라며…": "that conversation", which only the capture named. */
+describe("a statement stands alone on its card", () => {
+  it("forbids pointing at what only the capture names", () => {
+    const system = buildSignalExtractionRequest({ profileId: "p", preferredLocale: "ko-KR",
+      inspiration: { id: "q", text: "x", source: "app", createdAt: new Date(0), prompt: null },
+      reflections: [], attachments: [], relatedInspirations: [], existingCategories: [], existingStatements: [] } as never).systemInstruction!.parts[0]!.text;
+    expect(system).toMatch(/never "that\s+conversation"/);
+    expect(system).toContain("그 대화");
+    expect(system).toMatch(/meets this\s+sentence alone on a card/);
+  });
+});
+
 describe("an answer keeps its question", () => {
   it("shows a save's question to signal extraction and to the reflection question, as context", () => {
     const extraction = buildSignalExtractionRequest({ profileId: "p", preferredLocale: "en-US",

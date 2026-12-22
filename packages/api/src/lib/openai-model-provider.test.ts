@@ -35,7 +35,7 @@ const cases:Array<[string,(p:ModelProvider)=>Promise<unknown>,unknown,string?,nu
   ['matching',p=>p.judgeSignalMatch({...locale,candidateStatement:source.text,existingStatement:source.text}),{relation:'independent'}],
   ['synthesis',p=>p.synthesizeTopOfMind({...profile,signals:[],lockedEntries:[],currentEntries:[],recentFeedback:[],provisional:true}),{entries:[],noChange:true},'gpt-6.1-sol'],
   ['hunch',p=>p.writeHunch!({...locale,saves:[{id:'a',text:'',prompt:null,material:'Image: a smaller test on the workbench.'}],declined:[]}),
-    {hunch:'What could a smaller test show?',inspirationIds:['a']},'gpt-6.1-sol'],
+    {hunch:'You kept the smaller test, not the finished one.',inspirationIds:['a']},'gpt-6.1-sol'],
   ['save reaction',p=>p.reactToSave!({...locale,save:{id:'a',savedOn:'2026-11-28',material:source.text},recent:[],earlierCount:0}),
     {line:'Small tests can make the next choice clearer.',anchor:'small tests',connectsTo:[],readings:[],ask:null},'gpt-6.1-terra',400],
   // The reviewer and the reading judge run on the strong model, at low effort (2026-11-28).

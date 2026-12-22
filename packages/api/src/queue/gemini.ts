@@ -282,7 +282,11 @@ Write each statement:
   words and register wherever the capture gives you them,
 - as one plain sentence, short enough to say aloud, that could stand on its
   own when read later, without referring to "this note", "the article", or "the
-  user",
+  user", and without pointing at anything only the capture names: never "that
+  conversation", "this project", "it", or 그/이/저 before a noun, unless the
+  statement itself names the thing ("the conversation in Silicon Valley", not
+  "that conversation"; "실리콘밸리의 대화", not "그 대화"). The person meets this
+  sentence alone on a card, without the capture beside it,
 - specific enough that someone who knows this person would recognize it, and
   bounded to exactly what the evidence says. Being understandable later does
   not mean claiming it will remain true later.
