@@ -4,7 +4,7 @@
  * parsers are pure. */
 import { describe, expect, it } from "vitest";
 import { ModelDidNotAnswerError, type HunchInput } from "../lib/model-provider.js";
-import { buildHunchRequest, buildSignalExtractionRequest, parseHunch, buildReflectionQuestionRequest } from "./gemini.js";
+import { buildHunchRequest, HUNCH_SYSTEM_INSTRUCTION, buildSignalExtractionRequest, parseHunch, buildReflectionQuestionRequest } from "./gemini.js";
 
 const input: HunchInput = {
   preferredLocale: "en-US",
@@ -27,9 +27,8 @@ describe("the hunch request", () => {
     expect(system).not.toMatch(/ends with exactly/);
     expect(system).toMatch(/No question/);
     expect(system).toMatch(/Never describe a single save/);
-    expect(system).toMatch(/Join saves ONLY when they are listed together/);
+    expect(system).toMatch(/must be SEEN in both saves/);
     expect(system).toMatch(/Time is never a reason/);
-    expect(prompt).toContain("No saves belong together yet");
     expect(system).toMatch(/Name what is unusual about choosing to keep a save/);
     expect(system).toMatch(/Never a trait that would fit anyone/);
     expect(system).toMatch(/must honour what they said instead/);
@@ -52,10 +51,23 @@ describe("parsing a hunch", () => {
   });
   /* Founder, 2026-12-22, of hunches that joined unrelated saves with "yet"
      and "a day after", ending on a question: "stupid". */
-  it("joins two saves only when a signal already holds them together, and never asks or reads cause into timing", () => {
-    const joined = { hunch: "You walk the long way home and stay where you feel small.", inspirationIds: ["walk", "quit"] };
-    expect(() => parseHunch(joined, input)).toThrow(ModelDidNotAnswerError);
-    expect(parseHunch(joined, { ...input, kin: [{ statement: "Choosing the longer way", saveIds: ["walk", "quit"] }] }).hunch).toBe(joined.hunch);
+  /* Founder, 2026-12-22: "inventing links is good, that's how people figure
+     out unknown unknowns". Far saves may be joined, with no signal holding
+     them, but only when the shared thing is pointed at in each save's words. */
+  it("joins far saves when it points at the link in each save's own words, and never asks or reads cause into timing", () => {
+    const joined = { hunch: "Twice you kept a choice that costs you something to keep your own pace.", inspirationIds: ["walk", "quit"] };
+    expect(() => parseHunch(joined, input), "no words pointed at").toThrow(ModelDidNotAnswerError);
+    expect(() => parseHunch({ ...joined, links: [{ inspirationId: "walk", words: "the long way" }] }, input), "one save unpointed").toThrow(ModelDidNotAnswerError);
+    expect(() => parseHunch({ ...joined, links: [{ inspirationId: "walk", words: "the long way" }, { inspirationId: "quit", words: "a job that drains me" }] }, input),
+      "words not in the save").toThrow(ModelDidNotAnswerError);
+    expect(() => parseHunch({ ...joined, links: [{ inspirationId: "walk", words: "the long way" }, { inspirationId: "quit", words: "small" }] }, input),
+      "one word is not a pointer").toThrow(ModelDidNotAnswerError);
+    expect(parseHunch({ ...joined, links: [{ inspirationId: "walk", words: "Walked home the LONG way" }, { inspirationId: "quit", words: "“still work somewhere”" }] }, input).inspirationIds)
+      .toEqual(["walk", "quit"]);
+    const korean: HunchInput = { ...input, preferredLocale: "ko-KR", saves: [
+      { id: "a", text: "손으로 지은 오두막 사진", prompt: null }, { id: "b", text: "밀가루를 직접 빻는 제빵사", prompt: null }] };
+    expect(parseHunch({ hunch: "두 번 다 자기 손으로 만드는 사람을 남겼어요.", inspirationIds: ["a", "b"],
+      links: [{ inspirationId: "a", words: "손으로 지은" }, { inspirationId: "b", words: "직접 빻는" }] }, korean).inspirationIds).toEqual(["a", "b"]);
     for (const hunch of [
       "You kept the river walk. Is the long way where you think?",
       "You kept a countdown a day after writing about the river walk.",
@@ -63,9 +75,16 @@ describe("parsing a hunch", () => {
       "강 소리를 들으려고 먼 길로 돌아가요. 맞아요?",
       "다음 날 강가 산책을 남겼어요.",
     ]) expect(() => parseHunch({ hunch, inspirationIds: ["walk"] }, input), hunch).toThrow(ModelDidNotAnswerError);
-    const request = buildHunchRequest({ ...input, kin: [{ statement: "Choosing the longer way", saveIds: ["walk", "quit"] }] }).contents[0]!.parts[0]!.text;
-    expect(request).toContain("Choosing the longer way");
+  });
+  it("offers each save's why and the known groups as hints, not limits", () => {
+    const request = buildHunchRequest({ ...input, saves: [{ ...input.saves[0]!, why: "choosing slowness on purpose" }, input.saves[1]!],
+      kin: [{ statement: "Choosing the longer way", saveIds: ["walk", "quit"] }] }).contents[0]!.parts[0]!.text;
+    expect(request).toContain("choosing slowness on purpose");
+    expect(request).toContain("a known link");
     expect(request).toContain("saves: walk, quit");
+    expect(request).not.toContain("the only saves you may join");
+    expect(HUNCH_SYSTEM_INSTRUCTION).toContain("look unrelated on the surface");
+    expect(HUNCH_SYSTEM_INSTRUCTION).toMatch(/never from its 'why' line/);
   });
   it("refuses a line that cites nothing real, uses a dash or a stock phrase, breaks the Korean rule, or repeats a declined line", () => {
     for (const payload of [
