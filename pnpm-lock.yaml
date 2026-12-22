@@ -7,7 +7,7 @@ settings:
 overrides:
   '@aws-sdk/xml-builder>fast-xml-parser': 5.12.1
   esbuild: ^0.25.12
-  opencontrol>hono: 4.13.16
+  opencontrol>hono: 4.13.26
   opencontrol>@modelcontextprotocol/sdk: 1.32.2
   proxy-addr: 2.0.8
   source-map-js: 1.2.2
@@ -105,7 +105,7 @@ importers:
         version: 3.1060.0
       '@hono/node-server':
         specifier: 2.1.6
-        version: 2.1.6(hono@4.13.16)
+        version: 2.1.6(hono@4.13.26)
       '@simplewebauthn/server':
         specifier: 14.1.0
         version: 14.1.0
@@ -116,8 +116,8 @@ importers:
         specifier: ^0.45.2
         version: 0.45.2(postgres@3.4.9)
       hono:
-        specifier: 4.13.16
-        version: 4.13.16
+        specifier: 4.13.26
+        version: 4.13.26
       jpeg-js:
         specifier: 0.4.4
         version: 0.4.4
@@ -1889,8 +1889,8 @@ packages:
     resolution: {integrity: sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==}
     engines: {node: '>= 0.4'}
 
-  hono@4.13.16:
-    resolution: {integrity: sha512-AOLOEhvrV+iH92xXCnFr/5+3KjPKcI3xP63XJtX5spAnkznPdHijlIsUTpi7/9EhWqrTCekw5c5zh1K+YsVw7A==}
+  hono@4.13.26:
+    resolution: {integrity: sha512-VHFrQfA69ha3J0bpxZ0P0GgoKVv6vMH6kmhYC5jmWfRrDt3z5GspR7UrCSyDAc63reI9VvsfdWvPUXjzNU3xYQ==}
     engines: {node: '>=16.9.0'}
 
   html-encoding-sniffer@6.0.0:
@@ -3880,9 +3880,9 @@ snapshots:
 
   '@hexagon/base64@1.1.28': {}
 
-  '@hono/node-server@2.1.6(hono@4.13.16)':
+  '@hono/node-server@2.1.6(hono@4.13.26)':
     dependencies:
-      hono: 4.13.16
+      hono: 4.13.26
 
   '@ionic/cli-framework-output@2.2.8':
     dependencies:
@@ -3977,7 +3977,7 @@ snapshots:
 
   '@modelcontextprotocol/sdk@1.32.2(zod@3.25.76)':
     dependencies:
-      '@hono/node-server': 2.1.6(hono@4.13.16)
+      '@hono/node-server': 2.1.6(hono@4.13.26)
       ajv: 8.20.0
       ajv-formats: 3.0.1(ajv@8.20.0)
       content-type: 1.0.5
@@ -3987,7 +3987,7 @@ snapshots:
       eventsource-parser: 3.1.0
       express: 5.2.1
       express-rate-limit: 8.7.1(express@5.2.1)
-      hono: 4.13.16
+      hono: 4.13.26
       jose: 6.2.13
       json-schema-typed: 8.0.2
       pkce-challenge: 5.0.1
@@ -4399,7 +4399,7 @@ snapshots:
       obug: 2.1.1
       std-env: 4.1.0
       tinyrainbow: 3.1.0
-      vitest: 4.1.12(@types/node@25.9.1)(@vitest/coverage-v8@4.1.12)(jsdom@29.1.1)(vite@8.3.5(@types/node@25.9.1)(esbuild@0.25.12)(tsx@4.22.4)(yaml@2.9.0))
+      vitest: 4.1.12(@types/node@22.19.19)(@vitest/coverage-v8@4.1.12)(jsdom@29.1.1)(vite@8.3.5(@types/node@22.19.19)(esbuild@0.25.12)(tsx@4.22.4)(yaml@2.9.0))
 
   '@vitest/expect@4.1.12':
     dependencies:
@@ -4921,7 +4921,7 @@ snapshots:
     dependencies:
       function-bind: 1.1.2
 
-  hono@4.13.16: {}
+  hono@4.13.26: {}
 
   html-encoding-sniffer@6.0.0:
     dependencies:
@@ -5242,7 +5242,7 @@ snapshots:
     dependencies:
       '@modelcontextprotocol/sdk': 1.32.2(zod@3.25.76)
       '@tsconfig/bun': 1.0.7
-      hono: 4.13.16
+      hono: 4.13.26
       zod: 3.25.76
       zod-to-json-schema: 3.24.3(zod@3.25.76)
     transitivePeerDependencies:

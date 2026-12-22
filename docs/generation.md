@@ -1195,15 +1195,21 @@ wake failure cannot lose the durable job or turn the save into a failed request.
 creature guesses from the newest saves (`packages/api/src/lib/hunches.ts`),
 now up to `MAX_HUNCH_SAVES` (10), each rendered with its date, on the
 synthesize (strong) route. It must never describe a single save back: it
-names what is unusual about keeping one, or joins saves that one standing
-signal already holds together (`kin`, read in `loadHunchInput`). Which saves
-belong together is the signals' finding, never the writer's: on 2026-12-22 it
-joined unrelated saves with an invented contrast ("yet you kept…") and with
-cause read into timing ("a day after…"), each ending on a leading question,
-and the founder called both stupid. So the parser refuses joined saves no
-signal holds, any question (the bubble already asks Yes or Not quite), cause
-read from when things were saved, and the "less about X, more about Y"
-reframe (`inventsHunchLink`). Its prompt carries invented examples and
+names what is unusual about keeping one, or joins saves that look unrelated
+and names the one thing the person keeps doing in both. That link is the
+point (founder, 2026-12-22: "inventing links is good, that's how people
+figure out unknown unknowns ... how it's being executed is just not great").
+What went wrong that day was the execution: it joined the newest saves with
+an invented contrast ("yet you kept…") and with cause read into timing ("a
+day after…"), each ending on a leading question. So a join must be SEEN in
+each save: for every joined save the writer copies a few of its own words
+(`links`, checked by `hunchWordsIn`: 2 to 12 words, or one Hangul or CJK
+word, found in that save's material, never its why line). Each save's
+domain-free why (`save_reactions.why`) goes in as a hint toward far pairs,
+and the groups standing signals already hold (`kin`) as known links, never
+as limits. The parser also refuses any question (the bubble already asks
+Yes or Not quite), cause read from when things were saved, and the "less
+about X, more about Y" reframe (`inventsHunchLink`). Its prompt carries invented examples and
 anti-examples, and its parser applies the dash, stock-phrase and Korean
 gates. It reads each save through `renderSaveMaterial`, so an image, link or
 recording saved without typed words counts: a save is read when its rendering

@@ -135,6 +135,15 @@ describe('writing a hunch', () => {
     expect(input?.kin).toEqual([{ statement: 'Thinking while walking', saveIds: expect.arrayContaining([river, stairs]) }]);
     expect(input?.kin?.[0]?.saveIds).toHaveLength(2);
   });
+  it("carries each save's domain-free why as a hint toward far pairs", async () => {
+    const p = await person();
+    const cabin = await save(p.profileId, 'A cabin someone built by hand.');
+    const bakery = await save(p.profileId, 'A baker who mills her own flour.');
+    await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,why) VALUES (${p.profileId},${cabin},'A cabin.','living inside the thing you made')`;
+    const input = await loadHunchInput(t.db as never, p.profileId);
+    expect(input?.saves.find(row => row.id === cabin)?.why).toBe('living inside the thing you made');
+    expect(input?.saves.find(row => row.id === bakery)?.why).toBeUndefined();
+  });
 
   it('reads an image, link or recording saved without typed words', async () => {
     const p = await person();

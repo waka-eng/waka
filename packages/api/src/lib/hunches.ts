@@ -12,7 +12,7 @@
  */
 import { profileIsGuest } from './guest-profile.js';
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { hunches, inspirations, profiles, signalEvidence, signals, topOfMindEntries, topOfMinds } from '../db/index.js';
+import { hunches, inspirations, profiles, saveReactions, signalEvidence, signals, topOfMindEntries, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
 import { hasSaveMaterial, loadSaveMaterials, renderSaveMaterial } from './save-material.js';
 import { isSupportedLocale } from './locales.js';
@@ -92,11 +92,15 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string):
   const saves = (await hunchWindow(db, profileId)).map(row =>
     ({ id: row.id, text: row.text, prompt: row.prompt, material: renderSaveMaterial(row.material, HUNCH_SAVE_CHARS) }));
   if (!saves.length) return null;
-  /* WHICH SAVES BELONG TOGETHER is the signals' finding, never the
-     writer's (founder, 2026-12-22, of two hunches that joined unrelated
-     saves with "yet" and "a day after": "stupid"). A hunch may join only
-     saves one standing signal already holds; otherwise it speaks of one. */
+  /* WHAT A FAR LINK IS FOUND WITH (founder, 2026-12-22: inventing links is
+     how people meet their unknown unknowns). Each save's why, with its
+     domain taken out, lets a cabin and a bakery meet; the signals' groups are
+     the links already known. Which pair is joined stays the writer's, but it
+     must point at the shared thing in each save's own words (`parseHunch`). */
   const ids = saves.map(save => save.id);
+  const whys = new Map((await db.select({ id: saveReactions.inspirationId, why: saveReactions.why }).from(saveReactions)
+    .where(and(eq(saveReactions.profileId, profileId), inArray(saveReactions.inspirationId, ids)))).map(row => [row.id, row.why]));
+  for (const save of saves) { const why = whys.get(save.id); if (why) Object.assign(save, { why }); }
   const held = await db.select({ signalId: signals.id, statement: signals.statement, inspirationId: signalEvidence.inspirationId })
     .from(signalEvidence).innerJoin(signals, eq(signals.id, signalEvidence.signalId))
     .where(and(eq(signalEvidence.profileId, profileId), eq(signals.profileId, profileId), inArray(signalEvidence.inspirationId, ids),
