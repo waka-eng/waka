@@ -961,5 +961,9 @@
   "weekInCohort": "기수에 함께 두기",
   "weekSave": "저장",
   "weekSaved": "저장했어요",
-  "weekWaiting": "네트워크를 기다리는 중이에요. 연결되면 알아서 보내요."
+  "weekWaiting": "네트워크를 기다리는 중이에요. 연결되면 알아서 보내요.",
+  "weekNoteLabel": "들은 내용",
+  "weekMark": "이 줄 저장",
+  "weekMarked": "저장했어요",
+  "weekExport": "마크다운으로 내보내기"
 }

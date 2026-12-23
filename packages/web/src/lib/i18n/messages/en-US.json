@@ -961,5 +961,9 @@
   "weekInCohort": "In the cohort",
   "weekSave": "Save",
   "weekSaved": "Saved",
-  "weekWaiting": "Waiting for the network. It will send itself."
+  "weekWaiting": "Waiting for the network. It will send itself.",
+  "weekNoteLabel": "What was said",
+  "weekMark": "Save this line",
+  "weekMarked": "Saved as an inspiration",
+  "weekExport": "Export as Markdown"
 }

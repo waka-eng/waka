@@ -18,6 +18,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
 
+import { MomentNote } from "../components/MomentNote";
 import { WhoElse } from "../components/WhoElse";
 import { getWhoElse, listCohortMoments, listMyCohorts, type ApiCohortMoment, type ApiWhoElsePerson } from "../lib/api/cohorts";
 import { useAuth } from "../lib/auth-context";
@@ -148,6 +149,7 @@ export default function Week() {
           <WhoElse people={saved.people} locale={locale} />
         </section>
       ) : null}
+      {moment && scope ? <MomentNote key={moment.id} scope={scope} momentId={moment.id} locale={locale} /> : null}
     </main>
   );
 }
