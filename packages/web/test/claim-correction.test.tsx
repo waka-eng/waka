@@ -164,6 +164,10 @@ it('holds a slow verdict once and advances only when its save succeeds',async()=
   await cardLeaves();
   expect(statement()).toContain(CLAIM.statement);
   expect(world.container.querySelector('[role="status"]')?.textContent).toContain('Saving…');
+  // The wait is drawn, not printed: three lights, the words for a screen reader (2026-12-22).
+  expect(world.container.querySelectorAll('.jar-pick-wait .chat-thinking-dots i')).toHaveLength(3);
+  expect(world.container.querySelector('.jar-pick-wait .sr-only')?.textContent).toBe('Saving…');
+  expect(world.container.querySelector('.jar-pick[data-saving]')).not.toBeNull();
   expect(direction('Yes').disabled).toBe(true);
   await act(async()=>resolve({} as never));
   expect(statement()).toContain(SECOND.statement);
@@ -471,6 +475,7 @@ it("leaves the questions by Later, with no bar and no corner X while they are up
 });
 
 it("keeps → for the card while reviewing, and gives it back to Principles when the last card is answered", async () => {
+  vi.mocked(fetchPrinciples).mockResolvedValue([HELD]); // → walks only once a principle exists
   vi.mocked(createFeedback).mockResolvedValue({} as Awaited<ReturnType<typeof createFeedback>>);
   await mountQueue(CLAIM);
   await diveIntoReview(world.container, world.step);
@@ -493,6 +498,7 @@ it("keeps → for the card while reviewing, and gives it back to Principles when
 });
 
 it("does not walk to Principles on → off the card while reviewing", async () => {
+  vi.mocked(fetchPrinciples).mockResolvedValue([HELD]); // → walks only once a principle exists
   await mountQueue(CLAIM, SECOND);
   await diveIntoReview(world.container, world.step);
   await press(document.body, "ArrowRight");

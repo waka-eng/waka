@@ -690,6 +690,19 @@ the cap the pick stays as it is. Emerging signals widen only a
 cold start, the same rule as the backfill. Without this, the pick could make a
 reading impossible while a second save sat unread.
 
+**Two sittings, not one.** Two saves from one evening are one occasion,
+however many patterns they yield. A reading is written only when the saves
+behind the pick come from at least two sittings: `readingOccasions` counts
+the distinct originals (re-saves count once) whose save times are at least
+`READING_SITTING_GAP_MS` (12 hours, the week card's return line) apart.
+Until something comes back on a second occasion there is no reading, and a
+reading already standing is kept only if a person kept an entry. Observed
+2026-12-19: a reading written from the two saves of one dinner ("kinda odd").
+When `chooseSelection` is given save times and its pick holds one sitting
+only, the same one-slot widening first reaches for a signal whose save makes a
+second sitting, and only then, if the pick also rests on one save, for any
+second save.
+
 **No two slots saying one thing.** Before the focus slice and the fill, the
 scored pool is re-ordered by greedy maximal marginal relevance
 (`rankForDistinctSelection`, arithmetic in
@@ -1182,9 +1195,21 @@ wake failure cannot lose the durable job or turn the save into a failed request.
 creature guesses from the newest saves (`packages/api/src/lib/hunches.ts`),
 now up to `MAX_HUNCH_SAVES` (10), each rendered with its date, on the
 synthesize (strong) route. It must never describe a single save back: it
-connects at least two, or names what is unusual about keeping one. A claim
-alone, or a claim with a short question, is accepted; the exact "Am I close?"
-suffix is no longer forced. Its prompt carries invented examples and
+names what is unusual about keeping one, or joins saves that look unrelated
+and names the one thing the person keeps doing in both. That link is the
+point (founder, 2026-12-22: "inventing links is good, that's how people
+figure out unknown unknowns ... how it's being executed is just not great").
+What went wrong that day was the execution: it joined the newest saves with
+an invented contrast ("yet you kept…") and with cause read into timing ("a
+day after…"), each ending on a leading question. So a join must be SEEN in
+each save: for every joined save the writer copies a few of its own words
+(`links`, checked by `hunchWordsIn`: 2 to 12 words, or one Hangul or CJK
+word, found in that save's material, never its why line). Each save's
+domain-free why (`save_reactions.why`) goes in as a hint toward far pairs,
+and the groups standing signals already hold (`kin`) as known links, never
+as limits. The parser also refuses any question (the bubble already asks
+Yes or Not quite), cause read from when things were saved, and the "less
+about X, more about Y" reframe (`inventsHunchLink`). Its prompt carries invented examples and
 anti-examples, and its parser applies the dash, stock-phrase and Korean
 gates. It reads each save through `renderSaveMaterial`, so an image, link or
 recording saved without typed words counts: a save is read when its rendering
@@ -2042,6 +2067,7 @@ The authoritative values. Machine-checked against code — see
 | `READING_QUOTE_MAX_WORDS` | 8 | One quoted span of the person's words per entry, at most this long |
 | `READING_QUOTE_MIN_WORDS` | 3 | Quotes shorter than this do not count toward the one-quote limit |
 | `READING_COPY_MIN_OWN_CHARS` | 12 | With the quote removed, less own text than this is not measured |
+| `READING_SITTING_GAP_MS` | 43200000 | Saves closer than this (12 hours) are one sitting; a reading needs two |
 | `READING_COPY_MAX_SHARE` | 0.6 | An entry is a copy when one source sentence is more than this share of it |
 | `REVIEW_SOURCE_CHARS` | 1600 | Characters of one original the publication reviewer reads |
 | `TOP_OF_MIND_VENDI_ALERT_RATIO` | 0.8 | Shadow only: below this Vendi share of the entry count, the assessment flags the board as low; nothing is dropped |

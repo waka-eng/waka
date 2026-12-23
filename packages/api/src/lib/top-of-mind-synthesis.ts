@@ -72,7 +72,7 @@ import {
 import { acquireTopOfMindArtifactLock } from "./top-of-mind-family-lock.js";
 import { loadSaveMaterials, renderSaveMaterial, saveSourceTexts, type SaveMaterial } from './save-material.js';
 import { citeDistantGroups, DISTANT_GROUP_LIMIT, loadDistantPool, selectDistantGroups, type CitedDistantGroup } from './distant-pairs.js';
-import { boardDistinctness, distinctReadingOrigins, readingFeedback, readingQualityIssue, readingSourceFingerprint, reviewReadingEntries, type TopOfMindQualityContext } from './top-of-mind-quality.js';
+import { boardDistinctness, countSittings, distinctReadingOrigins, readingFeedback, readingOccasions, readingQualityIssue, readingSourceFingerprint, reviewReadingEntries, type TopOfMindQualityContext } from './top-of-mind-quality.js';
 import { changeAngleRuns, ReadingCallBudget, readingLeadKey, writeReading, type WrittenReading } from './top-of-mind-harness.js';
 
 type WakaDb = ReturnType<typeof getDb>;
@@ -602,6 +602,11 @@ async function selectSignals(
     const growing = candidates.find(candidate => hasNewIndependentSaves(evidenceBySignal.get(candidate.id) ?? [], readingBoundary, now));
     if (growing) focus = [growing, ...focus.filter(row => row.id !== growing.id)].slice(0, focusLimit);
   }
+  const originSavedAt = new Map<string, number>();
+  for (const item of [...evidenceBySignal.values()].flat()) {
+    if (!item.material) continue;
+    for (const id of item.lineage?.originIds ?? []) originSavedAt.set(id, item.material.originAt.getTime());
+  }
   const chosen = chooseSelection(
     distinct.ranked.filter((s) => s.status === "active"),
     distinct.ranked.filter((s) => s.status === "emerging"),
@@ -611,6 +616,7 @@ async function selectSignals(
     row => opposing.has(row.id),
     { active: distinct.redundant.filter((s) => s.status === "active"),
       emerging: distinct.redundant.filter((s) => s.status === "emerging") },
+    id => originSavedAt.get(id),
   );
 
   const finalList = keepContestedTogether(
@@ -955,6 +961,8 @@ export function chooseSelection<T>(
   /** Rows held back as restatements: never a slot of their own, but they
       may still widen a pick that rests on fewer than two saves. */
   held: { active: T[]; emerging: T[] } = { active: [], emerging: [] },
+  /** When a save was made, by origin id: lets the widening reach a second sitting. */
+  savedAt?: (originId: string) => number | undefined,
 ): { signals: T[]; provisional: boolean } {
   const rules=embeddingCandidateRules(embeddingPolicy)?.reading;
   const max=rules?.maxSignals??TOP_OF_MIND_SIGNAL_LIMIT;
@@ -970,12 +978,18 @@ export function chooseSelection<T>(
      of a contested pair never gives way; with no such slot at the cap, the
      pick stays as it is. Emerging signals widen only a cold start, the same
      rule as the backfill above. */
+  /* TWO SITTINGS (2026-12-19). A reading also needs two sittings, so a pick
+     drawn wholly from tonight's saves reaches, by the same one slot, for a
+     signal from another day; failing that it widens to a second save as before. */
   if(originsOf){
     const covered=new Set(selected.flatMap(row=>originsOf(row)));
-    if(covered.size<2){
+    const ready=(ids:ReadonlySet<string>)=>ids.size>=2&&(!savedAt||
+      countSittings([...ids].flatMap(id=>{const at=savedAt(id);return at===undefined?[]:[at];}))>=2);
+    if(!ready(covered)){
       const cold=primary.length<TOP_OF_MIND_MIN_SIGNALS;
       const pool=[...active,...(cold?emerging:[]),...held.active,...(cold?held.emerging:[])].filter(row=>!selected.includes(row));
-      const widen=pool.find(row=>originsOf(row).some(id=>!covered.has(id)));
+      const widen=pool.find(row=>ready(new Set([...covered,...originsOf(row)])))??
+        (covered.size<2?pool.find(row=>originsOf(row).some(id=>!covered.has(id))):undefined);
       if(widen){
         if(selected.length<max)selected.push(widen);
         else{
@@ -1500,9 +1514,13 @@ export async function refreshTopOfMindForProfile(
   const lockedBefore = (liveBefore?.entries ?? []).filter(
     (entry) => (entry.lockedAt !== null || entry.pinnedAt !== null) && entry.dismissedAt === null,
   );
-  // Several signals extracted from one capture are still only one source.
+  // Several signals extracted from one capture are still only one source,
+  // and several saves from one sitting are still only one occasion: a
+  // reading waits until something has come back on a second occasion.
   // Human-kept entries may still regain support without changing their words.
-  const selected = lockedBefore.length > 0 || distinctReadingOrigins(selection.signals.map(row => row.id), quality) >= 2
+  const pickedIds = selection.signals.map(row => row.id);
+  const selected = lockedBefore.length > 0 ||
+    (distinctReadingOrigins(pickedIds, quality) >= 2 && readingOccasions(pickedIds, quality) >= 2)
     ? selection.signals : [];
   const provisional = selection.provisional;
 

@@ -1823,6 +1823,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      9): "Which principles are guiding you lately?" with none held was a
      question the person could only answer by feeling behind. */
   const holdsPrinciples = principles.length > 0;
+  const holdsPrinciplesRef = useRef(holdsPrinciples); holdsPrinciplesRef.current = holdsPrinciples;
   const promptLines = useMemo<CompanionPrompt[]>(() => ['reading', ...(offersWeek ? ['week' as const] : []),
     ...(canOfferReview ? ['review' as const] : []), 'activity', ...(holdsPrinciples ? ['principles' as const] : [])], [canOfferReview, offersWeek, holdsPrinciples]);
   const companionPrompt = promptChoice.scope !== promptScope || !promptLines.includes(promptChoice.kind)
@@ -7479,7 +7480,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       }
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest('.jar-pick, .jar-reach, .jar-grounds, .jar-panel, .jar-dial, [role="menu"], [role="radiogroup"], [role="slider"]')) return;
-      if (event.key === 'ArrowRight' && atNowView && nothingOpen && !reviewing) {
+      if (event.key === 'ArrowRight' && atNowView && nothingOpen && !reviewing && holdsPrinciplesRef.current) {
         event.preventDefault(); event.stopPropagation(); toPrinciples();
       } else if (event.key === 'ArrowLeft' && principlesOpen && !principlesCrossing) {
         event.preventDefault(); event.stopPropagation(); openOverHome(null);
@@ -10176,13 +10177,17 @@ const RETRY_READ_LIMIT_MS = 20_000;
               Principles lie to the right, said with light alone: no arrow
               and no word (2026-11-20: "I don't want to say principles there").
               A press walks there, the same walk the creature's drag takes.
-              Always there on your own home (founder, 2026-11-19: "yes always
-              shown"); with no principle yet, the walk ends on the page that
-              says how they come. */}
+              ONLY ONCE THERE IS ONE (founder, 2026-12-19: "disable the star
+              and going to the right to see principles when theres nothing").
+              It was always there (2026-11-19, "yes always shown") and the walk
+              ended on a page explaining how principles come; a door to an
+              empty room is the one thing on an empty home that leads nowhere.
+              The star, the drag right and the → key all wait for
+              `holdsPrinciples`. */}
           {introSays && homeChromeShown && atNowView && !backgroundHidden ? (
             <IntroductionScene intro={intro} locale={locale} size={simApiRef.current?.creatureAt()?.size ?? 110} />
           ) : null}
-          {homeChromeShown && atWall.kind === 'self' && !offline && !(introSays && introOnHome(intro.stage) && intro.stage !== 'ended') ? (
+          {homeChromeShown && atWall.kind === 'self' && !offline && holdsPrinciples && !(introSays && introOnHome(intro.stage) && intro.stage !== 'ended') ? (
             <button type="button" className="waka-principles-spark" aria-label={say('worldPrinciplesShortcut')} title={say('worldPrinciplesShortcut')}
               data-jar-chrome="1" data-jar-interactive="1" onClick={toPrinciples}>
               {/* A line about principles makes the asterisk flare. */}
@@ -10234,7 +10239,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 creatureDrag.current = null;
                 if (!start || start.id !== event.pointerId) return;
                 const dx = event.clientX - start.x, dy = event.clientY - start.y;
-                if (dx >= CREATURE_PULL && Math.abs(dy) < dx) { creatureDragged.current = true; toPrinciples(); }
+                if (dx >= CREATURE_PULL && Math.abs(dy) < dx) { creatureDragged.current = true; if (holdsPrinciples) toPrinciples(); }
               }}
               onPointerCancel={() => { creatureDrag.current = null; }}
               onClick={() => {
@@ -10593,8 +10598,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
                         importRun && !standingAsAgent ? (
                           /* ═══ BRINGING THEM IN, THEN READING THEM (day one
                              import) ═══ A state, never a count. */
-                          <span className="jar-char-bubble-reading" role="status">
-                            {say(importRun === 'bringing' ? 'worldImportBringing' : 'worldImportReading')}</span>
+                          /* Drawn, not printed (founder, 2026-12-22, "Reading
+                             them now…" among the "broken / ugly"): the same
+                             three lights the creature thinks in after a save. */
+                          <span className="jar-char-bubble-reading jar-char-bubble-thinking" role="status">
+                            <span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span>
+                            <span className="sr-only">{say(importRun === 'bringing' ? 'worldImportBringing' : 'worldImportReading')}</span></span>
                         ) : hunch && !standingAsAgent ? (
                           /* ═══ A HUNCH (insight goal, phase 3) ═══ See
                              `pollHunch`: asked, then answered in place. */
@@ -10736,7 +10745,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       reply, so it is gone everywhere, not only for text. When
                       no line comes, "Saved" stands alone with its chat. */}
                   <span className="jar-char-bubble-reading" role="status">{say('worldBubbleKept')}</span>
-                  <span className="jar-char-bubble-thinking">{say('worldBubbleThinking')}</span>
+                  {/* THE WAIT RENDERS, IT IS NOT PRINTED (founder, 2026-12-22,
+                      of "Thinking about it…": "so ugly"). A second, greyer
+                      line of words under "Saved" said one state twice (Law 4)
+                      in a voice the bubble has nowhere else. It is the chat's
+                      own three lights now (Law 5: one material), the words
+                      kept for a screen reader only. */}
+                  <span className="jar-char-bubble-thinking"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{say('worldBubbleThinking')}</span></span>
                 </> : <span className="jar-char-bubble-reading" role="status">{
                   /* A SAVE OPENS A CONVERSATION, IT DOES NOT END ONE. Founder
                      meeting, 2026-11-20: "after you save something it should
@@ -10831,11 +10846,16 @@ const RETRY_READ_LIMIT_MS = 20_000;
                     <button type="button" className="jar-char-bubble-act" data-invites="chat"
                       disabled={talking}
                       onClick={() => {
-                        if (charSay) { chatOn({ ask: charSay, turn: true }); return; }
-                        /* The chat asks the same question the bubble did, and
-                           opens in place, not with a fade (founder,
-                           2026-11-12). */
-                        chatOpener.current = { ask: say('worldCompanionChatPrompt'),selection:{locale,text:say('worldCompanionChatPrompt')}, id: null }; chatSwap.current = true;
+                        /* An offer to chat is not what the chat asks once
+                           open (founder, 2026-12-22, Law 4): the chat asks
+                           its own question. */
+                        if (charSay) { chatOn(charSay === say('worldCompanionChatPrompt') ? { ask: say('worldConversationFirst') } : { ask: charSay, turn: true }); return; }
+                        /* The chat opens in place, not with a fade (founder,
+                           2026-11-12), and asks the question itself: "Want
+                           to chat about…?" asked again inside the chat the
+                           person just opened was among the "broken / ugly"
+                           (founder, 2026-12-22; Law 4). */
+                        chatOpener.current = { ask: say('worldConversationFirst'),selection:{locale,text:say('worldConversationFirst')}, id: null }; chatSwap.current = true;
                         viewNavigation.write({ ...EMPTY_VIEW, wallId: atWall.kind === 'agent' ? atWall.id : null, conversationId: 'new' });
                       }}>
                       {say('worldTalkAboutThis')}

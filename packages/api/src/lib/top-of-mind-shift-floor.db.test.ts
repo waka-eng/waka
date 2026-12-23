@@ -54,8 +54,8 @@ async function seedSignals(profileId: string): Promise<string[]> {
   const ids: string[] = [];
   for (let i = 0; i < 3; i += 1) {
     const [insp] = await t.sql`
-      INSERT INTO inspirations (profile_id, text)
-      VALUES (${profileId}, ${`floor witness ${i}`}) RETURNING id`;
+      INSERT INTO inspirations (profile_id, text, created_at)
+      VALUES (${profileId}, ${`floor witness ${i}`}, now() - ${`${13 * i} hours`}::interval) RETURNING id`;
     const [sig] = await t.sql`
       INSERT INTO signals (profile_id, statement, status, confidence)
       VALUES (${profileId}, ${`floor pattern ${i}`}, 'emerging', 0) RETURNING id`;

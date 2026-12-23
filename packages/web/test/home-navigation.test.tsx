@@ -43,7 +43,7 @@ const detail: InspirationDetail = { id: 'older', text: 'An older inspiration bey
     { id: 'answer-2', question: 'Next?', answer: 'My later words', skipped: false, createdMs: 1700000001000 },
   ] };
 beforeAll(() => { installCanvasStub(); setViewport(1280, 900); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
-beforeEach(() => { vi.mocked(fetchProfiles).mockReset().mockResolvedValue([]); principleState.rows=[];vi.mocked(updatePrinciple).mockReset();vi.mocked(fetchPrinciples).mockClear();localStorage.clear(); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); vi.mocked(loadInspirations).mockClear(); vi.mocked(loadInspiration).mockReset().mockResolvedValue(detail); });
+beforeEach(() => { vi.mocked(fetchProfiles).mockReset().mockResolvedValue([]); /* One principle held by default: the walk right exists only once there is one (2026-12-19). */ principleState.rows=[{id:'principle-one',statement:'Leave room for thought.',type:'maxim',state:'held',origin:'declared',rank:0,locked:true,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]}];vi.mocked(updatePrinciple).mockReset();vi.mocked(fetchPrinciples).mockClear();localStorage.clear(); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); vi.mocked(loadInspirations).mockClear(); vi.mocked(loadInspiration).mockReset().mockResolvedValue(detail); });
 afterEach(() => { world?.unmount(); vi.useRealTimers(); });
 async function settle() {
   for (let turn = 0; turn < 8; turn += 1) { await world.step(100); await act(async () => { await vi.advanceTimersByTimeAsync(100); }); }
@@ -231,6 +231,7 @@ it('steps the bar away in the sky so its way back can be pressed',async()=>{
    principle, the sky was a dark screen with only its way back. It says what
    the Principles page says while it waits, and the list is gone. */
 it('says how the first principle forms when the sky has none',async()=>{
+  principleState.rows=[];
   world=await mountWorld(FACTS,{initialEntries:['/?view=sky'],routerTools:<RouterTools/>});await settle();
   expect(world.container.querySelector('.jar-values-empty')?.textContent).toBe('Your first principle forms from what keeps coming back in your saves.');
   expect(world.container.querySelector('.jar-principles-list')).toBeNull();
@@ -1226,14 +1227,22 @@ it('steps a saved note back to its list by the Back in its bar, then the list ho
    there. It stands on home, always, even before a first principle (founder,
    2026-11-19: "yes always shown"). Its place is pinned in
    `principles-ground.test.tsx`, beside the star it mirrors. */
-it("shows a star at the creature's right on home that walks to Principles, even with none yet", async () => {
+it("shows a star at the creature's right on home that walks to Principles", async () => {
   world = await mountWorld(FACTS, { routerTools: <RouterTools/> }); await settle();
   const spark = world.container.querySelector<HTMLButtonElement>('.waka-principles-spark');
   expect(spark, 'home has no spark toward Principles').not.toBeNull();
   expect(spark!.getAttribute('aria-label')).toBe('Principles');
   await act(async () => spark!.click()); await settle();
   expect(open(), 'the spark did not open Principles').toBe('principles');
-  /* With none yet, the walk still lands somewhere that speaks (code review, 2026-11-19). */
-  expect(document.querySelector('.waka-over :is(.waka-ground, .waka-over-status)'), 'the spark led to an empty page').not.toBeNull();
   expect(world.container.querySelector('.waka-principles-spark:not(.waka-principles-spark--home)'), 'the spark stayed off home').toBeNull();
+});
+
+/* "disable the star and going to the right to see principles when theres
+   nothing" (founder, 2026-12-19): no door to an empty room. */
+it("offers no star and no walk right while there is no principle", async () => {
+  principleState.rows = [];
+  world = await mountWorld(FACTS, { routerTools: <RouterTools/> }); await settle();
+  expect(world.container.querySelector('.waka-principles-spark'), 'a star toward no principles').toBeNull();
+  await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); }); await settle();
+  expect(open(), '→ walked to an empty Principles').not.toBe('principles');
 });

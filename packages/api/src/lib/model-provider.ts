@@ -611,9 +611,15 @@ export interface HunchInput {
   /** Newest first, at most six. `material` is the save rendered by
    * `renderSaveMaterial`, so an image, link or recording saved without typed
    * words still counts; `text` alone is the legacy shape. */
-  saves: Array<{ id: string; text: string; prompt: string | null; material?: string }>;
+  saves: Array<{ id: string; text: string; prompt: string | null; material?: string;
+    /** One reason this kind of thing could matter, domain taken out
+     * (`save_reactions.why`): a hint toward far pairs, never quotable. */
+    why?: string | null }>;
   /** Earlier hunches the person said Not quite to, with what they said instead. */
   declined: Array<{ body: string; correction: string }>;
+  /** Saves among these that one standing signal already holds together: a
+   * known link, offered beside the far pairs a hunch may also join. */
+  kin?: Array<{ statement: string; saveIds: string[] }>;
 }
 export interface HunchResult {
   hunch: string;

@@ -513,7 +513,18 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
     setPhase("loading");
     try {
       const { field, reconciled } = await readAfterInspirationDeletes(scope, async () => {
-        if (focus) return loadInspirations(profileId ?? undefined, { signal: controller.signal });
+        /* A FOCUS NAMES ITS SAVES, SO ONLY THOSE ARE READ (founder,
+           2026-12-19: "takes forever to load from your inspirations"). It
+           read the whole archive, every page, to show the two or three a
+           top of mind cited. One read per named save; one that is gone
+           (deleted since) is left out, and the page says so; any other
+           failure is the page's failure. */
+        if (focus) {
+          const found = await Promise.all(focus.ids.map(id => loadInspiration(id, profileId ?? undefined, controller.signal)
+            .catch((error: unknown) => { if (error instanceof ApiError && [403, 404].includes(error.status)) return null; throw error; })));
+          const inspirations: Inspiration[] = found.filter((row): row is NonNullable<typeof row> => row !== null).sort((a, b) => a.capturedMs - b.capturedMs);
+          return { inspirations, total: inspirations.length, short: false, nextCursor: undefined as string | undefined, categories: undefined as string[] | undefined };
+        }
         const first = await loadInspirations(profileId ?? undefined, { signal: controller.signal, page: { limit: 50 } });
         const combined = [...first.inspirations].reverse();
         let cursor = first.nextCursor, pages = 1;

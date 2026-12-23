@@ -25,7 +25,7 @@ async function fixture() {
     signalIds.push(signal.id as string);
     for (let j = 0; j < 3; j++) {
       // Real words, since a principle must reuse one from its saves (phase 5).
-      const [source] = await t.sql`INSERT INTO inspirations(profile_id, text) VALUES (${profile.id}, ${`Source ${i}-${j}: a candidate rule, written as a directive`}) RETURNING id`;
+      const [source] = await t.sql`INSERT INTO inspirations(profile_id, text, created_at) VALUES (${profile.id}, ${`Source ${i}-${j}: a candidate rule, written as a directive`}, now() - ${`${13 * (i * 3 + j)} hours`}::interval) RETURNING id`;
       sourceIds.push(source.id as string);
       await t.sql`INSERT INTO signal_evidence(profile_id, owner_profile_id, signal_id, inspiration_id)
         VALUES (${profile.id}, ${profile.id}, ${signal.id}, ${source.id})`;

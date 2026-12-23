@@ -12,7 +12,7 @@
  */
 import { profileIsGuest } from './guest-profile.js';
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { hunches, inspirations, profiles, signalEvidence, signals, topOfMindEntries, topOfMinds } from '../db/index.js';
+import { hunches, inspirations, profiles, saveReactions, signalEvidence, signals, topOfMindEntries, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
 import { hasSaveMaterial, loadSaveMaterials, renderSaveMaterial } from './save-material.js';
 import { isSupportedLocale } from './locales.js';
@@ -92,6 +92,28 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string):
   const saves = (await hunchWindow(db, profileId)).map(row =>
     ({ id: row.id, text: row.text, prompt: row.prompt, material: renderSaveMaterial(row.material, HUNCH_SAVE_CHARS) }));
   if (!saves.length) return null;
+  /* WHAT A FAR LINK IS FOUND WITH (founder, 2026-12-22: inventing links is
+     how people meet their unknown unknowns). Each save's why, with its
+     domain taken out, lets a cabin and a bakery meet; the signals' groups are
+     the links already known. Which pair is joined stays the writer's, but it
+     must point at the shared thing in each save's own words (`parseHunch`). */
+  const ids = saves.map(save => save.id);
+  const whys = new Map((await db.select({ id: saveReactions.inspirationId, why: saveReactions.why }).from(saveReactions)
+    .where(and(eq(saveReactions.profileId, profileId), inArray(saveReactions.inspirationId, ids)))).map(row => [row.id, row.why]));
+  for (const save of saves) { const why = whys.get(save.id); if (why) Object.assign(save, { why }); }
+  const held = await db.select({ signalId: signals.id, statement: signals.statement, inspirationId: signalEvidence.inspirationId })
+    .from(signalEvidence).innerJoin(signals, eq(signals.id, signalEvidence.signalId))
+    .where(and(eq(signalEvidence.profileId, profileId), eq(signals.profileId, profileId), inArray(signalEvidence.inspirationId, ids),
+      inArray(signals.status, ['emerging', 'active']), isNull(signals.dismissedAt)));
+  const bySignal = new Map<string, { statement: string; saveIds: Set<string> }>();
+  for (const row of held) {
+    if (!row.inspirationId) continue;
+    const group = bySignal.get(row.signalId) ?? { statement: row.statement, saveIds: new Set<string>() };
+    group.saveIds.add(row.inspirationId);
+    bySignal.set(row.signalId, group);
+  }
+  const kin = [...bySignal.values()].filter(group => group.saveIds.size >= 2)
+    .map(group => ({ statement: group.statement, saveIds: ids.filter(id => group.saveIds.has(id)) }));
   const declined = await db.select({ body: hunches.body, correction: hunches.correction }).from(hunches)
     .where(and(eq(hunches.profileId, profileId), eq(hunches.status, 'declined')))
     .orderBy(desc(hunches.updatedAt)).limit(2);
@@ -99,6 +121,7 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string):
     preferredLocale: isSupportedLocale(profile.preferredLocale) ? profile.preferredLocale : 'en-US',
     saves,
     declined: declined.filter((row): row is { body: string; correction: string } => Boolean(row.correction)),
+    kin,
   };
 }
 

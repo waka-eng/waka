@@ -36,10 +36,14 @@ async function seedProfile(): Promise<string> {
   return p.id as string;
 }
 
+/** Each witness its own sitting: a reading needs something that came back. */
+let sittings = 0;
+const sitting = () => `${13 * sittings++} hours`;
+
 async function seedSignal(profileId: string, statement: string): Promise<string> {
   const [insp] = await t.sql`
-    INSERT INTO inspirations (profile_id, text)
-    VALUES (${profileId}, ${`witness of: ${statement}`}) RETURNING id`;
+    INSERT INTO inspirations (profile_id, text, created_at)
+    VALUES (${profileId}, ${`witness of: ${statement}`}, now() - ${sitting()}::interval) RETURNING id`;
   const [sig] = await t.sql`
     INSERT INTO signals (profile_id, statement, status, confidence)
     VALUES (${profileId}, ${statement}, 'emerging', 0) RETURNING id`;
@@ -47,8 +51,8 @@ async function seedSignal(profileId: string, statement: string): Promise<string>
     INSERT INTO signal_evidence (profile_id, owner_profile_id, signal_id, inspiration_id)
     VALUES (${profileId}, ${profileId}, ${sig.id}, ${insp.id})`;
   // Even a lone standing side needs two original captures to enter synthesis.
-  const [other] = await t.sql`INSERT INTO inspirations(profile_id,text)
-    VALUES (${profileId}, ${`A later independent observation: ${statement}`}) RETURNING id`;
+  const [other] = await t.sql`INSERT INTO inspirations(profile_id,text,created_at)
+    VALUES (${profileId}, ${`A later independent observation: ${statement}`}, now() - ${sitting()}::interval) RETURNING id`;
   await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id)
     VALUES (${profileId},${profileId},${sig.id},${other.id})`;
   return sig.id as string;
