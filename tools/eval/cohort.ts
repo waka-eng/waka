@@ -70,7 +70,7 @@ const { readWhoElse } = await import('../../packages/api/src/lib/who-else.js');
 const { decidePodProposal, listPodProposals, proposePods, setPodOptIn } = await import('../../packages/api/src/lib/pods.js');
 const { readPodStep, writePodSteps } = await import('../../packages/api/src/lib/pod-steps.js');
 const { answerMeeting, readMeetingTotals, readMyMeetings, suggestMeetings } = await import('../../packages/api/src/lib/meetings.js');
-const { readWeekReading, writeWeekReading } = await import('../../packages/api/src/lib/week-reading.js');
+const { readWeekReading, readWeekReadingTotals, writeWeekReading } = await import('../../packages/api/src/lib/week-reading.js');
 const { buildPersonaJudgeInput, runPersonaPipeline } = await import('./pipeline.js');
 const { createFakeEmbeddingClient, createFakeModelProvider, hashEmbedding, FAKE_EMBEDDING_MODEL } = await import('./fake-model.js');
 const { buildCohort, cohortMoments, COHORT_TIMEZONE } = await import('./cohort-personas.js');
@@ -192,6 +192,8 @@ try {
     }
   }
   const totals = await readMeetingTotals(db, cohort.id);
+  /* outcome 1's secondaries, as the organizer's console counts them */
+  const kept = await readWeekReadingTotals(db, cohort.id);
   const metWithGroup = people.filter((p) => [...meetingPairs.values()].some(({ a, b }) => (a === p || b === p) && a.group === b.group)).length;
 
   /* Pods: the former over everyone's yes. */
@@ -269,6 +271,7 @@ try {
     `Suggestions: ${detail.suggestions.meanPerPerson} people shown per person; times a person is shown to others: min ${detail.suggestions.appearancesMin}, median ${detail.suggestions.appearancesMedian}, max ${detail.suggestions.appearancesMax}; never shown ${detail.suggestions.neverShown}.`,
     `Meetings: ${ROUNDS} rounds, ${totals.suggested} suggested; ${metWithGroup} of ${people.length} people were suggested someone from their own planted group.`,
     `Pods: ${detail.pods.proposed} proposed, sizes ${detail.pods.sizes.join(', ') || 'none'}, ${detail.pods.unplaced} left for the organizer.`,
+    `Saves: ${kept.saves} by ${kept.students} students over ${kept.days} days (${Math.round((10 * kept.saves) / Math.max(1, kept.students * kept.days)) / 10} per student per day); WAKA could read ${pct(kept.readSaves, kept.saves)}% (${kept.readSaves} of ${kept.saves}).`,
     `Pod steps: ${detail.pods.steps.withStep} of ${detail.pods.steps.seated} approved pods leave with one thing to make; ${detail.pods.steps.grounded} name the want most of their pod share.`, '',
   ].join('\n');
   const out = resolve(flag('out') ?? 'work/cohort-eval');

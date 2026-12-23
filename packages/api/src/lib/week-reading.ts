@@ -146,8 +146,21 @@ export async function readWeekReadingTotals(db: Pick<Db, 'execute'>, groupId: st
       FROM week_readings w JOIN keepers k ON k.profile_id = w.profile_id
       WHERE w.group_id = ${groupId}
       ORDER BY w.profile_id, w.written_at DESC
+    ),
+    students AS (SELECT gm.profile_id FROM group_members gm WHERE gm.group_id = ${groupId} AND gm.role = 'member'),
+    saves AS (
+      SELECT i.id, i.text,
+        EXISTS (SELECT 1 FROM attachments a WHERE a.inspiration_id = i.id AND a.profile_id = i.profile_id) AS has_attachments,
+        EXISTS (SELECT 1 FROM attachments a WHERE a.inspiration_id = i.id AND a.profile_id = i.profile_id
+          AND coalesce(btrim(a.enrichment_text), '') = '' AND coalesce(btrim(a.title), '') = '') AS has_unread
+      FROM inspirations i JOIN students s ON s.profile_id = i.profile_id, week
+      WHERE i.created_at >= week.since AND i.memory_excluded_at IS NULL
     )
     SELECT (SELECT count(*) FROM keepers)::int AS keepers,
+      (SELECT count(*) FROM students)::int AS students,
+      (SELECT count(*) FROM saves)::int AS saves,
+      (SELECT count(*) FROM saves WHERE CASE WHEN has_attachments THEN NOT has_unread ELSE coalesce(btrim(text), '') <> '' END)::int AS "readSaves",
+      (SELECT greatest(1, ceil(extract(epoch FROM max(ends_at) - min(starts_at)) / 86400))::int FROM group_moments WHERE group_id = ${groupId}) AS days,
       count(*)::int AS read,
       count(*) FILTER (WHERE verdict IS NOT NULL)::int AS answered,
       count(*) FILTER (WHERE verdict = 'true')::int AS "true",
@@ -156,5 +169,10 @@ export async function readWeekReadingTotals(db: Pick<Db, 'execute'>, groupId: st
       count(*) FILTER (WHERE novelty = 'knew')::int AS knew,
       count(*) FILTER (WHERE novelty = 'new')::int AS "new"
     FROM latest`) as unknown as Array<Record<string, number>>;
-  return { minSaves, keepers: row?.keepers ?? 0, read: row?.read ?? 0, answered: row?.answered ?? 0, true: row?.true ?? 0, partly: row?.partly ?? 0, notTrue: row?.notTrue ?? 0, knew: row?.knew ?? 0, new: row?.new ?? 0 };
+  /* Outcome 1's secondary measures, countable per cohort: saves per student
+     per day (saves / students / days), and the share of saves whose content
+     WAKA could read (a save with attachments is read when every one yielded
+     words: a page, a picture's words, a transcript; one without, when it has
+     words). Totals only. */
+  return { minSaves, students: row?.students ?? 0, saves: row?.saves ?? 0, readSaves: row?.readSaves ?? 0, days: row?.days ?? 0, keepers: row?.keepers ?? 0, read: row?.read ?? 0, answered: row?.answered ?? 0, true: row?.true ?? 0, partly: row?.partly ?? 0, notTrue: row?.notTrue ?? 0, knew: row?.knew ?? 0, new: row?.new ?? 0 };
 }

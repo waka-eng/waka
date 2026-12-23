@@ -896,3 +896,24 @@ The last line is not outcome 2. It restates meeting precision through an invente
 
 **Measured:** `week-outbox.test.ts`, 6 of 6 (one new test). Web suite: 2259 of 2259. The four numbers are unchanged; this change does not touch them.
 
+### 2026-12-23 — Phase 9 iteration 7: outcome 1's secondary measures are countable (audit findings 5 and 9, counting part)
+
+**Expected to move:** nothing. This change makes two secondary measures countable; it does not move them. The audit's measure is a db test on a fixture.
+
+**Change:** the organizer's reading totals (`readWeekReadingTotals`, shown in the console) now also count students, the week's saves, the saves WAKA could read, and the days of talks. From those, the console gives saves per student per day and the share of saves read. A save with attachments counts as read when every attachment yielded words (a page, a picture's words, a transcript). A save without attachments counts as read when it has words. These are totals only; nobody is named.
+
+**Measured:**
+- `week-reading.db.test.ts`, 5 of 5. Its fixture has a photo whose reading was unavailable: 11 saves, 10 read.
+- Pretend cohort (`it7-readable`): 577 saves by 52 students over 3 days, 3.7 per student per day. WAKA could read 100% of them, because the pretend cohort has no photos or recordings, so it says nothing about finding 9's real risk.
+- The four numbers are unchanged:
+
+| Number | Value |
+| --- | --- |
+| Reading accuracy, Korean | 50% |
+| Reading accuracy, English | 16.7% |
+| Suggestion precision | 19.7% |
+| Pod purity | 44.4% |
+| Coverage | 82.7% |
+
+**Still open from finding 9:** shrinking photos over 8 MB on the phone, and saying on a save when it was not read. These wait for the January 10 students' share of saves read; if it is under 90%, they come next.
+

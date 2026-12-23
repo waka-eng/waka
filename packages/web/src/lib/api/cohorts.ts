@@ -233,7 +233,7 @@ export function answerWeekReading(groupId: string, readingId: string, verdict: A
   return putJson<{ reading: ApiWeekReading | null }>(apiPath(`/groups/${encodeURIComponent(groupId)}/week-reading/${encodeURIComponent(readingId)}/answer`), { verdict, novelty }, "Could not answer").then((r) => r.reading);
 }
 
-export interface ApiReadingTotals { minSaves: number; keepers: number; read: number; answered: number; true: number; partly: number; notTrue: number; knew: number; new: number }
+export interface ApiReadingTotals { minSaves: number; students: number; saves: number; readSaves: number; days: number; keepers: number; read: number; answered: number; true: number; partly: number; notTrue: number; knew: number; new: number }
 
 /** The organizer's: outcome 1 counted, nobody named. */
 export function readReadingTotals(groupId: string, signal?: AbortSignal): Promise<ApiReadingTotals> {

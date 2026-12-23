@@ -167,6 +167,10 @@ it('fewer than three week saves is no week yet', async () => {
 it('one answer per reading, on the server; knew / new only after True or Partly; nobody else can answer it', async () => {
   const { organizer, cohort, jimin, ben } = await week();
   const { reading } = (await ask(jimin, cohort.id)).body;
+  await save(jimin, '새 저장 after the reading');
+  /* a photo whose reading came back empty: kept, not read */
+  const [photo] = await t.sql`INSERT INTO inspirations (profile_id, text, kind) VALUES (${ben.profileId}, '', 'image') RETURNING id`;
+  await t.sql`INSERT INTO attachments (profile_id, inspiration_id, type, url, content_type, enrichment_status) VALUES (${ben.profileId}, ${photo!.id}, 'image', 'https://files.example/p.jpg', 'image/jpeg', 'unavailable')`;
   expect((await answer(ben, cohort.id, reading!.id, { verdict: 'true' })).status).toBe(404);
   expect((await answer(jimin, cohort.id, reading!.id, { verdict: 'maybe' })).status).toBe(400);
   expect((await answer(jimin, cohort.id, reading!.id, { verdict: 'not_true', novelty: 'new' })).status).toBe(200);
@@ -178,7 +182,8 @@ it('one answer per reading, on the server; knew / new only after True or Partly;
   expect([mine.verdict, mine.novelty]).toEqual(['partly', 'new']);
   const totals = await (await appFor(organizer).request(`/api/groups/${cohort.id}/reading-totals`)).json();
   /* Jimin kept eight; Ben one: only Jimin counts */
-  expect(totals).toEqual({ minSaves: 8, keepers: 1, read: 1, answered: 1, true: 0, partly: 1, notTrue: 0, knew: 0, new: 1 });
+  /* 8 + 1 typed saves, Ben's 1, and a photo nobody could read: 11 saves, 10 read */
+  expect(totals).toEqual({ minSaves: 8, students: 2, saves: 11, readSaves: 10, days: 1, keepers: 1, read: 1, answered: 1, true: 0, partly: 1, notTrue: 0, knew: 0, new: 1 });
   expect(JSON.stringify(totals)).not.toContain('Jimin');
   expect((await appFor(jimin).request(`/api/groups/${cohort.id}/reading-totals`)).status).toBe(404);
 });
