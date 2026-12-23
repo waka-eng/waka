@@ -309,6 +309,16 @@ export function timeOf(ms: number, locale: WordsLocale = "en-US"): string {
   return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 }
 
+/** A talk's clock time where the cohort is (task E1): the schedule is read in
+    the cohort's timezone, wherever the phone thinks it is. Same words as `timeOf`. */
+export function timeIn(ms: number, timeZone: string, locale: WordsLocale = "en-US"): string {
+  const parts = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hourCycle: "h23", timeZone }).formatToParts(new Date(ms));
+  const hour = Number(parts.find((part) => part.type === "hour")?.value ?? 0) % 24;
+  const minute = parts.find((part) => part.type === "minute")?.value ?? "00";
+  const twelve = hour % 12 === 0 ? 12 : hour % 12;
+  return locale === "ko-KR" ? `${hour < 12 ? "오전" : "오후"} ${twelve}:${minute}` : `${twelve}:${minute} ${hour < 12 ? "AM" : "PM"}`;
+}
+
 /** A month's name on the archive's days card: `November`, or
     `October 2025` when it is not this year (`11월`, `2025년 10월`). */
 export function monthWords(ms: number, T: number, locale: WordsLocale = "en-US"): string {

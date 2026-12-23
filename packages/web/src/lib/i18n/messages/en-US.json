@@ -953,5 +953,13 @@
   "cohortJoinContinue": "Go to WAKA",
   "cohortJoinNoticeChanged": "The notice changed. Please read it again.",
   "cohortJoinFailed": "That didn't go through. Try again.",
-  "loginKakaoOpenInBrowser": "Google sign-in may not work inside KakaoTalk. To use it, open this page in your browser (⋯ → Open in another browser)."
+  "loginKakaoOpenInBrowser": "Google sign-in may not work inside KakaoTalk. To use it, open this page in your browser (⋯ → Open in another browser).",
+  "weekPlaceholder": "What moved you?",
+  "weekPictures": "Photos",
+  "weekCamera": "Camera",
+  "weekNoMoment": "No moment",
+  "weekInCohort": "In the cohort",
+  "weekSave": "Save",
+  "weekSaved": "Saved",
+  "weekWaiting": "Waiting for the network. It will send itself."
 }

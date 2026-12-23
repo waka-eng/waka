@@ -2207,6 +2207,17 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 /* Who else kept this (task D3): each classmate's name in their own light. */
 .waka-who-else { display: flex; flex-wrap: wrap; gap: var(--sp-6) var(--sp-16); }
 .waka-who-else-name { color: var(--ink-soft); text-shadow: 0 0 12px hsl(var(--who-hue) 70% 60% / 0.55); }
+
+/* The week, on a phone (task E1): one column, the field first. */
+.waka-phone-week { box-sizing: border-box; max-width: 560px; margin: 0 auto; padding: var(--sp-24) var(--sp-16) calc(var(--sp-44) + env(safe-area-inset-bottom)); display: grid; gap: var(--sp-16); }
+.waka-phone-week-field { min-height: 30vh; resize: vertical; }
+.waka-phone-week-row { display: flex; gap: var(--sp-16); }
+.waka-phone-week-pick { color: var(--ink-soft); cursor: pointer; }
+.waka-phone-week-pick:focus-within, .waka-phone-week-pick:hover { color: var(--ink); text-shadow: var(--glow-quiet); }
+.waka-phone-week-moment { all: unset; cursor: pointer; color: var(--muted); }
+.waka-phone-week-moment[aria-pressed="true"] { color: var(--ink); text-shadow: var(--glow-quiet); }
+.waka-phone-week-toggle { display: flex; align-items: center; gap: var(--sp-6); color: var(--ink-soft); }
+.waka-phone-week-note { margin: 0; color: var(--muted); font-size: var(--t-ui); }
 .waka-became-theme--emerging { opacity: 0.72; }
 
 .waka-over-retry,

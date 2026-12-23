@@ -3,7 +3,7 @@
  * (goal `the-week-comes-home`). Everything behind it answers "not available"
  * while `WAKA_COHORTS` is unset on the server.
  */
-import { ApiError, apiPath, getJson, postJson } from "./http";
+import { ApiError, apiPath, getJson, postJson, requestVoid } from "./http";
 import type { SupportedLocale } from "../locales";
 
 export interface ApiCohortJoinPreview {
@@ -24,9 +24,9 @@ export function joinCohort(code: string, noticeVersion: string, locale: Supporte
 export interface ApiWhoElsePerson { profileId: string; name: string; hue: number }
 
 /** The person's cohorts; none while `WAKA_COHORTS` is off (the door answers 404). */
-export async function listMyCohorts(signal?: AbortSignal): Promise<{ id: string; name: string }[]> {
+export async function listMyCohorts(signal?: AbortSignal): Promise<{ id: string; name: string; timezone: string }[]> {
   try {
-    return (await getJson<{ cohorts: { id: string; name: string }[] }>(apiPath("/groups"), "Could not read cohorts", signal)).cohorts;
+    return (await getJson<{ cohorts: { id: string; name: string; timezone: string }[] }>(apiPath("/groups"), "Could not read cohorts", signal)).cohorts;
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return [];
     throw error;
@@ -41,4 +41,17 @@ export async function getWhoElse(inspirationId: string, signal?: AbortSignal): P
     if (error instanceof ApiError && error.status === 404) return [];
     throw error;
   }
+}
+
+export interface ApiCohortMoment { id: string; title: string; speaker: string | null; startsAt: string; endsAt: string }
+
+/** The cohort's schedule, in order. */
+export async function listCohortMoments(groupId: string, signal?: AbortSignal): Promise<ApiCohortMoment[]> {
+  return (await getJson<{ moments: ApiCohortMoment[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/moments`), "Could not read the schedule", signal)).moments;
+}
+
+/** Put one of my saves in the cohort, under a moment or none. Repeating it is harmless. */
+export function placeInCohort(inspirationId: string, groupId: string, momentId: string | null, signal?: AbortSignal): Promise<void> {
+  return requestVoid(apiPath(`/inspirations/${encodeURIComponent(inspirationId)}/groups/${encodeURIComponent(groupId)}`), "PUT",
+    momentId ? { momentId } : {}, "Could not put it in the cohort", signal);
 }

@@ -276,7 +276,7 @@ export async function writeJson<T>(
  */
 export async function requestVoid(
   path: string,
-  method: "POST" | "PATCH" | "DELETE",
+  method: "POST" | "PATCH" | "PUT" | "DELETE",
   payload: unknown,
   fallbackMessage: string,
   signal?: AbortSignal,

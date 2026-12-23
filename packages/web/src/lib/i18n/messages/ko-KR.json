@@ -953,5 +953,13 @@
   "cohortJoinContinue": "WAKA로 가기",
   "cohortJoinNoticeChanged": "안내가 바뀌었어요. 다시 읽어 주세요.",
   "cohortJoinFailed": "참여하지 못했어요. 다시 시도해 주세요.",
-  "loginKakaoOpenInBrowser": "카카오톡 안에서는 Google 로그인이 안 될 수 있어요. Google로 로그인하려면 이 페이지를 브라우저에서 열어 주세요(⋯ → 다른 브라우저로 열기)."
+  "loginKakaoOpenInBrowser": "카카오톡 안에서는 Google 로그인이 안 될 수 있어요. Google로 로그인하려면 이 페이지를 브라우저에서 열어 주세요(⋯ → 다른 브라우저로 열기).",
+  "weekPlaceholder": "무엇이 마음을 움직였나요?",
+  "weekPictures": "사진",
+  "weekCamera": "카메라",
+  "weekNoMoment": "순간 없음",
+  "weekInCohort": "기수에 함께 두기",
+  "weekSave": "저장",
+  "weekSaved": "저장했어요",
+  "weekWaiting": "네트워크를 기다리는 중이에요. 연결되면 알아서 보내요."
 }
