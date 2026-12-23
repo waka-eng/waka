@@ -740,3 +740,31 @@ Baseline, measured on `goal/the-week-comes-home-f` (cf6498e2) before any change:
 | Coverage (at least one in-group suggestion) | 75% (39 of 52) |
 
 Beside them: every person got some reading, and 23 of 52 had an active signal. Each person was shown 15.1 people on average. Of the 52, 35 were never shown to anyone, and one was shown to 51. Who else picks its eight by alphabet (`who-else.ts:133`). There were 9 pods, sizes 5 to 6.
+
+### 2026-12-23 — Phase 9 iteration 1: who else weights what is rare (audit findings 1 and 2)
+
+Expected to move: suggestion precision (6.9%) and coverage (75%), and to end the alphabet concentration (35 never shown, one shown to 51).
+
+**Tried first, reverted.** Keeping the same-talk rule and only replacing the alphabetical cut with a draw fixed per pair. Precision went from 6.9% to 5.8%, coverage from 75% to 53.8%, and the never-shown count from 35 to 0. Fairer, but it does not move the number this change was for, so it was reverted. Matching one save against one save by meaning was also tried offline and was at chance: in-group pairs were about 9% of the pairs above every cosine cut from 0.3 to 0.9.
+
+**Kept.** `readWhoElse` now scores each classmate in two parts.
+- **What this save shares with them** decides whether they appear at all. That is a talk or a link, weighted by how few in the cohort hold it, or a rare word (the IDF of `wordsIn`, with Korean particles removed), or closeness in meaning. The total must reach `WHO_ELSE_MIN_SCORE` = 0.3. A talk the whole hall kept now names no one.
+- **Who they are to me across the week** decides which eight. That is the rare words all my cohort saves share with all theirs, plus twice the cosine of our save centres after the cohort's mean is removed. Ties are broken by a draw fixed per pair. Names are shown alphabetically only after the eight are chosen.
+
+| Number | Before | After |
+| --- | --- | --- |
+| Reading accuracy, Korean and mixed | 29.4% | 29.4% (not touched) |
+| Reading accuracy, English | 5.6% | 5.6% (not touched) |
+| Suggestion precision | 6.9% (54 of 783) | **19.7%** (82 of 416) |
+| Pod purity | 38.1% | 38.1% (not touched) |
+| Coverage | 75% (39 of 52) | **82.7%** (43 of 52) |
+
+Each person was shown 8 people on average, not 15.1. Times a person was shown to others ran from 1 to 21, median 7; before, the range was 0 to 51 and 35 were never shown. With eight names and groups of five, the ceiling for precision is 50%.
+
+**Privacy.**
+- Words are read only through a placement row. `JOIN inspirations` is pinned to `group_inspirations` by id *and* owner, so a save that is not in the cohort has no row to join to.
+- Those words are already readable by every classmate in the cohort's field (`readCohortField`). They are compared on the server and never returned.
+- The SQL-scope test now proves that pinning statement by statement. It used to forbid `inspirations` outright.
+- A new payload test: a rare word shared only with a classmate's *private* save names no one.
+
+**Limits.** This is a guide, not proof. The pretend cohort's group members write the same lines, so rare words carry more here than they will for real students. Hash embeddings do not cross languages; real embeddings will, and they carry the meaning half of the week score. The real checks are January 10 and the cohort itself.

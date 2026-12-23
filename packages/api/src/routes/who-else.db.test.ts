@@ -4,6 +4,8 @@
  * other's name; a third who kept the same link, a fourth whose save is close
  * in meaning and a fifth who kept the same thing PRIVATELY: the fifth is
  * never named, by moment, link or meaning. A private save asks nobody.
+ * What the whole hall kept names no one; what few kept names them, and which
+ * few are shown is a draw fixed per pair, never the alphabet.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `requireAuth` only, by injecting the
  * session, as in `cohorts.db.test.ts`. The database is real (every
@@ -180,7 +182,7 @@ describe('who else kept this', () => {
     expect((await whoElse(w.b, w.aSave)).body.people).toEqual([]);
   });
 
-  it('every statement starts from group_inspirations and never reads inspirations', async () => {
+  it('every statement starts from group_inspirations, and reads a save\'s words only through its placement row', async () => {
     const w = await week();
     statements.length = 0;
     await whoElse(w.a, w.aSave);
@@ -189,12 +191,34 @@ describe('who else kept this', () => {
     for (const statement of statements) {
       const s = statement.replace(/\s+/g, ' ').trim();
       expect(s).toMatch(/^WITH mine AS \( SELECT [^)]* FROM group_inspirations gi/);
-      expect(s).not.toMatch(/\b(FROM|JOIN) inspirations\b/);
+      /* inspirations is never a FROM, and every JOIN of it is pinned to a
+         placement row of this cohort, by id AND owner: o (another's row in
+         group_inspirations) or gi (the asker's own rows in the same cohort).
+         A save with no placement row has nothing to join to. */
+      expect(s).not.toMatch(/\bFROM inspirations\b/);
+      const joins = [...s.matchAll(/\bJOIN inspirations (\w+) ON ([^)]*?)(?= JOIN | WHERE | UNION | ORDER | GROUP | LIMIT | SELECT |\)|$)/g)];
+      expect(joins.length).toBe((s.match(/\bJOIN inspirations\b/g) ?? []).length);
+      for (const [, alias, on] of joins) {
+        expect(on).toMatch(new RegExp(`^${alias}\\.id = (o|gi)\\.inspiration_id AND ${alias}\\.profile_id = \\1\\.profile_id$`));
+      }
       const tables = new Set([...s.matchAll(/\b(?:FROM|JOIN) ([a-z_]+)/g)].map((m) => m[1]));
-      const allowed = new Set(['group_inspirations', 'groups', 'profiles', 'attachments', 'inspiration_embeddings',
-        'mine', 'others', 'my_links', 'my_vector', 'candidates']);
+      const allowed = new Set(['group_inspirations', 'groups', 'profiles', 'attachments', 'inspiration_embeddings', 'inspirations',
+        'mine', 'others', 'my_vector', 'candidates']);
       for (const table of tables) expect(allowed.has(table!), `reads ${table}`).toBe(true);
     }
+  });
+
+  it('a private save\'s words name no one: a rare word shared only with a private save is not a match', async () => {
+    const { cohort } = await setUp();
+    const a = await seedPerson('아라 Ara'); const b = await seedPerson('Bo 보');
+    for (const p of [a, b]) expect((await join(p, cohort.joinCode)).status).toBe(200);
+    const aSave = await save(a, '당도계 sensor 수확량 forecast');
+    expect((await keep(a, aSave, cohort.id)).status).toBe(200);
+    /* B keeps the very same rare words, privately, and an unrelated save in the cohort */
+    await save(b, '당도계 sensor 수확량 forecast');
+    const bPlaced = await save(b, 'unrelated 다른 이야기');
+    expect((await keep(b, bPlaced, cohort.id)).status).toBe(200);
+    expect((await whoElse(a, aSave)).body.people).toEqual([]);
   });
 
   it('a classmate who left, a pod, another cohort and the asker\'s own other profile are never named', async () => {
@@ -220,6 +244,49 @@ describe('who else kept this', () => {
     const w = await week();
     const agent = await seedPerson('Agent 에이전트', { type: 'agent' });
     expect((await appFor(agent).request(`/api/inspirations/${w.aSave}/who-else`)).status).toBe(403);
+  });
+
+  it('what everyone kept names no one; what few kept names them, chosen by a draw, never the alphabet', async () => {
+    const made = await setUp();
+    const organizer = made.organizer;
+    const scheduled = await appFor(organizer).request(`/api/groups/${made.cohort.id}/moments`, put({ moments: [
+      { title: '첫 talk: Founders', speaker: 'Host', startsAt: '2027-01-24T10:00:00+09:00', endsAt: '2027-01-24T11:00:00+09:00' },
+      { title: 'Small room 작은 방', speaker: 'Guest', startsAt: '2027-01-24T13:00:00+09:00', endsAt: '2027-01-24T14:00:00+09:00' },
+    ] }));
+    const { moments } = await scheduled.json() as { moments: { id: string }[] };
+    const [hall, small] = [moments[0]!.id, moments[1]!.id];
+    /* Hangul names sort first in Korean order; cutting after that sort named
+       the same first eight to everyone (audit 2026-12-23, finding 1). */
+    const few = ['가람', '나래', '다온', '라온', '마루', '바다', '사랑', '아라', 'Yuna', 'Zoe', 'Will', 'Xavi'];
+    const people: Person[] = [];
+    const smallSaves = new Map<string, string>();
+    let hallSave = '';
+    for (let i = 0; i < 30; i += 1) {
+      const name = i < few.length ? few[i]! : `반 친구 ${i} classmate`;
+      const person = await seedPerson(name);
+      expect((await join(person, made.cohort.joinCode)).status).toBe(200);
+      const id = await save(person, `${name}: 모두 같은 talk, the whole hall`);
+      expect((await keep(person, id, made.cohort.id, hall)).status).toBe(200);
+      if (i === 0) hallSave = id;
+      if (i < few.length) {
+        const mineSmall = await save(person, `${name}: 작은 방 small room`);
+        expect((await keep(person, mineSmall, made.cohort.id, small)).status).toBe(200);
+        smallSaves.set(person.profileId, mineSmall);
+      }
+      people.push(person);
+    }
+    /* the whole hall kept the first talk: it names no one */
+    expect((await whoElse(people[0]!, hallSave)).body.people).toEqual([]);
+    /* twelve kept the small room: each sees a few of the other eleven */
+    const named = new Map<string, number>();
+    for (const person of people.slice(0, few.length)) {
+      const { body } = await whoElse(person, smallSaves.get(person.profileId)!);
+      expect(body.people).toHaveLength(WHO_ELSE_LIMIT);
+      expect(body.people.every((p) => few.includes(p.name))).toBe(true);
+      expect(body.people.map((p) => p.name)).toEqual([...body.people.map((p) => p.name)].sort((x, y) => x.localeCompare(y, 'ko')));
+      for (const other of body.people) named.set(other.name, (named.get(other.name) ?? 0) + 1);
+    }
+    expect(few.filter((name) => !named.has(name))).toEqual([]);
   });
 
   it('names at most a few, and 404s with the flag off or a bad id', async () => {
