@@ -7,12 +7,14 @@
  *
  * What a group can see is bounded by layer: a share exposes a signal's
  * statement, never the inspirations behind it. That boundary is enforced in
- * the read paths, and the schema keeps it honest by never linking a group to
- * an inspiration at all.
+ * the read paths. Cohorts (goal `the-week-comes-home`) are the one place a
+ * group names an inspiration, and only through `group_inspirations`
+ * (`schema-cohorts.ts`), a per-save row its owner writes.
  */
 
 import { relations } from "drizzle-orm";
 import {
+  foreignKey,
   index,
   pgEnum,
   pgTable,
@@ -23,6 +25,16 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { profiles } from "./schema-profiles";
+
+/**
+ * What a group is for. `room` is every row the room era left (the column's
+ * default, so kept rows read as what they were); `cohort` is a program's
+ * students joined by one link; `pod` is a small group made from a cohort by
+ * approving a proposal, and names its cohort in `parent_group_id`.
+ */
+export const groupKindValues = ["room", "cohort", "pod"] as const;
+export type GroupKind = (typeof groupKindValues)[number];
+export const groupKindEnum = pgEnum("group_kind", groupKindValues);
 
 export const groupMemberRoleValues = ["owner", "member"] as const;
 export type GroupMemberRole = (typeof groupMemberRoleValues)[number];
@@ -62,9 +74,17 @@ export const groups = pgTable(
 
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+
+    kind: groupKindEnum("kind").notNull().default("room"),
+    /** A pod's cohort. Null for every other kind. */
+    parentGroupId: uuid("parent_group_id"),
+    /** IANA zone the cohort's schedule is read in (e.g. Asia/Seoul). */
+    timezone: text("timezone"),
   },
   (table) => ({
     joinCodeUnique: uniqueIndex("groups_join_code_unique_idx").on(table.joinCode),
+    parentFk: foreignKey({ columns: [table.parentGroupId], foreignColumns: [table.id], name: "groups_parent_group_fk" }).onDelete("cascade"),
+    kindIdx: index("groups_kind_idx").on(table.kind),
   }),
 );
 
