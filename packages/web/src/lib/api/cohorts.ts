@@ -176,6 +176,8 @@ export interface ApiPodProposal {
   id: string; status: "proposed" | "approved" | "rejected"; line: string | null; proposedAt: string; decidedAt: string | null;
   members: ApiPodPerson[];
   trace: { rule: string; read: string; meanAffinity: number; members: Array<{ profileId: string; cohortSaves: string[]; moments: string[]; city: string | null }>; unplaced: string[] };
+  /** Words two or more members put in the cohort that few others did, and up to three of their cohort saves holding them. */
+  why?: { words: string[]; saves: Array<{ profileId: string; inspirationId: string; text: string }> };
 }
 export interface ApiPodReview { proposals: ApiPodProposal[]; waiting: ApiPodPerson[] }
 

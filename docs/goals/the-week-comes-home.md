@@ -917,3 +917,29 @@ The last line is not outcome 2. It restates meeting precision through an invente
 
 **Still open from finding 9:** shrinking photos over 8 MB on the phone, and saying on a save when it was not read. These wait for the January 10 students' share of saves read; if it is under 90%, they come next.
 
+### 2026-12-23 — Phase 9, audit finding 10: the Korean judge, checked, no change
+
+**Expected to move:** the Korean/English gap, if the lexical judge was crediting Korean readings for prefix matches.
+
+**Checked:** every Korean or mixed week reading in `it7-readable` that the judge counted as a hit, 13 of 34, by hand. Each names a real truth marker as a whole word or with a particle after it: 계측기, 아두이노, 협동, 혼자, 안부, 이주노동자, 수수료, 브랜드, 로봇, retrofit, alone, shift. None is a prefix false positive.
+
+**The gap comes from the fake writer.** It picks the two words that recur most across a student's saves. Most English recurring words are common ("workers", "laptop", "first", "one"), and most Korean recurring nouns are specific. A stricter judge would not move the gap. The week reading no longer reads signals, so running the pretend cohort with promotion disabled no longer bears on it.
+
+**Verdict:** no change shipped. The real measure of reading accuracy by language is the January 10 students' True / Partly / Not true, which the console now counts.
+
+### 2026-12-23 — Phase 9 iteration 8: the organizer sees why each pod (audit finding 12)
+
+**Expected to move:** the share of proposals whose console view names what most of the pod shares. Before: 0 of 9; the console showed only save counts.
+
+**Change:** each pod proposal carries a why:
+- up to five words that two or more of its members put in the cohort and few others did, weighted as who-else weighs them;
+- up to three of those members' cohort saves holding them.
+
+Only placements in this cohort are read. Every member of the cohort can already read them in the cohort's field.
+
+**Measured (`it8-pod-why`):**
+- 9 of 9 proposals show shared words; 8 of 9 name the want most of the pod shares. The 9th shows lunch words ("kimbap", "lunch") beside carbon ones.
+- The four numbers are unchanged: Korean 50%, English 16.7%, precision 19.7%, purity 44.4%, coverage 84.6%.
+- `pods.db.test.ts`: 8 of 8. A new test checks that the why quotes only the pod's own members' cohort saves, never a private save and never an outsider's.
+- `cohort-console.test.tsx`: the why renders, with words and named saves.
+

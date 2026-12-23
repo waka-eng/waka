@@ -203,7 +203,16 @@ try {
     const groups = proposal.members.map((m) => personOf.get(m.profileId)!.group);
     const counts = new Map<string, number>();
     for (const g of groups) counts.set(g, (counts.get(g) ?? 0) + 1);
-    return { size: groups.length, purity: Math.max(...counts.values()) / groups.length, groups };
+    /* the console's why (audit finding 12): does it name the want most of the pod share? */
+    const wants = new Map<string, { n: number; markers: string[] }>();
+    for (const m of proposal.members) {
+      const truth = personOf.get(m.profileId)!.truths[0]!;
+      wants.set(truth.id, { n: (wants.get(truth.id)?.n ?? 0) + 1, markers: truth.markers });
+    }
+    const [top] = [...wants.values()].sort((a, b) => b.n - a.n);
+    const why = [...(proposal.why?.words ?? []), ...(proposal.why?.saves.map((s) => s.text) ?? [])].join(' ').normalize('NFKC').toLowerCase();
+    const whyNamesWant = Boolean(top?.markers.some((marker) => why.includes(marker.normalize('NFKC').toLowerCase())));
+    return { size: groups.length, purity: Math.max(...counts.values()) / groups.length, groups, whyWords: proposal.why?.words ?? [], whyNamesWant };
   });
 
   /* The pods' steps (plan F5, audit finding 11): every proposal approved as
@@ -272,6 +281,7 @@ try {
     `Meetings: ${ROUNDS} rounds, ${totals.suggested} suggested; ${metWithGroup} of ${people.length} people were suggested someone from their own planted group.`,
     `Pods: ${detail.pods.proposed} proposed, sizes ${detail.pods.sizes.join(', ') || 'none'}, ${detail.pods.unplaced} left for the organizer.`,
     `Saves: ${kept.saves} by ${kept.students} students over ${kept.days} days (${Math.round((10 * kept.saves) / Math.max(1, kept.students * kept.days)) / 10} per student per day); WAKA could read ${pct(kept.readSaves, kept.saves)}% (${kept.readSaves} of ${kept.saves}).`,
+    `Pod why (console): ${pods.filter((p) => p.whyWords.length).length} of ${pods.length} proposals show shared words; ${pods.filter((p) => p.whyNamesWant).length} name the want most of the pod share.`,
     `Pod steps: ${detail.pods.steps.withStep} of ${detail.pods.steps.seated} approved pods leave with one thing to make; ${detail.pods.steps.grounded} name the want most of their pod share.`, '',
   ].join('\n');
   const out = resolve(flag('out') ?? 'work/cohort-eval');

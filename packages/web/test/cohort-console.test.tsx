@@ -30,7 +30,8 @@ const person = (id: string, name: string) => ({ profileId: id, name, hue: 10, ci
 const proposal = (status: string) => ({ id: 'pp-1', status, line: status === 'approved' ? '작게 start small' : null, proposedAt: '', decidedAt: null,
   members: [person('a', '지원 Jiwon'), person('b', 'Sam 샘'), person('c', '민서 Minseo'), person('d', 'Alex 알렉스')],
   trace: { rule: 'pod-former/1', read: 'group_inspirations', meanAffinity: 0.5, unplaced: [],
-    members: ['a', 'b', 'c', 'd'].map((id) => ({ profileId: id, cohortSaves: ['s1', 's2'], moments: ['m-1'], city: null })) } });
+    members: ['a', 'b', 'c', 'd'].map((id) => ({ profileId: id, cohortSaves: ['s1', 's2'], moments: ['m-1'], city: null })) },
+  why: { words: ['당도계', 'brix'], saves: [{ profileId: 'a', inspirationId: 's1', text: '당도계 brix meter on the farm' }, { profileId: 'c', inspirationId: 's9', text: 'Brix meter 당도계로 수확량 예측' }] } });
 vi.mock('../src/lib/auth-context', () => ({ useAuth: () => ({ profile: { id: 'organizer', preferredLocale: 'ko-KR' }, account: { id: 'acc' } }) }));
 vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/cohorts')>(),
@@ -101,6 +102,10 @@ it('pods: propose, take one out, write the line, approve; a reject is a press', 
   await press('[data-act="propose"]');
   expect(net.proposed).toBe(1);
   expect([...host.querySelectorAll('[data-read]')].map((n) => n.textContent)).toEqual(Array(4).fill('읽은 기수 저장 2'));
+  /* why these people: the words they share and the saves holding them, by name */
+  expect($('[data-why] .waka-became-what')?.textContent).toBe('같이 쓴 말');
+  expect([...host.querySelectorAll('[data-why-words] span')].map((n) => n.textContent)).toEqual(['당도계', 'brix']);
+  expect([...host.querySelectorAll('[data-why-save]')].map((n) => n.textContent)).toEqual(['당도계 brix meter on the farm · 지원 Jiwon', 'Brix meter 당도계로 수확량 예측 · 민서 Minseo']);
   await press('[data-act="take-member-out"]');
   await fill($<HTMLInputElement>('[data-proposal] input')!, '작게 start small');
   await press('[data-act="approve"]');

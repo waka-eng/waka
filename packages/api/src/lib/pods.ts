@@ -27,7 +27,7 @@ import type { getDb } from './db.js';
 import { formPods, podAffinity, POD_RULE_VERSION, type PodCandidate } from './pod-former.js';
 import { readCohortAffinity } from './cohort-affinity.js';
 import { readMutualPairs } from './meetings.js';
-import { hueOf } from './who-else.js';
+import { hueOf, rareWeight, wordsIn } from './who-else.js';
 
 type Db = ReturnType<typeof getDb>;
 
@@ -181,6 +181,10 @@ export async function proposePods(db: Db, groupId: string): Promise<{ proposals:
  * and the saves they still keep in the cohort. Whoever said no, left or was
  * erased is in none of it; a save taken back out is no longer listed.
  */
+const POD_WHY_WORDS = 5;
+const POD_WHY_SAVES = 3;
+const clip = (text: string, max: number) => { const flat = text.replace(/\s+/gu, ' ').trim(); return [...flat].length > max ? `${[...flat].slice(0, max - 1).join('')}…` : flat; };
+
 export async function listPodProposals(db: Db, groupId: string) {
   const proposals = await db.select().from(podProposals).where(eq(podProposals.groupId, groupId)).orderBy(asc(podProposals.proposedAt), asc(podProposals.id));
   const members = proposals.length ? await db.select().from(podProposalMembers).where(inArray(podProposalMembers.proposalId, proposals.map((p) => p.id))) : [];
@@ -199,12 +203,50 @@ export async function listPodProposals(db: Db, groupId: string) {
       city: optIns.find((o) => o.profileId === id)?.city ?? null,
     })),
   });
+  /* WHY THESE PEOPLE (audit 2026-12-23 finding 12): the organizer approved
+     pods blind, from save counts. Each proposal now carries the words two
+     or more of its members put in the cohort that few others did (weighted
+     as who-else weighs them), and up to three of those members' cohort saves
+     that hold them. Only placements in this cohort are read, which every
+     member of it can already read in the cohort's field. */
+  const field = proposals.length ? await db.execute(sql`
+    SELECT gi.profile_id, gi.inspiration_id, i.text FROM group_inspirations gi
+    JOIN inspirations i ON i.id = gi.inspiration_id AND i.profile_id = gi.profile_id
+    WHERE gi.group_id = ${groupId}
+    ORDER BY gi.created_at, gi.inspiration_id`) as unknown as Array<{ profile_id: string; inspiration_id: string; text: string | null }> : [];
+  const wordsOf = new Map<string, Set<string>>();
+  for (const row of field) {
+    const held = wordsOf.get(row.profile_id) ?? new Set<string>();
+    for (const word of wordsIn(row.text ?? '')) held.add(word);
+    wordsOf.set(row.profile_id, held);
+  }
+  const holders = new Map<string, number>();
+  for (const held of wordsOf.values()) for (const word of held) holders.set(word, (holders.get(word) ?? 0) + 1);
+  const whyOf = (ids: string[]) => {
+    const inPod = new Map<string, number>();
+    for (const id of ids) for (const word of wordsOf.get(id) ?? []) inPod.set(word, (inPod.get(word) ?? 0) + 1);
+    const words = [...inPod].filter(([, n]) => n >= 2)
+      .map(([word, n]) => ({ word, score: n * rareWeight(holders.get(word) ?? n, wordsOf.size) }))
+      .filter((row) => row.score > 0)
+      .sort((a, b) => b.score - a.score || a.word.localeCompare(b.word))
+      .slice(0, POD_WHY_WORDS).map((row) => row.word);
+    const saves: Array<{ profileId: string; inspirationId: string; text: string }> = [];
+    for (const word of words) {
+      for (const row of field) {
+        if (saves.length >= POD_WHY_SAVES) break;
+        if (!ids.includes(row.profile_id) || saves.some((s) => s.profileId === row.profile_id || s.inspirationId === row.inspiration_id)) continue;
+        if (wordsIn(row.text ?? '').has(word)) saves.push({ profileId: row.profile_id, inspirationId: row.inspiration_id, text: clip(row.text ?? '', 140) });
+      }
+    }
+    return { words, saves };
+  };
   const names = await namesOf(db, [...new Set([...members.map((m) => m.profileId), ...optIns.map((o) => o.profileId)])]);
   const person = (id: string): PodPerson & { city: string | null } => ({ profileId: id, name: names.get(id) ?? '', hue: hueOf(id), city: optIns.find((o) => o.profileId === id)?.city ?? null });
   const inSome = new Set(members.filter((m) => proposals.find((p) => p.id === m.proposalId)?.status !== 'rejected').map((m) => m.profileId));
   return {
     proposals: proposals.map((p) => ({
-      id: p.id, status: p.status, line: p.line, trace: traceOf(p.trace, members.filter((m) => m.proposalId === p.id).map((m) => m.profileId)), proposedAt: p.proposedAt.toISOString(), decidedAt: p.decidedAt?.toISOString() ?? null,
+      id: p.id, status: p.status, line: p.line, trace: traceOf(p.trace, members.filter((m) => m.proposalId === p.id).map((m) => m.profileId)),
+      why: whyOf(members.filter((m) => m.proposalId === p.id).map((m) => m.profileId)), proposedAt: p.proposedAt.toISOString(), decidedAt: p.decidedAt?.toISOString() ?? null,
       members: members.filter((m) => m.proposalId === p.id).map((m) => person(m.profileId)).sort((a, b) => a.name.localeCompare(b.name, 'ko')),
     })),
     /** Said yes, in no proposal that stands. */

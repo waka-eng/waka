@@ -53,6 +53,17 @@ function PodProposal({ proposal, waiting, locale, onDecide }: {
           </li>
         ))}
       </ul>
+      {proposal.why?.words.length ? (
+        <div className="waka-console-why" data-why>
+          <span className="waka-became-what">{say("consoleWhy")}</span>
+          <p className="waka-cohort-saver" data-why-words>{proposal.why.words.map((word) => <span key={word} lang={textLang(word)}>{word}</span>)}</p>
+          <ul className="waka-console-list">
+            {proposal.why.saves.map((row) => (
+              <li key={row.inspirationId} data-why-save lang={textLang(row.text)}>{row.text}<span className="waka-cohort-saver"> · {proposal.members.find((m) => m.profileId === row.profileId)?.name ?? ""}</span></li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {decided ? (
         <p className="waka-cohort-saver" data-decided>{say(proposal.status === "approved" ? "consoleApproved" : "consoleRejected")}{proposal.line ? ` · ${proposal.line}` : ""}</p>
       ) : (

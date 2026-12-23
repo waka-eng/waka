@@ -2266,6 +2266,8 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-console-counts { margin: 0; display: grid; gap: var(--sp-6); grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); }
 .waka-console-counts > div { display: flex; gap: var(--sp-6); color: var(--ink-soft); }
 .waka-console-counts dd { margin: 0; color: var(--ink); }
+.waka-console-why { display: grid; gap: var(--sp-6); }
+.waka-console-why [data-why-words] { display: flex; flex-wrap: wrap; gap: var(--sp-6) var(--sp-12); margin: 0; color: var(--ink); }
 .waka-became-theme--emerging { opacity: 0.72; }
 
 .waka-over-retry,

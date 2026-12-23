@@ -163,6 +163,28 @@ it('proposals hold only the students who said yes, and read only what they put i
   expect(standing).toMatchObject({ optedIn: true, pod: null });
 });
 
+it('each proposal says why: words two of its members put in the cohort that few others did, and their saves holding them, never a private save', async () => {
+  const { organizer, cohort, people } = await eight();
+  /* two yes-sayers kept a rare thing in the cohort; one also kept it privately; an outsider kept it in the cohort */
+  for (const [k, person] of [people[0]!, people[3]!].entries()) {
+    const id = await save(person, k ? 'Brix meter 당도계로 수확량 예측' : '당도계 brix meter on the farm');
+    expect((await appFor(person).request(`/api/inspirations/${id}/groups/${cohort.id}`, put({}))).status).toBe(200);
+  }
+  await save(people[1]!, '비밀 SECRET 당도계 brix meter');
+  const outside = await save(people[7]!, 'OUTSIDER 당도계 brix meter');
+  expect((await appFor(people[7]!).request(`/api/inspirations/${outside}/groups/${cohort.id}`, put({}))).status).toBe(200);
+
+  const body = await (await appFor(organizer).request(`/api/groups/${cohort.id}/pod-proposals`, json({}))).json() as Proposals & { proposals: Array<{ why: { words: string[]; saves: Array<{ profileId: string; text: string }> } }> };
+  const why = body.proposals[0]!.why;
+  expect(why.words).toEqual(expect.arrayContaining(['당도계', 'brix', 'meter']));
+  expect(why.words).not.toContain('small');
+  expect(why.saves.map((s) => s.profileId).sort()).toEqual([people[0]!.profileId, people[3]!.profileId].sort());
+  const text = JSON.stringify(body);
+  expect(text).not.toContain('SECRET');
+  expect(text).not.toContain('OUTSIDER');
+  expect(text).not.toContain('PRIVATE');
+});
+
 it('the organizer approves with an edit; the pod is seated and each member sees it by name; only yes-sayers may be added', async () => {
   const { organizer, cohort, people } = await eight();
   const { proposals } = await (await appFor(organizer).request(`/api/groups/${cohort.id}/pod-proposals`, json({}))).json() as Proposals;
