@@ -20,17 +20,18 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 type Reading = { id: string; body: string; writtenAt: string; saves: Array<{ id: string; text: string }>; verdict: string | null; novelty: string | null; newer: boolean };
-const server = vi.hoisted(() => ({ reading: null as Reading | null, outcome: 'written', asks: 0, answers: [] as Array<[string, string, string | null]> }));
+const server = vi.hoisted(() => ({ reading: null as Reading | null, outcome: 'asked', queued: false, asks: 0, answers: [] as Array<[string, string, string | null]> }));
 const written = (): Reading => ({ id: 'w-1', body: '이번 주 저장은 당도계와 yield forecast 쪽으로 돌아와요', writtenAt: '2027-01-25T12:00:00Z',
   saves: [{ id: 's-1', text: '밭마다 센서를 달아 당도계 숫자를 모으고 싶다' }, { id: 's-2', text: 'a yield forecast must be simple enough for a farmer' }],
   verdict: null, novelty: null, newer: false });
 vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/cohorts')>(),
   getWhoElse: async () => [{ profileId: 'p-b', name: '학생 B', hue: 120 }],
-  readWeekReading: async () => server.reading,
+  /* The queue's job: the reading lands on the first read after the ask. */
+  readWeekReading: async () => { if (server.queued) { server.queued = false; server.reading = written(); } return server.reading; },
   askWeekReading: async () => {
     server.asks += 1;
-    if (server.outcome === 'written') server.reading = written();
+    if (server.outcome === 'asked') server.queued = true;
     return { outcome: server.outcome, reading: server.reading };
   },
   answerWeekReading: async (_cohort: string, id: string, verdict: string, novelty: string | null) => {
@@ -53,14 +54,16 @@ const scope = { accountId: 'account-a', profileId: 'profile-a' };
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  localStorage.clear(); server.reading = null; server.outcome = 'written'; server.asks = 0; server.answers = [];
+  localStorage.clear(); server.reading = null; server.outcome = 'asked'; server.queued = false; server.asks = 0; server.answers = [];
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
 
 const settle = async () => { for (let i = 0; i < 20; i += 1) await act(async () => { await Promise.resolve(); }); };
 const open = async (lastSaveId: string | null = 'save-1') => { await act(async () => root.render(<BackToYou scope={scope} locale="ko-KR" lastSaveId={lastSaveId} cohortId="c-1" />)); await settle(); };
-const press = async (name: string) => { await act(async () => host.querySelector<HTMLButtonElement>(`[data-act="${name}"]`)!.click()); await settle(); };
+const press = async (name: string) => { await act(async () => host.querySelector<HTMLButtonElement>(`[data-act="${name}"]`)!.click()); await settle(); await wait(3_100); await settle(); };
+/* The week reading is written by the queue: Back to you looks again after a pause. */
+const wait = (ms: number) => act(async () => { await new Promise((done) => setTimeout(done, ms)); });
 const line = () => host.querySelector('[data-reading] .waka-back-reading-line')?.textContent;
 
 it('the last save\'s line and who else, then the week read on request, with its saves; Yes, then known or new', async () => {
