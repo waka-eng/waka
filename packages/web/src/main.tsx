@@ -24,6 +24,7 @@
  * the shared page layout primitives.
  */
 
+import { WeekOutboxFlush } from "./components/WeekOutboxFlush";
 import React, { Suspense, lazy } from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
@@ -108,6 +109,8 @@ const HomePage = lazy(() => import("./pages/Home"));
 const Days = lazy(() => import("./pages/Days").then(module => ({ default: module.Days })));
 const OnboardingPage = lazy(() => import("./pages/Onboarding"));
 const JoinCohort = lazy(() => import("./pages/JoinCohort"));
+const Week = lazy(() => import("./pages/Week"));
+const CohortConsole = lazy(() => import("./pages/CohortConsole"));
 const WelcomePage = lazy(() => import("./components/onboarding/Welcome").then((module) => ({ default: module.Welcome })));
 const PublicProfilePage = lazy(() => import("./pages/PublicProfile"));
 const LegalDocument = lazy(() => import("./pages/LegalDocument"));
@@ -206,6 +209,7 @@ if (returnPageAttempt() !== null) {
       */}
       <AuthProvider>
         <MobileShell />
+        <WeekOutboxFlush />
         <ArchiveRecordingBoundary>
         <Routes>
           {MobileChecks && <Route path="/mobile-check" element={<Suspense fallback={null}><MobileChecks /></Suspense>} />}
@@ -253,6 +257,9 @@ if (returnPageAttempt() !== null) {
               redirect. */}
           <Route path="/inspirations" element={<Navigate to="/?open=saves" replace />} />
           <Route path="/principles" element={<Navigate to="/?open=principles" replace />} />
+          {/* The week, on a phone (goal `the-week-comes-home`, E): cohort members only; anyone else is sent home. */}
+          <Route path="/cohort-console" element={<RequireAuth cohortPlace><SurfaceBoundary surface="the cohort console"><Suspense fallback={<LoadingHome />}><CohortConsole /></Suspense></SurfaceBoundary></RequireAuth>} />
+          <Route path="/week" element={<RequireAuth cohortPlace><SurfaceBoundary surface="the week"><Suspense fallback={<LoadingHome />}><Week /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/days" element={<RequireAuth><SurfaceBoundary surface="your days"><Suspense fallback={<LoadingHome />}><Days /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/:handle" element={<SurfaceBoundary surface="a public page"><Suspense fallback={<LoadingHome />}><PublicProfilePage /></Suspense></SurfaceBoundary>} />
           <Route path="/onboarding" element={<SurfaceBoundary surface="onboarding"><OnboardingRoute /></SurfaceBoundary>} />

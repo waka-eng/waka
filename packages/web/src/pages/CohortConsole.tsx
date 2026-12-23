@@ -1,0 +1,273 @@
+/**
+ * ═══ THE ORGANIZER'S CONSOLE (goal `the-week-comes-home`, task G1) ════════
+ *
+ * One page for the person who runs the week, at its own route, for the
+ * organizer's seat only (anyone else is told so and shown nothing):
+ *
+ *   - make the cohort, and copy the link students join by;
+ *   - enter and change the week's talks, on the cohort's clock;
+ *   - see who joined and said yes to the notice, by name, with none of their
+ *     words, and the counts the goal's gates read;
+ *   - ask for pod proposals, read each one's trace (which cohort saves it
+ *     read, the talks, the city), and approve (changing members or writing
+ *     the pod's line), or reject.
+ *
+ * Gate (goal Phase 4c): the founder sets up the January schedule and reads
+ * join and consent status without a database query.
+ */
+import { useCallback, useEffect, useState } from "react";
+
+import {
+  createCohort, decidePodProposal, listCohortMoments, listMyCohorts, proposePods, readCohortRoster, readMeetingTotals, readPodReview, readReadingTotals, replaceCohortMoments, suggestMeetings, writePodSteps,
+  type ApiCohortRoster, type ApiMeetingTotals, type ApiReadingTotals, type ApiPodProposal, type ApiPodReview,
+} from "../lib/api/cohorts";
+import { ApiError } from "../lib/api/http";
+import { useAuth } from "../lib/auth-context";
+import { readStoredLocale, t, type SupportedLocale } from "../lib/i18n";
+import { textLang } from "../lib/text-lang";
+import { instantOfWallTime, wallTimeIn } from "../lib/words";
+
+interface TalkRow { id?: string; title: string; speaker: string; starts: string; ends: string }
+
+function PodProposal({ proposal, waiting, locale, onDecide }: {
+  proposal: ApiPodProposal; waiting: ApiPodReview["waiting"]; locale: SupportedLocale;
+  onDecide: (decision: { approve: boolean; line?: string | null; members?: string[] }) => Promise<void>;
+}) {
+  const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  const [members, setMembers] = useState(proposal.members);
+  const [line, setLine] = useState(proposal.line ?? "");
+  const read = new Map(proposal.trace.members.map((m) => [m.profileId, m]));
+  const decided = proposal.status !== "proposed";
+  return (
+    <li className="waka-console-pod" data-proposal={proposal.id} data-status={proposal.status}>
+      <ul className="waka-console-list">
+        {members.map((person) => (
+          <li key={person.profileId} className="waka-console-row">
+            <span lang={textLang(person.name)}>{person.name}</span>
+            {person.city ? <span className="waka-cohort-saver" lang={textLang(person.city)}>{person.city}</span> : null}
+            <span className="waka-cohort-saver" data-read>{say("consoleRead")} {read.get(person.profileId)?.cohortSaves.length ?? 0}</span>
+            {decided ? null : (
+              <button type="button" className="waka-back-act" data-act="take-member-out"
+                onClick={() => setMembers((now) => now.filter((m) => m.profileId !== person.profileId))}>{say("consoleRemoveMember")}</button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {proposal.why?.words.length ? (
+        <div className="waka-console-why" data-why>
+          <span className="waka-became-what">{say("consoleWhy")}</span>
+          <p className="waka-cohort-saver" data-why-words>{proposal.why.words.map((word) => <span key={word} lang={textLang(word)}>{word}</span>)}</p>
+          <ul className="waka-console-list">
+            {proposal.why.saves.map((row) => (
+              <li key={row.inspirationId} data-why-save lang={textLang(row.text)}>{row.text}<span className="waka-cohort-saver"> · {proposal.members.find((m) => m.profileId === row.profileId)?.name ?? ""}</span></li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {decided ? (
+        <p className="waka-cohort-saver" data-decided>{say(proposal.status === "approved" ? "consoleApproved" : "consoleRejected")}{proposal.line ? ` · ${proposal.line}` : ""}</p>
+      ) : (
+        <>
+          {waiting.length ? (
+            <div className="waka-console-row">
+              {waiting.filter((person) => !members.some((m) => m.profileId === person.profileId)).map((person) => (
+                <button key={person.profileId} type="button" className="waka-back-act" data-act="add-member" lang={textLang(person.name)}
+                  onClick={() => setMembers((now) => [...now, person])}>{say("consoleAddMember")} {person.name}</button>
+              ))}
+            </div>
+          ) : null}
+          <input className="field-input" value={line} maxLength={200} aria-label={say("consoleLine")} placeholder={say("consoleLine")} lang={textLang(line)}
+            onChange={(event) => setLine(event.target.value)} />
+          <div className="waka-console-row">
+            <button type="button" className="waka-back-act" data-act="approve"
+              onClick={() => void onDecide({ approve: true, line: line.trim() || null, members: members.map((m) => m.profileId) })}>{say("consoleApprove")}</button>
+            <button type="button" className="waka-back-act" data-act="reject" onClick={() => void onDecide({ approve: false })}>{say("consoleReject")}</button>
+          </div>
+        </>
+      )}
+    </li>
+  );
+}
+
+export default function CohortConsole() {
+  const { profile } = useAuth();
+  const locale: SupportedLocale = profile?.preferredLocale ?? readStoredLocale();
+  const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  const [state, setState] = useState<"asking" | "none" | "not-organizer" | "in">("asking");
+  const [cohortId, setCohortId] = useState<string | null>(null);
+  const [roster, setRoster] = useState<ApiCohortRoster | null>(null);
+  const [meetings, setMeetings] = useState<ApiMeetingTotals | null>(null);
+  const [meetSaid, setMeetSaid] = useState(false);
+  const [readings, setReadings] = useState<ApiReadingTotals | null>(null);
+  const [review, setReview] = useState<ApiPodReview | null>(null);
+  const [talks, setTalks] = useState<TalkRow[]>([]);
+  const [said, setSaid] = useState<"" | "saved" | "held" | "not-saved">("");
+  const [podSaid, setPodSaid] = useState(false);
+  const [stepSaid, setStepSaid] = useState<"" | "written" | "none">("");
+  const [made, setMade] = useState({ name: "", timezone: "Asia/Seoul" });
+  const timezone = roster?.timezone || "Asia/Seoul";
+
+  const load = useCallback(async (id: string) => {
+    const [read, pods, moments] = await Promise.all([readCohortRoster(id), readPodReview(id), listCohortMoments(id)]);
+    setRoster(read); setReview(pods);
+    setMeetings(await readMeetingTotals(id).catch(() => null));
+    setReadings(await readReadingTotals(id).catch(() => null));
+    const zone = read.timezone || "Asia/Seoul";
+    setTalks(moments.map((m) => ({ id: m.id, title: m.title, speaker: m.speaker ?? "", starts: wallTimeIn(Date.parse(m.startsAt), zone), ends: wallTimeIn(Date.parse(m.endsAt), zone) })));
+  }, []);
+
+  useEffect(() => {
+    void (async () => {
+      const cohorts = await listMyCohorts();
+      const mine = cohorts.find((cohort) => cohort.role === "owner");
+      if (!mine) { setState(cohorts.length ? "not-organizer" : "none"); return; }
+      setCohortId(mine.id); setState("in");
+      await load(mine.id);
+    })().catch(() => setState("not-organizer"));
+  }, [load]);
+
+  const make = async () => {
+    try {
+      const { cohort } = await createCohort(made.name.trim(), made.timezone.trim());
+      setCohortId(cohort.id); setState("in"); await load(cohort.id);
+    } catch { setState("not-organizer"); }
+  };
+  /* A talk is sent only whole: a title, and a start before its end on the
+     cohort's clock. Anything less is not sent, and the schedule is not
+     saved, rather than a blank title quietly removing a talk. Removing is
+     its own press. */
+  const keepSchedule = async () => {
+    if (!cohortId) return;
+    const moments = talks.map((talk) => ({
+      ...(talk.id ? { id: talk.id } : {}), title: talk.title.trim(), speaker: talk.speaker.trim() || null,
+      starts: instantOfWallTime(talk.starts, timezone), ends: instantOfWallTime(talk.ends, timezone),
+    }));
+    if (moments.some((m) => !m.title || !Number.isFinite(m.starts) || !Number.isFinite(m.ends) || m.ends <= m.starts)) { setSaid("not-saved"); return; }
+    try {
+      await replaceCohortMoments(cohortId, moments.map(({ starts, ends, ...m }) => ({ ...m, startsAt: new Date(starts).toISOString(), endsAt: new Date(ends).toISOString() })));
+      await load(cohortId); setSaid("saved");
+    } catch (error) { setSaid(error instanceof ApiError && error.status === 409 ? "held" : "not-saved"); }
+  };
+  const edit = (at: number, change: Partial<TalkRow>) => setTalks((now) => now.map((talk, i) => (i === at ? { ...talk, ...change } : talk)));
+  const decide = async (proposalId: string, decision: { approve: boolean; line?: string | null; members?: string[] }) => {
+    if (!cohortId) return;
+    try { setReview(await decidePodProposal(cohortId, proposalId, decision)); setRoster(await readCohortRoster(cohortId)); setPodSaid(false); }
+    catch { setPodSaid(true); /* the proposal stays as it was, and says so */ }
+  };
+
+  if (state === "asking") return <main className="waka-console" data-console />;
+  if (state === "not-organizer") return <main className="waka-console" data-console><p className="waka-cohort-saver">{say("consoleNotOrganizer")}</p></main>;
+  if (state === "none") {
+    return (
+      <main className="waka-console" data-console>
+        <h1 className="waka-console-title">{say("consoleMake")}</h1>
+        <input className="field-input" value={made.name} aria-label={say("consoleName")} placeholder={say("consoleName")} lang={textLang(made.name)}
+          onChange={(event) => setMade({ ...made, name: event.target.value })} />
+        <input className="field-input" value={made.timezone} aria-label={say("consoleTimezone")} placeholder={say("consoleTimezone")}
+          onChange={(event) => setMade({ ...made, timezone: event.target.value })} />
+        <button type="button" className="waka-back-act" data-act="make" disabled={!made.name.trim()} onClick={() => void make()}>{say("consoleMake")}</button>
+      </main>
+    );
+  }
+  const link = roster?.joinCode ? `${window.location.origin}/join/${roster.joinCode}` : "";
+  return (
+    <main className="waka-console" data-console>
+      <h1 className="waka-console-title" lang={textLang(roster?.name ?? "")}>{roster?.name ?? say("consoleTitle")}</h1>
+      {link ? (
+        <section className="waka-console-part" data-link>
+          <span className="waka-became-what">{say("consoleLink")}</span>
+          <input className="field-input" readOnly value={link} aria-label={say("consoleLink")} onFocus={(event) => event.currentTarget.select()} />
+        </section>
+      ) : null}
+
+      <section className="waka-console-part" data-schedule>
+        <span className="waka-became-what">{say("consoleSchedule")} · {timezone}</span>
+        {talks.map((talk, at) => (
+          <div key={talk.id ?? `new-${at}`} className="waka-console-talk" data-talk>
+            <input className="field-input" value={talk.title} aria-label={say("consoleTalkTitle")} placeholder={say("consoleTalkTitle")} lang={textLang(talk.title)}
+              onChange={(event) => edit(at, { title: event.target.value })} />
+            <input className="field-input" value={talk.speaker} aria-label={say("consoleSpeaker")} placeholder={say("consoleSpeaker")} lang={textLang(talk.speaker)}
+              onChange={(event) => edit(at, { speaker: event.target.value })} />
+            <input className="field-input" type="datetime-local" value={talk.starts} aria-label={say("consoleStarts")} onChange={(event) => edit(at, { starts: event.target.value })} />
+            <input className="field-input" type="datetime-local" value={talk.ends} aria-label={say("consoleEnds")} onChange={(event) => edit(at, { ends: event.target.value })} />
+            <button type="button" className="waka-back-act" data-act="remove-talk" onClick={() => setTalks((now) => now.filter((_, i) => i !== at))}>{say("consoleRemoveTalk")}</button>
+          </div>
+        ))}
+        <div className="waka-console-row">
+          <button type="button" className="waka-back-act" data-act="add-talk"
+            onClick={() => setTalks((now) => {
+              const from = instantOfWallTime(now.at(-1)?.ends ?? "", timezone);
+              const starts = Number.isFinite(from) ? from : Date.now();
+              return [...now, { title: "", speaker: "", starts: wallTimeIn(starts, timezone), ends: wallTimeIn(starts + 3_600_000, timezone) }];
+            })}>{say("consoleAddTalk")}</button>
+          <button type="button" className="waka-back-act" data-act="keep-schedule" onClick={() => void keepSchedule()}>{say("consoleSaveSchedule")}</button>
+        </div>
+        {said ? <p className="waka-cohort-saver" role="status" data-schedule-said>{say(said === "saved" ? "consoleScheduleSaved" : said === "held" ? "consoleScheduleHeld" : "consoleScheduleNotSaved")}</p> : null}
+      </section>
+
+      {roster ? (
+        <section className="waka-console-part" data-roster>
+          <span className="waka-became-what">{say("consolePeople")}</span>
+          <ul className="waka-console-list">
+            {roster.people.filter((person) => !person.organizer).map((person) => (
+              <li key={person.profileId} className="waka-console-row" data-person>
+                <span lang={textLang(person.name)}>{person.name}</span>
+                {person.consent ? <span className="waka-cohort-saver" data-consented>{say("consoleConsented")} · {person.consent.version}</span> : null}
+                {person.podYes ? <span className="waka-cohort-saver" data-pod-yes>{say("consolePodYes")}</span> : null}
+              </li>
+            ))}
+          </ul>
+          <span className="waka-became-what">{say("consoleCounts")}</span>
+          <dl className="waka-console-counts" data-counts>
+            {Object.entries(roster.counts).map(([name, value]) => (<div key={name}><dt>{name}</dt><dd>{value}</dd></div>))}
+          </dl>
+        </section>
+      ) : null}
+
+      {readings ? (
+        <section className="waka-console-part" data-reading-totals>
+          <span className="waka-became-what">{say("consoleReadings")}</span>
+          <dl className="waka-console-counts">
+            {Object.entries(readings).map(([name, value]) => (<div key={name}><dt>{name}</dt><dd>{value}</dd></div>))}
+          </dl>
+        </section>
+      ) : null}
+
+      {roster ? (
+        <section className="waka-console-part" data-meetings>
+          <span className="waka-became-what">{say("consoleMeetings")}</span>
+          <button type="button" className="waka-back-act" data-act="suggest-meetings" onClick={() => void (async () => { if (cohortId) { const round = await suggestMeetings(cohortId); setMeetings(round.totals); setMeetSaid(round.suggested === 0); } })().catch(() => setMeetSaid(true))}>{say("consoleMeetSuggest")}</button>
+          {meetSaid ? <p className="waka-cohort-saver" role="status" data-meet-said>{say("consoleMeetNotChanged")}</p> : null}
+          {meetings ? (
+            <dl className="waka-console-counts" data-meeting-totals>
+              {Object.entries(meetings).map(([name, value]) => (<div key={name}><dt>{name}</dt><dd>{value}</dd></div>))}
+            </dl>
+          ) : null}
+        </section>
+      ) : null}
+
+      {review ? (
+        <section className="waka-console-part" data-pods>
+          <span className="waka-became-what">{say("consolePods")}</span>
+          <button type="button" className="waka-back-act" data-act="propose" onClick={() => void (async () => { if (cohortId) { setReview(await proposePods(cohortId)); setPodSaid(false); } })().catch(() => setPodSaid(true))}>{say("consolePropose")}</button>
+          {podSaid ? <p className="waka-cohort-saver" role="status" data-pod-said>{say("consolePodNotChanged")}</p> : null}
+          <button type="button" className="waka-back-act" data-act="write-steps" onClick={() => void (async () => { if (cohortId) { const made = await writePodSteps(cohortId); setStepSaid(made.written ? "written" : "none"); } })().catch(() => setStepSaid("none"))}>{say("consoleStepsWrite")}</button>
+          {stepSaid ? <p className="waka-cohort-saver" role="status" data-steps-said>{say(stepSaid === "written" ? "consoleStepsWritten" : "consoleStepsNone")}</p> : null}
+          <ul className="waka-console-list">
+            {review.proposals.filter((p) => p.status !== "rejected").map((proposal) => (
+              <PodProposal key={`${proposal.id}-${proposal.status}`} proposal={proposal} waiting={review.waiting} locale={locale} onDecide={(decision) => decide(proposal.id, decision)} />
+            ))}
+          </ul>
+          {review.waiting.length ? (
+            <>
+              <span className="waka-became-what">{say("consoleWaiting")}</span>
+              <ul className="waka-console-list" data-waiting>
+                {review.waiting.map((person) => <li key={person.profileId} lang={textLang(person.name)}>{person.name}</li>)}
+              </ul>
+            </>
+          ) : null}
+        </section>
+      ) : null}
+    </main>
+  );
+}

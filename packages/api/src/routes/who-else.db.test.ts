@@ -1,0 +1,300 @@
+/**
+ * Who else kept this (task D2), proved on what the door RETURNS and on the
+ * one statement it runs. Two students keep the same moment and each reads the
+ * other's name; a third who kept the same link, a fourth whose save is close
+ * in meaning and a fifth who kept the same thing PRIVATELY: the fifth is
+ * never named, by moment, link or meaning. A private save asks nobody.
+ * What the whole hall kept names no one; what few kept names them, and which
+ * few are shown is a draw fixed per pair, never the alphabet.
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6): `requireAuth` only, by injecting the
+ * session, as in `cohorts.db.test.ts`. The database is real (every
+ * migration, the real composite keys); it is wrapped only to RECORD each
+ * statement `readWhoElse` runs, so the test can hold the SQL to its shape:
+ * each starts from `group_inspirations` and none reads `inspirations`, the
+ * table a private save lives in. Saves and names mix Korean and English.
+ */
+import { Hono, type MiddlewareHandler } from 'hono';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { PgDialect } from 'drizzle-orm/pg-core';
+
+import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
+import { COHORT_NOTICE_VERSION } from '../lib/cohort-notice.js';
+import type { AuthEnv } from '../lib/middleware.js';
+import type { AuthenticatedSession } from '../lib/session.js';
+import { WHO_ELSE_LIMIT } from '../lib/who-else.js';
+import { createCohortPlacementRoutes, createCohortRoutes } from './cohorts.js';
+
+const statements: string[] = [];
+const dialect = new PgDialect();
+let recording: unknown;
+
+let t: TestDatabase;
+let seq = 0;
+let flagOn = true;
+const ORGANIZER = 'organizer@example.test';
+const MIXED = '서울 talk에서: 작은 팀이 big company보다 빨리 배운다 🌱';
+const PRIVATE = '비공개 private: 아무도 보면 안 돼요';
+
+interface Person { profileId: string; accountId: string; session: AuthenticatedSession }
+
+async function seedPerson(name: string, opts: { email?: string; type?: 'human' | 'agent'; locale?: 'en-US' | 'ko-KR'; verified?: boolean } = {}): Promise<Person> {
+  seq += 1;
+  const email = opts.email ?? `cohort-${seq}@example.test`;
+  const type = opts.type ?? 'human';
+  const [account] = await t.sql`INSERT INTO accounts (email, email_verified_at) VALUES (${email}, ${opts.verified ? new Date().toISOString() : null}) RETURNING id`;
+  const [profile] = await t.sql`INSERT INTO profiles (account_id, type, name) VALUES (${account!.id}, ${type}, ${name}) RETURNING id`;
+  const [sessionRow] = await t.sql`INSERT INTO sessions (profile_id, token_hash, expires_at)
+    VALUES (${profile!.id}, ${`cohort-hash-${seq}`}, now() + interval '1 hour') RETURNING id`;
+  return {
+    profileId: profile!.id as string,
+    accountId: account!.id as string,
+    session: {
+      sessionId: sessionRow!.id as string,
+      account: { id: account!.id as string, email },
+      profile: { id: profile!.id as string, accountId: account!.id as string, type, name, preferredLocale: opts.locale ?? 'ko-KR' },
+    },
+  };
+}
+
+function appFor(person: Person | null): Hono<AuthEnv> {
+  const auth: MiddlewareHandler<AuthEnv> = async (c, next) => {
+    if (!person) return c.json({ error: 'Authentication required' }, 401);
+    c.set('session', person.session);
+    await next();
+  };
+  const deps = { getDatabase: () => recording as never, authMiddleware: auth, available: () => flagOn, mayOrganize: (email: string) => email === ORGANIZER };
+  const app = new Hono<AuthEnv>();
+  app.route('/api/inspirations', createCohortPlacementRoutes(deps));
+  app.route('/api/groups', createCohortRoutes(deps));
+  return app;
+}
+
+const json = (body: unknown) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+const put = (body: unknown) => ({ ...json(body), method: 'PUT' });
+
+async function save(person: Person, text: string) {
+  const [row] = await t.sql`INSERT INTO inspirations (profile_id, text) VALUES (${person.profileId}, ${text}) RETURNING id`;
+  return row!.id as string;
+}
+
+/** Organizer makes a cohort with one moment; returns its id, code and moment. */
+async function setUp() {
+  const organizer = await seedPerson('Organizer', { email: ORGANIZER, verified: true });
+  const made = await appFor(organizer).request('/api/groups', json({ name: 'SNUTI 2027 서울', timezone: 'Asia/Seoul' }));
+  expect(made.status).toBe(201);
+  const { cohort } = await made.json() as { cohort: { id: string; joinCode: string } };
+  const scheduled = await appFor(organizer).request(`/api/groups/${cohort.id}/moments`, put({ moments: [
+    { title: '첫 talk: Founders', speaker: 'Host', startsAt: '2027-01-24T10:00:00+09:00', endsAt: '2027-01-24T11:00:00+09:00' },
+  ] }));
+  expect(scheduled.status).toBe(200);
+  const { moments } = await scheduled.json() as { moments: { id: string }[] };
+  return { organizer, cohort, momentId: moments[0]!.id };
+}
+
+async function join(person: Person, code: string) {
+  return appFor(person).request('/api/groups/join', json({ code, noticeVersion: COHORT_NOTICE_VERSION }));
+}
+
+async function link(person: Person, inspirationId: string, url: string) {
+  await t.sql`INSERT INTO attachments (profile_id, inspiration_id, type, url) VALUES (${person.profileId}, ${inspirationId}, 'link', ${url})`;
+}
+async function vector(person: Person, inspirationId: string, embedding: number[]) {
+  await t.sql`INSERT INTO inspiration_embeddings (profile_id, inspiration_id, model, input_scope, dimensions, input_hash, embedding)
+    VALUES (${person.profileId}, ${inspirationId}, 'test-embed', 'personal', ${embedding.length}, ${`h-${Math.random()}`}, ${JSON.stringify(embedding)}::jsonb)`;
+}
+const keep = (person: Person, inspirationId: string, groupId: string, momentId?: string) =>
+  appFor(person).request(`/api/inspirations/${inspirationId}/groups/${groupId}`, put(momentId ? { momentId } : {}));
+async function whoElse(person: Person, inspirationId: string) {
+  const res = await appFor(person).request(`/api/inspirations/${inspirationId}/who-else`);
+  return { status: res.status, body: await res.json() as { people: { profileId: string; name: string; hue: number }[] } };
+}
+
+beforeAll(async () => {
+  t = await createTestDatabase();
+  recording = new Proxy(t.db as object, {
+    get(target, key, receiver) {
+      if (key !== 'execute') return Reflect.get(target, key, receiver);
+      return (query: Parameters<PgDialect['sqlToQuery']>[0]) => {
+        statements.push(dialect.sqlToQuery(query).sql);
+        return (target as { execute: (q: unknown) => unknown }).execute(query);
+      };
+    },
+  });
+});
+afterAll(async () => { await t?.cleanup(); });
+beforeEach(async () => { await t.truncateAll(); flagOn = true; statements.length = 0; });
+
+/** One cohort, one moment, five students; who kept what. */
+async function week() {
+  const { cohort, momentId } = await setUp();
+  const a = await seedPerson('지민 Jimin'); const b = await seedPerson('Ben 벤'); const c = await seedPerson('Chloe');
+  const d = await seedPerson('도윤'); const e = await seedPerson('Eve 이브');
+  for (const p of [a, b, c, d, e]) expect((await join(p, cohort.joinCode)).status).toBe(200);
+  const URL = 'https://Example.com/talks/founders?utm_source=kakao';
+  const aSave = await save(a, `${MIXED} (A)`); await link(a, aSave, URL); await vector(a, aSave, [1, 0, 0]);
+  const bSave = await save(b, `${MIXED} (B)`);
+  const cSave = await save(c, 'Chloe: same talk, 링크만'); await link(c, cSave, 'https://example.com/talks/founders');
+  const dSave = await save(d, '도윤: 같은 생각 close in meaning'); await vector(d, dSave, [0.95, 0.31, 0]);
+  /* E kept the same moment's link and meaning, and kept it PRIVATE */
+  const eSave = await save(e, PRIVATE); await link(e, eSave, URL); await vector(e, eSave, [1, 0, 0]);
+  /* a classmate far in meaning, in the cohort with no moment and no link */
+  const far = await seedPerson('Far 멀리'); expect((await join(far, cohort.joinCode)).status).toBe(200);
+  const farSave = await save(far, 'unrelated 다른 이야기'); await vector(far, farSave, [0, 0, 1]);
+  expect((await keep(a, aSave, cohort.id, momentId)).status).toBe(200);
+  expect((await keep(b, bSave, cohort.id, momentId)).status).toBe(200);
+  expect((await keep(c, cSave, cohort.id)).status).toBe(200);
+  expect((await keep(d, dSave, cohort.id)).status).toBe(200);
+  expect((await keep(far, farSave, cohort.id)).status).toBe(200);
+  return { cohort, momentId, a, b, c, d, e, far, aSave, bSave, eSave };
+}
+
+describe('who else kept this', () => {
+  /* Gate D asks for three runs; each run is a fresh database and a fresh week. */
+  for (const run of [1, 2, 3]) {
+    it(`run ${run}: the same moment names each other; link and meaning name the rest; the private keeper never`, async () => {
+      const w = await week();
+      const fromA = await whoElse(w.a, w.aSave);
+      expect(fromA.status).toBe(200);
+      const namesFromA = fromA.body.people.map((p) => p.name);
+      expect(new Set(namesFromA)).toEqual(new Set(['Ben 벤', 'Chloe', '도윤']));
+      const fromB = await whoElse(w.b, w.bSave);
+      expect(fromB.body.people.map((p) => p.name)).toContain('지민 Jimin');
+
+      const everything = JSON.stringify([fromA.body, fromB.body]);
+      expect(everything).not.toContain('Eve 이브');
+      expect(everything).not.toContain(w.e.profileId);
+      expect(everything).not.toContain(w.eSave);
+      expect(everything).not.toContain('Far 멀리');
+      /* names and hues, never a count */
+      for (const person of fromA.body.people) expect(Object.keys(person).sort()).toEqual(['hue', 'name', 'profileId']);
+      expect(fromA.body).not.toHaveProperty('count');
+      const hueOfB = fromA.body.people.find((p) => p.name === 'Ben 벤')!.hue;
+      expect(hueOfB).toBeGreaterThanOrEqual(0); expect(hueOfB).toBeLessThan(360);
+    });
+  }
+
+  it('a private save asks nobody, even its owner; another person\'s save asks nobody', async () => {
+    const w = await week();
+    const mine = await whoElse(w.e, w.eSave);
+    expect(mine.status).toBe(200);
+    expect(mine.body.people).toEqual([]);
+    expect((await whoElse(w.b, w.aSave)).body.people).toEqual([]);
+  });
+
+  it('every statement starts from group_inspirations, and reads a save\'s words only through its placement row', async () => {
+    const w = await week();
+    statements.length = 0;
+    await whoElse(w.a, w.aSave);
+    await whoElse(w.e, w.eSave);
+    expect(statements.length).toBeGreaterThanOrEqual(2);
+    for (const statement of statements) {
+      const s = statement.replace(/\s+/g, ' ').trim();
+      expect(s).toMatch(/^WITH mine AS \( SELECT [^)]* FROM group_inspirations gi/);
+      /* inspirations is never a FROM, and every JOIN of it is pinned to a
+         placement row of this cohort, by id AND owner: o (another's row in
+         group_inspirations) or gi (the asker's own rows in the same cohort).
+         A save with no placement row has nothing to join to. */
+      expect(s).not.toMatch(/\bFROM inspirations\b/);
+      const joins = [...s.matchAll(/\bJOIN inspirations (\w+) ON ([^)]*?)(?= JOIN | WHERE | UNION | ORDER | GROUP | LIMIT | SELECT |\)|$)/g)];
+      expect(joins.length).toBe((s.match(/\bJOIN inspirations\b/g) ?? []).length);
+      for (const [, alias, on] of joins) {
+        expect(on).toMatch(new RegExp(`^${alias}\\.id = (o|gi)\\.inspiration_id AND ${alias}\\.profile_id = \\1\\.profile_id$`));
+      }
+      const tables = new Set([...s.matchAll(/\b(?:FROM|JOIN) ([a-z_]+)/g)].map((m) => m[1]));
+      const allowed = new Set(['group_inspirations', 'groups', 'profiles', 'attachments', 'inspiration_embeddings', 'inspirations',
+        'mine', 'others', 'my_vector', 'candidates']);
+      for (const table of tables) expect(allowed.has(table!), `reads ${table}`).toBe(true);
+    }
+  });
+
+  it('a private save\'s words name no one: a rare word shared only with a private save is not a match', async () => {
+    const { cohort } = await setUp();
+    const a = await seedPerson('아라 Ara'); const b = await seedPerson('Bo 보');
+    for (const p of [a, b]) expect((await join(p, cohort.joinCode)).status).toBe(200);
+    const aSave = await save(a, '당도계 sensor 수확량 forecast');
+    expect((await keep(a, aSave, cohort.id)).status).toBe(200);
+    /* B keeps the very same rare words, privately, and an unrelated save in the cohort */
+    await save(b, '당도계 sensor 수확량 forecast');
+    const bPlaced = await save(b, 'unrelated 다른 이야기');
+    expect((await keep(b, bPlaced, cohort.id)).status).toBe(200);
+    expect((await whoElse(a, aSave)).body.people).toEqual([]);
+  });
+
+  it('a classmate who left, a pod, another cohort and the asker\'s own other profile are never named', async () => {
+    const w = await week();
+    /* B leaves: B's placed saves go, and B is named nowhere */
+    expect((await appFor(w.b).request(`/api/groups/${w.cohort.id}/leave`, json({}))).status).toBe(200);
+    /* another profile of A's own account (an agent), in the cohort, same moment */
+    const [twin] = await t.sql`INSERT INTO profiles (account_id, type, name) VALUES (${w.a.accountId}, 'agent', '지민의 agent') RETURNING id`;
+    await t.sql`INSERT INTO group_members (group_id, profile_id, role) VALUES (${w.cohort.id}, ${twin!.id}, 'member')`;
+    const [twinSave] = await t.sql`INSERT INTO inspirations (profile_id, text) VALUES (${twin!.id}, ${MIXED}) RETURNING id`;
+    await t.sql`INSERT INTO group_inspirations (group_id, inspiration_id, profile_id, group_moment_id) VALUES (${w.cohort.id}, ${twinSave!.id}, ${twin!.id}, ${w.momentId})`;
+    /* a pod under the cohort where E put the same link in: a pod is not the cohort */
+    const [pod] = await t.sql`INSERT INTO groups (name, join_code, kind, parent_group_id) VALUES ('팟', ${`pod-${Math.random()}`}, 'pod', ${w.cohort.id}) RETURNING id`;
+    await t.sql`INSERT INTO group_members (group_id, profile_id, role) VALUES (${pod!.id}, ${w.e.profileId}, 'member')`;
+    await t.sql`INSERT INTO group_inspirations (group_id, inspiration_id, profile_id) VALUES (${pod!.id}, ${w.eSave}, ${w.e.profileId})`;
+    const names = (await whoElse(w.a, w.aSave)).body.people.map((p) => p.name);
+    expect(new Set(names)).toEqual(new Set(['Chloe', '도윤']));
+    /* and a save placed only in the pod asks nobody */
+    expect((await whoElse(w.e, w.eSave)).body.people).toEqual([]);
+  });
+
+  it('an agent at the door is refused', async () => {
+    const w = await week();
+    const agent = await seedPerson('Agent 에이전트', { type: 'agent' });
+    expect((await appFor(agent).request(`/api/inspirations/${w.aSave}/who-else`)).status).toBe(403);
+  });
+
+  it('what everyone kept names no one; what few kept names them, chosen by a draw, never the alphabet', async () => {
+    const made = await setUp();
+    const organizer = made.organizer;
+    const scheduled = await appFor(organizer).request(`/api/groups/${made.cohort.id}/moments`, put({ moments: [
+      { title: '첫 talk: Founders', speaker: 'Host', startsAt: '2027-01-24T10:00:00+09:00', endsAt: '2027-01-24T11:00:00+09:00' },
+      { title: 'Small room 작은 방', speaker: 'Guest', startsAt: '2027-01-24T13:00:00+09:00', endsAt: '2027-01-24T14:00:00+09:00' },
+    ] }));
+    const { moments } = await scheduled.json() as { moments: { id: string }[] };
+    const [hall, small] = [moments[0]!.id, moments[1]!.id];
+    /* Hangul names sort first in Korean order; cutting after that sort named
+       the same first eight to everyone (audit 2026-12-23, finding 1). */
+    const few = ['가람', '나래', '다온', '라온', '마루', '바다', '사랑', '아라', 'Yuna', 'Zoe', 'Will', 'Xavi'];
+    const people: Person[] = [];
+    const smallSaves = new Map<string, string>();
+    let hallSave = '';
+    for (let i = 0; i < 30; i += 1) {
+      const name = i < few.length ? few[i]! : `반 친구 ${i} classmate`;
+      const person = await seedPerson(name);
+      expect((await join(person, made.cohort.joinCode)).status).toBe(200);
+      const id = await save(person, `${name}: 모두 같은 talk, the whole hall`);
+      expect((await keep(person, id, made.cohort.id, hall)).status).toBe(200);
+      if (i === 0) hallSave = id;
+      if (i < few.length) {
+        const mineSmall = await save(person, `${name}: 작은 방 small room`);
+        expect((await keep(person, mineSmall, made.cohort.id, small)).status).toBe(200);
+        smallSaves.set(person.profileId, mineSmall);
+      }
+      people.push(person);
+    }
+    /* the whole hall kept the first talk: it names no one */
+    expect((await whoElse(people[0]!, hallSave)).body.people).toEqual([]);
+    /* twelve kept the small room: each sees a few of the other eleven */
+    const named = new Map<string, number>();
+    for (const person of people.slice(0, few.length)) {
+      const { body } = await whoElse(person, smallSaves.get(person.profileId)!);
+      expect(body.people).toHaveLength(WHO_ELSE_LIMIT);
+      expect(body.people.every((p) => few.includes(p.name))).toBe(true);
+      expect(body.people.map((p) => p.name)).toEqual([...body.people.map((p) => p.name)].sort((x, y) => x.localeCompare(y, 'ko')));
+      for (const other of body.people) named.set(other.name, (named.get(other.name) ?? 0) + 1);
+    }
+    expect(few.filter((name) => !named.has(name))).toEqual([]);
+  });
+
+  it('names at most a few, and 404s with the flag off or a bad id', async () => {
+    const w = await week();
+    expect(WHO_ELSE_LIMIT).toBe(8);
+    flagOn = false;
+    expect((await whoElse(w.a, w.aSave)).status).toBe(404);
+    flagOn = true;
+    expect((await appFor(w.a).request('/api/inspirations/not-a-uuid/who-else')).status).toBe(404);
+  });
+});

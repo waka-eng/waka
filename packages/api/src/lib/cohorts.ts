@@ -32,6 +32,7 @@ import {
 } from '../db/index.js';
 import type { getDb } from './db.js';
 import { COHORT_NOTICE_VERSION, cohortNotice } from './cohort-notice.js';
+import { leavePods } from './pods.js';
 import type { SupportedLocale } from './locales.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -125,7 +126,54 @@ export async function leaveCohort(db: Db, groupId: string, profileId: string): P
     await tx.update(groupConsents).set({ withdrawnAt: new Date() })
       .where(and(eq(groupConsents.groupId, groupId), eq(groupConsents.profileId, profileId), isNull(groupConsents.withdrawnAt)));
     await tx.delete(groupMembers).where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.profileId, profileId)));
+    /* Leaving the cohort leaves its pods too (task F4). */
+    await leavePods(tx as unknown as Db, groupId, profileId);
   });
+}
+
+/**
+ * The organizer's roster (task G1): who joined and said yes, by name, with
+ * none of their words; and counts for the goal's gates.
+ */
+export async function readCohortRoster(db: Db, groupId: string) {
+  const people = await db.execute(sql`
+    SELECT gm.profile_id, p.name, gm.role, gm.created_at AS joined_at,
+      c.notice_version, c.locale, c.accepted_at,
+      (o.profile_id IS NOT NULL) AS pod_yes,
+      EXISTS (SELECT 1 FROM group_members pm JOIN groups pg ON pg.id = pm.group_id
+              WHERE pg.parent_group_id = gm.group_id AND pg.kind = 'pod' AND pm.profile_id = gm.profile_id) AS in_pod
+    FROM group_members gm
+    JOIN profiles p ON p.id = gm.profile_id
+    LEFT JOIN LATERAL (SELECT notice_version, locale, accepted_at FROM group_consents gc
+      WHERE gc.group_id = gm.group_id AND gc.profile_id = gm.profile_id AND gc.withdrawn_at IS NULL
+      ORDER BY gc.accepted_at DESC LIMIT 1) c ON true
+    LEFT JOIN pod_opt_ins o ON o.group_id = gm.group_id AND o.profile_id = gm.profile_id
+    WHERE gm.group_id = ${groupId}
+    ORDER BY gm.created_at, gm.profile_id`) as unknown as Array<{ profile_id: string; name: string | null; role: string; joined_at: string | Date;
+      notice_version: string | null; locale: string | null; accepted_at: string | Date | null; pod_yes: boolean; in_pod: boolean }>;
+  const [field] = await db.execute(sql`SELECT count(*)::int AS saves, count(DISTINCT gi.profile_id)::int AS savers
+    FROM group_inspirations gi JOIN group_members gm ON gm.group_id = gi.group_id AND gm.profile_id = gi.profile_id AND gm.role <> 'owner'
+    WHERE gi.group_id = ${groupId}`) as unknown as Array<{ saves: number; savers: number }>;
+  const [group] = await db.select({ joinCode: groups.joinCode, name: groups.name, timezone: groups.timezone }).from(groups).where(eq(groups.id, groupId));
+  const iso = (value: string | Date | null) => (value === null ? null : new Date(value).toISOString());
+  const students = people.filter((row) => row.role !== 'owner');
+  return {
+    /** The organizer's own: the link students join by. */
+    joinCode: group?.joinCode ?? null,
+    name: group?.name ?? '',
+    timezone: group?.timezone ?? null,
+    people: people.map((row) => ({ profileId: row.profile_id, name: row.name ?? '', organizer: row.role === 'owner', joinedAt: iso(row.joined_at),
+      consent: row.notice_version ? { version: row.notice_version, locale: row.locale, acceptedAt: iso(row.accepted_at) } : null,
+      podYes: row.pod_yes, inPod: row.in_pod })),
+    counts: {
+      students: students.length,
+      consented: students.filter((row) => row.notice_version === COHORT_NOTICE_VERSION).length,
+      podYes: students.filter((row) => row.pod_yes).length,
+      inPods: students.filter((row) => row.in_pod).length,
+      cohortSaves: field?.saves ?? 0,
+      studentsWhoPlaced: field?.savers ?? 0,
+    },
+  };
 }
 
 export interface MomentInput { id?: string; title: string; speaker?: string | null; startsAt: string; endsAt: string }

@@ -89,7 +89,7 @@ async function main() {
   assert.equal(schedule.status, 200, `schedule: ${schedule.text}`);
   const momentId = schedule.json.moments[0]!.id;
 
-  step("student A opens the link inside KakaoTalk, signed out, signs up with email and joins");
+  step("student A opens the link inside KakaoTalk, signed out, signs up with email, gives a name and joins");
   const emailA = generateTestEmail();
   const browser = await launchChromium();
   try {
@@ -104,6 +104,8 @@ async function main() {
     await page.locator('input[type="password"]').first().fill(STUDENT_PASSWORD);
     await page.locator('form button[type="submit"]').click();
     await page.waitForURL(new RegExp(`/join/${joinCode}$`), { timeout: 30_000 });
+    /* signed up by email with no name: the door asks for the one classmates will see */
+    await page.locator('[data-field="name"]').fill("지민 Jimin");
     await page.locator('[data-act="join"]').click();
     await page.locator('[data-act="continue"]').waitFor();
     await context.close();
@@ -138,6 +140,29 @@ async function main() {
     keep(await call(viewer, "GET", `/api/groups/${cohortId}/moments`));
     keep(await call(viewer, "GET", `/api/groups/${cohortId}/field`));
   }
+
+  step("B keeps the same moment: each is named to the other, the private keeper never (task D)");
+  const bKept = await capture(b, { text: "Same talk, 같은 순간: small every day." });
+  const organizerPrivate = await capture(organizer, { text: "Shipping small every day beats one big launch. 매일 조금씩." });
+  const keptAt = Date.now();
+  assert.equal((await call(b, "PUT", `/api/inspirations/${bKept.id}/groups/${cohortId}`, { momentId })).status, 200);
+  type WhoElse = { people: Array<{ profileId: string; name: string; hue: number }> };
+  const toA = keep(await call<WhoElse>(a, "GET", `/api/inspirations/${shared.id}/who-else`));
+  const toB = keep(await call<WhoElse>(b, "GET", `/api/inspirations/${bKept.id}/who-else`));
+  const namedWithin = Date.now() - keptAt;
+  assert.equal(toA.status, 200, `who-else: ${toA.text}`);
+  const aName = field.json.saves[0]!.saver.name;
+  assert.equal(aName, "지민 Jimin", "A is named by the name given at the door");
+  assert.equal(toA.json.people.length, 1, "A sees exactly B");
+  assert.equal(toB.json.people.length, 1, "B sees exactly A");
+  assert.equal(toB.json.people[0]!.name, aName, "B is told A's name");
+  assert.equal(toA.json.people[0]!.name, "학생 B", "A is told B's name");
+  for (const reply of [toA, toB]) {
+    assert.ok(!reply.text.includes(organizerPrivate.id), "a private keeper's save reached who-else");
+    assert.deepEqual(Object.keys(reply.json).sort(), ["people"], "who-else carries names, never a count");
+  }
+  assert.ok(namedWithin < 20_000, `named after ${namedWithin}ms, past KEPT_STAY_MS`);
+  console.log(`    named to each other ${namedWithin}ms after B kept it`);
 
   step("the private save is in no group response");
   for (const text of responses) {

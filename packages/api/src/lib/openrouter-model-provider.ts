@@ -29,7 +29,7 @@ import {
   parsePrincipleGrounding,
   buildPrincipleRelationRequest,
   buildReflectionQuestionRequest,
-  buildHunchRequest,
+  buildHunchRequest, buildWeekReadingRequest, buildPodStepRequest, parsePodStep,
   parseHunch,
   buildSaveReactionRequest,
   parseSaveReaction,
@@ -184,6 +184,18 @@ export function createOpenRouterModelProvider(): ModelProvider {
       const payload = await callOpenRouter(topOfMindRequest(buildHunchRequest(input), 'WAKA_MODEL_SYNTHESIZE', 'hunch'), "hunch");
       if (payload === null || payload === MODEL_DECLINED) throw new ModelDidNotAnswerError("hunch");
       return parseHunch(payload, input);
+    },
+    async writeWeekReading(input) {
+      // The week's reading is a hunch over the whole week: same route, cost line and gates.
+      const payload = await callOpenRouter(topOfMindRequest(buildWeekReadingRequest(input), 'WAKA_MODEL_SYNTHESIZE', 'hunch'), "hunch");
+      if (payload === null || payload === MODEL_DECLINED) throw new ModelDidNotAnswerError("week reading");
+      return parseHunch(payload, input);
+    },
+    async writePodStep(input) {
+      // The pod's step: the same route and cost line as a hunch.
+      const payload = await callOpenRouter(topOfMindRequest(buildPodStepRequest(input), 'WAKA_MODEL_SYNTHESIZE', 'hunch'), "hunch");
+      if (payload === null || payload === MODEL_DECLINED) throw new ModelDidNotAnswerError("pod step");
+      return parsePodStep(payload, input);
     },
     async reactToSave(input) {
       const payload = await ask(() => buildSaveReactionRequest(input), "save reaction", "WAKA_MODEL_REFLECT", "save_reaction");

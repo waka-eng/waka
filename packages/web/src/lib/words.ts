@@ -309,6 +309,41 @@ export function timeOf(ms: number, locale: WordsLocale = "en-US"): string {
   return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 }
 
+/** A talk's clock time where the cohort is (task E1): the schedule is read in
+    the cohort's timezone, wherever the phone thinks it is. Same words as `timeOf`. */
+export function timeIn(ms: number, timeZone: string, locale: WordsLocale = "en-US"): string {
+  const parts = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hourCycle: "h23", timeZone }).formatToParts(new Date(ms));
+  const hour = Number(parts.find((part) => part.type === "hour")?.value ?? 0) % 24;
+  const minute = parts.find((part) => part.type === "minute")?.value ?? "00";
+  const twelve = hour % 12 === 0 ? 12 : hour % 12;
+  return locale === "ko-KR" ? `${hour < 12 ? "오전" : "오후"} ${twelve}:${minute}` : `${twelve}:${minute} ${hour < 12 ? "AM" : "PM"}`;
+}
+
+/** A moment as a `datetime-local` field shows it, read on the cohort's clock:
+    `2027-01-24T10:00` (the organizer's console, task G1). */
+export function wallTimeIn(ms: number, timeZone: string): string {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone })
+    .formatToParts(new Date(ms)).map((part) => [part.type, part.value]));
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour === "24" ? "00" : parts.hour}:${parts.minute}`;
+}
+
+/** The instant a `datetime-local` value names on the cohort's clock, or NaN. */
+export function instantOfWallTime(wall: string, timeZone: string): number {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(wall);
+  if (!match) return Number.NaN;
+  const asUtc = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4]), Number(match[5]));
+  /* The zone's offset at that wall time, found by reading the guess back; twice, for a change of offset between. */
+  let guess = asUtc;
+  for (let i = 0; i < 2; i += 1) {
+    const back = wallTimeIn(guess, timeZone);
+    const [d, t] = back.split("T") as [string, string];
+    const [y, mo, da] = d.split("-").map(Number) as [number, number, number];
+    const [h, mi] = t.split(":").map(Number) as [number, number];
+    guess += asUtc - Date.UTC(y, mo - 1, da, h, mi);
+  }
+  return guess;
+}
+
 /** A month's name on the archive's days card: `November`, or
     `October 2025` when it is not this year (`11월`, `2025년 10월`). */
 export function monthWords(ms: number, T: number, locale: WordsLocale = "en-US"): string {

@@ -1,0 +1,234 @@
+/**
+ * ═══ THE WEEK, ON A PHONE (goal `the-week-comes-home`, task E1) ═══════════
+ *
+ * Open it during a talk and be typing at once: one field, focused; under it
+ * the moment, filled in by the clock and changed with one tap; "In the
+ * cohort", one toggle whose last choice is remembered for this profile, off
+ * until chosen (ruling 1: a save is private unless put in, per save);
+ * pictures from the library, several at once, or the camera. Save keeps it
+ * on the phone first (`lib/week-outbox`) and sends it when it can: a save
+ * made with no network arrives by itself.
+ *
+ * Only a cohort member reaches it. Anyone else, and everyone while
+ * `WAKA_COHORTS` is off (the cohort door answers 404), is sent home.
+ *
+ * After a save kept in the cohort, the classmates who kept the same thing
+ * are looked for while "Saved" stands (`KEPT_STAY_MS`), and named.
+ *
+ * Three places and nothing else: Save (with the talk's note), Back to you
+ * (`BackToYou`: what the last save became, who else, the reading; "Saved"
+ * gives way to it), and the Cohort (`CohortPlace`).
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Navigate } from "react-router-dom";
+
+import { BackToYou } from "../components/BackToYou";
+import { CohortPlace } from "../components/CohortPlace";
+import { MomentNote } from "../components/MomentNote";
+import { WhoElse } from "../components/WhoElse";
+import { getWhoElse, listCohortMoments, listMyCohorts, type ApiCohortMoment, type ApiWhoElsePerson } from "../lib/api/cohorts";
+import { ApiError } from "../lib/api/http";
+import { useAuth } from "../lib/auth-context";
+import type { InspirationDraftMedia } from "../lib/inspiration-draft-store";
+import { KEPT_STAY_MS, reactionLooks } from "../lib/kept-bubble";
+import { readStoredLocale, t } from "../lib/i18n";
+import { PHOTO_ACCEPT } from "../lib/inspiration-photo";
+import { readProfileText, writeProfileText } from "../lib/profile-storage";
+import { textLang } from "../lib/text-lang";
+import { useAudioRecording } from "../lib/use-audio-recording";
+import { timeIn } from "../lib/words";
+import { momentAt, nextMoment } from "../lib/week-moment";
+import { enqueueWeekSaves, flushWeekOutbox, splitWeekPress, weekOutboxWaiting } from "../lib/week-outbox";
+
+type Seat = { kind: "asking" } | { kind: "away" }
+  | { kind: "in"; cohortId: string; timezone: string; moments: ApiCohortMoment[]; /** the talk on as the page opened, whose note takes the caret */ landsIn: string | null };
+
+export default function Week() {
+  const { account, profile } = useAuth();
+  const locale = profile?.preferredLocale ?? readStoredLocale();
+  const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  const accountId = account?.id, profileId = profile?.id;
+  const scope = useMemo(() => (accountId && profileId ? { accountId, profileId } : null), [accountId, profileId]);
+  const [seat, setSeat] = useState<Seat>({ kind: "asking" });
+  const [text, setText] = useState("");
+  const [pictures, setPictures] = useState<File[]>([]);
+  const [momentId, setMomentId] = useState<string | null>(null);
+  const [inCohort, setInCohort] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  const [saved, setSaved] = useState<{ at: number; people: ApiWhoElsePerson[] } | null>(null);
+  const [lastSaveId, setLastSaveId] = useState<string | null>(null);
+  const [place, setPlace] = useState<"save" | "back" | "cohort">("save");
+  const field = useRef<HTMLTextAreaElement>(null);
+  /* The voice joins the save like a picture does; the save is still one press. */
+  const voice = useAudioRecording((file) => { setPictures((current) => [...current, file]); });
+
+  /* The seat is asked of the server; a dead hall answers nothing, so the
+     last seat this phone saw is used until the network returns. Only a real
+     answer (no cohort, or the flag off) sends the student away. */
+  useEffect(() => {
+    if (!profileId || !scope) return;
+    const controller = new AbortController();
+    const seated = (cohort: { id: string; timezone?: string | null }, moments: ApiCohortMoment[]) => {
+      const on = momentAt(moments, Date.now())?.id ?? null;
+      setSeat({ kind: "in", cohortId: cohort.id, timezone: cohort.timezone || "Asia/Seoul", moments, landsIn: on });
+      setMomentId(on);
+    };
+    /* ON VENUE WIFI THE WEEK DOES NOT WAIT (audit 2026-12-23 finding 14): a
+       seat this phone has seen opens at once, and the network's answer
+       follows. The talk chosen by the clock is set once; a later answer
+       never moves what the student is looking at. */
+    let early = false;
+    try {
+      const last = JSON.parse(readProfileText(scope, "weekSeat") || "null") as { id?: string; timezone?: string | null; moments?: ApiCohortMoment[] } | null;
+      if (last?.id) { seated({ id: last.id, timezone: last.timezone ?? null }, Array.isArray(last.moments) ? last.moments : []); early = true; }
+    } catch { /* no seat yet */ }
+    const refreshed = (cohort: { id: string; timezone?: string | null }, moments: ApiCohortMoment[]) => {
+      if (!early) { seated(cohort, moments); return; }
+      setSeat((was) => ({ kind: "in", cohortId: cohort.id, timezone: cohort.timezone || "Asia/Seoul", moments, landsIn: was.kind === "in" && was.cohortId === cohort.id ? was.landsIn : momentAt(moments, Date.now())?.id ?? null }));
+    };
+    void (async () => {
+      const [cohort] = await listMyCohorts(controller.signal);
+      if (!cohort) { writeProfileText(scope, "weekSeat", ""); setSeat({ kind: "away" }); return; }
+      const moments = await listCohortMoments(cohort.id, controller.signal).catch(() => [] as ApiCohortMoment[]);
+      if (controller.signal.aborted) return;
+      writeProfileText(scope, "weekSeat", JSON.stringify({ id: cohort.id, timezone: cohort.timezone, moments }));
+      refreshed(cohort, moments);
+    })().catch((error: unknown) => {
+      if (controller.signal.aborted) return;
+      const answered = error instanceof ApiError && error.status >= 400 && error.status < 500;
+      let last: { id: string; timezone?: string | null; moments: ApiCohortMoment[] } | null = null;
+      try { last = answered ? null : JSON.parse(readProfileText(scope, "weekSeat") ?? "null"); } catch { last = null; }
+      if (answered) writeProfileText(scope, "weekSeat", "");
+      if (early && !answered) return;
+      if (last?.id) seated(last, Array.isArray(last.moments) ? last.moments : []); else setSeat({ kind: "away" });
+    });
+    return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per profile
+  }, [profileId, scope]);
+
+  /* "Saved" stands for KEPT_STAY_MS, then goes. */
+  useEffect(() => {
+    if (!saved) return;
+    const timer = window.setTimeout(() => setSaved((current) => (current?.at === saved.at ? null : current)), Math.max(0, KEPT_STAY_MS - (Date.now() - saved.at)));
+    return () => window.clearTimeout(timer);
+  }, [saved]);
+
+  useEffect(() => {
+    if (!scope) return;
+    setInCohort(readProfileText(scope, "weekInCohort") === "yes");
+    setLastSaveId(readProfileText(scope, "weekLastSave"));
+  }, [scope]);
+
+  /* Whatever waits is sent on opening, when the network returns, and when the page is shown again. */
+  const flush = useCallback(async () => {
+    if (!scope) return [];
+    try {
+      const landed = await flushWeekOutbox(scope);
+      const last = landed[landed.length - 1];
+      if (last) { writeProfileText(scope, "weekLastSave", last.id); setLastSaveId(last.id); }
+      return landed;
+    }
+    catch { return []; }
+    finally { setWaiting(weekOutboxWaiting(scope) > 0); }
+  }, [scope]);
+  useEffect(() => {
+    if (seat.kind !== "in") return;
+    void flush();
+    const again = () => { if (document.visibilityState !== "hidden") void flush(); };
+    window.addEventListener("online", again);
+    document.addEventListener("visibilitychange", again);
+    return () => { window.removeEventListener("online", again); document.removeEventListener("visibilitychange", again); };
+  }, [seat.kind, flush]);
+
+  /* Opening during a talk lands in its note; otherwise in the save field. */
+  useEffect(() => { if (seat.kind === "in" && !seat.landsIn) field.current?.focus(); }, [seat]);
+
+  if (!profile || seat.kind === "away") return seat.kind === "away" ? <Navigate to="/" replace /> : null;
+  if (seat.kind === "asking") return null;
+
+  const moment = seat.moments.find((row) => row.id === momentId) ?? null;
+  const ready = Boolean(text.trim() || pictures.length);
+
+  const keep = async () => {
+    if (!scope || !ready) return;
+    const media: InspirationDraftMedia[] = pictures.map((file) => ({ id: crypto.randomUUID(), type: file.type.startsWith("audio/") ? "audio" : "image", name: file.name, blob: file }));
+    const placement = inCohort ? { groupId: seat.cohortId, momentId } : null;
+    await enqueueWeekSaves(scope, splitWeekPress(text, media), placement);
+    setText(""); setPictures([]);
+    const at = Date.now();
+    setSaved({ at, people: [] });
+    field.current?.focus();
+    const landed = await flush();
+    const mine = landed[landed.length - 1];
+    if (!placement || !mine) return;
+    /* Who else, looked for while "Saved" stands: a save close in meaning is
+       known only once its embedding is made, a few seconds after. */
+    for (const wait of reactionLooks(false)) {
+      if (Date.now() - at >= KEPT_STAY_MS) break;
+      const people = await getWhoElse(mine.id).catch(() => [] as ApiWhoElsePerson[]);
+      setSaved((current) => (current?.at === at ? { at, people } : current));
+      if (people.length) break;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  };
+
+  return (
+    <main className="waka-phone-week" lang={locale === "ko-KR" ? "ko" : "en"}>
+      <nav className="waka-week-places" aria-label={say("weekPlaceCohort")}>
+        {(["save", "back", "cohort"] as const).map((name) => (
+          <button key={name} type="button" className="waka-week-place" data-place={name} aria-pressed={place === name} onClick={() => setPlace(name)}>
+            {say(name === "save" ? "weekPlaceSave" : name === "back" ? "weekPlaceBack" : "weekPlaceCohort")}
+          </button>
+        ))}
+      </nav>
+      {place === "back" && scope ? <BackToYou scope={scope} locale={locale} lastSaveId={saved ? null : lastSaveId} cohortId={seat.kind === "in" ? seat.cohortId : null} /> : null}
+      {place === "cohort" ? <CohortPlace cohortId={seat.cohortId} moments={seat.moments} timezone={seat.timezone} locale={locale} onLeft={() => setSeat({ kind: "away" })} /> : null}
+      {place === "save" ? (<>
+        <textarea ref={field} className="field-input waka-phone-week-field" value={text} rows={5} lang={textLang(text)}
+          placeholder={say("weekPlaceholder")} aria-label={say("weekPlaceholder")}
+          onChange={(event) => setText(event.target.value)}
+          onPaste={(event) => {
+            const pasted = Array.from(event.clipboardData?.files ?? []).filter((file) => file.type.startsWith("image/"));
+            if (pasted.length) { event.preventDefault(); setPictures((current) => [...current, ...pasted]); }
+          }} />
+        {(voice.error || voice.notice) ? <p className="waka-phone-week-note" role="status" data-voice-said>{say((voice.error || voice.notice) as Exclude<typeof voice.error, "">)}</p> : null}
+        {pictures.length ? <p className="waka-phone-week-note" data-pictures>{pictures.map((file) => file.name).join(", ")}</p> : null}
+        <div className="waka-phone-week-row">
+          <label className="waka-phone-week-pick" data-act="pictures">
+            {say("weekPictures")}
+            <input type="file" accept={PHOTO_ACCEPT} multiple hidden onChange={(event) => setPictures([...pictures, ...Array.from(event.target.files ?? [])])} />
+          </label>
+          <label className="waka-phone-week-pick" data-act="camera">
+            {say("weekCamera")}
+            <input type="file" accept={PHOTO_ACCEPT} capture="environment" hidden onChange={(event) => setPictures([...pictures, ...Array.from(event.target.files ?? [])])} />
+          </label>
+            <button type="button" className="waka-phone-week-pick" data-act="voice" aria-pressed={voice.phase === "recording"}
+              disabled={voice.phase === "requesting" || voice.phase === "finishing"}
+              onClick={() => void (voice.phase === "recording" ? voice.stop() : voice.start())}>
+              {say(voice.phase === "recording" ? "worldComposerStopRecording" : "worldComposerRecord")}
+            </button>
+        </div>
+        <button type="button" className="waka-phone-week-moment" data-act="moment" aria-pressed={Boolean(moment)}
+          onClick={() => setMomentId(nextMoment(seat.moments, momentId, Date.now()))}>
+          {moment ? <span lang={textLang(moment.title)}>{moment.title} · {timeIn(Date.parse(moment.startsAt), seat.timezone, locale)}</span> : say("weekNoMoment")}
+        </button>
+        <label className="waka-phone-week-toggle">
+          <input type="checkbox" data-act="in-cohort" checked={inCohort} onChange={(event) => {
+            setInCohort(event.target.checked);
+            if (scope) writeProfileText(scope, "weekInCohort", event.target.checked ? "yes" : "no");
+          }} />
+          {say("weekInCohort")}
+        </label>
+        <button type="button" className="btn-primary btn-doorway" data-act="save" disabled={!ready} onClick={() => void keep()}>{say("weekSave")}</button>
+        {waiting ? <p className="waka-phone-week-note" data-waiting role="status">{say("weekWaiting")}</p> : null}
+        {saved ? (
+          <section className="waka-became" role="status" data-saved>
+            <p className="waka-became-line">{say("weekSaved")}</p>
+            <WhoElse people={saved.people} locale={locale} />
+          </section>
+        ) : null}
+        {moment && scope ? <MomentNote key={moment.id} scope={scope} momentId={moment.id} locale={locale} focus={moment.id === seat.landsIn} inCohort={inCohort} /> : null}
+      </>) : null}
+    </main>
+  );
+}

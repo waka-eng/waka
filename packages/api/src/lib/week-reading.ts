@@ -1,0 +1,178 @@
+/**
+ * THE WEEK'S READING (goal `the-week-comes-home`, plan F2; audit 2026-12-23
+ * finding 4: /week showed one entry of the whole-history top of mind,
+ * without its saves, written from the three or four saves its signals held).
+ *
+ * Written from EVERY save the student kept in the cohort's week (their own,
+ * private or placed; it is shown only to them), read through each save's
+ * material (`renderSaveMaterial`: typed words, a link's page, a picture's
+ * words, a recording's transcript). It does not read signals, so a student
+ * with eight saves and no active signal gets one. It is shown with the
+ * saves it rests on, and answered once, on the server.
+ *
+ * Written when the student asks ("Read my week"): the world moves only when
+ * they move it. A reading newer than their newest week save is returned as
+ * it is, so asking twice spends nothing.
+ */
+import { and, asc, desc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
+
+import { groupMoments, inspirations, profiles, weekReadings } from '../db/index.js';
+import type { getDb } from './db.js';
+import { isSupportedLocale } from './locales.js';
+import type { HunchInput, ModelProvider } from './model-provider.js';
+import { hasSaveMaterial, loadSaveMaterials, renderSaveMaterial } from './save-material.js';
+
+type Db = ReturnType<typeof getDb>;
+
+/** At most this many of the week's saves are read, newest first. */
+export const WEEK_READING_SAVES = 24;
+/** Fewer than this and there is no week to read yet. */
+export const WEEK_READING_MIN_SAVES = 3;
+const WEEK_SAVE_CHARS = 600;
+/** The week starts this long before the first talk: saves on the way count. */
+const WEEK_LEAD_MS = 24 * 3_600_000;
+
+async function weekStart(db: Pick<Db, 'select'>, groupId: string): Promise<Date | null> {
+  const [first] = await db.select({ startsAt: groupMoments.startsAt }).from(groupMoments)
+    .where(eq(groupMoments.groupId, groupId)).orderBy(asc(groupMoments.startsAt)).limit(1);
+  return first ? new Date(first.startsAt.getTime() - WEEK_LEAD_MS) : null;
+}
+
+/** The student's saves this week that carry anything to read, newest first. */
+export async function weekSaves(db: Pick<Db, 'select'>, profileId: string, groupId: string) {
+  const since = await weekStart(db, groupId);
+  if (!since) return [];
+  const rows = await db.select({ id: inspirations.id, text: inspirations.text, prompt: inspirations.prompt, createdAt: inspirations.createdAt })
+    .from(inspirations)
+    .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt), gte(inspirations.createdAt, since)))
+    .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(WEEK_READING_SAVES * 2);
+  const materials = await loadSaveMaterials(db, profileId, rows.map((row) => row.id));
+  return rows.flatMap((row) => {
+    const material = materials.get(row.id);
+    return material && hasSaveMaterial(material) ? [{ ...row, material: renderSaveMaterial(material, WEEK_SAVE_CHARS) }] : [];
+  }).slice(0, WEEK_READING_SAVES);
+}
+
+export type WeekReadingOutcome = 'written' | 'current' | 'too_few' | 'unavailable';
+
+export async function writeWeekReading(db: Db, provider: Pick<ModelProvider, 'writeHunch' | 'writeWeekReading'>, input: { profileId: string; groupId: string }): Promise<WeekReadingOutcome> {
+  const write = provider.writeWeekReading ?? provider.writeHunch;
+  if (!write) return 'unavailable';
+  const saves = await weekSaves(db, input.profileId, input.groupId);
+  if (saves.length < WEEK_READING_MIN_SAVES) return 'too_few';
+  const [latest] = await db.select({ writtenAt: weekReadings.writtenAt }).from(weekReadings)
+    .where(and(eq(weekReadings.groupId, input.groupId), eq(weekReadings.profileId, input.profileId)))
+    .orderBy(desc(weekReadings.writtenAt)).limit(1);
+  if (latest && latest.writtenAt >= saves[0]!.createdAt) return 'current';
+  const [profile] = await db.select({ locale: profiles.preferredLocale }).from(profiles).where(eq(profiles.id, input.profileId)).limit(1);
+  const request: HunchInput = {
+    preferredLocale: isSupportedLocale(profile?.locale) ? profile!.locale as HunchInput['preferredLocale'] : 'ko-KR',
+    saves: saves.map((save) => ({ id: save.id, text: save.text ?? '', prompt: save.prompt, material: save.material })),
+    declined: [],
+    kin: [],
+  };
+  /* A writer that did not answer (or whose line failed the gates) leaves no
+     reading: the student sees "try again soon", never an error. */
+  let result: Awaited<ReturnType<NonNullable<typeof write>>>;
+  try { result = await write.call(provider, request); } catch { return 'unavailable'; }
+  const allowed = new Set(saves.map((save) => save.id));
+  const cited = [...new Set(result.inspirationIds)].filter((id) => allowed.has(id));
+  if (!result.hunch.trim() || !cited.length) return 'unavailable';
+  await db.insert(weekReadings).values({ groupId: input.groupId, profileId: input.profileId, body: result.hunch.trim(), inspirationIds: cited, savesRead: saves.length });
+  return 'written';
+}
+
+export interface WeekReadingView {
+  id: string;
+  body: string;
+  writtenAt: string;
+  /** The saves it rests on, the student's own words. */
+  saves: Array<{ id: string; text: string }>;
+  verdict: 'true' | 'partly' | 'not_true' | null;
+  novelty: 'knew' | 'new' | null;
+  /** Week saves kept since it was written: a newer reading can be asked for. */
+  newer: boolean;
+}
+
+export async function readWeekReading(db: Pick<Db, 'select'>, profileId: string, groupId: string): Promise<WeekReadingView | null> {
+  const [row] = await db.select().from(weekReadings)
+    .where(and(eq(weekReadings.groupId, groupId), eq(weekReadings.profileId, profileId)))
+    .orderBy(desc(weekReadings.writtenAt)).limit(1);
+  if (!row) return null;
+  const cited = row.inspirationIds.length ? await db.select({ id: inspirations.id, text: inspirations.text }).from(inspirations)
+    .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, row.inspirationIds))) : [];
+  const byId = new Map(cited.map((save) => [save.id, save.text ?? '']));
+  const [newest] = await db.select({ at: inspirations.createdAt }).from(inspirations)
+    .where(eq(inspirations.profileId, profileId)).orderBy(desc(inspirations.createdAt)).limit(1);
+  return {
+    id: row.id,
+    body: row.body,
+    writtenAt: row.writtenAt.toISOString(),
+    saves: row.inspirationIds.filter((id) => byId.has(id)).map((id) => ({ id, text: byId.get(id)! })),
+    verdict: (row.verdict as WeekReadingView['verdict']) ?? null,
+    novelty: (row.novelty as WeekReadingView['novelty']) ?? null,
+    newer: Boolean(newest && newest.at > row.writtenAt),
+  };
+}
+
+/** The student's answer to their own reading. Novelty only after True or Partly. */
+export async function answerWeekReading(db: Pick<Db, 'update'>, input: {
+  profileId: string; groupId: string; readingId: string; verdict: 'true' | 'partly' | 'not_true'; novelty?: 'knew' | 'new' | null;
+}): Promise<boolean> {
+  const novelty = input.verdict === 'not_true' ? null : input.novelty ?? null;
+  const updated = await db.update(weekReadings).set({ verdict: input.verdict, novelty, answeredAt: new Date() })
+    .where(and(eq(weekReadings.id, input.readingId), eq(weekReadings.profileId, input.profileId), eq(weekReadings.groupId, input.groupId)))
+    .returning({ id: weekReadings.id });
+  return updated.length > 0;
+}
+
+/**
+ * Outcome 1, countable per cohort: among students who kept at least
+ * `minSaves` non-empty saves in the week, their latest reading's answer.
+ * Totals only, never a person.
+ */
+export async function readWeekReadingTotals(db: Pick<Db, 'execute'>, groupId: string, minSaves = 8) {
+  const [row] = await db.execute(sql`
+    WITH week AS (SELECT min(starts_at) - interval '1 day' AS since FROM group_moments WHERE group_id = ${groupId}),
+    keepers AS (
+      SELECT gm.profile_id FROM group_members gm, week
+      WHERE gm.group_id = ${groupId} AND gm.role = 'member'
+        AND (SELECT count(*) FROM inspirations i
+             WHERE i.profile_id = gm.profile_id AND i.created_at >= week.since AND i.memory_excluded_at IS NULL
+               AND (coalesce(btrim(i.text), '') <> '' OR EXISTS (SELECT 1 FROM attachments a WHERE a.inspiration_id = i.id AND a.profile_id = i.profile_id))) >= ${minSaves}
+    ),
+    latest AS (
+      SELECT DISTINCT ON (w.profile_id) w.profile_id, w.verdict, w.novelty
+      FROM week_readings w JOIN keepers k ON k.profile_id = w.profile_id
+      WHERE w.group_id = ${groupId}
+      ORDER BY w.profile_id, w.written_at DESC
+    ),
+    students AS (SELECT gm.profile_id FROM group_members gm WHERE gm.group_id = ${groupId} AND gm.role = 'member'),
+    saves AS (
+      SELECT i.id, i.text,
+        EXISTS (SELECT 1 FROM attachments a WHERE a.inspiration_id = i.id AND a.profile_id = i.profile_id) AS has_attachments,
+        EXISTS (SELECT 1 FROM attachments a WHERE a.inspiration_id = i.id AND a.profile_id = i.profile_id
+          AND coalesce(btrim(a.enrichment_text), '') = '' AND coalesce(btrim(a.title), '') = '') AS has_unread
+      FROM inspirations i JOIN students s ON s.profile_id = i.profile_id, week
+      WHERE i.created_at >= week.since AND i.memory_excluded_at IS NULL
+    )
+    SELECT (SELECT count(*) FROM keepers)::int AS keepers,
+      (SELECT count(*) FROM students)::int AS students,
+      (SELECT count(*) FROM saves)::int AS saves,
+      (SELECT count(*) FROM saves WHERE CASE WHEN has_attachments THEN NOT has_unread ELSE coalesce(btrim(text), '') <> '' END)::int AS "readSaves",
+      (SELECT greatest(1, ceil(extract(epoch FROM max(ends_at) - min(starts_at)) / 86400))::int FROM group_moments WHERE group_id = ${groupId}) AS days,
+      count(*)::int AS read,
+      count(*) FILTER (WHERE verdict IS NOT NULL)::int AS answered,
+      count(*) FILTER (WHERE verdict = 'true')::int AS "true",
+      count(*) FILTER (WHERE verdict = 'partly')::int AS partly,
+      count(*) FILTER (WHERE verdict = 'not_true')::int AS "notTrue",
+      count(*) FILTER (WHERE novelty = 'knew')::int AS knew,
+      count(*) FILTER (WHERE novelty = 'new')::int AS "new"
+    FROM latest`) as unknown as Array<Record<string, number>>;
+  /* Outcome 1's secondary measures, countable per cohort: saves per student
+     per day (saves / students / days), and the share of saves whose content
+     WAKA could read (a save with attachments is read when every one yielded
+     words: a page, a picture's words, a transcript; one without, when it has
+     words). Totals only. */
+  return { minSaves, students: row?.students ?? 0, saves: row?.saves ?? 0, readSaves: row?.readSaves ?? 0, days: row?.days ?? 0, keepers: row?.keepers ?? 0, read: row?.read ?? 0, answered: row?.answered ?? 0, true: row?.true ?? 0, partly: row?.partly ?? 0, notTrue: row?.notTrue ?? 0, knew: row?.knew ?? 0, new: row?.new ?? 0 };
+}

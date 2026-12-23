@@ -99,6 +99,7 @@ async function render(path: string): Promise<HTMLDivElement> {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/" element={<RequireAuth><main>HOME</main></RequireAuth>} />
             <Route path="/days" element={<RequireAuth><main>DAYS</main></RequireAuth>} />
+            <Route path="/week" element={<RequireAuth cohortPlace><main>WEEK</main></RequireAuth>} />
           </Routes>
         </AuthProvider>
       </MemoryRouter>,
@@ -303,6 +304,13 @@ describe("making the account, then home", () => {
     await settle(300);
     expect(createInspiration).not.toHaveBeenCalled();
     expect(page.textContent).toContain("HOME");
+  });
+
+  it("a cohort student who came in by the join link is not sent through onboarding to reach the week; elsewhere they are", async () => {
+    current = viewer({ name: "지민 Jimin", done: null });
+    expect((await render("/week")).textContent).toContain("WEEK");
+    unmount();
+    expect((await render("/days")).textContent).not.toContain("DAYS");
   });
 
   it("an account that simply signs in (no keep) skips onboarding and receives nothing", async () => {

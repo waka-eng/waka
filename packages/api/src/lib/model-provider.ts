@@ -621,6 +621,17 @@ export interface HunchInput {
    * known link, offered beside the far pairs a hunch may also join. */
   kin?: Array<{ statement: string; saveIds: string[] }>;
 }
+/** THE POD'S STEP (plan F5): the members' cohort saves, each with whose it is. */
+export interface PodStepInput {
+  preferredLocale: SupportedLocale;
+  /** The pod's members, by an opaque key (`m1`, `m2`, ...): never a name. */
+  saves: Array<{ id: string; member: string; material: string }>;
+}
+export interface PodStepResult {
+  step: string;
+  inspirationIds: string[];
+}
+
 export interface HunchResult {
   hunch: string;
   inspirationIds: string[];
@@ -735,6 +746,11 @@ export interface ModelProvider {
   askReflectionQuestion(input: ReflectionQuestionInput): Promise<ReflectionQuestionResult>;
   /** Optional so a provider without it simply writes no hunch. */
   writeHunch?(input: HunchInput): Promise<HunchResult>;
+  /** The week's reading over all of a student's week saves (`week-reading.ts`).
+   * Optional: without it the hunch writer is given the whole week instead. */
+  writeWeekReading?(input: HunchInput): Promise<HunchResult>;
+  /** One small thing a pod makes together (`pod-steps.ts`). Optional: without it no step is written. */
+  writePodStep?(input: PodStepInput): Promise<PodStepResult>;
   /** Optional so a provider without it leaves the bubble at "Saved". */
   reactToSave?(input: SaveReactionInput): Promise<SaveReactionResult>;
   /** Optional so a provider without it leaves a twin unchecked (shadow only). */

@@ -25,7 +25,7 @@ import {
   inspirationVisibilityValues,
 } from "../db/index.js";
 
-const MAX_TEXT_CHARS = 8192;
+export const MAX_TEXT_CHARS = 8192;
 const MAX_REFLECTIONS_PER_INSPIRATION = 3;
 
 export const reflectionInputSchema = z.object({

@@ -299,13 +299,26 @@ camera roll and import that evening (several images at once already works).
 student of what their week says they want, in their language, showing the
 saves it came from, answerable with the two questions.
 
-**Phase 9. Pods.** Within ten days of landing. Version one is deliberately
-plain: for students who opted in, group by shared moments kept and by nearness
-of their cohort-visible saves, sizes four to six, same city where known. The
-founder reviews every pod in the console, with its trace: the moments and
-visible saves it rests on. Each pod opens with its one line and a first thing
-to do together. A script and a review are acceptable for this cohort; the
-gate, not the automation, is what matters.
+**Phase 9. Meetings during the week, then pods.** Pods are no longer formed
+only by a script after the cohort ends (founder, 2026-12-23).
+- *During the week:* when classmates kept the same rare things, WAKA suggests
+  they meet in person. It gives names only, drawn from cohort-visible saves.
+  What the whole hall kept is not a reason (who else and the suggestions both
+  weight rare above common).
+- *After a suggested meeting:* each person presses one thing, "keep talking"
+  or "not now", and it is private to them. The other person, and the
+  organizer, see nothing of it. Only the fact that both said keep talking
+  ever leaves the database, and then both see that, and only that. A
+  one-sided yes is never revealed.
+- *Pods:* the pod former (F4) proposes pods from two inputs, what members
+  share in their cohort-visible saves (rare above common) and a mutual keep
+  talking. A not now feeds nothing, so it cannot show through who ends up in
+  a pod. Sizes are four to six, same city where known.
+- *The organizer still approves every pod* in the console, with its trace.
+  Each pod opens with its one line and a first thing to make together.
+
+A script and a review are acceptable for this cohort; the gate, not the
+automation, is what matters.
 
 **Phase 10. One step at a time.** The first step is the pod's: each approved
 pod opens with one thing to make together, finishable in a week, in the shape
@@ -321,6 +334,8 @@ fixes them before arrival and they do not move afterwards.
 | --- | --- | --- |
 | Day 3 home | opened the week's reading and answered it | 60% of the cohort |
 | Day 3 home | of answers, True or Partly / Not true | at least 60% / at most 20% |
+| The week | of suggested meetings that happened (at least one press after it), both said keep talking | 35%, with at least 30 meetings (fewer: no verdict); within 5 points of the bar counts as a fail. Set by the founder, 2026-12-23 |
+| The week | students who received at least one meeting suggestion | 95% |
 | Week 4 | pods that met at least once (one press: "we met") | half of pods |
 | Week 4 | kept something new in Korea in the last 7 days | a quarter of the cohort |
 | Week 12 | answered "one decision this changed" in a sentence | a quarter of the cohort |
@@ -588,9 +603,522 @@ row exists only once a person approves it); pods active in the last 14 days (a
 distinct days since the cohort ended (its last moment's end). It needs C's
 schema, so this branch is now stacked on `goal/the-week-comes-home-c` and
 merges after it. "We met" had nowhere to live, so an additive table
-`pod_meetings` (migration 0112) holds the press; the press itself lands with
+`pod_meetings` (migration 0112, renumbered 0119 when B moved on top of the stack, see below) holds the press; the press itself lands with
 pods (F, I). `cohort-baseline.db.test.ts` 4/4, two of them the mission
 fixture: seven members, two pods, a stray pod in another cohort and an old
 room; measured 7 / 5 / 1 / 3 as built, and zeros with no pods. Against the
 local database with no cohort: "No cohort with that id." API unit suite 2309
 passed; vocabulary clean; `db:check` clean.
+### 2026-12-23 — task group D: the save answers back with who else
+
+Branch `goal/the-week-comes-home-d`, stacked on C. Behind `WAKA_COHORTS=1`.
+
+- **D1** `feedback.novelty` (`knew`, `new`), migration 0112, additive; a check
+  refuses it on a False verdict. `feedback-novelty.db.test.ts` 3/3: the owner
+  sets it after True or Partly, not after False, not on another's verdict;
+  flag off, 404. The web control moves to E3 (plan, "As built").
+- **D2** `GET /api/inspirations/:id/who-else`, one statement from
+  `group_inspirations`. `who-else.db.test.ts` 6/6, three times over: five
+  students in one cohort; the same moment names each other, the same
+  canonical link and a save at cosine 0.95 name the rest, a far save (cosine
+  0) is not named; a fifth student who kept the same link, words and vector
+  PRIVATELY is named in no response; a private save asks nobody, even its
+  owner; the recorded SQL starts `WITH mine AS (... FROM group_inspirations`
+  and reads only `group_inspirations`, `groups`, `attachments`,
+  `inspiration_embeddings` and `profiles`, never `inspirations`.
+- **D3** under an opened save, by name, each in their own light, no count.
+  `who-else.test.tsx` 4/4: names drawn (mixed Korean and English); outside a
+  cohort (the flag off answers 404) who-else is never asked and nothing is
+  drawn; nobody else, no heading; membership is asked once per profile. The
+  Saved bubble's line moves to E1's toggle (plan, "As built").
+- **Suites:** API unit 2309 passed; web 2208 passed (273 files) after moving
+  the new rules inside `@layer chrome` (the one-cascade gate caught them
+  unlayered); both vocabulary gates clean; both typechecks clean.
+
+- **Security and regression audit** (independent read of the diff): no
+  blockers. Fixed: the novelty door is for a person at a browser
+  (`humanSessionsOnly`; an agent gets 403) and answers only the owner's
+  LATEST verdict on a thing; who-else is two bounded statements, each from
+  `group_inspirations` (same moment or link decided in SQL, the asker's
+  vector read once, at most 400 candidates compared in meaning), and never
+  names another profile of the asker's own account, a nameless profile, or a
+  link that normalises to nothing; under an opened save, who-else is read
+  apart, so the line and readings never wait on it; joining forgets the
+  cached membership. New tests: a classmate who left, a pod, the asker's own
+  agent profile and an agent at the door (`who-else.db.test.ts` 8/8, three
+  runs); an older verdict and an agent (`feedback-novelty.db.test.ts` 5/5).
+  Recorded, not fixed: every profile sends one `GET /api/groups` per page,
+  a quiet 404 while the flag is off.
+- **Found by the gate, and fixed: a nameless student could not be named.**
+  Sign-up by email takes no name, so a student who arrived through the
+  link had an empty name, and the first gate runs "passed" by comparing two
+  empty strings. Now nobody joins a cohort nameless: the door asks a
+  nameless profile for "the name classmates will see" (both catalogs), the
+  route refuses without one (`name_required`) and fills only an empty name,
+  never replacing a chosen one (`cohorts.db.test.ts` 10/10,
+  `join-cohort.test.tsx` 7/7); the e2e student types her name at the door.
+
+**Gate D.** Criterion: two students keep the same moment; each sees the other
+named within `KEPT_STAY_MS` (20,000 ms); a student who kept it privately is
+never named. Three runs. Measured on the local stack (`pnpm e2e:groups`, flag
+on in that process only, no model keys, $0), after the fixes: "지민 Jimin"
+and "학생 B" named to each other 29 ms, 28 ms and 17 ms after the second kept
+it; each sees exactly the other, by the name given; the organizer's private
+save of the same words in no who-else response; plus the db fixture, three
+runs, private keeper never named. (The first three runs, 52/17/30 ms, are
+void: they compared empty names.) **Verdict: pass.**
+
+### 2026-12-23 — task group E: the thin client
+
+Branch `goal/the-week-comes-home-e`, stacked on D. Behind `WAKA_COHORTS=1`:
+`/week` sends anyone outside a cohort home, and outside a cohort the cohort
+doors answer 404. Three places and nothing else: Save, Back to you, Cohort.
+
+- **E1 Save.** One field; photos (several at once), camera, voice (the
+  composer's own recorder), paste of a picture. The moment is the talk on the
+  clock (a talk just ended holds for 90 minutes until the next begins), shown
+  in the cohort's timezone, one tap cycles the day's talks and none. "In the
+  cohort" is off until chosen and remembered per account and profile. A save
+  is written to the durable draft store first and sent by an outbox, oldest
+  first, on opening, when the network returns and when the page is shown
+  again, with its own request id (a retry keeps one save; a placement that
+  failed after the save landed is retried against that save). One press with
+  pictures and no words makes a save per picture; with words, one save holds
+  them and up to six pictures (the server's cap), the rest standing alone.
+- **E2 The moment's note.** `notes` and `inspiration_note_origins`, migration
+  0113, additive. `/api/notes`: one note a talk, writing again replaces it; a
+  mark makes an ordinary save from the marked lines with its origin row, in one
+  transaction (nothing typed: a save holding only the time, no derivation
+  asked); a mark is private unless "In the cohort" is on, then it sits under
+  the note's talk; export is Markdown with marked lines quoted. On the phone
+  the note is kept at every keystroke and sent a beat later; "Save this line"
+  reads the field itself, so a tap during Korean composition keeps the
+  syllable. The label says "What was said" / "들은 내용": the copy gate
+  retires "note" in what people read. Opening during a talk lands the caret
+  in its note.
+- **E3 Back to you.** What the last save became (`SaveBecame`: the creature's
+  line, who else), once "Saved" has stood its time; one reading from On your
+  mind with Yes / Partly / Not me and, after Yes or Partly, "I knew this" /
+  "I hadn't seen this" (D1's control). Tonight's line arrives with F.
+- **E4 Cohort.** `GET /api/groups/:id/people` (names and hues, never a count)
+  and `GET /api/groups/:id/moments/:momentId/after` (once a talk has ended:
+  my marks with who else kept the same, and classmates' saves under it). The
+  place opens a talk, takes a save of mine out in one press, names the people,
+  and leaves in two presses (not offered to the organizer).
+- **Decided on the way:** a student who came in by the join link reaches
+  `/week` without the general onboarding (the door, with its notice, yes and
+  name, is theirs); after joining, Continue lands in `/week`.
+- **Tests:** `notes.db.test.ts` 5/5 (after the marks, every text and JSON
+  column outside `notes` is searched for the unmarked line: none);
+  `cohort-place.db.test.ts` 3/3; web `week-outbox` 4, `week-moment` 2,
+  `week-page` 9, `moment-note` 4, `note-lines` 2, `back-to-you` 2,
+  `cohort-place` 3, `onboarding-first` +1. Every control on the three places
+  is pressed by a test. Web 2235+ passed; both vocabulary gates and both
+  typechecks clean.
+
+**Gate E.** Criteria and measurements, local stack (`pnpm e2e:week`, a
+390-wide phone in Korean, real uploads to the local object-store stub, flag
+on in that process only, $0), three runs:
+
+| Criterion | Run 1 | Run 2 | Run 3 | Verdict |
+|---|---|---|---|---|
+| open during a talk, typing in its note, < 3 s | 489 ms | 415 ms | 467 ms | pass |
+| screenshot to kept, < 5 s | 160 ms | 104 ms | 156 ms | pass |
+| an offline save arrives by itself | 53 ms after reconnect, no press | 53 ms | 54 ms | pass |
+| ten screenshots import at once | 10 saves, 711 ms | 604 ms | 676 ms | pass |
+| a marked line is a save; an unmarked line is only in the note | 213 columns searched, none | none | none | pass |
+| every control pressed by a test | component suites + e2e (export fetched) | | | pass |
+| text reflows at 200% | no sideways scroll in any place | | | pass |
+| the founder exercises it in Korean on their own phone | — | | | **open: phone step** |
+
+`pnpm e2e:groups` reran on the same stack: every step passed (named 21 ms).
+**Verdict: pass on everything measurable here; the founder's own Korean pass
+(E5) on a phone is the remaining criterion and is listed for the pull
+request.**
+
+- **Security and regression audit** (independent read of the E diff): no
+  blockers. Fixed, each with a test:
+  - a note's writes and marks go through one chain on the phone, and a mark
+    carries the words the phone saw: a slow older write can no longer land
+    after a newer one and make an unmarked line a save (409 if the server
+    holds other words; `moment-note` +1, `notes.db` +1);
+  - a mark is queued on the phone with its own id (migration 0114, additive:
+    `inspiration_note_origins.client_mark_id`, unique per profile), sent when
+    the network returns, and sent twice is still one save; a refused mark is
+    said plainly ("이 줄은 저장되지 않았어요");
+  - a mark is no longer than a save (8,192 characters; 413);
+  - the outbox: a refused placement (they left, the flag is off) keeps the
+    save private and goes on; a refused save goes back to being an ordinary
+    draft for the home composer; a queued draft is never adopted by the home
+    composer; a picture already uploaded is not sent again; one press is
+    queued whole or not at all; the outbox is flushed from the app shell on
+    every page, not only `/week`;
+  - `/week` opened in a dead hall uses the last seat the phone saw; only a
+    real answer sends the student home;
+  - the profile export now carries notes, their marks, the yes to a cohort's
+    notice and the cohort placements (data requests; `notes.db` +1).
+  Recorded, for the founder: "In the cohort" is remembered between saves,
+  as the plan's E1 says; ruling 1 reads "per save, nothing automatic". The
+  toggle is on screen at every press, so each save is still chosen; if the
+  founder wants it to fall back to off after each save, it is one line.
+- **After the fixes:** web 2241 passed (280 files); API unit 2292 passed
+  (the three embedding operator-CLI suites fail only in this worktree, where
+  `node_modules` is linked; in the checkout they pass, 17/17); the db suites
+  for notes, the cohort place, cohorts and the export 94/94; both vocabulary
+  gates, seams, both typechecks, `db:check` clean. Gate E rerun, three runs:
+  typing in the note 446 / 418 / 420 ms, screenshot to kept 210 / 102 / 102
+  ms, offline save 55 / 53 / 54 ms after reconnect, ten screenshots 718 / 557
+  / 455 ms, 213 columns searched (none), export fetched, reflow clean;
+  `e2e:groups` named 20 ms. **Verdict: pass, the founder's phone step open.**
+
+### 2026-12-23 — task groups F4 and G1: pods with the organizer's review
+
+Branch `goal/the-week-comes-home-f`, stacked on E. Behind `WAKA_COHORTS=1`.
+The founder's priority (2026-12-23) names this with E1 and D as what must
+exist for January, so it comes before F1–F3 and F5.
+
+- **F4 the pod former.** Migration 0115, additive: `pod_opt_ins` (a
+  student's yes, with a city if given), `pod_proposals` (status, line,
+  trace, the pod once approved), `pod_proposal_members`; every member row
+  is tied to the cohort seat, so leaving or erasure takes it. The former
+  (`pod-former.ts`) is pure and deterministic: shared talks (Jaccard), the
+  centroid of cohort-visible save vectors (cosine) and the same city; four to
+  six; as few pods as fit, the rest left for the organizer; the same people
+  give the same pods in any order. It reads only `group_inspirations`, and a
+  proposal's trace lists those rows. No model call: the pod's line is the
+  organizer's until ruling 4, and a model-written line will pass
+  `introduction-leak-check.ts` first.
+- **Ruling 2 in code.** Opt-in only; nothing is a pod until the organizer
+  approves; approval may change the members (only to people who said yes and
+  sit in no pod) or write the line, and seats a `pod` group under the
+  cohort; saying no takes a student out of what still waits; leaving the
+  cohort leaves its pods.
+- **G1 the console**, `/cohort-console`, the owner seat only: make the
+  cohort and copy its link; enter and change the talks on the cohort's clock;
+  who joined and said yes to the notice, by name, with none of their words;
+  counts for the gates; propose, take out, add, write the line, approve or
+  reject. The recording upload (F3) is not here: it is third in the cut
+  order.
+- **The student's side:** in the Cohort place, "소모임에 넣어 주세요" with an
+  optional city, one press back ("소모임은 안 할래요"), and once approved the
+  pod's line and its members by name. The organizer is offered none.
+- **Tests:** `pod-former.test.ts` 3/3 (sizes, same talks and city together,
+  order-free); `pods.db.test.ts` 5/5, three runs (only yes-sayers; the trace
+  reads only cohort saves while a private save closer in meaning sits beside
+  each; approve with an edit, a non-yes refused; the console is the
+  organizer's, off with the flag, no is never behind it; no, leaving and
+  erasure; the roster has no words or emails); `cohort-console.test.tsx` 3/3;
+  `cohort-place.test.tsx` +2. Web 2246 passed (281 files).
+
+**Gate F4 (plan §7, for an agent with no model).** Criterion: a unit suite, a
+Korean fixture, a trace on every output, and an isolation test that no
+private save of another person is ever selected. Measured: all four, above;
+the private save in the isolation test is chosen to be closer in meaning
+than anything shared, and appears in no response. **Verdict: pass.**
+
+**Gate G1 (goal Phase 4c).** Criterion: the schedule is set up and join and
+consent status read without a database query. Measured on the local stack
+(`pnpm e2e:pods`, flag on in that process only, $0), three runs, the
+organizer only in a browser: the cohort made and two talks entered on Seoul
+time, stored as those instants (10:00 KST → 01:00Z); the roster named all
+six students and each one's yes to the notice, and the page held none of
+their words; one proposal of exactly the four who said yes, its trace only
+their cohort saves; nothing a pod before approval; after taking one out and
+writing the line, three seated, and a member opening `/week` saw the pod's
+line and the members by name. `e2e:week` and `e2e:groups` reran clean.
+**Verdict: pass here; the founder's own setup of the January schedule is the
+phone (desk) step on the pull request.**
+
+**F4/G1 audit (independent, 2026-12-23): one blocker, four should-fix; all fixed.**
+- *Blocker:* a proposal's stored trace kept each member's id, city and cohort save ids, so a no, leaving or erasure left them in approved and rejected proposals. The stored trace now holds no person (rule, model, where it read, mean pull). The per-member part is read when listing, from rows that go with the person. A db test checks the stored and listed traces after a no, a leave and an erasure.
+- A no now also takes the student out of the pod they sit in, and the pod view offers it. Leaving writes a `left` event for each pod seat, as erasure already did.
+- Pod work in a cohort takes a row lock first. A db test shows two approvals at once seat four people, not eight.
+- In the console, a blank title or an end before the start sends nothing and says the schedule was not saved; before, a blank title silently removed a talk. A new talk lasts an hour. A refused decision says so.
+- The former takes one vector per save.
+
+Rerun: pods.db 7/7, with cohorts.db and account-erasure.db, 31/31 three times; web 2248; e2e:pods 3/3; e2e:week and e2e:groups clean.
+
+### 2026-12-23 — Phase 9 measurement: the pretend cohort, baseline
+
+`pnpm eval:cohort` (tools/eval/cohort.ts, people in tools/eval/cohort-personas.ts): 52 people (9 planted groups of five that want compatible things, 7 decoys that share a group's topic and want something else), 34 of them writing in Korean or mixed Korean and English, each with a hidden want the system never sees. Nine talks everyone attends; each person keeps 8 to 14 saves and puts about four in five in the cohort. Fake client, hash embeddings, lexical judge; `--live` is refused. Deterministic: two runs gave the same numbers. 25 s.
+
+**A guide, not proof.** The people are templates and the fake client reads words, not meaning. The real checks are the five Korean-speaking students on January 10 and the cohort itself.
+
+Baseline, measured on `goal/the-week-comes-home-f` (cf6498e2) before any change:
+
+| Number | Baseline |
+| --- | --- |
+| Reading accuracy, Korean and mixed (n=34) | 29.4% |
+| Reading accuracy, English (n=18) | 5.6% |
+| Suggestion precision (who else kept this) | 6.9% (54 of 783) |
+| Pod purity | 38.1% over 9 pods |
+| Coverage (at least one in-group suggestion) | 75% (39 of 52) |
+
+Beside them: every person got some reading, and 23 of 52 had an active signal. Each person was shown 15.1 people on average. Of the 52, 35 were never shown to anyone, and one was shown to 51. Who else picks its eight by alphabet (`who-else.ts:133`). There were 9 pods, sizes 5 to 6.
+
+### 2026-12-23 — Phase 9 iteration 1: who else weights what is rare (audit findings 1 and 2)
+
+Expected to move: suggestion precision (6.9%) and coverage (75%), and to end the alphabet concentration (35 never shown, one shown to 51).
+
+**Tried first, reverted.** Keeping the same-talk rule and only replacing the alphabetical cut with a draw fixed per pair. Precision went from 6.9% to 5.8%, coverage from 75% to 53.8%, and the never-shown count from 35 to 0. Fairer, but it does not move the number this change was for, so it was reverted. Matching one save against one save by meaning was also tried offline and was at chance: in-group pairs were about 9% of the pairs above every cosine cut from 0.3 to 0.9.
+
+**Kept.** `readWhoElse` now scores each classmate in two parts.
+- **What this save shares with them** decides whether they appear at all. That is a talk or a link, weighted by how few in the cohort hold it, or a rare word (the IDF of `wordsIn`, with Korean particles removed), or closeness in meaning. The total must reach `WHO_ELSE_MIN_SCORE` = 0.3. A talk the whole hall kept now names no one.
+- **Who they are to me across the week** decides which eight. That is the rare words all my cohort saves share with all theirs, plus twice the cosine of our save centres after the cohort's mean is removed. Ties are broken by a draw fixed per pair. Names are shown alphabetically only after the eight are chosen.
+
+| Number | Before | After |
+| --- | --- | --- |
+| Reading accuracy, Korean and mixed | 29.4% | 29.4% (not touched) |
+| Reading accuracy, English | 5.6% | 5.6% (not touched) |
+| Suggestion precision | 6.9% (54 of 783) | **19.7%** (82 of 416) |
+| Pod purity | 38.1% | 38.1% (not touched) |
+| Coverage | 75% (39 of 52) | **82.7%** (43 of 52) |
+
+Each person was shown 8 people on average, not 15.1. Times a person was shown to others ran from 1 to 21, median 7; before, the range was 0 to 51 and 35 were never shown. With eight names and groups of five, the ceiling for precision is 50%.
+
+**Privacy.**
+- Words are read only through a placement row. `JOIN inspirations` is pinned to `group_inspirations` by id *and* owner, so a save that is not in the cohort has no row to join to.
+- Those words are already readable by every classmate in the cohort's field (`readCohortField`). They are compared on the server and never returned.
+- The SQL-scope test now proves that pinning statement by statement. It used to forbid `inspirations` outright.
+- A new payload test: a rare word shared only with a classmate's *private* save names no one.
+
+**Limits.** This is a guide, not proof. The pretend cohort's group members write the same lines, so rare words carry more here than they will for real students. Hash embeddings do not cross languages; real embeddings will, and they carry the meaning half of the week score. The real checks are January 10 and the cohort itself.
+
+### 2026-12-23 — Phase 9 iteration 2: meetings during the week, a private keep talking, pods from mutual yes (founder's change; audit findings 3 and 7)
+
+**The founder's change**, recorded above in Phase 9, the plan (F4a, F4, G1 and §11) and here:
+- When classmates kept the same rare things, WAKA suggests they meet in person, by name only, from cohort-visible saves.
+- After meeting, each person presses "keep talking" or "not now", and the press is private to them.
+- The pod former proposes pods from what members share in cohort-visible saves plus a mutual keep talking. A one-sided yes is never revealed.
+- The organizer still approves every pod.
+
+Expected to move: pod purity (38.1%), and a meeting number that did not exist before. Who else and the reading are not touched.
+
+**Built:**
+- **Schema.** `cohort_meetings` and `cohort_meeting_answers` (migration 0116, additive). Both go with the seat.
+- **Library.** `meetings.ts` holds a round, my meetings, my answer, mutual pairs and the organizer's totals. `cohort-affinity.ts` holds the shared rare-saves score, read only through placement rows.
+- **Pod former.** `pod-former/2` now reads the shared rare-saves score plus a mutual keep talking, in place of plain talk overlap and the uncentred centroid.
+- **Routes.** `GET /groups/:id/meetings`, `PUT /groups/:id/meetings/:meetingId/answer`, and, for the organizer, `POST /groups/:id/meetings` and `GET /groups/:id/meeting-totals`.
+- **Screens.** "Someone to meet" on the cohort place, and "Suggest meetings" with totals in the console. Both are in English and Korean.
+
+**Privacy** (`meetings.db.test.ts`, 6 of 6):
+- After a not now, and after a one-sided keep talking, the other person's response is byte for byte the response with no answer.
+- The organizer reads totals only.
+- Every statement that reads `cohort_meeting_answers` reads either the asker's own row or `count(*) … = 'keep_talking') = 2`, checked subquery by subquery. Mutation check: adding the other person's answer to the select, though never returned, turns that test red.
+- A not now changes no pod proposal.
+- Leaving or erasure removes the meeting and both answers.
+
+**Numbers.** Three runs. Who else and pod formation break ties by draws from database ids, so pod purity and coverage vary slightly run to run.
+
+| Number | Before (iteration 1) | After |
+| --- | --- | --- |
+| Reading accuracy, Korean and mixed | 29.4% | 29.4% (not touched) |
+| Reading accuracy, English | 5.6% | 5.6% (not touched) |
+| Suggestion precision (who else) | 19.7% | 19.7% (not touched) |
+| Pod purity | 38.1% | **42.2% to 44.4%** |
+| Coverage (who else) | 82.7% | 82.7% to 84.6% |
+| Meeting precision (pairs from one planted group, 4 rounds) | none | **28.7% to 30.1%** (chance about 8%) |
+| Meeting coverage (at least one suggestion) | none | **100%** |
+| Both said keep talking, of meetings that happened | none | 25.3% to 26.6%, **under an assumed click model** (same group: 80% say yes; anyone else: 25%) |
+
+The last line is not outcome 2. It restates meeting precision through an invented model of who clicks. The real number comes only from the week itself, against the proposed bar of 35%.
+
+**A guide, not proof.** The real checks are the five Korean-speaking students on January 10 and the cohort itself.
+
+### 2026-12-23 — Phase 9 iteration 3: the week's reading from every week save, not from signals (audit finding 4, with 5 in part)
+
+**Expected to move:** reading accuracy, Korean and English, and readings for students with no active signal.
+
+**Change:**
+- /week asks for and shows the week's reading. It is written from every save the student kept that week (up to 24), never from signals, and shown with its saves.
+- It is answered once, on the server, and counted for the organizer among students with at least 8 saves (`/reading-totals`). This is outcome 1's question, countable per cohort.
+- The hunch writer's route, schema and gates are reused, with a week instruction and window. It has not been run against a live model.
+- Migration 0117 (`week_readings`) is additive and goes with the seat. Both languages.
+
+**Fake writer:** in the pretend cohort it reads every week save and names the two words that come back in the most saves. It is lexical, like the rest of the fake client.
+
+| Number | Before | After (3 runs) |
+| --- | --- | --- |
+| Reading accuracy, Korean and mixed (n=34) | 29.4% | **50%** |
+| Reading accuracy, English (n=18) | 5.6% | **16.7%** |
+| Week reading alone names the want, Korean and mixed / English | none | 35.3% / 16.7% |
+| Students with no active signal who get a reading that names the want | 0 of 29 from the week | 7 of 29 |
+| Suggestion precision | 19.7% | 19.7% |
+| Pod purity | 42.2% to 44.4% | 44.4% |
+| Coverage | 82.7% to 84.6% | 82.7% to 84.6% |
+| Meeting precision / meeting coverage | 28.7% to 30.1% / 100% | 28.7% to 30.1% / 100% |
+
+**Verdict:** the number moved, so the change is kept. It is still far below the outcome-1 bar of 60% True or Partly. That bar is on real students' own answers, and the lexical fake can only name words; it cannot say why. The writer's instruction is the next thing a live run would test. With the cohort's word frequencies, it could also tell what is the student's own from what a talk said. That is a lever for later.
+
+**A guide, not proof.** The real checks are the five Korean-speaking students on January 10 and the cohort itself.
+
+### 2026-12-23 — Phase 9 iteration 4: each pod leaves with one small thing to make together (audit finding 11, plan F5)
+
+**Expected to move:** approved pods that leave with a step, from 0. The audit's measure is that every approved pod has one, plus an isolation test.
+
+**Change:**
+- The organizer asks for steps in the console. Each approved pod gets one thing to make together, finishable in a week.
+- It is written only from the members' saves that were put in the cohort, never with names, and rests on two members or more.
+- Done / Not for me belongs to the pod.
+- The step goes with any member who leaves or erases their account. Migration 0118 (`pod_steps`) is additive. Both languages.
+- The writer reuses the hunch route and cost line, with its own instruction and gates. It has not been run against a live model.
+
+| Number | Before | After (3 runs) |
+| --- | --- | --- |
+| Approved pods that leave with a step | 0 of 9 | **9 of 9** |
+| Steps that name the want most of their pod share (lexical markers) | 0 of 9 | 0 of 9 |
+| Reading accuracy, Korean and mixed / English | 50% / 16.7% | 50% / 16.7% |
+| Suggestion precision | 19.7% | 19.7% |
+| Pod purity | 42.2% to 44.4% | 42.2% to 44.4% |
+| Coverage | 82.7% to 84.6% | 82.7% to 84.6% |
+
+**Reverted, not kept:** the writer was also given the words two or more members kept that few others in the cohort did (rare-weighted, as in who else). That moved the grounded-step count from 0 to 1 of 9. A one-pod change is inside the noise, which counts as a fail, so it came out. The lists themselves looked right ("regulars / 반찬가게", "gig / indie / payouts"). The lexical fake chooses badly among them, and the markers are narrow. A live writer may use them better; that is for a gated run.
+
+**Verdict:** the audit's measure for finding 11 is met: every approved pod has a step (9 of 9), and the isolation test (`pod-steps.db.test.ts`) passes. Whether a step is about what the pod shares is not shown by this eval.
+
+**A guide, not proof.** The real checks are the five Korean-speaking students on January 10 and the cohort itself.
+
+### 2026-12-23 — Phase 9 iteration 5: a cohort member opening WAKA lands on the week (audit finding 6)
+
+**Expected to move:** nothing in the pretend cohort, which does not model opening the app. The audit's measure is one web test and a phone.
+
+**Change:** in `RequireAuth`, a plain open of `/` with nothing asked for goes to /week when this device has seen the student's seat. A student who joined by link and never did onboarding is asked about on the server: a cohort member goes to /week, anyone else to onboarding as before. Week already sends anyone outside a cohort home, so a stale seat costs one hop.
+
+**Measured:** `cohort-lands-on-week.test.tsx`, 3 of 3. The four numbers are unchanged; this change does not touch them.
+
+**Limit:** an onboarded student opening a home-screen icon whose storage has never seen the seat stays home. On iOS, the installed app does not share storage with Safari. Asking the server on every open would delay Home for everyone; that waits on the founder's phone check.
+
+### 2026-12-23 — Phase 9 iteration 6: a link typed on the week is fetched (audit finding 8)
+
+**Expected to move:** nothing in the pretend cohort. That eval already gives each link save a fetched page (`pipeline.ts` writes the link attachment), so it was measuring a product that did not exist; this change makes the product match it. The audit's measure is a unit test.
+
+**Change:** `week-outbox.ts` sends every URL typed on the week as a link attachment, as Home does (`inspirationLinks`). Its page is then fetched and read, and two students who kept the same page can match on it. The kind is 'mixed', as on Home.
+
+**Measured:** `week-outbox.test.ts`, 6 of 6 (one new test). Web suite: 2259 of 2259. The four numbers are unchanged; this change does not touch them.
+
+### 2026-12-23 — Phase 9 iteration 7: outcome 1's secondary measures are countable (audit findings 5 and 9, counting part)
+
+**Expected to move:** nothing. This change makes two secondary measures countable; it does not move them. The audit's measure is a db test on a fixture.
+
+**Change:** the organizer's reading totals (`readWeekReadingTotals`, shown in the console) now also count students, the week's saves, the saves WAKA could read, and the days of talks. From those, the console gives saves per student per day and the share of saves read. A save with attachments counts as read when every attachment yielded words (a page, a picture's words, a transcript). A save without attachments counts as read when it has words. These are totals only; nobody is named.
+
+**Measured:**
+- `week-reading.db.test.ts`, 5 of 5. Its fixture has a photo whose reading was unavailable: 11 saves, 10 read.
+- Pretend cohort (`it7-readable`): 577 saves by 52 students over 3 days, 3.7 per student per day. WAKA could read 100% of them, because the pretend cohort has no photos or recordings, so it says nothing about finding 9's real risk.
+- The four numbers are unchanged:
+
+| Number | Value |
+| --- | --- |
+| Reading accuracy, Korean | 50% |
+| Reading accuracy, English | 16.7% |
+| Suggestion precision | 19.7% |
+| Pod purity | 44.4% |
+| Coverage | 82.7% |
+
+**Still open from finding 9:** shrinking photos over 8 MB on the phone, and saying on a save when it was not read. These wait for the January 10 students' share of saves read; if it is under 90%, they come next.
+
+### 2026-12-23 — Phase 9, audit finding 10: the Korean judge, checked, no change
+
+**Expected to move:** the Korean/English gap, if the lexical judge was crediting Korean readings for prefix matches.
+
+**Checked:** every Korean or mixed week reading in `it7-readable` that the judge counted as a hit, 13 of 34, by hand. Each names a real truth marker as a whole word or with a particle after it: 계측기, 아두이노, 협동, 혼자, 안부, 이주노동자, 수수료, 브랜드, 로봇, retrofit, alone, shift. None is a prefix false positive.
+
+**The gap comes from the fake writer.** It picks the two words that recur most across a student's saves. Most English recurring words are common ("workers", "laptop", "first", "one"), and most Korean recurring nouns are specific. A stricter judge would not move the gap. The week reading no longer reads signals, so running the pretend cohort with promotion disabled no longer bears on it.
+
+**Verdict:** no change shipped. The real measure of reading accuracy by language is the January 10 students' True / Partly / Not true, which the console now counts.
+
+### 2026-12-23 — Phase 9 iteration 8: the organizer sees why each pod (audit finding 12)
+
+**Expected to move:** the share of proposals whose console view names what most of the pod shares. Before: 0 of 9; the console showed only save counts.
+
+**Change:** each pod proposal carries a why:
+- up to five words that two or more of its members put in the cohort and few others did, weighted as who-else weighs them;
+- up to three of those members' cohort saves holding them.
+
+Only placements in this cohort are read. Every member of the cohort can already read them in the cohort's field.
+
+**Measured (`it8-pod-why`):**
+- 9 of 9 proposals show shared words; 8 of 9 name the want most of the pod shares. The 9th shows lunch words ("kimbap", "lunch") beside carbon ones.
+- The four numbers are unchanged: Korean 50%, English 16.7%, precision 19.7%, purity 44.4%, coverage 84.6%.
+- `pods.db.test.ts`: 8 of 8. A new test checks that the why quotes only the pod's own members' cohort saves, never a private save and never an outsider's.
+- `cohort-console.test.tsx`: the why renders, with words and named saves.
+
+### 2026-12-23 — Phase 9, audit finding 13: covered by iteration 2
+
+**Measured:** `it8-pod-why`. Suggested meetings reach 52 of 52 students. Who-else, beside a student's own cohort saves, reaches 44 of 52.
+
+The per-student guarantee the audit asked for (each student gets at least one scored suggestion when any clears the floor, capped per suggested person) is what iteration 2's meeting round already does. Its global greedy pairs everyone left once. Nothing new was built.
+
+### 2026-12-23 — Phase 9 iteration 9: on venue wifi the week opens at once (audit finding 14, first part)
+
+**Expected to move:** nothing in the pretend cohort, which does not model the network. The audit's measure is a web test and airplane mode on a phone.
+
+**Before:** /week waited for the cohort request even when this phone had seen the seat. On venue wifi that hangs rather than fails, the page sat on its loading frame.
+
+**Now:** a seat this phone has seen opens at once, and the network's answer follows it. The talk chosen by the clock is set once, so a later answer never moves what the student is looking at. A real "no cohort" answer still sends them home.
+
+**Measured:** `week-page.test.tsx`, 11 of 11. The new test fails without the change: a cohort request that never answers, with a seat seen before.
+
+**Still open from finding 14:** queued line marks are sent only while that talk's note is open. Sending them from `WeekOutboxFlush` means taking MomentNote's mark queue into a module, and comes next if the founder's airplane-mode check shows marks waiting.
+
+### 2026-12-23 — Phase 9, audit finding 16: waiting on a gated live run
+
+Giving the reader each save's talk title cannot be scored by the pretend cohort. Its fake writer picks the most-repeated words, and talk titles repeat across a whole room, so any change in the number would be the fake's, not the product's. This is measured only in a live run, which is budget-gated: about 52 week readings at the hunch's cost line. No change is shipped without that number.
+
+### 2026-12-23 — Phase 9 iteration 10: the judge catches an invented Hangul name (audit finding 19)
+
+**Expected to move:** the judge's invented-specifics hard fail, which now sees Korean names. Before, it saw only capitalised Latin names. The audit's measure is a unit test.
+
+**Change:** `inventedSpecifics` now flags two or three Hangul syllables before a name title (씨, 선배, 언니, 누나, 오빠) that no save holds: a reading naming someone it never read. Particles and vocatives are left alone, so 고양이가, 괜찮아, 아저씨 and 솜씨 are not names. An earlier, wider pattern that also read particles and vocatives flagged those words, and was narrowed before commit.
+
+**Measured:**
+- `wow-judge.test.ts`: 35 of 35. Four new cases: a held name, an invented one with a space before its title, an invented one with its title attached, and four look-alike words.
+- Pretend cohort (`it10-hangul`): the four numbers are unchanged (Korean 50%, English 16.7%, precision 19.7%, purity 44.4%, coverage 84.6%). Truth hits do not read hard fails, and the fake writes no names.
+
+### 2026-12-23 — Phase 9 iteration 11: pods and the talk's after are tested on their SQL (audit finding 20)
+
+**Expected to move:** what the privacy tests can see. Before, the pod and cohort-place tests checked only payloads.
+
+**Change (test only):** a case in `pods.db.test.ts` records every statement that proposing, listing proposals and a talk's after send. It uses a second drizzle client on the same connection, with a query logger. The case holds that:
+- no statement reads `inspirations` on its own;
+- every join of it is pinned by id and by owner either to a `group_inspirations` row, or to the asker's own profile through a parameter that is the asker's id.
+
+**Found:** the talk's after reads the student's own marked lines through note origins, pinned to their own profile. This is legitimate, and the payload tests never saw it. It is now checked by parameter.
+
+**Measured:**
+- `pods.db.test.ts`: 9 of 9. 28 statements were recorded; 3 read through placement rows and 1 read the asker's own.
+- Mutation check: dropping the owner pin from one pods join makes the case fail.
+- The four numbers are unchanged (test only).
+
+### 2026-12-23 — Phase 9 iteration 12: a replayed mark reads its own save as its owner's (audit finding 21)
+
+**Change:** when a mark is sent twice (`clientMarkId`), `markNote` now reads the save's text and its placement with `profile_id = me`. Before, it read them by id alone. The origin row it came from was already pinned to the owner, so nothing leaked; this makes the statement say so by itself.
+
+**Measured:** `notes.db.test.ts`, 7 of 7, including the replayed mark. API typecheck passes. The four numbers are unchanged.
+
+### 2026-12-23 — Phase 9, audit findings 22 to 24: closed without a change
+
+- **22 (who-else's meaning check sees only the newest 400 cohort saves):** superseded by iteration 1. Who-else now scores every classmate from all their placements, by rare words, rare links and a person-centroid; there is no 400-save window.
+- **23 (B #664 and D #668 both add migration 0112):** depends on merge order. Whichever merges second renumbers its migration and runs `pnpm db:check`. It is left for the merge, not guessed now.
+- **24 (marks get no creature line and do not update Back to you):** superseded by iteration 3. A marked line is a week save, so the week reading reads it. The week shows no creature line for any save, so marks are not treated differently.
+
+**Where the audit stands:** of the 24 findings, iterations 1 to 12 changed 1, 2, 3, 4, 5, 6, 8, 9 (counting part), 11, 12, 14 (first part), 19, 20 and 21. 7 and 13 were covered by iterations 2 and 1–2; 10 was checked with no change; 17 was done in iteration 3. Still open:
+- 15 and 18: on the founder's iPhone;
+- 16: a gated live run;
+- 9: the photo-shrink part waits on the January 10 share of saves read;
+- 14: the marks-flush part waits on the airplane-mode check.
+
+### 2026-12-23 — Outcome-2 bar set; live run deferred to January 10
+
+**Bar (set by the founder):** of the suggested meetings that happened, at least 35% must end with both people pressing keep talking, counted over at least 30 meetings. Fewer than 30 meetings gives no verdict, and a value within 5 points of 35% counts as a fail.
+
+The reasoning: a mutual yes is about each person's yes rate squared, so 35% means a typical person said keep talking about 60% of the time. With 52 students, one meeting round gives about 26 meetings, so the verdict needs two rounds. The pretend cohort's 26.6% comes from an assumed click model and is not evidence either way.
+
+**Live model run:** not now. A live run on template people would measure the writer on templates; the January 10 students measure it on real saves, with the same code. **Rule, set now:** if more than 20% of the January 10 week readings are answered Not true, fund a live run aimed at the week-reading writer only.
+
+### 2026-12-24 — B moved on top of the stack; its migration renumbered 0119
+
+B (#664) and D (#668) each added a migration 0112. The stack above D already runs 0111 to 0118, and drizzle's migrator skips any migration whose timestamp is older than the last one applied. Merging B's 0112 first could therefore have left the stack's 0112 to 0118 silently unapplied on a database that had B.
+
+B's `pod_meetings` depends only on 0111. So B now carries the whole stack, and its migration was regenerated after 0118 as 0119 with a fresh timestamp. **B merges last.**
+

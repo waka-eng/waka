@@ -17,6 +17,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { getCohortJoinPreview, joinCohort, type ApiCohortJoinPreview } from "../lib/api/cohorts";
+import { forgetCohortMembership } from "../lib/cohort-membership";
 import { ApiError } from "../lib/api/http";
 import { useAuth } from "../lib/auth-context";
 import { insideKakaoTalk } from "../lib/in-app-browser";
@@ -36,6 +37,10 @@ export default function JoinCohort() {
   const { isAuthenticated, profile } = useAuth();
   const locale = profile?.preferredLocale ?? readStoredLocale();
   const [state, setState] = useState<State>({ kind: "loading" });
+  /* A cohort names its people to each other, so a nameless profile gives
+     the name classmates will see before joining (the door refuses without). */
+  const nameless = isAuthenticated && !profile?.name?.trim();
+  const [name, setName] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -48,7 +53,8 @@ export default function JoinCohort() {
   const join = async (preview: ApiCohortJoinPreview) => {
     setState({ kind: "joining", preview });
     try {
-      const joined = await joinCohort(code, preview.notice.version, preview.notice.locale);
+      const joined = await joinCohort(code, preview.notice.version, preview.notice.locale, nameless ? name.trim() : undefined);
+      forgetCohortMembership();
       setState({ kind: "joined", name: joined.cohort.name });
     } catch (error) {
       setState({ kind: "failed", preview, reason: error instanceof ApiError && error.status === 409 ? "notice" : "other" });
@@ -68,7 +74,7 @@ export default function JoinCohort() {
           <section aria-labelledby="join-title">
             <h1 id="join-title" lang={textLang(state.name)}>{state.name}</h1>
             <p>{t(locale, "cohortJoinJoined")}</p>
-            <Link to="/" className="btn-primary btn-doorway" data-act="continue">{t(locale, "cohortJoinContinue")}</Link>
+            <Link to="/week" className="btn-primary btn-doorway" data-act="continue">{t(locale, "cohortJoinContinue")}</Link>
           </section>
         ) : null}
         {preview ? (
@@ -82,9 +88,19 @@ export default function JoinCohort() {
               <p className="form-error" role="alert">{t(locale, state.reason === "notice" ? "cohortJoinNoticeChanged" : "cohortJoinFailed")}</p>
             ) : null}
             {isAuthenticated ? (
-              <button type="button" className="btn-primary btn-doorway" data-act="join" disabled={state.kind === "joining"} onClick={() => void join(preview)}>
-                {t(locale, "cohortJoinAgree")}
-              </button>
+              <>
+                {nameless ? (
+                  <label className="field">
+                    <span className="field-label">{t(locale, "cohortJoinNameLabel")}</span>
+                    <input className="field-input" data-field="name" autoComplete="nickname" maxLength={120}
+                      value={name} onChange={(event) => setName(event.target.value)} />
+                  </label>
+                ) : null}
+                <button type="button" className="btn-primary btn-doorway" data-act="join"
+                  disabled={state.kind === "joining" || (nameless && !name.trim())} onClick={() => void join(preview)}>
+                  {t(locale, "cohortJoinAgree")}
+                </button>
+              </>
             ) : (
               <>
                 <Link to={`/login?signup=1&returnTo=${encodeURIComponent(back)}`} state={{ from: back }} className="btn-primary btn-doorway" data-act="sign-up">{t(locale, "cohortJoinSignUp")}</Link>

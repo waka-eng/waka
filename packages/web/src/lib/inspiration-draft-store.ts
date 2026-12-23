@@ -34,6 +34,10 @@ export interface InspirationDraft {
   pageSettled?: boolean;
   /** A replacement waits here until chosen; it is never uploaded as a second recording. */
   recordingCandidate?: InspirationDraftMedia | null;
+  /** Already pressed Save and waiting in an outbox (`week-outbox`): only that
+      outbox reads it by id; a composer opening "the newest draft" never adopts
+      it, or one save would be sent twice. */
+  queued?: true;
   updatedAt: number;
 }
 interface StoredDraft extends InspirationDraft {
@@ -137,7 +141,7 @@ export async function loadInspirationDraft(scope: ProfileStorageScope, id?: stri
           const row = readStored(value, owner);
           if (row && !(value as StoredDraft).pageSettled) legacy.push({ ...(value as StoredDraft), text: row.text, placements: row.placements, pageSettled: true });
           return row;
-        }).filter((row): row is StoredDraft => Boolean(row && !row.savedInspirationId && (id || row.text.trim() || row.linkText?.trim() || row.media.length || row.recordingCandidate)));
+        }).filter((row): row is StoredDraft => Boolean(row && !row.savedInspirationId && (id || !row.queued) && (id || row.text.trim() || row.linkText?.trim() || row.media.length || row.recordingCandidate)));
         rows.sort((a, b) => b.updatedAt - a.updatedAt);
         const row = rows[0];
         done(row ? { id: row.id, revision: row.revision, text: row.text, linkText:row.linkText ?? '', media: row.media, placements: row.placements ?? [], pageSettled: true, updatedAt: row.updatedAt,

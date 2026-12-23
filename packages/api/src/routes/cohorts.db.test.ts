@@ -262,3 +262,21 @@ describe('with WAKA_COHORTS unset', () => {
     expect((await appFor(a).request(`/api/groups/${cohort.id}/leave`, { method: 'POST' })).status).toBe(200);
   });
 });
+
+describe('nobody joins nameless', () => {
+  it('a profile with no name gives one at the door; a chosen name is never replaced', async () => {
+    const { cohort } = await setUp();
+    const nameless = await seedPerson('');
+    const refused = await join(nameless, cohort.joinCode);
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toMatchObject({ code: 'name_required' });
+    const named = await appFor(nameless).request('/api/groups/join', json({ code: cohort.joinCode, noticeVersion: COHORT_NOTICE_VERSION, name: '  하린 Harin ' }));
+    expect(named.status).toBe(200);
+    const [row] = await t.sql`SELECT name FROM profiles WHERE id = ${nameless.profileId}`;
+    expect(row!.name).toBe('하린 Harin');
+    const chosen = await seedPerson('Sam 샘');
+    expect((await appFor(chosen).request('/api/groups/join', json({ code: cohort.joinCode, noticeVersion: COHORT_NOTICE_VERSION, name: 'Other' }))).status).toBe(200);
+    const [kept] = await t.sql`SELECT name FROM profiles WHERE id = ${chosen.profileId}`;
+    expect(kept!.name).toBe('Sam 샘');
+  });
+});

@@ -27,6 +27,7 @@
  */
 
 import { createCohortPlacementRoutes, createCohortRoutes } from "./routes/cohorts.js";
+import { createNoteRoutes } from "./routes/notes.js";
 import { createRecallRoutes } from "./routes/recall.js";
 import { createSignalDuplicatesRoutes } from "./routes/signal-duplicates.js";
 import { Hono } from "hono";
@@ -154,6 +155,7 @@ app.route("/api/admin/background-jobs", adminBackgroundJobsRoutes);
 // is mounted before the archive so its own gates run on its own paths only.
 app.route("/api/inspirations", createCohortPlacementRoutes());
 app.route("/api/groups", createCohortRoutes());
+app.route("/api/notes", createNoteRoutes());
 
 // Layer 1 — capture, edit, delete, and search the raw archive.
 app.route("/api/inspirations", inspirationsRoutes);

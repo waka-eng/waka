@@ -241,6 +241,19 @@ touches a private save.
 named within `KEPT_STAY_MS`; a student who kept it privately is never named.
 Three runs.
 
+*As built (2026-12-23).* `feedback.novelty` is a nullable enum with a check
+that it is set only on a True or Partly verdict (migration 0112), written by
+`PUT /api/feedback/:id/novelty` behind the flag. The canonical link drops the
+scheme, `www.`, the fragment, tracking parameters (`utm_*`, `fbclid`, `gclid`,
+`igshid`, `si`) and trailing separators, and keeps the rest of the query.
+Who-else shows under an opened save (`SaveBecame`, via `WhoElse`) for a
+profile in a cohort; outside one it is never asked. **Two web pieces move to
+E, where their surface is:** D1's two-press control goes under the reading in
+E3's stream (the phone client is where students read), and the Saved bubble's
+who-else line goes with E1's "In the cohort" toggle, the only way a save
+enters a cohort; on the desktop world no save can be in one, so a line there
+would be dead code. `kept-bubble.ts` is unchanged.
+
 ---
 
 ## 6. The thin client (task group E)
@@ -287,6 +300,15 @@ is a save and an unmarked line is nowhere but the note; every control pressed
 by a test; the founder exercises all of it in Korean on their own phone; text
 reflows at 200%.
 
+
+*As built (2026-12-23).* `/week`, three places (Save, Back to you, Cohort).
+"Ten screenshots import at once" is one save per screenshot: the server caps a
+save at six pictures, and a screenshot is a thing that moved you; with words,
+one save holds them and six pictures, the rest stand alone. A mark is private
+unless "In the cohort" is on (ruling 1). A student who came in by the join
+link reaches `/week` without the general onboarding; Continue after joining
+lands there. The note's label reads "What was said" / "들은 내용" because the
+copy gate retires "note".
 ---
 
 ## 7. The agents (task group F)
@@ -312,14 +334,43 @@ output. Korean and mixed-language fixtures.
 **F2. The week.** Within three days of the cohort's end date. Reuse the reader,
 harness and reviewer; do not write a new writer.
 
+*As built (2026-12-23, Phase 9 iteration 3; audit finding 4).* The reader
+could not be reused. It is written from signals, and in the pretend cohort 29
+of 52 students had no active signal; the real cohort will be the same. /week
+showed one entry from the whole-history top of mind, without its saves. The
+week's reading (`lib/week-reading.ts`, table `week_readings`) is now:
+- written when the student presses "Read my week" / "이번 주 읽어 주기", from
+  every save they kept from the day before the first talk (up to 24, read
+  through `renderSaveMaterial`), never from signals;
+- shown with the saves it rests on;
+- answered once on the server (True / Partly / Not true, then knew / new);
+- counted for the organizer as totals among students with at least 8
+  non-empty saves.
+
+This departs from "do not write a new writer", and the founder should know
+it. The writer is the hunch's: same route, cost line, schema, parser and
+gates (`parseHunch`). Only the instruction and the window (24 saves, not 10)
+are new (`buildWeekReadingRequest`). The instruction has not been run against
+a live model; spend is gated.
+
 **F3. Transcript resolver.** Organizer uploads one recording per moment with its
 start time (ruling 7). Transcribe once; for each mark in that moment attach the
 words spoken within 15 seconds of `marked_at`, in the language spoken and in
 Korean. Not live; resolved after the talk.
 
-**F4. Pod former.** Deterministic first: opted-in students only; features are
-moments marked and the centroid of cohort-visible save embeddings; sizes four to
-six; prefer the same city where given. Then one model call per proposed pod for
+**F4a. Meetings during the week** (founder, 2026-12-23). The organizer asks
+for a round each evening. Each classmate with cohort saves is suggested at most
+one new classmate a round, never one suggested before. Pairs are taken
+strongest first by what they share in cohort-visible saves that the cohort
+does not all share: rare words and closeness in meaning (`cohort-affinity.ts`).
+Names only. After meeting, each presses "keep talking" or "not now", and only
+they see it. Only a mutual keep talking leaves the database. The organizer
+sees totals: suggested, happened, both, people suggested.
+
+**F4. Pod former.** Deterministic first: opted-in students only. The features
+are what they share in cohort-visible saves, rare above common, and a mutual
+keep talking from a meeting (a one-sided yes or a not now is never read).
+Sizes are four to six, preferring the same city where given. Then one model call per proposed pod for
 its line, drawn only from members' visible saves, checked by a leak test in the
 style of `introduction-leak-check.ts`. Output is proposals, never pods.
 
@@ -330,6 +381,33 @@ members, cites them, and writes one `steps` row with `group_id` set to the pod;
 Done / Not for me is answered per pod. Individual steps come second: one a week
 at most, concrete, finishable in a week, citing the saves it came from. A host
 story may carry its own step. "Not for me" suppresses its kind.
+
+*As built, F5 pod step (2026-12-23, Phase 9 iteration 4; audit finding 11).*
+- The organizer presses "Write each pod's step" in the console. Each approved
+  pod without a step gets one (table `pod_steps`, migration 0118; one per pod).
+- The writer (`pod-steps.ts`, `buildPodStepRequest`) reads only the members'
+  saves that were put in the cohort, with an opaque member key and no name.
+- A step must rest on saves of two members or more. This is checked both in
+  the parser and in the library.
+- Done / Not for me is the pod's, pressed by any member.
+- The step quotes its members. So it goes when any member says no, leaves the
+  cohort or erases their account (`dropPodSteps`, called from `leavePods`
+  and `leaveEveryGroup`).
+- Individual steps are not built.
+- Not yet run against a live model.
+
+*As built, F4 (2026-12-23).* Deterministic former in `pod-former.ts`
+(shared talks, the centroid of cohort-visible vectors, the same city; four
+to six; the rest left for the organizer); `pod_opt_ins`, `pod_proposals`,
+`pod_proposal_members` (migration 0115). The line is the organizer's until
+ruling 4. Built ahead of F1–F3 and F5 at the founder's priority.
+*As built, F4a and F4 rule 2 (2026-12-23).* The schema is `cohort_meetings`
+and `cohort_meeting_answers` (migration 0116), and both go with the seat. The
+logic is in `meetings.ts` and `cohort-affinity.ts`. `pod-former/2` replaces
+plain talk overlap and the uncentred centroid with the shared rare-saves
+score, plus a mutual keep talking. Privacy is proved by payload and SQL
+scope in `meetings.db.test.ts`: a not now, and a one-sided keep talking,
+leave the other person's response byte for byte the same as no answer.
 
 *Gate F:* each agent has a fake-model unit suite, a Korean fixture, a trace on
 every output, and an isolation test that no private save of another person is
@@ -345,7 +423,15 @@ ruling 4.
 (`group_members.role`): enter and edit the week's moments; see who has joined
 and consented, by name, with no words of theirs; upload a moment's recording;
 review pod proposals with each one's trace and approve, edit or reject;
-counts-only reporting for the goal's gates.
+counts-only reporting for the goal's gates; ask for a round of meeting
+suggestions each evening of the week, and read their totals (never a
+person's answer).
+*As built, G1 (2026-12-23).* `/cohort-console`: make the cohort and its link,
+talks on the cohort's clock, the roster (names, the yes to the notice, a pod
+yes; no words), counts, and pod review. The recording upload waits with F3.
+Meetings (Phase 9): "Suggest meetings" runs one round; the totals are
+suggested, happened, both said keep talking, and people suggested.
+
 *Gate (goal Phase 4c):* the founder sets up the January schedule and reads join
 and consent status without a database query.
 
@@ -401,14 +487,23 @@ goal Phase 11 read from stored rows by `cohort-baseline.ts --after`.
 | Dec 30 | A, B, C | nothing yet (flag off) |
 | Jan 6 | D, E1–E3, G1 (schedule + roster) | nothing yet |
 | Jan 10 | E4–E5, F1, G2 Shortcut, H | be tested by five Korean-speaking students |
-| Jan 13 | fixes from the five; F2–F5 built on fake model | join, keep from host stories (pre-trip) |
+| Jan 13 | fixes from the five; F4a meetings; F2–F5 built on fake model | join, keep from host stories (pre-trip) |
 | Jan 20 | freeze | — |
-| Jan 23 | — | the week |
+| Jan 23 | — | the week; a meeting suggestion each evening, one private press after |
 | +3, +10 days | I | the week read back; pods |
 
-If the dates slip, cut in this order: F5 individual steps, then F5's pod step, E4's "marks I missed", F3
-transcript resolver, G2 Share Extension. Never cut: consent, erasure, the
-privacy tests, Korean legal text, H1.
+**What must exist for the January cohort (founder, 2026-12-23):** saving on a
+phone in Korean (E1), who else kept this (D), suggested meetings during the
+week with a private keep talking / not now (F4a), and pods from shared saves
+and mutual keep talking, with the organizer's review (F4 and G1). Nothing below
+is cut before these are done. The organizer runs a round of meetings each
+evening of the week (Jan 23–27); pods are proposed and approved within ten days
+of landing.
+
+If time runs short, cut in this order before touching those: F5 individual
+steps, F1 the nightly line, F3 the transcript resolver, E4's "marks I
+missed", G2 the Share Extension. Never cut: consent, erasure, the privacy
+tests, the Korean legal text.
 
 ---
 

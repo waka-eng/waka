@@ -20,12 +20,12 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const AUTH = vi.hoisted(() => ({ isAuthenticated: false }));
+const AUTH = vi.hoisted(() => ({ isAuthenticated: false, name: '지원 Jiwon' }));
 const API = vi.hoisted(() => ({
   preview: vi.fn(),
   join: vi.fn(),
 }));
-vi.mock('../src/lib/auth-context', () => ({ useAuth: () => ({ isAuthenticated: AUTH.isAuthenticated, profile: null }) }));
+vi.mock('../src/lib/auth-context', () => ({ useAuth: () => ({ isAuthenticated: AUTH.isAuthenticated, profile: AUTH.isAuthenticated ? { name: AUTH.name } : null }) }));
 vi.mock('../src/lib/api/cohorts', () => ({ getCohortJoinPreview: API.preview, joinCohort: API.join }));
 
 import JoinCohort from '../src/pages/JoinCohort';
@@ -45,6 +45,7 @@ beforeEach(() => {
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   window.localStorage.setItem(LOCALE_STORAGE_KEY, 'ko-KR');
   AUTH.isAuthenticated = false;
+  AUTH.name = '지원 Jiwon';
   API.preview.mockReset().mockResolvedValue(PREVIEW);
   API.join.mockReset().mockResolvedValue({ cohort: { id: 'c1', name: NAME }, alreadyMember: false });
   agent = Object.getOwnPropertyDescriptor(window.navigator, 'userAgent');
@@ -97,9 +98,27 @@ it('signed in: one press joins with the version of the notice it showed', async 
   AUTH.isAuthenticated = true;
   await open();
   await act(async () => (act$('join') as HTMLButtonElement).click());
-  expect(API.join).toHaveBeenCalledWith('ABCD2345', '2026-12-23-draft-1', 'ko-KR');
+  expect(API.join).toHaveBeenCalledWith('ABCD2345', '2026-12-23-draft-1', 'ko-KR', undefined);
+  expect(host.querySelector('[data-field="name"]')).toBeNull();
   expect(host.textContent).toContain('참여했어요');
-  expect(act$('continue')?.getAttribute('href')).toBe('/');
+  expect(act$('continue')?.getAttribute('href')).toBe('/week');
+});
+
+it('signed in with no name: the name classmates will see comes first, and the press waits for it', async () => {
+  AUTH.isAuthenticated = true;
+  AUTH.name = '';
+  await open();
+  const join = act$('join') as HTMLButtonElement;
+  expect(join.disabled).toBe(true);
+  const field = host.querySelector<HTMLInputElement>('[data-field="name"]')!;
+  expect(field.closest('label')?.textContent).toContain('같은 기수 사람들에게 보일 이름');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, ' 하린 Harin ');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(join.disabled).toBe(false);
+  await act(async () => join.click());
+  expect(API.join).toHaveBeenCalledWith('ABCD2345', '2026-12-23-draft-1', 'ko-KR', '하린 Harin');
 });
 
 it('a notice that changed under them asks them to read it again', async () => {

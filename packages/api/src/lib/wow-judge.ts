@@ -172,6 +172,8 @@ const latinTokens = (text: string) => (text.normalize('NFKC').match(/[\p{Script=
   .flatMap(token => [token.replace(/['’]s$/u, '').replace(/['’]/gu, '').toLowerCase(), ...token.split(/['’]/u).map(part => part.toLowerCase())])
   .filter(Boolean);
 
+const HANGUL_NAMED = /(?<![\p{L}\p{N}])(?!아저|아가)(\p{Script=Hangul}{2,3}?)\s?(?:씨|선배|언니|누나|오빠)(?=[\s.,!?]|$|\p{Script=Hangul}{0,2}(?![\p{L}\p{N}]))/gu;
+
 /** Numbers and mid-sentence capitalised names no save contains, each matched
  * as a whole token ("7" is not found inside "1977", "Ann" not inside
  * "planning"): the deterministic half of "factual invention". The model judge
@@ -183,6 +185,16 @@ export function inventedSpecifics(text: string, saves: readonly Pick<JudgedSave,
     if (!numbers.has(number)) found.add(number);
   }
   if (!compareLatinNames) return [...found];
+  /* A HANGUL NAME NO SAVE HOLDS (audit 2026-12-23 finding 19): Korean has no
+     capitals, so a name shows by the title after it (민지 씨, 수아 선배,
+     지은 언니). Two or three syllables before one, absent from every save,
+     is invented: a reading naming a classmate it never read. Particles and
+     vocatives are left alone (고양이가, 괜찮아 are not names). */
+  const hangul = saves.map(save => save.words.normalize('NFKC'));
+  for (const match of text.normalize('NFKC').matchAll(HANGUL_NAMED)) {
+    const name = match[1]!;
+    if (!hangul.some(words => words.includes(name))) found.add(name);
+  }
   const names = new Set(saves.flatMap(save => latinTokens(save.words)));
   for (const sentence of sentencesOf(text)) {
     const words = sentence.match(/[\p{Script=Latin}'’]+/gu) ?? [];

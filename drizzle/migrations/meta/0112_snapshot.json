@@ -1,5 +1,5 @@
 {
-  "id": "d28068ae-7821-44a3-a545-d4d044801f07",
+  "id": "e5de80d7-17db-4332-95fd-a372224b9a94",
   "prevId": "8f991ee7-74ef-43ee-8160-506bc7f4b730",
   "version": "7",
   "dialect": "postgresql",
@@ -8838,6 +8838,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "novelty": {
+          "name": "novelty",
+          "type": "feedback_novelty",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -8918,6 +8925,10 @@
         "feedback_target_revision_positive": {
           "name": "feedback_target_revision_positive",
           "value": "\"feedback\".\"target_revision\" > 0"
+        },
+        "feedback_novelty_after_agreement": {
+          "name": "feedback_novelty_after_agreement",
+          "value": "\"feedback\".\"novelty\" IS NULL OR \"feedback\".\"value\" IN ('true', 'partly')"
         }
       },
       "isRLSEnabled": false
@@ -11291,83 +11302,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.pod_meetings": {
-      "name": "pod_meetings",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "group_id": {
-          "name": "group_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "profile_id": {
-          "name": "profile_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "met_at": {
-          "name": "met_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "pod_meetings_group_met_idx": {
-          "name": "pod_meetings_group_met_idx",
-          "columns": [
-            {
-              "expression": "group_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "met_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "pod_meetings_member_fk": {
-          "name": "pod_meetings_member_fk",
-          "tableFrom": "pod_meetings",
-          "tableTo": "group_members",
-          "columnsFrom": [
-            "group_id",
-            "profile_id"
-          ],
-          "columnsTo": [
-            "group_id",
-            "profile_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.account_passkeys": {
       "name": "account_passkeys",
       "schema": "",
@@ -12017,6 +11951,14 @@
         "generate_hunch",
         "match_introductions",
         "react_to_save"
+      ]
+    },
+    "public.feedback_novelty": {
+      "name": "feedback_novelty",
+      "schema": "public",
+      "values": [
+        "knew",
+        "new"
       ]
     },
     "public.feedback_target_type": {
