@@ -18,6 +18,7 @@ const jobLabels = {
   generate_hunch: 'Write a hunch from the first saves',
   match_introductions: 'Look for an introduction between two consenting people',
   react_to_save: 'Say one line back to a save',
+  write_week_reading: "Read a student's week back to them",
 } satisfies Record<BackgroundJobType, string>;
 
 const reasons = {

@@ -86,6 +86,8 @@ const SPENDS_THE_SHARED_KEY: Record<string, string> = {
   reembedSignal: "src/lib/signal-embeddings.ts",
   // Extraction, judging, synthesis — the generation calls.
   deriveSignalsForInspiration: "src/lib/signal-derivation.ts",
+  // The week's reading (goal `the-week-comes-home`): written by the drain only.
+  writeWeekReading: "src/lib/week-reading.ts",
   // Newly exported when signal-derivation.ts was split. It was module-private
   // before, so nothing could reach it and it never needed listing; the split
   // called that "a visibility change, not a behaviour change", and visibility

@@ -13,9 +13,12 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): the session is injected through the
  * routes' `authMiddleware` dependency, the flag through `available`, the
- * organizer allow-list through `mayOrganize`, and the writer through
- * `modelProvider` (a recording stub: no model is called, and the test reads
- * exactly what the writer was given). The database and routes are real.
+ * organizer allow-list through `mayOrganize`, and the queue through
+ * `askWeekReading`, which runs the drain's writer in place with a recording
+ * stub (no model is called, and the test reads exactly what the writer was
+ * given). The route itself makes no model call: it answers too few or
+ * current at once, and otherwise asks (202). One case queues the real job
+ * on this database. The database and routes are real.
  * Words mix Korean and English.
  */
 import { Hono, type MiddlewareHandler } from 'hono';
@@ -26,7 +29,12 @@ import { COHORT_NOTICE_VERSION } from '../lib/cohort-notice.js';
 import type { HunchInput } from '../lib/model-provider.js';
 import type { AuthEnv } from '../lib/middleware.js';
 import type { AuthenticatedSession } from '../lib/session.js';
+import { enqueueWeekReading } from '../lib/queue.js';
+import { writeWeekReading } from '../lib/week-reading.js';
 import { createCohortPlacementRoutes, createCohortRoutes } from './cohorts.js';
+
+/* What the drain's writer answered, job by job. */
+const drained: string[] = [];
 
 const given: HunchInput[] = [];
 let silent = false;
@@ -70,7 +78,7 @@ function appFor(person: Person | null): Hono<AuthEnv> {
     c.set('session', person.session);
     await next();
   };
-  const deps = { modelProvider: async () => writer, getDatabase: () => t.db as never, authMiddleware: auth, available: () => flagOn, mayOrganize: (email: string) => email === ORGANIZER };
+  const deps = { askWeekReading: async (profileId: string, groupId: string) => { drained.push(await writeWeekReading(t.db as never, writer, { profileId, groupId })); }, getDatabase: () => t.db as never, authMiddleware: auth, available: () => flagOn, mayOrganize: (email: string) => email === ORGANIZER };
   const app = new Hono<AuthEnv>();
   app.route('/api/inspirations', createCohortPlacementRoutes(deps));
   app.route('/api/groups', createCohortRoutes(deps));
@@ -106,7 +114,7 @@ async function join(person: Person, code: string) {
 
 beforeAll(async () => { t = await createTestDatabase(); });
 afterAll(async () => { await t?.cleanup(); });
-beforeEach(async () => { await t.truncateAll(); flagOn = true; given.length = 0; silent = false; });
+beforeEach(async () => { await t.truncateAll(); flagOn = true; given.length = 0; drained.length = 0; silent = false; });
 
 type Reading = { id: string; body: string; saves: Array<{ id: string; text: string }>; verdict: string | null; novelty: string | null; newer: boolean };
 const ask = async (person: Person, cohortId: string) => {
@@ -135,8 +143,9 @@ it('eight saves and no signal: the reading is written from every week save, and 
   const [signals] = await t.sql`SELECT count(*)::int AS n FROM signals`;
   expect(signals!.n).toBe(0);
   const first = await ask(jimin, cohort.id);
-  expect(first.status).toBe(201);
-  expect(first.body.outcome).toBe('written');
+  expect(first.status).toBe(202);
+  expect(first.body.outcome).toBe('asked');
+  expect(drained).toEqual(['written']);
   expect(given).toHaveLength(1);
   expect(given[0]!.saves).toHaveLength(8);
   expect(given[0]!.preferredLocale).toBe('ko-KR');
@@ -198,7 +207,18 @@ it('the organizer has no week to read; leaving removes the reading; the flag clo
 it('a writer that does not answer leaves no reading, and says so', async () => {
   const { cohort, jimin } = await week();
   silent = true;
-  expect((await ask(jimin, cohort.id)).body).toEqual({ outcome: 'unavailable', reading: null });
+  expect((await ask(jimin, cohort.id)).body).toEqual({ outcome: 'asked', reading: null });
+  expect(drained.at(-1)).toBe('unavailable');
   const [rows] = await t.sql`SELECT count(*)::int AS n FROM week_readings`;
   expect(rows!.n).toBe(0);
 });
+
+it('asking queues one job per student and cohort; asking again while it waits joins it', async () => {
+  const { cohort, jimin } = await week();
+  await enqueueWeekReading(jimin.profileId, cohort.id, t.db as never);
+  await enqueueWeekReading(jimin.profileId, cohort.id, t.db as never);
+  const jobs = await t.sql`SELECT type::text, payload, status::text FROM background_jobs WHERE profile_id = ${jimin.profileId}`;
+  expect(jobs.map((j) => [j.type, j.payload, j.status])).toEqual([['write_week_reading', { groupId: cohort.id }, 'pending']]);
+  expect(given).toHaveLength(0);
+});
+

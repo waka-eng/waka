@@ -204,7 +204,8 @@ export interface ApiWeekReading {
   /** Saves kept since it was written: a newer one can be asked for. */
   newer: boolean;
 }
-export type ApiWeekOutcome = "written" | "current" | "too_few" | "unavailable";
+/** `asked`: the queue writes it; the reading lands on a later read. */
+export type ApiWeekOutcome = "asked" | "current" | "too_few" | "unavailable";
 
 export function readWeekReading(groupId: string, signal?: AbortSignal): Promise<ApiWeekReading | null> {
   return getJson<{ reading: ApiWeekReading | null }>(apiPath(`/groups/${encodeURIComponent(groupId)}/week-reading`), "Could not read the week", signal).then((r) => r.reading);

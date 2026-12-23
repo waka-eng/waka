@@ -191,6 +191,8 @@ import {
 import { isSupportedLocale } from "./locales.js";
 import { loadReflectionQuestionContext } from './reflection-question-context.js';
 import { hasLiveReading, hunchWindowIds, writeHunchForProfile } from './hunches.js';
+import { cohortsAvailable, loadCohortMembership } from './cohorts.js';
+import { writeWeekReading } from './week-reading.js';
 import { writeSaveReaction } from './save-reactions.js';
 import { embeddingEchoes } from './save-echoes.js';
 import { checkTwinRelation, recordWhyTwin } from './save-twins.js';
@@ -407,7 +409,8 @@ async function enqueueKeyedJob(input: {
     | "derive_review_answer"
     | "generate_hunch"
     | "match_introductions"
-    | "react_to_save";
+    | "react_to_save"
+    | "write_week_reading";
   payload:
     | EnrichAttachmentPayload
     | DeriveSignalsPayload
@@ -422,6 +425,7 @@ async function enqueueKeyedJob(input: {
     | {answerId:string;sessionId:string;signalIds?:string[]}
     | GenerateHunchPayload
     | { inspirationId: string }
+    | { groupId: string }
     | { reason: string };
   idempotencyKey: string;
   /** Not before this moment (default now). Used for an introduction's quiet lapse. */
@@ -781,6 +785,15 @@ function upsertProfileHunch(profileId: string, transaction?: Pick<ReturnType<typ
   return enqueueKeyedJob({ profileId, type: "generate_hunch", payload: { burst: true }, idempotencyKey: hunchJobKey(profileId),
     runAfter: new Date(Date.now() + (options.immediate ? 0 : HUNCH_BURST_MS)), rerunAfterMs: HUNCH_BURST_MS,
     ...(options.immediate ? { pullEarlier: true } : {}) }, transaction);
+}
+
+/** A student's week reading (goal `the-week-comes-home`, plan F2), asked from
+ * /week. One job per student and cohort: asking again while one waits joins
+ * it. The model call is made by the drain, where the budget counts it. */
+export async function enqueueWeekReading(profileId: string, groupId: string,
+  transaction?: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> {
+  return enqueueKeyedJob({ profileId, type: "write_week_reading", payload: { groupId },
+    idempotencyKey: `write_week_reading:${profileId}:${groupId}`, maxAttempts: 1 }, transaction);
 }
 
 /** A hunch after a save, while the profile has no reading yet (insight goal,
@@ -1408,6 +1421,17 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       const provider = await getDefaultModelProvider();
       await writeHunchForProfile(getDb(), provider, { profileId: job.profileId,
         beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
+      return;
+    }
+    case "write_week_reading": {
+      const groupId = readString(job.payload, "groupId");
+      if (!groupId) return dropPoisonPayload(job);
+      /* The flag and the seat are read again here: a job queued before the
+         flag went off, or before the student left, makes no call. */
+      if (!cohortsAvailable()) return;
+      const seat = await loadCohortMembership(getDb(), groupId, job.profileId);
+      if (!seat || seat.role === "owner") return;
+      await writeWeekReading(getDb(), await getDefaultModelProvider(), { profileId: job.profileId, groupId });
       return;
     }
     case "react_to_save": {
