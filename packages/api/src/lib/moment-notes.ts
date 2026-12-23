@@ -1,0 +1,104 @@
+/**
+ * THE MOMENT'S NOTE (goal `the-week-comes-home`, task E2): reads and writes.
+ *
+ * The note is the student's own running page during a talk. It is never
+ * material: nothing here enqueues derivation, embedding or a model call for
+ * the note itself, and nothing else in the product reads `notes`. A MARK is
+ * the one bridge: it makes an ordinary inspiration from the marked lines (or,
+ * with nothing typed, one that holds only the time) and records where it
+ * came from, in the same transaction.
+ */
+import { and, eq, isNull, sql } from 'drizzle-orm';
+
+import { groupMembers, groupMoments, inspirationNoteOrigins, inspirations, notes } from '../db/index.js';
+import type { getDb } from './db.js';
+import { requestSignalDerivation } from './inspiration-derivation-requests.js';
+
+type Db = ReturnType<typeof getDb>;
+
+export const NOTE_MAX_CHARS = 50_000;
+
+export interface NoteRecord { id: string; momentId: string | null; text: string; updatedAt: string; marks: Array<{ inspirationId: string; lineStart: number; lineEnd: number; markedAt: string }> }
+
+/** A moment the person may write under: one of a cohort they sit in. */
+export async function momentIsTheirs(db: Db, profileId: string, momentId: string): Promise<boolean> {
+  const [row] = await db.select({ id: groupMoments.id }).from(groupMoments)
+    .innerJoin(groupMembers, and(eq(groupMembers.groupId, groupMoments.groupId), eq(groupMembers.profileId, profileId)))
+    .where(eq(groupMoments.id, momentId));
+  return Boolean(row);
+}
+
+async function marksOf(db: Db, profileId: string, noteId: string) {
+  const rows = await db.select({ inspirationId: inspirationNoteOrigins.inspirationId, lineStart: inspirationNoteOrigins.lineStart,
+    lineEnd: inspirationNoteOrigins.lineEnd, markedAt: inspirationNoteOrigins.markedAt })
+    .from(inspirationNoteOrigins)
+    .where(and(eq(inspirationNoteOrigins.profileId, profileId), eq(inspirationNoteOrigins.noteId, noteId)))
+    .orderBy(inspirationNoteOrigins.markedAt);
+  return rows.map((row) => ({ ...row, markedAt: row.markedAt.toISOString() }));
+}
+
+function record(row: typeof notes.$inferSelect, marks: NoteRecord['marks']): NoteRecord {
+  return { id: row.id, momentId: row.groupMomentId, text: row.text, updatedAt: row.updatedAt.toISOString(), marks };
+}
+
+export async function readNote(db: Db, profileId: string, momentId: string | null): Promise<NoteRecord | null> {
+  const [row] = await db.select().from(notes)
+    .where(and(eq(notes.profileId, profileId), momentId ? eq(notes.groupMomentId, momentId) : isNull(notes.groupMomentId)))
+    .orderBy(sql`${notes.updatedAt} DESC`).limit(1);
+  return row ? record(row, await marksOf(db, profileId, row.id)) : null;
+}
+
+export async function readNoteById(db: Db, profileId: string, noteId: string): Promise<NoteRecord | null> {
+  const [row] = await db.select().from(notes).where(and(eq(notes.profileId, profileId), eq(notes.id, noteId)));
+  return row ? record(row, await marksOf(db, profileId, row.id)) : null;
+}
+
+/** One note a moment: writing again replaces its words. A note outside any moment is addressed by id. */
+export async function writeNote(db: Db, input: { profileId: string; momentId: string | null; noteId?: string; text: string }): Promise<NoteRecord | null> {
+  const now = new Date();
+  if (input.noteId) {
+    const [row] = await db.update(notes).set({ text: input.text, updatedAt: now })
+      .where(and(eq(notes.id, input.noteId), eq(notes.profileId, input.profileId))).returning();
+    return row ? record(row, await marksOf(db, input.profileId, row.id)) : null;
+  }
+  if (input.momentId) {
+    const [row] = await db.insert(notes).values({ profileId: input.profileId, groupMomentId: input.momentId, text: input.text, updatedAt: now })
+      .onConflictDoUpdate({ target: [notes.profileId, notes.groupMomentId], set: { text: input.text, updatedAt: now } }).returning();
+    return row ? record(row, await marksOf(db, input.profileId, row.id)) : null;
+  }
+  const [row] = await db.insert(notes).values({ profileId: input.profileId, groupMomentId: null, text: input.text, updatedAt: now }).returning();
+  return row ? record(row, []) : null;
+}
+
+/** The marked lines, as they stand in the note now; '' for a line past its end. */
+export function linesOf(text: string, lineStart: number, lineEnd: number): string {
+  return text.split('\n').slice(lineStart, lineEnd + 1).join('\n').trim();
+}
+
+/**
+ * Mark lines of a note: one inspiration from them, with its origin row, in
+ * one transaction. With nothing on those lines, the save holds only its
+ * time. Only the marked words travel; the rest of the note stays behind.
+ */
+export async function markNote(db: Db, input: { profileId: string; noteId: string; lineStart: number; lineEnd: number }): Promise<{ inspirationId: string; text: string } | null> {
+  return db.transaction(async (tx) => {
+    const [note] = await tx.select().from(notes).where(and(eq(notes.id, input.noteId), eq(notes.profileId, input.profileId))).for('update');
+    if (!note) return null;
+    const words = linesOf(note.text, input.lineStart, input.lineEnd);
+    const now = new Date();
+    const [saved] = await tx.insert(inspirations).values({ profileId: input.profileId, text: words, kind: 'note', source: 'app', createdAt: now, updatedAt: now })
+      .returning({ id: inspirations.id });
+    if (!saved) throw new Error('Failed to keep the mark');
+    await tx.insert(inspirationNoteOrigins).values({ profileId: input.profileId, inspirationId: saved.id, noteId: note.id,
+      markedAt: now, lineStart: input.lineStart, lineEnd: input.lineEnd });
+    if (words) await requestSignalDerivation({ profileId: input.profileId, inspirationId: saved.id, reason: 'created' }, tx);
+    return { inspirationId: saved.id, text: words };
+  });
+}
+
+/** The note as Markdown: a heading, then the words as written; marked lines quoted. */
+export function noteMarkdown(note: NoteRecord, heading: string): string {
+  const marked = new Set(note.marks.flatMap((mark) => Array.from({ length: mark.lineEnd - mark.lineStart + 1 }, (_, i) => mark.lineStart + i)));
+  const body = note.text.split('\n').map((line, at) => (marked.has(at) && line.trim() ? `> ${line}` : line)).join('\n');
+  return `# ${heading}\n\n${body}\n`;
+}

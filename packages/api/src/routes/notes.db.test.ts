@@ -1,0 +1,158 @@
+/**
+ * THE MOMENT'S NOTE (goal `the-week-comes-home`, task E2).
+ *
+ * A student writes a note during a talk. Marking lines makes them a save,
+ * with the note named as where it came from; marking with nothing typed
+ * makes a save that holds only its time. An UNMARKED line never leaves the
+ * note: after the marks, every text and JSON column of every other table in
+ * the database is searched for it, so no derivation job, embedding input,
+ * prompt or save can be holding it. Notes are their writer's only, a talk is
+ * writable only by someone in its cohort, agents are turned away, and with
+ * the flag off the door is not there. Export is the note as Markdown.
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6): the session is injected through the
+ * route's `authMiddleware` dependency and the flag through `available`,
+ * because they are environment, not behaviour. The database, the routes,
+ * the mark's transaction and the job rows it writes are real. The note mixes
+ * Korean and English.
+ */
+import { Hono, type MiddlewareHandler } from 'hono';
+import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+
+import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
+import type { AuthEnv } from '../lib/middleware.js';
+import type { AuthenticatedSession } from '../lib/session.js';
+import { createNoteRoutes } from './notes.js';
+
+let t: TestDatabase;
+let seq = 0;
+let flagOn = true;
+const KEPT = '작은 팀이 big company보다 빨리 배운다';
+const UNMARKED = 'Speaker said 비밀 숫자 4417 — not for anyone';
+const NOTE = `첫 talk notes\n${KEPT}\n${UNMARKED}\n`;
+
+interface Person { profileId: string; session: AuthenticatedSession }
+
+async function seedPerson(type: 'human' | 'agent' = 'human', accountId?: string): Promise<Person> {
+  seq += 1;
+  const account = accountId ?? (await t.sql`INSERT INTO accounts (email) VALUES (${`notes-${seq}@example.test`}) RETURNING id`)[0]!.id as string;
+  const [profile] = await t.sql`INSERT INTO profiles (account_id, type, name) VALUES (${account}, ${type}, ${`학생 ${seq}`}) RETURNING id`;
+  const [sessionRow] = await t.sql`INSERT INTO sessions (profile_id, token_hash, expires_at) VALUES (${profile!.id}, ${`notes-hash-${seq}`}, now() + interval '1 hour') RETURNING id`;
+  return {
+    profileId: profile!.id as string,
+    session: {
+      sessionId: sessionRow!.id as string,
+      account: { id: account, email: `notes-${seq}@example.test` },
+      profile: { id: profile!.id as string, accountId: account, type, name: `학생 ${seq}`, preferredLocale: 'ko-KR' },
+    } as unknown as AuthenticatedSession,
+  };
+}
+
+async function seedCohort(members: Person[]): Promise<string> {
+  const [group] = await t.sql`INSERT INTO groups (name, join_code, kind) VALUES ('SNUTI 기수', ${`NOTE${seq}${Math.random().toString(36).slice(2, 7)}`}, 'cohort') RETURNING id`;
+  for (const member of members) await t.sql`INSERT INTO group_members (group_id, profile_id, role) VALUES (${group!.id}, ${member.profileId}, 'member')`;
+  const [moment] = await t.sql`INSERT INTO group_moments (group_id, title, starts_at, ends_at)
+    VALUES (${group!.id}, '첫 talk: Founders', now() - interval '10 minutes', now() + interval '50 minutes') RETURNING id`;
+  return moment!.id as string;
+}
+
+function call(person: Person, method: string, path: string, body?: unknown) {
+  const auth: MiddlewareHandler<AuthEnv> = async (c, next) => { c.set('session', person.session); await next(); };
+  const app = new Hono<AuthEnv>();
+  app.route('/api/notes', createNoteRoutes({ getDatabase: () => t.db as never, authMiddleware: auth, available: () => flagOn }));
+  return app.request(`/api/notes${path}`, { method, headers: { 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+}
+
+/** Every row of every text or JSON column outside `notes` that holds `needle`. */
+async function whereElse(needle: string): Promise<string[]> {
+  const columns = await t.sql`SELECT table_name, column_name FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name <> 'notes' AND data_type IN ('text', 'character varying', 'jsonb', 'json', 'ARRAY')`;
+  const found: string[] = [];
+  for (const { table_name: table, column_name: column } of columns) {
+    const [row] = await t.sql.unsafe(`SELECT count(*)::int AS n FROM "${table}" WHERE "${column}"::text LIKE '%' || $1 || '%'`, [needle]);
+    if (row!.n) found.push(`${table}.${column}`);
+  }
+  return found;
+}
+
+beforeAll(async () => { t = await createTestDatabase(); });
+afterAll(async () => { await t.cleanup(); });
+beforeEach(() => { flagOn = true; });
+
+it('a marked line becomes a save that names its note; an unmarked line is in no other table at all', async () => {
+  const student = await seedPerson();
+  const momentId = await seedCohort([student]);
+  const written = await call(student, 'PUT', `/moment/${momentId}`, { text: NOTE });
+  expect(written.status).toBe(200);
+  const { note } = await written.json() as { note: { id: string; text: string } };
+  expect(note.text).toBe(NOTE);
+  expect(await whereElse('비밀 숫자 4417')).toEqual([]);
+  expect(await whereElse('빨리 배운다')).toEqual([]);
+
+  const marked = await call(student, 'POST', `/${note.id}/marks`, { lineStart: 1, lineEnd: 1 });
+  expect(marked.status).toBe(201);
+  const save = await marked.json() as { inspirationId: string; text: string };
+  expect(save.text).toBe(KEPT);
+  const [kept] = await t.sql`SELECT i.text, o.note_id, o.line_start, o.line_end FROM inspirations i
+    JOIN inspiration_note_origins o ON o.inspiration_id = i.id WHERE i.id = ${save.inspirationId}`;
+  expect(kept).toMatchObject({ text: KEPT, note_id: note.id, line_start: 1, line_end: 1 });
+  /* the save is ordinary material: its derivation is asked for */
+  const [jobs] = await t.sql`SELECT count(*)::int AS n FROM background_jobs WHERE payload::text LIKE ${`%${save.inspirationId}%`}`;
+  expect(jobs!.n).toBeGreaterThan(0);
+
+  expect(await whereElse('비밀 숫자 4417')).toEqual([]);
+  expect(await whereElse('빨리 배운다')).toEqual(['inspirations.text']);
+
+  const read = await (await call(student, 'GET', `/moment/${momentId}`)).json() as { note: { marks: Array<{ inspirationId: string }> } };
+  expect(read.note.marks.map((mark) => mark.inspirationId)).toEqual([save.inspirationId]);
+});
+
+it('a mark with nothing typed keeps only the time, and asks for no derivation', async () => {
+  const student = await seedPerson();
+  const momentId = await seedCohort([student]);
+  const { note } = await (await call(student, 'PUT', `/moment/${momentId}`, { text: '' })).json() as { note: { id: string } };
+  const marked = await call(student, 'POST', `/${note.id}/marks`, { lineStart: 0, lineEnd: 0 });
+  expect(marked.status).toBe(201);
+  const save = await marked.json() as { inspirationId: string; text: string };
+  expect(save.text).toBe('');
+  const [row] = await t.sql`SELECT text, created_at FROM inspirations WHERE id = ${save.inspirationId}`;
+  expect(row!.text).toBe('');
+  expect(Number.isNaN(Date.parse(String(row!.created_at)))).toBe(false);
+  const [jobs] = await t.sql`SELECT count(*)::int AS n FROM background_jobs WHERE payload::text LIKE ${`%${save.inspirationId}%`}`;
+  expect(jobs!.n).toBe(0);
+});
+
+it('writing again replaces the one note for the talk; export is Markdown with the marked line quoted', async () => {
+  const student = await seedPerson();
+  const momentId = await seedCohort([student]);
+  const first = await (await call(student, 'PUT', `/moment/${momentId}`, { text: 'draft 초안' })).json() as { note: { id: string } };
+  const second = await (await call(student, 'PUT', `/moment/${momentId}`, { text: NOTE })).json() as { note: { id: string } };
+  expect(second.note.id).toBe(first.note.id);
+  await call(student, 'POST', `/${first.note.id}/marks`, { lineStart: 1, lineEnd: 1 });
+  const exported = await call(student, 'GET', `/${first.note.id}/export`);
+  expect(exported.headers.get('content-type')).toContain('text/markdown');
+  expect(await exported.text()).toBe(`# 첫 talk: Founders\n\n첫 talk notes\n> ${KEPT}\n${UNMARKED}\n\n`);
+});
+
+it('a note is its writer\'s only; a talk outside my cohort is not there; agents are turned away; flag off, no door', async () => {
+  const writer = await seedPerson();
+  const classmate = await seedPerson();
+  const stranger = await seedPerson();
+  const momentId = await seedCohort([writer, classmate]);
+  const { note } = await (await call(writer, 'PUT', `/moment/${momentId}`, { text: NOTE })).json() as { note: { id: string } };
+
+  expect((await (await call(classmate, 'GET', `/moment/${momentId}`)).json() as { note: unknown }).note).toBeNull();
+  expect((await call(classmate, 'POST', `/${note.id}/marks`, { lineStart: 1, lineEnd: 1 })).status).toBe(404);
+  expect((await call(classmate, 'GET', `/${note.id}/export`)).status).toBe(404);
+  expect((await call(stranger, 'GET', `/moment/${momentId}`)).status).toBe(404);
+  expect((await call(stranger, 'PUT', `/moment/${momentId}`, { text: 'x' })).status).toBe(404);
+
+  const agent = await seedPerson('agent', writer.session.account.id);
+  expect((await call(agent, 'GET', `/moment/${momentId}`)).status).toBe(403);
+
+  flagOn = false;
+  expect((await call(writer, 'GET', `/moment/${momentId}`)).status).toBe(404);
+  expect((await call(writer, 'POST', `/${note.id}/marks`, { lineStart: 1, lineEnd: 1 })).status).toBe(404);
+  const [kept] = await t.sql`SELECT count(*)::int AS n FROM inspiration_note_origins WHERE note_id = ${note.id}`;
+  expect(kept!.n).toBe(0);
+});
