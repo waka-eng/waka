@@ -39,7 +39,17 @@ function cosine(a: number[], b: number[]): number {
 }
 
 /* A link is the same link without its fragment, a trailing slash or case. */
-const LINK = (column: string) => sql.raw(`lower(regexp_replace(split_part(${column}, '#', 1), '/+$', ''))`);
+/**
+ * The canonical link: no fragment, no scheme, no `www.`, no tracking
+ * parameters (`utm_*`, `fbclid`, `gclid`, `igshid`, `si`), no trailing `/`, `?`
+ * or `&`, lower case. The rest of the query stays: `watch?v=` names the video.
+ */
+const LINK = (column: string) => sql.raw(`lower(regexp_replace(regexp_replace(regexp_replace(regexp_replace(
+  split_part(${column}, '#', 1),
+  '^[a-z]+://(www\\.)?', '', 'i'),
+  '([?&])(utm_[a-z_]+|fbclid|gclid|igshid|si)=[^&]*', '\\1', 'gi'),
+  '([?&])[?&]+', '\\1', 'g'),
+  '[/?&]+$', ''))`);
 
 export async function readWhoElse(db: Db, input: { inspirationId: string; profileId: string }): Promise<WhoElsePerson[]> {
   const rows = await db.execute(sql`
