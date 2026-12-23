@@ -7,12 +7,17 @@
  * people, by name and hue, never counted. My own saves here can be taken
  * out in one press; they stay mine. Leaving takes two presses and takes the
  * seat, the consent and every save I put in; the organizer does not leave.
+ *
+ * A pod (task F4, ruling 2) is asked for, never given: one press says yes
+ * (with a city, if they like), one press takes it back. Until the organizer
+ * approves a pod nothing changes but a quiet line; then the pod's line and
+ * its members by name, nobody's words.
  */
 import { useEffect, useState } from "react";
 
 import {
-  leaveCohort, listCohortPeople, listCohortSaves, readCohortAfter, takeOutOfCohort,
-  type ApiCohortAfter, type ApiCohortMoment, type ApiCohortPerson, type ApiCohortSave,
+  leaveCohort, listCohortPeople, listCohortSaves, readCohortAfter, readPodStanding, sayNoToPod, sayYesToPod, takeOutOfCohort,
+  type ApiCohortAfter, type ApiCohortMoment, type ApiCohortPerson, type ApiCohortSave, type ApiPodStanding,
 } from "../lib/api/cohorts";
 import { forgetCohortMembership } from "../lib/cohort-membership";
 import { t, type SupportedLocale } from "../lib/i18n";
@@ -21,6 +26,50 @@ import { timeIn } from "../lib/words";
 import { WhoElse } from "./WhoElse";
 
 interface Opened { momentId: string; saves: ApiCohortSave[]; after: ApiCohortAfter | null }
+
+function PodPart({ cohortId, locale }: { cohortId: string; locale: SupportedLocale }) {
+  const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  const [standing, setStanding] = useState<ApiPodStanding | null>(null);
+  const [city, setCity] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    void readPodStanding(cohortId, controller.signal).then((read) => { setStanding(read); setCity(read.city ?? ""); }).catch(() => setStanding(null));
+    return () => controller.abort();
+  }, [cohortId]);
+  if (!standing) return null;
+  const yes = async () => { try { setStanding(await sayYesToPod(cohortId, city.trim() || null)); } catch { /* the press stays available */ } };
+  const no = async () => { try { await sayNoToPod(cohortId); setStanding({ ...standing, optedIn: false }); } catch { /* the press stays available */ } };
+  if (standing.pod) {
+    return (
+      <div className="waka-became-part" data-pod>
+        <span className="waka-became-what">{say("cohortPodLabel")}</span>
+        {standing.pod.line ? <p className="waka-cohort-save-words" lang={textLang(standing.pod.line)}>{standing.pod.line}</p> : null}
+        <ul className="waka-who-else">
+          {standing.pod.members.map((person) => (
+            <li key={person.profileId} className="waka-who-else-name" style={{ ["--who-hue" as string]: String(person.hue) }} lang={textLang(person.name)}>{person.name}</li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+  return (
+    <div className="waka-became-part" data-pod-ask>
+      <span className="waka-became-what">{say("cohortPodLabel")}</span>
+      {standing.optedIn ? (
+        <>
+          <p className="waka-cohort-saver" role="status" data-pod-waiting>{say("cohortPodWaiting")}</p>
+          <button type="button" className="waka-back-act" data-act="pod-no" onClick={() => void no()}>{say("cohortPodNo")}</button>
+        </>
+      ) : (
+        <>
+          <input className="field-input" value={city} maxLength={80} aria-label={say("cohortPodCity")} placeholder={say("cohortPodCity")} lang={textLang(city)}
+            onChange={(event) => setCity(event.target.value)} />
+          <button type="button" className="waka-back-act" data-act="pod-yes" onClick={() => void yes()}>{say("cohortPodAsk")}</button>
+        </>
+      )}
+    </div>
+  );
+}
 
 export function CohortPlace({ cohortId, moments, timezone, locale, onLeft }: {
   cohortId: string; moments: ApiCohortMoment[]; timezone: string; locale: SupportedLocale; onLeft: () => void;
@@ -120,6 +169,7 @@ export function CohortPlace({ cohortId, moments, timezone, locale, onLeft }: {
           </ul>
         </div>
       ) : null}
+      {me && !me.organizer ? <PodPart cohortId={cohortId} locale={locale} /> : null}
       {me && !me.organizer ? (
         <button type="button" className="waka-back-act" data-act="leave" onClick={() => void leave()}>
           {say(leaving ? "cohortLeaveConfirm" : "cohortLeave")}

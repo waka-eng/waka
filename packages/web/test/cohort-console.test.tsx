@@ -1,0 +1,118 @@
+// @vitest-environment jsdom
+/**
+ * THE ORGANIZER'S CONSOLE (goal `the-week-comes-home`, task G1), pressed:
+ * the organizer copies the join link, adds a talk on the cohort's clock and
+ * saves the schedule (the instant sent is the wall time in Seoul), reads who
+ * joined and said yes by name with the gates' counts, asks for pods, takes
+ * one member out and approves with a line; a reject goes too. Anyone not
+ * holding the organizer's seat is told so and shown nothing. The pod part
+ * of the student's Cohort place is pressed in `cohort-place.test.tsx`.
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6). HTTP only: in `lib/api/cohorts` the
+ * cohort list, roster, schedule, pod review and the three writers answer
+ * from memory so each press can be read back; `lib/auth-context` gives a
+ * Korean profile. The wall-time arithmetic in `lib/words` is real. Names
+ * mix Korean and English.
+ */
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+const net = vi.hoisted(() => ({
+  role: 'owner',
+  schedules: [] as Array<Array<{ id?: string; title: string; startsAt: string; endsAt: string }>>,
+  decisions: [] as Array<{ id: string; approve: boolean; line?: string | null; members?: string[] }>,
+  proposed: 0,
+}));
+const person = (id: string, name: string) => ({ profileId: id, name, hue: 10, city: null });
+const proposal = (status: string) => ({ id: 'pp-1', status, line: status === 'approved' ? '작게 start small' : null, proposedAt: '', decidedAt: null,
+  members: [person('a', '지원 Jiwon'), person('b', 'Sam 샘'), person('c', '민서 Minseo'), person('d', 'Alex 알렉스')],
+  trace: { rule: 'pod-former/1', read: 'group_inspirations', meanAffinity: 0.5, unplaced: [],
+    members: ['a', 'b', 'c', 'd'].map((id) => ({ profileId: id, cohortSaves: ['s1', 's2'], moments: ['m-1'], city: null })) } });
+vi.mock('../src/lib/auth-context', () => ({ useAuth: () => ({ profile: { id: 'organizer', preferredLocale: 'ko-KR' }, account: { id: 'acc' } }) }));
+vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../src/lib/api/cohorts')>(),
+  listMyCohorts: async () => [{ id: 'c-1', name: 'SNUTI 2027', timezone: 'Asia/Seoul', role: net.role }],
+  readCohortRoster: async () => ({ joinCode: 'ABCD2345', name: 'SNUTI 2027 서울', timezone: 'Asia/Seoul',
+    people: [{ profileId: 'o', name: 'Organizer', organizer: true, joinedAt: null, consent: null, podYes: false, inPod: false },
+      { profileId: 'a', name: '지원 Jiwon', organizer: false, joinedAt: null, consent: { version: 'cohort-notice/1', locale: 'ko-KR', acceptedAt: null }, podYes: true, inPod: false }],
+    counts: { students: 1, consented: 1, podYes: 1, inPods: 0, cohortSaves: 2, studentsWhoPlaced: 1 } }),
+  listCohortMoments: async () => [{ id: 'm-1', title: '첫 talk: Founders', speaker: 'Host', startsAt: '2027-01-24T01:00:00.000Z', endsAt: '2027-01-24T02:00:00.000Z' }],
+  readPodReview: async () => ({ proposals: [], waiting: [person('a', '지원 Jiwon')] }),
+  proposePods: async () => { net.proposed += 1; return { proposals: [proposal('proposed')], waiting: [person('e', 'Kim 김')] }; },
+  decidePodProposal: async (_c: string, id: string, decision: { approve: boolean }) => { net.decisions.push({ id, ...decision }); return { proposals: [proposal(decision.approve ? 'approved' : 'rejected')], waiting: [] }; },
+  replaceCohortMoments: async (_c: string, moments: Array<{ title: string; startsAt: string; endsAt: string }>) => { net.schedules.push(moments); return []; },
+}));
+
+import CohortConsole from '../src/pages/CohortConsole';
+
+let host: HTMLDivElement, root: Root;
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  Object.assign(net, { role: 'owner', schedules: [], decisions: [], proposed: 0 });
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+});
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
+const settle = async () => { for (let i = 0; i < 10; i += 1) await act(async () => { await Promise.resolve(); }); };
+const open = async () => { await act(async () => root.render(<CohortConsole />)); await settle(); };
+const $ = <T extends Element>(selector: string) => host.querySelector<T>(selector);
+const press = async (selector: string) => { await act(async () => $<HTMLElement>(selector)!.click()); await settle(); };
+const fill = async (field: HTMLInputElement, value: string) => {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+};
+
+it('the link, the schedule on Seoul time, who said yes, and the counts', async () => {
+  await open();
+  expect($<HTMLInputElement>('[data-link] input')!.value).toBe(`${window.location.origin}/join/ABCD2345`);
+  const talks = () => [...host.querySelectorAll<HTMLInputElement>('[data-talk] input[type="datetime-local"]')];
+  expect(talks()[0]!.value).toBe('2027-01-24T10:00');
+  await press('[data-act="add-talk"]');
+  const second = host.querySelectorAll('[data-talk]')[1]!;
+  await fill(second.querySelector<HTMLInputElement>('input[aria-label="강연"]')!, 'Second talk: 두 번째');
+  await fill(second.querySelectorAll<HTMLInputElement>('input[type="datetime-local"]')[0]!, '2027-01-24T13:00');
+  await fill(second.querySelectorAll<HTMLInputElement>('input[type="datetime-local"]')[1]!, '2027-01-24T14:00');
+  await press('[data-act="keep-schedule"]');
+  expect(net.schedules[0]!.map((m) => [m.title, m.startsAt, m.endsAt])).toEqual([
+    ['첫 talk: Founders', '2027-01-24T01:00:00.000Z', '2027-01-24T02:00:00.000Z'],
+    ['Second talk: 두 번째', '2027-01-24T04:00:00.000Z', '2027-01-24T05:00:00.000Z'],
+  ]);
+  expect($('[data-schedule-said]')?.textContent).toBe('일정을 저장했어요');
+  /* read back from the server after saving; removing a talk is a press */
+  expect(host.querySelectorAll('[data-talk]')).toHaveLength(1);
+  await press('[data-act="remove-talk"]');
+  expect(host.querySelectorAll('[data-talk]')).toHaveLength(0);
+
+  expect([...host.querySelectorAll('[data-person]')].map((li) => li.textContent)).toEqual(['지원 Jiwon안내에 동의함 · cohort-notice/1소모임 희망']);
+  expect($('[data-counts]')?.textContent).toContain('podYes1');
+});
+
+it('pods: propose, take one out, write the line, approve; a reject is a press', async () => {
+  await open();
+  expect($('[data-waiting]')?.textContent).toBe('지원 Jiwon');
+  await press('[data-act="propose"]');
+  expect(net.proposed).toBe(1);
+  expect([...host.querySelectorAll('[data-read]')].map((n) => n.textContent)).toEqual(Array(4).fill('읽은 기수 저장 2'));
+  await press('[data-act="take-member-out"]');
+  await fill($<HTMLInputElement>('[data-proposal] input')!, '작게 start small');
+  await press('[data-act="approve"]');
+  expect(net.decisions).toEqual([{ id: 'pp-1', approve: true, line: '작게 start small', members: ['b', 'c', 'd'] }]);
+  expect($('[data-decided]')?.textContent).toBe('승인됨 · 작게 start small');
+
+  await act(async () => root.unmount()); root = createRoot(host);
+  await open();
+  await press('[data-act="propose"]');
+  await press('[data-act="add-member"]');
+  expect([...host.querySelectorAll('[data-proposal] [data-read]')]).toHaveLength(5);
+  await press('[data-act="reject"]');
+  expect(net.decisions.at(-1)).toEqual({ id: 'pp-1', approve: false });
+});
+
+it('anyone not holding the organizer\'s seat is shown nothing', async () => {
+  net.role = 'member';
+  await open();
+  expect(host.textContent).toBe('운영진만 볼 수 있어요');
+  expect($('[data-roster]')).toBeNull();
+});

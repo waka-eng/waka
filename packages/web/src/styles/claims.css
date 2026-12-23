@@ -2244,6 +2244,16 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-week-places { display: flex; gap: var(--sp-16); }
 .waka-week-place { all: unset; cursor: pointer; color: var(--muted); }
 .waka-week-place[aria-pressed="true"] { color: var(--ink); text-shadow: var(--glow-quiet); }
+.waka-console { display: grid; gap: var(--sp-32); max-width: 44rem; margin: 0 auto; padding: var(--sp-24) var(--sp-16); }
+.waka-console-title { margin: 0; color: var(--ink); font-size: var(--t-display); }
+.waka-console-part { display: grid; gap: var(--sp-12); }
+.waka-console-talk { display: grid; gap: var(--sp-6); grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); align-items: center; }
+.waka-console-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-12); }
+.waka-console-row { display: flex; flex-wrap: wrap; gap: var(--sp-12); align-items: baseline; }
+.waka-console-pod { display: grid; gap: var(--sp-12); padding-bottom: var(--sp-16); border-bottom: 1px solid var(--line); }
+.waka-console-counts { margin: 0; display: grid; gap: var(--sp-6); grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); }
+.waka-console-counts > div { display: flex; gap: var(--sp-6); color: var(--ink-soft); }
+.waka-console-counts dd { margin: 0; color: var(--ink); }
 .waka-became-theme--emerging { opacity: 0.72; }
 
 .waka-over-retry,

@@ -40,7 +40,9 @@ export interface RequireAuthProps {
   requireAdmin?: boolean;
   /** The cohort's own place (goal `the-week-comes-home`, E): its door, the
       join link with the notice, the yes and a name, is its onboarding. The
-      page sends anyone outside a cohort home, where onboarding applies. */
+      page sends anyone outside a cohort home, where onboarding applies.
+      The organizer's console (G1) is a tool, not the product: it shows
+      nothing but a refusal to anyone the server does not let organize. */
   cohortPlace?: boolean;
 }
 

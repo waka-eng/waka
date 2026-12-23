@@ -353,6 +353,12 @@ Done / Not for me is answered per pod. Individual steps come second: one a week
 at most, concrete, finishable in a week, citing the saves it came from. A host
 story may carry its own step. "Not for me" suppresses its kind.
 
+*As built, F4 (2026-12-23).* Deterministic former in `pod-former.ts`
+(shared talks, the centroid of cohort-visible vectors, the same city; four
+to six; the rest left for the organizer); `pod_opt_ins`, `pod_proposals`,
+`pod_proposal_members` (migration 0115). The line is the organizer's until
+ruling 4. Built ahead of F1–F3 and F5 at the founder's priority.
+
 *Gate F:* each agent has a fake-model unit suite, a Korean fixture, a trace on
 every output, and an isolation test that no private save of another person is
 ever selected. The step setter also has an isolation test that a pod's step is
@@ -368,6 +374,10 @@ ruling 4.
 and consented, by name, with no words of theirs; upload a moment's recording;
 review pod proposals with each one's trace and approve, edit or reject;
 counts-only reporting for the goal's gates.
+*As built, G1 (2026-12-23).* `/cohort-console`: make the cohort and its link,
+talks on the cohort's clock, the roster (names, the yes to the notice, a pod
+yes; no words), counts, and pod review. The recording upload waits with F3.
+
 *Gate (goal Phase 4c):* the founder sets up the January schedule and reads join
 and consent status without a database query.
 

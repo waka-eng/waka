@@ -40,6 +40,7 @@
     "e2e:erasure": "tsx tools/e2e/erasure.ts",
     "e2e:groups": "tsx tools/e2e/groups.ts",
     "e2e:week": "tsx tools/e2e/week.ts",
+    "e2e:pods": "tsx tools/e2e/pods.ts",
     "e2e:connections": "tsx tools/e2e/connections.ts",
     "e2e:cold-start": "tsx tools/e2e/cold-start.ts",
     "e2e:signals": "tsx tools/e2e/signals.ts",

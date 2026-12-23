@@ -3,7 +3,7 @@
  * (goal `the-week-comes-home`). Everything behind it answers "not available"
  * while `WAKA_COHORTS` is unset on the server.
  */
-import { ApiError, apiPath, getJson, postJson, requestVoid } from "./http";
+import { ApiError, apiPath, getJson, postJson, putJson, requestVoid } from "./http";
 import type { SupportedLocale } from "../locales";
 
 export interface ApiCohortJoinPreview {
@@ -24,9 +24,9 @@ export function joinCohort(code: string, noticeVersion: string, locale: Supporte
 export interface ApiWhoElsePerson { profileId: string; name: string; hue: number }
 
 /** The person's cohorts; none while `WAKA_COHORTS` is off (the door answers 404). */
-export async function listMyCohorts(signal?: AbortSignal): Promise<{ id: string; name: string; timezone: string }[]> {
+export async function listMyCohorts(signal?: AbortSignal): Promise<{ id: string; name: string; timezone: string; role?: string }[]> {
   try {
-    return (await getJson<{ cohorts: { id: string; name: string; timezone: string }[] }>(apiPath("/groups"), "Could not read cohorts", signal)).cohorts;
+    return (await getJson<{ cohorts: { id: string; name: string; timezone: string; role?: string }[] }>(apiPath("/groups"), "Could not read cohorts", signal)).cohorts;
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return [];
     throw error;
@@ -85,4 +85,74 @@ export function takeOutOfCohort(inspirationId: string, groupId: string): Promise
 /** Leave: the seat, the consent and every save in the cohort go. Works with the flag off. */
 export function leaveCohort(groupId: string): Promise<void> {
   return requestVoid(apiPath(`/groups/${encodeURIComponent(groupId)}/leave`), "POST", {}, "Could not leave");
+}
+
+/* ═══ PODS (task F4, ruling 2) ═══════════════════════════════════════════ */
+
+export interface ApiPodStanding {
+  optedIn: boolean;
+  city: string | null;
+  pod: { line: string | null; members: Array<{ profileId: string; name: string; hue: number; me: boolean }> } | null;
+}
+
+/** My yes to a pod, and my pod once the organizer approved it. */
+export function readPodStanding(groupId: string, signal?: AbortSignal): Promise<ApiPodStanding> {
+  return getJson<ApiPodStanding>(apiPath(`/groups/${encodeURIComponent(groupId)}/pod`), "Could not read the pod", signal);
+}
+
+/** Say yes to a pod, with a city if I like. Its partner is `sayNoToPod`. */
+export function sayYesToPod(groupId: string, city: string | null): Promise<ApiPodStanding> {
+  return putJson<ApiPodStanding>(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-yes`), { city }, "Could not say yes");
+}
+
+/** Take back my yes: out of anything still waiting. Works with the flag off. */
+export function sayNoToPod(groupId: string): Promise<void> {
+  return requestVoid(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-yes`), "DELETE", undefined, "Could not say no");
+}
+
+/* ═══ THE ORGANIZER'S CONSOLE (task G1) ══════════════════════════════════ */
+
+export interface ApiCohortRoster {
+  joinCode: string | null;
+  name: string;
+  timezone: string | null;
+  people: Array<{ profileId: string; name: string; organizer: boolean; joinedAt: string | null;
+    consent: { version: string; locale: string | null; acceptedAt: string | null } | null; podYes: boolean; inPod: boolean }>;
+  counts: { students: number; consented: number; podYes: number; inPods: number; cohortSaves: number; studentsWhoPlaced: number };
+}
+
+export function readCohortRoster(groupId: string, signal?: AbortSignal): Promise<ApiCohortRoster> {
+  return getJson<ApiCohortRoster>(apiPath(`/groups/${encodeURIComponent(groupId)}/roster`), "Could not read the roster", signal);
+}
+
+export interface ApiPodPerson { profileId: string; name: string; hue: number; city: string | null }
+export interface ApiPodProposal {
+  id: string; status: "proposed" | "approved" | "rejected"; line: string | null; proposedAt: string; decidedAt: string | null;
+  members: ApiPodPerson[];
+  trace: { rule: string; read: string; meanAffinity: number; members: Array<{ profileId: string; cohortSaves: string[]; moments: string[]; city: string | null }>; unplaced: string[] };
+}
+export interface ApiPodReview { proposals: ApiPodProposal[]; waiting: ApiPodPerson[] }
+
+export function readPodReview(groupId: string, signal?: AbortSignal): Promise<ApiPodReview> {
+  return getJson<ApiPodReview>(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-proposals`), "Could not read the proposals", signal);
+}
+
+/** Ask the former again: what still waits is replaced; approved pods stay. */
+export function proposePods(groupId: string): Promise<ApiPodReview> {
+  return postJson<ApiPodReview>(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-proposals`), {}, "Could not propose");
+}
+
+/** Approve (with any change to members or line) or reject one proposal. */
+export function decidePodProposal(groupId: string, proposalId: string, decision: { approve: boolean; line?: string | null; members?: string[] }): Promise<ApiPodReview> {
+  return postJson<ApiPodReview>(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-proposals/${encodeURIComponent(proposalId)}/decision`), decision, "Could not decide");
+}
+
+/** Make a cohort (an organizer's address only). */
+export function createCohort(name: string, timezone: string): Promise<{ cohort: { id: string; name: string; joinCode: string; timezone: string } }> {
+  return postJson(apiPath("/groups"), { name, timezone }, "Could not make the cohort");
+}
+
+/** Replace the week's schedule. A talk holding saves cannot be removed (409). */
+export async function replaceCohortMoments(groupId: string, moments: Array<{ id?: string; title: string; speaker?: string | null; startsAt: string; endsAt: string }>): Promise<ApiCohortMoment[]> {
+  return (await putJson<{ moments: ApiCohortMoment[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/moments`), { moments }, "Could not keep the schedule")).moments;
 }

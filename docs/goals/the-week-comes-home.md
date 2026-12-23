@@ -655,3 +655,61 @@ request.**
   ms, offline save 55 / 53 / 54 ms after reconnect, ten screenshots 718 / 557
   / 455 ms, 213 columns searched (none), export fetched, reflow clean;
   `e2e:groups` named 20 ms. **Verdict: pass, the founder's phone step open.**
+
+### 2026-12-23 — task groups F4 and G1: pods with the organizer's review
+
+Branch `goal/the-week-comes-home-f`, stacked on E. Behind `WAKA_COHORTS=1`.
+The founder's priority (2026-12-23) names this with E1 and D as what must
+exist for January, so it comes before F1–F3 and F5.
+
+- **F4 the pod former.** Migration 0115, additive: `pod_opt_ins` (a
+  student's yes, with a city if given), `pod_proposals` (status, line,
+  trace, the pod once approved), `pod_proposal_members`; every member row
+  is tied to the cohort seat, so leaving or erasure takes it. The former
+  (`pod-former.ts`) is pure and deterministic: shared talks (Jaccard), the
+  centroid of cohort-visible save vectors (cosine) and the same city; four to
+  six; as few pods as fit, the rest left for the organizer; the same people
+  give the same pods in any order. It reads only `group_inspirations`, and a
+  proposal's trace lists those rows. No model call: the pod's line is the
+  organizer's until ruling 4, and a model-written line will pass
+  `introduction-leak-check.ts` first.
+- **Ruling 2 in code.** Opt-in only; nothing is a pod until the organizer
+  approves; approval may change the members (only to people who said yes and
+  sit in no pod) or write the line, and seats a `pod` group under the
+  cohort; saying no takes a student out of what still waits; leaving the
+  cohort leaves its pods.
+- **G1 the console**, `/cohort-console`, the owner seat only: make the
+  cohort and copy its link; enter and change the talks on the cohort's clock;
+  who joined and said yes to the notice, by name, with none of their words;
+  counts for the gates; propose, take out, add, write the line, approve or
+  reject. The recording upload (F3) is not here: it is third in the cut
+  order.
+- **The student's side:** in the Cohort place, "소모임에 넣어 주세요" with an
+  optional city, one press back ("소모임은 안 할래요"), and once approved the
+  pod's line and its members by name. The organizer is offered none.
+- **Tests:** `pod-former.test.ts` 3/3 (sizes, same talks and city together,
+  order-free); `pods.db.test.ts` 5/5, three runs (only yes-sayers; the trace
+  reads only cohort saves while a private save closer in meaning sits beside
+  each; approve with an edit, a non-yes refused; the console is the
+  organizer's, off with the flag, no is never behind it; no, leaving and
+  erasure; the roster has no words or emails); `cohort-console.test.tsx` 3/3;
+  `cohort-place.test.tsx` +2. Web 2246 passed (281 files).
+
+**Gate F4 (plan §7, for an agent with no model).** Criterion: a unit suite, a
+Korean fixture, a trace on every output, and an isolation test that no
+private save of another person is ever selected. Measured: all four, above;
+the private save in the isolation test is chosen to be closer in meaning
+than anything shared, and appears in no response. **Verdict: pass.**
+
+**Gate G1 (goal Phase 4c).** Criterion: the schedule is set up and join and
+consent status read without a database query. Measured on the local stack
+(`pnpm e2e:pods`, flag on in that process only, $0), three runs, the
+organizer only in a browser: the cohort made and two talks entered on Seoul
+time, stored as those instants (10:00 KST → 01:00Z); the roster named all
+six students and each one's yes to the notice, and the page held none of
+their words; one proposal of exactly the four who said yes, its trace only
+their cohort saves; nothing a pod before approval; after taking one out and
+writing the line, three seated, and a member opening `/week` saw the pod's
+line and the members by name. `e2e:week` and `e2e:groups` reran clean.
+**Verdict: pass here; the founder's own setup of the January schedule is the
+phone (desk) step on the pull request.**

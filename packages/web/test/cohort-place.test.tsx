@@ -4,18 +4,23 @@
  * pressed: a talk opens to the classmates' saves under it and, once ended,
  * to my marks with who else kept the same; a save of mine is taken out in
  * one press; the people are named, never counted; leaving takes two presses
- * and forgets the membership; the organizer is not offered Leave.
+ * and forgets the membership; the organizer is not offered Leave. A pod is
+ * asked for with one press (a city if they like), waits for the organizer,
+ * is taken back with one press, and once approved shows its line and its
+ * members by name; the organizer is not offered one.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6). HTTP only: in `lib/api/cohorts` the
- * people, the talk's saves, its "after", taking out and leaving answer from
- * memory, so what was sent can be checked. `lib/cohort-membership` is
+ * people, the talk's saves, its "after", taking out, leaving and the pod's
+ * standing, yes and no answer from memory, so what was sent can be checked. `lib/cohort-membership` is
  * replaced only to see that leaving forgets it. Words mix Korean and English.
  */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const net = vi.hoisted(() => ({ organizer: false, takenOut: [] as string[], left: [] as string[], forgot: 0 }));
+const net = vi.hoisted(() => ({ organizer: false, takenOut: [] as string[], left: [] as string[], forgot: 0,
+  pod: { optedIn: false, city: null as string | null, pod: null as null | { line: string | null; members: Array<{ profileId: string; name: string; hue: number; me: boolean }> } },
+  yes: [] as Array<string | null>, no: 0 }));
 const save = (id: string, text: string, name: string, mine = false) => ({ inspirationId: id, text, saver: { profileId: `p-${name}`, name }, momentId: 'm-1', savedAt: '', mine });
 vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/cohorts')>(),
@@ -29,6 +34,9 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
     : { ended: false, mine: [], others: [] },
   takeOutOfCohort: async (id: string) => { net.takenOut.push(id); },
   leaveCohort: async (id: string) => { net.left.push(id); },
+  readPodStanding: async () => net.pod,
+  sayYesToPod: async (_id: string, city: string | null) => { net.yes.push(city); net.pod = { ...net.pod, optedIn: true, city }; return net.pod; },
+  sayNoToPod: async () => { net.no += 1; },
 }));
 vi.mock('../src/lib/cohort-membership', () => ({ inACohort: async () => true, forgetCohortMembership: () => { net.forgot += 1; } }));
 
@@ -41,7 +49,7 @@ const moments = [
 let host: HTMLDivElement, root: Root, left = 0;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  Object.assign(net, { organizer: false, takenOut: [], left: [], forgot: 0 }); left = 0;
+  Object.assign(net, { organizer: false, takenOut: [], left: [], forgot: 0, pod: { optedIn: false, city: null, pod: null }, yes: [], no: 0 }); left = 0;
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
@@ -89,4 +97,33 @@ it('the organizer is not offered Leave', async () => {
   net.organizer = true;
   await open();
   expect(host.querySelector('[data-act="leave"]')).toBeNull();
+});
+
+it('a pod is asked for in one press, with a city if they like, and taken back in one', async () => {
+  await open();
+  const city = host.querySelector<HTMLInputElement>('[data-pod-ask] input')!;
+  expect(city.getAttribute('aria-label')).toBe('사는 도시 (선택)');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(city, '서울 Seoul');
+    city.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await click(host.querySelector('[data-act="pod-yes"]'));
+  expect(net.yes).toEqual(['서울 Seoul']);
+  expect(host.querySelector('[data-pod-waiting]')?.textContent).toBe('운영진이 소모임을 정해요');
+  await click(host.querySelector('[data-act="pod-no"]'));
+  expect(net.no).toBe(1);
+  expect(host.querySelector('[data-act="pod-yes"]')).not.toBeNull();
+});
+
+it('once the organizer approved it, the pod shows its line and its members by name; the organizer is not offered one', async () => {
+  net.pod = { optedIn: true, city: null, pod: { line: '작게 시작하는 사람들 start small', members: [
+    { profileId: 'p-a', name: '지민 Jimin', hue: 10, me: true }, { profileId: 'p-b', name: '학생 B', hue: 200, me: false }] } };
+  await open();
+  expect(texts('[data-pod] .waka-cohort-save-words')).toEqual(['작게 시작하는 사람들 start small']);
+  expect(texts('[data-pod] .waka-who-else-name')).toEqual(['지민 Jimin', '학생 B']);
+  await act(async () => root.unmount()); root = createRoot(host);
+  net.organizer = true;
+  await open();
+  expect(host.querySelector('[data-pod]')).toBeNull();
+  expect(host.querySelector('[data-pod-ask]')).toBeNull();
 });

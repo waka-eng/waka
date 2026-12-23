@@ -154,9 +154,14 @@ export async function readCohortRoster(db: Db, groupId: string) {
   const [field] = await db.execute(sql`SELECT count(*)::int AS saves, count(DISTINCT gi.profile_id)::int AS savers
     FROM group_inspirations gi JOIN group_members gm ON gm.group_id = gi.group_id AND gm.profile_id = gi.profile_id AND gm.role <> 'owner'
     WHERE gi.group_id = ${groupId}`) as unknown as Array<{ saves: number; savers: number }>;
+  const [group] = await db.select({ joinCode: groups.joinCode, name: groups.name, timezone: groups.timezone }).from(groups).where(eq(groups.id, groupId));
   const iso = (value: string | Date | null) => (value === null ? null : new Date(value).toISOString());
   const students = people.filter((row) => row.role !== 'owner');
   return {
+    /** The organizer's own: the link students join by. */
+    joinCode: group?.joinCode ?? null,
+    name: group?.name ?? '',
+    timezone: group?.timezone ?? null,
     people: people.map((row) => ({ profileId: row.profile_id, name: row.name ?? '', organizer: row.role === 'owner', joinedAt: iso(row.joined_at),
       consent: row.notice_version ? { version: row.notice_version, locale: row.locale, acceptedAt: iso(row.accepted_at) } : null,
       podYes: row.pod_yes, inPod: row.in_pod })),
