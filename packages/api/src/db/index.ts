@@ -70,4 +70,5 @@ export * from './schema-hunches.js';
 export * from './schema-save-reactions.js';
 export * from './schema-introductions.js';
 export * from './schema-cohorts';
+export * from './schema-notes';
 export * from './schema-first-visit.js';
