@@ -48,7 +48,7 @@ export default function JoinCohort() {
   const join = async (preview: ApiCohortJoinPreview) => {
     setState({ kind: "joining", preview });
     try {
-      const joined = await joinCohort(code, preview.notice.version);
+      const joined = await joinCohort(code, preview.notice.version, preview.notice.locale);
       setState({ kind: "joined", name: joined.cohort.name });
     } catch (error) {
       setState({ kind: "failed", preview, reason: error instanceof ApiError && error.status === 409 ? "notice" : "other" });

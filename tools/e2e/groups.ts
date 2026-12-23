@@ -19,19 +19,23 @@
  *
  *     WAKA_COHORTS=1 WAKA_COHORT_ORGANIZERS=cohort-organizer@e2e.waka.test \
  *       pnpm dev:local                                 # terminal A
- *     pnpm e2e:groups [--base-url <url>] [--keep-data] # terminal B
+ *     DB_CONNECTION_URL=<the same local database> \
+ *       pnpm e2e:groups [--base-url <url>] [--keep-data] # terminal B
  *
  * The flag is on only in that local process. It spends no model calls: the
  * saves are read by nothing this suite waits for.
  */
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import postgres from "postgres";
 import { launchChromium } from "./browser";
 import { DEFAULT_BASE_URL, capture, deleteAccount, generateTestEmail, health, login, signUp, statusOf, type Session } from "./organic";
 
 const KAKAO = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 KAKAOTALK 10.4.5";
 const ORGANIZER_EMAIL = process.env.WAKA_E2E_ORGANIZER_EMAIL ?? "cohort-organizer@e2e.waka.test";
-const ORGANIZER_PASSWORD = "cohort-organizer-e2e-1";
-const STUDENT_PASSWORD = "cohort-student-e2e-1";
+/* Fresh each run and never written down: the organizer is deleted at the end. */
+const ORGANIZER_PASSWORD = `organizer-${randomBytes(12).toString("hex")}`;
+const STUDENT_PASSWORD = `student-${randomBytes(12).toString("hex")}`;
 
 const args = process.argv.slice(2);
 const baseUrl = (args.includes("--base-url") ? args[args.indexOf("--base-url") + 1] : undefined) ?? DEFAULT_BASE_URL;
@@ -54,12 +58,17 @@ async function call<T>(session: Session | null, method: string, path: string, bo
 
 const step = (name: string) => console.log(`  · ${name}`);
 
+/* An organizer's email must be verified before the allow-list counts it. A
+   password sign-up has no way to prove it over HTTP here, so the suite marks
+   it in the local database it was pointed at (DB_CONNECTION_URL). */
 async function organizerSession(): Promise<Session> {
-  try {
-    return await signUp({ baseUrl, email: ORGANIZER_EMAIL, password: ORGANIZER_PASSWORD, name: "Cohort Organizer" });
-  } catch {
-    return login({ baseUrl, email: ORGANIZER_EMAIL, password: ORGANIZER_PASSWORD });
-  }
+  const dbUrl = process.env.DB_CONNECTION_URL;
+  assert.ok(dbUrl, "set DB_CONNECTION_URL to the local stack's database: the organizer's email is marked verified there");
+  const organizer = await signUp({ baseUrl, email: ORGANIZER_EMAIL, password: ORGANIZER_PASSWORD, name: "Cohort Organizer" })
+    .catch((error) => { throw new Error(`the organizer account already exists (a run that did not finish?): delete ${ORGANIZER_EMAIL} first. ${String(error)}`); });
+  const sql = postgres(dbUrl, { max: 1 });
+  try { await sql`UPDATE accounts SET email_verified_at = now() WHERE id = ${organizer.accountId}`; } finally { await sql.end(); }
+  return organizer;
 }
 
 async function main() {
@@ -110,7 +119,7 @@ async function main() {
   const preview = keep(await call<{ name: string; notice: { version: string } }>(null, "GET", `/api/groups/join/${joinCode}?locale=ko-KR`, undefined, KAKAO));
   assert.equal(preview.status, 200);
   assert.deepEqual(Object.keys(preview.json).sort(), ["name", "notice"], "the signed-out preview carries the name and the notice only");
-  const joined = await call(b, "POST", "/api/groups/join", { code: joinCode, noticeVersion: preview.json.notice.version }, KAKAO);
+  const joined = await call(b, "POST", "/api/groups/join", { code: joinCode, noticeVersion: preview.json.notice.version, locale: "ko-KR" }, KAKAO);
   assert.equal(joined.status, 200, `join: ${joined.text}`);
 
   step("A keeps two saves and puts one in the cohort");
@@ -135,6 +144,9 @@ async function main() {
     assert.ok(!text.includes(secret.id), "a private save's id reached a group response");
     assert.ok(!text.includes("e2e-secret-7f3a"), "a private save's words reached a group response");
   }
+
+  step("the organizer cannot leave: the schedule would have nobody");
+  assert.equal((await call(organizer, "POST", `/api/groups/${cohortId}/leave`)).status, 409);
 
   step("B leaves: B's reads are refused");
   const bSave = await capture(b, { text: "B was here, 잠깐." });

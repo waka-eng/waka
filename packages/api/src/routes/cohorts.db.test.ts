@@ -33,11 +33,11 @@ const PRIVATE = '비공개 private: 아무도 보면 안 돼요';
 
 interface Person { profileId: string; accountId: string; session: AuthenticatedSession }
 
-async function seedPerson(name: string, opts: { email?: string; type?: 'human' | 'agent'; locale?: 'en-US' | 'ko-KR' } = {}): Promise<Person> {
+async function seedPerson(name: string, opts: { email?: string; type?: 'human' | 'agent'; locale?: 'en-US' | 'ko-KR'; verified?: boolean } = {}): Promise<Person> {
   seq += 1;
   const email = opts.email ?? `cohort-${seq}@example.test`;
   const type = opts.type ?? 'human';
-  const [account] = await t.sql`INSERT INTO accounts (email) VALUES (${email}) RETURNING id`;
+  const [account] = await t.sql`INSERT INTO accounts (email, email_verified_at) VALUES (${email}, ${opts.verified ? new Date().toISOString() : null}) RETURNING id`;
   const [profile] = await t.sql`INSERT INTO profiles (account_id, type, name) VALUES (${account!.id}, ${type}, ${name}) RETURNING id`;
   const [sessionRow] = await t.sql`INSERT INTO sessions (profile_id, token_hash, expires_at)
     VALUES (${profile!.id}, ${`cohort-hash-${seq}`}, now() + interval '1 hour') RETURNING id`;
@@ -75,7 +75,7 @@ async function save(person: Person, text: string) {
 
 /** Organizer makes a cohort with one moment; returns its id, code and moment. */
 async function setUp() {
-  const organizer = await seedPerson('Organizer', { email: ORGANIZER });
+  const organizer = await seedPerson('Organizer', { email: ORGANIZER, verified: true });
   const made = await appFor(organizer).request('/api/groups', json({ name: 'SNUTI 2027 서울', timezone: 'Asia/Seoul' }));
   expect(made.status).toBe(201);
   const { cohort } = await made.json() as { cohort: { id: string; joinCode: string } };
@@ -165,6 +165,16 @@ describe('two students, one cohort', () => {
     /* a non-organizer creates; a member changes the schedule */
     expect((await appFor(a).request('/api/groups', json({ name: 'x', timezone: 'Asia/Seoul' }))).status).toBe(403);
     expect((await appFor(a).request(`/api/groups/${cohort.id}/moments`, put({ moments: [] }))).status).toBe(403);
+    /* an organizer's address, signed up with a password and never proven */
+    await t.sql`UPDATE accounts SET email = 'claimed-' || email WHERE email = ${ORGANIZER}`;
+    const squatter = await seedPerson('Squatter', { email: ORGANIZER });
+    expect((await appFor(squatter).request('/api/groups', json({ name: 'x', timezone: 'Asia/Seoul' }))).status).toBe(403);
+  });
+
+  it('the organizer cannot leave: nobody else can hold the schedule', async () => {
+    const { cohort, organizer } = await setUp();
+    expect((await appFor(organizer).request(`/api/groups/${cohort.id}/leave`, { method: 'POST' })).status).toBe(409);
+    expect(await t.sql`SELECT 1 FROM group_members WHERE group_id = ${cohort.id} AND profile_id = ${organizer.profileId} AND role = 'owner'`).toHaveLength(1);
   });
 
   it('joining needs the current notice and stores the yes with its version and language', async () => {
@@ -179,6 +189,10 @@ describe('two students, one cohort', () => {
     expect(preview.notice.version).toBe(COHORT_NOTICE_VERSION);
     expect(preview.notice.paragraphs.join(' ')).toContain('함께 보기');
     expect(Object.keys(preview).sort()).toEqual(['name', 'notice']);
+    /* the language recorded is the one the notice was shown in, not the profile's */
+    const b = await seedPerson('B', { locale: 'ko-KR' });
+    expect((await appFor(b).request('/api/groups/join', json({ code: cohort.joinCode, noticeVersion: COHORT_NOTICE_VERSION, locale: 'en-US' }))).status).toBe(200);
+    expect((await t.sql`SELECT locale FROM group_consents WHERE profile_id = ${b.profileId}`)[0]!.locale).toBe('en-US');
   });
 
   it('leaving removes the leaver\'s saves and withdraws consent; erasing removes them for good', async () => {

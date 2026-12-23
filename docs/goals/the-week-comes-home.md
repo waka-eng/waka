@@ -474,9 +474,22 @@ reads `WAKA_INTRODUCTIONS`; organizers are the `WAKA_COHORT_ORGANIZERS` list.
   the tenth, and after the fiftieth that day at the default. H needs a cohort
   allowance or raised limits for the join day.
 
+- **Security and regression audit** (independent read of the diff): no
+  blockers. Fixed before the pull request: an organizer's email must be
+  verified, or whoever first signed up with that address with a password
+  would own the cohort; the organizer cannot leave, because nobody is promoted
+  into the seat and the schedule would be orphaned; the consent's language is
+  the one the notice was shown in; the e2e keeps no password in the file.
+  Recorded, not fixed: the join door has no rate limit (codes are about 40
+  bits); a member already seated is not asked again when the notice version
+  changes; two people racing a schedule edit and a placement can produce a 500
+  instead of a 409; the field returns at most 400 saves, with no paging.
+  `WAKA_COHORTS` is wired nowhere in infra, so no deploy can turn it on yet.
+  After the fixes: `cohorts.db.test.ts` 9/9 plus schema 4/4, e2e 9/9 steps.
+
 **Gate C.** Criterion: the two-account fixture passes every step, including
 join from a KakaoTalk in-app user agent with email sign-up; a private save is
 absent from every group response; leaving and erasing remove the saves.
-Measured: e2e 8/8 steps; private save absent from 11/11 e2e responses and from
+Measured: e2e 9/9 steps; private save absent from 11/11 e2e responses and from
 every response in the db suite; leave and erase each leave zero of the
 leaver's rows in `group_inspirations`. **Verdict: pass.**

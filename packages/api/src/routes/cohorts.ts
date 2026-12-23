@@ -20,6 +20,8 @@
  */
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
+import { eq } from 'drizzle-orm';
+import { accounts } from '../db/index.js';
 
 import {
   cohortsAvailable,
@@ -49,7 +51,7 @@ const createSchema = z.object({
   name: z.string().trim().min(1).max(120),
   timezone: z.string().trim().min(1).max(64).refine(isTimezone, 'Unknown timezone'),
 }).strict();
-const joinSchema = z.object({ code: z.string().trim().min(4).max(64), noticeVersion: z.string().min(1).max(64) }).strict();
+const joinSchema = z.object({ code: z.string().trim().min(4).max(64), noticeVersion: z.string().min(1).max(64), locale: z.enum(['en-US', 'ko-KR']).optional() }).strict();
 const momentSchema = z.object({
   id: uuid.optional(),
   title: z.string().trim().min(1).max(200),
@@ -105,7 +107,13 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
 
   routes.post('/', async (c) => {
     if (!available()) return c.json(NOT_AVAILABLE, 404);
-    if (!mayOrganize(c.get('session').account.email)) return c.json({ error: 'Only an organizer may create a cohort' }, 403);
+    /* The allow-list names an email, so the email must be proven: a password
+       sign-up has a session before it has a verified address, and whoever
+       signed up first with an organizer's address would otherwise own the
+       cohort (security audit, 2026-12-23). */
+    const [account] = await getDatabase().select({ verified: accounts.emailVerifiedAt }).from(accounts)
+      .where(eq(accounts.id, c.get('session').account.id)).limit(1);
+    if (!account?.verified || !mayOrganize(c.get('session').account.email)) return c.json({ error: 'Only an organizer may create a cohort' }, 403);
     const body = await readBody(c, createSchema);
     if (!body) return c.json({ error: 'Invalid cohort' }, 400);
     return c.json({ cohort: await createCohort(getDatabase(), { ...body, ownerProfileId: me(c) }) }, 201);
@@ -115,7 +123,9 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     if (!available()) return c.json(NOT_AVAILABLE, 404);
     const body = await readBody(c, joinSchema);
     if (!body) return c.json({ error: 'Invalid join' }, 400);
-    const result = await joinCohort(getDatabase(), { ...body, profileId: me(c), locale: c.get('session').profile.preferredLocale });
+    /* The language recorded is the one the notice was read in, sent by the
+       page that showed it; the profile's preference only when it says none. */
+    const result = await joinCohort(getDatabase(), { code: body.code, noticeVersion: body.noticeVersion, profileId: me(c), locale: body.locale ?? c.get('session').profile.preferredLocale });
     if (!result.ok) return result.reason === 'not_found' ? c.json(NOT_FOUND, 404) : c.json({ error: 'The notice has changed; read it again' }, 409);
     return c.json({ cohort: { id: result.groupId, name: result.name }, alreadyMember: result.alreadyMember });
   });
@@ -124,6 +134,10 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
   routes.post('/:groupId/leave', async (c) => {
     const membership = await seat(c);
     if (!membership) return c.json(NOT_FOUND, 404);
+    /* The organizer is the only one who can change the schedule, and nobody
+       is promoted into that seat, so the organizer does not leave; erasing
+       the account still ends the seat (security audit, 2026-12-23). */
+    if (membership.role === 'owner') return c.json({ error: 'The organizer cannot leave the cohort' }, 409);
     await leaveCohort(getDatabase(), membership.groupId, me(c));
     return c.json({ left: true });
   });

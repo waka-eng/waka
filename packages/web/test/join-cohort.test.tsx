@@ -97,7 +97,7 @@ it('signed in: one press joins with the version of the notice it showed', async 
   AUTH.isAuthenticated = true;
   await open();
   await act(async () => (act$('join') as HTMLButtonElement).click());
-  expect(API.join).toHaveBeenCalledWith('ABCD2345', '2026-12-23-draft-1');
+  expect(API.join).toHaveBeenCalledWith('ABCD2345', '2026-12-23-draft-1', 'ko-KR');
   expect(host.textContent).toContain('참여했어요');
   expect(act$('continue')?.getAttribute('href')).toBe('/');
 });

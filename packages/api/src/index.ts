@@ -9,6 +9,9 @@
  * agent captures, signals are what WAKA distills from them, and the top of
  * mind is the single artifact those signals synthesize into.
  *
+ * (2026-12-23: `/api/groups` is mounted again for COHORTS ONLY, behind
+ * WAKA_COHORTS — `routes/cohorts.ts`. None of what follows came back.)
+ *
  * THERE IS NO FOURTH MOUNT. `/api/groups` stood here until 2026-10-15 and
  * carried the whole room surface — the wall, the field, membership, the
  * join code, proposals and the artifact members co-edited. Founder:

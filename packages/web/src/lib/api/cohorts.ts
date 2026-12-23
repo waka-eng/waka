@@ -15,6 +15,7 @@ export function getCohortJoinPreview(code: string, locale: SupportedLocale, sign
   return getJson<ApiCohortJoinPreview>(apiPath(`/groups/join/${encodeURIComponent(code)}?locale=${locale}`), "Could not open this link", signal);
 }
 
-export function joinCohort(code: string, noticeVersion: string) {
-  return postJson<{ cohort: { id: string; name: string }; alreadyMember: boolean }>(apiPath("/groups/join"), { code, noticeVersion }, "Could not join");
+/** `locale` is the language the notice was shown in, recorded with the yes. */
+export function joinCohort(code: string, noticeVersion: string, locale: SupportedLocale) {
+  return postJson<{ cohort: { id: string; name: string }; alreadyMember: boolean }>(apiPath("/groups/join"), { code, noticeVersion, locale }, "Could not join");
 }
