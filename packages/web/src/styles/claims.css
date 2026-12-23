@@ -2233,6 +2233,11 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-back-reading-row { display: flex; flex-wrap: wrap; gap: var(--sp-16); }
 .waka-back-act { all: unset; cursor: pointer; color: var(--ink-soft); }
 .waka-back-act:focus-visible, .waka-back-act:hover { color: var(--ink); text-shadow: var(--glow-quiet); }
+/* The week's reading (plan F2): the saves it rests on, quiet; my answer lit. */
+.waka-back-reading-saves { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-6); }
+.waka-back-reading-saves > li { color: var(--muted); font-size: var(--t-ui); }
+.waka-back-act[aria-pressed="true"] { color: var(--ink); text-shadow: var(--glow-quiet); }
+.waka-back-reading-wait { margin: 0; color: var(--muted); font-size: var(--t-ui); }
 .waka-cohort-place { display: grid; gap: var(--sp-24); }
 .waka-cohort-moments { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-12); }
 .waka-cohort-moment { all: unset; cursor: pointer; color: var(--ink-soft); }

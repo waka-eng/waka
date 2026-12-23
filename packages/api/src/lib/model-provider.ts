@@ -735,6 +735,9 @@ export interface ModelProvider {
   askReflectionQuestion(input: ReflectionQuestionInput): Promise<ReflectionQuestionResult>;
   /** Optional so a provider without it simply writes no hunch. */
   writeHunch?(input: HunchInput): Promise<HunchResult>;
+  /** The week's reading over all of a student's week saves (`week-reading.ts`).
+   * Optional: without it the hunch writer is given the whole week instead. */
+  writeWeekReading?(input: HunchInput): Promise<HunchResult>;
   /** Optional so a provider without it leaves the bubble at "Saved". */
   reactToSave?(input: SaveReactionInput): Promise<SaveReactionResult>;
   /** Optional so a provider without it leaves a twin unchecked (shadow only). */

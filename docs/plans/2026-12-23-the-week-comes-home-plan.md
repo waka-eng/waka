@@ -334,6 +334,25 @@ output. Korean and mixed-language fixtures.
 **F2. The week.** Within three days of the cohort's end date. Reuse the reader,
 harness and reviewer; do not write a new writer.
 
+*As built (2026-12-23, Phase 9 iteration 3; audit finding 4).* The reader
+could not be reused. It is written from signals, and in the pretend cohort 29
+of 52 students had no active signal; the real cohort will be the same. /week
+showed one entry from the whole-history top of mind, without its saves. The
+week's reading (`lib/week-reading.ts`, table `week_readings`) is now:
+- written when the student presses "Read my week" / "이번 주 읽어 주기", from
+  every save they kept from the day before the first talk (up to 24, read
+  through `renderSaveMaterial`), never from signals;
+- shown with the saves it rests on;
+- answered once on the server (True / Partly / Not true, then knew / new);
+- counted for the organizer as totals among students with at least 8
+  non-empty saves.
+
+This departs from "do not write a new writer", and the founder should know
+it. The writer is the hunch's: same route, cost line, schema, parser and
+gates (`parseHunch`). Only the instruction and the window (24 saves, not 10)
+are new (`buildWeekReadingRequest`). The instruction has not been run against
+a live model; spend is gated.
+
 **F3. Transcript resolver.** Organizer uploads one recording per moment with its
 start time (ruling 7). Transcribe once; for each mark in that moment attach the
 words spoken within 15 seconds of `marked_at`, in the language spoken and in

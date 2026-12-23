@@ -824,3 +824,31 @@ Expected to move: pod purity (38.1%), and a meeting number that did not exist be
 The last line is not outcome 2. It restates meeting precision through an invented model of who clicks. The real number comes only from the week itself, against the proposed bar of 35%.
 
 **A guide, not proof.** The real checks are the five Korean-speaking students on January 10 and the cohort itself.
+
+### 2026-12-23 — Phase 9 iteration 3: the week's reading from every week save, not from signals (audit finding 4, with 5 in part)
+
+**Expected to move:** reading accuracy, Korean and English, and readings for students with no active signal.
+
+**Change:**
+- /week asks for and shows the week's reading. It is written from every save the student kept that week (up to 24), never from signals, and shown with its saves.
+- It is answered once, on the server, and counted for the organizer among students with at least 8 saves (`/reading-totals`). This is outcome 1's question, countable per cohort.
+- The hunch writer's route, schema and gates are reused, with a week instruction and window. It has not been run against a live model.
+- Migration 0117 (`week_readings`) is additive and goes with the seat. Both languages.
+
+**Fake writer:** in the pretend cohort it reads every week save and names the two words that come back in the most saves. It is lexical, like the rest of the fake client.
+
+| Number | Before | After (3 runs) |
+| --- | --- | --- |
+| Reading accuracy, Korean and mixed (n=34) | 29.4% | **50%** |
+| Reading accuracy, English (n=18) | 5.6% | **16.7%** |
+| Week reading alone names the want, Korean and mixed / English | none | 35.3% / 16.7% |
+| Students with no active signal who get a reading that names the want | 0 of 29 from the week | 7 of 29 |
+| Suggestion precision | 19.7% | 19.7% |
+| Pod purity | 42.2% to 44.4% | 44.4% |
+| Coverage | 82.7% to 84.6% | 82.7% to 84.6% |
+| Meeting precision / meeting coverage | 28.7% to 30.1% / 100% | 28.7% to 30.1% / 100% |
+
+**Verdict:** the number moved, so the change is kept. It is still far below the outcome-1 bar of 60% True or Partly. That bar is on real students' own answers, and the lexical fake can only name words; it cannot say why. The writer's instruction is the next thing a live run would test. With the cohort's word frequencies, it could also tell what is the student's own from what a talk said. That is a lever for later.
+
+**A guide, not proof.** The real checks are the five Korean-speaking students on January 10 and the cohort itself.
+

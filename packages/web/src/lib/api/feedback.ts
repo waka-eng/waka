@@ -6,7 +6,7 @@
  * on its own rather than under either — it is the same judgement about both.
  */
 
-import { ApiError, apiPath, postJson, putJson } from "./http";
+import { ApiError, apiPath, postJson } from "./http";
 
 export type ApiFeedbackTarget = "signal" | "top_of_mind_entry" | "principle";
 export type ApiFeedbackValue = "true" | "partly" | "not_true";
@@ -45,10 +45,4 @@ export async function createFeedback(
     throw new ApiError({ status: 200, message: "Malformed feedback response" });
   }
   return body.feedback;
-}
-
-/** PUT /feedback/:id/novelty — after a Yes or a Partly: did you know it already?
-    (goal `the-week-comes-home`, ruling 5; behind WAKA_COHORTS). */
-export async function answerNovelty(feedbackId: string, novelty: "knew" | "new"): Promise<void> {
-  await putJson(apiPath(`/feedback/${encodeURIComponent(feedbackId)}/novelty`), { novelty }, "Could not keep the answer");
 }

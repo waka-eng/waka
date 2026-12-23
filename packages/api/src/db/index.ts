@@ -74,3 +74,4 @@ export * from './schema-notes';
 export * from './schema-pods';
 export * from './schema-first-visit.js';
 export * from './schema-meetings';
+export * from './schema-week-readings';

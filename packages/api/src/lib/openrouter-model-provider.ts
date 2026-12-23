@@ -29,7 +29,7 @@ import {
   parsePrincipleGrounding,
   buildPrincipleRelationRequest,
   buildReflectionQuestionRequest,
-  buildHunchRequest,
+  buildHunchRequest, buildWeekReadingRequest,
   parseHunch,
   buildSaveReactionRequest,
   parseSaveReaction,
@@ -183,6 +183,12 @@ export function createOpenRouterModelProvider(): ModelProvider {
       // The hunch is a first reading: the strong (synthesize) route since 2026-11-28.
       const payload = await callOpenRouter(topOfMindRequest(buildHunchRequest(input), 'WAKA_MODEL_SYNTHESIZE', 'hunch'), "hunch");
       if (payload === null || payload === MODEL_DECLINED) throw new ModelDidNotAnswerError("hunch");
+      return parseHunch(payload, input);
+    },
+    async writeWeekReading(input) {
+      // The week's reading is a hunch over the whole week: same route, cost line and gates.
+      const payload = await callOpenRouter(topOfMindRequest(buildWeekReadingRequest(input), 'WAKA_MODEL_SYNTHESIZE', 'hunch'), "hunch");
+      if (payload === null || payload === MODEL_DECLINED) throw new ModelDidNotAnswerError("week reading");
       return parseHunch(payload, input);
     },
     async reactToSave(input) {

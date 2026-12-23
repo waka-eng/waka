@@ -167,7 +167,7 @@ export default function Week() {
           </button>
         ))}
       </nav>
-      {place === "back" && scope ? <BackToYou scope={scope} locale={locale} lastSaveId={saved ? null : lastSaveId} /> : null}
+      {place === "back" && scope ? <BackToYou scope={scope} locale={locale} lastSaveId={saved ? null : lastSaveId} cohortId={seat.kind === "in" ? seat.cohortId : null} /> : null}
       {place === "cohort" ? <CohortPlace cohortId={seat.cohortId} moments={seat.moments} timezone={seat.timezone} locale={locale} onLeft={() => setSeat({ kind: "away" })} /> : null}
       {place === "save" ? (<>
         <textarea ref={field} className="field-input waka-phone-week-field" value={text} rows={5} lang={textLang(text)}

@@ -4,84 +4,86 @@
  * One stream under the save, each part answerable where it stands:
  *   · what the last save became: the creature's line and who else kept the
  *     same thing (`SaveBecame`, which also asks who else);
- *   · the reading: one sentence from "On your mind" with its two questions.
+ *   · the week's reading (plan F2; audit 2026-12-23 finding 4): one sentence
+ *     about the student, written when they ask, from every save they kept
+ *     this week, never from signals, and shown with the saves it rests on.
  *     Yes, Partly or Not me first; after a Yes or a Partly, whether it was
- *     known or new (ruling 5, D1). An answered reading gives way to the next.
+ *     known or new (ruling 5, D1). One answer per reading, on the server, so
+ *     outcome 1 is countable per cohort; pressing again replaces it.
  * Tonight's line (task F) and the week join this stream when they exist.
  * Nothing is drawn for a part with nothing to say.
  */
 import { useEffect, useState } from "react";
 
-import { answerNovelty, createFeedback, type ApiFeedbackValue } from "../lib/api/feedback";
-import { fetchTopOfMind, type ApiTopOfMindEntry } from "../lib/api/top-of-mind";
+import { answerWeekReading, askWeekReading, readWeekReading, type ApiWeekReading, type ApiWeekVerdict } from "../lib/api/cohorts";
 import { t, type SupportedLocale } from "../lib/i18n";
-import { readProfileText, writeProfileText, type ProfileStorageScope } from "../lib/profile-storage";
+import type { ProfileStorageScope } from "../lib/profile-storage";
 import { textLang } from "../lib/text-lang";
 import { SaveBecame } from "./SaveBecame";
 
-type Step = { kind: "ask" } | { kind: "novelty"; feedbackId: string } | { kind: "done" };
+type Ask = "idle" | "reading" | "too_few" | "unavailable";
 
-function answered(scope: ProfileStorageScope): string[] {
-  try { const ids = JSON.parse(readProfileText(scope, "weekAnswered") ?? "[]") as unknown; return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : []; }
-  catch { return []; }
-}
-
-export function BackToYou({ scope, locale, lastSaveId }: { scope: ProfileStorageScope; locale: SupportedLocale; lastSaveId: string | null }) {
+export function BackToYou({ scope, locale, lastSaveId, cohortId }: { scope: ProfileStorageScope; locale: SupportedLocale; lastSaveId: string | null; cohortId: string | null }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
-  const [reading, setReading] = useState<ApiTopOfMindEntry | null>(null);
-  const [step, setStep] = useState<Step>({ kind: "ask" });
-  const [turn, setTurn] = useState(0);
+  const [reading, setReading] = useState<ApiWeekReading | null>(null);
+  const [ask, setAsk] = useState<Ask>("idle");
 
   useEffect(() => {
+    if (!cohortId) return;
     const controller = new AbortController();
-    const done = new Set(answered(scope));
-    void fetchTopOfMind({}, controller.signal)
-      .then((mind) => {
-        if (controller.signal.aborted) return;
-        setReading(mind?.entries.find((entry) => !entry.dismissed && entry.body.trim() && !done.has(entry.id)) ?? null);
-        setStep({ kind: "ask" });
-      })
+    void readWeekReading(cohortId, controller.signal)
+      .then((found) => { if (!controller.signal.aborted) setReading(found); })
       .catch(() => { if (!controller.signal.aborted) setReading(null); });
     return () => controller.abort();
-  }, [scope, turn]);
+  }, [cohortId, scope.profileId]);
 
-  const settle = (id: string) => {
-    writeProfileText(scope, "weekAnswered", JSON.stringify([...answered(scope), id].slice(-200)));
-  };
-  const verdict = async (value: ApiFeedbackValue) => {
-    if (!reading) return;
+  const read = async () => {
+    if (!cohortId || ask === "reading") return;
+    setAsk("reading");
     try {
-      const feedback = await createFeedback({ targetType: "top_of_mind_entry", targetId: reading.id, value });
-      settle(reading.id);
-      setStep(value === "not_true" ? { kind: "done" } : { kind: "novelty", feedbackId: feedback.id });
-    } catch { /* the reading stays; pressing again is the retry */ }
+      const { outcome, reading: next } = await askWeekReading(cohortId);
+      if (next) setReading(next);
+      setAsk(outcome === "too_few" || outcome === "unavailable" ? outcome : "idle");
+    } catch { setAsk("idle"); /* pressing again is the retry */ }
   };
-  const novelty = async (answer: "knew" | "new") => {
-    if (step.kind !== "novelty") return;
-    try { await answerNovelty(step.feedbackId, answer); } catch { /* the verdict is kept; this answer is the optional half */ }
-    setStep({ kind: "done" });
+  const answer = async (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null = null) => {
+    if (!cohortId || !reading) return;
+    try { setReading(await answerWeekReading(cohortId, reading.id, verdict, novelty)); }
+    catch { /* the reading stays; pressing again is the retry */ }
   };
 
+  const verdict = reading?.verdict ?? null;
   return (
     <div className="waka-back-to-you" data-back-to-you>
       {lastSaveId ? <SaveBecame id={lastSaveId} profileId={scope.profileId} locale={locale} /> : null}
-      {reading ? (
-        <section className="waka-back-reading" data-reading aria-label={say("backReadingLabel")}>
-          <p className="waka-back-reading-line" lang={textLang(reading.body)}>{reading.body}</p>
-          {step.kind === "ask" ? (
-            <div className="waka-back-reading-row">
-              <button type="button" className="waka-back-act" data-act="yes" onClick={() => void verdict("true")}>{say("worldClaimTrue")}</button>
-              <button type="button" className="waka-back-act" data-act="partly" onClick={() => void verdict("partly")}>{say("backPartly")}</button>
-              <button type="button" className="waka-back-act" data-act="not-me" onClick={() => void verdict("not_true")}>{say("backNotMe")}</button>
-            </div>
-          ) : step.kind === "novelty" ? (
-            <div className="waka-back-reading-row">
-              <button type="button" className="waka-back-act" data-act="knew" onClick={() => void novelty("knew")}>{say("backKnew")}</button>
-              <button type="button" className="waka-back-act" data-act="new" onClick={() => void novelty("new")}>{say("backNew")}</button>
-            </div>
+      {cohortId ? (
+        <section className="waka-back-reading" data-reading aria-label={say("backWeekLabel")} aria-busy={ask === "reading"}>
+          {reading ? (
+            <>
+              <p className="waka-back-reading-line" lang={textLang(reading.body)}>{reading.body}</p>
+              {reading.saves.length ? (
+                <ul className="waka-back-reading-saves" aria-label={say("backWeekFrom")} data-reading-saves>
+                  {reading.saves.map((save) => <li key={save.id} lang={textLang(save.text)}>{save.text}</li>)}
+                </ul>
+              ) : null}
+              <div className="waka-back-reading-row">
+                <button type="button" className="waka-back-act" data-act="yes" aria-pressed={verdict === "true"} onClick={() => void answer("true")}>{say("worldClaimTrue")}</button>
+                <button type="button" className="waka-back-act" data-act="partly" aria-pressed={verdict === "partly"} onClick={() => void answer("partly")}>{say("backPartly")}</button>
+                <button type="button" className="waka-back-act" data-act="not-me" aria-pressed={verdict === "not_true"} onClick={() => void answer("not_true")}>{say("backNotMe")}</button>
+              </div>
+              {verdict === "true" || verdict === "partly" ? (
+                <div className="waka-back-reading-row">
+                  <button type="button" className="waka-back-act" data-act="knew" aria-pressed={reading.novelty === "knew"} onClick={() => void answer(verdict, "knew")}>{say("backKnew")}</button>
+                  <button type="button" className="waka-back-act" data-act="new" aria-pressed={reading.novelty === "new"} onClick={() => void answer(verdict, "new")}>{say("backNew")}</button>
+                </div>
+              ) : null}
+              {reading.newer ? <button type="button" className="waka-back-act" data-act="read-again" onClick={() => void read()}>{say("backWeekAgain")}</button> : null}
+            </>
           ) : (
-            <button type="button" className="waka-back-act" data-act="next" onClick={() => setTurn((n) => n + 1)}>{say("backNext")}</button>
+            <button type="button" className="waka-back-act" data-act="read-week" onClick={() => void read()}>{say("backWeekAsk")}</button>
           )}
+          {ask === "too_few" ? <p className="waka-back-reading-wait" data-reading-wait>{say("backWeekTooFew")}</p> : null}
+          {ask === "unavailable" ? <p className="waka-back-reading-wait" data-reading-wait>{say("backWeekLater")}</p> : null}
         </section>
       ) : null}
     </div>

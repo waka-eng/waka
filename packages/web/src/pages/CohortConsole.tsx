@@ -18,8 +18,8 @@
 import { useCallback, useEffect, useState } from "react";
 
 import {
-  createCohort, decidePodProposal, listCohortMoments, listMyCohorts, proposePods, readCohortRoster, readMeetingTotals, readPodReview, replaceCohortMoments, suggestMeetings,
-  type ApiCohortRoster, type ApiMeetingTotals, type ApiPodProposal, type ApiPodReview,
+  createCohort, decidePodProposal, listCohortMoments, listMyCohorts, proposePods, readCohortRoster, readMeetingTotals, readPodReview, readReadingTotals, replaceCohortMoments, suggestMeetings,
+  type ApiCohortRoster, type ApiMeetingTotals, type ApiReadingTotals, type ApiPodProposal, type ApiPodReview,
 } from "../lib/api/cohorts";
 import { ApiError } from "../lib/api/http";
 import { useAuth } from "../lib/auth-context";
@@ -87,6 +87,7 @@ export default function CohortConsole() {
   const [roster, setRoster] = useState<ApiCohortRoster | null>(null);
   const [meetings, setMeetings] = useState<ApiMeetingTotals | null>(null);
   const [meetSaid, setMeetSaid] = useState(false);
+  const [readings, setReadings] = useState<ApiReadingTotals | null>(null);
   const [review, setReview] = useState<ApiPodReview | null>(null);
   const [talks, setTalks] = useState<TalkRow[]>([]);
   const [said, setSaid] = useState<"" | "saved" | "held" | "not-saved">("");
@@ -98,6 +99,7 @@ export default function CohortConsole() {
     const [read, pods, moments] = await Promise.all([readCohortRoster(id), readPodReview(id), listCohortMoments(id)]);
     setRoster(read); setReview(pods);
     setMeetings(await readMeetingTotals(id).catch(() => null));
+    setReadings(await readReadingTotals(id).catch(() => null));
     const zone = read.timezone || "Asia/Seoul";
     setTalks(moments.map((m) => ({ id: m.id, title: m.title, speaker: m.speaker ?? "", starts: wallTimeIn(Date.parse(m.startsAt), zone), ends: wallTimeIn(Date.parse(m.endsAt), zone) })));
   }, []);
@@ -206,6 +208,15 @@ export default function CohortConsole() {
           <span className="waka-became-what">{say("consoleCounts")}</span>
           <dl className="waka-console-counts" data-counts>
             {Object.entries(roster.counts).map(([name, value]) => (<div key={name}><dt>{name}</dt><dd>{value}</dd></div>))}
+          </dl>
+        </section>
+      ) : null}
+
+      {readings ? (
+        <section className="waka-console-part" data-reading-totals>
+          <span className="waka-became-what">{say("consoleReadings")}</span>
+          <dl className="waka-console-counts">
+            {Object.entries(readings).map(([name, value]) => (<div key={name}><dt>{name}</dt><dd>{value}</dd></div>))}
           </dl>
         </section>
       ) : null}

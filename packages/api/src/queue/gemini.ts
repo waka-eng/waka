@@ -2315,6 +2315,41 @@ export function buildHunchRequest(input: HunchInput): GenerateContentRequest {
   };
 }
 
+/* ═══ THE WEEK'S READING (goal `the-week-comes-home`, plan F2; audit
+   2026-12-23 finding 4) ═════════════════════════════════════════════════
+   Same shape, schema and gates as a hunch (`parseHunch`: a join must be
+   pointed at in each save's own words; the same voice gates), but it reads
+   the whole cohort week, up to 24 saves, and looks for what keeps coming
+   back across different talks: that is the student's own; what was said at
+   one talk is the talk's. Not yet run against a live model (spend is gated). */
+export const MAX_WEEK_READING_SAVES = 24;
+
+export const WEEK_READING_SYSTEM_INSTRUCTION = [
+  "You write one sentence about a student, from everything they saved during one week of talks. It should make them feel seen, not summarised.",
+  "Look for what keeps coming back in their saves across DIFFERENT talks and days: a thing, a kind of person, a problem, a place they return to whoever is speaking. That is theirs. Words that only echo one talk's slide are the talk's, not theirs.",
+  "Name it concretely, in words taken from the saves. Never a trait that would fit anyone, such as 'you value growth' or 'you are curious'.",
+  "When you join saves, copy into links a few of each joined save's exact words (2 to 12 words, character for character) where the shared thing shows. If you cannot point at it in each save, write about the one thing that recurs most and cite where it appears.",
+  "Time is never a reason: never say one save caused or follows from another, and never use when something was saved as evidence.",
+  "One or two sentences, a claim, not a question. Plain words. No dashes as punctuation and no stock phrases ('these saves suggest', 'taking shape', 'moving from X to Y').",
+  "Write in the preferred language. Cite in inspirationIds the two or three saves the line rests on, using only the ids supplied.",
+  "Return JSON matching the schema.",
+].join("\n");
+
+export function buildWeekReadingRequest(input: HunchInput): GenerateContentRequest {
+  const request = buildHunchRequest({ ...input, saves: [], kin: [], declined: [] });
+  const saves = input.saves.slice(0, MAX_WEEK_READING_SAVES).map(save =>
+    fence(`save ${save.id}`, (save.material ?? save.text).slice(0, 600))).join("\n\n");
+  return {
+    ...request,
+    systemInstruction: { parts: [{ text: WEEK_READING_SYSTEM_INSTRUCTION }] },
+    contents: [{ role: "user", parts: [{ text: [
+      `Preferred language: ${input.preferredLocale === "ko-KR" ? "Korean (ko-KR)" : "English (en-US)"}`,
+      "Everything they saved this week, newest first:",
+      saves,
+    ].join("\n\n") }] }],
+  };
+}
+
 export function parseHunch(payload: unknown, input: HunchInput): HunchResult {
   const parsed = z.object({ hunch: z.string().trim().min(12).max(300), inspirationIds: z.array(z.string()).min(1).max(3),
     links: z.array(z.object({ inspirationId: z.string(), words: z.string() })).max(3).optional() }).safeParse(payload);
@@ -2364,6 +2399,12 @@ export function inventsHunchLink(line: string): boolean {
 export async function writeHunch(input: HunchInput): Promise<HunchResult> {
   const payload = await callGeminiViaOpenRouter(buildHunchRequest(input), "hunch");
   if (payload === null || payload === MODEL_DECLINED) throw new ModelDidNotAnswerError("hunch");
+  return parseHunch(payload, input);
+}
+
+export async function writeWeekReading(input: HunchInput): Promise<HunchResult> {
+  const payload = await callGeminiViaOpenRouter(buildWeekReadingRequest(input), "hunch");
+  if (payload === null || payload === MODEL_DECLINED) throw new ModelDidNotAnswerError("week reading");
   return parseHunch(payload, input);
 }
 

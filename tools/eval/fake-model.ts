@@ -165,6 +165,33 @@ export function createFakeModelProvider(): ModelProvider {
         : `Your first saves keep circling ${a} and ${b}. Am I close?`;
       return { hunch, inspirationIds: [newest, next].flatMap(save => save ? [save.id] : []) };
     },
+    /* The week's reading (cohort eval): reads EVERY week save, as the real
+       writer is asked to, and names the two words that come back in the
+       most saves. Lexical, like every part of this client. */
+    writeWeekReading: async input => {
+      const counts = new Map<string, { saves: Set<string>; first: number }>();
+      input.saves.forEach((save, index) => {
+        /* the save's own parts, not the rendering's date line and labels */
+        const own = save.material ? save.material.split('\n').slice(1).map(line => line.replace(/^[^:]{1,24}:\s*/u, '')).join(' ') : save.text;
+        for (const raw of readingWords(own)) {
+          const word = concreteWord(raw);
+          if (!word || [...word].length < 2 || !/\p{L}/u.test(word)) continue;
+          const entry = counts.get(word) ?? { saves: new Set<string>(), first: index };
+          entry.saves.add(save.id);
+          counts.set(word, entry);
+        }
+      });
+      const ranked = [...counts.entries()].filter(([, entry]) => entry.saves.size >= 2)
+        .sort(([a, x], [b, y]) => y.saves.size - x.saves.size || [...b].length - [...a].length || x.first - y.first);
+      const [first, second] = ranked;
+      if (!first) return { hunch: '', inspirationIds: [] };
+      const [a, b] = [first[0], second?.[0] ?? first[0]];
+      const hunch = korean(input.preferredLocale)
+        ? `이번 주 저장은 자꾸 ${a}와 ${b} 쪽으로 돌아와요. 맞아요?`
+        : `This week your saves keep coming back to ${a} and ${b}. Am I close?`;
+      const cited = input.saves.filter(save => first[1].saves.has(save.id) || second?.[1].saves.has(save.id)).map(save => save.id);
+      return { hunch, inspirationIds: cited };
+    },
     /* The creature's line (context eval only): anchored on the save's
        longest word, and a stance the production gate then checks. */
     reactToSave: async input => {

@@ -69,7 +69,8 @@ const { createCohort, joinCohort, listMoments, placeInCohort, replaceMoments } =
 const { readWhoElse } = await import('../../packages/api/src/lib/who-else.js');
 const { listPodProposals, proposePods, setPodOptIn } = await import('../../packages/api/src/lib/pods.js');
 const { answerMeeting, readMeetingTotals, readMyMeetings, suggestMeetings } = await import('../../packages/api/src/lib/meetings.js');
-const { runPersonaPipeline } = await import('./pipeline.js');
+const { readWeekReading, writeWeekReading } = await import('../../packages/api/src/lib/week-reading.js');
+const { buildPersonaJudgeInput, runPersonaPipeline } = await import('./pipeline.js');
 const { createFakeEmbeddingClient, createFakeModelProvider, hashEmbedding, FAKE_EMBEDDING_MODEL } = await import('./fake-model.js');
 const { buildCohort, cohortMoments, COHORT_TIMEZONE } = await import('./cohort-personas.js');
 
@@ -97,7 +98,7 @@ try {
   /* Each person: the reading pipeline, then the cohort. */
   const profileOf = new Map<string, string>();
   const personOf = new Map<string, (typeof people)[number]>();
-  const reading: Array<{ id: string; lang: string; readings: number; hit: boolean; activeSignals: number; saves: number }> = [];
+  const reading: Array<{ id: string; lang: string; readings: number; hit: boolean; activeSignals: number; saves: number; week: string; weekHit: boolean }> = [];
   for (const person of people) {
     const result = await runPersonaPipeline(t, person, { provider, embeddingClient });
     const [profile] = await t.sql`SELECT p.id FROM profiles p JOIN accounts a ON a.id = p.account_id WHERE a.email = ${`${person.id}@reading-eval.test`}`;
@@ -109,8 +110,9 @@ try {
       const judgement = await judge.judge(input);
       if (judgement.truthHits.includes(person.truths[0]!.id)) hit = true;
     }
-    reading.push({ id: person.id, lang: person.lang, readings: result.readings.length, hit,
-      activeSignals: result.signals.filter((s) => s.status === 'active').length, saves: person.saves.length });
+    const row = { id: person.id, lang: person.lang, readings: result.readings.length, hit,
+      activeSignals: result.signals.filter((s) => s.status === 'active').length, saves: person.saves.length, week: 'none', weekHit: false };
+    reading.push(row);
 
     const joined = await joinCohort(db, { code: cohort.joinCode, profileId, noticeVersion: COHORT_NOTICE_VERSION, locale: person.locale });
     if (!joined.ok) throw new Error(`${person.id} could not join: ${joined.reason}`);
@@ -126,6 +128,20 @@ try {
       if (placement.placed) await placeInCohort(db, { profileId, inspirationId: id, groupId: cohort.id, momentId: momentIds[placement.moment]! });
     }
     await setPodOptIn(db, { groupId: cohort.id, profileId, city: person.city });
+
+    /* The week's reading (plan F2, audit finding 4): what /week shows, from
+       every week save, never from signals. Judged like any reading; it
+       counts toward reading accuracy because the student sees it. */
+    row.week = await writeWeekReading(t.db as never, provider, { profileId, groupId: cohort.id });
+    const week = await readWeekReading(db, profileId, cohort.id);
+    if (week) {
+      const refs = new Map(ids.map((save, k) => [save.id, `S${k + 1}`]));
+      const judged = await judge.judge(buildPersonaJudgeInput(person, { path: 'hunch', text: week.body, citedRefs: week.saves.map((s) => refs.get(s.id) ?? '?') },
+        ids.map((save, k) => ({ ref: `S${k + 1}`, at: person.saves[ordered[k]!]!.at, kind: 'note', words: save.text }))));
+      row.weekHit = judged.truthHits.includes(person.truths[0]!.id);
+      Object.assign(row, { weekBody: week.body });
+      if (row.weekHit) row.hit = true;
+    }
   }
 
   /* Suggestions: everyone shown beside a person's cohort saves. */
@@ -200,7 +216,9 @@ try {
   };
   const detail = {
     people: people.length, groups: new Set(people.filter((p) => !p.decoy).map((p) => p.group)).size, decoys: people.filter((p) => p.decoy).length,
-    readings: { withAnyReading: reading.filter((r) => r.readings > 0).length, withActiveSignal: reading.filter((r) => r.activeSignals > 0).length },
+    readings: { withAnyReading: reading.filter((r) => r.readings > 0 || r.week === 'written').length, withActiveSignal: reading.filter((r) => r.activeSignals > 0).length,
+      week: { written: reading.filter((r) => r.week === 'written').length, hitKorean: pct(ko.filter((r) => r.weekHit).length, ko.length), hitEnglish: pct(en.filter((r) => r.weekHit).length, en.length),
+        noActiveSignal: reading.filter((r) => r.activeSignals === 0).length, noActiveSignalHit: reading.filter((r) => r.activeSignals === 0 && r.weekHit).length } },
     suggestions: { pairs, meanPerPerson: Math.round((10 * pairs) / people.length) / 10, appearancesMin: appearances[0], appearancesMedian: appearances[Math.floor(appearances.length / 2)], appearancesMax: appearances.at(-1), neverShown: appearances.filter((n) => n === 0).length },
     pods: { proposed: pods.length, sizes: pods.map((p) => p.size), unplaced: review.waiting.length },
     meetings: { rounds: ROUNDS, ...totals, inGroup: meetingsInGroup, peopleWhoMetTheirGroup: metWithGroup },
@@ -219,6 +237,7 @@ try {
     `| Meeting coverage (at least one suggestion) | ${numbers.meetingCoverage}% (${totals.people} of ${people.length}) |`,
     `| Both said keep talking, of meetings that happened (assumed click model) | ${numbers.bothKeepTalking}% (${totals.mutual} of ${totals.answered}) |`, '',
     `Readings: ${detail.readings.withAnyReading} of ${people.length} people got any reading; ${detail.readings.withActiveSignal} had an active signal.`,
+    `Week reading: written for ${detail.readings.week.written} of ${people.length}; names the want for ${detail.readings.week.hitKorean}% Korean and mixed, ${detail.readings.week.hitEnglish}% English; with no active signal: ${detail.readings.week.noActiveSignalHit} of ${detail.readings.week.noActiveSignal}.`,
     `Suggestions: ${detail.suggestions.meanPerPerson} people shown per person; times a person is shown to others: min ${detail.suggestions.appearancesMin}, median ${detail.suggestions.appearancesMedian}, max ${detail.suggestions.appearancesMax}; never shown ${detail.suggestions.neverShown}.`,
     `Meetings: ${ROUNDS} rounds, ${totals.suggested} suggested; ${metWithGroup} of ${people.length} people were suggested someone from their own planted group.`,
     `Pods: ${detail.pods.proposed} proposed, sizes ${detail.pods.sizes.join(', ') || 'none'}, ${detail.pods.unplaced} left for the organizer.`, '',

@@ -189,3 +189,40 @@ export function createCohort(name: string, timezone: string): Promise<{ cohort: 
 export async function replaceCohortMoments(groupId: string, moments: Array<{ id?: string; title: string; speaker?: string | null; startsAt: string; endsAt: string }>): Promise<ApiCohortMoment[]> {
   return (await putJson<{ moments: ApiCohortMoment[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/moments`), { moments }, "Could not keep the schedule")).moments;
 }
+
+/* ── the week's reading (plan F2): mine only ─────────────────────────── */
+
+export type ApiWeekVerdict = "true" | "partly" | "not_true";
+export interface ApiWeekReading {
+  id: string;
+  body: string;
+  writtenAt: string;
+  /** The saves it rests on, in my own words. */
+  saves: Array<{ id: string; text: string }>;
+  verdict: ApiWeekVerdict | null;
+  novelty: "knew" | "new" | null;
+  /** Saves kept since it was written: a newer one can be asked for. */
+  newer: boolean;
+}
+export type ApiWeekOutcome = "written" | "current" | "too_few" | "unavailable";
+
+export function readWeekReading(groupId: string, signal?: AbortSignal): Promise<ApiWeekReading | null> {
+  return getJson<{ reading: ApiWeekReading | null }>(apiPath(`/groups/${encodeURIComponent(groupId)}/week-reading`), "Could not read the week", signal).then((r) => r.reading);
+}
+
+/** Asked for by the student; a reading newer than the newest save is returned as it is. */
+export function askWeekReading(groupId: string): Promise<{ outcome: ApiWeekOutcome; reading: ApiWeekReading | null }> {
+  return postJson<{ outcome: ApiWeekOutcome; reading: ApiWeekReading | null }>(apiPath(`/groups/${encodeURIComponent(groupId)}/week-reading`), {}, "Could not read the week");
+}
+
+/** One answer per reading, kept on the server; pressing again replaces it. */
+export function answerWeekReading(groupId: string, readingId: string, verdict: ApiWeekVerdict, novelty: "knew" | "new" | null = null): Promise<ApiWeekReading | null> {
+  return putJson<{ reading: ApiWeekReading | null }>(apiPath(`/groups/${encodeURIComponent(groupId)}/week-reading/${encodeURIComponent(readingId)}/answer`), { verdict, novelty }, "Could not answer").then((r) => r.reading);
+}
+
+export interface ApiReadingTotals { minSaves: number; keepers: number; read: number; answered: number; true: number; partly: number; notTrue: number; knew: number; new: number }
+
+/** The organizer's: outcome 1 counted, nobody named. */
+export function readReadingTotals(groupId: string, signal?: AbortSignal): Promise<ApiReadingTotals> {
+  return getJson<ApiReadingTotals>(apiPath(`/groups/${encodeURIComponent(groupId)}/reading-totals`), "Could not read the totals", signal);
+}

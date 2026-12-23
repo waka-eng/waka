@@ -1,0 +1,204 @@
+/**
+ * THE WEEK'S READING (goal `the-week-comes-home`, plan F2; audit 2026-12-23
+ * finding 4). A student with eight saves in the week and NO signal at all
+ * asks for their reading and gets one: written from every week save, its
+ * own words, never from signals; shown with the saves it rests on, all
+ * theirs. Asking again before a new save spends nothing. Fewer than three
+ * saves is no week yet. The answer is one per reading, on the server: True /
+ * Partly / Not true, and knew / new only after True or Partly. The
+ * organizer's totals count, among students with at least eight non-empty
+ * saves, their latest reading's answer, and name nobody. Another student's
+ * save never reaches the writer; another student's reading cannot be
+ * answered; leaving removes the reading.
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6): the session is injected through the
+ * routes' `authMiddleware` dependency, the flag through `available`, the
+ * organizer allow-list through `mayOrganize`, and the writer through
+ * `modelProvider` (a recording stub: no model is called, and the test reads
+ * exactly what the writer was given). The database and routes are real.
+ * Words mix Korean and English.
+ */
+import { Hono, type MiddlewareHandler } from 'hono';
+import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+
+import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
+import { COHORT_NOTICE_VERSION } from '../lib/cohort-notice.js';
+import type { HunchInput } from '../lib/model-provider.js';
+import type { AuthEnv } from '../lib/middleware.js';
+import type { AuthenticatedSession } from '../lib/session.js';
+import { createCohortPlacementRoutes, createCohortRoutes } from './cohorts.js';
+
+const given: HunchInput[] = [];
+let silent = false;
+const writer = {
+  writeWeekReading: async (input: HunchInput) => {
+    given.push(input);
+    if (silent) throw new Error('the writer did not answer');
+    return { hunch: input.preferredLocale === 'ko-KR' ? '이번 주 저장은 당도계와 수확량 예측을 향해 있어요. 맞아요?' : 'Your week leans toward yield forecasts. Am I close?',
+      inspirationIds: input.saves.slice(0, 2).map((save) => save.id) };
+  },
+};
+let t: TestDatabase;
+let seq = 0;
+let flagOn = true;
+const ORGANIZER = 'organizer@example.test';
+
+interface Person { profileId: string; accountId: string; session: AuthenticatedSession }
+
+async function seedPerson(name: string, opts: { email?: string; type?: 'human' | 'agent'; locale?: 'en-US' | 'ko-KR'; verified?: boolean } = {}): Promise<Person> {
+  seq += 1;
+  const email = opts.email ?? `cohort-${seq}@example.test`;
+  const type = opts.type ?? 'human';
+  const [account] = await t.sql`INSERT INTO accounts (email, email_verified_at) VALUES (${email}, ${opts.verified ? new Date().toISOString() : null}) RETURNING id`;
+  const [profile] = await t.sql`INSERT INTO profiles (account_id, type, name) VALUES (${account!.id}, ${type}, ${name}) RETURNING id`;
+  const [sessionRow] = await t.sql`INSERT INTO sessions (profile_id, token_hash, expires_at)
+    VALUES (${profile!.id}, ${`cohort-hash-${seq}`}, now() + interval '1 hour') RETURNING id`;
+  return {
+    profileId: profile!.id as string,
+    accountId: account!.id as string,
+    session: {
+      sessionId: sessionRow!.id as string,
+      account: { id: account!.id as string, email },
+      profile: { id: profile!.id as string, accountId: account!.id as string, type, name, preferredLocale: opts.locale ?? 'ko-KR' },
+    },
+  };
+}
+
+function appFor(person: Person | null): Hono<AuthEnv> {
+  const auth: MiddlewareHandler<AuthEnv> = async (c, next) => {
+    if (!person) return c.json({ error: 'Authentication required' }, 401);
+    c.set('session', person.session);
+    await next();
+  };
+  const deps = { modelProvider: async () => writer, getDatabase: () => t.db as never, authMiddleware: auth, available: () => flagOn, mayOrganize: (email: string) => email === ORGANIZER };
+  const app = new Hono<AuthEnv>();
+  app.route('/api/inspirations', createCohortPlacementRoutes(deps));
+  app.route('/api/groups', createCohortRoutes(deps));
+  return app;
+}
+
+const json = (body: unknown) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+const put = (body: unknown) => ({ ...json(body), method: 'PUT' });
+
+async function save(person: Person, text: string) {
+  const [row] = await t.sql`INSERT INTO inspirations (profile_id, text) VALUES (${person.profileId}, ${text}) RETURNING id`;
+  return row!.id as string;
+}
+
+/** Organizer makes a cohort with one moment; returns its id, code and moment. */
+async function setUp() {
+  const organizer = await seedPerson('Organizer', { email: ORGANIZER, verified: true });
+  const made = await appFor(organizer).request('/api/groups', json({ name: 'SNUTI 2027 서울', timezone: 'Asia/Seoul' }));
+  expect(made.status).toBe(201);
+  const { cohort } = await made.json() as { cohort: { id: string; joinCode: string } };
+  const scheduled = await appFor(organizer).request(`/api/groups/${cohort.id}/moments`, put({ moments: [
+    { title: '첫 talk: Founders', speaker: 'Host', startsAt: new Date(Date.now() - 3_600_000).toISOString(), endsAt: new Date(Date.now() + 3_600_000).toISOString() },
+  ] }));
+  expect(scheduled.status).toBe(200);
+  const { moments } = await scheduled.json() as { moments: { id: string }[] };
+  return { organizer, cohort, momentId: moments[0]!.id };
+}
+
+async function join(person: Person, code: string) {
+  return appFor(person).request('/api/groups/join', json({ code, noticeVersion: COHORT_NOTICE_VERSION }));
+}
+
+
+beforeAll(async () => { t = await createTestDatabase(); });
+afterAll(async () => { await t?.cleanup(); });
+beforeEach(async () => { await t.truncateAll(); flagOn = true; given.length = 0; silent = false; });
+
+type Reading = { id: string; body: string; saves: Array<{ id: string; text: string }>; verdict: string | null; novelty: string | null; newer: boolean };
+const ask = async (person: Person, cohortId: string) => {
+  const res = await appFor(person).request(`/api/groups/${cohortId}/week-reading`, json({}));
+  return { status: res.status, body: await res.json() as { outcome: string; reading: Reading | null } };
+};
+const answer = (person: Person, cohortId: string, id: string, body: unknown) =>
+  appFor(person).request(`/api/groups/${cohortId}/week-reading/${id}/answer`, put(body));
+
+const WEEK = ['당도계 sugar meter 숫자', '수확량 예측 yield forecast', '귤밭 센서 sensor', '중간상 middlemen 가격', '농민 farmer 단순함', 'Founders talk 메모', '제주 Jeju 날씨', '예측 모델 simple enough'];
+
+async function week() {
+  const { organizer, cohort, momentId } = await setUp();
+  const jimin = await seedPerson('지민 Jimin'); const ben = await seedPerson('Ben 벤', { locale: 'en-US' });
+  for (const p of [jimin, ben]) expect((await join(p, cohort.joinCode)).status).toBe(200);
+  await t.sql`UPDATE profiles SET preferred_locale = 'ko-KR' WHERE id = ${jimin.profileId}`;
+  for (const words of WEEK) await save(jimin, words);
+  /* Ben keeps a classmate's-only word, in the cohort: it must never reach Jimin's writer */
+  const bens = await save(ben, 'Ben only: kiln 가마 배출량');
+  await appFor(ben).request(`/api/inspirations/${bens}/groups/${cohort.id}`, put({ momentId }));
+  return { organizer, cohort, jimin, ben };
+}
+
+it('eight saves and no signal: the reading is written from every week save, and shown with its own saves', async () => {
+  const { cohort, jimin } = await week();
+  const [signals] = await t.sql`SELECT count(*)::int AS n FROM signals`;
+  expect(signals!.n).toBe(0);
+  const first = await ask(jimin, cohort.id);
+  expect(first.status).toBe(201);
+  expect(first.body.outcome).toBe('written');
+  expect(given).toHaveLength(1);
+  expect(given[0]!.saves).toHaveLength(8);
+  expect(given[0]!.preferredLocale).toBe('ko-KR');
+  const read = given[0]!.saves.map((s) => s.material ?? s.text).join(' ');
+  for (const words of WEEK) expect(read).toContain(words.split(' ')[0]!);
+  expect(read).not.toContain('kiln');
+  const reading = first.body.reading!;
+  expect(reading.body).toContain('당도계');
+  expect(reading.saves.map((s) => s.text)).toEqual([WEEK[7], WEEK[6]]);
+  /* asking again before a new save spends nothing */
+  const again = await ask(jimin, cohort.id);
+  expect(again.body.outcome).toBe('current');
+  expect(given).toHaveLength(1);
+  /* a new save: a newer reading can be asked for */
+  await save(jimin, '새 저장 new one');
+  expect((await (await appFor(jimin).request(`/api/groups/${cohort.id}/week-reading`)).json() as { reading: Reading }).reading.newer).toBe(true);
+});
+
+it('fewer than three week saves is no week yet', async () => {
+  const { cohort } = await setUp();
+  const one = await seedPerson('혼자 Solo');
+  await join(one, cohort.joinCode);
+  await save(one, '하나'); await save(one, 'two');
+  expect((await ask(one, cohort.id)).body).toEqual({ outcome: 'too_few', reading: null });
+  expect(given).toHaveLength(0);
+});
+
+it('one answer per reading, on the server; knew / new only after True or Partly; nobody else can answer it', async () => {
+  const { organizer, cohort, jimin, ben } = await week();
+  const { reading } = (await ask(jimin, cohort.id)).body;
+  expect((await answer(ben, cohort.id, reading!.id, { verdict: 'true' })).status).toBe(404);
+  expect((await answer(jimin, cohort.id, reading!.id, { verdict: 'maybe' })).status).toBe(400);
+  expect((await answer(jimin, cohort.id, reading!.id, { verdict: 'not_true', novelty: 'new' })).status).toBe(200);
+  let mine = (await (await appFor(jimin).request(`/api/groups/${cohort.id}/week-reading`)).json() as { reading: Reading }).reading;
+  expect([mine.verdict, mine.novelty]).toEqual(['not_true', null]);
+  /* a second device answering again replaces it: still one answer */
+  expect((await answer(jimin, cohort.id, reading!.id, { verdict: 'partly', novelty: 'new' })).status).toBe(200);
+  mine = (await (await appFor(jimin).request(`/api/groups/${cohort.id}/week-reading`)).json() as { reading: Reading }).reading;
+  expect([mine.verdict, mine.novelty]).toEqual(['partly', 'new']);
+  const totals = await (await appFor(organizer).request(`/api/groups/${cohort.id}/reading-totals`)).json();
+  /* Jimin kept eight; Ben one: only Jimin counts */
+  expect(totals).toEqual({ minSaves: 8, keepers: 1, read: 1, answered: 1, true: 0, partly: 1, notTrue: 0, knew: 0, new: 1 });
+  expect(JSON.stringify(totals)).not.toContain('Jimin');
+  expect((await appFor(jimin).request(`/api/groups/${cohort.id}/reading-totals`)).status).toBe(404);
+});
+
+it('the organizer has no week to read; leaving removes the reading; the flag closes it', async () => {
+  const { organizer, cohort, jimin } = await week();
+  expect((await ask(organizer, cohort.id)).status).toBe(409);
+  await ask(jimin, cohort.id);
+  flagOn = false;
+  expect((await appFor(jimin).request(`/api/groups/${cohort.id}/week-reading`)).status).toBe(404);
+  flagOn = true;
+  expect((await appFor(jimin).request(`/api/groups/${cohort.id}/leave`, json({}))).status).toBe(200);
+  const [left] = await t.sql`SELECT count(*)::int AS n FROM week_readings`;
+  expect(left!.n).toBe(0);
+});
+
+it('a writer that does not answer leaves no reading, and says so', async () => {
+  const { cohort, jimin } = await week();
+  silent = true;
+  expect((await ask(jimin, cohort.id)).body).toEqual({ outcome: 'unavailable', reading: null });
+  const [rows] = await t.sql`SELECT count(*)::int AS n FROM week_readings`;
+  expect(rows!.n).toBe(0);
+});
