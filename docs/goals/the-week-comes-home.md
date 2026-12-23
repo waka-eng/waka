@@ -975,3 +975,18 @@ Giving the reader each save's talk title cannot be scored by the pretend cohort.
 - `wow-judge.test.ts`: 35 of 35. Four new cases: a held name, an invented one with a space before its title, an invented one with its title attached, and four look-alike words.
 - Pretend cohort (`it10-hangul`): the four numbers are unchanged (Korean 50%, English 16.7%, precision 19.7%, purity 44.4%, coverage 84.6%). Truth hits do not read hard fails, and the fake writes no names.
 
+### 2026-12-23 — Phase 9 iteration 11: pods and the talk's after are tested on their SQL (audit finding 20)
+
+**Expected to move:** what the privacy tests can see. Before, the pod and cohort-place tests checked only payloads.
+
+**Change (test only):** a case in `pods.db.test.ts` records every statement that proposing, listing proposals and a talk's after send. It uses a second drizzle client on the same connection, with a query logger. The case holds that:
+- no statement reads `inspirations` on its own;
+- every join of it is pinned by id and by owner either to a `group_inspirations` row, or to the asker's own profile through a parameter that is the asker's id.
+
+**Found:** the talk's after reads the student's own marked lines through note origins, pinned to their own profile. This is legitimate, and the payload tests never saw it. It is now checked by parameter.
+
+**Measured:**
+- `pods.db.test.ts`: 9 of 9. 28 statements were recorded; 3 read through placement rows and 1 read the asker's own.
+- Mutation check: dropping the owner pin from one pods join makes the case fail.
+- The four numbers are unchanged (test only).
+

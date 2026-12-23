@@ -19,11 +19,16 @@
  * routes' `authMiddleware` dependency, the flag through `available` and the
  * organizer allow-list through `mayOrganize`, because they are environment,
  * not behaviour. The database, the routes, the former and erasure are real.
- * Names and words mix Korean and English.
+ * Names and words mix Korean and English. One case records every SQL
+ * statement the pod and cohort-place routes send, through a second drizzle
+ * client on the same connection with a query logger, and holds that a
+ * save's words are read only through its placement row in this cohort.
  */
 import { Hono, type MiddlewareHandler } from 'hono';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 
+import { drizzle } from 'drizzle-orm/postgres-js';
+import * as schema from '../db/index.js';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import { COHORT_NOTICE_VERSION } from '../lib/cohort-notice.js';
 import { eraseAccount } from '../lib/account-erasure.js';
@@ -32,6 +37,8 @@ import type { AuthenticatedSession } from '../lib/session.js';
 import { createCohortPlacementRoutes, createCohortRoutes } from './cohorts.js';
 
 let t: TestDatabase;
+/* A logging client, when a case records every statement the routes send (audit 2026-12-23 finding 20). */
+let logged: unknown = null;
 let seq = 0;
 let flagOn = true;
 const ORGANIZER = 'organizer@example.test';
@@ -63,7 +70,7 @@ function appFor(person: Person | null): Hono<AuthEnv> {
     c.set('session', person.session);
     await next();
   };
-  const deps = { getDatabase: () => t.db as never, authMiddleware: auth, available: () => flagOn, mayOrganize: (email: string) => email === ORGANIZER };
+  const deps = { getDatabase: () => (logged ?? t.db) as never, authMiddleware: auth, available: () => flagOn, mayOrganize: (email: string) => email === ORGANIZER };
   const app = new Hono<AuthEnv>();
   app.route('/api/inspirations', createCohortPlacementRoutes(deps));
   app.route('/api/groups', createCohortRoutes(deps));
@@ -300,4 +307,39 @@ it('two approvals at once never seat one person twice', async () => {
   expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
   const seats = await t.sql`SELECT gm.profile_id FROM group_members gm JOIN groups g ON g.id = gm.group_id WHERE g.kind = 'pod'`;
   expect(seats).toHaveLength(4);
+});
+
+it('proposing, listing and the talk\'s after read a save only through its placement row in the cohort, or the asker\'s own (statements recorded)', async () => {
+  const { organizer, cohort, people } = await eight();
+  const [moment] = await t.sql`SELECT id FROM group_moments WHERE group_id = ${cohort.id} ORDER BY starts_at LIMIT 1`;
+  /* the talk is over, so its after is read */
+  await t.sql`UPDATE group_moments SET starts_at = now() - interval '3 hours', ends_at = now() - interval '2 hours' WHERE id = ${moment!.id}`;
+  const sent: Array<{ q: string; params: unknown[] }> = [];
+  logged = drizzle(t.sql, { schema, logger: { logQuery: (query: string, params: unknown[]) => { sent.push({ q: query.replace(/\s+/g, ' ').replace(/"/g, ''), params }); } } });
+  try {
+    expect((await appFor(organizer).request(`/api/groups/${cohort.id}/pod-proposals`, json({}))).status).toBe(201);
+    expect((await appFor(organizer).request(`/api/groups/${cohort.id}/pod-proposals`)).status).toBe(200);
+    expect((await appFor(people[0]!).request(`/api/groups/${cohort.id}/moments/${moment!.id}/after`)).status).toBe(200);
+  } finally { logged = null; }
+  const reading = sent.filter(({ q }) => /(?<!group_)\binspirations\b(?!_)/i.test(q));
+  expect(reading.length).toBeGreaterThanOrEqual(3);
+  let placed = 0, own = 0;
+  for (const { q, params } of reading) {
+    /* inspirations is never read on its own */
+    expect(q).not.toMatch(/\bfrom inspirations\b/i);
+    /* each join of inspirations, with its ON clause */
+    const joins = [...q.matchAll(/join inspirations(?: (\w+))? on (.*?)(?= inner join | left join | join | where | order by | group by | limit |$)/gi)]
+      .map((m) => ({ alias: m[1] && !/^on$/i.test(m[1]) ? m[1] : 'inspirations', on: m[2]! }));
+    expect(joins.length).toBe((q.match(/join inspirations\b(?!_)/gi) ?? []).length);
+    const placement = '(?:gi|group_inspirations)';
+    const viaPlacement = /\bfrom group_inspirations\b/i.test(q) && joins.every(({ alias, on }) =>
+      new RegExp(`\\b${alias}\\.id = ${placement}\\.inspiration_id\\b`, 'i').test(on) && new RegExp(`\\b${alias}\\.profile_id = ${placement}\\.profile_id\\b`, 'i').test(on));
+    /* or the asker's own: joined by owner, and the owner is a parameter that is the asker */
+    const ownerParam = [...q.matchAll(/\b(\w+)\.profile_id = \$(\d+)/gi)].map((m) => params[Number(m[2]) - 1]);
+    const viaOwner = /join inspirations on \(inspirations\.profile_id = (\w+)\.profile_id/i.test(q) && ownerParam.length > 0 && ownerParam.every((id) => id === people[0]!.profileId);
+    expect(viaPlacement || viaOwner, q.slice(0, 300)).toBe(true);
+    if (viaPlacement) placed += 1; else own += 1;
+  }
+  expect(placed).toBeGreaterThanOrEqual(2);
+  expect(own).toBeGreaterThanOrEqual(1);
 });
