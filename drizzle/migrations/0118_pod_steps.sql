@@ -1,3 +1,4 @@
+ALTER TYPE "public"."background_job_type" ADD VALUE 'write_pod_steps';--> statement-breakpoint
 CREATE TABLE "pod_steps" (
 	"pod_group_id" uuid PRIMARY KEY NOT NULL,
 	"body" text NOT NULL,
