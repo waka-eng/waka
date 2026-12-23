@@ -34,6 +34,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Keyb
 
 import { DRAG_SLOP_PX, decideSwipe, swipeProgress } from "../lib/claim-swipe";
 import { prefersStillness } from "../lib/motion";
+import { textLang } from "../lib/text-lang";
 
 export const SLIP_LEAVE_MS = 240;
 /* ONE ANSWER PER PRESS, ACROSS CARDS. Under reduced motion the slip leaves in
@@ -263,6 +264,7 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
           style={style}
           role="group"
           aria-label={label}
+          lang={textLang(label)}
           tabIndex={0}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}

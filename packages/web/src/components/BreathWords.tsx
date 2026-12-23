@@ -1,4 +1,5 @@
 import { Fragment } from 'react';
+import { textLang } from "../lib/text-lang";
 
 /**
  * ═══ WORDS THAT COME INTO FOCUS PHRASE BY PHRASE (design "WAKA dreamy pass",
@@ -49,7 +50,11 @@ export function BreathWords({ text }: { text: string }) {
      old spans holding new words half way through a motion. The motion
      itself runs only inside a breath (`.jar--breath-*`), so words that
      arrive on their own simply appear. */
+  /* KOREAN KEEPS ITS WORDS IN ANY INTERFACE (founder, 2026-12-23: "어 /
+     려워질" under `<html lang="en">`). What the creature says is often the
+     person's own Korean, or WAKA's; tagged here, every bubble line is. */
+  const lang = textLang(text);
   return <Fragment key={text}>{parts.map((part, at) => (
-    <span key={at} className="jar-bubble-ph" style={{ ["--ph" as string]: at }}>{part}</span>
+    <span key={at} className="jar-bubble-ph" lang={lang} style={{ ["--ph" as string]: at }}>{part}</span>
   ))}</Fragment>;
 }

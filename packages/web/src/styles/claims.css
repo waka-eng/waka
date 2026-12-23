@@ -8813,6 +8813,15 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   inset: var(--sp-16) var(--sp-14) 0; border: 0; border-radius: var(--r-surface-plump);
   background: var(--mat-card); opacity: 0.6;
 }
+/* THE CARD BEHIND SHOWS ONLY ITS EDGE (founder, 2026-12-23, of a principle
+   card: "idk y but this is so ugly"). The card material is glass, nearly
+   clear, so the next card showed THROUGH the front one as a second, smaller
+   card inside it: a card in a card (Law 5, one material). Until the front
+   card is moved, only the sliver below it is drawn: the "very very slight
+   indication" asked for on 2026-10-15. A drag uncovers the whole of it. */
+.jar-pick--low:not([data-moving]) .jar-pick-behind {
+  clip-path: inset(calc(100% - var(--sp-6)) 0 0 0);
+}
 /* ═══ WHILE IT ASKS, THE SAVE HAS THE ROOM (founder, 2026-11-29: "the save
    is the object of the question"; the real case is a screenshot of text,
    which has to be readable) ═══ The creature rises for the sitting (the
