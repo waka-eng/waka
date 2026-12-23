@@ -7,7 +7,7 @@ import { textLang } from '../lib/text-lang';
 import { WhoElse } from './WhoElse';
 
 type Close = { id: string; words: string };
-type Became = { line: string | null; close: Close[]; themes: SaveTheme[]; who: ApiWhoElsePerson[] };
+type Became = { line: string | null; close: Close[]; themes: SaveTheme[] };
 
 /** First line of a save's words, or its first attachment's name. */
 function leadOf(text: string, names: Array<string | null | undefined>): string {
@@ -40,24 +40,33 @@ export function SaveBecame({ id, profileId, locale, onOpen }: { id: string; prof
     const controller = new AbortController();
     const scope = profileId ? { profile: profileId } : {};
     void (async () => {
-      const [reaction, themes, who] = await Promise.all([
+      const [reaction, themes] = await Promise.all([
         fetchSaveReaction(id, scope, controller.signal).catch(() => null),
         fetchSaveThemes(id, scope, controller.signal).catch(() => [] as SaveTheme[]),
-        (profileId ? inACohort(profileId) : Promise.resolve(false))
-          .then(member => (member ? getWhoElse(id, controller.signal) : []))
-          .catch(() => [] as ApiWhoElsePerson[]),
       ]);
       const ready = reaction?.phase === 'ready' ? reaction : null;
       const close = (await Promise.all((ready?.connectsTo ?? []).slice(0, 3).map(other =>
         fetchInspiration(other, scope, controller.signal)
           .then(row => ({ id: row.id, words: leadOf(row.text, (row.attachments ?? []).map(item => item.name)) }))
           .catch(() => null)))).filter((row): row is Close => Boolean(row?.words));
-      if (!controller.signal.aborted) setBecame({ id, read: { line: ready?.line ?? null, close, themes, who } });
+      if (!controller.signal.aborted) setBecame({ id, read: { line: ready?.line ?? null, close, themes } });
     })();
     return () => controller.abort();
   }, [id, profileId]);
+  /* Who else is read on its own, so the line and the readings never wait on it. */
+  const [whoElse, setWhoElse] = useState<{ id: string; people: ApiWhoElsePerson[] } | null>(null);
+  useEffect(() => {
+    if (!profileId) return;
+    const controller = new AbortController();
+    void inACohort(profileId)
+      .then(member => (member ? getWhoElse(id, controller.signal) : []))
+      .catch(() => [] as ApiWhoElsePerson[])
+      .then(people => { if (!controller.signal.aborted) setWhoElse({ id, people }); });
+    return () => controller.abort();
+  }, [id, profileId]);
+  const who = whoElse?.id === id ? whoElse.people : [];
   const read = became?.id === id ? became.read : null;
-  if (!read || (!read.line && !read.close.length && !read.themes.length && !read.who.length)) return null;
+  if (!read || (!read.line && !read.close.length && !read.themes.length && !who.length)) return null;
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   return (
     <section className="waka-became" aria-label={say('worldNoteBecame')}>
@@ -76,7 +85,7 @@ export function SaveBecame({ id, profileId, locale, onOpen }: { id: string; prof
           </ul>
         </div>
       ) : null}
-      <WhoElse people={read.who} locale={locale} />
+      <WhoElse people={who} locale={locale} />
       {read.themes.length ? (
         <div className="waka-became-part">
           <span className="waka-became-what">{say('worldNoteBecameFeeds')}</span>

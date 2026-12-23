@@ -36,7 +36,7 @@ import {
 import { resolveContestedPairs } from "../lib/contested-pairs.js";
 import { cohortsAvailable } from "../lib/cohorts.js";
 import { getDb } from "../lib/db.js";
-import { requireAuth, type AuthEnv } from "../lib/middleware.js";
+import { humanSessionsOnly, requireAuth, type AuthEnv } from "../lib/middleware.js";
 import { loadProfileTarget, resolveProfileScope } from "./signals.js";
 import { enqueueTopOfMindRefresh, wakeCommittedBackgroundJobs } from "../lib/queue.js";
 import { validationDetails } from "../lib/validation.js";
@@ -152,7 +152,11 @@ const noveltySchema = z.object({ novelty: z.enum(["knew", "new"]) }).strict();
  */
 export async function setFeedbackNovelty(db: WakaDb, input: { feedbackId: string; profileId: string; novelty: "knew" | "new" }): Promise<FeedbackRecord | null> {
   const [row] = await db.update(feedback).set({ novelty: input.novelty })
-    .where(and(eq(feedback.id, input.feedbackId), eq(feedback.profileId, input.profileId), sql`${feedback.value} IN ('true', 'partly')`))
+    /* Only the owner's LATEST verdict on that target takes it: feedback is
+       insert-only, so an older True must not be answered after a later No. */
+    .where(and(eq(feedback.id, input.feedbackId), eq(feedback.profileId, input.profileId), sql`${feedback.value} IN ('true', 'partly')`,
+      sql`NOT EXISTS (SELECT 1 FROM feedback later WHERE later.profile_id = ${feedback.profileId} AND later.target_type = ${feedback.targetType}
+        AND later.target_id = ${feedback.targetId} AND (later.created_at, later.id) > (${feedback.createdAt}, ${feedback.id}))`))
     .returning();
   return row ? serializeFeedback(row) : null;
 }
@@ -413,6 +417,7 @@ export function createFeedbackRoutes(
     return c.json({ feedback: row }, 201);
   });
 
+  routes.use("/:id/novelty", humanSessionsOnly);
   routes.put("/:id/novelty", async (c) => {
     if (!(deps.cohortsAvailable ?? cohortsAvailable)()) return c.json({ error: "Not found" }, 404);
     const id = c.req.param("id");

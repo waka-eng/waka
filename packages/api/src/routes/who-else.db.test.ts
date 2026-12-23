@@ -9,7 +9,7 @@
  * session, as in `cohorts.db.test.ts`. The database is real (every
  * migration, the real composite keys); it is wrapped only to RECORD each
  * statement `readWhoElse` runs, so the test can hold the SQL to its shape:
- * it starts from `group_inspirations` and never reads `inspirations`, the
+ * each starts from `group_inspirations` and none reads `inspirations`, the
  * table a private save lives in. Saves and names mix Korean and English.
  */
 import { Hono, type MiddlewareHandler } from 'hono';
@@ -180,20 +180,46 @@ describe('who else kept this', () => {
     expect((await whoElse(w.b, w.aSave)).body.people).toEqual([]);
   });
 
-  it('the one statement starts from group_inspirations and never reads inspirations', async () => {
+  it('every statement starts from group_inspirations and never reads inspirations', async () => {
     const w = await week();
     statements.length = 0;
     await whoElse(w.a, w.aSave);
     await whoElse(w.e, w.eSave);
-    expect(statements.length).toBe(2);
+    expect(statements.length).toBeGreaterThanOrEqual(2);
     for (const statement of statements) {
       const s = statement.replace(/\s+/g, ' ').trim();
       expect(s).toMatch(/^WITH mine AS \( SELECT [^)]* FROM group_inspirations gi/);
-      /* the only tables read: group_inspirations, groups, attachments, inspiration_embeddings, profiles (and its own CTEs) */
       expect(s).not.toMatch(/\b(FROM|JOIN) inspirations\b/);
-      const tables = [...s.matchAll(/\b(?:FROM|JOIN) ([a-z_]+)/g)].map((m) => m[1]);
-      expect(new Set(tables)).toEqual(new Set(['group_inspirations', 'groups', 'mine', 'my_links', 'my_vector', 'attachments', 'inspiration_embeddings', 'theirs', 'profiles']));
+      const tables = new Set([...s.matchAll(/\b(?:FROM|JOIN) ([a-z_]+)/g)].map((m) => m[1]));
+      const allowed = new Set(['group_inspirations', 'groups', 'profiles', 'attachments', 'inspiration_embeddings',
+        'mine', 'others', 'my_links', 'my_vector', 'candidates']);
+      for (const table of tables) expect(allowed.has(table!), `reads ${table}`).toBe(true);
     }
+  });
+
+  it('a classmate who left, a pod, another cohort and the asker\'s own other profile are never named', async () => {
+    const w = await week();
+    /* B leaves: B's placed saves go, and B is named nowhere */
+    expect((await appFor(w.b).request(`/api/groups/${w.cohort.id}/leave`, json({}))).status).toBe(200);
+    /* another profile of A's own account (an agent), in the cohort, same moment */
+    const [twin] = await t.sql`INSERT INTO profiles (account_id, type, name) VALUES (${w.a.accountId}, 'agent', '지민의 agent') RETURNING id`;
+    await t.sql`INSERT INTO group_members (group_id, profile_id, role) VALUES (${w.cohort.id}, ${twin!.id}, 'member')`;
+    const [twinSave] = await t.sql`INSERT INTO inspirations (profile_id, text) VALUES (${twin!.id}, ${MIXED}) RETURNING id`;
+    await t.sql`INSERT INTO group_inspirations (group_id, inspiration_id, profile_id, group_moment_id) VALUES (${w.cohort.id}, ${twinSave!.id}, ${twin!.id}, ${w.momentId})`;
+    /* a pod under the cohort where E put the same link in: a pod is not the cohort */
+    const [pod] = await t.sql`INSERT INTO groups (name, join_code, kind, parent_group_id) VALUES ('팟', ${`pod-${Math.random()}`}, 'pod', ${w.cohort.id}) RETURNING id`;
+    await t.sql`INSERT INTO group_members (group_id, profile_id, role) VALUES (${pod!.id}, ${w.e.profileId}, 'member')`;
+    await t.sql`INSERT INTO group_inspirations (group_id, inspiration_id, profile_id) VALUES (${pod!.id}, ${w.eSave}, ${w.e.profileId})`;
+    const names = (await whoElse(w.a, w.aSave)).body.people.map((p) => p.name);
+    expect(new Set(names)).toEqual(new Set(['Chloe', '도윤']));
+    /* and a save placed only in the pod asks nobody */
+    expect((await whoElse(w.e, w.eSave)).body.people).toEqual([]);
+  });
+
+  it('an agent at the door is refused', async () => {
+    const w = await week();
+    const agent = await seedPerson('Agent 에이전트', { type: 'agent' });
+    expect((await appFor(agent).request(`/api/inspirations/${w.aSave}/who-else`)).status).toBe(403);
   });
 
   it('names at most a few, and 404s with the flag off or a bad id', async () => {

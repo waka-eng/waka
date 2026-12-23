@@ -520,11 +520,35 @@ Branch `goal/the-week-comes-home-d`, stacked on C. Behind `WAKA_COHORTS=1`.
   the new rules inside `@layer chrome` (the one-cascade gate caught them
   unlayered); both vocabulary gates clean; both typechecks clean.
 
+- **Security and regression audit** (independent read of the diff): no
+  blockers. Fixed: the novelty door is for a person at a browser
+  (`humanSessionsOnly`; an agent gets 403) and answers only the owner's
+  LATEST verdict on a thing; who-else is two bounded statements, each from
+  `group_inspirations` (same moment or link decided in SQL, the asker's
+  vector read once, at most 400 candidates compared in meaning), and never
+  names another profile of the asker's own account, a nameless profile, or a
+  link that normalises to nothing; under an opened save, who-else is read
+  apart, so the line and readings never wait on it; joining forgets the
+  cached membership. New tests: a classmate who left, a pod, the asker's own
+  agent profile and an agent at the door (`who-else.db.test.ts` 8/8, three
+  runs); an older verdict and an agent (`feedback-novelty.db.test.ts` 5/5).
+  Recorded, not fixed: every profile sends one `GET /api/groups` per page,
+  a quiet 404 while the flag is off.
+- **Found by the gate, and fixed: a nameless student could not be named.**
+  Sign-up by email takes no name, so a student who arrived through the
+  link had an empty name, and the first gate runs "passed" by comparing two
+  empty strings. Now nobody joins a cohort nameless: the door asks a
+  nameless profile for "the name classmates will see" (both catalogs), the
+  route refuses without one (`name_required`) and fills only an empty name,
+  never replacing a chosen one (`cohorts.db.test.ts` 10/10,
+  `join-cohort.test.tsx` 7/7); the e2e student types her name at the door.
+
 **Gate D.** Criterion: two students keep the same moment; each sees the other
 named within `KEPT_STAY_MS` (20,000 ms); a student who kept it privately is
 never named. Three runs. Measured on the local stack (`pnpm e2e:groups`, flag
-on in that process only, no model keys, $0): named to each other 52 ms, 17 ms
-and 30 ms after the second student kept it; each sees exactly the other; the
-organizer's private save of the same words in no who-else response; plus the
-db fixture above, three runs, private keeper never named. **Verdict: pass.**
-
+on in that process only, no model keys, $0), after the fixes: "지민 Jimin"
+and "학생 B" named to each other 29 ms, 28 ms and 17 ms after the second kept
+it; each sees exactly the other, by the name given; the organizer's private
+save of the same words in no who-else response; plus the db fixture, three
+runs, private keeper never named. (The first three runs, 52/17/30 ms, are
+void: they compared empty names.) **Verdict: pass.**

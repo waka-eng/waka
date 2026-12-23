@@ -98,3 +98,21 @@ it('with WAKA_COHORTS unset the door is not there', async () => {
   expect((await answer(a, agreed, 'new')).status).toBe(404);
   expect((await t.sql`SELECT novelty FROM feedback WHERE id = ${agreed}`)[0]!.novelty).toBeNull();
 });
+
+it('answers only the latest verdict on a thing: a True since followed by Not true takes nothing', async () => {
+  const a = await seedPerson();
+  const [first] = await t.sql`INSERT INTO feedback (profile_id, target_type, target_id, value, correction_text, created_at)
+    VALUES (${a.profileId}, 'top_of_mind_entry', gen_random_uuid(), 'true', ${MIXED}, now() - interval '1 hour') RETURNING id, target_id`;
+  await t.sql`INSERT INTO feedback (profile_id, target_type, target_id, value, correction_text)
+    VALUES (${a.profileId}, 'top_of_mind_entry', ${first!.target_id}, 'not_true', ${MIXED})`;
+  expect((await answer(a, first!.id as string, 'new')).status).toBe(404);
+  const [row] = await t.sql`SELECT novelty FROM feedback WHERE id = ${first!.id}`;
+  expect(row!.novelty).toBeNull();
+});
+
+it('an agent profile is refused: the question is for a person', async () => {
+  const a = await seedPerson();
+  const id = await verdict(a, 'true');
+  const asAgent = { ...a, session: { ...a.session, profile: { ...a.session.profile, type: 'agent' } } } as Person;
+  expect((await answer(asAgent, id, 'knew')).status).toBe(403);
+});

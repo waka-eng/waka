@@ -15,9 +15,10 @@ export function getCohortJoinPreview(code: string, locale: SupportedLocale, sign
   return getJson<ApiCohortJoinPreview>(apiPath(`/groups/join/${encodeURIComponent(code)}?locale=${locale}`), "Could not open this link", signal);
 }
 
-/** `locale` is the language the notice was shown in, recorded with the yes. */
-export function joinCohort(code: string, noticeVersion: string, locale: SupportedLocale) {
-  return postJson<{ cohort: { id: string; name: string }; alreadyMember: boolean }>(apiPath("/groups/join"), { code, noticeVersion, locale }, "Could not join");
+/** `locale` is the language the notice was shown in, recorded with the yes;
+    `name` is given only by a profile that has none (the door asks for one). */
+export function joinCohort(code: string, noticeVersion: string, locale: SupportedLocale, name?: string) {
+  return postJson<{ cohort: { id: string; name: string }; alreadyMember: boolean }>(apiPath("/groups/join"), { code, noticeVersion, locale, ...(name ? { name } : {}) }, "Could not join");
 }
 
 export interface ApiWhoElsePerson { profileId: string; name: string; hue: number }

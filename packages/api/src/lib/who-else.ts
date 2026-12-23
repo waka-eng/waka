@@ -6,7 +6,7 @@
  * (`RELATED_INSPIRATION_MIN_COSINE`). Names and a hue each, never a count:
  * states render, numerals never.
  *
- * ONE STATEMENT, AND IT STARTS FROM `group_inspirations`. Another person's
+ * TWO STATEMENTS, EACH STARTING FROM `group_inspirations`. Another person's
  * save is a candidate only through a row its owner put in this cohort, so a
  * save kept privately cannot be read here, compared or named. The asking
  * student's own save must be in the cohort too: a private save asks nobody.
@@ -38,7 +38,6 @@ function cosine(a: number[], b: number[]): number {
   return na && nb ? dot / Math.sqrt(na * nb) : 0;
 }
 
-/* A link is the same link without its fragment, a trailing slash or case. */
 /**
  * The canonical link: no fragment, no scheme, no `www.`, no tracking
  * parameters (`utm_*`, `fbclid`, `gclid`, `igshid`, `si`), no trailing `/`, `?`
@@ -51,50 +50,85 @@ const LINK = (column: string) => sql.raw(`lower(regexp_replace(regexp_replace(re
   '([?&])[?&]+', '\\1', 'g'),
   '[/?&]+$', ''))`);
 
+/** At most this many of the cohort's other placed saves are compared in meaning. */
+const MEANING_CANDIDATES = 400;
+
 export async function readWhoElse(db: Db, input: { inspirationId: string; profileId: string }): Promise<WhoElsePerson[]> {
-  const rows = await db.execute(sql`
-    WITH mine AS (
+  /* The asker's own save must be in a cohort; it is the anchor of both
+     statements. Another of the asker's own profiles is never named, nor a
+     nameless profile. */
+  const mine = sql`mine AS (
       SELECT gi.group_id, gi.group_moment_id, gi.inspiration_id
       FROM group_inspirations gi
       JOIN groups g ON g.id = gi.group_id AND g.kind = 'cohort'
       WHERE gi.inspiration_id = ${input.inspirationId} AND gi.profile_id = ${input.profileId}
     ),
+    others AS (
+      SELECT gi.profile_id, gi.inspiration_id, gi.group_moment_id, mine.group_moment_id AS my_moment, gi.created_at
+      FROM group_inspirations gi
+      JOIN mine ON mine.group_id = gi.group_id
+      JOIN profiles p ON p.id = gi.profile_id
+      WHERE gi.profile_id <> ${input.profileId}
+        AND p.account_id <> (SELECT account_id FROM profiles WHERE id = ${input.profileId})
+        AND coalesce(btrim(p.name), '') <> ''
+    )`;
+
+  /* 1. The same moment or the same link: decided in SQL, one row a person. */
+  const near = await db.execute(sql`
+    WITH ${mine},
     my_links AS (
       SELECT DISTINCT ${LINK('coalesce(a.final_url, a.url)')} AS link
       FROM mine JOIN attachments a ON a.inspiration_id = mine.inspiration_id AND a.profile_id = ${input.profileId} AND a.type = 'link'
-    ),
-    my_vector AS (
-      SELECT e.model, e.embedding
-      FROM mine JOIN inspiration_embeddings e ON e.inspiration_id = mine.inspiration_id AND e.profile_id = ${input.profileId} AND e.input_scope = 'personal'
-      ORDER BY e.updated_at DESC LIMIT 1
-    ),
-    theirs AS (
-      SELECT DISTINCT gi.profile_id, gi.inspiration_id,
-        (gi.group_moment_id IS NOT NULL AND gi.group_moment_id = mine.group_moment_id) AS same_moment
-      FROM group_inspirations gi
-      JOIN mine ON mine.group_id = gi.group_id
-      WHERE gi.profile_id <> ${input.profileId}
     )
-    SELECT t.profile_id, p.name, t.same_moment,
-      EXISTS (
+    SELECT o.profile_id, p.name
+    FROM others o
+    JOIN profiles p ON p.id = o.profile_id
+    WHERE (o.group_moment_id IS NOT NULL AND o.group_moment_id = o.my_moment)
+      OR EXISTS (
         SELECT 1 FROM attachments a
-        WHERE a.inspiration_id = t.inspiration_id AND a.profile_id = t.profile_id AND a.type = 'link'
-          AND ${LINK('coalesce(a.final_url, a.url)')} IN (SELECT link FROM my_links)
-      ) AS same_link,
-      (SELECT e.embedding FROM inspiration_embeddings e, my_vector v
-        WHERE e.inspiration_id = t.inspiration_id AND e.profile_id = t.profile_id AND e.input_scope = 'personal' AND e.model = v.model
-        ORDER BY e.updated_at DESC LIMIT 1) AS their_vector,
-      (SELECT v.embedding FROM my_vector v) AS my_vector
-    FROM theirs t
-    JOIN profiles p ON p.id = t.profile_id
-  `) as unknown as Array<{ profile_id: string; name: string | null; same_moment: boolean; same_link: boolean; their_vector: number[] | null; my_vector: number[] | null }>;
+        WHERE a.inspiration_id = o.inspiration_id AND a.profile_id = o.profile_id AND a.type = 'link'
+          AND ${LINK('coalesce(a.final_url, a.url)')} IN (SELECT link FROM my_links WHERE link <> '')
+      )
+    GROUP BY o.profile_id, p.name
+  `) as unknown as Array<{ profile_id: string; name: string }>;
 
   const people = new Map<string, WhoElsePerson>();
-  for (const row of rows) {
-    const close = row.same_moment || row.same_link
-      || (row.my_vector && row.their_vector ? cosine(row.my_vector, row.their_vector) >= RELATED_INSPIRATION_MIN_COSINE : false);
-    if (!close || people.has(row.profile_id)) continue;
-    people.set(row.profile_id, { profileId: row.profile_id, name: row.name ?? '', hue: hueOf(row.profile_id) });
+  for (const row of near) people.set(row.profile_id, { profileId: row.profile_id, name: row.name, hue: hueOf(row.profile_id) });
+
+  /* 2. Close in meaning: the asker's vector once, and the newest of everyone
+     else's not yet named, bounded. */
+  if (people.size < WHO_ELSE_LIMIT) {
+    const named = [...people.keys()];
+    const far = await db.execute(sql`
+      WITH ${mine},
+      my_vector AS (
+        SELECT e.model, e.embedding
+        FROM mine JOIN inspiration_embeddings e ON e.inspiration_id = mine.inspiration_id AND e.profile_id = ${input.profileId} AND e.input_scope = 'personal'
+        ORDER BY e.updated_at DESC LIMIT 1
+      ),
+      candidates AS (
+        SELECT o.profile_id, o.inspiration_id FROM others o
+        WHERE EXISTS (SELECT 1 FROM my_vector)
+          ${named.length ? sql`AND o.profile_id NOT IN (${sql.join(named.map((id) => sql`${id}::uuid`), sql`, `)})` : sql``}
+        ORDER BY o.created_at DESC LIMIT ${MEANING_CANDIDATES}
+      )
+      SELECT NULL::uuid AS profile_id, NULL::text AS name, (SELECT embedding FROM my_vector) AS vector
+      UNION ALL
+      SELECT c.profile_id, p.name, e.embedding
+      FROM candidates c
+      JOIN profiles p ON p.id = c.profile_id
+      JOIN inspiration_embeddings e ON e.inspiration_id = c.inspiration_id AND e.profile_id = c.profile_id
+        AND e.input_scope = 'personal' AND e.model = (SELECT model FROM my_vector)
+    `) as unknown as Array<{ profile_id: string | null; name: string | null; vector: number[] | null }>;
+    const mineVector = far.find((row) => row.profile_id === null)?.vector ?? null;
+    if (mineVector) {
+      for (const row of far) {
+        if (!row.profile_id || !row.vector || people.has(row.profile_id)) continue;
+        if (cosine(mineVector, row.vector) >= RELATED_INSPIRATION_MIN_COSINE) {
+          people.set(row.profile_id, { profileId: row.profile_id, name: row.name ?? '', hue: hueOf(row.profile_id) });
+        }
+      }
+    }
   }
   return [...people.values()].sort((a, b) => a.name.localeCompare(b.name, 'ko')).slice(0, WHO_ELSE_LIMIT);
 }

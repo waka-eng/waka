@@ -946,6 +946,7 @@
   "cohortJoinInvited": "You're invited to join",
   "cohortJoinNoticeLabel": "Before you join",
   "cohortJoinAgree": "I've read this. Join",
+  "cohortJoinNameLabel": "The name classmates will see",
   "cohortJoinSignUp": "Make an account with email",
   "cohortJoinSignIn": "I already have an account",
   "cohortJoinJoined": "You're in. What you save stays yours unless you choose In the cohort.",

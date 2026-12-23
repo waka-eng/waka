@@ -20,8 +20,8 @@
  */
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
-import { eq } from 'drizzle-orm';
-import { accounts } from '../db/index.js';
+import { and, eq, sql } from 'drizzle-orm';
+import { accounts, profiles } from '../db/index.js';
 import { readWhoElse } from '../lib/who-else.js';
 
 import {
@@ -52,7 +52,9 @@ const createSchema = z.object({
   name: z.string().trim().min(1).max(120),
   timezone: z.string().trim().min(1).max(64).refine(isTimezone, 'Unknown timezone'),
 }).strict();
-const joinSchema = z.object({ code: z.string().trim().min(4).max(64), noticeVersion: z.string().min(1).max(64), locale: z.enum(['en-US', 'ko-KR']).optional() }).strict();
+const joinSchema = z.object({ code: z.string().trim().min(4).max(64), noticeVersion: z.string().min(1).max(64), locale: z.enum(['en-US', 'ko-KR']).optional(),
+  /** The name classmates will see, when the profile has none yet. */
+  name: z.string().trim().min(1).max(120).optional() }).strict();
 const momentSchema = z.object({
   id: uuid.optional(),
   title: z.string().trim().min(1).max(200),
@@ -126,7 +128,16 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     if (!body) return c.json({ error: 'Invalid join' }, 400);
     /* The language recorded is the one the notice was read in, sent by the
        page that showed it; the profile's preference only when it says none. */
-    const result = await joinCohort(getDatabase(), { code: body.code, noticeVersion: body.noticeVersion, profileId: me(c), locale: body.locale ?? c.get('session').profile.preferredLocale });
+    /* A cohort names its people to each other (who else, the field), so
+       nobody joins nameless: a profile with no name gives one here, and the
+       one it gives fills only an empty name, never replaces a chosen one. */
+    const db = getDatabase();
+    const [current] = await db.select({ name: profiles.name }).from(profiles).where(eq(profiles.id, me(c)));
+    if (!current?.name.trim()) {
+      if (!body.name) return c.json({ error: 'A name classmates can call you is needed', code: 'name_required' }, 400);
+      await db.update(profiles).set({ name: body.name, updatedAt: new Date() }).where(and(eq(profiles.id, me(c)), sql`btrim(${profiles.name}) = ''`));
+    }
+    const result = await joinCohort(db, { code: body.code, noticeVersion: body.noticeVersion, profileId: me(c), locale: body.locale ?? c.get('session').profile.preferredLocale });
     if (!result.ok) return result.reason === 'not_found' ? c.json(NOT_FOUND, 404) : c.json({ error: 'The notice has changed; read it again' }, 409);
     return c.json({ cohort: { id: result.groupId, name: result.name }, alreadyMember: result.alreadyMember });
   });

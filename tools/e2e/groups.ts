@@ -89,7 +89,7 @@ async function main() {
   assert.equal(schedule.status, 200, `schedule: ${schedule.text}`);
   const momentId = schedule.json.moments[0]!.id;
 
-  step("student A opens the link inside KakaoTalk, signed out, signs up with email and joins");
+  step("student A opens the link inside KakaoTalk, signed out, signs up with email, gives a name and joins");
   const emailA = generateTestEmail();
   const browser = await launchChromium();
   try {
@@ -104,6 +104,8 @@ async function main() {
     await page.locator('input[type="password"]').first().fill(STUDENT_PASSWORD);
     await page.locator('form button[type="submit"]').click();
     await page.waitForURL(new RegExp(`/join/${joinCode}$`), { timeout: 30_000 });
+    /* signed up by email with no name: the door asks for the one classmates will see */
+    await page.locator('[data-field="name"]').fill("지민 Jimin");
     await page.locator('[data-act="join"]').click();
     await page.locator('[data-act="continue"]').waitFor();
     await context.close();
@@ -150,10 +152,11 @@ async function main() {
   const namedWithin = Date.now() - keptAt;
   assert.equal(toA.status, 200, `who-else: ${toA.text}`);
   const aName = field.json.saves[0]!.saver.name;
+  assert.equal(aName, "지민 Jimin", "A is named by the name given at the door");
   assert.equal(toA.json.people.length, 1, "A sees exactly B");
   assert.equal(toB.json.people.length, 1, "B sees exactly A");
   assert.equal(toB.json.people[0]!.name, aName, "B is told A's name");
-  assert.notEqual(toA.json.people[0]!.name, aName, "A is told B's name, not their own");
+  assert.equal(toA.json.people[0]!.name, "학생 B", "A is told B's name");
   for (const reply of [toA, toB]) {
     assert.ok(!reply.text.includes(organizerPrivate.id), "a private keeper's save reached who-else");
     assert.deepEqual(Object.keys(reply.json).sort(), ["people"], "who-else carries names, never a count");

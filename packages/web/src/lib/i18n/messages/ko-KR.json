@@ -946,6 +946,7 @@
   "cohortJoinInvited": "함께하자는 초대예요",
   "cohortJoinNoticeLabel": "참여하기 전에",
   "cohortJoinAgree": "읽었어요. 참여할게요",
+  "cohortJoinNameLabel": "같은 기수 사람들에게 보일 이름",
   "cohortJoinSignUp": "이메일로 계정 만들기",
   "cohortJoinSignIn": "이미 계정이 있어요",
   "cohortJoinJoined": "참여했어요. 저장한 것은 함께 보기를 고를 때만 코호트에 보여요.",

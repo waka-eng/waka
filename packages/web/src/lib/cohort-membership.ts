@@ -2,7 +2,8 @@
  * Is this profile in a cohort? Asked once per profile per page, because the
  * who-else row (task D3) asks nothing of anyone outside one. While
  * `WAKA_COHORTS` is off the door answers 404 and the answer is no, so the
- * flag off costs one quiet request and reaches nothing.
+ * flag off costs one quiet request and reaches nothing. Joining a cohort
+ * forgets the answer (`forgetCohortMembership`), so the page need not reload.
  */
 import { listMyCohorts } from "./api/cohorts";
 
@@ -18,4 +19,9 @@ export function inACohort(profileId: string): Promise<boolean> {
     asked.set(profileId, answer);
   }
   return answer;
+}
+
+/** After joining a cohort: the next question is asked afresh. */
+export function forgetCohortMembership(): void {
+  asked.clear();
 }
