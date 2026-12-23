@@ -938,5 +938,19 @@
   "entryOtherWays": "Other ways to sign in",
   "worldNoteBecame": "What it became",
   "worldNoteBecameClose": "Close to",
-  "worldNoteBecameFeeds": "Part of"
+  "worldNoteBecameFeeds": "Part of",
+  "legalLastUpdated": "Last updated",
+  "legalUpdatedDate": "November 18, 2026",
+  "cohortJoinLoading": "Opening the link…",
+  "cohortJoinClosed": "This link isn't open.",
+  "cohortJoinInvited": "You're invited to join",
+  "cohortJoinNoticeLabel": "Before you join",
+  "cohortJoinAgree": "I've read this. Join",
+  "cohortJoinSignUp": "Make an account with email",
+  "cohortJoinSignIn": "I already have an account",
+  "cohortJoinJoined": "You're in. What you save stays yours unless you choose In the cohort.",
+  "cohortJoinContinue": "Go to WAKA",
+  "cohortJoinNoticeChanged": "The notice changed. Please read it again.",
+  "cohortJoinFailed": "That didn't go through. Try again.",
+  "loginKakaoOpenInBrowser": "Google sign-in may not work inside KakaoTalk. To use it, open this page in your browser (⋯ → Open in another browser)."
 }

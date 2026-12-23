@@ -1,0 +1,118 @@
+// @vitest-environment jsdom
+/**
+ * A STUDENT OPENS THE COHORT LINK (goal `the-week-comes-home`, task C).
+ *
+ * The link arrives by KakaoTalk. Signed out, the page shows the cohort's name
+ * and the notice, and leads with email sign-up, which comes back here; inside
+ * KakaoTalk it says how to reach a real browser, where Google works. Signed
+ * in, the one press joins with the version of the notice it showed. When the
+ * server says cohorts are not available, the page says the link is not open
+ * and offers nothing else.
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6): `lib/api/cohorts` (the two network
+ * calls; their server side is proven in `packages/api/src/routes/cohorts.db.test.ts`)
+ * and `lib/auth-context` (signed in or out, the one fact the page reads from
+ * it). The page, the router and the message catalogs are the shipped ones.
+ * The cohort's name mixes Korean and English.
+ */
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+const AUTH = vi.hoisted(() => ({ isAuthenticated: false }));
+const API = vi.hoisted(() => ({
+  preview: vi.fn(),
+  join: vi.fn(),
+}));
+vi.mock('../src/lib/auth-context', () => ({ useAuth: () => ({ isAuthenticated: AUTH.isAuthenticated, profile: null }) }));
+vi.mock('../src/lib/api/cohorts', () => ({ getCohortJoinPreview: API.preview, joinCohort: API.join }));
+
+import JoinCohort from '../src/pages/JoinCohort';
+import { ApiError } from '../src/lib/api/http';
+import { LOCALE_STORAGE_KEY } from '../src/lib/i18n';
+import { insideKakaoTalk } from '../src/lib/in-app-browser';
+
+const NAME = '창업 캠프 Winter 2027';
+const PREVIEW = { name: NAME, notice: { version: '2026-12-23-draft-1', locale: 'ko-KR', paragraphs: ['저장한 것은 기본적으로 나만 봐요. Only you see a save until you choose.'] } };
+const KAKAO = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 KAKAOTALK 10.4.5';
+
+let host: HTMLDivElement;
+let root: Root;
+let agent: PropertyDescriptor | undefined;
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  window.localStorage.setItem(LOCALE_STORAGE_KEY, 'ko-KR');
+  AUTH.isAuthenticated = false;
+  API.preview.mockReset().mockResolvedValue(PREVIEW);
+  API.join.mockReset().mockResolvedValue({ cohort: { id: 'c1', name: NAME }, alreadyMember: false });
+  agent = Object.getOwnPropertyDescriptor(window.navigator, 'userAgent');
+});
+afterEach(() => {
+  act(() => root.unmount()); host.remove(); window.localStorage.clear();
+  if (agent) Object.defineProperty(window.navigator, 'userAgent', agent); else delete (window.navigator as { userAgent?: string }).userAgent;
+});
+
+const userAgent = (value: string) => Object.defineProperty(window.navigator, 'userAgent', { value, configurable: true });
+const open = async (code = 'ABCD2345') => {
+  await act(async () => root.render(
+    <MemoryRouter initialEntries={[`/join/${code}`]}>
+      <Routes><Route path="/join/:code" element={<JoinCohort />} /><Route path="/login" element={<p>door</p>} /></Routes>
+    </MemoryRouter>,
+  ));
+};
+const act$ = (name: string) => host.querySelector(`[data-act="${name}"]`);
+
+it('knows KakaoTalk by its user agent, and nothing else as KakaoTalk', () => {
+  expect(insideKakaoTalk(KAKAO)).toBe(true);
+  expect(insideKakaoTalk('Mozilla/5.0 (iPhone) Safari/604.1')).toBe(false);
+  expect(insideKakaoTalk('Mozilla/5.0 (Linux; Android 14) Chrome/120 Mobile')).toBe(false);
+});
+
+it('signed out inside KakaoTalk: the name and notice, email sign-up first, back to this link, and the way to a real browser', async () => {
+  userAgent(KAKAO);
+  await open();
+  expect(API.preview).toHaveBeenCalledWith('ABCD2345', 'ko-KR', expect.anything());
+  expect(host.querySelector('h1')?.textContent).toBe(NAME);
+  expect(host.querySelector('h1')?.getAttribute('lang')).toBe('ko');
+  expect(host.textContent).toContain('Only you see a save until you choose.');
+  const signUp = act$('sign-up') as HTMLAnchorElement;
+  expect(signUp.textContent).toBe('이메일로 계정 만들기');
+  expect(signUp.getAttribute('href')).toBe(`/login?signup=1&returnTo=${encodeURIComponent('/join/ABCD2345')}`);
+  /* sign-up comes before sign-in, and before any word about Google */
+  const order = [...host.querySelectorAll('[data-act], [data-kakao-hint]')].map((node) => node.getAttribute('data-act') ?? 'kakao');
+  expect(order).toEqual(['sign-up', 'sign-in', 'kakao']);
+  expect(host.querySelector('[data-kakao-hint]')?.textContent).toContain('카카오톡');
+  expect(act$('join')).toBeNull();
+});
+
+it('outside KakaoTalk there is no browser hint', async () => {
+  userAgent('Mozilla/5.0 (iPhone) Safari/604.1');
+  await open();
+  expect(host.querySelector('[data-kakao-hint]')).toBeNull();
+});
+
+it('signed in: one press joins with the version of the notice it showed', async () => {
+  AUTH.isAuthenticated = true;
+  await open();
+  await act(async () => (act$('join') as HTMLButtonElement).click());
+  expect(API.join).toHaveBeenCalledWith('ABCD2345', '2026-12-23-draft-1');
+  expect(host.textContent).toContain('참여했어요');
+  expect(act$('continue')?.getAttribute('href')).toBe('/');
+});
+
+it('a notice that changed under them asks them to read it again', async () => {
+  AUTH.isAuthenticated = true;
+  API.join.mockRejectedValue(new ApiError({ status: 409, message: 'stale' }));
+  await open();
+  await act(async () => (act$('join') as HTMLButtonElement).click());
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe('안내가 바뀌었어요. 다시 읽어 주세요.');
+});
+
+it('with cohorts not available, the link is not open and nothing can be pressed', async () => {
+  API.preview.mockRejectedValue(new ApiError({ status: 404, message: 'Cohorts are not available' }));
+  await open();
+  expect(host.textContent).toContain('이 링크는 지금 열려 있지 않아요.');
+  expect(host.querySelector('[data-act]')).toBeNull();
+});

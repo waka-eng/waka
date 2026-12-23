@@ -107,6 +107,7 @@ const HomePage = lazy(() => import("./pages/Home"));
 // Login stays eager so the first screen adds no extra module round trip.
 const Days = lazy(() => import("./pages/Days").then(module => ({ default: module.Days })));
 const OnboardingPage = lazy(() => import("./pages/Onboarding"));
+const JoinCohort = lazy(() => import("./pages/JoinCohort"));
 const WelcomePage = lazy(() => import("./components/onboarding/Welcome").then((module) => ({ default: module.Welcome })));
 const PublicProfilePage = lazy(() => import("./pages/PublicProfile"));
 const LegalDocument = lazy(() => import("./pages/LegalDocument"));
@@ -220,6 +221,10 @@ if (returnPageAttempt() !== null) {
           {/* What the phone's share sheet and the bookmarklet send. In front
               of the sign-in gate: it only hands the share to this tab and
               steps to `/`, which signs in and onboards as usual. */}
+          {/* THE COHORT LINK (goal `the-week-comes-home`). Signed out works; the
+              server answers "not available" while WAKA_COHORTS is unset, and
+              the page then says the link is not open. */}
+          <Route path="/join/:code" element={<SurfaceBoundary surface="a cohort link"><Suspense fallback={<LoadingHome />}><JoinCohort /></Suspense></SurfaceBoundary>} />
           <Route path="/share" element={<ShareArrival />} />
           {/* Where Google or Apple, opened in a popup from onboarding's
               remember beat, land: it tells the page that opened it, and closes. */}
