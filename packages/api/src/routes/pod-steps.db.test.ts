@@ -11,9 +11,12 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): the session is injected through the
  * routes' `authMiddleware` dependency, the flag through `available`, the
- * organizer allow-list through `mayOrganize`, and the writer through
- * `modelProvider` (a recording stub: no model is called, and the test reads
- * exactly what the writer was given). The database and routes are real.
+ * organizer allow-list through `mayOrganize`, and the queue through
+ * `askPodSteps`, which runs the drain's writer in place with a recording
+ * stub (no model is called, and the test reads exactly what the writer was
+ * given). The route itself makes no model call: it counts the pods waiting
+ * for a step and asks (202). One case queues the real job on this
+ * database. The database and routes are real.
  * Words mix Korean and English.
  */
 import { Hono, type MiddlewareHandler } from 'hono';
@@ -25,7 +28,12 @@ import { eraseAccount } from '../lib/account-erasure.js';
 import type { PodStepInput } from '../lib/model-provider.js';
 import type { AuthEnv } from '../lib/middleware.js';
 import type { AuthenticatedSession } from '../lib/session.js';
+import { writePodSteps } from '../lib/pod-steps.js';
+import { enqueuePodSteps } from '../lib/queue.js';
 import { createCohortPlacementRoutes, createCohortRoutes } from './cohorts.js';
+
+/* What the drain's writer did, job by job. */
+const drained: Array<{ written: number; skipped: number }> = [];
 
 const given: PodStepInput[] = [];
 let oneMember = false;
@@ -69,7 +77,7 @@ function appFor(person: Person | null): Hono<AuthEnv> {
     c.set('session', person.session);
     await next();
   };
-  const deps = { modelProvider: async () => writer, getDatabase: () => t.db as never, authMiddleware: auth, available: () => flagOn, mayOrganize: (email: string) => email === ORGANIZER };
+  const deps = { askPodSteps: async (_organizer: string, groupId: string) => { drained.push(await writePodSteps(t.db as never, writer, groupId)); }, getDatabase: () => t.db as never, authMiddleware: auth, available: () => flagOn, mayOrganize: (email: string) => email === ORGANIZER };
   const app = new Hono<AuthEnv>();
   app.route('/api/inspirations', createCohortPlacementRoutes(deps));
   app.route('/api/groups', createCohortRoutes(deps));
@@ -144,7 +152,7 @@ async function eight() {
 
 beforeAll(async () => { t = await createTestDatabase(); });
 afterAll(async () => { await t?.cleanup(); });
-beforeEach(async () => { await t.truncateAll(); flagOn = true; given.length = 0; oneMember = false; });
+beforeEach(async () => { drained.length = 0; await t.truncateAll(); flagOn = true; given.length = 0; oneMember = false; });
 
 type Standing = { pod: { line: string | null; step: { body: string; answer: string | null } | null; members: Array<{ name: string }> } | null };
 
@@ -162,8 +170,9 @@ const standing = async (person: Person, cohortId: string) => await (await appFor
 it('each approved pod gets one step, written only from its members\' cohort saves, without names', async () => {
   const { organizer, cohort, people, shared, privates } = await seatedFour();
   const res = await steps(organizer, cohort.id);
-  expect(res.status).toBe(200);
-  expect(await res.json()).toEqual({ written: 1, skipped: 0 });
+  expect(res.status).toBe(202);
+  expect(await res.json()).toEqual({ asked: 1 });
+  expect(drained).toEqual([{ written: 1, skipped: 0 }]);
   expect(given).toHaveLength(1);
   const read = given[0]!;
   expect(read.saves.map((s) => s.id).sort()).toEqual(shared.slice(0, 4).sort());
@@ -181,14 +190,16 @@ it('each approved pod gets one step, written only from its members\' cohort save
   /* someone outside the pod sees no step */
   expect((await standing(people[5]!, cohort.id)).pod).toBeNull();
   /* asking again spends nothing */
-  expect(await (await steps(organizer, cohort.id)).json()).toEqual({ written: 0, skipped: 0 });
+  expect(await (await steps(organizer, cohort.id)).json()).toEqual({ asked: 0 });
+  expect(drained).toHaveLength(1);
   expect(given).toHaveLength(1);
 });
 
 it('a step that rests on one member is not kept', async () => {
   const { organizer, cohort } = await seatedFour();
   oneMember = true;
-  expect(await (await steps(organizer, cohort.id)).json()).toEqual({ written: 0, skipped: 1 });
+  expect(await (await steps(organizer, cohort.id)).json()).toEqual({ asked: 1 });
+  expect(drained).toEqual([{ written: 0, skipped: 1 }]);
   const [rows] = await t.sql`SELECT count(*)::int AS n FROM pod_steps`;
   expect(rows!.n).toBe(0);
 });
@@ -218,9 +229,20 @@ it('a member who says no, or erases their account, takes the step with them; the
   expect((await standing(people[0]!, cohort.id)).pod!.step).toBeNull();
 
   /* written again for the three who remain, then one erases their account */
-  expect(await (await steps(organizer, cohort.id)).json()).toEqual({ written: 1, skipped: 0 });
+  expect(await (await steps(organizer, cohort.id)).json()).toEqual({ asked: 1 });
+  expect(drained.at(-1)).toEqual({ written: 1, skipped: 0 });
   const [account] = await t.sql`SELECT account_id FROM profiles WHERE id = ${people[2]!.profileId}`;
   await eraseAccount(account!.account_id as string, { db: t.db as never, deleteAttachmentObjects: async () => {} });
   [left] = await t.sql`SELECT count(*)::int AS n FROM pod_steps`;
   expect(left!.n).toBe(0);
 });
+
+it('asking queues one job per cohort under the organizer; asking again while it waits joins it', async () => {
+  const { organizer, cohort } = await seatedFour();
+  await enqueuePodSteps(organizer.profileId, cohort.id, t.db as never);
+  await enqueuePodSteps(organizer.profileId, cohort.id, t.db as never);
+  const jobs = await t.sql`SELECT profile_id, type::text, payload FROM background_jobs WHERE type = 'write_pod_steps'`;
+  expect(jobs.map((j) => [j.profile_id, j.type, j.payload])).toEqual([[organizer.profileId, 'write_pod_steps', { groupId: cohort.id }]]);
+  expect(given).toHaveLength(0);
+});
+

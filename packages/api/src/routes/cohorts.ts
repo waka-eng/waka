@@ -24,9 +24,9 @@ import { and, eq, sql } from 'drizzle-orm';
 import { accounts, profiles } from '../db/index.js';
 import { readWhoElse } from '../lib/who-else.js';
 import { readCohortAfter, readCohortPeople } from '../lib/cohort-place.js';
-import { answerPodStep, writePodSteps } from '../lib/pod-steps.js';
-import { answerWeekReading, readWeekReading, readWeekReadingTotals, writeWeekReading } from '../lib/week-reading.js';
-import { getDefaultModelProvider, type ModelProvider } from '../lib/model-provider.js';
+import { answerPodStep, podsWithoutStep } from '../lib/pod-steps.js';
+import { answerWeekReading, readWeekReading, readWeekReadingTotals, weekReadingDue } from '../lib/week-reading.js';
+import { enqueuePodSteps, enqueueWeekReading } from '../lib/queue.js';
 import { answerMeeting, readMeetingTotals, readMyMeetings, suggestMeetings } from '../lib/meetings.js';
 import { clearPodOptIn, decidePodProposal, listPodProposals, POD_EDIT_MAX, POD_LINE_MAX, proposePods, readPodStanding, setPodOptIn } from '../lib/pods.js';
 
@@ -86,8 +86,10 @@ export interface CohortRouteDependencies {
   authMiddleware?: MiddlewareHandler<AuthEnv>;
   available?: () => boolean;
   mayOrganize?: (email: string) => boolean;
-  /** The writer of the week's reading; the default model provider when absent. */
-  modelProvider?: () => Promise<Pick<ModelProvider, 'writeHunch' | 'writeWeekReading' | 'writePodStep'>>;
+  /** Asks the queue for a student's week reading; a test runs it in place. */
+  askWeekReading?: (profileId: string, groupId: string) => Promise<unknown>;
+  /** Asks the queue for the pods' steps; a test runs it in place. */
+  askPodSteps?: (organizerProfileId: string, groupId: string) => Promise<unknown>;
 }
 
 async function readBody<T>(c: Context, schema: z.ZodType<T>): Promise<T | null> {
@@ -262,9 +264,13 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     const membership = await seat(c);
     if (!membership) return c.json(NOT_FOUND, 404);
     if (membership.role === 'owner') return c.json({ error: 'The organizer has no week to read' }, 409);
-    const provider = await (deps.modelProvider ?? getDefaultModelProvider)();
-    const outcome = await writeWeekReading(getDatabase(), provider, { profileId: me(c), groupId: membership.groupId });
-    return c.json({ outcome, reading: await readWeekReading(getDatabase(), me(c), membership.groupId) }, outcome === 'written' ? 201 : 200);
+    /* No model call here: the drain writes it, where the budget counts it
+       (`write_week_reading`). Too few saves, or nothing new since the last
+       reading, is answered at once. */
+    const input = { profileId: me(c), groupId: membership.groupId };
+    const due = await weekReadingDue(getDatabase(), input);
+    if (due === 'due') await (deps.askWeekReading ?? enqueueWeekReading)(input.profileId, input.groupId);
+    return c.json({ outcome: due === 'due' ? 'asked' : due, reading: await readWeekReading(getDatabase(), me(c), membership.groupId) }, due === 'due' ? 202 : 200);
   });
 
   routes.put('/:groupId/week-reading/:readingId/answer', async (c) => {
@@ -318,8 +324,11 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     if (!available()) return c.json(NOT_AVAILABLE, 404);
     const membership = await organizer(c);
     if (!membership) return c.json(NOT_FOUND, 404);
-    const provider = await (deps.modelProvider ?? getDefaultModelProvider)();
-    return c.json(await writePodSteps(getDatabase(), provider, membership.groupId));
+    /* No model call here: the drain writes them (`write_pod_steps`), where
+       the budget counts it. `asked` is how many pods are waiting for one. */
+    const asked = await podsWithoutStep(getDatabase(), membership.groupId);
+    if (asked) await (deps.askPodSteps ?? enqueuePodSteps)(me(c), membership.groupId);
+    return c.json({ asked }, asked ? 202 : 200);
   });
 
   routes.get('/:groupId/reading-totals', async (c) => {
