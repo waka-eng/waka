@@ -888,3 +888,11 @@ The last line is not outcome 2. It restates meeting precision through an invente
 
 **Limit:** an onboarded student opening a home-screen icon whose storage has never seen the seat stays home. On iOS, the installed app does not share storage with Safari. Asking the server on every open would delay Home for everyone; that waits on the founder's phone check.
 
+### 2026-12-23 — Phase 9 iteration 6: a link typed on the week is fetched (audit finding 8)
+
+**Expected to move:** nothing in the pretend cohort. That eval already gives each link save a fetched page (`pipeline.ts` writes the link attachment), so it was measuring a product that did not exist; this change makes the product match it. The audit's measure is a unit test.
+
+**Change:** `week-outbox.ts` sends every URL typed on the week as a link attachment, as Home does (`inspirationLinks`). Its page is then fetched and read, and two students who kept the same page can match on it. The kind is 'mixed', as on Home.
+
+**Measured:** `week-outbox.test.ts`, 6 of 6 (one new test). Web suite: 2259 of 2259. The four numbers are unchanged; this change does not touch them.
+

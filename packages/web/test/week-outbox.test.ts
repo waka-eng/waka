@@ -16,17 +16,20 @@
  * are swapped, because "the network is cut" and "refused" are what they
  * answer (`ApiError` from `lib/api/http` is the real class); media
  * upload is not exercised here (no media). Words mix Korean and English.
+ * A link typed on the week goes up as a link attachment, as on Home, so the
+ * page is fetched and read (audit 2026-12-23 finding 8).
  */
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const net = vi.hoisted(() => ({ up: false, created: [] as Array<{ text: string; requestId: string }>, placed: [] as Array<[string, string, string | null]>, placeUp: true, refuseCreate: '', refusePlace: false }));
+const net = vi.hoisted(() => ({ up: false, bodies: [] as Array<{ text: string; kind?: string; attachments?: unknown[] }>, created: [] as Array<{ text: string; requestId: string }>, placed: [] as Array<[string, string, string | null]>, placeUp: true, refuseCreate: '', refusePlace: false }));
 vi.mock('../src/lib/platform', () => ({ isMobileBuild: false }));
 vi.mock('../src/lib/api', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api')>(),
   createInspiration: async (input: { text: string }, options: { requestId: string }) => {
     if (!net.up) throw new TypeError('Failed to fetch');
     if (net.refuseCreate && input.text.includes(net.refuseCreate)) { const { ApiError } = await import('../src/lib/api/http'); throw new ApiError({ status: 400, message: 'refused' }); }
+    net.bodies.push(input);
     const prior = net.created.find((row) => row.requestId === options.requestId);
     if (!prior) net.created.push({ text: input.text, requestId: options.requestId });
     return { id: `save-${options.requestId.slice(0, 8)}`, text: input.text };
@@ -47,7 +50,7 @@ const scope = { accountId: 'account-a', profileId: 'profile-a' };
 beforeEach(() => {
   vi.stubGlobal('indexedDB', new IDBFactory());
   localStorage.clear();
-  Object.assign(net, { up: false, created: [], placed: [], placeUp: true, refuseCreate: '', refusePlace: false });
+  Object.assign(net, { up: false, bodies: [], created: [], placed: [], placeUp: true, refuseCreate: '', refusePlace: false });
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -111,4 +114,14 @@ it('a refusal does not block the queue: a refused placement keeps the save priva
   expect(net.placed).toEqual([]);
   expect(weekOutboxWaiting(scope)).toBe(0);
   expect((await loadInspirationDraft(scope))?.text).toBe('거절 refused words');
+});
+
+it('a link typed on the week goes up as a link, so its page is read; words without one carry none', async () => {
+  net.up = true;
+  await enqueueWeekSaves(scope, [{ text: '이 글 좋다 https://example.org/yield-forecast?from=talk. small farms', media: [] }], { groupId: 'cohort-1', momentId: 'moment-1' });
+  await enqueueWeekSaves(scope, [{ text: '링크 없는 메모, no link', media: [] }], null);
+  await flushWeekOutbox(scope);
+  expect(net.bodies[0]).toMatchObject({ kind: 'mixed', attachments: [{ type: 'link', url: 'https://example.org/yield-forecast?from=talk' }] });
+  expect(net.bodies[1]).toMatchObject({ kind: 'note' });
+  expect(net.bodies[1]!.attachments).toBeUndefined();
 });

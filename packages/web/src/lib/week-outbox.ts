@@ -27,6 +27,7 @@ import { placeInCohort } from "./api/cohorts";
 import { uploadInspirationMedia } from "./inspiration-media-upload";
 import { loadInspirationDraft, newInspirationDraft, settleInspirationMediaDraft, writeInspirationDraft,
   type InspirationDraftMedia } from "./inspiration-draft-store";
+import { inspirationLinks } from "./inspiration-input";
 import { KEEP_FILE_LIMIT } from "./keep-ready";
 import { profileStorageKey, type ProfileStorageScope } from "./profile-storage";
 
@@ -86,8 +87,9 @@ function refused(error: unknown): boolean {
   return error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429;
 }
 
-function kindOf(text: string, media: InspirationDraftMedia[]): CreateInspirationRequest["kind"] {
-  if (!media.length) return "note";
+function kindOf(text: string, media: InspirationDraftMedia[], attachments: NonNullable<CreateInspirationRequest["attachments"]> = []): CreateInspirationRequest["kind"] {
+  /* a typed link is an attachment beside its words: 'mixed', as Home says */
+  if (!media.length) return attachments.length ? "mixed" : "note";
   if (!text.trim() && media.every((item) => item.type === "image")) return "image";
   if (!text.trim() && media.every((item) => item.type === "audio")) return "audio";
   return "mixed";
@@ -127,9 +129,15 @@ async function sendWaiting(scope: ProfileStorageScope, signal: AbortSignal): Pro
             update(entry.draftId, { revision: next.revision });
           },
         });
-        const attachments = sent.flatMap((item) => item.uploaded && (item.type === "image" || item.type === "audio")
+        const attachments: NonNullable<CreateInspirationRequest["attachments"]> = sent.flatMap((item) => item.uploaded && (item.type === "image" || item.type === "audio")
           ? [{ type: item.type, ...item.uploaded, ...(item.name ? { name: item.name } : {}) }] : []);
-        inspiration = await createInspiration({ text: draft.text.trim(), kind: kindOf(draft.text, draft.media), source: "app",
+        /* A LINK TYPED ON THE WEEK IS FETCHED, as on Home (audit 2026-12-23
+           finding 8): sent bare, the reader saw only a URL and two students
+           who kept the same page never matched. */
+        for (const { url } of inspirationLinks(draft.text)) {
+          if (url && !attachments.some((item) => item.type === "link" && item.url === url)) attachments.push({ type: "link", url });
+        }
+        inspiration = await createInspiration({ text: draft.text.trim(), kind: kindOf(draft.text, draft.media, attachments), source: "app",
           ...(attachments.length ? { attachments } : {}) }, { profile: scope.profileId, requestId: entry.requestId, signal });
       } catch (error) {
         if (!refused(error)) throw error;
