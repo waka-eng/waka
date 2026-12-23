@@ -1,0 +1,53 @@
+// @vitest-environment jsdom
+/**
+ * A CLAIM CARD IS ONE CARD, AND ITS KOREAN KEEPS ITS WORDS (founder,
+ * 2026-12-23, of a principle card: "idk y but this is so ugly").
+ *
+ * Two faults on one card. The card material is nearly clear glass, so the
+ * next card in the pile showed THROUGH the front one as a second, smaller
+ * card inside it. And under `<html lang="en">` nothing marked the Korean
+ * sentence as Korean, so it broke inside a word: "어 / 려워질".
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6): nothing; it renders the slip and the
+ * bubble's words, and reads one stylesheet.
+ */
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createRoot } from "react-dom/client";
+import { act } from "react";
+import { expect, it } from "vitest";
+import { ClaimSlip } from "../src/components/ClaimSlip";
+import { BreathWords } from "../src/components/BreathWords";
+
+const STYLES = resolve(dirname(fileURLToPath(import.meta.url)), "../src/styles");
+const sheet = (file: string) => readFileSync(resolve(STYLES, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+
+it("draws the card behind only as an edge below the front one until it is moved", () => {
+  expect(sheet("claims.css")).toMatch(/\.jar-pick--low:not\(\[data-moving\]\) \.jar-pick-behind \{\s*clip-path: inset\(calc\(100% - var\(--sp-6\)\) 0 0 0\);/);
+});
+
+
+it("marks a Korean statement as Korean, and leaves an English one to the page", async () => {
+  const host = document.createElement("div"); document.body.append(host);
+  const root = createRoot(host);
+  const slip = (label: string) => <ClaimSlip id="c" tone="reading" className="jar-pick--low" label={label} labelKeep="Yes" labelNot="Not really"
+    savingLabel="Saving…" failureLabel="Failed" onAnswer={async () => {}}><p className="jar-pick-statement">{label}</p></ClaimSlip>;
+  await act(async () => root.render(slip("사람이 많은 기업은 효율을 내기 어려워질 거라고 생각해요.")));
+  expect(host.querySelector(".jar-pick-slip")?.getAttribute("lang")).toBe("ko");
+  await act(async () => root.render(slip("Big companies will find it harder to stay efficient.")));
+  expect(host.querySelector(".jar-pick-slip")?.hasAttribute("lang")).toBe(false);
+  await act(async () => root.unmount()); host.remove();
+});
+
+it("marks a Korean line the creature says as Korean, phrase by phrase", async () => {
+  const host = document.createElement("div"); document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(<span><BreathWords text="두 번 다 자기 손으로 만드는 사람을 남겼어요." /></span>));
+  const phrases = [...host.querySelectorAll(".jar-bubble-ph")];
+  expect(phrases.length).toBeGreaterThan(0);
+  expect(phrases.every(el => el.getAttribute("lang") === "ko")).toBe(true);
+  await act(async () => root.render(<span><BreathWords text="You kept the long way home twice." /></span>));
+  expect([...host.querySelectorAll(".jar-bubble-ph")].some(el => el.hasAttribute("lang"))).toBe(false);
+  await act(async () => root.unmount()); host.remove();
+});
