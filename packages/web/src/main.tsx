@@ -255,7 +255,7 @@ if (returnPageAttempt() !== null) {
           <Route path="/inspirations" element={<Navigate to="/?open=saves" replace />} />
           <Route path="/principles" element={<Navigate to="/?open=principles" replace />} />
           {/* The week, on a phone (goal `the-week-comes-home`, E): cohort members only; anyone else is sent home. */}
-          <Route path="/week" element={<RequireAuth><SurfaceBoundary surface="the week"><Suspense fallback={<LoadingHome />}><Week /></Suspense></SurfaceBoundary></RequireAuth>} />
+          <Route path="/week" element={<RequireAuth cohortPlace><SurfaceBoundary surface="the week"><Suspense fallback={<LoadingHome />}><Week /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/days" element={<RequireAuth><SurfaceBoundary surface="your days"><Suspense fallback={<LoadingHome />}><Days /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/:handle" element={<SurfaceBoundary surface="a public page"><Suspense fallback={<LoadingHome />}><PublicProfilePage /></Suspense></SurfaceBoundary>} />
           <Route path="/onboarding" element={<SurfaceBoundary surface="onboarding"><OnboardingRoute /></SurfaceBoundary>} />

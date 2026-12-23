@@ -38,7 +38,7 @@ import { textLang } from "../lib/text-lang";
 import { useAudioRecording } from "../lib/use-audio-recording";
 import { timeIn } from "../lib/words";
 import { momentAt, nextMoment } from "../lib/week-moment";
-import { enqueueWeekSave, flushWeekOutbox, weekOutboxWaiting } from "../lib/week-outbox";
+import { enqueueWeekSave, flushWeekOutbox, splitWeekPress, weekOutboxWaiting } from "../lib/week-outbox";
 
 type Seat = { kind: "asking" } | { kind: "away" }
   | { kind: "in"; cohortId: string; timezone: string; moments: ApiCohortMoment[]; /** the talk on as the page opened, whose note takes the caret */ landsIn: string | null };
@@ -125,7 +125,7 @@ export default function Week() {
     if (!scope || !ready) return;
     const media: InspirationDraftMedia[] = pictures.map((file) => ({ id: crypto.randomUUID(), type: file.type.startsWith("audio/") ? "audio" : "image", name: file.name, blob: file }));
     const placement = inCohort ? { groupId: seat.cohortId, momentId } : null;
-    await enqueueWeekSave(scope, { text, media, placement });
+    for (const one of splitWeekPress(text, media)) await enqueueWeekSave(scope, { ...one, placement });
     setText(""); setPictures([]);
     const at = Date.now();
     setSaved({ at, people: [] });

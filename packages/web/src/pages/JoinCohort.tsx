@@ -74,7 +74,7 @@ export default function JoinCohort() {
           <section aria-labelledby="join-title">
             <h1 id="join-title" lang={textLang(state.name)}>{state.name}</h1>
             <p>{t(locale, "cohortJoinJoined")}</p>
-            <Link to="/" className="btn-primary btn-doorway" data-act="continue">{t(locale, "cohortJoinContinue")}</Link>
+            <Link to="/week" className="btn-primary btn-doorway" data-act="continue">{t(locale, "cohortJoinContinue")}</Link>
           </section>
         ) : null}
         {preview ? (

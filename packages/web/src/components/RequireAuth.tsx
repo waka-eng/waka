@@ -38,9 +38,13 @@ import { LoadingHome } from "./LoadingHome";
 export interface RequireAuthProps {
   children: ReactNode;
   requireAdmin?: boolean;
+  /** The cohort's own place (goal `the-week-comes-home`, E): its door, the
+      join link with the notice, the yes and a name, is its onboarding. The
+      page sends anyone outside a cohort home, where onboarding applies. */
+  cohortPlace?: boolean;
 }
 
-export function RequireAuth({ children, requireAdmin = false }: RequireAuthProps): JSX.Element {
+export function RequireAuth({ children, requireAdmin = false, cohortPlace = false }: RequireAuthProps): JSX.Element {
   const { isAuthenticated, isLoading, account, profile, serverUnreachable } = useAuth();
   const location = useLocation();
   /* The account this guard has seen CONFIRMED (`/auth/me` answered, not the
@@ -87,7 +91,7 @@ export function RequireAuth({ children, requireAdmin = false }: RequireAuthProps
     return <Navigate to="/login" replace />;
   }
 
-  if (account && !account.onboardingCompletedAt && location.pathname !== "/onboarding") {
+  if (account && !account.onboardingCompletedAt && location.pathname !== "/onboarding" && !cohortPlace) {
     const from = `${location.pathname}${location.search}${location.hash}`;
     return <Navigate to="/onboarding" replace state={{ from }} />;
   }

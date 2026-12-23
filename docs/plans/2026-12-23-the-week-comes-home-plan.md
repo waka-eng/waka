@@ -300,6 +300,15 @@ is a save and an unmarked line is nowhere but the note; every control pressed
 by a test; the founder exercises all of it in Korean on their own phone; text
 reflows at 200%.
 
+
+*As built (2026-12-23).* `/week`, three places (Save, Back to you, Cohort).
+"Ten screenshots import at once" is one save per screenshot: the server caps a
+save at six pictures, and a screenshot is a thing that moved you; with words,
+one save holds them and six pictures, the rest stand alone. A mark is private
+unless "In the cohort" is on (ruling 1). A student who came in by the join
+link reaches `/week` without the general onboarding; Continue after joining
+lands there. The note's label reads "What was said" / "들은 내용" because the
+copy gate retires "note".
 ---
 
 ## 7. The agents (task group F)
@@ -419,9 +428,14 @@ goal Phase 11 read from stored rows by `cohort-baseline.ts --after`.
 | Jan 23 | — | the week |
 | +3, +10 days | I | the week read back; pods |
 
-If the dates slip, cut in this order: F5 individual steps, then F5's pod step, E4's "marks I missed", F3
-transcript resolver, G2 Share Extension. Never cut: consent, erasure, the
-privacy tests, Korean legal text, H1.
+**What must exist for the January cohort (founder, 2026-12-23):** saving on a
+phone in Korean (E1), who else kept this (D), and pods with the organizer's
+review (F4 and G1). Nothing below is cut before these are done.
+
+If time runs short, cut in this order before touching those: F5 individual
+steps, F1 the nightly line, F3 the transcript resolver, E4's "marks I
+missed", G2 the Share Extension. Never cut: consent, erasure, the privacy
+tests, the Korean legal text.
 
 ---
 

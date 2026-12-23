@@ -552,3 +552,71 @@ it; each sees exactly the other, by the name given; the organizer's private
 save of the same words in no who-else response; plus the db fixture, three
 runs, private keeper never named. (The first three runs, 52/17/30 ms, are
 void: they compared empty names.) **Verdict: pass.**
+
+### 2026-12-23 — task group E: the thin client
+
+Branch `goal/the-week-comes-home-e`, stacked on D. Behind `WAKA_COHORTS=1`:
+`/week` sends anyone outside a cohort home, and outside a cohort the cohort
+doors answer 404. Three places and nothing else: Save, Back to you, Cohort.
+
+- **E1 Save.** One field; photos (several at once), camera, voice (the
+  composer's own recorder), paste of a picture. The moment is the talk on the
+  clock (a talk just ended holds for 90 minutes until the next begins), shown
+  in the cohort's timezone, one tap cycles the day's talks and none. "In the
+  cohort" is off until chosen and remembered per account and profile. A save
+  is written to the durable draft store first and sent by an outbox, oldest
+  first, on opening, when the network returns and when the page is shown
+  again, with its own request id (a retry keeps one save; a placement that
+  failed after the save landed is retried against that save). One press with
+  pictures and no words makes a save per picture; with words, one save holds
+  them and up to six pictures (the server's cap), the rest standing alone.
+- **E2 The moment's note.** `notes` and `inspiration_note_origins`, migration
+  0113, additive. `/api/notes`: one note a talk, writing again replaces it; a
+  mark makes an ordinary save from the marked lines with its origin row, in one
+  transaction (nothing typed: a save holding only the time, no derivation
+  asked); a mark is private unless "In the cohort" is on, then it sits under
+  the note's talk; export is Markdown with marked lines quoted. On the phone
+  the note is kept at every keystroke and sent a beat later; "Save this line"
+  reads the field itself, so a tap during Korean composition keeps the
+  syllable. The label says "What was said" / "들은 내용": the copy gate
+  retires "note" in what people read. Opening during a talk lands the caret
+  in its note.
+- **E3 Back to you.** What the last save became (`SaveBecame`: the creature's
+  line, who else), once "Saved" has stood its time; one reading from On your
+  mind with Yes / Partly / Not me and, after Yes or Partly, "I knew this" /
+  "I hadn't seen this" (D1's control). Tonight's line arrives with F.
+- **E4 Cohort.** `GET /api/groups/:id/people` (names and hues, never a count)
+  and `GET /api/groups/:id/moments/:momentId/after` (once a talk has ended:
+  my marks with who else kept the same, and classmates' saves under it). The
+  place opens a talk, takes a save of mine out in one press, names the people,
+  and leaves in two presses (not offered to the organizer).
+- **Decided on the way:** a student who came in by the join link reaches
+  `/week` without the general onboarding (the door, with its notice, yes and
+  name, is theirs); after joining, Continue lands in `/week`.
+- **Tests:** `notes.db.test.ts` 5/5 (after the marks, every text and JSON
+  column outside `notes` is searched for the unmarked line: none);
+  `cohort-place.db.test.ts` 3/3; web `week-outbox` 4, `week-moment` 2,
+  `week-page` 9, `moment-note` 4, `note-lines` 2, `back-to-you` 2,
+  `cohort-place` 3, `onboarding-first` +1. Every control on the three places
+  is pressed by a test. Web 2235+ passed; both vocabulary gates and both
+  typechecks clean.
+
+**Gate E.** Criteria and measurements, local stack (`pnpm e2e:week`, a
+390-wide phone in Korean, real uploads to the local object-store stub, flag
+on in that process only, $0), three runs:
+
+| Criterion | Run 1 | Run 2 | Run 3 | Verdict |
+|---|---|---|---|---|
+| open during a talk, typing in its note, < 3 s | 489 ms | 415 ms | 467 ms | pass |
+| screenshot to kept, < 5 s | 160 ms | 104 ms | 156 ms | pass |
+| an offline save arrives by itself | 53 ms after reconnect, no press | 53 ms | 54 ms | pass |
+| ten screenshots import at once | 10 saves, 711 ms | 604 ms | 676 ms | pass |
+| a marked line is a save; an unmarked line is only in the note | 213 columns searched, none | none | none | pass |
+| every control pressed by a test | component suites + e2e (export fetched) | | | pass |
+| text reflows at 200% | no sideways scroll in any place | | | pass |
+| the founder exercises it in Korean on their own phone | — | | | **open: phone step** |
+
+`pnpm e2e:groups` reran on the same stack: every step passed (named 21 ms).
+**Verdict: pass on everything measurable here; the founder's own Korean pass
+(E5) on a phone is the remaining criterion and is listed for the pull
+request.**

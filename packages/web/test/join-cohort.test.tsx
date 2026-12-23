@@ -101,7 +101,7 @@ it('signed in: one press joins with the version of the notice it showed', async 
   expect(API.join).toHaveBeenCalledWith('ABCD2345', '2026-12-23-draft-1', 'ko-KR', undefined);
   expect(host.querySelector('[data-field="name"]')).toBeNull();
   expect(host.textContent).toContain('참여했어요');
-  expect(act$('continue')?.getAttribute('href')).toBe('/');
+  expect(act$('continue')?.getAttribute('href')).toBe('/week');
 });
 
 it('signed in with no name: the name classmates will see comes first, and the press waits for it', async () => {

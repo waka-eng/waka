@@ -81,3 +81,13 @@ it('another profile on the same device sees none of it', async () => {
   await enqueueWeekSave(scope, { text: '내 것 mine', media: [], placement: null });
   expect(weekOutboxWaiting({ accountId: 'account-b', profileId: 'profile-b' })).toBe(0);
 });
+
+it('one press: pictures with no words are a save each; with words, one save holds six and the rest stand alone', async () => {
+  const { splitWeekPress } = await import('../src/lib/week-outbox');
+  const pictures = Array.from({ length: 10 }, (_, i) => ({ id: `p-${i}`, type: 'image' as const, name: `화면 ${i}.png`, blob: new Blob(['x']) }));
+  expect(splitWeekPress('', pictures).map((one) => [one.text, one.media.map((m) => m.id)])).toEqual(pictures.map((p) => ['', [p.id]]));
+  const worded = splitWeekPress('작은 팀 small teams', pictures);
+  expect(worded.map((one) => one.media.length)).toEqual([6, 1, 1, 1, 1]);
+  expect(worded[0]!.text).toBe('작은 팀 small teams');
+  expect(splitWeekPress('words only 글만', [])).toEqual([{ text: 'words only 글만', media: [] }]);
+});

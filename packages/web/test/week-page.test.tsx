@@ -137,6 +137,17 @@ it('opening during a talk lands in its note; between talks, in the save field', 
   expect(document.activeElement).toBe($('textarea'));
 });
 
+it('the library and the camera each add pictures to the save', async () => {
+  await open();
+  for (const [act_, name] of [['pictures', '앨범 album.png'], ['camera', '카메라 shot.jpg']] as const) {
+    const input = $<HTMLInputElement>(`[data-act="${act_}"] input`)!;
+    Object.defineProperty(input, 'files', { configurable: true, value: [new File(['p'], name, { type: 'image/png' })] });
+    await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); });
+  }
+  expect($<HTMLInputElement>('[data-act="camera"] input')!.getAttribute('capture')).toBe('environment');
+  expect($('[data-pictures]')?.textContent).toBe('앨범 album.png, 카메라 shot.jpg');
+});
+
 it('a pasted picture joins the save', async () => {
   await open();
   const field = $<HTMLTextAreaElement>('textarea')!;

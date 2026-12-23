@@ -15,6 +15,7 @@ import { placeInCohort } from "./api/cohorts";
 import { uploadInspirationMedia } from "./inspiration-media-upload";
 import { loadInspirationDraft, newInspirationDraft, settleInspirationMediaDraft, writeInspirationDraft,
   type InspirationDraftMedia } from "./inspiration-draft-store";
+import { KEEP_FILE_LIMIT } from "./keep-ready";
 import { profileStorageKey, type ProfileStorageScope } from "./profile-storage";
 
 export interface WeekPlacement { groupId: string; momentId: string | null }
@@ -39,6 +40,18 @@ function write(scope: ProfileStorageScope, rows: OutboxEntry[]): void {
 /** How many saves are still waiting to be sent. */
 export function weekOutboxWaiting(scope: ProfileStorageScope): number {
   return read(scope).length;
+}
+
+/**
+ * How one press becomes saves. Pictures with no words are each their own
+ * save (ten screenshots, ten saves: the save is the signal, one per thing
+ * that moved you). With words, one save holds them and up to
+ * `KEEP_FILE_LIMIT` pictures; any past that are each their own save, so no
+ * picture is ever refused.
+ */
+export function splitWeekPress(text: string, media: InspirationDraftMedia[]): Array<{ text: string; media: InspirationDraftMedia[] }> {
+  if (!text.trim()) return media.length ? media.map((item) => ({ text: "", media: [item] })) : [{ text, media }];
+  return [{ text, media: media.slice(0, KEEP_FILE_LIMIT) }, ...media.slice(KEEP_FILE_LIMIT).map((item) => ({ text: "", media: [item] }))];
 }
 
 /** Keep the save on the device first; it is sent by `flushWeekOutbox`. */
