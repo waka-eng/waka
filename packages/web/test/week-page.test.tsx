@@ -6,11 +6,15 @@
  * until chosen and remembered after; Save sends the save and puts it in the
  * cohort under the moment, and the classmate who kept the same thing is
  * named while "Saved" stands. With no network the save waits and arrives by
- * itself when the network returns. Anyone outside a cohort is sent home.
+ * itself when the network returns. Anyone outside a cohort is sent home. A
+ * voice recording joins the save.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6). HTTP only: `createInspiration` in
  * `lib/api`, in `lib/api/cohorts` the cohort list, the schedule, who-else
- * and the placement (and, for the cohort place, its people and saves), in
+ * and the placement (and, for the cohort place, its people and saves),
+ * `uploadInspirationMedia` in `lib/inspiration-media-upload` (the signed
+ * upload to storage), the browser's `MediaRecorder` and microphone (stood
+ * in for, so a recording can be made in Node), in
  * `lib/api/notes` the note's read and write, and `fetchTopOfMind` in
  * `lib/api/top-of-mind`. `indexedDB` is `fake-indexeddb`; the outbox,
  * the draft store, membership and moment-by-the-clock are the real modules.
@@ -26,7 +30,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const NOW = Date.parse('2027-01-24T10:30:00+09:00');
 const net = vi.hoisted(() => ({
   up: true, cohorts: [] as Array<{ id: string; name: string; timezone: string }>,
-  created: [] as string[], placed: [] as Array<[string, string, string | null]>, who: [] as Array<{ profileId: string; name: string; hue: number }>,
+  created: [] as string[], kinds: [] as string[], placed: [] as Array<[string, string, string | null]>, who: [] as Array<{ profileId: string; name: string; hue: number }>,
 }));
 vi.mock('../src/lib/platform', () => ({ isMobileBuild: false }));
 /* A fresh profile per test, so membership asked once per profile is asked again. */
@@ -35,9 +39,10 @@ vi.mock('../src/lib/auth-context', () => ({ useAuth: () => ({
 }) }));
 vi.mock('../src/lib/api', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api')>(),
-  createInspiration: async (input: { text: string }, options: { requestId: string }) => {
+  createInspiration: async (input: { text: string; kind?: string; attachments?: Array<{ type: string }> }, options: { requestId: string }) => {
     if (!net.up) throw new TypeError('Failed to fetch');
     net.created.push(input.text);
+    net.kinds.push(`${input.kind}:${(input.attachments ?? []).map((item) => item.type).join(',')}`);
     return { id: `save-${options.requestId.slice(0, 8)}`, text: input.text };
   },
 }));
@@ -67,6 +72,11 @@ vi.mock('../src/lib/api/notes', async (importOriginal) => ({
   writeMomentNote: async (_momentId: string, text: string) => ({ id: 'note-1', momentId: 'm-1', text, updatedAt: '', marks: [] }),
 }));
 
+vi.mock('../src/lib/inspiration-media-upload', () => ({
+  uploadInspirationMedia: async ({ media }: { media: Array<{ blob?: Blob }> }) =>
+    media.map((item) => ({ ...item, uploaded: { key: `k-${Math.random()}`, contentType: item.blob?.type ?? '', size: item.blob?.size ?? 0 } })),
+}));
+
 import Week from '../src/pages/Week';
 
 let host: HTMLDivElement, root: Root;
@@ -76,7 +86,7 @@ beforeEach(() => {
   vi.stubGlobal('indexedDB', new IDBFactory());
   vi.spyOn(Date, 'now').mockReturnValue(NOW);
   localStorage.clear();
-  Object.assign(net, { up: true, cohorts: [{ id: 'cohort-1', name: 'SNUTI 2027', timezone: 'Asia/Seoul' }], created: [], placed: [], who: [] });
+  Object.assign(net, { up: true, cohorts: [{ id: 'cohort-1', name: 'SNUTI 2027', timezone: 'Asia/Seoul' }], created: [], kinds: [], placed: [], who: [] });
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -194,4 +204,30 @@ it('with the network cut the save waits, and arrives by itself when the network 
   await settle();
   expect(net.created).toEqual(['지하 강의실, no signal']);
   expect($('[data-waiting]')).toBeNull();
+});
+
+it('a voice recording joins the save as sound, and the save sends it', async () => {
+  class FakeRecorder {
+    static isTypeSupported() { return true; }
+    state = 'inactive'; mimeType = 'audio/webm';
+    ondataavailable: ((e: { data: Blob }) => void) | null = null; onstop: (() => void) | null = null; onerror: (() => void) | null = null;
+    start() { this.state = 'recording'; }
+    stop() { this.state = 'inactive'; this.ondataavailable?.({ data: new Blob(['voice'], { type: 'audio/webm' }) }); void this.onstop?.(); }
+  }
+  vi.stubGlobal('MediaRecorder', FakeRecorder);
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => ({ getTracks: () => [{ stop() {}, addEventListener() {}, removeEventListener() {} }] }) } });
+  await open();
+  const voice = $<HTMLButtonElement>('[data-act="voice"]')!;
+  expect(voice.textContent).toBe('음성 녹음');
+  await act(async () => voice.click());
+  await settle();
+  expect(voice.getAttribute('aria-pressed')).toBe('true');
+  expect(voice.textContent).toBe('완료');
+  await act(async () => voice.click());
+  await settle();
+  expect($('[data-pictures]')?.textContent).toBe('Recording.webm');
+  await act(async () => $<HTMLButtonElement>('[data-act="save"]')!.click());
+  await settle();
+  expect(net.created).toEqual(['']);
+  expect(net.kinds).toEqual(['audio:audio']);
 });

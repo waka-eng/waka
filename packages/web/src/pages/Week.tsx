@@ -35,6 +35,7 @@ import { readStoredLocale, t } from "../lib/i18n";
 import { PHOTO_ACCEPT } from "../lib/inspiration-photo";
 import { readProfileText, writeProfileText } from "../lib/profile-storage";
 import { textLang } from "../lib/text-lang";
+import { useAudioRecording } from "../lib/use-audio-recording";
 import { timeIn } from "../lib/words";
 import { momentAt, nextMoment } from "../lib/week-moment";
 import { enqueueWeekSave, flushWeekOutbox, weekOutboxWaiting } from "../lib/week-outbox";
@@ -58,6 +59,8 @@ export default function Week() {
   const [lastSaveId, setLastSaveId] = useState<string | null>(null);
   const [place, setPlace] = useState<"save" | "back" | "cohort">("save");
   const field = useRef<HTMLTextAreaElement>(null);
+  /* The voice joins the save like a picture does; the save is still one press. */
+  const voice = useAudioRecording((file) => { setPictures((current) => [...current, file]); });
 
   useEffect(() => {
     if (!profileId) return;
@@ -120,7 +123,7 @@ export default function Week() {
 
   const keep = async () => {
     if (!scope || !ready) return;
-    const media: InspirationDraftMedia[] = pictures.map((file) => ({ id: crypto.randomUUID(), type: "image", name: file.name, blob: file }));
+    const media: InspirationDraftMedia[] = pictures.map((file) => ({ id: crypto.randomUUID(), type: file.type.startsWith("audio/") ? "audio" : "image", name: file.name, blob: file }));
     const placement = inCohort ? { groupId: seat.cohortId, momentId } : null;
     await enqueueWeekSave(scope, { text, media, placement });
     setText(""); setPictures([]);
@@ -160,6 +163,7 @@ export default function Week() {
             const pasted = Array.from(event.clipboardData?.files ?? []).filter((file) => file.type.startsWith("image/"));
             if (pasted.length) { event.preventDefault(); setPictures((current) => [...current, ...pasted]); }
           }} />
+        {(voice.error || voice.notice) ? <p className="waka-phone-week-note" role="status" data-voice-said>{say((voice.error || voice.notice) as Exclude<typeof voice.error, "">)}</p> : null}
         {pictures.length ? <p className="waka-phone-week-note" data-pictures>{pictures.map((file) => file.name).join(", ")}</p> : null}
         <div className="waka-phone-week-row">
           <label className="waka-phone-week-pick" data-act="pictures">
@@ -170,6 +174,11 @@ export default function Week() {
             {say("weekCamera")}
             <input type="file" accept={PHOTO_ACCEPT} capture="environment" hidden onChange={(event) => setPictures([...pictures, ...Array.from(event.target.files ?? [])])} />
           </label>
+            <button type="button" className="waka-phone-week-pick" data-act="voice" aria-pressed={voice.phase === "recording"}
+              disabled={voice.phase === "requesting" || voice.phase === "finishing"}
+              onClick={() => void (voice.phase === "recording" ? voice.stop() : voice.start())}>
+              {say(voice.phase === "recording" ? "worldComposerStopRecording" : "worldComposerRecord")}
+            </button>
         </div>
         <button type="button" className="waka-phone-week-moment" data-act="moment" aria-pressed={Boolean(moment)}
           onClick={() => setMomentId(nextMoment(seat.moments, momentId, Date.now()))}>
