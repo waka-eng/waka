@@ -132,7 +132,12 @@ const rowsOf = <T>(result: unknown): T[] => (Array.isArray(result) ? result : (r
 
 export interface SeenWeek {
   from: Date; to: Date;
-  verdicts: Array<{ targetType: string } & VerdictCounts & { profiles: number }>;
+  /** Set when the week was read for one group's current members (`--group`). */
+  groupId?: string;
+  /** `novelty`: "I knew this" / "I hadn't seen this" after a True or Partly
+   * (`feedback.novelty`, the week comes home D1). Null until that column
+   * exists: a stub, never a zero. */
+  verdicts: Array<{ targetType: string } & VerdictCounts & { profiles: number; novelty: { knew: number; new: number } | null }>;
   question: {
     reactions: number; asked: number; answered: number;
     withheld: Record<string, number>;
@@ -169,24 +174,30 @@ export type ArrivalShape = (typeof ARRIVAL_SHAPES)[number];
 const FROM_ELSEWHERE: ReadonlySet<ArrivalShape> = new Set(['ai chat', 'screenshot', 'link', 'file']);
 
 /** Everything the weekly report says, for [from, to). Read-only. */
-export async function readSeenWeek(db: Executor, from: Date, to: Date): Promise<SeenWeek> {
+export async function readSeenWeek(db: Executor, from: Date, to: Date, scope: { groupId?: string } = {}): Promise<SeenWeek> {
   const f = from.toISOString(), t = to.toISOString();
+  /* --group: only the group's CURRENT members count, on every row below. The
+     id is bound as a parameter; the column name is a fixed literal here. */
+  const groupId = scope.groupId;
+  const member = (column: string) => groupId
+    ? sql`AND ${sql.raw(column)} IN (SELECT gm.profile_id FROM group_members gm WHERE gm.group_id = ${groupId}::uuid)`
+    : sql``;
   const verdicts = rowsOf<{ target_type: string; t: string; partly: string; not_true: string; profiles: string }>(await db.execute(sql`
     SELECT target_type::text AS target_type,
       count(*) FILTER (WHERE value = 'true') AS t,
       count(*) FILTER (WHERE value = 'partly') AS partly,
       count(*) FILTER (WHERE value = 'not_true') AS not_true,
       count(DISTINCT profile_id) AS profiles
-    FROM feedback WHERE created_at >= ${f}::timestamptz AND created_at < ${t}::timestamptz
+    FROM feedback WHERE created_at >= ${f}::timestamptz AND created_at < ${t}::timestamptz ${member('profile_id')}
     GROUP BY target_type ORDER BY target_type`));
   const [reactionRow] = rowsOf<{ reactions: string; asked: string; answered: string }>(await db.execute(sql`
     SELECT count(*) AS reactions,
       count(*) FILTER (WHERE question IS NOT NULL) AS asked,
       count(*) FILTER (WHERE answered_at IS NOT NULL) AS answered
-    FROM save_reactions WHERE created_at >= ${f}::timestamptz AND created_at < ${t}::timestamptz`));
+    FROM save_reactions WHERE created_at >= ${f}::timestamptz AND created_at < ${t}::timestamptz ${member('profile_id')}`));
   const withheld = rowsOf<{ reason: string; n: string }>(await db.execute(sql`
     SELECT ask_withheld AS reason, count(*) AS n FROM save_reactions
-    WHERE ask_withheld IS NOT NULL AND created_at >= ${f}::timestamptz AND created_at < ${t}::timestamptz
+    WHERE ask_withheld IS NOT NULL AND created_at >= ${f}::timestamptz AND created_at < ${t}::timestamptz ${member('profile_id')}
     GROUP BY ask_withheld ORDER BY ask_withheld`));
   /* Only reactions whose following week has ended, so the two arms count
      the same span. */
@@ -199,7 +210,7 @@ export async function readSeenWeek(db: Executor, from: Date, to: Date): Promise<
       FROM save_reactions r
       WHERE (r.ask_withheld = 'holdout' OR r.question IS NOT NULL)
         AND r.created_at >= ${f}::timestamptz AND r.created_at < ${t}::timestamptz
-        AND r.created_at + (${HOLDOUT_FOLLOW_DAYS} || ' days')::interval <= now()
+        AND r.created_at + (${HOLDOUT_FOLLOW_DAYS} || ' days')::interval <= now() ${member('r.profile_id')}
     ) AS arms GROUP BY arm`));
   const firstTrue = rowsOf<{ days: string | null }>(await db.execute(sql`
     SELECT (SELECT extract(epoch FROM min(fb.created_at) - a.created_at) / 86400
@@ -207,12 +218,14 @@ export async function readSeenWeek(db: Executor, from: Date, to: Date): Promise<
         WHERE p.account_id = a.id) AS days
     FROM accounts a
     WHERE a.created_at >= ${f}::timestamptz - interval '28 days' AND a.created_at < ${t}::timestamptz
-      AND a.guest_expires_at IS NULL`));
+      AND a.guest_expires_at IS NULL
+      ${groupId ? sql`AND EXISTS (SELECT 1 FROM profiles gp JOIN group_members gm ON gm.profile_id = gp.id
+        WHERE gp.account_id = a.id AND gm.group_id = ${groupId}::uuid)` : sql``}`));
   const [twinRow] = rowsOf<{ pairs: string; profiles: string }>(await db.execute(sql`
     SELECT count(*) AS pairs, count(DISTINCT tw.profile_id) AS profiles FROM save_twins tw
     JOIN inspirations a ON a.profile_id = tw.profile_id AND a.id = tw.inspiration_id AND a.memory_excluded_at IS NULL
     JOIN inspirations b ON b.profile_id = tw.profile_id AND b.id = tw.twin_id AND b.memory_excluded_at IS NULL
-    WHERE tw.created_at >= ${f}::timestamptz AND tw.created_at < ${t}::timestamptz`));
+    WHERE tw.created_at >= ${f}::timestamptz AND tw.created_at < ${t}::timestamptz ${member('tw.profile_id')}`));
   /* THE NO'S, PAIRED. A verdict of "not true" beside a "true" on the same
      kind of thing; a declined harvest line beside a kept one; a dismissed
      signal beside a signal the person called true. Same person, within
@@ -235,7 +248,7 @@ export async function readSeenWeek(db: Executor, from: Date, to: Date): Promise<
         AND y.profile_id = n.profile_id
         AND y.at BETWEEN n.at - (${NO_PAIR_DAYS} || ' days')::interval AND n.at + (${NO_PAIR_DAYS} || ' days')::interval)) AS paired
     FROM events n
-    WHERE n.said = 'no' AND n.at >= ${f}::timestamptz AND n.at < ${t}::timestamptz
+    WHERE n.said = 'no' AND n.at >= ${f}::timestamptz AND n.at < ${t}::timestamptz ${member('n.profile_id')}
     GROUP BY n.kind ORDER BY n.kind`));
   const arrivals = rowsOf<{ shape: ArrivalShape; saves: string; profiles: string }>(await db.execute(sql`
     SELECT shape, count(*) AS saves, count(DISTINCT profile_id) AS profiles FROM (
@@ -246,18 +259,18 @@ export async function readSeenWeek(db: Executor, from: Date, to: Date): Promise<
         WHEN EXISTS (SELECT 1 FROM attachments a WHERE a.inspiration_id = i.id AND a.type = 'link') THEN 'link'
         WHEN EXISTS (SELECT 1 FROM attachments a WHERE a.inspiration_id = i.id) THEN 'file'
         ELSE 'words' END AS shape
-      FROM inspirations i WHERE i.created_at >= ${f}::timestamptz AND i.created_at < ${t}::timestamptz
+      FROM inspirations i WHERE i.created_at >= ${f}::timestamptz AND i.created_at < ${t}::timestamptz ${member('i.profile_id')}
     ) AS shaped GROUP BY shape`));
   const doors = rowsOf<{ door: string | null; saves: string }>(await db.execute(sql`
     SELECT arrived_via AS door, count(*) AS saves FROM inspirations
-    WHERE created_at >= ${f}::timestamptz AND created_at < ${t}::timestamptz
+    WHERE created_at >= ${f}::timestamptz AND created_at < ${t}::timestamptz ${member('profile_id')}
     GROUP BY arrived_via ORDER BY arrived_via NULLS LAST`));
   const arm = (name: string) => following.find(row => row.arm === name);
   const reached = firstTrue.map(row => row.days).filter((d): d is string => d !== null).map(Number);
   return {
-    from, to,
+    from, to, ...(groupId ? { groupId } : {}),
     verdicts: verdicts.map(row => ({ targetType: row.target_type, true: Number(row.t), partly: Number(row.partly),
-      notTrue: Number(row.not_true), profiles: Number(row.profiles) })),
+      notTrue: Number(row.not_true), profiles: Number(row.profiles), novelty: null })),
     question: {
       reactions: Number(reactionRow?.reactions ?? 0), asked: Number(reactionRow?.asked ?? 0), answered: Number(reactionRow?.answered ?? 0),
       withheld: Object.fromEntries(withheld.map(row => [row.reason, Number(row.n)])),
@@ -288,12 +301,13 @@ export function renderSeenReport(week: SeenWeek, extras: {
   judges?: ReturnType<typeof judgeKappas>; lineups?: ReturnType<typeof lineupResults>; twins?: TwinLabelVerdict;
 } = {}): string {
   const day = (d: Date) => d.toISOString().slice(0, 10);
-  const lines = [`# Seen, ${day(week.from)} to ${day(week.to)}`, ''];
-  lines.push('## Verdicts on what WAKA said', '', '| About | True | Partly | Not true | Net seen | People |', '|---|---|---|---|---|---|');
+  const lines = [`# Seen, ${day(week.from)} to ${day(week.to)}${week.groupId ? ', one group\'s current members' : ''}`, ''];
+  lines.push('## Verdicts on what WAKA said', '', '| About | True | Partly | Not true | Net seen | People | Knew / new |', '|---|---|---|---|---|---|---|');
   for (const row of week.verdicts) {
-    lines.push(`| ${row.targetType} | ${row.true} | ${row.partly} | ${row.notTrue} | ${pct(netSeenRate(row))} | ${row.profiles} |`);
+    const novelty = row.novelty ? `${row.novelty.knew} / ${row.novelty.new}` : 'not asked yet';
+    lines.push(`| ${row.targetType} | ${row.true} | ${row.partly} | ${row.notTrue} | ${pct(netSeenRate(row))} | ${row.profiles} | ${novelty} |`);
   }
-  if (!week.verdicts.length) lines.push('| none this week | | | | | |');
+  if (!week.verdicts.length) lines.push('| none this week | | | | | | |');
   const q = week.question;
   lines.push('', '## The question after a save', '',
     `Reactions ${q.reactions}; asked ${q.asked}; answered ${q.answered} (${pct(q.asked ? q.answered / q.asked : null)} of asked).`,

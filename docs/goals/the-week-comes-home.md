@@ -1,6 +1,6 @@
 # Goal: the week comes home
 
-Status: proposed (2026-12-23) — the founder's direction the same day: WAKA is for education; 150 SNUTI students arrive in about a month; "I don't want this moment to just be lost ... saving things makes them make better decisions in Korea, find their people in Korea"; "we need to support Korean super well." Nothing started. Eight founder rulings are needed in week 1 (below).
+Status: in progress (2026-12-23; task group B, what is real, waiting on the founder's production run) — the founder's direction the same day: WAKA is for education; 150 SNUTI students arrive in about a month; "I don't want this moment to just be lost ... saving things makes them make better decisions in Korea, find their people in Korea"; "we need to support Korean super well." Eight founder rulings are needed in week 1 (below).
 Branch: `goal/the-week-comes-home-<task group>` — one branch and one pull request per task group in the plan (A to I), each cut from `dev`.
 Plan: [`docs/plans/2026-12-23-the-week-comes-home-plan.md`](../plans/2026-12-23-the-week-comes-home-plan.md) — how and in what order; this file owns what, why and the gates.
 Owner: the founder decides what crosses between students, what counts as the week coming home, and the budget; the coding agent builds and measures.
@@ -324,7 +324,23 @@ stops.
 
 | Phase | Calls | Cost | Running total |
 | --- | --- | --- | --- |
-| (none yet) | 0 | $0 | $0 |
+| B3 estimate (fake model, requests built and never sent) | 0 | $0 | $0 |
+
+Estimate from B3 (see Log, 2026-12-23), at published short-context rates
+gpt-6.1-terra $1 in / $5 out and gpt-6.1-sol $2 in / $10 out per million
+tokens. These are **estimates, not measurements**, until one real run on dev
+is allowed under ruling 4:
+
+| Per student | Calls | Cost |
+| --- | --- | --- |
+| The week (30 saves, 6 nights) | about 142 | about $1.60 |
+| Each week afterwards (3 saves, one reading, one step) | about 13 | about $0.19 |
+
+| Whole cohort (150) | Cost |
+| --- | --- |
+| The week | about $240, plus about $1 per recorded talk-hour of transcription |
+| Each month afterwards | about $125 |
+| The week if gpt-6.1-sol bills at OpenAI's listed $12 / $60 | about $1,140; then about $610 a month |
 
 ## Acceptance
 
@@ -337,3 +353,80 @@ stops.
 ### 2026-12-23 — drafted
 
 From the audit of `dev` at `64baa3a`. Not started; rulings 1–8 open.
+
+### 2026-12-23 — task group B: what is real
+
+**B1.** `packages/api/scripts/cohort-baseline.ts` written: read-only
+transaction, counts only (no words, names or ids), guests excluded. Checked
+against a local database with two people and ten mixed Korean and English
+saves (2 active, mean and median 1.17 saves a week, 0 of 10 with a vector).
+**Production numbers: waiting on the founder's run.** Gate B needs them.
+
+**B2. Deploy state**, from `gh api` on `deploy.yml` and `deploy-dev.yml`:
+
+| Work | In `dev` | In `main` | Deployed |
+| --- | --- | --- | --- |
+| #546 wait for Embedding2 enrolment | yes (`embedding-policy-wait.ts`) | yes | dev `64baa3ad` success 2026-12-23 02:33Z; production `4bbb362f` success 2026-12-23 05:25Z |
+| #548 the reader sees the saves | yes (`save-material.ts`, `top-of-mind-harness.ts`, migration 0098) | yes | same |
+| distant saves pass | yes (`distant-pairs.ts`) | yes | same |
+| hunch (#655, #656) | yes | yes (`0aa8578e` is an ancestor of `main`) | same |
+
+`main` and `dev` differ only by the goal and plan docs (#660). #546 and #548
+merged on 2026-11-29 under SHAs that no longer appear in `dev`'s history
+(history was rewritten around #597 on 2026-12-10), so presence was checked by
+file, not by ancestry. None of the four is behind a flag. Nothing merged is
+undeployed; nothing was deployed.
+
+**B3. Calls and prompt sizes per save, measured without spending.**
+`tools/eval/cohort-cost.ts` runs the eight wow personas (157 saves, 3 Korean,
+5 English) through the production path on the fake model, with the save
+reaction on. Beside each fake answer, the production OpenAI provider for the
+configured route built the exact request it would have sent, which was
+captured and never sent (fetch throws; no key). Input tokens are estimated
+from characters (Hangul about one token a character, other text about four
+characters a token).
+
+| Operation | Model | Calls per save | Mean input chars | Mean input tokens (est.) | Output cap |
+| --- | --- | --- | --- | --- | --- |
+| save reaction | terra | 1.46 | 7,640 | 2,079 | 400 |
+| signal extraction | terra | 1.08 | 5,820 | 1,531 | 8,192 |
+| signal match judgement | terra | 0.34 | 2,102 | 557 | 8,192 |
+| top-of-mind synthesis | sol | 3 per reading | 16,207 | 4,326 | 8,192 |
+| top-of-mind judge | sol | 2 per reading | 5,655 | 1,626 | 1,600 |
+| top-of-mind review | sol | 1 per reading | 4,952 | 1,332 | 2,400 |
+| hunch | sol | 1 per person | 5,452 | 1,428 | 8,192 |
+| embedding | — | 2.41 | — | — | — |
+
+Output tokens are not measured by a fake run. Assumed, including reasoning:
+reaction 300, extraction 800, match 300, synthesis 3,000, judge 800, review
+800, hunch 600. Unit costs: a save about $0.012; a reading (3 synthesis, 2
+judge, 1 review) about $0.149. Automatic readings shift at most once a day
+(`TOP_OF_MIND_MIN_SHIFT_HOURS`), so the week assumes 6.
+
+Agents not built yet, estimated by analogy: tonight's line about $0.006 a
+night (terra, about 4,000 in, 400 out); the week reading about $0.30 (two
+readings' worth, larger input); a pod line about $0.01 a pod; a step about
+$0.0055 a week; transcription about $1 per recorded hour (OpenAI lists
+$0.017 a minute for its transcription model; WAKA's audio route is
+OpenRouter, rate not checked).
+
+Per student: the week (30 saves, 6 nights, 6 readings, hunch, the week
+reading, pod share) about 142 calls and **$1.60**; each later week about
+**$0.19**. Cohort of 150: **about $240 for the week, about $125 a month
+after.** Rate uncertainty: one listing shows OpenAI's own gpt-6.1-sol rate as
+$12 / $60; at that rate the week is about $1,140 and a month about $610.
+Confirm the billed rate on the OpenAI invoice before setting ruling 4.
+The `## Budget` table above carries this.
+
+**B4.** `scripts/weekly-seen-report.ts --group <uuid>` reads only that
+group's current members on every row (verdicts, question, holdout, first
+true, twins, no's, arrivals, doors); the verdict table has a *Knew / new*
+column that says "not asked yet" until D1 adds `feedback.novelty`.
+`seen-evaluation.db.test.ts` 4/4 with a new group test (mixed Korean and
+English save; its words never reach the report); `seen-evaluation.test.ts`
+10/10; API typecheck clean.
+
+**Gate B.** Criterion: the four numbers, the deploy state and the cost table
+are in the Log. Measured: deploy state and cost table in; the four
+production numbers not yet. Verdict: **open, waiting on the founder's
+`cohort-baseline.ts` output.**
