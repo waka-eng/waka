@@ -24,6 +24,15 @@ export const feedbackValueValues = ["true", "partly", "not_true"] as const;
 export type FeedbackValue = (typeof feedbackValueValues)[number];
 export const feedbackValueEnum = pgEnum("feedback_value", feedbackValueValues);
 
+/**
+ * "I knew this" / "I hadn't seen this" (goal `the-week-comes-home`, ruling 5),
+ * asked only after True or Partly: a reading that was right AND new is the
+ * one worth more than a mirror.
+ */
+export const feedbackNoveltyValues = ["knew", "new"] as const;
+export type FeedbackNovelty = (typeof feedbackNoveltyValues)[number];
+export const feedbackNoveltyEnum = pgEnum("feedback_novelty", feedbackNoveltyValues);
+
 export const feedback = pgTable(
   "feedback",
   {
@@ -45,11 +54,14 @@ export const feedback = pgTable(
     value: feedbackValueEnum("value").notNull(),
     /** The correction itself, when the reader bothered to write one. */
     correctionText: text("correction_text"),
+    /** Only on a True or Partly verdict; null when not asked or not answered. */
+    novelty: feedbackNoveltyEnum("novelty"),
 
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => ({
     targetRevisionPositive: check("feedback_target_revision_positive", sql`${table.targetRevision} > 0`),
+    noveltyAfterAgreement: check("feedback_novelty_after_agreement", sql`${table.novelty} IS NULL OR ${table.value} IN ('true', 'partly')`),
     profileTargetIdx: index("feedback_profile_target_idx").on(
       table.profileId,
       table.targetType,

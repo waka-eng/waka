@@ -34,6 +34,7 @@ import {
   type FeedbackValue,
 } from "../db/index.js";
 import { resolveContestedPairs } from "../lib/contested-pairs.js";
+import { cohortsAvailable } from "../lib/cohorts.js";
 import { getDb } from "../lib/db.js";
 import { requireAuth, type AuthEnv } from "../lib/middleware.js";
 import { loadProfileTarget, resolveProfileScope } from "./signals.js";
@@ -113,6 +114,7 @@ export interface FeedbackRecord {
   correctionText: string | null;
   createdAt: string;
   targetRevision?: string | null;
+  novelty: "knew" | "new" | null;
 }
 
 export interface CreateFeedbackInput {
@@ -137,6 +139,22 @@ export interface FeedbackRouteDependencies {
   createFeedback?: (db: WakaDb, input: CreateFeedbackInput) => Promise<FeedbackRecord | null>;
   listFeedback?: (db: WakaDb, input: ListFeedbackInput) => Promise<FeedbackRecord[]>;
   loadProfile?: typeof loadProfileTarget;
+  /** `WAKA_COHORTS`: the novelty answer is a cohort question (ruling 5). */
+  cohortsAvailable?: () => boolean;
+}
+
+const noveltySchema = z.object({ novelty: z.enum(["knew", "new"]) }).strict();
+
+/**
+ * "I knew this" / "I hadn't seen this", on the reader's own True or Partly
+ * verdict. Anything else (another person's verdict, a Not true, an unknown
+ * id) is the same 404.
+ */
+export async function setFeedbackNovelty(db: WakaDb, input: { feedbackId: string; profileId: string; novelty: "knew" | "new" }): Promise<FeedbackRecord | null> {
+  const [row] = await db.update(feedback).set({ novelty: input.novelty })
+    .where(and(eq(feedback.id, input.feedbackId), eq(feedback.profileId, input.profileId), sql`${feedback.value} IN ('true', 'partly')`))
+    .returning();
+  return row ? serializeFeedback(row) : null;
 }
 
 function serializeFeedback(row: Feedback): FeedbackRecord {
@@ -149,6 +167,7 @@ function serializeFeedback(row: Feedback): FeedbackRecord {
     correctionText: row.correctionText,
     createdAt: row.createdAt.toISOString(),
     targetRevision: row.targetRevision?.toString() ?? null,
+    novelty: row.novelty ?? null,
   };
 }
 
@@ -392,6 +411,18 @@ export function createFeedbackRoutes(
     }
 
     return c.json({ feedback: row }, 201);
+  });
+
+  routes.put("/:id/novelty", async (c) => {
+    if (!(deps.cohortsAvailable ?? cohortsAvailable)()) return c.json({ error: "Not found" }, 404);
+    const id = c.req.param("id");
+    if (!z.string().uuid().safeParse(id).success) return c.json({ error: "Not found" }, 404);
+    let raw: unknown;
+    try { raw = await c.req.json(); } catch { return c.json({ error: "Request body must be valid JSON" }, 400); }
+    const body = noveltySchema.safeParse(raw);
+    if (!body.success) return c.json({ error: "Invalid novelty", details: validationDetails(body.error) }, 400);
+    const row = await setFeedbackNovelty(getDatabase(), { feedbackId: id, profileId: c.get("session").profile.id, novelty: body.data.novelty });
+    return row ? c.json({ feedback: row }) : c.json({ error: "Not found" }, 404);
   });
 
   routes.get("/", async (c) => {

@@ -38,6 +38,7 @@ const feedbackRecord: FeedbackRecord = {
   targetType: "top_of_mind_entry",
   targetId,
   value: "partly",
+  novelty: null,
   correctionText: "This is close, but the motive is more about agency.",
   createdAt: "2026-08-12T20:00:00.000Z",
 };
