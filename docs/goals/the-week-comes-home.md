@@ -1,6 +1,6 @@
 # Goal: the week comes home
 
-Status: proposed (2026-12-23) — the founder's direction the same day: WAKA is for education; 150 SNUTI students arrive in about a month; "I don't want this moment to just be lost ... saving things makes them make better decisions in Korea, find their people in Korea"; "we need to support Korean super well." Nothing started. Seven founder rulings are needed in week 1 (below).
+Status: proposed (2026-12-23) — the founder's direction the same day: WAKA is for education; 150 SNUTI students arrive in about a month; "I don't want this moment to just be lost ... saving things makes them make better decisions in Korea, find their people in Korea"; "we need to support Korean super well." Nothing started. Eight founder rulings are needed in week 1 (below).
 Branch: a new branch from `dev` when week 1 starts.
 Owner: the founder decides what crosses between students, what counts as the week coming home, and the budget; the coding agent builds and measures.
 Follows: `a-room-you-can-trust.md` (its write-path rules stand), `wow-insights.md` and `insight-you-feel-seen-by.md` (the reader and harness are reused), `native-capture.md` (paused; this goal takes only the incoming-share slice), `principles-as-context.md` (halted; not reopened). Contrast readers and bringing back the right save at the right time are the next goal, written once the cohort is home and fed by what it kept.
@@ -45,6 +45,30 @@ three, nothing after the week has material to work with. These bind Phases 2,
 | **Easy (쉽다)** | A screenshot is kept in two taps. No folder, no tag, no moment to pick: the moment is filled in from the week's schedule by the clock, changeable in one tap. A save made on bad venue wifi waits on the phone and sends itself later. Each evening, today's screenshots can be brought in at once. | Screenshot to kept in under five seconds; a save made offline arrives without the student doing anything; ten screenshots imported in one go. |
 | **Fun (재밌다)** | The creature answers in a line, and the names of classmates who kept the same moment appear. A moment visibly fills as the cohort saves into it. The fun is people and the creature; never points, counts or streaks. | Shown the Saved bubble cold, four of five students tap through to see who else kept it. |
 | **Rewarding (보람차다)** | Each night of the week, one line: what today's saves say about you, with the saves behind it. Then the week read back at home, then the pod. A save visibly becomes something. | Four of five students, asked the next morning, say they would save again today; the nightly line is marked True or Partly by at least 60%. |
+
+## Where the weight goes
+
+The founder, 2026-12-23: "my strength is in building data agents and infra, but
+worried this is becoming too consumer product focused."
+
+The worry is right about where the risk is. A phone app that has to be fun can
+absorb any amount of work, and it is not what is hard to copy. What is hard to
+copy is governed data about many people and agents that can be trusted to work
+on it. So:
+
+8. **The student app is a thin client.** *Proposed:* it does as little as
+   passes the easy, fun, rewarding bar, on the note page and composer that
+   exist. No new world, no new creature work. The weight goes below it.
+
+| Layer | What it is | Weight |
+| --- | --- | --- |
+| **Client** | Save, the moment's note, Back to you, Cohort. Replaceable: a save may also arrive from the share sheet, a personal key, or an outside agent over MCP. | as little as passes the bar |
+| **Governed data** | Cohort, moments, per-save visibility, consent, erasure, and the provenance of every reading and every pod. Who read whose memory is already logged (`consultations`). | most |
+| **Agents** | The reader (the nightly line, the week), who-else, the pod former, the step setter. Each proposes and a person decides. Every proposal carries its trace: which saves, which rule, which model (`decision_trace`, reserved in `GLOSSARY.md`). | most |
+| **Organizer console** | The schedule and its moments, who has joined and consented, pod review, and counts-only reporting. | new, small |
+
+The second program to use this will not be run by the founder. It will need the
+three lower rows and can bring its own client.
 
 ## Notes during a talk
 
@@ -130,8 +154,8 @@ has Korean personas.
 
 ## Founder rulings needed in week 1
 
-Defaults proposed; the founder's word replaces them here first. Ruling 7 is
-with the notes section above.
+Defaults proposed; the founder's word replaces them here first. Rulings 7 and 8
+are with the sections above.
 
 1. **What the cohort can see.** *Proposed:* a save is private unless its owner
    puts it in the cohort, per save. Cohort-visible saves show to cohort members
@@ -192,7 +216,8 @@ count.
 `KEPT_STAY_MS`; a student who kept it privately is never named and never
 selected by the query.
 
-**Phase 4. The phone surface.** Three places: **Save** (one field, camera,
+**Phase 4. The thin client.** Phone-first, built from the existing note page
+and composer (ruling 8). Three places: **Save** (one field, camera,
 microphone, paste, the moment picker), **Back to you** (the line, the reading
 with its two questions), **Cohort** (moments, saves, people).
 *Gate:* the founder exercises every control on their own phone in Korean
@@ -203,6 +228,13 @@ back in under a minute on mobile data; text reflows at 200%.
 phone surface; reason 4 if ruling 7 is yes, resolved after each talk rather
 than live.
 *Gate:* the gates in that section.
+
+**Phase 4c. The organizer console.** For the founder as organizer: enter the
+week's schedule as moments; see who has joined and consented; later, review
+proposed pods with each one's trace. Counts only, never a student's words
+unless that student made them cohort-visible.
+*Gate:* the founder sets up the January schedule and reads join and consent
+status without a database query.
 
 **Phase 5. Saving from the share sheet.** The iOS Shortcut "Save to WAKA" on a
 personal API key first; the Share Extension (mobile plan M4.2–M4.4) when
@@ -242,7 +274,8 @@ saves it came from, answerable with the two questions.
 **Phase 9. Pods.** Within ten days of landing. Version one is deliberately
 plain: for students who opted in, group by shared moments kept and by nearness
 of their cohort-visible saves, sizes four to six, same city where known. The
-founder reviews every pod. Each pod opens with its one line and a first thing
+founder reviews every pod in the console, with its trace: the moments and
+visible saves it rests on. Each pod opens with its one line and a first thing
 to do together. A script and a review are acceptable for this cohort; the
 gate, not the automation, is what matters.
 
@@ -290,4 +323,4 @@ generation doc.
 
 ### 2026-12-23 — drafted
 
-From the audit of `dev` at `64baa3a`. Not started; rulings 1–7 open.
+From the audit of `dev` at `64baa3a`. Not started; rulings 1–8 open.
