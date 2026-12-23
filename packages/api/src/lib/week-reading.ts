@@ -55,15 +55,28 @@ export async function weekSaves(db: Pick<Db, 'select'>, profileId: string, group
 
 export type WeekReadingOutcome = 'written' | 'current' | 'too_few' | 'unavailable';
 
-export async function writeWeekReading(db: Db, provider: Pick<ModelProvider, 'writeHunch' | 'writeWeekReading'>, input: { profileId: string; groupId: string }): Promise<WeekReadingOutcome> {
-  const write = provider.writeWeekReading ?? provider.writeHunch;
-  if (!write) return 'unavailable';
+/** Whether a week reading would be written now, with no model call: what the
+ * route answers at once, before it asks the queue for one. */
+export async function weekReadingDue(db: Db, input: { profileId: string; groupId: string }): Promise<'too_few' | 'current' | 'due'> {
   const saves = await weekSaves(db, input.profileId, input.groupId);
+  return dueFor(db, input, saves);
+}
+
+async function dueFor(db: Db, input: { profileId: string; groupId: string }, saves: Awaited<ReturnType<typeof weekSaves>>): Promise<'too_few' | 'current' | 'due'> {
   if (saves.length < WEEK_READING_MIN_SAVES) return 'too_few';
   const [latest] = await db.select({ writtenAt: weekReadings.writtenAt }).from(weekReadings)
     .where(and(eq(weekReadings.groupId, input.groupId), eq(weekReadings.profileId, input.profileId)))
     .orderBy(desc(weekReadings.writtenAt)).limit(1);
-  if (latest && latest.writtenAt >= saves[0]!.createdAt) return 'current';
+  return latest && latest.writtenAt >= saves[0]!.createdAt ? 'current' : 'due';
+}
+
+/** The model call: run only by the queue's drain (`write_week_reading`), where the per-account budget counts it. */
+export async function writeWeekReading(db: Db, provider: Pick<ModelProvider, 'writeHunch' | 'writeWeekReading'>, input: { profileId: string; groupId: string }): Promise<WeekReadingOutcome> {
+  const write = provider.writeWeekReading ?? provider.writeHunch;
+  if (!write) return 'unavailable';
+  const saves = await weekSaves(db, input.profileId, input.groupId);
+  const due = await dueFor(db, input, saves);
+  if (due !== 'due') return due;
   const [profile] = await db.select({ locale: profiles.preferredLocale }).from(profiles).where(eq(profiles.id, input.profileId)).limit(1);
   const request: HunchInput = {
     preferredLocale: isSupportedLocale(profile?.locale) ? profile!.locale as HunchInput['preferredLocale'] : 'ko-KR',

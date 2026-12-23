@@ -104,8 +104,10 @@ export function answerPodStep(groupId: string, answer: "done" | "not_for_me"): P
 }
 
 /** The organizer's: a step for every approved pod that has none. */
-export function writePodSteps(groupId: string): Promise<{ written: number; skipped: number }> {
-  return postJson<{ written: number; skipped: number }>(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-steps`), {}, "Could not write the steps");
+/** Asks for a step for every approved pod that has none; `asked` is how
+ * many. The queue writes them; each pod sees its step on its page. */
+export function writePodSteps(groupId: string): Promise<{ asked: number }> {
+  return postJson<{ asked: number }>(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-steps`), {}, "Could not write the steps");
 }
 
 /** My yes to a pod, and my pod once the organizer approved it. */
@@ -217,7 +219,8 @@ export interface ApiWeekReading {
   /** Saves kept since it was written: a newer one can be asked for. */
   newer: boolean;
 }
-export type ApiWeekOutcome = "written" | "current" | "too_few" | "unavailable";
+/** `asked`: the queue writes it; the reading lands on a later read. */
+export type ApiWeekOutcome = "asked" | "current" | "too_few" | "unavailable";
 
 export function readWeekReading(groupId: string, signal?: AbortSignal): Promise<ApiWeekReading | null> {
   return getJson<{ reading: ApiWeekReading | null }>(apiPath(`/groups/${encodeURIComponent(groupId)}/week-reading`), "Could not read the week", signal).then((r) => r.reading);

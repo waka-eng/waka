@@ -57,7 +57,16 @@ export async function podStepInput(db: Db, cohortId: string, members: string[]):
   return { preferredLocale: english ? 'en-US' : 'ko-KR', saves };
 }
 
-/** Writes a step for every approved pod under the cohort that has none. */
+/** How many approved pods under the cohort have no step yet: no model call. */
+export async function podsWithoutStep(db: Db, cohortId: string): Promise<number> {
+  const pods = await podsUnder(db, cohortId);
+  if (!pods.size) return 0;
+  const have = await db.select({ id: podSteps.podGroupId }).from(podSteps).where(inArray(podSteps.podGroupId, [...pods.keys()]));
+  return pods.size - have.length;
+}
+
+/** Writes a step for every approved pod under the cohort that has none. The
+ * model call: run only by the queue's drain (`write_pod_steps`). */
 export async function writePodSteps(db: Db, provider: Pick<ModelProvider, 'writePodStep'>, cohortId: string): Promise<{ written: number; skipped: number }> {
   if (!provider.writePodStep) return { written: 0, skipped: 0 };
   const pods = await podsUnder(db, cohortId);
