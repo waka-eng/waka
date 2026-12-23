@@ -14,10 +14,14 @@ truth, and this section is its summary.
   using that memory. Existing agent-profile stacks remain isolated and retained;
   new agent-profile creation and product selection/management are retired.
 - **inspiration** (layer 1) — a raw capture: text, a link, an image. Editable,
-  deletable, and never distilled in place. Never leaves its account.
+  deletable, and never distilled in place. Private to its account unless its
+  owner puts that one save in a group they belong to (`group_inspirations`,
+  per save, never automatic; goal `the-week-comes-home`, 2026-12-23). Then
+  members of that group see it with the saver's name, and nobody else does.
 - **signal** (layer 2) — an evidence-backed pattern WAKA derives, citing
-  inspirations as evidence (M:N). The **only** thing that can be shared to a
-  group; a share exposes the statement, never the evidence.
+  inspirations as evidence (M:N). A signal's **evidence never crosses an
+  account**, whatever its saves' group placement: a shared statement never
+  ships the spans behind it.
 - **top of mind** (layer 3) — one versioned artifact per profile and per group,
   made of typed entries that cite signals.
 - **principle** (layer 4) — a reusable guide derived from supported signals and

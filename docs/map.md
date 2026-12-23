@@ -222,6 +222,10 @@ This is what actually happens, in file order. Every hop below was read.
     before suspecting the pipeline.
 
 **Rooms are gone from the product and from the engine; their data is kept.**
+Cohorts (goal `the-week-comes-home`, 2026-12-23, behind `WAKA_COHORTS=1`)
+reuse the group tables as `groups.kind = 'cohort'` and `'pod'` and bring back
+only the membership and join doors, never the room UI or the room engine;
+everything below about the retired engine still holds.
 Rooms were removed on 2026-10-12 and the last room route (`/api/groups`) was
 unmounted on 2026-10-15; with them went the signal-share route, the group
 field route and every web surface for rooms. The room engine was retired on

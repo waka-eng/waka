@@ -3,12 +3,12 @@
 Every name in WAKA follows this document. A new concept gets its row here
 before it gets a name anywhere else.
 
-> **Language ruling (founder, 2026-08-22): the product speaks English only.**
-> The original glossary carried the UI dialect in Korean (world-language +
-> plain line, from `docs/craft/revamp-stars-and-roots.md`); that brief remains
-> the source of the *world* — stars, roots, seasons, doors — but every line
-> the product prints is English now. The Korean original of this table lives
-> in the git history of this file.
+> **Language ruling: the product speaks English and Korean** (founder,
+> 2026-08-31, reversing the English-only ruling of 2026-08-22; see
+> `packages/web/src/lib/i18n/index.ts`). Every UI name below has an English
+> and a Korean form, and every new string ships in both catalogs in the same
+> diff (goal `the-week-comes-home`, 2026-12-23). The world's source remains
+> `docs/craft/revamp-stars-and-roots.md`: stars, roots, seasons, doors.
 
 ## Principles
 
@@ -48,7 +48,27 @@ before it gets a name anywhere else.
 | Ratified standing (per cited ground) | `citedSignals[].answered` (computed from feedback + locks, never stored) | **agreed light** | what you have answered holds full ink; what only WAKA thinks sits dim | Ratified provenance standing | **today** |
 | Activity narration (view of records) | `GET /api/weather` — told sentences derived from stored rows only | **the weather** | what the loop did, told as days — never a number, never a ping | Derived activity narration (no stored summaries) | **today** |
 | Suppression log surface | `weather.antechamber[]` — refused candidates + anchors | **the antechamber** | the dim place where what was read but not kept still stands | Suppression log view (delta surface) | **today** |
-| Decision attribution | `decision_trace` | **roots of a choice** | which memories this choice came from | Attribution / decision audit | reserved |
+| Decision attribution | `decision_trace` (jsonb: the save ids read, the rule or prompt version, the model, and for anything shown to another person proof that every input was visible to them) | **roots of a choice** · Why? / 왜? | which memories this choice came from | Attribution / decision audit | reserved; first used by the cohort agents (goal `the-week-comes-home`) |
+
+## Cohort vocabulary approved 2026-12-23 (goal `the-week-comes-home`)
+
+Planned names for a program cohort, its moments and what follows the week.
+None is shipped yet; everything below sits behind `WAKA_COHORTS=1` when it
+lands. UI names are given in English and Korean; the founder may replace the
+Korean word for a cohort.
+
+| Concept | Data or API name | UI (en / ko) | Plain line | Status |
+| --- | --- | --- | --- | --- |
+| The students of one program, joined by one link | `groups.kind = 'cohort'` (a kind of group, not a new table) | Cohort / 코호트 | the people who lived the same week | planned |
+| One talk, visit or coffee chat of the week, with a time window | `group_moments` | Moment / 순간 | the talk or visit this was kept during | planned |
+| One save its owner put in their cohort | `group_inspirations` (per save, optional `group_moment_id`). **Not** `inspirations.visibility = 'public'`, a room-era flag no surface reads | In the cohort / 함께 보기 | your classmates see this one, with your name | planned |
+| A student's consent to the cohort's notice | `group_consents` (notice version, locale, accepted, withdrawn) | Join / 참여하기 | what is kept, who sees what, how to leave and erase | planned |
+| A talk's notes | `notes` — never an inspiration, never read by derivation, embeddings or any prompt | Note / 노트 | your notes from this talk, for you | planned |
+| A line of a note marked as moving | `inspiration_note_origins` — the mark *is* an inspiration, with its origin | Marked / 표시함 | this line moved you | planned |
+| A small group that meets in Korea after the week | `groups.kind = 'pod'`, `parent_group_id` → its cohort; made only by approving a proposal | Pod / 팟 | a few people who kept the same things | planned |
+| A proposed pod, before a person approves it | `pod_proposals` (members, one line, `decision_trace`) | (organizer console only) | a suggestion the organizer reviews | planned |
+| One small challenge a week | `steps` | A step / 한 걸음 · Done / 했어요 · Not for me / 나랑은 안 맞아요 | one thing to do this week, from what you kept | planned |
+| Whether a reading told the person something new | `feedback.novelty` (`knew`, `new`), asked only after True or Partly | I knew this / 알고 있었어요 · I hadn't seen this / 몰랐어요 | was this new to you | planned |
 
 ## Personal capture vocabulary approved 2026 10 02
 

@@ -1276,6 +1276,11 @@ need separate handling; these projections do not certify that work complete.
 
 ### 5. The group's top of mind — retired
 
+Cohorts (goal `the-week-comes-home`) do not revive it. Nothing writes on a
+cohort's behalf: the cohort agents (tonight's line, the week, the pod line,
+the step) each read one student's own saves, or members' cohort-visible saves
+only, and propose to a person. They will be documented here when they land.
+
 Rooms left the product on 2026-10-15 and their engine on 2026-10-17
 (phase 1 of the retirement: code only, no migration). `refreshTopOfMindForGroup`,
 the room derivation pass (`deriveIntoProfileId`), room principles and room

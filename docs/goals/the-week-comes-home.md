@@ -1,6 +1,6 @@
 # Goal: the week comes home
 
-Status: proposed (2026-12-23) — the founder's direction the same day: WAKA is for education; 150 SNUTI students arrive in about a month; "I don't want this moment to just be lost ... saving things makes them make better decisions in Korea, find their people in Korea"; "we need to support Korean super well." Nothing started. Eight founder rulings are needed in week 1 (below).
+Status: in progress (2026-12-23) — task group A (names and canon) open as a pull request; rulings 1–8 still at their defaults. Proposed the same day from the founder's direction: WAKA is for education; 150 SNUTI students arrive in about a month; "I don't want this moment to just be lost ... saving things makes them make better decisions in Korea, find their people in Korea"; "we need to support Korean super well." Nothing started. Eight founder rulings are needed in week 1 (below).
 Branch: `goal/the-week-comes-home-<task group>` — one branch and one pull request per task group in the plan (A to I), each cut from `dev`.
 Plan: [`docs/plans/2026-12-23-the-week-comes-home-plan.md`](../plans/2026-12-23-the-week-comes-home-plan.md) — how and in what order; this file owns what, why and the gates.
 Owner: the founder decides what crosses between students, what counts as the week coming home, and the budget; the coding agent builds and measures.
@@ -337,3 +337,38 @@ stops.
 ### 2026-12-23 — drafted
 
 From the audit of `dev` at `64baa3a`. Not started; rulings 1–8 open.
+
+### 2026-12-23 — task group A: names and canon (docs only)
+
+**A1, what `visibility = 'public'` exposes today** (read on `dev` at
+`d69c360e`):
+
+- `GET /api/public/profiles/:handle` (`routes/public-profiles.ts`, the
+  `/@handle` page) serves display identity and, when opted in, the top of
+  mind's entries. It never serves an inspiration, a signal or an id, whatever
+  `visibility` says. So a cohort save cannot leak to `/@handle` through this
+  column.
+- The column's own definition (`db/schema-inspirations.ts`) says `public`
+  means "the rooms this profile's account belongs to". Nothing that crosses
+  an account reads it now, because rooms are unmounted. The only reader left
+  is the embedding indexer, which builds a second `public`-scope vector
+  (`embedding-index-operator.ts`, `inspiration-embeddings.ts`). Capture
+  refuses `public` for a write into someone else's profile
+  (`visibilityForCapture`).
+- **Verdict:** cohort visibility must not ride on it. If it did, any save a
+  person marked `public` in the room era would appear in every cohort they
+  later join, without a fresh choice, and ruling 1 ("per save, nothing
+  automatic") would be broken on day one. Cohort placement gets its own
+  per-save row, `group_inspirations`, and `visibility` is left untouched.
+
+**A2, canon:** `AGENTS.md` (layer 1 may be shown to members of a group its
+owner put it in; evidence never crosses), `docs/data-model.md` (the visibility
+note, sharing rules 1, 5, 6, 7), `GLOSSARY.md` (the language ruling corrected
+to English and Korean, the cohort vocabulary table, `decision_trace`
+defined), `README.md` (English and Korean), `docs/map.md` (cohorts reuse the
+group tables, not the room UI or engine), `docs/generation.md` §5 (cohorts do
+not revive the group's top of mind), and `GOAL.md` (now a pointer to this
+goal).
+
+**Gate A.** Criterion: the docs pull request merges with the `goal-index`
+and `generation-doc` tests green.
