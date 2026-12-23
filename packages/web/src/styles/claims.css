@@ -2232,6 +2232,17 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-back-reading-row { display: flex; flex-wrap: wrap; gap: var(--sp-16); }
 .waka-back-act { all: unset; cursor: pointer; color: var(--ink-soft); }
 .waka-back-act:focus-visible, .waka-back-act:hover { color: var(--ink); text-shadow: var(--glow-quiet); }
+.waka-cohort-place { display: grid; gap: var(--sp-24); }
+.waka-cohort-moments { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-12); }
+.waka-cohort-moment { all: unset; cursor: pointer; color: var(--ink-soft); }
+.waka-cohort-moment[aria-expanded="true"] { color: var(--ink); text-shadow: var(--glow-quiet); }
+.waka-cohort-opened { display: grid; gap: var(--sp-16); padding-top: var(--sp-12); }
+.waka-cohort-saves { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-12); }
+.waka-cohort-save-words { margin: 0; color: var(--ink); }
+.waka-cohort-saver { color: var(--muted); font-size: var(--t-ui); }
+.waka-week-places { display: flex; gap: var(--sp-16); }
+.waka-week-place { all: unset; cursor: pointer; color: var(--muted); }
+.waka-week-place[aria-pressed="true"] { color: var(--ink); text-shadow: var(--glow-quiet); }
 .waka-became-theme--emerging { opacity: 0.72; }
 
 .waka-over-retry,

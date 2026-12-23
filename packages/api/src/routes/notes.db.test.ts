@@ -8,7 +8,8 @@
  * the database is searched for it, so no derivation job, embedding input,
  * prompt or save can be holding it. Notes are their writer's only, a talk is
  * writable only by someone in its cohort, agents are turned away, and with
- * the flag off the door is not there. Export is the note as Markdown.
+ * the flag off the door is not there. Export is the note as Markdown. A
+ * mark is private unless put in the cohort (ruling 1), then under its talk.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): the session is injected through the
  * route's `authMiddleware` dependency and the flag through `available`,
@@ -155,4 +156,15 @@ it('a note is its writer\'s only; a talk outside my cohort is not there; agents 
   expect((await call(writer, 'POST', `/${note.id}/marks`, { lineStart: 1, lineEnd: 1 })).status).toBe(404);
   const [kept] = await t.sql`SELECT count(*)::int AS n FROM inspiration_note_origins WHERE note_id = ${note.id}`;
   expect(kept!.n).toBe(0);
+});
+
+it('a mark is private unless put in the cohort, and then it sits under the note\'s talk', async () => {
+  const student = await seedPerson();
+  const momentId = await seedCohort([student]);
+  const { note } = await (await call(student, 'PUT', `/moment/${momentId}`, { text: NOTE })).json() as { note: { id: string } };
+  const quiet = await (await call(student, 'POST', `/${note.id}/marks`, { lineStart: 0, lineEnd: 0 })).json() as { inspirationId: string; inCohort: boolean };
+  const shared = await (await call(student, 'POST', `/${note.id}/marks`, { lineStart: 1, lineEnd: 1, inCohort: true })).json() as { inspirationId: string; inCohort: boolean };
+  expect([quiet.inCohort, shared.inCohort]).toEqual([false, true]);
+  const rows = await t.sql`SELECT inspiration_id, group_moment_id FROM group_inspirations WHERE profile_id = ${student.profileId}`;
+  expect(rows.map((row) => [row.inspiration_id, row.group_moment_id])).toEqual([[shared.inspirationId, momentId]]);
 });

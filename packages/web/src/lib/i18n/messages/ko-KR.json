@@ -971,5 +971,16 @@
   "backNotMe": "저랑은 달라요",
   "backKnew": "알던 거예요",
   "backNew": "처음 알았어요",
-  "backNext": "다른 것도 보기"
+  "backNext": "다른 것도 보기",
+  "cohortAfterMine": "내가 저장한 줄",
+  "cohortClassmatesKept": "같은 기수가 저장한 것",
+  "cohortMineIn": "기수에 둔 내 것",
+  "cohortTakeOut": "기수에서 빼기",
+  "cohortOnlyTheTime": "그 순간만",
+  "cohortPeople": "사람들",
+  "cohortLeave": "기수 나가기",
+  "cohortLeaveConfirm": "나가고 내 저장도 빼기",
+  "weekPlaceSave": "저장",
+  "weekPlaceBack": "나에게 돌아온 것",
+  "weekPlaceCohort": "기수"
 }

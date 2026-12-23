@@ -55,3 +55,34 @@ export function placeInCohort(inspirationId: string, groupId: string, momentId: 
   return requestVoid(apiPath(`/inspirations/${encodeURIComponent(inspirationId)}/groups/${encodeURIComponent(groupId)}`), "PUT",
     momentId ? { momentId } : {}, "Could not put it in the cohort", signal);
 }
+
+export interface ApiCohortPerson { profileId: string; name: string; hue: number; organizer: boolean; me: boolean }
+
+/** The cohort's people (task E4): names and hues, never a count. */
+export async function listCohortPeople(groupId: string, signal?: AbortSignal): Promise<ApiCohortPerson[]> {
+  return (await getJson<{ people: ApiCohortPerson[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/people`), "Could not read the cohort", signal)).people;
+}
+
+export interface ApiCohortSave { inspirationId: string; text: string; saver: { profileId: string; name: string }; momentId: string | null; savedAt: string; mine: boolean }
+
+/** The saves their owners put in the cohort, under one talk. */
+export async function listCohortSaves(groupId: string, momentId: string, signal?: AbortSignal): Promise<ApiCohortSave[]> {
+  return (await getJson<{ saves: ApiCohortSave[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/field?moment=${encodeURIComponent(momentId)}`), "Could not read the cohort", signal)).saves;
+}
+
+export interface ApiCohortAfter { ended: boolean; mine: Array<{ inspirationId: string; text: string; alsoBy: ApiWhoElsePerson[] }>; others: ApiCohortSave[] }
+
+/** After a talk: my marks with who else kept the same, and the classmates' saves under it. */
+export async function readCohortAfter(groupId: string, momentId: string, signal?: AbortSignal): Promise<ApiCohortAfter> {
+  return getJson<ApiCohortAfter>(apiPath(`/groups/${encodeURIComponent(groupId)}/moments/${encodeURIComponent(momentId)}/after`), "Could not read the talk", signal);
+}
+
+/** Take one of my saves out of the cohort; it stays mine. Works with the flag off. */
+export function takeOutOfCohort(inspirationId: string, groupId: string): Promise<void> {
+  return requestVoid(apiPath(`/inspirations/${encodeURIComponent(inspirationId)}/groups/${encodeURIComponent(groupId)}`), "DELETE", undefined, "Could not take it out");
+}
+
+/** Leave: the seat, the consent and every save in the cohort go. Works with the flag off. */
+export function leaveCohort(groupId: string): Promise<void> {
+  return requestVoid(apiPath(`/groups/${encodeURIComponent(groupId)}/leave`), "POST", {}, "Could not leave");
+}

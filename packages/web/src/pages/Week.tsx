@@ -14,11 +14,16 @@
  *
  * After a save kept in the cohort, the classmates who kept the same thing
  * are looked for while "Saved" stands (`KEPT_STAY_MS`), and named.
+ *
+ * Three places and nothing else: Save (with the talk's note), Back to you
+ * (`BackToYou`: what the last save became, who else, the reading; "Saved"
+ * gives way to it), and the Cohort (`CohortPlace`).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
 
 import { BackToYou } from "../components/BackToYou";
+import { CohortPlace } from "../components/CohortPlace";
 import { MomentNote } from "../components/MomentNote";
 import { WhoElse } from "../components/WhoElse";
 import { getWhoElse, listCohortMoments, listMyCohorts, type ApiCohortMoment, type ApiWhoElsePerson } from "../lib/api/cohorts";
@@ -51,6 +56,7 @@ export default function Week() {
   const [waiting, setWaiting] = useState(false);
   const [saved, setSaved] = useState<{ at: number; people: ApiWhoElsePerson[] } | null>(null);
   const [lastSaveId, setLastSaveId] = useState<string | null>(null);
+  const [place, setPlace] = useState<"save" | "back" | "cohort">("save");
   const field = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -137,46 +143,55 @@ export default function Week() {
 
   return (
     <main className="waka-phone-week" lang={locale === "ko-KR" ? "ko" : "en"}>
-      <textarea ref={field} className="field-input waka-phone-week-field" value={text} rows={5} lang={textLang(text)}
-        placeholder={say("weekPlaceholder")} aria-label={say("weekPlaceholder")}
-        onChange={(event) => setText(event.target.value)}
-        onPaste={(event) => {
-          const pasted = Array.from(event.clipboardData?.files ?? []).filter((file) => file.type.startsWith("image/"));
-          if (pasted.length) { event.preventDefault(); setPictures((current) => [...current, ...pasted]); }
-        }} />
-      {pictures.length ? <p className="waka-phone-week-note" data-pictures>{pictures.map((file) => file.name).join(", ")}</p> : null}
-      <div className="waka-phone-week-row">
-        <label className="waka-phone-week-pick" data-act="pictures">
-          {say("weekPictures")}
-          <input type="file" accept={PHOTO_ACCEPT} multiple hidden onChange={(event) => setPictures([...pictures, ...Array.from(event.target.files ?? [])])} />
+      <nav className="waka-week-places" aria-label={say("weekPlaceCohort")}>
+        {(["save", "back", "cohort"] as const).map((name) => (
+          <button key={name} type="button" className="waka-week-place" data-place={name} aria-pressed={place === name} onClick={() => setPlace(name)}>
+            {say(name === "save" ? "weekPlaceSave" : name === "back" ? "weekPlaceBack" : "weekPlaceCohort")}
+          </button>
+        ))}
+      </nav>
+      {place === "back" && scope ? <BackToYou scope={scope} locale={locale} lastSaveId={saved ? null : lastSaveId} /> : null}
+      {place === "cohort" ? <CohortPlace cohortId={seat.cohortId} moments={seat.moments} timezone={seat.timezone} locale={locale} onLeft={() => setSeat({ kind: "away" })} /> : null}
+      {place === "save" ? (<>
+        <textarea ref={field} className="field-input waka-phone-week-field" value={text} rows={5} lang={textLang(text)}
+          placeholder={say("weekPlaceholder")} aria-label={say("weekPlaceholder")}
+          onChange={(event) => setText(event.target.value)}
+          onPaste={(event) => {
+            const pasted = Array.from(event.clipboardData?.files ?? []).filter((file) => file.type.startsWith("image/"));
+            if (pasted.length) { event.preventDefault(); setPictures((current) => [...current, ...pasted]); }
+          }} />
+        {pictures.length ? <p className="waka-phone-week-note" data-pictures>{pictures.map((file) => file.name).join(", ")}</p> : null}
+        <div className="waka-phone-week-row">
+          <label className="waka-phone-week-pick" data-act="pictures">
+            {say("weekPictures")}
+            <input type="file" accept={PHOTO_ACCEPT} multiple hidden onChange={(event) => setPictures([...pictures, ...Array.from(event.target.files ?? [])])} />
+          </label>
+          <label className="waka-phone-week-pick" data-act="camera">
+            {say("weekCamera")}
+            <input type="file" accept={PHOTO_ACCEPT} capture="environment" hidden onChange={(event) => setPictures([...pictures, ...Array.from(event.target.files ?? [])])} />
+          </label>
+        </div>
+        <button type="button" className="waka-phone-week-moment" data-act="moment" aria-pressed={Boolean(moment)}
+          onClick={() => setMomentId(nextMoment(seat.moments, momentId, Date.now()))}>
+          {moment ? <span lang={textLang(moment.title)}>{moment.title} · {timeIn(Date.parse(moment.startsAt), seat.timezone, locale)}</span> : say("weekNoMoment")}
+        </button>
+        <label className="waka-phone-week-toggle">
+          <input type="checkbox" data-act="in-cohort" checked={inCohort} onChange={(event) => {
+            setInCohort(event.target.checked);
+            if (scope) writeProfileText(scope, "weekInCohort", event.target.checked ? "yes" : "no");
+          }} />
+          {say("weekInCohort")}
         </label>
-        <label className="waka-phone-week-pick" data-act="camera">
-          {say("weekCamera")}
-          <input type="file" accept={PHOTO_ACCEPT} capture="environment" hidden onChange={(event) => setPictures([...pictures, ...Array.from(event.target.files ?? [])])} />
-        </label>
-      </div>
-      <button type="button" className="waka-phone-week-moment" data-act="moment" aria-pressed={Boolean(moment)}
-        onClick={() => setMomentId(nextMoment(seat.moments, momentId, Date.now()))}>
-        {moment ? <span lang={textLang(moment.title)}>{moment.title} · {timeIn(Date.parse(moment.startsAt), seat.timezone, locale)}</span> : say("weekNoMoment")}
-      </button>
-      <label className="waka-phone-week-toggle">
-        <input type="checkbox" data-act="in-cohort" checked={inCohort} onChange={(event) => {
-          setInCohort(event.target.checked);
-          if (scope) writeProfileText(scope, "weekInCohort", event.target.checked ? "yes" : "no");
-        }} />
-        {say("weekInCohort")}
-      </label>
-      <button type="button" className="btn-primary btn-doorway" data-act="save" disabled={!ready} onClick={() => void keep()}>{say("weekSave")}</button>
-      {waiting ? <p className="waka-phone-week-note" data-waiting role="status">{say("weekWaiting")}</p> : null}
-      {saved ? (
-        <section className="waka-became" role="status" data-saved>
-          <p className="waka-became-line">{say("weekSaved")}</p>
-          <WhoElse people={saved.people} locale={locale} />
-        </section>
-      ) : null}
-      {moment && scope ? <MomentNote key={moment.id} scope={scope} momentId={moment.id} locale={locale} focus={moment.id === seat.landsIn} /> : null}
-      {/* While "Saved" stands it names who else; then it gives way to what the save became, which names them too. */}
-      {scope ? <BackToYou scope={scope} locale={locale} lastSaveId={saved ? null : lastSaveId} /> : null}
+        <button type="button" className="btn-primary btn-doorway" data-act="save" disabled={!ready} onClick={() => void keep()}>{say("weekSave")}</button>
+        {waiting ? <p className="waka-phone-week-note" data-waiting role="status">{say("weekWaiting")}</p> : null}
+        {saved ? (
+          <section className="waka-became" role="status" data-saved>
+            <p className="waka-became-line">{say("weekSaved")}</p>
+            <WhoElse people={saved.people} locale={locale} />
+          </section>
+        ) : null}
+        {moment && scope ? <MomentNote key={moment.id} scope={scope} momentId={moment.id} locale={locale} focus={moment.id === seat.landsIn} inCohort={inCohort} /> : null}
+      </>) : null}
     </main>
   );
 }

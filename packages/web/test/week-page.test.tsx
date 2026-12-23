@@ -10,7 +10,9 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6). HTTP only: `createInspiration` in
  * `lib/api`, in `lib/api/cohorts` the cohort list, the schedule, who-else
- * and the placement, and in `lib/api/notes` the note's read and write. `indexedDB` is `fake-indexeddb`; the outbox,
+ * and the placement (and, for the cohort place, its people and saves), in
+ * `lib/api/notes` the note's read and write, and `fetchTopOfMind` in
+ * `lib/api/top-of-mind`. `indexedDB` is `fake-indexeddb`; the outbox,
  * the draft store, membership and moment-by-the-clock are the real modules.
  * The session (`useAuth` in `lib/auth-context`) is injected, and
  * `lib/platform` says "not the native build" so drafts use the web format. Words mix Korean and English.
@@ -47,12 +49,18 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
     { id: 'm-2', title: 'Second talk: 두 번째', speaker: null, startsAt: '2027-01-24T13:00:00+09:00', endsAt: '2027-01-24T14:00:00+09:00' },
   ],
   getWhoElse: async () => net.who,
+  listCohortPeople: async () => [],
+  listCohortSaves: async () => [],
   placeInCohort: async (inspirationId: string, groupId: string, momentId: string | null) => {
     if (!net.up) throw new TypeError('Failed to fetch');
     net.placed.push([inspirationId, groupId, momentId]);
   },
 }));
 
+vi.mock('../src/lib/api/top-of-mind', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../src/lib/api/top-of-mind')>(),
+  fetchTopOfMind: async () => null,
+}));
 vi.mock('../src/lib/api/notes', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/notes')>(),
   readMomentNote: async () => null,
@@ -88,6 +96,18 @@ const type = async (value: string) => {
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
 };
+
+it('three places and nothing else: Save, Back to you, Cohort', async () => {
+  await open();
+  expect([...host.querySelectorAll('[data-place]')].map((b) => b.textContent)).toEqual(['저장', '나에게 돌아온 것', '기수']);
+  await act(async () => $<HTMLButtonElement>('[data-place="cohort"]')!.click());
+  expect($('[data-cohort-place]')).not.toBeNull();
+  expect($('[data-act="save"]')).toBeNull();
+  await act(async () => $<HTMLButtonElement>('[data-place="back"]')!.click());
+  expect($('[data-back-to-you]')).not.toBeNull();
+  await act(async () => $<HTMLButtonElement>('[data-place="save"]')!.click());
+  expect($('[data-act="save"]')).not.toBeNull();
+});
 
 it('outside a cohort the page is not there: home', async () => {
   net.cohorts = [];

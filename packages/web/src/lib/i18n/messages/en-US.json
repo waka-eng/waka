@@ -971,5 +971,16 @@
   "backNotMe": "Not me",
   "backKnew": "I knew this",
   "backNew": "I hadn't seen this",
-  "backNext": "Another"
+  "backNext": "Another",
+  "cohortAfterMine": "What you marked",
+  "cohortClassmatesKept": "What classmates saved",
+  "cohortMineIn": "Yours, in the cohort",
+  "cohortTakeOut": "Take out of the cohort",
+  "cohortOnlyTheTime": "Only the moment",
+  "cohortPeople": "People",
+  "cohortLeave": "Leave the cohort",
+  "cohortLeaveConfirm": "Leave, and take my saves out",
+  "weekPlaceSave": "Save",
+  "weekPlaceBack": "Back to you",
+  "weekPlaceCohort": "Cohort"
 }

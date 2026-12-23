@@ -23,6 +23,7 @@ import { z } from 'zod';
 import { and, eq, sql } from 'drizzle-orm';
 import { accounts, profiles } from '../db/index.js';
 import { readWhoElse } from '../lib/who-else.js';
+import { readCohortAfter, readCohortPeople } from '../lib/cohort-place.js';
 
 import {
   cohortsAvailable,
@@ -171,6 +172,25 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     const result = await replaceMoments(getDatabase(), membership.groupId, body.moments);
     if (!result.ok) return c.json({ error: result.reason === 'moment_has_saves' ? 'These moments hold saves and stay' : 'Unknown moment', ids: result.ids }, 409);
     return c.json({ moments: await listMoments(getDatabase(), membership.groupId) });
+  });
+
+  /* The place's people (task E4): names and hues, never a count. */
+  routes.get('/:groupId/people', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    return c.json({ people: await readCohortPeople(getDatabase(), membership.groupId, me(c)) });
+  });
+
+  /* After a talk (task E4): my marks with who else kept the same, and the
+     classmates' saves under it. Before it ends, nothing. */
+  routes.get('/:groupId/moments/:momentId/after', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    const momentId = uuid.safeParse(c.req.param('momentId'));
+    if (!membership || !momentId.success) return c.json(NOT_FOUND, 404);
+    const after = await readCohortAfter(getDatabase(), { groupId: membership.groupId, momentId: momentId.data, profileId: me(c) });
+    return after ? c.json(after) : c.json(NOT_FOUND, 404);
   });
 
   routes.get('/:groupId/field', async (c) => {

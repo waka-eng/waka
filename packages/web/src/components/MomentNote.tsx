@@ -5,7 +5,8 @@
  * keystroke and sent a beat after typing stops, so a cut network loses
  * nothing; the phone's copy wins on opening only while it has not been sent.
  * "Save this line" marks the line under the caret (or the selected lines):
- * those words, and only those, become a save. With nothing typed, the save
+ * those words, and only those, become a save, in the cohort under this talk
+ * when the page's "In the cohort" is on, private otherwise. With nothing typed, the save
  * holds only the time. Marked lines are lit; the rest stay the student's
  * own. One press downloads the whole note as Markdown.
  */
@@ -21,7 +22,7 @@ export const NOTE_SEND_PAUSE_MS = 800;
 
 interface Unsent { text: string; unsent: boolean }
 
-export function MomentNote({ scope, momentId, locale, focus = false }: { scope: ProfileStorageScope; momentId: string; locale: SupportedLocale; focus?: boolean }) {
+export function MomentNote({ scope, momentId, locale, focus = false, inCohort = false }: { scope: ProfileStorageScope; momentId: string; locale: SupportedLocale; focus?: boolean; inCohort?: boolean }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const name = `weekNote:${momentId}`;
   const [text, setText] = useState("");
@@ -75,7 +76,7 @@ export function MomentNote({ scope, momentId, locale, focus = false }: { scope: 
     const current = note && note.text === words ? note : await send(words);
     if (!current) return;
     try {
-      const saved = await markNoteLines(current.id, lines.lineStart, lines.lineEnd);
+      const saved = await markNoteLines(current.id, lines.lineStart, lines.lineEnd, inCohort);
       setNote({ ...current, marks: [...current.marks, { inspirationId: saved.inspirationId, ...lines, markedAt: new Date().toISOString() }] });
       setKept(true);
     } catch { setWaiting(true); }

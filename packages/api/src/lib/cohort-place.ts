@@ -1,0 +1,56 @@
+/**
+ * THE COHORT PLACE (goal `the-week-comes-home`, task E4): reads only.
+ *
+ *   people       the cohort's members with a name, each with their hue; the
+ *                asker's own row is marked. No counts.
+ *   after(talk)  once a talk has ended: my marks from my note for it, each
+ *                with the classmates who kept the same thing (`readWhoElse`,
+ *                which only ever reads saves their owners put in the cohort,
+ *                so a private mark names nobody); and the classmates' saves
+ *                they put under that talk (`readCohortField`).
+ * A note's unmarked lines are never read here: only `inspiration_note_origins`
+ * rows, which are marks, and the saves they made.
+ */
+import { and, asc, eq, sql } from 'drizzle-orm';
+
+import { groupMembers, groupMoments, inspirationNoteOrigins, inspirations, notes, profiles } from '../db/index.js';
+import { readCohortField, type CohortFieldSave } from './cohorts.js';
+import type { getDb } from './db.js';
+import { hueOf, readWhoElse, type WhoElsePerson } from './who-else.js';
+
+type Db = ReturnType<typeof getDb>;
+
+/** How many of my marks under one talk are read back with who else. */
+export const AFTER_MARKS_LIMIT = 40;
+
+export async function readCohortPeople(db: Db, groupId: string, viewerProfileId: string) {
+  const rows = await db.select({ profileId: groupMembers.profileId, name: profiles.name, role: groupMembers.role })
+    .from(groupMembers).innerJoin(profiles, eq(profiles.id, groupMembers.profileId))
+    .where(and(eq(groupMembers.groupId, groupId), sql`btrim(${profiles.name}) <> ''`))
+    .orderBy(asc(profiles.name), asc(groupMembers.profileId));
+  return rows.map((row) => ({ profileId: row.profileId, name: row.name, hue: hueOf(row.profileId), organizer: row.role === 'owner', me: row.profileId === viewerProfileId }));
+}
+
+export interface CohortAfter {
+  ended: boolean;
+  mine: Array<{ inspirationId: string; text: string; alsoBy: WhoElsePerson[] }>;
+  others: CohortFieldSave[];
+}
+
+export async function readCohortAfter(db: Db, input: { groupId: string; momentId: string; profileId: string; now?: Date }): Promise<CohortAfter | null> {
+  const [moment] = await db.select({ endsAt: groupMoments.endsAt }).from(groupMoments)
+    .where(and(eq(groupMoments.groupId, input.groupId), eq(groupMoments.id, input.momentId)));
+  if (!moment) return null;
+  if (moment.endsAt.getTime() > (input.now ?? new Date()).getTime()) return { ended: false, mine: [], others: [] };
+  const marks = await db.select({ inspirationId: inspirations.id, text: inspirations.text })
+    .from(inspirationNoteOrigins)
+    .innerJoin(notes, and(eq(notes.profileId, inspirationNoteOrigins.profileId), eq(notes.id, inspirationNoteOrigins.noteId)))
+    .innerJoin(inspirations, and(eq(inspirations.profileId, inspirationNoteOrigins.profileId), eq(inspirations.id, inspirationNoteOrigins.inspirationId)))
+    .where(and(eq(inspirationNoteOrigins.profileId, input.profileId), eq(notes.groupMomentId, input.momentId)))
+    .orderBy(asc(inspirationNoteOrigins.markedAt))
+    .limit(AFTER_MARKS_LIMIT);
+  const mine = [];
+  for (const mark of marks) mine.push({ ...mark, alsoBy: await readWhoElse(db, { inspirationId: mark.inspirationId, profileId: input.profileId }) });
+  const field = await readCohortField(db, { groupId: input.groupId, viewerProfileId: input.profileId, momentId: input.momentId });
+  return { ended: true, mine, others: field.filter((save) => !save.mine) };
+}

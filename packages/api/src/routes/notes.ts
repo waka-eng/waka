@@ -4,8 +4,9 @@
  *
  *   GET  /moment/:momentId          my note for a talk, or null
  *   PUT  /moment/:momentId {text}   write it (one note a talk; again replaces)
- *   POST /:id/marks {lineStart, lineEnd}
- *                                   the marked lines become a save
+ *   POST /:id/marks {lineStart, lineEnd, inCohort?}
+ *                                   the marked lines become a save, private
+ *                                   unless put in the cohort under the talk
  *   GET  /:id/export                the note as Markdown, one press
  *
  * A note is only ever its writer's: every read and write is scoped to the
@@ -25,7 +26,7 @@ import { wakeCommittedBackgroundJobs } from '../lib/queue.js';
 
 const uuid = z.string().uuid();
 const writeSchema = z.object({ text: z.string().max(NOTE_MAX_CHARS) }).strict();
-const markSchema = z.object({ lineStart: z.number().int().min(0).max(10_000), lineEnd: z.number().int().min(0).max(10_000) }).strict()
+const markSchema = z.object({ lineStart: z.number().int().min(0).max(10_000), lineEnd: z.number().int().min(0).max(10_000), inCohort: z.boolean().optional() }).strict()
   .refine((mark) => mark.lineEnd >= mark.lineStart && mark.lineEnd - mark.lineStart < 200, 'A mark covers a few lines');
 const NOT_AVAILABLE = { error: 'Not found' } as const;
 

@@ -13,6 +13,7 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import { groupMembers, groupMoments, inspirationNoteOrigins, inspirations, notes } from '../db/index.js';
 import type { getDb } from './db.js';
 import { requestSignalDerivation } from './inspiration-derivation-requests.js';
+import { placeInCohort } from './cohorts.js';
 
 type Db = ReturnType<typeof getDb>;
 
@@ -80,7 +81,7 @@ export function linesOf(text: string, lineStart: number, lineEnd: number): strin
  * one transaction. With nothing on those lines, the save holds only its
  * time. Only the marked words travel; the rest of the note stays behind.
  */
-export async function markNote(db: Db, input: { profileId: string; noteId: string; lineStart: number; lineEnd: number }): Promise<{ inspirationId: string; text: string } | null> {
+export async function markNote(db: Db, input: { profileId: string; noteId: string; lineStart: number; lineEnd: number; inCohort?: boolean }): Promise<{ inspirationId: string; text: string; inCohort: boolean } | null> {
   return db.transaction(async (tx) => {
     const [note] = await tx.select().from(notes).where(and(eq(notes.id, input.noteId), eq(notes.profileId, input.profileId))).for('update');
     if (!note) return null;
@@ -92,7 +93,16 @@ export async function markNote(db: Db, input: { profileId: string; noteId: strin
     await tx.insert(inspirationNoteOrigins).values({ profileId: input.profileId, inspirationId: saved.id, noteId: note.id,
       markedAt: now, lineStart: input.lineStart, lineEnd: input.lineEnd });
     if (words) await requestSignalDerivation({ profileId: input.profileId, inspirationId: saved.id, reason: 'created' }, tx);
-    return { inspirationId: saved.id, text: words };
+    /* Ruling 1: private unless this mark is put in the cohort, under the
+       note's own talk. Only a note written under a talk can be. */
+    let placed = false;
+    if (input.inCohort && note.groupMomentId) {
+      const [moment] = await tx.select({ groupId: groupMoments.groupId }).from(groupMoments)
+        .innerJoin(groupMembers, and(eq(groupMembers.groupId, groupMoments.groupId), eq(groupMembers.profileId, input.profileId)))
+        .where(eq(groupMoments.id, note.groupMomentId));
+      if (moment) placed = await placeInCohort(tx as unknown as Db, { profileId: input.profileId, inspirationId: saved.id, groupId: moment.groupId, momentId: note.groupMomentId }) === 'ok';
+    }
+    return { inspirationId: saved.id, text: words, inCohort: placed };
   });
 }
 

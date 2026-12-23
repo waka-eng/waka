@@ -22,9 +22,10 @@ export async function writeMomentNote(momentId: string, text: string, signal?: A
   return (await putJson<{ note: ApiMomentNote }>(apiPath(`/notes/moment/${encodeURIComponent(momentId)}`), { text }, "Could not keep the note", signal)).note;
 }
 
-/** The marked lines become a save; with nothing on them, a save holding only its time. */
-export function markNoteLines(noteId: string, lineStart: number, lineEnd: number, signal?: AbortSignal): Promise<{ inspirationId: string; text: string }> {
-  return postJson(apiPath(`/notes/${encodeURIComponent(noteId)}/marks`), { lineStart, lineEnd }, "Could not mark it", signal);
+/** The marked lines become a save; with nothing on them, a save holding only its time.
+    Private unless `inCohort`, then under the note's talk (ruling 1). */
+export function markNoteLines(noteId: string, lineStart: number, lineEnd: number, inCohort = false, signal?: AbortSignal): Promise<{ inspirationId: string; text: string; inCohort: boolean }> {
+  return postJson(apiPath(`/notes/${encodeURIComponent(noteId)}/marks`), { lineStart, lineEnd, inCohort }, "Could not mark it", signal);
 }
 
 /** Where one press downloads the note as Markdown. */
