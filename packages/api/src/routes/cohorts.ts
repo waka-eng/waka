@@ -22,6 +22,7 @@ import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
 import { eq } from 'drizzle-orm';
 import { accounts } from '../db/index.js';
+import { readWhoElse } from '../lib/who-else.js';
 
 import {
   cohortsAvailable,
@@ -181,6 +182,18 @@ export function createCohortPlacementRoutes(deps: CohortRouteDependencies = {}):
   routes.use('/:id/groups/*', async (c, next) => { c.header('Cache-Control', 'private, no-store'); await next(); });
   routes.use('/:id/groups/*', deps.authMiddleware ?? requireAuth);
   routes.use('/:id/groups/*', humanSessionsOnly);
+  routes.use('/:id/who-else', async (c, next) => { c.header('Cache-Control', 'private, no-store'); await next(); });
+  routes.use('/:id/who-else', deps.authMiddleware ?? requireAuth);
+  routes.use('/:id/who-else', humanSessionsOnly);
+
+  /* Who else kept this (task D2): names and hues, never a count. Only saves
+     their owners put in the cohort are read (`lib/who-else.ts`). */
+  routes.get('/:id/who-else', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const id = c.req.param('id');
+    if (!uuid.safeParse(id).success) return c.json(NOT_FOUND, 404);
+    return c.json({ people: await readWhoElse(getDatabase(), { inspirationId: id, profileId: c.get('session').profile.id }) });
+  });
 
   const ids = (c: Context<AuthEnv>) => {
     const inspirationId = uuid.safeParse(c.req.param('id'));
