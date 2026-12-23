@@ -6,14 +6,15 @@
  * WHAT THIS MOCKS, AND WHY (gate G6): nothing. The read is SQL over
  * `profiles`, `accounts`, `inspirations`, `signals`,
  * `profile_embedding_indexes`, `groups`, `group_members` and
- * `signal_shares`; the SQL is what is under test, so rows are written
+ * `signal_shares`, and for the mission measure `group_moments`,
+ * `pod_meetings` and `group_inspirations`; the SQL is what is under test, so rows are written
  * straight in. Saves mix Korean and English, and the report must print none
  * of their words.
  */
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
-import { readCohortBaseline, renderCohortBaseline } from './cohort-baseline.js';
+import { readCohortBaseline, readCohortMission, renderCohortBaseline, renderCohortMission } from './cohort-baseline.js';
 
 let t: TestDatabase;
 const DAY = 24 * 60 * 60 * 1000;
@@ -89,4 +90,50 @@ it('counts active people, three-signal holders, saves per week and spaces, and p
 it('reads an empty database as zeros, not as a failure', async () => {
   const baseline = await readCohortBaseline(t.db, now);
   expect(baseline).toMatchObject({ activeProfiles: 0, withThreeActiveSignals: 0, savesPerWeek: { mean: null, median: null, total: 0 }, embeddingSpaces: [] });
+});
+
+/* ── the mission measure (AGENTS.md, "What WAKA is for") ─────────────────── */
+
+async function group(kind: 'cohort' | 'pod' | 'room', name: string, parent: string | null = null) {
+  const [row] = await t.sql`INSERT INTO groups (name, join_code, kind, parent_group_id)
+    VALUES (${name}, ${`code-${Math.random()}`}, ${kind}, ${parent}) RETURNING id`;
+  return row!.id as string;
+}
+const seat = (groupId: string, profileId: string) => t.sql`INSERT INTO group_members (group_id, profile_id, role) VALUES (${groupId}, ${profileId}, 'member')`;
+const met = (podId: string, profileId: string, at: string) => t.sql`INSERT INTO pod_meetings (group_id, profile_id, met_at) VALUES (${podId}, ${profileId}, ${at})`;
+
+it('mission: members, members in a pod, pods active lately, and members whose pod met on two days since the end', async () => {
+  const cohort = await group('cohort', 'SNUTI 2027 서울 cohort');
+  /* the week ended 30 days before `now` */
+  await t.sql`INSERT INTO group_moments (group_id, title, starts_at, ends_at) VALUES (${cohort}, '마지막 talk: Demo day', ${ago(31)}, ${ago(30)})`;
+  const people = await Promise.all(Array.from({ length: 7 }, () => person()));
+  for (const p of people) await seat(cohort, p);
+  const podA = await group('pod', '팟 A', cohort);
+  const podB = await group('pod', 'Pod B', cohort);
+  for (const p of people.slice(0, 3)) await seat(podA, p);
+  for (const p of people.slice(3, 5)) await seat(podB, p);
+  /* pod A met on two days after the end (two people pressed for the first one) and lately */
+  await met(podA, people[0]!, ago(20)); await met(podA, people[1]!, ago(20)); await met(podA, people[2]!, ago(5));
+  /* pod B met twice on ONE day, and once before the week ended: not twice since */
+  await met(podB, people[3]!, ago(25)); await met(podB, people[4]!, ago(25)); await met(podB, people[3]!, ago(40));
+  /* another cohort's pod and an old room are not this cohort's */
+  const other = await group('cohort', 'Other cohort');
+  const strayPod = await group('pod', 'stray', other);
+  await seat(strayPod, people[6]!); await met(strayPod, people[6]!, ago(3)); await met(strayPod, people[6]!, ago(10));
+  await group('room', 'old room');
+
+  const m = await readCohortMission(t.db as never, cohort, now);
+  expect(m).toMatchObject({ found: true, members: 7, membersInPod: 5, podsActiveRecently: 1, membersWhosePodMetTwice: 3 });
+  const printed = renderCohortMission(m, now);
+  expect(printed).not.toContain('팟 A');
+  expect(printed).not.toContain('Demo day');
+});
+
+it('mission: zeros before pods exist, and an unknown or non-cohort id says so', async () => {
+  const cohort = await group('cohort', '빈 cohort');
+  const p = await person(); await seat(cohort, p);
+  expect(await readCohortMission(t.db as never, cohort, now)).toMatchObject({ found: true, endedAt: null, members: 1, membersInPod: 0, podsActiveRecently: 0, membersWhosePodMetTwice: 0 });
+  const legacy = await group('room', 'room');
+  expect((await readCohortMission(t.db as never, legacy, now)).found).toBe(false);
+  expect(renderCohortMission(await readCohortMission(t.db as never, legacy, now), now)).toContain('No cohort with that id.');
 });

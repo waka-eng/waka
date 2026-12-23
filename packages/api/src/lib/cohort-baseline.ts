@@ -107,3 +107,73 @@ export function renderCohortBaseline(b: CohortBaseline, now: Date): string {
   ];
   return lines.join('\n');
 }
+
+/* ── THE MISSION MEASURE ────────────────────────────────────────────────────
+ * "People in a group they did not move for, still active twelve weeks later"
+ * (AGENTS.md, "What WAKA is for"). For one cohort: its members, how many sit
+ * in an approved pod (a pod row exists only once a person approved it), how
+ * many pods were active in the last 14 days (a "we met" press or a save put
+ * in the pod), and how many members are in a pod that met on at least two
+ * distinct days since the cohort's end (its last moment's end). Counts only;
+ * read-only. Zeros until pods exist. */
+export const MISSION_ACTIVE_DAYS = 14;
+export const MISSION_MEETINGS = 2;
+
+export interface CohortMission {
+  groupId: string;
+  found: boolean;
+  endedAt: string | null;
+  members: number;
+  membersInPod: number;
+  podsActiveRecently: number;
+  membersWhosePodMetTwice: number;
+}
+
+export async function readCohortMission(db: Executor, groupId: string, now: Date = new Date()): Promise<CohortMission> {
+  const since = new Date(now.getTime() - MISSION_ACTIVE_DAYS * DAY).toISOString();
+  const [row] = rowsOf<{ found: boolean; ended_at: string | null; members: string; in_pod: string; active: string; met_twice: string }>(await db.execute(sql`
+    WITH cohort AS (SELECT id FROM groups WHERE id = ${groupId}::uuid AND kind = 'cohort'),
+    ended AS (SELECT max(m.ends_at) AS at FROM group_moments m JOIN cohort ON m.group_id = cohort.id),
+    pods AS (SELECT g.id FROM groups g JOIN cohort ON g.parent_group_id = cohort.id WHERE g.kind = 'pod'),
+    members AS (SELECT gm.profile_id FROM group_members gm JOIN cohort ON gm.group_id = cohort.id),
+    pod_seats AS (SELECT gm.group_id, gm.profile_id FROM group_members gm JOIN pods ON gm.group_id = pods.id
+      WHERE gm.profile_id IN (SELECT profile_id FROM members)),
+    met_twice AS (SELECT pm.group_id FROM pod_meetings pm JOIN pods ON pm.group_id = pods.id, ended
+      WHERE ended.at IS NOT NULL AND pm.met_at >= ended.at
+      GROUP BY pm.group_id HAVING count(DISTINCT (pm.met_at AT TIME ZONE 'UTC')::date) >= ${MISSION_MEETINGS})
+    SELECT EXISTS (SELECT 1 FROM cohort) AS found,
+      (SELECT at FROM ended)::text AS ended_at,
+      (SELECT count(*) FROM members)::text AS members,
+      (SELECT count(DISTINCT profile_id) FROM pod_seats)::text AS in_pod,
+      (SELECT count(*) FROM pods WHERE
+        EXISTS (SELECT 1 FROM pod_meetings pm WHERE pm.group_id = pods.id AND pm.met_at >= ${since}::timestamptz)
+        OR EXISTS (SELECT 1 FROM group_inspirations gi WHERE gi.group_id = pods.id AND gi.created_at >= ${since}::timestamptz))::text AS active,
+      (SELECT count(DISTINCT profile_id) FROM pod_seats WHERE group_id IN (SELECT group_id FROM met_twice))::text AS met_twice
+  `));
+  return {
+    groupId,
+    found: Boolean(row?.found),
+    endedAt: row?.ended_at ?? null,
+    members: Number(row?.members ?? 0),
+    membersInPod: Number(row?.in_pod ?? 0),
+    podsActiveRecently: Number(row?.active ?? 0),
+    membersWhosePodMetTwice: Number(row?.met_twice ?? 0),
+  };
+}
+
+export function renderCohortMission(m: CohortMission, now: Date): string {
+  if (!m.found) return `# Mission measure, ${now.toISOString().slice(0, 10)}\n\nNo cohort with that id.\n`;
+  return [
+    `# Mission measure, ${now.toISOString().slice(0, 10)}`,
+    '',
+    `Cohort ended: ${m.endedAt ?? 'no moments scheduled yet'}`,
+    '',
+    '| Measure | Value |',
+    '| --- | --- |',
+    `| Members | ${m.members} |`,
+    `| Members in an approved pod | ${m.membersInPod} |`,
+    `| Pods active in the last ${MISSION_ACTIVE_DAYS} days ("we met" or a save put in) | ${m.podsActiveRecently} |`,
+    `| Members whose pod met on ${MISSION_MEETINGS} or more days since the cohort ended | ${m.membersWhosePodMetTwice} |`,
+    '',
+  ].join('\n');
+}

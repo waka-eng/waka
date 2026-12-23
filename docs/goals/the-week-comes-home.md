@@ -578,3 +578,19 @@ estimate; the four production numbers not yet in. **Verdict: open, not
 failed.** It closes when the founder pastes the baseline output. Task group C
 builds no model calls and does not depend on these numbers, so it proceeds;
 anything that spends (F) waits for ruling 4.
+
+### 2026-12-23 — task group B: the mission measure (`--mission`)
+
+At the founder's direction, `cohort-baseline.ts --mission <cohort group id>`
+prints, read-only and as counts: members; members in an approved pod (a pod
+row exists only once a person approves it); pods active in the last 14 days (a
+"we met" press or a save put in the pod); members whose pod met on two or more
+distinct days since the cohort ended (its last moment's end). It needs C's
+schema, so this branch is now stacked on `goal/the-week-comes-home-c` and
+merges after it. "We met" had nowhere to live, so an additive table
+`pod_meetings` (migration 0112) holds the press; the press itself lands with
+pods (F, I). `cohort-baseline.db.test.ts` 4/4, two of them the mission
+fixture: seven members, two pods, a stray pod in another cohort and an old
+room; measured 7 / 5 / 1 / 3 as built, and zeros with no pods. Against the
+local database with no cohort: "No cohort with that id." API unit suite 2309
+passed; vocabulary clean; `db:check` clean.
