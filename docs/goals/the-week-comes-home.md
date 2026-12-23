@@ -852,3 +852,29 @@ The last line is not outcome 2. It restates meeting precision through an invente
 
 **A guide, not proof.** The real checks are the five Korean-speaking students on January 10 and the cohort itself.
 
+### 2026-12-23 — Phase 9 iteration 4: each pod leaves with one small thing to make together (audit finding 11, plan F5)
+
+**Expected to move:** approved pods that leave with a step, from 0. The audit's measure is that every approved pod has one, plus an isolation test.
+
+**Change:**
+- The organizer asks for steps in the console. Each approved pod gets one thing to make together, finishable in a week.
+- It is written only from the members' saves that were put in the cohort, never with names, and rests on two members or more.
+- Done / Not for me belongs to the pod.
+- The step goes with any member who leaves or erases their account. Migration 0118 (`pod_steps`) is additive. Both languages.
+- The writer reuses the hunch route and cost line, with its own instruction and gates. It has not been run against a live model.
+
+| Number | Before | After (3 runs) |
+| --- | --- | --- |
+| Approved pods that leave with a step | 0 of 9 | **9 of 9** |
+| Steps that name the want most of their pod share (lexical markers) | 0 of 9 | 0 of 9 |
+| Reading accuracy, Korean and mixed / English | 50% / 16.7% | 50% / 16.7% |
+| Suggestion precision | 19.7% | 19.7% |
+| Pod purity | 42.2% to 44.4% | 42.2% to 44.4% |
+| Coverage | 82.7% to 84.6% | 82.7% to 84.6% |
+
+**Reverted, not kept:** the writer was also given the words two or more members kept that few others in the cohort did (rare-weighted, as in who else). That moved the grounded-step count from 0 to 1 of 9. A one-pod change is inside the noise, which counts as a fail, so it came out. The lists themselves looked right ("regulars / 반찬가게", "gig / indie / payouts"). The lexical fake chooses badly among them, and the markers are narrow. A live writer may use them better; that is for a gated run.
+
+**Verdict:** the audit's measure for finding 11 is met: every approved pod has a step (9 of 9), and the isolation test (`pod-steps.db.test.ts`) passes. Whether a step is about what the pod shares is not shown by this eval.
+
+**A guide, not proof.** The real checks are the five Korean-speaking students on January 10 and the cohort itself.
+

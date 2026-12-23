@@ -993,6 +993,9 @@
   "cohortPodCity": "Your city, if you like",
   "cohortPodWaiting": "The organizer puts the pods together",
   "cohortPodNo": "Not in a pod",
+  "cohortPodStepLabel": "Something to make together this week",
+  "cohortPodStepDone": "We made it",
+  "cohortPodStepNot": "Not for us",
   "cohortMeetLabel": "Someone to meet",
   "cohortMeetAfter": "After you meet",
   "cohortMeetKeep": "Keep talking",
@@ -1035,5 +1038,8 @@
   "consoleRejected": "Rejected",
   "consoleNotOrganizer": "Only the organizer sees this",
   "consoleScheduleNotSaved": "Not saved: each talk needs a title, and a start before its end",
-  "consolePodNotChanged": "Not changed: a pod needs at least two people who said yes and are in no pod yet"
+  "consolePodNotChanged": "Not changed: a pod needs at least two people who said yes and are in no pod yet",
+  "consoleStepsWrite": "Write each pod's step",
+  "consoleStepsWritten": "The pods have their steps.",
+  "consoleStepsNone": "No new step was written. Pods that have one keep it."
 }

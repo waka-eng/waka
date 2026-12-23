@@ -113,6 +113,8 @@ const REGISTER: Record<string, string> = {
   proposePods: "RULED: proposals are only proposals; asking again replaces what still waits, and nothing is a pod until the organizer approves (ruling 2)",
   answerMeeting: "RULED: one press, private to the person who pressed it; pressing the other one changes it, and nobody else ever reads it, so there is nothing to take back (Phase 9)",
   suggestMeetings: "RULED: a suggestion is only a name to meet; the other exit is each person's not now, and leaving the cohort removes every meeting with both answers (Phase 9)",
+  answerPodStep: "RULED: the pod's one answer; pressing the other one changes it, and the step goes with any member who leaves (plan F5)",
+  writePodSteps: "RULED: the organizer's; a pod that has a step keeps it, and it goes when any member leaves or erases their account (plan F5)",
   askWeekReading: "RULED: asked for by the student, only about themselves; a newer one replaces it on screen, and leaving the cohort or erasing the account removes every reading (plan F2)",
   answerWeekReading: "RULED: one answer per reading, the student's own; pressing another answer replaces it (plan F2)",
   decidePodProposal: "RULED: an approved pod's way back is each member's own: leaving the cohort leaves its pods, and erasing the account does the same; a rejected proposal is gone, and asking again proposes afresh",

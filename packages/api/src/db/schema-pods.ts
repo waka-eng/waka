@@ -70,3 +70,23 @@ export const podProposalMembers = pgTable('pod_proposal_members', {
     name: 'pod_proposal_members_member_fk' }).onDelete('cascade'),
   profileIdx: index('pod_proposal_members_profile_idx').on(table.profileId),
 }));
+
+/**
+ * THE POD'S STEP (plan F5; audit 2026-12-23 finding 11): one small thing an
+ * approved pod makes together, finishable in a week, written from the cohort
+ * saves of its members only and citing them. One per pod. Done / Not for me
+ * is answered per pod: any member's press is the pod's, and the pod sees it.
+ * It quotes its members, so it goes when any member leaves the pod or erases
+ * their account (`dropPodSteps`), and with the pod by cascade.
+ */
+export const podSteps = pgTable('pod_steps', {
+  podGroupId: uuid('pod_group_id').primaryKey().references(() => groups.id, { onDelete: 'cascade' }),
+  body: text('body').notNull(),
+  /** The members' cohort saves it rests on. */
+  inspirationIds: uuid('inspiration_ids').array().notNull(),
+  writtenAt: timestamp('written_at', { withTimezone: true }).notNull().defaultNow(),
+  answer: text('answer'),
+  answeredAt: timestamp('answered_at', { withTimezone: true }),
+}, (table) => ({
+  answerCheck: check('pod_steps_answer_check', sql`${table.answer} IS NULL OR ${table.answer} IN ('done', 'not_for_me')`),
+}));

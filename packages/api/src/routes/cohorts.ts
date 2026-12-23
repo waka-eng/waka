@@ -24,6 +24,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { accounts, profiles } from '../db/index.js';
 import { readWhoElse } from '../lib/who-else.js';
 import { readCohortAfter, readCohortPeople } from '../lib/cohort-place.js';
+import { answerPodStep, writePodSteps } from '../lib/pod-steps.js';
 import { answerWeekReading, readWeekReading, readWeekReadingTotals, writeWeekReading } from '../lib/week-reading.js';
 import { getDefaultModelProvider, type ModelProvider } from '../lib/model-provider.js';
 import { answerMeeting, readMeetingTotals, readMyMeetings, suggestMeetings } from '../lib/meetings.js';
@@ -71,6 +72,7 @@ const momentSchema = z.object({
 const momentsSchema = z.object({ moments: z.array(momentSchema).max(200) }).strict();
 const placeSchema = z.object({ momentId: uuid.nullable().optional() }).strict();
 const podYesSchema = z.object({ city: z.string().trim().max(80).nullable().optional() }).strict();
+const podStepAnswerSchema = z.object({ answer: z.enum(['done', 'not_for_me']) }).strict();
 const weekAnswerSchema = z.object({ verdict: z.enum(['true', 'partly', 'not_true']), novelty: z.enum(['knew', 'new']).nullable().optional() }).strict();
 const meetingAnswerSchema = z.object({ answer: z.enum(['keep_talking', 'not_now']) }).strict();
 const decisionSchema = z.object({
@@ -85,7 +87,7 @@ export interface CohortRouteDependencies {
   available?: () => boolean;
   mayOrganize?: (email: string) => boolean;
   /** The writer of the week's reading; the default model provider when absent. */
-  modelProvider?: () => Promise<Pick<ModelProvider, 'writeHunch' | 'writeWeekReading'>>;
+  modelProvider?: () => Promise<Pick<ModelProvider, 'writeHunch' | 'writeWeekReading' | 'writePodStep'>>;
 }
 
 async function readBody<T>(c: Context, schema: z.ZodType<T>): Promise<T | null> {
@@ -228,6 +230,17 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     return c.json(await readPodStanding(getDatabase(), membership.groupId, me(c)));
   });
 
+  /* The pod's step (plan F5): Done / Not for me, the pod's, by any member. */
+  routes.put('/:groupId/pod-step/answer', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    const body = await readBody(c, podStepAnswerSchema);
+    if (!body) return c.json({ error: 'Invalid answer' }, 400);
+    if (!await answerPodStep(getDatabase(), { cohortId: membership.groupId, profileId: me(c), answer: body.answer })) return c.json(NOT_FOUND, 404);
+    return c.json(await readPodStanding(getDatabase(), membership.groupId, me(c)));
+  });
+
   /* Saying no again is never behind the flag, like leaving. */
   routes.delete('/:groupId/pod-yes', async (c) => {
     const membership = await seat(c);
@@ -300,6 +313,15 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
   });
 
   /* A round of meeting suggestions, and the totals for outcome 2: never a person's answer. */
+  /* The organizer asks for the pods' steps: one for each approved pod that has none. */
+  routes.post('/:groupId/pod-steps', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await organizer(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    const provider = await (deps.modelProvider ?? getDefaultModelProvider)();
+    return c.json(await writePodSteps(getDatabase(), provider, membership.groupId));
+  });
+
   routes.get('/:groupId/reading-totals', async (c) => {
     if (!available()) return c.json(NOT_AVAILABLE, 404);
     const membership = await organizer(c);

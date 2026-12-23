@@ -18,6 +18,7 @@
  * waits for ruling 4 (live model spend), and when it comes it is checked by
  * `introduction-leak-check.ts` against the members' visible saves.
  */
+import { dropPodSteps, readPodStep } from './pod-steps.js';
 import { randomBytes } from 'node:crypto';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 
@@ -61,6 +62,7 @@ export async function clearPodOptIn(db: Db, input: { groupId: string; profileId:
 
 /** Out of every pod under the cohort, each with its `left` event. */
 export async function leavePods(tx: Db, cohortId: string, profileId: string): Promise<void> {
+  await dropPodSteps(tx, [profileId], cohortId);
   const left = await tx.execute(sql`DELETE FROM group_members gm USING groups g
     WHERE gm.group_id = g.id AND g.parent_group_id = ${cohortId} AND g.kind = 'pod' AND gm.profile_id = ${profileId}
     RETURNING gm.group_id`) as unknown as Array<{ group_id: string }>;
@@ -99,7 +101,7 @@ export async function readPodStanding(db: Db, groupId: string, profileId: string
   const names = await namesOf(db, mine.members);
   return {
     optedIn: Boolean(optIn), city: optIn?.city ?? null,
-    pod: { line: mine.line, members: mine.members.map((id) => ({ profileId: id, name: names.get(id) ?? '', hue: hueOf(id), me: id === profileId }))
+    pod: { line: mine.line, step: await readPodStep(db, mine.podId), members: mine.members.map((id) => ({ profileId: id, name: names.get(id) ?? '', hue: hueOf(id), me: id === profileId }))
       .sort((a, b) => a.name.localeCompare(b.name, 'ko')) },
   };
 }

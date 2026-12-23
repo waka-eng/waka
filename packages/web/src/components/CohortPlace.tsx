@@ -21,7 +21,7 @@
 import { useEffect, useState } from "react";
 
 import {
-  answerMeeting, leaveCohort, listCohortPeople, listCohortSaves, readCohortAfter, readMyMeetings, readPodStanding, sayNoToPod, sayYesToPod, takeOutOfCohort,
+  answerMeeting, answerPodStep, leaveCohort, listCohortPeople, listCohortSaves, readCohortAfter, readMyMeetings, readPodStanding, sayNoToPod, sayYesToPod, takeOutOfCohort,
   type ApiCohortAfter, type ApiCohortMoment, type ApiCohortPerson, type ApiCohortSave, type ApiMeeting, type ApiMeetingAnswer, type ApiPodStanding,
 } from "../lib/api/cohorts";
 import { forgetCohortMembership } from "../lib/cohort-membership";
@@ -45,6 +45,7 @@ function PodPart({ cohortId, locale }: { cohortId: string; locale: SupportedLoca
   const yes = async () => { try { setStanding(await sayYesToPod(cohortId, city.trim() || null)); } catch { /* the press stays available */ } };
   /* A no also takes them out of the pod they sit in: the yes was the consent. */
   const no = async () => { try { await sayNoToPod(cohortId); setStanding({ ...standing, optedIn: false, pod: null }); } catch { /* the press stays available */ } };
+  const step = async (answer: "done" | "not_for_me") => { try { setStanding(await answerPodStep(cohortId, answer)); } catch { /* the press stays available */ } };
   if (standing.pod) {
     return (
       <div className="waka-became-part" data-pod>
@@ -55,6 +56,16 @@ function PodPart({ cohortId, locale }: { cohortId: string; locale: SupportedLoca
             <li key={person.profileId} className="waka-who-else-name" style={{ ["--who-hue" as string]: String(person.hue) }} lang={textLang(person.name)}>{person.name}</li>
           ))}
         </ul>
+        {standing.pod.step ? (
+          <div className="waka-cohort-pod-step" data-pod-step>
+            <span className="waka-became-what">{say("cohortPodStepLabel")}</span>
+            <p className="waka-cohort-save-words" lang={textLang(standing.pod.step.body)}>{standing.pod.step.body}</p>
+            <div className="waka-back-reading-row">
+              <button type="button" className="waka-back-act" data-act="step-done" aria-pressed={standing.pod.step.answer === "done"} onClick={() => void step("done")}>{say("cohortPodStepDone")}</button>
+              <button type="button" className="waka-back-act" data-act="step-not-for-us" aria-pressed={standing.pod.step.answer === "not_for_me"} onClick={() => void step("not_for_me")}>{say("cohortPodStepNot")}</button>
+            </div>
+          </div>
+        ) : null}
         <button type="button" className="waka-back-act" data-act="pod-no" onClick={() => void no()}>{say("cohortPodNo")}</button>
       </div>
     );

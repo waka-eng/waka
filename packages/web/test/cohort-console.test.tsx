@@ -20,6 +20,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const net = vi.hoisted(() => ({
   role: 'owner',
+  stepRuns: 0,
   schedules: [] as Array<Array<{ id?: string; title: string; startsAt: string; endsAt: string }>>,
   decisions: [] as Array<{ id: string; approve: boolean; line?: string | null; members?: string[] }>,
   proposed: 0,
@@ -42,6 +43,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   readPodReview: async () => ({ proposals: [], waiting: [person('a', '지원 Jiwon')] }),
   readMeetingTotals: async () => ({ suggested: net.rounds * 2, answered: 0, mutual: 0, people: net.rounds * 4 }),
   readReadingTotals: async () => ({ minSaves: 8, keepers: 3, read: 2, answered: 2, true: 1, partly: 1, notTrue: 0, knew: 0, new: 1 }),
+  writePodSteps: async () => { net.stepRuns += 1; return { written: net.stepRuns === 1 ? 2 : 0, skipped: 0 }; },
   suggestMeetings: async () => { net.rounds += 1; return { suggested: net.rounds === 1 ? 2 : 0, totals: { suggested: 2, answered: 0, mutual: 0, people: 4 } }; },
   proposePods: async () => { net.proposed += 1; return { proposals: [proposal('proposed')], waiting: [person('e', 'Kim 김')] }; },
   decidePodProposal: async (_c: string, id: string, decision: { approve: boolean; members?: string[] }) => { if (decision.members?.length === 1) throw new Error('409'); net.decisions.push({ id, ...decision }); return { proposals: [proposal(decision.approve ? 'approved' : 'rejected')], waiting: [] }; },
@@ -53,7 +55,7 @@ import CohortConsole from '../src/pages/CohortConsole';
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  Object.assign(net, { role: 'owner', schedules: [], decisions: [], proposed: 0, rounds: 0 });
+  Object.assign(net, { role: 'owner', schedules: [], decisions: [], proposed: 0, rounds: 0, stepRuns: 0 });
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
@@ -156,4 +158,13 @@ it('meetings: a round is one press; the totals show, never a person; a round wit
   expect($('[data-meet-said]')).toBeNull();
   await press('[data-act="suggest-meetings"]');
   expect($('[data-meet-said]')?.textContent).toBe('만남을 제안하지 못했어요. 다시 해 보세요.');
+});
+
+it('the pods\' steps: one press writes them; a press with none new says so; the week\'s readings show as counts', async () => {
+  await open();
+  expect([...host.querySelectorAll('[data-reading-totals] dd')].map((el) => el.textContent)).toEqual(['8', '3', '2', '2', '1', '1', '0', '0', '1']);
+  await press('[data-act="write-steps"]');
+  expect($('[data-steps-said]')?.textContent).toBe('소모임마다 같이 만들 것이 생겼어요.');
+  await press('[data-act="write-steps"]');
+  expect($('[data-steps-said]')?.textContent).toBe('새로 쓴 건 없어요. 이미 있는 소모임은 그대로예요.');
 });

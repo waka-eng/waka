@@ -18,7 +18,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import {
-  createCohort, decidePodProposal, listCohortMoments, listMyCohorts, proposePods, readCohortRoster, readMeetingTotals, readPodReview, readReadingTotals, replaceCohortMoments, suggestMeetings,
+  createCohort, decidePodProposal, listCohortMoments, listMyCohorts, proposePods, readCohortRoster, readMeetingTotals, readPodReview, readReadingTotals, replaceCohortMoments, suggestMeetings, writePodSteps,
   type ApiCohortRoster, type ApiMeetingTotals, type ApiReadingTotals, type ApiPodProposal, type ApiPodReview,
 } from "../lib/api/cohorts";
 import { ApiError } from "../lib/api/http";
@@ -92,6 +92,7 @@ export default function CohortConsole() {
   const [talks, setTalks] = useState<TalkRow[]>([]);
   const [said, setSaid] = useState<"" | "saved" | "held" | "not-saved">("");
   const [podSaid, setPodSaid] = useState(false);
+  const [stepSaid, setStepSaid] = useState<"" | "written" | "none">("");
   const [made, setMade] = useState({ name: "", timezone: "Asia/Seoul" });
   const timezone = roster?.timezone || "Asia/Seoul";
 
@@ -239,6 +240,8 @@ export default function CohortConsole() {
           <span className="waka-became-what">{say("consolePods")}</span>
           <button type="button" className="waka-back-act" data-act="propose" onClick={() => void (async () => { if (cohortId) { setReview(await proposePods(cohortId)); setPodSaid(false); } })().catch(() => setPodSaid(true))}>{say("consolePropose")}</button>
           {podSaid ? <p className="waka-cohort-saver" role="status" data-pod-said>{say("consolePodNotChanged")}</p> : null}
+          <button type="button" className="waka-back-act" data-act="write-steps" onClick={() => void (async () => { if (cohortId) { const made = await writePodSteps(cohortId); setStepSaid(made.written ? "written" : "none"); } })().catch(() => setStepSaid("none"))}>{say("consoleStepsWrite")}</button>
+          {stepSaid ? <p className="waka-cohort-saver" role="status" data-steps-said>{say(stepSaid === "written" ? "consoleStepsWritten" : "consoleStepsNone")}</p> : null}
           <ul className="waka-console-list">
             {review.proposals.filter((p) => p.status !== "rejected").map((proposal) => (
               <PodProposal key={`${proposal.id}-${proposal.status}`} proposal={proposal} waiting={review.waiting} locale={locale} onDecide={(decision) => decide(proposal.id, decision)} />

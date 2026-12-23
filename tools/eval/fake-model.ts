@@ -192,6 +192,29 @@ export function createFakeModelProvider(): ModelProvider {
       const cited = input.saves.filter(save => first[1].saves.has(save.id) || second?.[1].saves.has(save.id)).map(save => save.id);
       return { hunch, inspirationIds: cited };
     },
+    /* The pod's step (cohort eval): the word kept by the most members of
+       the pod, and something to make with it. Lexical, like the rest. */
+    writePodStep: async input => {
+      const counts = new Map<string, { members: Set<string>; saves: Map<string, string> }>();
+      for (const save of input.saves) {
+        const own = save.material.split('\n').slice(1).map(line => line.replace(/^[^:]{1,24}:\s*/u, '')).join(' ');
+        for (const raw of readingWords(own)) {
+          const word = concreteWord(raw);
+          if (!word || [...word].length < 2 || !/\p{L}/u.test(word)) continue;
+          const entry = counts.get(word) ?? { members: new Set<string>(), saves: new Map<string, string>() };
+          entry.members.add(save.member);
+          if (!entry.saves.has(save.member)) entry.saves.set(save.member, save.id);
+          counts.set(word, entry);
+        }
+      }
+      const [best] = [...counts.entries()].filter(([, entry]) => entry.members.size >= 2)
+        .sort(([a, x], [b, y]) => y.members.size - x.members.size || [...b].length - [...a].length);
+      if (!best) return { step: '', inspirationIds: [] };
+      const step = korean(input.preferredLocale)
+        ? `이번 주에 ${best[0]}에 대해 다섯 사람에게 물어보고 한 장짜리 결과를 같이 만들어 보세요.`
+        : `This week, ask five people about ${best[0]} and make a one-page result together.`;
+      return { step, inspirationIds: [...best[1].saves.values()].slice(0, 4) };
+    },
     /* The creature's line (context eval only): anchored on the save's
        longest word, and a stance the production gate then checks. */
     reactToSave: async input => {

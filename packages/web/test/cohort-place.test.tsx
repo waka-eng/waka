@@ -21,7 +21,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const net = vi.hoisted(() => ({ organizer: false, takenOut: [] as string[], left: [] as string[], forgot: 0,
-  pod: { optedIn: false, city: null as string | null, pod: null as null | { line: string | null; members: Array<{ profileId: string; name: string; hue: number; me: boolean }> } },
+  pod: { optedIn: false, city: null as string | null, pod: null as null | { line: string | null; step?: { body: string; answer: 'done' | 'not_for_me' | null } | null; members: Array<{ profileId: string; name: string; hue: number; me: boolean }> } },
+  stepAnswers: [] as string[],
   yes: [] as Array<string | null>, no: 0,
   meetings: [] as Array<{ id: string; with: { profileId: string; name: string; hue: number }; suggestedAt: string; mine: 'keep_talking' | 'not_now' | null; both: boolean }>,
   answers: [] as string[] }));
@@ -41,6 +42,11 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   readPodStanding: async () => net.pod,
   sayYesToPod: async (_id: string, city: string | null) => { net.yes.push(city); net.pod = { ...net.pod, optedIn: true, city }; return net.pod; },
   sayNoToPod: async () => { net.no += 1; },
+  answerPodStep: async (_g: string, answer: 'done' | 'not_for_me') => {
+    net.stepAnswers.push(answer);
+    net.pod = { ...net.pod, pod: { ...net.pod.pod!, step: { ...net.pod.pod!.step!, answer } } };
+    return net.pod;
+  },
   readMyMeetings: async () => net.meetings,
   answerMeeting: async (_g: string, id: string, answer: 'keep_talking' | 'not_now') => {
     net.answers.push(`${id}:${answer}`);
@@ -59,7 +65,7 @@ const moments = [
 let host: HTMLDivElement, root: Root, left = 0;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  Object.assign(net, { organizer: false, takenOut: [], left: [], forgot: 0, pod: { optedIn: false, city: null, pod: null }, yes: [], no: 0, meetings: [], answers: [] }); left = 0;
+  Object.assign(net, { organizer: false, takenOut: [], left: [], forgot: 0, pod: { optedIn: false, city: null, pod: null }, yes: [], no: 0, meetings: [], answers: [], stepAnswers: [] }); left = 0;
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
@@ -141,6 +147,28 @@ it('once the organizer approved it, the pod shows its line and its members by na
   await open();
   expect(host.querySelector('[data-pod]')).toBeNull();
   expect(host.querySelector('[data-pod-ask]')).toBeNull();
+});
+
+it('the pod\'s step: one thing to make together, and the pod\'s Done / Not for us, lit by light', async () => {
+  net.pod = { optedIn: true, city: null, pod: { line: null, step: { body: '이번 주에 당도계 숫자로 yield sheet 한 장을 같이 만들어 보세요', answer: null }, members: [
+    { profileId: 'p-a', name: '지민 Jimin', hue: 10, me: true }, { profileId: 'p-b', name: '학생 B', hue: 200, me: false }] } };
+  await open();
+  expect(texts('[data-pod-step] .waka-cohort-save-words')).toEqual(['이번 주에 당도계 숫자로 yield sheet 한 장을 같이 만들어 보세요']);
+  expect(host.querySelector('[data-pod-step] .waka-became-what')?.textContent).toBe('이번 주에 같이 만들어 볼 것');
+  expect(host.querySelector('[data-act="step-done"]')?.getAttribute('aria-pressed')).toBe('false');
+  await click(host.querySelector('[data-act="step-done"]'));
+  expect(net.stepAnswers).toEqual(['done']);
+  expect(host.querySelector('[data-act="step-done"]')?.getAttribute('aria-pressed')).toBe('true');
+  await click(host.querySelector('[data-act="step-not-for-us"]'));
+  expect(net.stepAnswers).toEqual(['done', 'not_for_me']);
+  expect(host.querySelector('[data-act="step-done"]')?.getAttribute('aria-pressed')).toBe('false');
+});
+
+it('a pod without a step shows none', async () => {
+  net.pod = { optedIn: true, city: null, pod: { line: null, step: null, members: [{ profileId: 'p-a', name: '지민 Jimin', hue: 10, me: true }] } };
+  await open();
+  expect(host.querySelector('[data-pod]')).not.toBeNull();
+  expect(host.querySelector('[data-pod-step]')).toBeNull();
 });
 
 it('names someone to meet; one press lights only my own; "you both" only when both said keep talking', async () => {

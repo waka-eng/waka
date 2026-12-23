@@ -92,7 +92,20 @@ export function leaveCohort(groupId: string): Promise<void> {
 export interface ApiPodStanding {
   optedIn: boolean;
   city: string | null;
-  pod: { line: string | null; members: Array<{ profileId: string; name: string; hue: number; me: boolean }> } | null;
+  pod: { line: string | null;
+    /** The pod's one small thing to make together (plan F5); its answer is the pod's. */
+    step: { body: string; answer: "done" | "not_for_me" | null } | null;
+    members: Array<{ profileId: string; name: string; hue: number; me: boolean }> } | null;
+}
+
+/** The pod's Done / Not for me, pressed by any member; pressing the other one changes it. */
+export function answerPodStep(groupId: string, answer: "done" | "not_for_me"): Promise<ApiPodStanding> {
+  return putJson<ApiPodStanding>(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-step/answer`), { answer }, "Could not answer");
+}
+
+/** The organizer's: a step for every approved pod that has none. */
+export function writePodSteps(groupId: string): Promise<{ written: number; skipped: number }> {
+  return postJson<{ written: number; skipped: number }>(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-steps`), {}, "Could not write the steps");
 }
 
 /** My yes to a pod, and my pod once the organizer approved it. */

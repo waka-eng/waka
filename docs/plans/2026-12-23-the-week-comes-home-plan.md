@@ -382,6 +382,20 @@ Done / Not for me is answered per pod. Individual steps come second: one a week
 at most, concrete, finishable in a week, citing the saves it came from. A host
 story may carry its own step. "Not for me" suppresses its kind.
 
+*As built, F5 pod step (2026-12-23, Phase 9 iteration 4; audit finding 11).*
+- The organizer presses "Write each pod's step" in the console. Each approved
+  pod without a step gets one (table `pod_steps`, migration 0118; one per pod).
+- The writer (`pod-steps.ts`, `buildPodStepRequest`) reads only the members'
+  saves that were put in the cohort, with an opaque member key and no name.
+- A step must rest on saves of two members or more. This is checked both in
+  the parser and in the library.
+- Done / Not for me is the pod's, pressed by any member.
+- The step quotes its members. So it goes when any member says no, leaves the
+  cohort or erases their account (`dropPodSteps`, called from `leavePods`
+  and `leaveEveryGroup`).
+- Individual steps are not built.
+- Not yet run against a live model.
+
 *As built, F4 (2026-12-23).* Deterministic former in `pod-former.ts`
 (shared talks, the centroid of cohort-visible vectors, the same city; four
 to six; the rest left for the organizer); `pod_opt_ins`, `pod_proposals`,

@@ -67,7 +67,8 @@ const { createHeuristicReadingJudge } = await import('../../packages/api/src/lib
 const { COHORT_NOTICE_VERSION } = await import('../../packages/api/src/lib/cohort-notice.js');
 const { createCohort, joinCohort, listMoments, placeInCohort, replaceMoments } = await import('../../packages/api/src/lib/cohorts.js');
 const { readWhoElse } = await import('../../packages/api/src/lib/who-else.js');
-const { listPodProposals, proposePods, setPodOptIn } = await import('../../packages/api/src/lib/pods.js');
+const { decidePodProposal, listPodProposals, proposePods, setPodOptIn } = await import('../../packages/api/src/lib/pods.js');
+const { readPodStep, writePodSteps } = await import('../../packages/api/src/lib/pod-steps.js');
 const { answerMeeting, readMeetingTotals, readMyMeetings, suggestMeetings } = await import('../../packages/api/src/lib/meetings.js');
 const { readWeekReading, writeWeekReading } = await import('../../packages/api/src/lib/week-reading.js');
 const { buildPersonaJudgeInput, runPersonaPipeline } = await import('./pipeline.js');
@@ -203,6 +204,32 @@ try {
     return { size: groups.length, purity: Math.max(...counts.values()) / groups.length, groups };
   });
 
+  /* The pods' steps (plan F5, audit finding 11): every proposal approved as
+     proposed, then one step each. A step is grounded when it names a word of
+     the want most of its pod share (the judge's truth markers). */
+  const seatedPods: Array<{ podId: string; members: string[] }> = [];
+  for (const proposal of review.proposals) {
+    const decided = await decidePodProposal(db, { groupId: cohort.id, proposalId: proposal.id, decidedBy: owner!.id as string, approve: true });
+    if (decided.ok && decided.podGroupId) seatedPods.push({ podId: decided.podGroupId, members: proposal.members.map((m) => m.profileId) });
+  }
+  const stepRun = await writePodSteps(db, provider, cohort.id);
+  let podsWithStep = 0, groundedSteps = 0;
+  const stepBodies: string[] = [];
+  for (const pod of seatedPods) {
+    const step = await readPodStep(db, pod.podId);
+    if (!step) continue;
+    podsWithStep += 1;
+    stepBodies.push(step.body);
+    const wants = new Map<string, { n: number; markers: string[] }>();
+    for (const id of pod.members) {
+      const truth = personOf.get(id)!.truths[0]!;
+      wants.set(truth.id, { n: (wants.get(truth.id)?.n ?? 0) + 1, markers: truth.markers });
+    }
+    const [top] = [...wants.values()].sort((a, b) => b.n - a.n);
+    const body = step.body.normalize('NFKC').toLowerCase();
+    if (top && top.markers.some((marker) => body.includes(marker.normalize('NFKC').toLowerCase()))) groundedSteps += 1;
+  }
+
   const ko = reading.filter((r) => r.lang !== 'en');
   const en = reading.filter((r) => r.lang === 'en');
   const numbers = {
@@ -220,7 +247,8 @@ try {
       week: { written: reading.filter((r) => r.week === 'written').length, hitKorean: pct(ko.filter((r) => r.weekHit).length, ko.length), hitEnglish: pct(en.filter((r) => r.weekHit).length, en.length),
         noActiveSignal: reading.filter((r) => r.activeSignals === 0).length, noActiveSignalHit: reading.filter((r) => r.activeSignals === 0 && r.weekHit).length } },
     suggestions: { pairs, meanPerPerson: Math.round((10 * pairs) / people.length) / 10, appearancesMin: appearances[0], appearancesMedian: appearances[Math.floor(appearances.length / 2)], appearancesMax: appearances.at(-1), neverShown: appearances.filter((n) => n === 0).length },
-    pods: { proposed: pods.length, sizes: pods.map((p) => p.size), unplaced: review.waiting.length },
+    pods: { proposed: pods.length, sizes: pods.map((p) => p.size), unplaced: review.waiting.length,
+      steps: { seated: seatedPods.length, withStep: podsWithStep, grounded: groundedSteps, written: stepRun.written, skipped: stepRun.skipped, bodies: stepBodies } },
     meetings: { rounds: ROUNDS, ...totals, inGroup: meetingsInGroup, peopleWhoMetTheirGroup: metWithGroup },
   };
   const report = [
@@ -240,7 +268,8 @@ try {
     `Week reading: written for ${detail.readings.week.written} of ${people.length}; names the want for ${detail.readings.week.hitKorean}% Korean and mixed, ${detail.readings.week.hitEnglish}% English; with no active signal: ${detail.readings.week.noActiveSignalHit} of ${detail.readings.week.noActiveSignal}.`,
     `Suggestions: ${detail.suggestions.meanPerPerson} people shown per person; times a person is shown to others: min ${detail.suggestions.appearancesMin}, median ${detail.suggestions.appearancesMedian}, max ${detail.suggestions.appearancesMax}; never shown ${detail.suggestions.neverShown}.`,
     `Meetings: ${ROUNDS} rounds, ${totals.suggested} suggested; ${metWithGroup} of ${people.length} people were suggested someone from their own planted group.`,
-    `Pods: ${detail.pods.proposed} proposed, sizes ${detail.pods.sizes.join(', ') || 'none'}, ${detail.pods.unplaced} left for the organizer.`, '',
+    `Pods: ${detail.pods.proposed} proposed, sizes ${detail.pods.sizes.join(', ') || 'none'}, ${detail.pods.unplaced} left for the organizer.`,
+    `Pod steps: ${detail.pods.steps.withStep} of ${detail.pods.steps.seated} approved pods leave with one thing to make; ${detail.pods.steps.grounded} name the want most of their pod share.`, '',
   ].join('\n');
   const out = resolve(flag('out') ?? 'work/cohort-eval');
   mkdirSync(out, { recursive: true });

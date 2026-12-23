@@ -21,6 +21,7 @@
  *     profile on erasure).
  *   - The signals they shared into groups, and the seats, go.
  */
+import { dropPodSteps } from './pod-steps.js';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 
 import { groupConsents, groupInspirations, groupMembers, groupMembershipEvents, groups, groupTopOfMindAffirmations, groupTopOfMindProposals, signalShares } from '../db/index.js';
@@ -57,5 +58,7 @@ export async function leaveEveryGroup(tx: Tx, profileIds: string[]): Promise<voi
     if (heir) await tx.update(groupMembers).set({ role: 'owner' }).where(eq(groupMembers.id, heir.id));
   }
   await tx.delete(signalShares).where(inArray(signalShares.profileId, profileIds));
+  /* a pod's step quotes its members (plan F5): it goes before their seats do */
+  await dropPodSteps(tx as never, profileIds);
   await tx.delete(groupMembers).where(inArray(groupMembers.profileId, profileIds));
 }

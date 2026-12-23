@@ -993,6 +993,9 @@
   "cohortPodCity": "사는 도시 (선택)",
   "cohortPodWaiting": "운영진이 소모임을 정해요",
   "cohortPodNo": "소모임은 안 할래요",
+  "cohortPodStepLabel": "이번 주에 같이 만들어 볼 것",
+  "cohortPodStepDone": "만들었어요",
+  "cohortPodStepNot": "우리랑은 안 맞아요",
   "cohortMeetLabel": "만나 볼 사람",
   "cohortMeetAfter": "만나고 나서",
   "cohortMeetKeep": "더 이야기할래요",
@@ -1035,5 +1038,8 @@
   "consoleRejected": "거절됨",
   "consoleNotOrganizer": "운영진만 볼 수 있어요",
   "consoleScheduleNotSaved": "저장되지 않았어요. 강연마다 제목과, 끝보다 이른 시작이 있어야 해요",
-  "consolePodNotChanged": "바뀌지 않았어요. 소모임에는 희망했고 아직 소모임이 없는 사람이 둘 이상 있어야 해요"
+  "consolePodNotChanged": "바뀌지 않았어요. 소모임에는 희망했고 아직 소모임이 없는 사람이 둘 이상 있어야 해요",
+  "consoleStepsWrite": "소모임마다 같이 만들 것 쓰기",
+  "consoleStepsWritten": "소모임마다 같이 만들 것이 생겼어요.",
+  "consoleStepsNone": "새로 쓴 건 없어요. 이미 있는 소모임은 그대로예요."
 }
