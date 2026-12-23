@@ -73,19 +73,33 @@ export default function Week() {
       setSeat({ kind: "in", cohortId: cohort.id, timezone: cohort.timezone || "Asia/Seoul", moments, landsIn: on });
       setMomentId(on);
     };
+    /* ON VENUE WIFI THE WEEK DOES NOT WAIT (audit 2026-12-23 finding 14): a
+       seat this phone has seen opens at once, and the network's answer
+       follows. The talk chosen by the clock is set once; a later answer
+       never moves what the student is looking at. */
+    let early = false;
+    try {
+      const last = JSON.parse(readProfileText(scope, "weekSeat") || "null") as { id?: string; timezone?: string | null; moments?: ApiCohortMoment[] } | null;
+      if (last?.id) { seated({ id: last.id, timezone: last.timezone ?? null }, Array.isArray(last.moments) ? last.moments : []); early = true; }
+    } catch { /* no seat yet */ }
+    const refreshed = (cohort: { id: string; timezone?: string | null }, moments: ApiCohortMoment[]) => {
+      if (!early) { seated(cohort, moments); return; }
+      setSeat((was) => ({ kind: "in", cohortId: cohort.id, timezone: cohort.timezone || "Asia/Seoul", moments, landsIn: was.kind === "in" && was.cohortId === cohort.id ? was.landsIn : momentAt(moments, Date.now())?.id ?? null }));
+    };
     void (async () => {
       const [cohort] = await listMyCohorts(controller.signal);
       if (!cohort) { writeProfileText(scope, "weekSeat", ""); setSeat({ kind: "away" }); return; }
       const moments = await listCohortMoments(cohort.id, controller.signal).catch(() => [] as ApiCohortMoment[]);
       if (controller.signal.aborted) return;
       writeProfileText(scope, "weekSeat", JSON.stringify({ id: cohort.id, timezone: cohort.timezone, moments }));
-      seated(cohort, moments);
+      refreshed(cohort, moments);
     })().catch((error: unknown) => {
       if (controller.signal.aborted) return;
       const answered = error instanceof ApiError && error.status >= 400 && error.status < 500;
       let last: { id: string; timezone?: string | null; moments: ApiCohortMoment[] } | null = null;
       try { last = answered ? null : JSON.parse(readProfileText(scope, "weekSeat") ?? "null"); } catch { last = null; }
       if (answered) writeProfileText(scope, "weekSeat", "");
+      if (early && !answered) return;
       if (last?.id) seated(last, Array.isArray(last.moments) ? last.moments : []); else setSeat({ kind: "away" });
     });
     return () => controller.abort();

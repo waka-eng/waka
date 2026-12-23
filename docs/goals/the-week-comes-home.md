@@ -943,3 +943,21 @@ Only placements in this cohort are read. Every member of the cohort can already 
 - `pods.db.test.ts`: 8 of 8. A new test checks that the why quotes only the pod's own members' cohort saves, never a private save and never an outsider's.
 - `cohort-console.test.tsx`: the why renders, with words and named saves.
 
+### 2026-12-23 — Phase 9, audit finding 13: covered by iteration 2
+
+**Measured:** `it8-pod-why`. Suggested meetings reach 52 of 52 students. Who-else, beside a student's own cohort saves, reaches 44 of 52.
+
+The per-student guarantee the audit asked for (each student gets at least one scored suggestion when any clears the floor, capped per suggested person) is what iteration 2's meeting round already does. Its global greedy pairs everyone left once. Nothing new was built.
+
+### 2026-12-23 — Phase 9 iteration 9: on venue wifi the week opens at once (audit finding 14, first part)
+
+**Expected to move:** nothing in the pretend cohort, which does not model the network. The audit's measure is a web test and airplane mode on a phone.
+
+**Before:** /week waited for the cohort request even when this phone had seen the seat. On venue wifi that hangs rather than fails, the page sat on its loading frame.
+
+**Now:** a seat this phone has seen opens at once, and the network's answer follows it. The talk chosen by the clock is set once, so a later answer never moves what the student is looking at. A real "no cohort" answer still sends them home.
+
+**Measured:** `week-page.test.tsx`, 11 of 11. The new test fails without the change: a cohort request that never answers, with a seat seen before.
+
+**Still open from finding 14:** queued line marks are sent only while that talk's note is open. Sending them from `WeekOutboxFlush` means taking MomentNote's mark queue into a module, and comes next if the founder's airplane-mode check shows marks waiting.
+

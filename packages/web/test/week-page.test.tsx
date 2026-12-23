@@ -20,7 +20,8 @@
  * `lib/api/top-of-mind`. `indexedDB` is `fake-indexeddb`; the outbox,
  * the draft store, membership and moment-by-the-clock are the real modules.
  * The session (`useAuth` in `lib/auth-context`) is injected, and
- * `lib/platform` says "not the native build" so drafts use the web format. Words mix Korean and English.
+ * `lib/platform` says "not the native build" so drafts use the web format.
+ * A cohort request that never answers stands for venue wifi. Words mix Korean and English.
  */
 import { IDBFactory } from 'fake-indexeddb';
 import { act } from 'react';
@@ -49,7 +50,7 @@ vi.mock('../src/lib/api', async (importOriginal) => ({
 }));
 vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/cohorts')>(),
-  listMyCohorts: async () => { if ((net as { cohortsDown?: boolean }).cohortsDown) throw new TypeError('Failed to fetch'); return net.cohorts; },
+  listMyCohorts: async () => { if ((net as { cohortsSlow?: boolean }).cohortsSlow) return new Promise<never>(() => {}); if ((net as { cohortsDown?: boolean }).cohortsDown) throw new TypeError('Failed to fetch'); return net.cohorts; },
   listCohortMoments: async () => [
     { id: 'm-1', title: '첫 talk: Founders', speaker: null, startsAt: '2027-01-24T10:00:00+09:00', endsAt: '2027-01-24T11:00:00+09:00' },
     { id: 'm-2', title: 'Second talk: 두 번째', speaker: null, startsAt: '2027-01-24T13:00:00+09:00', endsAt: '2027-01-24T14:00:00+09:00' },
@@ -137,6 +138,17 @@ it('opened with no network, the last seat this phone saw is used; it is never se
     expect($('[data-act="save"]')).not.toBeNull();
     expect(host.textContent).not.toBe('home');
   } finally { (net as { cohortsDown?: boolean }).cohortsDown = false; }
+});
+
+it('on wifi that never answers, a seat this phone has seen opens at once (audit finding 14)', async () => {
+  await open();
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  (net as { cohortsSlow?: boolean }).cohortsSlow = true;
+  try {
+    await open();
+    expect($('[data-act="save"]')).not.toBeNull();
+  } finally { (net as { cohortsSlow?: boolean }).cohortsSlow = false; }
 });
 
 it('opening during a talk lands in its note; between talks, in the save field', async () => {
