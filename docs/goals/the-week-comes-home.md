@@ -24,6 +24,10 @@ language. What they get back is what makes the week last:
 - **a next thing to do** — one at a time, in the shape of the 2025 challenges;
 - **the right save, later** — when they face a decision.
 
+This goal is the first test of what WAKA is for (`AGENTS.md`, "What WAKA is
+for"): 150 students who will not move to Korea, finding their group in Korea
+from where they live, and still active twelve weeks later.
+
 This is also where WAKA's defence is. A personal agent serves one person. It
 does not have 150 people who lived the same week and chose what to keep, a
 program that brings a new cohort every year, or what earlier cohorts did
@@ -321,6 +325,7 @@ fixes them before arrival and they do not move afterwards.
 | Week 4 | kept something new in Korea in the last 7 days | a quarter of the cohort |
 | Week 12 | answered "one decision this changed" in a sentence | a quarter of the cohort |
 | Week 12 | pods that made something together (one press, with a link or a sentence) | a quarter of pods |
+| Week 12 | students in a pod that met at least twice since landing | a quarter of the cohort |
 
 A miss is a result and is logged as one. The week-12 sentences, with
 permission, are what the next cohort reads before they fly.
@@ -415,3 +420,11 @@ and `generation-doc` tests green.
 
 The loop, the five rules and the pod-first step were added at the founder's
 direction; no gate thresholds were changed other than the new week-12 row.
+
+### 2026-12-23 — what WAKA is for
+
+The mission (end the geography of ambition), its test and its measure were
+added at the top of `AGENTS.md` and `GOAL.md` at the founder's direction; this
+goal's "Why" names it, and the measure is the last row of Phase 11 ("students
+in a pod that met at least twice since landing", a quarter of the cohort),
+read by `cohort-baseline.ts --mission`. No other threshold changed.
