@@ -1,6 +1,6 @@
 # Goal: the week comes home
 
-Status: in progress (2026-12-23) — task group A (names and canon) open as a pull request; rulings 1–8 still at their defaults. Proposed the same day from the founder's direction: WAKA is for education; 150 SNUTI students arrive in about a month; "I don't want this moment to just be lost ... saving things makes them make better decisions in Korea, find their people in Korea"; "we need to support Korean super well." Nothing started. Eight founder rulings are needed in week 1 (below).
+Status: in progress (2026-12-23) — A merged (#663); B open, its gate waiting on the founder's baseline run; rulings 1–8 still at their defaults. Proposed the same day from the founder's direction: WAKA is for education; 150 SNUTI students arrive in about a month; "I don't want this moment to just be lost ... saving things makes them make better decisions in Korea, find their people in Korea"; "we need to support Korean super well." Nothing started. Eight founder rulings are needed in week 1 (below).
 Branch: `goal/the-week-comes-home-<task group>` — one branch and one pull request per task group in the plan (A to I), each cut from `dev`.
 Plan: [`docs/plans/2026-12-23-the-week-comes-home-plan.md`](../plans/2026-12-23-the-week-comes-home-plan.md) — how and in what order; this file owns what, why and the gates.
 Owner: the founder decides what crosses between students, what counts as the week coming home, and the budget; the coding agent builds and measures.
@@ -368,6 +368,7 @@ stops.
 | Phase | Calls | Cost | Running total |
 | --- | --- | --- | --- |
 | (none yet) | 0 | $0 | $0 |
+| B: cost estimate from prompt sizes, no live call | 0 | $0 | $0 |
 
 ## Acceptance
 
@@ -414,7 +415,9 @@ not revive the group's top of mind), and `GOAL.md` (now a pointer to this
 goal).
 
 **Gate A.** Criterion: the docs pull request merges with the `goal-index`
-and `generation-doc` tests green.
+and `generation-doc` tests green. Measured: goal-index 5/5, generation-doc 17/17,
+orphans + fixture-says-so + map-paths 13/13; pull request #663 merged into
+`dev` after CI passed. **Verdict: pass.**
 
 ### 2026-12-23 — the loop, the rules, the pod's step
 
@@ -493,3 +496,85 @@ absent from every group response; leaving and erasing remove the saves.
 Measured: e2e 9/9 steps; private save absent from 11/11 e2e responses and from
 every response in the db suite; leave and erase each leave zero of the
 leaver's rows in `group_inspirations`. **Verdict: pass.**
+
+### 2026-12-23 — task group B: what is real
+
+**B1, the baseline.** `packages/api/scripts/cohort-baseline.ts` (read-only
+connection, counts only, no words or ids; `src/lib/cohort-baseline.db.test.ts`
+2/2 with a mixed Korean and English fixture). The production numbers wait for
+the founder to run it and paste the output; the agent holds no production URL.
+
+| Measure | Production |
+| --- | --- |
+| Active human profiles (a save in 30 days, not guests) | awaiting the founder's run |
+| Of those, holding 3 or more active signals | awaiting |
+| Saves per active profile per week (mean / median) | awaiting |
+| Active profiles by embedding space | awaiting |
+| Saves still flagged `public` (room era) | awaiting |
+| Kept `groups` / `group_members` / `signal_shares` rows | awaiting |
+
+**B2, deploy state** (read from `git merge-base --is-ancestor` against
+`origin/main` and the Deploy workflow runs, 2026-12-23):
+
+| Change | In `main` | Production | Dev |
+| --- | --- | --- | --- |
+| #546 derivation for unenrolled profiles (`c75a1a26`) | yes | deployed (`4bbb362f`, 05:25 UTC) | deployed (`64baa3ad`) |
+| #548 reader and harness (`8d54e385`) | yes | deployed | deployed |
+| Distant-saves pass, round 6 (`dab2ca6f`) | yes | deployed | deployed |
+| Hunch, kin-only and grounded links (`c16a176c`, `37554233`) | yes | deployed | deployed |
+
+`origin/main` and `origin/dev` hold the same `packages/` tree; dev's last
+deploy (`64baa3ad`) has no package difference from dev's head, so nothing is
+merged-but-undeployed. New human profiles enroll in the embedding-2 space on
+both stages (`WAKA_ENROLL_NEW_EMPTY_HUMAN_EMBEDDING_2`, `sst.config.ts`);
+existing profiles keep their space until their own cutover, which the
+baseline's space row will count.
+
+**B3, cost per student: an estimate, not a measurement.** The plan asks for
+`[model-usage]` lines from one real run on dev. That run is live model spend,
+and the founder's instruction is no live spend before ruling 4 has numbers,
+so this table is built from what can be read without a call: the measured
+length of each system prompt (characters / 4), the output caps in code, and
+assumed list prices. It is to be replaced by the one real run once the founder
+approves its cost (expected under $0.05).
+
+Prompt sizes measured from the code: extraction 1,263 tokens, save reaction
+1,352, top-of-mind synthesis 2,343, its judge 444, hunch 1,129, principle
+distill 1,227, match judge 360, image description 303.
+
+Assumed prices (to be checked on the provider's page before ruling 4): the
+generation model `google/gemini-3.1-flash-lite` at $0.25 in / $1.50 out per
+million tokens; image description priced the same; transcription
+`google/gemini-2.5-flash` at $1.00 per million audio tokens (32 per second)
+and $2.50 out; embeddings negligible (three ~150-token inputs per save).
+
+| Unit | Calls | Tokens in / out (est.) | Cost (est.) |
+| --- | --- | --- | --- |
+| One screenshot save: describe, extract, match (half the time), reaction, embeddings | 4–5 | 7,300 / 1,050 | $0.0034 |
+| Its share of the debounced top-of-mind refresh (one per ~3 saves) | ~1 | 3,300 / 830 | $0.0020 |
+| **A save, all in** | | | **$0.0054** |
+| Tonight's line, with its review (F1) | 2 | 9,000 / 400 | $0.0029 |
+| The week read back, three drafts and the reviewer (F2) | ~6 | 35,000 / 8,000 | $0.021 |
+| One pod line (F4), per pod of ~5 | 1 | 4,000 / 200 | $0.0013 (per student $0.0003) |
+| One step a week (F5) | 1 | 3,000 / 300 | $0.0012 |
+| Transcription, per recorded hour (F3) | 1 | 115,200 audio / 12,000 | $0.15 |
+
+Per student, assuming 30 saves in the week (five a day for six days):
+30 × $0.0054 + 6 × $0.0029 + $0.021 ≈ **$0.20 for the week**. For 150
+students, **about $30**, plus about **$2.25** for fifteen recorded hours. After
+the week, at three saves and one step a week: about **$0.017 per student per
+week**, about **$11 a month** for 150. Treat each figure as within a factor of
+two either way until the real run. The recorded USD 5 a month does not carry
+the week: the whole-cohort ceiling for January needs to be at least about $35.
+
+**B4.** `weekly-seen-report.ts --group <uuid>` scopes every count to one
+group's members (`seen-evaluation.db.test.ts` 4/4, including a test that a
+non-member's verdict and save are not counted). The novelty column is a stub
+line until D1 adds `feedback.novelty`.
+
+**Gate B.** Criterion: the four numbers, the deploy state and the cost table
+are in the Log. Measured: deploy state complete; cost table present as an
+estimate; the four production numbers not yet in. **Verdict: open, not
+failed.** It closes when the founder pastes the baseline output. Task group C
+builds no model calls and does not depend on these numbers, so it proceeds;
+anything that spends (F) waits for ruling 4.
