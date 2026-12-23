@@ -996,3 +996,15 @@ Giving the reader each save's talk title cannot be scored by the pretend cohort.
 
 **Measured:** `notes.db.test.ts`, 7 of 7, including the replayed mark. API typecheck passes. The four numbers are unchanged.
 
+### 2026-12-23 — Phase 9, audit findings 22 to 24: closed without a change
+
+- **22 (who-else's meaning check sees only the newest 400 cohort saves):** superseded by iteration 1. Who-else now scores every classmate from all their placements, by rare words, rare links and a person-centroid; there is no 400-save window.
+- **23 (B #664 and D #668 both add migration 0112):** depends on merge order. Whichever merges second renumbers its migration and runs `pnpm db:check`. It is left for the merge, not guessed now.
+- **24 (marks get no creature line and do not update Back to you):** superseded by iteration 3. A marked line is a week save, so the week reading reads it. The week shows no creature line for any save, so marks are not treated differently.
+
+**Where the audit stands:** of the 24 findings, iterations 1 to 12 changed 1, 2, 3, 4, 5, 6, 8, 9 (counting part), 11, 12, 14 (first part), 19, 20 and 21. 7 and 13 were covered by iterations 2 and 1–2; 10 was checked with no change; 17 was done in iteration 3. Still open:
+- 15 and 18: on the founder's iPhone;
+- 16: a gated live run;
+- 9: the photo-shrink part waits on the January 10 share of saves read;
+- 14: the marks-flush part waits on the airplane-mode check.
+
