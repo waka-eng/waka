@@ -24,7 +24,7 @@
  * frame is the only honest answer.
  */
 
-import { Fragment, useRef, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 
 import { useAuth } from "../lib/auth-context";
@@ -34,6 +34,8 @@ import { safeInAppPath } from "../lib/sign-in-destination";
 import { currentKeep } from "../lib/onboarding-answers";
 import { pendingShare } from "./ShareArrival";
 import { LoadingHome } from "./LoadingHome";
+import { inACohort } from "../lib/cohort-membership";
+import { readProfileText } from "../lib/profile-storage";
 
 export interface RequireAuthProps {
   children: ReactNode;
@@ -93,6 +95,21 @@ export function RequireAuth({ children, requireAdmin = false, cohortPlace = fals
     return <Navigate to="/login" replace />;
   }
 
+  /* A COHORT MEMBER OPENING WAKA LANDS ON THE WEEK (goal `the-week-comes-home`;
+     audit 2026-12-23 finding 6). The home-screen icon opens `/`, and a
+     student who joined by link never did onboarding: they were sent there,
+     or to a world that is not their week. A plain open (`/`, nothing asked
+     for) goes to /week when this device has seen their seat; one not yet
+     onboarded asks the server first, then goes to /week or onboarding. The
+     week sends anyone outside a cohort home, so a stale seat costs one hop. */
+  const plainOpen = location.pathname === "/" && !location.search && !location.hash;
+  if (plainOpen && account && profile && readProfileText({ accountId: account.id, profileId: profile.id }, "weekSeat")) {
+    return <Navigate to="/week" replace />;
+  }
+  if (plainOpen && account && profile && !account.onboardingCompletedAt) {
+    return <WeekOrOnboarding profileId={profile.id} />;
+  }
+
   if (account && !account.onboardingCompletedAt && location.pathname !== "/onboarding" && !cohortPlace) {
     const from = `${location.pathname}${location.search}${location.hash}`;
     return <Navigate to="/onboarding" replace state={{ from }} />;
@@ -117,4 +134,16 @@ export function RequireAuth({ children, requireAdmin = false, cohortPlace = fals
 
   // A different identity receives fresh route state, caches and pending work.
   return <Fragment key={`${account?.id ?? ""}:${profile?.id ?? ""}`}>{children}</Fragment>;
+}
+
+/** Not yet onboarded, opening `/`: a cohort member goes to the week, anyone else to onboarding. */
+function WeekOrOnboarding({ profileId }: { profileId: string }): JSX.Element {
+  const [member, setMember] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    void inACohort(profileId).then((yes) => { if (live) setMember(yes); });
+    return () => { live = false; };
+  }, [profileId]);
+  if (member === null) return <LoadingHome />;
+  return member ? <Navigate to="/week" replace /> : <Navigate to="/onboarding" replace state={{ from: "/" }} />;
 }

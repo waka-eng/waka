@@ -878,3 +878,13 @@ The last line is not outcome 2. It restates meeting precision through an invente
 
 **A guide, not proof.** The real checks are the five Korean-speaking students on January 10 and the cohort itself.
 
+### 2026-12-23 — Phase 9 iteration 5: a cohort member opening WAKA lands on the week (audit finding 6)
+
+**Expected to move:** nothing in the pretend cohort, which does not model opening the app. The audit's measure is one web test and a phone.
+
+**Change:** in `RequireAuth`, a plain open of `/` with nothing asked for goes to /week when this device has seen the student's seat. A student who joined by link and never did onboarding is asked about on the server: a cohort member goes to /week, anyone else to onboarding as before. Week already sends anyone outside a cohort home, so a stale seat costs one hop.
+
+**Measured:** `cohort-lands-on-week.test.tsx`, 3 of 3. The four numbers are unchanged; this change does not touch them.
+
+**Limit:** an onboarded student opening a home-screen icon whose storage has never seen the seat stays home. On iOS, the installed app does not share storage with Safari. Asking the server on every open would delay Home for everyone; that waits on the founder's phone check.
+
