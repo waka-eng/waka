@@ -240,6 +240,14 @@ privatising a memory no longer refreshes room top-of-mind rows derived from
 it. They are unreadable — nothing serves a room — but account erasure
 keeps a room's record by design, so they persist until the drop is decided.
 
+**Groups come back as cohorts, not as rooms** (2026-12-23,
+[`goals/the-week-comes-home.md`](goals/the-week-comes-home.md)). A cohort is a
+`groups` row of `kind = 'cohort'` whose members put single saves in it; it has
+moments, later pods, and no mind, signals or top of mind. Selected API doors
+from before the room removal return for it behind `WAKA_COHORTS=1`; the room
+UI and the room engine stay deleted, and `retiredGroupJob` still settles every
+room-shaped job unrun. Canon: `docs/data-model.md`, section *Cohort*.
+
 ---
 
 ## 3. The six files to read first
