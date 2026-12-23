@@ -1040,6 +1040,6 @@
   "consoleScheduleNotSaved": "저장되지 않았어요. 강연마다 제목과, 끝보다 이른 시작이 있어야 해요",
   "consolePodNotChanged": "바뀌지 않았어요. 소모임에는 희망했고 아직 소모임이 없는 사람이 둘 이상 있어야 해요",
   "consoleStepsWrite": "소모임마다 같이 만들 것 쓰기",
-  "consoleStepsWritten": "소모임마다 같이 만들 것이 생겼어요.",
+  "consoleStepsAsked": "새 소모임마다 같이 만들 것을 쓰고 있어요. 다 되면 소모임 화면에 보여요.",
   "consoleStepsNone": "새로 쓴 건 없어요. 이미 있는 소모임은 그대로예요."
 }

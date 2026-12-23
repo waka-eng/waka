@@ -12857,7 +12857,8 @@
         "index_embedding",
         "generate_hunch",
         "match_introductions",
-        "react_to_save"
+        "react_to_save",
+        "write_week_reading"
       ]
     },
     "public.feedback_novelty": {
