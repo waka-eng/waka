@@ -187,18 +187,28 @@ group route except the one save path in task group G.
 
 **Erasure and departure.** Extend `lib/account-erasure.ts` and
 `lib/group-departure.ts` to sweep every new table; `.db.test.ts` for both.
+*As built:* erasure leaves every group through `group-departure.ts`, so one
+sweep covers both (proven in `routes/cohorts.db.test.ts`), and a cohort's or
+pod's organizer seat is never handed to a student.
 
 **Admission.** Signing up from a cohort link is the only way a cohort account is
 made while the flag is on for a cohort stage; it reuses `signup-admission.ts`.
 The join page works signed out and inside KakaoTalk's in-app browser: detect
 that browser, offer **email sign-up first**, and show a plain "open in Safari"
-line before the Google button.
+line before the Google button. *As built:* a cohort member exists only through
+the join code; general sign-up and `signup-admission.ts` are unchanged (their
+hourly and daily creation ceilings are task H's problem, see the Log). The
+browser line shows on the join page and, on the door, only to a KakaoTalk
+visitor whose way back is a `/join/` link, so nothing shows with the flag off.
 
 **Korean legal.** Add `privacy-policy.ko.md` and `terms-of-service.ko.md` beside
 the English files; `LegalDocument.tsx` picks by `readStoredLocale()`. Draft the
 Korean and the consent notice; mark them **draft, not reviewed** in the file
 header. The founder reviews and has the university confirm before the flag
-goes on.
+goes on. *As built:* the Korean pick sits behind `KOREAN_LEGAL_REVIEWED`
+(false), so until the review a Korean reader keeps the English text in force;
+flipping it is the review's own diff. The consent notice is
+`packages/api/src/lib/cohort-notice.ts`, version `2026-12-23-draft-1`.
 
 **e2e.** Bring back `tools/e2e/groups.ts` with steps that can fail: create,
 join by code, put a save in, read the field as the other member, private save

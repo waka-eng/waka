@@ -69,6 +69,7 @@ import { hasSignedInHere, useAuth } from "../lib/auth-context";
 import { applyDocumentLocale, formatMessage, isSupportedLocale, readStoredLocale, t, writeStoredLocale } from "../lib/locales";
 import type { MessageKey, SupportedLocale } from "../lib/locales";
 import { resolveRedirect, safeInAppPath } from "../lib/sign-in-destination";
+import { insideKakaoTalk } from "../lib/in-app-browser";
 
 /**
  * THE ONE WAY BACK OUT OF THE DOOR, and why there is exactly one.
@@ -860,6 +861,11 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
         {/* A PASSKEY SIGNS IN ON THIS DOOR TOO, whatever the first visit's
             flags say (`DoorWaysBack`). */}
         <DoorWaysBack locale={locale} passkeys={passkeys} />
+        {/* INSIDE KAKAOTALK, FROM A COHORT LINK, say how to reach a real browser
+            before Google, which KakaoTalk's own browser refuses (goal
+            `the-week-comes-home`, task C). Only for a visitor the join page
+            sent, so nothing shows here while cohorts are not available. */}
+        {insideKakaoTalk() && resolveRedirect(location).startsWith("/join/") ? <p className="field-hint" data-kakao-hint>{t(locale, "loginKakaoOpenInBrowser")}</p> : null}
         {/* APPLE ABOVE GOOGLE: App Review asks that Sign in with Apple be at
             least as prominent as any other provider (`AppleSignIn.tsx`). */}
         <AppleSignInButton locale={locale} returnTo={resolveRedirect(location)} needsVerification={appleNeedsVerification(oauthErrorCode)} />

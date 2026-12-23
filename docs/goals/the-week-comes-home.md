@@ -428,3 +428,55 @@ added at the top of `AGENTS.md` and `GOAL.md` at the founder's direction; this
 goal's "Why" names it, and the measure is the last row of Phase 11 ("students
 in a pod that met at least twice since landing", a quarter of the cohort),
 read by `cohort-baseline.ts --mission`. No other threshold changed.
+
+### 2026-12-23 — task group C: the cohort and its moments
+
+Branch `goal/the-week-comes-home-c`, cut from `dev`. Everything behind
+`WAKA_COHORTS=1`, read by `cohortsAvailable()` the way `introductionsAvailable()`
+reads `WAKA_INTRODUCTIONS`; organizers are the `WAKA_COHORT_ORGANIZERS` list.
+
+- **Schema**, migration `0111_cohorts.sql`, additive only: `groups.kind`
+  (`room` default, `cohort`, `pod`), `parent_group_id`, `timezone`;
+  `group_moments`, `group_consents`, `group_inspirations` with composite keys.
+  `pnpm db:check`: "Everything's fine". `schema-cohorts.db.test.ts` 4/4.
+- **Doors** (`routes/cohorts.ts`), the nine routes of the plan's table, humans
+  at a browser only. `routes/cohorts.db.test.ts` 8/8: the other student reads a
+  put-in save by its saver's name under its moment; the private save's id and
+  words are in no response; a room-era `public` save is in none; refusals for
+  another's save, a stranger, a keeper key (403), an agent (403), a
+  non-organizer creating (403), a student changing the schedule (403); a stale
+  notice 409; consent stored with version and language; leave and erase remove
+  the saves and withdraw consent; an organizer's erasure does not promote a
+  student; a moment holding saves cannot be dropped (409); flag off, every
+  route 404s except leaving and taking a save out.
+- **Found and fixed:** leaving hands an owner's seat to the next member. In a
+  cohort that would have made a student the organizer when the organizer
+  erased. Cohorts and pods are skipped.
+- **Join page** `/join/:code`: `join-cohort.test.tsx` 6/6,
+  `session-return-path.test.tsx` 13/13 (two new: the KakaoTalk line before
+  Google on the door, for cohort arrivals only), `legal-korean.test.tsx` 3/3
+  (Korean drafts unseen until `KOREAN_LEGAL_REVIEWED`; same section count as
+  the English).
+- **e2e** `pnpm e2e:groups` against a local stack (flag on in that process
+  only, no model keys, $0): **every step passed** — organizer creates and
+  schedules; student A opens the link in Chromium with a KakaoTalk user agent,
+  signed out, signs up with email, lands back on the link and joins; student B
+  joins over HTTP with the same agent; A's put-in save is read by B under the
+  moment; the private save's id and words appear in none of 11 group
+  responses; B leaves and is refused; A erases and the field is empty.
+- **Suites:** API unit 2309 passed; web 2200 passed before the two fixes
+  below, then the two failing gates (an undressed class, a verb off the
+  register) fixed and rerun green; API and web vocabulary clean; typecheck
+  clean.
+- **Finding for task H, not a C failure:** production sign-up runs Turnstile
+  with `createHour` 10 by default (ceiling 50) and `createDay` 50 (ceiling
+  200). 150 students signing up in one room in one hour would be refused after
+  the tenth, and after the fiftieth that day at the default. H needs a cohort
+  allowance or raised limits for the join day.
+
+**Gate C.** Criterion: the two-account fixture passes every step, including
+join from a KakaoTalk in-app user agent with email sign-up; a private save is
+absent from every group response; leaving and erasing remove the saves.
+Measured: e2e 8/8 steps; private save absent from 11/11 e2e responses and from
+every response in the db suite; leave and erase each leave zero of the
+leaver's rows in `group_inspirations`. **Verdict: pass.**

@@ -21,6 +21,11 @@ type LegalLanguage = keyof typeof drafts;
 function legalLanguage(reviewed: boolean): LegalLanguage {
   return reviewed && readStoredLocale() === "ko-KR" ? "ko-KR" : "en-US";
 }
+/* The documents' own date, written out as each document writes it. Not in the
+   message catalog (a catalog line holding "18일" reads to the interval gate as
+   a promise of eighteen days) and not formatted here (`lib/words.ts` is the
+   one place the product formats a date). */
+const UPDATED = { iso: "2026-11-18", "en-US": "November 18, 2026", "ko-KR": "2026년 11월 18일" } as const;
 const langAttr = (language: LegalLanguage) => (language === "ko-KR" ? "ko" : "en");
 
 function renderText(text: string): ReactNode {
@@ -55,7 +60,7 @@ export function LegalArticle({ kind, koreanReviewed = KOREAN_LEGAL_REVIEWED }: {
   const [titleLine, ...blocks] = drafts[language][kind].trim().replace(/\r\n/g, "\n").split(/\n[ \t]*\n/);
   return (
     <article className="waka-legal-inline" lang={langAttr(language)} aria-label={titleLine.replace(/^# /, "")}>
-      <p className="waka-legal-status">{t(language, "legalLastUpdated")} <time dateTime="2026-11-18">{t(language, "legalUpdatedDate")}</time></p>
+      <p className="waka-legal-status">{t(language, "legalLastUpdated")} <time dateTime={UPDATED.iso}>{UPDATED[language]}</time></p>
       {blocks.map((block, index) => <Fragment key={index}>{renderBlock(block)}</Fragment>)}
     </article>
   );
@@ -76,7 +81,7 @@ export default function LegalDocument({ document: kind, koreanReviewed = KOREAN_
       <div className="waka-legal-column">
         <a href="/" className="waka-legal-home">WAKA</a>
         <article lang={langAttr(language)} aria-labelledby="legal-title">
-          <p className="waka-legal-status">{t(language, "legalLastUpdated")} <time dateTime="2026-11-18">{t(language, "legalUpdatedDate")}</time></p>
+          <p className="waka-legal-status">{t(language, "legalLastUpdated")} <time dateTime={UPDATED.iso}>{UPDATED[language]}</time></p>
           <h1 id="legal-title">{title}</h1>
           {blocks.map((block, index) => <Fragment key={index}>{renderBlock(block)}</Fragment>)}
         </article>

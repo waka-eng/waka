@@ -42,6 +42,7 @@ it('ships unreviewed, so a Korean reader still reads the English in force', asyn
   expect(host.querySelector('h1')?.textContent).toBe('Privacy Policy');
   expect(host.querySelector('article')?.getAttribute('lang')).toBe('en');
   expect(host.textContent).toContain('Last updated');
+  expect(host.querySelector('time')?.textContent).toBe('November 18, 2026');
 });
 
 it('once reviewed, a Korean reader reads Korean, marked as Korean, with WAKA and Google intact', async () => {
@@ -49,6 +50,7 @@ it('once reviewed, a Korean reader reads Korean, marked as Korean, with WAKA and
   expect(host.querySelector('h1')?.textContent).toBe('개인정보 처리방침');
   expect(host.querySelector('article')?.getAttribute('lang')).toBe('ko');
   expect(host.textContent).toContain('최종 수정');
+  expect(host.querySelector('time')?.textContent).toBe('2026년 11월 18일');
   expect(host.textContent).toContain('Google 로그인');
   await act(async () => root.render(<LegalDocument document="terms" koreanReviewed />));
   expect(host.querySelector('h1')?.textContent).toBe('이용약관');
