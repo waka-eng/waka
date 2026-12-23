@@ -88,7 +88,7 @@ it('the people: names and hues, the nameless left out, me and the organizer mark
   expect(Object.keys(body)).toEqual(['people']);
   expect(body.people.map((p) => [p.name, p.me, p.organizer])).toEqual([
     ['Student C', false, false], ['지민 Jimin', false, true], ['학생 B', true, false],
-  ].sort((x, y) => String(x[0]).localeCompare(String(y[0]))));
+  ].sort((x, y) => new Intl.Collator('ko').compare(String(x[0]), String(y[0]))));
   expect(body.people.every((p) => Number.isInteger(p.hue))).toBe(true);
 });
 
