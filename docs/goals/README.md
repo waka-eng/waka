@@ -30,7 +30,7 @@ Work happening now, or stopped mid-way with a recorded reason.
 
 | Goal | Status |
 | --- | --- |
-| [`the-week-comes-home.md`](the-week-comes-home.md) | **Proposed** (2026-12-23), not started: 150 SNUTI students save through one cohort in January, and the week is read back, pods formed and measured in Korea. Eight founder rulings open. |
+| [`the-week-comes-home.md`](the-week-comes-home.md) | **In progress** (2026-12-23), task group B (what is real) waiting on the production baseline: 150 SNUTI students save through one cohort in January, and the week is read back, pods formed and measured in Korea. Eight founder rulings open. |
 | [`principles-as-context.md`](principles-as-context.md) | **Halted** at the thesis gate (2026-12-11): best form N judged 8, 8, 10 of 12 against raw (9 needed), so marginal; Form S failed. About $13.68 of $30. |
 | [`signals-that-gather.md`](signals-that-gather.md) | **Halted** (2026-12-11): Phase 1 failed, and the eval's embedding was found not to match production's thresholds; blocked on a production-faithful embedding. |
 | [`insight-you-feel-seen-by.md`](insight-you-feel-seen-by.md) | Phases 1 to 5 built on design/meeting-1120 (2026-11-26), not yet deployed; live-model check of the hunch and the save question still open. |

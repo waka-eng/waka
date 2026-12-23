@@ -48,7 +48,7 @@ it('reads the week: verdicts, the question and its holdout, and the first "true"
   await save(a, 2.5); await save(a, 3); // two saves after both
 
   const week = await readSeenWeek(t.db, new Date(from), new Date(to));
-  expect(week.verdicts).toEqual([{ targetType: 'top_of_mind_entry', true: 2, partly: 1, notTrue: 1, profiles: 2 }]);
+  expect(week.verdicts).toEqual([{ targetType: 'top_of_mind_entry', true: 2, partly: 1, notTrue: 1, profiles: 2, novelty: null }]);
   expect(week.question).toMatchObject({ reactions: 2, asked: 1, answered: 1, withheld: { holdout: 1 } });
   /* after the asked save (day 1): days 2, 2.5, 3; after the held one (day 2): 2.5, 3 */
   expect(week.question.followingSaves).toEqual({ heldOut: 2, asked: 3, heldOutReactions: 1, askedReactions: 1 });
@@ -57,7 +57,7 @@ it('reads the week: verdicts, the question and its holdout, and the first "true"
   expect(week.firstTrue).toEqual({ accountsStarted: 1, reachedTrue: 1, medianDays: 2.5 });
 
   const report = renderSeenReport(week);
-  expect(report).toContain('| top_of_mind_entry | 2 | 1 | 1 | 25% | 2 |');
+  expect(report).toContain('| top_of_mind_entry | 2 | 1 | 1 | 25% | 2 | not asked yet |');
   expect(report).not.toContain('q?');
 });
 
@@ -119,4 +119,36 @@ it('counts the week\'s saves by what arrived, and the share from outside WAKA', 
   expect(week.doors).toEqual([{ door: 'share', saves: 1 }, { door: 'typed in WAKA, or not recorded', saves: 5 }]);
   expect(report).toContain('| share | 1 |');
   expect(report).not.toContain('It depends');
+});
+
+it('--group reads only the group\'s current members, on every row (the week comes home, B4)', async () => {
+  const inside = await person(0.5);
+  const outside = await person(0.5);
+  const [group] = await t.sql`INSERT INTO groups (name, join_code) VALUES ('SNUTI 2027 코호트', ${`code-${Math.random()}`}) RETURNING id`;
+  await t.sql`INSERT INTO group_members (group_id, profile_id) VALUES (${group!.id}, ${inside})`;
+  for (const who of [inside, outside, outside]) {
+    await t.sql`INSERT INTO feedback (profile_id, target_type, target_id, value, created_at)
+      VALUES (${who}, 'top_of_mind_entry', gen_random_uuid(), 'true', ${at(3)})`;
+  }
+  /* A mixed Korean and English save stays a count; its words never leave. */
+  const words = '서울에서 들은 talk: 기록이 decision을 바꾼다';
+  await t.sql`INSERT INTO inspirations (profile_id, text, created_at) VALUES (${inside}, ${words}, ${at(2)})`;
+  await t.sql`INSERT INTO inspirations (profile_id, text, created_at) VALUES (${outside}, ${words}, ${at(2)})`;
+  await t.sql`INSERT INTO inspirations (profile_id, text, created_at) VALUES (${outside}, ${words}, ${at(2)})`;
+
+  const everyone = await readSeenWeek(t.db, new Date(from), new Date(to));
+  expect(everyone.verdicts[0]).toMatchObject({ true: 3, profiles: 2 });
+  expect(everyone.arrivals).toEqual([{ shape: 'words', saves: 3, profiles: 2 }]);
+  expect(everyone.firstTrue.accountsStarted).toBe(2);
+
+  const week = await readSeenWeek(t.db, new Date(from), new Date(to), { groupId: group!.id as string });
+  expect(week.groupId).toBe(group!.id);
+  expect(week.verdicts).toEqual([{ targetType: 'top_of_mind_entry', true: 1, partly: 0, notTrue: 0, profiles: 1, novelty: null }]);
+  expect(week.arrivals).toEqual([{ shape: 'words', saves: 1, profiles: 1 }]);
+  expect(week.doors).toEqual([{ door: 'typed in WAKA, or not recorded', saves: 1 }]);
+  expect(week.firstTrue).toMatchObject({ accountsStarted: 1, reachedTrue: 1 });
+  const report = renderSeenReport(week);
+  expect(report).toContain('one group\'s current members');
+  expect(report).not.toContain('서울');
+  expect(report).not.toContain('decision');
 });
