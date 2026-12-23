@@ -23,6 +23,9 @@ import { SaveBecame } from "./SaveBecame";
 
 type Ask = "idle" | "reading" | "too_few" | "unavailable";
 
+const WEEK_READING_LOOK_MS = 3_000;
+const WEEK_READING_LOOKS = 20;
+
 export function BackToYou({ scope, locale, lastSaveId, cohortId }: { scope: ProfileStorageScope; locale: SupportedLocale; lastSaveId: string | null; cohortId: string | null }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const [reading, setReading] = useState<ApiWeekReading | null>(null);
@@ -43,7 +46,16 @@ export function BackToYou({ scope, locale, lastSaveId, cohortId }: { scope: Prof
     try {
       const { outcome, reading: next } = await askWeekReading(cohortId);
       if (next) setReading(next);
-      setAsk(outcome === "too_few" || outcome === "unavailable" ? outcome : "idle");
+      if (outcome !== "asked") { setAsk(outcome === "too_few" || outcome === "unavailable" ? outcome : "idle"); return; }
+      /* Written by the queue: look again until a new reading lands. None in
+         a minute is "try again soon", never an error. */
+      const before = next?.id ?? null;
+      for (let tries = 0; tries < WEEK_READING_LOOKS; tries++) {
+        await new Promise((done) => setTimeout(done, WEEK_READING_LOOK_MS));
+        const found = await readWeekReading(cohortId).catch(() => null);
+        if (found && found.id !== before) { setReading(found); setAsk("idle"); return; }
+      }
+      setAsk("unavailable");
     } catch { setAsk("idle"); /* pressing again is the retry */ }
   };
   const answer = async (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null = null) => {

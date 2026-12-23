@@ -1040,6 +1040,6 @@
   "consoleScheduleNotSaved": "Not saved: each talk needs a title, and a start before its end",
   "consolePodNotChanged": "Not changed: a pod needs at least two people who said yes and are in no pod yet",
   "consoleStepsWrite": "Write each pod's step",
-  "consoleStepsWritten": "The pods have their steps.",
+  "consoleStepsAsked": "Writing the new pods' steps now. Each pod sees its step on its own page.",
   "consoleStepsNone": "No new step was written. Pods that have one keep it."
 }
