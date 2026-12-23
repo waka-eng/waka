@@ -334,7 +334,7 @@ fixes them before arrival and they do not move afterwards.
 | --- | --- | --- |
 | Day 3 home | opened the week's reading and answered it | 60% of the cohort |
 | Day 3 home | of answers, True or Partly / Not true | at least 60% / at most 20% |
-| The week | of suggested meetings that happened (at least one press after it), both said keep talking | 35%, with at least 30 meetings; within 5 points of the bar counts as a fail (proposed after the two-outcomes audit) |
+| The week | of suggested meetings that happened (at least one press after it), both said keep talking | 35%, with at least 30 meetings (fewer: no verdict); within 5 points of the bar counts as a fail. Set by the founder, 2026-12-23 |
 | The week | students who received at least one meeting suggestion | 95% |
 | Week 4 | pods that met at least once (one press: "we met") | half of pods |
 | Week 4 | kept something new in Korea in the last 7 days | a quarter of the cohort |
@@ -1007,4 +1007,12 @@ Giving the reader each save's talk title cannot be scored by the pretend cohort.
 - 16: a gated live run;
 - 9: the photo-shrink part waits on the January 10 share of saves read;
 - 14: the marks-flush part waits on the airplane-mode check.
+
+### 2026-12-23 — Outcome-2 bar set; live run deferred to January 10
+
+**Bar (set by the founder):** of the suggested meetings that happened, at least 35% must end with both people pressing keep talking, counted over at least 30 meetings. Fewer than 30 meetings gives no verdict, and a value within 5 points of 35% counts as a fail.
+
+The reasoning: a mutual yes is about each person's yes rate squared, so 35% means a typical person said keep talking about 60% of the time. With 52 students, one meeting round gives about 26 meetings, so the verdict needs two rounds. The pretend cohort's 26.6% comes from an assumed click model and is not evidence either way.
+
+**Live model run:** not now. A live run on template people would measure the writer on templates; the January 10 students measure it on real saves, with the same code. **Rule, set now:** if more than 20% of the January 10 week readings are answered Not true, fund a live run aimed at the week-reading writer only.
 
