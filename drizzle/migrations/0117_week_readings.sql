@@ -1,3 +1,4 @@
+ALTER TYPE "public"."background_job_type" ADD VALUE 'write_week_reading';--> statement-breakpoint
 CREATE TABLE "week_readings" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"group_id" uuid NOT NULL,
