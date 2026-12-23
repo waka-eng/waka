@@ -1,7 +1,8 @@
 # Goal: the week comes home
 
 Status: proposed (2026-12-23) — the founder's direction the same day: WAKA is for education; 150 SNUTI students arrive in about a month; "I don't want this moment to just be lost ... saving things makes them make better decisions in Korea, find their people in Korea"; "we need to support Korean super well." Nothing started. Eight founder rulings are needed in week 1 (below).
-Branch: a new branch from `dev` when week 1 starts.
+Branch: `goal/the-week-comes-home-<task group>` — one branch and one pull request per task group in the plan (A to I), each cut from `dev`.
+Plan: [`docs/plans/2026-12-23-the-week-comes-home-plan.md`](../plans/2026-12-23-the-week-comes-home-plan.md) — how and in what order; this file owns what, why and the gates.
 Owner: the founder decides what crosses between students, what counts as the week coming home, and the budget; the coding agent builds and measures.
 Follows: `a-room-you-can-trust.md` (its write-path rules stand), `wow-insights.md` and `insight-you-feel-seen-by.md` (the reader and harness are reused), `native-capture.md` (paused; this goal takes only the incoming-share slice), `principles-as-context.md` (halted; not reopened). Contrast readers and bringing back the right save at the right time are the next goal, written once the cohort is home and fed by what it kept.
 Index: when this file lands, add its row to `docs/goals/README.md` under **In flight** — `packages/web/test/goal-index.test.ts` fails otherwise.
@@ -312,6 +313,18 @@ permission, are what the next cohort reads before they fly.
 §5, `docs/data-model.md`, `README.md` and `GLOSSARY.md` (rooms, visibility,
 English-only). `packages/api/src/lib/generation-doc.test.ts` enforces the
 generation doc.
+
+## Budget
+
+No live model spend until ruling 4 has numbers. Until then every agent runs on
+`fake-model.ts` and fixtures. The plan's task B3 writes the per-student cost
+table here; after that, each paid phase states its expected calls and cost
+before it runs, and a phase that overruns its estimate by more than double
+stops.
+
+| Phase | Calls | Cost | Running total |
+| --- | --- | --- | --- |
+| (none yet) | 0 | $0 | $0 |
 
 ## Acceptance
 
