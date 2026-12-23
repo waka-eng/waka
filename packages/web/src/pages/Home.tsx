@@ -1,6 +1,7 @@
 import type {OpeningSelection} from '../lib/conversation-opening';
 import { startJourney } from '../lib/journey-performance';
 import { ReadingBubbleText } from '../components/ReadingBubbleText';
+import { textLang } from '../lib/text-lang';
 import { firstPhoto, onlyAttachments, SavedPhoto } from '../components/SavedPhoto';
 /**
  * WAKA — the world. Home, at `/`.
@@ -10758,8 +10759,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
                      prompt the user to chat more about it, not save it, end."
                      So a save with words is answered with a question, and
                      the act under it is the chat about it. */
-                  charSay === say('worldBubbleKept') && keptReaction ? <span key={keptReaction} className="jar-char-bubble-reaction">{keptReaction}</span> : companionLine}</span>}
-                {charSay === say('worldBubbleKept') && keptAsk ? <span className="jar-char-bubble-ask">{keptAsk.question}</span> : null}
+                  charSay === say('worldBubbleKept') && keptReaction ? <span key={keptReaction} className="jar-char-bubble-reaction" lang={textLang(keptReaction)}>{keptReaction}</span> : companionLine}</span>}
+                {charSay === say('worldBubbleKept') && keptAsk ? <span className="jar-char-bubble-ask" lang={textLang(keptAsk.question)}>{keptAsk.question}</span> : null}
                 {charSay === say('worldBubbleKept') && keptReaction && closeToShown ? (
                   <button type="button" className="jar-char-bubble-close-to" data-close-to={closeToShown.id}
                     /* OPENS THAT SAVE, as the days card opens one: its own
@@ -10769,7 +10770,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', note: closeToShown.id, compose: false, conversationId: null }); }}>
                     <span className="jar-char-bubble-close-to-of">{say('worldCloseTo')}</span>
                     {closeToShown.photoId ? <SavedPhoto id={closeToShown.photoId} className="jar-char-bubble-close-to-photo" /> : null}
-                    <span className="jar-char-bubble-close-to-words">{closeToShown.words}</span>
+                    <span className="jar-char-bubble-close-to-words" lang={textLang(closeToShown.words)}>{closeToShown.words}</span>
                     <span className="jar-char-bubble-close-to-when">{dateWords(closeToShown.capturedMs, Date.now(), locale)}</span>
                   </button>
                 ) : null}

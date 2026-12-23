@@ -110,6 +110,8 @@ describe("a statement stands alone on its card", () => {
     expect(system).toMatch(/never "that\s+conversation"/);
     expect(system).toContain("그 대화");
     expect(system).toMatch(/meets this\s+sentence alone on a card/);
+    /* Founder, 2026-12-23: "…생각한다." on the card, "so ugly". */
+    expect(system).toMatch(/never the written plain form \("생각한다"/);
   });
 });
 
