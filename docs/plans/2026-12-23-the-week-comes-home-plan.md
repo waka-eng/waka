@@ -105,7 +105,7 @@ Data and API names stay infrastructure English.
 | A marked line | `inspiration_note_origins` | Marked / 표시함 | the mark *is* an inspiration, with its origin |
 | A small group in Korea | `groups.kind = 'pod'`, `parent_group_id` | Pod / 팟 | made only by approving a proposal |
 | A proposed pod | `pod_proposals` | (console only) | carries `decision_trace` |
-| One small challenge | `steps` | A step / 한 걸음 | Done / Not for me |
+| One small challenge | `steps` | A step / 한 걸음 | Done / Not for me; a row belongs to a pod (`group_id`) or to one profile |
 | Why an agent proposed it | `decision_trace` (jsonb) | Why? / 왜? | already reserved in `GLOSSARY.md` |
 
 **A1.** Before writing A's diff, find out what `visibility = 'public'` exposes
@@ -292,7 +292,7 @@ proof that every input was cohort-visible. Each proposes; a person decides.
 | **The week** | the student's own saves of the week | one reading, shown with its saves | yes; reuse `top-of-mind-harness.ts` |
 | **Transcript resolver** | the program's recording of a moment, mark times | `quote`, `quote_ko` on each mark within 15 s | yes |
 | **Pod former** | opted-in students' cohort-visible saves | `pod_proposals` with members, one line, trace | grouping none; one call per line |
-| **Step setter** | the student's saves behind a reading | one `steps` row a week | yes |
+| **Step setter** | first, a pod's members' cohort-visible saves; second, the student's saves behind a reading | first, one `steps` row with `group_id` = the pod; second, one individual `steps` row a week | yes |
 
 **F1. Tonight's line.** Runs once per student per evening of the week, cohort
 timezone, only if they kept something that day. Reuse the reaction-line gates
@@ -313,13 +313,19 @@ six; prefer the same city where given. Then one model call per proposed pod for
 its line, drawn only from members' visible saves, checked by a leak test in the
 style of `introduction-leak-check.ts`. Output is proposals, never pods.
 
-**F5. Step setter.** One a week at most, concrete, finishable in a week, citing
-the saves it came from. A host story may carry its own step. "Not for me"
-suppresses its kind.
+**F5. Step setter.** The pod's shared step comes first: each approved pod opens
+with one thing to make together, finishable in a week, in the shape of the
+2025 SNUTI challenges. It reads only the cohort-visible saves of that pod's
+members, cites them, and writes one `steps` row with `group_id` set to the pod;
+Done / Not for me is answered per pod. Individual steps come second: one a week
+at most, concrete, finishable in a week, citing the saves it came from. A host
+story may carry its own step. "Not for me" suppresses its kind.
 
 *Gate F:* each agent has a fake-model unit suite, a Korean fixture, a trace on
 every output, and an isolation test that no private save of another person is
-ever selected. Live runs wait for ruling 4.
+ever selected. The step setter also has an isolation test that a pod's step is
+written only from its members' cohort-visible saves. Live runs wait for
+ruling 4.
 
 ---
 
@@ -390,7 +396,7 @@ goal Phase 11 read from stored rows by `cohort-baseline.ts --after`.
 | Jan 23 | — | the week |
 | +3, +10 days | I | the week read back; pods |
 
-If the dates slip, cut in this order: F5 steps, E4's "marks I missed", F3
+If the dates slip, cut in this order: F5 individual steps, then F5's pod step, E4's "marks I missed", F3
 transcript resolver, G2 Share Extension. Never cut: consent, erasure, the
 privacy tests, Korean legal text, H1.
 

@@ -34,6 +34,29 @@ afterwards.
 > Twelve weeks after they fly home, a student can point to a decision they made
 > and a person they met because of what they kept that week.
 
+## The loop and its rules
+
+The founder, 2026-12-23: when doing is cheap, what is scarce is knowing what
+you want and having people to want it with. The product has one job: turn
+what moved you into people to do something with.
+
+**The loop:** Keep (a deliberate save) → Read back (what your saves say you
+want) → Meet (who wants something close to it) → Do together (the group takes
+on one thing). A reading that ends with no person attached is only a mirror.
+
+Five rules that bind every phase:
+
+- **Saving stays a human act.** Nothing is captured passively.
+- **Reveal, never prescribe.** WAKA reads back and introduces. It never
+  suggests what a person should want.
+- **Every connection shows why:** each pod or introduction carries the visible
+  saves it rests on.
+- **The data is given, visible and revocable.** Consent is part of the product.
+- **WAKA does not execute.** A pod's own agents do the building; WAKA supplies
+  what is worth building and with whom.
+
+What it is not: a second brain, a companion, a feed, or a recommender of goals.
+
 ## The bar for the week: easy, fun, rewarding
 
 The founder, 2026-12-23: "그냥 일주일 내내 좋은걸 듣고 좋은걸 읽어서 스샷을 한다면
@@ -280,9 +303,12 @@ visible saves it rests on. Each pod opens with its one line and a first thing
 to do together. A script and a review are acceptable for this cohort; the
 gate, not the automation, is what matters.
 
-**Phase 10. One step at a time.** One small challenge a week, tied to what the
-student kept, finishable in a week; a host's story may carry its own. Done /
-Not for me.
+**Phase 10. One step at a time.** The first step is the pod's: each approved
+pod opens with one thing to make together, finishable in a week, in the shape
+of the 2025 SNUTI challenges, tied to the visible saves the pod rests on. Done /
+Not for me is answered per pod, for the pod's step. Individual weekly steps
+stay, as secondary: one small challenge a week, tied to what the student kept,
+finishable in a week; a host's story may carry its own. Done / Not for me.
 
 **Phase 11. The gates, written now.** Thresholds are proposals; the founder
 fixes them before arrival and they do not move afterwards.
@@ -294,6 +320,7 @@ fixes them before arrival and they do not move afterwards.
 | Week 4 | pods that met at least once (one press: "we met") | half of pods |
 | Week 4 | kept something new in Korea in the last 7 days | a quarter of the cohort |
 | Week 12 | answered "one decision this changed" in a sentence | a quarter of the cohort |
+| Week 12 | pods that made something together (one press, with a link or a sentence) | a quarter of pods |
 
 A miss is a result and is logged as one. The week-12 sentences, with
 permission, are what the next cohort reads before they fly.
@@ -306,6 +333,17 @@ permission, are what the next cohort reads before they fly.
 - Add badges, streaks or counts to raise saving.
 - Change introductions; they stay behind `WAKA_INTRODUCTIONS`.
 - Touch the world on desktop.
+- Suggest, rank or recommend what a person should want.
+- Capture anything the person did not deliberately save.
+
+## After this goal
+
+Not started and not in scope:
+
+- **A pod brief:** one short page of what a pod wants, drawn only from what its
+  members made visible, readable by the pod's own agents over MCP.
+- **Alumni across cohorts.**
+- **Other programs bringing their own cohorts.**
 
 ## Docs that change in the same diffs
 
@@ -372,3 +410,8 @@ goal).
 
 **Gate A.** Criterion: the docs pull request merges with the `goal-index`
 and `generation-doc` tests green.
+
+### 2026-12-23 — the loop, the rules, the pod's step
+
+The loop, the five rules and the pod-first step were added at the founder's
+direction; no gate thresholds were changed other than the new week-12 row.
