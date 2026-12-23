@@ -27,8 +27,8 @@ import { CohortPlace } from "../components/CohortPlace";
 import { MomentNote } from "../components/MomentNote";
 import { WhoElse } from "../components/WhoElse";
 import { getWhoElse, listCohortMoments, listMyCohorts, type ApiCohortMoment, type ApiWhoElsePerson } from "../lib/api/cohorts";
+import { ApiError } from "../lib/api/http";
 import { useAuth } from "../lib/auth-context";
-import { inACohort } from "../lib/cohort-membership";
 import type { InspirationDraftMedia } from "../lib/inspiration-draft-store";
 import { KEPT_STAY_MS, reactionLooks } from "../lib/kept-bubble";
 import { readStoredLocale, t } from "../lib/i18n";
@@ -38,7 +38,7 @@ import { textLang } from "../lib/text-lang";
 import { useAudioRecording } from "../lib/use-audio-recording";
 import { timeIn } from "../lib/words";
 import { momentAt, nextMoment } from "../lib/week-moment";
-import { enqueueWeekSave, flushWeekOutbox, splitWeekPress, weekOutboxWaiting } from "../lib/week-outbox";
+import { enqueueWeekSaves, flushWeekOutbox, splitWeekPress, weekOutboxWaiting } from "../lib/week-outbox";
 
 type Seat = { kind: "asking" } | { kind: "away" }
   | { kind: "in"; cohortId: string; timezone: string; moments: ApiCohortMoment[]; /** the talk on as the page opened, whose note takes the caret */ landsIn: string | null };
@@ -62,21 +62,35 @@ export default function Week() {
   /* The voice joins the save like a picture does; the save is still one press. */
   const voice = useAudioRecording((file) => { setPictures((current) => [...current, file]); });
 
+  /* The seat is asked of the server; a dead hall answers nothing, so the
+     last seat this phone saw is used until the network returns. Only a real
+     answer (no cohort, or the flag off) sends the student away. */
   useEffect(() => {
-    if (!profileId) return;
+    if (!profileId || !scope) return;
     const controller = new AbortController();
-    void (async () => {
-      if (!await inACohort(profileId)) { setSeat({ kind: "away" }); return; }
-      const [cohort] = await listMyCohorts(controller.signal);
-      if (!cohort) { setSeat({ kind: "away" }); return; }
-      const moments = await listCohortMoments(cohort.id, controller.signal).catch(() => [] as ApiCohortMoment[]);
-      if (controller.signal.aborted) return;
+    const seated = (cohort: { id: string; timezone?: string | null }, moments: ApiCohortMoment[]) => {
       const on = momentAt(moments, Date.now())?.id ?? null;
       setSeat({ kind: "in", cohortId: cohort.id, timezone: cohort.timezone || "Asia/Seoul", moments, landsIn: on });
       setMomentId(on);
-    })().catch(() => { if (!controller.signal.aborted) setSeat({ kind: "away" }); });
+    };
+    void (async () => {
+      const [cohort] = await listMyCohorts(controller.signal);
+      if (!cohort) { writeProfileText(scope, "weekSeat", ""); setSeat({ kind: "away" }); return; }
+      const moments = await listCohortMoments(cohort.id, controller.signal).catch(() => [] as ApiCohortMoment[]);
+      if (controller.signal.aborted) return;
+      writeProfileText(scope, "weekSeat", JSON.stringify({ id: cohort.id, timezone: cohort.timezone, moments }));
+      seated(cohort, moments);
+    })().catch((error: unknown) => {
+      if (controller.signal.aborted) return;
+      const answered = error instanceof ApiError && error.status >= 400 && error.status < 500;
+      let last: { id: string; timezone?: string | null; moments: ApiCohortMoment[] } | null = null;
+      try { last = answered ? null : JSON.parse(readProfileText(scope, "weekSeat") ?? "null"); } catch { last = null; }
+      if (answered) writeProfileText(scope, "weekSeat", "");
+      if (last?.id) seated(last, Array.isArray(last.moments) ? last.moments : []); else setSeat({ kind: "away" });
+    });
     return () => controller.abort();
-  }, [profileId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per profile
+  }, [profileId, scope]);
 
   /* "Saved" stands for KEPT_STAY_MS, then goes. */
   useEffect(() => {
@@ -125,7 +139,7 @@ export default function Week() {
     if (!scope || !ready) return;
     const media: InspirationDraftMedia[] = pictures.map((file) => ({ id: crypto.randomUUID(), type: file.type.startsWith("audio/") ? "audio" : "image", name: file.name, blob: file }));
     const placement = inCohort ? { groupId: seat.cohortId, momentId } : null;
-    for (const one of splitWeekPress(text, media)) await enqueueWeekSave(scope, { ...one, placement });
+    await enqueueWeekSaves(scope, splitWeekPress(text, media), placement);
     setText(""); setPictures([]);
     const at = Date.now();
     setSaved({ at, people: [] });

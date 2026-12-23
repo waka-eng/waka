@@ -40,7 +40,11 @@ export const inspirationNoteOrigins = pgTable('inspiration_note_origins', {
   /** The speaker's words a classmate quoted, when the line holds a quote. */
   quote: text('quote'),
   quoteKo: text('quote_ko'),
+  /** The phone's own id for the mark, so a mark sent again from a queue
+      makes one save, never two. */
+  clientMarkId: uuid('client_mark_id'),
 }, (table) => ({
+  clientMarkUnique: unique('inspiration_note_origins_client_mark_unique').on(table.profileId, table.clientMarkId),
   pk: primaryKey({ name: 'inspiration_note_origins_pk', columns: [table.inspirationId] }),
   inspirationFk: foreignKey({ columns: [table.profileId, table.inspirationId], foreignColumns: [inspirations.profileId, inspirations.id],
     name: 'inspiration_note_origins_inspiration_fk' }).onDelete('cascade'),

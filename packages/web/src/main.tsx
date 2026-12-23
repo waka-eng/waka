@@ -24,6 +24,7 @@
  * the shared page layout primitives.
  */
 
+import { WeekOutboxFlush } from "./components/WeekOutboxFlush";
 import React, { Suspense, lazy } from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
@@ -207,6 +208,7 @@ if (returnPageAttempt() !== null) {
       */}
       <AuthProvider>
         <MobileShell />
+        <WeekOutboxFlush />
         <ArchiveRecordingBoundary>
         <Routes>
           {MobileChecks && <Route path="/mobile-check" element={<Suspense fallback={null}><MobileChecks /></Suspense>} />}

@@ -23,9 +23,11 @@ export async function writeMomentNote(momentId: string, text: string, signal?: A
 }
 
 /** The marked lines become a save; with nothing on them, a save holding only its time.
-    Private unless `inCohort`, then under the note's talk (ruling 1). */
-export function markNoteLines(noteId: string, lineStart: number, lineEnd: number, inCohort = false, signal?: AbortSignal): Promise<{ inspirationId: string; text: string; inCohort: boolean }> {
-  return postJson(apiPath(`/notes/${encodeURIComponent(noteId)}/marks`), { lineStart, lineEnd, inCohort }, "Could not mark it", signal);
+    Private unless `inCohort`, then under the note's talk (ruling 1). `expected`
+    is the words the phone sees on those lines (the server refuses others);
+    `clientMarkId` makes a mark sent again from the queue one save. */
+export function markNoteLines(noteId: string, mark: { lineStart: number; lineEnd: number; inCohort?: boolean; expected?: string; clientMarkId?: string }, signal?: AbortSignal): Promise<{ inspirationId: string; text: string; inCohort: boolean }> {
+  return postJson(apiPath(`/notes/${encodeURIComponent(noteId)}/marks`), { ...mark, inCohort: mark.inCohort ?? false }, "Could not mark it", signal);
 }
 
 /** Where one press downloads the note as Markdown. */

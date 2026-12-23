@@ -965,6 +965,7 @@
   "weekNoteLabel": "What was said",
   "weekMark": "Save this line",
   "weekMarked": "Saved as an inspiration",
+  "weekMarkNotKept": "This line wasn't saved",
   "weekExport": "Export as Markdown",
   "backReadingLabel": "On your mind",
   "backPartly": "Partly",

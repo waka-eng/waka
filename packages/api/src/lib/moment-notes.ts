@@ -10,10 +10,11 @@
  */
 import { and, eq, isNull, sql } from 'drizzle-orm';
 
-import { groupMembers, groupMoments, inspirationNoteOrigins, inspirations, notes } from '../db/index.js';
+import { groupInspirations, groupMembers, groupMoments, inspirationNoteOrigins, inspirations, notes } from '../db/index.js';
 import type { getDb } from './db.js';
 import { requestSignalDerivation } from './inspiration-derivation-requests.js';
 import { placeInCohort } from './cohorts.js';
+import { MAX_TEXT_CHARS } from '../routes/inspirations-validation.js';
 
 type Db = ReturnType<typeof getDb>;
 
@@ -81,17 +82,39 @@ export function linesOf(text: string, lineStart: number, lineEnd: number): strin
  * one transaction. With nothing on those lines, the save holds only its
  * time. Only the marked words travel; the rest of the note stays behind.
  */
-export async function markNote(db: Db, input: { profileId: string; noteId: string; lineStart: number; lineEnd: number; inCohort?: boolean }): Promise<{ inspirationId: string; text: string; inCohort: boolean } | null> {
+export type MarkResult =
+  | { ok: true; inspirationId: string; text: string; inCohort: boolean }
+  | { ok: false; reason: 'not_found' | 'changed' | 'too_long' };
+
+/** A mark's words are a save's words: no longer than a save may be. */
+export const MARK_MAX_CHARS = MAX_TEXT_CHARS;
+
+export async function markNote(db: Db, input: { profileId: string; noteId: string; lineStart: number; lineEnd: number; inCohort?: boolean;
+  /** The words the phone saw on those lines; a different note on the server refuses the mark. */
+  expected?: string;
+  /** The phone's id for this mark: sent twice, it is still one save. */
+  clientMarkId?: string }): Promise<MarkResult> {
   return db.transaction(async (tx) => {
     const [note] = await tx.select().from(notes).where(and(eq(notes.id, input.noteId), eq(notes.profileId, input.profileId))).for('update');
-    if (!note) return null;
+    if (!note) return { ok: false, reason: 'not_found' };
+    if (input.clientMarkId) {
+      const [again] = await tx.select({ inspirationId: inspirationNoteOrigins.inspirationId }).from(inspirationNoteOrigins)
+        .where(and(eq(inspirationNoteOrigins.profileId, input.profileId), eq(inspirationNoteOrigins.clientMarkId, input.clientMarkId)));
+      if (again) {
+        const [held] = await tx.select({ text: inspirations.text }).from(inspirations).where(eq(inspirations.id, again.inspirationId));
+        const [placed] = await tx.select({ groupId: groupInspirations.groupId }).from(groupInspirations).where(eq(groupInspirations.inspirationId, again.inspirationId)).limit(1);
+        return { ok: true, inspirationId: again.inspirationId, text: held?.text ?? '', inCohort: Boolean(placed) };
+      }
+    }
     const words = linesOf(note.text, input.lineStart, input.lineEnd);
+    if (input.expected !== undefined && words !== input.expected.trim()) return { ok: false, reason: 'changed' };
+    if (words.length > MARK_MAX_CHARS) return { ok: false, reason: 'too_long' };
     const now = new Date();
     const [saved] = await tx.insert(inspirations).values({ profileId: input.profileId, text: words, kind: 'note', source: 'app', createdAt: now, updatedAt: now })
       .returning({ id: inspirations.id });
     if (!saved) throw new Error('Failed to keep the mark');
     await tx.insert(inspirationNoteOrigins).values({ profileId: input.profileId, inspirationId: saved.id, noteId: note.id,
-      markedAt: now, lineStart: input.lineStart, lineEnd: input.lineEnd });
+      markedAt: now, lineStart: input.lineStart, lineEnd: input.lineEnd, clientMarkId: input.clientMarkId ?? null });
     if (words) await requestSignalDerivation({ profileId: input.profileId, inspirationId: saved.id, reason: 'created' }, tx);
     /* Ruling 1: private unless this mark is put in the cohort, under the
        note's own talk. Only a note written under a talk can be. */
@@ -102,7 +125,7 @@ export async function markNote(db: Db, input: { profileId: string; noteId: strin
         .where(eq(groupMoments.id, note.groupMomentId));
       if (moment) placed = await placeInCohort(tx as unknown as Db, { profileId: input.profileId, inspirationId: saved.id, groupId: moment.groupId, momentId: note.groupMomentId }) === 'ok';
     }
-    return { inspirationId: saved.id, text: words, inCohort: placed };
+    return { ok: true, inspirationId: saved.id, text: words, inCohort: placed };
   });
 }
 

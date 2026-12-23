@@ -28,6 +28,8 @@ import { and, asc, eq, getTableColumns, gte, inArray, isNull, sql } from "drizzl
 import { deletedShelfCutoff } from "./deleted-shelf.js";
 import {conversations,conversationMessages,conversationReplyRequests} from '../db/schema-conversations.js';
 import {principleGenerationSteps} from '../db/schema-principle-work.js';
+import { groupConsents, groupInspirations } from '../db/schema-cohorts.js';
+import { inspirationNoteOrigins, notes } from '../db/schema-notes.js';
 
 import {
   attachments,
@@ -268,6 +270,13 @@ async function readProfileExport(db: ExportReader, profileId: string) {
         ? { ...row, status: "lapsed" as const, text: null, title: null }
         : row),
     inspirationConversationOrigins:await read(db.select().from(inspirationConversationOrigins).where(eq(inspirationConversationOrigins.profileId,profileId)).orderBy(asc(inspirationConversationOrigins.createdAt),asc(inspirationConversationOrigins.inspirationId))),
+    /* The week (goal `the-week-comes-home`): a talk's running page is the
+       student's own words, so a data request carries it whole; the yes to
+       a cohort's notice and which saves sit in a cohort go with it. */
+    notes: await read(db.select().from(notes).where(eq(notes.profileId, profileId)).orderBy(asc(notes.createdAt), asc(notes.id))),
+    inspirationNoteOrigins: await read(db.select().from(inspirationNoteOrigins).where(eq(inspirationNoteOrigins.profileId, profileId)).orderBy(asc(inspirationNoteOrigins.markedAt), asc(inspirationNoteOrigins.inspirationId))),
+    cohortConsents: await read(db.select().from(groupConsents).where(eq(groupConsents.profileId, profileId)).orderBy(asc(groupConsents.acceptedAt), asc(groupConsents.id))),
+    cohortPlacements: await read(db.select().from(groupInspirations).where(eq(groupInspirations.profileId, profileId)).orderBy(asc(groupInspirations.createdAt), asc(groupInspirations.inspirationId))),
     attachments: attachmentRows,
     reflections: reflectionRows,
     reviewSessions: await read(db.select().from(reviewSessions).where(eq(reviewSessions.profileId,profileId)).orderBy(asc(reviewSessions.createdAt),asc(reviewSessions.id))),

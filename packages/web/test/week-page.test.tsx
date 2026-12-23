@@ -6,8 +6,9 @@
  * until chosen and remembered after; Save sends the save and puts it in the
  * cohort under the moment, and the classmate who kept the same thing is
  * named while "Saved" stands. With no network the save waits and arrives by
- * itself when the network returns. Anyone outside a cohort is sent home. A
- * voice recording joins the save.
+ * itself when the network returns. Anyone outside a cohort is sent home; a
+ * phone opened in a dead hall keeps the last seat it saw. A voice recording
+ * joins the save.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6). HTTP only: `createInspiration` in
  * `lib/api`, in `lib/api/cohorts` the cohort list, the schedule, who-else
@@ -48,7 +49,7 @@ vi.mock('../src/lib/api', async (importOriginal) => ({
 }));
 vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/cohorts')>(),
-  listMyCohorts: async () => net.cohorts,
+  listMyCohorts: async () => { if ((net as { cohortsDown?: boolean }).cohortsDown) throw new TypeError('Failed to fetch'); return net.cohorts; },
   listCohortMoments: async () => [
     { id: 'm-1', title: '첫 talk: Founders', speaker: null, startsAt: '2027-01-24T10:00:00+09:00', endsAt: '2027-01-24T11:00:00+09:00' },
     { id: 'm-2', title: 'Second talk: 두 번째', speaker: null, startsAt: '2027-01-24T13:00:00+09:00', endsAt: '2027-01-24T14:00:00+09:00' },
@@ -123,6 +124,19 @@ it('outside a cohort the page is not there: home', async () => {
   net.cohorts = [];
   await open();
   expect(host.textContent).toBe('home');
+});
+
+it('opened with no network, the last seat this phone saw is used; it is never sent home for it', async () => {
+  await open();
+  expect($('[data-act="save"]')).not.toBeNull();
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  (net as { cohortsDown?: boolean }).cohortsDown = true;
+  try {
+    await open();
+    expect($('[data-act="save"]')).not.toBeNull();
+    expect(host.textContent).not.toBe('home');
+  } finally { (net as { cohortsDown?: boolean }).cohortsDown = false; }
 });
 
 it('opening during a talk lands in its note; between talks, in the save field', async () => {

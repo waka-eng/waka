@@ -7,10 +7,22 @@
  * the save's own request id, so sending it twice keeps it once, and where it
  * goes in the cohort. `flushWeekOutbox` sends what is waiting, oldest first,
  * whenever it is called: on opening, when the network returns, when the page
- * is shown again. It stops at the first failure and keeps the rest, so
+ * is shown again, and from the app's shell on any page (`WeekOutboxFlush`),
+ * so a student who has left `/week` still has their saves arrive. It stops
+ * at the first failure the network may yet change and keeps the rest, so
  * nothing is lost and nothing is reordered. The student never acts.
+ *
+ * A refusal the network will not change does not block the queue:
+ *   - the cohort refuses the placement (they left; the flag went off): the
+ *     save stays, private, and the placement is dropped;
+ *   - the server refuses the save itself: it leaves the queue and its draft
+ *     goes back to being an ordinary draft, which the home composer opens,
+ *     so the words are still theirs to send.
+ * Queued drafts are marked `queued`, so no composer adopts one while it waits;
+ * a picture already uploaded is recorded on its draft and not sent again.
  */
 import { createInspiration, type ApiInspiration, type CreateInspirationRequest } from "./api";
+import { ApiError } from "./api/http";
 import { placeInCohort } from "./api/cohorts";
 import { uploadInspirationMedia } from "./inspiration-media-upload";
 import { loadInspirationDraft, newInspirationDraft, settleInspirationMediaDraft, writeInspirationDraft,
@@ -54,11 +66,24 @@ export function splitWeekPress(text: string, media: InspirationDraftMedia[]): Ar
   return [{ text, media: media.slice(0, KEEP_FILE_LIMIT) }, ...media.slice(KEEP_FILE_LIMIT).map((item) => ({ text: "", media: [item] }))];
 }
 
-/** Keep the save on the device first; it is sent by `flushWeekOutbox`. */
-export async function enqueueWeekSave(scope: ProfileStorageScope, input: { text: string; media: InspirationDraftMedia[]; placement: WeekPlacement | null }): Promise<void> {
-  const draft = { ...newInspirationDraft(input.text), media: input.media, revision: 1 };
-  await writeInspirationDraft(scope, draft, 0);
-  write(scope, [...read(scope), { draftId: draft.id, revision: 1, requestId: crypto.randomUUID(), placement: input.placement, createdAt: Date.now() }]);
+/**
+ * Keep one press on the device first; it is sent by `flushWeekOutbox`. Every
+ * piece's draft is written before any joins the queue, so a press that fails
+ * half way queues nothing and pressing again queues each piece once.
+ */
+export async function enqueueWeekSaves(scope: ProfileStorageScope, pieces: Array<{ text: string; media: InspirationDraftMedia[] }>, placement: WeekPlacement | null): Promise<void> {
+  const entries: OutboxEntry[] = [];
+  for (const piece of pieces) {
+    const draft = { ...newInspirationDraft(piece.text), media: piece.media, revision: 1, queued: true as const };
+    await writeInspirationDraft(scope, draft, 0);
+    entries.push({ draftId: draft.id, revision: 1, requestId: crypto.randomUUID(), placement, createdAt: Date.now() });
+  }
+  write(scope, [...read(scope), ...entries]);
+}
+
+/** A refusal that sending again will not change (not the network, not busy). */
+function refused(error: unknown): boolean {
+  return error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429;
 }
 
 function kindOf(text: string, media: InspirationDraftMedia[]): CreateInspirationRequest["kind"] {
@@ -82,26 +107,49 @@ export function flushWeekOutbox(scope: ProfileStorageScope, signal: AbortSignal 
 
 async function sendWaiting(scope: ProfileStorageScope, signal: AbortSignal): Promise<ApiInspiration[]> {
   const landed: ApiInspiration[] = [];
+  const entryOf = (draftId: string) => read(scope).find((row) => row.draftId === draftId);
+  const update = (draftId: string, change: Partial<OutboxEntry>) => write(scope, read(scope).map((row) => row.draftId === draftId ? { ...row, ...change } : row));
+  const forget = (draftId: string) => write(scope, read(scope).filter((row) => row.draftId !== draftId));
   for (const entry of read(scope)) {
     const draft = await loadInspirationDraft(scope, entry.draftId);
     let inspiration: ApiInspiration | null = null;
     if (draft && !entry.inspirationId) {
-      const sent = await uploadInspirationMedia({
-        media: draft.media, profileId: scope.profileId, signal, assertCurrent: () => {}, uploading: () => {},
-        persist: async () => {},
-      });
-      const attachments = sent.flatMap((item) => item.uploaded && (item.type === "image" || item.type === "audio")
-        ? [{ type: item.type, ...item.uploaded, ...(item.name ? { name: item.name } : {}) }] : []);
-      inspiration = await createInspiration({ text: draft.text.trim(), kind: kindOf(draft.text, draft.media), source: "app",
-        ...(attachments.length ? { attachments } : {}) }, { profile: scope.profileId, requestId: entry.requestId, signal });
+      try {
+        const sent = await uploadInspirationMedia({
+          media: draft.media, profileId: scope.profileId, signal, assertCurrent: () => {}, uploading: () => {},
+          /* A picture that went up is written on its draft, so a retry does not send it again. */
+          persist: async (id, change) => {
+            if (!change.uploaded) return;
+            const now = await loadInspirationDraft(scope, entry.draftId);
+            if (!now) return;
+            const next = { ...now, media: now.media.map((item) => item.id === id ? { ...item, ...change } : item), revision: now.revision + 1, queued: true as const };
+            await writeInspirationDraft(scope, next, now.revision);
+            update(entry.draftId, { revision: next.revision });
+          },
+        });
+        const attachments = sent.flatMap((item) => item.uploaded && (item.type === "image" || item.type === "audio")
+          ? [{ type: item.type, ...item.uploaded, ...(item.name ? { name: item.name } : {}) }] : []);
+        inspiration = await createInspiration({ text: draft.text.trim(), kind: kindOf(draft.text, draft.media), source: "app",
+          ...(attachments.length ? { attachments } : {}) }, { profile: scope.profileId, requestId: entry.requestId, signal });
+      } catch (error) {
+        if (!refused(error)) throw error;
+        /* Refused for good: out of the queue, back to an ordinary draft. */
+        const now = await loadInspirationDraft(scope, entry.draftId);
+        if (now) await writeInspirationDraft(scope, { ...now, queued: undefined, revision: now.revision + 1 }, now.revision).catch(() => undefined);
+        forget(entry.draftId);
+        continue;
+      }
       /* Recorded before the placement, so a placement that fails is retried
          against this save and never makes a second one. */
-      write(scope, read(scope).map((row) => row.draftId === entry.draftId ? { ...row, inspirationId: inspiration!.id } : row));
-      await settleInspirationMediaDraft(scope, entry.draftId, entry.revision, inspiration.id);
+      update(entry.draftId, { inspirationId: inspiration.id });
+      await settleInspirationMediaDraft(scope, entry.draftId, entryOf(entry.draftId)?.revision ?? entry.revision, inspiration.id);
     }
     const inspirationId = inspiration?.id ?? entry.inspirationId;
-    if (inspirationId && entry.placement) await placeInCohort(inspirationId, entry.placement.groupId, entry.placement.momentId, signal);
-    write(scope, read(scope).filter((row) => row.draftId !== entry.draftId));
+    if (inspirationId && entry.placement) {
+      try { await placeInCohort(inspirationId, entry.placement.groupId, entry.placement.momentId, signal); }
+      catch (error) { if (!refused(error)) throw error; /* the save stays, private */ }
+    }
+    forget(entry.draftId);
     if (inspiration) landed.push(inspiration);
   }
   return landed;

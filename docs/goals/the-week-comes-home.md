@@ -620,3 +620,38 @@ on in that process only, $0), three runs:
 **Verdict: pass on everything measurable here; the founder's own Korean pass
 (E5) on a phone is the remaining criterion and is listed for the pull
 request.**
+
+- **Security and regression audit** (independent read of the E diff): no
+  blockers. Fixed, each with a test:
+  - a note's writes and marks go through one chain on the phone, and a mark
+    carries the words the phone saw: a slow older write can no longer land
+    after a newer one and make an unmarked line a save (409 if the server
+    holds other words; `moment-note` +1, `notes.db` +1);
+  - a mark is queued on the phone with its own id (migration 0114, additive:
+    `inspiration_note_origins.client_mark_id`, unique per profile), sent when
+    the network returns, and sent twice is still one save; a refused mark is
+    said plainly ("이 줄은 저장되지 않았어요");
+  - a mark is no longer than a save (8,192 characters; 413);
+  - the outbox: a refused placement (they left, the flag is off) keeps the
+    save private and goes on; a refused save goes back to being an ordinary
+    draft for the home composer; a queued draft is never adopted by the home
+    composer; a picture already uploaded is not sent again; one press is
+    queued whole or not at all; the outbox is flushed from the app shell on
+    every page, not only `/week`;
+  - `/week` opened in a dead hall uses the last seat the phone saw; only a
+    real answer sends the student home;
+  - the profile export now carries notes, their marks, the yes to a cohort's
+    notice and the cohort placements (data requests; `notes.db` +1).
+  Recorded, for the founder: "In the cohort" is remembered between saves,
+  as the plan's E1 says; ruling 1 reads "per save, nothing automatic". The
+  toggle is on screen at every press, so each save is still chosen; if the
+  founder wants it to fall back to off after each save, it is one line.
+- **After the fixes:** web 2241 passed (280 files); API unit 2292 passed
+  (the three embedding operator-CLI suites fail only in this worktree, where
+  `node_modules` is linked; in the checkout they pass, 17/17); the db suites
+  for notes, the cohort place, cohorts and the export 94/94; both vocabulary
+  gates, seams, both typechecks, `db:check` clean. Gate E rerun, three runs:
+  typing in the note 446 / 418 / 420 ms, screenshot to kept 210 / 102 / 102
+  ms, offline save 55 / 53 / 54 ms after reconnect, ten screenshots 718 / 557
+  / 455 ms, 213 columns searched (none), export fetched, reflow clean;
+  `e2e:groups` named 20 ms. **Verdict: pass, the founder's phone step open.**

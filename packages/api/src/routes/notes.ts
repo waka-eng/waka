@@ -26,7 +26,8 @@ import { wakeCommittedBackgroundJobs } from '../lib/queue.js';
 
 const uuid = z.string().uuid();
 const writeSchema = z.object({ text: z.string().max(NOTE_MAX_CHARS) }).strict();
-const markSchema = z.object({ lineStart: z.number().int().min(0).max(10_000), lineEnd: z.number().int().min(0).max(10_000), inCohort: z.boolean().optional() }).strict()
+const markSchema = z.object({ lineStart: z.number().int().min(0).max(10_000), lineEnd: z.number().int().min(0).max(10_000), inCohort: z.boolean().optional(),
+  expected: z.string().max(NOTE_MAX_CHARS).optional(), clientMarkId: uuid.optional() }).strict()
   .refine((mark) => mark.lineEnd >= mark.lineStart && mark.lineEnd - mark.lineStart < 200, 'A mark covers a few lines');
 const NOT_AVAILABLE = { error: 'Not found' } as const;
 
@@ -69,9 +70,11 @@ export function createNoteRoutes(deps: NoteRouteDependencies = {}): Hono<AuthEnv
     const body = await readBody(c, markSchema);
     if (!id.success || !body) return c.json({ error: 'Invalid mark' }, 400);
     const marked = await markNote(getDatabase(), { profileId: me(c), noteId: id.data, ...body });
-    if (!marked) return c.json(NOT_AVAILABLE, 404);
+    if (!marked.ok && marked.reason === 'not_found') return c.json(NOT_AVAILABLE, 404);
+    if (!marked.ok) return c.json({ error: marked.reason === 'changed' ? 'The note changed' : 'Too long for one save', reason: marked.reason }, marked.reason === 'changed' ? 409 : 413);
     await wakeCommittedBackgroundJobs();
-    return c.json(marked, 201);
+    const { ok: _ok, ...kept } = marked;
+    return c.json(kept, 201);
   });
 
   routes.get('/:id/export', async (c) => {

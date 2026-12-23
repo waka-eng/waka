@@ -9,9 +9,17 @@
  * when the page's "In the cohort" is on, private otherwise. With nothing typed, the save
  * holds only the time. Marked lines are lit; the rest stay the student's
  * own. One press downloads the whole note as Markdown.
+ *
+ * Order is kept: every write of the note and every mark goes through one
+ * chain, so an older write can never land after a newer one. A mark carries
+ * the words the phone sees and its own id; it is queued on the phone first,
+ * so a mark made in a dead hall is sent when the network returns, once. A
+ * mark the server refuses (the note changed elsewhere, or longer than a
+ * save) is said plainly and dropped.
  */
 import { useEffect, useRef, useState } from "react";
 
+import { ApiError } from "../lib/api/http";
 import { markNoteLines, noteExportPath, readMomentNote, writeMomentNote, type ApiMomentNote } from "../lib/api/notes";
 import { t, type SupportedLocale } from "../lib/i18n";
 import { isMarked, linesAt } from "../lib/note-lines";
@@ -21,6 +29,11 @@ import { textLang } from "../lib/text-lang";
 export const NOTE_SEND_PAUSE_MS = 800;
 
 interface Unsent { text: string; unsent: boolean }
+interface QueuedMark { clientMarkId: string; text: string; lineStart: number; lineEnd: number; expected: string; inCohort: boolean }
+
+/** A refusal that sending again will not change. */
+const refused = (error: unknown) => error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429;
+const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`);
 
 export function MomentNote({ scope, momentId, locale, focus = false, inCohort = false }: { scope: ProfileStorageScope; momentId: string; locale: SupportedLocale; focus?: boolean; inCohort?: boolean }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
@@ -29,12 +42,24 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
   const [note, setNote] = useState<ApiMomentNote | null>(null);
   const [waiting, setWaiting] = useState(false);
   const [kept, setKept] = useState(false);
+  const [notKept, setNotKept] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const timer = useRef<number | null>(null);
   const latest = useRef("");
+  const chain = useRef<Promise<unknown>>(Promise.resolve());
+  const marksName = `weekNoteMarks:${momentId}`;
 
   const remember = (value: Unsent) => writeProfileText(scope, name, JSON.stringify(value));
-  const send = async (value: string): Promise<ApiMomentNote | null> => {
+  const queued = (): QueuedMark[] => { try { return JSON.parse(readProfileText(scope, marksName) ?? "[]") as QueuedMark[]; } catch { return []; } };
+  const setQueued = (list: QueuedMark[]) => writeProfileText(scope, marksName, JSON.stringify(list));
+  /* One after another, in the order asked: the note's writes and its marks. */
+  const inOrder = <T,>(work: () => Promise<T>): Promise<T> => {
+    const next = chain.current.then(work, work);
+    chain.current = next.catch(() => undefined);
+    return next;
+  };
+
+  const sendNow = async (value: string): Promise<ApiMomentNote | null> => {
     try {
       const sent = await writeMomentNote(momentId, value);
       if (latest.current === value) remember({ text: value, unsent: false });
@@ -42,6 +67,26 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
       return sent;
     } catch { setWaiting(true); return null; }
   };
+  const send = (value: string) => inOrder(() => sendNow(value));
+
+  /* Send the marks waiting on the phone, oldest first, each after its own
+     words are on the server. Stops at the first that cannot go yet. */
+  const sendMarks = () => inOrder(async () => {
+    for (const mark of queued()) {
+      const current = await sendNow(mark.text);
+      if (!current) return;
+      try {
+        const saved = await markNoteLines(current.id, { lineStart: mark.lineStart, lineEnd: mark.lineEnd, inCohort: mark.inCohort, expected: mark.expected, clientMarkId: mark.clientMarkId });
+        setNote((was) => (was ? { ...was, marks: [...was.marks.filter((m) => m.inspirationId !== saved.inspirationId), { inspirationId: saved.inspirationId, lineStart: mark.lineStart, lineEnd: mark.lineEnd, markedAt: new Date().toISOString() }] } : was));
+        setKept(true);
+      } catch (error) {
+        if (!refused(error)) { setWaiting(true); return; }
+        setNotKept(true);
+      }
+      setQueued(queued().filter((m) => m.clientMarkId !== mark.clientMarkId));
+    }
+    setWaiting(false);
+  });
 
   useEffect(() => {
     let alive = true;
@@ -52,14 +97,22 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
       const value = local?.unsent ? local.text : server?.text ?? local?.text ?? "";
       latest.current = value; setText(value); setNote(server);
       if (local?.unsent) void send(local.text);
+      if (queued().length) void sendMarks();
       if (focus) field.current?.focus();
-    }).catch(() => { if (alive && local) { latest.current = local.text; setText(local.text); setWaiting(local.unsent); } });
-    return () => { alive = false; if (timer.current) window.clearTimeout(timer.current); };
+    }).catch(() => { if (alive && local) { latest.current = local.text; setText(local.text); setWaiting(local.unsent || queued().length > 0); } });
+    const online = () => {
+      let stored: Unsent | null = null;
+      try { stored = JSON.parse(readProfileText(scope, name) ?? "null") as Unsent | null; } catch { stored = null; }
+      if (stored?.unsent) void send(stored.text);
+      if (queued().length) void sendMarks();
+    };
+    window.addEventListener("online", online);
+    return () => { alive = false; window.removeEventListener("online", online); if (timer.current) window.clearTimeout(timer.current); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one read per talk and profile
   }, [momentId, scope.profileId]);
 
   const change = (value: string) => {
-    latest.current = value; setText(value); setKept(false);
+    latest.current = value; setText(value); setKept(false); setNotKept(false);
     remember({ text: value, unsent: true });
     if (timer.current) window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => void send(value), NOTE_SEND_PAUSE_MS);
@@ -73,13 +126,11 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
     if (words !== text) change(words);
     const lines = linesAt(words, area?.selectionStart ?? 0, area?.selectionEnd ?? 0);
     if (timer.current) window.clearTimeout(timer.current);
-    const current = note && note.text === words ? note : await send(words);
-    if (!current) return;
-    try {
-      const saved = await markNoteLines(current.id, lines.lineStart, lines.lineEnd, inCohort);
-      setNote({ ...current, marks: [...current.marks, { inspirationId: saved.inspirationId, ...lines, markedAt: new Date().toISOString() }] });
-      setKept(true);
-    } catch { setWaiting(true); }
+    const expected = words.split("\n").slice(lines.lineStart, lines.lineEnd + 1).join("\n").trim();
+    setKept(false); setNotKept(false);
+    /* On the phone first: a mark made with no network is sent when it returns. */
+    setQueued([...queued(), { clientMarkId: newId(), text: words, ...lines, expected, inCohort }]);
+    await sendMarks();
   };
 
   const marks = note?.text === text ? note.marks : [];
@@ -94,6 +145,7 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
         {note ? <a className="waka-moment-note-act" data-act="export" href={noteExportPath(note.id)} download>{say("weekExport")}</a> : null}
       </div>
       {kept ? <p className="waka-moment-note-quiet" role="status" data-kept>{say("weekMarked")}</p> : null}
+      {notKept ? <p className="waka-moment-note-quiet" role="status" data-not-kept>{say("weekMarkNotKept")}</p> : null}
       {waiting ? <p className="waka-moment-note-quiet" role="status" data-note-waiting>{say("weekWaiting")}</p> : null}
       {litLines.length ? (
         <ul className="waka-moment-note-lit" data-lit>

@@ -168,3 +168,39 @@ it('a mark is private unless put in the cohort, and then it sits under the note\
   const rows = await t.sql`SELECT inspiration_id, group_moment_id FROM group_inspirations WHERE profile_id = ${student.profileId}`;
   expect(rows.map((row) => [row.inspiration_id, row.group_moment_id])).toEqual([[shared.inspirationId, momentId]]);
 });
+
+it('a mark sent twice from the queue is one save; words the server does not hold are refused; a mark is no longer than a save', async () => {
+  const student = await seedPerson();
+  const momentId = await seedCohort([student]);
+  const { note } = await (await call(student, 'PUT', `/moment/${momentId}`, { text: NOTE })).json() as { note: { id: string } };
+  const clientMarkId = '6f1c2a90-7d4e-4b8a-9c3e-1a2b3c4d5e6f';
+  const first = await call(student, 'POST', `/${note.id}/marks`, { lineStart: 1, lineEnd: 1, expected: KEPT, clientMarkId });
+  const again = await call(student, 'POST', `/${note.id}/marks`, { lineStart: 1, lineEnd: 1, expected: KEPT, clientMarkId });
+  expect([first.status, again.status]).toEqual([201, 201]);
+  const [a, b] = [await first.json(), await again.json()] as Array<{ inspirationId: string; text: string }>;
+  expect(b!.inspirationId).toBe(a!.inspirationId);
+  const [count] = await t.sql`SELECT count(*)::int AS n FROM inspiration_note_origins WHERE note_id = ${note.id}`;
+  expect(count!.n).toBe(1);
+
+  /* the phone saw other words on that line (a stale write won): nothing is saved, the unmarked line least of all */
+  const stale = await call(student, 'POST', `/${note.id}/marks`, { lineStart: 2, lineEnd: 2, expected: '다른 줄 another line' });
+  expect(stale.status).toBe(409);
+  expect(await whereElse('비밀 숫자 4417')).toEqual([]);
+
+  const long = `${'긴 글 long words '.repeat(700)}`;
+  const { note: longNote } = await (await call(student, 'PUT', `/moment/${momentId}`, { text: long })).json() as { note: { id: string } };
+  expect((await call(student, 'POST', `/${longNote.id}/marks`, { lineStart: 0, lineEnd: 0 })).status).toBe(413);
+});
+
+it('the profile export carries the note, its marks, the yes to the notice and the cohort placements', async () => {
+  const { assembleProfileExport } = await import('../lib/profile-export.js');
+  const student = await seedPerson();
+  const momentId = await seedCohort([student]);
+  const { note } = await (await call(student, 'PUT', `/moment/${momentId}`, { text: NOTE })).json() as { note: { id: string } };
+  await call(student, 'POST', `/${note.id}/marks`, { lineStart: 1, lineEnd: 1, inCohort: true });
+  const exported = await assembleProfileExport(t.db as never, student.profileId) as unknown as Record<string, Array<Record<string, unknown>>>;
+  expect(exported.notes!.map((row) => row.text)).toEqual([NOTE]);
+  expect(exported.inspirationNoteOrigins!.map((row) => row.noteId)).toEqual([note.id]);
+  expect(exported.cohortPlacements).toHaveLength(1);
+  expect(exported).toHaveProperty('cohortConsents');
+});
