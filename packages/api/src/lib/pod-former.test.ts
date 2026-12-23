@@ -34,4 +34,19 @@ describe('pod former', () => {
     expect(formPods([...people].reverse())).toEqual(once);
     expect(once.pods.map((pod) => pod.length).sort()).toEqual([4, 4, 5]);
   });
+  it('shared rare saves replace the plain talk overlap, and a mutual keep talking pulls two people together', () => {
+    const shared = (pairs: Record<string, number>) => new Map(Object.entries(pairs));
+    const a: PodCandidate = { profileId: 'a', moments: ['m1'], centroid: null, city: null, shared: shared({ b: 0.2, c: 1.5 }), mutual: ['b'] };
+    const b: PodCandidate = { profileId: 'b', moments: ['m1'], centroid: null, city: null, shared: shared({ a: 0.2, c: 0 }), mutual: ['a'] };
+    const c: PodCandidate = { profileId: 'c', moments: ['m2'], centroid: null, city: '서울', shared: shared({ a: 1.5, b: 0 }) };
+    /* the same talk alone is worth nothing once shared saves are read */
+    expect(podAffinity(b, c)).toBe(0);
+    expect(podAffinity(a, c)).toBe(1.5);
+    /* both said keep talking: worth one rare shared word, and it is symmetric */
+    expect(podAffinity(a, b)).toBe(1.2);
+    expect(podAffinity(b, a)).toBe(1.2);
+    /* a one-sided mutual list (never produced: only pairs where both said yes are read) still counts once, never twice */
+    const lone: PodCandidate = { ...b, mutual: [] };
+    expect(podAffinity(a, lone)).toBe(1.2);
+  });
 });

@@ -18,8 +18,8 @@
 import { useCallback, useEffect, useState } from "react";
 
 import {
-  createCohort, decidePodProposal, listCohortMoments, listMyCohorts, proposePods, readCohortRoster, readPodReview, replaceCohortMoments,
-  type ApiCohortRoster, type ApiPodProposal, type ApiPodReview,
+  createCohort, decidePodProposal, listCohortMoments, listMyCohorts, proposePods, readCohortRoster, readMeetingTotals, readPodReview, replaceCohortMoments, suggestMeetings,
+  type ApiCohortRoster, type ApiMeetingTotals, type ApiPodProposal, type ApiPodReview,
 } from "../lib/api/cohorts";
 import { ApiError } from "../lib/api/http";
 import { useAuth } from "../lib/auth-context";
@@ -85,6 +85,8 @@ export default function CohortConsole() {
   const [state, setState] = useState<"asking" | "none" | "not-organizer" | "in">("asking");
   const [cohortId, setCohortId] = useState<string | null>(null);
   const [roster, setRoster] = useState<ApiCohortRoster | null>(null);
+  const [meetings, setMeetings] = useState<ApiMeetingTotals | null>(null);
+  const [meetSaid, setMeetSaid] = useState(false);
   const [review, setReview] = useState<ApiPodReview | null>(null);
   const [talks, setTalks] = useState<TalkRow[]>([]);
   const [said, setSaid] = useState<"" | "saved" | "held" | "not-saved">("");
@@ -95,6 +97,7 @@ export default function CohortConsole() {
   const load = useCallback(async (id: string) => {
     const [read, pods, moments] = await Promise.all([readCohortRoster(id), readPodReview(id), listCohortMoments(id)]);
     setRoster(read); setReview(pods);
+    setMeetings(await readMeetingTotals(id).catch(() => null));
     const zone = read.timezone || "Asia/Seoul";
     setTalks(moments.map((m) => ({ id: m.id, title: m.title, speaker: m.speaker ?? "", starts: wallTimeIn(Date.parse(m.startsAt), zone), ends: wallTimeIn(Date.parse(m.endsAt), zone) })));
   }, []);
@@ -204,6 +207,19 @@ export default function CohortConsole() {
           <dl className="waka-console-counts" data-counts>
             {Object.entries(roster.counts).map(([name, value]) => (<div key={name}><dt>{name}</dt><dd>{value}</dd></div>))}
           </dl>
+        </section>
+      ) : null}
+
+      {roster ? (
+        <section className="waka-console-part" data-meetings>
+          <span className="waka-became-what">{say("consoleMeetings")}</span>
+          <button type="button" className="waka-back-act" data-act="suggest-meetings" onClick={() => void (async () => { if (cohortId) { const round = await suggestMeetings(cohortId); setMeetings(round.totals); setMeetSaid(round.suggested === 0); } })().catch(() => setMeetSaid(true))}>{say("consoleMeetSuggest")}</button>
+          {meetSaid ? <p className="waka-cohort-saver" role="status" data-meet-said>{say("consoleMeetNotChanged")}</p> : null}
+          {meetings ? (
+            <dl className="waka-console-counts" data-meeting-totals>
+              {Object.entries(meetings).map(([name, value]) => (<div key={name}><dt>{name}</dt><dd>{value}</dd></div>))}
+            </dl>
+          ) : null}
         </section>
       ) : null}
 

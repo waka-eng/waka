@@ -21,10 +21,13 @@
  */
 export const POD_MIN = 4;
 export const POD_MAX = 6;
-export const POD_RULE_VERSION = 'pod-former/1';
+export const POD_RULE_VERSION = 'pod-former/2';
 const MOMENT_WEIGHT = 0.5;
 const MEANING_WEIGHT = 0.5;
 const CITY_BONUS = 0.15;
+/** Two people who met and BOTH said keep talking (`meetings.ts`). A one-sided
+ * yes or a not now is never read, so it cannot show through a pod. */
+const MUTUAL_BONUS = 1;
 
 export interface PodCandidate {
   profileId: string;
@@ -33,6 +36,12 @@ export interface PodCandidate {
   /** Mean of their cohort-visible saves' vectors; null without one. */
   centroid: readonly number[] | null;
   city: string | null;
+  /** Classmates with whom both said keep talking. */
+  mutual?: readonly string[];
+  /** What they share with each classmate, rare above common, from
+      cohort-visible saves (`readCohortAffinity`). When present it replaces
+      the plain talk overlap and centroid, which match a hall at chance. */
+  shared?: ReadonlyMap<string, number>;
 }
 
 export interface FormedPods {
@@ -50,13 +59,17 @@ function cosine(a: readonly number[], b: readonly number[]): number {
 const cityKey = (city: string | null) => city?.trim().toLocaleLowerCase('ko') || null;
 
 export function podAffinity(a: PodCandidate, b: PodCandidate): number {
+  const ca0 = cityKey(a.city);
+  const mutual0 = a.mutual?.includes(b.profileId) || b.mutual?.includes(a.profileId) ? MUTUAL_BONUS : 0;
+  if (a.shared && b.shared) return (a.shared.get(b.profileId) ?? 0) + (ca0 && ca0 === cityKey(b.city) ? CITY_BONUS : 0) + mutual0;
   const ma = new Set(a.moments); const mb = new Set(b.moments);
   const union = new Set([...ma, ...mb]).size;
   const shared = [...ma].filter((m) => mb.has(m)).length;
   const moments = union ? shared / union : 0;
   const meaning = a.centroid && b.centroid ? Math.max(0, cosine(a.centroid, b.centroid)) : 0;
   const ca = cityKey(a.city);
-  return MOMENT_WEIGHT * moments + MEANING_WEIGHT * meaning + (ca && ca === cityKey(b.city) ? CITY_BONUS : 0);
+  const mutual = a.mutual?.includes(b.profileId) || b.mutual?.includes(a.profileId) ? MUTUAL_BONUS : 0;
+  return MOMENT_WEIGHT * moments + MEANING_WEIGHT * meaning + (ca && ca === cityKey(b.city) ? CITY_BONUS : 0) + mutual;
 }
 
 /** How many pods, and how many people placed: as few pods as fit four to six. */

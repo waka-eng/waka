@@ -12,12 +12,17 @@
  * (with a city, if they like), one press takes it back. Until the organizer
  * approves a pod nothing changes but a quiet line; then the pod's line and
  * its members by name, nobody's words.
+ *
+ * Meetings (Phase 9): WAKA names a classmate to meet in person, someone who
+ * kept the same rare things. After meeting, one press: keep talking, or not
+ * now. Only I see my press; the other person sees nothing of it unless BOTH
+ * said keep talking, and then both see that, and only that.
  */
 import { useEffect, useState } from "react";
 
 import {
-  leaveCohort, listCohortPeople, listCohortSaves, readCohortAfter, readPodStanding, sayNoToPod, sayYesToPod, takeOutOfCohort,
-  type ApiCohortAfter, type ApiCohortMoment, type ApiCohortPerson, type ApiCohortSave, type ApiPodStanding,
+  answerMeeting, leaveCohort, listCohortPeople, listCohortSaves, readCohortAfter, readMyMeetings, readPodStanding, sayNoToPod, sayYesToPod, takeOutOfCohort,
+  type ApiCohortAfter, type ApiCohortMoment, type ApiCohortPerson, type ApiCohortSave, type ApiMeeting, type ApiMeetingAnswer, type ApiPodStanding,
 } from "../lib/api/cohorts";
 import { forgetCohortMembership } from "../lib/cohort-membership";
 import { t, type SupportedLocale } from "../lib/i18n";
@@ -69,6 +74,44 @@ function PodPart({ cohortId, locale }: { cohortId: string; locale: SupportedLoca
           <button type="button" className="waka-back-act" data-act="pod-yes" onClick={() => void yes()}>{say("cohortPodAsk")}</button>
         </>
       )}
+    </div>
+  );
+}
+
+function MeetPart({ cohortId, locale }: { cohortId: string; locale: SupportedLocale }) {
+  const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  const [meetings, setMeetings] = useState<ApiMeeting[]>([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void readMyMeetings(cohortId, controller.signal).then(setMeetings).catch(() => setMeetings([]));
+    return () => controller.abort();
+  }, [cohortId]);
+  if (!meetings.length) return null;
+  const press = async (meetingId: string, answer: ApiMeetingAnswer) => {
+    try { setMeetings(await answerMeeting(cohortId, meetingId, answer)); } catch { /* the press stays available */ }
+  };
+  return (
+    <div className="waka-became-part" data-meetings>
+      <span className="waka-became-what">{say("cohortMeetLabel")}</span>
+      <ul className="waka-cohort-meetings">
+        {meetings.map((meeting) => (
+          <li key={meeting.id} className="waka-cohort-meeting" data-meeting={meeting.id}>
+            <span className="waka-who-else-name" style={{ ["--who-hue" as string]: String(meeting.with.hue) }} lang={textLang(meeting.with.name)}>{meeting.with.name}</span>
+            {meeting.both ? (
+              <p className="waka-cohort-saver" role="status" data-both>{say("cohortMeetBoth")}</p>
+            ) : (
+              <>
+                <span className="waka-cohort-saver">{say("cohortMeetAfter")}</span>
+                <span className="waka-cohort-meet-presses">
+                  <button type="button" className="waka-back-act" data-act="keep-talking" aria-pressed={meeting.mine === "keep_talking"} onClick={() => void press(meeting.id, "keep_talking")}>{say("cohortMeetKeep")}</button>
+                  <button type="button" className="waka-back-act" data-act="not-now" aria-pressed={meeting.mine === "not_now"} onClick={() => void press(meeting.id, "not_now")}>{say("cohortMeetNotNow")}</button>
+                </span>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p className="waka-cohort-saver" data-private>{say("cohortMeetPrivate")}</p>
     </div>
   );
 }
@@ -171,6 +214,7 @@ export function CohortPlace({ cohortId, moments, timezone, locale, onLeft }: {
           </ul>
         </div>
       ) : null}
+      {me && !me.organizer ? <MeetPart cohortId={cohortId} locale={locale} /> : null}
       {me && !me.organizer ? <PodPart cohortId={cohortId} locale={locale} /> : null}
       {me && !me.organizer ? (
         <button type="button" className="waka-back-act" data-act="leave" onClick={() => void leave()}>

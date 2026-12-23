@@ -110,6 +110,39 @@ export function sayNoToPod(groupId: string): Promise<void> {
   return requestVoid(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-yes`), "DELETE", undefined, "Could not say no");
 }
 
+/* ═══ MEETINGS DURING THE WEEK (Phase 9) ═════════════════════════════════ */
+
+export type ApiMeetingAnswer = "keep_talking" | "not_now";
+export interface ApiMeeting {
+  id: string;
+  with: { profileId: string; name: string; hue: number };
+  suggestedAt: string;
+  /** My own press only; never the other person's. */
+  mine: ApiMeetingAnswer | null;
+  /** True only when both said keep talking. */
+  both: boolean;
+}
+
+export function readMyMeetings(groupId: string, signal?: AbortSignal): Promise<ApiMeeting[]> {
+  return getJson<{ meetings: ApiMeeting[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/meetings`), "Could not read the meetings", signal).then((r) => r.meetings);
+}
+
+/** My one press after meeting; pressing the other one changes it. */
+export function answerMeeting(groupId: string, meetingId: string, answer: ApiMeetingAnswer): Promise<ApiMeeting[]> {
+  return putJson<{ meetings: ApiMeeting[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/meetings/${encodeURIComponent(meetingId)}/answer`), { answer }, "Could not answer").then((r) => r.meetings);
+}
+
+export interface ApiMeetingTotals { suggested: number; answered: number; mutual: number; people: number }
+
+export function readMeetingTotals(groupId: string, signal?: AbortSignal): Promise<ApiMeetingTotals> {
+  return getJson<ApiMeetingTotals>(apiPath(`/groups/${encodeURIComponent(groupId)}/meeting-totals`), "Could not read the totals", signal);
+}
+
+/** The organizer asks for one round of suggestions. */
+export function suggestMeetings(groupId: string): Promise<{ suggested: number; totals: ApiMeetingTotals }> {
+  return postJson<{ suggested: number; totals: ApiMeetingTotals }>(apiPath(`/groups/${encodeURIComponent(groupId)}/meetings`), {}, "Could not suggest");
+}
+
 /* ═══ THE ORGANIZER'S CONSOLE (task G1) ══════════════════════════════════ */
 
 export interface ApiCohortRoster {

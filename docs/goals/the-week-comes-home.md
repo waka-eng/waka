@@ -299,13 +299,26 @@ camera roll and import that evening (several images at once already works).
 student of what their week says they want, in their language, showing the
 saves it came from, answerable with the two questions.
 
-**Phase 9. Pods.** Within ten days of landing. Version one is deliberately
-plain: for students who opted in, group by shared moments kept and by nearness
-of their cohort-visible saves, sizes four to six, same city where known. The
-founder reviews every pod in the console, with its trace: the moments and
-visible saves it rests on. Each pod opens with its one line and a first thing
-to do together. A script and a review are acceptable for this cohort; the
-gate, not the automation, is what matters.
+**Phase 9. Meetings during the week, then pods.** Pods are no longer formed
+only by a script after the cohort ends (founder, 2026-12-23).
+- *During the week:* when classmates kept the same rare things, WAKA suggests
+  they meet in person. It gives names only, drawn from cohort-visible saves.
+  What the whole hall kept is not a reason (who else and the suggestions both
+  weight rare above common).
+- *After a suggested meeting:* each person presses one thing, "keep talking"
+  or "not now", and it is private to them. The other person, and the
+  organizer, see nothing of it. Only the fact that both said keep talking
+  ever leaves the database, and then both see that, and only that. A
+  one-sided yes is never revealed.
+- *Pods:* the pod former (F4) proposes pods from two inputs, what members
+  share in their cohort-visible saves (rare above common) and a mutual keep
+  talking. A not now feeds nothing, so it cannot show through who ends up in
+  a pod. Sizes are four to six, same city where known.
+- *The organizer still approves every pod* in the console, with its trace.
+  Each pod opens with its one line and a first thing to make together.
+
+A script and a review are acceptable for this cohort; the gate, not the
+automation, is what matters.
 
 **Phase 10. One step at a time.** The first step is the pod's: each approved
 pod opens with one thing to make together, finishable in a week, in the shape
@@ -321,6 +334,8 @@ fixes them before arrival and they do not move afterwards.
 | --- | --- | --- |
 | Day 3 home | opened the week's reading and answered it | 60% of the cohort |
 | Day 3 home | of answers, True or Partly / Not true | at least 60% / at most 20% |
+| The week | of suggested meetings that happened (at least one press after it), both said keep talking | 35%, with at least 30 meetings; within 5 points of the bar counts as a fail (proposed after the two-outcomes audit) |
+| The week | students who received at least one meeting suggestion | 95% |
 | Week 4 | pods that met at least once (one press: "we met") | half of pods |
 | Week 4 | kept something new in Korea in the last 7 days | a quarter of the cohort |
 | Week 12 | answered "one decision this changed" in a sentence | a quarter of the cohort |
@@ -768,3 +783,44 @@ Each person was shown 8 people on average, not 15.1. Times a person was shown to
 - A new payload test: a rare word shared only with a classmate's *private* save names no one.
 
 **Limits.** This is a guide, not proof. The pretend cohort's group members write the same lines, so rare words carry more here than they will for real students. Hash embeddings do not cross languages; real embeddings will, and they carry the meaning half of the week score. The real checks are January 10 and the cohort itself.
+
+### 2026-12-23 — Phase 9 iteration 2: meetings during the week, a private keep talking, pods from mutual yes (founder's change; audit findings 3 and 7)
+
+**The founder's change**, recorded above in Phase 9, the plan (F4a, F4, G1 and §11) and here:
+- When classmates kept the same rare things, WAKA suggests they meet in person, by name only, from cohort-visible saves.
+- After meeting, each person presses "keep talking" or "not now", and the press is private to them.
+- The pod former proposes pods from what members share in cohort-visible saves plus a mutual keep talking. A one-sided yes is never revealed.
+- The organizer still approves every pod.
+
+Expected to move: pod purity (38.1%), and a meeting number that did not exist before. Who else and the reading are not touched.
+
+**Built:**
+- **Schema.** `cohort_meetings` and `cohort_meeting_answers` (migration 0116, additive). Both go with the seat.
+- **Library.** `meetings.ts` holds a round, my meetings, my answer, mutual pairs and the organizer's totals. `cohort-affinity.ts` holds the shared rare-saves score, read only through placement rows.
+- **Pod former.** `pod-former/2` now reads the shared rare-saves score plus a mutual keep talking, in place of plain talk overlap and the uncentred centroid.
+- **Routes.** `GET /groups/:id/meetings`, `PUT /groups/:id/meetings/:meetingId/answer`, and, for the organizer, `POST /groups/:id/meetings` and `GET /groups/:id/meeting-totals`.
+- **Screens.** "Someone to meet" on the cohort place, and "Suggest meetings" with totals in the console. Both are in English and Korean.
+
+**Privacy** (`meetings.db.test.ts`, 6 of 6):
+- After a not now, and after a one-sided keep talking, the other person's response is byte for byte the response with no answer.
+- The organizer reads totals only.
+- Every statement that reads `cohort_meeting_answers` reads either the asker's own row or `count(*) … = 'keep_talking') = 2`, checked subquery by subquery. Mutation check: adding the other person's answer to the select, though never returned, turns that test red.
+- A not now changes no pod proposal.
+- Leaving or erasure removes the meeting and both answers.
+
+**Numbers.** Three runs. Who else and pod formation break ties by draws from database ids, so pod purity and coverage vary slightly run to run.
+
+| Number | Before (iteration 1) | After |
+| --- | --- | --- |
+| Reading accuracy, Korean and mixed | 29.4% | 29.4% (not touched) |
+| Reading accuracy, English | 5.6% | 5.6% (not touched) |
+| Suggestion precision (who else) | 19.7% | 19.7% (not touched) |
+| Pod purity | 38.1% | **42.2% to 44.4%** |
+| Coverage (who else) | 82.7% | 82.7% to 84.6% |
+| Meeting precision (pairs from one planted group, 4 rounds) | none | **28.7% to 30.1%** (chance about 8%) |
+| Meeting coverage (at least one suggestion) | none | **100%** |
+| Both said keep talking, of meetings that happened | none | 25.3% to 26.6%, **under an assumed click model** (same group: 80% say yes; anyone else: 25%) |
+
+The last line is not outcome 2. It restates meeting precision through an invented model of who clicks. The real number comes only from the week itself, against the proposed bar of 35%.
+
+**A guide, not proof.** The real checks are the five Korean-speaking students on January 10 and the cohort itself.

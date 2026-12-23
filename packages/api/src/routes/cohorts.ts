@@ -24,6 +24,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { accounts, profiles } from '../db/index.js';
 import { readWhoElse } from '../lib/who-else.js';
 import { readCohortAfter, readCohortPeople } from '../lib/cohort-place.js';
+import { answerMeeting, readMeetingTotals, readMyMeetings, suggestMeetings } from '../lib/meetings.js';
 import { clearPodOptIn, decidePodProposal, listPodProposals, POD_EDIT_MAX, POD_LINE_MAX, proposePods, readPodStanding, setPodOptIn } from '../lib/pods.js';
 
 import {
@@ -68,6 +69,7 @@ const momentSchema = z.object({
 const momentsSchema = z.object({ moments: z.array(momentSchema).max(200) }).strict();
 const placeSchema = z.object({ momentId: uuid.nullable().optional() }).strict();
 const podYesSchema = z.object({ city: z.string().trim().max(80).nullable().optional() }).strict();
+const meetingAnswerSchema = z.object({ answer: z.enum(['keep_talking', 'not_now']) }).strict();
 const decisionSchema = z.object({
   approve: z.boolean(),
   line: z.string().trim().max(POD_LINE_MAX).nullable().optional(),
@@ -229,6 +231,26 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     return c.body(null, 204);
   });
 
+  /* Meetings during the week (Phase 9): mine, with my own press only. */
+  routes.get('/:groupId/meetings', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    return c.json({ meetings: await readMyMeetings(getDatabase(), membership.groupId, me(c)) });
+  });
+
+  routes.put('/:groupId/meetings/:meetingId/answer', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    const meetingId = uuid.safeParse(c.req.param('meetingId'));
+    if (!membership || !meetingId.success) return c.json(NOT_FOUND, 404);
+    const body = await readBody(c, meetingAnswerSchema);
+    if (!body) return c.json({ error: 'Invalid answer' }, 400);
+    const ok = await answerMeeting(getDatabase(), { groupId: membership.groupId, meetingId: meetingId.data, profileId: me(c), answer: body.answer });
+    if (!ok) return c.json(NOT_FOUND, 404);
+    return c.json({ meetings: await readMyMeetings(getDatabase(), membership.groupId, me(c)) });
+  });
+
   /* The organizer's console (task G1): the owner seat only. */
   const organizer = async (c: Context<AuthEnv>) => {
     const membership = await seat(c);
@@ -240,6 +262,22 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     const membership = await organizer(c);
     if (!membership) return c.json(NOT_FOUND, 404);
     return c.json(await readCohortRoster(getDatabase(), membership.groupId));
+  });
+
+  /* A round of meeting suggestions, and the totals for outcome 2: never a person's answer. */
+  routes.get('/:groupId/meeting-totals', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await organizer(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    return c.json(await readMeetingTotals(getDatabase(), membership.groupId));
+  });
+
+  routes.post('/:groupId/meetings', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await organizer(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    const round = await suggestMeetings(getDatabase(), membership.groupId);
+    return c.json({ ...round, totals: await readMeetingTotals(getDatabase(), membership.groupId) }, 201);
   });
 
   routes.get('/:groupId/pod-proposals', async (c) => {

@@ -9,7 +9,7 @@
  * of the student's Cohort place is pressed in `cohort-place.test.tsx`.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6). HTTP only: in `lib/api/cohorts` the
- * cohort list, roster, schedule, pod review and the three writers answer
+ * cohort list, roster, schedule, pod review, meeting totals and the four writers answer
  * from memory so each press can be read back; `lib/auth-context` gives a
  * Korean profile. The wall-time arithmetic in `lib/words` is real. Names
  * mix Korean and English.
@@ -23,6 +23,7 @@ const net = vi.hoisted(() => ({
   schedules: [] as Array<Array<{ id?: string; title: string; startsAt: string; endsAt: string }>>,
   decisions: [] as Array<{ id: string; approve: boolean; line?: string | null; members?: string[] }>,
   proposed: 0,
+  rounds: 0,
 }));
 const person = (id: string, name: string) => ({ profileId: id, name, hue: 10, city: null });
 const proposal = (status: string) => ({ id: 'pp-1', status, line: status === 'approved' ? '작게 start small' : null, proposedAt: '', decidedAt: null,
@@ -39,6 +40,8 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
     counts: { students: 1, consented: 1, podYes: 1, inPods: 0, cohortSaves: 2, studentsWhoPlaced: 1 } }),
   listCohortMoments: async () => [{ id: 'm-1', title: '첫 talk: Founders', speaker: 'Host', startsAt: '2027-01-24T01:00:00.000Z', endsAt: '2027-01-24T02:00:00.000Z' }],
   readPodReview: async () => ({ proposals: [], waiting: [person('a', '지원 Jiwon')] }),
+  readMeetingTotals: async () => ({ suggested: net.rounds * 2, answered: 0, mutual: 0, people: net.rounds * 4 }),
+  suggestMeetings: async () => { net.rounds += 1; return { suggested: net.rounds === 1 ? 2 : 0, totals: { suggested: 2, answered: 0, mutual: 0, people: 4 } }; },
   proposePods: async () => { net.proposed += 1; return { proposals: [proposal('proposed')], waiting: [person('e', 'Kim 김')] }; },
   decidePodProposal: async (_c: string, id: string, decision: { approve: boolean; members?: string[] }) => { if (decision.members?.length === 1) throw new Error('409'); net.decisions.push({ id, ...decision }); return { proposals: [proposal(decision.approve ? 'approved' : 'rejected')], waiting: [] }; },
   replaceCohortMoments: async (_c: string, moments: Array<{ title: string; startsAt: string; endsAt: string }>) => { net.schedules.push(moments); return []; },
@@ -49,7 +52,7 @@ import CohortConsole from '../src/pages/CohortConsole';
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  Object.assign(net, { role: 'owner', schedules: [], decisions: [], proposed: 0 });
+  Object.assign(net, { role: 'owner', schedules: [], decisions: [], proposed: 0, rounds: 0 });
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
@@ -142,4 +145,14 @@ it('a decision the server refuses leaves the proposal as it was, and says so', a
   expect(net.decisions).toEqual([]);
   expect($('[data-pod-said]')?.textContent).toContain('바뀌지 않았어요');
   expect($('[data-decided]')).toBeNull();
+});
+
+it('meetings: a round is one press; the totals show, never a person; a round with none says so', async () => {
+  await open();
+  await press('[data-act="suggest-meetings"]');
+  expect(net.rounds).toBe(1);
+  expect([...host.querySelectorAll('[data-meeting-totals] dd')].map((el) => el.textContent)).toEqual(['2', '0', '0', '4']);
+  expect($('[data-meet-said]')).toBeNull();
+  await press('[data-act="suggest-meetings"]');
+  expect($('[data-meet-said]')?.textContent).toBe('만남을 제안하지 못했어요. 다시 해 보세요.');
 });

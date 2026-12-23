@@ -30,6 +30,7 @@
  * more. The real checks are the five Korean-speaking students on January 10
  * and the cohort itself.
  */
+import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -67,6 +68,7 @@ const { COHORT_NOTICE_VERSION } = await import('../../packages/api/src/lib/cohor
 const { createCohort, joinCohort, listMoments, placeInCohort, replaceMoments } = await import('../../packages/api/src/lib/cohorts.js');
 const { readWhoElse } = await import('../../packages/api/src/lib/who-else.js');
 const { listPodProposals, proposePods, setPodOptIn } = await import('../../packages/api/src/lib/pods.js');
+const { answerMeeting, readMeetingTotals, readMyMeetings, suggestMeetings } = await import('../../packages/api/src/lib/meetings.js');
 const { runPersonaPipeline } = await import('./pipeline.js');
 const { createFakeEmbeddingClient, createFakeModelProvider, hashEmbedding, FAKE_EMBEDDING_MODEL } = await import('./fake-model.js');
 const { buildCohort, cohortMoments, COHORT_TIMEZONE } = await import('./cohort-personas.js');
@@ -147,6 +149,34 @@ try {
   }
   const appearances = [...people].map((p) => shown.get(profileOf.get(p.id)!) ?? 0).sort((a, b) => a - b);
 
+  /* Meetings during the week: one round an evening for four evenings. A
+     meeting happens four times in five. Then each presses: a pair who want
+     compatible things says keep talking four times in five, anyone else one
+     time in four. This click model is ASSUMED, not measured: the mutual
+     share it gives mostly restates meeting precision. */
+  const ROUNDS = 4;
+  const chance = (key: string) => parseInt(createHash('sha256').update(key).digest('hex').slice(0, 8), 16) / 0x1_0000_0000;
+  for (let round = 0; round < ROUNDS; round += 1) await suggestMeetings(db, cohort.id);
+  const meetingPairs = new Map<string, { a: (typeof people)[number]; b: (typeof people)[number] }>();
+  for (const person of people) {
+    for (const meeting of await readMyMeetings(db, cohort.id, profileOf.get(person.id)!)) {
+      meetingPairs.set(meeting.id, { a: person, b: personOf.get(meeting.with.profileId)! });
+    }
+  }
+  let meetingsInGroup = 0;
+  for (const [id, { a, b }] of meetingPairs) {
+    const together = a.group === b.group;
+    if (together) meetingsInGroup += 1;
+    const pair = [a.id, b.id].sort().join(':');
+    if (chance(`met:${pair}`) >= 0.8) continue;
+    for (const who of [a, b]) {
+      const yes = chance(`yes:${pair}:${who.id}`) < (together ? 0.8 : 0.25);
+      await answerMeeting(db, { groupId: cohort.id, meetingId: id, profileId: profileOf.get(who.id)!, answer: yes ? 'keep_talking' : 'not_now' });
+    }
+  }
+  const totals = await readMeetingTotals(db, cohort.id);
+  const metWithGroup = people.filter((p) => [...meetingPairs.values()].some(({ a, b }) => (a === p || b === p) && a.group === b.group)).length;
+
   /* Pods: the former over everyone's yes. */
   await proposePods(db, cohort.id);
   const review = await listPodProposals(db, cohort.id);
@@ -164,12 +194,16 @@ try {
     suggestionPrecision: pct(inGroup, pairs),
     podPurity: pods.length ? Math.round((1000 * pods.reduce((s, p) => s + p.purity, 0)) / pods.length) / 10 : 0,
     coverage: pct(covered, people.length),
+    meetingPrecision: pct(meetingsInGroup, meetingPairs.size),
+    meetingCoverage: pct(totals.people, people.length),
+    bothKeepTalking: pct(totals.mutual, totals.answered),
   };
   const detail = {
     people: people.length, groups: new Set(people.filter((p) => !p.decoy).map((p) => p.group)).size, decoys: people.filter((p) => p.decoy).length,
     readings: { withAnyReading: reading.filter((r) => r.readings > 0).length, withActiveSignal: reading.filter((r) => r.activeSignals > 0).length },
     suggestions: { pairs, meanPerPerson: Math.round((10 * pairs) / people.length) / 10, appearancesMin: appearances[0], appearancesMedian: appearances[Math.floor(appearances.length / 2)], appearancesMax: appearances.at(-1), neverShown: appearances.filter((n) => n === 0).length },
     pods: { proposed: pods.length, sizes: pods.map((p) => p.size), unplaced: review.waiting.length },
+    meetings: { rounds: ROUNDS, ...totals, inGroup: meetingsInGroup, peopleWhoMetTheirGroup: metWithGroup },
   };
   const report = [
     `# Pretend cohort: ${label}`, '',
@@ -180,9 +214,13 @@ try {
     `| Reading accuracy, English (n=${numbers.readingAccuracy.englishN}) | ${numbers.readingAccuracy.english}% |`,
     `| Suggestion precision | ${numbers.suggestionPrecision}% (${inGroup} of ${pairs}) |`,
     `| Pod purity | ${numbers.podPurity}% over ${pods.length} pods |`,
-    `| Coverage | ${numbers.coverage}% (${covered} of ${people.length}) |`, '',
+    `| Coverage | ${numbers.coverage}% (${covered} of ${people.length}) |`,
+    `| Meeting precision (suggested pairs from one planted group) | ${numbers.meetingPrecision}% (${meetingsInGroup} of ${meetingPairs.size}) |`,
+    `| Meeting coverage (at least one suggestion) | ${numbers.meetingCoverage}% (${totals.people} of ${people.length}) |`,
+    `| Both said keep talking, of meetings that happened (assumed click model) | ${numbers.bothKeepTalking}% (${totals.mutual} of ${totals.answered}) |`, '',
     `Readings: ${detail.readings.withAnyReading} of ${people.length} people got any reading; ${detail.readings.withActiveSignal} had an active signal.`,
     `Suggestions: ${detail.suggestions.meanPerPerson} people shown per person; times a person is shown to others: min ${detail.suggestions.appearancesMin}, median ${detail.suggestions.appearancesMedian}, max ${detail.suggestions.appearancesMax}; never shown ${detail.suggestions.neverShown}.`,
+    `Meetings: ${ROUNDS} rounds, ${totals.suggested} suggested; ${metWithGroup} of ${people.length} people were suggested someone from their own planted group.`,
     `Pods: ${detail.pods.proposed} proposed, sizes ${detail.pods.sizes.join(', ') || 'none'}, ${detail.pods.unplaced} left for the organizer.`, '',
   ].join('\n');
   const out = resolve(flag('out') ?? 'work/cohort-eval');

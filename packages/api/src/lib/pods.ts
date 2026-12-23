@@ -24,6 +24,8 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { groupMembers, groupMembershipEvents, groups, podOptIns, podProposalMembers, podProposals, profiles } from '../db/index.js';
 import type { getDb } from './db.js';
 import { formPods, podAffinity, POD_RULE_VERSION, type PodCandidate } from './pod-former.js';
+import { readCohortAffinity } from './cohort-affinity.js';
+import { readMutualPairs } from './meetings.js';
 import { hueOf } from './who-else.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -139,8 +141,17 @@ export async function proposePods(db: Db, groupId: string): Promise<{ proposals:
     for (const row of vectors) models.set(row.model, (models.get(row.model) ?? 0) + 1);
     const model = [...models.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0];
 
+    /* Who met and both said keep talking; nothing one-sided is read. */
+    const mutual = new Map<string, string[]>();
+    for (const [a, b] of await readMutualPairs(tx as unknown as Db, groupId)) {
+      mutual.set(a, [...(mutual.get(a) ?? []), b]); mutual.set(b, [...(mutual.get(b) ?? []), a]);
+    }
+    /* What each pair shares, rare above common, from the same visible saves. */
+    const affinity = await readCohortAffinity(tx as unknown as Db, groupId, ids);
     const candidates: PodCandidate[] = optIns.map((row) => ({
       profileId: row.profileId,
+      mutual: mutual.get(row.profileId) ?? [],
+      shared: new Map(ids.map((other) => [other, affinity.between(row.profileId, other)])),
       moments: [...new Set(visible.filter((v) => v.profile_id === row.profileId && v.group_moment_id).map((v) => v.group_moment_id!))].sort(),
       centroid: centroid(vectors.filter((v) => v.profile_id === row.profileId && v.model === model).map((v) => v.embedding)),
       city: row.city,

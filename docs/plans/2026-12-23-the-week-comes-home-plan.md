@@ -339,9 +339,19 @@ start time (ruling 7). Transcribe once; for each mark in that moment attach the
 words spoken within 15 seconds of `marked_at`, in the language spoken and in
 Korean. Not live; resolved after the talk.
 
-**F4. Pod former.** Deterministic first: opted-in students only; features are
-moments marked and the centroid of cohort-visible save embeddings; sizes four to
-six; prefer the same city where given. Then one model call per proposed pod for
+**F4a. Meetings during the week** (founder, 2026-12-23). The organizer asks
+for a round each evening. Each classmate with cohort saves is suggested at most
+one new classmate a round, never one suggested before. Pairs are taken
+strongest first by what they share in cohort-visible saves that the cohort
+does not all share: rare words and closeness in meaning (`cohort-affinity.ts`).
+Names only. After meeting, each presses "keep talking" or "not now", and only
+they see it. Only a mutual keep talking leaves the database. The organizer
+sees totals: suggested, happened, both, people suggested.
+
+**F4. Pod former.** Deterministic first: opted-in students only. The features
+are what they share in cohort-visible saves, rare above common, and a mutual
+keep talking from a meeting (a one-sided yes or a not now is never read).
+Sizes are four to six, preferring the same city where given. Then one model call per proposed pod for
 its line, drawn only from members' visible saves, checked by a leak test in the
 style of `introduction-leak-check.ts`. Output is proposals, never pods.
 
@@ -358,6 +368,13 @@ story may carry its own step. "Not for me" suppresses its kind.
 to six; the rest left for the organizer); `pod_opt_ins`, `pod_proposals`,
 `pod_proposal_members` (migration 0115). The line is the organizer's until
 ruling 4. Built ahead of F1–F3 and F5 at the founder's priority.
+*As built, F4a and F4 rule 2 (2026-12-23).* The schema is `cohort_meetings`
+and `cohort_meeting_answers` (migration 0116), and both go with the seat. The
+logic is in `meetings.ts` and `cohort-affinity.ts`. `pod-former/2` replaces
+plain talk overlap and the uncentred centroid with the shared rare-saves
+score, plus a mutual keep talking. Privacy is proved by payload and SQL
+scope in `meetings.db.test.ts`: a not now, and a one-sided keep talking,
+leave the other person's response byte for byte the same as no answer.
 
 *Gate F:* each agent has a fake-model unit suite, a Korean fixture, a trace on
 every output, and an isolation test that no private save of another person is
@@ -373,10 +390,14 @@ ruling 4.
 (`group_members.role`): enter and edit the week's moments; see who has joined
 and consented, by name, with no words of theirs; upload a moment's recording;
 review pod proposals with each one's trace and approve, edit or reject;
-counts-only reporting for the goal's gates.
+counts-only reporting for the goal's gates; ask for a round of meeting
+suggestions each evening of the week, and read their totals (never a
+person's answer).
 *As built, G1 (2026-12-23).* `/cohort-console`: make the cohort and its link,
 talks on the cohort's clock, the roster (names, the yes to the notice, a pod
 yes; no words), counts, and pod review. The recording upload waits with F3.
+Meetings (Phase 9): "Suggest meetings" runs one round; the totals are
+suggested, happened, both said keep talking, and people suggested.
 
 *Gate (goal Phase 4c):* the founder sets up the January schedule and reads join
 and consent status without a database query.
@@ -433,14 +454,18 @@ goal Phase 11 read from stored rows by `cohort-baseline.ts --after`.
 | Dec 30 | A, B, C | nothing yet (flag off) |
 | Jan 6 | D, E1–E3, G1 (schedule + roster) | nothing yet |
 | Jan 10 | E4–E5, F1, G2 Shortcut, H | be tested by five Korean-speaking students |
-| Jan 13 | fixes from the five; F2–F5 built on fake model | join, keep from host stories (pre-trip) |
+| Jan 13 | fixes from the five; F4a meetings; F2–F5 built on fake model | join, keep from host stories (pre-trip) |
 | Jan 20 | freeze | — |
-| Jan 23 | — | the week |
+| Jan 23 | — | the week; a meeting suggestion each evening, one private press after |
 | +3, +10 days | I | the week read back; pods |
 
 **What must exist for the January cohort (founder, 2026-12-23):** saving on a
-phone in Korean (E1), who else kept this (D), and pods with the organizer's
-review (F4 and G1). Nothing below is cut before these are done.
+phone in Korean (E1), who else kept this (D), suggested meetings during the
+week with a private keep talking / not now (F4a), and pods from shared saves
+and mutual keep talking, with the organizer's review (F4 and G1). Nothing below
+is cut before these are done. The organizer runs a round of meetings each
+evening of the week (Jan 23–27); pods are proposed and approved within ten days
+of landing.
 
 If time runs short, cut in this order before touching those: F5 individual
 steps, F1 the nightly line, F3 the transcript resolver, E4's "marks I
