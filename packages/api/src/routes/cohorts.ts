@@ -1,0 +1,197 @@
+/**
+ * `/api/groups` for cohorts, and the per-save door under `/api/inspirations`
+ * (goal `the-week-comes-home`, task group C).
+ *
+ * Rules in front of every handler, in this order:
+ *
+ *   1. THE FLAG. With `WAKA_COHORTS` unset every route answers 404 "not
+ *      available" before reading anything. Leaving is the one exception:
+ *      getting out must never depend on a flag.
+ *   2. SIGNED IN, AS A PERSON. Every route but the join preview needs a
+ *      session, and `humanSessionsOnly` refuses agents, keeper keys (and so
+ *      MCP clients holding one) and unkept first visits.
+ *   3. MEMBERSHIP FIRST. A group-scoped route resolves the caller's seat in a
+ *      COHORT before anything else; a non-member, or a room or pod id, gets
+ *      404, never 403, so an id is never confirmed to exist.
+ *   4. THE ORGANIZER IS THE OWNER. Creating needs the account on
+ *      `WAKA_COHORT_ORGANIZERS`; replacing the schedule needs the owner seat.
+ *
+ * Responses are `Cache-Control: private, no-store`.
+ */
+import { Hono, type Context, type MiddlewareHandler } from 'hono';
+import { z } from 'zod';
+
+import {
+  cohortsAvailable,
+  createCohort,
+  joinCohort,
+  leaveCohort,
+  listCohortsFor,
+  listMoments,
+  loadCohortMembership,
+  mayOrganizeCohorts,
+  placeInCohort,
+  readCohortField,
+  readJoinPreview,
+  replaceMoments,
+  takeOutOfCohort,
+} from '../lib/cohorts.js';
+import { getDb } from '../lib/db.js';
+import { normalizeSupportedLocale } from '../lib/locales.js';
+import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
+
+const NOT_AVAILABLE = { error: 'Cohorts are not available' } as const;
+const NOT_FOUND = { error: 'Cohort not found' } as const;
+
+const uuid = z.string().uuid();
+const isTimezone = (zone: string) => { try { new Intl.DateTimeFormat('en-US', { timeZone: zone }); return true; } catch { return false; } };
+const createSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  timezone: z.string().trim().min(1).max(64).refine(isTimezone, 'Unknown timezone'),
+}).strict();
+const joinSchema = z.object({ code: z.string().trim().min(4).max(64), noticeVersion: z.string().min(1).max(64) }).strict();
+const momentSchema = z.object({
+  id: uuid.optional(),
+  title: z.string().trim().min(1).max(200),
+  speaker: z.string().trim().max(200).nullable().optional(),
+  startsAt: z.string().datetime({ offset: true }),
+  endsAt: z.string().datetime({ offset: true }),
+}).strict().refine((m) => Date.parse(m.endsAt) > Date.parse(m.startsAt), 'A moment ends after it starts');
+const momentsSchema = z.object({ moments: z.array(momentSchema).max(200) }).strict();
+const placeSchema = z.object({ momentId: uuid.nullable().optional() }).strict();
+
+export interface CohortRouteDependencies {
+  getDatabase?: typeof getDb;
+  authMiddleware?: MiddlewareHandler<AuthEnv>;
+  available?: () => boolean;
+  mayOrganize?: (email: string) => boolean;
+}
+
+async function readBody<T>(c: Context, schema: z.ZodType<T>): Promise<T | null> {
+  try { const parsed = schema.safeParse(await c.req.json()); return parsed.success ? parsed.data : null; } catch { return null; }
+}
+
+/** Mounted at `/api/groups`. */
+export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<AuthEnv> {
+  const routes = new Hono<AuthEnv>();
+  const getDatabase = deps.getDatabase ?? getDb;
+  const available = deps.available ?? (() => cohortsAvailable());
+  const mayOrganize = deps.mayOrganize ?? ((email: string) => mayOrganizeCohorts(email));
+  const auth = deps.authMiddleware ?? requireAuth;
+  const isPreview = (c: Context) => c.req.method === 'GET' && /\/join\/[^/]+$/.test(c.req.path);
+
+  routes.use('*', async (c, next) => { c.header('Cache-Control', 'private, no-store'); await next(); });
+  routes.use('*', async (c, next) => (isPreview(c) ? next() : auth(c, next)));
+  routes.use('*', async (c, next) => (isPreview(c) ? next() : humanSessionsOnly(c, next)));
+
+  const me = (c: Context<AuthEnv>) => c.get('session').profile.id;
+  const seat = async (c: Context<AuthEnv>) => {
+    const id = uuid.safeParse(c.req.param('groupId'));
+    if (!id.success) return null;
+    return loadCohortMembership(getDatabase(), id.data, me(c));
+  };
+
+  /* Signed out too: the cohort's name and the notice, in the reader's language. */
+  routes.get('/join/:code', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const preview = await readJoinPreview(getDatabase(), c.req.param('code'), normalizeSupportedLocale(c.req.query('locale')));
+    return preview ? c.json(preview) : c.json(NOT_FOUND, 404);
+  });
+
+  routes.get('/', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    return c.json({ cohorts: await listCohortsFor(getDatabase(), me(c)) });
+  });
+
+  routes.post('/', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    if (!mayOrganize(c.get('session').account.email)) return c.json({ error: 'Only an organizer may create a cohort' }, 403);
+    const body = await readBody(c, createSchema);
+    if (!body) return c.json({ error: 'Invalid cohort' }, 400);
+    return c.json({ cohort: await createCohort(getDatabase(), { ...body, ownerProfileId: me(c) }) }, 201);
+  });
+
+  routes.post('/join', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const body = await readBody(c, joinSchema);
+    if (!body) return c.json({ error: 'Invalid join' }, 400);
+    const result = await joinCohort(getDatabase(), { ...body, profileId: me(c), locale: c.get('session').profile.preferredLocale });
+    if (!result.ok) return result.reason === 'not_found' ? c.json(NOT_FOUND, 404) : c.json({ error: 'The notice has changed; read it again' }, 409);
+    return c.json({ cohort: { id: result.groupId, name: result.name }, alreadyMember: result.alreadyMember });
+  });
+
+  /* Leaving works with the flag off: getting out never depends on a flag. */
+  routes.post('/:groupId/leave', async (c) => {
+    const membership = await seat(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    await leaveCohort(getDatabase(), membership.groupId, me(c));
+    return c.json({ left: true });
+  });
+
+  routes.get('/:groupId/moments', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    return c.json({ moments: await listMoments(getDatabase(), membership.groupId) });
+  });
+
+  routes.put('/:groupId/moments', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    if (membership.role !== 'owner') return c.json({ error: 'Only the organizer may change the schedule' }, 403);
+    const body = await readBody(c, momentsSchema);
+    if (!body) return c.json({ error: 'Invalid schedule' }, 400);
+    const result = await replaceMoments(getDatabase(), membership.groupId, body.moments);
+    if (!result.ok) return c.json({ error: result.reason === 'moment_has_saves' ? 'These moments hold saves and stay' : 'Unknown moment', ids: result.ids }, 409);
+    return c.json({ moments: await listMoments(getDatabase(), membership.groupId) });
+  });
+
+  routes.get('/:groupId/field', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    const moment = c.req.query('moment');
+    if (moment !== undefined && !uuid.safeParse(moment).success) return c.json({ error: 'Invalid moment' }, 400);
+    return c.json({ saves: await readCohortField(getDatabase(), { groupId: membership.groupId, viewerProfileId: me(c), momentId: moment }) });
+  });
+
+  return routes;
+}
+
+/** Mounted at `/api/inspirations`: put one of your saves in a cohort, or take it out. */
+export function createCohortPlacementRoutes(deps: CohortRouteDependencies = {}): Hono<AuthEnv> {
+  const routes = new Hono<AuthEnv>();
+  const getDatabase = deps.getDatabase ?? getDb;
+  const available = deps.available ?? (() => cohortsAvailable());
+  routes.use('/:id/groups/*', async (c, next) => { c.header('Cache-Control', 'private, no-store'); await next(); });
+  routes.use('/:id/groups/*', deps.authMiddleware ?? requireAuth);
+  routes.use('/:id/groups/*', humanSessionsOnly);
+
+  const ids = (c: Context<AuthEnv>) => {
+    const inspirationId = uuid.safeParse(c.req.param('id'));
+    const groupId = uuid.safeParse(c.req.param('groupId'));
+    return inspirationId.success && groupId.success ? { inspirationId: inspirationId.data, groupId: groupId.data } : null;
+  };
+
+  routes.put('/:id/groups/:groupId', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const target = ids(c);
+    const body = await readBody(c, placeSchema);
+    if (!target || !body) return c.json({ error: 'Invalid placement' }, 400);
+    const profileId = c.get('session').profile.id;
+    if (!await loadCohortMembership(getDatabase(), target.groupId, profileId)) return c.json(NOT_FOUND, 404);
+    const placed = await placeInCohort(getDatabase(), { ...target, profileId, momentId: body.momentId ?? null });
+    return placed === 'ok' ? c.json({ inCohort: true, momentId: body.momentId ?? null }) : c.json({ error: 'Save not found' }, 404);
+  });
+
+  /* Taking a save out works with the flag off, like leaving. */
+  routes.delete('/:id/groups/:groupId', async (c) => {
+    const target = ids(c);
+    if (!target) return c.json({ error: 'Invalid placement' }, 400);
+    await takeOutOfCohort(getDatabase(), { ...target, profileId: c.get('session').profile.id });
+    return c.json({ inCohort: false });
+  });
+
+  return routes;
+}

@@ -94,8 +94,8 @@ it('leaving takes the member\'s rows; deleting the save takes its row; a moment 
 
 it('a kept room-era row reads as a room, and a moment must end after it starts', async () => {
   const a = await person();
-  const [room] = await t.sql`INSERT INTO groups (name, join_code) VALUES ('old', ${`code-${Math.random()}`}) RETURNING kind`;
-  expect(room!.kind).toBe('room');
+  const [legacy] = await t.sql`INSERT INTO groups (name, join_code) VALUES ('old', ${`code-${Math.random()}`}) RETURNING kind`;
+  expect(legacy!.kind).toBe('room');
   const g = await cohort(a);
   await expect(t.sql`INSERT INTO group_moments (group_id, title, starts_at, ends_at)
     VALUES (${g}, 'x', '2027-01-24T02:00:00Z', '2027-01-24T01:00:00Z')`).rejects.toThrow(/group_moments_window/);

@@ -23,6 +23,7 @@
  * database; what is gone is every door to it.
  */
 
+import { createCohortPlacementRoutes, createCohortRoutes } from "./routes/cohorts.js";
 import { createRecallRoutes } from "./routes/recall.js";
 import { createSignalDuplicatesRoutes } from "./routes/signal-duplicates.js";
 import { Hono } from "hono";
@@ -145,6 +146,11 @@ app.route("/api/public/profiles", publicProfileRoutes);
 // gate, requireAuth, and admin allowlist, so the namespace stays hidden by
 // default while still returning 401 for anonymous callers when enabled.
 app.route("/api/admin/background-jobs", adminBackgroundJobsRoutes);
+
+// Cohorts (goal the-week-comes-home): behind WAKA_COHORTS. The per-save door
+// is mounted before the archive so its own gates run on its own paths only.
+app.route("/api/inspirations", createCohortPlacementRoutes());
+app.route("/api/groups", createCohortRoutes());
 
 // Layer 1 — capture, edit, delete, and search the raw archive.
 app.route("/api/inspirations", inspirationsRoutes);
