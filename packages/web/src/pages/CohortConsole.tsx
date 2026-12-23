@@ -87,7 +87,8 @@ export default function CohortConsole() {
   const [roster, setRoster] = useState<ApiCohortRoster | null>(null);
   const [review, setReview] = useState<ApiPodReview | null>(null);
   const [talks, setTalks] = useState<TalkRow[]>([]);
-  const [said, setSaid] = useState<"" | "saved" | "held">("");
+  const [said, setSaid] = useState<"" | "saved" | "held" | "not-saved">("");
+  const [podSaid, setPodSaid] = useState(false);
   const [made, setMade] = useState({ name: "", timezone: "Asia/Seoul" });
   const timezone = roster?.timezone || "Asia/Seoul";
 
@@ -114,19 +115,27 @@ export default function CohortConsole() {
       setCohortId(cohort.id); setState("in"); await load(cohort.id);
     } catch { setState("not-organizer"); }
   };
+  /* A talk is sent only whole: a title, and a start before its end on the
+     cohort's clock. Anything less is not sent, and the schedule is not
+     saved, rather than a blank title quietly removing a talk. Removing is
+     its own press. */
   const keepSchedule = async () => {
     if (!cohortId) return;
-    const moments = talks.filter((talk) => talk.title.trim()).map((talk) => ({
+    const moments = talks.map((talk) => ({
       ...(talk.id ? { id: talk.id } : {}), title: talk.title.trim(), speaker: talk.speaker.trim() || null,
-      startsAt: new Date(instantOfWallTime(talk.starts, timezone)).toISOString(), endsAt: new Date(instantOfWallTime(talk.ends, timezone)).toISOString(),
+      starts: instantOfWallTime(talk.starts, timezone), ends: instantOfWallTime(talk.ends, timezone),
     }));
-    try { await replaceCohortMoments(cohortId, moments); await load(cohortId); setSaid("saved"); }
-    catch (error) { setSaid(error instanceof ApiError && error.status === 409 ? "held" : ""); }
+    if (moments.some((m) => !m.title || !Number.isFinite(m.starts) || !Number.isFinite(m.ends) || m.ends <= m.starts)) { setSaid("not-saved"); return; }
+    try {
+      await replaceCohortMoments(cohortId, moments.map(({ starts, ends, ...m }) => ({ ...m, startsAt: new Date(starts).toISOString(), endsAt: new Date(ends).toISOString() })));
+      await load(cohortId); setSaid("saved");
+    } catch (error) { setSaid(error instanceof ApiError && error.status === 409 ? "held" : "not-saved"); }
   };
   const edit = (at: number, change: Partial<TalkRow>) => setTalks((now) => now.map((talk, i) => (i === at ? { ...talk, ...change } : talk)));
   const decide = async (proposalId: string, decision: { approve: boolean; line?: string | null; members?: string[] }) => {
     if (!cohortId) return;
-    try { setReview(await decidePodProposal(cohortId, proposalId, decision)); setRoster(await readCohortRoster(cohortId)); } catch { /* the proposal stays as it was */ }
+    try { setReview(await decidePodProposal(cohortId, proposalId, decision)); setRoster(await readCohortRoster(cohortId)); setPodSaid(false); }
+    catch { setPodSaid(true); /* the proposal stays as it was, and says so */ }
   };
 
   if (state === "asking") return <main className="waka-console" data-console />;
@@ -169,10 +178,14 @@ export default function CohortConsole() {
         ))}
         <div className="waka-console-row">
           <button type="button" className="waka-back-act" data-act="add-talk"
-            onClick={() => setTalks((now) => [...now, { title: "", speaker: "", starts: now.at(-1)?.ends ?? wallTimeIn(Date.now(), timezone), ends: now.at(-1)?.ends ?? wallTimeIn(Date.now() + 3_600_000, timezone) }])}>{say("consoleAddTalk")}</button>
+            onClick={() => setTalks((now) => {
+              const from = instantOfWallTime(now.at(-1)?.ends ?? "", timezone);
+              const starts = Number.isFinite(from) ? from : Date.now();
+              return [...now, { title: "", speaker: "", starts: wallTimeIn(starts, timezone), ends: wallTimeIn(starts + 3_600_000, timezone) }];
+            })}>{say("consoleAddTalk")}</button>
           <button type="button" className="waka-back-act" data-act="keep-schedule" onClick={() => void keepSchedule()}>{say("consoleSaveSchedule")}</button>
         </div>
-        {said ? <p className="waka-cohort-saver" role="status" data-schedule-said>{say(said === "saved" ? "consoleScheduleSaved" : "consoleScheduleHeld")}</p> : null}
+        {said ? <p className="waka-cohort-saver" role="status" data-schedule-said>{say(said === "saved" ? "consoleScheduleSaved" : said === "held" ? "consoleScheduleHeld" : "consoleScheduleNotSaved")}</p> : null}
       </section>
 
       {roster ? (
@@ -197,7 +210,8 @@ export default function CohortConsole() {
       {review ? (
         <section className="waka-console-part" data-pods>
           <span className="waka-became-what">{say("consolePods")}</span>
-          <button type="button" className="waka-back-act" data-act="propose" onClick={() => void (async () => { if (cohortId) setReview(await proposePods(cohortId)); })().catch(() => undefined)}>{say("consolePropose")}</button>
+          <button type="button" className="waka-back-act" data-act="propose" onClick={() => void (async () => { if (cohortId) { setReview(await proposePods(cohortId)); setPodSaid(false); } })().catch(() => setPodSaid(true))}>{say("consolePropose")}</button>
+          {podSaid ? <p className="waka-cohort-saver" role="status" data-pod-said>{say("consolePodNotChanged")}</p> : null}
           <ul className="waka-console-list">
             {review.proposals.filter((p) => p.status !== "rejected").map((proposal) => (
               <PodProposal key={`${proposal.id}-${proposal.status}`} proposal={proposal} waiting={review.waiting} locale={locale} onDecide={(decision) => decide(proposal.id, decision)} />

@@ -9,9 +9,10 @@
  * city put people together. Nothing is a pod until the organizer approves;
  * an approval may change the members (only to people who said yes) or write
  * the line; a student then sees their pod by name, nobody's words. The
- * console is the organizer's only. Saying no takes a student out of what
- * still waits; leaving the cohort, or erasing the account, takes them out
- * of their pod. The roster names who joined and said yes, with none of
+ * console is the organizer's only. Saying no takes a student out of every
+ * proposal and out of their pod; leaving the cohort, or erasing the account,
+ * does the same, and no proposal's stored trace keeps their id, city or
+ * saves. Two approvals at once never seat one person twice. The roster names who joined and said yes, with none of
  * their words.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): the session is injected through the
@@ -235,4 +236,46 @@ it('the roster names who joined and said yes, with none of their words, and coun
   expect(text).not.toContain('small teams');
   expect(text).not.toContain('PRIVATE');
   expect(text).not.toContain('@example.test');
+});
+
+it('after a no, leaving or erasure, no proposal, approved or rejected, keeps the person, their city or their saves', async () => {
+  const { organizer, cohort, people, shared } = await eight();
+  const propose = async () => (await (await appFor(organizer).request(`/api/groups/${cohort.id}/pod-proposals`, json({}))).json() as Proposals).proposals;
+  const decide = (id: string, body: unknown) => appFor(organizer).request(`/api/groups/${cohort.id}/pod-proposals/${id}/decision`, json(body));
+  const [first] = await propose();
+  expect((await decide(first!.id, { approve: false })).status).toBe(200);
+  const [second] = (await propose()).filter((p) => p.status === 'proposed');
+  expect((await decide(second!.id, { approve: true, members: people.slice(0, 4).map((p) => p.profileId) })).status).toBe(200);
+
+  /* a no takes them out of the pod they sit in, too */
+  expect((await appFor(people[0]!).request(`/api/groups/${cohort.id}/pod-yes`, del)).status).toBe(204);
+  expect((await (await appFor(people[0]!).request(`/api/groups/${cohort.id}/pod`)).json() as { pod: unknown }).pod).toBeNull();
+  expect((await appFor(people[1]!).request(`/api/groups/${cohort.id}/leave`, json({}))).status).toBeLessThan(300);
+  await eraseAccount(people[2]!.accountId, { db: t.db as never, deleteAttachmentObjects: async () => undefined });
+
+  const gone = people.slice(0, 3);
+  const listed = JSON.stringify(await (await appFor(organizer).request(`/api/groups/${cohort.id}/pod-proposals`)).json());
+  const [stored] = await t.sql`SELECT coalesce(string_agg(trace::text, ' '), '') AS t FROM pod_proposals WHERE group_id = ${cohort.id}`;
+  for (const text of [listed, String(stored!.t)]) {
+    for (const person of gone) expect(text).not.toContain(person.profileId);
+    for (const id of shared.slice(0, 3)) expect(text).not.toContain(id);
+  }
+  expect(String(stored!.t)).not.toMatch(/서울|Seoul/);
+  /* every way out writes a `left` for the pod seat */
+  const [pod] = await t.sql`SELECT id FROM groups WHERE kind = 'pod'`;
+  const left = await t.sql`SELECT count(*)::int AS n FROM group_membership_events WHERE group_id = ${pod!.id} AND kind = 'left'`;
+  expect(left[0]!.n).toBe(3); /* the no, the leave and the erasure */
+});
+
+it('two approvals at once never seat one person twice', async () => {
+  const { organizer, cohort, people } = await eight();
+  const [a] = (await (await appFor(organizer).request(`/api/groups/${cohort.id}/pod-proposals`, json({}))).json() as Proposals).proposals;
+  /* a second waiting proposal over the same people, as an edit might make */
+  const [b] = await t.sql`INSERT INTO pod_proposals (group_id, trace) VALUES (${cohort.id}, '{}'::jsonb) RETURNING id`;
+  const overlap = people.slice(0, 4).map((p) => p.profileId);
+  const results = await Promise.all([a!.id, b!.id as string].map((id) =>
+    appFor(organizer).request(`/api/groups/${cohort.id}/pod-proposals/${id}/decision`, json({ approve: true, members: overlap }))));
+  expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  const seats = await t.sql`SELECT gm.profile_id FROM group_members gm JOIN groups g ON g.id = gm.group_id WHERE g.kind = 'pod'`;
+  expect(seats).toHaveLength(4);
 });

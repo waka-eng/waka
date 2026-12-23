@@ -6,8 +6,11 @@
  *   organizer asks the former for proposals; the former reads ONLY what
  *   opted-in students put in the cohort (`group_inspirations`, their
  *   moments and those saves' vectors) and the cities they gave, and never a
- *   private save. Each proposal keeps a trace of exactly which cohort-visible
- *   saves it read. The organizer approves (and may edit the members or write
+ *   private save. Each proposal shows a trace of exactly which cohort-visible
+ *   saves it reads. The stored trace holds no person: who, which saves and
+ *   which city are read from rows that go with the person (their seat, their
+ *   yes, what they still keep in the cohort), so a no, leaving or erasure
+ *   leaves nothing of them in any proposal, approved or not. The organizer approves (and may edit the members or write
  *   the pod's line), or rejects. Only approval makes a pod: a `groups` row of
  *   kind `pod` under the cohort, its members seated in it.
  *
@@ -36,13 +39,30 @@ export async function setPodOptIn(db: Db, input: { groupId: string; profileId: s
     .onConflictDoUpdate({ target: [podOptIns.groupId, podOptIns.profileId], set: { city: input.city } });
 }
 
-/** A no after a yes: out of the opt-ins and out of any proposal still waiting. */
+/** Every pod change in one cohort takes this lock first, so two at once cannot seat one person twice. */
+async function holdCohort(tx: Db, groupId: string): Promise<void> {
+  await tx.execute(sql`SELECT 1 FROM groups WHERE id = ${groupId} FOR UPDATE`);
+}
+
+/**
+ * A no after a yes: out of the opt-ins, out of every proposal (waiting or
+ * decided), and out of the pod they sit in. The yes was the consent.
+ */
 export async function clearPodOptIn(db: Db, input: { groupId: string; profileId: string }): Promise<void> {
   await db.transaction(async (tx) => {
+    await holdCohort(tx as unknown as Db, input.groupId);
     await tx.delete(podOptIns).where(and(eq(podOptIns.groupId, input.groupId), eq(podOptIns.profileId, input.profileId)));
-    await tx.execute(sql`DELETE FROM pod_proposal_members m USING pod_proposals p
-      WHERE m.proposal_id = p.id AND p.group_id = ${input.groupId} AND p.status = 'proposed' AND m.profile_id = ${input.profileId}`);
+    await tx.delete(podProposalMembers).where(and(eq(podProposalMembers.groupId, input.groupId), eq(podProposalMembers.profileId, input.profileId)));
+    await leavePods(tx as unknown as Db, input.groupId, input.profileId);
   });
+}
+
+/** Out of every pod under the cohort, each with its `left` event. */
+export async function leavePods(tx: Db, cohortId: string, profileId: string): Promise<void> {
+  const left = await tx.execute(sql`DELETE FROM group_members gm USING groups g
+    WHERE gm.group_id = g.id AND g.parent_group_id = ${cohortId} AND g.kind = 'pod' AND gm.profile_id = ${profileId}
+    RETURNING gm.group_id`) as unknown as Array<{ group_id: string }>;
+  if (left.length) await tx.insert(groupMembershipEvents).values(left.map((row) => ({ groupId: row.group_id, profileId, kind: 'left' as const })));
 }
 
 /** Approved pods of a cohort and who sits in each. */
@@ -97,6 +117,7 @@ function centroid(vectors: number[][]): number[] | null {
  */
 export async function proposePods(db: Db, groupId: string): Promise<{ proposals: number; unplaced: number }> {
   return db.transaction(async (tx) => {
+    await holdCohort(tx as unknown as Db, groupId);
     const seated = new Set((await podsOf(tx as unknown as Db, groupId)).flatMap((pod) => pod.members));
     const optIns = (await tx.select({ profileId: podOptIns.profileId, city: podOptIns.city }).from(podOptIns)
       .where(eq(podOptIns.groupId, groupId))).filter((row) => !seated.has(row.profileId));
@@ -108,10 +129,11 @@ export async function proposePods(db: Db, groupId: string): Promise<{ proposals:
       WHERE gi.group_id = ${groupId} AND gi.profile_id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})
       ORDER BY gi.created_at, gi.inspiration_id`) as unknown as Array<{ profile_id: string; inspiration_id: string; group_moment_id: string | null }> : [];
     const vectors = visible.length ? await tx.execute(sql`
-      SELECT e.profile_id, e.model, e.embedding
+      SELECT DISTINCT ON (gi.inspiration_id, e.model) e.profile_id, e.model, e.embedding
       FROM group_inspirations gi
       JOIN inspiration_embeddings e ON e.inspiration_id = gi.inspiration_id AND e.profile_id = gi.profile_id AND e.input_scope = 'personal'
-      WHERE gi.group_id = ${groupId} AND gi.profile_id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})`) as unknown as Array<{ profile_id: string; model: string; embedding: number[] }> : [];
+      WHERE gi.group_id = ${groupId} AND gi.profile_id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})
+      ORDER BY gi.inspiration_id, e.model, e.created_at DESC`) as unknown as Array<{ profile_id: string; model: string; embedding: number[] }> : [];
     /* One model's vectors are comparable; the most common one is used. */
     const models = new Map<string, number>();
     for (const row of vectors) models.set(row.model, (models.get(row.model) ?? 0) + 1);
@@ -130,20 +152,8 @@ export async function proposePods(db: Db, groupId: string): Promise<{ proposals:
     for (const members of formed.pods) {
       const pairs: number[] = [];
       for (let i = 0; i < members.length; i += 1) for (let j = i + 1; j < members.length; j += 1) pairs.push(podAffinity(byId.get(members[i]!)!, byId.get(members[j]!)!));
-      const trace = {
-        rule: POD_RULE_VERSION,
-        model: null,
-        /* Proof that every input was cohort-visible: the ids, each a row of group_inspirations. */
-        read: 'group_inspirations',
-        members: members.map((id) => ({
-          profileId: id,
-          cohortSaves: visible.filter((v) => v.profile_id === id).map((v) => v.inspiration_id),
-          moments: byId.get(id)!.moments,
-          city: byId.get(id)!.city,
-        })),
-        meanAffinity: pairs.length ? pairs.reduce((s, v) => s + v, 0) / pairs.length : 0,
-        unplaced: formed.unplaced,
-      };
+      /* No person in what is stored: see `traceOf`. */
+      const trace = { rule: POD_RULE_VERSION, model: null, read: 'group_inspirations', meanAffinity: pairs.length ? pairs.reduce((s, v) => s + v, 0) / pairs.length : 0 };
       const [proposal] = await tx.insert(podProposals).values({ groupId, trace }).returning({ id: podProposals.id });
       await tx.insert(podProposalMembers).values(members.map((profileId) => ({ proposalId: proposal!.id, groupId, profileId })));
     }
@@ -151,17 +161,37 @@ export async function proposePods(db: Db, groupId: string): Promise<{ proposals:
   });
 }
 
-/** The organizer's review: every proposal, its members by name, its trace; and who is not yet placed. */
+/**
+ * The organizer's review: every proposal, its members by name, its trace; and
+ * who is not yet placed. A trace's people are read now, from rows that go
+ * with each person: the proposal's members (their seat), their yes and city,
+ * and the saves they still keep in the cohort. Whoever said no, left or was
+ * erased is in none of it; a save taken back out is no longer listed.
+ */
 export async function listPodProposals(db: Db, groupId: string) {
   const proposals = await db.select().from(podProposals).where(eq(podProposals.groupId, groupId)).orderBy(asc(podProposals.proposedAt), asc(podProposals.id));
   const members = proposals.length ? await db.select().from(podProposalMembers).where(inArray(podProposalMembers.proposalId, proposals.map((p) => p.id))) : [];
   const optIns = await db.select({ profileId: podOptIns.profileId, city: podOptIns.city }).from(podOptIns).where(eq(podOptIns.groupId, groupId));
+  const shown = [...new Set(members.map((m) => m.profileId))];
+  const kept = shown.length ? await db.execute(sql`
+    SELECT gi.profile_id, gi.inspiration_id, gi.group_moment_id FROM group_inspirations gi
+    WHERE gi.group_id = ${groupId} AND gi.profile_id IN (${sql.join(shown.map((id) => sql`${id}::uuid`), sql`, `)})
+    ORDER BY gi.created_at, gi.inspiration_id`) as unknown as Array<{ profile_id: string; inspiration_id: string; group_moment_id: string | null }> : [];
+  const traceOf = (stored: unknown, ids: string[]) => ({
+    ...(stored as Record<string, unknown>),
+    members: ids.map((id) => ({
+      profileId: id,
+      cohortSaves: kept.filter((k) => k.profile_id === id).map((k) => k.inspiration_id),
+      moments: [...new Set(kept.filter((k) => k.profile_id === id && k.group_moment_id).map((k) => k.group_moment_id!))].sort(),
+      city: optIns.find((o) => o.profileId === id)?.city ?? null,
+    })),
+  });
   const names = await namesOf(db, [...new Set([...members.map((m) => m.profileId), ...optIns.map((o) => o.profileId)])]);
   const person = (id: string): PodPerson & { city: string | null } => ({ profileId: id, name: names.get(id) ?? '', hue: hueOf(id), city: optIns.find((o) => o.profileId === id)?.city ?? null });
   const inSome = new Set(members.filter((m) => proposals.find((p) => p.id === m.proposalId)?.status !== 'rejected').map((m) => m.profileId));
   return {
     proposals: proposals.map((p) => ({
-      id: p.id, status: p.status, line: p.line, trace: p.trace, proposedAt: p.proposedAt.toISOString(), decidedAt: p.decidedAt?.toISOString() ?? null,
+      id: p.id, status: p.status, line: p.line, trace: traceOf(p.trace, members.filter((m) => m.proposalId === p.id).map((m) => m.profileId)), proposedAt: p.proposedAt.toISOString(), decidedAt: p.decidedAt?.toISOString() ?? null,
       members: members.filter((m) => m.proposalId === p.id).map((m) => person(m.profileId)).sort((a, b) => a.name.localeCompare(b.name, 'ko')),
     })),
     /** Said yes, in no proposal that stands. */
@@ -179,6 +209,7 @@ export type PodDecision =
  */
 export async function decidePodProposal(db: Db, input: { groupId: string; proposalId: string; decidedBy: string; approve: boolean; line?: string | null; members?: string[] }): Promise<PodDecision> {
   return db.transaction(async (tx) => {
+    await holdCohort(tx as unknown as Db, input.groupId);
     const [proposal] = await tx.select().from(podProposals)
       .where(and(eq(podProposals.id, input.proposalId), eq(podProposals.groupId, input.groupId))).for('update');
     if (!proposal) return { ok: false as const, reason: 'not_found' as const };

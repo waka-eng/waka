@@ -121,6 +121,11 @@ it('once the organizer approved it, the pod shows its line and its members by na
   await open();
   expect(texts('[data-pod] .waka-cohort-save-words')).toEqual(['작게 시작하는 사람들 start small']);
   expect(texts('[data-pod] .waka-who-else-name')).toEqual(['지민 Jimin', '학생 B']);
+  /* the yes was the consent: a no takes them out of the pod itself */
+  await click(host.querySelector('[data-pod] [data-act="pod-no"]'));
+  expect(net.no).toBe(1);
+  expect(host.querySelector('[data-pod]')).toBeNull();
+  expect(host.querySelector('[data-act="pod-yes"]')).not.toBeNull();
   await act(async () => root.unmount()); root = createRoot(host);
   net.organizer = true;
   await open();

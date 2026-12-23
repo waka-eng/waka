@@ -32,6 +32,7 @@ import {
 } from '../db/index.js';
 import type { getDb } from './db.js';
 import { COHORT_NOTICE_VERSION, cohortNotice } from './cohort-notice.js';
+import { leavePods } from './pods.js';
 import type { SupportedLocale } from './locales.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -126,8 +127,7 @@ export async function leaveCohort(db: Db, groupId: string, profileId: string): P
       .where(and(eq(groupConsents.groupId, groupId), eq(groupConsents.profileId, profileId), isNull(groupConsents.withdrawnAt)));
     await tx.delete(groupMembers).where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.profileId, profileId)));
     /* Leaving the cohort leaves its pods too (task F4). */
-    await tx.execute(sql`DELETE FROM group_members gm USING groups g
-      WHERE gm.group_id = g.id AND g.parent_group_id = ${groupId} AND g.kind = 'pod' AND gm.profile_id = ${profileId}`);
+    await leavePods(tx as unknown as Db, groupId, profileId);
   });
 }
 

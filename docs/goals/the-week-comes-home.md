@@ -713,3 +713,12 @@ writing the line, three seated, and a member opening `/week` saw the pod's
 line and the members by name. `e2e:week` and `e2e:groups` reran clean.
 **Verdict: pass here; the founder's own setup of the January schedule is the
 phone (desk) step on the pull request.**
+
+**F4/G1 audit (independent, 2026-12-23): one blocker, four should-fix; all fixed.**
+- *Blocker:* a proposal's stored trace kept each member's id, city and cohort save ids, so a no, leaving or erasure left them in approved and rejected proposals. The stored trace now holds no person (rule, model, where it read, mean pull). The per-member part is read when listing, from rows that go with the person. A db test checks the stored and listed traces after a no, a leave and an erasure.
+- A no now also takes the student out of the pod they sit in, and the pod view offers it. Leaving writes a `left` event for each pod seat, as erasure already did.
+- Pod work in a cohort takes a row lock first. A db test shows two approvals at once seat four people, not eight.
+- In the console, a blank title or an end before the start sends nothing and says the schedule was not saved; before, a blank title silently removed a talk. A new talk lasts an hour. A refused decision says so.
+- The former takes one vector per save.
+
+Rerun: pods.db 7/7, with cohorts.db and account-erasure.db, 31/31 three times; web 2248; e2e:pods 3/3; e2e:week and e2e:groups clean.

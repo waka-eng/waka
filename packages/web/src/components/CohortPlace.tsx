@@ -38,7 +38,8 @@ function PodPart({ cohortId, locale }: { cohortId: string; locale: SupportedLoca
   }, [cohortId]);
   if (!standing) return null;
   const yes = async () => { try { setStanding(await sayYesToPod(cohortId, city.trim() || null)); } catch { /* the press stays available */ } };
-  const no = async () => { try { await sayNoToPod(cohortId); setStanding({ ...standing, optedIn: false }); } catch { /* the press stays available */ } };
+  /* A no also takes them out of the pod they sit in: the yes was the consent. */
+  const no = async () => { try { await sayNoToPod(cohortId); setStanding({ ...standing, optedIn: false, pod: null }); } catch { /* the press stays available */ } };
   if (standing.pod) {
     return (
       <div className="waka-became-part" data-pod>
@@ -49,6 +50,7 @@ function PodPart({ cohortId, locale }: { cohortId: string; locale: SupportedLoca
             <li key={person.profileId} className="waka-who-else-name" style={{ ["--who-hue" as string]: String(person.hue) }} lang={textLang(person.name)}>{person.name}</li>
           ))}
         </ul>
+        <button type="button" className="waka-back-act" data-act="pod-no" onClick={() => void no()}>{say("cohortPodNo")}</button>
       </div>
     );
   }

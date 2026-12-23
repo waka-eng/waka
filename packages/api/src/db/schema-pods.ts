@@ -43,8 +43,10 @@ export const podProposals = pgTable('pod_proposals', {
   status: text('status').notNull().default('proposed'),
   /** One line for the pod, shown to its members. Null until written. */
   line: text('line'),
-  /** What the former read and how: rule version, the cohort-visible save ids
-      per member, the moments and cities, and why members were put together. */
+  /** How the former decided: rule version, model (none), where it read
+      (`group_inspirations`) and the mean pull. Never a person: the per-member
+      part (save ids, talks, city) is read at listing time from rows that go
+      with the person, so a no, leaving or erasure leaves nothing here. */
   trace: jsonb('trace').notNull(),
   /** The pod, once approved. */
   podGroupId: uuid('pod_group_id').references(() => groups.id, { onDelete: 'set null' }),

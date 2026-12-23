@@ -1019,5 +1019,7 @@
   "consoleRead": "읽은 기수 저장",
   "consoleApproved": "승인됨",
   "consoleRejected": "거절됨",
-  "consoleNotOrganizer": "운영진만 볼 수 있어요"
+  "consoleNotOrganizer": "운영진만 볼 수 있어요",
+  "consoleScheduleNotSaved": "저장되지 않았어요. 강연마다 제목과, 끝보다 이른 시작이 있어야 해요",
+  "consolePodNotChanged": "바뀌지 않았어요. 소모임에는 희망했고 아직 소모임이 없는 사람이 둘 이상 있어야 해요"
 }

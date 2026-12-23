@@ -40,7 +40,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   listCohortMoments: async () => [{ id: 'm-1', title: '첫 talk: Founders', speaker: 'Host', startsAt: '2027-01-24T01:00:00.000Z', endsAt: '2027-01-24T02:00:00.000Z' }],
   readPodReview: async () => ({ proposals: [], waiting: [person('a', '지원 Jiwon')] }),
   proposePods: async () => { net.proposed += 1; return { proposals: [proposal('proposed')], waiting: [person('e', 'Kim 김')] }; },
-  decidePodProposal: async (_c: string, id: string, decision: { approve: boolean }) => { net.decisions.push({ id, ...decision }); return { proposals: [proposal(decision.approve ? 'approved' : 'rejected')], waiting: [] }; },
+  decidePodProposal: async (_c: string, id: string, decision: { approve: boolean; members?: string[] }) => { if (decision.members?.length === 1) throw new Error('409'); net.decisions.push({ id, ...decision }); return { proposals: [proposal(decision.approve ? 'approved' : 'rejected')], waiting: [] }; },
   replaceCohortMoments: async (_c: string, moments: Array<{ title: string; startsAt: string; endsAt: string }>) => { net.schedules.push(moments); return []; },
 }));
 
@@ -115,4 +115,31 @@ it('anyone not holding the organizer\'s seat is shown nothing', async () => {
   await open();
   expect(host.textContent).toBe('운영진만 볼 수 있어요');
   expect($('[data-roster]')).toBeNull();
+});
+
+it('a talk with no title, or an end before its start, is not sent; the schedule says it was not saved', async () => {
+  await open();
+  await fill(host.querySelector<HTMLInputElement>('[data-talk] input[aria-label="강연"]')!, '  ');
+  await press('[data-act="keep-schedule"]');
+  expect(net.schedules).toEqual([]);
+  expect($('[data-schedule-said]')?.textContent).toContain('저장되지 않았어요');
+  await fill(host.querySelector<HTMLInputElement>('[data-talk] input[aria-label="강연"]')!, '첫 talk');
+  await fill(host.querySelectorAll<HTMLInputElement>('[data-talk] input[type="datetime-local"]')[1]!, '2027-01-24T09:00');
+  await press('[data-act="keep-schedule"]');
+  expect(net.schedules).toEqual([]);
+  /* a new talk starts where the last ended and lasts an hour, so it saves as added */
+  await fill(host.querySelectorAll<HTMLInputElement>('[data-talk] input[type="datetime-local"]')[1]!, '2027-01-24T11:00');
+  await press('[data-act="add-talk"]');
+  const added = host.querySelectorAll('[data-talk]')[1]!.querySelectorAll<HTMLInputElement>('input[type="datetime-local"]');
+  expect([added[0]!.value, added[1]!.value]).toEqual(['2027-01-24T11:00', '2027-01-24T12:00']);
+});
+
+it('a decision the server refuses leaves the proposal as it was, and says so', async () => {
+  await open();
+  await press('[data-act="propose"]');
+  for (let i = 0; i < 3; i += 1) await press('[data-act="take-member-out"]');
+  await press('[data-act="approve"]');
+  expect(net.decisions).toEqual([]);
+  expect($('[data-pod-said]')?.textContent).toContain('바뀌지 않았어요');
+  expect($('[data-decided]')).toBeNull();
 });
