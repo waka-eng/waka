@@ -493,3 +493,38 @@ absent from every group response; leaving and erasing remove the saves.
 Measured: e2e 9/9 steps; private save absent from 11/11 e2e responses and from
 every response in the db suite; leave and erase each leave zero of the
 leaver's rows in `group_inspirations`. **Verdict: pass.**
+
+### 2026-12-23 — task group D: the save answers back with who else
+
+Branch `goal/the-week-comes-home-d`, stacked on C. Behind `WAKA_COHORTS=1`.
+
+- **D1** `feedback.novelty` (`knew`, `new`), migration 0112, additive; a check
+  refuses it on a False verdict. `feedback-novelty.db.test.ts` 3/3: the owner
+  sets it after True or Partly, not after False, not on another's verdict;
+  flag off, 404. The web control moves to E3 (plan, "As built").
+- **D2** `GET /api/inspirations/:id/who-else`, one statement from
+  `group_inspirations`. `who-else.db.test.ts` 6/6, three times over: five
+  students in one cohort; the same moment names each other, the same
+  canonical link and a save at cosine 0.95 name the rest, a far save (cosine
+  0) is not named; a fifth student who kept the same link, words and vector
+  PRIVATELY is named in no response; a private save asks nobody, even its
+  owner; the recorded SQL starts `WITH mine AS (... FROM group_inspirations`
+  and reads only `group_inspirations`, `groups`, `attachments`,
+  `inspiration_embeddings` and `profiles`, never `inspirations`.
+- **D3** under an opened save, by name, each in their own light, no count.
+  `who-else.test.tsx` 4/4: names drawn (mixed Korean and English); outside a
+  cohort (the flag off answers 404) who-else is never asked and nothing is
+  drawn; nobody else, no heading; membership is asked once per profile. The
+  Saved bubble's line moves to E1's toggle (plan, "As built").
+- **Suites:** API unit 2309 passed; web 2208 passed (273 files) after moving
+  the new rules inside `@layer chrome` (the one-cascade gate caught them
+  unlayered); both vocabulary gates clean; both typechecks clean.
+
+**Gate D.** Criterion: two students keep the same moment; each sees the other
+named within `KEPT_STAY_MS` (20,000 ms); a student who kept it privately is
+never named. Three runs. Measured on the local stack (`pnpm e2e:groups`, flag
+on in that process only, no model keys, $0): named to each other 52 ms, 17 ms
+and 30 ms after the second student kept it; each sees exactly the other; the
+organizer's private save of the same words in no who-else response; plus the
+db fixture above, three runs, private keeper never named. **Verdict: pass.**
+

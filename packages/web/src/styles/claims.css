@@ -2204,6 +2204,9 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 }
 .waka-became-theme { color: var(--muted); }
 .waka-became-theme--active { color: var(--ink); text-shadow: var(--glow-quiet); }
+/* Who else kept this (task D3): each classmate's name in their own light. */
+.waka-who-else { display: flex; flex-wrap: wrap; gap: var(--sp-6) var(--sp-16); }
+.waka-who-else-name { color: var(--ink-soft); text-shadow: 0 0 12px hsl(var(--who-hue) 70% 60% / 0.55); }
 .waka-became-theme--emerging { opacity: 0.72; }
 
 .waka-over-retry,

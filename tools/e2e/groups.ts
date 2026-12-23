@@ -139,6 +139,28 @@ async function main() {
     keep(await call(viewer, "GET", `/api/groups/${cohortId}/field`));
   }
 
+  step("B keeps the same moment: each is named to the other, the private keeper never (task D)");
+  const bKept = await capture(b, { text: "Same talk, 같은 순간: small every day." });
+  const organizerPrivate = await capture(organizer, { text: "Shipping small every day beats one big launch. 매일 조금씩." });
+  const keptAt = Date.now();
+  assert.equal((await call(b, "PUT", `/api/inspirations/${bKept.id}/groups/${cohortId}`, { momentId })).status, 200);
+  type WhoElse = { people: Array<{ profileId: string; name: string; hue: number }> };
+  const toA = keep(await call<WhoElse>(a, "GET", `/api/inspirations/${shared.id}/who-else`));
+  const toB = keep(await call<WhoElse>(b, "GET", `/api/inspirations/${bKept.id}/who-else`));
+  const namedWithin = Date.now() - keptAt;
+  assert.equal(toA.status, 200, `who-else: ${toA.text}`);
+  const aName = field.json.saves[0]!.saver.name;
+  assert.equal(toA.json.people.length, 1, "A sees exactly B");
+  assert.equal(toB.json.people.length, 1, "B sees exactly A");
+  assert.equal(toB.json.people[0]!.name, aName, "B is told A's name");
+  assert.notEqual(toA.json.people[0]!.name, aName, "A is told B's name, not their own");
+  for (const reply of [toA, toB]) {
+    assert.ok(!reply.text.includes(organizerPrivate.id), "a private keeper's save reached who-else");
+    assert.deepEqual(Object.keys(reply.json).sort(), ["people"], "who-else carries names, never a count");
+  }
+  assert.ok(namedWithin < 20_000, `named after ${namedWithin}ms, past KEPT_STAY_MS`);
+  console.log(`    named to each other ${namedWithin}ms after B kept it`);
+
   step("the private save is in no group response");
   for (const text of responses) {
     assert.ok(!text.includes(secret.id), "a private save's id reached a group response");

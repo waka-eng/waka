@@ -3,7 +3,7 @@
  * (goal `the-week-comes-home`). Everything behind it answers "not available"
  * while `WAKA_COHORTS` is unset on the server.
  */
-import { apiPath, getJson, postJson } from "./http";
+import { ApiError, apiPath, getJson, postJson } from "./http";
 import type { SupportedLocale } from "../locales";
 
 export interface ApiCohortJoinPreview {
@@ -18,4 +18,26 @@ export function getCohortJoinPreview(code: string, locale: SupportedLocale, sign
 /** `locale` is the language the notice was shown in, recorded with the yes. */
 export function joinCohort(code: string, noticeVersion: string, locale: SupportedLocale) {
   return postJson<{ cohort: { id: string; name: string }; alreadyMember: boolean }>(apiPath("/groups/join"), { code, noticeVersion, locale }, "Could not join");
+}
+
+export interface ApiWhoElsePerson { profileId: string; name: string; hue: number }
+
+/** The person's cohorts; none while `WAKA_COHORTS` is off (the door answers 404). */
+export async function listMyCohorts(signal?: AbortSignal): Promise<{ id: string; name: string }[]> {
+  try {
+    return (await getJson<{ cohorts: { id: string; name: string }[] }>(apiPath("/groups"), "Could not read cohorts", signal)).cohorts;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return [];
+    throw error;
+  }
+}
+
+/** Classmates who kept the same thing in the cohort (task D2): names and hues, never a count. */
+export async function getWhoElse(inspirationId: string, signal?: AbortSignal): Promise<ApiWhoElsePerson[]> {
+  try {
+    return (await getJson<{ people: ApiWhoElsePerson[] }>(apiPath(`/inspirations/${encodeURIComponent(inspirationId)}/who-else`), "Could not read who else", signal)).people;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return [];
+    throw error;
+  }
 }

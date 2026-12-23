@@ -241,6 +241,19 @@ touches a private save.
 named within `KEPT_STAY_MS`; a student who kept it privately is never named.
 Three runs.
 
+*As built (2026-12-23).* `feedback.novelty` is a nullable enum with a check
+that it is set only on a True or Partly verdict (migration 0112), written by
+`PUT /api/feedback/:id/novelty` behind the flag. The canonical link drops the
+scheme, `www.`, the fragment, tracking parameters (`utm_*`, `fbclid`, `gclid`,
+`igshid`, `si`) and trailing separators, and keeps the rest of the query.
+Who-else shows under an opened save (`SaveBecame`, via `WhoElse`) for a
+profile in a cohort; outside one it is never asked. **Two web pieces move to
+E, where their surface is:** D1's two-press control goes under the reading in
+E3's stream (the phone client is where students read), and the Saved bubble's
+who-else line goes with E1's "In the cohort" toggle, the only way a save
+enters a cohort; on the desktop world no save can be in one, so a line there
+would be dead code. `kept-bubble.ts` is unchanged.
+
 ---
 
 ## 6. The thin client (task group E)
