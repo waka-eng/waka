@@ -1,5 +1,17 @@
 # WAKA Agent Notes
 
+## What WAKA is for
+
+End the geography of ambition. Where you were born should not decide
+what you dare to want, or who you build it with.
+
+The test for any piece of work: does this help someone find their group
+without having to move for it? If not, it belongs under "After this
+goal", not in the current goal.
+
+The measure: people in a group they did not move for, still active
+twelve weeks later.
+
 ## The model
 
 WAKA is a memory system built in four layers. Every layer is owned by a
