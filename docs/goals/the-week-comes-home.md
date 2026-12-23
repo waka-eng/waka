@@ -1,6 +1,6 @@
 # Goal: the week comes home
 
-Status: proposed (2026-12-23) — the founder's direction the same day: WAKA is for education; 150 SNUTI students arrive in about a month; "I don't want this moment to just be lost ... saving things makes them make better decisions in Korea, find their people in Korea"; "we need to support Korean super well." Nothing started. Eight founder rulings are needed in week 1 (below).
+Status: in progress (2026-12-23; task group A, names and canon, in review) — the founder's direction the same day: WAKA is for education; 150 SNUTI students arrive in about a month; "I don't want this moment to just be lost ... saving things makes them make better decisions in Korea, find their people in Korea"; "we need to support Korean super well." Eight founder rulings are needed in week 1 (below).
 Branch: `goal/the-week-comes-home-<task group>` — one branch and one pull request per task group in the plan (A to I), each cut from `dev`.
 Plan: [`docs/plans/2026-12-23-the-week-comes-home-plan.md`](../plans/2026-12-23-the-week-comes-home-plan.md) — how and in what order; this file owns what, why and the gates.
 Owner: the founder decides what crosses between students, what counts as the week coming home, and the budget; the coding agent builds and measures.
@@ -337,3 +337,40 @@ stops.
 ### 2026-12-23 — drafted
 
 From the audit of `dev` at `64baa3a`. Not started; rulings 1–8 open.
+
+### 2026-12-23 — task group A: names and canon
+
+**A1. What `visibility = 'public'` exposes today**, read on `dev` at
+`d69c360e` (after #660):
+
+- To another person: **nothing**. The room field route was unmounted on
+  2026-10-15. `routes/public-profiles.ts` (`GET /api/public/profiles/:handle`)
+  returns a human profile's name and, if `publicTopOfMindEnabled`, its live
+  top-of-mind entries; it never selects from `inspirations`. The web has no
+  control that sets `visibility`.
+- Still live as plumbing: capture (`inspirations-capture.ts`) and edit
+  (`inspirations-editing.ts`) accept `public` for the caller's own profile; a
+  public save gets a second, `public`-scope embedding
+  (`embedding-index-coverage.ts:145`, `embedding-index-operator.ts:72`);
+  `signal-match-or-mint.ts:644` reads the `public` revision whenever the
+  deriving profile is not the save's owner (the room-mind path, now enqueued by
+  nothing).
+- Verdict: `public` is a global switch ("every group I am in, and any
+  cross-profile reader"). Cohort visibility does **not** ride on it; it is a
+  per-save, per-group `group_inspirations` row and leaves `visibility`
+  untouched. Written into `docs/data-model.md` (Inspiration, Cohort, Sharing).
+
+**A2.** Canon rewritten: `AGENTS.md` (layer 1 may be shown in a cohort its
+owner put it in; signal evidence never crosses), `docs/data-model.md` (layer
+table, room section marked retired, new *Cohort* section, sharing summary,
+decision log), `GLOSSARY.md` (English-only reversed; cohort vocabulary table;
+`decision_trace` first use), `README.md` (English-only line), `docs/map.md`
+(cohorts are not rooms), `docs/generation.md` §5 (cohorts do not reopen room
+generation), `docs/architecture.md` (stale `GOAL.md` pointer), root `GOAL.md`
+(replaced with a pointer to this goal).
+
+**Gate A.** Criterion: docs PR merged; `goal-index` and `generation-doc`
+tests green. Measured: `generation-doc.test.ts` 17/17 passed;
+`goal-index.test.ts` 5/5 passed; also `map-paths`, `orphans`,
+`fixture-says-so` 13/13 and both vocabulary checks clean. Verdict: **pass on
+the tests; merge is the founder's.**

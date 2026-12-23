@@ -596,7 +596,7 @@ probe does not establish deployed settings or contractual retention behavior.
 | Created by | Humans and agents (per the permission matrix) | WAKA server (background generation) | WAKA server (generated from signals) | WAKA server (nightly, from long-lived signals) + owner declarations |
 | Modified by | Owner-profile admin; captures are editable and deletable | Curated/edited by the profile's admin; mainly machine-made | Edited by the profile's admin (personal) / members together (group) | Owner only: declare, edit (locks), reorder (sticky rank), delete, dispute |
 | Cardinality | Unbounded list per profile — editable, deletable, **not** append-only | Evolving set per profile | **Exactly one** per profile; exactly one per group | Growing, **uncapped** set per profile — expensive to earn, merged on overlap |
-| Visibility | Private to the owning profile's account | Private by default; shareable per group — the unit walls consume | Profile: account (+ optional public surface); group: members | Account-private; **not shareable** (v1); served to the profile's own credentialed tools via the canonical machine rendering |
+| Visibility | Private to the owning profile's account, except a save its owner puts in a cohort they belong to (`group_inspirations`, per save; see [Cohort](#cohort-the-week-comes-home)) | Private by default; the room-era share per group is retired. Evidence never crosses an account | Profile: account (+ optional public surface); group: members | Account-private; **not shareable** (v1); served to the profile's own credentialed tools via the canonical machine rendering |
 
 The pipeline, per SPACE, and the rules are the same in every one of
 them: a space's ground is what is visible in it; a space's signals are
@@ -606,7 +606,12 @@ a room. For a person: inspirations accumulate → WAKA distills signals →
 signals synthesize into the top of mind → what keeps surviving
 distills, nightly, into principles.
 
-**A room runs the same pipeline over a pooled ground** (founder ruling,
+*Retired.* The rest of this section describes rooms, which left the product on
+2026-10-15 and their engine on 2026-10-17 (`docs/map.md`). It is kept as the
+record of what the kept room rows meant. A cohort (below) is **not** a room:
+it has no mind, no signals and no top of mind, and nothing in it is distilled.
+
+**A room ran the same pipeline over a pooled ground** (founder ruling,
 2026-08-24: "that room should create signals based on x+y+z"). A room's
 ground is its members' public memories — x from one person, y from
 another, z from a third — and the room distils ITS OWN signals from
@@ -947,6 +952,22 @@ agent's relayed excerpt, an agent's own observation.
   machine's readings of what people keep, and never what they actually
   kept, was a thinner room than the product wanted. The gate is per capture
   and never inferred.
+
+  **What `public` exposes today (audit 2026-12-23, task A1 of the week comes
+  home).** Nothing to another person. The room field route that read it was
+  unmounted on 2026-10-15; `GET /api/public/profiles/:handle` never returns an
+  inspiration, public or not; the web has no control that sets it. What
+  remains is plumbing: the capture and edit routes still accept `public` for
+  the caller's own profile, a public save gets a second, `public`-scope
+  embedding in the index (`embedding-index-coverage.ts`,
+  `embedding-index-operator.ts`), and `signal-match-or-mint.ts` reads the
+  `public` revision whenever the deriving profile is not the owner, which is
+  the path room minds used. So `public` is a **global** switch meaning "every
+  group I am in, and any cross-profile reader". Cohort visibility therefore
+  does **not** ride on it: putting a save in a cohort writes a
+  `group_inspirations` row for that one group and leaves `visibility`
+  untouched, so it can never reach a public profile, another group, or a
+  cross-profile derivation.
 
   What is still absolute: **evidence never crosses**. A signal's evidence
   names the exact spans of the memories behind it, and sharing a statement
@@ -1341,6 +1362,48 @@ birthplace to drift from.
   principle → signal → experience from the same joins, statements and names
   only — capture text never crosses.
 
+## Cohort (the week comes home)
+
+*Planned, behind `WAKA_COHORTS=1`; canon written 2026-12-23 before any code
+(goal [`the-week-comes-home`](goals/the-week-comes-home.md), plan task group
+A). Each part becomes **today** when its task group lands.*
+
+A **cohort** is the students of one program week, joined by one link: a
+`groups` row with `kind = 'cohort'`, not a new table. It reuses the kept
+`groups` and `group_members` tables and none of the retired room engine.
+
+- **Layer 1 may cross into a cohort, one save at a time.** A save is private
+  unless its owner puts it in a cohort they are a current member of. That act
+  writes one `group_inspirations` row (`group_id`, `inspiration_id`,
+  `profile_id`, `group_moment_id` null). Members then see that save with the
+  saver's name. Nothing is automatic, nothing is inferred, and
+  `inspirations.visibility` is not touched.
+- **Evidence still never crosses.** No signal, top of mind, principle or
+  reading of one person is ever built from another person's save, cohort or
+  not. Cohort agents that show something to another person (who else, pod
+  lines) read only `group_inspirations` rows and carry a `decision_trace`
+  proving every input was cohort-visible.
+- **Moments** (`group_moments`) are the week's schedule: title, speaker,
+  `starts_at`, `ends_at`. A cohort save may name one moment of its own group.
+- **Consent** (`group_consents`) is stored per member with the notice's
+  version and locale; joining requires it. Withdrawing is leaving.
+- **Notes** (`notes`) are a student's private notes during a moment. They are
+  **not inspirations** and never enter derivation, matching embeddings or any
+  model prompt. A **marked line** is an inspiration whose origin row
+  (`inspiration_note_origins`) names the note and the line.
+- **Pods** are `groups` rows with `kind = 'pod'` and a `parent_group_id` naming
+  their cohort, made only when a person approves a `pod_proposals` row.
+- **Tenancy is enforced by the database.** Every new child table carries a
+  composite foreign key: `(profile_id, inspiration_id)` to the save's owner,
+  `(group_id, group_moment_id)` to a moment of the same group, so a
+  cross-tenant row is refused by Postgres.
+- **Leaving and erasure sweep everything.** Leaving deletes the leaver's
+  `group_inspirations` rows; account erasure deletes every cohort row of the
+  account (`lib/group-departure.ts`, `lib/account-erasure.ts`).
+- **Human sessions only.** Agent, MCP and keeper-key sessions are refused on
+  every group route, except the one save path the share door needs (task
+  group G2), which is widened explicitly and tested.
+
 ## Agent keys
 
 The standing credential an agent profile holds (meeting decision,
@@ -1586,10 +1649,12 @@ words on arrival.)
 
 ## Sharing and privacy, summarized
 
-1. Inspirations: private by default; `public` per capture by explicit
-   choice, and then visible only in the rooms that account belongs to.
-   Never world-readable. Evidence never crosses, whatever the capture's
-   visibility says.
+1. Inspirations: private by default. One save at a time may be put in a
+   cohort its owner belongs to, and then only that cohort's members see it,
+   named (`group_inspirations`; `visibility` is not used for this). The
+   room-era `public` switch is served to no one today. Never
+   world-readable. Evidence never crosses, whatever a save's visibility or
+   cohort says.
 2. Signals: private by default; shared per group by explicit choice; the
    shared surface is the distilled statement, not the evidence.
 3. A profile's top of mind: account-private, unless the owner enables the
@@ -1598,7 +1663,9 @@ words on arrival.)
    contributing members' shared signals.
 5. Group membership is between **human profiles** for now; agent profiles
    do not join walls (revisit if a use case appears).
-6. Principles: account-private, **not shareable** in v1 — the group wall
+6. Cohorts: no cohort-level memory. A cohort shows only saves its members
+   put in it; program reporting is counts only, never a student's words.
+7. Principles: account-private, **not shareable** in v1 — the group wall
    stays signals-only. Served outward only as the canonical machine
    rendering, under the profile's own credential, per the matrix.
 
@@ -1884,11 +1951,16 @@ unsupported words remain available as qualified detail, not standing matches.
   (`signal_evidence.quote_source`: own | enrichment); the lock gained
   its promised other half as **release** (the words stand; the generator
   regains jurisdiction; releasing unsupported words retires them).
+- **2026-12-23** — **A save may be put in a cohort, per save** (the week
+  comes home, task group A). Layer 1 may be shown to members of a cohort its
+  owner put it in, by a `group_inspirations` row, never through
+  `visibility = 'public'`; evidence behind a signal still never crosses an
+  account. Behind `WAKA_COHORTS=1` until the founder confirms rulings 1–4
+  and 7.
 
 The migration itself (schema, API, web, MCP phases and gates) belongs in a
 `docs/goals/` goal document that references this file — for this layer,
 `goals/principles.md`.
-
 
 ## Embedding index migration (local preparation)
 

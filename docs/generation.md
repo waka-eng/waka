@@ -1288,6 +1288,16 @@ drop decision; see `docs/map.md`. The thresholds that gated a room's first
 draft (`GROUP_DRAFT_*`) and a room signal's serving
 (`GROUP_SIGNAL_MIN_VOICES`) went with it.
 
+**Cohorts do not reopen this.** A cohort (`groups.kind = 'cohort'`, planned
+behind `WAKA_COHORTS=1`, `docs/data-model.md` section *Cohort*) has no mind,
+no signals and no top of mind, so nothing in this section runs for it. A save
+put in a cohort is still derived only into its owner's own memory, exactly as
+above; the cohort agents (the nightly line, the week, who else, pods, steps)
+read the owner's own saves, or for anything shown to another person only
+`group_inspirations` rows, and record a `decision_trace`. A student's notes
+during a moment are not inspirations and never reach derivation; only a
+marked line, which is an inspiration, does.
+
 ---
 
 ## The gardener: the standing set, revisited

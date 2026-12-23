@@ -51,7 +51,9 @@ the map of them.
 
 A **room** never generates a signal. Members form statements on their own
 walls and share them in; a room's field is its members' *public* captures.
-See `GOAL.md` for how a room's top of mind gets approved.
+Rooms are retired (`docs/map.md`); how a room's top of mind was approved is in
+the git history of `GOAL.md` before 2026-12-23. A cohort is not a room; see
+`docs/data-model.md`, section *Cohort*.
 
 ## The seams — where one part stops and another begins
 
