@@ -68,6 +68,7 @@
     "e2e:the-character": "tsx tools/e2e/the-character.ts",
     "eval:wow": "tsx tools/eval/wow.ts",
     "eval:context": "tsx tools/eval/context.ts",
+    "eval:cohort": "tsx tools/eval/cohort.ts",
     "mcp:package": "node tools/mcp-distribution/build.mjs",
     "mcp:check": "node --test tools/mcp-distribution/smoke.test.mjs",
     "eval:distill-replay": "tsx tools/eval/distill-replay.ts"

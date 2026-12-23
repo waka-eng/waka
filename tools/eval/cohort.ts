@@ -1,0 +1,195 @@
+/**
+ * THE PRETEND COHORT, SCORED (goal `the-week-comes-home`, Phase 9).
+ *
+ *     DB_CONNECTION_URL=postgres://localhost:5432/<disposable> pnpm eval:cohort [--label=name] [--out=dir]
+ *
+ * Fifty-two people from `cohort-personas.ts` live one week in a cohort on a
+ * disposable schema, through the CURRENT code: each person's saves go
+ * through the reading pipeline (tools/eval/pipeline.ts: derivation, the
+ * hunch, top of mind), then they join the cohort, put about four in five
+ * saves in it under the talk they were kept at, and say yes to a pod with
+ * their city. Then four numbers:
+ *
+ *   1. READING ACCURACY: the share of people whose reading names their
+ *      hidden want (the judge's truth markers, packages/api/src/lib/wow-judge.ts),
+ *      Korean (Korean and mixed writers) and English separately;
+ *   2. SUGGESTION PRECISION: of everyone the cohort shows a person beside
+ *      their saves ("who else kept this"), the share from their planted group;
+ *   3. POD PURITY: for each proposed pod, the share of its largest planted
+ *      group, averaged over pods;
+ *   4. COVERAGE: the share of people with at least one suggestion from their
+ *      own planted group.
+ *
+ * It runs on the fake client (tools/eval/fake-model.ts) and the hash
+ * embedding only: no key is read, `fetch` throws, and `--live` is refused.
+ * A live run waits for the founder's budget numbers.
+ *
+ * A GUIDE, NOT PROOF. The people are templates; the fake client reads words,
+ * not meaning; the judge here is the lexical one. A number that moves here
+ * says the code moved in that direction for this pretend week, nothing
+ * more. The real checks are the five Korean-speaking students on January 10
+ * and the cohort itself.
+ */
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const args = process.argv.slice(2);
+const flag = (name: string) => args.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
+function refuse(message: string): never { console.error(`[eval:cohort] refused: ${message}`); process.exit(2); }
+if (args.includes('--live')) refuse('this eval runs on the fake client only; a live run needs the founder\'s budget numbers first.');
+
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+let databaseUrl: URL;
+try { databaseUrl = new URL(process.env.DB_CONNECTION_URL ?? ''); } catch { refuse('set DB_CONNECTION_URL to a local disposable Postgres.'); }
+if (!LOCAL_HOSTS.has(databaseUrl.hostname)) refuse('DB_CONNECTION_URL must point at localhost.');
+if (databaseUrl.searchParams.has('options')) refuse('DB_CONNECTION_URL must not carry options; the run sets its own schema.');
+const label = flag('label') ?? 'fake';
+if (!/^[a-z0-9-]+$/u.test(label)) refuse('--label may use a to z, 0 to 9 and hyphens only');
+
+{
+  const verbose = args.includes('--verbose');
+  const quiet = (write: (...line: unknown[]) => void) => (...line: unknown[]) => {
+    if (!verbose && typeof line[0] === 'string' && /^\[(?:performance-stage|top-of-mind|openrouter|model-usage|signals?|derive|hunch|save-reaction)/u.test(line[0])) return;
+    write(...line);
+  };
+  console.log = quiet(console.log.bind(console));
+  console.info = quiet(console.info.bind(console));
+  console.warn = quiet(console.warn.bind(console));
+}
+process.env.NODE_ENV = 'test';
+process.env.WAKA_BACKGROUND_JOB_AUTODRAIN = '0';
+for (const key of ['OPENAI_API_KEY', 'OPENROUTER_API_KEY', 'GEMINI_API_KEY']) delete process.env[key];
+globalThis.fetch = (async () => { throw new Error('the cohort eval makes no network calls'); }) as typeof fetch;
+
+const { createTestDatabase } = await import('../../packages/api/test/helpers/db.js');
+const { createHeuristicReadingJudge } = await import('../../packages/api/src/lib/wow-judge.js');
+const { COHORT_NOTICE_VERSION } = await import('../../packages/api/src/lib/cohort-notice.js');
+const { createCohort, joinCohort, listMoments, placeInCohort, replaceMoments } = await import('../../packages/api/src/lib/cohorts.js');
+const { readWhoElse } = await import('../../packages/api/src/lib/who-else.js');
+const { listPodProposals, proposePods, setPodOptIn } = await import('../../packages/api/src/lib/pods.js');
+const { runPersonaPipeline } = await import('./pipeline.js');
+const { createFakeEmbeddingClient, createFakeModelProvider, hashEmbedding, FAKE_EMBEDDING_MODEL } = await import('./fake-model.js');
+const { buildCohort, cohortMoments, COHORT_TIMEZONE } = await import('./cohort-personas.js');
+
+const people = buildCohort();
+const provider = createFakeModelProvider();
+const embeddingClient = createFakeEmbeddingClient();
+const judge = createHeuristicReadingJudge();
+const t = await createTestDatabase();
+const scoped = new URL(databaseUrl.toString());
+scoped.searchParams.set('options', `-c search_path=${t.schemaName}`);
+process.env.DB_CONNECTION_URL = scoped.toString();
+const db = t.db as never;
+
+const pct = (n: number, d: number) => (d ? Math.round((1000 * n) / d) / 10 : 0);
+
+try {
+  /* The organizer and the week. */
+  const [account] = await t.sql`INSERT INTO accounts (email, email_verified_at) VALUES ('organizer@cohort-eval.test', now()) RETURNING id`;
+  const [owner] = await t.sql`INSERT INTO profiles (account_id, type, name) VALUES (${account!.id}, 'human', 'Organizer') RETURNING id`;
+  const cohort = await createCohort(db, { name: '기수 eval', timezone: COHORT_TIMEZONE, ownerProfileId: owner!.id as string });
+  const scheduled = await replaceMoments(db, cohort.id, cohortMoments.map((m) => ({ title: m.title, speaker: null, startsAt: m.startsAt, endsAt: m.endsAt })));
+  if (!scheduled.ok) throw new Error(`schedule refused: ${scheduled.reason}`);
+  const momentIds = (await listMoments(db, cohort.id)).map((m) => m.id);
+
+  /* Each person: the reading pipeline, then the cohort. */
+  const profileOf = new Map<string, string>();
+  const personOf = new Map<string, (typeof people)[number]>();
+  const reading: Array<{ id: string; lang: string; readings: number; hit: boolean; activeSignals: number; saves: number }> = [];
+  for (const person of people) {
+    const result = await runPersonaPipeline(t, person, { provider, embeddingClient });
+    const [profile] = await t.sql`SELECT p.id FROM profiles p JOIN accounts a ON a.id = p.account_id WHERE a.email = ${`${person.id}@reading-eval.test`}`;
+    const profileId = profile!.id as string;
+    profileOf.set(person.id, profileId);
+    personOf.set(profileId, person);
+    let hit = false;
+    for (const input of result.readings) {
+      const judgement = await judge.judge(input);
+      if (judgement.truthHits.includes(person.truths[0]!.id)) hit = true;
+    }
+    reading.push({ id: person.id, lang: person.lang, readings: result.readings.length, hit,
+      activeSignals: result.signals.filter((s) => s.status === 'active').length, saves: person.saves.length });
+
+    const joined = await joinCohort(db, { code: cohort.joinCode, profileId, noticeVersion: COHORT_NOTICE_VERSION, locale: person.locale });
+    if (!joined.ok) throw new Error(`${person.id} could not join: ${joined.reason}`);
+    const ids = (await t.sql`SELECT id, text FROM inspirations WHERE profile_id = ${profileId} ORDER BY created_at, id`).map((row) => ({ id: row.id as string, text: (row.text as string | null) ?? '' }));
+    const ordered = [...person.saves.keys()].sort((a, b) => new Date(person.saves[a]!.at).getTime() - new Date(person.saves[b]!.at).getTime());
+    for (const [k, index] of ordered.entries()) {
+      const id = ids[k]!.id;
+      /* The vector every save would have; derivation may already have written it. */
+      await t.sql`INSERT INTO inspiration_embeddings (profile_id, inspiration_id, model, input_scope, dimensions, input_hash, embedding)
+        SELECT ${profileId}, ${id}, ${FAKE_EMBEDDING_MODEL}, 'personal', 768, ${`eval-${id}`}, ${JSON.stringify(hashEmbedding(ids[k]!.text || person.saves[index]!.at))}::jsonb
+        WHERE NOT EXISTS (SELECT 1 FROM inspiration_embeddings WHERE inspiration_id = ${id} AND input_scope = 'personal')`;
+      const placement = person.placements[index]!;
+      if (placement.placed) await placeInCohort(db, { profileId, inspirationId: id, groupId: cohort.id, momentId: momentIds[placement.moment]! });
+    }
+    await setPodOptIn(db, { groupId: cohort.id, profileId, city: person.city });
+  }
+
+  /* Suggestions: everyone shown beside a person's cohort saves. */
+  const suggestions = new Map<string, Set<string>>();
+  const shown = new Map<string, number>();
+  for (const person of people) {
+    const profileId = profileOf.get(person.id)!;
+    const placed = await t.sql`SELECT inspiration_id FROM group_inspirations WHERE profile_id = ${profileId} AND group_id = ${cohort.id}`;
+    const named = new Set<string>();
+    for (const row of placed) for (const other of await readWhoElse(db, { inspirationId: row.inspiration_id as string, profileId })) named.add(other.profileId);
+    suggestions.set(person.id, named);
+    for (const id of named) shown.set(id, (shown.get(id) ?? 0) + 1);
+  }
+  let pairs = 0, inGroup = 0, covered = 0;
+  for (const person of people) {
+    const named = [...suggestions.get(person.id)!].map((id) => personOf.get(id)!);
+    pairs += named.length;
+    const mine = named.filter((other) => other.group === person.group).length;
+    inGroup += mine;
+    if (mine > 0) covered += 1;
+  }
+  const appearances = [...people].map((p) => shown.get(profileOf.get(p.id)!) ?? 0).sort((a, b) => a - b);
+
+  /* Pods: the former over everyone's yes. */
+  await proposePods(db, cohort.id);
+  const review = await listPodProposals(db, cohort.id);
+  const pods = review.proposals.map((proposal) => {
+    const groups = proposal.members.map((m) => personOf.get(m.profileId)!.group);
+    const counts = new Map<string, number>();
+    for (const g of groups) counts.set(g, (counts.get(g) ?? 0) + 1);
+    return { size: groups.length, purity: Math.max(...counts.values()) / groups.length, groups };
+  });
+
+  const ko = reading.filter((r) => r.lang !== 'en');
+  const en = reading.filter((r) => r.lang === 'en');
+  const numbers = {
+    readingAccuracy: { korean: pct(ko.filter((r) => r.hit).length, ko.length), english: pct(en.filter((r) => r.hit).length, en.length), koreanN: ko.length, englishN: en.length },
+    suggestionPrecision: pct(inGroup, pairs),
+    podPurity: pods.length ? Math.round((1000 * pods.reduce((s, p) => s + p.purity, 0)) / pods.length) / 10 : 0,
+    coverage: pct(covered, people.length),
+  };
+  const detail = {
+    people: people.length, groups: new Set(people.filter((p) => !p.decoy).map((p) => p.group)).size, decoys: people.filter((p) => p.decoy).length,
+    readings: { withAnyReading: reading.filter((r) => r.readings > 0).length, withActiveSignal: reading.filter((r) => r.activeSignals > 0).length },
+    suggestions: { pairs, meanPerPerson: Math.round((10 * pairs) / people.length) / 10, appearancesMin: appearances[0], appearancesMedian: appearances[Math.floor(appearances.length / 2)], appearancesMax: appearances.at(-1), neverShown: appearances.filter((n) => n === 0).length },
+    pods: { proposed: pods.length, sizes: pods.map((p) => p.size), unplaced: review.waiting.length },
+  };
+  const report = [
+    `# Pretend cohort: ${label}`, '',
+    '> A guide, not proof: template people, the fake client and the lexical judge. The real checks are the five Korean-speaking students on January 10 and the cohort itself.', '',
+    `People ${detail.people} (${detail.groups} planted groups of five, ${detail.decoys} decoys); talks ${cohortMoments.length}.`, '',
+    '| Number | Value |', '| --- | --- |',
+    `| Reading accuracy, Korean and mixed (n=${numbers.readingAccuracy.koreanN}) | ${numbers.readingAccuracy.korean}% |`,
+    `| Reading accuracy, English (n=${numbers.readingAccuracy.englishN}) | ${numbers.readingAccuracy.english}% |`,
+    `| Suggestion precision | ${numbers.suggestionPrecision}% (${inGroup} of ${pairs}) |`,
+    `| Pod purity | ${numbers.podPurity}% over ${pods.length} pods |`,
+    `| Coverage | ${numbers.coverage}% (${covered} of ${people.length}) |`, '',
+    `Readings: ${detail.readings.withAnyReading} of ${people.length} people got any reading; ${detail.readings.withActiveSignal} had an active signal.`,
+    `Suggestions: ${detail.suggestions.meanPerPerson} people shown per person; times a person is shown to others: min ${detail.suggestions.appearancesMin}, median ${detail.suggestions.appearancesMedian}, max ${detail.suggestions.appearancesMax}; never shown ${detail.suggestions.neverShown}.`,
+    `Pods: ${detail.pods.proposed} proposed, sizes ${detail.pods.sizes.join(', ') || 'none'}, ${detail.pods.unplaced} left for the organizer.`, '',
+  ].join('\n');
+  const out = resolve(flag('out') ?? 'work/cohort-eval');
+  mkdirSync(out, { recursive: true });
+  writeFileSync(resolve(out, `${label}.md`), report);
+  writeFileSync(resolve(out, `${label}.json`), JSON.stringify({ label, numbers, detail, reading, pods }, null, 2));
+  process.stdout.write(`${report}\nreport: ${resolve(out, `${label}.md`)}\n`);
+} finally {
+  await t.cleanup();
+}

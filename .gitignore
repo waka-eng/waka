@@ -53,6 +53,7 @@ snap.json
 /work/audio-transcription-eval/
 /work/reflection-eval/
 /work/review-eval/
+/work/cohort-eval/
 /work/conversation-eval/
 
 # Regenerable synthetic memory calibration and local browser evidence.

@@ -722,3 +722,21 @@ phone (desk) step on the pull request.**
 - The former takes one vector per save.
 
 Rerun: pods.db 7/7, with cohorts.db and account-erasure.db, 31/31 three times; web 2248; e2e:pods 3/3; e2e:week and e2e:groups clean.
+
+### 2026-12-23 — Phase 9 measurement: the pretend cohort, baseline
+
+`pnpm eval:cohort` (tools/eval/cohort.ts, people in tools/eval/cohort-personas.ts): 52 people (9 planted groups of five that want compatible things, 7 decoys that share a group's topic and want something else), 34 of them writing in Korean or mixed Korean and English, each with a hidden want the system never sees. Nine talks everyone attends; each person keeps 8 to 14 saves and puts about four in five in the cohort. Fake client, hash embeddings, lexical judge; `--live` is refused. Deterministic: two runs gave the same numbers. 25 s.
+
+**A guide, not proof.** The people are templates and the fake client reads words, not meaning. The real checks are the five Korean-speaking students on January 10 and the cohort itself.
+
+Baseline, measured on `goal/the-week-comes-home-f` (cf6498e2) before any change:
+
+| Number | Baseline |
+| --- | --- |
+| Reading accuracy, Korean and mixed (n=34) | 29.4% |
+| Reading accuracy, English (n=18) | 5.6% |
+| Suggestion precision (who else kept this) | 6.9% (54 of 783) |
+| Pod purity | 38.1% over 9 pods |
+| Coverage (at least one in-group suggestion) | 75% (39 of 52) |
+
+Beside them: every person got some reading, and 23 of 52 had an active signal. Each person was shown 15.1 people on average. Of the 52, 35 were never shown to anyone, and one was shown to 51. Who else picks its eight by alphabet (`who-else.ts:133`). There were 9 pods, sizes 5 to 6.
