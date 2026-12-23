@@ -101,8 +101,10 @@ export async function markNote(db: Db, input: { profileId: string; noteId: strin
       const [again] = await tx.select({ inspirationId: inspirationNoteOrigins.inspirationId }).from(inspirationNoteOrigins)
         .where(and(eq(inspirationNoteOrigins.profileId, input.profileId), eq(inspirationNoteOrigins.clientMarkId, input.clientMarkId)));
       if (again) {
-        const [held] = await tx.select({ text: inspirations.text }).from(inspirations).where(eq(inspirations.id, again.inspirationId));
-        const [placed] = await tx.select({ groupId: groupInspirations.groupId }).from(groupInspirations).where(eq(groupInspirations.inspirationId, again.inspirationId)).limit(1);
+        /* the mark's own save, read as its owner's (audit 2026-12-23 finding 21) */
+        const [held] = await tx.select({ text: inspirations.text }).from(inspirations).where(and(eq(inspirations.id, again.inspirationId), eq(inspirations.profileId, input.profileId)));
+        const [placed] = await tx.select({ groupId: groupInspirations.groupId }).from(groupInspirations)
+          .where(and(eq(groupInspirations.inspirationId, again.inspirationId), eq(groupInspirations.profileId, input.profileId))).limit(1);
         return { ok: true, inspirationId: again.inspirationId, text: held?.text ?? '', inCohort: Boolean(placed) };
       }
     }

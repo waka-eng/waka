@@ -990,3 +990,9 @@ Giving the reader each save's talk title cannot be scored by the pretend cohort.
 - Mutation check: dropping the owner pin from one pods join makes the case fail.
 - The four numbers are unchanged (test only).
 
+### 2026-12-23 — Phase 9 iteration 12: a replayed mark reads its own save as its owner's (audit finding 21)
+
+**Change:** when a mark is sent twice (`clientMarkId`), `markNote` now reads the save's text and its placement with `profile_id = me`. Before, it read them by id alone. The origin row it came from was already pinned to the owner, so nothing leaked; this makes the statement say so by itself.
+
+**Measured:** `notes.db.test.ts`, 7 of 7, including the replayed mark. API typecheck passes. The four numbers are unchanged.
+
