@@ -961,3 +961,17 @@ The per-student guarantee the audit asked for (each student gets at least one sc
 
 **Still open from finding 14:** queued line marks are sent only while that talk's note is open. Sending them from `WeekOutboxFlush` means taking MomentNote's mark queue into a module, and comes next if the founder's airplane-mode check shows marks waiting.
 
+### 2026-12-23 — Phase 9, audit finding 16: waiting on a gated live run
+
+Giving the reader each save's talk title cannot be scored by the pretend cohort. Its fake writer picks the most-repeated words, and talk titles repeat across a whole room, so any change in the number would be the fake's, not the product's. This is measured only in a live run, which is budget-gated: about 52 week readings at the hunch's cost line. No change is shipped without that number.
+
+### 2026-12-23 — Phase 9 iteration 10: the judge catches an invented Hangul name (audit finding 19)
+
+**Expected to move:** the judge's invented-specifics hard fail, which now sees Korean names. Before, it saw only capitalised Latin names. The audit's measure is a unit test.
+
+**Change:** `inventedSpecifics` now flags two or three Hangul syllables before a name title (씨, 선배, 언니, 누나, 오빠) that no save holds: a reading naming someone it never read. Particles and vocatives are left alone, so 고양이가, 괜찮아, 아저씨 and 솜씨 are not names. An earlier, wider pattern that also read particles and vocatives flagged those words, and was narrowed before commit.
+
+**Measured:**
+- `wow-judge.test.ts`: 35 of 35. Four new cases: a held name, an invented one with a space before its title, an invented one with its title attached, and four look-alike words.
+- Pretend cohort (`it10-hangul`): the four numbers are unchanged (Korean 50%, English 16.7%, precision 19.7%, purity 44.4%, coverage 84.6%). Truth hits do not read hard fails, and the fake writes no names.
+
