@@ -2226,6 +2226,12 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-moment-note-quiet { margin: 0; color: var(--muted); font-size: var(--t-ui); }
 .waka-moment-note-lit { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-6); }
 .waka-moment-note-lit > li { color: var(--ink); text-shadow: var(--glow-quiet); }
+.waka-back-to-you { display: grid; gap: var(--sp-24); }
+.waka-back-reading { display: grid; gap: var(--sp-12); }
+.waka-back-reading-line { margin: 0; color: var(--ink); }
+.waka-back-reading-row { display: flex; flex-wrap: wrap; gap: var(--sp-16); }
+.waka-back-act { all: unset; cursor: pointer; color: var(--ink-soft); }
+.waka-back-act:focus-visible, .waka-back-act:hover { color: var(--ink); text-shadow: var(--glow-quiet); }
 .waka-became-theme--emerging { opacity: 0.72; }
 
 .waka-over-retry,

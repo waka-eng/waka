@@ -965,5 +965,11 @@
   "weekNoteLabel": "들은 내용",
   "weekMark": "이 줄 저장",
   "weekMarked": "저장했어요",
-  "weekExport": "마크다운으로 내보내기"
+  "weekExport": "마크다운으로 내보내기",
+  "backReadingLabel": "요즘 드는 생각",
+  "backPartly": "어느 정도는요",
+  "backNotMe": "저랑은 달라요",
+  "backKnew": "알던 거예요",
+  "backNew": "처음 알았어요",
+  "backNext": "다른 것도 보기"
 }

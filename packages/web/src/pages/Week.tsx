@@ -18,6 +18,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
 
+import { BackToYou } from "../components/BackToYou";
 import { MomentNote } from "../components/MomentNote";
 import { WhoElse } from "../components/WhoElse";
 import { getWhoElse, listCohortMoments, listMyCohorts, type ApiCohortMoment, type ApiWhoElsePerson } from "../lib/api/cohorts";
@@ -49,6 +50,7 @@ export default function Week() {
   const [inCohort, setInCohort] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [saved, setSaved] = useState<{ at: number; people: ApiWhoElsePerson[] } | null>(null);
+  const [lastSaveId, setLastSaveId] = useState<string | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -67,12 +69,28 @@ export default function Week() {
     return () => controller.abort();
   }, [profileId]);
 
-  useEffect(() => { if (scope) setInCohort(readProfileText(scope, "weekInCohort") === "yes"); }, [scope]);
+  /* "Saved" stands for KEPT_STAY_MS, then goes. */
+  useEffect(() => {
+    if (!saved) return;
+    const timer = window.setTimeout(() => setSaved((current) => (current?.at === saved.at ? null : current)), Math.max(0, KEPT_STAY_MS - (Date.now() - saved.at)));
+    return () => window.clearTimeout(timer);
+  }, [saved]);
+
+  useEffect(() => {
+    if (!scope) return;
+    setInCohort(readProfileText(scope, "weekInCohort") === "yes");
+    setLastSaveId(readProfileText(scope, "weekLastSave"));
+  }, [scope]);
 
   /* Whatever waits is sent on opening, when the network returns, and when the page is shown again. */
   const flush = useCallback(async () => {
     if (!scope) return [];
-    try { return await flushWeekOutbox(scope); }
+    try {
+      const landed = await flushWeekOutbox(scope);
+      const last = landed[landed.length - 1];
+      if (last) { writeProfileText(scope, "weekLastSave", last.id); setLastSaveId(last.id); }
+      return landed;
+    }
     catch { return []; }
     finally { setWaiting(weekOutboxWaiting(scope) > 0); }
   }, [scope]);
@@ -150,13 +168,15 @@ export default function Week() {
       </label>
       <button type="button" className="btn-primary btn-doorway" data-act="save" disabled={!ready} onClick={() => void keep()}>{say("weekSave")}</button>
       {waiting ? <p className="waka-phone-week-note" data-waiting role="status">{say("weekWaiting")}</p> : null}
-      {saved && Date.now() - saved.at < KEPT_STAY_MS ? (
+      {saved ? (
         <section className="waka-became" role="status" data-saved>
           <p className="waka-became-line">{say("weekSaved")}</p>
           <WhoElse people={saved.people} locale={locale} />
         </section>
       ) : null}
       {moment && scope ? <MomentNote key={moment.id} scope={scope} momentId={moment.id} locale={locale} focus={moment.id === seat.landsIn} /> : null}
+      {/* While "Saved" stands it names who else; then it gives way to what the save became, which names them too. */}
+      {scope ? <BackToYou scope={scope} locale={locale} lastSaveId={saved ? null : lastSaveId} /> : null}
     </main>
   );
 }
