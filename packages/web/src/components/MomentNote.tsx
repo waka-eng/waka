@@ -21,7 +21,7 @@ export const NOTE_SEND_PAUSE_MS = 800;
 
 interface Unsent { text: string; unsent: boolean }
 
-export function MomentNote({ scope, momentId, locale }: { scope: ProfileStorageScope; momentId: string; locale: SupportedLocale }) {
+export function MomentNote({ scope, momentId, locale, focus = false }: { scope: ProfileStorageScope; momentId: string; locale: SupportedLocale; focus?: boolean }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const name = `weekNote:${momentId}`;
   const [text, setText] = useState("");
@@ -51,6 +51,7 @@ export function MomentNote({ scope, momentId, locale }: { scope: ProfileStorageS
       const value = local?.unsent ? local.text : server?.text ?? local?.text ?? "";
       latest.current = value; setText(value); setNote(server);
       if (local?.unsent) void send(local.text);
+      if (focus) field.current?.focus();
     }).catch(() => { if (alive && local) { latest.current = local.text; setText(local.text); setWaiting(local.unsent); } });
     return () => { alive = false; if (timer.current) window.clearTimeout(timer.current); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one read per talk and profile
@@ -65,9 +66,13 @@ export function MomentNote({ scope, momentId, locale }: { scope: ProfileStorageS
 
   const mark = async () => {
     const area = field.current;
-    const lines = linesAt(text, area?.selectionStart ?? 0, area?.selectionEnd ?? 0);
+    /* The field, not the last change event: a tap while Korean is still
+       being composed must keep the syllable on screen (E5). */
+    const words = area?.value ?? text;
+    if (words !== text) change(words);
+    const lines = linesAt(words, area?.selectionStart ?? 0, area?.selectionEnd ?? 0);
     if (timer.current) window.clearTimeout(timer.current);
-    const current = note && note.text === text ? note : await send(text);
+    const current = note && note.text === words ? note : await send(words);
     if (!current) return;
     try {
       const saved = await markNoteLines(current.id, lines.lineStart, lines.lineEnd);

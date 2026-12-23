@@ -33,7 +33,8 @@ import { timeIn } from "../lib/words";
 import { momentAt, nextMoment } from "../lib/week-moment";
 import { enqueueWeekSave, flushWeekOutbox, weekOutboxWaiting } from "../lib/week-outbox";
 
-type Seat = { kind: "asking" } | { kind: "away" } | { kind: "in"; cohortId: string; timezone: string; moments: ApiCohortMoment[] };
+type Seat = { kind: "asking" } | { kind: "away" }
+  | { kind: "in"; cohortId: string; timezone: string; moments: ApiCohortMoment[]; /** the talk on as the page opened, whose note takes the caret */ landsIn: string | null };
 
 export default function Week() {
   const { account, profile } = useAuth();
@@ -59,8 +60,9 @@ export default function Week() {
       if (!cohort) { setSeat({ kind: "away" }); return; }
       const moments = await listCohortMoments(cohort.id, controller.signal).catch(() => [] as ApiCohortMoment[]);
       if (controller.signal.aborted) return;
-      setSeat({ kind: "in", cohortId: cohort.id, timezone: cohort.timezone || "Asia/Seoul", moments });
-      setMomentId(momentAt(moments, Date.now())?.id ?? null);
+      const on = momentAt(moments, Date.now())?.id ?? null;
+      setSeat({ kind: "in", cohortId: cohort.id, timezone: cohort.timezone || "Asia/Seoul", moments, landsIn: on });
+      setMomentId(on);
     })().catch(() => { if (!controller.signal.aborted) setSeat({ kind: "away" }); });
     return () => controller.abort();
   }, [profileId]);
@@ -83,7 +85,8 @@ export default function Week() {
     return () => { window.removeEventListener("online", again); document.removeEventListener("visibilitychange", again); };
   }, [seat.kind, flush]);
 
-  useEffect(() => { if (seat.kind === "in") field.current?.focus(); }, [seat.kind]);
+  /* Opening during a talk lands in its note; otherwise in the save field. */
+  useEffect(() => { if (seat.kind === "in" && !seat.landsIn) field.current?.focus(); }, [seat]);
 
   if (!profile || seat.kind === "away") return seat.kind === "away" ? <Navigate to="/" replace /> : null;
   if (seat.kind === "asking") return null;
@@ -118,7 +121,11 @@ export default function Week() {
     <main className="waka-phone-week" lang={locale === "ko-KR" ? "ko" : "en"}>
       <textarea ref={field} className="field-input waka-phone-week-field" value={text} rows={5} lang={textLang(text)}
         placeholder={say("weekPlaceholder")} aria-label={say("weekPlaceholder")}
-        onChange={(event) => setText(event.target.value)} />
+        onChange={(event) => setText(event.target.value)}
+        onPaste={(event) => {
+          const pasted = Array.from(event.clipboardData?.files ?? []).filter((file) => file.type.startsWith("image/"));
+          if (pasted.length) { event.preventDefault(); setPictures((current) => [...current, ...pasted]); }
+        }} />
       {pictures.length ? <p className="waka-phone-week-note" data-pictures>{pictures.map((file) => file.name).join(", ")}</p> : null}
       <div className="waka-phone-week-row">
         <label className="waka-phone-week-pick" data-act="pictures">
@@ -149,7 +156,7 @@ export default function Week() {
           <WhoElse people={saved.people} locale={locale} />
         </section>
       ) : null}
-      {moment && scope ? <MomentNote key={moment.id} scope={scope} momentId={moment.id} locale={locale} /> : null}
+      {moment && scope ? <MomentNote key={moment.id} scope={scope} momentId={moment.id} locale={locale} focus={moment.id === seat.landsIn} /> : null}
     </main>
   );
 }

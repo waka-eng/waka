@@ -4,7 +4,8 @@
  * typing is kept on the phone at once and sent a beat later; with the
  * network cut it waits and the phone's copy is what opens next time;
  * "Keep this line" marks exactly the line under the caret and lights it;
- * with nothing typed it still keeps one (the time); export is one link.
+ * with nothing typed it still keeps one (the time); export is one link; a
+ * tap during Korean composition keeps the syllable being typed.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6). HTTP only: the three note calls in
  * `lib/api/notes` answer from an in-memory server so "the network is cut"
@@ -101,4 +102,17 @@ it('with the network cut the note stays on the phone, and the phone\'s copy open
   await open();
   expect(field().value).toBe('지하 강의실 note, no signal');
   expect(server.text).toBe('지하 강의실 note, no signal');
+});
+
+it('a tap while Korean is still being composed keeps the syllable on screen', async () => {
+  await open();
+  await type('첫 줄\n빨리 배');
+  /* the browser shows "배운" while composing; no change event has fired yet */
+  await act(async () => { field().dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })); });
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field(), '첫 줄\n빨리 배운');
+  field().setSelectionRange(field().value.length, field().value.length);
+  await press('mark');
+  expect(server.text).toBe('첫 줄\n빨리 배운');
+  expect(server.marks).toEqual([[1, 1]]);
+  expect(field().value).toBe('첫 줄\n빨리 배운');
 });

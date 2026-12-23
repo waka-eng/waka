@@ -9,8 +9,8 @@
  * itself when the network returns. Anyone outside a cohort is sent home.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6). HTTP only: `createInspiration` in
- * `lib/api`, and in `lib/api/cohorts` the cohort list, the schedule,
- * who-else and the placement. `indexedDB` is `fake-indexeddb`; the outbox,
+ * `lib/api`, in `lib/api/cohorts` the cohort list, the schedule, who-else
+ * and the placement, and in `lib/api/notes` the note's read and write. `indexedDB` is `fake-indexeddb`; the outbox,
  * the draft store, membership and moment-by-the-clock are the real modules.
  * The session (`useAuth` in `lib/auth-context`) is injected, and
  * `lib/platform` says "not the native build" so drafts use the web format. Words mix Korean and English.
@@ -53,6 +53,12 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   },
 }));
 
+vi.mock('../src/lib/api/notes', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../src/lib/api/notes')>(),
+  readMomentNote: async () => null,
+  writeMomentNote: async (_momentId: string, text: string) => ({ id: 'note-1', momentId: 'm-1', text, updatedAt: '', marks: [] }),
+}));
+
 import Week from '../src/pages/Week';
 
 let host: HTMLDivElement, root: Root;
@@ -89,10 +95,32 @@ it('outside a cohort the page is not there: home', async () => {
   expect(host.textContent).toBe('home');
 });
 
-it('typing at once, the talk on the clock, the toggle off until chosen and remembered, and who else named', async () => {
+it('opening during a talk lands in its note; between talks, in the save field', async () => {
+  await open();
+  expect(document.activeElement).toBe($('[data-note] textarea'));
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  (globalThis as { run?: number }).run! += 1;
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-24T08:00:00+09:00'));
+  await open();
+  expect($('[data-note]')).toBeNull();
+  expect(document.activeElement).toBe($('textarea'));
+});
+
+it('a pasted picture joins the save', async () => {
+  await open();
+  const field = $<HTMLTextAreaElement>('textarea')!;
+  const paste = new Event('paste', { bubbles: true, cancelable: true }) as Event & { clipboardData: unknown };
+  paste.clipboardData = { files: [new File(['p'], '화면 screenshot.png', { type: 'image/png' })] };
+  await act(async () => { field.dispatchEvent(paste); });
+  expect(paste.defaultPrevented).toBe(true);
+  expect($('[data-pictures]')?.textContent).toBe('화면 screenshot.png');
+  expect($<HTMLButtonElement>('[data-act="save"]')!.disabled).toBe(false);
+});
+
+it('the talk on the clock, the toggle off until chosen and remembered, and who else named', async () => {
   net.who = [{ profileId: 'p-b', name: '학생 B', hue: 200 }];
   await open();
-  expect(document.activeElement).toBe($('textarea'));
   const moment = $<HTMLButtonElement>('[data-act="moment"]')!;
   expect(moment.textContent).toBe('첫 talk: Founders · 오전 10:00');
   await act(async () => moment.click());
