@@ -1,0 +1,70 @@
+/**
+ * PODS, PROPOSED AND DECIDED (goal `the-week-comes-home`, task F4; ruling 2).
+ *
+ *   `pod_opt_ins`          a cohort member's yes to being put in a pod, with
+ *                          the city they gave, if any. No yes, no pod.
+ *   `pod_proposals`        what the pod former proposes: a group of members,
+ *                          one line (written by a person until ruling 4 allows
+ *                          the model), and the trace of what it read. A
+ *                          proposal is never a pod: the organizer approves,
+ *                          edits or rejects it, and approval makes the pod.
+ *   `pod_proposal_members` who is in a proposal.
+ *
+ * Every member row points at `group_members (group_id, profile_id)` and goes
+ * with the seat: leaving or erasing takes a person out of every opt-in and
+ * proposal by cascade.
+ */
+import { sql } from 'drizzle-orm';
+import { check, foreignKey, index, jsonb, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+
+import { groupMembers, groups } from './schema-groups';
+import { profiles } from './schema-profiles';
+
+export const podOptIns = pgTable('pod_opt_ins', {
+  groupId: uuid('group_id').notNull(),
+  profileId: uuid('profile_id').notNull(),
+  /** Where they live, as they wrote it; pods prefer the same city. */
+  city: text('city'),
+  optedAt: timestamp('opted_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  pk: primaryKey({ name: 'pod_opt_ins_pk', columns: [table.groupId, table.profileId] }),
+  memberFk: foreignKey({ columns: [table.groupId, table.profileId], foreignColumns: [groupMembers.groupId, groupMembers.profileId],
+    name: 'pod_opt_ins_member_fk' }).onDelete('cascade'),
+}));
+
+export type PodOptIn = typeof podOptIns.$inferSelect;
+
+export const podProposalStatusValues = ['proposed', 'approved', 'rejected'] as const;
+
+export const podProposals = pgTable('pod_proposals', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** The cohort. */
+  groupId: uuid('group_id').notNull().references(() => groups.id, { onDelete: 'cascade' }),
+  status: text('status').notNull().default('proposed'),
+  /** One line for the pod, shown to its members. Null until written. */
+  line: text('line'),
+  /** What the former read and how: rule version, the cohort-visible save ids
+      per member, the moments and cities, and why members were put together. */
+  trace: jsonb('trace').notNull(),
+  /** The pod, once approved. */
+  podGroupId: uuid('pod_group_id').references(() => groups.id, { onDelete: 'set null' }),
+  proposedAt: timestamp('proposed_at', { withTimezone: true }).notNull().defaultNow(),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
+  decidedByProfileId: uuid('decided_by_profile_id').references(() => profiles.id, { onDelete: 'set null' }),
+}, (table) => ({
+  statusCheck: check('pod_proposals_status_check', sql`${table.status} IN ('proposed', 'approved', 'rejected')`),
+  groupIdx: index('pod_proposals_group_idx').on(table.groupId, table.proposedAt),
+}));
+
+export type PodProposal = typeof podProposals.$inferSelect;
+
+export const podProposalMembers = pgTable('pod_proposal_members', {
+  proposalId: uuid('proposal_id').notNull().references(() => podProposals.id, { onDelete: 'cascade' }),
+  groupId: uuid('group_id').notNull(),
+  profileId: uuid('profile_id').notNull(),
+}, (table) => ({
+  pk: primaryKey({ name: 'pod_proposal_members_pk', columns: [table.proposalId, table.profileId] }),
+  memberFk: foreignKey({ columns: [table.groupId, table.profileId], foreignColumns: [groupMembers.groupId, groupMembers.profileId],
+    name: 'pod_proposal_members_member_fk' }).onDelete('cascade'),
+  profileIdx: index('pod_proposal_members_profile_idx').on(table.profileId),
+}));

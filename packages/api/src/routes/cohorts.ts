@@ -24,6 +24,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { accounts, profiles } from '../db/index.js';
 import { readWhoElse } from '../lib/who-else.js';
 import { readCohortAfter, readCohortPeople } from '../lib/cohort-place.js';
+import { clearPodOptIn, decidePodProposal, listPodProposals, POD_EDIT_MAX, POD_LINE_MAX, proposePods, readPodStanding, setPodOptIn } from '../lib/pods.js';
 
 import {
   cohortsAvailable,
@@ -36,6 +37,7 @@ import {
   mayOrganizeCohorts,
   placeInCohort,
   readCohortField,
+  readCohortRoster,
   readJoinPreview,
   replaceMoments,
   takeOutOfCohort,
@@ -65,6 +67,12 @@ const momentSchema = z.object({
 }).strict().refine((m) => Date.parse(m.endsAt) > Date.parse(m.startsAt), 'A moment ends after it starts');
 const momentsSchema = z.object({ moments: z.array(momentSchema).max(200) }).strict();
 const placeSchema = z.object({ momentId: uuid.nullable().optional() }).strict();
+const podYesSchema = z.object({ city: z.string().trim().max(80).nullable().optional() }).strict();
+const decisionSchema = z.object({
+  approve: z.boolean(),
+  line: z.string().trim().max(POD_LINE_MAX).nullable().optional(),
+  members: z.array(uuid).min(1).max(POD_EDIT_MAX).optional(),
+}).strict();
 
 export interface CohortRouteDependencies {
   getDatabase?: typeof getDb;
@@ -191,6 +199,74 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     if (!membership || !momentId.success) return c.json(NOT_FOUND, 404);
     const after = await readCohortAfter(getDatabase(), { groupId: membership.groupId, momentId: momentId.data, profileId: me(c) });
     return after ? c.json(after) : c.json(NOT_FOUND, 404);
+  });
+
+  /* Pods (task F4, ruling 2). A student's own yes, and their pod once the
+     organizer approved it: names only. */
+  routes.get('/:groupId/pod', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    return c.json(await readPodStanding(getDatabase(), membership.groupId, me(c)));
+  });
+
+  routes.put('/:groupId/pod-yes', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    if (membership.role === 'owner') return c.json({ error: 'The organizer forms the pods' }, 409);
+    const body = await readBody(c, podYesSchema);
+    if (!body) return c.json({ error: 'Invalid' }, 400);
+    await setPodOptIn(getDatabase(), { groupId: membership.groupId, profileId: me(c), city: body.city || null });
+    return c.json(await readPodStanding(getDatabase(), membership.groupId, me(c)));
+  });
+
+  /* Saying no again is never behind the flag, like leaving. */
+  routes.delete('/:groupId/pod-yes', async (c) => {
+    const membership = await seat(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    await clearPodOptIn(getDatabase(), { groupId: membership.groupId, profileId: me(c) });
+    return c.body(null, 204);
+  });
+
+  /* The organizer's console (task G1): the owner seat only. */
+  const organizer = async (c: Context<AuthEnv>) => {
+    const membership = await seat(c);
+    return membership?.role === 'owner' ? membership : null;
+  };
+
+  routes.get('/:groupId/roster', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await organizer(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    return c.json(await readCohortRoster(getDatabase(), membership.groupId));
+  });
+
+  routes.get('/:groupId/pod-proposals', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await organizer(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    return c.json(await listPodProposals(getDatabase(), membership.groupId));
+  });
+
+  routes.post('/:groupId/pod-proposals', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await organizer(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    await proposePods(getDatabase(), membership.groupId);
+    return c.json(await listPodProposals(getDatabase(), membership.groupId), 201);
+  });
+
+  routes.post('/:groupId/pod-proposals/:proposalId/decision', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await organizer(c);
+    const proposalId = uuid.safeParse(c.req.param('proposalId'));
+    if (!membership || !proposalId.success) return c.json(NOT_FOUND, 404);
+    const body = await readBody(c, decisionSchema);
+    if (!body) return c.json({ error: 'Invalid decision' }, 400);
+    const decided = await decidePodProposal(getDatabase(), { groupId: membership.groupId, proposalId: proposalId.data, decidedBy: me(c), ...body });
+    if (!decided.ok) return decided.reason === 'not_found' ? c.json(NOT_FOUND, 404) : c.json({ error: decided.reason === 'decided' ? 'Already decided' : 'Those members cannot form a pod', reason: decided.reason }, 409);
+    return c.json(await listPodProposals(getDatabase(), membership.groupId));
   });
 
   routes.get('/:groupId/field', async (c) => {
