@@ -20,6 +20,8 @@ import { hueOf, readWhoElse, type WhoElsePerson } from './who-else.js';
 
 type Db = ReturnType<typeof getDb>;
 
+const byName = new Intl.Collator('ko');
+
 /** How many of my marks under one talk are read back with who else. */
 export const AFTER_MARKS_LIMIT = 40;
 
@@ -27,8 +29,11 @@ export async function readCohortPeople(db: Db, groupId: string, viewerProfileId:
   const rows = await db.select({ profileId: groupMembers.profileId, name: profiles.name, role: groupMembers.role })
     .from(groupMembers).innerJoin(profiles, eq(profiles.id, groupMembers.profileId))
     .where(and(eq(groupMembers.groupId, groupId), sql`btrim(${profiles.name}) <> ''`))
-    .orderBy(asc(profiles.name), asc(groupMembers.profileId));
-  return rows.map((row) => ({ profileId: row.profileId, name: row.name, hue: hueOf(row.profileId), organizer: row.role === 'owner', me: row.profileId === viewerProfileId }));
+    .orderBy(asc(groupMembers.profileId));
+  /* Names in Korean order, decided here and not by the database's collation,
+     which differs between machines (CI put 학생 before Student). */
+  return rows.sort((a, b) => byName.compare(a.name, b.name) || a.profileId.localeCompare(b.profileId))
+    .map((row) => ({ profileId: row.profileId, name: row.name, hue: hueOf(row.profileId), organizer: row.role === 'owner', me: row.profileId === viewerProfileId }));
 }
 
 export interface CohortAfter {
