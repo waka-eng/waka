@@ -29,7 +29,7 @@ import { textLang } from "../lib/text-lang";
 export const NOTE_SEND_PAUSE_MS = 800;
 
 interface Unsent { text: string; unsent: boolean }
-interface QueuedMark { clientMarkId: string; text: string; lineStart: number; lineEnd: number; expected: string; inCohort: boolean }
+interface QueuedMark { clientMarkId: string; text: string; lineStart: number; lineEnd: number; expected: string; inCohort: boolean; /** when it was pressed, not when the network let it go */ at?: string }
 
 /** A refusal that sending again will not change. */
 const refused = (error: unknown) => error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429;
@@ -76,7 +76,7 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
       const current = await sendNow(mark.text);
       if (!current) return;
       try {
-        const saved = await markNoteLines(current.id, { lineStart: mark.lineStart, lineEnd: mark.lineEnd, inCohort: mark.inCohort, expected: mark.expected, clientMarkId: mark.clientMarkId });
+        const saved = await markNoteLines(current.id, { lineStart: mark.lineStart, lineEnd: mark.lineEnd, inCohort: mark.inCohort, expected: mark.expected, clientMarkId: mark.clientMarkId, ...(mark.at ? { markedAt: mark.at } : {}) });
         setNote((was) => (was ? { ...was, marks: [...was.marks.filter((m) => m.inspirationId !== saved.inspirationId), { inspirationId: saved.inspirationId, lineStart: mark.lineStart, lineEnd: mark.lineEnd, markedAt: new Date().toISOString() }] } : was));
         setKept(true);
       } catch (error) {
@@ -129,7 +129,7 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
     const expected = words.split("\n").slice(lines.lineStart, lines.lineEnd + 1).join("\n").trim();
     setKept(false); setNotKept(false);
     /* On the phone first: a mark made with no network is sent when it returns. */
-    setQueued([...queued(), { clientMarkId: newId(), text: words, ...lines, expected, inCohort }]);
+    setQueued([...queued(), { clientMarkId: newId(), text: words, ...lines, expected, inCohort, at: new Date().toISOString() }]);
     await sendMarks();
   };
 

@@ -27,7 +27,8 @@ import { readCohortAfter, readCohortPeople } from '../lib/cohort-place.js';
 import { answerPodStep, podsWithoutStep } from '../lib/pod-steps.js';
 import { answerTonightLine, readTonightLine, readTonightTotals } from '../lib/tonight-line.js';
 import { answerWeekReading, readWeekReading, readWeekReadingTotals, weekReadingDue } from '../lib/week-reading.js';
-import { enqueuePodSteps, enqueueWeekReading } from '../lib/queue.js';
+import { enqueueMarkQuotes, enqueuePodSteps, enqueueWeekReading } from '../lib/queue.js';
+import { askTalkRecording, takeDownTalkRecording, talkRecordingArrived, talkStore, TALK_MAX_SECONDS, type TalkStore } from '../lib/talk-recordings.js';
 import { answerMeeting, readMeetingTotals, readMyMeetings, suggestMeetings } from '../lib/meetings.js';
 import { clearPodOptIn, decidePodProposal, listPodProposals, POD_EDIT_MAX, POD_LINE_MAX, proposePods, readPodStanding, setPodOptIn } from '../lib/pods.js';
 
@@ -70,6 +71,8 @@ const momentSchema = z.object({
   startsAt: z.string().datetime({ offset: true }),
   endsAt: z.string().datetime({ offset: true }),
 }).strict().refine((m) => Date.parse(m.endsAt) > Date.parse(m.startsAt), 'A moment ends after it starts');
+/** `speakerSaidYes` is the organizer's word that the speaker agreed (ruling 7); without it there is no recording. */
+const recordingSchema = z.object({ startedAt: z.string().datetime(), seconds: z.number().int().min(1).max(TALK_MAX_SECONDS), speakerSaidYes: z.literal(true) }).strict();
 const momentsSchema = z.object({ moments: z.array(momentSchema).max(200) }).strict();
 const placeSchema = z.object({ momentId: uuid.nullable().optional() }).strict();
 const podYesSchema = z.object({ city: z.string().trim().max(80).nullable().optional() }).strict();
@@ -89,6 +92,9 @@ export interface CohortRouteDependencies {
   mayOrganize?: (email: string) => boolean;
   /** Asks the queue for a student's week reading; a test runs it in place. */
   askWeekReading?: (profileId: string, groupId: string) => Promise<unknown>;
+  /** Where a talk's recording is kept, and who asks for the words behind a student's marks (F3). */
+  store?: TalkStore;
+  askMarkQuotes?: (profileId: string, momentId: string) => Promise<unknown>;
   /** Asks the queue for the pods' steps; a test runs it in place. */
   askPodSteps?: (organizerProfileId: string, groupId: string) => Promise<unknown>;
 }
@@ -102,6 +108,7 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
   const routes = new Hono<AuthEnv>();
   const getDatabase = deps.getDatabase ?? getDb;
   const available = deps.available ?? (() => cohortsAvailable());
+  const store = deps.store ?? talkStore, askMarkQuotes = deps.askMarkQuotes ?? enqueueMarkQuotes;
   const mayOrganize = deps.mayOrganize ?? ((email: string) => mayOrganizeCohorts(email));
   const auth = deps.authMiddleware ?? requireAuth;
   const isPreview = (c: Context) => c.req.method === 'GET' && /\/join\/[^/]+$/.test(c.req.path);
@@ -200,6 +207,39 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     const membership = await seat(c);
     if (!membership) return c.json(NOT_FOUND, 404);
     return c.json({ people: await readCohortPeople(getDatabase(), membership.groupId, me(c)) });
+  });
+
+  /* The program's recording of a talk (plan F3, ruling 7): the organizer's
+     seat, and only once they say the speaker agreed. Nothing here says who
+     marked what, or when. */
+  const recordingOf = async (c: Context<AuthEnv>) => {
+    const membership = await organizer(c), momentId = uuid.safeParse(c.req.param('momentId'));
+    return membership && momentId.success ? { groupId: membership.groupId, momentId: momentId.data } : null;
+  };
+  routes.post('/:groupId/moments/:momentId/recording', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const target = await recordingOf(c);
+    if (!target) return c.json(NOT_FOUND, 404);
+    const body = await readBody(c, recordingSchema);
+    if (!body) return c.json({ error: 'Invalid recording' }, 400);
+    const ticket = await askTalkRecording(getDatabase(), store, { ...target, organizerProfileId: me(c), startedAt: new Date(body.startedAt), seconds: body.seconds });
+    return ticket ? c.json(ticket, 201) : c.json(NOT_FOUND, 404);
+  });
+  routes.post('/:groupId/moments/:momentId/recording/arrived', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const target = await recordingOf(c);
+    if (!target) return c.json(NOT_FOUND, 404);
+    const waiting = await talkRecordingArrived(getDatabase(), store, target);
+    if (!waiting) return c.json({ error: 'The recording is not all there' }, 409);
+    for (const profileId of waiting) await askMarkQuotes(profileId, target.momentId);
+    return c.json({ recording: true });
+  });
+  /* Taking it down works with the flag off, like leaving. */
+  routes.delete('/:groupId/moments/:momentId/recording', async (c) => {
+    const target = await recordingOf(c);
+    if (!target) return c.json(NOT_FOUND, 404);
+    await takeDownTalkRecording(getDatabase(), target);
+    return c.json({ recording: false });
   });
 
   /* After a talk (task E4): my marks with who else kept the same, and the

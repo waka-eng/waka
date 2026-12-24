@@ -84,7 +84,7 @@ it('a picture becomes a private save of the key holder, with its words asked for
 it('says cohort, and only that share is put there, under the talk on now', async () => {
   const kim = await student(); const { groupId, talkId } = await cohort(kim);
   const answer = await share(kim.key, '당도계는 결국 신뢰 문제다 https://example.com/farm.', '?to=cohort');
-  expect([answer.status, await answer.text()]).toEqual([201, '저장했고, 코호트에도 넣었어요.']);
+  expect([answer.status, await answer.text()]).toEqual([201, '저장했고, 기수에도 넣었어요.']);
   await share(kim.key, 'just for me');
   const [first] = await saves();
   expect(await placed()).toEqual([{ inspiration_id: first!.id, group_id: groupId, group_moment_id: talkId }]);

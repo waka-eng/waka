@@ -178,6 +178,13 @@ export function CohortPlace({ cohortId, moments, timezone, locale, onLeft }: {
                       {opened.after.mine.map((mark) => (
                         <li key={mark.inspirationId}>
                           <p className="waka-cohort-save-words" lang={textLang(mark.text)}>{mark.text || say("cohortOnlyTheTime")}</p>
+                          {mark.quote ? (
+                            <div className="waka-became-part" data-quote>
+                              <span className="waka-became-what">{say("cohortSpeakerSaid")}</span>
+                              <p className="waka-became-line" lang={textLang(mark.quote)}>{mark.quote}</p>
+                              {mark.quoteKo ? <p className="waka-cohort-saver" lang="ko">{mark.quoteKo}</p> : null}
+                            </div>
+                          ) : null}
                           <WhoElse people={mark.alsoBy} locale={locale} />
                         </li>
                       ))}

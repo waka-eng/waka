@@ -179,7 +179,7 @@ export async function readCohortRoster(db: Db, groupId: string) {
 export interface MomentInput { id?: string; title: string; speaker?: string | null; startsAt: string; endsAt: string }
 
 export async function listMoments(db: Db, groupId: string) {
-  const rows = await db.select({ id: groupMoments.id, title: groupMoments.title, speaker: groupMoments.speaker, startsAt: groupMoments.startsAt, endsAt: groupMoments.endsAt })
+  const rows = await db.select({ id: groupMoments.id, title: groupMoments.title, speaker: groupMoments.speaker, startsAt: groupMoments.startsAt, endsAt: groupMoments.endsAt, recording: sql<boolean>`${groupMoments.transcriptStatus} = 'done'` })
     .from(groupMoments).where(eq(groupMoments.groupId, groupId)).orderBy(asc(groupMoments.startsAt), asc(groupMoments.id));
   return rows.map((row) => ({ ...row, startsAt: row.startsAt.toISOString(), endsAt: row.endsAt.toISOString() }));
 }

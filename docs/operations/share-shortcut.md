@@ -8,8 +8,8 @@ an iPhone.** The server side is tested (`share-door.db.test.ts`).
 2. Details → **Show in Share Sheet** on. Accept only: Images, URLs, Safari web pages, Text.
 3. **Text**: leave it empty. Rename the result `Key`. Details → Setup → add an
    import question on this Text: "WAKA에서 만든 키를 붙여 넣어 주세요 / Paste your WAKA key".
-4. **Choose from Menu**, prompt "누가 볼까요?": `나만` and `코호트에도`.
-   Under `나만`: Text `me`. Under `코호트에도`: Text `cohort`.
+4. **Choose from Menu**, prompt "누가 볼까요?": `나만` and `기수에도`.
+   Under `나만`: Text `me`. Under `기수에도`: Text `cohort`.
    After the menu: **Set Variable** `To` to the menu result.
 5. **Get Type of Shortcut Input**; **If** it is Image:
    - **Resize Image** Shortcut Input, longest edge 2048;
@@ -35,7 +35,7 @@ On a physical iPhone, with `WAKA_COHORTS=1` on dev:
 | --- | --- |
 | Screenshot a slide → Share → Save to WAKA → 나만 | "저장했어요. 나만 볼 수 있어요." |
 | Open that save after a minute | its words have been read |
-| Share a Safari page → 코호트에도 | it is in the Cohort place, under the talk on now |
+| Share a Safari page → 기수에도 | it is in the Cohort place, under the talk on now |
 | Share the same screenshot again | still one save |
 | Disconnect, then share | it is refused, and nothing is saved |
 

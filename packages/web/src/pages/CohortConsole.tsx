@@ -21,13 +21,14 @@ import {
   createCohort, decidePodProposal, listCohortMoments, listMyCohorts, proposePods, readCohortRoster, readMeetingTotals, readPodReview, readReadingTotals, replaceCohortMoments, suggestMeetings, writePodSteps,
   type ApiCohortRoster, type ApiMeetingTotals, type ApiReadingTotals, type ApiPodProposal, type ApiPodReview,
 } from "../lib/api/cohorts";
+import { TalkRecording } from "../components/TalkRecording";
 import { ApiError } from "../lib/api/http";
 import { useAuth } from "../lib/auth-context";
 import { readStoredLocale, t, type SupportedLocale } from "../lib/i18n";
 import { textLang } from "../lib/text-lang";
 import { instantOfWallTime, wallTimeIn } from "../lib/words";
 
-interface TalkRow { id?: string; title: string; speaker: string; starts: string; ends: string }
+interface TalkRow { id?: string; title: string; speaker: string; starts: string; ends: string; recording?: boolean }
 
 function PodProposal({ proposal, waiting, locale, onDecide }: {
   proposal: ApiPodProposal; waiting: ApiPodReview["waiting"]; locale: SupportedLocale;
@@ -113,7 +114,7 @@ export default function CohortConsole() {
     setMeetings(await readMeetingTotals(id).catch(() => null));
     setReadings(await readReadingTotals(id).catch(() => null));
     const zone = read.timezone || "Asia/Seoul";
-    setTalks(moments.map((m) => ({ id: m.id, title: m.title, speaker: m.speaker ?? "", starts: wallTimeIn(Date.parse(m.startsAt), zone), ends: wallTimeIn(Date.parse(m.endsAt), zone) })));
+    setTalks(moments.map((m) => ({ id: m.id, title: m.title, speaker: m.speaker ?? "", starts: wallTimeIn(Date.parse(m.startsAt), zone), ends: wallTimeIn(Date.parse(m.endsAt), zone), recording: m.recording })));
   }, []);
 
   useEffect(() => {
@@ -191,6 +192,7 @@ export default function CohortConsole() {
             <input className="field-input" type="datetime-local" value={talk.starts} aria-label={say("consoleStarts")} onChange={(event) => edit(at, { starts: event.target.value })} />
             <input className="field-input" type="datetime-local" value={talk.ends} aria-label={say("consoleEnds")} onChange={(event) => edit(at, { ends: event.target.value })} />
             <button type="button" className="waka-back-act" data-act="remove-talk" onClick={() => setTalks((now) => now.filter((_, i) => i !== at))}>{say("consoleRemoveTalk")}</button>
+            {talk.id && cohortId ? <TalkRecording cohortId={cohortId} momentId={talk.id} there={Boolean(talk.recording)} starts={talk.starts} timezone={timezone} locale={locale} /> : null}
           </div>
         ))}
         <div className="waka-console-row">

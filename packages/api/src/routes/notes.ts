@@ -23,12 +23,13 @@ import { getDb } from '../lib/db.js';
 import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
 import { markNote, momentIsTheirs, noteMarkdown, NOTE_MAX_CHARS, readNote, readNoteById, writeNote } from '../lib/moment-notes.js';
 import { recordOperationalFault } from '../lib/operational-fault.js';
-import { enqueueTonightLine, wakeCommittedBackgroundJobs } from '../lib/queue.js';
+import { enqueueMarkQuotes, enqueueTonightLine, wakeCommittedBackgroundJobs } from '../lib/queue.js';
+import { talkRecordingIsIn } from '../lib/talk-recordings.js';
 
 const uuid = z.string().uuid();
 const writeSchema = z.object({ text: z.string().max(NOTE_MAX_CHARS) }).strict();
 const markSchema = z.object({ lineStart: z.number().int().min(0).max(10_000), lineEnd: z.number().int().min(0).max(10_000), inCohort: z.boolean().optional(),
-  expected: z.string().max(NOTE_MAX_CHARS).optional(), clientMarkId: uuid.optional() }).strict()
+  expected: z.string().max(NOTE_MAX_CHARS).optional(), clientMarkId: uuid.optional(), markedAt: z.string().datetime().optional() }).strict()
   .refine((mark) => mark.lineEnd >= mark.lineStart && mark.lineEnd - mark.lineStart < 200, 'A mark covers a few lines');
 const NOT_AVAILABLE = { error: 'Not found' } as const;
 
@@ -70,11 +71,16 @@ export function createNoteRoutes(deps: NoteRouteDependencies = {}): Hono<AuthEnv
     const id = uuid.safeParse(c.req.param('id'));
     const body = await readBody(c, markSchema);
     if (!id.success || !body) return c.json({ error: 'Invalid mark' }, 400);
-    const marked = await markNote(getDatabase(), { profileId: me(c), noteId: id.data, ...body });
+    const marked = await markNote(getDatabase(), { profileId: me(c), noteId: id.data, ...body, markedAt: body.markedAt ? new Date(body.markedAt) : undefined });
     if (!marked.ok && marked.reason === 'not_found') return c.json(NOT_AVAILABLE, 404);
     if (!marked.ok) return c.json({ error: marked.reason === 'changed' ? 'The note changed' : 'Too long for one save', reason: marked.reason }, marked.reason === 'changed' ? 409 : 413);
     /* a marked line is a save too: it asks for tonight's line (F1) */
     try { await enqueueTonightLine(me(c)); } catch { recordOperationalFault('maintenance'); }
+    /* and if the talk's recording is already in, for what was being said (F3) */
+    try {
+      const momentId = (await readNoteById(getDatabase(), me(c), id.data))?.momentId;
+      if (momentId && await talkRecordingIsIn(getDatabase(), momentId)) await enqueueMarkQuotes(me(c), momentId);
+    } catch { recordOperationalFault('maintenance'); }
     await wakeCommittedBackgroundJobs();
     const { ok: _ok, ...kept } = marked;
     return c.json(kept, 201);

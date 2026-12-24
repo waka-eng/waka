@@ -2260,6 +2260,11 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-console-title { margin: 0; color: var(--ink); font-size: var(--t-display); }
 .waka-console-part { display: grid; gap: var(--sp-12); }
 .waka-console-talk { display: grid; gap: var(--sp-6); grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); align-items: center; }
+/* A talk's recording (plan F3): its own full row under the talk, one thing to a line. */
+.waka-console-recording { grid-column: 1 / -1; padding-bottom: var(--sp-12); }
+.waka-console-recording > * { display: block; width: fit-content; max-width: 100%; margin: 0 0 var(--sp-12); overflow-wrap: anywhere; }
+.waka-console-recording > summary { cursor: pointer; }
+.waka-console-recording > .waka-console-yes { display: flex; gap: var(--sp-6); align-items: center; color: var(--ink-soft); font-size: var(--t-ui); }
 .waka-console-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-12); }
 .waka-console-row { display: flex; flex-wrap: wrap; gap: var(--sp-12); align-items: baseline; }
 .waka-console-pod { display: grid; gap: var(--sp-12); padding-bottom: var(--sp-16); border-bottom: 1px solid var(--line); }

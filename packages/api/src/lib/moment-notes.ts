@@ -20,7 +20,7 @@ type Db = ReturnType<typeof getDb>;
 
 export const NOTE_MAX_CHARS = 50_000;
 
-export interface NoteRecord { id: string; momentId: string | null; text: string; updatedAt: string; marks: Array<{ inspirationId: string; lineStart: number; lineEnd: number; markedAt: string }> }
+export interface NoteRecord { id: string; momentId: string | null; text: string; updatedAt: string; marks: Array<{ inspirationId: string; lineStart: number; lineEnd: number; markedAt: string; /** what the speaker was saying, once the talk's recording has been read */ quote: string | null; quoteKo: string | null }> }
 
 /** A moment the person may write under: one of a cohort they sit in. */
 export async function momentIsTheirs(db: Db, profileId: string, momentId: string): Promise<boolean> {
@@ -32,7 +32,7 @@ export async function momentIsTheirs(db: Db, profileId: string, momentId: string
 
 async function marksOf(db: Db, profileId: string, noteId: string) {
   const rows = await db.select({ inspirationId: inspirationNoteOrigins.inspirationId, lineStart: inspirationNoteOrigins.lineStart,
-    lineEnd: inspirationNoteOrigins.lineEnd, markedAt: inspirationNoteOrigins.markedAt })
+    lineEnd: inspirationNoteOrigins.lineEnd, quote: inspirationNoteOrigins.quote, quoteKo: inspirationNoteOrigins.quoteKo, markedAt: inspirationNoteOrigins.markedAt })
     .from(inspirationNoteOrigins)
     .where(and(eq(inspirationNoteOrigins.profileId, profileId), eq(inspirationNoteOrigins.noteId, noteId)))
     .orderBy(inspirationNoteOrigins.markedAt);
@@ -89,11 +89,19 @@ export type MarkResult =
 /** A mark's words are a save's words: no longer than a save may be. */
 export const MARK_MAX_CHARS = MAX_TEXT_CHARS;
 
+/** The phone's time, unless it cannot be right: never later than now, nor older than a queue would hold it. */
+const MARK_WAIT_MAX_MS = 7 * 24 * 60 * 60 * 1000;
+export function pressedAt(said: Date | undefined, now: Date): Date {
+  return said && said <= now && now.getTime() - said.getTime() <= MARK_WAIT_MAX_MS ? said : now;
+}
+
 export async function markNote(db: Db, input: { profileId: string; noteId: string; lineStart: number; lineEnd: number; inCohort?: boolean;
   /** The words the phone saw on those lines; a different note on the server refuses the mark. */
   expected?: string;
   /** The phone's id for this mark: sent twice, it is still one save. */
-  clientMarkId?: string }): Promise<MarkResult> {
+  clientMarkId?: string;
+  /** When it was pressed, on the phone's clock. A mark made with no network arrives later than it was made. */
+  markedAt?: Date }): Promise<MarkResult> {
   return db.transaction(async (tx) => {
     const [note] = await tx.select().from(notes).where(and(eq(notes.id, input.noteId), eq(notes.profileId, input.profileId))).for('update');
     if (!note) return { ok: false, reason: 'not_found' };
@@ -116,7 +124,7 @@ export async function markNote(db: Db, input: { profileId: string; noteId: strin
       .returning({ id: inspirations.id });
     if (!saved) throw new Error('Failed to keep the mark');
     await tx.insert(inspirationNoteOrigins).values({ profileId: input.profileId, inspirationId: saved.id, noteId: note.id,
-      markedAt: now, lineStart: input.lineStart, lineEnd: input.lineEnd, clientMarkId: input.clientMarkId ?? null });
+      markedAt: pressedAt(input.markedAt, now), lineStart: input.lineStart, lineEnd: input.lineEnd, clientMarkId: input.clientMarkId ?? null });
     if (words) await requestSignalDerivation({ profileId: input.profileId, inspirationId: saved.id, reason: 'created' }, tx);
     /* Ruling 1: private unless this mark is put in the cohort, under the
        note's own talk. Only a note written under a talk can be. */

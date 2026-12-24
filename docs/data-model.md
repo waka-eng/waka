@@ -1625,7 +1625,13 @@ words on arrival.)
    by derivation, matching embeddings or any model prompt; only a **marked
    line** (`inspiration_note_origins`), which is an inspiration, can be put
    in a group.
-7. Anything an agent shows to another person (a pod's line, who else kept
+7. A talk's **recording** (`talk_recordings`, `talk_passages`, plan F3) is the
+   program's, sent by the organizer with the speaker's yes. The speaker's words
+   for a mark sit on the mark's origin row (`quote`, `quote_ko`): read only by the
+   student who marked it, never by a classmate, the organizer or the layers above,
+   and never as the student's own words. The sound is deleted after seven days;
+   taking the recording down deletes every quote made from it.
+8. Anything an agent shows to another person (a pod's line, who else kept
    this) carries a `decision_trace` proving every input was visible to that
    person.
 6. Principles: account-private, **not shareable** in v1 — the group wall

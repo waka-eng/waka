@@ -35,7 +35,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   ],
   listCohortSaves: async () => [save('s-b', '학생 B: small teams 같은 생각', '학생 B'), save('s-mine', '내 것, in the cohort', '지민 Jimin', true)],
   readCohortAfter: async (_groupId: string, momentId: string) => momentId === 'm-1'
-    ? { ended: true, mine: [{ inspirationId: 's-mine', text: '내 것, in the cohort', alsoBy: [{ profileId: 'p-b', name: '학생 B', hue: 200 }] }, { inspirationId: 's-time', text: '', alsoBy: [] }], others: [save('s-b', '학생 B: small teams 같은 생각', '학생 B')] }
+    ? { ended: true, mine: [{ inspirationId: 's-mine', text: '내 것, in the cohort', quote: 'small teams learn faster', quoteKo: '작은 팀이 더 빨리 배워요', alsoBy: [{ profileId: 'p-b', name: '학생 B', hue: 200 }] }, { inspirationId: 's-time', text: '', alsoBy: [] }], others: [save('s-b', '학생 B: small teams 같은 생각', '학생 B')] }
     : { ended: false, mine: [], others: [] },
   takeOutOfCohort: async (id: string) => { net.takenOut.push(id); },
   leaveCohort: async (id: string) => { net.left.push(id); },

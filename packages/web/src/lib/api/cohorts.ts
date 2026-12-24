@@ -43,7 +43,7 @@ export async function getWhoElse(inspirationId: string, signal?: AbortSignal): P
   }
 }
 
-export interface ApiCohortMoment { id: string; title: string; speaker: string | null; startsAt: string; endsAt: string }
+export interface ApiCohortMoment { id: string; title: string; speaker: string | null; startsAt: string; endsAt: string; /** the program's recording is in (plan F3) */ recording?: boolean }
 
 /** The cohort's schedule, in order. */
 export async function listCohortMoments(groupId: string, signal?: AbortSignal): Promise<ApiCohortMoment[]> {
@@ -70,11 +70,26 @@ export async function listCohortSaves(groupId: string, momentId: string, signal?
   return (await getJson<{ saves: ApiCohortSave[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/field?moment=${encodeURIComponent(momentId)}`), "Could not read the cohort", signal)).saves;
 }
 
-export interface ApiCohortAfter { ended: boolean; mine: Array<{ inspirationId: string; text: string; alsoBy: ApiWhoElsePerson[] }>; others: ApiCohortSave[] }
+export interface ApiCohortAfter { ended: boolean; mine: Array<{ inspirationId: string; text: string; /** what the speaker was saying, as spoken and in Korean; mine alone */ quote?: string | null; quoteKo?: string | null; alsoBy: ApiWhoElsePerson[] }>; others: ApiCohortSave[] }
 
 /** After a talk: my marks with who else kept the same, and the classmates' saves under it. */
 export async function readCohortAfter(groupId: string, momentId: string, signal?: AbortSignal): Promise<ApiCohortAfter> {
   return getJson<ApiCohortAfter>(apiPath(`/groups/${encodeURIComponent(groupId)}/moments/${encodeURIComponent(momentId)}/after`), "Could not read the talk", signal);
+}
+
+const recordingPath = (groupId: string, momentId: string) => apiPath(`/groups/${encodeURIComponent(groupId)}/moments/${encodeURIComponent(momentId)}/recording`);
+
+/** The organizer's one recording of a talk (plan F3), as `lib/talk-sound` made it. The speaker has agreed. */
+export async function uploadTalkRecording(groupId: string, momentId: string, sound: { wav: Blob; seconds: number }, startedAt: string): Promise<void> {
+  const ticket = await postJson<{ uploadUrl: string; headers: Record<string, string> }>(recordingPath(groupId, momentId), { startedAt, seconds: sound.seconds, speakerSaidYes: true }, "Could not send the recording");
+  const sent = await fetch(ticket.uploadUrl, { method: "PUT", headers: ticket.headers, body: sound.wav });
+  if (!sent.ok) throw new Error("Could not send the recording");
+  await postJson(`${recordingPath(groupId, momentId)}/arrived`, {}, "Could not send the recording");
+}
+
+/** The speaker changed their mind: the sound and every quote made from it go. */
+export function takeDownTalkRecording(groupId: string, momentId: string): Promise<void> {
+  return requestVoid(recordingPath(groupId, momentId), "DELETE", undefined, "Could not take the recording down");
 }
 
 /** Take one of my saves out of the cohort; it stays mine. Works with the flag off. */

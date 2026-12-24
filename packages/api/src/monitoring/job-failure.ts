@@ -20,6 +20,7 @@ const jobLabels = {
   react_to_save: 'Say one line back to a save',
   write_week_reading: "Read a student's week back to them",
   write_tonight_line: "Say one line back about a student's day",
+  quote_marks: "Find what a speaker was saying when a student marked a line",
   write_pod_steps: "Write each new pod one small thing to make together",
 } satisfies Record<BackgroundJobType, string>;
 
