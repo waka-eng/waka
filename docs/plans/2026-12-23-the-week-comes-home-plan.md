@@ -449,6 +449,13 @@ and consent status without a database query.
   an image, and put the save in the key holder's cohort. Widen the allow-list
   for exactly what is missing. Ship an iOS Shortcut "Save to WAKA" file and a
   Korean install page reachable from the client.
+  *As built (2026-12-24).* The existing key was not widened: every MCP key
+  already on a disk would have gained the power to place saves in a cohort. A
+  third kind, `share` (`waka_share_`, migration 0123), reaches
+  `POST /api/share-door` alone, one request whose body is the picture or the
+  words. Install page `/share-setup`, hidden until the Shortcut's link is in
+  `lib/share-shortcut.ts`. The Shortcut itself is built by hand on an Apple
+  device: `docs/operations/share-shortcut.md`. The gate is open until then.
 - *Share Extension second*, mobile plan M4.2–M4.4, only once the founder has
   registered signing. This part needs Xcode and a physical phone and is run by
   the founder's local agent.

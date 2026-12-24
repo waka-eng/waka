@@ -38,16 +38,24 @@ export const KEEPER_KEY_PREFIX = "waka_keeper_";
 /** Disjoint from the legacy prefix: pre-capability auth must reject, not widen. */
 export const READ_ONLY_KEEPER_KEY_PREFIX = "waka_readonly_";
 
+/** The phone's share sheet (plan G2): it can send one thing in and read nothing. Its
+ * own prefix, so auth older than it refuses the key instead of widening it. */
+export const SHARE_KEEPER_KEY_PREFIX = "waka_share_";
+
+export type KeeperKeyAccess = "read_capture" | "read_only" | "share";
+const prefixOf = (access: KeeperKeyAccess): string =>
+  access === "read_only" ? READ_ONLY_KEEPER_KEY_PREFIX : access === "share" ? SHARE_KEEPER_KEY_PREFIX : KEEPER_KEY_PREFIX;
+
 /** Same display budget as an agent key; a list needs no more to tell keys apart. */
 export const KEEPER_KEY_DISPLAY_CHARS = AGENT_KEY_DISPLAY_CHARS;
 
-export async function mintKeeperKey(access: "read_capture" | "read_only" = "read_capture"): Promise<MintedAgentKey> {
-  return mintStandingKey(access === "read_only" ? READ_ONLY_KEEPER_KEY_PREFIX : KEEPER_KEY_PREFIX);
+export async function mintKeeperKey(access: KeeperKeyAccess = "read_capture"): Promise<MintedAgentKey> {
+  return mintStandingKey(prefixOf(access));
 }
 
 /** Is this bearer credential shaped like a keeper key at all? */
 export function looksLikeKeeperKey(token: string): boolean {
-  return token.startsWith(KEEPER_KEY_PREFIX) || token.startsWith(READ_ONLY_KEEPER_KEY_PREFIX);
+  return [KEEPER_KEY_PREFIX, READ_ONLY_KEEPER_KEY_PREFIX, SHARE_KEEPER_KEY_PREFIX].some((prefix) => token.startsWith(prefix));
 }
 
 /**
@@ -87,7 +95,7 @@ export async function lookupKeeperKeySession(
   if (!row) return null;
   // A hand-edited row cannot convert a rollback-safe key into capture or
   // make a legacy-shaped key appear safe across old auth versions.
-  if ((row.access === "read_only") !== token.startsWith(READ_ONLY_KEEPER_KEY_PREFIX)) return null;
+  if (!token.startsWith(prefixOf(row.access))) return null;
 
   void db
     .update(keeperKeys)

@@ -1155,3 +1155,10 @@ The bar is zero lost and every save acknowledged in under 3 s. Both runs meet it
 A save deleted while a writer is running is also caught now: the row is written only if every save it cites is still there.
 
 **Measured:** `tonight-line.db.test.ts`, 8 of 8, isolation checked on the writer's input and on the SQL. Korean and mixed-language saves.
+
+### 2026-12-24 — G2: the share door, up to the part that needs an iPhone
+
+**Built:** a key for the phone that can send one thing in and read nothing; the address it sends to; a Korean and English install page.
+**Decision:** the plan said to widen the existing key. Not done: MCP keys already in config files would have gained the power to show classmates a save. A third, narrower key instead.
+**Measured:** `share-door.db.test.ts` 10 of 10, with the real key check. The share key was refused on every other route tried. Pressed twice is one save.
+**Not done:** the Shortcut (Apple's app only; ten minutes, `docs/operations/share-shortcut.md`), so the phase's gate, a screenshot on a physical iPhone, has not been run.

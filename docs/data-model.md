@@ -223,6 +223,14 @@ is enforced twice, deliberately: a positive route allowlist at the
 of the access matrix underneath — a standing credential in a config file
 on disk must not be the account's admin, however it is presented.
 
+A third capability, `share` (goal `the-week-comes-home`, plan G2, 2026-12-24),
+is narrower than both: a `waka_share_` + 48-hex key held by the phone's share
+sheet reaches `POST /api/share-door` and nothing else. It sends one picture or
+some words in as a private save of its holder, and puts that one save in the
+holder's cohort only when that request says so. It reads nothing. The existing
+kinds were deliberately not widened: a key in an MCP config file must not gain
+the power to show classmates a save. It can be made only while cohorts are on.
+
 A keeper key can identify and verify its own binding through
 `GET /api/auth/me`, `GET /api/profiles` (self only) and
 `POST /api/auth/cli/verify` (matching profile only). These exact endpoints

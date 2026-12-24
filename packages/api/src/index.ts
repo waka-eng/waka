@@ -59,6 +59,7 @@ import { createReadingRoute } from "./routes/reading.js";
 import { createWeatherMarkdownRoute, createWeatherRoute } from "./routes/weather.js";
 import { sessionsRoutes } from "./routes/sessions.js";
 import { publicProfileRoutes } from "./routes/public-profiles.js";
+import { createShareDoorRoutes } from "./routes/share-door.js";
 import { signalsRoutes } from "./routes/signals.js";
 import { createClaimsRoutes } from "./routes/claims.js";
 import { createHarvestRoutes } from "./routes/harvest.js";
@@ -103,7 +104,7 @@ app.use("*", async (c, next) => {
   await next();
   /* A save that could not be kept is named apart from any other failure: it
      is the one a person loses something to. */
-  if (c.res.status >= 500) recordOperationalFault(c.req.method === 'POST' && c.req.path === '/api/inspirations' ? 'save_failed' : 'api_5xx');
+  if (c.res.status >= 500) recordOperationalFault(c.req.method === 'POST' && (c.req.path === '/api/inspirations' || c.req.path === '/api/share-door') ? 'save_failed' : 'api_5xx');
   c.header("Cache-Control", "no-store, private");
   c.header("Vary", "Authorization, Cookie, Origin");
 });
@@ -158,6 +159,7 @@ app.route("/api/admin/background-jobs", adminBackgroundJobsRoutes);
 app.route("/api/inspirations", createCohortPlacementRoutes());
 app.route("/api/groups", createCohortRoutes());
 app.route("/api/notes", createNoteRoutes());
+app.route("/api/share-door", createShareDoorRoutes());
 
 // Layer 1 — capture, edit, delete, and search the raw archive.
 app.route("/api/inspirations", inspirationsRoutes);

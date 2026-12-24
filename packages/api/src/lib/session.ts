@@ -124,7 +124,7 @@ export interface AuthenticatedSession {
    */
   keyScoped?: true;
   /** Only keeper-key lookup supplies this database-backed capability. */
-  keeperAccess?: "read_capture" | "read_only";
+  keeperAccess?: "read_capture" | "read_only" | "share";
   /**
    * A FIRST VISIT NOT YET KEPT (`accounts.guest_expires_at`). Such a session
    * may save, hear the reaction, and keep, and nothing else: the positive
