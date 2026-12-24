@@ -1122,3 +1122,21 @@ B (#664) and D (#668) each added a migration 0112. The stack above D already run
 
 B's `pod_meetings` depends only on 0111. So B now carries the whole stack, and its migration was regenerated after 0118 as 0119 with a fresh timestamp. **B merges last.**
 
+
+### 2026-12-24 — Phase H: 150 at once
+
+**H1, the burst** (`pnpm e2e:cohort-burst`): 150 students, one save with a picture each, through the phone's own four steps (upload address, picture, save, placement). Local API process, local Postgres, the object-store stub, and the queue's drain off, so no model was reached.
+
+| | spread over 20 s | all in the same instant |
+| --- | --- | --- |
+| kept / pictures / in the cohort / queued to be read | 150 / 150 / 150 / 150 | 150 / 150 / 150 / 150 |
+| save acknowledged: half / 95% / slowest | 28 / 38 / 61 ms | 1125 / 1489 / 1529 ms |
+| press to in the cohort: half / slowest | 48 / 151 ms | 2431 / 2506 ms |
+
+The bar is zero lost and every save acknowledged in under 3 s. Both runs meet it **on this machine**. The plan asks for this on dev; it was not run there, because 150 saves queue 600 real jobs. Lambda's and Neon's limits are therefore still unmeasured. **H1 is not closed until that run.**
+
+**H2, ceilings:** `cohort_model_spend` (migration 0120) holds what each job cost, per cohort, month and account. At a ceiling the queue holds model work and looks again within the hour; no save is refused. The numbers in the code, $1 an account and $35 a cohort, are **proposed**: ruling 4 replaces them. Model calls made outside the queue are not charged.
+
+**H3, alerts:** four codes on the existing fault series and alarm: `save_failed`, `queue_late`, `cohort_spend_half`, `cohort_spend_most`. No new AWS resource. None has been fired on purpose; that needs its own approval.
+
+**H4, runbook:** `docs/operations/the-week-runbook.md`. The two names in it are for the founder to fill in.

@@ -1,0 +1,82 @@
+# The week: one page
+
+For the January cohort (goal `the-week-comes-home`, task H4). Students' words
+are never opened to diagnose anything: every check below reads counts, codes
+or the student's own phone.
+
+**Two roles, named before the first talk.** The *organizer* is in the room and
+speaks to students. The *operator* has the AWS console and Discord open. One
+person can be both, except during a talk.
+
+| Role | Name | Reach them at |
+| --- | --- | --- |
+| Organizer | | |
+| Operator | | |
+
+## Before the week
+
+- [ ] Rulings 1–4 and 7 in the plan read **Confirmed**.
+- [ ] The two model ceilings are the founder's numbers: `COHORT_MODEL_CEILING_USD`
+      in `packages/api/src/lib/model-budget.ts`. Until then they are proposals.
+- [ ] `WAKA_COHORTS=1` and the organizer's address are set for the stage students use, and deployed.
+      `sst.config.ts` passes neither to the API or the worker today, on purpose: turning the cohort on is a reviewed change.
+- [ ] `pnpm e2e:cohort-burst` passes on the commit that is deployed.
+- [ ] The week's schedule is in the console, in Seoul time.
+- [ ] Each speaker has said yes or no to being recorded.
+- [ ] One phone has joined with the real link, saved a screenshot, and seen it in the cohort.
+
+## During each moment
+
+| When | Organizer | Operator |
+| --- | --- | --- |
+| 10 minutes before | Save something on their own phone. If it is not kept in 5 seconds, use the fallback now. | Production alarms are all OK. |
+| The first talk | Put the join link on the screen. Watch the roster, not the room's phones. | |
+| The last 5 minutes | Say "keep one thing". This is when everyone saves at once. | Watch Discord. |
+| Each evening | Start one round of meetings in the console. | Read the day's fault codes (below). |
+
+## What an alert means
+
+All of these arrive in Discord as *ApplicationFault*. The `code` field in the
+API or worker log says which.
+
+| Code | What happened | What to do |
+| --- | --- | --- |
+| `save_failed` | The server could not keep a save. The phone still holds it and sends it again. | Two in five minutes: use the fallback. |
+| `queue_late` | Work waited more than ten minutes before anyone took it. Saves are safe; readings are late. | Say "it will answer later". See `queue-recovery.md`. |
+| `cohort_spend_half`, `cohort_spend_most` | The cohort has used 50% or 80% of its month. | At 80%, decide: raise the ceiling, or let readings wait. |
+| `provider_failure` | The model provider refused or did not answer. | Nothing in the room. It retries. |
+| `api_5xx` | Another request failed. | Look at the route in the log. |
+
+At a ceiling **every save is still kept**. WAKA only stops answering, and looks
+again every hour. Raising a ceiling is a change to the file above and a deploy.
+Costs are counted per finished job, so a worker that dies midway is not counted.
+
+**What no alert will tell you.** A phone that never reaches the server (venue
+wifi) is invisible to us, and so is a queue no worker is looking at. That is
+why the organizer saves on their own phone before every moment.
+
+## The fallback
+
+Say this, in Korean, as soon as saving is in doubt:
+
+> 지금은 WAKA 말고 휴대폰 카메라로 찍어 두세요. 오늘 저녁에 한 번에 옮길 수 있어요.
+
+*Use your phone's camera for now instead of WAKA. You can move it all across this evening.*
+
+1. Students screenshot and photograph as they normally would.
+2. In the evening each opens `/week`, presses 사진, chooses the day's pictures,
+   and saves: one press, one save per picture.
+3. A save already marked as waiting on a phone needs nothing. It is sent when
+   the phone is back online and WAKA is open.
+
+## If something private was shown
+
+Turn `WAKA_COHORTS` off and deploy. The cohort closes for everyone; every
+student keeps their own saves, and can still leave or take a save out. Then
+find out what happened.
+
+## After
+
+- Day 3: students are asked to read their week.
+- By day 10: propose pods, review each, approve.
+- Paste `cohort-baseline.ts --mission <cohort id>` into the goal's Log.

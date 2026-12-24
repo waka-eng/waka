@@ -1,5 +1,6 @@
 import {emitOperationalMetric} from './operational-metrics.js';
 import {recordOperationalFault} from './operational-fault.js';
+import {noteModelCost} from './model-spend-meter.js';
 import anthropicProfile from '../../../../infra/anthropic-model.json';
 const operations:Record<string,string>={
   'conversation reply':'conversation','signal extraction':'signal_extraction','signal match judgement':'signal_match',
@@ -22,6 +23,7 @@ export function recordModelUsage(provider:'openrouter'|'gemini'|'openai'|'anthro
   const raw=provider==='gemini'?data.usageMetadata:data.usage;
   const usage=raw&&typeof raw==='object'?raw as Record<string,unknown>:{};
   const cost=provider==='openrouter'?numeric(usage.cost):null;
+  noteModelCost(cost,outcome);
   const input=numeric(provider==='gemini'?usage.promptTokenCount:(usage.prompt_tokens??usage.input_tokens));
   const output=numeric(provider==='gemini'?usage.candidatesTokenCount:(usage.completion_tokens??usage.output_tokens));
   if (provider === 'anthropic') {
