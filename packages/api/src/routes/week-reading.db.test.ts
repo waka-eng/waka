@@ -192,7 +192,7 @@ it('one answer per reading, on the server; knew / new only after True or Partly;
   const totals = await (await appFor(organizer).request(`/api/groups/${cohort.id}/reading-totals`)).json();
   /* Jimin kept eight; Ben one: only Jimin counts */
   /* 8 + 1 typed saves, Ben's 1, and a photo nobody could read: 11 saves, 10 read */
-  expect(totals).toEqual({ minSaves: 8, students: 2, saves: 11, readSaves: 10, days: 1, keepers: 1, read: 1, answered: 1, true: 0, partly: 1, notTrue: 0, knew: 0, new: 1 });
+  expect(totals).toEqual({ eveningsRead: 0, eveningsSaid: 0, eveningsTrue: 0, eveningsPartly: 0, eveningsNotTrue: 0, minSaves: 8, students: 2, saves: 11, readSaves: 10, days: 1, keepers: 1, read: 1, answered: 1, true: 0, partly: 1, notTrue: 0, knew: 0, new: 1 });
   expect(JSON.stringify(totals)).not.toContain('Jimin');
   expect((await appFor(jimin).request(`/api/groups/${cohort.id}/reading-totals`)).status).toBe(404);
 });
