@@ -60,6 +60,7 @@ export const backgroundJobTypeValues = [
   "react_to_save",
   "write_week_reading",
   "write_pod_steps",
+  "write_tonight_line",
 ] as const;
 export type BackgroundJobType = (typeof backgroundJobTypeValues)[number];
 export const backgroundJobTypeEnum = pgEnum("background_job_type", backgroundJobTypeValues);

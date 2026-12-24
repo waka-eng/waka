@@ -331,6 +331,14 @@ timezone, only if they kept something that day. Reuse the reaction-line gates
 (`save-reaction-gates.ts`) and the specificity check; silence is a valid
 output. Korean and mixed-language fixtures.
 
+*As built, F1 (2026-12-24).* `tonight-line.ts`, table `tonight_lines`
+(migration 0121). A save asks for its evening: 21:00 on the cohort's clock, so
+a save at 23:00 is read the next evening. The creature's gates plus two of the
+reading judge's checks (one save said over again; a name or number no save
+holds). One second ask, then silence, which is recorded so the evening never
+runs twice. The trace holds ids and codes, never words. Not run against a live
+model.
+
 **F2. The week.** Within three days of the cohort's end date. Reuse the reader,
 harness and reviewer; do not write a new writer.
 

@@ -29,7 +29,7 @@ import {
   parsePrincipleGrounding,
   buildPrincipleRelationRequest,
   buildReflectionQuestionRequest,
-  buildHunchRequest, buildWeekReadingRequest, buildPodStepRequest, parsePodStep,
+  buildHunchRequest, buildWeekReadingRequest, buildPodStepRequest, parsePodStep, buildTonightLineRequest, parseTonightLine,
   parseHunch,
   buildSaveReactionRequest,
   parseSaveReaction,
@@ -196,6 +196,12 @@ export function createOpenRouterModelProvider(): ModelProvider {
       const payload = await callOpenRouter(topOfMindRequest(buildPodStepRequest(input), 'WAKA_MODEL_SYNTHESIZE', 'hunch'), "hunch");
       if (payload === null || payload === MODEL_DECLINED) throw new ModelDidNotAnswerError("pod step");
       return parsePodStep(payload, input);
+    },
+    async writeTonightLine(input) {
+      // Tonight's line: the creature's line after a save, over a day; same route.
+      const payload = await ask(() => buildTonightLineRequest(input), "tonight line", "WAKA_MODEL_REFLECT", "tonight_line");
+      if (payload === null || payload === MODEL_DECLINED) throw new ModelDidNotAnswerError("tonight line");
+      return parseTonightLine(payload);
     },
     async reactToSave(input) {
       const payload = await ask(() => buildSaveReactionRequest(input), "save reaction", "WAKA_MODEL_REFLECT", "save_reaction");

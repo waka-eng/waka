@@ -10,12 +10,14 @@
  *     Yes, Partly or Not me first; after a Yes or a Partly, whether it was
  *     known or new (ruling 5, D1). One answer per reading, on the server, so
  *     outcome 1 is countable per cohort; pressing again replaces it.
- * Tonight's line (task F) and the week join this stream when they exist.
+ *   · tonight's line (plan F1): one line about the day, written in the
+ *     evening from that day's saves, answered the same way. An evening with
+ *     nothing to say leaves the line before it.
  * Nothing is drawn for a part with nothing to say.
  */
 import { useEffect, useState } from "react";
 
-import { answerWeekReading, askWeekReading, readWeekReading, type ApiWeekReading, type ApiWeekVerdict } from "../lib/api/cohorts";
+import { answerTonightLine, answerWeekReading, askWeekReading, readTonightLine, readWeekReading, type ApiTonightLine, type ApiWeekReading, type ApiWeekVerdict } from "../lib/api/cohorts";
 import { t, type SupportedLocale } from "../lib/i18n";
 import type { ProfileStorageScope } from "../lib/profile-storage";
 import { textLang } from "../lib/text-lang";
@@ -29,6 +31,7 @@ const WEEK_READING_LOOKS = 20;
 export function BackToYou({ scope, locale, lastSaveId, cohortId }: { scope: ProfileStorageScope; locale: SupportedLocale; lastSaveId: string | null; cohortId: string | null }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const [reading, setReading] = useState<ApiWeekReading | null>(null);
+  const [tonight, setTonight] = useState<ApiTonightLine | null>(null);
   const [ask, setAsk] = useState<Ask>("idle");
 
   useEffect(() => {
@@ -37,6 +40,9 @@ export function BackToYou({ scope, locale, lastSaveId, cohortId }: { scope: Prof
     void readWeekReading(cohortId, controller.signal)
       .then((found) => { if (!controller.signal.aborted) setReading(found); })
       .catch(() => { if (!controller.signal.aborted) setReading(null); });
+    void readTonightLine(cohortId, controller.signal)
+      .then((found) => { if (!controller.signal.aborted) setTonight(found); })
+      .catch(() => { if (!controller.signal.aborted) setTonight(null); });
     return () => controller.abort();
   }, [cohortId, scope.profileId]);
 
@@ -58,37 +64,30 @@ export function BackToYou({ scope, locale, lastSaveId, cohortId }: { scope: Prof
       setAsk("unavailable");
     } catch { setAsk("idle"); /* pressing again is the retry */ }
   };
-  const answer = async (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null = null) => {
+  const answer = async (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null) => {
     if (!cohortId || !reading) return;
     try { setReading(await answerWeekReading(cohortId, reading.id, verdict, novelty)); }
     catch { /* the reading stays; pressing again is the retry */ }
   };
+  const answerTonight = async (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null) => {
+    if (!cohortId || !tonight) return;
+    try { setTonight(await answerTonightLine(cohortId, tonight.id, verdict, novelty)); }
+    catch { /* the line stays; pressing again is the retry */ }
+  };
 
-  const verdict = reading?.verdict ?? null;
   return (
     <div className="waka-back-to-you" data-back-to-you>
       {lastSaveId ? <SaveBecame id={lastSaveId} profileId={scope.profileId} locale={locale} /> : null}
+      {tonight ? (
+        <section className="waka-back-reading" data-tonight aria-label={say("backTonightLabel")}>
+          <Said said={tonight} locale={locale} onAnswer={(verdict, novelty) => void answerTonight(verdict, novelty)} />
+        </section>
+      ) : null}
       {cohortId ? (
         <section className="waka-back-reading" data-reading aria-label={say("backWeekLabel")} aria-busy={ask === "reading"}>
           {reading ? (
             <>
-              <p className="waka-back-reading-line" lang={textLang(reading.body)}>{reading.body}</p>
-              {reading.saves.length ? (
-                <ul className="waka-back-reading-saves" aria-label={say("backWeekFrom")} data-reading-saves>
-                  {reading.saves.map((save) => <li key={save.id} lang={textLang(save.text)}>{save.text}</li>)}
-                </ul>
-              ) : null}
-              <div className="waka-back-reading-row">
-                <button type="button" className="waka-back-act" data-act="yes" aria-pressed={verdict === "true"} onClick={() => void answer("true")}>{say("worldClaimTrue")}</button>
-                <button type="button" className="waka-back-act" data-act="partly" aria-pressed={verdict === "partly"} onClick={() => void answer("partly")}>{say("backPartly")}</button>
-                <button type="button" className="waka-back-act" data-act="not-me" aria-pressed={verdict === "not_true"} onClick={() => void answer("not_true")}>{say("backNotMe")}</button>
-              </div>
-              {verdict === "true" || verdict === "partly" ? (
-                <div className="waka-back-reading-row">
-                  <button type="button" className="waka-back-act" data-act="knew" aria-pressed={reading.novelty === "knew"} onClick={() => void answer(verdict, "knew")}>{say("backKnew")}</button>
-                  <button type="button" className="waka-back-act" data-act="new" aria-pressed={reading.novelty === "new"} onClick={() => void answer(verdict, "new")}>{say("backNew")}</button>
-                </div>
-              ) : null}
+              <Said said={reading} locale={locale} onAnswer={(verdict, novelty) => void answer(verdict, novelty)} />
               {reading.newer ? <button type="button" className="waka-back-act" data-act="read-again" onClick={() => void read()}>{say("backWeekAgain")}</button> : null}
             </>
           ) : (
@@ -99,5 +98,32 @@ export function BackToYou({ scope, locale, lastSaveId, cohortId }: { scope: Prof
         </section>
       ) : null}
     </div>
+  );
+}
+
+/** A line about the student, the saves it rests on, and their answer to it. */
+function Said({ said, locale, onAnswer }: { said: Pick<ApiWeekReading, "body" | "saves" | "verdict" | "novelty">; locale: SupportedLocale; onAnswer: (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null) => void }) {
+  const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  const { verdict, novelty } = said;
+  return (
+    <>
+      <p className="waka-back-reading-line" lang={textLang(said.body)}>{said.body}</p>
+      {said.saves.length ? (
+        <ul className="waka-back-reading-saves" aria-label={say("backWeekFrom")} data-reading-saves>
+          {said.saves.map((save) => <li key={save.id} lang={textLang(save.text)}>{save.text}</li>)}
+        </ul>
+      ) : null}
+      <div className="waka-back-reading-row">
+        <button type="button" className="waka-back-act" data-act="yes" aria-pressed={verdict === "true"} onClick={() => onAnswer("true", null)}>{say("worldClaimTrue")}</button>
+        <button type="button" className="waka-back-act" data-act="partly" aria-pressed={verdict === "partly"} onClick={() => onAnswer("partly", null)}>{say("backPartly")}</button>
+        <button type="button" className="waka-back-act" data-act="not-me" aria-pressed={verdict === "not_true"} onClick={() => onAnswer("not_true", null)}>{say("backNotMe")}</button>
+      </div>
+      {verdict === "true" || verdict === "partly" ? (
+        <div className="waka-back-reading-row">
+          <button type="button" className="waka-back-act" data-act="knew" aria-pressed={novelty === "knew"} onClick={() => onAnswer(verdict, "knew")}>{say("backKnew")}</button>
+          <button type="button" className="waka-back-act" data-act="new" aria-pressed={novelty === "new"} onClick={() => onAnswer(verdict, "new")}>{say("backNew")}</button>
+        </div>
+      ) : null}
+    </>
   );
 }

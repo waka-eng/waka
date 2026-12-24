@@ -19,6 +19,7 @@ const jobLabels = {
   match_introductions: 'Look for an introduction between two consenting people',
   react_to_save: 'Say one line back to a save',
   write_week_reading: "Read a student's week back to them",
+  write_tonight_line: "Say one line back about a student's day",
   write_pod_steps: "Write each new pod one small thing to make together",
 } satisfies Record<BackgroundJobType, string>;
 

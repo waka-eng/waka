@@ -29,12 +29,14 @@ import {
   type InspirationVisibility,
 } from "../db/index.js";
 import { getDb } from "../lib/db.js";
+import { cohortsAvailable } from "../lib/cohorts.js";
 import type { AuthEnv } from "../lib/middleware.js";
+import { recordOperationalFault } from "../lib/operational-fault.js";
 import type { AuthenticatedSession } from "../lib/session.js";
 import { standingKey } from "../lib/mcp-reads.js";
 import { validationDetails } from "../lib/validation.js";
 import { requestSignalDerivation } from "../lib/inspiration-derivation-requests.js";
-import { enqueueEnrichAttachment, enqueueHunchAfterSave, enqueueSaveReaction, wakeCommittedBackgroundJobs } from "../lib/queue.js";
+import { enqueueEnrichAttachment, enqueueHunchAfterSave, enqueueSaveReaction, enqueueTonightLine, wakeCommittedBackgroundJobs } from "../lib/queue.js";
 import { assertAttachmentKeysUnused, prepareInspirationAttachments, InspirationAttachmentError, type AttachmentHead } from '../lib/inspiration-attachments.js';
 import { attachmentSelection, serializeAttachment } from './attachments.js';
 import { inspirationSaveFailure, parseInspirationSaveRequestId, runInspirationSave } from '../lib/inspiration-save-requests.js';
@@ -322,6 +324,11 @@ export function registerCaptureRoutes(
       throw err;
     }
 
+    /* Tonight's line (goal the-week-comes-home, F1). After the commit and on
+       its own: it can never cost anyone a save. */
+    if (cohortsAvailable()) {
+      try { await enqueueTonightLine(target.profileId); } catch { recordOperationalFault('maintenance'); }
+    }
     await wakeCommittedBackgroundJobs();
 
     return c.json({ ...persisted.response, ...(persisted.saveRequest ? { saveRequest: persisted.saveRequest } : {}) }, persisted.replayed ? 200 : 201);

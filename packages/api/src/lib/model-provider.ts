@@ -622,6 +622,22 @@ export interface HunchInput {
   kin?: Array<{ statement: string; saveIds: string[] }>;
 }
 /** THE POD'S STEP (plan F5): the members' cohort saves, each with whose it is. */
+/** One line back about a student's day (`tonight-line.ts`). */
+export interface TonightLineInput {
+  preferredLocale: SupportedLocale;
+  /** Their own saves of that day, newest first, as plain labelled material. */
+  saves: Array<{ id: string; material: string }>;
+  /** The check the first line failed, on the one second ask: a code only. */
+  refused?: string;
+}
+export interface TonightLineResult {
+  /** Empty when there is nothing true and specific to say. */
+  line: string;
+  /** One to four words copied exactly from a cited save. */
+  anchor: string;
+  inspirationIds: string[];
+}
+
 export interface PodStepInput {
   preferredLocale: SupportedLocale;
   /** The pod's members, by an opaque key (`m1`, `m2`, ...): never a name. */
@@ -749,6 +765,8 @@ export interface ModelProvider {
   /** The week's reading over all of a student's week saves (`week-reading.ts`).
    * Optional: without it the hunch writer is given the whole week instead. */
   writeWeekReading?(input: HunchInput): Promise<HunchResult>;
+  /** One line about a student's day, or none. Optional: without it no evening is read. */
+  writeTonightLine?(input: TonightLineInput): Promise<TonightLineResult>;
   /** One small thing a pod makes together (`pod-steps.ts`). Optional: without it no step is written. */
   writePodStep?(input: PodStepInput): Promise<PodStepResult>;
   /** Optional so a provider without it leaves the bubble at "Saved". */

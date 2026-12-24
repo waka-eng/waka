@@ -116,6 +116,7 @@ const REGISTER: Record<string, string> = {
   answerPodStep: "RULED: the pod's one answer; pressing the other one changes it, and the step goes with any member who leaves (plan F5)",
   writePodSteps: "RULED: the organizer's; a pod that has a step keeps it, and it goes when any member leaves or erases their account (plan F5)",
   askWeekReading: "RULED: asked for by the student, only about themselves; a newer one replaces it on screen, and leaving the cohort or erasing the account removes every reading (plan F2)",
+  answerTonightLine: "RULED: one answer per evening's line, the student's own; pressing another answer replaces it (plan F1)",
   answerWeekReading: "RULED: one answer per reading, the student's own; pressing another answer replaces it (plan F2)",
   decidePodProposal: "RULED: an approved pod's way back is each member's own: leaving the cohort leaves its pods, and erasing the account does the same; a rejected proposal is gone, and asking again proposes afresh",
   joinCohort: "RULED: the way back is leaving (POST /api/groups/:id/leave), which removes the seat, withdraws the consent and takes every save out of the cohort; erasing the account does the same. The phone surface's Leave is in the cohort place (`CohortPlace`, task E4 of `the-week-comes-home`)",
