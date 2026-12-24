@@ -2204,6 +2204,70 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 }
 .waka-became-theme { color: var(--muted); }
 .waka-became-theme--active { color: var(--ink); text-shadow: var(--glow-quiet); }
+/* Who else kept this (task D3): each classmate's name in their own light. */
+.waka-who-else { display: flex; flex-wrap: wrap; gap: var(--sp-6) var(--sp-16); }
+.waka-who-else-name { color: var(--ink-soft); text-shadow: 0 0 12px hsl(var(--who-hue) 70% 60% / 0.55); }
+
+/* The week, on a phone (task E1): one column, the field first. */
+.waka-phone-week { box-sizing: border-box; max-width: 560px; margin: 0 auto; padding: var(--sp-24) var(--sp-16) calc(var(--sp-44) + env(safe-area-inset-bottom)); display: grid; gap: var(--sp-16); }
+.waka-phone-week-field { min-height: 30vh; resize: vertical; }
+.waka-phone-week-row { display: flex; gap: var(--sp-16); }
+.waka-phone-week-pick { all: unset; color: var(--ink-soft); cursor: pointer; }
+.waka-phone-week-pick[aria-pressed="true"] { color: var(--ink); text-shadow: var(--glow-quiet); }
+.waka-phone-week-pick:focus-within, .waka-phone-week-pick:hover { color: var(--ink); text-shadow: var(--glow-quiet); }
+.waka-phone-week-moment { all: unset; cursor: pointer; color: var(--muted); }
+.waka-phone-week-moment[aria-pressed="true"] { color: var(--ink); text-shadow: var(--glow-quiet); }
+.waka-phone-week-toggle { display: flex; align-items: center; gap: var(--sp-6); color: var(--ink-soft); }
+.waka-phone-week-note { margin: 0; color: var(--muted); font-size: var(--t-ui); }
+.waka-moment-note { display: grid; gap: var(--sp-12); }
+.waka-moment-note-field { min-height: 24vh; resize: vertical; }
+.waka-moment-note-row { display: flex; gap: var(--sp-16); }
+.waka-moment-note-act { all: unset; cursor: pointer; color: var(--ink-soft); }
+.waka-moment-note-act:focus-visible, .waka-moment-note-act:hover { color: var(--ink); text-shadow: var(--glow-quiet); }
+.waka-moment-note-quiet { margin: 0; color: var(--muted); font-size: var(--t-ui); }
+.waka-moment-note-lit { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-6); }
+.waka-moment-note-lit > li { color: var(--ink); text-shadow: var(--glow-quiet); }
+.waka-back-to-you { display: grid; gap: var(--sp-24); }
+.waka-back-reading { display: grid; gap: var(--sp-12); }
+.waka-back-reading-line { margin: 0; color: var(--ink); }
+.waka-back-reading-row { display: flex; flex-wrap: wrap; gap: var(--sp-16); }
+.waka-back-act { all: unset; cursor: pointer; color: var(--ink-soft); }
+.waka-back-act:focus-visible, .waka-back-act:hover { color: var(--ink); text-shadow: var(--glow-quiet); }
+/* The week's reading (plan F2): the saves it rests on, quiet; my answer lit. */
+.waka-back-reading-saves { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-6); }
+.waka-back-reading-saves > li { color: var(--muted); font-size: var(--t-ui); }
+.waka-back-act[aria-pressed="true"] { color: var(--ink); text-shadow: var(--glow-quiet); }
+.waka-back-reading-wait { margin: 0; color: var(--muted); font-size: var(--t-ui); }
+.waka-cohort-place { display: grid; gap: var(--sp-24); }
+.waka-cohort-moments { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-12); }
+.waka-cohort-moment { all: unset; cursor: pointer; color: var(--ink-soft); }
+.waka-cohort-moment[aria-expanded="true"] { color: var(--ink); text-shadow: var(--glow-quiet); }
+.waka-cohort-opened { display: grid; gap: var(--sp-16); padding-top: var(--sp-12); }
+.waka-cohort-saves { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-12); }
+.waka-cohort-save-words { margin: 0; color: var(--ink); }
+.waka-cohort-saver { color: var(--muted); font-size: var(--t-ui); }
+/* The pod's step (plan F5): what to make together; the pod's answer is lit. */
+.waka-cohort-pod-step { display: grid; gap: var(--sp-12); padding-top: var(--sp-12); }
+/* Someone to meet (Phase 9): a name, then two presses; mine is lit. */
+.waka-cohort-meetings { display: flex; flex-direction: column; gap: var(--sp-12); list-style: none; margin: 0; padding: 0; }
+.waka-cohort-meeting { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-6) var(--sp-12); }
+.waka-cohort-meet-presses { display: flex; flex-wrap: wrap; gap: var(--sp-6); }
+.waka-cohort-meet-presses [aria-pressed="true"] { color: var(--ink); border-color: currentColor; }
+.waka-week-places { display: flex; gap: var(--sp-16); }
+.waka-week-place { all: unset; cursor: pointer; color: var(--muted); }
+.waka-week-place[aria-pressed="true"] { color: var(--ink); text-shadow: var(--glow-quiet); }
+.waka-console { display: grid; gap: var(--sp-32); max-width: 44rem; margin: 0 auto; padding: var(--sp-24) var(--sp-16); }
+.waka-console-title { margin: 0; color: var(--ink); font-size: var(--t-display); }
+.waka-console-part { display: grid; gap: var(--sp-12); }
+.waka-console-talk { display: grid; gap: var(--sp-6); grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); align-items: center; }
+.waka-console-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-12); }
+.waka-console-row { display: flex; flex-wrap: wrap; gap: var(--sp-12); align-items: baseline; }
+.waka-console-pod { display: grid; gap: var(--sp-12); padding-bottom: var(--sp-16); border-bottom: 1px solid var(--line); }
+.waka-console-counts { margin: 0; display: grid; gap: var(--sp-6); grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); }
+.waka-console-counts > div { display: flex; gap: var(--sp-6); color: var(--ink-soft); }
+.waka-console-counts dd { margin: 0; color: var(--ink); }
+.waka-console-why { display: grid; gap: var(--sp-6); }
+.waka-console-why [data-why-words] { display: flex; flex-wrap: wrap; gap: var(--sp-6) var(--sp-12); margin: 0; color: var(--ink); }
 .waka-became-theme--emerging { opacity: 0.72; }
 
 .waka-over-retry,

@@ -198,8 +198,13 @@ export async function deleteJson<T>(path:string,payload:unknown,fallbackMessage:
   return writeJson<T>('DELETE',path,payload,fallbackMessage,signal);
 }
 
+/** A write that replaces the resource at its address (one note a talk). */
+export async function putJson<T>(path: string, payload: unknown, fallbackMessage: string, signal?: AbortSignal): Promise<T> {
+  return writeJson<T>("PUT", path, payload, fallbackMessage, signal);
+}
+
 export async function writeJson<T>(
-  method: "POST" | "PATCH" | "DELETE",
+  method: "POST" | "PATCH" | "PUT" | "DELETE",
   path: string,
   payload: unknown,
   fallbackMessage: string,
@@ -276,7 +281,7 @@ export async function writeJson<T>(
  */
 export async function requestVoid(
   path: string,
-  method: "POST" | "PATCH" | "DELETE",
+  method: "POST" | "PATCH" | "PUT" | "DELETE",
   payload: unknown,
   fallbackMessage: string,
   signal?: AbortSignal,

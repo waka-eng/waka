@@ -150,3 +150,36 @@ describe('resolveRedirect', () => {
     expect(resolveRedirect(at({ from: '/login', owner: 'account-a' }), 'account-a')).toBe('/');
   });
 });
+
+/* THE DOOR INSIDE KAKAOTALK (goal `the-week-comes-home`, task C). A student
+   sent here by a cohort link, inside KakaoTalk, is told how to reach a real
+   browser BEFORE Google, which KakaoTalk's browser refuses. Nobody else sees
+   it, so it stays unreachable while cohorts are not available. Mixed fixture:
+   the line is Korean and names Google in English. */
+describe('the door inside KakaoTalk', () => {
+  const KAKAO = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148 KAKAOTALK 10.4.5';
+  let agent: PropertyDescriptor | undefined;
+  beforeEach(async () => {
+    const { ApiError } = await import('../src/lib/api');
+    vi.mocked(fetchCurrentViewer).mockRejectedValue(new ApiError({ status: 401, message: 'signed out' }));
+    window.localStorage.setItem('waka.ui.locale', 'ko-KR');
+    agent = Object.getOwnPropertyDescriptor(window.navigator, 'userAgent');
+    Object.defineProperty(window.navigator, 'userAgent', { value: KAKAO, configurable: true });
+  });
+  afterEach(() => {
+    if (agent) Object.defineProperty(window.navigator, 'userAgent', agent); else delete (window.navigator as { userAgent?: string }).userAgent;
+  });
+  const order = () => [...host.querySelectorAll('[data-kakao-hint], [data-google-return]')].map((node) => node.hasAttribute('data-kakao-hint') ? 'kakao' : 'google');
+
+  it('from a cohort link: the browser line comes before Google, and Google returns to the link', async () => {
+    await mountAt(`/login?signup=1&returnTo=${encodeURIComponent('/join/ABCD2345')}`);
+    expect(order()).toEqual(['kakao', 'google']);
+    expect(host.querySelector('[data-kakao-hint]')?.textContent).toContain('Google 로그인');
+    expect(googleReturn()).toBe('/join/ABCD2345');
+  });
+
+  it('from anywhere else: no line', async () => {
+    await mountAt('/login');
+    expect(order()).toEqual(['google']);
+  });
+});

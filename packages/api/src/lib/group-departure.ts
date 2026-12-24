@@ -11,12 +11,20 @@
  *   - LIVE HANDS ARE WITHDRAWN: their open proposals, and their stances on
  *     anyone's open proposals; settled ones stay as the group's history.
  *   - NO GROUP IS LEFT WITHOUT AN OWNER: ownership passes to the
- *     longest-standing member who is staying.
+ *     longest-standing member who is staying. EXCEPT a cohort or a pod
+ *     (goal `the-week-comes-home`): there the owner is the program's
+ *     organizer, who sees the roster and consent status, so a student is
+ *     never promoted into that seat by someone else's departure. The cohort
+ *     waits for the founder to name a new organizer.
+ *   - THEIR COHORT SAVES GO: every `group_inspirations` row of theirs, and
+ *     their consent is marked withdrawn (the row itself goes with the
+ *     profile on erasure).
  *   - The signals they shared into groups, and the seats, go.
  */
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { dropPodSteps } from './pod-steps.js';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 
-import { groupMembers, groupMembershipEvents, groupTopOfMindAffirmations, groupTopOfMindProposals, signalShares } from '../db/index.js';
+import { groupConsents, groupInspirations, groupMembers, groupMembershipEvents, groups, groupTopOfMindAffirmations, groupTopOfMindProposals, signalShares } from '../db/index.js';
 import type { getDb } from './db.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -26,6 +34,9 @@ export async function leaveEveryGroup(tx: Tx, profileIds: string[]): Promise<voi
   if (!profileIds.length) return;
   const seats = await tx.select({ id: groupMembers.id, groupId: groupMembers.groupId, profileId: groupMembers.profileId, role: groupMembers.role })
     .from(groupMembers).where(inArray(groupMembers.profileId, profileIds));
+  await tx.delete(groupInspirations).where(inArray(groupInspirations.profileId, profileIds));
+  await tx.update(groupConsents).set({ withdrawnAt: new Date() })
+    .where(and(inArray(groupConsents.profileId, profileIds), isNull(groupConsents.withdrawnAt)));
   if (!seats.length) {
     await tx.delete(signalShares).where(inArray(signalShares.profileId, profileIds));
     return;
@@ -36,12 +47,18 @@ export async function leaveEveryGroup(tx: Tx, profileIds: string[]): Promise<voi
     inArray(groupTopOfMindAffirmations.proposalId, openProposals)));
   await tx.delete(groupTopOfMindProposals).where(and(inArray(groupTopOfMindProposals.proposedByProfileId, profileIds), eq(groupTopOfMindProposals.status, 'open')));
   const leaving = new Set(profileIds);
-  for (const groupId of new Set(seats.filter((seat) => seat.role === 'owner').map((seat) => seat.groupId))) {
+  const ownedGroupIds = [...new Set(seats.filter((seat) => seat.role === 'owner').map((seat) => seat.groupId))];
+  const organized = ownedGroupIds.length
+    ? new Set((await tx.select({ id: groups.id }).from(groups).where(and(inArray(groups.id, ownedGroupIds), inArray(groups.kind, ['cohort', 'pod'])))).map((row) => row.id))
+    : new Set<string>();
+  for (const groupId of ownedGroupIds.filter((id) => !organized.has(id))) {
     const roll = await tx.select({ id: groupMembers.id, profileId: groupMembers.profileId }).from(groupMembers)
       .where(eq(groupMembers.groupId, groupId)).orderBy(asc(groupMembers.createdAt), asc(groupMembers.id));
     const heir = roll.find((row) => !leaving.has(row.profileId));
     if (heir) await tx.update(groupMembers).set({ role: 'owner' }).where(eq(groupMembers.id, heir.id));
   }
   await tx.delete(signalShares).where(inArray(signalShares.profileId, profileIds));
+  /* a pod's step quotes its members (plan F5): it goes before their seats do */
+  await dropPodSteps(tx as never, profileIds);
   await tx.delete(groupMembers).where(inArray(groupMembers.profileId, profileIds));
 }

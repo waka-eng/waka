@@ -1,0 +1,442 @@
+/**
+ * `/api/groups` for cohorts, and the per-save door under `/api/inspirations`
+ * (goal `the-week-comes-home`, task group C).
+ *
+ * Rules in front of every handler, in this order:
+ *
+ *   1. THE FLAG. With `WAKA_COHORTS` unset every route answers 404 "not
+ *      available" before reading anything. Leaving is the one exception:
+ *      getting out must never depend on a flag.
+ *   2. SIGNED IN, AS A PERSON. Every route but the join preview needs a
+ *      session, and `humanSessionsOnly` refuses agents, keeper keys (and so
+ *      MCP clients holding one) and unkept first visits.
+ *   3. MEMBERSHIP FIRST. A group-scoped route resolves the caller's seat in a
+ *      COHORT before anything else; a non-member, or a room or pod id, gets
+ *      404, never 403, so an id is never confirmed to exist.
+ *   4. THE ORGANIZER IS THE OWNER. Creating needs the account on
+ *      `WAKA_COHORT_ORGANIZERS`; replacing the schedule needs the owner seat.
+ *
+ * Responses are `Cache-Control: private, no-store`.
+ */
+import { Hono, type Context, type MiddlewareHandler } from 'hono';
+import { z } from 'zod';
+import { and, eq, sql } from 'drizzle-orm';
+import { accounts, profiles } from '../db/index.js';
+import { readWhoElse } from '../lib/who-else.js';
+import { readCohortAfter, readCohortPeople } from '../lib/cohort-place.js';
+import { answerPodStep, podsWithoutStep } from '../lib/pod-steps.js';
+import { answerWeekReading, readWeekReading, readWeekReadingTotals, weekReadingDue } from '../lib/week-reading.js';
+import { enqueuePodSteps, enqueueWeekReading } from '../lib/queue.js';
+import { answerMeeting, readMeetingTotals, readMyMeetings, suggestMeetings } from '../lib/meetings.js';
+import { clearPodOptIn, decidePodProposal, listPodProposals, POD_EDIT_MAX, POD_LINE_MAX, proposePods, readPodStanding, setPodOptIn } from '../lib/pods.js';
+
+import {
+  cohortsAvailable,
+  createCohort,
+  joinCohort,
+  leaveCohort,
+  listCohortsFor,
+  listMoments,
+  loadCohortMembership,
+  mayOrganizeCohorts,
+  placeInCohort,
+  readCohortField,
+  readCohortRoster,
+  readJoinPreview,
+  replaceMoments,
+  takeOutOfCohort,
+} from '../lib/cohorts.js';
+import { getDb } from '../lib/db.js';
+import { normalizeSupportedLocale } from '../lib/locales.js';
+import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
+
+const NOT_AVAILABLE = { error: 'Cohorts are not available' } as const;
+const NOT_FOUND = { error: 'Cohort not found' } as const;
+
+const uuid = z.string().uuid();
+const isTimezone = (zone: string) => { try { new Intl.DateTimeFormat('en-US', { timeZone: zone }); return true; } catch { return false; } };
+const createSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  timezone: z.string().trim().min(1).max(64).refine(isTimezone, 'Unknown timezone'),
+}).strict();
+const joinSchema = z.object({ code: z.string().trim().min(4).max(64), noticeVersion: z.string().min(1).max(64), locale: z.enum(['en-US', 'ko-KR']).optional(),
+  /** The name classmates will see, when the profile has none yet. */
+  name: z.string().trim().min(1).max(120).optional() }).strict();
+const momentSchema = z.object({
+  id: uuid.optional(),
+  title: z.string().trim().min(1).max(200),
+  speaker: z.string().trim().max(200).nullable().optional(),
+  startsAt: z.string().datetime({ offset: true }),
+  endsAt: z.string().datetime({ offset: true }),
+}).strict().refine((m) => Date.parse(m.endsAt) > Date.parse(m.startsAt), 'A moment ends after it starts');
+const momentsSchema = z.object({ moments: z.array(momentSchema).max(200) }).strict();
+const placeSchema = z.object({ momentId: uuid.nullable().optional() }).strict();
+const podYesSchema = z.object({ city: z.string().trim().max(80).nullable().optional() }).strict();
+const podStepAnswerSchema = z.object({ answer: z.enum(['done', 'not_for_me']) }).strict();
+const weekAnswerSchema = z.object({ verdict: z.enum(['true', 'partly', 'not_true']), novelty: z.enum(['knew', 'new']).nullable().optional() }).strict();
+const meetingAnswerSchema = z.object({ answer: z.enum(['keep_talking', 'not_now']) }).strict();
+const decisionSchema = z.object({
+  approve: z.boolean(),
+  line: z.string().trim().max(POD_LINE_MAX).nullable().optional(),
+  members: z.array(uuid).min(1).max(POD_EDIT_MAX).optional(),
+}).strict();
+
+export interface CohortRouteDependencies {
+  getDatabase?: typeof getDb;
+  authMiddleware?: MiddlewareHandler<AuthEnv>;
+  available?: () => boolean;
+  mayOrganize?: (email: string) => boolean;
+  /** Asks the queue for a student's week reading; a test runs it in place. */
+  askWeekReading?: (profileId: string, groupId: string) => Promise<unknown>;
+  /** Asks the queue for the pods' steps; a test runs it in place. */
+  askPodSteps?: (organizerProfileId: string, groupId: string) => Promise<unknown>;
+}
+
+async function readBody<T>(c: Context, schema: z.ZodType<T>): Promise<T | null> {
+  try { const parsed = schema.safeParse(await c.req.json()); return parsed.success ? parsed.data : null; } catch { return null; }
+}
+
+/** Mounted at `/api/groups`. */
+export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<AuthEnv> {
+  const routes = new Hono<AuthEnv>();
+  const getDatabase = deps.getDatabase ?? getDb;
+  const available = deps.available ?? (() => cohortsAvailable());
+  const mayOrganize = deps.mayOrganize ?? ((email: string) => mayOrganizeCohorts(email));
+  const auth = deps.authMiddleware ?? requireAuth;
+  const isPreview = (c: Context) => c.req.method === 'GET' && /\/join\/[^/]+$/.test(c.req.path);
+
+  routes.use('*', async (c, next) => { c.header('Cache-Control', 'private, no-store'); await next(); });
+  routes.use('*', async (c, next) => (isPreview(c) ? next() : auth(c, next)));
+  routes.use('*', async (c, next) => (isPreview(c) ? next() : humanSessionsOnly(c, next)));
+
+  const me = (c: Context<AuthEnv>) => c.get('session').profile.id;
+  const seat = async (c: Context<AuthEnv>) => {
+    const id = uuid.safeParse(c.req.param('groupId'));
+    if (!id.success) return null;
+    return loadCohortMembership(getDatabase(), id.data, me(c));
+  };
+
+  /* Signed out too: the cohort's name and the notice, in the reader's language. */
+  routes.get('/join/:code', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const preview = await readJoinPreview(getDatabase(), c.req.param('code'), normalizeSupportedLocale(c.req.query('locale')));
+    return preview ? c.json(preview) : c.json(NOT_FOUND, 404);
+  });
+
+  routes.get('/', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    return c.json({ cohorts: await listCohortsFor(getDatabase(), me(c)) });
+  });
+
+  routes.post('/', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    /* The allow-list names an email, so the email must be proven: a password
+       sign-up has a session before it has a verified address, and whoever
+       signed up first with an organizer's address would otherwise own the
+       cohort (security audit, 2026-12-23). */
+    const [account] = await getDatabase().select({ verified: accounts.emailVerifiedAt }).from(accounts)
+      .where(eq(accounts.id, c.get('session').account.id)).limit(1);
+    if (!account?.verified || !mayOrganize(c.get('session').account.email)) return c.json({ error: 'Only an organizer may create a cohort' }, 403);
+    const body = await readBody(c, createSchema);
+    if (!body) return c.json({ error: 'Invalid cohort' }, 400);
+    return c.json({ cohort: await createCohort(getDatabase(), { ...body, ownerProfileId: me(c) }) }, 201);
+  });
+
+  routes.post('/join', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const body = await readBody(c, joinSchema);
+    if (!body) return c.json({ error: 'Invalid join' }, 400);
+    /* The language recorded is the one the notice was read in, sent by the
+       page that showed it; the profile's preference only when it says none. */
+    /* A cohort names its people to each other (who else, the field), so
+       nobody joins nameless: a profile with no name gives one here, and the
+       one it gives fills only an empty name, never replaces a chosen one. */
+    const db = getDatabase();
+    const [current] = await db.select({ name: profiles.name }).from(profiles).where(eq(profiles.id, me(c)));
+    if (!current?.name.trim()) {
+      if (!body.name) return c.json({ error: 'A name classmates can call you is needed', code: 'name_required' }, 400);
+      await db.update(profiles).set({ name: body.name, updatedAt: new Date() }).where(and(eq(profiles.id, me(c)), sql`btrim(${profiles.name}) = ''`));
+    }
+    const result = await joinCohort(db, { code: body.code, noticeVersion: body.noticeVersion, profileId: me(c), locale: body.locale ?? c.get('session').profile.preferredLocale });
+    if (!result.ok) return result.reason === 'not_found' ? c.json(NOT_FOUND, 404) : c.json({ error: 'The notice has changed; read it again' }, 409);
+    return c.json({ cohort: { id: result.groupId, name: result.name }, alreadyMember: result.alreadyMember });
+  });
+
+  /* Leaving works with the flag off: getting out never depends on a flag. */
+  routes.post('/:groupId/leave', async (c) => {
+    const membership = await seat(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    /* The organizer is the only one who can change the schedule, and nobody
+       is promoted into that seat, so the organizer does not leave; erasing
+       the account still ends the seat (security audit, 2026-12-23). */
+    if (membership.role === 'owner') return c.json({ error: 'The organizer cannot leave the cohort' }, 409);
+    await leaveCohort(getDatabase(), membership.groupId, me(c));
+    return c.json({ left: true });
+  });
+
+  routes.get('/:groupId/moments', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    return c.json({ moments: await listMoments(getDatabase(), membership.groupId) });
+  });
+
+  routes.put('/:groupId/moments', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    if (membership.role !== 'owner') return c.json({ error: 'Only the organizer may change the schedule' }, 403);
+    const body = await readBody(c, momentsSchema);
+    if (!body) return c.json({ error: 'Invalid schedule' }, 400);
+    const result = await replaceMoments(getDatabase(), membership.groupId, body.moments);
+    if (!result.ok) return c.json({ error: result.reason === 'moment_has_saves' ? 'These moments hold saves and stay' : 'Unknown moment', ids: result.ids }, 409);
+    return c.json({ moments: await listMoments(getDatabase(), membership.groupId) });
+  });
+
+  /* The place's people (task E4): names and hues, never a count. */
+  routes.get('/:groupId/people', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    return c.json({ people: await readCohortPeople(getDatabase(), membership.groupId, me(c)) });
+  });
+
+  /* After a talk (task E4): my marks with who else kept the same, and the
+     classmates' saves under it. Before it ends, nothing. */
+  routes.get('/:groupId/moments/:momentId/after', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    const momentId = uuid.safeParse(c.req.param('momentId'));
+    if (!membership || !momentId.success) return c.json(NOT_FOUND, 404);
+    const after = await readCohortAfter(getDatabase(), { groupId: membership.groupId, momentId: momentId.data, profileId: me(c) });
+    return after ? c.json(after) : c.json(NOT_FOUND, 404);
+  });
+
+  /* Pods (task F4, ruling 2). A student's own yes, and their pod once the
+     organizer approved it: names only. */
+  routes.get('/:groupId/pod', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    return c.json(await readPodStanding(getDatabase(), membership.groupId, me(c)));
+  });
+
+  routes.put('/:groupId/pod-yes', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    if (membership.role === 'owner') return c.json({ error: 'The organizer forms the pods' }, 409);
+    const body = await readBody(c, podYesSchema);
+    if (!body) return c.json({ error: 'Invalid' }, 400);
+    await setPodOptIn(getDatabase(), { groupId: membership.groupId, profileId: me(c), city: body.city || null });
+    return c.json(await readPodStanding(getDatabase(), membership.groupId, me(c)));
+  });
+
+  /* The pod's step (plan F5): Done / Not for me, the pod's, by any member. */
+  routes.put('/:groupId/pod-step/answer', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    const body = await readBody(c, podStepAnswerSchema);
+    if (!body) return c.json({ error: 'Invalid answer' }, 400);
+    if (!await answerPodStep(getDatabase(), { cohortId: membership.groupId, profileId: me(c), answer: body.answer })) return c.json(NOT_FOUND, 404);
+    return c.json(await readPodStanding(getDatabase(), membership.groupId, me(c)));
+  });
+
+  /* Saying no again is never behind the flag, like leaving. */
+  routes.delete('/:groupId/pod-yes', async (c) => {
+    const membership = await seat(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    await clearPodOptIn(getDatabase(), { groupId: membership.groupId, profileId: me(c) });
+    return c.body(null, 204);
+  });
+
+  /* The week's reading (plan F2): mine only, with the saves it rests on. */
+  routes.get('/:groupId/week-reading', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    return c.json({ reading: await readWeekReading(getDatabase(), me(c), membership.groupId) });
+  });
+
+  routes.post('/:groupId/week-reading', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    if (membership.role === 'owner') return c.json({ error: 'The organizer has no week to read' }, 409);
+    /* No model call here: the drain writes it, where the budget counts it
+       (`write_week_reading`). Too few saves, or nothing new since the last
+       reading, is answered at once. */
+    const input = { profileId: me(c), groupId: membership.groupId };
+    const due = await weekReadingDue(getDatabase(), input);
+    if (due === 'due') await (deps.askWeekReading ?? enqueueWeekReading)(input.profileId, input.groupId);
+    return c.json({ outcome: due === 'due' ? 'asked' : due, reading: await readWeekReading(getDatabase(), me(c), membership.groupId) }, due === 'due' ? 202 : 200);
+  });
+
+  routes.put('/:groupId/week-reading/:readingId/answer', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    const readingId = uuid.safeParse(c.req.param('readingId'));
+    if (!membership || !readingId.success) return c.json(NOT_FOUND, 404);
+    const body = await readBody(c, weekAnswerSchema);
+    if (!body) return c.json({ error: 'Invalid answer' }, 400);
+    const ok = await answerWeekReading(getDatabase(), { profileId: me(c), groupId: membership.groupId, readingId: readingId.data, verdict: body.verdict, novelty: body.novelty ?? null });
+    if (!ok) return c.json(NOT_FOUND, 404);
+    return c.json({ reading: await readWeekReading(getDatabase(), me(c), membership.groupId) });
+  });
+
+  /* Meetings during the week (Phase 9): mine, with my own press only. */
+  routes.get('/:groupId/meetings', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    return c.json({ meetings: await readMyMeetings(getDatabase(), membership.groupId, me(c)) });
+  });
+
+  routes.put('/:groupId/meetings/:meetingId/answer', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    const meetingId = uuid.safeParse(c.req.param('meetingId'));
+    if (!membership || !meetingId.success) return c.json(NOT_FOUND, 404);
+    const body = await readBody(c, meetingAnswerSchema);
+    if (!body) return c.json({ error: 'Invalid answer' }, 400);
+    const ok = await answerMeeting(getDatabase(), { groupId: membership.groupId, meetingId: meetingId.data, profileId: me(c), answer: body.answer });
+    if (!ok) return c.json(NOT_FOUND, 404);
+    return c.json({ meetings: await readMyMeetings(getDatabase(), membership.groupId, me(c)) });
+  });
+
+  /* The organizer's console (task G1): the owner seat only. */
+  const organizer = async (c: Context<AuthEnv>) => {
+    const membership = await seat(c);
+    return membership?.role === 'owner' ? membership : null;
+  };
+
+  routes.get('/:groupId/roster', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await organizer(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    return c.json(await readCohortRoster(getDatabase(), membership.groupId));
+  });
+
+  /* A round of meeting suggestions, and the totals for outcome 2: never a person's answer. */
+  /* The organizer asks for the pods' steps: one for each approved pod that has none. */
+  routes.post('/:groupId/pod-steps', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await organizer(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    /* No model call here: the drain writes them (`write_pod_steps`), where
+       the budget counts it. `asked` is how many pods are waiting for one. */
+    const asked = await podsWithoutStep(getDatabase(), membership.groupId);
+    if (asked) await (deps.askPodSteps ?? enqueuePodSteps)(me(c), membership.groupId);
+    return c.json({ asked }, asked ? 202 : 200);
+  });
+
+  routes.get('/:groupId/reading-totals', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await organizer(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    return c.json(await readWeekReadingTotals(getDatabase(), membership.groupId));
+  });
+
+  routes.get('/:groupId/meeting-totals', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await organizer(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    return c.json(await readMeetingTotals(getDatabase(), membership.groupId));
+  });
+
+  routes.post('/:groupId/meetings', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await organizer(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    const round = await suggestMeetings(getDatabase(), membership.groupId);
+    return c.json({ ...round, totals: await readMeetingTotals(getDatabase(), membership.groupId) }, 201);
+  });
+
+  routes.get('/:groupId/pod-proposals', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await organizer(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    return c.json(await listPodProposals(getDatabase(), membership.groupId));
+  });
+
+  routes.post('/:groupId/pod-proposals', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await organizer(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    await proposePods(getDatabase(), membership.groupId);
+    return c.json(await listPodProposals(getDatabase(), membership.groupId), 201);
+  });
+
+  routes.post('/:groupId/pod-proposals/:proposalId/decision', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await organizer(c);
+    const proposalId = uuid.safeParse(c.req.param('proposalId'));
+    if (!membership || !proposalId.success) return c.json(NOT_FOUND, 404);
+    const body = await readBody(c, decisionSchema);
+    if (!body) return c.json({ error: 'Invalid decision' }, 400);
+    const decided = await decidePodProposal(getDatabase(), { groupId: membership.groupId, proposalId: proposalId.data, decidedBy: me(c), ...body });
+    if (!decided.ok) return decided.reason === 'not_found' ? c.json(NOT_FOUND, 404) : c.json({ error: decided.reason === 'decided' ? 'Already decided' : 'Those members cannot form a pod', reason: decided.reason }, 409);
+    return c.json(await listPodProposals(getDatabase(), membership.groupId));
+  });
+
+  routes.get('/:groupId/field', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    const moment = c.req.query('moment');
+    if (moment !== undefined && !uuid.safeParse(moment).success) return c.json({ error: 'Invalid moment' }, 400);
+    return c.json({ saves: await readCohortField(getDatabase(), { groupId: membership.groupId, viewerProfileId: me(c), momentId: moment }) });
+  });
+
+  return routes;
+}
+
+/** Mounted at `/api/inspirations`: put one of your saves in a cohort, or take it out. */
+export function createCohortPlacementRoutes(deps: CohortRouteDependencies = {}): Hono<AuthEnv> {
+  const routes = new Hono<AuthEnv>();
+  const getDatabase = deps.getDatabase ?? getDb;
+  const available = deps.available ?? (() => cohortsAvailable());
+  routes.use('/:id/groups/*', async (c, next) => { c.header('Cache-Control', 'private, no-store'); await next(); });
+  routes.use('/:id/groups/*', deps.authMiddleware ?? requireAuth);
+  routes.use('/:id/groups/*', humanSessionsOnly);
+  routes.use('/:id/who-else', async (c, next) => { c.header('Cache-Control', 'private, no-store'); await next(); });
+  routes.use('/:id/who-else', deps.authMiddleware ?? requireAuth);
+  routes.use('/:id/who-else', humanSessionsOnly);
+
+  /* Who else kept this (task D2): names and hues, never a count. Only saves
+     their owners put in the cohort are read (`lib/who-else.ts`). */
+  routes.get('/:id/who-else', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const id = c.req.param('id');
+    if (!uuid.safeParse(id).success) return c.json(NOT_FOUND, 404);
+    return c.json({ people: await readWhoElse(getDatabase(), { inspirationId: id, profileId: c.get('session').profile.id }) });
+  });
+
+  const ids = (c: Context<AuthEnv>) => {
+    const inspirationId = uuid.safeParse(c.req.param('id'));
+    const groupId = uuid.safeParse(c.req.param('groupId'));
+    return inspirationId.success && groupId.success ? { inspirationId: inspirationId.data, groupId: groupId.data } : null;
+  };
+
+  routes.put('/:id/groups/:groupId', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const target = ids(c);
+    const body = await readBody(c, placeSchema);
+    if (!target || !body) return c.json({ error: 'Invalid placement' }, 400);
+    const profileId = c.get('session').profile.id;
+    if (!await loadCohortMembership(getDatabase(), target.groupId, profileId)) return c.json(NOT_FOUND, 404);
+    const placed = await placeInCohort(getDatabase(), { ...target, profileId, momentId: body.momentId ?? null });
+    return placed === 'ok' ? c.json({ inCohort: true, momentId: body.momentId ?? null }) : c.json({ error: 'Save not found' }, 404);
+  });
+
+  /* Taking a save out works with the flag off, like leaving. */
+  routes.delete('/:id/groups/:groupId', async (c) => {
+    const target = ids(c);
+    if (!target) return c.json({ error: 'Invalid placement' }, 400);
+    await takeOutOfCohort(getDatabase(), { ...target, profileId: c.get('session').profile.id });
+    return c.json({ inCohort: false });
+  });
+
+  return routes;
+}

@@ -38,6 +38,9 @@
     "e2e:journeys": "tsx tools/e2e/journeys.ts",
     "e2e:measure": "tsx tools/e2e/measure.ts",
     "e2e:erasure": "tsx tools/e2e/erasure.ts",
+    "e2e:groups": "tsx tools/e2e/groups.ts",
+    "e2e:week": "tsx tools/e2e/week.ts",
+    "e2e:pods": "tsx tools/e2e/pods.ts",
     "e2e:connections": "tsx tools/e2e/connections.ts",
     "e2e:cold-start": "tsx tools/e2e/cold-start.ts",
     "e2e:signals": "tsx tools/e2e/signals.ts",
@@ -65,6 +68,7 @@
     "e2e:the-character": "tsx tools/e2e/the-character.ts",
     "eval:wow": "tsx tools/eval/wow.ts",
     "eval:context": "tsx tools/eval/context.ts",
+    "eval:cohort": "tsx tools/eval/cohort.ts",
     "mcp:package": "node tools/mcp-distribution/build.mjs",
     "mcp:check": "node --test tools/mcp-distribution/smoke.test.mjs",
     "eval:distill-replay": "tsx tools/eval/distill-replay.ts"

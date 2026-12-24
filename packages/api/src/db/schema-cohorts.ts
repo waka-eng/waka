@@ -1,0 +1,114 @@
+/**
+ * Drizzle ORM schema — a cohort's moments, its members' consent, and the
+ * saves its members put in it (goal `the-week-comes-home`, task group C).
+ *
+ * A cohort is a `groups` row with `kind = 'cohort'`. Three tables hang off it:
+ *
+ *   `group_moments`      the week's schedule: a talk, visit or coffee chat,
+ *                        with its time window.
+ *   `group_consents`     each member's yes to the cohort's notice, with the
+ *                        notice version and the language it was read in.
+ *   `group_inspirations` one row per save its owner put in the cohort. This
+ *                        is the ONLY way a cohort sees an inspiration; the
+ *                        room-era `inspirations.visibility` is not read.
+ *
+ * TENANCY IS THE DATABASE'S JOB. A `group_inspirations` row carries three
+ * composite foreign keys, so Postgres refuses it unless:
+ *   - the inspiration belongs to the row's profile
+ *     (`(profile_id, inspiration_id) → inspirations (profile_id, id)`),
+ *   - that profile is a current member of the group
+ *     (`(group_id, profile_id) → group_members (group_id, profile_id)`,
+ *     cascading, so leaving takes the member's rows with it), and
+ *   - a named moment belongs to the same group
+ *     (`(group_id, group_moment_id) → group_moments (group_id, id)`).
+ */
+import { sql } from 'drizzle-orm';
+import { check, foreignKey, index, pgTable, primaryKey, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+
+import { groupMembers, groups } from './schema-groups';
+import { inspirations } from './schema-inspirations';
+import { profiles } from './schema-profiles';
+
+export const groupMomentTranscriptStatusValues = ['none', 'pending', 'done', 'failed'] as const;
+export type GroupMomentTranscriptStatus = (typeof groupMomentTranscriptStatusValues)[number];
+
+export const groupMoments = pgTable('group_moments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  groupId: uuid('group_id').notNull().references(() => groups.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  speaker: text('speaker'),
+  startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+  endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+  /** The program's one recording of this moment (ruling 7); task F3 fills it. */
+  recordingAttachmentId: uuid('recording_attachment_id'),
+  transcriptStatus: text('transcript_status').$type<GroupMomentTranscriptStatus>().notNull().default('none'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  groupIdUnique: unique('group_moments_group_id_id_unique').on(table.groupId, table.id),
+  groupStartsIdx: index('group_moments_group_starts_idx').on(table.groupId, table.startsAt),
+  window: check('group_moments_window', sql`${table.endsAt} > ${table.startsAt}`),
+  title: check('group_moments_title', sql`length(btrim(${table.title})) BETWEEN 1 AND 200`),
+  transcript: check('group_moments_transcript_status', sql`${table.transcriptStatus} IN ('none', 'pending', 'done', 'failed')`),
+}));
+
+export type GroupMoment = typeof groupMoments.$inferSelect;
+
+export const groupConsents = pgTable('group_consents', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  groupId: uuid('group_id').notNull().references(() => groups.id, { onDelete: 'cascade' }),
+  profileId: uuid('profile_id').notNull().references(() => profiles.id, { onDelete: 'cascade' }),
+  noticeVersion: text('notice_version').notNull(),
+  /** The language the notice was shown in, e.g. `ko-KR`. */
+  locale: text('locale').notNull(),
+  acceptedAt: timestamp('accepted_at', { withTimezone: true }).notNull().defaultNow(),
+  /** Set when the member leaves; the yes is kept as a record until erasure. */
+  withdrawnAt: timestamp('withdrawn_at', { withTimezone: true }),
+}, (table) => ({
+  groupProfileIdx: index('group_consents_group_profile_idx').on(table.groupId, table.profileId),
+  profileIdx: index('group_consents_profile_idx').on(table.profileId),
+}));
+
+export type GroupConsent = typeof groupConsents.$inferSelect;
+
+export const groupInspirations = pgTable('group_inspirations', {
+  groupId: uuid('group_id').notNull(),
+  inspirationId: uuid('inspiration_id').notNull(),
+  profileId: uuid('profile_id').notNull(),
+  groupMomentId: uuid('group_moment_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  pk: primaryKey({ name: 'group_inspirations_pk', columns: [table.groupId, table.inspirationId] }),
+  inspirationFk: foreignKey({ columns: [table.profileId, table.inspirationId], foreignColumns: [inspirations.profileId, inspirations.id],
+    name: 'group_inspirations_inspiration_fk' }).onDelete('cascade'),
+  memberFk: foreignKey({ columns: [table.groupId, table.profileId], foreignColumns: [groupMembers.groupId, groupMembers.profileId],
+    name: 'group_inspirations_member_fk' }).onDelete('cascade'),
+  momentFk: foreignKey({ columns: [table.groupId, table.groupMomentId], foreignColumns: [groupMoments.groupId, groupMoments.id],
+    name: 'group_inspirations_moment_fk' }),
+  groupMomentIdx: index('group_inspirations_group_moment_idx').on(table.groupId, table.groupMomentId),
+  profileIdx: index('group_inspirations_profile_idx').on(table.profileId),
+}));
+
+export type GroupInspiration = typeof groupInspirations.$inferSelect;
+
+/**
+ * "We met": one press by a pod member that the pod met in person (goal
+ * `the-week-comes-home`, Phase 11 and the mission measure). The press itself
+ * lands with pods (task groups F and I); the table exists now so the
+ * measure's query can be written and tested before the cohort arrives
+ * (`lib/cohort-baseline.ts`, `--mission`). Several members pressing for the
+ * same meeting are one meeting: the measure counts distinct days. A row goes
+ * when its presser leaves the pod or is erased.
+ */
+export const podMeetings = pgTable('pod_meetings', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  groupId: uuid('group_id').notNull(),
+  profileId: uuid('profile_id').notNull(),
+  metAt: timestamp('met_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  memberFk: foreignKey({ columns: [table.groupId, table.profileId], foreignColumns: [groupMembers.groupId, groupMembers.profileId],
+    name: 'pod_meetings_member_fk' }).onDelete('cascade'),
+  groupMetIdx: index('pod_meetings_group_met_idx').on(table.groupId, table.metAt),
+}));
+
+export type PodMeeting = typeof podMeetings.$inferSelect;

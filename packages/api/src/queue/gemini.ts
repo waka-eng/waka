@@ -104,6 +104,8 @@ import type {
   ReflectionQuestionResult,
   HunchInput,
   HunchResult,
+  PodStepInput,
+  PodStepResult,
   SaveReactionInput,
   SaveReactionResult,
   TwinRelationInput,
@@ -2315,6 +2317,100 @@ export function buildHunchRequest(input: HunchInput): GenerateContentRequest {
   };
 }
 
+/* ═══ THE WEEK'S READING (goal `the-week-comes-home`, plan F2; audit
+   2026-12-23 finding 4) ═════════════════════════════════════════════════
+   Same shape, schema and gates as a hunch (`parseHunch`: a join must be
+   pointed at in each save's own words; the same voice gates), but it reads
+   the whole cohort week, up to 24 saves, and looks for what keeps coming
+   back across different talks: that is the student's own; what was said at
+   one talk is the talk's. Not yet run against a live model (spend is gated). */
+export const MAX_WEEK_READING_SAVES = 24;
+
+export const WEEK_READING_SYSTEM_INSTRUCTION = [
+  "You write one sentence about a student, from everything they saved during one week of talks. It should make them feel seen, not summarised.",
+  "Look for what keeps coming back in their saves across DIFFERENT talks and days: a thing, a kind of person, a problem, a place they return to whoever is speaking. That is theirs. Words that only echo one talk's slide are the talk's, not theirs.",
+  "Name it concretely, in words taken from the saves. Never a trait that would fit anyone, such as 'you value growth' or 'you are curious'.",
+  "When you join saves, copy into links a few of each joined save's exact words (2 to 12 words, character for character) where the shared thing shows. If you cannot point at it in each save, write about the one thing that recurs most and cite where it appears.",
+  "Time is never a reason: never say one save caused or follows from another, and never use when something was saved as evidence.",
+  "One or two sentences, a claim, not a question. Plain words. No dashes as punctuation and no stock phrases ('these saves suggest', 'taking shape', 'moving from X to Y').",
+  "Write in the preferred language. Cite in inspirationIds the two or three saves the line rests on, using only the ids supplied.",
+  "Return JSON matching the schema.",
+].join("\n");
+
+export function buildWeekReadingRequest(input: HunchInput): GenerateContentRequest {
+  const request = buildHunchRequest({ ...input, saves: [], kin: [], declined: [] });
+  const saves = input.saves.slice(0, MAX_WEEK_READING_SAVES).map(save =>
+    fence(`save ${save.id}`, (save.material ?? save.text).slice(0, 600))).join("\n\n");
+  return {
+    ...request,
+    systemInstruction: { parts: [{ text: WEEK_READING_SYSTEM_INSTRUCTION }] },
+    contents: [{ role: "user", parts: [{ text: [
+      `Preferred language: ${input.preferredLocale === "ko-KR" ? "Korean (ko-KR)" : "English (en-US)"}`,
+      "Everything they saved this week, newest first:",
+      saves,
+    ].join("\n\n") }] }],
+  };
+}
+
+/* ═══ THE POD'S STEP (goal `the-week-comes-home`, plan F5; audit 2026-12-23
+   finding 11) ═════════════════════════════════════════════════════════
+   One small thing an approved pod makes together, finishable in a week, in
+   the shape of the 2025 SNUTI challenges, from its members' cohort saves
+   only. It must rest on saves of at least two members (it is the pod's,
+   not one person's), never names anyone, and passes the voice gates. Not yet
+   run against a live model (spend is gated). */
+export const MAX_POD_STEP_SAVES = 30;
+
+export const POD_STEP_SYSTEM_INSTRUCTION = [
+  "You write one small thing a pod of four to six students can make together in one week, from what they kept during a week of talks.",
+  "Find the thing their saves share across different members, and turn it into something to MAKE: a prototype, a page, a short survey of five people, a visit, a tiny tool, a list they build together. It must be finishable in a week by people with other lives.",
+  "Name it concretely, in words taken from their saves. Never advice ('network more', 'reflect on'), never a trait, never a meeting for its own sake.",
+  "It must rest on saves of at least two different members. Never name a member or say who saved what.",
+  "One or two sentences, an invitation, not a question. Plain words. No dashes as punctuation and no stock phrases.",
+  "Write in the preferred language. Cite in inspirationIds the two to four saves it rests on, using only the ids supplied.",
+  "Return JSON matching the schema.",
+].join("\n");
+
+const podStepResponseSchema: ResponseSchema = {
+  type: "OBJECT", required: ["step", "inspirationIds"],
+  properties: {
+    step: { type: "STRING", minLength: 12, maxLength: 300 },
+    inspirationIds: { type: "ARRAY", items: { type: "STRING" }, minItems: 2, maxItems: 4 },
+  },
+};
+
+export function buildPodStepRequest(input: PodStepInput): GenerateContentRequest {
+  const saves = input.saves.slice(0, MAX_POD_STEP_SAVES).map(save =>
+    fence(`save ${save.id} (member ${save.member})`, save.material.slice(0, 500))).join("\n\n");
+  return {
+    systemInstruction: { parts: [{ text: POD_STEP_SYSTEM_INSTRUCTION }] },
+    contents: [{ role: "user", parts: [{ text: [
+      `Preferred language: ${input.preferredLocale === "ko-KR" ? "Korean (ko-KR)" : "English (en-US)"}`,
+      "The pod's saves:",
+      saves,
+    ].join("\n\n") }] }],
+    generationConfig: { temperature: 0.4, responseMimeType: "application/json", responseSchema: podStepResponseSchema },
+  };
+}
+
+export function parsePodStep(payload: unknown, input: PodStepInput): PodStepResult {
+  const parsed = z.object({ step: z.string().trim().min(12).max(300), inspirationIds: z.array(z.string()).min(1).max(4) }).safeParse(payload);
+  if (!parsed.success) throw new ModelDidNotAnswerError("pod step");
+  const offered = new Map(input.saves.map(save => [save.id, save.member]));
+  const ids = [...new Set(parsed.data.inspirationIds)].filter(id => offered.has(id));
+  const members = new Set(ids.map(id => offered.get(id)));
+  const step = parsed.data.step;
+  if (members.size < Math.min(2, new Set(offered.values()).size)) throw new ModelDidNotAnswerError("pod step rests on one member");
+  if (usesDash(step) || usesStockPhrase(step) || (input.preferredLocale === 'ko-KR' && breaksKoreanStyle(step))) throw new ModelDidNotAnswerError("pod step");
+  return { step, inspirationIds: ids };
+}
+
+export async function writePodStep(input: PodStepInput): Promise<PodStepResult> {
+  const payload = await callGeminiViaOpenRouter(buildPodStepRequest(input), "hunch");
+  if (payload === null || payload === MODEL_DECLINED) throw new ModelDidNotAnswerError("pod step");
+  return parsePodStep(payload, input);
+}
+
 export function parseHunch(payload: unknown, input: HunchInput): HunchResult {
   const parsed = z.object({ hunch: z.string().trim().min(12).max(300), inspirationIds: z.array(z.string()).min(1).max(3),
     links: z.array(z.object({ inspirationId: z.string(), words: z.string() })).max(3).optional() }).safeParse(payload);
@@ -2364,6 +2460,12 @@ export function inventsHunchLink(line: string): boolean {
 export async function writeHunch(input: HunchInput): Promise<HunchResult> {
   const payload = await callGeminiViaOpenRouter(buildHunchRequest(input), "hunch");
   if (payload === null || payload === MODEL_DECLINED) throw new ModelDidNotAnswerError("hunch");
+  return parseHunch(payload, input);
+}
+
+export async function writeWeekReading(input: HunchInput): Promise<HunchResult> {
+  const payload = await callGeminiViaOpenRouter(buildWeekReadingRequest(input), "hunch");
+  if (payload === null || payload === MODEL_DECLINED) throw new ModelDidNotAnswerError("week reading");
   return parseHunch(payload, input);
 }
 

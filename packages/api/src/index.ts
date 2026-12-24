@@ -9,6 +9,9 @@
  * agent captures, signals are what WAKA distills from them, and the top of
  * mind is the single artifact those signals synthesize into.
  *
+ * (2026-12-23: `/api/groups` is mounted again for COHORTS ONLY, behind
+ * WAKA_COHORTS — `routes/cohorts.ts`. None of what follows came back.)
+ *
  * THERE IS NO FOURTH MOUNT. `/api/groups` stood here until 2026-10-15 and
  * carried the whole room surface — the wall, the field, membership, the
  * join code, proposals and the artifact members co-edited. Founder:
@@ -23,6 +26,8 @@
  * database; what is gone is every door to it.
  */
 
+import { createCohortPlacementRoutes, createCohortRoutes } from "./routes/cohorts.js";
+import { createNoteRoutes } from "./routes/notes.js";
 import { createRecallRoutes } from "./routes/recall.js";
 import { createSignalDuplicatesRoutes } from "./routes/signal-duplicates.js";
 import { Hono } from "hono";
@@ -145,6 +150,12 @@ app.route("/api/public/profiles", publicProfileRoutes);
 // gate, requireAuth, and admin allowlist, so the namespace stays hidden by
 // default while still returning 401 for anonymous callers when enabled.
 app.route("/api/admin/background-jobs", adminBackgroundJobsRoutes);
+
+// Cohorts (goal the-week-comes-home): behind WAKA_COHORTS. The per-save door
+// is mounted before the archive so its own gates run on its own paths only.
+app.route("/api/inspirations", createCohortPlacementRoutes());
+app.route("/api/groups", createCohortRoutes());
+app.route("/api/notes", createNoteRoutes());
 
 // Layer 1 — capture, edit, delete, and search the raw archive.
 app.route("/api/inspirations", inspirationsRoutes);

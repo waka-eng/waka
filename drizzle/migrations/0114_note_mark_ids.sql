@@ -1,0 +1,2 @@
+ALTER TABLE "inspiration_note_origins" ADD COLUMN "client_mark_id" uuid;--> statement-breakpoint
+ALTER TABLE "inspiration_note_origins" ADD CONSTRAINT "inspiration_note_origins_client_mark_unique" UNIQUE("profile_id","client_mark_id");

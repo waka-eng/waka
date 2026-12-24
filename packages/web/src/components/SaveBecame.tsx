@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { fetchInspiration, fetchSaveReaction, fetchSaveThemes, type SaveTheme } from '../lib/api';
+import { getWhoElse, type ApiWhoElsePerson } from '../lib/api/cohorts';
+import { inACohort } from '../lib/cohort-membership';
 import { t, type SupportedLocale } from '../lib/locales';
 import { textLang } from '../lib/text-lang';
+import { WhoElse } from './WhoElse';
 
 type Close = { id: string; words: string };
 type Became = { line: string | null; close: Close[]; themes: SaveTheme[] };
@@ -22,6 +25,9 @@ function leadOf(text: string, names: Array<string | null | undefined>): string {
  * the note's own column: the line as it was said, the saves it is close to
  * (each opens that save), and the readings it is part of, an active one lit
  * and an emerging one dim — light, never a word for the state.
+ *
+ * In a cohort, the classmates who kept the same thing (`WhoElse`, task D3);
+ * outside one nothing is asked.
  *
  * Nothing at all when there is nothing: no heading over an empty space, no
  * "not yet". Every read is best effort; a failed one leaves its part out.
@@ -47,8 +53,20 @@ export function SaveBecame({ id, profileId, locale, onOpen }: { id: string; prof
     })();
     return () => controller.abort();
   }, [id, profileId]);
+  /* Who else is read on its own, so the line and the readings never wait on it. */
+  const [whoElse, setWhoElse] = useState<{ id: string; people: ApiWhoElsePerson[] } | null>(null);
+  useEffect(() => {
+    if (!profileId) return;
+    const controller = new AbortController();
+    void inACohort(profileId)
+      .then(member => (member ? getWhoElse(id, controller.signal) : []))
+      .catch(() => [] as ApiWhoElsePerson[])
+      .then(people => { if (!controller.signal.aborted) setWhoElse({ id, people }); });
+    return () => controller.abort();
+  }, [id, profileId]);
+  const who = whoElse?.id === id ? whoElse.people : [];
   const read = became?.id === id ? became.read : null;
-  if (!read || (!read.line && !read.close.length && !read.themes.length)) return null;
+  if (!read || (!read.line && !read.close.length && !read.themes.length && !who.length)) return null;
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   return (
     <section className="waka-became" aria-label={say('worldNoteBecame')}>
@@ -67,6 +85,7 @@ export function SaveBecame({ id, profileId, locale, onOpen }: { id: string; prof
           </ul>
         </div>
       ) : null}
+      <WhoElse people={who} locale={locale} />
       {read.themes.length ? (
         <div className="waka-became-part">
           <span className="waka-became-what">{say('worldNoteBecameFeeds')}</span>
