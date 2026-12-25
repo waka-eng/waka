@@ -116,7 +116,7 @@ beforeAll(async () => { t = await createTestDatabase(); });
 afterAll(async () => { await t?.cleanup(); });
 beforeEach(async () => { await t.truncateAll(); flagOn = true; given.length = 0; drained.length = 0; silent = false; });
 
-type Reading = { id: string; body: string; saves: Array<{ id: string; text: string }>; verdict: string | null; novelty: string | null; newer: boolean };
+type Reading = { id: string; body: string; saves: Array<{ id: string; text: string; talk: string | null }>; verdict: string | null; novelty: string | null; newer: boolean };
 const ask = async (person: Person, cohortId: string) => {
   const res = await appFor(person).request(`/api/groups/${cohortId}/week-reading`, json({}));
   return { status: res.status, body: await res.json() as { outcome: string; reading: Reading | null } };
@@ -162,6 +162,37 @@ it('eight saves and no signal: the reading is written from every week save, and 
   /* a new save: a newer reading can be asked for */
   await save(jimin, '새 저장 new one');
   expect((await (await appFor(jimin).request(`/api/groups/${cohort.id}/week-reading`)).json() as { reading: Reading }).reading.newer).toBe(true);
+});
+
+it('each save goes to the writer, and comes back under the line, with the talk it was saved in; the last answer goes too', async () => {
+  const { organizer, cohort, momentId } = await setUp();
+  const jimin = await seedPerson('지민 Jimin');
+  await join(jimin, cohort.joinCode);
+  const at = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+  const { moments } = await (await appFor(organizer).request(`/api/groups/${cohort.id}/moments`, put({ moments: [
+    { id: momentId, title: '첫 talk: Founders', startsAt: at(-1), endsAt: at(1) },
+    { title: 'Morning talk 아침', startsAt: at(-6), endsAt: at(-5) },
+  ] }))).json() as { moments: Array<{ id: string; title: string }> };
+  const morning = moments.find((one) => one.title.startsWith('Morning'))!.id;
+  const kept = async (words: string, hours: number) => { const id = await save(jimin, words); await t.sql`UPDATE inspirations SET created_at = ${at(hours)} WHERE id = ${id}`; return id; };
+  await kept('아침에 들은 말 on the clock', -5.5);
+  await kept('버스에서 on the bus', -3);
+  /* saved now, but put under the morning's talk: their choice wins over the clock */
+  const placed = await kept('나중에 적은 것 written later', -0.5);
+  expect((await appFor(jimin).request(`/api/inspirations/${placed}/groups/${cohort.id}`, put({ momentId: morning }))).status).toBe(200);
+  const [photo] = await t.sql`INSERT INTO inspirations (profile_id, text, kind) VALUES (${jimin.profileId}, '', 'image') RETURNING id`;
+  await t.sql`INSERT INTO attachments (profile_id, inspiration_id, type, url, content_type, enrichment_status, enrichment_text) VALUES (${jimin.profileId}, ${photo!.id}, 'image', 'https://files.example/p.jpg', 'image/jpeg', 'ready', 'a hand-drawn map 손지도')`;
+
+  const { reading } = (await ask(jimin, cohort.id)).body;
+  expect(given[0]!.saves.map((one) => one.talk)).toEqual(['첫 talk: Founders', 'Morning talk 아침', null, 'Morning talk 아침']);
+  expect(given[0]!.earlier).toEqual([]);
+  /* a photo is shown by what was read off it, never as an empty line */
+  expect(reading!.saves.map((one) => [one.text, one.talk])).toEqual([[expect.stringContaining('손지도'), '첫 talk: Founders'], ['나중에 적은 것 written later', 'Morning talk 아침']]);
+
+  await answer(jimin, cohort.id, reading!.id, { verdict: 'not_true' });
+  await save(jimin, '새 저장 a new one');
+  await ask(jimin, cohort.id);
+  expect(given[1]!.earlier).toEqual([{ body: reading!.body, answer: 'not_true' }]);
 });
 
 it('fewer than three week saves is no week yet', async () => {

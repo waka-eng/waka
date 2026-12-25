@@ -229,8 +229,8 @@ export interface ApiWeekReading {
   id: string;
   body: string;
   writtenAt: string;
-  /** The saves it rests on, in my own words. */
-  saves: Array<{ id: string; text: string }>;
+  /** The saves it rests on, in my own words, each with the talk it was saved in (null: my own time). */
+  saves: Array<{ id: string; text: string; talk: string | null }>;
   verdict: ApiWeekVerdict | null;
   novelty: "knew" | "new" | null;
   /** Saves kept since it was written: a newer one can be asked for. */

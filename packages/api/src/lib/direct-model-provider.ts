@@ -6,7 +6,7 @@ import {
   buildTopOfMindJudgeRequest,parseTopOfMindJudge,
   buildPrincipleDistillRequest,parseDistilledPrinciples,buildPrincipleGroundingRequest,parsePrincipleGrounding,
   buildPrincipleRelationRequest,parsePrincipleRelation,buildDeclarationRouteRequest,parseDeclarationRoute,
-  buildReflectionQuestionRequest,parseReflectionQuestion,buildHunchRequest, buildWeekReadingRequest, buildPodStepRequest, parsePodStep, buildTonightLineRequest, parseTonightLine,parseHunch,buildSaveReactionRequest,parseSaveReaction,buildTwinRelationRequest,parseTwinRelation,buildReviewQuestionRequest,parseReviewQuestion,
+  buildReflectionQuestionRequest,parseReflectionQuestion,buildHunchRequest, buildWeekReadingRequest, parseWeekReading, buildPodStepRequest, parsePodStep, buildTonightLineRequest, parseTonightLine,parseHunch,buildSaveReactionRequest,parseSaveReaction,buildTwinRelationRequest,parseTwinRelation,buildReviewQuestionRequest,parseReviewQuestion,
   buildConversationReplyRequest,parseConversationReply,buildReviewAnswerDerivationRequest,parseReviewAnswerDerivation,
 } from '../queue/gemini.js';
 import {MODEL_DECLINED,ModelDidNotAnswerError,DeclarationNotConsideredError,type ModelProvider,type TopOfMindJudgeInput} from './model-provider.js';
@@ -55,7 +55,7 @@ export function createDirectModelProvider(
     askReflectionQuestion:input=>ask('reflect','reflection follow-up','reflection_question',buildReflectionQuestionRequest(input),value=>parseReflectionQuestion(value,input)),
     writeHunch:input=>ask('synthesize','hunch','hunch',buildHunchRequest(input),value=>parseHunch(value,input)),
     // The week's reading is a hunch over the whole week: same route, cost line and gates.
-    writeWeekReading:input=>ask('synthesize','week reading','hunch',buildWeekReadingRequest(input),value=>parseHunch(value,input)),
+    writeWeekReading:input=>ask('synthesize','week reading','hunch',buildWeekReadingRequest(input),value=>parseWeekReading(value,input)),
     // The pod's step: the same route and cost line as a hunch.
     writePodStep:input=>ask('synthesize','pod step','hunch',buildPodStepRequest(input),value=>parsePodStep(value,input)),
     // Tonight's line: the creature's line after a save, over a day; same route.

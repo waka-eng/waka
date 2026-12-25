@@ -614,7 +614,11 @@ export interface HunchInput {
   saves: Array<{ id: string; text: string; prompt: string | null; material?: string;
     /** One reason this kind of thing could matter, domain taken out
      * (`save_reactions.why`): a hint toward far pairs, never quotable. */
-    why?: string | null }>;
+    why?: string | null;
+    /** The talk it was saved in; null is their own time (`save-talks.ts`). */
+    talk?: string | null }>;
+  /** Week readings already said to them, newest first, with their answer. */
+  earlier?: Array<{ body: string; answer: 'not_true' | 'knew' | 'new' | null }>;
   /** Earlier hunches the person said Not quite to, with what they said instead. */
   declined: Array<{ body: string; correction: string }>;
   /** Saves among these that one standing signal already holds together: a
@@ -626,7 +630,7 @@ export interface HunchInput {
 export interface TonightLineInput {
   preferredLocale: SupportedLocale;
   /** Their own saves of that day, newest first, as plain labelled material. */
-  saves: Array<{ id: string; material: string }>;
+  saves: Array<{ id: string; material: string; talk?: string | null }>;
   /** The check the first line failed, on the one second ask: a code only. */
   refused?: string;
 }

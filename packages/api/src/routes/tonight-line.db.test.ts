@@ -165,7 +165,7 @@ it('a line that fails a check is asked for once more, then the evening is silent
     expect(await evening(kim, group), code).toBe('silent');
     expect(given.map((input) => input.refused), code).toEqual([undefined, code]);
     const [row] = await t.sql`SELECT body, trace FROM tonight_lines`;
-    expect(row).toEqual({ body: null, trace: { rule: 'tonight-1', writer: 'recording', read: [b, a], refused: [code, code] } });
+    expect(row).toEqual({ body: null, trace: { rule: 'tonight-2', writer: 'recording', read: [b, a], refused: [code, code] } });
   }
   expect(await (await send(kim, 'GET', `/groups/${group}/tonight`)).json()).toEqual({ line: null });
   /* once an evening, silent or not */

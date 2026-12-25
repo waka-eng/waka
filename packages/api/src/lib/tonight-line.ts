@@ -26,6 +26,8 @@ import { judgeSaveReaction, saysWord } from './save-reaction-gates.js';
 import { MAX_TONIGHT_LINE_SAVES } from '../queue/gemini.js';
 import { saveGround, saveVoice } from './save-reaction-material.js';
 import { hasSaveMaterial, loadSaveMaterials, renderSaveMaterial, type SaveMaterial } from './save-material.js';
+import { saveTalks } from './save-talks.js';
+import { citedSaves, type CitedSave } from './cited-saves.js';
 import { inventedSpecifics, restatesOneSave, saveShares } from './wow-judge.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -36,7 +38,10 @@ const TONIGHT_SAVE_CHARS = 600;
 /** Later than this and the evening is over: nothing is written. */
 const TONIGHT_STALE_MS = 12 * 3_600_000;
 /** Changes when what the line may say changes; kept on every row. */
-const TONIGHT_RULE = 'tonight-1';
+const TONIGHT_RULE = 'tonight-2';
+
+/** The talk a save came from, by the student's own note and the clock. */
+const OWN_ONLY = { placed: false };
 
 export interface TonightDue { groupId: string; evening: string; due: Date }
 
@@ -102,7 +107,8 @@ export async function writeTonightLine(db: Db, provider: Pick<ModelProvider, 'na
 
   const [profile] = await db.select({ locale: profiles.preferredLocale }).from(profiles).where(eq(profiles.id, input.profileId)).limit(1);
   const preferredLocale = isSupportedLocale(profile?.locale) ? profile!.locale as TonightLineInput['preferredLocale'] : 'ko-KR';
-  const request: TonightLineInput = { preferredLocale, saves: saves.map((save) => ({ id: save.id, material: renderSaveMaterial(save, TONIGHT_SAVE_CHARS) })) };
+  const talks = await saveTalks(db, input.profileId, input.groupId, saves, OWN_ONLY);
+  const request: TonightLineInput = { preferredLocale, saves: saves.map((save) => ({ id: save.id, material: renderSaveMaterial(save, TONIGHT_SAVE_CHARS), talk: talks.get(save.id) ?? null })) };
   const trace: TonightLineTrace = { rule: TONIGHT_RULE, writer: provider.name, read: saves.map((save) => save.id), refused: [] };
   let said: { line: string; inspirationIds: string[] } | null = null;
   for (let attempt = 0; attempt < 2 && !said; attempt += 1) {
@@ -136,8 +142,8 @@ export interface TonightLineView {
   id: string;
   body: string;
   evening: string;
-  /** The saves it rests on, the student's own words. */
-  saves: Array<{ id: string; text: string }>;
+  /** The saves it rests on, the student's own, each with its talk. */
+  saves: CitedSave[];
   verdict: 'true' | 'partly' | 'not_true' | null;
   novelty: 'knew' | 'new' | null;
 }
@@ -148,10 +154,7 @@ export async function readTonightLine(db: Pick<Db, 'select'>, profileId: string,
     .where(and(eq(tonightLines.groupId, groupId), eq(tonightLines.profileId, profileId), isNotNull(tonightLines.body)))
     .orderBy(desc(tonightLines.evening)).limit(1);
   if (!row) return null;
-  const cited = row.inspirationIds.length ? await db.select({ id: inspirations.id, text: inspirations.text }).from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, row.inspirationIds))) : [];
-  const byId = new Map(cited.map((save) => [save.id, save.text ?? '']));
-  return { id: row.id, body: row.body!, evening: row.evening, saves: row.inspirationIds.flatMap((id) => byId.get(id)?.trim() ? [{ id, text: byId.get(id)! }] : []),
+  return { id: row.id, body: row.body!, evening: row.evening, saves: await citedSaves(db, profileId, groupId, row.inspirationIds, OWN_ONLY),
     verdict: row.verdict as TonightLineView['verdict'], novelty: row.novelty as TonightLineView['novelty'] };
 }
 

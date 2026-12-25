@@ -14,22 +14,28 @@
  * they move it. A reading newer than their newest week save is returned as
  * it is, so asking twice spends nothing.
  */
-import { and, asc, desc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNull, sql } from 'drizzle-orm';
 
 import { groupMoments, inspirations, profiles, weekReadings } from '../db/index.js';
 import type { getDb } from './db.js';
 import { isSupportedLocale } from './locales.js';
 import type { HunchInput, ModelProvider } from './model-provider.js';
 import { hasSaveMaterial, loadSaveMaterials, renderSaveMaterial } from './save-material.js';
+import { citedSaves, type CitedSave } from './cited-saves.js';
+import { acrossTalks, saveTalks } from './save-talks.js';
 import { stillKept } from './tonight-line.js';
 
 type Db = ReturnType<typeof getDb>;
 
-/** At most this many of the week's saves are read, newest first. */
+/** At most this many of the week's saves are read, from every talk. */
 export const WEEK_READING_SAVES = 24;
 /** Fewer than this and there is no week to read yet. */
 export const WEEK_READING_MIN_SAVES = 3;
 const WEEK_SAVE_CHARS = 600;
+/** A week is never longer than this many saves back. */
+const WEEK_LOOK_BACK = 240;
+/** Readings already said that the next one must not say again. */
+const WEEK_EARLIER = 3;
 /** The week starts this long before the first talk: saves on the way count. */
 const WEEK_LEAD_MS = 24 * 3_600_000;
 
@@ -39,19 +45,20 @@ async function weekStart(db: Pick<Db, 'select'>, groupId: string): Promise<Date 
   return first ? new Date(first.startsAt.getTime() - WEEK_LEAD_MS) : null;
 }
 
-/** The student's saves this week that carry anything to read, newest first. */
+/** The student's saves this week that carry anything to read, each with its
+    talk, newest first; when there are too many, some from every talk. */
 export async function weekSaves(db: Pick<Db, 'select'>, profileId: string, groupId: string) {
   const since = await weekStart(db, groupId);
   if (!since) return [];
   const rows = await db.select({ id: inspirations.id, text: inspirations.text, prompt: inspirations.prompt, createdAt: inspirations.createdAt })
     .from(inspirations)
     .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt), gte(inspirations.createdAt, since)))
-    .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(WEEK_READING_SAVES * 2);
-  const materials = await loadSaveMaterials(db, profileId, rows.map((row) => row.id));
-  return rows.flatMap((row) => {
+    .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(WEEK_LOOK_BACK);
+  const [materials, talks] = await Promise.all([loadSaveMaterials(db, profileId, rows.map((row) => row.id)), saveTalks(db, profileId, groupId, rows)]);
+  return acrossTalks(rows.flatMap((row) => {
     const material = materials.get(row.id);
-    return material && hasSaveMaterial(material) ? [{ ...row, material: renderSaveMaterial(material, WEEK_SAVE_CHARS) }] : [];
-  }).slice(0, WEEK_READING_SAVES);
+    return material && hasSaveMaterial(material) ? [{ ...row, talk: talks.get(row.id) ?? null, material: renderSaveMaterial(material, WEEK_SAVE_CHARS) }] : [];
+  }), WEEK_READING_SAVES);
 }
 
 export type WeekReadingOutcome = 'written' | 'current' | 'too_few' | 'unavailable';
@@ -79,9 +86,13 @@ export async function writeWeekReading(db: Db, provider: Pick<ModelProvider, 'wr
   const due = await dueFor(db, input, saves);
   if (due !== 'due') return due;
   const [profile] = await db.select({ locale: profiles.preferredLocale }).from(profiles).where(eq(profiles.id, input.profileId)).limit(1);
+  const said = await db.select({ body: weekReadings.body, verdict: weekReadings.verdict, novelty: weekReadings.novelty }).from(weekReadings)
+    .where(and(eq(weekReadings.groupId, input.groupId), eq(weekReadings.profileId, input.profileId)))
+    .orderBy(desc(weekReadings.writtenAt)).limit(WEEK_EARLIER);
   const request: HunchInput = {
     preferredLocale: isSupportedLocale(profile?.locale) ? profile!.locale as HunchInput['preferredLocale'] : 'ko-KR',
-    saves: saves.map((save) => ({ id: save.id, text: save.text ?? '', prompt: save.prompt, material: save.material })),
+    saves: saves.map((save) => ({ id: save.id, text: save.text ?? '', prompt: save.prompt, material: save.material, talk: save.talk })),
+    earlier: said.map((row) => ({ body: row.body, answer: row.verdict === 'not_true' ? 'not_true' as const : (row.novelty as 'knew' | 'new' | null) ?? null })),
     declined: [],
     kin: [],
   };
@@ -104,8 +115,9 @@ export interface WeekReadingView {
   id: string;
   body: string;
   writtenAt: string;
-  /** The saves it rests on, the student's own words. */
-  saves: Array<{ id: string; text: string }>;
+  /** The saves it rests on, the student's own, each with the talk it was
+      saved in (null: their own time). */
+  saves: CitedSave[];
   verdict: 'true' | 'partly' | 'not_true' | null;
   novelty: 'knew' | 'new' | null;
   /** Week saves kept since it was written: a newer reading can be asked for. */
@@ -117,16 +129,13 @@ export async function readWeekReading(db: Pick<Db, 'select'>, profileId: string,
     .where(and(eq(weekReadings.groupId, groupId), eq(weekReadings.profileId, profileId)))
     .orderBy(desc(weekReadings.writtenAt)).limit(1);
   if (!row) return null;
-  const cited = row.inspirationIds.length ? await db.select({ id: inspirations.id, text: inspirations.text }).from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, row.inspirationIds))) : [];
-  const byId = new Map(cited.map((save) => [save.id, save.text ?? '']));
   const [newest] = await db.select({ at: inspirations.createdAt }).from(inspirations)
     .where(eq(inspirations.profileId, profileId)).orderBy(desc(inspirations.createdAt)).limit(1);
   return {
     id: row.id,
     body: row.body,
     writtenAt: row.writtenAt.toISOString(),
-    saves: row.inspirationIds.filter((id) => byId.has(id)).map((id) => ({ id, text: byId.get(id)! })),
+    saves: await citedSaves(db, profileId, groupId, row.inspirationIds),
     verdict: (row.verdict as WeekReadingView['verdict']) ?? null,
     novelty: (row.novelty as WeekReadingView['novelty']) ?? null,
     newer: Boolean(newest && newest.at > row.writtenAt),

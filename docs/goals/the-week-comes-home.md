@@ -1205,3 +1205,21 @@ Same token table as B3, same 30 saves a student: OpenAI (Terra $1/$5, Sol $2/$10
 | presses 22px tall, lit after a tap | 44px, lit only where a pointer hovers |
 
 `pnpm e2e:week` on this build: all six criteria pass (typing in 0.9 s, a screenshot kept in 0.2 s). **Not checked on a real iPhone**: the composer standing on the iOS keyboard is written from the rule the chat page uses, and needs the phone pass.
+
+### 2026-12-25 — the reading was told to look across talks, and never told the talks
+
+**Algorithm audit of the week reading and tonight's line.** No model was called; found by reading what the writer is given.
+
+| found | now |
+| --- | --- |
+| the writer is asked for what returns "across DIFFERENT talks", and was given only dates | every save carries its talk, or "their own time" |
+| "everything they saved this week" was the newest 24: a keen student's last day or two | every talk is read from, newest first in each |
+| one line tried; if a check refused it the student waited and got nothing | up to three lines in the same call; one bad line no longer costs the good one |
+| the Korean check refuses 니다 endings, and the prompt never said so | the prompt says so |
+| a line could rest on one save, or restate one | two saves or more, never one said again |
+| "Not true" and "I knew that" were stored and never used | the last three readings go in with their answers |
+| a photo under a line was shown as an empty row | shown by what was read off it |
+
+Code picks the line that reaches the most separate places; the talks show under it, so the student can see the thread run through them. Tonight's line gets the talks too, from the student's own note and the clock only: its privacy test forbids reading the cohort's table, and still does.
+
+**Checked** on unit fixtures and a real database. **Not checked:** the lines themselves. Whether they feel seen needs the live run in January or a budget now; the fixtures prove the choosing, not the writing. The pretend cohort is a guide, not proof. Cost: the same one call, about 300 more output tokens.

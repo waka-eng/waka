@@ -29,7 +29,7 @@ import {
   parsePrincipleGrounding,
   buildPrincipleRelationRequest,
   buildReflectionQuestionRequest,
-  buildHunchRequest, buildWeekReadingRequest, buildPodStepRequest, parsePodStep, buildTonightLineRequest, parseTonightLine,
+  buildHunchRequest, buildWeekReadingRequest, parseWeekReading, buildPodStepRequest, parsePodStep, buildTonightLineRequest, parseTonightLine,
   parseHunch,
   buildSaveReactionRequest,
   parseSaveReaction,
@@ -189,7 +189,7 @@ export function createOpenRouterModelProvider(): ModelProvider {
       // The week's reading is a hunch over the whole week: same route, cost line and gates.
       const payload = await callOpenRouter(topOfMindRequest(buildWeekReadingRequest(input), 'WAKA_MODEL_SYNTHESIZE', 'hunch'), "hunch");
       if (payload === null || payload === MODEL_DECLINED) throw new ModelDidNotAnswerError("week reading");
-      return parseHunch(payload, input);
+      return parseWeekReading(payload, input);
     },
     async writePodStep(input) {
       // The pod's step: the same route and cost line as a hunch.
