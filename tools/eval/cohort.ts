@@ -82,7 +82,7 @@ const { answerMeeting, readMeetingTotals, readMyMeetings, suggestMeetings } = aw
 const { readWeekReading, readWeekReadingTotals, writeWeekReading } = await import('../../packages/api/src/lib/week-reading.js');
 const { buildPersonaJudgeInput, runPersonaPipeline } = await import('./pipeline.js');
 const { createFakeEmbeddingClient, createFakeModelProvider, hashEmbedding, FAKE_EMBEDDING_MODEL } = await import('./fake-model.js');
-const { buildCohort, cohortMoments, COHORT_TIMEZONE } = await import('./cohort-personas.js');
+const { buildCohort, cohortMoments, COHORT_TIMEZONE, TWINS } = await import('./cohort-personas.js');
 
 const people = buildCohort();
 const provider = createFakeModelProvider();
@@ -173,6 +173,24 @@ try {
       await t.sql`INSERT INTO attachments (profile_id, inspiration_id, type, url, name, content_type, enrichment_status, enrichment_kind, enrichment_text, enrichment_updated_at)
         VALUES (${row.profile_id}, ${row.id}, 'image', 'https://attachments.invalid/slide.png', 'slide.png', 'image/png', 'ready', 'image_description', ${`Words: ${row.text}\nImage: A slide on a screen in a hall.`}, now())`;
       await t.sql`UPDATE inspirations SET text = '' WHERE id = ${row.id}`;
+    }
+  }
+
+  /* Changing a save's words drops its vector, as it should; the real one is
+     then made again from what was read off the photo. So are these.
+     `--bilingual` stands in for an embedding that reads meaning across
+     languages: the same line in Korean and in English lands on the same words
+     before hashing. More generous than a real one: read it as the upper end. */
+  const bilingual = args.includes('--bilingual');
+  if (photos || bilingual) {
+    for (const row of await t.sql`SELECT i.id, i.profile_id, i.created_at, concat_ws('. ', nullif(i.text, ''), (SELECT string_agg(concat_ws('. ', a.title, a.enrichment_text), '. ') FROM attachments a WHERE a.inspiration_id = i.id)) AS words FROM inspirations i`) {
+      let words = String(row.words) || String(row.created_at);
+      if (bilingual) for (const [ko, en] of TWINS) words = words.replaceAll(ko, en);
+      const vector = JSON.stringify(hashEmbedding(words));
+      await t.sql`UPDATE inspiration_embeddings SET embedding = ${vector}::jsonb WHERE inspiration_id = ${row.id} AND input_scope = 'personal' AND ${bilingual}`;
+      await t.sql`INSERT INTO inspiration_embeddings (profile_id, inspiration_id, model, input_scope, dimensions, input_hash, embedding)
+        SELECT ${row.profile_id}, ${row.id}, ${FAKE_EMBEDDING_MODEL}, 'personal', 768, ${`eval-again-${row.id}`}, ${vector}::jsonb
+        WHERE NOT EXISTS (SELECT 1 FROM inspiration_embeddings WHERE inspiration_id = ${row.id} AND input_scope = 'personal')`;
     }
   }
 

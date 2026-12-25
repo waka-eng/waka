@@ -79,6 +79,25 @@ export function rareWeight(holders: number, total: number): number {
   return Math.max(0, Math.log(total / holders) / Math.log(total / 2));
 }
 
+/** Closeness in meaning counts this much against one shared rare word. */
+const MEANING_WEIGHT = 2;
+/** And this much more between someone who writes only in Korean and someone
+    who writes only in English: they cannot share a word, however alike they
+    are, so what they mean is all there is to go by. */
+const MEANING_ACROSS = 6;
+
+/** How much of what someone kept is in Hangul, from 0 to 1. */
+function hangulShare(words: ReadonlySet<string>): number {
+  let hangul = 0;
+  for (const word of words) if (/\p{Script=Hangul}/u.test(word)) hangul += 1;
+  return words.size ? hangul / words.size : 0;
+}
+
+/** What closeness in meaning is worth between two people with these words. */
+export function meaningWeight(a: ReadonlySet<string>, b: ReadonlySet<string>): number {
+  return MEANING_WEIGHT + (a.size && b.size ? MEANING_ACROSS * Math.abs(hangulShare(a) - hangulShare(b)) : 0);
+}
+
 function cosine(a: number[], b: number[]): number {
   if (a.length !== b.length || a.length === 0) return 0;
   let dot = 0, na = 0, nb = 0;
@@ -226,8 +245,8 @@ export async function readWhoElse(db: Db, input: { inspirationId: string; profil
      person by: matched save to save, the pretend cohort named at chance. */
   const week = new Map<string, number>();
   for (const profileId of best.keys()) {
-    let score = 2 * (meaning.get(profileId) ?? 0);
     const theirs = wordsOf.get(profileId);
+    let score = meaningWeight(myWeek, theirs ?? new Set()) * (meaning.get(profileId) ?? 0);
     if (theirs) for (const word of myWeek) if (theirs.has(word)) score += weight(`w:${word}`) ** 2;
     week.set(profileId, score);
   }
