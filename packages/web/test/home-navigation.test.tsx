@@ -383,7 +383,7 @@ it('keeps the selected principle and its route after editing, so Back returns to
   await act(async()=>world.container.querySelector<HTMLButtonElement>('[aria-label="Edit"]')!.click());
   const editor=world.container.querySelector<HTMLTextAreaElement>('[aria-label="This principle in your own words"]')!;
   await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(editor,'Leave unhurried time for thought.');editor.dispatchEvent(new Event('input',{bubbles:true}));});
-  await act(async()=>[...world.container.querySelectorAll<HTMLButtonElement>('.jar-principles-list--personal button')].find(button=>button.textContent==='Save')!.click());await settle();
+  await act(async()=>[...world.container.querySelectorAll<HTMLButtonElement>('.jar-principles-list button')].find(button=>button.textContent==='Save')!.click());await settle();
   expect(location.pathname).toBe('/principles/principle-one');
   expect(world.container.querySelector('.jar-values-value')?.textContent).toBe('Leave unhurried time for thought.');
   expect(updatePrinciple).toHaveBeenCalledWith('principle-one','Leave unhurried time for thought.', expect.objectContaining({ profile: VIEWER_ID }));

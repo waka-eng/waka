@@ -8622,7 +8622,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                         </p>}
                     {/* Ranked, and the rank is the order — never a number
                         beside a statement. */}
-                    <ul ref={setPrincipleList} className="jar-principles-list jar-principles-list--personal" role="list" aria-label={say("worldPrinciplesShortcut")} data-jar-interactive="1" data-held-scroller="1">
+                    <ul ref={setPrincipleList} className="jar-principles-list" role="list" aria-label={say("worldPrinciplesShortcut")} data-jar-interactive="1" data-held-scroller="1">
                     {[...principles]
                       .sort((a, b) => a.rank - b.rank)
                       .map((pr, i, ranked) => (
