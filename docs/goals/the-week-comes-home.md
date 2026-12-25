@@ -1175,3 +1175,17 @@ A save deleted while a writer is running is also caught now: the row is written 
 
 **Measured:** `talk-recordings.db.test.ts` 11 of 11. Fake sound that says its own second, so the test reads which half minute was heard.
 **Not known:** no live model has heard a talk, so the quality of the words and of the Korean is unknown. No real hour-long file has been converted in a browser. If the recorder's start time is entered wrong, every quote of that talk is wrong by that much; the way back is taking it down and sending it again.
+
+### 2026-12-25 — the cap counted the wrong money
+
+**Found while answering "do I need to raise the limit?".** The cost table above (B3) prices every call as Gemini Flash Lite. Dev and production call OpenAI (the default) or Claude directly. Neither reports a price, so each request was charged a flat $0.005 and the $35 ceiling meant 7,000 requests, whatever they really cost: about nine saves a student, or the second day.
+
+| | before | after |
+| --- | --- | --- |
+| what a direct call is charged | $0.005, always | its own tokens at list price (`model-prices.ts`) |
+| the week for 150, OpenAI | "about $30" | about $155 |
+| the week for 150, Claude | "about $30" | about $185 |
+
+Same token table as B3, same 30 saves a student: OpenAI (Terra $1/$5, Sol $2/$10) is $0.0275 a save, $0.011 a tonight's line, $0.15 a week reading; Claude (Haiku $0.10/$0.50, Opus $4/$20) is $0.031, $0.0011 and $0.30. Most of either is the top-of-mind refresh. **Estimates, within about a factor of two, and likelier low than high:** thinking tokens are billed as output and are not in B3's counts. OpenAI's prices are from trackers that disagree about Sol; the higher one is used.
+
+**So $35 does not carry the week.** The numbers in code are unchanged: they are the founder's (ruling 4). Proposed: $200 a cohort, $3 an account.
