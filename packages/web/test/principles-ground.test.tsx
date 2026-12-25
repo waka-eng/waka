@@ -114,6 +114,16 @@ it("offers to chat about what the creature said, and no longer sends the person 
   expect(chat).toHaveBeenCalledWith(line());
 });
 
+/* A line about when the notes are read next has nothing in it to talk about
+   (design audit, 2026-12-25; Law 1). */
+it("offers no chat over a line about when the next review runs", async () => {
+  vi.mocked(fetchSignals).mockResolvedValue([signal("a", "A."), signal("b", "B."), signal("c", "C.")]);
+  await act(async () => root.render(<PrinciplesGround locale="en-US" profileId={PROFILE} onChat={() => {}}
+    principleStatus={{ phase: "pending", eligible: true, supportPending: false, supportActive: false, signalCount: 3, topOfMindCount: 1 } as never} />));
+  expect(line()).toBe("Waiting for the next automatic review.");
+  expect(host.querySelector(".waka-ground-bubble button")).toBeNull();
+});
+
 it("lights only the seat that filled since the last visit, and nothing on a first visit", async () => {
   vi.mocked(fetchSignals).mockResolvedValue([signal("a", "A.")]);
   await ground();

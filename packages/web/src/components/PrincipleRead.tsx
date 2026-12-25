@@ -7,9 +7,11 @@ import { principleReviewMessage } from "../lib/principle-review-message";
  * The selected profile's principles: a lead line and status. Only the
  * active view reads on entry and briefly checks ongoing work.
  */
-export function PrincipleRead({ active, locale, onRead, profileId, name }: {
+export function PrincipleRead({ active, locale, onRead, profileId, name, quiet = false }: {
   active: boolean; locale: SupportedLocale; profileId?: string; name?: string;
   onRead?: (rows: ApiPrinciple[]) => void;
+  /** One principle is open: when the next review runs is not about it. A failure still speaks. */
+  quiet?: boolean;
 }) {
   const [rows, setRows] = useState<ApiPrinciple[]>([]);
   const [status, setStatus] = useState<ApiPrincipleStatus | null>(null);
@@ -88,7 +90,7 @@ export function PrincipleRead({ active, locale, onRead, profileId, name }: {
     {/* STRIPPED: "Your principles will form here." on your own wall; another
         profile's wall still names whose. Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience". */}
     {visibleRows.length === 0 && profileId && name ? <p className="jar-values-lead">{formatMessage(locale, "worldValuesLeadOther", { name })}</p> : null}
-    {message && (visibleRows.length === 0 || error || reviewMessage) ?
+    {message && (error || !quiet) && (visibleRows.length === 0 || error || reviewMessage) ?
       <p className="jar-values-sub" role={error ? "alert" : reviewMessage ? "status" : undefined}>
         {t(locale, message)}
         {error ? <> <button type="button" onClick={() => setAttempt((value) => value + 1)}>
