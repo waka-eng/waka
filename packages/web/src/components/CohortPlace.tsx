@@ -17,6 +17,10 @@
  * latest one open, then the pod, then everyone. The long list of names stood
  * above the one name that asks for something.
  *
+ * WHAT WAITS (2026-12-25, "too messy"): the people and the pod's city field
+ * each stood open at the foot of every visit. Now each is one quiet line
+ * until pressed. Leaving is never folded: the notice promises it any time.
+ *
  * Meetings (Phase 9): WAKA names a classmate to meet in person, someone who
  * kept the same rare things. After meeting, one press: keep talking, or not
  * now. Only I see my press; the other person sees nothing of it unless BOTH
@@ -31,7 +35,7 @@ import {
 import { forgetCohortMembership } from "../lib/cohort-membership";
 import { t, type SupportedLocale } from "../lib/i18n";
 import { textLang } from "../lib/text-lang";
-import { latestTalk } from "../lib/week-moment";
+import { talksBegun } from "../lib/week-moment";
 import { dayIn, timeIn } from "../lib/words";
 import { WhoElse } from "./WhoElse";
 
@@ -39,11 +43,13 @@ import { WhoElse } from "./WhoElse";
 const KINDS = { image: "cohortPhoto", link: "cohortLink", audio: "cohortVoice" } as const;
 
 interface Opened { momentId: string; saves: ApiCohortSave[]; after: ApiCohortAfter | null }
+const holds = ({ saves, after }: Opened) => Boolean(saves.length || after?.mine.length || after?.others.length);
 
 function PodPart({ cohortId, locale }: { cohortId: string; locale: SupportedLocale }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const [standing, setStanding] = useState<ApiPodStanding | null>(null);
   const [city, setCity] = useState("");
+  const [asking, setAsking] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     void readPodStanding(cohortId, controller.signal).then((read) => { setStanding(read); setCity(read.city ?? ""); }).catch(() => setStanding(null));
@@ -52,7 +58,7 @@ function PodPart({ cohortId, locale }: { cohortId: string; locale: SupportedLoca
   if (!standing) return null;
   const yes = async () => { try { setStanding(await sayYesToPod(cohortId, city.trim() || null)); } catch { /* the press stays available */ } };
   /* A no also takes them out of the pod they sit in: the yes was the consent. */
-  const no = async () => { try { await sayNoToPod(cohortId); setStanding({ ...standing, optedIn: false, pod: null }); } catch { /* the press stays available */ } };
+  const no = async () => { try { await sayNoToPod(cohortId); setStanding({ ...standing, optedIn: false, pod: null }); setAsking(false); } catch { /* the press stays available */ } };
   const step = async (answer: "done" | "not_for_me") => { try { setStanding(await answerPodStep(cohortId, answer)); } catch { /* the press stays available */ } };
   if (standing.pod) {
     return (
@@ -78,6 +84,9 @@ function PodPart({ cohortId, locale }: { cohortId: string; locale: SupportedLoca
       </div>
     );
   }
+  if (!standing.optedIn && !asking) return (
+    <button type="button" className="waka-back-act" data-act="pod-open" aria-expanded={false} onClick={() => setAsking(true)}>{say("cohortPodAsk")}</button>
+  );
   return (
     <div className="waka-became-part" data-pod-ask>
       <span className="waka-became-what">{say("cohortPodLabel")}</span>
@@ -90,7 +99,8 @@ function PodPart({ cohortId, locale }: { cohortId: string; locale: SupportedLoca
         <>
           <input className="field-input" value={city} maxLength={80} aria-label={say("cohortPodCity")} placeholder={say("cohortPodCity")} lang={textLang(city)}
             onChange={(event) => setCity(event.target.value)} />
-          <button type="button" className="waka-back-act" data-act="pod-yes" onClick={() => void yes()}>{say("cohortPodAsk")}</button>
+          {/* the city is optional, so the keyboard stays down: the yes has the focus */}
+          <button type="button" autoFocus className="waka-back-act" data-act="pod-yes" onClick={() => void yes()}>{say("cohortPodAsk")}</button>
         </>
       )}
     </div>
@@ -142,6 +152,7 @@ export function CohortPlace({ cohortId, moments, timezone, locale, onLeft }: {
   const [people, setPeople] = useState<ApiCohortPerson[]>([]);
   const [opened, setOpened] = useState<Opened | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const [everyone, setEveryone] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -149,13 +160,17 @@ export function CohortPlace({ cohortId, moments, timezone, locale, onLeft }: {
     return () => controller.abort();
   }, [cohortId]);
 
-  const open = async (momentId: string) => {
-    if (opened?.momentId === momentId) { setOpened(null); return; }
+  const look = async (momentId: string): Promise<Opened> => {
     const [saves, after] = await Promise.all([
       listCohortSaves(cohortId, momentId).catch(() => [] as ApiCohortSave[]),
       readCohortAfter(cohortId, momentId).catch(() => null),
     ]);
-    setOpened({ momentId, saves, after: after?.ended ? after : null });
+    return { momentId, saves, after: after?.ended ? after : null };
+  };
+  const pressed = useRef(false);
+  const open = async (momentId: string) => {
+    pressed.current = true;
+    setOpened(opened?.momentId === momentId ? null : await look(momentId));
   };
   const takeOut = async (inspirationId: string) => {
     try { await takeOutOfCohort(inspirationId, cohortId); } catch { return; }
@@ -169,14 +184,24 @@ export function CohortPlace({ cohortId, moments, timezone, locale, onLeft }: {
   };
   const me = people.find((person) => person.me);
   const dayOf = (moment: ApiCohortMoment) => dayIn(Date.parse(moment.startsAt), timezone, locale);
-  /* Opened once, on the talk on now or the one just heard: what classmates
-     kept from it is what the student came for. Before the first, none. */
+  /* Opened once, on the latest talk anyone kept something from: what
+     classmates kept is what the student came for, and a talk that has only
+     just begun has nothing yet. Three back at most; if none has anything, the
+     latest. Before the first, none. A press made meanwhile wins. */
   const landed = useRef(false);
   useEffect(() => {
     if (landed.current) return;
     landed.current = true;
-    const latest = latestTalk(moments, Date.now());
-    if (latest) void open(latest.id);
+    void (async () => {
+      let first: Opened | null = null;
+      for (const talk of talksBegun(moments, Date.now()).slice(0, 3)) {
+        const seen = await look(talk.id);
+        if (pressed.current) return;
+        first ??= seen;
+        if (holds(seen)) { first = seen; break; }
+      }
+      if (first) setOpened(first);
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the place opens
   }, []);
 
@@ -192,7 +217,7 @@ export function CohortPlace({ cohortId, moments, timezone, locale, onLeft }: {
             </button>
             {opened?.momentId === moment.id ? (
               <div className="waka-cohort-opened">
-                {!opened.saves.length && !opened.after?.mine.length && !opened.after?.others.length ? <p className="waka-cohort-saver" data-talk-empty>{say("cohortTalkEmpty")}</p> : null}
+                {!holds(opened) ? <p className="waka-cohort-saver" data-talk-empty>{say("cohortTalkEmpty")}</p> : null}
                 {opened.after?.mine.length ? (
                   <div className="waka-became-part" data-after-mine>
                     <span className="waka-became-what">{say("cohortAfterMine")}</span>
@@ -244,11 +269,12 @@ export function CohortPlace({ cohortId, moments, timezone, locale, onLeft }: {
           </li>
         </Fragment>))}
       </ul>
+      <div className="waka-cohort-foot">
       {me && !me.organizer ? <PodPart cohortId={cohortId} locale={locale} /> : null}
       {people.length ? (
-        <div className="waka-became-part" data-people>
-          <span className="waka-became-what">{say("cohortPeople")}</span>
-          <ul className="waka-who-else">
+        <div data-people>
+          <button type="button" className="waka-back-act" data-act="people" aria-expanded={everyone} onClick={() => setEveryone(!everyone)}>{say("cohortPeople")}</button>
+          <ul className="waka-who-else" hidden={!everyone}>
             {people.map((person) => (
               <li key={person.profileId} className="waka-who-else-name" style={{ ["--who-hue" as string]: String(person.hue) }} lang={textLang(person.name)}>{person.name}</li>
             ))}
@@ -260,6 +286,7 @@ export function CohortPlace({ cohortId, moments, timezone, locale, onLeft }: {
           {say(leaving ? "cohortLeaveConfirm" : "cohortLeave")}
         </button>
       ) : null}
+      </div>
     </section>
   );
 }

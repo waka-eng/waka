@@ -143,7 +143,7 @@ describe('pending support is not current proof', () => {
       .toMatchObject({ status: 'pending', attempts: 0, result: null });
     expect(await loadPrincipleStatus(t.db as never, f.profileId)).toMatchObject({ phase: 'pending', supportPending: true });
 
-    await t.sql`UPDATE background_jobs SET run_after = now() WHERE type::text = 'review_signal_support'`;
+    await t.sql`UPDATE background_jobs SET run_after = now() - interval '1 second' WHERE type::text = 'review_signal_support'`;
     const check = await postgresBackgroundJobStore.claimNext(new Date(Date.now() + 1000));
     expect(check?.type).toBe('review_signal_support');
     await processBackgroundJob(check!); await postgresBackgroundJobStore.markSucceeded(check!, null);
