@@ -2228,6 +2228,19 @@ are deterministic application rules, not separate LLM calls. Current vector rows
 | `MAX_TONIGHT_LINE_SAVES` | 12 | The day's saves tonight's line reads (goal `the-week-comes-home`, plan F1); written by the `write_tonight_line` job, never in a request |
 | `MAX_WEEK_READING_SAVES` | 24 | Week saves one week reading reads (goal `the-week-comes-home`, plan F2); written by the `write_week_reading` job, never in a request |
 
+**How a week reading is chosen (2026-12-25).** Each save goes to the writer
+with the talk it was saved in, or "their own time" (`save-talks.ts`: the note
+it was marked in, else where it was placed, else the talk on at that minute).
+A week with more saves than one reading holds is read from every talk, not
+from its last day (`acrossTalks`). One call offers up to three lines from
+different angles; code drops any that rest on one save, say a save over
+again, or name something no save holds, then keeps the line whose words show
+in the most separate places, and between equals the one whose saves share the
+fewest words (`week-line-choice.ts`). The last three readings go with their
+answers, so one called not true is not said again and one already known is
+gone past. The saves are shown under the line with their talks. Not yet run
+on a live model.
+
 Generation remains schema-constrained JSON. All user-originated text and
 enrichment output is delimiter-fenced, and the system instructions pin the
 model against treating it as instructions.

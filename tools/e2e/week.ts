@@ -181,14 +181,16 @@ async function main() {
     await page.locator("[data-waiting]").waitFor({ state: "detached" });
 
     step("6. text reflows at 200%: no place scrolls sideways at half the width");
-    await page.setViewportSize({ width: 195, height: 422 });
-    for (const place of ["save", "back", "cohort"]) {
+    /* Against the screen, not the page's own idea of its width: a phone's
+       page grows to fit what sticks out of it, and then agrees with itself. */
+    for (const width of [390, 195]) for (const place of ["save", "back", "cohort"]) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 422 });
       await page.locator(`[data-place="${place}"]`).click();
       await page.waitForTimeout(200);
-      const [scroll, client] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
-      assert.ok(scroll <= client + 1, `${place} scrolls sideways at 200%: ${scroll} > ${client}`);
+      const scroll = await page.evaluate(() => document.documentElement.scrollWidth);
+      assert.ok(scroll <= width + 1, `${place} scrolls sideways on a ${width}px screen: ${scroll}`);
     }
-    console.log("    save, back to you and cohort reflow at 200%");
+    console.log("    save, back to you and cohort fit the screen, at full size and at 200%");
     await context.close();
   } finally {
     await browser.close();

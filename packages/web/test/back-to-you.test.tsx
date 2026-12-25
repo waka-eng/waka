@@ -23,7 +23,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 type Reading = { id: string; body: string; writtenAt: string; saves: Array<{ id: string; text: string }>; verdict: string | null; novelty: string | null; newer: boolean };
 const server = vi.hoisted(() => ({ reading: null as Reading | null, tonight: null as (Omit<Reading, 'writtenAt' | 'newer'> & { evening: string }) | null, outcome: 'asked', queued: false, asks: 0, answers: [] as Array<[string, string, string | null]> }));
 const written = (): Reading => ({ id: 'w-1', body: '이번 주 저장은 당도계와 yield forecast 쪽으로 돌아와요', writtenAt: '2027-01-25T12:00:00Z',
-  saves: [{ id: 's-1', text: '밭마다 센서를 달아 당도계 숫자를 모으고 싶다' }, { id: 's-2', text: 'a yield forecast must be simple enough for a farmer' }],
+  saves: [{ id: 's-1', text: '밭마다 센서를 달아 당도계 숫자를 모으고 싶다', talk: '작은 팀 small teams' }, { id: 's-2', text: 'a yield forecast must be simple enough for a farmer', talk: null }],
   verdict: null, novelty: null, newer: false });
 vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/cohorts')>(),
@@ -90,7 +90,9 @@ it('the last save\'s line and who else, then the week read on request, with its 
   expect(host.querySelector('.waka-back-reading-line--arriving')).not.toBeNull();
   expect(server.asks).toBe(1);
   expect(line()).toBe('이번 주 저장은 당도계와 yield forecast 쪽으로 돌아와요');
-  expect([...host.querySelectorAll('[data-reading-saves] li')].map((li) => li.textContent)).toEqual([
+  /* each under the talk it was saved in; one kept in their own time says nothing more */
+  expect([...host.querySelectorAll('.waka-back-reading-talk')].map((one) => one.textContent)).toEqual(['작은 팀 small teams']);
+  expect([...host.querySelectorAll('[data-reading-saves] li > span:first-child')].map((li) => li.textContent)).toEqual([
     '밭마다 센서를 달아 당도계 숫자를 모으고 싶다', 'a yield forecast must be simple enough for a farmer']);
   expect(host.querySelector('[data-act="knew"]')).toBeNull();
   await press('yes');
@@ -132,7 +134,7 @@ it("tonight's line stands above the week with its saves and is answered on its o
   await open(null);
   expect(host.querySelector('[data-tonight]')).toBeNull();
   await act(async () => root.unmount()); root = createRoot(host);
-  server.tonight = { id: 't-1', evening: '2027-01-20', body: '오늘 두 번이나 작은 팀 쪽에 멈췄어요', saves: [{ id: 's-1', text: '작은 팀으로 시작한다' }], verdict: null, novelty: null };
+  server.tonight = { id: 't-1', evening: '2027-01-20', body: '오늘 두 번이나 작은 팀 쪽에 멈췄어요', saves: [{ id: 's-1', text: '작은 팀으로 시작한다', talk: null }], verdict: null, novelty: null };
   await open(null);
   const tonight = () => host.querySelector('[data-tonight]')!;
   expect(tonight().querySelector('.waka-back-reading-line')?.textContent).toBe('오늘 두 번이나 작은 팀 쪽에 멈췄어요');

@@ -123,7 +123,7 @@ function Said({ said, arriving = false, locale, onAnswer }: { arriving?: boolean
       <p className={`waka-back-reading-line${arriving ? " waka-back-reading-line--arriving" : ""}`} lang={textLang(said.body)}><BreathWords text={said.body} /></p>
       {said.saves.length ? (
         <ul className="waka-back-reading-saves" aria-label={say("backWeekFrom")} data-reading-saves>
-          {said.saves.map((save) => <li key={save.id} lang={textLang(save.text)}>{save.text}</li>)}
+          {said.saves.map((save) => <li key={save.id}><span lang={textLang(save.text)}>{save.text}</span>{save.talk ? <span className="waka-back-reading-talk" lang={textLang(save.talk)}>{save.talk}</span> : null}</li>)}
         </ul>
       ) : null}
       <div className="waka-back-reading-row">
