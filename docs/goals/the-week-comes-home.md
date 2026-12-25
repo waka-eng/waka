@@ -1248,3 +1248,9 @@ Pretend cohort, free, on the fake model. "Half photos" turns about half the plac
 The pretend cohort is a guide, not proof: its photos are read perfectly and its links have clean titles. A real slide shot from the back row will be read worse.
 
 **For the founder:** classmates see that a save is a photo, not the photo. Showing it would widen what others see, so it was not done.
+
+### 2026-12-25 — the way in, made calm
+
+Founder, of the join, sign-up, consent and joined screens: "tbh all screens here are too messy and ugly". They were: coloured fog, gradient pebbles with rims, seven sizes of type, and the consent notice printed twice, once before it could be answered.
+
+Now one ground (the newer sign-in screen's), one solid button in one place at the foot, email and password as one card of two rows, and one thing on each screen: the invitation, the account, the notice, the welcome. The notice is word for word what it was, whole and open on the only screen where a yes can be given; "무엇을 보관하나요: …" shows its first words as that part's name.

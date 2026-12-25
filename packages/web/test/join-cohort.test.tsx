@@ -30,7 +30,7 @@ vi.mock('../src/lib/api/cohorts', () => ({ getCohortJoinPreview: API.preview, jo
 
 import JoinCohort from '../src/pages/JoinCohort';
 import { ApiError } from '../src/lib/api/http';
-import { LOCALE_STORAGE_KEY, t } from '../src/lib/i18n';
+import { LOCALE_STORAGE_KEY } from '../src/lib/i18n';
 import { insideKakaoTalk } from '../src/lib/in-app-browser';
 
 const NAME = '창업 캠프 Winter 2027';
@@ -71,19 +71,20 @@ it('knows KakaoTalk by its user agent, and nothing else as KakaoTalk', () => {
   expect(insideKakaoTalk('Mozilla/5.0 (Linux; Android 14) Chrome/120 Mobile')).toBe(false);
 });
 
-it('signed out inside KakaoTalk: the name and notice, email sign-up first, back to this link, and the way to a real browser', async () => {
+it('signed out inside KakaoTalk: the invitation alone, email sign-up first, back to this link, and the way to a real browser', async () => {
   userAgent(KAKAO);
   await open();
   expect(API.preview).toHaveBeenCalledWith('ABCD2345', 'ko-KR', expect.anything());
   expect(host.querySelector('h1')?.textContent).toBe(NAME);
   expect(host.querySelector('h1')?.getAttribute('lang')).toBe('ko');
-  expect(host.textContent).toContain('Only you see a save until you choose.');
+  /* the notice is read where the yes is asked, and no yes can be given here */
+  expect(host.textContent).not.toContain('Only you see a save until you choose.');
   const signUp = act$('sign-up') as HTMLAnchorElement;
   expect(signUp.textContent).toBe('이메일로 계정 만들기');
   expect(signUp.getAttribute('href')).toBe(`/login?signup=1&returnTo=${encodeURIComponent('/join/ABCD2345')}`);
-  /* sign-up comes before sign-in, and before any word about Google */
+  /* how to reach a real browser is said first; sign-up comes before sign-in */
   const order = [...host.querySelectorAll('[data-act], [data-kakao-hint]')].map((node) => node.getAttribute('data-act') ?? 'kakao');
-  expect(order).toEqual(['sign-up', 'sign-in', 'kakao']);
+  expect(order).toEqual(['kakao', 'sign-up', 'sign-in']);
   expect(host.querySelector('[data-kakao-hint]')?.textContent).toContain('카카오톡');
   expect(act$('join')).toBeNull();
 });
@@ -97,14 +98,14 @@ it('outside KakaoTalk there is no browser hint', async () => {
 it('signed in: one press joins with the version of the notice it showed', async () => {
   AUTH.isAuthenticated = true;
   await open();
+  /* the whole notice, open, on the screen that asks for the yes */
+  expect(host.textContent).toContain('Only you see a save until you choose.');
   /* a yes stands beside a way not to give it */
   expect(act$('not-now')?.getAttribute('href')).toBe('/');
   await act(async () => (act$('join') as HTMLButtonElement).click());
   expect(API.join).toHaveBeenCalledWith('ABCD2345', '2026-12-23-draft-1', 'ko-KR', undefined);
   expect(host.querySelector('[data-field="name"]')).toBeNull();
   expect(host.textContent).toContain('참여했어요');
-  /* it names the switch by the words on the switch */
-  expect(host.textContent).toContain(t('ko-KR', 'weekInCohort'));
   expect(act$('continue')?.getAttribute('href')).toBe('/week');
 });
 
@@ -123,6 +124,14 @@ it('signed in with no name: the name classmates will see comes first, and the pr
   expect(join.disabled).toBe(false);
   await act(async () => join.click());
   expect(API.join).toHaveBeenCalledWith('ABCD2345', '2026-12-23-draft-1', 'ko-KR', '하린 Harin');
+});
+
+it('the notice is shown word for word: a part named by its first words loses none of them', async () => {
+  AUTH.isAuthenticated = true;
+  const paragraphs = ['읽어 주세요.', '누가 무엇을 보나요: 저장한 것은 나만 봐요.', 'What is kept: words, links.'];
+  API.preview.mockResolvedValue({ name: NAME, notice: { version: 'v', locale: 'ko-KR', paragraphs } });
+  await open();
+  expect([...host.querySelectorAll('article p')].map((p) => p.textContent)).toEqual(paragraphs);
 });
 
 it('a notice that changed under them asks them to read it again', async () => {

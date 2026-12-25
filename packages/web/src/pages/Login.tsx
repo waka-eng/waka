@@ -752,7 +752,6 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
       onInput={(event) => { if (event.target instanceof HTMLInputElement) pulse("typed"); }}
       onSubmit={askFocusSoon}
     >
-      <div className="waka-door-bloom" aria-hidden="true" />
       {/* BACK TO WHAT THEY WERE READING, as the shared header's "<" (nav
           system): see `wayBackFrom` for why this is the only arrival this
           page can honestly offer a way out of, and why most visitors
@@ -777,7 +776,7 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
         {/* LARGER NOW (sign-in board): the creature is the first thing anybody
             meets, and at 88 it read as an icon above a form. */}
         <div className="waka-door-hero">
-          <Companion size={short ? 96 : wide ? 164 : 140} />
+          <Companion size={short ? 96 : wide ? 140 : 112} />
         </div>
         {/* ONE THING SAID ONCE (craft audit, 2026-11-26). The door said
             "WAKA" over the title, then the title, then a subtitle restating
