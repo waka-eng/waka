@@ -93,7 +93,7 @@ it('the link, the schedule on Seoul time, who said yes, and the counts', async (
   expect(host.querySelectorAll('[data-talk]')).toHaveLength(0);
 
   expect([...host.querySelectorAll('[data-person]')].map((li) => li.textContent)).toEqual(['지원 Jiwon안내에 동의함 · cohort-notice/1소모임 희망']);
-  expect($('[data-counts]')?.textContent).toContain('podYes1');
+  expect($('[data-counts]')?.textContent).toContain('소모임 희망1');
 });
 
 it('pods: propose, take one out, write the line, approve; a reject is a press', async () => {

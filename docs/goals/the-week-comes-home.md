@@ -1223,3 +1223,9 @@ Same token table as B3, same 30 saves a student: OpenAI (Terra $1/$5, Sol $2/$10
 Code picks the line that reaches the most separate places; the talks show under it, so the student can see the thread run through them. Tonight's line gets the talks too, from the student's own note and the clock only: its privacy test forbids reading the cohort's table, and still does.
 
 **Checked** on unit fixtures and a real database. **Not checked:** the lines themselves. Whether they feel seen needs the live run in January or a budget now; the fixtures prove the choosing, not the writing. The pretend cohort is a guide, not proof. Cost: the same one call, about 300 more output tokens.
+
+### 2026-12-25 — the way in, and the organizer's page
+
+The link a student opens from KakaoTalk was drawn as a legal page, its one press a small underlined word; the sign-up it leads to was the sign-in door. Join and Share setup now stand on the door's ground with the creature (`Door.tsx`), and a yes stands beside "Not now". The consent notice is word for word what it was. The organizer's page said `podYes` and `eveningsNotTrue`; it says them in words, in both languages.
+
+**For the founder, a legal text, not changed here:** the Korean notice tells students to choose "함께 보기", but the switch says "기수에 함께 두기". The notice should name the switch by its own words before anyone consents to it; changing it means a new `COHORT_NOTICE_VERSION`.

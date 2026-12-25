@@ -609,4 +609,53 @@ body .login-shell.waka-door .login-card .waka-legal-links a:focus-visible {
   body .login-shell.waka-door[data-switched] .waka-door-arrive { animation: waka-door-fade 300ms var(--ease-settle) both; }
   @keyframes waka-door-fade { from { opacity: 0; } to { opacity: 1; } }
 }
+
+/* ---------- a page on the door's ground that is not sign-in ----------
+   (`Door.tsx`: a cohort's link, the share button's setup). The creature is
+   smaller, because here the words are what a person came to read. */
+body .login-shell.waka-door--page .waka-door-hero { height: 112px; }
+body .login-shell.waka-door--page .waka-door-words {
+  display: grid;
+  gap: var(--sp-14);
+  margin: var(--sp-24) 0 var(--sp-28);
+  color: var(--door-quiet);
+  font-size: var(--t-body);
+  line-height: 1.6;
+  /* long words are read from one edge */
+  text-align: start;
+}
+body .login-shell.waka-door--page .waka-door-words > p { margin: 0; }
+body .login-shell.waka-door--page .login-card > .login-subtitle + .btn-doorway,
+body .login-shell.waka-door--page .login-card > .field + .btn-doorway,
+body .login-shell.waka-door--page .login-card > .form-error + .btn-doorway { margin-top: var(--sp-24); }
+body .login-shell.waka-door--page a.btn-doorway { display: grid; place-items: center; text-decoration: none; }
+/* the other way: quiet, whole to press */
+body .login-shell.waka-door--page .waka-door-aside {
+  all: unset;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  align-self: center;
+  min-height: var(--waka-corner);
+  margin-top: var(--sp-8);
+  padding-inline: var(--sp-16);
+  color: var(--door-quiet);
+  font-size: var(--t-body);
+  cursor: pointer;
+}
+body .login-shell.waka-door--page .waka-door-aside:focus-visible { border-radius: 999px; box-shadow: var(--door-rim); }
+body .login-shell.waka-door--page .waka-door-steps {
+  display: grid;
+  gap: var(--sp-28);
+  margin: var(--sp-28) 0 var(--sp-16);
+  padding: 0;
+  list-style: none;
+  color: var(--door-quiet);
+  font-size: var(--t-body);
+  line-height: 1.6;
+  text-align: start;
+}
+body .login-shell.waka-door--page .waka-door-steps > li { display: grid; gap: var(--sp-12); }
+body .login-shell.waka-door--page .waka-door-steps p { margin: 0; }
+
 }

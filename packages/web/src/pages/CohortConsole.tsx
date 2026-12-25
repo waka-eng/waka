@@ -30,6 +30,44 @@ import { instantOfWallTime, wallTimeIn } from "../lib/words";
 
 interface TalkRow { id?: string; title: string; speaker: string; starts: string; ends: string; recording?: boolean }
 
+/** The gates' counts, said in words. A count with no words here is not shown. */
+const COUNTS: Record<string, Parameters<typeof t>[1]> = {
+  students: "consoleCountStudents",
+  consented: "consoleCountConsented",
+  podYes: "consoleCountPodYes",
+  inPods: "consoleCountInPods",
+  cohortSaves: "consoleCountCohortSaves",
+  studentsWhoPlaced: "consoleCountStudentsWhoPlaced",
+  minSaves: "consoleCountMinSaves",
+  saves: "consoleCountSaves",
+  readSaves: "consoleCountReadSaves",
+  days: "consoleCountDays",
+  keepers: "consoleCountKeepers",
+  read: "consoleCountRead",
+  answered: "consoleCountAnswered",
+  true: "consoleCountTrue",
+  partly: "consoleCountPartly",
+  notTrue: "consoleCountNotTrue",
+  knew: "consoleCountKnew",
+  new: "consoleCountNew",
+  eveningsRead: "consoleCountEveningsRead",
+  eveningsSaid: "consoleCountEveningsSaid",
+  eveningsTrue: "consoleCountEveningsTrue",
+  eveningsPartly: "consoleCountEveningsPartly",
+  eveningsNotTrue: "consoleCountEveningsNotTrue",
+  suggested: "consoleCountSuggested",
+  mutual: "consoleCountMutual",
+  people: "consoleCountPeople",
+};
+
+function Counts({ counts, locale, mark }: { counts: object; locale: SupportedLocale; mark?: string }) {
+  return (
+    <dl className="waka-console-counts" {...(mark ? { [mark]: "" } : {})}>
+      {Object.entries(counts).flatMap(([name, value]) => COUNTS[name] ? [<div key={name}><dt>{t(locale, COUNTS[name])}</dt><dd>{value}</dd></div>] : [])}
+    </dl>
+  );
+}
+
 function PodProposal({ proposal, waiting, locale, onDecide }: {
   proposal: ApiPodProposal; waiting: ApiPodReview["waiting"]; locale: SupportedLocale;
   onDecide: (decision: { approve: boolean; line?: string | null; members?: string[] }) => Promise<void>;
@@ -220,18 +258,14 @@ export default function CohortConsole() {
             ))}
           </ul>
           <span className="waka-became-what">{say("consoleCounts")}</span>
-          <dl className="waka-console-counts" data-counts>
-            {Object.entries(roster.counts).map(([name, value]) => (<div key={name}><dt>{name}</dt><dd>{value}</dd></div>))}
-          </dl>
+          <Counts counts={roster.counts} locale={locale} mark="data-counts" />
         </section>
       ) : null}
 
       {readings ? (
         <section className="waka-console-part" data-reading-totals>
           <span className="waka-became-what">{say("consoleReadings")}</span>
-          <dl className="waka-console-counts">
-            {Object.entries(readings).map(([name, value]) => (<div key={name}><dt>{name}</dt><dd>{value}</dd></div>))}
-          </dl>
+          <Counts counts={readings} locale={locale} />
         </section>
       ) : null}
 
@@ -241,9 +275,7 @@ export default function CohortConsole() {
           <button type="button" className="waka-back-act" data-act="suggest-meetings" onClick={() => void (async () => { if (cohortId) { const round = await suggestMeetings(cohortId); setMeetings(round.totals); setMeetSaid(round.suggested === 0); } })().catch(() => setMeetSaid(true))}>{say("consoleMeetSuggest")}</button>
           {meetSaid ? <p className="waka-cohort-saver" role="status" data-meet-said>{say("consoleMeetNotChanged")}</p> : null}
           {meetings ? (
-            <dl className="waka-console-counts" data-meeting-totals>
-              {Object.entries(meetings).map(([name, value]) => (<div key={name}><dt>{name}</dt><dd>{value}</dd></div>))}
-            </dl>
+            <Counts counts={meetings} locale={locale} mark="data-meeting-totals" />
           ) : null}
         </section>
       ) : null}
