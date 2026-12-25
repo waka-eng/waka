@@ -1,6 +1,7 @@
 import {emitOperationalMetric} from './operational-metrics.js';
 import {recordOperationalFault} from './operational-fault.js';
 import {noteModelCost} from './model-spend-meter.js';
+import {estimatedCostUsd} from './model-prices.js';
 import anthropicProfile from '../../../../infra/anthropic-model.json';
 const operations:Record<string,string>={
   'conversation reply':'conversation','signal extraction':'signal_extraction','signal match judgement':'signal_match',
@@ -13,6 +14,16 @@ const operations:Record<string,string>={
 };
 const numeric=(n:unknown)=>typeof n==='number'&&Number.isFinite(n)&&n>=0?n:null;
 const directResults=['http_error','invalid_envelope','model_mismatch','incomplete','refused','invalid_json','json_decoded','transport_or_envelope_failure'];
+/** What a direct call cost at list price. OpenAI counts cached tokens inside its
+ * input; Anthropic counts them beside it. Missing tokens leave it unknown. */
+function directCost(provider:string,model:string|undefined,usage:Record<string,unknown>,input:number|null,output:number|null):number|null{
+  if(input===null||output===null)return null;
+  if(provider==='anthropic')return estimatedCostUsd(model,{uncached:input,cached:numeric(usage.cache_read_input_tokens)??0,cacheWritten:numeric(usage.cache_creation_input_tokens)??0,output});
+  if(provider!=='openai')return null;
+  const parts=usage.input_tokens_details&&typeof usage.input_tokens_details==='object'?usage.input_tokens_details as Record<string,unknown>:{};
+  const cached=Math.min(input,numeric(parts.cached_tokens)??0);
+  return estimatedCostUsd(model,{uncached:input-cached,cached,cacheWritten:0,output});
+}
 /** Numeric usage only. Unknown billing is never silently counted as free.
  * Stage/provider dimensions remain low-cardinality; no IDs, model output,
  * prompt, arbitrary label, error body or credential is accepted into logs. */
@@ -23,9 +34,9 @@ export function recordModelUsage(provider:'openrouter'|'gemini'|'openai'|'anthro
   const raw=provider==='gemini'?data.usageMetadata:data.usage;
   const usage=raw&&typeof raw==='object'?raw as Record<string,unknown>:{};
   const cost=provider==='openrouter'?numeric(usage.cost):null;
-  noteModelCost(cost,outcome);
   const input=numeric(provider==='gemini'?usage.promptTokenCount:(usage.prompt_tokens??usage.input_tokens));
   const output=numeric(provider==='gemini'?usage.candidatesTokenCount:(usage.completion_tokens??usage.output_tokens));
+  noteModelCost(cost??directCost(provider,details?.model,usage,input,output),outcome);
   if (provider === 'anthropic') {
     const cacheRead = numeric(usage.cache_read_input_tokens);
     const cacheCreation = numeric(usage.cache_creation_input_tokens);
