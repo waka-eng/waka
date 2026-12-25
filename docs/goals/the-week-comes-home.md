@@ -1189,3 +1189,19 @@ A save deleted while a writer is running is also caught now: the row is written 
 Same token table as B3, same 30 saves a student: OpenAI (Terra $1/$5, Sol $2/$10) is $0.0275 a save, $0.011 a tonight's line, $0.15 a week reading; Claude (Haiku $0.10/$0.50, Opus $4/$20) is $0.031, $0.0011 and $0.30. Most of either is the top-of-mind refresh. **Estimates, within about a factor of two, and likelier low than high:** thinking tokens are billed as output and are not in B3's counts. OpenAI's prices are from trackers that disagree about Sol; the higher one is used.
 
 **So $35 does not carry the week.** The numbers in code are unchanged: they are the founder's (ruling 4). Proposed: $200 a cohort, $3 an account.
+
+### 2026-12-25 — the week, looked at whole
+
+**Design audit, by screenshot, on the real app with a seeded cohort.** Found and fixed in one pass:
+
+| before | after |
+| --- | --- |
+| Save: two tall boxes and ten controls down the page | the talk's note is the page; words, photo, camera, voice and Save are one composer at the foot |
+| a saved line was printed again in a list below | it lights where it stands, and stays lit while typing |
+| chosen photos were filenames, and could not be taken out | shown as themselves; one press takes one out |
+| "Read my week" changed nothing on screen for up to a minute | the creature puts its glasses on and says it is reading; the line then comes into focus |
+| the line about the student was body text | it is the largest thing on its screen |
+| Cohort: talks with no day, all closed; the person to meet below a list of everyone | the person to meet first; talks by day, the latest one open |
+| presses 22px tall, lit after a tap | 44px, lit only where a pointer hovers |
+
+`pnpm e2e:week` on this build: all six criteria pass (typing in 0.9 s, a screenshot kept in 0.2 s). **Not checked on a real iPhone**: the composer standing on the iOS keyboard is written from the rule the chat page uses, and needs the phone pass.

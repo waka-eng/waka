@@ -9,6 +9,22 @@ export function linesAt(text: string, start: number, end: number): { lineStart: 
 }
 
 /** Is this line already a save? */
-export function isMarked(marks: ReadonlyArray<{ lineStart: number; lineEnd: number }>, line: number): boolean {
+function isMarked(marks: ReadonlyArray<{ lineStart: number; lineEnd: number }>, line: number): boolean {
   return marks.some((mark) => mark.lineStart <= line && line <= mark.lineEnd);
+}
+
+/**
+ * The lines of the page as typed now that are saves, though the marks were
+ * read from an earlier copy of it: a marked line is lit while its words are
+ * unchanged, counted from the top, or from the end when lines were added or
+ * taken out above it. Typing never puts a saved line out.
+ */
+export function litLines(marked: string, marks: ReadonlyArray<{ lineStart: number; lineEnd: number }>, now: string): Set<number> {
+  const was = marked.split("\n"), is = now.split("\n"), moved = is.length - was.length;
+  const lit = new Set<number>();
+  is.forEach((line, at) => {
+    if (!line.trim()) return;
+    if ([at, at - moved].some((from) => was[from] === line && isMarked(marks, from))) lit.add(at);
+  });
+  return lit;
 }

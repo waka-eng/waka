@@ -26,7 +26,7 @@ export function keyboardUp(viewport: VisualViewport): boolean {
     active instanceof HTMLElement && (active.isContentEditable || /^(TEXTAREA|INPUT|SELECT)$/.test(active.tagName));
 }
 
-export function usePageFollowsKeyboard(inside: RefObject<HTMLElement | null>, onUpdate?: (viewport: VisualViewport) => void): void {
+export function usePageFollowsKeyboard(inside: RefObject<HTMLElement | null>, onUpdate?: (viewport: VisualViewport) => void, /** false until the page is drawn; the week draws nothing while it asks for the seat */ drawn = true): void {
   const follow = useRef(onUpdate); follow.current = onUpdate;
   useLayoutEffect(() => {
     const viewport = window.visualViewport, node = inside.current;
@@ -55,5 +55,5 @@ export function usePageFollowsKeyboard(inside: RefObject<HTMLElement | null>, on
       document.removeEventListener('focusin', focus); document.removeEventListener('focusout', focus);
       release();
     };
-  }, [inside]);
+  }, [inside, drawn]);
 }

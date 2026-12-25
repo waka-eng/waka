@@ -158,6 +158,16 @@ for any *illustration of the person's stuff*: slips in the ground's own
 material, a line in a person's words, dimmer as they recede, still until
 pressed. Look for the same in any other mock content drawn on a surface.
 
+2026-12-25, *"simple design is best design"* (the week, a phone surface built
+gate by gate and never looked at whole): two tall boxes and ten bare words
+stacked down the page, chosen photos shown as filenames, a list of names with
+stray bullets, saved lines printed twice, and no creature anywhere. Every
+behaviour passed its test; nothing wore the material. Now one page and one
+composer: the note is the page, a saved line lights where it stands, a photo
+is shown as itself, and the line about the student is the largest thing on
+its screen. **The check that was missing is a picture of the whole screen
+beside home's.** Where else: the organizer's console, Join and Share setup.
+
 ---
 
 ## Law 6 — Nothing moves unless the user moved it, and nothing is measured once
