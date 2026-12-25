@@ -71,7 +71,9 @@ async function resolveSessionFromToken(token: string): Promise<AuthenticatedSess
  * is what makes "keep and recall, nothing else" a fact rather than a
  * convention. Exported pure, so the list is a unit test away.
  */
-export function keeperKeyMayPass(method: string, path: string, access: "read_capture" | "read_only" = "read_capture"): boolean {
+export function keeperKeyMayPass(method: string, path: string, access: "read_capture" | "read_only" | "share" = "read_capture"): boolean {
+  /* The phone's share key (plan G2) has one door and reads nothing. */
+  if (access === "share") return method === "POST" && path === "/api/share-door";
   // MCP can prove its bound identity without gaining account permissions.
   if (method === "GET" && (path === "/api/auth/me" || path === "/api/profiles")) return true;
   if (method === "POST" && path === "/api/auth/cli/verify") return true;
@@ -313,7 +315,7 @@ export function resolveProfileAccess(
      profile, nothing anywhere else. Checked before the human-admin rule,
      which must never apply to a key sitting in a config file. */
   if (session.keyScoped) {
-    return target.id === session.profile.id && operation !== "write" && (operation === "read" || session.keeperAccess !== "read_only")
+    return target.id === session.profile.id && operation !== "write" && (operation === "read" ? session.keeperAccess !== "share" : session.keeperAccess !== "read_only")
       ? "allowed"
       : "denied";
   }

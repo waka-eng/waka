@@ -20,7 +20,7 @@
  * gives way to it), and the Cohort (`CohortPlace`).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 
 import { BackToYou } from "../components/BackToYou";
 import { CohortPlace } from "../components/CohortPlace";
@@ -34,6 +34,7 @@ import { KEPT_STAY_MS, reactionLooks } from "../lib/kept-bubble";
 import { readStoredLocale, t } from "../lib/i18n";
 import { PHOTO_ACCEPT } from "../lib/inspiration-photo";
 import { readProfileText, writeProfileText } from "../lib/profile-storage";
+import { SHARE_SHORTCUT_URL } from "../lib/share-shortcut";
 import { textLang } from "../lib/text-lang";
 import { useAudioRecording } from "../lib/use-audio-recording";
 import { timeIn } from "../lib/words";
@@ -227,6 +228,7 @@ export default function Week() {
             <WhoElse people={saved.people} locale={locale} />
           </section>
         ) : null}
+        {SHARE_SHORTCUT_URL ? <Link to="/share-setup" className="waka-phone-week-pick" data-act="share-setup">{say("shareSetupTitle")}</Link> : null}
         {moment && scope ? <MomentNote key={moment.id} scope={scope} momentId={moment.id} locale={locale} focus={moment.id === seat.landsIn} inCohort={inCohort} /> : null}
       </>) : null}
     </main>
