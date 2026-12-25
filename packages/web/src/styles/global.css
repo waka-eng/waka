@@ -209,6 +209,9 @@ body {
 [lang|="ko"] {
   word-break: keep-all;
   overflow-wrap: anywhere;
+  /* Korean has no italic: the browser was slanting the upright letters itself,
+     which reads as broken type. Where a line is set in italic, Korean stands. */
+  font-synthesis-style: none;
 }
 
 /* NO ELEMENT IS BOLDER THAN THE PRODUCT (craft audit, 2026-11-29). Every

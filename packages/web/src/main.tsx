@@ -29,6 +29,7 @@ import React, { Suspense, lazy } from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
+import { SaveLink } from "./components/SaveLink";
 import { RequireAuth } from "./components/RequireAuth";
 import { ShareArrival } from "./components/ShareArrival";
 import { AuthDone } from "./components/AuthDone";
@@ -309,7 +310,7 @@ if (returnPageAttempt() !== null) {
               The address is unchanged, so every link ever sent still opens
               the same conversation; what changed is that the world is behind
               it when it does. */}
-          <Route element={<ProtectedHome />}>
+          <Route element={<SaveLink><ProtectedHome /></SaveLink>}>
             <Route path="/" element={<></>} />
             <Route path="/chat/:conversationId" element={<></>} />
             <Route path="/w/:wall/:label?" element={<></>} />

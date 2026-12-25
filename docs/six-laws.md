@@ -158,6 +158,11 @@ for any *illustration of the person's stuff*: slips in the ground's own
 material, a line in a person's words, dimmer as they recede, still until
 pressed. Look for the same in any other mock content drawn on a surface.
 
+2026-12-25, *"did u audit existing design too"*: the main app, looked at place
+by place. One save had two pages: pressing it opened the calm one, a link to it
+opened an older card with its controls elsewhere. Every line set in italic
+slanted Korean, which has no italic. Now one page, and Korean stands.
+
 2026-12-25, *"tbh all screens here are too messy and ugly"* (join, sign-up,
 consent, joined): the pebble material had been laid over screens nobody had
 made simpler. The newer sign-in screen was already calm, so there were two

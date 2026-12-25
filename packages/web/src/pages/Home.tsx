@@ -8142,7 +8142,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
       label: atWall.kind === 'agent' ? atWall.name : undefined, section: 'field', inspirationId: row.id }, { query: seek ?? '' });
   };
   const copyInspirationLink = async (reflectionId: string | null = observedView.reflectionId) => {
-    try { await navigator.clipboard.writeText(publicWebOrigin() + viewHref({ ...observedView, reflectionId, find: false })); setCharSay(say('worldLinkCopied')); }
+    try { await navigator.clipboard.writeText(publicWebOrigin() + viewHref(!reflectionId && !observedView.wallId && observedView.inspirationId
+      ? { ...EMPTY_VIEW, open: 'saves', note: observedView.inspirationId }
+      : { ...observedView, reflectionId, find: false })); setCharSay(say('worldLinkCopied')); }
     catch { setCharSay(say('worldLinkCopyFailed')); }
   };
 
