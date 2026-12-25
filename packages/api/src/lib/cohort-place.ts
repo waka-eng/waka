@@ -4,7 +4,7 @@
  *   people       the cohort's members with a name, each with their hue; the
  *                asker's own row is marked. No counts.
  *   after(talk)  once a talk has ended: my marks from my note for it, each
- *                with the classmates who kept the same thing (`readWhoElse`,
+ *                with the classmates who kept the same thing (`readWhoElseEach`,
  *                which only ever reads saves their owners put in the cohort,
  *                so a private mark names nobody); and the classmates' saves
  *                they put under that talk (`readCohortField`).
@@ -16,7 +16,7 @@ import { and, asc, eq, sql } from 'drizzle-orm';
 import { groupMembers, groupMoments, inspirationNoteOrigins, inspirations, notes, profiles } from '../db/index.js';
 import { readCohortField, type CohortFieldSave } from './cohorts.js';
 import type { getDb } from './db.js';
-import { hueOf, readWhoElse, type WhoElsePerson } from './who-else.js';
+import { hueOf, readWhoElseEach, type WhoElsePerson } from './who-else.js';
 
 type Db = ReturnType<typeof getDb>;
 
@@ -54,8 +54,8 @@ export async function readCohortAfter(db: Db, input: { groupId: string; momentId
     .where(and(eq(inspirationNoteOrigins.profileId, input.profileId), eq(notes.groupMomentId, input.momentId)))
     .orderBy(asc(inspirationNoteOrigins.markedAt))
     .limit(AFTER_MARKS_LIMIT);
-  const mine = [];
-  for (const mark of marks) mine.push({ ...mark, alsoBy: await readWhoElse(db, { inspirationId: mark.inspirationId, profileId: input.profileId }) });
+  const alsoBy = await readWhoElseEach(db, { inspirationIds: marks.map((mark) => mark.inspirationId), profileId: input.profileId, groupId: input.groupId });
+  const mine = marks.map((mark) => ({ ...mark, alsoBy: alsoBy.get(mark.inspirationId) ?? [] }));
   const field = await readCohortField(db, { groupId: input.groupId, viewerProfileId: input.profileId, momentId: input.momentId });
   return { ended: true, mine, others: field.filter((save) => !save.mine) };
 }

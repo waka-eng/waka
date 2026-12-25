@@ -1328,3 +1328,11 @@ So it gains if the real embedding crosses languages and costs little if it does 
 - dividing what two people share by how much each saved: worse for pods and for meetings.
 
 The pretend cohort is a guide, not proof. **Not checked:** how well the real embedding crosses Korean and English on real saves. January 10 is the first look.
+
+### 2026-12-25 — the talk's page read the whole cohort once for every mark
+
+**Found:** after a talk, the cohort page asked "also kept by" one mark at a time, up to forty, and each one read every classmate's saves and vectors again. Measured on this machine with 150 students, thirteen saves each and forty marks: **9.1 seconds** for one student on an idle database. In the hall they open it together.
+
+**Changed** (`readWhoElseEach`): the cohort is read once and every mark is answered from it: **0.3 seconds**. Two smaller gaps in the same place: the page could name someone from another cohort the student is in, and a save made seconds ago had no vector yet, so for that moment the names under it were chosen without the week's meaning.
+
+Same names as one by one, held by a test, with two reads however many marks. The privacy tests are as they were, and pass. **Not checked:** the time on the deployed database, or with 150 at once.

@@ -22,7 +22,7 @@ import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.
 import { COHORT_NOTICE_VERSION } from '../lib/cohort-notice.js';
 import type { AuthEnv } from '../lib/middleware.js';
 import type { AuthenticatedSession } from '../lib/session.js';
-import { WHO_ELSE_LIMIT } from '../lib/who-else.js';
+import { readWhoElse, readWhoElseEach, WHO_ELSE_LIMIT } from '../lib/who-else.js';
 import { createCohortPlacementRoutes, createCohortRoutes } from './cohorts.js';
 
 const statements: string[] = [];
@@ -342,6 +342,35 @@ describe('who else kept this', () => {
     for (const [who, id] of [[a, mine], [a, week], [linked, theirs]] as const) expect((await keep(who, id, cohort.id)).status).toBe(200);
     for (const p of closer) expect((await keep(p, await save(p, '당도계 brix 수확량 forecast'), cohort.id)).status).toBe(200);
     expect((await whoElse(a, mine)).body.people.map((p) => p.name)).toEqual(['Lin 린']);
+  });
+
+  it('many saves asked about at once: the same names as one by one, and the cohort read once', async () => {
+    const w = await week();
+    const second = await save(w.a, 'unrelated 다른 이야기'); const alone = await save(w.a, '혼자만 mine only');
+    for (const id of [second, alone]) expect((await keep(w.a, id, w.cohort.id)).status).toBe(200);
+    const unplaced = await save(w.a, 'never placed 비공개');
+    const asked = [w.aSave, second, alone, unplaced];
+    statements.length = 0;
+    const each = await readWhoElseEach(recording as never, { inspirationIds: asked, profileId: w.a.profileId, groupId: w.cohort.id });
+    expect(statements).toHaveLength(2);
+    for (const id of asked) expect(each.get(id) ?? []).toEqual(await readWhoElse(t.db as never, { inspirationId: id, profileId: w.a.profileId }));
+    expect(each.get(w.aSave)!.length).toBeGreaterThan(0);
+    expect(each.has(unplaced)).toBe(false);
+  });
+
+  it('asked within one cohort, someone from another cohort I am in is not named', async () => {
+    const one = await setUp();
+    const made = await appFor(one.organizer).request('/api/groups', json({ name: 'Another 다른 기수', timezone: 'Asia/Seoul' }));
+    const two = await made.json() as { cohort: { id: string; joinCode: string } };
+    const a = await seedPerson('유나 Yuna'); const b = await seedPerson('Ben 벤');
+    for (const code of [one.cohort.joinCode, two.cohort.joinCode]) expect((await join(a, code)).status).toBe(200);
+    expect((await join(b, two.cohort.joinCode)).status).toBe(200);
+    const mine = await save(a, '당도계 brix 수확량');
+    for (const { cohort } of [one, two]) expect((await keep(a, mine, cohort.id)).status).toBe(200);
+    expect((await keep(b, await save(b, '당도계 brix 수확량'), two.cohort.id)).status).toBe(200);
+    const within = async (groupId: string) => (await readWhoElseEach(t.db as never, { inspirationIds: [mine], profileId: a.profileId, groupId })).get(mine)!.map((p) => p.name);
+    expect(await within(one.cohort.id)).toEqual([]);
+    expect(await within(two.cohort.id)).toEqual(['Ben 벤']);
   });
 
   it('names at most a few, and 404s with the flag off or a bad id', async () => {
