@@ -195,6 +195,38 @@ it('each save goes to the writer, and comes back under the line, with the talk i
   expect(given[1]!.earlier).toEqual([{ body: reading!.body, answer: 'not_true' }]);
 });
 
+it('what was read after the reading counts, what cannot be read does not, and the press never lies', async () => {
+  const { cohort, jimin } = await week();
+  /* a photo of a slide, not read yet when they ask */
+  const [photo] = await t.sql`INSERT INTO inspirations (profile_id, text, kind) VALUES (${jimin.profileId}, '', 'image') RETURNING id`;
+  await t.sql`INSERT INTO attachments (profile_id, inspiration_id, type, url, content_type, enrichment_status) VALUES (${jimin.profileId}, ${photo!.id}, 'image', 'https://files.example/p.jpg', 'image/jpeg', 'pending')`;
+  await ask(jimin, cohort.id);
+  const newer = async () => (await (await appFor(jimin).request(`/api/groups/${cohort.id}/week-reading`)).json() as { reading: Reading }).reading.newer;
+  /* unread, or left out of memory: no newer reading is offered, and none is written */
+  const hidden = await save(jimin, '비밀 left out');
+  await t.sql`UPDATE inspirations SET memory_excluded_at = now() WHERE id = ${hidden}`;
+  expect(await newer()).toBe(false);
+  expect((await ask(jimin, cohort.id)).body.outcome).toBe('current');
+  expect(given).toHaveLength(1);
+  /* the photo is read: the press comes back, and does what it says */
+  await t.sql`UPDATE attachments SET enrichment_status = 'ready', enrichment_text = 'Words: 손지도 a hand-drawn map', enrichment_updated_at = now() WHERE inspiration_id = ${photo!.id}`;
+  expect(await newer()).toBe(true);
+  expect((await ask(jimin, cohort.id)).body.outcome).toBe('asked');
+  expect(given).toHaveLength(2);
+  expect(given[1]!.saves.some((one) => one.material?.includes('손지도'))).toBe(true);
+  expect(await newer()).toBe(false);
+});
+
+it('a save kept while the writer works is newer than the reading', async () => {
+  const { cohort, jimin } = await week();
+  const slow = { writeWeekReading: async (input: HunchInput) => { await save(jimin, '쓰는 동안 kept meanwhile'); return writer.writeWeekReading(input); } };
+  expect(await writeWeekReading(t.db as never, slow, { profileId: jimin.profileId, groupId: cohort.id })).toBe('written');
+  expect(given[0]!.saves).toHaveLength(8);
+  expect((await (await appFor(jimin).request(`/api/groups/${cohort.id}/week-reading`)).json() as { reading: Reading }).reading.newer).toBe(true);
+  expect((await ask(jimin, cohort.id)).body.outcome).toBe('asked');
+  expect(given[1]!.saves).toHaveLength(9);
+});
+
 it('fewer than three week saves is no week yet', async () => {
   const { cohort } = await setUp();
   const one = await seedPerson('혼자 Solo');
