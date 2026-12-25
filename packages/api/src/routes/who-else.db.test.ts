@@ -315,9 +315,36 @@ describe('who else kept this', () => {
     expect(few.filter((name) => !named.has(name))).toEqual([]);
   });
 
+  it('a week alike is not this save: a classmate close to me is named only under what they kept too', async () => {
+    const { cohort } = await setUp();
+    const a = await seedPerson('서연 Seoyeon'); const b = await seedPerson('Ben 벤'); const c = await seedPerson('Chloe');
+    for (const p of [a, b, c]) expect((await join(p, cohort.joinCode)).status).toBe(200);
+    const shared = await save(a, '당도계 brix 수확량 forecast'); await vector(a, shared, [1, 0, 0]);
+    const alone = await save(a, 'typeface 활자 specimen'); await vector(a, alone, [0, 1, 0]);
+    const theirs = await save(b, '당도계 brix 수확량'); await vector(b, theirs, [1, 0, 0]);
+    const other = await save(c, '환율 hedge'); await vector(c, other, [0, 0, 1]);
+    for (const [who, id] of [[a, shared], [a, alone], [b, theirs], [c, other]] as const) expect((await keep(who, id, cohort.id)).status).toBe(200);
+    expect((await whoElse(a, shared)).body.people.map((p) => p.name)).toEqual(['Ben 벤']);
+    expect((await whoElse(a, alone)).body.people).toEqual([]);
+  });
+
+  it('the very same rare link names its keeper, though others share more of my week', async () => {
+    const { cohort } = await setUp();
+    const a = await seedPerson('민서 Minseo'); const linked = await seedPerson('Lin 린');
+    const closer = [await seedPerson('Ann'), await seedPerson('Bo 보'), await seedPerson('Cho 초'), await seedPerson('Dan')];
+    for (const p of [a, linked, ...closer]) expect((await join(p, cohort.joinCode)).status).toBe(200);
+    const URL = 'https://example.org/one-essay';
+    const mine = await save(a, '읽을 essay'); await link(a, mine, URL);
+    const week = await save(a, '당도계 brix 수확량 forecast');
+    const theirs = await save(linked, 'later 나중에'); await link(linked, theirs, `${URL}?utm_source=kakao`);
+    for (const [who, id] of [[a, mine], [a, week], [linked, theirs]] as const) expect((await keep(who, id, cohort.id)).status).toBe(200);
+    for (const p of closer) expect((await keep(p, await save(p, '당도계 brix 수확량 forecast'), cohort.id)).status).toBe(200);
+    expect((await whoElse(a, mine)).body.people.map((p) => p.name)).toEqual(['Lin 린']);
+  });
+
   it('names at most a few, and 404s with the flag off or a bad id', async () => {
     const w = await week();
-    expect(WHO_ELSE_LIMIT).toBe(8);
+    expect(WHO_ELSE_LIMIT).toBe(3);
     flagOn = false;
     expect((await whoElse(w.a, w.aSave)).status).toBe(404);
     flagOn = true;
