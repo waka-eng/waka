@@ -154,6 +154,17 @@ try {
     }
   }
 
+  const talkLines = new Set(cohortMoments.flatMap((m) => [...m.common.ko, ...m.common.en, m.title]).map((line) => line.toLowerCase()));
+  const linesOf = new Map<string, string[]>(), keptLines = new Map<string, Set<string>>();
+  for (const row of await t.sql`SELECT i.id, i.profile_id, concat_ws('. ', i.text, (SELECT string_agg(concat_ws('. ', a.title, a.enrichment_text), '. ') FROM attachments a WHERE a.inspiration_id = i.id)) AS words
+    FROM inspirations i JOIN group_inspirations gi ON gi.inspiration_id = i.id AND gi.profile_id = i.profile_id WHERE gi.group_id = ${cohort.id}`) {
+    const lines = String(row.words).split(/\. | \/ |\n/).map((line) => line.replace(/^Words: /, '').trim().toLowerCase()).filter((line) => line.length > 5 && !talkLines.has(line));
+    linesOf.set(row.id as string, lines);
+    const kept = keptLines.get(row.profile_id as string) ?? new Set<string>();
+    for (const line of lines) kept.add(line);
+    keptLines.set(row.profile_id as string, kept);
+  }
+
   if (photos) {
     const placed = await t.sql`SELECT i.id, i.profile_id, i.text FROM inspirations i JOIN group_inspirations gi ON gi.inspiration_id = i.id AND gi.profile_id = i.profile_id
       WHERE gi.group_id = ${cohort.id} AND btrim(i.text) <> '' ORDER BY i.profile_id, i.created_at, i.id`;
@@ -168,11 +179,26 @@ try {
   /* Suggestions: everyone shown beside a person's cohort saves. */
   const suggestions = new Map<string, Set<string>>();
   const shown = new Map<string, number>();
+  /* Is the name true of THAT save? "Also kept by" is a claim about one save,
+     so the named person must have placed one with a line of this one's in it,
+     talk's own words aside. Same words only: a translation counts as a miss,
+     so this is a floor. Read before `--photos` empties the typed words. */
+  let named1 = 0, namedTrue = 0, namedGroup = 0, linesAsked = 0, linesShown = 0;
   for (const person of people) {
     const profileId = profileOf.get(person.id)!;
     const placed = await t.sql`SELECT inspiration_id FROM group_inspirations WHERE profile_id = ${profileId} AND group_id = ${cohort.id}`;
     const named = new Set<string>();
-    for (const row of placed) for (const other of await readWhoElse(db, { inspirationId: row.inspiration_id as string, profileId })) named.add(other.profileId);
+    for (const row of placed) {
+      const under = await readWhoElse(db, { inspirationId: row.inspiration_id as string, profileId });
+      linesAsked += 1;
+      if (under.length) linesShown += 1;
+      for (const other of under) {
+        named.add(other.profileId);
+        named1 += 1;
+        if (linesOf.get(row.inspiration_id as string)?.some((line) => keptLines.get(other.profileId)?.has(line))) namedTrue += 1;
+        if (personOf.get(other.profileId)?.group === person.group) namedGroup += 1;
+      }
+    }
     suggestions.set(person.id, named);
     for (const id of named) shown.set(id, (shown.get(id) ?? 0) + 1);
   }
@@ -268,6 +294,7 @@ try {
     suggestionPrecision: pct(inGroup, pairs),
     podPurity: pods.length ? Math.round((1000 * pods.reduce((s, p) => s + p.purity, 0)) / pods.length) / 10 : 0,
     coverage: pct(covered, people.length),
+    trueOfTheSave: pct(namedTrue, named1),
     meetingPrecision: pct(meetingsInGroup, meetingPairs.size),
     meetingCoverage: pct(totals.people, people.length),
     bothKeepTalking: pct(totals.mutual, totals.answered),
@@ -292,6 +319,8 @@ try {
     `| Suggestion precision | ${numbers.suggestionPrecision}% (${inGroup} of ${pairs}) |`,
     `| Pod purity | ${numbers.podPurity}% over ${pods.length} pods |`,
     `| Coverage | ${numbers.coverage}% (${covered} of ${people.length}) |`,
+    `| Names true of the save they stand under (same line kept; a floor) | ${numbers.trueOfTheSave}% (${namedTrue} of ${named1}; ${pct(namedGroup, named1)}% in the group) |`,
+    `| Saves that name anyone | ${pct(linesShown, linesAsked)}% (${linesShown} of ${linesAsked}) |`,
     `| Meeting precision (suggested pairs from one planted group) | ${numbers.meetingPrecision}% (${meetingsInGroup} of ${meetingPairs.size}) |`,
     `| Meeting coverage (at least one suggestion) | ${numbers.meetingCoverage}% (${totals.people} of ${people.length}) |`,
     `| Both said keep talking, of meetings that happened (assumed click model) | ${numbers.bothKeepTalking}% (${totals.mutual} of ${totals.answered}) |`, '',

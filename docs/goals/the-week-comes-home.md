@@ -1278,3 +1278,25 @@ Looked at after the founder asked whether the existing design had been audited. 
 Now it opens on the latest talk anyone kept something from (three back at most; if none has anything, the latest, saying so). The group's form and the people wait behind one quiet line each. Asking for a group takes one more press than before, and opening the form is not a yes. Leaving is not folded, because the notice promises it at any time.
 
 Seen on the pretend cohort, which is a guide, not proof. Not seen on a real iPhone.
+
+### 2026-12-25 — three names, and true of the save they stand under
+
+**Found:** "Also kept by" could name eight people, and in the pretend cohort three in four of them wanted something else. A classmate could also be named for a week like mine under a save they had nothing of.
+
+**Changed** (`who-else.ts`): at most three names, from the three classmates closest to me across the week, and only under a save they kept something of: the same rare talk or link, rare words that add up to one only two people hold, or one save close in meaning to this one. The very same rare link names its keeper even from outside those three. The privacy tests are as they were, and pass.
+
+Pretend cohort, free, on the fake model, one run each. The last two rows are new measures in `tools/eval/cohort.ts`.
+
+| | Before | After | After, half photos |
+|---|---|---|---|
+| Suggestion precision | 23.6% | 52.6% | 53.5% |
+| Coverage | 86.5% | 84.6% | 86.5% |
+| Different people named to one student, on average | 8 | 3 | 3.1 |
+| Names whose own saves hold a line of the save they stand under | 70% | 80.2% | 86.1% |
+| Saves that name anyone | 99.8% | 87.6% | 77.1% |
+
+One student fewer is shown someone from their own group, and about one save in eight now names nobody: silence instead of a wrong name. Meetings and pods are not touched.
+
+**Tried, not kept:** three names from the whole cohort, best match for each save first. More of the names were true of the save (up to 83%) but only 24 to 29% of the people were right, because each save brought a different three.
+
+The pretend cohort is a guide, not proof. **Not checked:** how close two real saves must be (`SAVE_CLOSE`, 0.5) was set on the fake embeddings, which read words and do not cross languages. It needs a look on real saves from January 10.

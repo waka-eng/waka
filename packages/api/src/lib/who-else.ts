@@ -24,8 +24,10 @@ import type { getDb } from './db.js';
 
 type Db = ReturnType<typeof getDb>;
 
-/** At most this many names come back: the bubble names a few, not a roster. */
-export const WHO_ELSE_LIMIT = 8;
+/** At most this many names come back. Eight was a roster, and in the pretend
+    cohort three in four of them wanted something else; the first three are
+    right about half the time (2026-12-25). A guide, not proof. */
+export const WHO_ELSE_LIMIT = 3;
 
 export interface WhoElsePerson { profileId: string; name: string; hue: number }
 
@@ -50,15 +52,21 @@ const LINK = (column: string) => sql.raw(`lower(regexp_replace(regexp_replace(re
 const MEANING_CANDIDATES = 2000;
 
 /**
- * A classmate is named only above this score. The score is how much they
- * share with this save that the cohort does NOT all share: closeness in
- * meaning after the cohort's common ground is taken out, plus a talk or a
- * link weighted by how few people kept it. Everyone in one hall keeps the
- * same talks, so the talk alone is worth almost nothing (audit 2026-12-23,
- * finding 2: the bare same-talk rule named 82 to 101 of 149 per save, and
- * its precision was chance).
+ * How rare a shared talk or link must be to name anyone. Everyone in one hall
+ * keeps the same talks, so the talk alone is worth almost nothing (audit
+ * 2026-12-23, finding 2: the bare same-talk rule named 82 to 101 of 149 per
+ * save, and its precision was chance).
  */
 export const WHO_ELSE_MIN_SCORE = 0.3;
+
+/** Words in common name someone only when they add up to one that just two
+    people hold: "team" and "customer" are in everyone's week. */
+const RARE_WORDS = 1;
+/** One save against one save counts as the same thought only this close, the
+    cohort's common ground taken out: what carries Korean to English. */
+const SAVE_CLOSE = 0.5;
+/** The very same rare link is the surest thing two people can share. */
+const LINK_FIRST = 1000;
 
 /** A number in [0, 1) fixed for one asker and one classmate: breaks ties, never the alphabet. */
 export function pairDraw(askerId: string, otherId: string): number {
@@ -169,14 +177,15 @@ export async function readWhoElse(db: Db, input: { inspirationId: string; profil
         AND (gi.profile_id = ${input.profileId} OR gi.profile_id IN (SELECT profile_id FROM others))
       ORDER BY gi.created_at DESC LIMIT ${MEANING_CANDIDATES}
     )
-    SELECT DISTINCT ON (c.inspiration_id) c.profile_id, e.embedding AS vector
+    SELECT DISTINCT ON (c.inspiration_id) c.profile_id, c.inspiration_id, e.embedding AS vector
     FROM candidates c
     JOIN inspiration_embeddings e ON e.inspiration_id = c.inspiration_id AND e.profile_id = c.profile_id
       AND e.input_scope = 'personal' AND e.model = (SELECT model FROM my_vector)
     ORDER BY c.inspiration_id, e.updated_at DESC
-  `) as unknown as Array<{ profile_id: string; vector: number[] | null }>;
+  `) as unknown as Array<{ profile_id: string; inspiration_id: string; vector: number[] | null }>;
   const meaning = new Map<string, number>();
-  const vectors = far.filter((row): row is { profile_id: string; vector: number[] } => Array.isArray(row.vector) && row.vector.length > 0);
+  const near = new Map<string, number>();
+  const vectors = far.filter((row): row is { profile_id: string; inspiration_id: string; vector: number[] } => Array.isArray(row.vector) && row.vector.length > 0);
   const width = vectors[0]?.vector.length ?? 0;
   if (width && vectors.some((row) => row.profile_id === input.profileId)) {
     const mean = new Array<number>(width).fill(0);
@@ -187,23 +196,29 @@ export async function readWhoElse(db: Db, input: { inspirationId: string; profil
       for (let i = 0; i < width; i += 1) centre[i]! += (row.vector[i] ?? 0) - mean[i]!;
       centres.set(row.profile_id, centre);
     }
+    const off = (vector: number[]) => vector.map((value, i) => value - mean[i]!);
+    const anchorVector = vectors.find((row) => row.inspiration_id === input.inspirationId);
+    if (anchorVector) {
+      const here = off(anchorVector.vector);
+      for (const row of vectors) if (row.profile_id !== input.profileId) near.set(row.profile_id, Math.max(near.get(row.profile_id) ?? 0, cosine(here, off(row.vector))));
+    }
     const me = centres.get(input.profileId)!;
     for (const [profileId, centre] of centres) if (profileId !== input.profileId) meaning.set(profileId, Math.max(0, cosine(me, centre)));
   }
 
-  /* Each classmate is scored in two parts. What THIS save shares with
-     them decides whether they kept something like it: a rare talk or link,
-     or a rare word. Who they are to me across the week decides who comes
-     first: the rare words all my cohort saves share with all theirs, and
-     closeness in meaning. One save is too little to know a person by. */
+  /* Two questions. Did they keep something like THIS: a rare talk or link, a
+     rare word, or a save close in meaning. And who are they to me across the
+     week: the rare words all my cohort saves share with all theirs, and
+     closeness in meaning. Named are my closest few who kept this; the very
+     same rare link names someone even from outside them. */
   const myWeek = wordsOf.get(input.profileId) ?? new Set<string>();
-  const best = new Map<string, { name: string; score: number }>();
+  const best = new Map<string, { name: string; score: number; link: number }>();
   for (const row of placed) {
     if (row.profile_id === input.profileId) continue;
     const sameTalk = row.group_moment_id && row.group_moment_id === anchor.group_moment_id ? weight(`m:${row.group_moment_id}`) : 0;
     const sameLink = Math.max(0, ...(row.links ?? []).filter((link) => link && myLinks.has(link)).map((link) => weight(`l:${link}`)));
     const was = best.get(row.profile_id);
-    best.set(row.profile_id, { name: row.name ?? '', score: Math.max(sameTalk, sameLink, was?.score ?? 0) });
+    best.set(row.profile_id, { name: row.name ?? '', score: Math.max(sameTalk, sameLink, was?.score ?? 0), link: Math.max(sameLink, was?.link ?? 0) });
   }
   /* My people this week: the classmates I share the most with, rare words
      and meaning, across all my cohort saves. Under this save, those of them
@@ -216,14 +231,18 @@ export async function readWhoElse(db: Db, input: { inspirationId: string; profil
     if (theirs) for (const word of myWeek) if (theirs.has(word)) score += weight(`w:${word}`) ** 2;
     week.set(profileId, score);
   }
-  const mine8 = new Set([...week.entries()]
+  const circle = new Set([...week.entries()]
     .sort((a, b) => b[1] - a[1] || pairDraw(input.profileId, a[0]) - pairDraw(input.profileId, b[0]))
     .slice(0, WHO_ELSE_LIMIT).map(([profileId]) => profileId));
   const ranked: Array<[string, { name: string; score: number }]> = [];
   for (const [profileId, row] of best) {
-    const thisSave = Math.max(row.score, sharedWords(profileId), meaning.get(profileId) ?? 0);
-    if (thisSave < WHO_ELSE_MIN_SCORE || !mine8.has(profileId)) continue;
-    ranked.push([profileId, { name: row.name, score: week.get(profileId) ?? 0 }]);
+    /* "Also kept by" is a claim about THIS save, so something in it must be
+       theirs too. A week alike is who they are to me, not what they kept. */
+    const close = near.get(profileId) ?? 0;
+    const keptThis = row.score >= WHO_ELSE_MIN_SCORE || sharedWords(profileId) >= RARE_WORDS || close >= SAVE_CLOSE;
+    const sameRareLink = row.link >= WHO_ELSE_MIN_SCORE;
+    if (!keptThis || !(circle.has(profileId) || sameRareLink)) continue;
+    ranked.push([profileId, { name: row.name, score: (sameRareLink ? LINK_FIRST : 0) + (week.get(profileId) ?? 0) }]);
   }
 
   /* The few with the most in common, ties by a draw fixed per pair; shown by name. */
