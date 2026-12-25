@@ -110,7 +110,7 @@ it('saves through the app ask once an evening, and the queue writes it; the flag
   expect(new Date(job!.run_after as string).getTime()).toBeGreaterThan(Date.now());
   /* the evening arrives: the same day, moved to end now */
   await t.sql`DELETE FROM background_jobs WHERE type <> 'write_tonight_line'`;
-  await t.sql`UPDATE background_jobs SET run_after = now(), payload = payload || ${JSON.stringify({ due: new Date(Date.now() + 1_000).toISOString() })}::text::jsonb WHERE id = ${job!.id}`;
+  await t.sql`UPDATE background_jobs SET run_after = now() - interval '1 second', payload = payload || ${JSON.stringify({ due: new Date(Date.now() + 1_000).toISOString() })}::text::jsonb WHERE id = ${job!.id}`;
   answers = [(input) => ({ ...good(input), inspirationIds: input.saves.slice(0, 2).map((s) => s.id) })];
   await drainBackgroundJobs({ limit: 5 });
   const seen = await (await send(kim, 'GET', `/groups/${group}/tonight`)).json() as { line: { body: string } };
