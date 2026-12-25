@@ -46,13 +46,20 @@ it('makes a key that only sends, shows it, and disconnects that key alone', asyn
   await open();
   expect(host.querySelector('h1')!.textContent).toBe('다른 앱에서 저장하기');
   expect(host.querySelector('[data-act="disconnect"]')).toBeNull();
+  /* one step at a time: no Shortcut to add before there is a key to paste */
+  expect(host.querySelector('[data-act="get-shortcut"]')).toBeNull();
   await press('make-key');
   expect(calls.find(([method]) => method === 'POST')).toEqual(['POST', '/api/keeper-keys', { label: 'iPhone', access: 'share' }]);
   expect(host.textContent).toContain('waka_share_secret');
   expect(host.querySelector<HTMLAnchorElement>('[data-act="get-shortcut"]')!.href).toBe('https://www.icloud.com/shortcuts/test');
+  /* coming back later: the key is live, never shown again, and can be ended */
+  await act(async () => root.unmount()); root = createRoot(host);
+  await open();
+  expect(host.textContent).not.toContain('waka_share_secret');
+  expect(host.querySelector('[data-act="make-key"]')).toBeNull();
   await press('disconnect');
   expect(calls.filter(([method]) => method === 'DELETE').map(([, path]) => path)).toEqual(['/api/keeper-keys/k1']);
-  expect(host.textContent).not.toContain('waka_share_secret');
+  expect(host.querySelector('[data-act="make-key"]')).not.toBeNull();
 });
 it('is not there until the Shortcut is, nor for anyone outside a cohort', async () => {
   LINK.url = ''; await open();
