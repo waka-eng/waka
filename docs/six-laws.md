@@ -158,6 +158,13 @@ for any *illustration of the person's stuff*: slips in the ground's own
 material, a line in a person's words, dimmer as they recede, still until
 pressed. Look for the same in any other mock content drawn on a surface.
 
+2026-12-25, *"tbh all screens here are too messy and ugly"* (join, sign-up,
+consent, joined): the pebble material had been laid over screens nobody had
+made simpler. The newer sign-in screen was already calm, so there were two
+materials at one door. Now one flat ground, the creature's light as the only
+light, one solid button in one place, and one thing asked on each screen.
+**Dressing a messy screen does not calm it: take things off it first.**
+
 2026-12-25, *"simple design is best design"* (the week, a phone surface built
 gate by gate and never looked at whole): two tall boxes and ten bare words
 stacked down the page, chosen photos shown as filenames, a list of names with

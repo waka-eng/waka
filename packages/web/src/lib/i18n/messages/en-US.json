@@ -949,7 +949,7 @@
   "cohortJoinNameLabel": "The name classmates will see",
   "cohortJoinSignUp": "Make an account with email",
   "cohortJoinSignIn": "I already have an account",
-  "cohortJoinJoined": "You're in. What you save is yours alone. Only what you put In the cohort is seen there.",
+  "cohortJoinJoined": "You're in. What you save is yours alone until you share it.",
   "cohortJoinNotNow": "Not now",
   "cohortJoinContinue": "Go to WAKA",
   "cohortJoinNoticeChanged": "The notice changed. Please read it again.",

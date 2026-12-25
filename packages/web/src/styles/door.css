@@ -28,6 +28,7 @@
    motion language"): `motion.css` declares them once on `:root` and this sheet
    reads them, so there is nothing here to drift. */
 body .login-shell.waka-door {
+  --door-ground: #0c0e14;
   /* TWO QUIET INKS, BOTH READABLE (code review, 2026-11-29). The board's
      0.45 measured about 4:1 on this ground; 0.58 is about 5.3:1 and 0.66
      about 6.4:1 against #0b1120, so every line of text here clears 4.5:1. */
@@ -40,7 +41,10 @@ body .login-shell.waka-door {
      a soft rim of moonlight and its glow. The rim's 0.6 over the ground
      measures about 6:1, so the change clears 3:1. */
   --door-rim: 0 0 0 2px rgba(255, 242, 220, 0.6), 0 0 18px 2px rgba(255, 242, 220, 0.35);
-  background: linear-gradient(180deg, #0e1526 0%, #0b1120 55%, #090e1a 100%);
+  /* ONE FLAT GROUND (founder, 2026-12-25: "all screens here are too messy
+     and ugly"). The coloured fog, the pebbles' gradients and rims and the
+     wells' three layers are gone: the creature's own light is the only light. */
+  background: var(--door-ground);
   /* the bloom is wider than a phone; it is light, so it is clipped rather
      than given a scrollbar */
   overflow-x: clip;
@@ -59,31 +63,6 @@ body .login-shell.waka-door::after {
   content: none;
 }
 
-/* the creature's iridescence, above the column. It answers focus with the
-   aura; at rest it simply is. */
-body .login-shell.waka-door > .waka-door-bloom {
-  position: absolute;
-  top: -110px;
-  left: 50%;
-  z-index: -1;
-  width: min(760px, 140vw);
-  height: 560px;
-  border-radius: 50%;
-  pointer-events: none;
-  filter: blur(10px);
-  opacity: 0.85;
-  transform: translateX(-50%);
-  background:
-    radial-gradient(closest-side at 36% 44%, rgba(158, 222, 214, 0.17), transparent 72%),
-    radial-gradient(closest-side at 66% 40%, rgba(196, 186, 242, 0.18), transparent 72%),
-    radial-gradient(closest-side at 52% 68%, rgba(242, 196, 214, 0.13), transparent 72%);
-  transition: opacity 420ms var(--ease-settle), transform 420ms var(--ease-settle);
-}
-body .login-shell.waka-door[data-focus] > .waka-door-bloom {
-  opacity: 1;
-  transform: translateX(-50%) scale(1.06);
-}
-
 body .login-shell.waka-door .login-card {
   max-width: 25rem;
   gap: 0;
@@ -96,7 +75,7 @@ body .login-shell.waka-door .waka-door-hero {
   grid-template: 100% / 100%;
   place-items: center;
   align-self: stretch;
-  height: 172px;
+  height: 128px;
 }
 /* the aura reaches past the hero, as light does; the words and controls sit
    above it, never under it */
@@ -158,21 +137,20 @@ body .login-shell.waka-door[data-settled="1"] .waka-door-hero .waka-companion-bo
 
 /* ---------- words ---------- */
 body .login-shell.waka-door .login-title {
-  margin: 6px 0 0;
-  font-size: 32px;
-  font-weight: 300;
-  line-height: 1.15;
+  margin: 0;
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 1.25;
   letter-spacing: -0.01em;
   text-align: center;
   text-wrap: balance;
-  text-shadow: 0 0 18px rgba(255, 242, 220, 0.16);
 }
 body .login-shell.waka-door .login-title:focus { outline: none; }
 body .login-shell.waka-door .login-subtitle {
   margin: 8px 0 0;
   color: var(--door-quiet);
-  font-size: 14px;
-  line-height: 1.55;
+  font-size: 16px;
+  line-height: 1.5;
   text-align: center;
   text-wrap: balance;
 }
@@ -203,7 +181,7 @@ body .login-shell.waka-door .login-recover { color: var(--door-faint); }
 
 /* ---------- the form ---------- */
 body .login-shell.waka-door .waka-door-panel {
-  margin-top: 26px;
+  margin-top: 32px;
 }
 body .login-shell.waka-door .login-form:not([hidden]) {
   gap: 14px;
@@ -213,7 +191,6 @@ body .login-shell.waka-door .login-form .field {
   margin: 0;
 }
 body .login-shell.waka-door .field-label {
-  padding-left: 16px;
   color: var(--door-quiet);
   font-size: 13px;
   font-weight: 400;
@@ -226,30 +203,19 @@ body .login-shell.waka-door .field-input {
   min-height: 54px;
   padding: 0 18px;
   border: 0;
-  border-radius: 22px;
+  border-radius: 16px;
   outline: none;
   color: var(--w-ink);
   font-family: inherit;
   font-size: 16px;
   caret-color: var(--moon-warm);
-  background:
-    radial-gradient(120% 160% at 50% -30%, rgba(255, 242, 220, 0.075), rgba(255, 242, 220, 0.03) 60%),
-    rgba(255, 242, 220, 0.015);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 250, 240, 0.09),
-    inset 0 0 0 1px rgba(255, 242, 220, 0.045),
-    inset 0 -8px 16px rgba(0, 0, 0, 0.1);
-  transition: background 320ms var(--ease-settle), box-shadow 320ms var(--ease-settle);
+  background: rgba(255, 242, 220, 0.07);
+  transition: background 240ms var(--ease-settle), box-shadow 240ms var(--ease-settle);
 }
 body .login-shell.waka-door .field-input:focus {
-  background:
-    radial-gradient(120% 160% at 50% -30%, rgba(255, 242, 220, 0.13), rgba(255, 242, 220, 0.06) 60%),
-    rgba(255, 242, 220, 0.03);
-  /* the brightening, and a rim of light the keyboard can find (3:1+) */
-  box-shadow:
-    inset 0 1px 0 rgba(255, 250, 240, 0.2),
-    inset 0 0 0 1.5px rgba(255, 242, 220, 0.85),
-    0 0 26px rgba(255, 242, 220, 0.16);
+  background: rgba(255, 242, 220, 0.1);
+  /* a rim of light the keyboard can find (3:1+) */
+  box-shadow: inset 0 0 0 1.5px rgba(255, 242, 220, 0.6);
 }
 body .login-shell.waka-door .field-input:disabled { opacity: 0.6; }
 /* THE LANGUAGE CHOICE KEEPS ITS ARROW, 18px IN, as the words are (founder,
@@ -262,14 +228,12 @@ body .login-shell.waka-door select.field-input {
   padding-right: calc(18px * 2 + 12px);
   background:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23f2ece1' stroke-opacity='.7' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 18px center / 12px 8px no-repeat,
-    radial-gradient(120% 160% at 50% -30%, rgba(255, 242, 220, 0.075), rgba(255, 242, 220, 0.03) 60%),
-    rgba(255, 242, 220, 0.015);
+    linear-gradient(rgba(255, 242, 220, 0.07), rgba(255, 242, 220, 0.07));
 }
 body .login-shell.waka-door select.field-input:focus {
   background:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23f2ece1' stroke-opacity='.7' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 18px center / 12px 8px no-repeat,
-    radial-gradient(120% 160% at 50% -30%, rgba(255, 242, 220, 0.13), rgba(255, 242, 220, 0.06) 60%),
-    rgba(255, 242, 220, 0.03);
+    linear-gradient(rgba(255, 242, 220, 0.1), rgba(255, 242, 220, 0.1));
 }
 body .login-shell.waka-door .field-error {
   padding-left: 16px;
@@ -281,10 +245,7 @@ body .login-shell.waka-door .field-error {
 }
 /* a field that was refused keeps a lit rim until it is changed */
 body .login-shell.waka-door .field-input[aria-invalid="true"] {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 250, 240, 0.16),
-    inset 0 0 0 1.5px rgba(255, 242, 220, 0.62),
-    0 0 20px rgba(255, 242, 220, 0.1);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 242, 220, 0.4);
 }
 /* FOCUS BEATS REFUSED (code review, 2026-11-29): a refused field the person
    returns to shows the focus rim at full strength, and keeps an outer band
@@ -292,30 +253,21 @@ body .login-shell.waka-door .field-input[aria-invalid="true"] {
    refused rule and one step more specific, so it wins either way. */
 body .login-shell.waka-door .field-input[aria-invalid="true"]:focus {
   box-shadow:
-    inset 0 1px 0 rgba(255, 250, 240, 0.2),
-    inset 0 0 0 1.5px rgba(255, 242, 220, 0.85),
-    0 0 0 3px rgba(255, 242, 220, 0.16),
-    0 0 26px rgba(255, 242, 220, 0.16);
+    inset 0 0 0 1.5px rgba(255, 242, 220, 0.6),
+    0 0 0 3px rgba(255, 242, 220, 0.16);
 }
 
 /* ---------- the verb: a light pebble ---------- */
 body .login-shell.waka-door .login-card .btn-doorway {
   min-height: 54px;
-  margin-top: 6px;
+  margin-top: 16px;
   border-radius: 999px;
   color: #11131a;
   font-size: 16px;
-  font-weight: 400;
-  background:
-    radial-gradient(70% 90% at 50% 0%, rgba(255, 255, 250, 0.6), transparent 70%),
-    radial-gradient(120% 140% at 50% 30%, #ece2cf, #d8ccb5);
-  box-shadow:
-    0 0 1px 1px rgba(226, 214, 194, 0.7),
-    0 0 18px rgba(255, 242, 220, 0.22),
-    0 0 48px rgba(255, 242, 220, 0.1),
-    inset 0 -6px 12px rgba(150, 128, 98, 0.12);
-  /* the spring back: released, it overshoots a little and lands */
-  transition: transform 480ms var(--ease-float), box-shadow 320ms var(--ease-settle), opacity 240ms var(--ease-settle);
+  font-weight: 500;
+  background: #f2ece1;
+  box-shadow: none;
+  transition: transform 480ms var(--ease-float), background 240ms var(--ease-settle), opacity 240ms var(--ease-settle);
 }
 /* ON THE TWO PEBBLES THE FOCUS LIGHT IS ITS OWN LAYER (code review,
    2026-11-29). Their hover and press redraw the pebble's own shadows; a rim
@@ -342,7 +294,13 @@ body .login-shell.waka-door .login-card .btn-google:focus-visible::after {
 }
 /* and keyboard focus never dims the verb (chrome.css's 0.88 is for the
    flat doorway's hover; here the light answers instead) */
-body .login-shell.waka-door .login-card .btn-doorway:focus-visible:not(:disabled),
+body .login-shell.waka-door .login-card .btn-doorway:focus-visible:not(:disabled) {
+  opacity: 1;
+}
+@media (hover: hover) {
+  body .login-shell.waka-door .login-card .btn-doorway:hover:not(:disabled) { opacity: 1; background: #fffaf0; }
+}
+/* a finger leaves no hover behind (chrome.css dims it to 0.88) */
 body .login-shell.waka-door .login-card .btn-doorway:hover:not(:disabled) {
   opacity: 1;
 }
@@ -352,21 +310,9 @@ body .login-shell.waka-door .waka-companion-press:focus-visible {
   outline: none;
   box-shadow: var(--door-rim);
 }
-body .login-shell.waka-door .login-card .btn-doorway:hover:not(:disabled) {
-  opacity: 1;
-  box-shadow:
-    0 0 1px 1px rgba(226, 214, 194, 0.8),
-    0 0 24px rgba(255, 242, 220, 0.32),
-    0 0 60px rgba(255, 242, 220, 0.14),
-    inset 0 -6px 12px rgba(150, 128, 98, 0.12);
-}
 body .login-shell.waka-door .login-card .btn-doorway:active:not(:disabled) {
-  transform: scale(0.96);
-  transition: transform 90ms var(--ease-settle), box-shadow 320ms var(--ease-settle);
-  box-shadow:
-    0 0 1px 1px rgba(226, 214, 194, 0.8),
-    0 0 28px rgba(255, 242, 220, 0.4),
-    0 0 70px rgba(255, 242, 220, 0.18);
+  transform: scale(0.98);
+  transition: transform 90ms var(--ease-settle);
 }
 /* A PEBBLE THAT CANNOT BE PRESSED YET IS A DIMMER PEBBLE, ITS WORD STILL
    READ. chrome.css's rule for the doorway: "DISABLED DIMS THE FILL, NEVER THE
@@ -374,23 +320,16 @@ body .login-shell.waka-door .login-card .btn-doorway:active:not(:disabled) {
    fill steps down to #8c867b, where #11131a reads at about 5.1:1. */
 body .login-shell.waka-door .login-card .btn-doorway:disabled {
   opacity: 1;
-  background:
-    radial-gradient(70% 90% at 50% 0%, rgba(255, 255, 250, 0.16), transparent 70%),
-    #8c867b;
+  background: #8c867b;
   color: #11131a;
-  box-shadow: 0 0 1px 1px rgba(140, 134, 123, 0.6), 0 0 14px rgba(255, 242, 220, 0.08);
+  box-shadow: none;
   cursor: progress;
 }
 
-/* ---------- or ---------- */
+/* ---------- or: the second pill under the first already says it (Law 4) ---------- */
 body .login-shell.waka-door .login-card .login-divider {
-  justify-content: center;
-  margin: 14px 0;
-  color: var(--door-faint);
-  font-size: 12px;
+  display: none;
 }
-body .login-shell.waka-door .login-card .login-divider__line { display: none; }
-body .login-shell.waka-door .login-card .login-divider__label { color: var(--door-faint); }
 
 /* ---------- Google: the quieter pebble ---------- */
 body .login-shell.waka-door .login-card .btn-google {
@@ -402,25 +341,19 @@ body .login-shell.waka-door .login-card .btn-google {
   min-height: 54px;
   border: 0;
   border-radius: 999px;
-  color: rgba(242, 236, 225, 0.8);
-  font-size: 15.5px;
-  text-shadow: 0 0 12px rgba(255, 242, 220, 0.16);
-  background:
-    radial-gradient(70% 90% at 50% 0%, rgba(255, 250, 240, 0.1), transparent 70%),
-    radial-gradient(130% 160% at 50% -20%, rgba(255, 242, 220, 0.07), rgba(255, 242, 220, 0.025) 55%),
-    rgba(14, 18, 30, 0.7);
-  box-shadow: inset 0 0 0 1px rgba(255, 242, 220, 0.05), 0 10px 26px rgba(0, 0, 0, 0.3);
-  transition: transform 480ms var(--ease-float), color 240ms var(--ease-settle), box-shadow 320ms var(--ease-settle);
+  color: var(--w-ink);
+  font-size: 16px;
+  background: rgba(255, 242, 220, 0.07);
+  box-shadow: none;
+  transition: transform 480ms var(--ease-float), background 240ms var(--ease-settle);
 }
 body .login-shell.waka-door .login-card .btn-google + .btn-google { margin-top: 10px; }
 body .login-shell.waka-door .login-card .btn-google:hover:not(:disabled) {
-  color: var(--w-ink);
-  box-shadow: inset 0 0 0 1px rgba(255, 242, 220, 0.1), 0 0 22px rgba(255, 242, 220, 0.1), 0 10px 26px rgba(0, 0, 0, 0.3);
+  background: rgba(255, 242, 220, 0.11);
 }
 body .login-shell.waka-door .login-card .btn-google:active:not(:disabled) {
-  transform: scale(0.96);
-  transition: transform 90ms var(--ease-settle), color 240ms var(--ease-settle);
-  color: var(--w-ink);
+  transform: scale(0.98);
+  transition: transform 90ms var(--ease-settle);
 }
 /* ---------- a choice of two, as two quiet pebbles (the set-up step's
    language). The chosen one is lit, light being the only meaning channel
@@ -476,13 +409,13 @@ body .login-shell.waka-door .login-card .btn-apple {
   font-weight: 500;
   color: #000;
   background: #fff;
-  box-shadow: 0 0 22px rgba(255, 242, 220, 0.16), 0 10px 26px rgba(0, 0, 0, 0.3);
+  box-shadow: none;
   transition: transform 480ms var(--ease-float), box-shadow 320ms var(--ease-settle);
 }
 body .login-shell.waka-door .login-card .btn-apple + .btn-google,
 body .login-shell.waka-door .login-card .btn-google + .btn-apple { margin-top: 10px; }
 body .login-shell.waka-door .login-card .btn-apple:hover:not(:disabled) {
-  box-shadow: 0 0 30px rgba(255, 242, 220, 0.26), 0 10px 26px rgba(0, 0, 0, 0.3);
+  background: #f4f4f4;
 }
 body .login-shell.waka-door .login-card .btn-apple:active:not(:disabled) {
   transform: scale(0.96);
@@ -498,9 +431,9 @@ body .login-shell.waka-door .login-card .btn-apple__icon {
 
 /* ---------- small quiet microcopy ---------- */
 body .login-shell.waka-door .login-google-hint {
-  margin: 10px 10px 0;
+  margin: 24px 0 0;
   color: var(--door-faint);
-  font-size: 11.5px;
+  font-size: 13px;
   line-height: 1.5;
   text-align: center;
   text-wrap: balance;
@@ -517,21 +450,20 @@ body .login-shell.waka-door .waka-settings-note {
 body .login-shell.waka-door .waka-door-switch {
   align-self: center;
   min-height: 44px;
-  margin-top: 12px;
+  margin-block: 12px;
   padding: 0 16px;
   border: 0;
   border-radius: 999px;
   background: none;
   color: var(--door-quiet);
   font-family: inherit;
-  font-size: 14px;
+  font-size: 16px;
   cursor: pointer;
-  transition: color 240ms var(--ease-settle), text-shadow 240ms var(--ease-settle);
+  transition: color 240ms var(--ease-settle);
 }
 body .login-shell.waka-door .waka-door-switch > b {
   font-weight: 400;
   color: var(--w-ink);
-  text-shadow: 0 0 12px rgba(255, 242, 220, 0.3);
 }
 body .login-shell.waka-door .waka-door-switch:hover,
 body .login-shell.waka-door .waka-door-switch:focus-visible {
@@ -546,9 +478,9 @@ body .login-shell.waka-door .waka-door-switch:focus-visible {
 body .login-shell.waka-door .login-card .waka-legal-links {
   justify-content: center;
   gap: 0;
-  margin-top: 10px;
+  margin-top: 4px;
   color: var(--door-faint);
-  font-size: 12px;
+  font-size: 13px;
 }
 body .login-shell.waka-door .login-card .waka-legal-links a {
   padding: 0 4px;
@@ -572,10 +504,8 @@ body .login-shell.waka-door .login-card .waka-legal-links a:focus-visible {
 
 /* ---------- a wider window ---------- */
 @media (min-width: 720px) {
-  body .login-shell.waka-door .waka-door-hero { height: 196px; }
-  body .login-shell.waka-door .login-title { font-size: 44px; line-height: 1.1; text-shadow: 0 0 22px rgba(255, 242, 220, 0.16); }
-  body .login-shell.waka-door .login-subtitle { font-size: 15px; }
-  body .login-shell.waka-door > .waka-door-bloom { top: -260px; height: 720px; filter: blur(14px); }
+  body .login-shell.waka-door .waka-door-hero { height: 160px; }
+  body .login-shell.waka-door .login-title { font-size: 34px; }
 }
 
 /* A SHORT WINDOW (a 1280x720 laptop, a phone browser with its bars showing,
@@ -585,77 +515,116 @@ body .login-shell.waka-door .login-card .waka-legal-links a:focus-visible {
    wide rules so it wins on a short wide window. Audit f2afcbe2. */
 @media (max-height: 800px) {
   body .login-shell.waka-door { padding-block: 8px 16px; }
-  body .login-shell.waka-door .waka-door-hero { height: 112px; }
+  body .login-shell.waka-door .waka-door-hero { height: 104px; }
   body .login-shell.waka-door .waka-door-hero::before { width: 220px; height: 220px; }
-  body .login-shell.waka-door .login-title { margin-top: 0; font-size: 26px; line-height: 1.15; }
-  body .login-shell.waka-door .login-subtitle { margin-top: 6px; font-size: 13.5px; }
-  body .login-shell.waka-door .waka-door-panel { margin-top: 16px; }
-  body .login-shell.waka-door .login-form:not([hidden]) { gap: 10px; }
-  body .login-shell.waka-door .login-form .field { gap: 5px; }
-  body .login-shell.waka-door .field-input { min-height: 48px; border-radius: 20px; }
-  body .login-shell.waka-door .login-card .btn-doorway { min-height: 50px; margin-top: 2px; }
+  body .login-shell.waka-door .login-title { font-size: 26px; }
+  body .login-shell.waka-door .waka-door-panel { margin-top: 20px; }
+  body .login-shell.waka-door .field-input,
+  body .login-shell.waka-door .login-card .btn-doorway,
   body .login-shell.waka-door .login-card .btn-google { min-height: 50px; }
-  body .login-shell.waka-door .waka-door-switch { margin-top: 4px; }
-  body .login-shell.waka-door .login-card .login-divider { margin: 6px 0; }
+  body .login-shell.waka-door .waka-door-switch { margin-block: 4px; }
 }
 
 /* REDUCED MOTION: the light still answers, as fades; nothing moves. */
 @media (prefers-reduced-motion: reduce) {
   body .login-shell.waka-door[data-settled] .waka-door-hero .waka-companion-body { animation: none; }
   body .login-shell.waka-door[data-focus] .waka-door-hero > .waka-companion { transform: none; }
-  body .login-shell.waka-door[data-focus] > .waka-door-bloom { transform: translateX(-50%); }
   body .login-shell.waka-door .login-card .btn-doorway:active:not(:disabled),
   body .login-shell.waka-door .login-card .btn-google:active:not(:disabled) { transform: none; }
   body .login-shell.waka-door[data-switched] .waka-door-arrive { animation: waka-door-fade 300ms var(--ease-settle) both; }
   @keyframes waka-door-fade { from { opacity: 0; } to { opacity: 1; } }
 }
 
+/* ---------- email and password are one card of two rows ----------
+   The name of each row stands inside it, on the left, and the words typed
+   beside it: two rows, one shape, nothing floating over a box. */
+body .login-shell.waka-door .waka-door-panel .login-form:not([hidden]) { gap: 0; }
+body .login-shell.waka-door .waka-door-panel .login-form > .form-error { margin-bottom: 16px; }
+body .login-shell.waka-door .waka-door-panel .field { position: relative; gap: 0; }
+body .login-shell.waka-door .waka-door-panel .field-label {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 18px;
+  display: flex;
+  align-items: center;
+  width: auto;
+  height: 54px;
+  font-size: 16px;
+  pointer-events: none;
+}
+body .login-shell.waka-door .waka-door-panel .field-input { padding-left: 116px; }
+body .login-shell.waka-door .waka-door-panel .field:has(+ .field) .field-input { border-radius: 16px 16px 0 0; }
+body .login-shell.waka-door .waka-door-panel .field + .field .field-input { border-radius: 0 0 16px 16px; }
+body .login-shell.waka-door .waka-door-panel .field + .field { margin-top: 1px; }
+body .login-shell.waka-door .waka-door-panel .field-error { padding: 8px 18px; text-align: start; }
+@media (max-height: 800px) {
+  body .login-shell.waka-door .waka-door-panel .field-label { height: 50px; }
+}
+
 /* ---------- a page on the door's ground that is not sign-in ----------
-   (`Door.tsx`: a cohort's link, the share button's setup). The creature is
-   smaller, because here the words are what a person came to read. */
-body .login-shell.waka-door--page .waka-door-hero { height: 112px; }
-body .login-shell.waka-door--page .waka-door-words {
+   (`Door.tsx`: a cohort's link, the share button's setup). What it says
+   stands in the middle, what can be pressed at the foot, in the same place
+   on every one of them. */
+body .login-shell.waka-door--page { align-items: stretch; padding-block: var(--sp-24); }
+body .login-shell.waka-door--page .login-card {
+  min-height: calc(100dvh - var(--sp-24) * 2);
+  margin-block: auto;
+}
+body .login-shell.waka-door--page .waka-door-said { margin-block: auto; padding-block: var(--sp-16) var(--sp-32); }
+body .login-shell.waka-door--page .waka-door-foot { display: grid; align-content: start; min-height: 106px; }
+body .login-shell.waka-door--page .waka-door-said:not([data-reading]) > .login-subtitle { max-width: 19rem; margin-inline: auto; }
+@media (min-width: 720px) {
+  body .login-shell.waka-door--page .login-card { min-height: min(calc(100dvh - var(--sp-24) * 2), 42rem); }
+}
+body .login-shell.waka-door--page .waka-door-foot > .btn-doorway { margin-top: 0; }
+body .login-shell.waka-door--page .waka-door-foot > .form-error { margin: 0 0 16px; }
+body .login-shell.waka-door--page .waka-door-foot > .field { display: grid; gap: 8px; margin: 0 0 16px; }
+body .login-shell.waka-door--page a.btn-doorway { display: grid; place-items: center; text-decoration: none; }
+
+/* words to read: from the top, from one edge, each part under its own name */
+body .login-shell.waka-door--page .waka-door-said[data-reading] { margin-block: 0 auto; padding-block: 0 12px; text-align: start; }
+body .login-shell.waka-door--page .waka-door-said[data-reading] > .login-title { text-align: start; }
+body .login-shell.waka-door .waka-door-words {
   display: grid;
-  gap: var(--sp-14);
-  margin: var(--sp-24) 0 var(--sp-28);
+  gap: 20px;
+  margin: 12px 0 0;
   color: var(--door-quiet);
-  font-size: var(--t-body);
-  line-height: 1.6;
-  /* long words are read from one edge */
+  font-size: 16px;
+  line-height: 1.55;
   text-align: start;
 }
-body .login-shell.waka-door--page .waka-door-words > p { margin: 0; }
-body .login-shell.waka-door--page .login-card > .login-subtitle + .btn-doorway,
-body .login-shell.waka-door--page .login-card > .field + .btn-doorway,
-body .login-shell.waka-door--page .login-card > .form-error + .btn-doorway { margin-top: var(--sp-24); }
-body .login-shell.waka-door--page a.btn-doorway { display: grid; place-items: center; text-decoration: none; }
+body .login-shell.waka-door .waka-door-words > p { margin: 0; }
+body .login-shell.waka-door .waka-door-words b { display: block; margin-bottom: 2px; color: var(--w-ink); font-weight: 500; }
+body .login-shell.waka-door .waka-door-words > p:last-child { font-size: 13px; }
+
 /* the other way: quiet, whole to press */
 body .login-shell.waka-door--page .waka-door-aside {
   all: unset;
   box-sizing: border-box;
   display: grid;
   place-items: center;
+  justify-self: center;
   align-self: center;
   min-height: var(--waka-corner);
-  margin-top: var(--sp-8);
+  margin-top: 8px;
   padding-inline: var(--sp-16);
   color: var(--door-quiet);
-  font-size: var(--t-body);
+  font-size: 16px;
   cursor: pointer;
 }
 body .login-shell.waka-door--page .waka-door-aside:focus-visible { border-radius: 999px; box-shadow: var(--door-rim); }
 body .login-shell.waka-door--page .waka-door-steps {
   display: grid;
   gap: var(--sp-28);
-  margin: var(--sp-28) 0 var(--sp-16);
+  margin: var(--sp-28) 0 0;
   padding: 0;
   list-style: none;
   color: var(--door-quiet);
-  font-size: var(--t-body);
-  line-height: 1.6;
+  font-size: 16px;
+  line-height: 1.55;
   text-align: start;
 }
 body .login-shell.waka-door--page .waka-door-steps > li { display: grid; gap: var(--sp-12); }
 body .login-shell.waka-door--page .waka-door-steps p { margin: 0; }
-
 }
