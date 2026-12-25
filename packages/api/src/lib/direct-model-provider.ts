@@ -6,7 +6,7 @@ import {
   buildTopOfMindJudgeRequest,parseTopOfMindJudge,
   buildPrincipleDistillRequest,parseDistilledPrinciples,buildPrincipleGroundingRequest,parsePrincipleGrounding,
   buildPrincipleRelationRequest,parsePrincipleRelation,buildDeclarationRouteRequest,parseDeclarationRoute,
-  buildReflectionQuestionRequest,parseReflectionQuestion,buildHunchRequest, buildWeekReadingRequest, buildPodStepRequest, parsePodStep,parseHunch,buildSaveReactionRequest,parseSaveReaction,buildTwinRelationRequest,parseTwinRelation,buildReviewQuestionRequest,parseReviewQuestion,
+  buildReflectionQuestionRequest,parseReflectionQuestion,buildHunchRequest, buildWeekReadingRequest, buildPodStepRequest, parsePodStep, buildTonightLineRequest, parseTonightLine,parseHunch,buildSaveReactionRequest,parseSaveReaction,buildTwinRelationRequest,parseTwinRelation,buildReviewQuestionRequest,parseReviewQuestion,
   buildConversationReplyRequest,parseConversationReply,buildReviewAnswerDerivationRequest,parseReviewAnswerDerivation,
 } from '../queue/gemini.js';
 import {MODEL_DECLINED,ModelDidNotAnswerError,DeclarationNotConsideredError,type ModelProvider,type TopOfMindJudgeInput} from './model-provider.js';
@@ -58,6 +58,8 @@ export function createDirectModelProvider(
     writeWeekReading:input=>ask('synthesize','week reading','hunch',buildWeekReadingRequest(input),value=>parseHunch(value,input)),
     // The pod's step: the same route and cost line as a hunch.
     writePodStep:input=>ask('synthesize','pod step','hunch',buildPodStepRequest(input),value=>parsePodStep(value,input)),
+    // Tonight's line: the creature's line after a save, over a day; same route.
+    writeTonightLine:input=>ask('reflect','tonight line','tonight_line',buildTonightLineRequest(input),parseTonightLine),
     reactToSave:input=>ask('reflect','save reaction','save_reaction',buildSaveReactionRequest(input),parseSaveReaction),
     relateTwin:input=>ask('reflect','twin relation','twin_relation',buildTwinRelationRequest(input),value=>parseTwinRelation(value,input)),
     askReviewQuestion:input=>ask('reflect','review question','review_question',buildReviewQuestionRequest(input),value=>parseReviewQuestion(value,input)),

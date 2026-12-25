@@ -2225,6 +2225,7 @@ are deterministic application rules, not separate LLM calls. Current vector rows
 | `MAX_TOP_OF_MIND_JUDGE_CANDIDATES` | 4 | Most lead entries one reading-judge call scores |
 | `MAX_HUNCH_SAVES` | 10 | Newest rendered saves one hunch reads |
 | `MAX_POD_STEP_SAVES` | 30 | Cohort saves one pod's step reads, the pod's members' only (plan F5); written by the `write_pod_steps` job, never in a request |
+| `MAX_TONIGHT_LINE_SAVES` | 12 | The day's saves tonight's line reads (goal `the-week-comes-home`, plan F1); written by the `write_tonight_line` job, never in a request |
 | `MAX_WEEK_READING_SAVES` | 24 | Week saves one week reading reads (goal `the-week-comes-home`, plan F2); written by the `write_week_reading` job, never in a request |
 
 Generation remains schema-constrained JSON. All user-originated text and

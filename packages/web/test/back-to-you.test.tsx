@@ -9,7 +9,8 @@
  * more. Too few saves says so; a newer reading can be asked for after new saves.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6). HTTP only: `readWeekReading`,
- * `askWeekReading`, `answerWeekReading` and `getWhoElse` in
+ * `askWeekReading`, `answerWeekReading`, `readTonightLine`,
+ * `answerTonightLine` and `getWhoElse` in
  * `lib/api/cohorts` (a small in-memory server), and what `SaveBecame` reads
  * (`fetchSaveReaction`, `fetchSaveThemes`, `fetchInspiration` in `lib/api`);
  * `lib/cohort-membership` says this profile is in a cohort. Words mix Korean
@@ -20,7 +21,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 type Reading = { id: string; body: string; writtenAt: string; saves: Array<{ id: string; text: string }>; verdict: string | null; novelty: string | null; newer: boolean };
-const server = vi.hoisted(() => ({ reading: null as Reading | null, outcome: 'asked', queued: false, asks: 0, answers: [] as Array<[string, string, string | null]> }));
+const server = vi.hoisted(() => ({ reading: null as Reading | null, tonight: null as (Omit<Reading, 'writtenAt' | 'newer'> & { evening: string }) | null, outcome: 'asked', queued: false, asks: 0, answers: [] as Array<[string, string, string | null]> }));
 const written = (): Reading => ({ id: 'w-1', body: '이번 주 저장은 당도계와 yield forecast 쪽으로 돌아와요', writtenAt: '2027-01-25T12:00:00Z',
   saves: [{ id: 's-1', text: '밭마다 센서를 달아 당도계 숫자를 모으고 싶다' }, { id: 's-2', text: 'a yield forecast must be simple enough for a farmer' }],
   verdict: null, novelty: null, newer: false });
@@ -33,6 +34,12 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
     server.asks += 1;
     if (server.outcome === 'asked') server.queued = true;
     return { outcome: server.outcome, reading: server.reading };
+  },
+  readTonightLine: async () => server.tonight,
+  answerTonightLine: async (_cohort: string, id: string, verdict: string, novelty: string | null) => {
+    server.answers.push([id, verdict, novelty]);
+    server.tonight = { ...server.tonight!, verdict, novelty };
+    return server.tonight;
   },
   answerWeekReading: async (_cohort: string, id: string, verdict: string, novelty: string | null) => {
     server.answers.push([id, verdict, novelty]);
@@ -54,7 +61,7 @@ const scope = { accountId: 'account-a', profileId: 'profile-a' };
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  localStorage.clear(); server.reading = null; server.outcome = 'asked'; server.queued = false; server.asks = 0; server.answers = [];
+  localStorage.clear(); server.reading = null; server.tonight = null; server.outcome = 'asked'; server.queued = false; server.asks = 0; server.answers = [];
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
@@ -112,4 +119,19 @@ it('too few saves this week says so, and draws no reading', async () => {
   await press('read-week');
   expect(line()).toBeUndefined();
   expect(host.querySelector('[data-reading-wait]')?.textContent).toBe('아직 읽을 만큼 이번 주가 쌓이지 않았어요.');
+});
+
+it("tonight's line stands above the week with its saves and is answered on its own; none, and nothing is drawn", async () => {
+  await open(null);
+  expect(host.querySelector('[data-tonight]')).toBeNull();
+  await act(async () => root.unmount()); root = createRoot(host);
+  server.tonight = { id: 't-1', evening: '2027-01-20', body: '오늘 두 번이나 작은 팀 쪽에 멈췄어요', saves: [{ id: 's-1', text: '작은 팀으로 시작한다' }], verdict: null, novelty: null };
+  await open(null);
+  const tonight = () => host.querySelector('[data-tonight]')!;
+  expect(tonight().querySelector('.waka-back-reading-line')?.textContent).toBe('오늘 두 번이나 작은 팀 쪽에 멈췄어요');
+  expect(tonight().textContent).toContain('작은 팀으로 시작한다');
+  await act(async () => tonight().querySelector<HTMLButtonElement>('[data-act="yes"]')!.click()); await settle();
+  await act(async () => tonight().querySelector<HTMLButtonElement>('[data-act="new"]')!.click()); await settle();
+  expect(server.answers).toEqual([['t-1', 'true', null], ['t-1', 'true', 'new']]);
+  expect(line()).toBeUndefined();
 });

@@ -10,9 +10,9 @@
  * pod's, pressed by any member. It quotes its members, so it goes when any
  * of them leaves the pod or erases their account (`dropPodSteps`).
  */
-import { eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 
-import { groupMembers, podSteps, profiles } from '../db/index.js';
+import { groupInspirations, groupMembers, podSteps, profiles } from '../db/index.js';
 import type { getDb } from './db.js';
 import type { ModelProvider, PodStepInput } from './model-provider.js';
 import { loadSaveMaterials, renderSaveMaterial } from './save-material.js';
@@ -85,8 +85,15 @@ export async function writePodSteps(db: Db, provider: Pick<ModelProvider, 'write
     /* the pod may have changed while the writer ran: write only if every member is still seated */
     const now = await db.select({ profileId: groupMembers.profileId }).from(groupMembers).where(eq(groupMembers.groupId, podId));
     if (now.length !== members.length || !members.every((id) => now.some((row) => row.profileId === id))) { skipped += 1; continue; }
-    const inserted = await db.insert(podSteps).values({ podGroupId: podId, body: result.step.trim(), inspirationIds: cited }).onConflictDoNothing().returning({ id: podSteps.podGroupId });
-    if (inserted.length) written += 1;
+    const inserted = await db.transaction(async (tx) => {
+      /* and every save it quotes must still be in the cohort, held until the
+         step is written: one taken out meanwhile leaves no step quoting it */
+      const held = await tx.select({ id: groupInspirations.inspirationId }).from(groupInspirations)
+        .where(and(eq(groupInspirations.groupId, cohortId), inArray(groupInspirations.inspirationId, cited))).for('share');
+      if (held.length !== cited.length) return [];
+      return tx.insert(podSteps).values({ podGroupId: podId, body: result.step.trim(), inspirationIds: cited }).onConflictDoNothing().returning({ id: podSteps.podGroupId });
+    });
+    if (inserted.length) written += 1; else skipped += 1;
   }
   return { written, skipped };
 }

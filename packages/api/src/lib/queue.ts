@@ -194,6 +194,7 @@ import { isSupportedLocale } from "./locales.js";
 import { loadReflectionQuestionContext } from './reflection-question-context.js';
 import { hasLiveReading, hunchWindowIds, writeHunchForProfile } from './hunches.js';
 import { cohortsAvailable, loadCohortMembership } from './cohorts.js';
+import { tonightDue, writeTonightLine } from './tonight-line.js';
 import { writeWeekReading } from './week-reading.js';
 import { writePodSteps } from './pod-steps.js';
 import { writeSaveReaction } from './save-reactions.js';
@@ -419,7 +420,8 @@ async function enqueueKeyedJob(input: {
     | "match_introductions"
     | "react_to_save"
     | "write_week_reading"
-    | "write_pod_steps";
+    | "write_pod_steps"
+    | "write_tonight_line";
   payload:
     | EnrichAttachmentPayload
     | DeriveSignalsPayload
@@ -435,6 +437,7 @@ async function enqueueKeyedJob(input: {
     | GenerateHunchPayload
     | { inspirationId: string }
     | { groupId: string }
+    | { groupId: string; evening: string; due: string }
     | { reason: string };
   idempotencyKey: string;
   /** Not before this moment (default now). Used for an introduction's quiet lapse. */
@@ -812,6 +815,15 @@ export async function enqueuePodSteps(organizerProfileId: string, groupId: strin
   transaction?: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> {
   return enqueueKeyedJob({ profileId: organizerProfileId, type: "write_pod_steps", payload: { groupId },
     idempotencyKey: `write_pod_steps:${groupId}`, maxAttempts: 1 }, transaction);
+}
+
+/** Tonight's line (plan F1), asked for by a save: one job an evening, due at
+ * that evening where the cohort is, however many saves ask. */
+export async function enqueueTonightLine(profileId: string, savedAt = new Date()): Promise<void> {
+  for (const { groupId, evening, due } of await tonightDue(getDb(), profileId, savedAt)) {
+    await enqueueKeyedJob({ profileId, type: "write_tonight_line", payload: { groupId, evening, due: due.toISOString() },
+      idempotencyKey: `write_tonight_line:${profileId}:${groupId}:${evening}`, runAfter: due, maxAttempts: 1 });
+  }
 }
 
 /** A hunch after a save, while the profile has no reading yet (insight goal,
@@ -1471,6 +1483,15 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       const seat = await loadCohortMembership(getDb(), groupId, job.profileId);
       if (!seat || seat.role === "owner") return;
       await writeWeekReading(getDb(), await getDefaultModelProvider(), { profileId: job.profileId, groupId });
+      return;
+    }
+    case "write_tonight_line": {
+      const groupId = readString(job.payload, "groupId"), evening = readString(job.payload, "evening"), due = readString(job.payload, "due");
+      if (!groupId || !evening || !due) return dropPoisonPayload(job);
+      /* Still the flag, and still this cohort's student, when it runs. */
+      if (!cohortsAvailable()) return;
+      if ((await loadCohortMembership(getDb(), groupId, job.profileId))?.role !== "member") return;
+      await writeTonightLine(getDb(), await getDefaultModelProvider(), { profileId: job.profileId, groupId, evening, due: new Date(due) });
       return;
     }
     case "write_pod_steps": {

@@ -25,6 +25,7 @@ import { accounts, profiles } from '../db/index.js';
 import { readWhoElse } from '../lib/who-else.js';
 import { readCohortAfter, readCohortPeople } from '../lib/cohort-place.js';
 import { answerPodStep, podsWithoutStep } from '../lib/pod-steps.js';
+import { answerTonightLine, readTonightLine, readTonightTotals } from '../lib/tonight-line.js';
 import { answerWeekReading, readWeekReading, readWeekReadingTotals, weekReadingDue } from '../lib/week-reading.js';
 import { enqueuePodSteps, enqueueWeekReading } from '../lib/queue.js';
 import { answerMeeting, readMeetingTotals, readMyMeetings, suggestMeetings } from '../lib/meetings.js';
@@ -285,6 +286,26 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     return c.json({ reading: await readWeekReading(getDatabase(), me(c), membership.groupId) });
   });
 
+  /* Tonight's line (plan F1): mine only, written by the queue in the evening. */
+  routes.get('/:groupId/tonight', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    return c.json({ line: await readTonightLine(getDatabase(), me(c), membership.groupId) });
+  });
+
+  routes.put('/:groupId/tonight/:lineId/answer', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    const lineId = uuid.safeParse(c.req.param('lineId'));
+    if (!membership || !lineId.success) return c.json(NOT_FOUND, 404);
+    const body = await readBody(c, weekAnswerSchema);
+    if (!body) return c.json({ error: 'Invalid answer' }, 400);
+    const ok = await answerTonightLine(getDatabase(), { profileId: me(c), groupId: membership.groupId, lineId: lineId.data, verdict: body.verdict, novelty: body.novelty ?? null });
+    if (!ok) return c.json(NOT_FOUND, 404);
+    return c.json({ line: await readTonightLine(getDatabase(), me(c), membership.groupId) });
+  });
+
   /* Meetings during the week (Phase 9): mine, with my own press only. */
   routes.get('/:groupId/meetings', async (c) => {
     if (!available()) return c.json(NOT_AVAILABLE, 404);
@@ -335,7 +356,7 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     if (!available()) return c.json(NOT_AVAILABLE, 404);
     const membership = await organizer(c);
     if (!membership) return c.json(NOT_FOUND, 404);
-    return c.json(await readWeekReadingTotals(getDatabase(), membership.groupId));
+    return c.json({ ...await readWeekReadingTotals(getDatabase(), membership.groupId), ...await readTonightTotals(getDatabase(), membership.groupId) });
   });
 
   routes.get('/:groupId/meeting-totals', async (c) => {

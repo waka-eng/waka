@@ -43,7 +43,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   listCohortMoments: async () => [{ id: 'm-1', title: '첫 talk: Founders', speaker: 'Host', startsAt: '2027-01-24T01:00:00.000Z', endsAt: '2027-01-24T02:00:00.000Z' }],
   readPodReview: async () => ({ proposals: [], waiting: [person('a', '지원 Jiwon')] }),
   readMeetingTotals: async () => ({ suggested: net.rounds * 2, answered: 0, mutual: 0, people: net.rounds * 4 }),
-  readReadingTotals: async () => ({ minSaves: 8, keepers: 3, read: 2, answered: 2, true: 1, partly: 1, notTrue: 0, knew: 0, new: 1 }),
+  readReadingTotals: async () => ({ eveningsRead: 0, eveningsSaid: 0, eveningsTrue: 0, eveningsPartly: 0, eveningsNotTrue: 0, minSaves: 8, keepers: 3, read: 2, answered: 2, true: 1, partly: 1, notTrue: 0, knew: 0, new: 1 }),
   writePodSteps: async () => { net.stepRuns += 1; return { asked: net.stepRuns === 1 ? 2 : 0 }; },
   suggestMeetings: async () => { net.rounds += 1; return { suggested: net.rounds === 1 ? 2 : 0, totals: { suggested: 2, answered: 0, mutual: 0, people: 4 } }; },
   proposePods: async () => { net.proposed += 1; return { proposals: [proposal('proposed')], waiting: [person('e', 'Kim 김')] }; },
@@ -167,7 +167,7 @@ it('meetings: a round is one press; the totals show, never a person; a round wit
 
 it('the pods\' steps: one press writes them; a press with none new says so; the week\'s readings show as counts', async () => {
   await open();
-  expect([...host.querySelectorAll('[data-reading-totals] dd')].map((el) => el.textContent)).toEqual(['8', '3', '2', '2', '1', '1', '0', '0', '1']);
+  expect([...host.querySelectorAll('[data-reading-totals] dd')].map((el) => el.textContent)).toEqual(['0', '0', '0', '0', '0', '8', '3', '2', '2', '1', '1', '0', '0', '1']);
   await press('[data-act="write-steps"]');
   expect($('[data-steps-said]')?.textContent).toBe('새 소모임마다 같이 만들 것을 쓰고 있어요. 다 되면 소모임 화면에 보여요.');
   await press('[data-act="write-steps"]');

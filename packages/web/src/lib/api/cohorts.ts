@@ -238,7 +238,23 @@ export function answerWeekReading(groupId: string, readingId: string, verdict: A
   return putJson<{ reading: ApiWeekReading | null }>(apiPath(`/groups/${encodeURIComponent(groupId)}/week-reading/${encodeURIComponent(readingId)}/answer`), { verdict, novelty }, "Could not answer").then((r) => r.reading);
 }
 
-export interface ApiReadingTotals { minSaves: number; students: number; saves: number; readSaves: number; days: number; keepers: number; read: number; answered: number; true: number; partly: number; notTrue: number; knew: number; new: number }
+/* ── tonight's line (plan F1): mine only, written in the evening ─────── */
+
+export interface ApiTonightLine extends Pick<ApiWeekReading, "id" | "body" | "saves" | "verdict" | "novelty"> {
+  /** The evening it was written, as a date where the cohort is. */
+  evening: string;
+}
+
+export function readTonightLine(groupId: string, signal?: AbortSignal): Promise<ApiTonightLine | null> {
+  return getJson<{ line: ApiTonightLine | null }>(apiPath(`/groups/${encodeURIComponent(groupId)}/tonight`), "Could not read tonight's line", signal).then((r) => r.line);
+}
+
+/** One answer per line, kept on the server; pressing again replaces it. */
+export function answerTonightLine(groupId: string, lineId: string, verdict: ApiWeekVerdict, novelty: "knew" | "new" | null = null): Promise<ApiTonightLine | null> {
+  return putJson<{ line: ApiTonightLine | null }>(apiPath(`/groups/${encodeURIComponent(groupId)}/tonight/${encodeURIComponent(lineId)}/answer`), { verdict, novelty }, "Could not answer").then((r) => r.line);
+}
+
+export interface ApiReadingTotals { eveningsRead: number; eveningsSaid: number; eveningsTrue: number; eveningsPartly: number; eveningsNotTrue: number; minSaves: number; students: number; saves: number; readSaves: number; days: number; keepers: number; read: number; answered: number; true: number; partly: number; notTrue: number; knew: number; new: number }
 
 /** The organizer's: outcome 1 counted, nobody named. */
 export function readReadingTotals(groupId: string, signal?: AbortSignal): Promise<ApiReadingTotals> {

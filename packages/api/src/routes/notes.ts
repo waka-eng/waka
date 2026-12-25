@@ -22,7 +22,8 @@ import { cohortsAvailable } from '../lib/cohorts.js';
 import { getDb } from '../lib/db.js';
 import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
 import { markNote, momentIsTheirs, noteMarkdown, NOTE_MAX_CHARS, readNote, readNoteById, writeNote } from '../lib/moment-notes.js';
-import { wakeCommittedBackgroundJobs } from '../lib/queue.js';
+import { recordOperationalFault } from '../lib/operational-fault.js';
+import { enqueueTonightLine, wakeCommittedBackgroundJobs } from '../lib/queue.js';
 
 const uuid = z.string().uuid();
 const writeSchema = z.object({ text: z.string().max(NOTE_MAX_CHARS) }).strict();
@@ -72,6 +73,8 @@ export function createNoteRoutes(deps: NoteRouteDependencies = {}): Hono<AuthEnv
     const marked = await markNote(getDatabase(), { profileId: me(c), noteId: id.data, ...body });
     if (!marked.ok && marked.reason === 'not_found') return c.json(NOT_AVAILABLE, 404);
     if (!marked.ok) return c.json({ error: marked.reason === 'changed' ? 'The note changed' : 'Too long for one save', reason: marked.reason }, marked.reason === 'changed' ? 409 : 413);
+    /* a marked line is a save too: it asks for tonight's line (F1) */
+    try { await enqueueTonightLine(me(c)); } catch { recordOperationalFault('maintenance'); }
     await wakeCommittedBackgroundJobs();
     const { ok: _ok, ...kept } = marked;
     return c.json(kept, 201);

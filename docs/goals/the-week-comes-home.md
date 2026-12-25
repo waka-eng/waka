@@ -1140,3 +1140,18 @@ The bar is zero lost and every save acknowledged in under 3 s. Both runs meet it
 **H3, alerts:** four codes on the existing fault series and alarm: `save_failed`, `queue_late`, `cohort_spend_half`, `cohort_spend_most`. No new AWS resource. None has been fired on purpose; that needs its own approval.
 
 **H4, runbook:** `docs/operations/the-week-runbook.md`. The two names in it are for the founder to fill in.
+
+### 2026-12-24 — F1: tonight's line; and what quotes a save now goes with it
+
+**Built:** one line an evening, 21:00 on the cohort's clock, from the student's own saves of that day; True / Partly / Not true, then knew / new; shown above the week in Back to you; totals only for the organizer. On a recording writer only: **no live model has written one**, so whether the lines are any good is unknown.
+
+**Found and fixed while building it.** `save_reactions` deletes a line when the save it quotes is deleted. `week_readings` and `pod_steps` did not:
+
+| After a student | before | after (migration 0122) |
+| --- | --- | --- |
+| deletes a save their week reading quotes | the reading still quotes it | the reading goes |
+| deletes, or takes out of the cohort, a save the pod's step quotes | **the pod still reads it** | the step goes; the organizer can ask for another |
+
+A save deleted while a writer is running is also caught now: the row is written only if every save it cites is still there.
+
+**Measured:** `tonight-line.db.test.ts`, 8 of 8, isolation checked on the writer's input and on the SQL. Korean and mixed-language saves.

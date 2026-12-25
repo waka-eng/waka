@@ -21,6 +21,7 @@ import type { getDb } from './db.js';
 import { isSupportedLocale } from './locales.js';
 import type { HunchInput, ModelProvider } from './model-provider.js';
 import { hasSaveMaterial, loadSaveMaterials, renderSaveMaterial } from './save-material.js';
+import { stillKept } from './tonight-line.js';
 
 type Db = ReturnType<typeof getDb>;
 
@@ -91,8 +92,12 @@ export async function writeWeekReading(db: Db, provider: Pick<ModelProvider, 'wr
   const allowed = new Set(saves.map((save) => save.id));
   const cited = [...new Set(result.inspirationIds)].filter((id) => allowed.has(id));
   if (!result.hunch.trim() || !cited.length) return 'unavailable';
-  await db.insert(weekReadings).values({ groupId: input.groupId, profileId: input.profileId, body: result.hunch.trim(), inspirationIds: cited, savesRead: saves.length });
-  return 'written';
+  return db.transaction(async (tx) => {
+    /* a save deleted while the writer ran must not leave a sentence quoting it */
+    if (!await stillKept(tx, input.profileId, cited)) return 'unavailable';
+    await tx.insert(weekReadings).values({ groupId: input.groupId, profileId: input.profileId, body: result.hunch.trim(), inspirationIds: cited, savesRead: saves.length });
+    return 'written';
+  });
 }
 
 export interface WeekReadingView {
