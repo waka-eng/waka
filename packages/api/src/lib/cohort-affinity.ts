@@ -15,12 +15,9 @@ import { sql } from 'drizzle-orm';
 
 import type { getDb } from './db.js';
 import { placedReadings, placedWords, type PlacedReading } from './placed-words.js';
-import { rareWeight } from './who-else.js';
+import { meaningWeight, rareWeight } from './who-else.js';
 
 type Db = ReturnType<typeof getDb>;
-
-/** Closeness in meaning counts this much against one shared rare word. */
-const MEANING_WEIGHT = 2;
 
 function cosine(a: number[], b: number[]): number {
   if (a.length !== b.length || a.length === 0) return 0;
@@ -91,7 +88,7 @@ export async function readCohortAffinity(db: Db, groupId: string, profileIds: re
       const wa = words.get(a); const wb = words.get(b);
       if (wa && wb) for (const word of wa) if (wb.has(word)) score += rareWeight(holders.get(word) ?? 0, total) ** 2;
       const ca = centres.get(a); const cb = centres.get(b);
-      if (ca && cb) score += MEANING_WEIGHT * Math.max(0, cosine(ca, cb));
+      if (ca && cb) score += meaningWeight(wa ?? new Set(), wb ?? new Set()) * Math.max(0, cosine(ca, cb));
       cache.set(key, score);
       return score;
     },

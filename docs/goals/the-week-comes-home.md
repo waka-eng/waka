@@ -1300,3 +1300,31 @@ One student fewer is shown someone from their own group, and about one save in e
 **Tried, not kept:** three names from the whole cohort, best match for each save first. More of the names were true of the save (up to 83%) but only 24 to 29% of the people were right, because each save brought a different three.
 
 The pretend cohort is a guide, not proof. **Not checked:** how close two real saves must be (`SAVE_CLOSE`, 0.5) was set on the fake embeddings, which read words and do not cross languages. It needs a look on real saves from January 10.
+
+### 2026-12-25 — a Korean writer and an English writer can find each other
+
+**Found:** who else, meetings and pods score two people by the rare words they share, and add closeness in meaning on top. Someone who writes in Korean and someone who writes in English cannot share a word, so the words always won for two people writing in one language. The pretend cohort could not show it: its stand-in embeddings do not cross languages either.
+
+**Measured:** `--bilingual` in `tools/eval/cohort.ts` gives the pretend cohort embeddings that do, by putting a line and its translation in one place. More generous than a real embedding: read it as the upper end. The photo runs had also lost every photo's vector (emptying a save's words drops it, as it should); they are made again now, as the app does, so the photo numbers above this entry are not comparable.
+
+**Changed** (`meaningWeight` in `who-else.ts`, used by all three): closeness in meaning counts more the less two people write in the same language, from 2 up to 8. Two people writing in one language are scored as before.
+
+Free, on the fake model, two runs each.
+
+| | Embeddings cross languages, before | after | They do not, before | after |
+|---|---|---|---|---|
+| Pod purity | 54.1, 58.5% | 70, 70% | 57.4, 55.6% | 57.8, 57.8% |
+| Meeting precision | 44.2, 44.1% | 52.4, 52.4% | 44.7, 45.1% | 45.2, 45.2% |
+| Suggestion precision | 55.8, 55.1% | 57.1, 57.1% | 53.2, 52.6% | 52.6, 52.6% |
+| Pod purity, half photos | 54.1, 52.2% | 63.3, 57.4% | 54.1, 50% | 54.1, 53.3% |
+| Meeting precision, half photos | 44.1, 44.2% | 48, 49% | 43.7, 42.7% | 42.7, 39.4% |
+
+So it gains if the real embedding crosses languages and costs little if it does not; the worst seen is meetings with half photos, about two points on average.
+
+**Tried, not kept:**
+- counting meaning more for everyone: pods 54 to 68% in one world, 56 to 44% in the other. A bet on something not measured;
+- a larger weight across languages (14, 24): more meetings right, but more to lose if the embedding does not cross;
+- letting people change seats between pods after the first seating: the same, within what one run differs from the next;
+- dividing what two people share by how much each saved: worse for pods and for meetings.
+
+The pretend cohort is a guide, not proof. **Not checked:** how well the real embedding crosses Korean and English on real saves. January 10 is the first look.

@@ -254,6 +254,12 @@ function buildPerson(input: { id: string; name: string; want: Want; group: strin
   };
 }
 
+/** Every Korean line and the English line that says the same: what an embedding
+ * that reads meaning would place together (`--bilingual`). */
+export const TWINS: ReadonlyArray<readonly [string, string]> = [
+  ...TALKS.map((talk) => talk.common), ...Object.values(TOPICS), ...WANTS.map((want) => want.lines), ...DECOYS.map((want) => want.lines), DETAILS,
+].flatMap((lines) => lines.ko.flatMap((ko, i) => (lines.en[i] ? [[ko, lines.en[i]!] as const] : [])));
+
 export function buildCohort(seed = 20270125): CohortPersona[] {
   const people: CohortPersona[] = [];
   let n = 0;
