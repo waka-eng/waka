@@ -2299,8 +2299,9 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-week-place { all: unset; min-height: var(--sp-44); display: inline-flex; align-items: center; cursor: pointer; color: var(--muted); font-size: var(--t-body); }
 .waka-week-place:focus-visible { color: var(--ink); text-shadow: var(--glow-lit); }
 .waka-week-place[aria-pressed="true"] { color: var(--ink); text-shadow: var(--glow-lit); }
-.waka-console { display: grid; gap: var(--sp-32); max-width: 44rem; margin: 0 auto; padding: var(--sp-24) var(--sp-16); }
-.waka-console-title { margin: 0; color: var(--ink); font-size: var(--t-display); }
+.waka-console { display: grid; gap: var(--sp-32); max-width: 44rem; margin: 0 auto; padding: var(--sp-32) var(--sp-20) var(--sp-44); font-family: var(--waka-face); }
+.waka-console-title { margin: 0; color: var(--moon-warm); font-size: var(--t-page-title); font-weight: 400; }
+.waka-console .field-input { font-family: inherit; color-scheme: dark; }
 .waka-console-part { display: grid; gap: var(--sp-12); }
 .waka-console-talk { display: grid; gap: var(--sp-6); grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); align-items: center; }
 /* A talk's recording (plan F3): its own full row under the talk, one thing to a line. */
@@ -2311,8 +2312,8 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-console-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-12); }
 .waka-console-row { display: flex; flex-wrap: wrap; gap: var(--sp-12); align-items: baseline; }
 .waka-console-pod { display: grid; gap: var(--sp-12); padding-bottom: var(--sp-16); border-bottom: 1px solid var(--line); }
-.waka-console-counts { margin: 0; display: grid; gap: var(--sp-6); grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); }
-.waka-console-counts > div { display: flex; gap: var(--sp-6); color: var(--ink-soft); }
+.waka-console-counts { margin: 0; display: grid; gap: var(--sp-6) var(--sp-32); grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); }
+.waka-console-counts > div { display: flex; justify-content: space-between; gap: var(--sp-12); color: var(--ink-soft); font-size: var(--t-body); }
 .waka-console-counts dd { margin: 0; color: var(--ink); }
 .waka-console-why { display: grid; gap: var(--sp-6); }
 .waka-console-why [data-why-words] { display: flex; flex-wrap: wrap; gap: var(--sp-6) var(--sp-12); margin: 0; color: var(--ink); }

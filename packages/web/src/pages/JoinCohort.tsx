@@ -16,6 +16,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
+import { Door } from "../components/Door";
 import { getCohortJoinPreview, joinCohort, type ApiCohortJoinPreview } from "../lib/api/cohorts";
 import { forgetCohortMembership } from "../lib/cohort-membership";
 import { ApiError } from "../lib/api/http";
@@ -62,55 +63,56 @@ export default function JoinCohort() {
   };
 
   const back = `/join/${encodeURIComponent(code)}`;
-  const preview = state.kind === "ready" || state.kind === "joining" || state.kind === "failed" ? state.preview : null;
 
+  const lang = locale === "ko-KR" ? "ko" : "en";
+  if (state.kind === "loading") return <Door lang={lang} thinking><p className="sr-only" role="status">{t(locale, "cohortJoinLoading")}</p></Door>;
+  if (state.kind === "closed") return (
+    <Door lang={lang}>
+      <p className="login-subtitle" role="status">{t(locale, "cohortJoinClosed")}</p>
+      <Link to="/" className="waka-door-aside">{t(locale, "cohortJoinContinue")}</Link>
+    </Door>
+  );
+  if (state.kind === "joined") return (
+    <Door lang={lang} label="join-title" flareKey={1}>
+      <h1 id="join-title" className="login-title" lang={textLang(state.name)}>{state.name}</h1>
+      <p className="login-subtitle" role="status">{t(locale, "cohortJoinJoined")}</p>
+      <Link to="/week" className="btn-primary btn-doorway" data-act="continue">{t(locale, "cohortJoinContinue")}</Link>
+    </Door>
+  );
+  const { preview } = state;
   return (
-    <main className="waka-legal-page">
-      <div className="waka-legal-column">
-        <Link to="/" className="waka-legal-home">WAKA</Link>
-        {state.kind === "loading" ? <p className="waka-legal-status" aria-busy="true">{t(locale, "cohortJoinLoading")}</p> : null}
-        {state.kind === "closed" ? <p role="status">{t(locale, "cohortJoinClosed")}</p> : null}
-        {state.kind === "joined" ? (
-          <section aria-labelledby="join-title">
-            <h1 id="join-title" lang={textLang(state.name)}>{state.name}</h1>
-            <p>{t(locale, "cohortJoinJoined")}</p>
-            <Link to="/week" className="btn-primary btn-doorway" data-act="continue">{t(locale, "cohortJoinContinue")}</Link>
-          </section>
-        ) : null}
-        {preview ? (
-          <section aria-labelledby="join-title">
-            <p className="waka-legal-status">{t(locale, "cohortJoinInvited")}</p>
-            <h1 id="join-title" lang={textLang(preview.name)}>{preview.name}</h1>
-            <article lang={preview.notice.locale === "ko-KR" ? "ko" : "en"} aria-label={t(locale, "cohortJoinNoticeLabel")}>
-              {preview.notice.paragraphs.map((paragraph, index) => <p key={index}>{paragraph}</p>)}
-            </article>
-            {state.kind === "failed" ? (
-              <p className="form-error" role="alert">{t(locale, state.reason === "notice" ? "cohortJoinNoticeChanged" : "cohortJoinFailed")}</p>
-            ) : null}
-            {isAuthenticated ? (
-              <>
-                {nameless ? (
-                  <label className="field">
-                    <span className="field-label">{t(locale, "cohortJoinNameLabel")}</span>
-                    <input className="field-input" data-field="name" autoComplete="nickname" maxLength={120}
-                      value={name} onChange={(event) => setName(event.target.value)} />
-                  </label>
-                ) : null}
-                <button type="button" className="btn-primary btn-doorway" data-act="join"
-                  disabled={state.kind === "joining" || (nameless && !name.trim())} onClick={() => void join(preview)}>
-                  {t(locale, "cohortJoinAgree")}
-                </button>
-              </>
-            ) : (
-              <>
-                <Link to={`/login?signup=1&returnTo=${encodeURIComponent(back)}`} state={{ from: back }} className="btn-primary btn-doorway" data-act="sign-up">{t(locale, "cohortJoinSignUp")}</Link>
-                <Link to={`/login?returnTo=${encodeURIComponent(back)}`} state={{ from: back }} className="waka-door-switch" data-act="sign-in">{t(locale, "cohortJoinSignIn")}</Link>
-                {insideKakaoTalk() ? <p className="field-hint" data-kakao-hint>{t(locale, "loginKakaoOpenInBrowser")}</p> : null}
-              </>
-            )}
-          </section>
-        ) : null}
-      </div>
-    </main>
+    <Door lang={lang} label="join-title" thinking={state.kind === "joining"}>
+      <p className="login-subtitle">{t(locale, "cohortJoinInvited")}</p>
+      <h1 id="join-title" className="login-title" lang={textLang(preview.name)}>{preview.name}</h1>
+      <article className="waka-door-words" lang={preview.notice.locale === "ko-KR" ? "ko" : "en"} aria-label={t(locale, "cohortJoinNoticeLabel")}>
+        {preview.notice.paragraphs.map((paragraph, index) => <p key={index}>{paragraph}</p>)}
+      </article>
+      {state.kind === "failed" ? (
+        <p className="form-error" role="alert">{t(locale, state.reason === "notice" ? "cohortJoinNoticeChanged" : "cohortJoinFailed")}</p>
+      ) : null}
+      {isAuthenticated ? (
+        <>
+          {nameless ? (
+            <label className="field">
+              <span className="field-label">{t(locale, "cohortJoinNameLabel")}</span>
+              <input className="field-input" data-field="name" autoComplete="nickname" maxLength={120}
+                value={name} onChange={(event) => setName(event.target.value)} />
+            </label>
+          ) : null}
+          <button type="button" className="btn-primary btn-doorway" data-act="join"
+            disabled={state.kind === "joining" || (nameless && !name.trim())} onClick={() => void join(preview)}>
+            {t(locale, "cohortJoinAgree")}
+          </button>
+          {/* a yes is only a yes beside a way not to give it */}
+          <Link to="/" className="waka-door-aside" data-act="not-now">{t(locale, "cohortJoinNotNow")}</Link>
+        </>
+      ) : (
+        <>
+          <Link to={`/login?signup=1&returnTo=${encodeURIComponent(back)}`} state={{ from: back }} className="btn-primary btn-doorway" data-act="sign-up">{t(locale, "cohortJoinSignUp")}</Link>
+          <Link to={`/login?returnTo=${encodeURIComponent(back)}`} state={{ from: back }} className="waka-door-aside" data-act="sign-in">{t(locale, "cohortJoinSignIn")}</Link>
+          {insideKakaoTalk() ? <p className="login-subtitle" data-kakao-hint>{t(locale, "loginKakaoOpenInBrowser")}</p> : null}
+        </>
+      )}
+    </Door>
   );
 }

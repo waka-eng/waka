@@ -30,7 +30,7 @@ vi.mock('../src/lib/api/cohorts', () => ({ getCohortJoinPreview: API.preview, jo
 
 import JoinCohort from '../src/pages/JoinCohort';
 import { ApiError } from '../src/lib/api/http';
-import { LOCALE_STORAGE_KEY } from '../src/lib/i18n';
+import { LOCALE_STORAGE_KEY, t } from '../src/lib/i18n';
 import { insideKakaoTalk } from '../src/lib/in-app-browser';
 
 const NAME = '창업 캠프 Winter 2027';
@@ -97,10 +97,14 @@ it('outside KakaoTalk there is no browser hint', async () => {
 it('signed in: one press joins with the version of the notice it showed', async () => {
   AUTH.isAuthenticated = true;
   await open();
+  /* a yes stands beside a way not to give it */
+  expect(act$('not-now')?.getAttribute('href')).toBe('/');
   await act(async () => (act$('join') as HTMLButtonElement).click());
   expect(API.join).toHaveBeenCalledWith('ABCD2345', '2026-12-23-draft-1', 'ko-KR', undefined);
   expect(host.querySelector('[data-field="name"]')).toBeNull();
   expect(host.textContent).toContain('참여했어요');
+  /* it names the switch by the words on the switch */
+  expect(host.textContent).toContain(t('ko-KR', 'weekInCohort'));
   expect(act$('continue')?.getAttribute('href')).toBe('/week');
 });
 

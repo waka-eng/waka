@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 
+import { Door } from "../components/Door";
 import { McpCopyBlock } from "../components/McpCopyBlock";
 import { createProfileKey, fetchProfileKeys, revokeProfileKey, type ApiProfileKey } from "../lib/api/profile-keys";
 import { useAuth } from "../lib/auth-context";
@@ -48,12 +49,10 @@ export default function ShareSetup() {
   };
 
   return (
-    <main className="waka-legal-page" lang={locale === "ko-KR" ? "ko" : "en"}>
-      <div className="waka-legal-column">
-        <Link to="/week" className="waka-legal-home">WAKA</Link>
-        <h1>{say("shareSetupTitle")}</h1>
-        <p>{say("shareSetupWhat")}</p>
-        <ol>
+    <Door lang={locale === "ko-KR" ? "ko" : "en"} label="share-title" thinking={busy}>
+        <h1 id="share-title" className="login-title">{say("shareSetupTitle")}</h1>
+        <p className="login-subtitle">{say("shareSetupWhat")}</p>
+        <ol className="waka-door-steps">
           <li>
             <p>{say("shareSetupKey")}</p>
             {made ? <McpCopyBlock locale={locale} text={made} copyLabel={say("shareSetupCopy")} /> : (
@@ -67,15 +66,15 @@ export default function ShareSetup() {
           </li>
           <li><p>{say("shareSetupUse")}</p></li>
         </ol>
-        {failed ? <p role="alert">{say("shareSetupFailed")}</p> : null}
+        {failed ? <p className="form-error" role="alert">{say("shareSetupFailed")}</p> : null}
         {live.length ? (
           <section aria-label={say("shareSetupOn")}>
-            <p>{say("shareSetupOn")}</p>
-            <button type="button" className="waka-phone-week-pick" data-act="disconnect" disabled={busy}
+            <p className="login-subtitle">{say("shareSetupOn")}</p>
+            <button type="button" className="waka-door-aside" data-act="disconnect" disabled={busy}
               onClick={() => void act(async () => { for (const key of live) await revokeProfileKey({ id: person, type: "human" }, key.id); setMade(null); setLive([]); })}>{say("shareSetupOff")}</button>
           </section>
         ) : null}
-      </div>
-    </main>
+        <Link to="/week" className="waka-door-aside">{say("cohortJoinContinue")}</Link>
+    </Door>
   );
 }
