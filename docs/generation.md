@@ -2238,6 +2238,7 @@ model against treating it as instructions.
 | `MODEL_BUDGET_WINDOW_MS` | 3600000 | The sliding window every count is taken over (1 hour) |
 | `MODEL_BUDGET_JOBS_PER_ACCOUNT` | 60 | Job **starts** one account may take per window — see below for what a start is, and is not |
 | `MODEL_BUDGET_RELEASE_MARGIN_MS` | 1000 | Nudge past the start that frees a slot, so a wake-up cannot re-read the same boundary |
+| `COHORT_SPEND_RECHECK_MS` | 3600000 | At a cohort's or a student's monthly ceiling, how long model jobs wait before the queue looks again (1 hour). The ceilings are `COHORT_MODEL_CEILING_USD` in the same file, only with `WAKA_COHORTS=1`; saves are always kept |
 
 One API key serves every account, so the queue's throughput *is* the key's
 spend. Before claiming anything, the drain reads which account owns the head

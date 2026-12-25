@@ -167,6 +167,8 @@ import { ModelConfigurationError } from './model-routing.js';
 import {recordPerformanceStage} from './performance-stages.js';
 import { z } from 'zod';
 import { BackgroundJobHeldError } from './background-job-hold.js';
+import { chargeCohortSpend, cohortSpendHold, type CohortSpendHold } from './cohort-spend.js';
+import { meterModelSpend } from './model-spend-meter.js';
 import { recordOperationalFault } from './operational-fault.js';
 import {QUEUE_RECOVERY_LIMITS,type QueueRecoveryState} from './queue-recovery.js';
 import { loadPendingSignalSupportSources } from './signal-support-state.js';
@@ -326,6 +328,11 @@ export interface BackgroundJobStore {
   claimNext(now: Date, overdueBefore?: Date, canClaim?: () => boolean): Promise<ClaimedBackgroundJob | null>;
   /** What this account has already started since `since`. */
   usageForAccount(accountId: string, since: Date): Promise<AccountModelUsage>;
+  /** Set when a cohort's monthly model ceiling is reached: whose work waits,
+      and until when. Optional so in-memory stores need not model cohorts. */
+  cohortSpendHold?(accountId: string, now: Date): Promise<CohortSpendHold | null>;
+  /** Add what a job cost to its cohort's month. */
+  chargeCohortSpend?(profileId: string, micros: number, now: Date): Promise<void>;
   /** Push this account's due, unstarted work out to `until`. Returns rows moved. */
   deferAccountBacklog(input: DeferAccountBacklogInput): Promise<number>;
   /** Settle a retired room-work head without claiming it. Optional so
@@ -1107,6 +1114,9 @@ async function scheduleNextPendingBackgroundJobDrain(): Promise<void> {
  */
 const MAX_BUDGET_DEFERRALS_PER_DRAIN = 25;
 
+/** Due this long before anyone took it is a queue falling behind (task H3). */
+const QUEUE_LATE_MS = 10 * 60 * 1_000;
+
 export async function drainBackgroundJobs(
   options: DrainBackgroundJobsOptions = {},
 ): Promise<DrainBackgroundJobsResult> {
@@ -1126,6 +1136,7 @@ export async function drainBackgroundJobs(
   };
 
   let deferrals = 0;
+  let saidLate = false;
   let processed = 0;
   const stopForDeadline = () => {
     if (!options.canClaim || options.canClaim()) return false;
@@ -1194,6 +1205,16 @@ export async function drainBackgroundJobs(
         });
         continue;
       }
+      /* The cohort's month (task H2). The save behind this work is already
+         kept; at the ceiling only the model's part of it waits. */
+      const hold = await store.cohortSpendHold?.(head.accountId, now);
+      if (hold) {
+        if (deferrals >= MAX_BUDGET_DEFERRALS_PER_DRAIN) break;
+        deferrals += 1;
+        for (const accountId of hold.accountIds) result.deferred += await store.deferAccountBacklog({ accountId, until: hold.until, now });
+        console.log("[background-jobs] cohort model ceiling reached; deferred", { accounts: hold.accountIds.length, retryAfter: hold.until.toISOString() });
+        continue;
+      }
     }
 
     if (stopForDeadline()) break;
@@ -1204,12 +1225,19 @@ export async function drainBackgroundJobs(
     }
     processed += 1;
     result.claimed += 1;
+    /* Work that was due long ago is only now being taken: said once a drain. */
+    if (!head.reclaimed && !saidLate && now.getTime() - coerceDate(job.runAfter).getTime() > QUEUE_LATE_MS) {
+      saidLate = true;
+      recordOperationalFault('queue_late');
+    }
 
     let processorEntered = false;
     try {
       await options.onClaimed?.(job);
       processorEntered = true;
-      const completion = await (options.processor ?? processBackgroundJob)(job);
+      const completion = await meterModelSpend(() => (options.processor ?? processBackgroundJob)(job),
+        /* never the job's problem: a charge that fails is an operator's */
+        async (micros) => { try { await store.chargeCohortSpend?.(job.profileId, micros, clock()); } catch { recordOperationalFault('maintenance'); } });
       if (await store.markSucceeded(job, completion ?? null)) result.succeeded += 1;
     } catch (err) {
       const recovered = job.terminalRecoveryVersion === job.requestVersion.toString();
@@ -2524,6 +2552,8 @@ export const postgresBackgroundJobStore: BackgroundJobStore = {
   headOfQueue: readBackgroundJobQueueHead,
   claimNext: claimNextBackgroundJob,
   usageForAccount: readAccountModelUsage,
+  cohortSpendHold: (accountId, now) => cohortSpendHold(getDb(), accountId, now),
+  chargeCohortSpend: (profileId, micros, now) => chargeCohortSpend(getDb(), profileId, micros, now),
   deferAccountBacklog: deferAccountBacklogForBudget,
   settleRetiredGroupWork: settleRetiredGroupWorkInPlace,
   markSucceeded: markJobSucceeded,

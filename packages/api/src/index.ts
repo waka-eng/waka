@@ -101,7 +101,9 @@ app.onError((error, c) => {
  */
 app.use("*", async (c, next) => {
   await next();
-  if (c.res.status >= 500) recordOperationalFault('api_5xx');
+  /* A save that could not be kept is named apart from any other failure: it
+     is the one a person loses something to. */
+  if (c.res.status >= 500) recordOperationalFault(c.req.method === 'POST' && c.req.path === '/api/inspirations' ? 'save_failed' : 'api_5xx');
   c.header("Cache-Control", "no-store, private");
   c.header("Vary", "Authorization, Cookie, Origin");
 });

@@ -1,7 +1,7 @@
 import { emitOperationalMetric } from './operational-metrics.js';
 
-export type OperationalFault = 'api_5xx' | 'job_terminal' | 'queue_recovery' | 'worker_execution' | 'worker_wake' | 'wake_schedule' | 'attachment_cleanup' | 'attachment_backlog' | 'provider_failure' | 'maintenance';
-const codes = new Set(['api_5xx','job_terminal','queue_recovery','worker_execution','worker_wake','wake_schedule','attachment_cleanup','attachment_backlog','provider_failure','maintenance']);
+export type OperationalFault = 'api_5xx' | 'job_terminal' | 'queue_recovery' | 'worker_execution' | 'worker_wake' | 'wake_schedule' | 'attachment_cleanup' | 'attachment_backlog' | 'provider_failure' | 'maintenance' | 'save_failed' | 'queue_late' | 'cohort_spend_half' | 'cohort_spend_most';
+const codes = new Set(['api_5xx','job_terminal','queue_recovery','worker_execution','worker_wake','wake_schedule','attachment_cleanup','attachment_backlog','provider_failure','maintenance','save_failed','queue_late','cohort_spend_half','cohort_spend_most']);
 /** One Stage-only series; the closed code is a log field, never a dimension.
  * Do not pass an error, route, owner identifier or arbitrary caller string. */
 export function recordOperationalFault(code: OperationalFault) {
