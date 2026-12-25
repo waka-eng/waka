@@ -169,7 +169,7 @@ async function main() {
 
     step("5. a save made with the network cut arrives by itself");
     await context.setOffline(true);
-    await page.locator("textarea").first().fill(OFFLINE);
+    await page.locator(".waka-phone-week-field").fill(OFFLINE);
     await page.locator('[data-act="save"]').click();
     await page.locator("[data-waiting]").waitFor();
     const [early] = await sql`SELECT count(*)::int AS n FROM inspirations WHERE profile_id = ${student.profileId} AND text = ${OFFLINE}`;

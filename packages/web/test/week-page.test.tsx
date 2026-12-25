@@ -101,8 +101,9 @@ const open = async () => {
   await settle();
 };
 const $ = <T extends Element>(selector: string) => host.querySelector<T>(selector);
+const picked = () => [...host.querySelectorAll('[data-picked]')].map((one) => one.getAttribute('data-picked'));
 const type = async (value: string) => {
-  const field = $<HTMLTextAreaElement>('textarea')!;
+  const field = $<HTMLTextAreaElement>('.waka-phone-week-field')!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, value);
     field.dispatchEvent(new Event('input', { bubbles: true }));
@@ -160,7 +161,7 @@ it('opening during a talk lands in its note; between talks, in the save field', 
   vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-24T08:00:00+09:00'));
   await open();
   expect($('[data-note]')).toBeNull();
-  expect(document.activeElement).toBe($('textarea'));
+  expect(document.activeElement).toBe($('.waka-phone-week-field'));
 });
 
 it('the library and the camera each add pictures to the save', async () => {
@@ -171,17 +172,20 @@ it('the library and the camera each add pictures to the save', async () => {
     await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); });
   }
   expect($<HTMLInputElement>('[data-act="camera"] input')!.getAttribute('capture')).toBe('environment');
-  expect($('[data-pictures]')?.textContent).toBe('앨범 album.png, 카메라 shot.jpg');
+  expect(picked()).toEqual(['앨범 album.png', '카메라 shot.jpg']);
+  /* one press takes one out again, and only it */
+  await act(async () => $<HTMLButtonElement>('[data-picked="앨범 album.png"]')!.click());
+  expect(picked()).toEqual(['카메라 shot.jpg']);
 });
 
 it('a pasted picture joins the save', async () => {
   await open();
-  const field = $<HTMLTextAreaElement>('textarea')!;
+  const field = $<HTMLTextAreaElement>('.waka-phone-week-field')!;
   const paste = new Event('paste', { bubbles: true, cancelable: true }) as Event & { clipboardData: unknown };
   paste.clipboardData = { files: [new File(['p'], '화면 screenshot.png', { type: 'image/png' })] };
   await act(async () => { field.dispatchEvent(paste); });
   expect(paste.defaultPrevented).toBe(true);
-  expect($('[data-pictures]')?.textContent).toBe('화면 screenshot.png');
+  expect(picked()).toEqual(['화면 screenshot.png']);
   expect($<HTMLButtonElement>('[data-act="save"]')!.disabled).toBe(false);
 });
 
@@ -193,7 +197,7 @@ it('the talk on the clock, the toggle off until chosen and remembered, and who e
   await act(async () => moment.click());
   expect(moment.textContent).toBe('Second talk: 두 번째 · 오후 1:00');
   await act(async () => moment.click());
-  expect(moment.textContent).toBe('순간 없음');
+  expect(moment.textContent).toBe('강연 고르기');
   await act(async () => moment.click());
   expect(moment.getAttribute('aria-pressed')).toBe('true');
 
@@ -210,7 +214,7 @@ it('the talk on the clock, the toggle off until chosen and remembered, and who e
   expect(net.placed).toEqual([[expect.stringMatching(/^save-/), 'cohort-1', 'm-1']]);
   expect($('[data-saved]')?.textContent).toContain('저장했어요');
   expect([...host.querySelectorAll('.waka-who-else-name')].map((li) => li.textContent)).toEqual(['학생 B']);
-  expect($<HTMLTextAreaElement>('textarea')!.value).toBe('');
+  expect($<HTMLTextAreaElement>('.waka-phone-week-field')!.value).toBe('');
 
   /* the choice is remembered for this profile */
   await act(async () => root.unmount());
@@ -255,14 +259,14 @@ it('a voice recording joins the save as sound, and the save sends it', async () 
   Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => ({ getTracks: () => [{ stop() {}, addEventListener() {}, removeEventListener() {} }] }) } });
   await open();
   const voice = $<HTMLButtonElement>('[data-act="voice"]')!;
-  expect(voice.textContent).toBe('음성 녹음');
+  expect(voice.getAttribute('aria-label')).toBe('음성 녹음');
   await act(async () => voice.click());
   await settle();
   expect(voice.getAttribute('aria-pressed')).toBe('true');
-  expect(voice.textContent).toBe('완료');
+  expect(voice.getAttribute('aria-label')).toBe('완료');
   await act(async () => voice.click());
   await settle();
-  expect($('[data-pictures]')?.textContent).toBe('Recording.webm');
+  expect(picked()).toEqual(['Recording.webm']);
   await act(async () => $<HTMLButtonElement>('[data-act="save"]')!.click());
   await settle();
   expect(net.created).toEqual(['']);

@@ -15,6 +15,12 @@
  * After a save kept in the cohort, the classmates who kept the same thing
  * are looked for while "Saved" stands (`KEPT_STAY_MS`), and named.
  *
+ * ONE PAGE, ONE COMPOSER (2026-12-25). It was a stack of ten controls with
+ * two tall boxes in it. During a talk the note IS the page; between talks
+ * WAKA's creature holds it. Everything a save takes (words, pictures, voice,
+ * Save) is one composer at the foot, on the keyboard while one is up. A
+ * picture chosen is shown, and a press takes it out again.
+ *
  * Three places and nothing else: Save (with the talk's note), Back to you
  * (`BackToYou`: what the last save became, who else, the reading; "Saved"
  * gives way to it), and the Cohort (`CohortPlace`).
@@ -24,6 +30,8 @@ import { Link, Navigate } from "react-router-dom";
 
 import { BackToYou } from "../components/BackToYou";
 import { CohortPlace } from "../components/CohortPlace";
+import { Companion } from "../components/Companion";
+import { HomeActionIcon } from "../components/HomeActionIcon";
 import { MomentNote } from "../components/MomentNote";
 import { WhoElse } from "../components/WhoElse";
 import { getWhoElse, listCohortMoments, listMyCohorts, type ApiCohortMoment, type ApiWhoElsePerson } from "../lib/api/cohorts";
@@ -37,12 +45,31 @@ import { readProfileText, writeProfileText } from "../lib/profile-storage";
 import { SHARE_SHORTCUT_URL } from "../lib/share-shortcut";
 import { textLang } from "../lib/text-lang";
 import { useAudioRecording } from "../lib/use-audio-recording";
+import { keyboardUp, usePageFollowsKeyboard } from "../lib/use-page-follows-keyboard";
 import { timeIn } from "../lib/words";
 import { momentAt, nextMoment } from "../lib/week-moment";
 import { enqueueWeekSaves, flushWeekOutbox, splitWeekPress, weekOutboxWaiting } from "../lib/week-outbox";
 
 type Seat = { kind: "asking" } | { kind: "away" }
   | { kind: "in"; cohortId: string; timezone: string; moments: ApiCohortMoment[]; /** the talk on as the page opened, whose note takes the caret */ landsIn: string | null };
+
+/** What will be saved with the words: a picture as itself, a voice by name. A press takes it out. */
+function Picked({ file, label, onOut }: { file: File; label: string; onOut: () => void }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!file.type.startsWith("image/")) return;
+    const made = URL.createObjectURL(file);
+    setUrl(made);
+    return () => URL.revokeObjectURL(made);
+  }, [file]);
+  return (
+    <li>
+      <button type="button" className="waka-week-picked" data-picked={file.name} aria-label={label} title={label} onClick={onOut}>
+        {url ? <img src={url} alt="" /> : <HomeActionIcon kind="record" />}
+      </button>
+    </li>
+  );
+}
 
 export default function Week() {
   const { account, profile } = useAuth();
@@ -60,6 +87,7 @@ export default function Week() {
   const [lastSaveId, setLastSaveId] = useState<string | null>(null);
   const [place, setPlace] = useState<"save" | "back" | "cohort">("save");
   const field = useRef<HTMLTextAreaElement>(null);
+  const page = useRef<HTMLElement>(null);
   /* The voice joins the save like a picture does; the save is still one press. */
   const voice = useAudioRecording((file) => { setPictures((current) => [...current, file]); });
 
@@ -144,6 +172,17 @@ export default function Week() {
   /* Opening during a talk lands in its note; otherwise in the save field. */
   useEffect(() => { if (seat.kind === "in" && !seat.landsIn) field.current?.focus(); }, [seat]);
 
+  /* The composer stands on the keyboard while one is up: iOS lays its keys
+     over a page without making it shorter. */
+  const here = seat.kind === "in";
+  const follow = useCallback((viewport: VisualViewport) => {
+    const node = page.current;
+    if (!node) return;
+    if (keyboardUp(viewport)) { node.style.setProperty("--week-height", `${viewport.height}px`); node.style.setProperty("--week-top", `${viewport.offsetTop}px`); }
+    else { node.style.removeProperty("--week-height"); node.style.removeProperty("--week-top"); }
+  }, []);
+  usePageFollowsKeyboard(page, follow, here);
+
   if (!profile || seat.kind === "away") return seat.kind === "away" ? <Navigate to="/" replace /> : null;
   if (seat.kind === "asking") return null;
 
@@ -173,8 +212,19 @@ export default function Week() {
     }
   };
 
+  const takeOut = (file: File) => setPictures((current) => current.filter((one) => one !== file));
+  const toggle = (
+    <label className="waka-phone-week-toggle">
+      <input type="checkbox" data-act="in-cohort" checked={inCohort} onChange={(event) => {
+        setInCohort(event.target.checked);
+        if (scope) writeProfileText(scope, "weekInCohort", event.target.checked ? "yes" : "no");
+      }} />
+      {say("weekInCohort")}
+    </label>
+  );
+
   return (
-    <main className="waka-phone-week" lang={locale === "ko-KR" ? "ko" : "en"}>
+    <main ref={page} className={`waka-phone-week${place === "save" ? " waka-phone-week--save" : ""}`} lang={locale === "ko-KR" ? "ko" : "en"}>
       <nav className="waka-week-places" aria-label={say("weekPlaceCohort")}>
         {(["save", "back", "cohort"] as const).map((name) => (
           <button key={name} type="button" className="waka-week-place" data-place={name} aria-pressed={place === name} onClick={() => setPlace(name)}>
@@ -185,51 +235,57 @@ export default function Week() {
       {place === "back" && scope ? <BackToYou scope={scope} locale={locale} lastSaveId={saved ? null : lastSaveId} cohortId={seat.kind === "in" ? seat.cohortId : null} /> : null}
       {place === "cohort" ? <CohortPlace cohortId={seat.cohortId} moments={seat.moments} timezone={seat.timezone} locale={locale} onLeft={() => setSeat({ kind: "away" })} /> : null}
       {place === "save" ? (<>
-        <textarea ref={field} className="field-input waka-phone-week-field" value={text} rows={5} lang={textLang(text)}
-          placeholder={say("weekPlaceholder")} aria-label={say("weekPlaceholder")}
-          onChange={(event) => setText(event.target.value)}
-          onPaste={(event) => {
-            const pasted = Array.from(event.clipboardData?.files ?? []).filter((file) => file.type.startsWith("image/"));
-            if (pasted.length) { event.preventDefault(); setPictures((current) => [...current, ...pasted]); }
-          }} />
-        {(voice.error || voice.notice) ? <p className="waka-phone-week-note" role="status" data-voice-said>{say((voice.error || voice.notice) as Exclude<typeof voice.error, "">)}</p> : null}
-        {pictures.length ? <p className="waka-phone-week-note" data-pictures>{pictures.map((file) => file.name).join(", ")}</p> : null}
-        <div className="waka-phone-week-row">
-          <label className="waka-phone-week-pick" data-act="pictures">
-            {say("weekPictures")}
-            <input type="file" accept={PHOTO_ACCEPT} multiple hidden onChange={(event) => setPictures([...pictures, ...Array.from(event.target.files ?? [])])} />
-          </label>
-          <label className="waka-phone-week-pick" data-act="camera">
-            {say("weekCamera")}
-            <input type="file" accept={PHOTO_ACCEPT} capture="environment" hidden onChange={(event) => setPictures([...pictures, ...Array.from(event.target.files ?? [])])} />
-          </label>
-            <button type="button" className="waka-phone-week-pick" data-act="voice" aria-pressed={voice.phase === "recording"}
-              disabled={voice.phase === "requesting" || voice.phase === "finishing"}
-              onClick={() => void (voice.phase === "recording" ? voice.stop() : voice.start())}>
-              {say(voice.phase === "recording" ? "worldComposerStopRecording" : "worldComposerRecord")}
-            </button>
-        </div>
-        <button type="button" className="waka-phone-week-moment" data-act="moment" aria-pressed={Boolean(moment)}
-          onClick={() => setMomentId(nextMoment(seat.moments, momentId, Date.now()))}>
-          {moment ? <span lang={textLang(moment.title)}>{moment.title} · {timeIn(Date.parse(moment.startsAt), seat.timezone, locale)}</span> : say("weekNoMoment")}
-        </button>
-        <label className="waka-phone-week-toggle">
-          <input type="checkbox" data-act="in-cohort" checked={inCohort} onChange={(event) => {
-            setInCohort(event.target.checked);
-            if (scope) writeProfileText(scope, "weekInCohort", event.target.checked ? "yes" : "no");
-          }} />
-          {say("weekInCohort")}
-        </label>
-        <button type="button" className="btn-primary btn-doorway" data-act="save" disabled={!ready} onClick={() => void keep()}>{say("weekSave")}</button>
-        {waiting ? <p className="waka-phone-week-note" data-waiting role="status">{say("weekWaiting")}</p> : null}
+        {moment || nextMoment(seat.moments, null, Date.now()) ? (
+          <button type="button" className="waka-phone-week-moment" data-act="moment" aria-pressed={Boolean(moment)}
+            onClick={() => setMomentId(nextMoment(seat.moments, momentId, Date.now()))}>
+            {moment ? <><span lang={textLang(moment.title)}>{moment.title}</span><span className="waka-phone-week-when"> · {timeIn(Date.parse(moment.startsAt), seat.timezone, locale)}</span></> : say("weekNoMoment")}
+          </button>
+        ) : null}
+        {moment && scope
+          ? <MomentNote key={moment.id} scope={scope} momentId={moment.id} locale={locale} focus={moment.id === seat.landsIn} inCohort={inCohort} beside={toggle} />
+          : <div className="waka-week-still"><div className="waka-week-body"><Companion size={132} flareKey={saved?.at ?? 0} /></div></div>}
         {saved ? (
-          <section className="waka-became" role="status" data-saved>
+          <section className="waka-became waka-week-said" role="status" data-saved>
             <p className="waka-became-line">{say("weekSaved")}</p>
             <WhoElse people={saved.people} locale={locale} />
           </section>
         ) : null}
+        {waiting ? <p className="waka-phone-week-note" data-waiting role="status">{say("weekWaiting")}</p> : null}
+        {(voice.error || voice.notice) ? <p className="waka-phone-week-note" role="status" data-voice-said>{say((voice.error || voice.notice) as Exclude<typeof voice.error, "">)}</p> : null}
+        {moment ? null : <div className="waka-moment-note-row">{toggle}</div>}
+        <div className="waka-week-composer">
+          {pictures.length ? (
+            <ul className="waka-week-pickeds" data-pictures>
+              {pictures.map((file, at) => <Picked key={`${at}:${file.name}`} file={file} label={say("weekPictureOut").replace("{name}", file.name)} onOut={() => takeOut(file)} />)}
+            </ul>
+          ) : null}
+          <textarea ref={field} className="waka-phone-week-field" value={text} rows={1} lang={textLang(text)}
+            placeholder={say("weekPlaceholder")} aria-label={say("weekPlaceholder")}
+            onChange={(event) => setText(event.target.value)}
+            onPaste={(event) => {
+              const pasted = Array.from(event.clipboardData?.files ?? []).filter((file) => file.type.startsWith("image/"));
+              if (pasted.length) { event.preventDefault(); setPictures((current) => [...current, ...pasted]); }
+            }} />
+          <div className="waka-phone-week-row">
+            <label className="waka-week-tool" data-act="pictures" title={say("weekPictures")}>
+              <HomeActionIcon kind="photo" />
+              <input type="file" className="sr-only" aria-label={say("weekPictures")} accept={PHOTO_ACCEPT} multiple onChange={(event) => { const chosen = Array.from(event.target.files ?? []); event.target.value = ""; setPictures((current) => [...current, ...chosen]); }} />
+            </label>
+            <label className="waka-week-tool" data-act="camera" title={say("weekCamera")}>
+              <HomeActionIcon kind="camera" />
+              <input type="file" className="sr-only" aria-label={say("weekCamera")} accept={PHOTO_ACCEPT} capture="environment" onChange={(event) => { const chosen = Array.from(event.target.files ?? []); event.target.value = ""; setPictures((current) => [...current, ...chosen]); }} />
+            </label>
+            <button type="button" className="waka-week-tool" data-act="voice" aria-pressed={voice.phase === "recording"}
+              aria-label={say(voice.phase === "recording" ? "worldComposerStopRecording" : "worldComposerRecord")}
+              title={say(voice.phase === "recording" ? "worldComposerStopRecording" : "worldComposerRecord")}
+              disabled={voice.phase === "requesting" || voice.phase === "finishing"}
+              onClick={() => void (voice.phase === "recording" ? voice.stop() : voice.start())}>
+              <HomeActionIcon kind={voice.phase === "recording" ? "stop" : "record"} />
+            </button>
+            <button type="button" className="waka-week-save" data-act="save" disabled={!ready} onClick={() => void keep()}>{say("weekSave")}</button>
+          </div>
+        </div>
         {SHARE_SHORTCUT_URL ? <Link to="/share-setup" className="waka-phone-week-pick" data-act="share-setup">{say("shareSetupTitle")}</Link> : null}
-        {moment && scope ? <MomentNote key={moment.id} scope={scope} momentId={moment.id} locale={locale} focus={moment.id === seat.landsIn} inCohort={inCohort} /> : null}
       </>) : null}
     </main>
   );

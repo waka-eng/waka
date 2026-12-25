@@ -7,7 +7,7 @@
  */
 import { expect, it } from 'vitest';
 
-import { isMarked, linesAt } from '../src/lib/note-lines';
+import { linesAt, litLines } from '../src/lib/note-lines';
 
 const text = '첫 줄 first\n둘째 second\n셋째 third';
 
@@ -19,7 +19,13 @@ it('the caret marks its own line; a selection marks the lines it covers', () => 
   expect(linesAt('', 0, 0)).toEqual({ lineStart: 0, lineEnd: 0 });
 });
 
-it('a line is marked when a mark covers it', () => {
-  expect(isMarked([{ lineStart: 1, lineEnd: 2 }], 2)).toBe(true);
-  expect(isMarked([{ lineStart: 1, lineEnd: 2 }], 0)).toBe(false);
+it('a saved line stays lit while the page is typed in, and goes out only when its own words change', () => {
+  const page = '첫 줄 one\n둘째 줄 two\n셋째', marks = [{ lineStart: 1, lineEnd: 1 }];
+  const lit = (now: string) => [...litLines(page, marks, now)];
+  expect(lit(page)).toEqual([1]);
+  expect(lit(`${page} 더 쓰는 중`)).toEqual([1]);
+  expect(lit(`${page}\n넷째`)).toEqual([1]);
+  expect(lit(`새 줄 above\n${page}`)).toEqual([2]);
+  expect(lit('첫 줄 one\n둘째 줄 바뀜\n셋째')).toEqual([]);
+  expect([...litLines('', [{ lineStart: 0, lineEnd: 0 }], '')]).toEqual([]);
 });

@@ -13,12 +13,16 @@
  * approves a pod nothing changes but a quiet line; then the pod's line and
  * its members by name, nobody's words.
  *
+ * WHAT IS FIRST (2026-12-25): someone to meet, then the talks by day with the
+ * latest one open, then the pod, then everyone. The long list of names stood
+ * above the one name that asks for something.
+ *
  * Meetings (Phase 9): WAKA names a classmate to meet in person, someone who
  * kept the same rare things. After meeting, one press: keep talking, or not
  * now. Only I see my press; the other person sees nothing of it unless BOTH
  * said keep talking, and then both see that, and only that.
  */
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 import {
   answerMeeting, answerPodStep, leaveCohort, listCohortPeople, listCohortSaves, readCohortAfter, readMyMeetings, readPodStanding, sayNoToPod, sayYesToPod, takeOutOfCohort,
@@ -27,7 +31,8 @@ import {
 import { forgetCohortMembership } from "../lib/cohort-membership";
 import { t, type SupportedLocale } from "../lib/i18n";
 import { textLang } from "../lib/text-lang";
-import { timeIn } from "../lib/words";
+import { latestTalk } from "../lib/week-moment";
+import { dayIn, timeIn } from "../lib/words";
 import { WhoElse } from "./WhoElse";
 
 interface Opened { momentId: string; saves: ApiCohortSave[]; after: ApiCohortAfter | null }
@@ -160,17 +165,31 @@ export function CohortPlace({ cohortId, moments, timezone, locale, onLeft }: {
     onLeft();
   };
   const me = people.find((person) => person.me);
+  const dayOf = (moment: ApiCohortMoment) => dayIn(Date.parse(moment.startsAt), timezone, locale);
+  /* Opened once, on the talk on now or the one just heard: what classmates
+     kept from it is what the student came for. Before the first, none. */
+  const landed = useRef(false);
+  useEffect(() => {
+    if (landed.current) return;
+    landed.current = true;
+    const latest = latestTalk(moments, Date.now());
+    if (latest) void open(latest.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the place opens
+  }, []);
 
   return (
     <section className="waka-cohort-place" data-cohort-place>
+      {me && !me.organizer ? <MeetPart cohortId={cohortId} locale={locale} /> : null}
       <ul className="waka-cohort-moments">
-        {moments.map((moment) => (
-          <li key={moment.id} data-moment={moment.id}>
+        {moments.map((moment, at) => (<Fragment key={moment.id}>
+          {at === 0 || dayOf(moments[at - 1]!) !== dayOf(moment) ? <li className="waka-became-what waka-cohort-day" data-day>{dayOf(moment)}</li> : null}
+          <li data-moment={moment.id}>
             <button type="button" className="waka-cohort-moment" aria-expanded={opened?.momentId === moment.id} onClick={() => void open(moment.id)}>
-              <span lang={textLang(moment.title)}>{moment.title}</span> · {timeIn(Date.parse(moment.startsAt), timezone, locale)}
+              <span lang={textLang(moment.title)}>{moment.title}</span><span className="waka-phone-week-when"> · {timeIn(Date.parse(moment.startsAt), timezone, locale)}</span>
             </button>
             {opened?.momentId === moment.id ? (
               <div className="waka-cohort-opened">
+                {!opened.saves.length && !opened.after?.mine.length && !opened.after?.others.length ? <p className="waka-cohort-saver" data-talk-empty>{say("cohortTalkEmpty")}</p> : null}
                 {opened.after?.mine.length ? (
                   <div className="waka-became-part" data-after-mine>
                     <span className="waka-became-what">{say("cohortAfterMine")}</span>
@@ -220,8 +239,9 @@ export function CohortPlace({ cohortId, moments, timezone, locale, onLeft }: {
               </div>
             ) : null}
           </li>
-        ))}
+        </Fragment>))}
       </ul>
+      {me && !me.organizer ? <PodPart cohortId={cohortId} locale={locale} /> : null}
       {people.length ? (
         <div className="waka-became-part" data-people>
           <span className="waka-became-what">{say("cohortPeople")}</span>
@@ -232,10 +252,8 @@ export function CohortPlace({ cohortId, moments, timezone, locale, onLeft }: {
           </ul>
         </div>
       ) : null}
-      {me && !me.organizer ? <MeetPart cohortId={cohortId} locale={locale} /> : null}
-      {me && !me.organizer ? <PodPart cohortId={cohortId} locale={locale} /> : null}
       {me && !me.organizer ? (
-        <button type="button" className="waka-back-act" data-act="leave" onClick={() => void leave()}>
+        <button type="button" className="waka-back-act waka-cohort-leave" data-act="leave" onClick={() => void leave()}>
           {say(leaving ? "cohortLeaveConfirm" : "cohortLeave")}
         </button>
       ) : null}

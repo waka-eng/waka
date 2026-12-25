@@ -81,7 +81,13 @@ it('the last save\'s line and who else, then the week read on request, with its 
   expect(line()).toBeUndefined();
   expect(server.asks).toBe(0);
   expect(host.querySelector('[data-act="read-week"]')?.textContent).toBe('이번 주 읽어 주기');
-  await press('read-week');
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-act="read-week"]')!.click()); await settle();
+  /* while it reads, it says so, and there is nothing to press twice */
+  expect(host.querySelector('[data-reading-now]')?.textContent).toBe('이번 주를 읽고 있어요…');
+  expect(host.querySelector('[data-act="read-week"]')).toBeNull();
+  await wait(3_100); await settle();
+  expect(host.querySelector('[data-reading-now]')).toBeNull();
+  expect(host.querySelector('.waka-back-reading-line--arriving')).not.toBeNull();
   expect(server.asks).toBe(1);
   expect(line()).toBe('이번 주 저장은 당도계와 yield forecast 쪽으로 돌아와요');
   expect([...host.querySelectorAll('[data-reading-saves] li')].map((li) => li.textContent)).toEqual([
@@ -98,6 +104,7 @@ it('the last save\'s line and who else, then the week read on request, with its 
   await act(async () => root.unmount());
   root = createRoot(host);
   await open(null);
+  expect(host.querySelector('.waka-back-reading-line--arriving')).toBeNull();
   expect(line()).toBe('이번 주 저장은 당도계와 yield forecast 쪽으로 돌아와요');
   expect(host.querySelector('[data-act="new"]')?.getAttribute('aria-pressed')).toBe('true');
   expect(server.asks).toBe(1);

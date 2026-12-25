@@ -66,9 +66,10 @@ let host: HTMLDivElement, root: Root, left = 0;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   Object.assign(net, { organizer: false, takenOut: [], left: [], forgot: 0, pod: { optedIn: false, city: null, pod: null }, yes: [], no: 0, meetings: [], answers: [], stepAnswers: [] }); left = 0;
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-24T08:00:00+09:00'));
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
-afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); });
 
 const settle = async () => { for (let i = 0; i < 20; i += 1) await act(async () => { await Promise.resolve(); }); };
 const open = async () => { await act(async () => root.render(<CohortPlace cohortId="c-1" moments={moments} timezone="Asia/Seoul" locale="ko-KR" onLeft={() => { left += 1; }} />)); await settle(); };
@@ -92,6 +93,21 @@ it('a talk opens to what classmates saved and, once ended, my marks with who els
   await click(host.querySelector('[data-moment="m-2"] button'));
   expect(host.querySelector('[data-after-mine]')).toBeNull();
   expect(texts('[data-others] .waka-cohort-save-words')).toEqual(['학생 B: small teams 같은 생각']);
+});
+
+it('opens on the talk just heard, under its day; before the first talk nothing is opened for them', async () => {
+  await open();
+  expect(texts('[data-day]')).toEqual(['일요일']);
+  expect(host.querySelector('.waka-cohort-opened')).toBeNull();
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-24T11:30:00+09:00'));
+  await open();
+  expect(host.querySelector('[data-moment="m-1"] button')?.getAttribute('aria-expanded')).toBe('true');
+  expect(texts('[data-after-mine] .waka-who-else-name')).toEqual(['학생 B']);
+  /* a press still closes it, and it stays closed */
+  await click(host.querySelector('[data-moment="m-1"] button'));
+  expect(host.querySelector('.waka-cohort-opened')).toBeNull();
 });
 
 it('the people by name, never counted; leaving takes two presses and forgets the membership', async () => {

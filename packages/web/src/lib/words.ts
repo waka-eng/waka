@@ -319,6 +319,11 @@ export function timeIn(ms: number, timeZone: string, locale: WordsLocale = "en-U
   return locale === "ko-KR" ? `${hour < 12 ? "오전" : "오후"} ${twelve}:${minute}` : `${twelve}:${minute} ${hour < 12 ? "AM" : "PM"}`;
 }
 
+/** The day a talk is on, where the cohort is: "목요일", "Thursday". */
+export function dayIn(ms: number, timeZone: string, locale: WordsLocale = "en-US"): string {
+  return new Intl.DateTimeFormat(locale, { weekday: "long", timeZone }).format(new Date(ms));
+}
+
 /** A moment as a `datetime-local` field shows it, read on the cohort's clock:
     `2027-01-24T10:00` (the organizer's console, task G1). */
 export function wallTimeIn(ms: number, timeZone: string): string {

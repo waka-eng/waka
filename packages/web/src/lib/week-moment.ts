@@ -30,3 +30,9 @@ export function nextMoment(moments: readonly ApiCohortMoment[], current: string 
   const at = ring.indexOf(current);
   return ring[(at + 1) % ring.length] ?? null;
 }
+
+/** The talk on now, or the last one begun; none before the first. */
+export function latestTalk(moments: readonly ApiCohortMoment[], now: number): ApiCohortMoment | null {
+  return moments.reduce<ApiCohortMoment | null>((latest, moment) =>
+    (Date.parse(moment.startsAt) <= now && (!latest || Date.parse(moment.startsAt) > Date.parse(latest.startsAt)) ? moment : latest), null);
+}

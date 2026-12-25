@@ -10,6 +10,12 @@
  * holds only the time. Marked lines are lit; the rest stay the student's
  * own. One press downloads the whole note as Markdown.
  *
+ * A MARKED LINE LIGHTS WHERE IT STANDS (2026-12-25): the lines were repeated
+ * in a list under the page (Law 4). A copy of the page lies behind the field,
+ * letter for letter, and only its marked lines give light. The copy also
+ * makes the field as tall as its words, so the page scrolls and the field
+ * never does. While a line is being typed, the lit ones stay lit.
+ *
  * Order is kept: every write of the note and every mark goes through one
  * chain, so an older write can never land after a newer one. A mark carries
  * the words the phone sees and its own id; it is queued on the phone first,
@@ -17,12 +23,13 @@
  * mark the server refuses (the note changed elsewhere, or longer than a
  * save) is said plainly and dropped.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { ApiError } from "../lib/api/http";
+import { HomeActionIcon } from "./HomeActionIcon";
 import { markNoteLines, noteExportPath, readMomentNote, writeMomentNote, type ApiMomentNote } from "../lib/api/notes";
 import { t, type SupportedLocale } from "../lib/i18n";
-import { isMarked, linesAt } from "../lib/note-lines";
+import { linesAt, litLines } from "../lib/note-lines";
 import { readProfileText, writeProfileText, type ProfileStorageScope } from "../lib/profile-storage";
 import { textLang } from "../lib/text-lang";
 
@@ -35,13 +42,14 @@ interface QueuedMark { clientMarkId: string; text: string; lineStart: number; li
 const refused = (error: unknown) => error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429;
 const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`);
 
-export function MomentNote({ scope, momentId, locale, focus = false, inCohort = false }: { scope: ProfileStorageScope; momentId: string; locale: SupportedLocale; focus?: boolean; inCohort?: boolean }) {
+export function MomentNote({ scope, momentId, locale, focus = false, inCohort = false, beside }: { scope: ProfileStorageScope; momentId: string; locale: SupportedLocale; focus?: boolean; inCohort?: boolean; /** stands at the end of the note's own row */ beside?: ReactNode }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const name = `weekNote:${momentId}`;
   const [text, setText] = useState("");
   const [note, setNote] = useState<ApiMomentNote | null>(null);
   const [waiting, setWaiting] = useState(false);
-  const [kept, setKept] = useState(false);
+  /** A saved line says so by lighting; one with no words to light says it in words. */
+  const [kept, setKept] = useState<false | "lit" | "said">(false);
   const [notKept, setNotKept] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const timer = useRef<number | null>(null);
@@ -78,7 +86,7 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
       try {
         const saved = await markNoteLines(current.id, { lineStart: mark.lineStart, lineEnd: mark.lineEnd, inCohort: mark.inCohort, expected: mark.expected, clientMarkId: mark.clientMarkId, ...(mark.at ? { markedAt: mark.at } : {}) });
         setNote((was) => (was ? { ...was, marks: [...was.marks.filter((m) => m.inspirationId !== saved.inspirationId), { inspirationId: saved.inspirationId, lineStart: mark.lineStart, lineEnd: mark.lineEnd, markedAt: new Date().toISOString() }] } : was));
-        setKept(true);
+        setKept(mark.expected ? "lit" : "said");
       } catch (error) {
         if (!refused(error)) { setWaiting(true); return; }
         setNotKept(true);
@@ -133,25 +141,33 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
     await sendMarks();
   };
 
-  const marks = note?.text === text ? note.marks : [];
-  const litLines = text.split("\n").map((line, at) => ({ line, at })).filter(({ line, at }) => line.trim() && isMarked(marks, at));
+  const lines = text.split("\n");
+  const lit = note ? litLines(note.text, note.marks, text) : new Set<number>();
 
   return (
     <section className="waka-moment-note" data-note>
-      <textarea ref={field} className="field-input waka-moment-note-field" value={text} rows={8} lang={textLang(text)}
-        aria-label={say("weekNoteLabel")} placeholder={say("weekNoteLabel")} onChange={(event) => change(event.target.value)} />
-      <div className="waka-moment-note-row">
-        <button type="button" className="waka-moment-note-act" data-act="mark" onMouseDown={(event) => event.preventDefault()} onClick={() => void mark()}>{say("weekMark")}</button>
-        {note ? <a className="waka-moment-note-act" data-act="export" href={noteExportPath(note.id)} download>{say("weekExport")}</a> : null}
+      <div className="waka-moment-note-page">
+        <div className="waka-moment-note-sheet">
+          <div className="waka-moment-note-behind" aria-hidden="true" lang={textLang(text)}>
+            {lines.map((line, at) => <span key={at} className={lit.has(at) ? "waka-moment-note-lit" : undefined}>{line}{"\n"}</span>)}
+          </div>
+          <textarea ref={field} className="waka-moment-note-field" value={text} rows={1} lang={textLang(text)}
+            aria-label={say("weekNoteLabel")} placeholder={say("weekNoteLabel")} onChange={(event) => change(event.target.value)} />
+        </div>
       </div>
-      {kept ? <p className="waka-moment-note-quiet" role="status" data-kept>{say("weekMarked")}</p> : null}
-      {notKept ? <p className="waka-moment-note-quiet" role="status" data-not-kept>{say("weekMarkNotKept")}</p> : null}
-      {waiting ? <p className="waka-moment-note-quiet" role="status" data-note-waiting>{say("weekWaiting")}</p> : null}
-      {litLines.length ? (
-        <ul className="waka-moment-note-lit" data-lit>
-          {litLines.map(({ line, at }) => <li key={at} lang={textLang(line)}>{line}</li>)}
+      {lit.size ? (
+        <ul className="sr-only" data-lit>
+          {lines.map((line, at) => (lit.has(at) ? <li key={at} lang={textLang(line)}>{line}</li> : null))}
         </ul>
       ) : null}
+      {kept ? <p className={kept === "lit" ? "sr-only" : "waka-moment-note-quiet"} role="status" data-kept>{say("weekMarked")}</p> : null}
+      {notKept ? <p className="waka-moment-note-quiet" role="status" data-not-kept>{say("weekMarkNotKept")}</p> : null}
+      {waiting ? <p className="waka-moment-note-quiet" role="status" data-note-waiting>{say("weekWaiting")}</p> : null}
+      <div className="waka-moment-note-row">
+        <button type="button" className="waka-moment-note-act" data-act="mark" onMouseDown={(event) => event.preventDefault()} onClick={() => void mark()}>{say("weekMark")}</button>
+        {note?.text ? <a className="waka-moment-note-act waka-moment-note-export" data-act="export" href={noteExportPath(note.id)} download aria-label={say("weekExport")} title={say("weekExport")}><HomeActionIcon kind="download" /></a> : null}
+        {beside}
+      </div>
     </section>
   );
 }
