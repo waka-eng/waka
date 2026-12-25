@@ -18,7 +18,7 @@
 import { createHash } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 
-import { readingWords } from './top-of-mind-quality.js';
+import { placedReadings, placedWords, type PlacedReading } from './placed-words.js';
 
 import type { getDb } from './db.js';
 
@@ -71,13 +71,6 @@ export function rareWeight(holders: number, total: number): number {
   return Math.max(0, Math.log(total / holders) / Math.log(total / 2));
 }
 
-const HANGUL_PARTICLE = /(?:에서|으로|에게|까지|부터|처럼|이랑|하고|은|는|이|가|을|를|에|의|도|로|와|과|랑|만)$/u;
-
-/** A save's words, Korean particles off, for comparing what is rare. */
-export function wordsIn(text: string): Set<string> {
-  return new Set(readingWords(text).map((word) => /\p{Script=Hangul}/u.test(word) ? word.replace(HANGUL_PARTICLE, '') || word : word).filter((word) => [...word].length >= 2));
-}
-
 function cosine(a: number[], b: number[]): number {
   if (a.length !== b.length || a.length === 0) return 0;
   let dot = 0, na = 0, nb = 0;
@@ -108,24 +101,26 @@ export async function readWhoElse(db: Db, input: { inspirationId: string; profil
   /* 1. Every classmate's placements in this cohort, with their words and
      links, and mine: to weigh what is rare. Words are read only through a
      placement row (`group_inspirations`), so only what its owner put in the
-     cohort, which every classmate can already read in the cohort's field.
-     They are compared here and never returned. */
+     cohort. What was read off a placed photo or voice note counts too
+     (`placed-words.ts`). They are compared here and never returned. */
   const placed = await db.execute(sql`
     WITH ${mine}
     SELECT o.profile_id, p.name, o.inspiration_id, o.group_moment_id, o.my_moment, false AS mine, i.text,
       (SELECT array_agg(DISTINCT ${LINK('coalesce(a.final_url, a.url)')}) FROM attachments a
-        WHERE a.inspiration_id = o.inspiration_id AND a.profile_id = o.profile_id AND a.type = 'link') AS links
+        WHERE a.inspiration_id = o.inspiration_id AND a.profile_id = o.profile_id AND a.type = 'link') AS links,
+      ${placedReadings('o')} AS readings
     FROM others o
     JOIN inspirations i ON i.id = o.inspiration_id AND i.profile_id = o.profile_id
     JOIN profiles p ON p.id = o.profile_id
     UNION ALL
     SELECT gi.profile_id, NULL, gi.inspiration_id, gi.group_moment_id, mine.group_moment_id, gi.inspiration_id = mine.inspiration_id, i.text,
       (SELECT array_agg(DISTINCT ${LINK('coalesce(a.final_url, a.url)')}) FROM attachments a
-        WHERE a.inspiration_id = gi.inspiration_id AND a.profile_id = gi.profile_id AND a.type = 'link')
+        WHERE a.inspiration_id = gi.inspiration_id AND a.profile_id = gi.profile_id AND a.type = 'link'),
+      ${placedReadings('gi')}
     FROM mine
     JOIN group_inspirations gi ON gi.group_id = mine.group_id AND gi.profile_id = ${input.profileId}
     JOIN inspirations i ON i.id = gi.inspiration_id AND i.profile_id = gi.profile_id
-  `) as unknown as Array<{ profile_id: string; name: string | null; inspiration_id: string; group_moment_id: string | null; my_moment: string | null; mine: boolean; text: string | null; links: string[] | null }>;
+  `) as unknown as Array<{ profile_id: string; name: string | null; inspiration_id: string; group_moment_id: string | null; my_moment: string | null; mine: boolean; text: string | null; links: string[] | null; readings: PlacedReading[] | null }>;
   const anchor = placed.find((row) => row.mine);
   if (!anchor) return [];
 
@@ -139,14 +134,14 @@ export async function readWhoElse(db: Db, input: { inspirationId: string; profil
   }
   const wordsOf = new Map<string, Set<string>>();
   for (const row of placed) {
-    const words = wordsIn(row.text ?? '');
+    const words = placedWords(row.text, row.readings);
     const theirs = wordsOf.get(row.profile_id) ?? new Set<string>();
     for (const word of words) { theirs.add(word); hold(`w:${word}`, row.profile_id); }
     wordsOf.set(row.profile_id, theirs);
   }
   const weight = (key: string) => rareWeight(holders.get(key)?.size ?? 0, people.size);
   const myLinks = new Set((anchor.links ?? []).filter(Boolean));
-  const myWords = wordsIn(anchor.text ?? '');
+  const myWords = placedWords(anchor.text, anchor.readings);
   /* Words this save shares with a classmate's cohort saves, the rarer the more. */
   const sharedWords = (profileId: string) => {
     const theirs = wordsOf.get(profileId);

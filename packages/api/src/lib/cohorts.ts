@@ -240,6 +240,8 @@ export async function takeOutOfCohort(db: Db, input: { profileId: string; inspir
 export interface CohortFieldSave {
   inspirationId: string;
   text: string | null;
+  /** What it is, when it is not only words. Only that: what a photo shows, a voice note says or a link leads to is not in the field. */
+  kind: 'image' | 'link' | 'audio' | null;
   saver: { profileId: string; name: string };
   momentId: string | null;
   savedAt: string;
@@ -254,6 +256,7 @@ export async function readCohortField(db: Db, input: { groupId: string; viewerPr
   const rows = await db.select({
     inspirationId: groupInspirations.inspirationId,
     text: inspirations.text,
+    kind: sql<CohortFieldSave['kind']>`(SELECT a.type::text FROM attachments a WHERE a.inspiration_id = ${groupInspirations.inspirationId} AND a.profile_id = ${groupInspirations.profileId} AND a.type IN ('image', 'link', 'audio') ORDER BY a.type, a.id LIMIT 1)`,
     profileId: groupInspirations.profileId,
     name: profiles.name,
     momentId: groupInspirations.groupMomentId,
@@ -267,6 +270,7 @@ export async function readCohortField(db: Db, input: { groupId: string; viewerPr
   return rows.map((row) => ({
     inspirationId: row.inspirationId,
     text: row.text,
+    kind: row.kind,
     saver: { profileId: row.profileId, name: row.name },
     momentId: row.momentId,
     savedAt: row.savedAt.toISOString(),
