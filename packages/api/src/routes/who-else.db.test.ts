@@ -312,7 +312,9 @@ describe('who else kept this', () => {
       expect(body.people.map((p) => p.name)).toEqual([...body.people.map((p) => p.name)].sort((x, y) => x.localeCompare(y, 'ko')));
       for (const other of body.people) named.set(other.name, (named.get(other.name) ?? 0) + 1);
     }
-    expect(few.filter((name) => !named.has(name))).toEqual([]);
+    /* cut by the alphabet, the same four would be named to everyone; drawn,
+       nearly all twelve are (each missed about three times in a hundred) */
+    expect(few.filter((name) => named.has(name)).length).toBeGreaterThan(WHO_ELSE_LIMIT * 2);
   });
 
   it('a week alike is not this save: a classmate close to me is named only under what they kept too', async () => {
