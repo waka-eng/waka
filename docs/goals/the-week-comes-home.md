@@ -1224,6 +1224,18 @@ Code picks the line that reaches the most separate places; the talks show under 
 
 **Checked** on unit fixtures and a real database. **Not checked:** the lines themselves. Whether they feel seen needs the live run in January or a budget now; the fixtures prove the choosing, not the writing. The pretend cohort is a guide, not proof. Cost: the same one call, about 300 more output tokens.
 
+### 2026-12-25 — the week's reading missed what was read after it
+
+**Found** by reading the code. No model was called.
+
+| found | now |
+| --- | --- |
+| a slide photographed just before asking, and read a moment later, never counted: only when a save was made was looked at | a photo, voice note or link counts from when it was read |
+| a save made while the writer worked was older than the finished reading, so it never counted either | the reading is dated from when its saves were read |
+| "read again" was offered after any new save, even one left out of memory or with nothing to read; pressing it did nothing | the offer and the press ask one question (`lastGained`) |
+
+Two new tests in `week-reading.db.test.ts`; both fail without the change. **Not checked** with real photos, whose reading takes as long as the model does.
+
 ### 2026-12-25 — the way in, and the organizer's page
 
 The link a student opens from KakaoTalk was drawn as a legal page, its one press a small underlined word; the sign-up it leads to was the sign-in door. Join and Share setup now stand on the door's ground with the creature (`Door.tsx`), and a yes stands beside "Not now". The consent notice is word for word what it was. The organizer's page said `podYes` and `eveningsNotTrue`; it says them in words, in both languages.

@@ -17,6 +17,7 @@
 import { and, asc, desc, eq, gte, isNull, sql } from 'drizzle-orm';
 
 import { groupMoments, inspirations, profiles, weekReadings } from '../db/index.js';
+import { effectiveAttachmentStatus, effectiveAttachmentText } from './attachment-material.js';
 import type { getDb } from './db.js';
 import { isSupportedLocale } from './locales.js';
 import type { HunchInput, ModelProvider } from './model-provider.js';
@@ -61,6 +62,26 @@ export async function weekSaves(db: Pick<Db, 'select'>, profileId: string, group
   }), WEEK_READING_SAVES);
 }
 
+/**
+ * When the week last gained something to read: a save made, or a photo,
+ * voice note or link read after it was saved. One answer for both the press
+ * and what the press does, so the page never offers a reading the server
+ * would refuse. A save left out of memory, or with nothing to read in it
+ * yet, is not news.
+ */
+async function lastGained(db: Pick<Db, 'select'>, profileId: string, groupId: string): Promise<Date | null> {
+  const since = await weekStart(db, groupId);
+  if (!since) return null;
+  const readable = sql`EXISTS (SELECT 1 FROM attachments WHERE attachments.inspiration_id = ${inspirations.id} AND attachments.profile_id = ${inspirations.profileId}
+    AND ((${effectiveAttachmentStatus} = 'ready' AND coalesce(btrim(${effectiveAttachmentText}), '') <> '') OR coalesce(btrim(attachments.title), '') <> ''))`;
+  const readAt = sql`(SELECT max(attachments.enrichment_updated_at) FROM attachments WHERE attachments.inspiration_id = ${inspirations.id} AND attachments.profile_id = ${inspirations.profileId}
+    AND attachments.enrichment_status = 'ready')`;
+  const [row] = await db.select({ at: sql<string | Date | null>`max(greatest(${inspirations.createdAt}, ${readAt}))` }).from(inspirations)
+    .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt), gte(inspirations.createdAt, since),
+      sql`(btrim(${inspirations.text}) <> '' OR ${readable})`));
+  return row?.at ? new Date(row.at) : null;
+}
+
 export type WeekReadingOutcome = 'written' | 'current' | 'too_few' | 'unavailable';
 
 /** Whether a week reading would be written now, with no model call: what the
@@ -75,13 +96,18 @@ async function dueFor(db: Db, input: { profileId: string; groupId: string }, sav
   const [latest] = await db.select({ writtenAt: weekReadings.writtenAt }).from(weekReadings)
     .where(and(eq(weekReadings.groupId, input.groupId), eq(weekReadings.profileId, input.profileId)))
     .orderBy(desc(weekReadings.writtenAt)).limit(1);
-  return latest && latest.writtenAt >= saves[0]!.createdAt ? 'current' : 'due';
+  if (!latest) return 'due';
+  const gained = await lastGained(db, input.profileId, input.groupId);
+  return gained && gained > latest.writtenAt ? 'due' : 'current';
 }
 
 /** The model call: run only by the queue's drain (`write_week_reading`), where the per-account budget counts it. */
 export async function writeWeekReading(db: Db, provider: Pick<ModelProvider, 'writeHunch' | 'writeWeekReading'>, input: { profileId: string; groupId: string }): Promise<WeekReadingOutcome> {
   const write = provider.writeWeekReading ?? provider.writeHunch;
   if (!write) return 'unavailable';
+  /* Dated from when the saves were read, by the database's clock: what is
+     kept while the writer works is newer than the reading, not lost to it. */
+  const [clock] = await db.execute(sql`SELECT clock_timestamp() AS at`) as unknown as Array<{ at: string | Date }>;
   const saves = await weekSaves(db, input.profileId, input.groupId);
   const due = await dueFor(db, input, saves);
   if (due !== 'due') return due;
@@ -106,7 +132,7 @@ export async function writeWeekReading(db: Db, provider: Pick<ModelProvider, 'wr
   return db.transaction(async (tx) => {
     /* a save deleted while the writer ran must not leave a sentence quoting it */
     if (!await stillKept(tx, input.profileId, cited)) return 'unavailable';
-    await tx.insert(weekReadings).values({ groupId: input.groupId, profileId: input.profileId, body: result.hunch.trim(), inspirationIds: cited, savesRead: saves.length });
+    await tx.insert(weekReadings).values({ groupId: input.groupId, profileId: input.profileId, body: result.hunch.trim(), inspirationIds: cited, savesRead: saves.length, writtenAt: new Date(clock!.at) });
     return 'written';
   });
 }
@@ -120,7 +146,7 @@ export interface WeekReadingView {
   saves: CitedSave[];
   verdict: 'true' | 'partly' | 'not_true' | null;
   novelty: 'knew' | 'new' | null;
-  /** Week saves kept since it was written: a newer reading can be asked for. */
+  /** The week gained something to read since: a newer reading can be asked for. */
   newer: boolean;
 }
 
@@ -129,8 +155,7 @@ export async function readWeekReading(db: Pick<Db, 'select'>, profileId: string,
     .where(and(eq(weekReadings.groupId, groupId), eq(weekReadings.profileId, profileId)))
     .orderBy(desc(weekReadings.writtenAt)).limit(1);
   if (!row) return null;
-  const [newest] = await db.select({ at: inspirations.createdAt }).from(inspirations)
-    .where(eq(inspirations.profileId, profileId)).orderBy(desc(inspirations.createdAt)).limit(1);
+  const gained = await lastGained(db, profileId, groupId);
   return {
     id: row.id,
     body: row.body,
@@ -138,7 +163,7 @@ export async function readWeekReading(db: Pick<Db, 'select'>, profileId: string,
     saves: await citedSaves(db, profileId, groupId, row.inspirationIds),
     verdict: (row.verdict as WeekReadingView['verdict']) ?? null,
     novelty: (row.novelty as WeekReadingView['novelty']) ?? null,
-    newer: Boolean(newest && newest.at > row.writtenAt),
+    newer: Boolean(gained && gained > row.writtenAt),
   };
 }
 
