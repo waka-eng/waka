@@ -25,7 +25,7 @@ const net = vi.hoisted(() => ({ organizer: false, takenOut: [] as string[], left
   stepAnswers: [] as string[],
   yes: [] as Array<string | null>, no: 0,
   meetings: [] as Array<{ id: string; with: { profileId: string; name: string; hue: number }; suggestedAt: string; mine: 'keep_talking' | 'not_now' | null; both: boolean }>,
-  answers: [] as string[] }));
+  answers: [] as string[], empty: [] as string[] }));
 const save = (id: string, text: string, name: string, mine = false, kind: 'image' | null = null) => ({ inspirationId: id, text, kind, saver: { profileId: `p-${name}`, name }, momentId: 'm-1', savedAt: '', mine });
 vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/cohorts')>(),
@@ -33,7 +33,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
     { profileId: 'p-a', name: '지민 Jimin', hue: 10, organizer: net.organizer, me: true },
     { profileId: 'p-b', name: '학생 B', hue: 200, organizer: !net.organizer, me: false },
   ],
-  listCohortSaves: async () => [save('s-b', '학생 B: small teams 같은 생각', '학생 B'), save('s-mine', '내 것, in the cohort', '지민 Jimin', true)],
+  listCohortSaves: async (_g: string, momentId: string) => net.empty.includes(momentId) ? [] : [save('s-b', '학생 B: small teams 같은 생각', '학생 B'), save('s-mine', '내 것, in the cohort', '지민 Jimin', true)],
   readCohortAfter: async (_groupId: string, momentId: string) => momentId === 'm-1'
     ? { ended: true, mine: [{ inspirationId: 's-mine', text: '내 것, in the cohort', quote: 'small teams learn faster', quoteKo: '작은 팀이 더 빨리 배워요', alsoBy: [{ profileId: 'p-b', name: '학생 B', hue: 200 }] }, { inspirationId: 's-time', text: '', alsoBy: [] }], others: [save('s-b', '학생 B: small teams 같은 생각', '학생 B'), save('s-photo', '', '학생 B', false, 'image')] }
     : { ended: false, mine: [], others: [] },
@@ -65,7 +65,7 @@ const moments = [
 let host: HTMLDivElement, root: Root, left = 0;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  Object.assign(net, { organizer: false, takenOut: [], left: [], forgot: 0, pod: { optedIn: false, city: null, pod: null }, yes: [], no: 0, meetings: [], answers: [], stepAnswers: [] }); left = 0;
+  Object.assign(net, { organizer: false, takenOut: [], left: [], forgot: 0, pod: { optedIn: false, city: null, pod: null }, yes: [], no: 0, meetings: [], answers: [], stepAnswers: [], empty: [] }); left = 0;
   vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-24T08:00:00+09:00'));
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
@@ -110,8 +110,24 @@ it('opens on the talk just heard, under its day; before the first talk nothing i
   expect(host.querySelector('.waka-cohort-opened')).toBeNull();
 });
 
+it('a talk only just begun, with nothing kept yet, gives way to the last one that has something', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-24T13:05:00+09:00'));
+  net.empty = ['m-2'];
+  await open();
+  expect(host.querySelector('[data-moment="m-1"] button')?.getAttribute('aria-expanded')).toBe('true');
+  expect(host.querySelector('[data-talk-empty]')).toBeNull();
+  await act(async () => root.unmount()); root = createRoot(host);
+  net.empty = [];
+  await open();
+  expect(host.querySelector('[data-moment="m-2"] button')?.getAttribute('aria-expanded')).toBe('true');
+});
+
 it('the people by name, never counted; leaving takes two presses and forgets the membership', async () => {
   await open();
+  /* a hundred and fifty names wait behind their word */
+  expect(host.querySelector<HTMLElement>('[data-people] ul')!.hidden).toBe(true);
+  await click(host.querySelector('[data-act="people"]'));
+  expect(host.querySelector<HTMLElement>('[data-people] ul')!.hidden).toBe(false);
   expect(texts('[data-people] .waka-who-else-name')).toEqual(['지민 Jimin', '학생 B']);
   expect(host.querySelector('[data-people]')!.textContent).not.toMatch(/\d/);
   const leave = host.querySelector('[data-act="leave"]');
@@ -131,8 +147,12 @@ it('the organizer is not offered Leave', async () => {
   expect(host.querySelector('[data-act="leave"]')).toBeNull();
 });
 
-it('a pod is asked for in one press, with a city if they like, and taken back in one', async () => {
+it('a pod is asked for, with a city if they like, and taken back in one press', async () => {
   await open();
+  /* no form until it is asked for, and opening it is not yet a yes */
+  expect(host.querySelector('[data-pod-ask]')).toBeNull();
+  await click(host.querySelector('[data-act="pod-open"]'));
+  expect(net.yes).toEqual([]);
   const city = host.querySelector<HTMLInputElement>('[data-pod-ask] input')!;
   expect(city.getAttribute('aria-label')).toBe('사는 도시 (선택)');
   await act(async () => {
@@ -144,7 +164,7 @@ it('a pod is asked for in one press, with a city if they like, and taken back in
   expect(host.querySelector('[data-pod-waiting]')?.textContent).toBe('운영진이 소모임을 정해요');
   await click(host.querySelector('[data-act="pod-no"]'));
   expect(net.no).toBe(1);
-  expect(host.querySelector('[data-act="pod-yes"]')).not.toBeNull();
+  expect(host.querySelector('[data-act="pod-open"]')).not.toBeNull();
 });
 
 it('once the organizer approved it, the pod shows its line and its members by name; the organizer is not offered one', async () => {
@@ -157,12 +177,13 @@ it('once the organizer approved it, the pod shows its line and its members by na
   await click(host.querySelector('[data-pod] [data-act="pod-no"]'));
   expect(net.no).toBe(1);
   expect(host.querySelector('[data-pod]')).toBeNull();
-  expect(host.querySelector('[data-act="pod-yes"]')).not.toBeNull();
+  expect(host.querySelector('[data-act="pod-open"]')).not.toBeNull();
   await act(async () => root.unmount()); root = createRoot(host);
   net.organizer = true;
   await open();
   expect(host.querySelector('[data-pod]')).toBeNull();
   expect(host.querySelector('[data-pod-ask]')).toBeNull();
+  expect(host.querySelector('[data-act="pod-open"]')).toBeNull();
 });
 
 it('the pod\'s step: one thing to make together, and the pod\'s Done / Not for us, lit by light', async () => {
