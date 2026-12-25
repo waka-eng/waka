@@ -194,6 +194,9 @@ import { isSupportedLocale } from "./locales.js";
 import { loadReflectionQuestionContext } from './reflection-question-context.js';
 import { hasLiveReading, hunchWindowIds, writeHunchForProfile } from './hunches.js';
 import { cohortsAvailable, loadCohortMembership } from './cohorts.js';
+import { momentIsTheirs } from './moment-notes.js';
+import { hearPassage } from './talk-passage.js';
+import { quoteMarks, talkStore, TalkSoundUnavailableError } from './talk-recordings.js';
 import { tonightDue, writeTonightLine } from './tonight-line.js';
 import { writeWeekReading } from './week-reading.js';
 import { writePodSteps } from './pod-steps.js';
@@ -421,7 +424,8 @@ async function enqueueKeyedJob(input: {
     | "react_to_save"
     | "write_week_reading"
     | "write_pod_steps"
-    | "write_tonight_line";
+    | "write_tonight_line"
+    | "quote_marks";
   payload:
     | EnrichAttachmentPayload
     | DeriveSignalsPayload
@@ -438,6 +442,7 @@ async function enqueueKeyedJob(input: {
     | { inspirationId: string }
     | { groupId: string }
     | { groupId: string; evening: string; due: string }
+    | { momentId: string }
     | { reason: string };
   idempotencyKey: string;
   /** Not before this moment (default now). Used for an introduction's quiet lapse. */
@@ -824,6 +829,12 @@ export async function enqueueTonightLine(profileId: string, savedAt = new Date()
     await enqueueKeyedJob({ profileId, type: "write_tonight_line", payload: { groupId, evening, due: due.toISOString() },
       idempotencyKey: `write_tonight_line:${profileId}:${groupId}:${evening}`, runAfter: due, maxAttempts: 1 });
   }
+}
+
+/** The speaker's words for one student's marks under one talk (plan F3): when
+ * the recording lands, and for a mark that reaches us after it. */
+export async function enqueueMarkQuotes(profileId: string, momentId: string): Promise<void> {
+  await enqueueKeyedJob({ profileId, type: "quote_marks", payload: { momentId }, idempotencyKey: `quote_marks:${profileId}:${momentId}`, maxAttempts: 3 });
 }
 
 /** A hunch after a save, while the profile has no reading yet (insight goal,
@@ -1492,6 +1503,13 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       if (!cohortsAvailable()) return;
       if ((await loadCohortMembership(getDb(), groupId, job.profileId))?.role !== "member") return;
       await writeTonightLine(getDb(), await getDefaultModelProvider(), { profileId: job.profileId, groupId, evening, due: new Date(due) });
+      return;
+    }
+    case "quote_marks": {
+      const momentId = readString(job.payload, "momentId");
+      if (!momentId) return dropPoisonPayload(job);
+      if (!cohortsAvailable() || !await momentIsTheirs(getDb(), job.profileId, momentId)) return;
+      await quoteMarks(getDb(), { store: talkStore, hear: hearPassage }, { profileId: job.profileId, momentId });
       return;
     }
     case "write_pod_steps": {
@@ -2676,7 +2694,7 @@ function failureDisposition(error: unknown, budgetSpent: boolean): 'retryable' |
   const state = databaseSqlState(error);
   if (state && ['40001', '40P01', '55P03'].includes(state)) return bounded;
   if (state && /^(22|23|42)/.test(state)) return 'permanent';
-  if (error instanceof MalformedModelOutputError || error instanceof TopOfMindPublicationError
+  if (error instanceof TalkSoundUnavailableError || error instanceof MalformedModelOutputError || error instanceof TopOfMindPublicationError
     || (error instanceof ModelDidNotAnswerError && !error.cause)) return bounded;
   // An untyped error cannot prove where it occurred relative to paid work.
   return 'ambiguous';

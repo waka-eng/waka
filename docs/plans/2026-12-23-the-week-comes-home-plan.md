@@ -366,6 +366,17 @@ start time (ruling 7). Transcribe once; for each mark in that moment attach the
 words spoken within 15 seconds of `marked_at`, in the language spoken and in
 Korean. Not live; resolved after the talk.
 
+*As built, F3 (2026-12-24).* `talk-recordings.ts`, tables `talk_recordings` and
+`talk_passages` (migration 0124), job `quote_marks`, one per student per talk.
+The organizer's browser turns any recording into plain 16 kHz sound, so the
+half minute around a mark is a byte range: the second is arithmetic, not a
+model's guess, and an hour is never sent to a model whole. Marks seconds apart
+share one hearing. No recording without the speaker's yes; taking it down takes
+the sound, what was heard and every quote. The sound goes by itself after seven
+days. A quote is read only by the student who marked it. A mark now carries the
+time it was pressed, not the time it reached the server. Not run against a live
+model. `recording_attachment_id` stays unused.
+
 **F4a. Meetings during the week** (founder, 2026-12-23). The organizer asks
 for a round each evening. Each classmate with cohort saves is suggested at most
 one new classmate a round, never one suggested before. Pairs are taken
@@ -436,7 +447,7 @@ suggestions each evening of the week, and read their totals (never a
 person's answer).
 *As built, G1 (2026-12-23).* `/cohort-console`: make the cohort and its link,
 talks on the cohort's clock, the roster (names, the yes to the notice, a pod
-yes; no words), counts, and pod review. The recording upload waits with F3.
+yes; no words), counts, and pod review. The recording upload came with F3 (2026-12-24).
 Meetings (Phase 9): "Suggest meetings" runs one round; the totals are
 suggested, happened, both said keep talking, and people suggested.
 

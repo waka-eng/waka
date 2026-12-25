@@ -38,7 +38,7 @@ export async function readCohortPeople(db: Db, groupId: string, viewerProfileId:
 
 export interface CohortAfter {
   ended: boolean;
-  mine: Array<{ inspirationId: string; text: string; alsoBy: WhoElsePerson[] }>;
+  mine: Array<{ inspirationId: string; text: string; /** what the speaker was saying as I marked it (plan F3); mine alone */ quote: string | null; quoteKo: string | null; alsoBy: WhoElsePerson[] }>;
   others: CohortFieldSave[];
 }
 
@@ -47,7 +47,7 @@ export async function readCohortAfter(db: Db, input: { groupId: string; momentId
     .where(and(eq(groupMoments.groupId, input.groupId), eq(groupMoments.id, input.momentId)));
   if (!moment) return null;
   if (moment.endsAt.getTime() > (input.now ?? new Date()).getTime()) return { ended: false, mine: [], others: [] };
-  const marks = await db.select({ inspirationId: inspirations.id, text: inspirations.text })
+  const marks = await db.select({ inspirationId: inspirations.id, text: inspirations.text, quote: inspirationNoteOrigins.quote, quoteKo: inspirationNoteOrigins.quoteKo })
     .from(inspirationNoteOrigins)
     .innerJoin(notes, and(eq(notes.profileId, inspirationNoteOrigins.profileId), eq(notes.id, inspirationNoteOrigins.noteId)))
     .innerJoin(inspirations, and(eq(inspirations.profileId, inspirationNoteOrigins.profileId), eq(inspirations.id, inspirationNoteOrigins.inspirationId)))

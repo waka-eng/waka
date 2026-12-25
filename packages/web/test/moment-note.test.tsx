@@ -21,7 +21,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const server = vi.hoisted(() => ({ up: true, text: null as string | null, marks: [] as Array<[number, number]>, puts: 0,
-  ids: [] as string[], refuse: 0, slow: null as null | Promise<void> }));
+  ids: [] as string[], at: [] as Array<string | undefined>, refuse: 0, slow: null as null | Promise<void> }));
 vi.mock('../src/lib/api/notes', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/notes')>(),
   readMomentNote: async () => {
@@ -35,13 +35,14 @@ vi.mock('../src/lib/api/notes', async (importOriginal) => ({
     server.text = text; server.puts += 1;
     return { id: 'note-1', momentId: 'm-1', text, updatedAt: '', marks: [] };
   },
-  markNoteLines: async (_id: string, mark: { lineStart: number; lineEnd: number; expected?: string; clientMarkId?: string }) => {
+  markNoteLines: async (_id: string, mark: { lineStart: number; lineEnd: number; expected?: string; clientMarkId?: string; markedAt?: string }) => {
     if (!server.up) throw new TypeError('Failed to fetch');
     if (server.refuse) { const { ApiError } = await import('../src/lib/api/http'); throw new ApiError({ status: server.refuse, message: 'refused' }); }
     const onServer = (server.text ?? '').split('\n').slice(mark.lineStart, mark.lineEnd + 1).join('\n').trim();
     if (mark.expected !== undefined && onServer !== mark.expected) throw new Error('the phone and the server disagree');
     if (mark.clientMarkId && server.ids.includes(mark.clientMarkId)) return { inspirationId: 'again', text: '' };
     if (mark.clientMarkId) server.ids.push(mark.clientMarkId);
+    server.at.push(mark.markedAt);
     server.marks.push([mark.lineStart, mark.lineEnd]);
     return { inspirationId: `save-${server.marks.length}`, text: '' };
   },
@@ -115,6 +116,8 @@ it('with the network cut the note stays on the phone, and the phone\'s copy open
   await open();
   expect(field().value).toBe('지하 강의실 note, no signal');
   expect(server.text).toBe('지하 강의실 note, no signal');
+  /* and it says when it was pressed, so a talk's recording is read at the right second (F3) */
+  expect(server.at.length).toBeGreaterThan(0); expect(server.at.every((at) => Number.isFinite(Date.parse(at ?? '')))).toBe(true);
 });
 
 it('a tap while Korean is still being composed keeps the syllable on screen', async () => {

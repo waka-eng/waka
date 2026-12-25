@@ -1162,3 +1162,16 @@ A save deleted while a writer is running is also caught now: the row is written 
 **Decision:** the plan said to widen the existing key. Not done: MCP keys already in config files would have gained the power to show classmates a save. A third, narrower key instead.
 **Measured:** `share-door.db.test.ts` 10 of 10, with the real key check. The share key was refused on every other route tried. Pressed twice is one save.
 **Not done:** the Shortcut (Apple's app only; ten minutes, `docs/operations/share-shortcut.md`), so the phase's gate, a screenshot on a physical iPhone, has not been run.
+
+### 2026-12-24 — F3: the speaker's words for a mark
+
+**Built:** the organizer sends a talk's recording from the console, saying the speaker agreed; each marked line then shows its student what was being said around that second, as spoken and in Korean.
+
+| | before | after |
+| --- | --- | --- |
+| a mark made with no signal | stamped when it reached the server | stamped when it was pressed |
+| the recording's start time | (new) | exact to the second; the window is 15 seconds, so minutes were not enough |
+| the store is briefly down | (new) | tried again; nothing had been paid for |
+
+**Measured:** `talk-recordings.db.test.ts` 11 of 11. Fake sound that says its own second, so the test reads which half minute was heard.
+**Not known:** no live model has heard a talk, so the quality of the words and of the Korean is unknown. No real hour-long file has been converted in a browser. If the recorder's start time is entered wrong, every quote of that talk is wrong by that much; the way back is taking it down and sending it again.

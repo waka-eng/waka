@@ -26,7 +26,7 @@ export async function writeMomentNote(momentId: string, text: string, signal?: A
     Private unless `inCohort`, then under the note's talk (ruling 1). `expected`
     is the words the phone sees on those lines (the server refuses others);
     `clientMarkId` makes a mark sent again from the queue one save. */
-export function markNoteLines(noteId: string, mark: { lineStart: number; lineEnd: number; inCohort?: boolean; expected?: string; clientMarkId?: string }, signal?: AbortSignal): Promise<{ inspirationId: string; text: string; inCohort: boolean }> {
+export function markNoteLines(noteId: string, mark: { lineStart: number; lineEnd: number; inCohort?: boolean; expected?: string; clientMarkId?: string; /** when it was pressed; a queued mark arrives later */ markedAt?: string }, signal?: AbortSignal): Promise<{ inspirationId: string; text: string; inCohort: boolean }> {
   return postJson(apiPath(`/notes/${encodeURIComponent(noteId)}/marks`), { ...mark, inCohort: mark.inCohort ?? false }, "Could not mark it", signal);
 }
 

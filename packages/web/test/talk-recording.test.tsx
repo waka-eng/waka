@@ -1,0 +1,77 @@
+// @vitest-environment jsdom
+/**
+ * THE PROGRAM'S RECORDING OF A TALK, on the organizer's console (goal
+ * `the-week-comes-home`, plan F3). Nothing can be sent before the organizer
+ * says the speaker agreed; the start time counts to the second; a file that
+ * cannot be read says so and sends nothing; taking it down is one press. The
+ * sound sent is the exact shape the server counts bytes in.
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6): `fetch` (the server's side is proven in
+ * `talk-recordings.db.test.ts`) and `OfflineAudioContext`, which jsdom does
+ * not have. The converting after it, and the component, are the real ones.
+ */
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+import { TalkRecording } from '../src/components/TalkRecording';
+import { plainSound } from '../src/lib/talk-sound';
+import { instantOfWallTime } from '../src/lib/words';
+
+let host: HTMLDivElement, root: Root, calls: Array<[string, string, unknown]>, readable: boolean;
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host); calls = []; readable = true;
+  vi.stubGlobal('OfflineAudioContext', class { async decodeAudioData() { if (!readable) throw new Error('no'); return { numberOfChannels: 1, getChannelData: () => new Float32Array(16_000 * 2 + 500) }; } });
+  vi.stubGlobal('fetch', vi.fn(async (path: string, init: RequestInit = {}) => {
+    calls.push([init.method ?? 'GET', String(path), init.body instanceof Blob ? init.body.size : init.body ? JSON.parse(String(init.body)) : undefined]);
+    return String(path).endsWith('/recording') && init.method === 'POST' ? Response.json({ uploadUrl: 'https://store.test/x', headers: { 'Content-Type': 'audio/wav' } }, { status: 201 }) : Response.json({});
+  }));
+});
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+const open = (there = false) => act(async () => root.render(<TalkRecording cohortId="c" momentId="m" there={there} starts="2027-01-24T10:00" timezone="Asia/Seoul" locale="ko-KR" />));
+const $ = <T extends HTMLElement>(selector: string) => host.querySelector<T>(selector)!;
+const settle = () => act(async () => { await new Promise((done) => setTimeout(done, 20)); });
+const choose = () => act(async () => {
+  const input = $<HTMLInputElement>('input[type="file"]'), file = new File(['x'], 'talk.m4a', { type: 'audio/mp4' });
+  Object.defineProperty(file, 'arrayBuffer', { value: async () => new ArrayBuffer(1) });
+  Object.defineProperty(input, 'files', { value: [file], configurable: true }); input.dispatchEvent(new Event('change', { bubbles: true }));
+});
+const time = (value: string) => act(async () => { const input = $<HTMLInputElement>('input[type="datetime-local"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value); input.dispatchEvent(new Event('input', { bubbles: true })); });
+
+it('sends only after the speaker\'s yes, with the second the recorder was started', async () => {
+  await open(); await choose(); await time('2027-01-24T10:03:27');
+  const send = () => $<HTMLButtonElement>('[data-act="recording-send"]');
+  expect(send().disabled).toBe(true);
+  await act(async () => $('[data-act="speaker-yes"]').click());
+  expect(send().disabled).toBe(false);
+  await act(async () => send().click()); await settle();
+  expect(calls).toEqual([
+    ['POST', '/api/groups/c/moments/m/recording', { startedAt: '2027-01-24T01:03:27.000Z', seconds: 2, speakerSaidYes: true }],
+    ['PUT', 'https://store.test/x', 44 + 2 * 32_000],
+    ['POST', '/api/groups/c/moments/m/recording/arrived', {}],
+  ]);
+  expect($('[data-recording]').dataset.recording).toBe('in');
+  await act(async () => $('[data-act="recording-down"]').click()); await settle();
+  expect(calls.at(-1)!.slice(0, 2)).toEqual(['DELETE', '/api/groups/c/moments/m/recording']);
+  expect($('[data-recording]').dataset.recording).toBe('none');
+  /* the next recording needs its own yes */
+  expect($<HTMLInputElement>('[data-act="speaker-yes"]').checked).toBe(false);
+});
+it('a file it cannot read says so and sends nothing', async () => {
+  readable = false; await open(); await choose(); await act(async () => $('[data-act="speaker-yes"]').click());
+  await act(async () => $('[data-act="recording-send"]').click()); await settle();
+  expect(calls).toEqual([]); expect($('[role="alert"]').textContent).toContain('보내지 못했어요');
+});
+it('the sound is one channel, sixteen thousand a second, whole seconds', async () => {
+  const left = new Float32Array(16_000 + 9).fill(0.5), right = new Float32Array(16_000 + 9).fill(-1.5);
+  const { wav, seconds } = plainSound([left, right]);
+  expect([seconds, wav.size]).toEqual([1, 44 + 32_000]);
+  const bytes = await new Promise<ArrayBuffer>((done) => { const reader = new FileReader(); reader.onload = () => done(reader.result as ArrayBuffer); reader.readAsArrayBuffer(wav); });
+  const view = new DataView(bytes);
+  expect([view.getUint32(24, true), view.getUint16(22, true), view.getUint32(40, true), view.getInt16(44, true)]).toEqual([16_000, 1, 32_000, -16_383]);
+  expect(() => plainSound([new Float32Array(100)])).toThrow();
+});
+it('a wall time may carry seconds', () => {
+  expect(instantOfWallTime('2027-01-24T10:00:05', 'Asia/Seoul') - instantOfWallTime('2027-01-24T10:00', 'Asia/Seoul')).toBe(5000);
+});

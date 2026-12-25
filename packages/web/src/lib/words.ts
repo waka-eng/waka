@@ -329,7 +329,7 @@ export function wallTimeIn(ms: number, timeZone: string): string {
 
 /** The instant a `datetime-local` value names on the cohort's clock, or NaN. */
 export function instantOfWallTime(wall: string, timeZone: string): number {
-  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(wall);
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/.exec(wall);
   if (!match) return Number.NaN;
   const asUtc = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4]), Number(match[5]));
   /* The zone's offset at that wall time, found by reading the guess back; twice, for a change of offset between. */
@@ -341,7 +341,7 @@ export function instantOfWallTime(wall: string, timeZone: string): number {
     const [h, mi] = t.split(":").map(Number) as [number, number];
     guess += asUtc - Date.UTC(y, mo - 1, da, h, mi);
   }
-  return guess;
+  return guess + Number(match[6] ?? 0) * 1000;
 }
 
 /** A month's name on the archive's days card: `November`, or
