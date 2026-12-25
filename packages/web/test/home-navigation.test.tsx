@@ -398,6 +398,16 @@ it('shows principle management only after choosing the words to read',async()=>{
   expect(world.container.querySelector('[aria-label="Edit"]')).not.toBeNull();
   await navigate(-1);expect(world.container.querySelector('.jar-principle-tools')).toBeNull();
 });
+/* ONE OPEN, AND ONLY IT SPEAKS (design audit, 2026-12-25): the opened page
+   printed the layer's name, when the next review runs, and every principle's
+   state at once. */
+it('an open principle says its own state and nothing about the others or the next review',async()=>{
+  const row=(id:string,statement:string,rank:number):ApiPrinciple=>({id,statement,type:'maxim',state:'aspirational',origin:'declared',rank,locked:true,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]});
+  principleState.rows=[row('principle-one','Leave room for thought.',0),row('principle-two','Finish what you start.',1)];
+  world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-two');
+  expect([...world.container.querySelectorAll('.jar-principles-list [data-state-of]')].map(el=>el.closest('li')!.dataset.principleId)).toEqual(['principle-two']);
+  expect(world.container.querySelector('.jar-values-eyebrow')).toBeNull();
+});
 /* NOTHING TO RANK AGAINST (design audit, 2026-12-06, Law 4): one principle
    stood with both arrows greyed, controls that could never do anything.
    They come with the second, and the second's arrow moves it up. */

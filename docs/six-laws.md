@@ -163,6 +163,11 @@ by place. One save had two pages: pressing it opened the calm one, a link to it
 opened an older card with its controls elsewhere. Every line set in italic
 slanted Korean, which has no italic. Now one page, and Korean stands.
 
+2026-12-25, the same audit, on principles: the list was calm cards; opening one
+led to a second design, a rail of dots with lopsided boxes, a label naming what
+had just been named, and when the next review runs. Now the same cards with one
+open. The waiting bubble also offered to chat about its own schedule (Law 1).
+
 2026-12-25, *"tbh all screens here are too messy and ugly"* (join, sign-up,
 consent, joined): the pebble material had been laid over screens nobody had
 made simpler. The newer sign-in screen was already calm, so there were two
