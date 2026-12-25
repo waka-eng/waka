@@ -165,7 +165,9 @@ export function PrinciplesGround({ homeMark = null, creature, locale, profileId,
                 {newSaveLabel ?? say("worldBubbleActAdd")}
               </button>
             </span>
-          ) : !agent && onChat ? (
+          ) : !agent && !readingLine && onChat ? (
+            /* Not over a line about when the notes are read next: there is
+               nothing in it to talk about (Law 1). */
             <span className="jar-char-bubble-acts">
               <button type="button" className="jar-char-bubble-act" onClick={() => onChat(line)}>
                 {say("worldTalkAboutThis")}

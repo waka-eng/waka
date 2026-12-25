@@ -1259,6 +1259,14 @@ The sign-in screen the invitation's "이미 계정이 있어요" opens wears it 
 
 Share setup too, looked at for the first time (with a stand-in link; it stays closed until the Shortcut's link is in): it had shown every step, two solid buttons and up to two links at once. Now one step at a time: make the key; copy it and add the Shortcut; and, coming back, that it is on and the way to end it.
 
+### 2026-12-25 — the cohort's tab, one thing to read
+
+Looked at after the founder asked whether the existing design had been audited. The tab opened on the latest talk even when nobody had kept anything from it, so a student arriving early in a talk read "nothing here yet" while the talk before it was full. And every visit ended in an open city field and everyone's names, which at 150 is a wall.
+
+Now it opens on the latest talk anyone kept something from (three back at most; if none has anything, the latest, saying so). The group's form and the people wait behind one quiet line each. Asking for a group takes one more press than before, and opening the form is not a yes. Leaving is not folded, because the notice promises it at any time.
+
+Seen on the pretend cohort, which is a guide, not proof. Not seen on a real iPhone.
+
 ### 2026-12-25 — three names, and true of the save they stand under
 
 **Found:** "Also kept by" could name eight people, and in the pretend cohort three in four of them wanted something else. A classmate could also be named for a week like mine under a save they had nothing of.

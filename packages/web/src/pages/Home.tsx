@@ -8591,6 +8591,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       active={here && !offlineRef.current}
                       locale={locale}
                       onRead={acceptPrinciples}
+                      quiet={Boolean(pick)}
                     /> : null}
                     {here&&pick&&principlesRead&&!principles.some(row=>row.id===pick)?<p role="status" className="jar-values-sub">
                       {/* The header's "<" is the way out (nav system R2). */}
@@ -8614,12 +8615,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
                             nothing else says what kind of sentences these are,
                             because the signpost that names the place hides
                             while you are in it. */}
-                        <p className="jar-values-eyebrow jar-label">
+                        {/* Opened from the list, one stands open among the
+                            others and the list has just named them (Law 4). */}
+                        {pick ? null : <p className="jar-values-eyebrow jar-label">
                           {say("worldPrinciplesShortcut")}
-                        </p>
+                        </p>}
                     {/* Ranked, and the rank is the order — never a number
                         beside a statement. */}
-                    <ul ref={setPrincipleList} className="jar-principles-list jar-principles-list--personal" role="list" aria-label={say("worldPrinciplesShortcut")} data-jar-interactive="1" data-held-scroller="1">
+                    <ul ref={setPrincipleList} className="jar-principles-list" role="list" aria-label={say("worldPrinciplesShortcut")} data-jar-interactive="1" data-held-scroller="1">
                     {[...principles]
                       .sort((a, b) => a.rank - b.rank)
                       .map((pr, i, ranked) => (
@@ -8661,11 +8664,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                   }
                                 }}
                               />
-                              <span className="jar-ask">
+                              <span className="jar-ask jar-principle-actions">
                                 <button type="button" disabled={pBusy} onClick={savePrinciple}>
                                   {pBusy ? say("worldSaving") : say("worldSave")}
                                 </button>
-                                <span aria-hidden="true"> · </span>
                                 <button type="button" onClick={() => setPDraft(null)}>
                                   {say("worldLeaveIt")}
                                 </button>
@@ -8688,39 +8690,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
                               {pr.statement}
                             </button>
                           )}
-                          {pDraft?.id !== pr.id && pick === pr.id ? <div className="jar-principle-tools">
-                          <button
-                            type="button"
-                            className="jar-principle-edit"
-                            aria-label={say("worldPrincipleEdit")}
-                            title={say("worldPrincipleEdit")}
-                            onClick={() => setPDraft({ id: pr.id, text: pr.statement })}
-                          >
-                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                              <path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15v5Z" />
-                            </svg>
-                          </button>
-                          {/* NOTHING TO RANK AGAINST (design audit,
-                              2026-12-06, Law 4). With one principle both
-                              arrows stood greyed, controls that can never
-                              do anything; they come with the second. */}
-                          {ranked.length > 1 ? <>
-                          <button type="button" className="jar-principle-move"
-                            aria-label={say("worldMattersMore")} title={say("worldMattersMore")}
-                            disabled={pBusy || i === 0} onClick={() => movePrinciple(pr.id, -1)}>
-                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                              <path d="M12 19V5m-6 6 6-6 6 6" />
-                            </svg>
-                          </button>
-                          <button type="button" className="jar-principle-move"
-                            aria-label={say("worldMattersLess")} title={say("worldMattersLess")}
-                            disabled={pBusy || i === ranked.length - 1} onClick={() => movePrinciple(pr.id, 1)}>
-                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                              <path d="M12 5v14m-6-6 6 6 6-6" />
-                            </svg>
-                          </button>
-                          </> : null}
-                          </div> : null}
                           {pr.state === "contested" ? (
                             /* An unarbitrated conflict, one layer up — the
                                same truth #307 gave signals: the record holds
@@ -8736,17 +8705,17 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                 {say("worldPrincipleKeep")}
                               </button> : null}
                             </span>
-                          ) : pr.state === "aspirational" && !pr.unsupported ? (
+                          ) : pick !== pr.id || pDraft ? null : pr.state === "aspirational" && !pr.unsupported ? (
                             /* The one distinction worth carrying up here:
                                declared-but-not-yet-demonstrated is a
                                different claim from earned, and the canon
                                already has the word for it. */
-                            <span className="jar-poster-away jar-label"> {say("worldAspirational")}</span>
+                            <p className="jar-values-sub" data-state-of>{say("worldAspirational")}</p>
                           ) : pr.locked ? (
                             /* Your words, not the machine's — the same quiet
                                mark the board gives a sentence the person took
                                into their own hand. */
-                            <span className="jar-poster-away jar-label"> {say("worldWrittenByHand")}</span>
+                            <p className="jar-values-sub" data-state-of>{say("worldWrittenByHand")}</p>
                           ) : null}
                           {pr.unsupported ? <p className="jar-values-sub">{say("worldPrincipleSupportChanged")}</p> : null}
                           {!pr.unsupported && pr.supportChanged ? <p className="jar-values-sub">{say("worldPrincipleSupportUnconfirmed")}</p> : null}
@@ -8857,6 +8826,41 @@ const RETRY_READ_LIMIT_MS = 20_000;
                               </div>
                             </div>
                           ) : null}
+                          {/* Under the words and their verbs: in the corner
+                              they pushed every sentence down its card. */}
+                          {pDraft?.id !== pr.id && pick === pr.id ? <div className="jar-principle-tools">
+                          <button
+                            type="button"
+                            className="jar-principle-edit"
+                            aria-label={say("worldPrincipleEdit")}
+                            title={say("worldPrincipleEdit")}
+                            onClick={() => setPDraft({ id: pr.id, text: pr.statement })}
+                          >
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                              <path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15v5Z" />
+                            </svg>
+                          </button>
+                          {/* NOTHING TO RANK AGAINST (design audit,
+                              2026-12-06, Law 4). With one principle both
+                              arrows stood greyed, controls that can never
+                              do anything; they come with the second. */}
+                          {ranked.length > 1 ? <>
+                          <button type="button" className="jar-principle-move"
+                            aria-label={say("worldMattersMore")} title={say("worldMattersMore")}
+                            disabled={pBusy || i === 0} onClick={() => movePrinciple(pr.id, -1)}>
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                              <path d="M12 19V5m-6 6 6-6 6 6" />
+                            </svg>
+                          </button>
+                          <button type="button" className="jar-principle-move"
+                            aria-label={say("worldMattersLess")} title={say("worldMattersLess")}
+                            disabled={pBusy || i === ranked.length - 1} onClick={() => movePrinciple(pr.id, 1)}>
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                              <path d="M12 5v14m-6-6 6 6 6-6" />
+                            </svg>
+                          </button>
+                          </> : null}
+                          </div> : null}
                         </li>
                       ))}
                     </ul>
@@ -9015,7 +9019,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       >
                         {posterWords(c.text, c.prevText)}
                         {c.awayFrom ? (
-                          <span className="jar-poster-away"> {c.awayFrom}</span>
+                          <> {c.awayFrom}</>
                         ) : null}
                       </h1>
                     )

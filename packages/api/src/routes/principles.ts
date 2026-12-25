@@ -396,7 +396,6 @@ export function createPrincipleRoutes(deps: PrincipleRouteDependencies = {}): Ho
     }
 
     const session = c.get("session");
-    const provider = await getProvider();
     /* Internal routing — the tests run, the outcome is a destination, and no
        verdict travels back with the response.
 
@@ -415,6 +414,8 @@ export function createPrincipleRoutes(deps: PrincipleRouteDependencies = {}): Ho
        person can send again is better than a note they did not ask for. */
     let route: DeclarationRoute;
     try {
+      /* Inside, because a missing key fails HERE: outside, it was a 500. */
+      const provider = await getProvider();
       route = await provider.routeDeclaration({
         preferredLocale: normalizeSupportedLocale(session.profile.preferredLocale),
         statement: parsed.data.statement,

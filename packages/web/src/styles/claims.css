@@ -2281,6 +2281,11 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-cohort-day { padding-top: var(--sp-16); }
 .waka-cohort-day:first-child { padding-top: 0; }
 .waka-cohort-leave { justify-self: start; color: var(--muted); }
+.waka-cohort-foot { display: grid; justify-items: start; }
+.waka-cohort-foot > .waka-became-part { width: 100%; padding-block: var(--sp-12); }
+.waka-cohort-foot > .waka-became-part > .waka-back-act { justify-self: start; }
+.waka-cohort-foot .waka-who-else { padding-block: var(--sp-6) var(--sp-16); }
+.waka-cohort-foot .waka-who-else[hidden] { display: none; }
 .waka-cohort-moment { all: unset; min-height: var(--sp-44); display: flex; flex-wrap: wrap; align-items: baseline; align-content: center; cursor: pointer; color: var(--ink-soft); }
 .waka-cohort-moment[aria-expanded="true"] { color: var(--ink); text-shadow: var(--glow-quiet); }
 .waka-cohort-opened { display: grid; gap: var(--sp-24); padding-block: var(--sp-8) var(--sp-24); }
