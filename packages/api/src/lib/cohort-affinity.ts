@@ -14,7 +14,8 @@
 import { sql } from 'drizzle-orm';
 
 import type { getDb } from './db.js';
-import { rareWeight, wordsIn } from './who-else.js';
+import { placedReadings, placedWords, type PlacedReading } from './placed-words.js';
+import { rareWeight } from './who-else.js';
 
 type Db = ReturnType<typeof getDb>;
 
@@ -38,7 +39,7 @@ export interface CohortAffinity {
 export async function readCohortAffinity(db: Db, groupId: string, profileIds: readonly string[]): Promise<CohortAffinity> {
   const ids = [...new Set(profileIds)].sort();
   const rows = ids.length ? await db.execute(sql`
-    SELECT gi.profile_id, i.text,
+    SELECT gi.profile_id, i.text, ${placedReadings('gi')} AS readings,
       (SELECT e.embedding FROM inspiration_embeddings e
         WHERE e.inspiration_id = gi.inspiration_id AND e.profile_id = gi.profile_id AND e.input_scope = 'personal'
         ORDER BY e.updated_at DESC LIMIT 1) AS vector,
@@ -48,13 +49,13 @@ export async function readCohortAffinity(db: Db, groupId: string, profileIds: re
     FROM group_inspirations gi
     JOIN inspirations i ON i.id = gi.inspiration_id AND i.profile_id = gi.profile_id
     WHERE gi.group_id = ${groupId} AND gi.profile_id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})
-  `) as unknown as Array<{ profile_id: string; text: string | null; vector: number[] | null; model: string | null }> : [];
+  `) as unknown as Array<{ profile_id: string; text: string | null; readings: PlacedReading[] | null; vector: number[] | null; model: string | null }> : [];
 
   const words = new Map<string, Set<string>>();
   const holders = new Map<string, number>();
   for (const row of rows) {
     const theirs = words.get(row.profile_id) ?? new Set<string>();
-    for (const word of wordsIn(row.text ?? '')) theirs.add(word);
+    for (const word of placedWords(row.text, row.readings)) theirs.add(word);
     words.set(row.profile_id, theirs);
   }
   for (const set of words.values()) for (const word of set) holders.set(word, (holders.get(word) ?? 0) + 1);

@@ -27,7 +27,8 @@ import type { getDb } from './db.js';
 import { formPods, podAffinity, POD_RULE_VERSION, type PodCandidate } from './pod-former.js';
 import { readCohortAffinity } from './cohort-affinity.js';
 import { readMutualPairs } from './meetings.js';
-import { hueOf, rareWeight, wordsIn } from './who-else.js';
+import { wordsIn } from './placed-words.js';
+import { hueOf, rareWeight } from './who-else.js';
 
 type Db = ReturnType<typeof getDb>;
 

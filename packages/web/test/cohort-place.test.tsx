@@ -26,7 +26,7 @@ const net = vi.hoisted(() => ({ organizer: false, takenOut: [] as string[], left
   yes: [] as Array<string | null>, no: 0,
   meetings: [] as Array<{ id: string; with: { profileId: string; name: string; hue: number }; suggestedAt: string; mine: 'keep_talking' | 'not_now' | null; both: boolean }>,
   answers: [] as string[] }));
-const save = (id: string, text: string, name: string, mine = false) => ({ inspirationId: id, text, saver: { profileId: `p-${name}`, name }, momentId: 'm-1', savedAt: '', mine });
+const save = (id: string, text: string, name: string, mine = false, kind: 'image' | null = null) => ({ inspirationId: id, text, kind, saver: { profileId: `p-${name}`, name }, momentId: 'm-1', savedAt: '', mine });
 vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/cohorts')>(),
   listCohortPeople: async () => [
@@ -35,7 +35,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   ],
   listCohortSaves: async () => [save('s-b', '학생 B: small teams 같은 생각', '학생 B'), save('s-mine', '내 것, in the cohort', '지민 Jimin', true)],
   readCohortAfter: async (_groupId: string, momentId: string) => momentId === 'm-1'
-    ? { ended: true, mine: [{ inspirationId: 's-mine', text: '내 것, in the cohort', quote: 'small teams learn faster', quoteKo: '작은 팀이 더 빨리 배워요', alsoBy: [{ profileId: 'p-b', name: '학생 B', hue: 200 }] }, { inspirationId: 's-time', text: '', alsoBy: [] }], others: [save('s-b', '학생 B: small teams 같은 생각', '학생 B')] }
+    ? { ended: true, mine: [{ inspirationId: 's-mine', text: '내 것, in the cohort', quote: 'small teams learn faster', quoteKo: '작은 팀이 더 빨리 배워요', alsoBy: [{ profileId: 'p-b', name: '학생 B', hue: 200 }] }, { inspirationId: 's-time', text: '', alsoBy: [] }], others: [save('s-b', '학생 B: small teams 같은 생각', '학생 B'), save('s-photo', '', '학생 B', false, 'image')] }
     : { ended: false, mine: [], others: [] },
   takeOutOfCohort: async (id: string) => { net.takenOut.push(id); },
   leaveCohort: async (id: string) => { net.left.push(id); },
@@ -82,7 +82,7 @@ it('a talk opens to what classmates saved and, once ended, my marks with who els
   await click(host.querySelector('[data-moment="m-1"] button'));
   expect(texts('[data-after-mine] .waka-cohort-save-words')).toEqual(['내 것, in the cohort', '그 순간만']);
   expect(texts('[data-after-mine] .waka-who-else-name')).toEqual(['학생 B']);
-  expect(texts('[data-others] .waka-cohort-save-words')).toEqual(['학생 B: small teams 같은 생각']);
+  expect(texts('[data-others] .waka-cohort-save-words')).toEqual(['학생 B: small teams 같은 생각', '사진']);
   await click(host.querySelector('[data-act="take-out"]'));
   expect(net.takenOut).toEqual(['s-mine']);
   expect(host.querySelector('[data-mine-in]')).toBeNull();

@@ -201,6 +201,9 @@ describe('who else kept this', () => {
       for (const [, alias, on] of joins) {
         expect(on).toMatch(new RegExp(`^${alias}\\.id = (o|gi)\\.inspiration_id AND ${alias}\\.profile_id = \\1\\.profile_id$`));
       }
+      /* so is every read of what was attached: a link, or what was read off a photo */
+      const attached = [...s.matchAll(/\bFROM attachments(?: (a))? WHERE (\w+)\.inspiration_id = (o|gi)\.inspiration_id AND \2\.profile_id = \3\.profile_id\b/g)];
+      expect(attached.length).toBe((s.match(/\b(?:FROM|JOIN) attachments\b/g) ?? []).length);
       const tables = new Set([...s.matchAll(/\b(?:FROM|JOIN) ([a-z_]+)/g)].map((m) => m[1]));
       const allowed = new Set(['group_inspirations', 'groups', 'profiles', 'attachments', 'inspiration_embeddings', 'inspirations',
         'mine', 'others', 'my_vector', 'candidates']);
@@ -219,6 +222,29 @@ describe('who else kept this', () => {
     const bPlaced = await save(b, 'unrelated 다른 이야기');
     expect((await keep(b, bPlaced, cohort.id)).status).toBe(200);
     expect((await whoElse(a, aSave)).body.people).toEqual([]);
+  });
+
+  it('two photos of one slide find each other by the words on it; the words go nowhere, and a private photo names no one', async () => {
+    const { cohort, momentId } = await setUp();
+    const a = await seedPerson('하린 Harin'); const b = await seedPerson('Ben 벤'); const c = await seedPerson('Private 비공개'); const d = await seedPerson('Dana');
+    for (const p of [a, b, c, d]) expect((await join(p, cohort.joinCode)).status).toBe(200);
+    const photo = async (person: Person, words: string) => {
+      const id = await save(person, '');
+      await t.sql`INSERT INTO attachments (profile_id, inspiration_id, type, url, name, content_type, enrichment_status, enrichment_kind, enrichment_text, enrichment_updated_at)
+        VALUES (${person.profileId}, ${id}, 'image', 'https://attachments.invalid/slide.png', 'slide.png', 'image/png', 'ready', 'image_description', ${`Words: ${words}\nImage: A slide in a hall.`}, now())`;
+      return id;
+    };
+    const aSave = await photo(a, '당도계 brix 수확량 forecast'); expect((await keep(a, aSave, cohort.id)).status).toBe(200);
+    expect((await keep(b, await photo(b, 'brix 당도계로 수확량'), cohort.id, momentId)).status).toBe(200);
+    await photo(c, '당도계 brix 수확량 forecast');
+    /* only WAKA's own description in common: nothing in common */
+    expect((await keep(d, await photo(d, '환율 hedge'), cohort.id)).status).toBe(200);
+    const said = await whoElse(a, aSave);
+    expect(said.body.people.map((p) => p.name)).toEqual(['Ben 벤']);
+    expect(JSON.stringify(said.body)).not.toMatch(/brix|당도계|slide/i);
+    const field = await (await appFor(a).request(`/api/groups/${cohort.id}/field?moment=${momentId}`)).text();
+    expect(JSON.parse(field).saves).toMatchObject([{ text: '', kind: 'image' }]);
+    expect(field).not.toMatch(/brix|당도계|slide/i);
   });
 
   it('a classmate who left, a pod, another cohort and the asker\'s own other profile are never named', async () => {

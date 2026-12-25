@@ -63,7 +63,7 @@ export async function listCohortPeople(groupId: string, signal?: AbortSignal): P
   return (await getJson<{ people: ApiCohortPerson[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/people`), "Could not read the cohort", signal)).people;
 }
 
-export interface ApiCohortSave { inspirationId: string; text: string; saver: { profileId: string; name: string }; momentId: string | null; savedAt: string; mine: boolean }
+export interface ApiCohortSave { inspirationId: string; text: string; /** what it is, when it is not only words; what it holds is not in the field */ kind?: "image" | "link" | "audio" | null; saver: { profileId: string; name: string }; momentId: string | null; savedAt: string; mine: boolean }
 
 /** The saves their owners put in the cohort, under one talk. */
 export async function listCohortSaves(groupId: string, momentId: string, signal?: AbortSignal): Promise<ApiCohortSave[]> {

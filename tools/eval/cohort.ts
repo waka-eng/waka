@@ -24,6 +24,12 @@
  * embedding only: no key is read, `fetch` throws, and `--live` is refused.
  * A live run waits for the founder's budget numbers.
  *
+ * `--photos=N` (0 to 100): about N in a hundred of the placed saves are turned
+ * into photos before anyone is matched: no typed words, the same words read
+ * off the picture. The personas already save some slides as photos and some links;
+ * a real hall may save far more. The readings are written before this, so only who
+ * else, meetings and pods can move.
+ *
  * A GUIDE, NOT PROOF. The people are templates; the fake client reads words,
  * not meaning; the judge here is the lexical one. A number that moves here
  * says the code moved in that direction for this pretend week, nothing
@@ -46,6 +52,9 @@ if (!LOCAL_HOSTS.has(databaseUrl.hostname)) refuse('DB_CONNECTION_URL must point
 if (databaseUrl.searchParams.has('options')) refuse('DB_CONNECTION_URL must not carry options; the run sets its own schema.');
 const label = flag('label') ?? 'fake';
 if (!/^[a-z0-9-]+$/u.test(label)) refuse('--label may use a to z, 0 to 9 and hyphens only');
+
+const photos = Number(flag('photos') ?? 0);
+if (!Number.isFinite(photos) || photos < 0 || photos > 100) refuse('--photos is a number from 0 to 100');
 
 {
   const verbose = args.includes('--verbose');
@@ -142,6 +151,17 @@ try {
       row.weekHit = judged.truthHits.includes(person.truths[0]!.id);
       Object.assign(row, { weekBody: week.body });
       if (row.weekHit) row.hit = true;
+    }
+  }
+
+  if (photos) {
+    const placed = await t.sql`SELECT i.id, i.profile_id, i.text FROM inspirations i JOIN group_inspirations gi ON gi.inspiration_id = i.id AND gi.profile_id = i.profile_id
+      WHERE gi.group_id = ${cohort.id} AND btrim(i.text) <> '' ORDER BY i.profile_id, i.created_at, i.id`;
+    for (const [k, row] of placed.entries()) {
+      if (parseInt(createHash('sha256').update(`photo:${k}`).digest('hex').slice(0, 8), 16) % 100 >= photos) continue;
+      await t.sql`INSERT INTO attachments (profile_id, inspiration_id, type, url, name, content_type, enrichment_status, enrichment_kind, enrichment_text, enrichment_updated_at)
+        VALUES (${row.profile_id}, ${row.id}, 'image', 'https://attachments.invalid/slide.png', 'slide.png', 'image/png', 'ready', 'image_description', ${`Words: ${row.text}\nImage: A slide on a screen in a hall.`}, now())`;
+      await t.sql`UPDATE inspirations SET text = '' WHERE id = ${row.id}`;
     }
   }
 

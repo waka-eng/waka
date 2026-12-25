@@ -1004,7 +1004,7 @@ The last line is not outcome 2. It restates meeting precision through an invente
 
 **Measured:**
 - `week-reading.db.test.ts`, 5 of 5. Its fixture has a photo whose reading was unavailable: 11 saves, 10 read.
-- Pretend cohort (`it7-readable`): 577 saves by 52 students over 3 days, 3.7 per student per day. WAKA could read 100% of them, because the pretend cohort has no photos or recordings, so it says nothing about finding 9's real risk.
+- Pretend cohort (`it7-readable`): 577 saves by 52 students over 3 days, 3.7 per student per day. WAKA could read 100% of them, because the pretend cohort's photos all come already read (corrected 2026-12-25: this line said it had none), so it says nothing about finding 9's real risk.
 - The four numbers are unchanged:
 
 | Number | Value |
@@ -1229,3 +1229,22 @@ Code picks the line that reaches the most separate places; the talks show under 
 The link a student opens from KakaoTalk was drawn as a legal page, its one press a small underlined word; the sign-up it leads to was the sign-in door. Join and Share setup now stand on the door's ground with the creature (`Door.tsx`), and a yes stands beside "Not now". The consent notice is word for word what it was. The organizer's page said `podYes` and `eveningsNotTrue`; it says them in words, in both languages.
 
 **For the founder, a legal text, not changed here:** the Korean notice tells students to choose "함께 보기", but the switch says "기수에 함께 두기". The notice should name the switch by its own words before anyone consents to it; changing it means a new `COHORT_NOTICE_VERSION`.
+
+### 2026-12-25 — a photo of the slide counts when finding people
+
+**Found:** who else, meetings and pods compared typed words only. A photo of a slide, a voice note or a link saved with nothing typed shared nothing with anyone, though WAKA had read it, and in classmates' lists it was a blank row beside a name.
+
+**Changed:** what was read off a placed photo, said in a placed voice note, or the title of a placed link counts beside typed words (`placed-words.ts`; at most 40 words from one). It is compared and never returned. The blank row says "A photo", "A link" or "A recording". `who-else.db.test.ts` now also holds every read of attachments to a placement row, and shows that a private photo names no one.
+
+Pretend cohort, free, on the fake model. "Half photos" turns about half the placed notes into photos (`--photos=50`). Before is one run each, after is three.
+
+| | Before | After | Half photos, before | Half photos, after |
+|---|---|---|---|---|
+| Suggestion precision | 19.7% | 23.6% | 14.5% | 22.1 to 22.8% |
+| Coverage | 84.6% | 86.5% | 71.2% | 86.5% |
+| Meeting precision | 28.7% | 44.7 to 45.1% | 24.7% | 41.7 to 43.3% |
+| Pod purity | 44.4% | 55.6 to 57.4% | 33% | 48.5 to 53.7% |
+
+The pretend cohort is a guide, not proof: its photos are read perfectly and its links have clean titles. A real slide shot from the back row will be read worse.
+
+**For the founder:** classmates see that a save is a photo, not the photo. Showing it would widen what others see, so it was not done.

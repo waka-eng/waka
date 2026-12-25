@@ -35,6 +35,9 @@ import { latestTalk } from "../lib/week-moment";
 import { dayIn, timeIn } from "../lib/words";
 import { WhoElse } from "./WhoElse";
 
+/** A save with no words of its own says what it is. */
+const KINDS = { image: "cohortPhoto", link: "cohortLink", audio: "cohortVoice" } as const;
+
 interface Opened { momentId: string; saves: ApiCohortSave[]; after: ApiCohortAfter | null }
 
 function PodPart({ cohortId, locale }: { cohortId: string; locale: SupportedLocale }) {
@@ -216,7 +219,7 @@ export function CohortPlace({ cohortId, moments, timezone, locale, onLeft }: {
                     <ul className="waka-cohort-saves">
                       {(opened.after ? opened.after.others : opened.saves.filter((save) => !save.mine)).map((save) => (
                         <li key={save.inspirationId}>
-                          <p className="waka-cohort-save-words" lang={textLang(save.text)}>{save.text}</p>
+                          <p className="waka-cohort-save-words" lang={textLang(save.text)}>{save.text || say(save.kind ? KINDS[save.kind] : "cohortOnlyTheTime")}</p>
                           <span className="waka-cohort-saver" lang={textLang(save.saver.name)}>{save.saver.name}</span>
                         </li>
                       ))}
@@ -229,7 +232,7 @@ export function CohortPlace({ cohortId, moments, timezone, locale, onLeft }: {
                     <ul className="waka-cohort-saves">
                       {opened.saves.filter((save) => save.mine).map((save) => (
                         <li key={save.inspirationId}>
-                          <p className="waka-cohort-save-words" lang={textLang(save.text)}>{save.text || say("cohortOnlyTheTime")}</p>
+                          <p className="waka-cohort-save-words" lang={textLang(save.text)}>{save.text || say(save.kind ? KINDS[save.kind] : "cohortOnlyTheTime")}</p>
                           <button type="button" className="waka-back-act" data-act="take-out" onClick={() => void takeOut(save.inspirationId)}>{say("cohortTakeOut")}</button>
                         </li>
                       ))}
