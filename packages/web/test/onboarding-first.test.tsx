@@ -136,15 +136,15 @@ const ACCOUNT_ASK = "First, make your WAKA.";
 /* from the first screen through the intro to the account screen */
 async function toAccount(path = "/onboarding"): Promise<HTMLDivElement> {
   const page = await render(path);
+  /* ONE PAGE (founder, 2026-12-26, "strip out anything not absolutely necessary"; replaces the four beats, their Next and Skip) */
   await press("Begin");
-  await press("Skip");
   await settle(400);
   return page;
 }
 /* the signed-in onboarding's name, then home */
 async function name(page: HTMLDivElement): Promise<void> {
   setField('input[name="name"]', "Mina");
-  await act(async () => { page.querySelector<HTMLFormElement>(".onb-name-form")!.requestSubmit(); });
+  await act(async () => { page.querySelector<HTMLFormElement>("form.onb-ways")!.requestSubmit(); });
   await flush();
   await settle(400);
 }
@@ -178,20 +178,30 @@ describe("a signed-out visitor", () => {
   it("lands on onboarding's first screen, which carries the only sign-in line", async () => {
     const page = await render("/");
     expect(page.textContent).toContain("Hi. I’m WAKA.");
-    expect(page.textContent).toContain("How many things have you saved and never looked at again?");
+    expect(page.textContent).toContain("Save what stays with you.");
     expect(button("Begin")).toBeDefined();
     expect(button("Sign in")).toBeDefined();
     expect(page.textContent).not.toContain("Create account");
-    expect(page.querySelector(".onb-skip"), "Skip on the first screen").toBeNull();
+    /* ONE VOICE (2026-12-26): what it does is the line under its hello, in
+       its own bubble, never a headline beside it */
+    expect(page.querySelector(".onb-say h1")?.textContent).toBe("Hi. I’m WAKA.");
+    expect(page.querySelector(".onb-say .onb-say-note")?.textContent).toBe("Save what stays with you.");
+    expect(page.querySelectorAll("h1")).toHaveLength(1);
+    expect(page.querySelector(".onb-skip, .onb-dots"), "Skip or dots on the first screen").toBeNull();
   });
 
   it("opens the sign-in beat from that line; the foot line and Escape return to the first screen", async () => {
     const page = await render("/onboarding");
     await press("Sign in");
     expect(page.querySelector("h1")?.textContent).toBe("Welcome back.");
-    expect(page.textContent).toContain("Other ways to sign in");
+    expect(button("Other ways")).toBeDefined();
+    /* the same frame as the hello (2026-12-26): Google is the one act, then
+       one quiet line, then the fine print's row */
+    expect([...page.querySelector(".onb-ways")!.children].map((row) => row.className.split(" ").slice(0, 2).join(" ")))
+      .toEqual(["onb-peb onb-peb--lit", "onb-foot-line", "onb-fine"]);
+    expect([...page.querySelectorAll(".onb-foot-line button")].map((choice) => choice.textContent)).toEqual(["Other ways", "I’m new here"]);
     expect(page.querySelector(".waka-surface-back"), "a back arrow came back to the corner").toBeNull();
-    await press("New here? Begin");
+    await press("I’m new here");
     expect(page.textContent).toContain("Hi. I’m WAKA.");
 
     await press("Sign in");
@@ -201,23 +211,26 @@ describe("a signed-out visitor", () => {
     expect(page.textContent).toContain("Hi. I’m WAKA.");
   });
 
-  it("keeps nothing in a corner: Sign in and the other language share one line under Begin, Skip under Next", async () => {
+  it("keeps nothing in a corner: Sign in and the other language share one line under Begin", async () => {
     const page = await render("/onboarding");
-    const foot = page.querySelector(".onb-intro-foot")!;
+    const foot = page.querySelector(".onb-ways")!;
     const line = foot.querySelector(".onb-foot-line")!;
     expect([...line.querySelectorAll("button")].map((choice) => choice.textContent)).toEqual(["Sign in", "한국어"]);
     expect(line.previousElementSibling?.textContent).toBe("Begin");
-    /* three rows: the dots, Begin, the one quiet line */
-    expect(foot.children.length).toBe(3);
+    /* three rows on every page (2026-12-26, one skeleton): the pebble, the
+       one quiet line, and the fine print's row, kept though empty here */
+    expect([...foot.children].map((row) => row.className)).toEqual(["onb-peb onb-peb--lit", "onb-foot-line", "onb-fine"]);
     await act(async () => { line.querySelector<HTMLButtonElement>('[lang="ko-KR"]')!.click(); });
     await flush();
     expect([...foot.querySelectorAll(".onb-foot-line button")].map((choice) => choice.textContent)).toEqual(["로그인", "English"]);
     await act(async () => { foot.querySelector<HTMLButtonElement>('.onb-foot-line [lang="en-US"]')!.click(); });
     await flush();
+    /* Begin goes straight to the account page, which wears the same three rows */
     await press("Begin");
-    const skip = button("Skip");
-    expect(foot.contains(skip), "Skip left the foot").toBe(true);
-    expect(skip.previousElementSibling?.textContent).toBe("Next");
+    const ways = page.querySelector(".onb-ways")!;
+    expect([...ways.children].map((row) => row.className.split(" ")[0])).toEqual(["onb-peb", "onb-foot-line", "onb-fine"]);
+    expect([...ways.querySelectorAll(".onb-foot-line button")].map((choice) => choice.textContent)).toEqual(["Use email", "Not now"]);
+    expect(ways.querySelector(".onb-fine .waka-legal-links"), "the legal links left the account page").not.toBeNull();
   });
 
   it("passes the intro straight to the account screen: no question, nothing saved or held", async () => {
@@ -244,7 +257,7 @@ describe("a signed-out visitor", () => {
 
 describe("making the account, then home", () => {
   async function signUpByEmail(page: HTMLDivElement): Promise<void> {
-    await press("Use email and password");
+    await press("Use email");
     setField('input[name="email"]', "mina@example.test");
     setField('input[name="password"]', "gardenletter");
     await act(async () => { page.querySelector<HTMLFormElement>("form")!.requestSubmit(); });
@@ -262,7 +275,7 @@ describe("making the account, then home", () => {
     expect(currentKeep()).toBeNull();
     expect(page.querySelector("#onboarding-title")?.textContent).toBe("What should I call you?");
     await name(page);
-    expect(page.textContent).not.toContain("How many things have you saved and never looked at again?");
+    expect(page.textContent).not.toContain("Save what stays with you.");
     expect(page.querySelector("textarea"), "a question came back").toBeNull();
     await until(atHome);
     expect(page.textContent).toContain("HOME");
@@ -277,9 +290,9 @@ describe("making the account, then home", () => {
     const page = await render("/onboarding");
     expect(page.querySelector("#onboarding-title")?.textContent).toBe("What should I call you?");
     await name(page);
-    expect(page.textContent).toContain("How many things have you saved and never looked at again?");
+    expect(page.textContent).toContain("Save what stays with you.");
     expect(updateAuthProfile).not.toHaveBeenCalledWith(expect.objectContaining({ completeOnboarding: true }));
-    await press("Skip");
+    await press("Start");
     await until(atHome);
     expect(page.textContent).toContain("HOME");
     expect(updateAuthProfile).toHaveBeenLastCalledWith(expect.objectContaining({ completeOnboarding: true }));
@@ -485,7 +498,7 @@ describe("the popup's soft close and late answers", () => {
 describe("Escape on the sign-in beat", () => {
   it("does nothing in a field, folds the fields first (keeping what was typed), then goes back keeping returnTo", async () => {
     const page = await render("/login?returnTo=%2Fdays");
-    await press("Other ways to sign in");
+    await press("Other ways");
     setField('input[name="email"]', "mina@example.test");
     const email = page.querySelector<HTMLInputElement>('input[name="email"]')!;
     await act(async () => { email.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
@@ -495,7 +508,7 @@ describe("Escape on the sign-in beat", () => {
     await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
     await flush();
     expect(page.querySelector<HTMLElement>(".onb-unfold")!.hidden).toBe(true);
-    await press("Other ways to sign in");
+    await press("Other ways");
     expect(page.querySelector<HTMLInputElement>('input[name="email"]')!.value).toBe("mina@example.test");
     await press("Fewer options");
 
@@ -503,7 +516,7 @@ describe("Escape on the sign-in beat", () => {
     await flush();
     expect(page.textContent).toContain("Hi. I’m WAKA.");
     await press("Sign in");
-    await press("Other ways to sign in");
+    await press("Other ways");
     expect(page.querySelector("h1")?.textContent).toBe("Welcome back.");
     /* the round trip through the first screen kept where this visit was going */
     vi.mocked(login).mockImplementation(async () => { current = viewer({ name: "Mina", done: "2026-01-01T00:00:00.000Z" }); return current; });

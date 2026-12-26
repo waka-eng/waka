@@ -25,7 +25,7 @@ export const float = (t: number) => {
 export const settle = (t: number) => t * t * (3 - 2 * t);
 
 /** The creature's rise: a small gather (it dips first), then the float. */
-export const GATHER = 0.22;
+const GATHER = 0.22;
 export const glide = (t: number) =>
   t <= GATHER ? -0.035 * Math.sin(Math.PI * (t / GATHER)) : float((t - GATHER) / (1 - GATHER));
 

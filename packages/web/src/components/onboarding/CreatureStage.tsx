@@ -123,7 +123,11 @@ export function CreatureStage({ children, fading = false }: { children: ReactNod
   const travel = useCallback((to: Spot) => {
     stop();
     const from = at.current;
-    if (!from || prefersStillness() || typeof requestAnimationFrame !== "function") { setLift(0); place(to); return; }
+    /* ALREADY THERE IS NOT A JOURNEY: the pages before home all leave the
+       slot in one place (`Skeleton.tsx`), and a hop on the spot at every
+       page would be motion that explains nothing. */
+    const there = from !== null && Math.hypot(to.x - from.x, to.y - from.y) < 1 && Math.abs(to.scale - from.scale) < 0.01;
+    if (!from || there || prefersStillness() || typeof requestAnimationFrame !== "function") { setLift(0); place(to); return; }
     const began = performance.now();
     const step = (now: number) => {
       const t = Math.min(1, (now - began) / TRAVEL_MS);
@@ -185,7 +189,9 @@ export function CreatureStage({ children, fading = false }: { children: ReactNod
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => follow());
     watched.forEach((node) => observer?.observe(node));
     window.addEventListener("resize", follow);
-    return () => { observer?.disconnect(); window.removeEventListener("resize", follow); };
+    /* and when the page scrolls under it (the fields unfolded on a short phone) */
+    window.addEventListener("scroll", follow, true);
+    return () => { observer?.disconnect(); window.removeEventListener("resize", follow); window.removeEventListener("scroll", follow, true); };
   }, [claim, follow]);
   useEffect(() => () => stop(), []);
 
