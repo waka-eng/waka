@@ -1483,3 +1483,13 @@ The founder named four assumptions the long-term idea rests on (section "What ha
 **Not enforced:** two of them do name students today, the roster (names, who said yes to a pod, who is in one) and the pod proposals (names, city, the words of saves placed in the cohort). They are listed as known exceptions, held for the founder's ruling: new notice wording that says so, or forming pods without names.
 
 **Still to build for assumption 4:** the outcomes report with a small-group floor, and the ledger of every read of a person's data by someone else.
+
+
+
+### 2026-12-26 — assumption 3, first piece: "we met", in person or online
+
+**Now recorded:** `pod_meetings.how` (`in_person`, `online`, or not said; migration 0126). The pod's part of the cohort place has two presses, "We met in person today" and "We met online today"; the one pressed stands, and pressing it takes it back. Nothing else about the meeting is kept: a test sends a place in its stead and is refused.
+
+**Still to build for assumption 3:** the pod's origin stored at approval, cities compared, a lasting "made something", and the reads at weeks 1, 4 and 12.
+
+**Check on a phone (dev, cohort switch on, in a pod):** two presses under the pod's names; press one, it stands alone; press it again, both return.
