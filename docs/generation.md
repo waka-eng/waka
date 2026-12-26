@@ -1762,6 +1762,36 @@ marked as a pair for owner adjudication). An explicit, owner-reorderable
 **rank** keeps the set decidable even while a conflict stands — the higher
 rank wins operationally.
 
+**A minted principle arrives as a question (founder decision, 2026-12-26).**
+What generation writes for a person is not yet a principle. It is *proposed*:
+"Is this you?", with three answers. No column of its own carries this; a row
+is proposed while `origin = 'minted'`, `locked_at`, `held_since` and
+`unsupported_at` are all null, and it was created on or after the day asking
+began (the predicate and that date live in
+`packages/api/src/lib/principle-proposal.ts`). So nothing a person already
+had is asked about, and a declaration never asks. A retained agent profile has
+nobody to ask: what is minted there is held at once, as before.
+
+| answer | door | effect |
+|---|---|---|
+| Yes | `POST /api/feedback`, `value: true` | `held_since` is set; it is a principle from that moment |
+| Not quite | `PATCH /api/principles/:id` | the person's wording locks, and saving it is the yes |
+| No | `POST /api/feedback`, `value: not_true` | the existing dispute; the row is kept, shown nowhere, so the sentence is not proposed again |
+
+A proposed principle is read by nothing that reads a held one: the readable
+predicate (`personalPrincipleReadable`) refuses it, so the document for other
+AIs, chat context, the graph and a review's related principles never contain
+it. The person's own app reads it with `GET /api/principles?proposed=1`,
+honoured only for a human session that is not a key; the whole-account export
+carries the row marked `proposed`. It still counts where the system counts its
+own writes: the deed limit, and the standing set a new candidate is compared
+against, so the same sentence is neither written twice while it waits nor
+asked again after a no. A refused row survives losing its support, as the
+memory of the no; an unanswered one is removed like any unsupported machine
+claim. A proposal judged to conflict with a held principle only remembers it
+(`conflicts_with_id`); the pair is marked contested when the person answers,
+never before.
+
 Loss of evidence never deletes a human-edited principle, including one that
 was originally minted. `unsupported_at` records the loss independently of
 disagreement: an unopposed preserved row becomes aspirational, while contested
