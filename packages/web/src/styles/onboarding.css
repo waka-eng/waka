@@ -278,6 +278,8 @@
   color: var(--onb-quiet-ink); font-family: Jost, Pretendard, sans-serif; font-size: var(--t-body); line-height: 1.2;
   text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
 }
+/* a quiet line that asks and offers ("Have an account? Sign in"): the offer is the brighter word */
+.onb .onb-quiet > b { margin-inline-start: 0.3em; color: var(--onb-ink); font-weight: inherit; }
 .onb .onb-quiet:focus-visible { color: var(--onb-white); }
 @media (hover: hover) { .onb .onb-quiet:hover:not(:disabled) { color: var(--onb-white); } }
 
@@ -376,7 +378,7 @@
 .onb .onb-unfold .login-form > .field:has(+ .field) > .field-input { border-radius: 16px 16px 0 0; }
 .onb .onb-unfold .login-form > .field + .field { margin-top: calc(1px - var(--sp-12)); }
 .onb .onb-unfold .login-form > .field + .field > .field-input { border-radius: 0 0 16px 16px; }
-.onb .onb-unfold .field-error { color: var(--onb-ink); font-size: var(--t-ui); margin-left: var(--sp-6); }
+.onb .onb-unfold .field-error { color: var(--onb-ink); font-size: var(--t-ui); margin-left: var(--sp-6); padding: var(--sp-6) 0 var(--sp-8); }
 .onb .onb-unfold .login-recover { display: block; margin-top: var(--sp-4); color: var(--onb-ink-soft); }
 .onb-well-label { display: block; width: 100%; }
 
@@ -401,7 +403,9 @@
 .onb .onb-read-words b { display: block; margin-bottom: var(--sp-2); color: var(--onb-ink); font-weight: 500; }
 .onb .onb-read-steps > li { display: flex; flex-direction: column; gap: var(--sp-12); }
 /* a few quiet words above the pebble, for the one browser that needs them */
-.onb .onb-ways-hint { margin: 0; color: var(--onb-ink-quiet); font-size: var(--t-ui); line-height: 1.5; text-align: center; }
+.onb .onb-ways-hint { margin: 0; color: var(--onb-ink-quiet); font-size: var(--t-ui); line-height: 1.5; text-align: center; text-wrap: balance; }
+/* a group inside what unfolds (the two faces of `/login?signup=1`) lays out as the unfolding itself */
+.onb-unfold-group { display: contents; }
 /* the pebble as a link */
 .onb a.onb-peb, .onb a.onb-peb:visited { color: var(--onb-ink); }
 .onb a.onb-peb--lit, .onb a.onb-peb--lit:visited { color: #11131a; }
