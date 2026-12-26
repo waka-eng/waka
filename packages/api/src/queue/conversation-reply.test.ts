@@ -1,7 +1,17 @@
 /** WHAT THIS MOCKS, AND WHY (gate G6): nothing. The production prompt,
- * schema and parser run against synthetic memories and responses. */
+ * schema and parser run against synthetic memories and responses.
+ *
+ * REPLACED 2026-12-26 (founder: "chat experience SUCKs right now"; a sharp
+ * friend, one to three sentences, thinking with my saves). The parser used
+ * to THROW on a citation that did not hold or a question inside the answer,
+ * which failed the whole reply. Those are now judged after parsing, asked
+ * for once more and then mended (`lib/conversation-reply-gates.test.ts`), so
+ * the assertions below that expected a throw for them expect the judge's
+ * verdict instead. A leaked id and a malformed shape still throw. */
 import {expect,it} from 'vitest';
-import {buildConversationReplyRequest,parseConversationReply,replyLanguageLine} from './gemini.js';
+import {buildConversationReplyRequest,conversationInputForReply,parseConversationReply,replyLanguageLine} from './gemini.js';
+import {judgeConversationReply} from '../lib/conversation-reply-gates.js';
+const problems=(payload:unknown,against:ConversationReplyInput)=>judgeConversationReply(parseConversationReply(payload,against),conversationInputForReply(against)).problems;
 import type {ConversationReplyInput} from '../lib/model-provider.js';
 const input:ConversationReplyInput={preferredLocale:'en-US',history:[{role:'user',content:'I disagree with the old plan. What else could I try?'}],sources:[{kind:'principle',text:'Leave room to reconsider a plan.',state:'contested',supportCurrent:false,truncated:false}]};
 it('fences untrusted memories, preserves standing and bounds the output',()=>{
@@ -11,6 +21,8 @@ it('fences untrusted memories, preserves standing and bounds the output',()=>{
   expect(buildConversationReplyRequest({...input,contextChanged:true}).contents[0].parts[0].text).toContain('Do not infer what a short answer affirms');
   expect(request.systemInstruction.parts[0].text).toContain('give no switch/keep recommendation');
   expect(request.systemInstruction.parts[0].text).toContain('a neutral question');
+  /* The voice ruled 2026-12-26, in the instruction itself. */
+  for(const said of ['sharp friend','one to three short sentences','No lists','think with their saves','"decline"'])expect(request.systemInstruction.parts[0].text).toContain(said);
 });
 it('labels a correction and prioritizes it without claiming a principle edit',()=>{
   const request=buildConversationReplyRequest({...input,history:[{role:'user',content:'I no longer agree with this rule.',correction:true}]});
@@ -24,7 +36,7 @@ it('omits saved wording and its focus for a deliberate correction, without mutat
   expect(text).not.toContain('began this conversation from source');
   expect(correction.sources).toEqual(input.sources);expect(correction.focusSourceNumber).toBe(1);
   expect(parseConversationReply({answer:'This is a change for this month, not a new long-term rule.',followUpQuestion:null,citations:[]},correction).citations).toEqual([]);
-  expect(()=>parseConversationReply({answer:'The old principle still applies.',followUpQuestion:null,citations:[{sourceNumber:1,quote:'Leave room to reconsider'}]},correction)).toThrow('conversation grounding');
+  expect(problems({answer:'The old principle still applies.',followUpQuestion:null,citations:[{sourceNumber:1,quote:'Leave room to reconsider'}]},correction)).toContain('citation');
 });
 it.each(['Compare this with my saved principle.','이전 원칙과 이번 선택을 비교해 주세요.'])('retains saved sources for an explicitly requested correction comparison: %s',content=>{
   const correction:ConversationReplyInput={...input,history:[{role:'user',content,correction:true}]};
@@ -51,17 +63,20 @@ it('asks for a new follow-up rather than repeating an earlier assistant question
   const continuation:ConversationReplyInput={...input,history:[{role:'user',content:'Help with this dashboard.'},{role:'assistant',content:'Start with one clear action.\n'+previous},{role:'user',content:'Let’s explore this idea further.'}]};
   expect(buildConversationReplyRequest(continuation).systemInstruction.parts[0].text).toContain('Never repeat a question already asked by an assistant');
   expect(parseConversationReply({answer:'We can explore the important action.',followUpQuestion:previous,citations:[]},continuation)).toEqual({answer:'We can explore the important action.',followUpQuestion:null,citations:[]});
-  expect(()=>parseConversationReply({answer:'We can explore the important action.',followUpQuestion:previous,citations:[{sourceNumber:1,quote:'Invented words'}]},continuation)).toThrow('conversation grounding');
-  expect(()=>parseConversationReply({answer:'A second question?',followUpQuestion:previous,citations:[]},continuation)).toThrow('conversation grounding');
+  expect(problems({answer:'We can explore the important action.',followUpQuestion:previous,citations:[{sourceNumber:1,quote:'Invented words'}]},continuation)).toContain('citation');
+  expect(problems({answer:'A second question?',followUpQuestion:'And a third one, different?',citations:[]},continuation)).toContain('two_questions');
   expect(parseConversationReply({answer:'We can explore the important action.',followUpQuestion:'Where did people hesitate in the prototype?',citations:[]},continuation).followUpQuestion).toContain('hesitate');
 });
 it.each([
-  {answer:'A statement.',followUpQuestion:null,citations:[{sourceNumber:2,quote:'Leave room'}]},
-  {answer:'A statement.',followUpQuestion:null,citations:[{sourceNumber:1,quote:'Invented quote'}]},
-  {answer:'A question?',followUpQuestion:'Another question?',citations:[]},
   {answer:'A statement.',followUpQuestion:'First? Second?',citations:[]},
   {answer:'11111111-1111-4111-8111-111111111111',followUpQuestion:null,citations:[]},
-])('refuses invalid grounding or multi-question output %#',payload=>expect(()=>parseConversationReply(payload,input)).toThrow());
+  {answer:'A statement.',followUpQuestion:null,citations:[],extra:true},
+])('refuses a malformed shape or a leaked id outright %#',payload=>expect(()=>parseConversationReply(payload,input)).toThrow());
+it.each([
+  [{answer:'A statement.',followUpQuestion:null,citations:[{sourceNumber:2,quote:'Leave room'}]},'citation'],
+  [{answer:'A statement.',followUpQuestion:null,citations:[{sourceNumber:1,quote:'Invented quote'}]},'citation'],
+  [{answer:'A question?',followUpQuestion:'Another question?',citations:[]},'two_questions'],
+] as const)('judges invalid grounding or two questions instead of failing the reply %#',(payload,problem)=>expect(problems(payload,input)).toContain(problem));
 it('says whose memory the sources are only when there are sources to say it about',()=>{
   const text=(extra:Partial<ConversationReplyInput>)=>buildConversationReplyRequest({...input,...extra}).contents[0].parts[0].text;
   expect(text({perspective:'agent'})).toContain('from the person’s AI agent’s memory');
@@ -71,10 +86,10 @@ it('says whose memory the sources are only when there are sources to say it abou
 });
 it('asks for a follow-up question while little is saved, and not once memory can carry the talk', () => {
   const thin=buildConversationReplyRequest({...input,history:[{role:'user',content:'Life is great.'}]}).contents[0].parts[0].text;
-  expect(thin).toContain('Little saved memory is available');
+  expect(thin).toContain('Little is saved for this person yet');
   const source=input.sources[0]!;
   const rich=buildConversationReplyRequest({...input,history:[{role:'user',content:'Life is great.'}],sources:[source,source,source]}).contents[0].parts[0].text;
-  expect(rich).not.toContain('Little saved memory is available');
+  expect(rich).not.toContain('Little is saved for this person yet');
 });
 
 /* Founder's phone, 2026-12-26: "hi" was answered in Korean. */

@@ -1,6 +1,6 @@
 import {embeddingPolicySql,parseEmbeddingPolicy,type EmbeddingIndexPolicy} from './embedding-policy.js';
 import {createHash} from 'node:crypto';
-import {and,asc,desc,eq,inArray,sql} from 'drizzle-orm';
+import {and,asc,desc,eq,inArray,isNull,lte,sql} from 'drizzle-orm';
 import {alias} from 'drizzle-orm/pg-core';
 import {inspirations,principles,profiles,type ConversationPerspective,type ConversationReference} from '../db/index.js';
 import type {getDb} from './db.js';
@@ -11,6 +11,9 @@ import {conversationSearchTerms,readConversationMaterial} from './conversation-m
 import {rankConversationCandidates,readSemanticConversationCandidates,type ConversationRetrievalTrace} from './conversation-retrieval.js';
 import {measurePerformanceStage} from './performance-stages.js';
 import {readConversationReadings} from './conversation-readings.js';
+import {ECHO_MIN_AGE_DAYS,agoWords} from './save-echoes.js';
+/** How many inspirations a reply is shown; an echo takes the last place. */
+const CONVERSATION_ECHO_PLACES=6;
 export const CONVERSATION_LIMITS={conversations:100,messages:200,inputCharacters:4000,contextCharacters:16000,modelCalls:20,attemptsPerMessage:3,outputTokens:CONVERSATION_REPLY_OUTPUT_TOKENS} as const;
 export const CONVERSATION_REFERENCE_BATCH_LIMITS={principle:10,top_of_mind_entry:5,inspiration:6} as const;
 export const conversationRepliesEnabled=()=>process.env.WAKA_CONVERSATION_REPLIES==='1';
@@ -19,8 +22,21 @@ type Reader=Pick<ReturnType<typeof getDb>,'select'>;
 export const conversationHash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export interface ConversationSource {kind:'principle'|'top_of_mind_entry'|'inspiration';id:string;text:string;hash:string;owner?:'person'|'agent';legacyHash?:string;revision?:string;recordedAt?:string;artifactVersion?:number;historical?:boolean;state?:string;rank?:number;locked?:boolean;supportCurrent?:boolean;truncated:boolean}
 /** The provider receives dated prose, not private record IDs or proof hashes. */
-export function conversationPromptSources(sources:ConversationSource[]):ConversationReplyInput['sources']{
-  return sources.map(({kind,text,owner,recordedAt,artifactVersion,historical,state,rank,locked,supportCurrent,truncated})=>({kind,text,...(owner?{owner}:{}),...(recordedAt?{recordedAt}:{}),...(artifactVersion?{artifactVersion,historical}:{}),state,rank,locked,supportCurrent,truncated}));
+/** `createdAt::text` as Postgres writes it ("2026-10-03 12:00:00+00"), or ISO. */
+const savedAt=(value:string)=>Date.parse(value.replace(' ','T').replace(/([+-]\d\d)$/,'$1:00'));
+/**
+ * WHAT THE WRITER IS SHOWN OF EACH SOURCE. An inspiration saved three weeks
+ * or more before the latest message carries `savedAgo` ("months ago"), the
+ * same age and the same words the line after a save uses for an echo
+ * (`save-echoes.ts`), so a reply can bring it back as something saved then.
+ * Counted from the message's own date, never the clock, so the same
+ * message always shows the same thing.
+ */
+export function conversationPromptSources(sources:ConversationSource[],messageAt?:Date):ConversationReplyInput['sources']{
+  return sources.map(({kind,text,owner,recordedAt,artifactVersion,historical,state,rank,locked,supportCurrent,truncated})=>{
+    const days=kind==='inspiration'&&recordedAt&&messageAt?Math.floor((messageAt.getTime()-savedAt(recordedAt))/86400000):NaN;
+    return {kind,text,...(owner?{owner}:{}),...(recordedAt?{recordedAt}:{}),...(days>=ECHO_MIN_AGE_DAYS?{savedAgo:agoWords(days).en}:{}),...(artifactVersion?{artifactVersion,historical}:{}),state,rank,locked,supportCurrent,truncated};
+  });
 }
 /**
  * Reuse exactly the serving predicates; no cached excerpts or model calls.
@@ -36,7 +52,7 @@ export function conversationPromptSources(sources:ConversationSource[]):Conversa
  * scored nothing has nothing to boost. Nothing short of pinning makes "the
  * agent can read it" true.
  */
-export async function readConversationContext(db:Reader,profileId:string,question:string,referenceIds?:ConversationReference[],initialPrincipleId?:string|null,initialInspirationId?:string|null,queryVector?:number[],onRetrievalTrace?:(trace:ConversationRetrievalTrace)=>void,embeddingPolicy?:EmbeddingIndexPolicy){
+export async function readConversationContext(db:Reader,profileId:string,question:string,referenceIds?:ConversationReference[],initialPrincipleId?:string|null,initialInspirationId?:string|null,queryVector?:number[],onRetrievalTrace?:(trace:ConversationRetrievalTrace)=>void,embeddingPolicy?:EmbeddingIndexPolicy,echoBefore?:Date){
   return measurePerformanceStage('context_read','conversation',async()=>{
   const byKind=(kind:ConversationReference['kind'])=>referenceIds?.filter(row=>row.kind===kind).map(row=>row.id);
   const pIds=byKind('principle'),rIds=byKind('top_of_mind_entry'),iIds=byKind('inspiration');
@@ -46,11 +62,23 @@ export async function readConversationContext(db:Reader,profileId:string,questio
     const {historical,...proof}=row;
     return {...row,hash:'reading-v2:'+conversationHash(proof),legacyHash:conversationHash({id:row.id,text:row.text,revision:row.revision,locked:row.locked,supportCurrent:row.supportCurrent})};
   });
-  let i=await readConversationMaterial(db,profileId,conversationSearchTerms(question),iIds);
+  let i=await readConversationMaterial(db,profileId,conversationSearchTerms(question),iIds),close=false;
   if(queryVector&&!referenceIds){
     const semantic=await readSemanticConversationCandidates(db,profileId,queryVector,undefined,i.map(row=>row.id),embeddingPolicy);
     onRetrievalTrace?.(semantic.trace);
     const ids=rankConversationCandidates(i.map(row=>row.id),semantic.candidates,semantic.similarities,embeddingPolicy);
+    close=semantic.candidates.length>0;
+    /* AN ECHO, WHEN ONE IS CLOSE (founder, 2026-12-26: replies were
+       generic; the time axis is what a friend who read everything has).
+       If nothing chosen is three weeks older than the message, the closest
+       save that is takes the last place. Only saves the search already
+       found close, only this profile's, never one that left memory. */
+    if(echoBefore&&semantic.candidates.length){
+      const pool=[...ids,...semantic.candidates.map(row=>row.id).filter(id=>!ids.includes(id)).slice(0,12)];
+      const older=new Set((await db.select({id:inspirations.id}).from(inspirations).where(and(eq(inspirations.profileId,profileId),inArray(inspirations.id,pool),isNull(inspirations.memoryExcludedAt),lte(inspirations.createdAt,echoBefore)))).map(row=>row.id));
+      const echo=ids.some(id=>older.has(id))?undefined:pool.find(id=>older.has(id));
+      if(echo){if(ids.length>=CONVERSATION_ECHO_PLACES)ids[ids.length-1]=echo;else ids.push(echo);}
+    }
     i=await readConversationMaterial(db,profileId,[],ids);
   }
   /* THE PIN, APPLIED LAST so it survives both retrieval paths above — lexical
@@ -86,7 +114,7 @@ export async function readConversationContext(db:Reader,profileId:string,questio
     if(allowance<=0)return [];const text=row.text.slice(0,Math.min(1600,allowance));allowance-=text.length;
     return [{...row,kind,text,hash:'hash' in row&&typeof row.hash==='string'?row.hash:conversationHash(row),truncated:text.length<row.text.length||('truncated' in row&&row.truncated===true)}];
   });
-  return {profileId,principles:bound('principle',p,referenceIds?16000:8000),reading:bound('top_of_mind_entry',r,referenceIds?8000:4000),inspirations:bound('inspiration',i,referenceIds?9600:4000),...conversationCapabilities()};
+  return {profileId,close,principles:bound('principle',p,referenceIds?16000:8000),reading:bound('top_of_mind_entry',r,referenceIds?8000:4000),inspirations:bound('inspiration',i,referenceIds?9600:4000),...conversationCapabilities()};
   });
 }
 async function readConversationReferenceSources(db:Reader,profileId:string,references:ConversationReference[]):Promise<ConversationSource[]>{
@@ -196,11 +224,11 @@ function interleave(kind:ConversationSource['kind'],a:ConversationSource[],b:Con
   }
   return out;
 }
-export async function readPerspectiveContext(db:Reader,memory:ConversationMemory,question:string,initialPrincipleId?:string|null,initialInspirationId?:string|null,queryVector?:number[],onRetrievalTrace?:(trace:ConversationRetrievalTrace)=>void){
+export async function readPerspectiveContext(db:Reader,memory:ConversationMemory,question:string,initialPrincipleId?:string|null,initialInspirationId?:string|null,queryVector?:number[],onRetrievalTrace?:(trace:ConversationRetrievalTrace)=>void,echoBefore?:Date){
   const policy=(id:string)=>memory.embeddingPolicies?.find(p=>p.profileId===id);
   if(memory.perspective==='both'&&new Set(memory.embeddingPolicies?.map(p=>p.activeSpace)).size>1)queryVector=undefined;
   if(memory.perspective==='mine'||!memory.agentId)
-    return readConversationContext(db,memory.personId,question,undefined,initialPrincipleId,initialInspirationId,queryVector,onRetrievalTrace,policy(memory.personId));
+    return readConversationContext(db,memory.personId,question,undefined,initialPrincipleId,initialInspirationId,queryVector,onRetrievalTrace,policy(memory.personId),echoBefore);
   const tag=(owner:'person'|'agent',rows:ConversationSource[])=>rows.map(row=>({...row,owner}));
   /* The pins belong to the person's own memory; the agent's is read plain.
      A chat on the agent's memory alone carries no pins at all — the routes
@@ -209,7 +237,7 @@ export async function readPerspectiveContext(db:Reader,memory:ConversationMemory
   if(memory.perspective==='agent')
     /* The context is still the person's chat's: `profileId` names them, not the agent. */
     return {...agent,profileId:memory.personId,principles:tag('agent',agent.principles),reading:tag('agent',agent.reading),inspirations:tag('agent',agent.inspirations)};
-  const mine=await readConversationContext(db,memory.personId,question,undefined,initialPrincipleId,initialInspirationId,queryVector,onRetrievalTrace,policy(memory.personId));
+  const mine=await readConversationContext(db,memory.personId,question,undefined,initialPrincipleId,initialInspirationId,queryVector,onRetrievalTrace,policy(memory.personId),echoBefore);
   return {...mine,
     principles:interleave('principle',tag('person',mine.principles),tag('agent',agent.principles)),
     reading:interleave('top_of_mind_entry',tag('person',mine.reading),tag('agent',agent.reading)),

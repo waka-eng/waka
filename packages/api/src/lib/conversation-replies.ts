@@ -9,7 +9,11 @@ import {backgroundJobs,conversationMessages,conversationReplyRequests,conversati
 import type {getDb} from './db.js';
 import {CONVERSATION_LIMITS,conversationHash,conversationMemory,conversationRepliesEnabled,currentConversationReferences,currentConversationReferenceGroups,memoryProfiles,readPerspectiveContext,conversationPromptSources,type ConversationMemory} from './conversation-context.js';
 import {getDefaultModelProvider,type ConversationReplyInput} from './model-provider.js';
-import {parseConversationReply} from '../queue/gemini.js';
+import {conversationInputForReply,parseConversationReply,parseConversationOpener} from '../queue/gemini.js';
+import {REPLY_LIMITS,gateConversationOpener,judgeConversationReply,openerRepairLines,replyRepairLines,settleConversationReply} from './conversation-reply-gates.js';
+import {ECHO_MIN_AGE_DAYS,agoWords,echoCutoff} from './save-echoes.js';
+import {readConversationContext,type ConversationSource} from './conversation-context.js';
+import {ModelDidNotAnswerError,type ConversationOpenerInput,type ConversationReplyResult} from './model-provider.js';
 import {conversationSearchQuery} from './conversation-material.js';
 import {conversationUsesSavedSources} from './conversation-corrections.js';
 import {validateEmbeddingVector,type GeminiEmbeddingClient} from './inspiration-embeddings.js';
@@ -128,7 +132,7 @@ async function inputFor(db:Reader,profileId:string,id:string,userMessageId:strin
   const contextChanged=messages.length>REPLY_HISTORY_MESSAGES||window.cut||projected.some(row=>row.memoryChanged);
   let retrievalTrace:ConversationRetrievalTrace|undefined;
   const useSavedSources=conversationUsesSavedSources(history);
-  const context=useSavedSources?await readPerspectiveContext(db,memory,searchQuery,conversation.initialPrincipleId,conversation.initialInspirationId,queryVector,trace=>{retrievalTrace=trace;}):{principles:[],reading:[],inspirations:[]};
+  const context=useSavedSources?await readPerspectiveContext(db,memory,searchQuery,conversation.initialPrincipleId,conversation.initialInspirationId,queryVector,trace=>{retrievalTrace=trace;},echoCutoff(anchor.createdAt)):{close:false,principles:[],reading:[],inspirations:[]};
   // New chats belong to their selected profile. `mine` means that profile's
   // memory; when it is an agent, its work must not become the human's biography.
   const opening=memory.perspective==='mine'&&(useSavedSources||conversation.opening?.kind==='prompt')?await resolveConversationOpening(db,profileId,conversation.opening,{display:false}):null;
@@ -167,7 +171,11 @@ async function inputFor(db:Reader,profileId:string,id:string,userMessageId:strin
     sources.findIndex(source=>source.kind==='inspiration'&&source.id===conversation.initialInspirationId),
   ].find(index=>index>=0)??-1;
   const applicationOpening=opening?{provenance:'application' as const,available:opening.available,...(opening.available?opening.binding.kind==='source'?{why:opening.binding.why,...((opening.binding.question||opening.binding.reaction)&&opening.ask?{text:opening.ask}:{}),sourceNumbers:openingSources.map(row=>sources.findIndex(source=>source.kind===row.kind&&source.id===row.id)+1).filter(number=>number>0)}:{text:opening.ask,...(opening.binding.kind==='activity'?{observedAt:opening.binding.asOf}:{})}:{})}:undefined;
-  const input:ConversationReplyInput={...(applicationOpening?{applicationOpening}:{}),...(perspective!=='mine'?{perspective}:{}),preferredLocale:owner.locale==='ko-KR'?'ko-KR':'en-US',messageDate:anchor.createdAt.toISOString().slice(0,10),contextChanged:contextChanged||Boolean(opening&&!opening.available),...(focusIndex>=0?{focusSourceNumber:focusIndex+1}:{}),history,sources:conversationPromptSources(sources)};
+  const input:ConversationReplyInput={...(applicationOpening?{applicationOpening}:{}),...(perspective!=='mine'?{perspective}:{}),preferredLocale:owner.locale==='ko-KR'?'ko-KR':'en-US',messageDate:anchor.createdAt.toISOString().slice(0,10),contextChanged:contextChanged||Boolean(opening&&!opening.available),...(focusIndex>=0?{focusSourceNumber:focusIndex+1}:{}),history,sources:conversationPromptSources(sources,anchor.createdAt),
+    /* HELD TO ITS SAVES when code knows they are close: the chat was opened
+       from a line, a principle or a save, or the search found a save near
+       the message. Otherwise a reply may stand on the message alone. */
+    ...(sources.length&&(openingSources.length||focusIndex>=0||context.close===true)?{groundingExpected:true}:{})};
   return {input,searchQuery,sources,memory,retrievalTrace,revision:conversation.revision,hash:conversationHash({input,...(embeddingPolicyContextIdentity((memory.embeddingPolicies??[]).filter(p=>memoryProfiles(memory).includes(p.profileId)))?{embeddingPolicies:embeddingPolicyContextIdentity((memory.embeddingPolicies??[]).filter(p=>memoryProfiles(memory).includes(p.profileId)))}:{}),identities:sources.map(({kind,id,hash})=>({kind,id,hash})),revision:conversation.revision})};
 }
 async function replyState(db:Reader,profileId:string,id:string){
@@ -181,7 +189,9 @@ async function replyState(db:Reader,profileId:string,id:string){
   const latest=db.select({id:conversationReplyRequests.id,jobId:conversationReplyRequests.jobId,status:conversationReplyRequests.status,failureCode:conversationReplyRequests.failureCode,
     recentCount:sql<number>`(SELECT count(*)::int FROM conversation_reply_requests r WHERE r.profile_id=${profileId}::uuid AND r.conversation_id=${id}::uuid AND r.user_message_id=${message.id} AND r.created_at>${boundary.toISOString()}::timestamptz)`.as('recent_count'),
     recentOldest:sql<string|null>`(SELECT min(r.created_at)::text FROM conversation_reply_requests r WHERE r.profile_id=${profileId}::uuid AND r.conversation_id=${id}::uuid AND r.user_message_id=${message.id} AND r.created_at>${boundary.toISOString()}::timestamptz)`.as('recent_oldest')})
-    .from(conversationReplyRequests).where(and(eq(conversationReplyRequests.profileId,profileId),eq(conversationReplyRequests.conversationId,id),eq(conversationReplyRequests.userMessageId,message.id)))
+    /* BEFORE THE PERSON HAS SAID ANYTHING, THE REQUEST IS THE OPENING QUESTION'S
+       (it answers no message, so its message id is null). */
+    .from(conversationReplyRequests).where(and(eq(conversationReplyRequests.profileId,profileId),eq(conversationReplyRequests.conversationId,id),sql`(${conversationReplyRequests.userMessageId}=${message.id} OR (${message.id} IS NULL AND ${conversationReplyRequests.userMessageId} IS NULL))`))
     .orderBy(desc(conversationReplyRequests.createdAt),desc(conversationReplyRequests.id)).limit(1).as('latest_reply');
   const accountBudget=db.select({count:sql<number>`coalesce(sum(1 + CASE WHEN ${conversationReplyRequests.retrievalDispatchedAt} IS NOT NULL THEN 1 ELSE 0 END),0)::int`.as('call_count'),oldest:sql<string|null>`min(${conversationReplyRequests.dispatchedAt})::text`.as('oldest_dispatch')}).from(conversationReplyRequests)
     .innerJoin(profiles,eq(profiles.id,conversationReplyRequests.profileId)).where(and(eq(profiles.accountId,owner.accountId),gte(conversationReplyRequests.dispatchedAt,boundary))).as('account_budget');
@@ -200,10 +210,13 @@ async function replyState(db:Reader,profileId:string,id:string){
   const budget=state.budget!;
   const accountRetryAfter=budget.count>=CONVERSATION_LIMITS.modelCalls&&budget.oldest?new Date(Date.parse(budget.oldest)+HOUR).toISOString():null;
   const retryAfter=[messageRetryAfter,accountRetryAfter].filter((value):value is string=>value!==null).sort().at(-1)??null;
-  const phase=row?statusWithJob(row.status,job):'idle';
+  const judged=row?statusWithJob(row.status,job):'idle';
+  /* AN OPENING QUESTION THAT DID NOT COME IS NOT A FAILED REPLY: nothing is
+     said about it and nothing is offered; the person speaks first. */
+  const opener=Boolean(row)&&!messageId,phase=opener&&['failed','stopped','stale'].includes(judged)?'idle' as const:judged;
   return {profileId,conversationId:id,messageId,requestId:row?.id??null,phase,revision:conversation.revision,
     runAfter:phase==='pending'&&job?.status==='pending'&&job.runAfter.getTime()>now.getTime()?job.runAfter.toISOString():null,
-    failureCode:row?.failureCode??null,retryAfter,canRetry:conversationRepliesEnabled()&&Boolean(messageId)&&conversation.revision<200&&!retryAfter&&['idle','failed','stopped','stale'].includes(phase),generationEnabled:conversationRepliesEnabled()};
+    failureCode:opener?null:row?.failureCode??null,retryAfter,canRetry:conversationRepliesEnabled()&&Boolean(messageId)&&conversation.revision<200&&!retryAfter&&['idle','failed','stopped','stale'].includes(phase),generationEnabled:conversationRepliesEnabled()};
 }
 /** The single SELECT is the snapshot boundary. Splitting it into multiple reads
  * would require restoring an explicit repeatable-read transaction. */
@@ -263,7 +276,7 @@ export async function readConversationReference(db:Db,profileId:string,id:string
 /** At most one query embedding and one answer per attempt, with both slots
  * accounted before transport. Uncertain attempts are not automatically replayed. */
 export async function processConversationReply(db:Db,job:BackgroundJob,id:string,requestId:string,beforeCommit:(tx:Tx)=>Promise<void>,deps:{embeddingClient?:GeminiEmbeddingClient|null}={}){
-  const timing=createConversationTiming();let answerAttempted=false,published=false;
+  const timing=createConversationTiming();let answerAttempted=false,published=false,opener=false;
   try{
   const retrievalStarted=performance.now();
 
@@ -275,6 +288,8 @@ export async function processConversationReply(db:Db,job:BackgroundJob,id:string
     await lockMemory(tx,job.profileId,conversation);await beforeCommit(tx);
     const [request]=await tx.select().from(conversationReplyRequests).where(and(eq(conversationReplyRequests.profileId,job.profileId),eq(conversationReplyRequests.id,requestId),eq(conversationReplyRequests.conversationId,id))).for('update');
     if(!request||!['pending','running'].includes(request.status))return null;
+    /* It answers no message: it is the opening question's, written below. */
+    if(!request.userMessageId)return 'opener' as const;
     timing.correlate(request.id,request.conversationRevision);
     const refuse=async(status:'failed'|'stale',failureCode:string)=>{await tx.update(conversationReplyRequests).set({status,failureCode,finishedAt:new Date()}).where(eq(conversationReplyRequests.id,requestId));return null;};
     if(request.dispatchedAt)return refuse('failed','outcome_unknown');
@@ -299,9 +314,10 @@ export async function processConversationReply(db:Db,job:BackgroundJob,id:string
     }
     const semantic=Boolean(indexed);
     await tx.update(conversationReplyRequests).set({status:'running',dispatchedAt:sql`clock_timestamp()`,retrievalDispatchedAt:semantic?sql`clock_timestamp()`:null,failureCode:null}).where(eq(conversationReplyRequests.id,requestId));
-    return {...next,userMessageId:request.userMessageId!,semantic,embeddingState};
+    return {...next,userMessageId:request.userMessageId!,semantic,embeddingState,repairAllowed:usage.count+(semantic?2:1)<CONVERSATION_LIMITS.modelCalls};
   }));
   if(!initial)return;
+  if(initial==='opener'){opener=true;await processConversationOpener(db,job,id,requestId,beforeCommit);return;}
   const embeddingState=initial.embeddingState,embeddingClient=embeddingState.client;
   let queryVector:number[]|undefined;
   if(initial.semantic){
@@ -328,7 +344,7 @@ export async function processConversationReply(db:Db,job:BackgroundJob,id:string
     mode:queryVector?'hybrid':initial.semantic||embeddingState.availability==='compatibility_held'?'lexical_fallback':'lexical',embeddingAvailability:embeddingState.availability,preparationMs:Math.round(performance.now()-retrievalStarted),
     ...work.retrievalTrace,sources:work.sources.map(({kind,id,revision})=>({kind,id,revision}))}));
   let result;
-  try{answerAttempted=true;result=await timing.measure('answer',async()=>parseConversationReply(await (await getDefaultModelProvider()).answerConversation(work.input),work.input));}
+  try{answerAttempted=true;result=await timing.measure('answer',()=>writeGatedReply(work.input,initial.repairAllowed,requestId));}
   catch{await finish('failed','provider_failed');return;}
   let staged=false;
   try{await timing.measure('publication',()=>db.transaction(async tx=>{
@@ -359,10 +375,149 @@ export async function processConversationReply(db:Db,job:BackgroundJob,id:string
     if(!request||request.status!=='running')return;
     const current=request.userMessageId?await inputFor(tx,job.profileId,id,request.userMessageId,queryVector):null;
     if(!current||current.hash!==work.hash){await tx.update(conversationReplyRequests).set({status:'stale',failureCode:'memory_changed',finishedAt:new Date()}).where(eq(conversationReplyRequests.id,requestId));return;}
-    const assistantId=randomUUID(),references:ConversationReference[]=result.citations.map(citation=>{const source=work.sources[citation.sourceNumber-1]!;return {kind:source.kind,id:source.id,hash:source.hash,quoteStart:source.text.indexOf(citation.quote),quoteLength:citation.quote.length,...(source.kind==='top_of_mind_entry'?{historical:source.historical===true}:{})};});
+    const assistantId=randomUUID(),references:ConversationReference[]=result.citations.slice(0,REPLY_LIMITS.citations).map(citation=>{const source=work.sources[citation.sourceNumber-1]!;return {kind:source.kind,id:source.id,hash:source.hash,quoteStart:source.text.indexOf(citation.quote),quoteLength:citation.quote.length,...(source.kind==='top_of_mind_entry'?{historical:source.historical===true}:{})};});
     await tx.insert(conversationMessages).values({id:assistantId,profileId:job.profileId,conversationId:id,position:conversation.revision+1,role:'assistant',content:result.answer});
     await tx.update(conversations).set({revision:conversation.revision+1,updatedAt:new Date()}).where(eq(conversations.id,id));
     await tx.update(conversationReplyRequests).set({status:'ready',assistantMessageId:assistantId,references,followUpQuestion:result.followUpQuestion,finishedAt:new Date()}).where(eq(conversationReplyRequests.id,requestId));
+    staged=true;
+  }));published=staged;}catch{await finish('failed','publication_unconfirmed');}
+  }finally{if(!opener)timing.finish({answerAttempted,published});}
+}
+
+/**
+ * ═══ ONE REPLY, HELD TO THE RULINGS (founder, 2026-12-26) ══════════════════
+ * The writer answers; `judgeConversationReply` reads what came back. A reply
+ * that breaks a rule (too long, a quote that is in no save, a citation that
+ * does not hold, nothing of theirs under it when a save was close) is asked
+ * for ONCE more with the reason, and what is still wrong after that is
+ * mended in code (`settleConversationReply`) rather than shown or failed.
+ * The second call is made only while the account's hour still has room for
+ * it; it is logged by code, never by content.
+ */
+async function writeGatedReply(input:ConversationReplyInput,repairAllowed:boolean,requestId:string):Promise<ConversationReplyResult>{
+  const provider=await getDefaultModelProvider(),shown=conversationInputForReply(input);
+  const first=judgeConversationReply(parseConversationReply(await provider.answerConversation(input),input),shown);
+  if(!first.problems.length)return first.reply;
+  let last=first.reply,again:string[]|null=null;
+  if(repairAllowed){
+    try{
+      const second=judgeConversationReply(parseConversationReply(await provider.answerConversation({...input,repair:{answer:first.reply.answer,followUpQuestion:first.reply.followUpQuestion,problems:replyRepairLines(first.problems,shown)}}),input),shown);
+      again=second.problems;last=second.reply;
+    }catch{again=['unanswered'];}
+  }
+  console.info('[conversation-gate]',JSON.stringify({requestId,first:first.problems,second:again,repaired:Boolean(again&&!again.length)}));
+  if(again&&!again.length)return last;
+  const settled=settleConversationReply(last,shown)??(last!==first.reply?settleConversationReply(first.reply,shown):null);
+  if(!settled)throw new ModelDidNotAnswerError('conversation grounding');
+  return settled;
+}
+
+/* ═══ THE OPENING QUESTION (founder, 2026-12-26) ════════════════════════════
+   "chat about this from top of mind leads to this which feels like extremely
+   ugly and poor ux." A chat opened from a line, a principle or one save
+   begins with ONE question WAKA asks about the tension in the saves under
+   it. It is written by the same job a reply is, as a reply request that
+   answers no message, so the same hourly budget counts it and no route ever
+   spends the key. It is asked for only when a person opens such a chat
+   (never when a line is written), and a chat already opened from the same
+   thing and not yet answered is opened again instead of asked for twice. */
+const OPENER_SAVES=3,OPENER_SAVE_CHARACTERS=600;
+const reference=({kind,id,hash}:ConversationSource)=>({kind,id,hash});
+async function openerInputFor(db:Reader,profileId:string,conversation:typeof conversations.$inferSelect){
+  if(conversation.perspective!=='mine')return null;
+  const [owner]=await db.select({locale:profiles.preferredLocale}).from(profiles).where(eq(profiles.id,profileId));
+  const opening=conversation.opening?await resolveConversationOpening(db,profileId,conversation.opening,{display:false}):null;
+  if(conversation.opening&&(!opening?.available||opening.binding.kind!=='source'))return null;
+  const bound=opening?.available?opening.context:[];
+  const pinned=bound[0]??(conversation.initialPrincipleId?(await readConversationContext(db,profileId,'',[{kind:'principle',id:conversation.initialPrincipleId,hash:'opener'}])).principles[0]
+    :conversation.initialInspirationId?(await readConversationContext(db,profileId,'',[{kind:'inspiration',id:conversation.initialInspirationId,hash:'opener'}])).inspirations[0]:undefined);
+  if(!pinned)return null;
+  /* The saves under it: the ones the line rests on when it has them;
+     otherwise the save itself and the saves nearest its words. A word
+     search, so asking the question costs one call and no lookup. */
+  const supports=bound.slice(1).filter(row=>row.kind==='inspiration');
+  const near=supports.length>=2?[]:(await readConversationContext(db,profileId,pinned.text)).inspirations;
+  const saves=[...(pinned.kind==='inspiration'?[pinned]:[]),...supports,...near].filter((row,index,all)=>row.text.trim()&&all.findIndex(other=>other.id===row.id)===index).slice(0,OPENER_SAVES);
+  if(!saves.length)return null;
+  const at=conversation.createdAt.getTime();
+  const input:ConversationOpenerInput={preferredLocale:owner?.locale==='ko-KR'?'ko-KR':'en-US',subject:{kind:pinned.kind,text:pinned.text.slice(0,1200)},
+    saves:saves.map(row=>{const days=row.recordedAt?Math.floor((at-Date.parse(row.recordedAt.replace(' ','T').replace(/([+-]\d\d)$/,'$1:00')))/86400000):NaN;
+      return {text:row.text.slice(0,OPENER_SAVE_CHARACTERS),...(days>=ECHO_MIN_AGE_DAYS?{savedAgo:agoWords(days).en}:{})};})};
+  return {input,saves,hash:conversationHash({opener:1,input,identities:[pinned,...saves].map(reference)})};
+}
+/** Asked for inside the transaction that opens the chat. False: nothing to ask from. */
+export async function requestConversationOpenerInTransaction(tx:Tx,profileId:string,conversation:typeof conversations.$inferSelect){
+  if(!conversationRepliesEnabled()||conversation.revision!==0)return false;
+  const work=await openerInputFor(tx,profileId,conversation);if(!work)return false;
+  await tx.update(conversationReplyRequests).set({status:'stale',finishedAt:new Date(),failureCode:'superseded'})
+    .where(and(eq(conversationReplyRequests.profileId,profileId),eq(conversationReplyRequests.conversationId,conversation.id),inArray(conversationReplyRequests.status,['pending','running'])));
+  const requestId=randomUUID();
+  await tx.insert(conversationReplyRequests).values({id:requestId,profileId,conversationId:conversation.id,userMessageId:null,conversationRevision:0,contextHash:work.hash,contextSources:work.saves.map(reference)});
+  const job=await enqueueConversationReply(profileId,conversation.id,requestId,tx);
+  await tx.update(conversationReplyRequests).set({jobId:job.jobId}).where(eq(conversationReplyRequests.id,requestId));
+  return true;
+}
+async function processConversationOpener(db:Db,job:BackgroundJob,id:string,requestId:string,beforeCommit:(tx:Tx)=>Promise<void>){
+  const timing=createConversationTiming();let answerAttempted=false,published=false;
+  try{
+  const finish=async(status:'failed'|'stale',failureCode:string)=>db.update(conversationReplyRequests).set({status,failureCode,finishedAt:new Date()})
+    .where(and(eq(conversationReplyRequests.profileId,job.profileId),eq(conversationReplyRequests.id,requestId),inArray(conversationReplyRequests.status,['pending','running'])));
+  const work=await timing.measure('prepare',()=>db.transaction(async tx=>{
+    const [conversation]=await tx.select().from(conversations).where(and(eq(conversations.profileId,job.profileId),eq(conversations.id,id))).for('update');
+    if(!conversation||conversation.deletedAt)return null;
+    await lockMemory(tx,job.profileId,conversation);await beforeCommit(tx);
+    const [request]=await tx.select().from(conversationReplyRequests).where(and(eq(conversationReplyRequests.profileId,job.profileId),eq(conversationReplyRequests.id,requestId),eq(conversationReplyRequests.conversationId,id))).for('update');
+    if(!request||request.userMessageId||!['pending','running'].includes(request.status))return null;
+    timing.correlate(request.id,1);
+    const refuse=async(status:'failed'|'stale',failureCode:string)=>{await tx.update(conversationReplyRequests).set({status,failureCode,finishedAt:new Date()}).where(eq(conversationReplyRequests.id,requestId));return null;};
+    if(request.dispatchedAt)return refuse('failed','outcome_unknown');
+    if(!conversationRepliesEnabled())return refuse('failed','disabled');
+    if(conversation.revision!==0)return refuse('stale','superseded');
+    const next=await openerInputFor(tx,job.profileId,conversation);
+    if(!next||next.hash!==request.contextHash)return refuse('stale','memory_changed');
+    const [owner]=await tx.select({accountId:profiles.accountId}).from(profiles).where(eq(profiles.id,job.profileId));
+    if(!owner)return null;
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${'waka.conversation-budget:'+owner.accountId},0))`);
+    const [usage]=await tx.execute<{count:number}>(sql`SELECT coalesce(sum(1 + CASE WHEN r.retrieval_dispatched_at IS NOT NULL THEN 1 ELSE 0 END),0)::int AS count FROM conversation_reply_requests r JOIN profiles p ON p.id=r.profile_id
+      WHERE p.account_id=${owner.accountId}::uuid AND r.dispatched_at>=now()-interval '1 hour'`);
+    if(usage.count>=CONVERSATION_LIMITS.modelCalls)return refuse('failed','budget');
+    await tx.update(conversationReplyRequests).set({status:'running',dispatchedAt:sql`clock_timestamp()`,failureCode:null}).where(eq(conversationReplyRequests.id,requestId));
+    return {...next,repairAllowed:usage.count+1<CONVERSATION_LIMITS.modelCalls};
+  }));
+  if(!work)return;
+  const provider=await getDefaultModelProvider();
+  if(!provider.openConversation){await finish('failed','opener_unavailable');return;}
+  /* ONE QUESTION, ONE MORE TRY, OR NONE: a question that does not pass its
+     gate twice is not shown, and the person speaks first. */
+  let asked:{question:string;saveNumbers:number[]}|null=null;
+  try{answerAttempted=true;asked=await timing.measure('answer',async()=>{
+    const raw=parseConversationOpener(await provider.openConversation!(work.input)),first=gateConversationOpener(raw,work.input);
+    if(!('problems' in first))return first;
+    let again:string[]|null=null,second:ReturnType<typeof gateConversationOpener>|null=null;
+    if(work.repairAllowed){
+      try{second=gateConversationOpener(parseConversationOpener(await provider.openConversation!({...work.input,repair:{question:raw.question,problems:openerRepairLines(first.problems)}})),work.input);again='problems' in second?second.problems:[];}
+      catch{again=['unanswered'];}
+    }
+    console.info('[conversation-gate]',JSON.stringify({requestId,opener:true,first:first.problems,second:again}));
+    return second&&!('problems' in second)?second:null;
+  });}
+  catch{await finish('failed','provider_failed');return;}
+  if(!asked){await finish('failed','opener_gate');return;}
+  const question=asked.question,used=asked.saveNumbers;
+  let staged=false;
+  try{await timing.measure('publication',()=>db.transaction(async tx=>{
+    const [conversation]=await tx.select().from(conversations).where(and(eq(conversations.profileId,job.profileId),eq(conversations.id,id))).for('update');
+    if(!conversation||conversation.deletedAt)return;
+    await lockMemory(tx,job.profileId,conversation);await beforeCommit(tx);
+    const [request]=await tx.select().from(conversationReplyRequests).where(and(eq(conversationReplyRequests.profileId,job.profileId),eq(conversationReplyRequests.id,requestId))).for('update');
+    if(!request||request.status!=='running')return;
+    /* They spoke first, or what it was written from changed: it is not said. */
+    const current=conversation.revision===0?await openerInputFor(tx,job.profileId,conversation):null;
+    if(!current||current.hash!==work.hash){await tx.update(conversationReplyRequests).set({status:'stale',failureCode:conversation.revision===0?'memory_changed':'superseded',finishedAt:new Date()}).where(eq(conversationReplyRequests.id,requestId));return;}
+    const assistantId=randomUUID(),references:ConversationReference[]=used.slice(0,2).map(number=>{const source=work.saves[number-1]!;return reference(source);});
+    await tx.insert(conversationMessages).values({id:assistantId,profileId:job.profileId,conversationId:id,position:1,role:'assistant',content:question});
+    await tx.update(conversations).set({revision:1,updatedAt:new Date()}).where(eq(conversations.id,id));
+    await tx.update(conversationReplyRequests).set({status:'ready',assistantMessageId:assistantId,references,followUpQuestion:null,finishedAt:new Date()}).where(eq(conversationReplyRequests.id,requestId));
     staged=true;
   }));published=staged;}catch{await finish('failed','publication_unconfirmed');}
   }finally{timing.finish({answerAttempted,published});}
