@@ -629,12 +629,18 @@ comeback = 0 unless the gap before the newest evidence was ≥ 21 days
 
 score = 0.45·confidence + 0.2·support·100 + 0.2·recency·100 + 0.15·comeback·100
         × 0.4 if the owner's latest verdict on this signal is "not_true"
+        × 0.7 if the signal stood under a line of the reading the person
+              said no to in the last 30 days, and under none they accepted
+              or corrected (section 6)
         — clamped to 0..100
 ```
 
 with `SELECTION_CONFIDENCE_WEIGHT` (0.45), `SELECTION_EVIDENCE_WEIGHT`
 (0.2), `SELECTION_RECENCY_WEIGHT` (0.2), `SELECTION_COMEBACK_WEIGHT`
-(0.15), and `SELECTION_DISPUTED_MULTIPLIER` (0.4).
+(0.15), `SELECTION_DISPUTED_MULTIPLIER` (0.4) and
+`SELECTION_REFUSED_LINE_MULTIPLIER` (0.7). The two multipliers are two
+different answers (a no to the signal, a no to a sentence written from it)
+and compound; both only lower, neither removes.
 
 **Worked example.** Confidence 70, four evidence rows, newest 10 days ago,
 no comeback: 0.45×70 + 0.2×66.7 + 0.2×79.4 + 0 ≈ **61**. The same signal
@@ -762,7 +768,9 @@ but cannot add a second stronger inference; human-owned fields remain exact.
 **What the writer reads.** `synthesizeTopOfMind` receives the selected
 signals, the **supporting saves themselves**, the currently supported live
 entries, every **locked or pinned** entry, recent feedback (newest first,
-with the person's own correction text), and the provisional flag. Until
+with the person's own correction text, each clipped to `ANSWER_LINE_CHARS`
+(240) characters), the person's answers about earlier lines (section 6), and
+the provisional flag. Until
 2026-11-28 the writer saw only signal statements, never a save; only the
 reviewer saw originals. Now the signals are the index and citation layer and
 the saves are the material:
@@ -926,12 +934,17 @@ is called:
   treated two texts as the same thing (`SIGNAL_MATCH_MIN_COSINE`). Both are
   first choices, not calibrated on real saves, which is why the gate fails
   safe (below).
-- **Score** (`scoreCollision`), four factors multiplied, each at most 1:
+- **Score** (`scoreCollision`), factors multiplied, each at most 1:
   meaning (1 at the middle of the band, 0.5 at either edge); time apart
   (0.5 on the same day, 1 from `DISTANT_MIN_DAYS` (21) days); different
   signals (1, or `COLLISION_SAME_SIGNAL_WEIGHT` (0.6) when one selected
   signal holds both); freshness (`COLLISION_USED_SAVE_WEIGHT` (0.5) for each
-  of the two saves that stood under one of the last leads). Highest wins;
+  of the two saves that stood under one of the last leads); the person's
+  answers (`COLLISION_REFUSED_SAVE_WEIGHT` (0.5) for each of the two saves a
+  line they said no to in the last 30 days was written from, unless a line
+  they accepted or corrected was written from it too; section 6). The
+  function takes five factors now; a pair is lowered, never excluded.
+  Highest wins;
   ties go to the pair whose later save is newest, then by id. Pairs only.
 - **The gate may surface nothing, and it fails safe.** The band is not
   calibrated on real saves, so the gate may only hold a reading that is
@@ -945,7 +958,10 @@ is called:
   `none_first_wrote_as_before`: a new person is never left without a top of
   mind because of an untested threshold. A standing reading older than the
   limit is likewise written as before on that run, logged as
-  `none_stale_wrote_as_before`. When fewer than two candidates have a
+  `none_stale_wrote_as_before`. A standing lead the person has answered
+  with a no or a correction is never held either, however fresh
+  (`none_answered_wrote_as_before`): keeping the very line they answered
+  would tell them the answer did not count. When fewer than two candidates have a
   readable vector (the embedding space is held, or vectors are not made
   yet) closeness cannot be judged at all; that is `unmeasured`, and the
   refresh also writes as before, so an embedding outage never freezes every
@@ -953,8 +969,11 @@ is called:
 - **Written from the pair.** The writer's input gains `collision`: the two
   saves rendered by `renderSaveMaterial` at `COLLISION_SAVE_CHARS` (800)
   characters, the signals to cite, one cited statement as a label, and the
-  person's last leads as "already said". The instruction, read last before
-  the closing checks, says the lead is decided: one sentence about the pull
+  person's last leads as "already said". That list is now the first part of
+  one block with the lines they said no to and their corrections
+  (`renderPersonAnswers`, section 6), placed after this instruction. The
+  instruction, read just before that block and the closing checks, says the
+  lead is decided: one sentence about the pull
   between exactly these saves, a concrete detail from each in the save's
   own words, never a theme or category, never either save retold. Each
   draft's angle becomes a way of reading the pair (what they share
@@ -1080,7 +1099,8 @@ a failed pending row raises the request version and gets the full harness.
    Angled drafts use temperature 0.6 where supported. Other synthesis stays
    at 0. One failed draft leaves the other eligible.
 2. The deterministic gates check citations, contested pairs, dismissed
-   wording, language, two distinct saves, copying and dashes. Only the first
+   wording, a paraphrase of a line the person said no to (section 6),
+   language, two distinct saves, copying and dashes. Only the first
    surviving machine entry of each draft is offered to the judge. Equivalent
    lead wording and evidence are judged once.
 3. One `judgeTopOfMindCandidates` call scores viable leads on six criteria,
@@ -1354,7 +1374,7 @@ no call when claimed: they ask the profile's job and settle.
 | No empty first reading | With no reading yet, a pass whose result shows no entry writes no version and returns `nothing_to_synthesize`. A live reading counts for the hunch (`hasLiveReading`) only while it shows a non-dismissed entry, so an empty or all-dismissed reading never switches the hunch off. |
 | Stale generation cannot replace newer material | A per-profile revision is captured before input reads and locked/rechecked at commit, alongside the artifact-family lock and worker claim. Concurrent source, statement or human edits make generation retry. |
 | Order-shuffled citations are not a change | The no-change comparison treats citations as a set. |
-| Rejected content does not return | Entries whose latest verdict is `not_true` may not come back in the same form; corrections outrank model phrasing. |
+| Rejected content does not return | A dismissed entry's exact words are removed from any proposal. A newly written entry that is a near-paraphrase of a line the person dismissed or judged `not_true` in the last 30 days is refused in code (`paraphrasesRefusedLine`) and repaired by the one retry; a line already published is refused only when it is the refused line itself. Corrections are shown to the writer as before and after pairs and outrank model phrasing. |
 
 Versions form a chain: the previous live artifact is marked superseded and
 points at its replacement. Nothing is mutated in place; history is walkable.
@@ -1390,6 +1410,124 @@ draft (`GROUP_DRAFT_*`) and a room signal's serving
 (`GROUP_SIGNAL_MIN_VOICES`) went with it.
 
 ---
+
+### 6. The person's answers: what is stored, and what reads it
+
+Founder, 2026-12-26: "We did a lot of explorations on creating the top of
+minds but why are they still not wow-inducing?" One cause found by audit
+that day: a person's answers are the only ground truth in the system, and
+they changed almost nothing downstream. The table is what the code did
+before `packages/api/src/lib/person-answers.ts`, verified by reading it, and
+what it does now.
+
+| The answer | Where it is stored | What read it before | What reads it now |
+|---|---|---|---|
+| Top of mind, **Not quite** with what is closer (home sends `POST /api/feedback`, `value: partly`, `correctionText`) | `feedback` (`target_type = top_of_mind_entry`, `correction_text`, `target_revision`) | The writer only: one line among up to 20 mixed verdicts ("entry judged partly: … \| their words: …"), unlabelled as a correction, its text unbounded (up to 2,000 characters a row), and silently dropped once a signal the old line cited was reworded or retired. Selection and the lead pair: nothing. No gate. | The writer, as a before and after pair in the answers block (at most 3, each side 240 characters); selection and the pair, where a corrected line protects its signals and saves from a penalty; still dropped when the line's support is gone (a privacy rule, below). |
+| Top of mind, **judged not true** (`value: not_true`) | `feedback`, as above | The writer only, in the same general block, held to "must not come back in the same form" by instruction alone. | The writer ("said no" list); selection (×0.7 on the cited signals); the lead pair (×0.5 per save it was written from); the paraphrase gate. |
+| Top of mind, **dismiss** (`POST /api/top-of-mind/entries/:id/dismiss`) | `top_of_mind_entries.dismissed_at`, carried into every later version | Code only: the same words, character for character, could not be published again. The writer was never shown a dismissed line, so a paraphrase could return. Selection and the pair: nothing. | All four, as for not true. Restoring the entry lifts all of it at the next refresh. |
+| Top of mind, **edit** (`PATCH /api/top-of-mind/entries/:id`) | The entry's `body` is replaced in place and locked; the earlier wording is not kept | The writer reproduces a locked entry verbatim. | Unchanged. It counts as accepted (its signals and saves are never penalised). There is no "before" to show, because none is stored. |
+| Top of mind or signal, **true / partly without words** | `feedback` | `true` on a signal raises its confidence (`computeSignalConfidence`, `affirmed`); the writer sees the verdict line. | Unchanged, and `true` on a line marks its signals and saves as accepted. |
+| Signal, **not true** | `feedback` (`target_type = signal`) | Selection (`SELECTION_DISPUTED_MULTIPLIER`), contested pairs, the writer's verdict line. | Unchanged. |
+| **"I hadn't seen that" / "I knew this"** | `feedback.novelty`, only with `WAKA_COHORTS` on | No generation. Only the operator measurement in `packages/api/src/lib/seen-evaluation.ts`. | Unchanged: still read by no generation. |
+| Hunch, **Not quite** with what is closer | `hunches.status = declined`, `hunches.correction` | The next hunch's writer ("declined hunch" beside "what they said instead"). The top of mind: nothing. | Unchanged. |
+| Principle, **Yes** | `feedback` (`value: true`), `principles.held_since` | Makes the row readable (chat context, the document for other AIs). | Unchanged. |
+| Principle, **Not quite** (their own wording, `PATCH /api/principles/:id`) | `principles.statement` and `locked_at`; the replaced sentence in `principle_statements` (`reason = minted`) | Their wording was already the one every reader uses, and generation never rewrites a locked row. The proposer saw it as one more held principle, with no sign it was their rewrite. | The proposer reads the latest 3 as "you wrote / they wrote" and is told to write new candidates in their register. |
+| Principle, **No** | `feedback` (`value: not_true`); the row is kept, out of view | The same sentence matched in code; a paraphrase matched only if the relation judge (a model) said "same". The proposer was shown the refused sentence under "Principles the person already holds". | The proposer is shown it as refused ("never propose one again, and never a paraphrase"); a near-paraphrase is matched to the refused row in code, with no judge call. |
+
+**One read, three uses.** `loadPersonAnswers` runs once per refresh, in the
+snapshot transaction, before selection. It reads only rows that already
+exist (no migration): the person's verdicts on lines of their own reading
+inside `ANSWER_WINDOW_DAYS` (30), and the dismissed and kept entries of the
+live reading. A line is one wording (case, spacing and a closing full stop
+ignored); the latest answer on a wording wins, and what the live reading
+says now (dismissed, or kept) outranks an older verdict. A line is *refused*
+when it is dismissed or its latest verdict is `not_true`; *corrected* when
+the latest verdict carries the person's own words; *accepted* when the
+latest verdict is `true` or the entry is locked or pinned. A `partly` with
+no words says neither and protects like an acceptance. A failed read costs
+the steering for that run, never the reading (savepoint; only the error's
+name is logged).
+
+1. **Selection (code, no model).** A signal cited by a refused line, and by
+   no accepted or corrected line, scores `SELECTION_REFUSED_LINE_MULTIPLIER`
+   (0.7) of itself. A save in the stored pair of a refused line
+   (`ground_save_ids`), and of no accepted or corrected one, costs its pair
+   `COLLISION_REFUSED_SAVE_WEIGHT` (0.5) each. Nothing is excluded: the
+   person refused a sentence, and the save may still be the one that
+   matters. A line written before pairs were stored has no stored saves, so
+   only its signals are lowered.
+2. **The writer sees their own words.** One block, built by
+   `renderPersonAnswers` and placed after the lead's instruction and before
+   the closing checks: the lead's earlier wordings ("already said", at most
+   `COLLISION_RECENT_LEADS` (3)); the lines they said no to, "never say any
+   of them again, and never a paraphrase of one" (at most
+   `ANSWER_PROMPT_LINES` (3)); their corrections as pairs, "you wrote / they
+   answered" (at most 3; the two labels are in the language the person
+   reads). Each side is clipped to `ANSWER_LINE_CHARS` (240) characters, and
+   everything typed by a person or written by a model is fenced. A line
+   shown here is not repeated in the general verdict block or in "already
+   said". The block is present with or without a chosen pair, and absent
+   when there is nothing to say.
+3. **The gate (code, not a model judge).** `paraphrasesRefusedLine` compares
+   a newly written entry with up to `ANSWER_GATE_LINES` (12) refused lines,
+   by the reading gates' own words (`readingWords`, `sameStem`): the same
+   wording, or at least `REFUSED_PARAPHRASE_MIN_SHARED` (3) shared concrete
+   words covering `REFUSED_PARAPHRASE_MIN_OVERLAP` (0.7) of the shorter of
+   the two. A match is refused with the code `refused_line`, and the one
+   existing retry is told why. A line in another script than the refused
+   one shares no words and passes: that case is left to the instruction.
+   Words already published are refused only when they are the refused line
+   itself, so the gate never empties a standing reading over a resemblance.
+   A standing lead they answered with a no or a correction is also never
+   held by the pair gate (section 3, "The gate may surface nothing").
+4. **Principles.** The proposer (`renderPrincipleDistillContext`) shows the
+   latest 3 refused proposals apart from the held ones, and the latest 3
+   rewrites beside the sentence each replaced, read from the row's own
+   statement chain. `refreshPrinciplesForProfile` matches a candidate that
+   `paraphrasesRefusedLine` calls a paraphrase of a refused row to that row
+   before any judge call. The person's wording was, and stays, the one
+   statement every reader uses.
+
+**Spend.** No model call is added anywhere; the lead's calls are what they
+were (two drafts, one critique, one review, the one retry and its review,
+inside `TOP_OF_MIND_MAX_MODEL_CALLS` (8)), and a paraphrase of a refused
+principle now costs one judge call less. Prompt size: with no answers the
+writer's prompt is byte for byte what it was. One correction of a
+67-character lead with a 47-character answer measured 240 characters added
+to the prompt, against 279 for the same correction in the general verdict
+block it moved out of, so that case is 39 characters shorter than before.
+A dismissal, which the writer never saw before, adds about 150 characters
+plus the line. The block is bounded at under 3,000 characters (three refused
+lines and three pairs at 240 characters a side, plus fixed instruction), and
+the general verdict block, whose corrections were unbounded (20 rows of up
+to 2,000 characters), is now clipped to 240 characters a correction.
+Characters, not tokens: no tokenizer was run.
+
+**Only this person's answers, ever.** Every row is read through
+`feedback.profile_id` and through the owning reading's
+`top_of_minds.profile_id`: a verdict filed by another profile, or filed
+against another profile's line, matches neither. Words leave for the model,
+and are compared by the gate, only while the line's support still stands or
+the person kept it (`personalEntryReadable`, the rule the general verdict
+block already used) and every save in its stored pair is still theirs and
+in memory. Ids used for weighting never leave the process, and the trace
+(`answers` in the publication assessment log) carries counts only.
+**Erasure:** `feedback`, `top_of_minds` and, through them,
+`top_of_mind_entries` and `top_of_mind_entry_signals` cascade from
+`profiles`, as `principles` and `principle_statements` do; nothing this
+reads outlives the profile. Deleting one save does not delete older
+readings' lines or the person's typed corrections. A line stops being sent
+when a save of its stored pair is gone or excluded, or when a cited signal
+stops standing; a typed correction about a line whose signals all still
+stand is still sent. That last case is as it was before this change.
+
+**Not verified.** None of the new instructions has been run against a live
+model; only recorded providers answer them
+(`packages/api/src/lib/person-answers.db.test.ts`,
+`packages/api/src/lib/principle-proposal.db.test.ts`). Every number here is
+a first choice, calibrated on no real person. Whether a writer shown
+before and after pairs actually writes closer to the person is the claim
+the January tests have to settle.
 
 ## The gardener: the standing set, revisited
 
@@ -1934,7 +2072,12 @@ honoured only for a human session that is not a key; the whole-account export
 carries the row marked `proposed`. It still counts where the system counts its
 own writes: the deed limit, and the standing set a new candidate is compared
 against, so the same sentence is neither written twice while it waits nor
-asked again after a no. A refused row survives losing its support, as the
+asked again after a no. Since 2026-12-26 the proposer is shown a refused
+sentence as refused (it used to be listed among the principles the person
+holds), a near-paraphrase of one is matched to it in code before any judge
+call, and a sentence the person rewrote is shown to the proposer beside the
+sentence it replaced (section 6 of the top of mind, "The person's answers").
+A refused row survives losing its support, as the
 memory of the no; an unanswered one is removed like any unsupported machine
 claim. A proposal judged to conflict with a held principle only remembers it
 (`conflicts_with_id`); the pair is marked contested when the person answers,
@@ -2253,6 +2396,19 @@ The authoritative values. Machine-checked against code — see
 | `COLLISION_SAVE_CHARS` | 800 | Characters of each chosen save the lead writer reads |
 | `COLLISION_SAME_SIGNAL_WEIGHT` | 0.6 | Score share of a pair behind one signal, against a pair behind two |
 | `COLLISION_USED_SAVE_WEIGHT` | 0.5 | Score factor for each save of the pair that stood under a recent lead |
+
+### Layer 3 — the person's answers (`packages/api/src/lib/person-answers.ts`)
+
+| Constant | Value | One line |
+|---|---|---|
+| `ANSWER_WINDOW_DAYS` | 30 | How long an answer about a line steers what is chosen and written; after it the answer is still stored |
+| `ANSWER_PROMPT_LINES` | 3 | Corrections, and refused lines, the writer is shown; also refused proposals and rewrites the principle proposer is shown |
+| `ANSWER_GATE_LINES` | 12 | Refused lines the paraphrase gate compares a new entry against |
+| `ANSWER_LINE_CHARS` | 240 | Characters of one line, or one answer, shown to the writer |
+| `SELECTION_REFUSED_LINE_MULTIPLIER` | 0.7 | Selection score factor for a signal that stood under a refused line and under no accepted or corrected one |
+| `COLLISION_REFUSED_SAVE_WEIGHT` | 0.5 | Lead-pair score factor for each save a refused line was written from |
+| `REFUSED_PARAPHRASE_MIN_OVERLAP` | 0.7 | Share of the shorter line's concrete words that must be in the other for a paraphrase |
+| `REFUSED_PARAPHRASE_MIN_SHARED` | 3 | Fewest shared concrete words for a paraphrase |
 
 ### Layer 3 — the reading harness and its gates (`packages/api/src/lib/top-of-mind-harness.ts`, `packages/api/src/lib/top-of-mind-quality.ts`)
 
