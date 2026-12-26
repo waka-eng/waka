@@ -147,7 +147,7 @@ describe("Korean keeps its words whole, and only Korean", () => {
   it("saved sentences in the lists say when they are Korean", () => {
     for (const file of ["components/SavesOverlay.tsx", "components/ConversationsOverlay.tsx"]) {
       const source = readFileSync(resolve(SRC, file), "utf8");
-      const leads = source.match(/<span className="waka-list-lead"[^>]*>/g) ?? [];
+      const leads = source.match(/<span className="waka-list-lead(?: [\w -]+)?"[^>]*>/g) ?? [];
       expect(leads.length, file).toBeGreaterThan(0);
       for (const lead of leads) expect(lead, file).toMatch(/lang=\{textLang\(/);
     }
