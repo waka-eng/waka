@@ -1841,8 +1841,18 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      question the person could only answer by feeling behind. */
   const holdsPrinciples = principles.length > 0;
   const holdsPrinciplesRef = useRef(holdsPrinciples); holdsPrinciplesRef.current = holdsPrinciples;
+  /* NOR A SECOND LINE THAT REPEATS THE FIRST (third whole-flow walk,
+     2026-12-26, "Every single text and design component must earn its
+     place"). With nothing saved the first line asks "What's something that
+     recently inspired you?" and the bar under it is where it is answered.
+     The activity line then said "Any moment staying with you? Save your
+     first one." over a word, "Save a thought", that opens what the bar
+     already is: the same ask twice, and two dots to step between them. With
+     nothing saved there is nothing that happened to speak of, so the ask is
+     the one line, and one line draws no dots. */
+  const nothingSaved = inspirations !== null && inspirations.length + fieldBeyond === 0;
   const promptLines = useMemo<CompanionPrompt[]>(() => ['reading', ...(offersWeek ? ['week' as const] : []),
-    ...(canOfferReview ? ['review' as const] : []), 'activity', ...(holdsPrinciples ? ['principles' as const] : [])], [canOfferReview, offersWeek, holdsPrinciples]);
+    ...(canOfferReview ? ['review' as const] : []), ...(nothingSaved ? [] : ['activity' as const]), ...(holdsPrinciples ? ['principles' as const] : [])], [canOfferReview, offersWeek, holdsPrinciples, nothingSaved]);
   const companionPrompt = promptChoice.scope !== promptScope || !promptLines.includes(promptChoice.kind)
     ? 'reading' : promptChoice.kind;
   promptChoiceRef.current = { scope: promptScope, kind: companionPrompt };
@@ -1884,6 +1894,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      creature at rest is its plain self, and the review is offered by a tap,
      like every other bubble (`companionPrompt` 'review'). */
   useEffect(() => {
+    /* the rise is the sitting's alone; the glasses are also the first ask's (`sit`) */
+    simApiRef.current?.sit(reviewing && !mouthOpen);
     simApiRef.current?.think(reviewing && !mouthOpen);
   }, [reviewing, mouthOpen]);
   /* A candidate whose card is mid-trip, and those whose keep failed while it
@@ -10352,8 +10364,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
               meeting, 2026-11-20: "it's not very intuitive that you have to
               keep tapping on it and it changes the dialog." One dot per
               line a tap steps through, the current one lit, so the next
-              tap reads as the next line before it is pressed. Light only. */}
-          {!backgroundHidden && !mouthOpen && !reviewing && atNowView && homeChromeShown ? (() => {
+              tap reads as the next line before it is pressed. Light only.
+              One line has no next, so it draws no dot (2026-12-26). */}
+          {!backgroundHidden && !mouthOpen && !reviewing && atNowView && homeChromeShown && promptLines.length > 1 ? (() => {
             return (
               <span className="jar-char-lines" data-jar-chrome="1" data-jar-interactive="1">
                 {promptLines.map((kind, index) => <button key={kind} type="button" className="jar-char-line-go"

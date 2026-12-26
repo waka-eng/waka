@@ -77,6 +77,20 @@ it('a tap past the import ask asks for the first save, glasses on, and lights th
   expect(Object.keys(localStorage).some(key => /import/i.test(key)), 'the import ask was answered by a tap').toBe(false);
 });
 
+it('has one thing to say at none, so no dots: the second line asked for the first save again (third walk, 2026-12-26)', async () => {
+  world = await mountWorld(FACTS);
+  await arrive();
+  expect(world.container.querySelectorAll('.jar-char-line-go'), 'dots for a single line').toHaveLength(0);
+  await act(async () => { press().click(); });
+  await wait(DUR.dissolve + 400);
+  expect(said()).toBe('What’s something that recently inspired you?');
+  /* a second tap has nowhere else to go: the same ask, never "Save your first one" */
+  await act(async () => { press().click(); });
+  await wait(DUR.dissolve + 400);
+  expect(said()).toBe('What’s something that recently inspired you?');
+  expect(world.container.querySelectorAll('.jar-char-line-go')).toHaveLength(0);
+});
+
 it('centres the bar at none: the Saves circle gives up its place', async () => {
   world = await mountWorld(FACTS);
   await arrive();
