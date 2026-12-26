@@ -101,6 +101,13 @@ interface Journey {
   /** Sabotage for `--negative`: break the one call this journey rests on. */
   breaks: (ctx: BrowserContext) => Promise<void>;
   run: (page: Page, base: string) => Promise<Outcome>;
+  /**
+   * RETIRED: what this journey walked is no longer in the product, and why.
+   * A retired journey is not run and is neither a pass nor a failure; it is
+   * printed as RETIRED with this reason and counted on its own line, so the
+   * hole in the coverage stays in view. Its body is kept for whoever rebuilds it.
+   */
+  retired?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -149,12 +156,18 @@ const SIGNUP_PASSWORD = "journey-local-password-1";
 async function signUp(page: Page, base: string): Promise<{ email: string; name: string }> {
   const email = `journey-${uniq()}@example.test`;
   const name = "Journey Tester";
-  await page.goto(`${base}/login`, { waitUntil: "domcontentloaded" });
-  await page.click("#login-tab-signup");
-  await page.fill("input[name=email]", email);
-  await page.fill("input[name=password]", SIGNUP_PASSWORD);
-  await page.fill("input[name=name]", name);
-  await page.click("button[type=submit]");
+  /* THE DOOR TODAY (third walk, 2026-12-26; not run, matched to the markup
+     by reading `pages/Login.tsx`). `#login-tab-signup` was a tab pair that
+     went on 2026-11-28, and the name field went with onboarding (the name is
+     written by the PATCH below). Creating an account with a password is
+     `/login?signup=1`: the creature, Google as the one pebble, and email
+     behind the quiet line's first word (`.onb-quiet[aria-expanded]`), which
+     unfolds the same `form.login-form`. */
+  await page.goto(`${base}/login?signup=1`, { waitUntil: "domcontentloaded" });
+  await page.locator('.onb-quiet[aria-expanded="false"]').click({ timeout: 8_000 });
+  await page.fill("form.login-form input[name=email]", email);
+  await page.fill("form.login-form input[name=password]", SIGNUP_PASSWORD);
+  await page.click("form.login-form button[type=submit]");
   await page.waitForTimeout(6_000);
   /* ONBOARDING IS MANDATORY since #464, and a brand-new account lands on
      /onboarding, not the world. Every journey here is about the world, so
@@ -326,22 +339,23 @@ async function countInArchive(page: Page, base: string): Promise<number> {
     /* THE ARCHIVE IS REACHED FROM THE BAR'S "Saved" (2026-11-08): on an
        agent's wall it opens the archive itself; on your own it pulls up the
        Kept sheet, whose "Saves ›" heading is the door to the archive. */
+    /* REPOINTED (third walk, 2026-12-26; not run, matched to the markup by
+       reading `HomeBar.tsx`, `SavesOverlay.tsx` and `ArchiveDays.tsx`).
+       `.waka-home-bar-pull` and the Kept sheet's `.waka-stream-door` are
+       gone: the round button left of the bar (`.waka-home-bar-saves`) opens
+       the saves sheet itself. And the sheet prints no count any more
+       ("states render, numerals never"): `.jar-saved-count` survives only as
+       a screen reader's word in a menu that is handed no items. So what the
+       archive holds is counted the way a person would, by its rows
+       (`[data-save]`). A long archive pages; every journey here keeps a
+       handful. `-1` still means the sheet never opened. */
     if (!(await page.locator(".waka-over").count())) {
-      await page.locator(".waka-home-bar-pull").click();
+      await page.locator(".waka-home-bar-saves").click();
       await page.waitForTimeout(800);
-      if (!(await page.locator(".waka-over").count())) {
-        await page.locator(".waka-stream-door").first().click({ timeout: 8_000 });
-      }
     }
     await page.waitForTimeout(3_000);
-    const read = (await page.evaluate(() => {
-      const el = document.querySelector(".jar-saved-count");
-      if (!el) return -1;
-      /* `(2/3)` under a filter, `(3)` without one. The TOTAL is the claim —
-         how much the archive holds — so the last number is the one read. */
-      const all = [...(el.textContent ?? "").matchAll(/(\d+)/g)].map((m) => Number(m[1]));
-      return all.length === 0 ? -1 : all[all.length - 1]!;
-    })) as number;
+    if (!(await page.locator(".waka-over").count())) return -1;
+    const read = await page.locator(".waka-over [data-save]").count();
     /* ── IT LEAVES BY THE ROW THAT LEAVES, NOT BY ESCAPE ──────────────────
        Escape does NOT close a dock destination — measured with keys only in
        `tools/e2e/by-keyboard.ts`, which also records why: the bar is the way
@@ -872,6 +886,9 @@ const JOURNEYS: Journey[] = [
   {
     id: "agent-ground",
     name: "an agent loads its archive on demand and finds its own memories",
+    retired:
+      "RETIRED 2026-12-26 (third walk). Settings has no Agents page and nothing in packages/web calls createProfile, so an agent cannot be made from the web; " +
+      "`.waka-settings-add` and the creature's form switch (`.jar-char-face`) have no renderer. The count and the reach are walked for a person by `kept` and `find`.",
     breaks: (ctx) =>
       breakRoute(ctx, (p, m) => p === "/api/inspirations" && m === "GET"),
     run: async (page, base) => {
@@ -1273,6 +1290,10 @@ const JOURNEYS: Journey[] = [
   {
     id: "doorway",
     name: "the door you came to open is the biggest thing on the door",
+    retired:
+      "RETIRED 2026-12-26 (third walk). It required the email submit to be the largest control and to come before Google. The founder ruled the opposite " +
+      "(2026-12-06, \"so many buttons. dont make it overwhelming\"): Google is the one lit pebble and email waits behind the quiet line, on sign-in and now on /login?signup=1. " +
+      "`#login-tab-signup` and `.login-card .btn-doorway` as the door's rank have no renderer.",
     /* TWO CLAIMS, BOTH ABOUT THE ONE SCREEN NOBODY CAN SKIP.
 
        RANK (finding 5). Measured on the old build, by area: a 548x48 white
@@ -1695,7 +1716,9 @@ const JOURNEYS: Journey[] = [
       await ctx.addInitScript(() => {
         window.addEventListener("load", () => {
           const style = document.createElement("style");
-          style.textContent = ".jar-char-bubble-act--quiet { pointer-events: none !important; }";
+          /* `.jar-char-bubble-act--quiet` has no renderer; every act in the
+             bubble's foot is `.jar-char-bubble-act` (2026-12-26). */
+          style.textContent = ".jar-char-bubble-act, .waka-action-sheet-group button { pointer-events: none !important; }";
           document.head.appendChild(style);
         });
       });
@@ -1713,11 +1736,15 @@ const JOURNEYS: Journey[] = [
       // Re-enter the reading after the post-save invitation to chat.
       await page.goto(`${base}/`, { waitUntil: "domcontentloaded" });
       const bubble = page.locator(".jar-char-bubble").filter({ has: page.locator(".jar-char-bubble-of") });
-      /* The reading's sentence is its own way in (2026-11-08): it opens the
-         full sheet, whose footer carries Share. Its presence in the bubble
-         is the "a reading is up" signal. */
-      const opener = bubble.locator(".waka-reading-open");
-      const share = page.locator(".waka-reading-full footer").getByRole("button", { name: "Share", exact: true });
+      /* REPOINTED (third walk, 2026-12-26; not run, matched to the markup by
+         reading `ReadingBubbleText.tsx`). The sentence no longer opens a
+         full sheet with Share in its footer (`.waka-reading-open` and
+         `.waka-reading-full footer` have no renderer for a reading at rest).
+         The reading is `.jar-char-bubble-reading`; Share is in the sheet a
+         long press or a context menu raises (`.waka-action-sheet-group`),
+         and "Chat about this" is a word in the bubble's foot. */
+      const opener = bubble.locator(".jar-char-bubble-reading");
+      const share = page.locator(".waka-action-sheet-group").getByRole("button", { name: "Share", exact: true });
       const deadline = Date.now() + 180_000;
       let reviewed = 0;
       while (!(await opener.isVisible()) && Date.now() < deadline) {
@@ -1734,7 +1761,7 @@ const JOURNEYS: Journey[] = [
       if (!(await opener.isVisible())) return { ok: false, detail: `no reading after reviewing ${reviewed} generated patterns` };
       const reading = await opener.innerText();
       if (!reading.trim()) return { ok: false, detail: "the generated reading is empty" };
-      await opener.click({ timeout: 8_000 });
+      await opener.click({ button: "right", timeout: 8_000 });
       await share.click({ timeout: 8_000 });
       await page.locator(".jar-thing-share .jar-share-card img").waitFor({ state: "visible", timeout: 15_000 });
       const shared = await page.locator(".jar-share-inline").inputValue();
@@ -2003,6 +2030,7 @@ async function main(): Promise<number> {
 
   let browser: Browser | undefined;
   const results: Array<{ id: string; ok: boolean; detail: string }> = [];
+  let retired = 0;
   try {
     browser = await launchChromium();
 
@@ -2012,6 +2040,12 @@ async function main(): Promise<number> {
       if (args.negative) await journey.breaks(ctx);
       const page = await ctx.newPage();
 
+      if (journey.retired) {
+        await ctx.close();
+        retired += 1;
+        console.log(`RETIRED ${i + 1}. ${journey.name} — ${journey.retired}`);
+        continue;
+      }
       let outcome: Outcome;
       try {
         outcome = await journey.run(page, args.baseUrl);
@@ -2040,7 +2074,7 @@ async function main(): Promise<number> {
   }
 
   const failed = results.filter((r) => !r.ok).length;
-  console.log(`\n[journeys] ${results.length - failed} passed, ${failed} failed`);
+  console.log(`\n[journeys] ${results.length - failed} passed, ${failed} failed${retired ? `, ${retired} retired (not run: what they walked is gone; see each line above)` : ""}`);
   return failed > 0 ? 1 : 0;
 }
 

@@ -19,7 +19,7 @@
  * Errors and cancellations change the creature's line, never add a banner.
  * Nothing here has an X: the acts are words (Fewer options, Not now).
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { AppleSignInButton, appleErrorMessageKey, appleLoginUrl, appleNeedsVerification } from "../AppleSignIn";
@@ -36,7 +36,7 @@ import { authDoneDestination, openAuthPopup, watchAuthPopups } from "../../lib/a
 import { t, type MessageKey, type SupportedLocale } from "../../lib/locales";
 import { isMobileBuild } from "../../lib/platform";
 import { resolveRedirect } from "../../lib/sign-in-destination";
-import { Fine, QuietLine, Said } from "./Skeleton";
+import { Fine, QuietLine, Said, Unfolding } from "./Skeleton";
 
 
 const CANCELLED = new Set(["oauth_denied", "apple_oauth_denied"]);
@@ -46,16 +46,6 @@ const GOOGLE_VERIFY = new Set(["signup_verification_required", "signup_admission
 function oauthLine(code: string | null): MessageKey | null {
   if (!code) return null;
   return appleErrorMessageKey(code) ?? oauthErrorMessageKey(code);
-}
-
-/** Email and password (and, signing in, a passkey): folded until asked for. */
-/* Once unfolded the fields stay mounted while folded (hidden), so folding
-   never throws away what was typed. The word that unfolds them is one of the
-   quiet line's two (`QuietLine`), and becomes the word that folds them. */
-function Unfolding({ open, children }: { open: boolean; children: ReactNode }): JSX.Element | null {
-  const [ever, setEver] = useState(open);
-  useEffect(() => { if (open) setEver(true); }, [open]);
-  return open || ever ? <div className="onb-unfold" hidden={!open}>{children}</div> : null;
 }
 
 /* ═══ SIGN IN ═══════════════════════════════════════════════════════════ */

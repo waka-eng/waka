@@ -22,7 +22,7 @@
  *
  * Nothing here counts pages: there are too few to count.
  */
-import { Children, Fragment, type ReactNode } from "react";
+import { Children, Fragment, useEffect, useState, type ReactNode } from "react";
 
 import { CreatureSlot } from "./CreatureStage";
 import { SayBubble } from "./SayBubble";
@@ -72,4 +72,14 @@ export function QuietLine({ children }: { children?: ReactNode }): JSX.Element {
 /** The fine print's row, kept when there is none so the pebble never moves. */
 export function Fine({ children }: { children?: ReactNode }): JSX.Element {
   return <div className="onb-fine">{children}</div>;
+}
+
+/** Email and password (and, signing in, a passkey): folded until asked for. */
+/* Once unfolded the fields stay mounted while folded (hidden), so folding
+   never throws away what was typed. The word that unfolds them is one of the
+   quiet line's two (`QuietLine`), and becomes the word that folds them. */
+export function Unfolding({ open, children }: { open: boolean; children: ReactNode }): JSX.Element | null {
+  const [ever, setEver] = useState(open);
+  useEffect(() => { if (open) setEver(true); }, [open]);
+  return open || ever ? <div className="onb-unfold" hidden={!open}>{children}</div> : null;
 }
