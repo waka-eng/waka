@@ -10515,4 +10515,49 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   }
   .waka-over.waka-days-card::before { height: 0; }
 }
+
+/* ═══ "IS THIS YOU?" (founder, 2026-12-26; `PrincipleQuestion`) ═══════════
+   A sentence the system wrote, asked rather than stated: a quiet label, the
+   sentence, and three answers. Yes is the one in full light; Not quite and
+   No stand back (light is the only meaning channel, so the obvious answer is
+   the bright one and nothing is filled). The same block is the creature's
+   bubble on home and the card at the top of the Principles place. */
+.waka-ask { display: flex; flex-direction: column; }
+.waka-ask--card { gap: var(--sp-8); }
+.waka-ask--card .waka-ask-label { font-family: var(--waka-face); font-size: var(--t-ui); color: var(--muted); }
+.waka-ask--card .waka-ask-words {
+  font-family: var(--waka-face); font-size: var(--t-lead); line-height: 1.5; letter-spacing: -0.01em;
+  color: var(--ink); text-wrap: pretty;
+}
+.waka-ask-acts { display: flex; align-items: center; gap: var(--sp-24); margin-top: var(--sp-4); }
+.waka-ask-act {
+  appearance: none; min-height: var(--sp-44); padding: 0; border: 0; background: none; cursor: pointer;
+  font-family: var(--waka-face); font-size: var(--t-body); color: var(--ink); white-space: nowrap;
+}
+.waka-ask-act--quiet { color: var(--muted); }
+.waka-ask-act:hover:not(:disabled), .waka-ask-act:focus-visible { color: var(--ink); }
+.waka-ask-act:disabled { opacity: 0.5; cursor: default; }
+.waka-ask-act:focus-visible { outline: 1px solid var(--ink); outline-offset: var(--sp-4); border-radius: var(--r-paper); }
+.waka-ask-failed { font-family: var(--waka-face); font-size: var(--t-ui); color: var(--muted); }
+.waka-ask-edit {
+  display: block; width: 100%; box-sizing: border-box; resize: none; margin: 0; padding: 0; border: 0;
+  background: none; outline: none; font-family: var(--waka-face); font-size: var(--t-input); line-height: 1.5;
+  color: var(--ink); user-select: text; -webkit-user-select: text;
+  /* A line under the words while they are open: what says this is a field. */
+  padding-bottom: var(--sp-8); border-bottom: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+}
+/* The card it stands in is a held card's own material (`.waka-held-card`),
+   one step apart from the list under it. Its sentence is not a door, so the
+   card does not light up under the pointer. */
+/* The page spaces its blocks by --sp-20; the question stands a card's gap
+   (--sp-12) from the list, as the cards do from each other. */
+.waka-held-ask { max-width: 34rem; margin: 0 auto calc(var(--sp-12) - var(--sp-20)); min-height: 0; height: auto; padding-block: var(--sp-16) var(--sp-12); }
+/* In the bubble: the label over the sentence, both centred as everything the
+   creature says is; the two quiet answers a step softer than the first. */
+.waka-ask--bubble { align-self: stretch; align-items: center; gap: var(--sp-4); }
+.waka-ask--bubble .waka-ask-words { text-align: center; }
+.waka-ask--bubble .waka-ask-edit { color: var(--waka-on-light); text-align: center; min-width: min(60vw, 16rem); }
+.waka-ask--bubble .waka-ask-failed { color: color-mix(in srgb, var(--waka-on-light) 60%, transparent); }
+.waka-ask--bubble .jar-char-bubble-act:not(.jar-char-bubble-act--quiet):not(:disabled) { color: var(--waka-on-light); }
+.jar-char-bubble-act.jar-char-bubble-act--quiet { color: color-mix(in srgb, var(--waka-on-light) 56%, transparent); }
 }
