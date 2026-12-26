@@ -25,11 +25,11 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { currentKeep, endKeep, useHeldAnswersVersion } from "../../lib/onboarding-answers";
 import { useAuth } from "../../lib/auth-context";
 import { t } from "../../lib/locales";
-import { CreatureSlot } from "./CreatureStage";
 import { markIntroSeenBeforeAccount } from "../../lib/onboarding-progress";
 import { readStoredLocale, writeStoredLocale, type SupportedLocale } from "../../lib/locales";
 import { CreatureStage } from "./CreatureStage";
 import { RememberScreen } from "./EntryScreens";
+import { Fine, QuietLine, Said } from "./Skeleton";
 import { OnboardingIntro } from "./OnboardingIntro";
 
 type Phase = { kind: "intro" } | { kind: "account" };
@@ -60,17 +60,22 @@ export function Welcome(): JSX.Element {
   function waiting(): JSX.Element {
     const say = (key: Parameters<typeof t>[1]) => t(locale, key);
     return (
-      <main className="onb">
-        <div className="onb-stage onb-wait">
-          <CreatureSlot size="large" />
-          <p className="onb-hint" role="alert">{say("onboardingKeepFailed")}</p>
-          <button type="button" className="onb-go" disabled={asking} onClick={() => {
-            setAsking(true);
-            void refresh().catch(() => null).finally(() => setAsking(false));
-          }}>{say("worldRetry")}</button>
-          <button type="button" className="onb-go" disabled={asking} onClick={() => {
-            endKeep(); setIntroKey((key) => key + 1); setPhase({ kind: "intro" });
-          }}>{say("onboardingKeepWithout")}</button>
+      /* on the one skeleton, like every page before home (2026-12-26) */
+      <main className="onb onb--lift onb-entry">
+        <div className="onb-stage">
+          <Said sayKey="keep-failed" line={say("onboardingKeepFailed")} lineRole="alert" />
+          <div className="onb-ways">
+            <button type="button" className="onb-peb onb-peb--lit" disabled={asking} onClick={() => {
+              setAsking(true);
+              void refresh().catch(() => null).finally(() => setAsking(false));
+            }}>{say("worldRetry")}</button>
+            <QuietLine>
+              <button type="button" className="onb-quiet" disabled={asking} onClick={() => {
+                endKeep(); setIntroKey((key) => key + 1); setPhase({ kind: "intro" });
+              }}>{say("onboardingKeepWithout")}</button>
+            </QuietLine>
+            <Fine />
+          </div>
         </div>
       </main>
     );

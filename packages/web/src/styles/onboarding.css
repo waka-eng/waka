@@ -221,7 +221,6 @@
 @media (hover: hover) { .onb-choice--field:hover { color: var(--onb-white); } }
 .onb-choice--glyph { flex: none; width: 48px; }
 
-.onb-hint { margin: 0 0 var(--sp-8); font-size: var(--t-ui); line-height: 1.4; color: var(--onb-ink-soft); text-align: center; }
 .onb-error { margin: 0 0 var(--sp-8); font-size: var(--t-ui); line-height: 1.4; color: var(--onb-ink); text-align: center; }
 
 /* THE WORDS GET THE WHOLE WIDTH; mic and Save sit in a slim row under them. */
@@ -391,7 +390,8 @@
 .onb-read-why li { font-family: var(--waka-face); font-size: var(--t-body); line-height: 1.4; padding-left: var(--sp-10); border-left: 2px solid color-mix(in srgb, var(--waka-on-light) 18%, var(--bubble-fill)); text-wrap: pretty; }
 .onb-reveal > .onb-go { margin-bottom: var(--sp-36); }
 
-.onb-wait { align-items: center; justify-content: center; gap: var(--sp-16); }
+/* Waiting before home: the app's three lights where the one act will stand. */
+.onb-wait-lights { justify-content: center; min-height: var(--sp-56); color: var(--onb-ink-soft); }
 
 /* DEV PREVIEW MARK — small, faint, out of the way, but always there. */
 .onb-preview-mark {

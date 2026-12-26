@@ -1848,7 +1848,8 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                 }}>{say('worldOpenRestored')}</button>
                 {restoredOpenFailed ? <span role="alert">{say('worldNoteOpenFailed')}</span> : null}
               </div> : null}
-              {shelfLoadFailed ? <p className="waka-over-status" role="alert">{say('worldDeletedLoadFailed')} <button type="button" onClick={() => void loadShelf()}>{say('worldRetry')}</button></p> : null}
+              {/* only where the person asked for the deleted ones (2026-12-26): it stood on the saves list, over that list's own trouble, as a second sentence with a second Try again */}
+              {shelfLoadFailed && onShelf ? <p className="waka-over-status" role="alert">{say('worldDeletedLoadFailed')} <button type="button" onClick={() => void loadShelf()}>{say('worldRetry')}</button></p> : null}
 
               {shelfOn ? (
                 <div className="waka-list waka-shelf">
@@ -1915,14 +1916,13 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                   <span className="sr-only">{say(searching ? 'worldSearchingInspirations' : "worldInspirationsLoad")}</span>
                 </p>
               ) : (searching ? search.phase : phase) === "failed" ? (
-                <>
-                  <p className="waka-over-status" role="alert">
-                    {say(searching ? 'worldSearchFailed' : "worldInspirationsFail")}
-                  </p>
-                  <button type="button" className="waka-over-retry" onClick={() => searching ? refreshSearch() : void load()}>
-                    {say("worldRetry")}
-                  </button>
-                </>
+                /* ONE WAY TO SAY "TRY AGAIN" ON A SHEET (2026-12-26): the sentence
+                   and its quiet word on one line, as every other trouble on
+                   this sheet and in the chat already says it. The boxed
+                   button under it was this state's alone. */
+                <p className="waka-over-status" role="alert">
+                  {say(searching ? 'worldSearchFailed' : "worldInspirationsFail")} <button type="button" onClick={() => searching ? refreshSearch() : void load()}>{say("worldRetry")}</button>
+                </p>
               ) : !searching && rows.length === 0 ? (
                 <>
                   <p className="waka-over-status">{say("worldInspirationsEmpty")}</p>

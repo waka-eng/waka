@@ -180,7 +180,9 @@ export function ConversationPanel(props:ConversationPanelProps){
   const [journal,setJournal]=useState<{identity:string;key:string}|null>(null),[journalFailed,setJournalFailed]=useState(false);
   useEffect(()=>{let active=true;setJournalFailed(false);if(!props.id&&selection)void openingJournal(selection).then(key=>{if(active)setJournal({identity,key});},()=>{if(active)setJournalFailed(true);});return()=>{active=false;};},[props.scope.accountId,props.scope.profileId,props.id,identity]);
   if(!props.id&&selection&&journal?.identity!==identity)return <section className="chat-page" data-paper="1" aria-busy="true"><div className="chat-main">
-    <p className="chat-notice" role="status">{t(props.locale,journalFailed?'worldConversationOpeningUnavailable':'worldChatLoading')}</p>
+    {/* waiting is the app's three lights, where the answer will land (2026-12-26) */}
+    {journalFailed?<p className="chat-notice" role="status">{t(props.locale,'worldConversationOpeningUnavailable')}</p>
+      :<div className="chat-waiting chat-waiting--open" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{t(props.locale,'worldChatLoading')}</span></div>}
     {/* Its way out while the opening is read, or when it cannot be. */}
     {props.onClose?<footer className="chat-composer"><ChatBar locale={props.locale} onBack={props.onClose}/></footer>:null}</div></section>;
   const key=props.id??(selection?journal!.key:`new:${props.initialPrincipleId??'general'}`);
@@ -915,7 +917,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             side of the page. It belongs next to the sentence that says the
             conversation is gone. */}
         {id&&!conversation&&!draft?.pending?<button type="button" disabled={busy} onClick={()=>onChoose(null)}>{say('worldConversationNew')}</button>:null}</div>:null}
-      {loading?<p className="chat-notice" role="status">{say('worldChatLoading')}</p>:null}
+      {loading?<div className="chat-waiting chat-waiting--open" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{say('worldChatLoading')}</span></div>:null}
       {focusFailed?<p className="chat-notice" role="alert">{say('worldPrincipleUnavailable')} <button type="button" onClick={()=>onChoose(null)}>{say('worldConversationNew')}</button></p>:null}
       {subjectText?<header className="chat-subject" aria-label={say('worldConversationStartingFrom')}>
         <p className="chat-subject-line">{subjectText}</p>

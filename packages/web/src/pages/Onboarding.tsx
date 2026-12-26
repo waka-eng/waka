@@ -53,8 +53,7 @@ import type { FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { fetchInspirationSnapshot } from "../lib/api";
-import { Companion } from "../components/Companion";
-import { CreatureStage } from "../components/onboarding/CreatureStage";
+import { CreatureSlot, CreatureStage } from "../components/onboarding/CreatureStage";
 import { Fine, QuietLine, Said } from "../components/onboarding/Skeleton";
 import { pendingShare, renewShare } from "../components/ShareArrival";
 import { OnboardingIntro } from "../components/onboarding/OnboardingIntro";
@@ -261,37 +260,50 @@ export default function OnboardingPage(): JSX.Element {
   if (phase.kind === "intro") {
     return <OnboardingIntro locale={locale} onDone={() => { if (!preview) writeOnboardingMarker(accountId, { introSeen: true }); setPhase({ kind: "done" }); }} />;
   }
+  /* ═══ WAITING AND TROUBLE STAND ON THE ONE SKELETON (2026-12-26) ═════════
+     Found on the whole-flow walk, with this beside the name page: a smaller
+     creature at another height, a grey line under it, and up to three bare
+     words of equal weight. Founder: "Every single text and design component
+     must earn its place"; "consistent across entire experience". So the
+     creature says it in its bubble where it says everything else, the first
+     way out is the one solid act, and the others are the quiet line. While
+     it only waits there is nothing to press and nothing to read. */
+  const trouble = phase.kind === "done" && leaveError && !leaving ? leaveError
+    : phase.kind === "unreachable" ? say("onboardingLoadFailed")
+    : phase.kind === "keepFailed" ? say("onboardingKeepFailed")
+    : phase.kind === "keeping" && keepSlow ? say("onboardingKeeping") : null;
+  const leaveFailed = phase.kind === "done" && Boolean(leaveError) && !leaving;
   return (
-    <main className="onb">
-      <div className="onb-stage onb-wait">
-        <Companion size={88} />
-        {phase.kind === "done" && leaveError && !leaving ? (
-          <>
-            <p className="onb-hint" role="alert">{leaveError}</p>
-            <button type="button" className="onb-go" onClick={() => { void finish(safeRedirect(state?.from)); }}>{say("worldRetry")}</button>
-          </>
-        ) : phase.kind === "unreachable" || phase.kind === "keepFailed" || (phase.kind === "keeping" && keepSlow) ? (
-          <>
-            <p className="onb-hint" role="alert">{say(phase.kind === "unreachable" ? "onboardingLoadFailed" : phase.kind === "keeping" ? "onboardingKeeping" : "onboardingKeepFailed")}</p>
-            <button type="button" className="onb-go" onClick={() => setAttempt((value) => value + 1)}>{say("worldRetry")}</button>
+    <main className="onb onb--lift onb-entry">
+      <div className="onb-stage">
+        {trouble
+          ? <Said sayKey={`wait-${phase.kind}`} line={trouble} lineRole="alert" titleId="onboarding-title" />
+          : <div className="onb-entry-top"><div className="onb-entry-say" />{phase.kind === "keeping" ? <p className="sr-only" role="status">{say("onboardingKeeping")}</p> : null}<div className="onb-tail-gap" /><CreatureSlot size="large" /></div>}
+        <div className="onb-ways">
+          {!trouble && phase.kind === "keeping" ? <span className="chat-thinking-dots onb-wait-lights" aria-hidden="true"><i /><i /><i /></span> : null}
+          {trouble ? (
+            <button type="button" className="onb-peb onb-peb--lit" onClick={() => { if (leaveFailed) void finish(safeRedirect(state?.from)); else setAttempt((value) => value + 1); }}>{say("worldRetry")}</button>
+          ) : null}
+          <QuietLine>
             {/* NEVER STUCK: the answers can be let go (an account that already
                 existed then goes home; a new one carries on with onboarding),
                 or the person can leave. */}
-            {phase.kind !== "unreachable" ? (
-              <>
-                <button type="button" className="onb-go" onClick={() => {
-                  /* stop the upload in flight first (every request carries
-                     its signal), then let the answers go */
-                  skipHeld.current = true;
-                  uploadAbort.current?.abort();
-                  discardHeldAnswers();
-                  if (account?.onboardingCompletedAt) leaveHome(); else setAttempt((value) => value + 1);
-                }}>{say("onboardingKeepWithout")}</button>
-                <button type="button" className="onb-go" onClick={() => { void logout(); }}>{say("signOut")}</button>
-              </>
+            {trouble && !leaveFailed && phase.kind !== "unreachable" ? (
+              <button type="button" className="onb-quiet" onClick={() => {
+                /* stop the upload in flight first (every request carries
+                   its signal), then let the answers go */
+                skipHeld.current = true;
+                uploadAbort.current?.abort();
+                discardHeldAnswers();
+                if (account?.onboardingCompletedAt) leaveHome(); else setAttempt((value) => value + 1);
+              }}>{say("onboardingKeepWithout")}</button>
             ) : null}
-          </>
-        ) : phase.kind === "keeping" ? <p className="onb-hint" role="status">{say("onboardingKeeping")}</p> : null}
+            {trouble && !leaveFailed && phase.kind !== "unreachable" ? (
+              <button type="button" className="onb-quiet" onClick={() => { void logout(); }}>{say("signOut")}</button>
+            ) : null}
+          </QuietLine>
+          <Fine />
+        </div>
       </div>
     </main>
   );

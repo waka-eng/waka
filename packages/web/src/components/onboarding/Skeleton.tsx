@@ -28,10 +28,12 @@ import { CreatureSlot } from "./CreatureStage";
 import { SayBubble } from "./SayBubble";
 
 /** The creature and the one thing it says. */
-export function Said({ line, lineLang, note, sayKey, titleId, noteRole = "status" }: {
+export function Said({ line, lineLang, lineRole, note, sayKey, titleId, noteRole = "status" }: {
   line: string;
   /** the language of the line when it is a name somebody else wrote */
   lineLang?: string;
+  /** when the line itself is the news (something could not be done), it is announced */
+  lineRole?: "alert";
   note?: string | null;
   /** What it is saying: a change of this is a change of words, and of size. */
   sayKey: string;
@@ -42,7 +44,7 @@ export function Said({ line, lineLang, note, sayKey, titleId, noteRole = "status
     <div className="onb-entry-top">
       <div className="onb-entry-say">
         <SayBubble say={sayKey} className="onb-entry-bubble">
-          <h1 id={titleId} lang={lineLang}>{line}</h1>
+          <h1 id={titleId} lang={lineLang}>{lineRole ? <span role={lineRole}>{line}</span> : line}</h1>
           {note ? <p className="onb-say-note" role={noteRole}>{note}</p> : null}
         </SayBubble>
       </div>
