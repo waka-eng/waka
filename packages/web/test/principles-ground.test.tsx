@@ -19,6 +19,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PrinciplesGround } from "../src/components/PrinciplesGround";
 import { PrinciplesOverlay } from "../src/components/PrinciplesOverlay";
 import { createFeedback, disputePrinciple, fetchPrincipleStatus, fetchPrinciples, fetchSignals, listClaims, type ApiPrinciple, type ApiSignal } from "../src/lib/api";
+import { CREATURE_PRESENT } from "../src/character/sizes";
 
 vi.mock("../src/lib/api", async (original) => ({
   ...await original<typeof import("../src/lib/api")>(),
@@ -294,13 +295,14 @@ it("holds only the top three, and the creature, not a title, says these are your
   expect(host.querySelector(".waka-held-hero .waka-held-says"), "the explaining bubble came back").toBeNull();
   expect(host.querySelector(".waka-held-hero [data-crossing-target]")).not.toBeNull();
   /* NO TITLE (founder: "remove your principles text at the top"). The way
-     home is the star at the left edge (2026-11-26: "remove < and bring back
-     the star"). */
+     home is the one "<" on the bar line, as on every page (2026-12-26, the
+     second whole-flow walk; REPLACES 2026-11-26, "remove < and bring back
+     the star"). No header row comes back with it: only the foot. */
   expect(host.querySelector(".waka-over-title"), "the large title came back").toBeNull();
   expect(host.querySelector(".waka-over .waka-surface-head"), "a header row came back inside the page").toBeNull();
   expect(host.querySelector(".waka-over")?.getAttribute("aria-label")).toBe("Principles");
-  expect(document.querySelector(".waka-principles-back"), "the \"<\" came back").toBeNull();
-  expect(document.querySelector(".waka-principles-spark--home")?.getAttribute("aria-label")).toBe("Home");
+  expect(document.querySelector(".waka-principles-spark--home"), "the star came back as a second way home").toBeNull();
+  expect(document.querySelector(".waka-page--timeless > .waka-surface-foot .waka-surface-back")?.textContent).toBe("Home");
   expect(host.querySelector(".waka-over-what"), "the one-visit line is gone").toBeNull();
 });
 
@@ -387,47 +389,49 @@ it('names the creature over the ground for the creature', async () => {
   expect(document.getElementById(being!.getAttribute('aria-describedby')!)?.textContent).toBe('Light up WAKA');
 });
 
-/* THE STAR STANDS IN THE CREATURE'S ROW, AND THE CARDS ARE CENTRED UNDER IT
-   (App Store capture, 2026-11-29: the cards sat right of centre, the star at
-   the left beside the third card). It is laid out in the creature's row, not
-   fixed on the window, so scrolling the column carries it with the creature
-   and never sets it over a card; the column keeps no lane for it. */
-it("stands the home star in the creature's row, never fixed over the cards", async () => {
+/* THE WAY HOME IS THE ONE "<", IN THE ONE PLACE, ON ALL THREE STATES OF THIS
+   PAGE (the second whole-flow walk, 2026-12-26: "Placement should also
+   optimize for simplicity and beauty and consistent across entire
+   experience"). REPLACES the star in the creature's row (2026-11-19, "there
+   should be the same star on the left to go back"; 2026-11-26, "remove < and
+   bring back the star"; its row placement of 2026-11-29). It stands beside
+   the page's column, never inside it: the column fades and clips at its own
+   edge, and a foot inside it was masked away (pictured). What the star's
+   tests protected stays held: the cards' column keeps no lane for a mark. */
+const wayHome = () => document.querySelector<HTMLElement>(".waka-page--timeless > .waka-surface-foot > .waka-bar-line > .waka-surface-back");
+it("leaves by the one chevron on the bar line, and stands the creature at its present size", async () => {
   vi.mocked(fetchPrinciples).mockResolvedValue([PRINCIPLE]);
+  let closed = 0;
   await act(async () => root.render(
-    <PrinciplesOverlay locale="en-US" profileId={PROFILE} title="Principles" onClose={() => {}} onOpen={() => {}} />,
+    <PrinciplesOverlay locale="en-US" profileId={PROFILE} title="Principles" onClose={() => { closed += 1; }} onOpen={() => {}} />,
   ));
-  const star = document.querySelector<HTMLElement>(".waka-principles-spark--home");
-  const row = star?.closest<HTMLElement>(".waka-held-hero");
-  expect(row, "the star is not in the creature's row").not.toBeNull();
-  expect(row!.querySelector(".waka-ground-being"), "the row the star is in has no creature").not.toBeNull();
-  expect(star!.closest(".waka-held"), "the star is among the cards").toBeNull();
-  /* The row's own measures place it: the body's box and its drawn box. */
-  expect(row!.style.getPropertyValue("--being")).toBe("90px");
-  expect(row!.style.getPropertyValue("--being-box")).toBe("368px");
+  expect(wayHome()?.textContent).toBe("Home");
+  expect(wayHome()!.closest(".waka-over"), "the way home is inside the column that clips it").toBeNull();
+  await act(async () => wayHome()!.click());
+  expect(closed).toBe(1);
+  const row = document.querySelector<HTMLElement>(".waka-held-hero");
+  expect(row!.querySelector(".waka-ground-being")?.getAttribute("data-crossing-target")).toBe(String(CREATURE_PRESENT));
+  expect(row!.style.getPropertyValue("--being")).toBe(`${CREATURE_PRESENT + 2}px`);
   const { readFileSync } = await import("node:fs");
   const { dirname, resolve } = await import("node:path");
   const { fileURLToPath } = await import("node:url");
   const claims = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../src/styles/claims.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  const rule = claims.match(/\.waka-principles-spark--home\s*\{([^}]*)\}/)?.[1] ?? "";
-  expect(rule, "the star is fixed on the window again").toMatch(/position:\s*absolute/);
-  expect(rule).not.toMatch(/position:\s*fixed/);
-  expect(claims, "the cards' column keeps a lane for the star again").not.toMatch(/\.waka-page\.waka-page--timeless \.waka-over\s*\{[^}]*padding-inline/);
+  expect(claims, "the star's rule came back").not.toMatch(/\.waka-principles-spark--home/);
+  expect(claims, "the cards' column keeps a lane for a mark again").not.toMatch(/\.waka-page\.waka-page--timeless \.waka-over\s*\{[^}]*padding-inline/);
 });
 
-it("heads a page with no creature yet with the star, so the way home is there", async () => {
+it("keeps the way home on a page with no creature yet", async () => {
   vi.mocked(fetchPrinciples).mockRejectedValue(new Error("down"));
   await act(async () => root.render(
     <PrinciplesOverlay locale="en-US" profileId={PROFILE} title="Principles" onClose={() => {}} onOpen={() => {}} />,
   ));
-  expect(document.querySelector(".waka-principles-home-row > .waka-principles-spark--home")?.getAttribute("aria-label")).toBe("Home");
+  expect(wayHome()?.textContent).toBe("Home");
 });
 
-/* HOME'S STAR MIRRORS THIS ONE (founder, 2026-11-30: "I like how the star is
-   near the creature here, let's do the same for the main page"). This star
-   stands at its column's left edge; home's stands with its right edge on the
-   mirror of that line, from the same measure, so the two are the same
-   distance from the creature at every width, never a number of its own. */
+/* HOME'S STAR STANDS NEAR THE CREATURE (founder, 2026-11-30: "I like how the
+   star is near the creature here, let's do the same for the main page"). It
+   mirrored a star this page wore at its column's left edge until 2026-12-26;
+   home's still stands on that line's mirror, from the same measure. */
 it("stands home's star as far right of the creature as this one stands left", async () => {
   const { readFileSync } = await import("node:fs");
   const { dirname, resolve } = await import("node:path");
@@ -488,15 +492,14 @@ it("stands home's star as far right of the creature as this one stands left", as
   expect(document.querySelector(".waka-over.waka-over--principles"), "Principles' column lost the class its fallback hangs on").not.toBeNull();
 });
 
-it("stands the star in the empty page's row too, the column's row and not the creature's light", async () => {
+it("keeps the way home on the empty page too, in the same place", async () => {
   vi.mocked(fetchPrinciples).mockResolvedValue([]);
   vi.mocked(fetchSignals).mockResolvedValue([]);
   await act(async () => root.render(
     <PrinciplesOverlay locale="en-US" profileId={PROFILE} title="Principles" onClose={() => {}} onOpen={() => {}} onNewSave={() => {}} />,
   ));
-  const star = document.querySelector<HTMLElement>(".waka-principles-spark--home");
-  const row = star?.closest<HTMLElement>(".waka-ground-hero");
-  expect(row, "the star is not in the empty page's creature row").not.toBeNull();
-  expect(row!.parentElement?.classList.contains("waka-ground"), "the row left the ground").toBe(true);
-  expect(row!.querySelector(".waka-ground-being")).not.toBeNull();
+  expect(wayHome()?.textContent).toBe("Home");
+  const row = document.querySelector<HTMLElement>(".waka-ground > .waka-ground-hero");
+  expect(row, "the creature's row left the ground").not.toBeNull();
+  expect(row!.querySelector(".waka-ground-being")?.getAttribute("data-crossing-target")).toBe(String(CREATURE_PRESENT));
 });

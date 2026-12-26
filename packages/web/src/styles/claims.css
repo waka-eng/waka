@@ -2275,8 +2275,8 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-moment-note-quiet { margin: 0; color: var(--muted); font-size: var(--t-ui); }
 .waka-back-to-you { display: grid; gap: var(--sp-40); }
 /* The creature's light is drawn wider than its body: the box is the body's. */
-.waka-week-body { position: relative; width: 132px; height: 132px; }
-.waka-back-being { position: relative; justify-self: center; width: 104px; height: 104px; margin-block: var(--sp-24) 0; }
+.waka-week-body { position: relative; width: var(--creature-present); height: var(--creature-present); }
+.waka-back-being { position: relative; justify-self: center; width: var(--creature-present); height: var(--creature-present); margin-block: var(--sp-24) 0; }
 .waka-week-body > *, .waka-back-being > * { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
 .waka-back-reading { display: grid; gap: var(--sp-12); }
 .waka-back-reading-line { margin: 0; color: var(--moon-warm); font-size: var(--t-reading); line-height: 1.45; text-wrap: balance; }
@@ -2417,7 +2417,7 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
   pointer-events: none;
 }
 
-.waka-page--timeless > :not(.waka-timeless, .waka-crossing-being) {
+.waka-page--timeless > :not(.waka-timeless, .waka-crossing-being, .waka-surface-foot) {
   position: relative;
   z-index: 1;
 }
@@ -2509,7 +2509,7 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
   /* Tighter under the bubble than the box's own math, to match the home
      screen's gap (founder, 2026-10-15: "the spacing between the character
      and the speech bubble is too high. I prefer the amount ... used here"). */
-  margin-block: calc(var(--being, 106px) * -1.32 - var(--sp-24)) calc(var(--being, 106px) * -1.22);
+  margin-block: calc(var(--being, calc(var(--creature-present) + 2px)) * -1.32 - var(--sp-24)) calc(var(--being, calc(var(--creature-present) + 2px)) * -1.22);
   /* LIGHT TAKES NO PRESS, AND THIS BOX IS MOSTLY LIGHT. It is the aura's
      four-body square, and the margins above slide the first card up into
      it — so it sat over that card's top and swallowed every click on it
@@ -8582,9 +8582,9 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
 .waka-week-picture .waka-reveal-statement { font-size: var(--t-reveal); color: var(--moon-warm); text-wrap: balance; }
 /* THE CREATURE UNDER THE WORDS, NEVER ON THEM ("so ugly", 2026-12-19: a long
    line ran down into a creature pinned at 520). It sits in the column after
-   the words: centred near 520 (693 - 120 - 104/2) while the words are short,
+   the words: centred near 513 (693 - 120 - 120/2) while the words are short,
    pushed down by them when they are not. `week-artifact.ts` does the same. */
-.waka-week-being { order: 1; flex: none; position: relative; width: 104px; height: 104px; margin-top: auto; margin-bottom: calc(var(--sp-96) + var(--sp-24)); }
+.waka-week-being { order: 1; flex: none; position: relative; width: var(--creature-present); height: var(--creature-present); margin-top: auto; margin-bottom: calc(var(--sp-96) + var(--sp-24)); }
 /* The creature's box is its body; its light spills past it, so it is drawn
    from the middle and takes no room in the column. */
 .waka-week-being > * { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
@@ -9558,16 +9558,15 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    choosing "8. Star with sparkles", then "i like star without the dots"; a
    cut asterisk the day before, a four-point spark from 2026-11-12) ═══ A
    plump star of the creature's light on the creature's own line
-   (`--jar-char-mid`, the same value the creature's press sits on). The same
-   mark sits on Principles' left and walks home. The 44px press holds the
+   (`--jar-char-mid`, the same value the creature's press sits on). The 44px press holds the
    whole mark, so the mark is what takes the tap.
 
    BESIDE THE CREATURE, AS PRINCIPLES' IS (founder, 2026-11-30, of
    Principles: "I like how the star is near the creature here, let's do the
    same for the main page"). It stood at the window's right edge, which on a
-   desk is 600px from the creature. Principles' star stands at its column's
-   left edge (`.waka-principles-spark--home`), so this one stands with its
-   right edge on the mirror of that line: the creature's middle (the
+   desk is 600px from the creature. Principles' star stood at its column's
+   left edge until 2026-12-26 (it leaves by the one "<" now), and this one
+   stands with its right edge on the mirror of that line: the creature's middle (the
    window's, as `.jar-char-press` is) plus half the column's inner width.
    Read from the edge, that is where the column lands in the page: the
    page's gutter, half of what the measure leaves of the page between its
@@ -9590,21 +9589,9 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   border: 0; border-radius: 50%; background: none; color: var(--jar-live);
   cursor: pointer; pointer-events: auto;
 }
-/* Principles' mark walks home (founder, 2026-11-19: "there should be the
-   same star on the left to go back"). IN THE CREATURE'S ROW, BY LAYOUT
-   (2026-11-29): at the row's left, level with the creature's body. The row
-   is the last thing the body sits in, so the body's middle is measured from
-   the row's foot: half its light's box (`--being-box`), less the 1.22 bodies
-   the body's own bottom margin pulls under the row (`.waka-ground-being`).
-   It scrolls with the creature and is never over a card. */
-.waka-principles-spark--home {
-  position: absolute; z-index: 2; top: auto; right: auto; left: 0;
-  bottom: calc(var(--being-box, 0px) / 2 - var(--being, 0px) * 1.22);
-  transform: translateY(50%);
-}
-/* With no creature yet (loading, a failed load) it heads the page alone. */
-.waka-principles-home-row { display: flex; min-height: var(--waka-corner); }
-.waka-principles-home-row > .waka-principles-spark--home { position: static; transform: none; }
+/* Principles no longer wears the mark to walk home: it leaves by the one
+   "<" on the bar line, as every page does (2026-12-26, `PrinciplesOverlay`).
+   The star is home's alone, the door to Principles. */
 /* The mark and its glow. The glow is light drawn once, a soft disc behind
    the mark; only its opacity moves. The box takes no presses; the press is
    the button. */

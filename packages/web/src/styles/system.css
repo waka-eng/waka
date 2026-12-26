@@ -218,6 +218,11 @@
   --save-card-pad: var(--sp-8) var(--sp-10);
   --save-card-fill: color-mix(in srgb, currentColor 8%, transparent);
   --save-card-fill-lit: color-mix(in srgb, currentColor 12%, transparent);
+  /* THE CREATURE'S TWO SIZES, for a stylesheet that makes room for it. The
+     rule and the numbers are `character/sizes.ts`; `creature-sizes.test.ts`
+     holds the two files to each other. */
+  --creature-present: 120px;
+  --creature-mark: 60px;
   --t-chat: 18px;
   --chat-bubble-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 10px 28px rgba(0, 0, 0, 0.32);
   /**

@@ -100,8 +100,8 @@
   left: 0;
   top: 0;
   z-index: 2;
-  width: 116px;
-  height: 86px;
+  width: 140px;
+  height: 104px;
   pointer-events: none;
   will-change: transform;
 }
@@ -491,9 +491,22 @@
    under it, so only a press ever moves the pebble. */
 .onb {
   --onb-act: 320px;
-  /* the floor the bubble stands on, from the top of the column: taller
-     phones give the creature more sky, short ones none */
-  --onb-say-floor: calc(132px + clamp(0px, (100dvh - 640px) * 0.5, 120px));
+  /* THE FLOOR THE BUBBLE STANDS ON PUTS THE CREATURE WHERE HOME HAS IT
+     (2026-12-26, the second whole-flow walk). Home stands the creature at
+     the middle of the window (`companion.y` in `canvas/simulation.ts`). This
+     floor was 132px plus half of what the window had over 640, which at
+     390x760 stood the creature's middle at 313 where home's is 380: signing
+     in or finishing first run, the creature dropped 67px with nobody
+     touching it (Law 6). The floor is now what is left above the middle:
+     half the window, less the column's top padding (56), the tail's gap
+     (22) and half the creature's slot (52). MEASURED after, 390x760: the
+     slot's middle at 380 on sign-in, first run and the name, and 380 on
+     home. On a window under 632 tall home stops at 316 (its bubble's least
+     room, `POSTER_SLOT_SHORT`) and this page does not follow it there: at
+     496x578 it stands at 289, because the name's field and the pebble need
+     those 27px to stay on the screen. The 96px least is a window too short
+     for a bubble at all. */
+  --onb-say-floor: max(96px, calc(50dvh - 130px - env(safe-area-inset-top)));
 }
 .onb-entry .onb-stage { padding: calc(var(--sp-56) + env(safe-area-inset-top)) var(--sp-28) calc(var(--sp-20) + env(safe-area-inset-bottom)); }
 .onb-entry-top { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; padding-bottom: var(--sp-24); }

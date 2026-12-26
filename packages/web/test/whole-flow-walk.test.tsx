@@ -36,9 +36,11 @@ it('waits with three lights and no word, at the size the creature has on home', 
   expect(host.querySelectorAll('.chat-thinking-dots i')).toHaveLength(3);
   expect(host.textContent?.trim(), 'a word is printed while home loads').toBe('');
   expect(host.querySelector('[role="status"]')?.getAttribute('aria-label'), 'the wait has no name for a screen reader').toBeTruthy();
-  const home = /const CHAR_SIZE = (\d+);/.exec(source('canvas/simulation.ts'))?.[1];
-  const here = /const CREATURE = (\d+);/.exec(source('components/LoadingHome.tsx'))?.[1];
-  expect(here, 'the loading creature is not the size home draws it').toBe(home);
+  /* Both read the one present size now (`character/sizes.ts`, the second
+     walk, 2026-12-26); the two regexes this compared matched nothing once
+     neither file held a numeral, and two nothings are equal. */
+  expect(source('canvas/simulation.ts'), 'home no longer draws the present size').toContain('const CHAR_SIZE = CREATURE_PRESENT;');
+  expect(source('components/LoadingHome.tsx'), 'the loading creature is not the size home draws it').toContain('const CREATURE = CREATURE_PRESENT;');
   await done();
 });
 

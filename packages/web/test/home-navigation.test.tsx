@@ -331,7 +331,7 @@ it('keeps a one-press way out of the sky and of the ground on your own wall',asy
   expect(caret('.waka-surface-back'),'the sky on your own wall must offer the way down').not.toBeNull();
   await act(async()=>caret('.waka-surface-back')!.click());await settle();
   expect(location.search).toContain('open=principles');
-  await act(async()=>document.querySelector<HTMLButtonElement>('.waka-principles-spark--home')!.click());await settle();
+  await act(async()=>document.querySelector<HTMLButtonElement>('.waka-page--timeless > .waka-surface-foot .waka-surface-back')!.click());await settle();
   expect(location.pathname+location.search).toBe('/');
   await navigate(-1);expect(location.search).toContain('view=sky');
   world.unmount();
@@ -903,12 +903,15 @@ it('leaves Principles by Escape, and by its labelled Back in one visible press',
   await key(world.container.querySelector('.waka-over[data-jar-surface]')!, 'Escape');
   expect(open(), 'Escape no longer closes Principles').toBeNull();
 
-  /* Its visible way out is the star at its left edge (founder, 2026-11-26,
-     after trying a "<": "remove < and bring back the star"). */
+  /* Its visible way out is the one "<" on the bar line, where every page
+     has it (the second whole-flow walk, 2026-12-26: "Placement should also
+     optimize for simplicity and beauty and consistent across entire
+     experience"). REPLACES the star at its left edge (2026-11-26, "remove <
+     and bring back the star"): the star is home's alone now, the door here. */
   await key(document.body, 'ArrowRight'); expect(open()).toBe('principles');
-  expect(document.querySelector('.waka-principles-back'), 'the "<" came back').toBeNull();
-  const back = document.querySelector<HTMLButtonElement>('.waka-principles-spark--home');
-  expect(back?.getAttribute('aria-label'), 'Principles has no visible way home').toBe('Home');
+  expect(document.querySelector('.waka-principles-spark--home'), 'the star came back as a second way home').toBeNull();
+  const back = document.querySelector<HTMLButtonElement>('.waka-page--timeless > .waka-surface-foot > .waka-bar-line > .waka-surface-back');
+  expect(back?.textContent, 'Principles has no visible way home').toBe('Home');
   await act(async () => back!.click()); await settle();
   expect(open(), 'Back on Principles left Principles in place').toBeNull();
   expect(homeBarShape(world.container)).toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
@@ -1263,11 +1266,11 @@ it('steps a saved note back to its list by the Back in its bar, then the list ho
 
 
 /* A STAR AT THE CREATURE'S RIGHT (founder, 2026-11-12; beside the creature
-   since 2026-11-30, as Principles' is at its left): home says Principles lie
+   since 2026-11-30; Principles wore one at its left until 2026-12-26): home says Principles lie
    to the right with one small light, level with the creature; a press goes
    there. It stands on home, always, even before a first principle (founder,
    2026-11-19: "yes always shown"). Its place is pinned in
-   `principles-ground.test.tsx`, beside the star it mirrors. */
+   `principles-ground.test.tsx`. */
 it("shows a star at the creature's right on home that walks to Principles", async () => {
   world = await mountWorld(FACTS, { routerTools: <RouterTools/> }); await settle();
   const spark = world.container.querySelector<HTMLButtonElement>('.waka-principles-spark');

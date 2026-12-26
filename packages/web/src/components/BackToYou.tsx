@@ -29,6 +29,7 @@ import { textLang } from "../lib/text-lang";
 import { BreathWords } from "./BreathWords";
 import { Companion } from "./Companion";
 import { SaveBecame } from "./SaveBecame";
+import { CREATURE_PRESENT } from "../character/sizes";
 
 type Ask = "idle" | "reading" | "too_few" | "unavailable";
 
@@ -96,7 +97,7 @@ export function BackToYou({ scope, locale, lastSaveId, cohortId, readNow = false
 
   return (
     <div className="waka-back-to-you" data-back-to-you>
-      <div className="waka-back-being"><Companion size={104} glasses={ask === "reading"} thinking={ask === "reading"} flareKey={arrived?.nth ?? 0} /></div>
+      <div className="waka-back-being"><Companion size={CREATURE_PRESENT} glasses={ask === "reading"} thinking={ask === "reading"} flareKey={arrived?.nth ?? 0} /></div>
       {lastSaveId ? <SaveBecame id={lastSaveId} profileId={scope.profileId} locale={locale} follow asks={!tonight || Boolean(tonight.verdict)} /> : null}
       {tonight ? (
         <section className="waka-back-reading" data-tonight aria-label={say("backTonightLabel")}>

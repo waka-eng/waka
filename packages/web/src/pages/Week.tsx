@@ -51,6 +51,7 @@ import { keyboardUp, usePageFollowsKeyboard } from "../lib/use-page-follows-keyb
 import { timeIn } from "../lib/words";
 import { momentAt, nextMoment } from "../lib/week-moment";
 import { enqueueWeekSaves, flushWeekOutbox, splitWeekPress, weekOutboxWaiting } from "../lib/week-outbox";
+import { CREATURE_PRESENT } from "../character/sizes";
 
 type Seat = { kind: "asking" } | { kind: "away" }
   | { kind: "in"; cohortId: string; timezone: string; moments: ApiCohortMoment[]; /** the talk on as the page opened, whose note takes the caret */ landsIn: string | null };
@@ -279,7 +280,7 @@ export default function Week() {
         ) : null}
         {moment && scope
           ? <MomentNote key={moment.id} scope={scope} momentId={moment.id} locale={locale} focus={moment.id === seat.landsIn} inCohort={inCohort} beside={toggle} />
-          : <div className="waka-week-still"><div className="waka-week-body"><Companion size={132} flareKey={saved?.at ?? 0} /></div></div>}
+          : <div className="waka-week-still"><div className="waka-week-body"><Companion size={CREATURE_PRESENT} flareKey={saved?.at ?? 0} /></div></div>}
         {saved ? (
           <section className="waka-week-said" data-saved>
             {/* the line itself says it is saved; heard, it is still said */}
