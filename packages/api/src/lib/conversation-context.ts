@@ -79,7 +79,8 @@ export async function readConversationContext(db:Reader,profileId:string,questio
       const echo=ids.some(id=>older.has(id))?undefined:pool.find(id=>older.has(id));
       if(echo){if(ids.length>=CONVERSATION_ECHO_PLACES)ids[ids.length-1]=echo;else ids.push(echo);}
     }
-    i=await readConversationMaterial(db,profileId,[],ids);
+    // What the machine ranked for itself: never a save left out of memory (conversation-material.ts).
+    i=await readConversationMaterial(db,profileId,[],ids,{inMemoryOnly:true});
   }
   /* THE PIN, APPLIED LAST so it survives both retrieval paths above — lexical
    * on its own (`GET /:id/context`, and a reply with no embedding yet) and the

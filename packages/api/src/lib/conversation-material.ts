@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {and,asc,desc,eq,inArray,sql} from 'drizzle-orm';
+import {and,asc,desc,eq,inArray,isNull,sql} from 'drizzle-orm';
 import {attachments,inspirations,inspirationRevisions,reflections} from '../db/index.js';
 import type {getDb} from './db.js';
 import {correctedAttachment,effectiveAttachmentStatus,effectiveAttachmentText} from './attachment-material.js';
@@ -34,8 +34,22 @@ export function conversationSearchTerms(question:string){
 const likeValue=(term:string)=>`%${term.replace(/[!%_]/g,char=>`!${char}`)}%`;
 
 /** One bounded query, with explicit ownership on every child. Excerpts are
- * deterministic so citation reopening does not depend on the latest question. */
-export async function readConversationMaterial(db:Reader,profileId:string,terms:string[],ids?:string[]){
+ * deterministic so citation reopening does not depend on the latest question.
+ *
+ * A SAVE LEFT OUT OF MEMORY, ONE RULE FOR BOTH BRANCHES (2026-12-26):
+ * it is still shown to its owner, and the machine never reaches for it.
+ *   - The search branch (`terms`) is the machine choosing what to read:
+ *     it never returns a save its owner took out of memory.
+ *   - The id branch (`ids`) reads saves somebody already named. When the
+ *     machine named them (the re-read of what the two searches ranked),
+ *     the caller passes `inMemoryOnly` and the same exclusion holds here.
+ *     When the PERSON's own record names them (a citation under an earlier
+ *     reply, reopened for its card), the save is still theirs and still in
+ *     their list, so its words are still shown to them: that read is never
+ *     what the next reply is given (`whole-pipeline.db.test.ts`, step h).
+ *     Only a deleted save's card lets go.
+ */
+export async function readConversationMaterial(db:Reader,profileId:string,terms:string[],ids?:string[],options:{inMemoryOnly?:boolean}={}){
   if(ids?.length===0||!ids&&!terms.length)return [];
   const selection={id:inspirations.id,text:sql<string>`left(${inspirations.text},1601)`,
     recordedAt:sql<string>`${inspirations.createdAt}::text`,revision:sql<string>`${inspirationRevisions.personalRevision}::text`,
@@ -100,7 +114,7 @@ export async function readConversationMaterial(db:Reader,profileId:string,terms:
     .innerJoin(inspirationRevisions,revisionJoin)
     .orderBy(desc(sql`"conversation_candidates"."score"`),desc(inspirations.createdAt),asc(inspirations.id))
     :await db.select(selection).from(inspirations).innerJoin(inspirationRevisions,revisionJoin)
-      .where(and(eq(inspirations.profileId,profileId),inArray(inspirations.id,ids!)))
+      .where(and(eq(inspirations.profileId,profileId),inArray(inspirations.id,ids!),options.inMemoryOnly?isNull(inspirations.memoryExcludedAt):undefined))
       .orderBy(sql`array_position(ARRAY[${sql.join(ids!.map(id=>sql`${id}::uuid`),sql`, `)}],${inspirations.id})`,desc(inspirations.createdAt),asc(inspirations.id)).limit(6);
   return rows.map(row=>{
     const parts=[...(row.text.trim()?[{label:row.answers.length||row.media.length?'Saved text':'',text:row.text}]:[]),
