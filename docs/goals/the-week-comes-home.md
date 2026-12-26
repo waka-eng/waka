@@ -1359,3 +1359,6 @@ Two founder messages: nothing follows a save, and the top of mind must be a reas
 
 **Not shown yet:** that any of this feels like a wow. The week's reading and the evening line have never been written by the live model, and no student has answered one. How close is "close" is a first guess, not set on real saves. The offer will bring more readings than an unmentioned button did, so the cost of a week goes up by up to one reading a student a day; the per-account limit still holds.
 
+### 2026-12-26 — "We met today"
+
+The week-4 measure ("pods that met at least once") had a table and a count but nothing wrote to it. A pod's part of the cohort place now has one press, "We met today" / "오늘 만났어요": the pod's, by any member, one meeting however many press, taken back by pressing again within twelve hours. Only that they met is kept. It leaves with the member who pressed it (leaving the pod, or erasure). Behind the cohort flag. **Not shown:** that students will press it; the pretend cohort is a guide, not proof.
