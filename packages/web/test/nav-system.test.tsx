@@ -106,7 +106,9 @@ describe('every page and sheet draws the one header', () => {
 
   it('keeps Past chats under a chat\'s creature, and no word top right on the notepad or the list', async () => {
     await openAt('/chat/new');
-    expect(c().querySelector('.chat-creature .chat-past')?.textContent).toBe('Past chats');
+    /* 2026-12-26: one quiet mark in the chat's corner, named for a screen
+       reader; no longer a word under the creature (replaces 2026-11-30). */
+    expect(c().querySelector('.chat-main > .chat-past')?.getAttribute('aria-label')).toBe('Past chats');
     world!.unmount();
     await openAt('/?open=saves');
     expect(headers(), 'the days card grew a header, and with it a top right word').toHaveLength(0);
