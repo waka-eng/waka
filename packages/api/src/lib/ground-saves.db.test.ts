@@ -49,8 +49,8 @@ async function person(label: string, signalSaves: Save[][]) {
 const grounds = async (profileId: string) =>
   (await getLiveTopOfMind(t.db as never, { profileId }))?.entries[0]?.groundSaves ?? null;
 /** The loader alone, for the entry as it cites its signals. */
-const direct = async (p: { profileId: string; entryId: string; signalIds: string[] }) =>
-  (await loadGroundSaves(t.db as never, p.profileId, [{ id: p.entryId, signalIds: p.signalIds }])).get(p.entryId);
+const direct = async (p: { profileId: string; entryId: string; signalIds: string[]; storedSaveIds?: string[] }) =>
+  (await loadGroundSaves(t.db as never, p.profileId, [{ id: p.entryId, signalIds: p.signalIds, storedSaveIds: p.storedSaveIds }])).get(p.entryId);
 
 describe('the saves a top-of-mind entry rests on', () => {
   it('takes a save from each cited signal before a second from one, quoted first', async () => {
@@ -121,6 +121,69 @@ describe('the saves a top-of-mind entry rests on', () => {
       WHERE e.inspiration_id=${p.ids[0][0]} AND r.inspiration_id=e.inspiration_id AND r.profile_id=e.owner_profile_id`;
     const saves = await direct(p);
     expect(saves?.find((save) => save.inspirationId === p.ids[0][0])).toMatchObject({ preview: '', quote: null, attachments: [{ id: photo.id, type: 'image', label: 'a.jpg' }] });
+  });
+});
+
+describe('the pair an entry was written from, when it is stored', () => {
+  const store = (entryId: string, ids: string[]) => t.sql`UPDATE top_of_mind_entries SET ground_save_ids=${JSON.stringify(ids)}::jsonb WHERE id=${entryId}`;
+  const three = () => person(`stored-${Math.random().toString(36).slice(2, 8)}`, [
+    [{ text: 'Newest, quoted.', hoursAgo: 2, quote: 'Newest, quoted' }, { text: 'Written from, one.', hoursAgo: 300 }],
+    [{ text: 'Second signal, newest.', hoursAgo: 50, quote: 'Second signal' }, { text: 'Written from, two.', hoursAgo: 900 }],
+  ]);
+
+  it('serves exactly the stored pair, in the stored order, over what the serve-time choice would pick', async () => {
+    const p = await three();
+    expect((await grounds(p.profileId))?.map((save) => save.preview)).toEqual(['Newest, quoted.', 'Second signal, newest.', 'Written from, one.']);
+    await store(p.entryId, [p.ids[1][1], p.ids[0][1]]);
+    expect((await grounds(p.profileId))?.map((save) => save.preview)).toEqual(['Written from, two.', 'Written from, one.']);
+  });
+
+  it("never serves another profile's save whose id was stored by mistake", async () => {
+    const p = await three();
+    const other = await person('stored-other', [[{ text: 'Someone else, private.', hoursAgo: 9 }], [{ text: 'Someone else, too.', hoursAgo: 70 }]]);
+    await store(p.entryId, [other.ids[0][0], p.ids[0][1], p.ids[1][1]]);
+    expect((await grounds(p.profileId))?.map((save) => save.preview)).toEqual(['Written from, one.', 'Written from, two.']);
+    /* even filed as evidence under MY signal, their save is not mine */
+    await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id)
+      VALUES (${p.profileId},${other.profileId},${p.signalIds[0]},${other.ids[0][0]})`;
+    expect(JSON.stringify(await getLiveTopOfMind(t.db as never, { profileId: p.profileId }))).not.toContain('Someone else');
+    /* and with only their ids stored, the entry falls back to its own saves */
+    const saves = await direct({ ...p, storedSaveIds: [other.ids[0][0], other.ids[1][0]] });
+    expect(saves?.length).toBeGreaterThanOrEqual(2);
+    expect(JSON.stringify(saves)).not.toContain('Someone else');
+  });
+
+  it('drops a stored save that was deleted, and falls back to the serve-time choice when fewer than two are left', async () => {
+    const p = await three();
+    await store(p.entryId, [p.ids[0][1], p.ids[1][1]]);
+    await t.sql`DELETE FROM inspirations WHERE id=${p.ids[1][1]}`;
+    const saves = await grounds(p.profileId);
+    expect(saves?.map((save) => save.preview)).toEqual(['Newest, quoted.', 'Second signal, newest.', 'Written from, one.']);
+    expect(JSON.stringify(saves)).not.toContain('Written from, two.');
+  });
+
+  it('drops a stored save taken out of memory, and one that no longer stands under a cited signal', async () => {
+    const p = await three();
+    await store(p.entryId, [p.ids[0][1], p.ids[1][1], p.ids[0][0]]);
+    await t.sql`UPDATE inspirations SET memory_excluded_at=now() WHERE id=${p.ids[0][0]}`;
+    expect((await direct({ ...p, storedSaveIds: [p.ids[0][1], p.ids[1][1], p.ids[0][0]] }))?.map((save) => save.preview)).toEqual(['Written from, one.', 'Written from, two.']);
+    /* evidence withdrawn: the save is still theirs, but the line no longer rests on it */
+    await t.sql`DELETE FROM signal_evidence WHERE inspiration_id=${p.ids[1][1]}`;
+    expect(JSON.stringify(await direct({ ...p, storedSaveIds: [p.ids[0][1], p.ids[1][1]] }))).not.toContain('Written from, two.');
+  });
+
+  it('gives none when the stored pair is gone and fewer than two saves stand at all', async () => {
+    const p = await person('stored-last', [[{ text: 'Stored, stays.', hoursAgo: 3 }], [{ text: 'Stored, goes.', hoursAgo: 90 }]]);
+    await store(p.entryId, [p.ids[0][0], p.ids[1][0]]);
+    expect((await grounds(p.profileId))?.map((save) => save.preview)).toEqual(['Stored, stays.', 'Stored, goes.']);
+    await t.sql`DELETE FROM inspirations WHERE id=${p.ids[1][0]}`;
+    expect(await direct({ ...p, storedSaveIds: [p.ids[0][0], p.ids[1][0]] })).toEqual([]);
+  });
+
+  it('ignores a stored value that is not a list of ids', async () => {
+    const p = await three();
+    await t.sql`UPDATE top_of_mind_entries SET ground_save_ids='{"not":"a list"}'::jsonb WHERE id=${p.entryId}`;
+    expect((await grounds(p.profileId))?.length).toBe(GROUND_SAVES_MAX);
   });
 });
 

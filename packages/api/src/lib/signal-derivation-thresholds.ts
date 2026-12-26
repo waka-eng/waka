@@ -226,3 +226,7 @@ export const RELATED_INSPIRATION_CONTEXT_LIMIT = 5;
 export const RECALL_MIN_COSINE = 0.6;
 /** Most matches one recall serves — an answer, not a dump. */
 export const RECALL_LIMIT = 8;
+
+/** Two saves closer in time than this are one sitting, not two moments
+    (`ground-saves.ts`, `lead-collision.ts`). */
+export const GROUND_SAVES_SITTING_MS = 30 * 60_000;

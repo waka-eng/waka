@@ -195,6 +195,22 @@ signal first, never two from one half hour, none when fewer than two
 stand); the writer is asked for about 18 words, or 40 characters in Korean,
 naming the pull between the saves and retelling none.
 
+Later the same day, *"idk why we're having such a hard time making
+wow-inducing top of minds"* again: the saves under the line were picked
+AFTER the line was written, so the proof was not necessarily what the line
+was written from, and the line drifted to a theme. **The order is turned
+round: code chooses one pair of saves first, the writer writes one sentence
+from exactly that pair, code checks the sentence carries a word from each,
+and the pair is stored with the line** (`packages/api/src/lib/lead-collision.ts`,
+`docs/generation.md`). What stands under a line written this way is what it
+was written from; older lines keep the serve-time choice. When no pair of
+saves is close in meaning without being the same, no new line is written
+and the current one stays, for at most seven days; a first line, and a line
+older than that, is written the earlier way, because the closeness numbers
+are not yet tested on real saves. **Where else to look:** any sentence shown over
+evidence that was chosen after the sentence (a principle's saves, the weekly
+line's two saves, a chat reply's sources).
+
 Two rulings the same day ride with it. **"An early guess"**: before there is
 a top of mind the hunch keeps speaking, in the same shape (one sentence over
 the one or two saves it names), under one quiet label saying it is a first
@@ -209,6 +225,8 @@ word; nothing plays under reduced motion.
 **Where else to look:** a principle and its saves; the weekly card (it still
 prints the line alone, by design, and its saves stay ids); any sentence
 WAKA says about the person that retells something they can be shown instead.
+
+
 2026-12-26, *"I took screenshots of all the things that look 'off'"* and
 *"The experience just isnt too great imo"* (the first-run pages): the first
 page stacked seven things and spoke in two voices, a bubble saying hello and a
