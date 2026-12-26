@@ -17,6 +17,7 @@
 
 import { z } from "zod";
 import { inspirationAttachmentInputSchema, MAX_INSPIRATION_ATTACHMENTS } from '../lib/inspiration-attachment-input.js';
+import { MAX_TEXT_CHARS } from '../lib/inspiration-limits.js';
 
 import {
   inspirationArrivalValues,
@@ -25,7 +26,7 @@ import {
   inspirationVisibilityValues,
 } from "../db/index.js";
 
-export const MAX_TEXT_CHARS = 8192;
+export { MAX_TEXT_CHARS };
 const MAX_REFLECTIONS_PER_INSPIRATION = 3;
 
 export const reflectionInputSchema = z.object({
