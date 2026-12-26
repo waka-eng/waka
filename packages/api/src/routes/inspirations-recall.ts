@@ -25,11 +25,8 @@ import { effectiveAttachmentStatus, effectiveAttachmentText } from '../lib/attac
 import { attachmentSelection, serializeAttachment } from "./attachments.js";
 import {readConversationOrigin} from '../lib/conversation-capture.js';
 import {
-  imageReadLine,
-  READ_LINE_SOURCE_CHARS,
-  attachmentLabel,
+  loadAttachmentSummaries,
   inspirationSelection,
-  MAX_SUMMARY_ATTACHMENTS,
   PREVIEW_SOURCE_CHARS,
   reflectionSelection,
   serializeInspirationDetail,
@@ -280,36 +277,12 @@ export function registerRecallRoutes(
 
     const ids = rows.map((row) => row.id);
 
-    const [attachmentRows, reflectionCountRows] =
+    /* The pictures and links a row leads with: one read shared with the saves
+       a top-of-mind entry rests on (`loadAttachmentSummaries`). */
+    const [summaryByInspiration, reflectionCountRows] =
       ids.length > 0
         ? await Promise.all([
-            db
-              .select({
-                id: attachments.id,
-                inspirationId: attachments.inspirationId,
-                type: attachments.type,
-                name: attachments.name,
-                title: attachments.title,
-                hostname: attachments.hostname,
-                url: attachments.url,
-                /* A PICTURE'S FIRST READ LINE (founder, 2026-11-27, of rows
-                   that were only "#8 Oct 27" beside a thumbnail): the row
-                   leads with it. Clipped in Postgres, enough for a line;
-                   the whole of the words never rides on a list. */
-                enrichmentStatus: attachments.enrichmentStatus,
-                /* pictures only: a recording's transcript or a link's page
-                   text never leaves the row for a list (review, 2026-11-28) */
-                wordsSource: sql<string | null>`CASE WHEN ${attachments.type} = 'image' THEN left(${attachments.enrichmentText}, ${sql.raw(String(READ_LINE_SOURCE_CHARS))}) END`,
-                correction: sql<string | null>`CASE WHEN ${attachments.type} = 'image' THEN left(${attachments.transcriptCorrection}, ${sql.raw(String(READ_LINE_SOURCE_CHARS))}) END`,
-              })
-              .from(attachments)
-              .where(
-                and(
-                  eq(attachments.profileId, target.profileId),
-                  inArray(attachments.inspirationId, ids),
-                ),
-              )
-              .orderBy(asc(attachments.createdAt), asc(attachments.id)),
+            loadAttachmentSummaries(db, target.profileId, ids),
             db
               .select({
                 inspirationId: reflections.inspirationId,
@@ -326,23 +299,7 @@ export function registerRecallRoutes(
               )
               .groupBy(reflections.inspirationId),
           ])
-        : [[], []];
-
-    const summaryByInspiration = new Map<string, AttachmentSummaryEntry[]>();
-    for (const attachment of attachmentRows) {
-      const inspirationId = attachment.inspirationId;
-      if (!inspirationId) continue; // filtered by inArray above; narrows the 0076 nullable
-      const bucket = summaryByInspiration.get(inspirationId) ?? [];
-      if (bucket.length >= MAX_SUMMARY_ATTACHMENTS) continue;
-      const readLine = attachment.type === "image" ? imageReadLine(attachment) : null;
-      bucket.push({
-        id: attachment.id,
-        type: attachment.type,
-        label: attachmentLabel(attachment),
-        ...(readLine ? { readLine } : {}),
-      });
-      summaryByInspiration.set(inspirationId, bucket);
-    }
+        : [new Map<string, AttachmentSummaryEntry[]>(), []];
 
     const reflectionCounts = new Map(
       reflectionCountRows.map((row) => [row.inspirationId, Number(row.count)]),

@@ -85,3 +85,57 @@ it('hands Why? to Home rather than folding into a list', async () => {
     expect(host.textContent, 'the bubble folded into a list').toContain('You keep returning to small rituals.');
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
+
+/* ═══ ONE SENTENCE OVER THE SAVES (founder, 2026-12-26: "this current top of
+   mind feels so complex and not wow") ═══ This REPLACES the 2026-11-12 ruling
+   that the bubble holds the whole reading in words: the lead is one sentence
+   and the saves it rests on stand under it. The tests above still hold for
+   what did not change (the acts row, the long press, Edit); these pin what
+   did. */
+const GROUNDS = [
+  { id: 'a', words: 'I want a job where nobody needs me after six' },
+  { id: 'b', words: '', photoId: 'photo-1' },
+  { id: 'c', words: 'the founders who answered at 2am were the ones I trusted' },
+];
+it('stands three saves under the sentence, between the words and the acts, with no label', async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const host = document.createElement('div'); document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<ReadingBubbleText text="You ask for evenings nobody can touch." locale="en-US" grounds={GROUNDS} onOpenGround={() => undefined} onChat={() => undefined} />));
+    expect([...host.children].map(child => child.className.split(' ')[0])).toEqual(['waka-reading-preview', 'waka-ground-saves', 'jar-char-bubble-acts']);
+    const cards = [...host.querySelectorAll<HTMLButtonElement>('.waka-ground-save')];
+    expect(cards).toHaveLength(3);
+    /* the save card the bubble already had, not a new one */
+    expect(cards.every(card => card.classList.contains('jar-char-bubble-close-to'))).toBe(true);
+    expect(cards[0]!.textContent).toBe('I want a job where nobody needs me after six');
+    /* a picture with no words shows as its picture, named only for a screen reader */
+    expect(cards[1]!.querySelector('.waka-saved-photo')).not.toBeNull();
+    expect(cards[1]!.querySelector('.sr-only')?.textContent).toBe('A photo');
+    expect(host.textContent).not.toMatch(/based on|from your/i);
+    expect([...host.querySelectorAll('.jar-char-bubble-acts button')].map(b => b.textContent)).toEqual(['Chat about this']);
+  } finally { await act(async () => root.unmount()); host.remove(); }
+});
+it('shows the sentence alone with no saves under it', async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const host = document.createElement('div'); document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<ReadingBubbleText text="You ask for evenings nobody can touch." locale="en-US" grounds={[]} onOpenGround={() => undefined} />));
+    expect(host.querySelector('.waka-ground-saves')).toBeNull();
+    expect(host.querySelector('.jar-char-bubble-reading')?.textContent).toBe('You ask for evenings nobody can touch.');
+    expect(host.querySelector('.jar-char-bubble-acts')).toBeNull();
+  } finally { await act(async () => root.unmount()); host.remove(); }
+});
+it('opens the save a card stands for when it is pressed', async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const open = vi.fn(), host = document.createElement('div'); document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<ReadingBubbleText text="You ask for evenings nobody can touch." locale="en-US" grounds={GROUNDS} onOpenGround={open} />));
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-ground-save="c"]')!.click());
+    expect(open.mock.calls).toEqual([['c']]);
+    /* a press on a card is not a press on the sentence: nothing else opened */
+    expect(document.querySelector('.waka-reading-whole, .waka-action-sheet')).toBeNull();
+  } finally { await act(async () => root.unmount()); host.remove(); }
+});

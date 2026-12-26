@@ -39,6 +39,7 @@ import { readGenerationRevision } from "../lib/generation-revision.js";
 import { acquireTopOfMindArtifactLock } from "../lib/top-of-mind-family-lock.js";
 import { validationDetails } from "../lib/validation.js";
 import { loadWeeklyLine } from "../lib/weekly-line.js";
+import { loadGroundSaves, type GroundSave } from "../lib/ground-saves.js";
 import { loadProfileTarget, resolveProfileScope } from "./signals.js";
 
 type WakaDb = ReturnType<typeof getDb>;
@@ -114,6 +115,11 @@ export interface TopOfMindEntryView {
       stored: the light must move the moment the person answers
       (goals/the-legible-loop.md Phase 4). */
   citedSignals: Array<{ id: string; statement: string; statementRevision?: string; answered: boolean; locked: boolean; contested: boolean }>;
+  /** The two or three of the person's own saves this entry rests on, chosen
+      at serve time from the cited signals' standing evidence
+      (`lib/ground-saves.ts`, founder 2026-12-26). Empty when fewer than two
+      stand: the sentence is then shown alone. */
+  groundSaves: GroundSave[];
   createdAt: string;
   supportChanged?: boolean;
 }
@@ -202,6 +208,9 @@ async function loadEntries(
     else citationsByEntry.set(row.entryId, [cited]);
   }
 
+  const groundSaves = await loadGroundSaves(db, profileId, visible.map((row) => ({
+    id: row.id, signalIds: (citationsByEntry.get(row.id) ?? []).map((cited) => cited.id) })));
+
   return { supportChanged: projected.supportChanged, entries: visible.map((row) => ({
     id: row.id,
     type: row.type,
@@ -213,6 +222,7 @@ async function loadEntries(
     dismissed: row.dismissedAt !== null,
     sortOrder: row.sortOrder,
     citedSignals: citationsByEntry.get(row.id) ?? [],
+    groundSaves: groundSaves.get(row.id) ?? [],
     createdAt: row.createdAt.toISOString(),
     supportChanged: row.supportChanged,
   })) };

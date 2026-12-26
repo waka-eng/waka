@@ -7646,7 +7646,13 @@ button.waka-became-save--here::after { content: none; }
      cut off like this"). It was three lines and an ellipsis; now the whole
      read stands in the bubble. A read longer than the screen allows scrolls
      inside the bubble rather than losing its end, and Why? and Chat about
-     this stay under it. */
+     this stay under it.
+     REPLACED, 2026-12-26 ("this current top of mind feels so complex and not
+     wow"): the lead is one sentence over the saves it rests on (see "THE
+     SAVES UNDER THE SENTENCE" at the foot of this sheet), so there is no
+     long read for the bubble to hold. This cap stays for readings written
+     before that: they clamp here, fade at the foot, and open whole on a
+     press. */
   display: block;
   max-height: 40dvh;
   overflow-y: auto;
@@ -10623,4 +10629,41 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-ask--bubble .waka-ask-failed { color: color-mix(in srgb, var(--waka-on-light) 60%, transparent); }
 .waka-ask--bubble .jar-char-bubble-act:not(.jar-char-bubble-act--quiet):not(:disabled) { color: var(--waka-on-light); }
 .jar-char-bubble-act.jar-char-bubble-act--quiet { color: color-mix(in srgb, var(--waka-on-light) 56%, transparent); }
+}
+@layer chrome {
+/* ═══ THE SAVES UNDER THE SENTENCE (founder, 2026-12-26: "this current top
+   of mind feels so complex and not wow") ═════════════════════════════════
+   The lead is one sentence; the two or three saves it rests on stand under
+   it, SIDE BY SIDE, so the eye sees them meet. Each wears the bubble's own
+   earlier-save card (`.jar-char-bubble-close-to`, above: its fill, its
+   corner, its type); nothing new is drawn. Only the arrangement is theirs:
+   equal tiles in one row, the words on up to three lines, a picture filling
+   its tile. The row never shrinks: the sentence clamps before a save does,
+   and keeps two lines to be read in. */
+.waka-ground-saves { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--sp-6); align-self: stretch; flex: none; }
+.waka-ground-saves > .waka-ground-save {
+  position: relative; display: block; box-sizing: border-box; width: 100%; height: var(--sp-72); margin-top: 0; padding: var(--sp-8) var(--sp-10); overflow: hidden;
+  font-family: inherit;
+}
+.waka-ground-saves > .waka-ground-save:disabled { cursor: default; }
+.waka-ground-save > .jar-char-bubble-close-to-words {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; white-space: normal; line-height: var(--bubble-lh);
+}
+.waka-ground-save > .jar-char-bubble-close-to-photo { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; }
+/* A picture that carries a line read off it: the picture on the left third, the line beside it. */
+.waka-ground-save:has(> .jar-char-bubble-close-to-photo):has(> .jar-char-bubble-close-to-words) { display: flex; align-items: center; gap: var(--sp-8); padding-inline-start: var(--sp-6); }
+.waka-ground-save:has(> .jar-char-bubble-close-to-words) > .jar-char-bubble-close-to-photo { position: static; flex: none; width: var(--sp-36); height: var(--sp-56); border-radius: 7px; }
+.jar-char-bubble--reading .waka-reading-preview:has(+ .waka-ground-saves) { min-height: calc(var(--bubble-text) * var(--bubble-lh) * 2); }
+.waka-ground-save:focus-visible { outline: 2px solid color-mix(in srgb, var(--waka-on-light) 55%, transparent); outline-offset: 1px; }
+/* ═══ A NEW LINE GLOWS ONCE (founder, 2026-12-26: "a soft glow, once") ═════
+   The first time a new wording of the top of mind is met, its bubble
+   brightens and settles. Light is the only meaning channel: no badge, no
+   word. With reduced motion nothing plays; the line is simply there. */
+.jar-char-bubble[data-new-line] { animation: waka-lead-glow 1800ms var(--ease-settle) 1; }
+@keyframes waka-lead-glow {
+  0% { filter: none; }
+  35% { filter: brightness(1.1) drop-shadow(0 0 22px color-mix(in srgb, var(--jar-live) 55%, transparent)); }
+  100% { filter: none; }
+}
+@media (prefers-reduced-motion: reduce) { .jar-char-bubble[data-new-line] { animation: none; } }
 }
