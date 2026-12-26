@@ -893,6 +893,104 @@ them on purpose, deterministically and with no model call:
   signals to cite; a save in two groups is shown in the first and named in
   the second, so no save is rendered twice.
 
+**The lead: choose the saves first, write from them, keep the choice**
+(founder, 2026-12-26: "idk why we're having such a hard time making
+wow-inducing top of minds"). Until now the lead was written from every
+selected signal and up to 24 saves, and the two or three saves shown under
+it on home were picked afterwards, at serve time, from the cited signals'
+evidence. The proof under the line was not necessarily what the line was
+written from, and the line drifted to a theme. Now
+`packages/api/src/lib/lead-collision.ts` does the choosing before any model
+is called:
+
+- **When.** Whenever a reading will be written from the material (never on
+  the maintain path). No model call; one read of the candidate saves'
+  stored vectors and one of the person's recent leads, inside a savepoint.
+- **Candidates.** Saves that stand as an inspiration's own evidence under a
+  selected signal with no open dispute, whose material the refresh read,
+  with at least one concrete word (`readingWords`), and with a stored save
+  vector in the profile's readable embedding space. The "hidden twin"
+  why-vector stays in shadow and is not read.
+- **A pair qualifies** when its two saves are `GROUND_SAVES_SITTING_MS`
+  (30 minutes) or more apart, are not the same material saved twice, were
+  not together the grounds of one of the person's last
+  `COLLISION_RECENT_LEADS` (3) leads, and sit close in meaning without
+  saying the same thing: cosine of the two save vectors at least
+  `COLLISION_MIN_COSINE` (0.6) and below `COLLISION_MAX_COSINE` (0.86). The
+  floor is the related-save floor of the earlier embedding space
+  (`RELATED_INSPIRATION_MIN_COSINE`). The vectors read here are the readable
+  space's, whose own related floor is higher (0.75, in
+  `packages/api/src/lib/embedding-policy.ts`); this floor sits below that on
+  purpose, so a pair the closeness lookup after a save would not already
+  show can still meet. The ceiling is the bar at which signal matching
+  treated two texts as the same thing (`SIGNAL_MATCH_MIN_COSINE`). Both are
+  first choices, not calibrated on real saves, which is why the gate fails
+  safe (below).
+- **Score** (`scoreCollision`), four factors multiplied, each at most 1:
+  meaning (1 at the middle of the band, 0.5 at either edge); time apart
+  (0.5 on the same day, 1 from `DISTANT_MIN_DAYS` (21) days); different
+  signals (1, or `COLLISION_SAME_SIGNAL_WEIGHT` (0.6) when one selected
+  signal holds both); freshness (`COLLISION_USED_SAVE_WEIGHT` (0.5) for each
+  of the two saves that stood under one of the last leads). Highest wins;
+  ties go to the pair whose later save is newest, then by id. Pairs only.
+- **The gate may surface nothing, and it fails safe.** The band is not
+  calibrated on real saves, so the gate may only hold a reading that is
+  already there and still fresh. When closeness was measured and no pair
+  qualifies: a standing reading last written or rewritten less than
+  `COLLISION_HOLD_MAX_DAYS` (7) days ago is kept as it is (the writer is not
+  called, its support is still reviewed, and the refresh records
+  `no_change`; a no-change pass does not make the reading younger). With no
+  reading visible, the first reading is written exactly as before the gate
+  (no pair, nothing stored, serve-time grounds), logged as
+  `none_first_wrote_as_before`: a new person is never left without a top of
+  mind because of an untested threshold. A standing reading older than the
+  limit is likewise written as before on that run, logged as
+  `none_stale_wrote_as_before`. When fewer than two candidates have a
+  readable vector (the embedding space is held, or vectors are not made
+  yet) closeness cannot be judged at all; that is `unmeasured`, and the
+  refresh also writes as before, so an embedding outage never freezes every
+  reading.
+- **Written from the pair.** The writer's input gains `collision`: the two
+  saves rendered by `renderSaveMaterial` at `COLLISION_SAVE_CHARS` (800)
+  characters, the signals to cite, one cited statement as a label, and the
+  person's last leads as "already said". The instruction, read last before
+  the closing checks, says the lead is decided: one sentence about the pull
+  between exactly these saves, a concrete detail from each in the save's
+  own words, never a theme or category, never either save retold. Each
+  draft's angle becomes a way of reading the pair (what they share
+  underneath, where they pull against each other, what moved between the
+  earlier and the later). Every other entry is written as before.
+- **Code sets the citations.** The lead cites the strongest selected signal
+  each chosen save stands under, whatever the model named.
+- **The code check** (`leadCarriesEachSave`). The sentence must carry a
+  concrete word from each chosen save, a different word for each, compared
+  as the reading gates compare words (`sameStem`). A save in another script
+  than the sentence cannot be repeated word for word and is left to the
+  reviewer. A draft whose lead fails this, or any other gate, offers no
+  machine entry at all: a secondary entry never steps up to lead. The one
+  retry below is the one repair, told the reason; still failing, the job
+  fails as any rejected reading does and the current lead stands.
+- **Stored.** The pair is written with the entry
+  (`top_of_mind_entries.ground_save_ids`, migration 0127) and carried with
+  the entry's words into later versions. `packages/api/src/lib/ground-saves.ts`
+  serves the stored pair when it still stands and falls back to its
+  serve-time choice otherwise (below).
+- **Spend.** No model call is added. A lead written from a pair costs what
+  a reading cost before (two drafts, one critique, one review; the optional
+  revision and choice; the one retry and its review), inside
+  `TOP_OF_MIND_MAX_MODEL_CALLS` (8). A held lead costs at most the one
+  review of what stands.
+- **Trace.** The publication assessment log carries `leadPair`: the status
+  (`chosen`, `none`, `unmeasured`), the chosen save ids, similarity, days
+  apart and score, or for `none` how many pairs were too close, too far,
+  one sitting or already said, and `held`. The two fail-safe runs carry
+  their own status (`none_first_wrote_as_before`,
+  `none_stale_wrote_as_before`). Ids, numbers and labels only.
+
+The new instruction has not been run against a live model; only the
+recorded provider in `packages/api/src/lib/lead-collision.db.test.ts`
+answers it.
+
 Of #550's two leads, the cross-context lead is told to start from one of
 these groups and explain what its saves, read together, reveal that no
 single one says; when no group holds a real shape, any pairing across
@@ -927,7 +1025,7 @@ immaterial, and the writer never narrates dates.
 perceptive friend naming the shape across the saves that the person has not
 put into words), then the six things a reading that lands does (specific,
 surprising, connective, tension or change, evidenced, confident), then the
-voice: the lead is ONE sentence of at most about `READING_LEAD_MAX_WORDS` (18) words in English or about `READING_LEAD_MAX_KOREAN_CHARS` (40) characters in Korean, said to the person, naming the tension or pull between the saves it cites and retelling none of them (founder, 2026-12-26: "this current top of mind feels so complex and not wow"; the saves themselves are shown under the sentence, chosen at serve time by `packages/api/src/lib/ground-saves.ts`, so the words no longer carry them; this replaces the one or two sentences of about 30 words asked earlier the same day, and the optional shape line), every other entry at most about 50 words; the lead has no shape line and no explanation after it; the opening varies (never a bare list of three things as a habit);
+voice: the lead is ONE sentence of at most about `READING_LEAD_MAX_WORDS` (18) words in English or about `READING_LEAD_MAX_KOREAN_CHARS` (40) characters in Korean, said to the person, naming the tension or pull between the saves it cites and retelling none of them (founder, 2026-12-26: "this current top of mind feels so complex and not wow"; the saves themselves are shown under the sentence by `packages/api/src/lib/ground-saves.ts`: the pair the lead was written from when one is stored and still stands as evidence under a cited signal, else chosen at serve time from the cited signals' standing evidence; so the words no longer carry them; this replaces the one or two sentences of about 30 words asked earlier the same day, and the optional shape line), every other entry at most about 50 words; the lead has no shape line and no explanation after it; the opening varies (never a bare list of three things as a habit);
 no stock phrases ("These saves suggest", "taking shape", "is moving from X to
 Y"); look across contexts (the same behaviour at work and at home, a plain
 phrase that carries more than its words, a change over months); dissolve, never
@@ -1760,6 +1858,36 @@ marked as a pair for owner adjudication). An explicit, owner-reorderable
 **rank** keeps the set decidable even while a conflict stands — the higher
 rank wins operationally.
 
+**A minted principle arrives as a question (founder decision, 2026-12-26).**
+What generation writes for a person is not yet a principle. It is *proposed*:
+"Is this you?", with three answers. No column of its own carries this; a row
+is proposed while `origin = 'minted'`, `locked_at`, `held_since` and
+`unsupported_at` are all null, and it was created on or after the day asking
+began (the predicate and that date live in
+`packages/api/src/lib/principle-proposal.ts`). So nothing a person already
+had is asked about, and a declaration never asks. A retained agent profile has
+nobody to ask: what is minted there is held at once, as before.
+
+| answer | door | effect |
+|---|---|---|
+| Yes | `POST /api/feedback`, `value: true` | `held_since` is set; it is a principle from that moment |
+| Not quite | `PATCH /api/principles/:id` | the person's wording locks, and saving it is the yes |
+| No | `POST /api/feedback`, `value: not_true` | the existing dispute; the row is kept, shown nowhere, so the sentence is not proposed again |
+
+A proposed principle is read by nothing that reads a held one: the readable
+predicate (`personalPrincipleReadable`) refuses it, so the document for other
+AIs, chat context, the graph and a review's related principles never contain
+it. The person's own app reads it with `GET /api/principles?proposed=1`,
+honoured only for a human session that is not a key; the whole-account export
+carries the row marked `proposed`. It still counts where the system counts its
+own writes: the deed limit, and the standing set a new candidate is compared
+against, so the same sentence is neither written twice while it waits nor
+asked again after a no. A refused row survives losing its support, as the
+memory of the no; an unanswered one is removed like any unsupported machine
+claim. A proposal judged to conflict with a held principle only remembers it
+(`conflicts_with_id`); the pair is marked contested when the person answers,
+never before.
+
 Loss of evidence never deletes a human-edited principle, including one that
 was originally minted. `unsupported_at` records the loss independently of
 disagreement: an unopposed preserved row becomes aspirational, while contested
@@ -2060,6 +2188,19 @@ The authoritative values. Machine-checked against code — see
 | `DISTANT_MIN_CONTEXT` | 0.5 | Context distance (0..1) from which saves are far apart in context |
 | `HOOK_TEXT_CHARS` | 2000 | Characters of each text hooks are mined from |
 | `SEEN_WORDS_WEIGHT` | 0.6 | Hook weight of a screenshot's transcribed words, against the person's own |
+
+### Layer 3 — the pair the lead is written from (`packages/api/src/lib/lead-collision.ts`)
+
+| Constant | Value | One line |
+|---|---|---|
+| `COLLISION_MIN_COSINE` | 0.6 | Below this two saves are not close in meaning (the related-save floor) |
+| `COLLISION_MAX_COSINE` | 0.86 | At or above this two saves say the same thing (the signal-match bar) |
+| `COLLISION_HOLD_MAX_DAYS` | 7 | Longest the gate may hold a standing reading; past it a run with no pair writes as before |
+| `GROUND_SAVES_SITTING_MS` | 1800000 | Two saves closer in time than this (30 minutes) are one sitting: never both under one line, never a lead pair |
+| `COLLISION_RECENT_LEADS` | 3 | The person's last leads that count as already said |
+| `COLLISION_SAVE_CHARS` | 800 | Characters of each chosen save the lead writer reads |
+| `COLLISION_SAME_SIGNAL_WEIGHT` | 0.6 | Score share of a pair behind one signal, against a pair behind two |
+| `COLLISION_USED_SAVE_WEIGHT` | 0.5 | Score factor for each save of the pair that stood under a recent lead |
 
 ### Layer 3 — the reading harness and its gates (`packages/api/src/lib/top-of-mind-harness.ts`, `packages/api/src/lib/top-of-mind-quality.ts`)
 

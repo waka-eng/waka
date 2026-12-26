@@ -16,7 +16,7 @@ import { mountWorld, dataMockFrom, apiMockFrom, openSavesSheet, chooseFromMenu, 
 import { pressesAboveTheWords, pressesInTopRow } from './helpers/note-top-row';
 import { openNoteActions } from './helpers/note-actions';
 import { loadInspirations, loadInspiration, type InspirationDetail } from '../src/lib/data';
-import {deleteInspiration,listDeletedInspirations,restoreInspiration,fetchProfiles,fetchPrinciples,updatePrinciple,updateInspiration,reorderPrinciples,type ApiPrinciple} from '../src/lib/api';
+import {deleteInspiration,listDeletedInspirations,restoreInspiration,fetchProfiles,fetchPrinciples,updatePrinciple,disputePrinciple,updateInspiration,reorderPrinciples,type ApiPrinciple} from '../src/lib/api';
 
 /* THE ROOM "Renamed room" IS GONE FROM THESE FACTS (founder, 2026-10-12: "방
    없애"). It held one memory of the viewer's and one of Bo's, and it was the
@@ -28,7 +28,7 @@ const principleState=vi.hoisted(()=>({rows:[] as ApiPrinciple[]}));
 vi.mock('../src/lib/api/principles',async original=>({...await original<typeof import('../src/lib/api/principles')>(),fetchPrincipleRead:vi.fn(async()=>({principles:principleState.rows,status:{phase:'ready',eligible:false}}))}));
 vi.mock('../src/lib/data', async (original) => ({ ...await original<typeof import('../src/lib/data')>(),
   ...dataMockFrom(FACTS), loadInspirations: vi.fn(dataMockFrom(FACTS).loadInspirations), loadInspiration: vi.fn() }));
-vi.mock('../src/lib/api', async (original) => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),fetchProfiles:vi.fn(async()=>[]),fetchPrinciples:vi.fn(async()=>principleState.rows),updatePrinciple:vi.fn(),reorderPrinciples:vi.fn(async()=>principleState.rows),updateInspiration:vi.fn(),deleteInspiration:vi.fn(),restoreInspiration:vi.fn(),listDeletedInspirations:vi.fn(async()=>[]) }));
+vi.mock('../src/lib/api', async (original) => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),fetchProfiles:vi.fn(async()=>[]),fetchPrinciples:vi.fn(async()=>principleState.rows),updatePrinciple:vi.fn(),disputePrinciple:vi.fn(async()=>{}),reorderPrinciples:vi.fn(async()=>principleState.rows),updateInspiration:vi.fn(),deleteInspiration:vi.fn(),restoreInspiration:vi.fn(),listDeletedInspirations:vi.fn(async()=>[]) }));
 vi.mock('../src/lib/auth-context', async (original) => {
   const session = { status: 'authenticated', account: { id: 'account-1', email: 'you@example.test' },
     profile: { id: VIEWER_ID, name: 'You', type: 'human' }, profiles: [], refresh: async () => undefined, signOut: async () => undefined };
@@ -408,6 +408,30 @@ it('an open principle says its own state and nothing about the others or the nex
   expect([...world.container.querySelectorAll('.jar-principles-list [data-state-of]')].map(el=>el.closest('li')!.dataset.principleId)).toEqual(['principle-two']);
   expect(world.container.querySelector('.jar-values-eyebrow')).toBeNull();
 });
+/* ONE ROW UNDER AN OPEN PRINCIPLE (founder, 2026-12-26, of this card: "very
+   very ugly"): three grey links, a ruled-off fourth and the pencil on a line
+   of its own. The pencil ends the row the words are in, nothing sits under
+   it, and "Not really" is behind the pencil with the wording, pressed here. */
+it('an open principle has one row of actions with the pencil in it, and Not really behind the pencil',async()=>{
+  const minted={id:'principle-one',statement:'Leave room for thought.',statementRevision:'3',type:'maxim',state:'held',origin:'minted',rank:0,locked:false,heldSince:'2026-10-03T12:00:00Z',conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]} as ApiPrinciple;
+  /* A sentence still asked of the person is the creature's question, never a row in this list. */
+  principleState.rows=[minted,{...minted,id:'principle-asked',statement:'Asked, not held.',rank:1,heldSince:null,proposed:true}];
+  world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-one');
+  expect([...world.container.querySelectorAll<HTMLElement>('.jar-principles-list > li')].map(li=>li.dataset.principleId)).toEqual(['principle-one']);
+  const rows=world.container.querySelectorAll('.jar-principles-list .jar-principle-actions');
+  expect(rows).toHaveLength(1);
+  expect(rows[0]!.querySelector('.jar-principle-tools .jar-principle-edit'),'the pencil was not in the row').not.toBeNull();
+  expect(rows[0]!.nextElementSibling,'something stood under the row').toBeNull();
+  expect(world.container.querySelector('.jar-principle-secondary')).toBeNull();
+  /* One thing to do in words; what it rests on is simply open, with no "See why" to press. */
+  expect([...rows[0]!.querySelectorAll(':scope > button')].map(button=>button.textContent)).toEqual(['Chat about this']);
+  await act(async()=>world.container.querySelector<HTMLButtonElement>('.jar-principle-edit')!.click());await settle();
+  const editing=[...world.container.querySelectorAll<HTMLButtonElement>('.jar-principles-list .jar-principle-actions > button')];
+  expect(editing.map(button=>button.textContent)).toEqual(['Save','Cancel','Not really']);
+  await act(async()=>editing[2]!.click());await settle();
+  expect(disputePrinciple).toHaveBeenCalledWith('principle-one','3',VIEWER_ID);
+});
+
 /* NOTHING TO RANK AGAINST (design audit, 2026-12-06, Law 4): one principle
    stood with both arrows greyed, controls that could never do anything.
    They come with the second, and the second's arrow moves it up. */
@@ -431,8 +455,9 @@ it('hides a principle’s expanded evidence when Back closes that principle',asy
   world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-one');
   const buttons = [...world.container.querySelectorAll<HTMLButtonElement>('.jar-principle-actions button')];
   expect(buttons.map(button => button.textContent)).not.toContain('Share');
-  const why = buttons.find(button => button.textContent === 'Why?')!;
-  await act(async()=>why.click());expect(world.container.querySelector('.jar-principle-evidence')).not.toBeNull();
+  /* Open is open (2026-12-26): what it rests on is there without a second press, so no "Why?" is offered. */
+  expect(buttons.map(button => button.textContent)).not.toContain('Why?');
+  expect(world.container.querySelector('.jar-principle-evidence')).not.toBeNull();
   await navigate(-1);expect(location.pathname+location.search).toBe('/');
   expect(world.container.textContent).not.toContain('Chat about this');
   expect(world.container.querySelector('.jar-principle-evidence')).toBeNull();

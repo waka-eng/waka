@@ -114,7 +114,15 @@ function synthesize(input: TopOfMindSynthesisInput) {
   const draftIds = input.revision?.draft[0]?.citedSignalIds;
   const pair = draftIds?.length === 2 ? draftIds.map(id => input.signals.find(signal => signal.id === id)).filter(Boolean) as typeof input.signals : [first, second];
   const [left, right] = pair.length === 2 ? pair : [first, second];
-  const [a, b] = [wordOf(left!.statement), wordOf(right!.statement)].map(word => word.charAt(0).toUpperCase() + word.slice(1)) as [string, string];
+  /* A lead written from a chosen pair (`lib/lead-collision.ts`) names each
+     save's own most concrete word, a different one for each, as the code
+     check asks; the citations are set by the refresh. */
+  const own = (material: string) => material.split('\n').slice(1).map(line => line.replace(/^[^:]{1,24}:\s*/u, '')).join(' ');
+  const chosen = input.collision?.saves.map(save => own(save.material)) ?? [];
+  const firstWord = chosen[0] ? concreteWord(chosen[0]) : null;
+  const secondWord = chosen[1] ? concreteWord(readingWords(chosen[1]).filter(word => !firstWord || stem(word) !== stem(firstWord.toLowerCase())).join(' ')) : null;
+  const [a, b] = (firstWord && secondWord ? [firstWord, secondWord] : [wordOf(left!.statement), wordOf(right!.statement)])
+    .map(word => word.charAt(0).toUpperCase() + word.slice(1)) as [string, string];
   const templates = korean(input.preferredLocale) ? TEMPLATES.ko : TEMPLATES.en;
   const body = templates[input.revision ? 'revision' : input.angle ?? 'cross_context'](a, b);
   return { entries: [{ type: input.angle === 'tension' ? 'tension' as const : 'pattern' as const, body, citedSignalIds: [left!.id, right!.id] }] };

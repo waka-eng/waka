@@ -7,11 +7,25 @@
  * OWN saves it rests on, shown as saves. They see their saves collide and
  * judge with their own eyes.
  *
- * Chosen here, in code, each time the reading is served. No model call, no
- * stored column: the grounds are whatever evidence stands NOW under the
- * signals the entry cites, so a deleted or hidden save leaves the moment it
- * goes. The evidence is read through `loadProfileSignalEvidence`, the same
- * profile-scoped read a signal's own page uses.
+ * STORED FIRST (2026-12-26, later the same day). A lead is now written FROM
+ * a pair of saves code chose before the writer was called
+ * (`lib/lead-collision.ts`), and that pair is stored with the entry
+ * (`top_of_mind_entries.ground_save_ids`). When an entry carries stored
+ * ids, the saves shown are exactly those, in the stored order, so the proof
+ * under the line is what the line was written from. A stored id is only an
+ * id: it is served only while that save still stands as evidence under a
+ * signal the entry cites, read through the same profile-scoped evidence
+ * read as everything else here. So another profile's id stored by mistake
+ * is never served, and a deleted, hidden or withdrawn save drops out. With
+ * fewer than two left, the entry falls back to the serve-time choice below.
+ *
+ * Entries with nothing stored (every entry written before the column, and
+ * every entry no pair was chosen for) are chosen here, in code, each time
+ * the reading is served. No model call: the grounds are whatever evidence
+ * stands NOW under the signals the entry cites, so a deleted or hidden save
+ * leaves the moment it goes. The evidence is read through
+ * `loadProfileSignalEvidence`, the same profile-scoped read a signal's own
+ * page uses.
  *
  * The rules, in the order they apply:
  *   - only evidence that currently stands (never a deleted or hidden save);
@@ -33,7 +47,11 @@ import type { getDb } from "./db.js";
 export const GROUND_SAVES_MAX = 3;
 /** One save is not a collision. */
 export const GROUND_SAVES_MIN = 2;
-export const GROUND_SAVES_SITTING_MS = 30 * 60_000;
+/* Lives in a leaf module so `lead-collision.ts` can read it without importing
+   this file, which reaches the signals route (an import cycle left that
+   route unmounted in tests). */
+export { GROUND_SAVES_SITTING_MS } from './signal-derivation-thresholds.js';
+import { GROUND_SAVES_SITTING_MS } from './signal-derivation-thresholds.js';
 
 export interface GroundSave {
   inspirationId: string;
@@ -84,12 +102,30 @@ export function chooseGroundSaves(citedSignalIds: readonly string[], bySignal: R
   return chosen.length >= GROUND_SAVES_MIN ? chosen : [];
 }
 
+/**
+ * The stored pair, as far as it still stands: each stored id once, in the
+ * stored order, only when it is standing evidence under a cited signal.
+ * Fewer than `GROUND_SAVES_MIN` left is none, and the caller falls back.
+ */
+export function standingStoredSaves(storedIds: readonly string[], citedSignalIds: readonly string[],
+  bySignal: ReadonlyMap<string, readonly Candidate[]>): Candidate[] {
+  const standing = new Map<string, Candidate>();
+  for (const id of new Set(citedSignalIds)) for (const item of bySignal.get(id) ?? []) {
+    // The person's own quoted words win when two cited signals hold the save.
+    if (!standing.has(item.inspirationId) || (item.quote && !standing.get(item.inspirationId)!.quote)) standing.set(item.inspirationId, item);
+  }
+  const kept = [...new Set(storedIds)].flatMap(id => standing.has(id) ? [standing.get(id)!] : []).slice(0, GROUND_SAVES_MAX);
+  return kept.length >= GROUND_SAVES_MIN ? kept : [];
+}
+
 /** Ground saves for each entry, keyed by entry id. One evidence read and one
     attachment read for the whole reading. */
 export async function loadGroundSaves(
   db: Pick<ReturnType<typeof getDb>, "select">,
   profileId: string,
-  entries: ReadonlyArray<{ id: string; signalIds: readonly string[] }>,
+  entries: ReadonlyArray<{ id: string; signalIds: readonly string[];
+    /** The pair the entry was written from, when one was stored. */
+    storedSaveIds?: readonly string[] | null }>,
 ): Promise<Map<string, GroundSave[]>> {
   const result = new Map<string, GroundSave[]>();
   const signalIds = [...new Set(entries.flatMap((entry) => entry.signalIds))];
@@ -97,7 +133,10 @@ export async function loadGroundSaves(
   const evidence = await loadProfileSignalEvidence(db, { profileId, signalIds });
   const standing = new Map([...evidence].map(([id, items]) => [id, items.filter((item) => item.current)
     .map((item) => ({ inspirationId: item.inspirationId, preview: item.preview, quote: ownQuote(item), createdAt: item.createdAt }))]));
-  const chosenByEntry = entries.map((entry) => ({ id: entry.id, chosen: chooseGroundSaves(entry.signalIds, standing) }));
+  const chosenByEntry = entries.map((entry) => {
+    const stored = entry.storedSaveIds?.length ? standingStoredSaves(entry.storedSaveIds, entry.signalIds, standing) : [];
+    return { id: entry.id, chosen: stored.length ? stored : chooseGroundSaves(entry.signalIds, standing) };
+  });
   const attachments = await loadAttachmentSummaries(db, profileId,
     [...new Set(chosenByEntry.flatMap((entry) => entry.chosen.map((save) => save.inspirationId)))]);
   for (const entry of chosenByEntry) {

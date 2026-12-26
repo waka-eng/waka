@@ -20,7 +20,7 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import { fetchWeeklyLine } from '../src/lib/api';
-import { weekRange } from '../src/components/WeeklyCard';
+import { weekCardLocale, weekRange } from '../src/components/WeeklyCard';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [{ id: 'one', text: 'Walked home the long way.', daysAgo: 1 }] }));
 const READ = vi.hoisted(() => ({ body: null as string | null }));
@@ -116,13 +116,16 @@ it('offers the week once, opens it as a card, and shares the line alone', async 
   const offer = weekOffer();
   expect(offer, 'the creature did not offer the week').toBeTruthy();
   await act(async () => offer!.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle();
-  /* The picture is the first principle's reveal: its own words, in order,
-     and the week where the reveal's acts sit; nothing of the saves. */
+  /* The picture's words, in order: the label, the line, the week's dates and
+     the mark; nothing of the saves. 2026-12-26 (founder: "Every single text
+     and design component must earn its place so we strip out anything not
+     absolutely necessary"): "From your inspirations" and "My week ·" went,
+     replacing "the first principle's reveal, exactly" (2026-11-26) for
+     those two lines. */
   const picture = document.querySelector<HTMLElement>('.waka-week .waka-week-picture');
   expect(picture, 'the week has no picture').not.toBeNull();
   expect([...picture!.querySelectorAll('.waka-reveal-words > *')].map(node => node.textContent)).toEqual([
-    'This week you came back to', WEEK.line, 'From your inspirations',
-    `My week · ${weekRange(WEEK.week.from, WEEK.week.to, 'en-US', 'long')}`, 'WAKA']);
+    'This week you came back to', WEEK.line, weekRange(WEEK.week.from, WEEK.week.to, 'en-US', 'long'), 'WAKA']);
   expect(picture!.querySelector('button'), 'a button is inside the picture').toBeNull();
   expect(picture!.querySelector('.waka-week-being canvas, .waka-week-being .waka-companion'), 'the creature is not in the picture').not.toBeNull();
   expect(document.querySelector('.waka-week')?.textContent, 'a save\'s words came with the card').not.toContain('Walked home the long way.');
@@ -157,4 +160,13 @@ it('says a week across a month, and in Korean its own way', () => {
   expect(weekRange('2026-11-28T12:00:00Z', '2026-12-04T12:00:00Z', 'en-US')).toBe('Nov 28 to Dec 4');
   expect(weekRange('2026-11-20T12:00:00Z', '2026-11-26T12:00:00Z', 'ko-KR')).toBe('11월 20일부터 26일까지');
   expect(weekRange('2026-11-20T12:00:00Z', '2026-11-26T12:00:00Z', 'en-US', 'long')).toBe('November 20 to 26');
+});
+
+/* Founder, 2026-12-26, of a Korean card holding an English line: the card
+   speaks the language its line is written in, never the menus'. */
+it('speaks the language of its line, whatever the menus are in', () => {
+  expect(weekCardLocale('Making the next step small enough to take.', 'ko-KR')).toBe('en-US');
+  expect(weekCardLocale('다음 걸음을 디딜 만큼 작게 만들기.', 'en-US')).toBe('ko-KR');
+  expect(weekCardLocale('API를 얇게 만드는 일.', 'en-US'), 'a Korean line that names something in Latin letters').toBe('ko-KR');
+  expect(weekCardLocale('…', 'ko-KR'), 'a line in neither keeps the menus\' language').toBe('ko-KR');
 });

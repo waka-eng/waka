@@ -64,8 +64,12 @@ const openCard = async (name: string) => { await act(async () => card(name).quer
 it('shows one card per tool, then a card for every other live personal key, and nothing else', async () => {
   keys.push(key('Personal laptop', personal.id), { ...key('Old personal key', personal.id), revokedAt: '2026-10-22T00:00:00Z' });
   await openPersonal();
-  expect(host.querySelector('h2')?.textContent).toBe('Connect');
-  expect(host.querySelector('#waka-connect-tools')?.textContent).toBe('Let your AI tools know you');
+  /* 2026-12-26 (founder: "Every single text and design component must earn
+     its place"): the page is Settings' Developer row now, named for it, and
+     its small heading is the tools' group name for a screen reader only. */
+  expect(host.querySelector('h2')?.textContent).toBe('Developer');
+  expect(host.querySelector('.waka-settings-heading')).toBeNull();
+  expect(host.querySelector('section[aria-label="Let your AI tools know you"]')).not.toBeNull();
   expect([...host.querySelectorAll('section.waka-connect-tool')].map(node => node.getAttribute('aria-label')))
     .toEqual(['Claude Code', 'Codex', 'Personal laptop', 'Browser button']);
   /* A key made before Connect, by any name, stays in sight and can be cut off. */
@@ -115,7 +119,7 @@ it('retries a failed personal profile load and speaks Korean', async () => {
   expect(calls.every(c => c.path === '/api/profiles')).toBe(true);
   fail = null;
   await act(async () => host.querySelector<HTMLButtonElement>('.waka-settings-erase')!.click());
-  expect(host.querySelector('#waka-connect-tools')?.textContent).toBe('AI 도구가 나를 알게 하기');
+  expect(host.querySelector('section[aria-label="AI 도구가 나를 알게 하기"] .waka-connect-tool')).not.toBeNull();
   await openCard('Claude Code');
   await click('메시지 복사');
   expect(copied.at(-1)).toContain('브라우저 로그인이나 에이전트 프로필 생성을 사용하지 마세요');
