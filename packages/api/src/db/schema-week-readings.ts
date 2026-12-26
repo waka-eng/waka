@@ -23,6 +23,8 @@ export const weekReadings = pgTable('week_readings', {
   inspirationIds: uuid('inspiration_ids').array().notNull(),
   /** How many of the week's saves the writer read. */
   savesRead: integer('saves_read').notNull(),
+  /** The language it was written in (null on readings older than the column). */
+  locale: text('locale'),
   writtenAt: timestamp('written_at', { withTimezone: true }).notNull().defaultNow(),
   verdict: text('verdict'),
   novelty: text('novelty'),
