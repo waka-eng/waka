@@ -15,6 +15,7 @@
  * (`helpers/canvas-stub`). The page, the bar and the bubble are the shipped ones.
  */
 import { act } from 'react';
+import { useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, pressHomeBar, VIEWER_ID, type MountedWorld } from './helpers/render-home';
@@ -38,7 +39,8 @@ vi.mock('../src/lib/auth-context', async (original) => {
   return { ...await original<typeof import('../src/lib/auth-context')>(), useOptionalAuth: () => session, useAuth: () => session };
 });
 
-let world: MountedWorld | undefined;
+let world: MountedWorld | undefined, location: ReturnType<typeof useLocation>;
+function Where() { location = useLocation(); return null; }
 beforeAll(() => { installCanvasStub(); setViewport(390, 844); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 beforeEach(() => {
   localStorage.clear(); vi.mocked(answerHunch).mockClear();
@@ -71,6 +73,24 @@ it('says the hunch before any reading, and Not quite takes the answer in the bar
   await settle(1000);
   expect(bubble(), 'the new hunch did not take its place').toContain('You keep saving places with room to grow. Am I close?');
   expect(world.container.querySelector('.waka-reading-old')).toBeNull();
+});
+
+/* AN EARLY GUESS (founder, 2026-12-26): before there is a top of mind, home
+   says its first guess, marked as one, in the shape of the new lead: one
+   sentence over the one or two saves it rests on, each opened by a press. */
+it('marks the hunch as an early guess and stands the saves it rests on under it', async () => {
+  world = await mountWorld(FACTS, { routerTools: <Where /> }); await settle();
+  const said = world.container.querySelector('.jar-char-bubble .jar-char-bubble-body')!;
+  expect(said.querySelector('.jar-char-bubble-of')?.textContent).toBe('An early guess');
+  const cards = [...said.querySelectorAll<HTMLButtonElement>('.waka-ground-save')];
+  expect(cards.map(card => [card.dataset.groundSave, card.textContent])).toEqual([
+    ['river', 'Walked home the long way to hear the river.'], ['quit', 'I want to quit my job and build something of my own.']]);
+  /* label, sentence, saves, answers: in that order, and nothing else */
+  expect([...said.children].map(child => child.className.split(' ')[0])).toEqual(
+    ['jar-char-bubble-of', 'jar-char-bubble-reading', 'waka-ground-saves', 'jar-char-bubble-acts']);
+  await act(async () => cards[0]!.click()); await settle();
+  const address = new URLSearchParams(location.search);
+  expect([address.get('open'), address.get('note')]).toEqual(['saves', 'river']);
 });
 
 it('Yes thanks the person and answers the hunch', async () => {

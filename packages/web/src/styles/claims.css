@@ -7641,7 +7641,13 @@ button.waka-became-save--here::after { content: none; }
      cut off like this"). It was three lines and an ellipsis; now the whole
      read stands in the bubble. A read longer than the screen allows scrolls
      inside the bubble rather than losing its end, and Why? and Chat about
-     this stay under it. */
+     this stay under it.
+     REPLACED, 2026-12-26 ("this current top of mind feels so complex and not
+     wow"): the lead is one sentence over the saves it rests on (see "THE
+     SAVES UNDER THE SENTENCE" at the foot of this sheet), so there is no
+     long read for the bubble to hold. This cap stays for readings written
+     before that: they clamp here, fade at the foot, and open whole on a
+     press. */
   display: block;
   max-height: 40dvh;
   overflow-y: auto;
@@ -7972,6 +7978,61 @@ button.waka-became-save--here::after { content: none; }
   display: flex; align-items: center; justify-content: center;
   padding: 0; border: 0; border-radius: 50%; background: var(--waka-raised); color: var(--ink); cursor: pointer;
   position: relative;
+}
+/* ═══ THE WORDS ARE TYPED IN THE PILL (founder, 2026-12-26: "not simplifying
+   and making it the most frictionless experience possible enough") ═══════
+   At rest nothing changed: the pill hugs its one word, which is the field's
+   placeholder now. With the caret in it, or words waiting in it
+   (`data-writing`), the pill takes the row and grows upward with the lines:
+   six, then the words scroll inside, as a chat's do. Its glyphs and the
+   Save arrow stay on its last line, at its end. The arrow is the chat's:
+   a 44px ring, lit, never filled. */
+.waka-home-bar-type { display: flex; align-items: center; align-self: stretch; cursor: text; }
+.waka-home-bar-type textarea {
+  display: block; box-sizing: border-box; min-width: 0; max-width: 100%; margin: 0; padding: var(--sp-6) 0;
+  min-height: calc(var(--t-input) * 1.5 + var(--sp-12)); max-height: calc(var(--t-input) * 1.5 * 6 + var(--sp-12));
+  border: 0; border-radius: 0; outline: none; background: none; box-shadow: none; resize: none; overflow-y: auto;
+  field-sizing: content;
+  color: var(--ink); font-family: var(--waka-face); font-size: var(--t-input); font-weight: 400; line-height: 1.5;
+}
+.waka-home-bar-type textarea::placeholder { color: var(--ink-soft); opacity: 1; }
+.waka-home-bar-type:hover textarea::placeholder { color: var(--ink); }
+/* A browser that cannot size a field by its words gets the word's width at
+   rest; `ThoughtField` reads the height off the words. */
+@supports not (field-sizing: content) { .waka-home-bar-type textarea { width: 4em; } }
+.waka-home-bar[data-writing] .waka-home-bar-row { align-items: flex-end; }
+.waka-home-bar[data-writing] .waka-home-bar-pill {
+  flex: 1 1 auto; align-items: flex-end; height: auto; min-height: var(--bar-height); border-radius: calc(var(--bar-height) / 2);
+}
+.waka-home-bar[data-writing] .waka-home-bar-type { flex: 1 1 0; }
+.waka-home-bar[data-writing] .waka-home-bar-type textarea { width: 100%; }
+.waka-home-bar:has(.waka-home-bar-type textarea:focus-visible) .waka-home-bar-pill { box-shadow: var(--mat-raised-shadow), 0 0 0 1px var(--compose-edge); }
+/* WORDS WAITING, THE CARET ELSEWHERE: one line of them, so home at rest is
+   the height it always is. The caret opens the rest. */
+.waka-home-bar[data-writing]:not([data-typing]) .waka-home-bar-type textarea {
+  min-height: 0; height: calc(var(--t-input) * 1.5); margin-block: var(--sp-6); padding-block: 0; overflow: hidden; white-space: nowrap;
+}
+.waka-home-bar-send {
+  appearance: none; flex: none; display: inline-grid; place-items: center; width: var(--sp-44); height: var(--sp-44);
+  margin: var(--sp-4) 0 var(--sp-4) var(--sp-2); padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--compose-edge), 0 0 22px var(--compose-glow);
+}
+.waka-home-bar-send svg { width: var(--sp-20); height: var(--sp-20); }
+.waka-home-bar-send:disabled { opacity: .5; cursor: default; }
+/* ON A PHONE THE CIRCLES STEP OUT FOR THE WORDS, while the caret is in the
+   field and no longer. MEASURED 2026-12-26 at 390px: between Saves and Chat
+   the pill is 214px, which leaves 36px for words beside its two glyphs and
+   the arrow; alone on the row it is 358px and leaves 180px (the glyphs at
+   44px there, not 48). On a desk the row is 560px and nothing steps out. */
+@media (max-width: 899px) {
+  .waka-home-bar[data-typing] .waka-home-bar-round { display: none; }
+  .waka-home-bar[data-writing] .waka-home-bar-glyph { width: var(--sp-44); }
+}
+/* OVER THE KEYS (`useBarRidesKeyboard`): the bar's foot stands
+   `--bar-bottom-keyboard` above where the keyboard begins, and still grows
+   upward. Only the bar: home behind it is where it was. */
+.waka-home-bar[data-keyboard] {
+  top: calc(var(--bar-keys) - var(--bar-bottom-keyboard)); bottom: auto; transform: translate(-50%, -100%);
 }
 /* Above the bar, one thing at a time: "Saved", or a notice. */
 .waka-home-bar-saved {
@@ -10467,4 +10528,41 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   }
   .waka-over.waka-days-card::before { height: 0; }
 }
+}
+@layer chrome {
+/* ═══ THE SAVES UNDER THE SENTENCE (founder, 2026-12-26: "this current top
+   of mind feels so complex and not wow") ═════════════════════════════════
+   The lead is one sentence; the two or three saves it rests on stand under
+   it, SIDE BY SIDE, so the eye sees them meet. Each wears the bubble's own
+   earlier-save card (`.jar-char-bubble-close-to`, above: its fill, its
+   corner, its type); nothing new is drawn. Only the arrangement is theirs:
+   equal tiles in one row, the words on up to three lines, a picture filling
+   its tile. The row never shrinks: the sentence clamps before a save does,
+   and keeps two lines to be read in. */
+.waka-ground-saves { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--sp-6); align-self: stretch; flex: none; }
+.waka-ground-saves > .waka-ground-save {
+  position: relative; display: block; box-sizing: border-box; width: 100%; height: var(--sp-72); margin-top: 0; padding: var(--sp-8) var(--sp-10); overflow: hidden;
+  font-family: inherit;
+}
+.waka-ground-saves > .waka-ground-save:disabled { cursor: default; }
+.waka-ground-save > .jar-char-bubble-close-to-words {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; white-space: normal; line-height: var(--bubble-lh);
+}
+.waka-ground-save > .jar-char-bubble-close-to-photo { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; }
+/* A picture that carries a line read off it: the picture on the left third, the line beside it. */
+.waka-ground-save:has(> .jar-char-bubble-close-to-photo):has(> .jar-char-bubble-close-to-words) { display: flex; align-items: center; gap: var(--sp-8); padding-inline-start: var(--sp-6); }
+.waka-ground-save:has(> .jar-char-bubble-close-to-words) > .jar-char-bubble-close-to-photo { position: static; flex: none; width: var(--sp-36); height: var(--sp-56); border-radius: 7px; }
+.jar-char-bubble--reading .waka-reading-preview:has(+ .waka-ground-saves) { min-height: calc(var(--bubble-text) * var(--bubble-lh) * 2); }
+.waka-ground-save:focus-visible { outline: 2px solid color-mix(in srgb, var(--waka-on-light) 55%, transparent); outline-offset: 1px; }
+/* ═══ A NEW LINE GLOWS ONCE (founder, 2026-12-26: "a soft glow, once") ═════
+   The first time a new wording of the top of mind is met, its bubble
+   brightens and settles. Light is the only meaning channel: no badge, no
+   word. With reduced motion nothing plays; the line is simply there. */
+.jar-char-bubble[data-new-line] { animation: waka-lead-glow 1800ms var(--ease-settle) 1; }
+@keyframes waka-lead-glow {
+  0% { filter: none; }
+  35% { filter: brightness(1.1) drop-shadow(0 0 22px color-mix(in srgb, var(--jar-live) 55%, transparent)); }
+  100% { filter: none; }
+}
+@media (prefers-reduced-motion: reduce) { .jar-char-bubble[data-new-line] { animation: none; } }
 }

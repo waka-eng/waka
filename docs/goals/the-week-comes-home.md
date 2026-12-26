@@ -1475,3 +1475,21 @@ The founder named four assumptions the long-term idea rests on (section "What ha
 **The pretend cohort** (`pnpm eval:cohort`, fake model): the week's reading names the planted want for 15 of 52. All 52 readings were written from 8 to 14 saves, so the pretend cohort says nothing about 3 or 5 saves: its people all keep about the same number. It is a guide, not proof, and for this question not even a guide until personas who keep three and five saves are added.
 
 **Check on a phone:** nothing changes on screen.
+
+### 2026-12-26 — assumption 4, first piece: every organizer route is listed
+
+**The "never":** no endpoint gives an organizer a named student's words, readings or pods unless that student made that item visible to them. `organizer-reads.test.ts` now lists all eleven routes the API serves to an organizer and what each returns (counts, a write, or named students), and fails when a twelfth appears or when another route file starts checking for an organizer.
+
+**Not enforced:** two of them do name students today, the roster (names, who said yes to a pod, who is in one) and the pod proposals (names, city, the words of saves placed in the cohort). They are listed as known exceptions, held for the founder's ruling: new notice wording that says so, or forming pods without names.
+
+**Still to build for assumption 4:** the outcomes report with a small-group floor, and the ledger of every read of a person's data by someone else.
+
+
+
+### 2026-12-26 — assumption 3, first piece: "we met", in person or online
+
+**Now recorded:** `pod_meetings.how` (`in_person`, `online`, or not said; migration 0126). The pod's part of the cohort place has two presses, "We met in person today" and "We met online today"; the one pressed stands, and pressing it takes it back. Nothing else about the meeting is kept: a test sends a place in its stead and is refused.
+
+**Still to build for assumption 3:** the pod's origin stored at approval, cities compared, a lasting "made something", and the reads at weeks 1, 4 and 12.
+
+**Check on a phone (dev, cohort switch on, in a pod):** two presses under the pod's names; press one, it stands alone; press it again, both return.

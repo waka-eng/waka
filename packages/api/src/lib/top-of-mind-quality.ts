@@ -79,6 +79,14 @@ export function readingMatchesLocale(text: string, locale: SupportedLocale): boo
     : latin > 0 && latin >= letters * 0.8;
 }
 
+/* ONE SENTENCE OVER THE SAVES (founder, 2026-12-26: "this current top of
+   mind feels so complex and not wow"). The lead no longer carries the saves
+   in words: they are shown under it. So it is one sentence of about this
+   many words in English, or about this many characters in Korean. Asked of
+   the writer and flagged by the judge; not a hard gate, so a reading
+   written before this still stands until its next rewrite. */
+export const READING_LEAD_MAX_WORDS = 18;
+export const READING_LEAD_MAX_KOREAN_CHARS = 40;
 /** At most one quoted span of the person's own words per entry, of at most this many words. */
 export const READING_QUOTE_MAX_WORDS = 8;
 /** An entry is a copy when one source makes up more than this share of it. */
