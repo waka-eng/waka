@@ -238,6 +238,13 @@ export interface TopOfMindSynthesisInput {
   /** Newest first, bounded by the caller. */
   recentFeedback: TopOfMindRecentFeedback[];
   /**
+   * THE PERSON'S OWN ANSWERS ABOUT EARLIER LINES (`lib/person-answers.ts`):
+   * their latest corrections as before -> after pairs and the lines they
+   * said no to, each bounded by the caller. Rendered in one block with the
+   * lead's `alreadySaid`. Only ever this profile's own answers.
+   */
+  answers?: { corrections: Array<{ before: string; after: string }>; refused: string[] };
+  /**
    * True when emerging signals are included, by cold-start backfill or the
    * bounded recent-focus allowance. Status is per signal; only forming
    * interests are tentative, not established patterns elsewhere in the read.
