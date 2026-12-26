@@ -191,6 +191,10 @@ reveal, exactly" (2026-11-26) for the two lines removed, and the cream/night
 card with its own outline and shadow. Where else to look: the principle's
 share sheet (`jar-thing-share`: a header, a stage and a card).
 
+2026-12-26, the same bar ("How WAKA works"): four steps, each a title and up
+to three lines naming buttons the person can already see. Each step is now a
+title and one short sentence. It is reached from Settings only.
+
 ---
 
 ## Law 5 — The product is one material, and every surface wears it
