@@ -75,6 +75,7 @@
 
 import { z } from "zod";
 import {conversationUsesSavedSources} from '../lib/conversation-corrections.js';
+import { renderPersonAnswers } from '../lib/person-answers.js';
 import {fence} from '../lib/prompt-fence.js';
 import {KOREAN_BANNED_WORDS,READING_LEAD_MAX_KOREAN_CHARS,READING_LEAD_MAX_WORDS,breaksKoreanStyle,usesDash,usesStockPhrase} from '../lib/top-of-mind-quality.js';
 import {MAX_INSPIRATION_ATTACHMENTS} from '../lib/inspiration-attachment-input.js';
@@ -1306,10 +1307,18 @@ function buildTopOfMindSynthesisPrompt(input: TopOfMindSynthesisInput): string {
       'Never name a theme, a topic or a category they share; say the particular thing. ' +
       `The lead cites exactly: ${chosen.signalIds.join(', ')}. Every other entry is written as usual from the signals and saves above.\n` +
       fence("the saves the lead is written from", chosen.saves.map(save => `save ${save.id}\n${save.material}`).join("\n\n")) +
-      (chosen.hint ? '\n' + fence("where these saves sit (a label only, never the sentence)", chosen.hint) : '') +
-      (chosen.alreadySaid.length ? '\nAlready said to this person. Never say any of these again, in these words or in others:\n' +
-        fence("already said", chosen.alreadySaid.map(line => `- ${line}`).join("\n")) : ''),
+      (chosen.hint ? '\n' + fence("where these saves sit (a label only, never the sentence)", chosen.hint) : ''),
     );
+  }
+
+  /* WHAT WAS SAID, AND WHAT THEY ANSWERED (founder, 2026-12-26;
+     `lib/person-answers.ts`). One block: the lead's earlier wordings, the
+     lines this person said no to, and their corrections as before -> after
+     pairs. Read late, after the lead's instruction, so it is what the
+     closing checks follow. Bounded by its builder; all of it fenced. */
+  if (!input.group) {
+    const answered = renderPersonAnswers({ alreadySaid: input.collision?.alreadySaid, answers: input.answers, locale: input.preferredLocale });
+    if (answered) sections.push(answered);
   }
 
   /* The last thing read is the instruction that wins, and language drift is

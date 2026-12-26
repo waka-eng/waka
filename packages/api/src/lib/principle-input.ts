@@ -1,5 +1,6 @@
 import type {DistillPrinciplesInput,PrincipleGroundingInput} from './model-provider.js';
 import {fence} from './prompt-fence.js';
+import {ANSWER_PROMPT_LINES} from './person-answers.js';
 
 export const PRINCIPLE_INPUT_LIMITS={signals:48,standingContext:24,entries:7,characters:16000} as const;
 export const FIRST_PRINCIPLE_EXCERPT_LIMITS={sources:12, excerpts:8, sourceCharacters:280, promptCharacters:2400} as const;
@@ -38,7 +39,18 @@ export function renderPrincipleDistillContext(input:DistillPrinciplesInput){
     sections.push('Their saves behind these signals (each names the signal ids it supports; say the principle in their nouns):');
     for(const save of input.saves)sections.push(fence('save',`signals: ${save.signalIds.join(', ')}\n${save.material}`));
   }
-  if(input.currentPrinciples.length){sections.push('Principles the person already holds (do not restate):');for(const row of input.currentPrinciples)sections.push(fence('principle',row.statement));}
+  /* THEIR ANSWERS TO EARLIER PROPOSALS (founder, 2026-12-26). A proposal they
+     refused used to be listed among the principles they hold; it is the
+     opposite, and is shown as that. A sentence they rewrote is shown with
+     the sentence it replaced, so the next proposal is written the way they
+     write. Bounded by `ANSWER_PROMPT_LINES` each; all of it fenced. */
+  const held=input.currentPrinciples.filter(row=>!row.refused),refused=input.currentPrinciples.filter(row=>row.refused).slice(0,ANSWER_PROMPT_LINES);
+  const rewritten=input.currentPrinciples.filter(row=>!row.refused&&row.was).slice(0,ANSWER_PROMPT_LINES);
+  if(held.length){sections.push('Principles the person already holds (do not restate):');for(const row of held)sections.push(fence('principle',row.statement));}
+  if(refused.length){sections.push('The person was asked "Is this you?" about these and said no. Never propose one again, and never a paraphrase of one:');
+    for(const row of refused)sections.push(fence('they said no',row.statement));}
+  if(rewritten.length){sections.push('The person rewrote these proposals in their own words. Write every new candidate in the register of their wording (its length, its nouns, its plainness), never in the register of the sentence it replaced:');
+    for(const row of rewritten)sections.push(fence('they rewrote',`you wrote: ${row.was}\nthey wrote: ${row.statement}`));}
   if(input.currentEntries.length){sections.push('Current top-of-mind entries (shared themes are expected; derive a decision constraint from signals, not another summary):');for(const row of input.currentEntries)sections.push(fence('entry',row.body));}
   if(input.repair?.length)sections.push('Your last candidates were refused by these checks. Write them again so they pass:',
     fence('repair notes',input.repair.join('\n')));

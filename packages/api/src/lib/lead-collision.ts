@@ -50,6 +50,7 @@ import { cosineSimilarity } from '../scoring/vector.js';
 import type { EmbeddingIndexPolicy } from './embedding-policy.js';
 import { embeddingInSpace, readableEmbeddingSpace } from './embedding-provider.js';
 import { GROUND_SAVES_SITTING_MS, RELATED_INSPIRATION_MIN_COSINE, SIGNAL_MATCH_MIN_COSINE } from './signal-derivation-thresholds.js';
+import { COLLISION_REFUSED_SAVE_WEIGHT } from './person-answers.js';
 import { readingWords, sameStem } from './top-of-mind-quality.js';
 
 type Db = Pick<ReturnType<typeof getDb>, 'select'>;
@@ -113,21 +114,27 @@ const round = (value: number) => Math.round(value * 1000) / 1000;
  *              `COLLISION_SAME_SIGNAL_WEIGHT`.
  *   fresh      `COLLISION_USED_SAVE_WEIGHT` for each of the two saves that
  *              stood under one of the last leads.
+ *   answered   `COLLISION_REFUSED_SAVE_WEIGHT` for each of the two saves a
+ *              line the person said no to lately was written from, unless a
+ *              line they accepted or corrected was written from it too
+ *              (`person-answers.ts`). Lowered, never excluded.
  */
-export function scoreCollision(input: { similarity: number; daysApart: number; sharedSignal: boolean; usedSaves: number }): number {
+export function scoreCollision(input: { similarity: number; daysApart: number; sharedSignal: boolean; usedSaves: number; refusedSaves?: number }): number {
   const middle = (COLLISION_MIN_COSINE + COLLISION_MAX_COSINE) / 2, half = (COLLISION_MAX_COSINE - COLLISION_MIN_COSINE) / 2;
   const meaning = 0.5 + 0.5 * Math.max(0, 1 - Math.abs(input.similarity - middle) / half);
   const time = 0.5 + 0.5 * Math.min(1, Math.max(0, input.daysApart) / DISTANT_MIN_DAYS);
   const spread = input.sharedSignal ? COLLISION_SAME_SIGNAL_WEIGHT : 1;
-  return meaning * time * spread * COLLISION_USED_SAVE_WEIGHT ** input.usedSaves;
+  return meaning * time * spread * COLLISION_USED_SAVE_WEIGHT ** input.usedSaves * COLLISION_REFUSED_SAVE_WEIGHT ** (input.refusedSaves ?? 0);
 }
 
 /**
  * Pure choice of the one pair the lead is written from. `recentGrounds` are
- * the save ids under each of the person's last leads, newest first. The
- * result depends only on its inputs.
+ * the save ids under each of the person's last leads, newest first;
+ * `refusedSaveIds` are the saves a line they said no to lately was written
+ * from. The result depends only on its inputs.
  */
-export function chooseCollision(saves: readonly CollisionSave[], recentGrounds: ReadonlyArray<readonly string[]> = []): CollisionChoice {
+export function chooseCollision(saves: readonly CollisionSave[], recentGrounds: ReadonlyArray<readonly string[]> = [],
+  refusedSaveIds: ReadonlySet<string> = new Set()): CollisionChoice {
   const eligible = saves.filter(save => save.signalIds.length > 0 && save.texts.flatMap(readingWords).length > 0);
   const measured = eligible.filter(save => save.vector !== null);
   if (measured.length < 2) return { status: 'unmeasured', reason: 'no_vectors', measured: measured.length };
@@ -149,7 +156,8 @@ export function chooseCollision(saves: readonly CollisionSave[], recentGrounds: 
       qualifying += 1;
       const daysApart = gap / MS_PER_DAY;
       const score = scoreCollision({ similarity, daysApart, sharedSignal: a.signalIds.some(id => b.signalIds.includes(id)),
-        usedSaves: Number(used.has(a.id)) + Number(used.has(b.id)) });
+        usedSaves: Number(used.has(a.id)) + Number(used.has(b.id)),
+        refusedSaves: Number(refusedSaveIds.has(a.id)) + Number(refusedSaveIds.has(b.id)) });
       // Highest score; then the pair whose later save is newest; then ids.
       const wins = !best || score > best.score || (score === best.score && (b.savedAt.getTime() > best.b.savedAt.getTime() ||
         (b.savedAt.getTime() === best.b.savedAt.getTime() && `${a.id}|${b.id}` < `${best.a.id}|${best.b.id}`)));

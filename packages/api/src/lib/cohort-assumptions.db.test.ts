@@ -6,7 +6,7 @@
  * `week_readings` and `tonight_lines`, and for all four assumptions in one
  * place (`readAssumptions`) over `group_consents`, `group_placement_events`,
  * `who_else_first_shown`, `group_tallies`, `inspirations` (counted, never
- * read), `pod_meetings` and `pod_steps`; the SQL is what is under test, so
+ * read), `pod_meetings`, `pod_steps` and `group_read_ledger`; the SQL is what is under test, so
  * rows are written straight in. Readings and saves mix Korean and English,
  * and the result must carry no word of them, no person and no id, and no
  * count of fewer than five people.
@@ -164,6 +164,15 @@ it('all four assumptions for one cohort: counts only, and no count of fewer than
     (${big}, ${sharers[0]!}, ${ago(2)}, 'online'), (${small}, ${quiet[0]!}, ${ago(2)}, NULL)`;
   await t.sql`INSERT INTO pod_steps (pod_group_id, body, inspiration_ids, answer) VALUES (${small}, '같이 당도계 만들기', ${[savesOf.get(sharers[0]!)![0]!]}, 'done')`;
 
+  /* the read ledger: the organizer read the roster (nine students, on two days); one student read two classmates' names */
+  const seated = [...sharers, ...quiet.slice(0, 4)];
+  for (const day of [1, 0]) for (const p of seated) {
+    await t.sql`INSERT INTO group_read_ledger (group_id, read_profile_id, reader_profile_id, reader_seat, door, day, at)
+      VALUES (${snuti}, ${p}, ${organizer}, 'organizer', 'roster', (now() AT TIME ZONE 'UTC')::date - ${day}::int, ${ago(day)})`;
+  }
+  for (const p of sharers.slice(1, 3)) await t.sql`INSERT INTO group_read_ledger (group_id, read_profile_id, reader_profile_id, reader_seat, door) VALUES (${snuti}, ${p}, ${sharers[0]!}, 'member', 'people')`;
+  await t.sql`INSERT INTO group_read_ledger (group_id, read_profile_id, reader_profile_id, reader_seat, door) VALUES (${other}, ${sharers[0]!}, ${seated[5]!}, 'member', 'people')`;
+
   await beforeTheCohort();
   const read = await readAssumptions(t.db, snuti);
   expect(read).toMatchObject({ found: true, belowFloor: false });
@@ -183,7 +192,20 @@ it('all four assumptions for one cohort: counts only, and no count of fewer than
   /* 3: the pod of three that made something is fewer than five people */
   expect(read.lasting).toEqual({ pods: 2, membersInPods: 8, podsMetTwice: 1, podsMadeSomething: null, meetingDays: { inPerson: 1, online: 1, notSaid: 1 } });
 
+  /* 4: the report (nine seated students), and the ledger by door; the door two people were read through is held back */
+  expect(read.paying!.report).toMatchObject({ found: true, belowFloor: false, students: 9,
+    figures: { saved: 9, putInCohort: 0, givenReading: null, answeredReading: null, inPod: null } });
+  expect(read.paying!.ledger).toEqual([
+    { door: 'roster', readBy: 'organizer', peopleRead: 9, lines: 18 },
+    { door: 'people', readBy: 'member', peopleRead: null, lines: null },
+  ]);
+
   const printed = renderAssumptions(read, NOW);
+  expect(printed).toContain('| roster | the organizer | 9 | 18 |');
+  expect(printed).toContain('| people | a member | fewer than 5 | — |');
+  expect(printed).toContain('| Are in the cohort | 9 |');
+  expect(printed).toContain('| Were given a reading of their week | held back |');
+  expect(printed).not.toContain('Not recorded yet: the ledger');
   expect(printed).toContain('| Students who took at least one out by choice | fewer than 5 |');
   expect(printed).toContain('| Their saves before the first showing: made / put in | 10 / 5 |');
   expect(printed).toContain('| Their saves after it: made / put in | 10 / 10 |');
@@ -191,7 +213,7 @@ it('all four assumptions for one cohort: counts only, and no count of fewer than
   expect(printed).toContain('| Accounts erased | fewer than 5 |');
   expect(printed).toContain('| Pods that made something | fewer than 5 |');
   /* counts only: no id, no name, no word anyone wrote, in the data or on the page */
-  for (const text of [printed, JSON.stringify({ ...read, groupId: '' })]) {
+  for (const text of [printed, JSON.stringify({ ...read, groupId: '', paying: { ...read.paying, report: { ...read.paying!.report, groupId: '' } } })]) {
     expect(text).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
     expect(text).not.toMatch(/비밀|secret|당도계|sweetness|민지|Kim|SNUTI|팟|big company/);
   }
@@ -225,7 +247,7 @@ it('a cohort of fewer than five students shows nothing; an unknown id and a pod 
     await week(small, p, 3, 'ko-KR', 'true');
   }
   const read = await readAssumptions(t.db, small);
-  expect(read).toEqual({ groupId: small, found: true, belowFloor: true, readings: { rows: [], heldBackRows: 0 }, sharing: null, lasting: null });
+  expect(read).toEqual({ groupId: small, found: true, belowFloor: true, readings: { rows: [], heldBackRows: 0 }, sharing: null, lasting: null, paying: null });
   expect(renderAssumptions(read, NOW)).toContain('Fewer than 5 students: nothing is shown.');
   expect(renderAssumptions(read, NOW)).not.toMatch(/\| /);
 

@@ -36,6 +36,7 @@ import * as synthesis from "./top-of-mind-synthesis.js";
 import * as harness from "./top-of-mind-harness.js";
 import * as distantPairs from "./distant-pairs.js";
 import * as leadCollision from "./lead-collision.js";
+import * as personAnswers from "./person-answers.js";
 import * as quality from "./top-of-mind-quality.js";
 import * as gemini from "../queue/gemini.js";
 import * as saveLink from "./save-link.js";
@@ -80,6 +81,9 @@ const MODULES: Record<string, Record<string, unknown>> = {
   "distant-pairs.ts": distantPairs,
   // Which pair of saves the lead is written from, and the band that decides.
   "lead-collision.ts": leadCollision,
+  // How far a person's own answers lower a signal or a save, how much of
+  // them the writer is shown, and when a new line is a refused one again.
+  "person-answers.ts": personAnswers,
   "gemini.ts": gemini,
   // Whether a save links to an earlier one is decided by these, in code.
   "save-link.ts": saveLink,

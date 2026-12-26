@@ -35,6 +35,7 @@ import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { readGenerationRevision, assertGenerationRevision } from "./generation-revision.js";
 import { personalEntryReadable, personalSignalReadable, projectPersonalEntries } from "./personal-output.js";
 import { feedbackWordingCurrent } from './feedback-revisions.js';
+import { answerLineKey, loadPersonAnswers, paraphrasesRefusedLine, ANSWER_LINE_CHARS, ANSWER_PROMPT_LINES, NO_ANSWERS, SELECTION_REFUSED_LINE_MULTIPLIER, type PersonAnswers } from './person-answers.js';
 import { assertSignalSupportSettled, loadSignalStatementRevisions } from './signal-support-state.js';
 import { BackgroundJobHeldError } from './background-job-hold.js';
 
@@ -368,6 +369,10 @@ export function computeSelectionScore(input: {
   comebackBonus: number;
   /** True when the owner's latest verdict on this signal is "not_true". */
   disputed?: boolean;
+  /** True when the signal stood under a line of the reading the person said
+      no to lately, and under none they accepted or corrected
+      (`person-answers.ts`, SELECTION_REFUSED_LINE_MULTIPLIER). */
+  refusedLine?: boolean;
   /** The pattern's heat on the person's clock; when given it is the recency
       term (SELECTION_CLOCK_SAVES), otherwise the newest save's age is. */
   heat?: number;
@@ -386,7 +391,9 @@ export function computeSelectionScore(input: {
     SELECTION_RECENCY_WEIGHT * recency * 100 +
     SELECTION_COMEBACK_WEIGHT * input.comebackBonus * 100;
 
-  const damped = input.disputed ? score * SELECTION_DISPUTED_MULTIPLIER : score;
+  /* Two different answers, so they compound: a no to the signal itself, and
+     a no to a sentence written from it. Both only lower; neither removes. */
+  const damped = score * (input.disputed ? SELECTION_DISPUTED_MULTIPLIER : 1) * (input.refusedLine ? SELECTION_REFUSED_LINE_MULTIPLIER : 1);
 
   return Math.max(0, Math.min(100, damped));
 }
@@ -457,6 +464,7 @@ async function selectSignals(
   now: Date,
   embeddingPolicy:EmbeddingIndexPolicy|undefined,
   readingBoundary:Date|undefined,
+  refusedSignalIds: ReadonlySet<string> = new Set(),
 ): Promise<SelectionOutcome> {
   const rows = await db
     .select({
@@ -540,6 +548,7 @@ async function selectSignals(
           lastEvidenceAt: row.lastEvidenceAt,
           comebackBonus: computeComebackBonus(evidenceAt, now),
           disputed: latestVerdict.get(row.id) === "not_true",
+          refusedLine: refusedSignalIds.has(row.id),
           heat: readTrajectory(evidenceAt, now, { halfLifeDays }).heat,
           now,
         }),
@@ -1393,7 +1402,8 @@ async function writeVersion(
  * it cannot abort the snapshot; only the error's name is logged.
  */
 async function findLeadCollision(db: WakaTx, profileId: string, selection: SelectionOutcome, quality: TopOfMindQualityContext,
-  policy: EmbeddingIndexPolicy | undefined, readVectors: typeof loadCollisionVectors): Promise<{ choice: CollisionChoice; recent: RecentLead[] }> {
+  policy: EmbeddingIndexPolicy | undefined, readVectors: typeof loadCollisionVectors,
+  refusedSaveIds: ReadonlySet<string> = new Set()): Promise<{ choice: CollisionChoice; recent: RecentLead[] }> {
   const covered = new Map<string, string[]>();
   for (const row of selection.signals) {
     if (selection.contested.get(row.id)?.length) continue;
@@ -1409,7 +1419,7 @@ async function findLeadCollision(db: WakaTx, profileId: string, selection: Selec
       const [vectors, recent] = await Promise.all([readVectors(tx, profileId, policy, [...covered.keys()]), loadRecentLeads(tx, profileId)]);
       const choice = chooseCollision([...covered].map(([id, signalIds]) => ({ id, signalIds, savedAt: quality.materials!.get(id)!.createdAt,
         vector: vectors.get(id) ?? null, texts: quality.sourceTexts.get(id) ?? [],
-        fingerprint: readingSourceFingerprint(quality.sourceTexts.get(id) ?? []) })), recent.map(lead => lead.groundSaveIds));
+        fingerprint: readingSourceFingerprint(quality.sourceTexts.get(id) ?? []) })), recent.map(lead => lead.groundSaveIds), refusedSaveIds);
       return { choice, recent };
     });
   } catch (error) {
@@ -1521,7 +1531,17 @@ export async function refreshTopOfMindForProfile(
             AND ${topOfMindEntries.dismissedAt} IS NULL AND btrim(${topOfMindEntries.body}) <> '')`))
       .orderBy(desc(topOfMinds.version)).limit(1) : [];
     const preferredLocale = normalizeSupportedLocale(profile?.preferredLocale);
-    const selection = await selectSignals(tx, input.profileId, now, revision.embeddingPolicy, boundary?.createdAt);
+    /* THE PERSON'S ANSWERS (founder, 2026-12-26; person-answers.ts), read
+       once, before anything is chosen: they weigh on which signals and
+       which pair are picked, and the writer and the gate read them below.
+       In a savepoint, like the pair: a failed read costs the steering for
+       this run, never the reading. Only the error's name is logged. */
+    let answers: PersonAnswers = NO_ANSWERS;
+    {
+      try { answers = await tx.transaction(savepoint => loadPersonAnswers(savepoint as unknown as WakaTx, input.profileId, now)); }
+      catch (error) { console.warn('[top-of-mind] answers unavailable', JSON.stringify({ error: error instanceof Error ? error.name : 'unknown' })); }
+    }
+    const selection = await selectSignals(tx, input.profileId, now, revision.embeddingPolicy, boundary?.createdAt, answers.refusedSignalIds);
     const quality = await loadReadingQualityContext(tx, input.profileId, preferredLocale, selection, liveBefore);
     /* NEW MATERIAL SINCE THE LAST VERSION (code review, 2026-11-28): a save,
        new evidence on a selected signal, or a verdict that arrived after the
@@ -1556,14 +1576,14 @@ export async function refreshTopOfMindForProfile(
        material. Never on the maintain path: nothing new arrived, so there
        is no new lead to choose for. */
     const collision = deps.collision !== false && !maintain
-      ? await findLeadCollision(tx, input.profileId, selection, quality, revision.embeddingPolicy, deps.collisionVectors ?? loadCollisionVectors) : null;
-    return { revision, preferredLocale, selection, liveBefore, quality, materialAsOf, liveVisible, maintain, distant, collision,
+      ? await findLeadCollision(tx, input.profileId, selection, quality, revision.embeddingPolicy, deps.collisionVectors ?? loadCollisionVectors, answers.refusedSaveIds) : null;
+    return { revision, preferredLocale, selection, liveBefore, quality, materialAsOf, liveVisible, maintain, distant, collision, answers,
       // When the standing reading was last written or rewritten (never a no-change pass).
       readingSince: boundary?.createdAt ?? null };
   }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
   if (!snapshot) return { status: 'nothing_to_synthesize', topOfMindId: null, version: 0,
     reason: null, entryCount: 0, droppedCitations: 0, lockViolations: 0 };
-  const { revision, preferredLocale, selection, liveBefore, quality, materialAsOf, liveVisible, maintain, distant, collision, readingSince } = snapshot;
+  const { revision, preferredLocale, selection, liveBefore, quality, materialAsOf, liveVisible, maintain, distant, collision, answers, readingSince } = snapshot;
   const lockedBefore = (liveBefore?.entries ?? []).filter(
     (entry) => (entry.lockedAt !== null || entry.pinnedAt !== null) && entry.dismissedAt === null,
   );
@@ -1589,11 +1609,17 @@ export async function refreshTopOfMindForProfile(
      `unmeasured` (no readable vectors) also writes as before. */
   const gateNone = selected.length > 0 && collision?.choice.status === 'none';
   const standingFresh = liveVisible && readingSince !== null && now.getTime() - readingSince.getTime() < COLLISION_HOLD_MAX_DAYS * MS_PER_DAY;
-  const holdLead = gateNone && standingFresh;
+  /* A lead the person has answered with a no or a correction is never held:
+     keeping the very line they answered tells them the answer did not
+     count. The run writes as before the gate instead (2026-12-26). */
+  const standingLead = (liveBefore?.entries ?? []).find(entry => entry.dismissedAt === null)?.body;
+  const leadAnswered = standingLead !== undefined && [...answers.refused, ...answers.corrections.map(pair => pair.before)]
+    .some(line => answerLineKey(line) === answerLineKey(standingLead));
+  const holdLead = gateNone && standingFresh && !leadAnswered;
   const chosenPair = selected.length > 0 && collision?.choice.status === 'chosen' ? collision.choice : null;
   // For the trace: ids, numbers and labels only, never wording or source text.
   const leadPair = !collision ? null : { ...collision.choice, held: holdLead,
-    ...(gateNone && !holdLead ? { status: liveVisible ? 'none_stale_wrote_as_before' : 'none_first_wrote_as_before' } : {}) };
+    ...(gateNone && !holdLead ? { status: !liveVisible ? 'none_first_wrote_as_before' : leadAnswered && standingFresh ? 'none_answered_wrote_as_before' : 'none_stale_wrote_as_before' } : {}) };
 
   if (selected.length === 0 && liveBefore === null) {
     // There is no artifact and nothing to make one from. Recording versions
@@ -1634,6 +1660,7 @@ export async function refreshTopOfMindForProfile(
   const publishedKey = (entry: { type: string; body: string; belief?: string | null; prompt?: string | null }) =>
     JSON.stringify([entry.type, entry.body, entry.belief ?? null, entry.prompt ?? null]);
   const publishedWording = new Set((liveBefore?.entries ?? []).filter(entry => !isHumanTouched(entry)).map(publishedKey));
+  const refusedKeys = new Set(answers.refused.map(answerLineKey));
   const contested = new Map(selected.map(signal=>[signal.id,signal.contestedWithIds??[]]));
   const selectedStatements = new Map(selected.map(signal=>[signal.id,signal.statement]));
   const selectedIds = new Set(selected.map((signal) => signal.id));
@@ -1690,6 +1717,14 @@ export async function refreshTopOfMindForProfile(
       // Assembly never publishes these words as a machine entry. Do not
       // let a dismissed proposal or retyped human choice manufacture novelty.
       if (humanBodies.has(entry.body)) { note('human_choice'); report?.('checks', 'human_choice', { entryIndex }); return false; }
+      /* THE ANSWER GATE (founder, 2026-12-26; person-answers.ts): words that
+         say again a line this person said no to. Newly written text is
+         refused for a near-paraphrase; a line already published is refused
+         only when it IS the refused line, so this gate, like the voice
+         gates, never empties a standing reading over a resemblance. */
+      if (publishedWording.has(publishedKey(entry)) ? refusedKeys.has(answerLineKey(entry.body)) : paraphrasesRefusedLine(entry.body, answers.refused)) {
+        note('refused_line'); report?.('checks', 'refused_line', { entryIndex }); return false;
+      }
       // Words already published (returned unchanged, as a maintained reading
       // does) are judged by the rules they were written under.
       return readingQualityIssue(entry, quality, detail => {
@@ -1776,6 +1811,7 @@ export async function refreshTopOfMindForProfile(
   };
   const liveLead = (liveBefore?.entries ?? []).find(entry => entry.dismissedAt === null)?.body;
   const alreadySaid = [...new Set([...(liveLead ? [liveLead] : []), ...(collision?.recent ?? []).map(lead => lead.body)])].slice(0, COLLISION_RECENT_LEADS);
+  const answeredKeys = new Set([...answers.corrections.map(pair => pair.before), ...answers.refused.slice(0, ANSWER_PROMPT_LINES)].map(answerLineKey));
   const synthesisInput: TopOfMindSynthesisInput | null = selected.length === 0 || holdLead ? null : {
     ...(maintain ? { maintain: true } : {}),
     ...(chosenPair ? { collision: {
@@ -1785,7 +1821,11 @@ export async function refreshTopOfMindForProfile(
       hint: selectedStatements.get(chosenPair.signalIds[0]!),
       alreadySaid,
     } } : {}),
-    recentFeedback: await loadRecentFeedback(db, input.profileId),
+    /* One block carries what was said and what they answered: the lines
+       shown there are not repeated among the general verdicts. */
+    ...(answers.corrections.length || answers.refused.length ? { answers: { corrections: answers.corrections, refused: answers.refused.slice(0, ANSWER_PROMPT_LINES) } } : {}),
+    recentFeedback: (await loadRecentFeedback(db, input.profileId)).filter(item => item.target !== 'entry' || !answeredKeys.has(answerLineKey(item.about)))
+      .map(item => item.correction && item.correction.length > ANSWER_LINE_CHARS ? { ...item, correction: `${item.correction.slice(0, ANSWER_LINE_CHARS - 1)}…` } : item),
     provisional,
     profileId: input.profileId,
     preferredLocale,
@@ -1936,6 +1976,9 @@ export async function refreshTopOfMindForProfile(
     saves: readerSaves.length, distantGroups: offeredGroups.length,
     // The pair the lead was written from, or why none was: ids, numbers and labels.
     leadPair,
+    // How the person's own answers weighed on this run: counts only.
+    answers: { corrections: answers.corrections.length, refused: answers.refused.length,
+      signals: answers.refusedSignalIds.size, saves: answers.refusedSaveIds.size },
     // Selection's redundancy step: how many restatements it held back, and
     // whether the standing vectors were centered (P0-1).
     selection: { offered: selected.length, heldBack: selection.redundant, basis: selection.vectors.basis },

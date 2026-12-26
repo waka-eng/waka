@@ -19,7 +19,8 @@ import { createPrincipleRoutes, loadPrincipleViews, renderPrinciplesMarkdown, ty
 import { readConversationContext } from "./conversation-context.js";
 import { getDb } from "./db.js";
 import type { AuthEnv } from "./middleware.js";
-import type { ModelProvider } from "./model-provider.js";
+import type { DistillPrinciplesInput, ModelProvider } from "./model-provider.js";
+import { renderPrincipleDistillContext } from "./principle-input.js";
 import { reconcilePrinciplesAfterSignalLoss, refreshPrinciplesForProfile } from "./principle-generation.js";
 import { PRINCIPLE_ASK_SINCE } from "./principle-proposal.js";
 import { assembleProfileExport } from "./profile-export.js";
@@ -259,6 +260,96 @@ describe("a principle asks before it counts", () => {
     expect((await generate(agent.profileId)).minted).toBe(1);
     expect(await held(agent.profileId)).toMatchObject([{ statement: SENTENCE, state: "held" }]);
     expect((await stored(agent.profileId))[0]!.held_since).not.toBeNull();
+  });
+});
+
+/* THEIR ANSWERS STEER THE NEXT PROPOSAL (founder, 2026-12-26;
+   person-answers.ts). The same scripted model; what is asserted is what the
+   proposer is SHOWN, and what code decides without asking any model. */
+describe("their answers steer the next proposal", () => {
+  /** The scripted model, recording what the proposer and the judge were given. */
+  function watched(statement: string, relation: Relation = "independent") {
+    const seen: { distill: DistillPrinciplesInput[]; judged: number } = { distill: [], judged: 0 };
+    const base = model(statement, relation);
+    const provider = { ...base,
+      distillPrinciples: async (input: DistillPrinciplesInput) => { seen.distill.push(input); return base.distillPrinciples(input); },
+      judgePrincipleRelation: async (input: Parameters<ModelProvider["judgePrincipleRelation"]>[0]) => { seen.judged += 1; return base.judgePrincipleRelation(input); },
+    } as unknown as ModelProvider;
+    return { provider, seen };
+  }
+
+  it("their rewrite stays the wording everywhere, and the proposer reads it beside the sentence it replaced", async () => {
+    const me = await person();
+    await material(me.profileId);
+    await generate(me.profileId);
+    const [asked] = await shown(me.profileId);
+    const MINE = "I try the small version first.";
+    const response = await app(me).request(`/principles/${asked!.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ statement: MINE, expectedStatementRevision: asked!.statementRevision }) });
+    expect(response.status).toBe(200);
+
+    /* Canonical: the chat context and the document for other AIs carry their words, never the sentence they replaced. */
+    expect((await inChat(me.profileId)).map((row) => row.text)).toEqual([MINE]);
+    expect(await forOtherAis(me.profileId)).toContain(MINE);
+    expect(await forOtherAis(me.profileId)).not.toContain(SENTENCE);
+
+    /* The next run: the proposer is shown the pair, and generation never rewrites their words. */
+    await material(me.profileId, "Rest");
+    const { provider, seen } = watched("Guard the quiet hour before bold bets.");
+    await generate(me.profileId, provider);
+    const input = seen.distill.at(-1)!;
+    expect(input.currentPrinciples.find((row) => row.id === asked!.id)).toMatchObject({ statement: MINE, was: SENTENCE });
+    const context = renderPrincipleDistillContext(input);
+    expect(context).toContain(`<<<they rewrote>>>\nyou wrote: ${SENTENCE}\nthey wrote: ${MINE}\n<<<end they rewrote>>>`);
+    expect(context).toContain("in the register of their wording");
+    const [row] = await t.sql`SELECT statement, locked_at FROM principles WHERE id=${asked!.id}`;
+    expect(row).toMatchObject({ statement: MINE });
+    expect(row!.locked_at).not.toBeNull();
+    expect((await inChat(me.profileId)).map((entry) => entry.text)).toContain(MINE);
+  });
+
+  it("a refused proposal is shown to the proposer as refused, and its paraphrase is caught in code with no judge call", async () => {
+    const me = await person();
+    await material(me.profileId);
+    await generate(me.profileId);
+    const [asked] = await shown(me.profileId);
+    await answer(me.profileId, asked!.id, "not_true");
+
+    const { provider, seen } = watched("Prefer experiments that are small and reversible.");
+    expect((await generate(me.profileId, provider)).minted).toBe(0);
+    expect(seen.judged, "a paraphrase of a refused sentence was sent to a model to decide").toBe(0);
+    expect(await stored(me.profileId)).toHaveLength(1);
+    expect(await shown(me.profileId)).toEqual([]);
+
+    const input = seen.distill.at(-1)!;
+    expect(input.currentPrinciples).toMatchObject([{ id: asked!.id, statement: SENTENCE, refused: true }]);
+    const context = renderPrincipleDistillContext(input);
+    expect(context).toContain(`<<<they said no>>>\n${SENTENCE}\n<<<end they said no>>>`);
+    expect(context, "a refused proposal was called a principle they hold").not.toContain("Principles the person already holds");
+  });
+
+  it("another person's refusals and rewrites never reach this person's proposer", async () => {
+    const me = await person();
+    const rewrites = await person();
+    const refuses = await person();
+    await material(me.profileId);
+    for (const who of [rewrites, refuses]) { await material(who.profileId); await generate(who.profileId); }
+    const [theirs] = await shown(rewrites.profileId);
+    const patched = await app(rewrites).request(`/principles/${theirs!.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ statement: "OTHER PERSON in their own words.", expectedStatementRevision: theirs!.statementRevision }) });
+    expect(patched.status).toBe(200);
+    const [asked] = await shown(refuses.profileId);
+    await answer(refuses.profileId, asked!.id, "not_true");
+    /* The rows are really there: each of them steers its own owner's proposer. */
+    const own = watched(SENTENCE);
+    await generate(refuses.profileId, own.provider);
+    expect(own.seen.distill.at(-1)!.currentPrinciples).toMatchObject([{ refused: true }]);
+
+    const { provider, seen } = watched(SENTENCE);
+    await generate(me.profileId, provider);
+    const input = seen.distill.at(-1)!;
+    expect(input.currentPrinciples).toEqual([]);
+    expect(renderPrincipleDistillContext(input)).not.toContain("OTHER PERSON");
   });
 });
 

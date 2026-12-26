@@ -15,6 +15,9 @@
  *      404, never 403, so an id is never confirmed to exist.
  *   4. THE ORGANIZER IS THE OWNER. Creating needs the account on
  *      `WAKA_COHORT_ORGANIZERS`; replacing the schedule needs the owner seat.
+ *   5. A READ OF ANOTHER PERSON IS WRITTEN DOWN. An answer that holds anyone
+ *      but the asker gets its line in the read ledger before it is served,
+ *      and is not served without one (`lib/read-ledger.ts`).
  *
  * Responses are `Cache-Control: private, no-store`.
  */
@@ -24,6 +27,8 @@ import { and, eq, sql } from 'drizzle-orm';
 import { accounts, profiles } from '../db/index.js';
 import { readWhoElse } from '../lib/who-else.js';
 import { countDecline, noteWhoElseShown } from '../lib/cohort-sharing-record.js';
+import { readLedger } from '../lib/read-ledger.js';
+import { readOutcomesReport } from '../lib/outcomes-report.js';
 import { readCohortAfter, readCohortPeople } from '../lib/cohort-place.js';
 import { answerPodStep, podsWithoutStep } from '../lib/pod-steps.js';
 import { answerTonightLine, readTonightLine, readTonightTotals } from '../lib/tonight-line.js';
@@ -123,6 +128,10 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
   routes.use('*', async (c, next) => { c.header('Cache-Control', 'private, no-store'); await next(); });
   routes.use('*', async (c, next) => (isPreview(c) ? next() : auth(c, next)));
   routes.use('*', async (c, next) => (isPreview(c) ? next() : humanSessionsOnly(c, next)));
+  /* THE READ LEDGER ("what has to be true", 4): every answer of this router
+     that holds another person is written down before it leaves, or it does
+     not leave (`lib/read-ledger.ts`). */
+  routes.use('*', readLedger({ getDatabase, readerOf: (c) => (c as Context<AuthEnv>).get('session')?.profile.id ?? null }));
 
   const me = (c: Context<AuthEnv>) => c.get('session').profile.id;
   const seat = async (c: Context<AuthEnv>) => {
@@ -434,6 +443,15 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     return c.json({ ...await readWeekReadingTotals(getDatabase(), membership.groupId), ...await readTonightTotals(getDatabase(), membership.groupId) });
   });
 
+  /* The program's outcomes report ("what has to be true", 4): counts of
+     students only, and no figure about fewer than five. */
+  routes.get('/:groupId/outcomes', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await organizer(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    return c.json(await readOutcomesReport(getDatabase(), membership.groupId));
+  });
+
   routes.get('/:groupId/meeting-totals', async (c) => {
     if (!available()) return c.json(NOT_AVAILABLE, 404);
     const membership = await organizer(c);
@@ -499,6 +517,7 @@ export function createCohortPlacementRoutes(deps: CohortRouteDependencies = {}):
   routes.use('/:id/who-else', async (c, next) => { c.header('Cache-Control', 'private, no-store'); await next(); });
   routes.use('/:id/who-else', deps.authMiddleware ?? requireAuth);
   routes.use('/:id/who-else', humanSessionsOnly);
+  routes.use('/:id/who-else', readLedger({ getDatabase, readerOf: (c) => (c as Context<AuthEnv>).get('session')?.profile.id ?? null }));
 
   /* Who else kept this (task D2): names and hues, never a count. Only saves
      their owners put in the cohort are read (`lib/who-else.ts`). */

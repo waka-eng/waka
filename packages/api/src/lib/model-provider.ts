@@ -238,6 +238,13 @@ export interface TopOfMindSynthesisInput {
   /** Newest first, bounded by the caller. */
   recentFeedback: TopOfMindRecentFeedback[];
   /**
+   * THE PERSON'S OWN ANSWERS ABOUT EARLIER LINES (`lib/person-answers.ts`):
+   * their latest corrections as before -> after pairs and the lines they
+   * said no to, each bounded by the caller. Rendered in one block with the
+   * lead's `alreadySaid`. Only ever this profile's own answers.
+   */
+  answers?: { corrections: Array<{ before: string; after: string }>; refused: string[] };
+  /**
    * True when emerging signals are included, by cold-start backfill or the
    * bounded recent-focus allowance. Status is per signal; only forming
    * interests are tentative, not established patterns elsewhere in the read.
@@ -443,7 +450,14 @@ export interface DistillPrinciplesInput {
    * built from controlled codes and the candidates' own offending words. */
   repair?: string[];
   /** The standing set — context for no-duplication; matching is the judge's job. */
-  currentPrinciples: Array<{ id: string; statement: string; state: string }>;
+  currentPrinciples: Array<{ id: string; statement: string; state: string;
+    /** The person answered No to this proposal ("Is this you?"). It is not a
+     * principle they hold: shown apart, as a sentence never to propose again. */
+    refused?: boolean;
+    /** The sentence the system wrote, when the person rewrote it in their own
+     * words (`statement` is theirs): the proposer reads the pair to write
+     * the next proposal in their register. */
+    was?: string }>;
   /** Live top-of-mind entries — what a principle must generalize beyond, never echo. */
   currentEntries: Array<{ body: string }>;
 }
