@@ -44,6 +44,7 @@ import {
 import { validationDetails } from "../lib/validation.js";
 import { attachmentSelection, serializeAttachment } from "./attachments.js";
 import { requestSignalDerivation } from "../lib/inspiration-derivation-requests.js";
+import { recordSaveDeleted } from "../lib/cohort-sharing-record.js";
 import {
   inspirationSelection,
   reflectionSelection,
@@ -271,6 +272,8 @@ export function registerEditingRoutes(
         removedKeys = attachmentRows.flatMap(row => row.s3Key ? [row.s3Key] : []);
       }
 
+      /* a save that sat in a cohort leaves it by being deleted: written down before the row goes */
+      await recordSaveDeleted(tx, { profileId: target.profileId, inspirationId: idCheck.data });
       const removed = await tx
         .delete(inspirations)
         .where(

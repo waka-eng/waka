@@ -121,6 +121,7 @@ const REGISTER: Record<string, string> = {
   answerTonightLine: "RULED: one answer per evening's line, the student's own; pressing another answer replaces it (plan F1)",
   answerWeekReading: "RULED: one answer per reading, the student's own; pressing another answer replaces it (plan F2)",
   decidePodProposal: "RULED: an approved pod's way back is each member's own: leaving the cohort leaves its pods, and erasing the account does the same; a rejected proposal is gone, and asking again proposes afresh",
+  declineCohort: "RULED: pressing Not now on a cohort's notice adds one to a count that holds no person and no time, so there is nobody's press to take back; the way to join after all is the same link and a yes (`the-week-comes-home`, what has to be true, 2)",
   joinCohort: "RULED: the way back is leaving (POST /api/groups/:id/leave), which removes the seat, withdraws the consent and takes every save out of the cohort; erasing the account does the same. The phone surface's Leave is in the cohort place (`CohortPlace`, task E4 of `the-week-comes-home`)",
   answerInWords: "RULED: the person's own words, added to a save they made and shown under it from then on (founder, 2026-12-26); deleting the save takes them too",
   answerSaveReaction: "RULED: one press keeps a reading WAKA offered as the save's reflection (founder, 2026-12-06); it is read as a nod, weaker than the person's words, so a chat correction or an edit of the save outranks it, and deleting the save takes it too. No unpick: the row says what was kept, and the question closes",

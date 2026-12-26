@@ -17,7 +17,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { Door } from "../components/Door";
-import { getCohortJoinPreview, joinCohort, type ApiCohortJoinPreview } from "../lib/api/cohorts";
+import { declineCohort, getCohortJoinPreview, joinCohort, type ApiCohortJoinPreview } from "../lib/api/cohorts";
 import { forgetCohortMembership } from "../lib/cohort-membership";
 import { ApiError } from "../lib/api/http";
 import { useAuth } from "../lib/auth-context";
@@ -103,7 +103,8 @@ export default function JoinCohort() {
         {t(locale, "cohortJoinAgree")}
       </button>}
       /* a yes is only a yes beside a way not to give it */
-      quiet={<Link to="/" className="onb-quiet" data-act="not-now">{t(locale, "cohortJoinNotNow")}</Link>}>
+      /* the cohort counts the press and nothing about who pressed; the way out never waits on it */
+      quiet={<Link to="/" className="onb-quiet" data-act="not-now" onClick={() => { void declineCohort(code).catch(() => undefined); }}>{t(locale, "cohortJoinNotNow")}</Link>}>
       <h1 id="join-title" lang={textLang(preview.name)}>{preview.name}</h1>
       <article className="onb-read-words" lang={preview.notice.locale === "ko-KR" ? "ko" : "en"} aria-label={t(locale, "cohortJoinNoticeLabel")} tabIndex={0}>
         {preview.notice.paragraphs.map((paragraph, index) => <NoticeParagraph key={index} text={paragraph} />)}
