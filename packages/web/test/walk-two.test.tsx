@@ -35,6 +35,7 @@ const system = bare(read("styles/system.css"));
 const claims = bare(read("styles/claims.css"));
 const chat = bare(read("styles/chat.css"));
 const material = bare(read("styles/material.css"));
+const chrome = bare(read("styles/chrome.css"));
 
 let host: HTMLDivElement;
 let root: Root;
@@ -70,12 +71,13 @@ it("what is read is one size and one weight: a chat, a save, a principle, a page
 });
 
 it("a surface drawn outside the app's root still wears the app's faces", () => {
-  /* `body` names Pretendard alone (chrome.css); the week page and every
-     sheet are portals or pages outside `.waka-phone`, and showed English and
-     numerals in it beside a creature that speaks in Jost. */
-  const rule = claims.match(/:where\(([^)]*)\) \{ font-family: var\(--waka-face\); \}/);
-  expect(rule, "the rule is gone").not.toBeNull();
-  for (const root of [".waka-week", ".waka-action-sheet", ".waka-reading-sheet", ".waka-picture-whole"]) expect(rule![1]).toContain(root);
+  /* THE THIRD WALK (2026-12-26) FIXED THE ROOT: `body` named Pretendard
+     alone (chrome.css), and this test held a rule that named the week page
+     and each sheet one by one. The body wears the token now, so no root
+     needs naming, and the list of roots is gone. */
+  const faces = [...chrome.matchAll(/(?:^|\n)body \{([^}]*)\}/g)].map((rule) => rule[1]!.match(/font-family:\s*([^;]+);/)?.[1]).filter(Boolean);
+  expect(faces, "chrome.css's body names a face other than the token").toEqual(["var(--waka-face)"]);
+  expect(claims, "a root is patched one by one again").not.toMatch(/:where\([^)]*\) \{ font-family: var\(--waka-face\); \}/);
   expect(read("lib/week-artifact.ts"), "the picture that leaves the app is drawn in another face").toMatch(/Jost/);
 });
 

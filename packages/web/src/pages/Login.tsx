@@ -46,17 +46,17 @@
  * different on purpose.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { CreatureStage } from "../components/onboarding/CreatureStage";
 import { SignInScreen } from "../components/onboarding/EntryScreens";
+import { Fine, QuietLine, Said, Unfolding } from "../components/onboarding/Skeleton";
 import { useReturnedError } from "../lib/returned-error";
 import { discardHeldAnswers } from "../lib/onboarding-answers";
 import { SurfaceHeader } from "../components/SurfaceHeader";
 import { LegalLinks } from "../components/LegalLinks";
 
-import { Companion } from "../components/Companion";
 import {NativePasswordSignup,SignupAdmission} from "../components/SignupAdmission";
 import {isMobileBuild} from "../lib/platform";
 import { GoogleSignInButton, oauthErrorMessageKey } from "../components/GoogleSignIn";
@@ -69,7 +69,6 @@ import { applyDocumentLocale, formatMessage, isSupportedLocale, readStoredLocale
 import type { MessageKey, SupportedLocale } from "../lib/locales";
 import { resolveRedirect, safeInAppPath } from "../lib/sign-in-destination";
 import { insideKakaoTalk } from "../lib/in-app-browser";
-import { CREATURE_PRESENT } from "../character/sizes";
 
 /**
  * THE ONE WAY BACK OUT OF THE DOOR, and why there is exactly one.
@@ -585,46 +584,11 @@ export function LoginForm({ locale = readStoredLocale(), onSubmitting, destinati
 }
 
 // ---------------------------------------------------------------------------
-// The seam between the two ways in
-// ---------------------------------------------------------------------------
-
-/**
- * Visual divider between the OAuth button and the email/password form. A
- * pair of horizontal rules with centered "or" text — keeps the eye moving
- * between the two equally-valid paths instead of biasing toward one.
- */
-function OrDivider({ locale = readStoredLocale() }: { locale?: SupportedLocale } = {}): JSX.Element {
-  return (
-    <div className="login-divider" role="separator" aria-orientation="horizontal">
-      <span className="login-divider__line" aria-hidden="true" />
-      <span className="login-divider__label">{t(locale, "loginOr")}</span>
-      <span className="login-divider__line" aria-hidden="true" />
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Page shell
 // ---------------------------------------------------------------------------
 
-/* THE CREATURE IS NOT SIZED FROM THE WINDOW (2026-12-26, `character/sizes.ts`):
-   it stood at 112 here, 140 on a wide window and 96 on a short one. It is
-   the one present size. `door.css` still steps the hero's room, the
-   headline and the wells down on a short window; the body is not among
-   the things that step. */
-
 type Mode = "login" | "signup";
 
-/**
- * Wraps the active form in the WAKA visual chrome. The mode toggle is a
- * pair of buttons (not a radio group) so keyboard activation matches the
- * "this swaps the visible form" affordance — the underlying state is a
- * single string, not a multi-value selection.
- *
- * Mode defaults to "login" because returning users outnumber new ones in
- * steady-state; new visitors flip the toggle once and the choice is sticky
- * for the lifetime of the page render.
- */
 /**
  * ═══ THE DOOR IS NOT AN ENTRY ANY MORE ═════════════════════════════════
  *
@@ -635,10 +599,11 @@ type Mode = "login" | "signup";
  * beat that line opens (`SignInScreen`): the only sign-in surface, and where
  * a link that needs an account sends a visitor, with its destination kept.
  *
- * WHAT STILL SHOWS THE OLD DOOR, and why: the browser the installed app
- * opens to create an account behind the human check (`?signup=1`) and a
- * Google return that continues into the app (`?mobile=1`). Both are handoffs
- * other code builds URLs for, not entries anybody chooses.
+ * THE TWO HANDOFFS (`TodaysDoor`): the browser the installed app opens to
+ * create an account behind the human check and a cohort link's "sign up"
+ * (`?signup=1`), and a Google return that continues into the app
+ * (`?mobile=1`). They stand on the same skeleton as sign-in (2026-12-26);
+ * what differs is that one page holds both faces and a switch between them.
  *
  * Google or Apple pressed on "Want me to remember this?" run in a popup
  * (`lib/auth-popup.ts`); one that fails lands here inside that popup and
@@ -659,220 +624,132 @@ function SignIn(): JSX.Element {
   useEffect(() => applyDocumentLocale(locale), [locale]);
   return <CreatureStage><SignInScreen locale={locale} /></CreatureStage>;
 }
+/* ON THE ONE SKELETON (founder, 2026-12-26: "Every single text and design
+   component must earn its place"; third whole-flow walk). This was the last
+   page before home with its own frame: a creature over a headline, an "Or"
+   rule, boxed buttons, a card. It is `onboarding/Skeleton.tsx`'s frame now,
+   the same as sign-in and "Want me to remember this?":
+
+     the creature says the headline       and what came back wrong, under it
+     Apple, then Google                   the lit pebble, the one act
+     email and password                   folded behind the quiet line's first
+                                          word; already open where they are
+                                          the way in (the app's handoff to
+                                          make a password account; KakaoTalk)
+     the switch to the other face         the quiet line's second word
+     what Google hands over               a quiet line above the pebbles
+     the legal links                      the fine print, under everything
+
+   Every field, check, error and link is the one it was: the forms are the
+   same two components. Gone, because the skeleton has no place for them: the
+   "Or" rule, the line under "Welcome." saying what WAKA is, and the
+   creature brightening as a field is typed in (no other page before home
+   does). */
 function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
   const location = useLocation();
+  const arrived = new URLSearchParams(location.search);
   // A browser handoff chooses the visible face only; it carries no proof.
-  const [mode, setMode] = useState<Mode>(()=>new URLSearchParams(location.search).get('signup')==='1'?'signup':'login');
+  const [mode, setMode] = useState<Mode>(() => arrived.get("signup") === "1" ? "signup" : "login");
   const [locale, setLocale] = useState<SupportedLocale>(() => {
-    const params = new URLSearchParams(location.search);
-    const hint = params.get("preferredLocale");
-    if ((params.get("mobile") === "1" || params.get("signup") === "1") && isSupportedLocale(hint)) return hint;
+    const hint = arrived.get("preferredLocale");
+    if ((arrived.get("mobile") === "1" || arrived.get("signup") === "1") && isSupportedLocale(hint)) return hint;
     return readStoredLocale();
   });
   useEffect(() => applyDocumentLocale(locale), [locale]);
   const navigate = useNavigate();
-  /* Why the door is standing here, when the reason is "we could not ask" —
+  /* Why the door is standing here, when the reason is "we could not ask":
      see `AuthContextValue.serverUnreachable`. It never decides access. */
   const { serverUnreachable } = useAuth();
   const wayBack = wayBackFrom((location.state as { from?: unknown } | null)?.from);
 
-  /**
-   * Surface the OAuth error code (if any) the API redirected us back with
-   * via `?error=...`. We strip the param off the URL once we've captured it
-   * so a refresh doesn't keep showing a stale banner — the read-once
-   * semantics match how form-level errors elsewhere in this page behave.
-   *
-   * State, not derived-from-search-params, so the banner persists across the
-   * URL cleanup. `useState` initializer reads search params lazily on mount.
-   */
+  /* The OAuth error code (if any) the API redirected back with; the hook
+     takes it off the address so a refresh does not repeat it. An `apple_*`
+     code is Apple's to word; every other one is Google's. An attempt's own
+     error outranks the standing condition (the server cannot be reached). */
   const oauthErrorCode = useReturnedError();
-  /* an `apple_*` code is Apple's to word; every other one is Google's */
   const oauthErrorKey = appleErrorMessageKey(oauthErrorCode) ?? oauthErrorMessageKey(oauthErrorCode);
-  const oauthError = oauthErrorKey ? t(locale, oauthErrorKey) : null;
+  const note = oauthErrorKey ? t(locale, oauthErrorKey) : serverUnreachable ? t(locale, "loginNetworkError") : null;
 
   /* "Welcome back." only to a browser that has been signed in before; a
      first visit is greeted without the claim that it is a return. */
   const [returning] = useState(hasSignedInHere);
   const headline = t(locale, mode === "login" ? (returning ? "loginWelcome" : "loginWelcomeFirst") : "loginBegin");
 
-  /* THE CREATURE ANSWERS THE PERSON, AND ONLY THE PERSON. Focus in a field
-     opens its light, each keystroke brightens it once, and a submit that
-     really starts (the form's own checks passed) settles it. A refusal gets
-     no motion: the words say what is wrong and the creature stays still.
-     Read off events that bubble from the forms, so neither form carries any
-     of this and their validation is untouched. Nothing here runs on its own.
+  /* THE FIELDS ARE OPEN ONLY WHERE THEY ARE THE WAY IN: for the handoff the
+     app makes to create an account with a password behind the human check
+     (`NativePasswordSignup`, the only caller that names a language), and
+     inside KakaoTalk, whose browser Google refuses (`tools/e2e/groups.ts`
+     walks a student signing up by email from a cohort link there). */
+  const [open, setOpen] = useState(() => (arrived.get("signup") === "1" && arrived.has("preferredLocale")) || insideKakaoTalk());
 
-     WRITTEN TO THE ELEMENT, NOT TO STATE (code review, 2026-11-29): a
-     keystroke flips a data attribute on <main> and CSS does the rest, so
-     typing never re-renders the page around the field. Focus is asked of
-     the document after every change, because an input that is disabled by
-     a submit, or unmounted by a switch, loses focus without a blur. */
-  const shell = useRef<HTMLElement>(null);
-  const pulses = useRef({ typed: 0, settled: 0 });
-  const lightFocus = (): void => {
-    const node = shell.current;
-    if (!node) return;
-    const active = document.activeElement;
-    const inField = active instanceof HTMLInputElement && !active.disabled && node.contains(active);
-    if (inField) node.dataset.focus = ""; else delete node.dataset.focus;
-  };
-  const askFocusSoon = (): void => { window.setTimeout(lightFocus, 0); };
-  const pulse = (kind: "typed" | "settled"): void => {
-    const node = shell.current;
-    if (!node) return;
-    pulses.current[kind] += 1;
-    node.dataset[kind] = String(pulses.current[kind] % 2);
-  };
-
-  /* ONE SWITCH BETWEEN THE TWO WAYS IN (sign-in board, 2026-11-28). The
-     tab pair asked a person to read two labels to learn which face they
-     were on; one sentence says it and offers the other. After the press,
-     focus moves to the new heading, which names the face aloud for a screen
-     reader and leaves the keyboard at the top of the new form (a field would
-     raise a phone's keyboard over the creature). */
+  /* ONE SWITCH BETWEEN THE TWO WAYS IN (sign-in board, 2026-11-28). After
+     the press, focus moves to the creature's line, which names the new face
+     aloud for a screen reader (a field would raise a phone's keyboard). */
   const [switched, setSwitched] = useState(false);
-  const title = useRef<HTMLHeadingElement>(null);
   const flip = (): void => { setSwitched(true); setMode((now) => (now === "login" ? "signup" : "login")); };
   useEffect(() => {
     if (!switched) return;
-    title.current?.focus();
-    lightFocus();
+    const title = document.getElementById("login-title");
+    title?.setAttribute("tabindex", "-1");
+    /* never scrolled to: with the fields open the page is taller than a
+       phone, and the focus would pull it up under the thumb that pressed */
+    title?.focus({ preventScroll: true });
   }, [mode, switched]);
+  const returnTo = resolveRedirect(location);
   return (
-    <main
-      ref={shell}
-      className="login-shell waka-door"
-      data-switched={switched ? "" : undefined}
-      onFocus={lightFocus}
-      onBlur={askFocusSoon}
-      onInput={(event) => { if (event.target instanceof HTMLInputElement) pulse("typed"); }}
-      onSubmit={askFocusSoon}
-    >
-      {/* BACK TO WHAT THEY WERE READING, as the shared header's "<" (nav
-          system): see `wayBackFrom` for why this is the only arrival this
-          page can honestly offer a way out of, and why most visitors
-          correctly see nothing here. */}
-      {wayBack ? <SurfaceHeader locale={locale} className="login-head" back={{ kind: "back", onBack: () => navigate(wayBack) }} /> : null}
-      <section className="login-card" aria-labelledby="login-title">
-        {/* ═══ THE COMPANION IS ON THE DOOR ══════════════════════════════
-            Founder, of the home screen: "this is my only favorite screen of
-            the experience", and of an empty chat: "nothing here feels
-            몽글몽글." The finding behind `Companion` was that this product
-            IS a companion and most of its surfaces had sent it away — and
-            the one surface that had never had it is the FIRST one anybody
-            sees. A person's first impression of WAKA was a form.
-
-            IT ALSO REPLACES SOMETHING FAKE. This page painted a radial
-            gradient at the top of the shell — a lamp with nothing holding
-            it, which read as a smudge on the ground rather than as light.
-            The creature's aura is the same shape made honest: there is a
-            thing here, and it is lit. See `.waka-companion`, which is sized
-            to its own falloff precisely so it can be dropped into a page
-            like this one. */}
-        {/* LARGER NOW (sign-in board): the creature is the first thing anybody
-            meets, and at 88 it read as an icon above a form. */}
-        <div className="waka-door-hero">
-          <Companion size={CREATURE_PRESENT} />
-        </div>
-        {/* ONE THING SAID ONCE (craft audit, 2026-11-26). The door said
-            "WAKA" over the title, then the title, then a subtitle restating
-            the title's promise. The eyebrow went (the creature and the submit's
-            name already say where you are), and the subtitle stays only
-            under "Welcome.", where it is the one line saying what this is;
-            "Start saving what moves you." is that line already. */}
-        <h1 id="login-title" ref={title} tabIndex={-1} key={`title-${mode}`} className="login-title waka-door-arrive">
-          {headline}
-        </h1>
-        {!returning && mode === "login" && <p className="login-subtitle waka-door-arrive">{t(locale, "loginProductDescription")}</p>}
-
-        {/* THE DOOR SAYS WHY IT IS THE DOOR.
-            A person whose network is down is bounced here by `RequireAuth`
-            with a valid session and greeted "Welcome back. Sign in to return
-            to what you kept." — which asserts they are signed out, in the one
-            situation where somebody is already afraid their archive is gone.
-            Measured by killing every /api/ request and reloading: the door
-            appears; restore the network and they are straight back in.
-
-            The greeting stays (it is right when the door is right). This says
-            what is actually known, above it, in the banner slot the OAuth
-            error already uses. Suppressed when an OAuth error is showing —
-            that one is about a specific attempt and outranks a condition. */}
-        {serverUnreachable && !oauthError ? (
-          <div className="form-error" role="alert">
-            {t(locale, "loginNetworkError")}
-          </div>
-        ) : null}
-
-        {oauthError ? (
-          <div
-            className="form-error"
-            role="alert"
-            // Dismiss button is intentionally omitted — re-attempting the
-            // OAuth flow (or successfully signing in via the form below)
-            // both clear the banner naturally. Adding an "x" would imply
-            // the error is incidental rather than actionable.
-          >
-            {oauthError}
-          </div>
-        ) : null}
-
-        <div id="login-panel" role="group" aria-labelledby="login-title" key={`panel-${mode}`} className="waka-door-panel waka-door-arrive">
-          {mode === "login" ? (
-            <LoginForm locale={locale} onSubmitting={() => pulse("settled")} />
-          ) : (
-            <SignupForm
-              locale={locale}
-              onSubmitting={() => pulse("settled")}
-              onLocaleChange={(next) => {
-                setLocale(next);
-                /* remembered, so the sign-in face and the next visit speak it
-                   too — the account's own setting takes over after signup */
-                writeStoredLocale(next);
-              }}
-            />
-          )}
-        </div>
-
-        {/* THE SWITCH SITS UNDER THE FORM IT SWAPS, before the other way in,
-            so the keyboard meets it right after the submit (code review,
-            2026-11-29) rather than after Google and its note. */}
-        <button type="button" id="login-switch" className="waka-door-switch" aria-controls="login-panel" onClick={flip}>
-          {t(locale, mode === "login" ? "loginSwitchNewHere" : "loginSwitchHaveAccount")} <b>{t(locale, mode === "login" ? "signupTab" : "loginTab")}</b>
-        </button>
-
-        {/* THE ALTERNATIVE COMES AFTER THE THING IT IS AN ALTERNATIVE TO.
-            Google used to sit above the old tab pair, so the first and heaviest thing
-            on the screen was a full-width white pill handing the account to
-            somebody else, and the submit for the form a person had just
-            filled in was a 40x16 lowercase footnote at the bottom-left,
-            ranked below the tabs and the field labels.
-
-            Reading order now says what the product means: this is an
-            email-and-password product, and Google is one other way in. The
-            divider says so out loud in between. Nothing was removed — the
-            button is the same button, in the place an alternative goes. */}
-        <OrDivider locale={locale} />
-
-        {/* A PASSKEY SIGNS IN ON THIS DOOR TOO, whatever the first visit's
-            flags say (`DoorWaysBack`). */}
-        <DoorWaysBack locale={locale} passkeys={passkeys} />
-        {/* INSIDE KAKAOTALK, FROM A COHORT LINK, say how to reach a real browser
-            before Google, which KakaoTalk's own browser refuses (goal
-            `the-week-comes-home`, task C). Only for a visitor the join page
-            sent, so nothing shows here while cohorts are not available. */}
-        {insideKakaoTalk() && resolveRedirect(location).startsWith("/join/") ? <p className="field-hint" data-kakao-hint>{t(locale, "loginKakaoOpenInBrowser")}</p> : null}
-        {/* APPLE ABOVE GOOGLE: App Review asks that Sign in with Apple be at
-            least as prominent as any other provider (`AppleSignIn.tsx`). */}
-        <AppleSignInButton locale={locale} returnTo={resolveRedirect(location)} needsVerification={appleNeedsVerification(oauthErrorCode)} />
-        <GoogleSignInButton locale={locale} returnTo={resolveRedirect(location)} needsVerification={oauthErrorCode === "signup_verification_required" || oauthErrorCode === "signup_admission_used" || oauthErrorCode === "signup_busy" || oauthErrorCode === "signup_closed"} />
-        {(!returning || mode === "signup") && <p className="field-hint login-google-hint">{t(locale, "loginGoogleDataUse")}</p>}
-        <LegalLinks locale={locale} />
-
-        {/* BACK TO WHAT THEY WERE READING — see `wayBackFrom` for why this is
+    <CreatureStage>
+      <main className="onb onb--lift onb-entry" data-door={mode}>
+        {/* BACK TO WHAT THEY WERE READING: see `wayBackFrom` for why this is
             the only arrival this page can honestly offer a way out of, and
             why most visitors correctly see nothing here. */}
-
-      </section>
-    </main>
+        {wayBack ? <SurfaceHeader locale={locale} className="login-head" back={{ kind: "back", onBack: () => navigate(wayBack) }} /> : null}
+        <div className="onb-stage">
+          <Said sayKey={`door-${mode}-${oauthErrorCode ?? ""}`} line={headline} note={note} noteRole="alert" titleId="login-title" />
+          <div className="onb-ways">
+            {/* WHAT GOOGLE HANDS OVER, said before the press, above the
+                pebble it is about ("what a page adds stacks above the
+                pebble", `Door`): under the fine print it pushed the pebble
+                47px up from where sign-in keeps it (MEASURED at 390x760). */}
+            {(!returning || mode === "signup") && <p className="onb-ways-hint">{t(locale, "loginGoogleDataUse")}</p>}
+            {/* INSIDE KAKAOTALK, FROM A COHORT LINK, say how to reach a real
+                browser before Google, which KakaoTalk's own browser refuses
+                (goal `the-week-comes-home`, task C). */}
+            {insideKakaoTalk() && returnTo.startsWith("/join/") ? <p className="onb-ways-hint" data-kakao-hint>{t(locale, "loginKakaoOpenInBrowser")}</p> : null}
+            {/* APPLE ABOVE GOOGLE: App Review asks that Sign in with Apple be
+                at least as prominent as any other provider (`AppleSignIn.tsx`). */}
+            <AppleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--apple" needsVerification={appleNeedsVerification(oauthErrorCode)} />
+            <GoogleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--lit" needsVerification={oauthErrorCode === "signup_verification_required" || oauthErrorCode === "signup_admission_used" || oauthErrorCode === "signup_busy" || oauthErrorCode === "signup_closed"} />
+            <Unfolding open={open}>
+              <div id="login-panel" role="group" aria-labelledby="login-title" key={`panel-${mode}`} className="onb-unfold-group">
+                {/* A PASSKEY SIGNS IN ON THIS DOOR TOO, whatever the first
+                    visit's flags say (`DoorWaysBack`). */}
+                <DoorWaysBack locale={locale} passkeys={passkeys} className="onb-peb" />
+                {mode === "login" ? <LoginForm locale={locale} /> : (
+                  <SignupForm
+                    locale={locale}
+                    onLocaleChange={(next) => {
+                      setLocale(next);
+                      /* remembered, so the sign-in face and the next visit
+                         speak it too; the account's own setting takes over
+                         after signup */
+                      writeStoredLocale(next);
+                    }}
+                  />
+                )}
+              </div>
+            </Unfolding>
+            <QuietLine>
+              <button type="button" className="onb-quiet" aria-expanded={open} aria-controls="login-panel" onClick={() => setOpen(!open)}>
+                {t(locale, open ? "entryFewerOptions" : mode === "login" ? "entryOtherWays" : "entryUseEmail")}
+              </button>
+              <button type="button" id="login-switch" className="onb-quiet" onClick={flip}>
+                {t(locale, mode === "login" ? "loginSwitchNewHere" : "loginSwitchHaveAccount")} <b>{t(locale, mode === "login" ? "signupTab" : "loginTab")}</b>
+              </button>
+            </QuietLine>
+            <Fine><LegalLinks locale={locale} /></Fine>
+          </div>
+        </div>
+      </main>
+    </CreatureStage>
   );
 }

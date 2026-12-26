@@ -267,41 +267,21 @@ body {
 body {
   background: var(--w-ground);
   color: var(--w-ink);
-  font-family: Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo",
-    "Segoe UI", Roboto, sans-serif;
+  /* THE ONE FACE, AT THE ROOT (third whole-flow walk, 2026-12-26). This
+     rule named Pretendard and the platform sans, over `global.css`'s own
+     `html, body { font-family: var(--font-sans) }`, so whatever was drawn
+     outside a root that asked for `--waka-face` by name (a sheet laid on
+     the body, the week page, a field saying `inherit`) fell through to a
+     second face. Two passes patched the roots that showed it: the login
+     shell and the public page here (2026-11), then the week page and six
+     sheets in `claims.css` (the second walk). Those patches are gone; the
+     body wears the token, and Pretendard is still its second family, which
+     is how Korean keeps its glyphs. Founder: "can we make the font
+     consistent across all the experience?" */
+  font-family: var(--waka-face);
 }
 
-/**
- * ONE FACE, EVERYWHERE — and this is where "everywhere" stopped being true.
- *
- * Founder: "can we make the font consistent across all the experience?"
- * `claims.css` opens with that ruling and answers it by naming `--waka-face`
- * and asking for it on every element the WORLD draws. The rule above is this
- * layer's answer to the same question, and it is a DIFFERENT face: Pretendard
- * and the platform sans.
- *
- * Which would not matter if nothing inherited from it. Everything does. The
- * fields on the door, the fields on the settings page and every submit in
- * both say `font-family: inherit` — so every input a person has ever typed
- * into in this product has been set in the system sans while the sentence
- * they were typing about was set in Jost, three inches above it. Law 3: the
- * ruling landed on the surfaces the founder was looking at, and `chrome.css`
- * dresses the three that had never been looked at.
- *
- * STATED ON THE SHELLS, NOT ON `body`. `body` is shared with the world, whose
- * own stylesheets name their face element by element — changing it there
- * would be a change to screens this pass is not auditing, to no visible
- * effect. These three shells are the ones wearing the wrong face, so these
- * three ask for the right one, and everything inside them inherits it.
- *
- * Pretendard does not leave: it is the SECOND family in `--waka-face`, which
- * is how Korean keeps a face that has the glyphs for it while Latin gets
- * Jost. The stack was always built for both.
- */
-.login-shell,
-.waka-public {
-  font-family: var(--waka-face);
-}.login-subtitle,
+.login-subtitle,
 .login-footer {
   color: var(--w-muted);
 }

@@ -71,7 +71,8 @@ export async function readOutcomesReport(db: Executor, groupId: string): Promise
     seats AS (SELECT gm.group_id, gm.profile_id FROM group_members gm JOIN pods ON pods.id = gm.group_id WHERE gm.profile_id IN (SELECT profile_id FROM students)),
     twice AS (SELECT pm.group_id FROM pod_meetings pm JOIN pods ON pods.id = pm.group_id
       GROUP BY pm.group_id HAVING count(DISTINCT (pm.met_at AT TIME ZONE 'UTC')::date) >= 2),
-    made AS (SELECT ps.pod_group_id AS group_id FROM pod_steps ps JOIN pods ON pods.id = ps.pod_group_id WHERE ps.answer = 'done'),
+    made AS (SELECT ps.pod_group_id AS group_id FROM pod_steps ps JOIN pods ON pods.id = ps.pod_group_id WHERE ps.answer = 'done'
+      UNION SELECT pl.pod_group_id FROM pod_lasting pl JOIN pods ON pods.id = pl.pod_group_id WHERE pl.made_something_at IS NOT NULL),
     met AS (SELECT m.id, m.first_profile_id, m.second_profile_id,
         (SELECT count(*) FROM cohort_meeting_answers a WHERE a.meeting_id = m.id AND a.answer = 'keep_talking') = 2 AS both_yes
       FROM cohort_meetings m JOIN cohort ON cohort.id = m.group_id),

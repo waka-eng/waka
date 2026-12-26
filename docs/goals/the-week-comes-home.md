@@ -1600,4 +1600,33 @@ The table refuses any change to a line except the reader's id going blank when t
 
 **Check on a phone (dev, cohort switch on):** nothing new on screen. The cohort place, who-else, a talk's page, the pod and the console open as before. If any of them shows trouble where it did not, the ledger refused a read: tell me which screen.
 
+### 2026-12-26 — assumption 3: how a pod formed, its cities, a lasting "made something", and the three reads
 
+**Now recorded** (migration 0132, one table, `pod_lasting`, behind the cohort switch, with no person in it):
+- when the organizer approves a pod: how it formed, `mutual` when at least two of its members had both said "keep talking" to each other, `shared_saves` otherwise; and its cities, `same` when every member gave a city and it is one city, `different` when two members gave different ones, `not_said` otherwise. The cities are compared in a normal form (서울 / Seoul / 서울시 / "Seoul, Korea" are one city) and are not kept in the row;
+- the first time a pod says it has done its step. The step itself still goes when a member leaves; this stays. If the pod presses "Not for me" afterwards it is taken back, as on the step. Pods that had already said done got their row in the migration.
+
+A pod approved before today reads as "older than the record": how it formed was not kept and cannot be worked out now.
+
+**Now counted** (`--assumptions`, section 3): pods, pods that met on two or more days and pods that made something, now and at weeks 1, 4 and 12 after the cohort's last talk ended; each split by same city, different cities, city not said, and by from both saying "keep talking" or from shared saves alone. A week that has not come prints "not yet". `--to` reads as of another day. The floor of five people applies to every figure, and a split is held back whole when one part of it is fewer than five people. The program's report counts "made something" from the lasting record too.
+
+**The reads at weeks 1, 4 and 12 are worked out, not stored.** Each is counted from the times on rows that still stand: pods approved by that week, meeting days between the cohort's end and that week, "made something" said by then. Nothing new is written on those three days, because nothing in the build runs by the calendar for a cohort and adding that is its own piece of work.
+
+**The "never" rule, and the test that holds it:** one person's "not now" or one-sided yes is never shown to another person.
+- `pod-lasting.db.test.ts`: one "keep talking" against a "not now", one against silence, and a both-sided pair whose other half is outside the pod, each leave the pod `shared_saves`; afterwards nothing served to either of them, to a pod-mate, to a bystander or to the organizer (twenty-five payloads) carries the other person's answer or any word of the record; the row holds no person, no city and no word, and still holds none after a member erases;
+- `pod-lasting.test.ts`: the writer is handed both-sided pairs only and names no table an answer, a yes or a save lives in; only the four listed files name the table and no route file does;
+- `meetings.db.test.ts` (earlier) still holds the meetings themselves, on payloads and SQL.
+
+**Not enforced by a test:**
+- "met at least twice" is not lasting. A "we met" leaves with the member who pressed it (the ruling in "We met today"), so a read made after that member left or erased counts fewer meetings than a read made on the day would have. `cohort-assumptions.db.test.ts` shows it happening. Keeping a nameless copy of a meeting day would close it and would change that ruling: the founder's;
+- the people counted for the floor are a pod's members now, not at week 1 or 4;
+- a count of `mutual` pods says that somewhere in those pods two people both said yes. It is printed only for five people or more, and both of them already know. Nothing prints a one-sided answer in any form;
+- cities are compared by spelling with a short list of cities written in both languages. Two spellings outside the list ("Pangyo" and "판교") read as different cities.
+
+**Skipped, because it needs a decision or new words:**
+- "a city per student": the city is still asked only with the pod yes, as free text. A student in no pod has none. Asking everyone needs a new question on screen in both languages;
+- the organizer's console does not show any of this. It would need new words.
+
+**Also found, not changed:** in `--assumptions`, sections 2 and 3 hold back a count of one to four people but not a count that leaves one to four out ("members in a pod: 8" of 10 students). The new report holds back both. Making the older sections do the same changes figures already printed for assumption 2, so it is left for a ruling.
+
+**Check on a phone (dev, cohort switch on):** nothing new on screen. In a pod with a step, press Done, then Not for me, then Done: it behaves as before. In the console, approving a pod behaves as before.
