@@ -1,0 +1,149 @@
+/** THE SAVES A TOP-OF-MIND ENTRY RESTS ON (founder, 2026-12-26: "this current
+ * top of mind feels so complex and not wow"; the lead is one sentence over
+ * the person's own saves).
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6): nothing. Real rows in a disposable
+ * local database (saves, signals, evidence, a live reading), read through
+ * the same `getLiveTopOfMind` the route serves. Where the reading itself
+ * already withholds the whole entry (a cited signal with a save taken out of
+ * memory, or with support that changed), the loader is called directly so
+ * its own scoping is what is tested. The pure choice is also called with
+ * plain values. */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
+import { getLiveTopOfMind } from '../routes/top-of-mind.js';
+import { chooseGroundSaves, GROUND_SAVES_MAX, loadGroundSaves } from './ground-saves.js';
+
+let t: TestDatabase;
+beforeAll(async () => { t = await createTestDatabase(); });
+afterAll(async () => { await t?.cleanup(); });
+
+const HOUR = 3_600_000;
+const now = new Date('2026-12-26T12:00:00Z');
+const ago = (hours: number) => new Date(now.getTime() - hours * HOUR).toISOString();
+
+type Save = { text: string; hoursAgo: number; quote?: string };
+/** One person, one live reading with one entry citing each signal in order. */
+async function person(label: string, signalSaves: Save[][]) {
+  const [account] = await t.sql`INSERT INTO accounts(email) VALUES (${`ground-${label}@example.test`}) RETURNING id`;
+  const [profile] = await t.sql`INSERT INTO profiles(account_id,type,name) VALUES (${account.id},'human',${label}) RETURNING id`;
+  const [reading] = await t.sql`INSERT INTO top_of_minds(profile_id,version,status,reason) VALUES (${profile.id},1,'live','initial') RETURNING id`;
+  const [entry] = await t.sql`INSERT INTO top_of_mind_entries(top_of_mind_id,type,body,sort_order)
+    VALUES (${reading.id},'tension','You want the city and the quiet at once.',0) RETURNING id`;
+  const ids: string[][] = [], signalIds: string[] = [];
+  for (const [index, saves] of signalSaves.entries()) {
+    const [signal] = await t.sql`INSERT INTO signals(profile_id,statement) VALUES (${profile.id},${`Signal ${index} of ${label}`}) RETURNING id`;
+    signalIds.push(signal.id as string);
+    await t.sql`INSERT INTO top_of_mind_entry_signals(entry_id,signal_id,owner_profile_id) VALUES (${entry.id},${signal.id},${profile.id})`;
+    const made: string[] = [];
+    for (const save of saves) {
+      const [row] = await t.sql`INSERT INTO inspirations(profile_id,text,created_at) VALUES (${profile.id},${save.text},${ago(save.hoursAgo)}) RETURNING id`;
+      await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id,quote,quote_source)
+        VALUES (${profile.id},${profile.id},${signal.id},${row.id},${save.quote ?? null},${save.quote ? 'own' : null})`;
+      made.push(row.id as string);
+    }
+    ids.push(made);
+  }
+  return { profileId: profile.id as string, entryId: entry.id as string, ids, signalIds };
+}
+const grounds = async (profileId: string) =>
+  (await getLiveTopOfMind(t.db as never, { profileId }))?.entries[0]?.groundSaves ?? null;
+/** The loader alone, for the entry as it cites its signals. */
+const direct = async (p: { profileId: string; entryId: string; signalIds: string[] }) =>
+  (await loadGroundSaves(t.db as never, p.profileId, [{ id: p.entryId, signalIds: p.signalIds }])).get(p.entryId);
+
+describe('the saves a top-of-mind entry rests on', () => {
+  it('takes a save from each cited signal before a second from one, quoted first', async () => {
+    const p = await person('collide', [
+      [{ text: 'The city never stops and I love it.', hoursAgo: 2 }, { text: 'Crowds give me energy, honestly.', hoursAgo: 30, quote: 'Crowds give me energy' },
+        { text: 'Another city thought.', hoursAgo: 60 }],
+      [{ text: 'A cabin with no signal sounds perfect.', hoursAgo: 50, quote: 'no signal sounds perfect' }],
+    ]);
+    const saves = await grounds(p.profileId);
+    /* each signal's best first (the quoted one), then the first signal's next */
+    expect(saves?.map((save) => save.inspirationId)).toEqual([p.ids[0][1], p.ids[1][0], p.ids[0][0]]);
+    expect(saves?.[0]).toEqual({ inspirationId: p.ids[0][1], preview: 'Crowds give me energy, honestly.', quote: 'Crowds give me energy',
+      attachments: [], savedAt: ago(30) });
+    expect(saves?.[2].quote).toBeNull();
+    expect(saves).toHaveLength(GROUND_SAVES_MAX);
+    /* stable: the same rows give the same order */
+    expect((await grounds(p.profileId))?.map((save) => save.inspirationId)).toEqual(saves?.map((save) => save.inspirationId));
+  });
+
+  it("never carries another profile's save, even when its evidence points at this signal", async () => {
+    const mine = await person('mine', [[{ text: 'Mine, one.', hoursAgo: 5 }], [{ text: 'Mine, two.', hoursAgo: 50 }]]);
+    const theirs = await person('theirs', [[{ text: 'Theirs, private.', hoursAgo: 9 }], [{ text: 'Theirs, also private.', hoursAgo: 70 }]]);
+    expect((await grounds(mine.profileId))?.map((save) => save.inspirationId)).toEqual([mine.ids[0][0], mine.ids[1][0]]);
+    /* a stray row: their save, filed as evidence under MY signal */
+    await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id)
+      VALUES (${mine.profileId},${theirs.profileId},${mine.signalIds[0]},${theirs.ids[0][0]})`;
+    expect((await direct(mine))?.map((save) => save.inspirationId)).toEqual([mine.ids[0][0], mine.ids[1][0]]);
+    /* asking for THEIR signals as me gives nothing at all */
+    expect(await direct({ ...mine, signalIds: theirs.signalIds })).toEqual([]);
+    expect(JSON.stringify(await getLiveTopOfMind(t.db as never, { profileId: mine.profileId }))).not.toContain('Theirs');
+    expect((await grounds(theirs.profileId))?.map((save) => save.preview)).toEqual(['Theirs, private.', 'Theirs, also private.']);
+  });
+
+  it('drops a deleted save', async () => {
+    const p = await person('gone', [
+      [{ text: 'Deleted later.', hoursAgo: 2, quote: 'Deleted later' }, { text: 'Stays, one.', hoursAgo: 20 }],
+      [{ text: 'Stays, two.', hoursAgo: 80 }],
+    ]);
+    expect((await grounds(p.profileId))?.map((save) => save.preview)).toEqual(['Deleted later.', 'Stays, two.', 'Stays, one.']);
+    await t.sql`DELETE FROM inspirations WHERE id=${p.ids[0][0]}`;
+    expect((await grounds(p.profileId))?.map((save) => save.preview)).toEqual(['Stays, one.', 'Stays, two.']);
+  });
+
+  it('drops a save taken out of memory', async () => {
+    const p = await person('hidden', [
+      [{ text: 'Hidden later.', hoursAgo: 2, quote: 'Hidden later' }, { text: 'Stays, one.', hoursAgo: 20 }],
+      [{ text: 'Stays, two.', hoursAgo: 80 }],
+    ]);
+    await t.sql`UPDATE inspirations SET memory_excluded_at=now() WHERE id=${p.ids[0][0]}`;
+    expect((await direct(p))?.map((save) => save.preview)).toEqual(['Stays, one.', 'Stays, two.']);
+    expect(JSON.stringify(await getLiveTopOfMind(t.db as never, { profileId: p.profileId }))).not.toContain('Hidden later');
+  });
+
+  it('gives none when fewer than two stand, so the sentence is shown alone', async () => {
+    const one = await person('one', [[{ text: 'The only save.', hoursAgo: 3 }]]);
+    expect(await grounds(one.profileId)).toEqual([]);
+    /* two saves of one sitting are one moment */
+    const sitting = await person('sitting', [[{ text: 'At dinner, first.', hoursAgo: 3 }], [{ text: 'At dinner, second.', hoursAgo: 3.25 }]]);
+    expect(await grounds(sitting.profileId)).toEqual([]);
+  });
+
+  it('carries a picture save as the saves list does', async () => {
+    const p = await person('picture', [[{ text: '', hoursAgo: 4 }], [{ text: 'Words beside it.', hoursAgo: 40 }]]);
+    const [photo] = await t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,name) VALUES (${p.profileId},${p.ids[0][0]},'image','https://example.test/a.jpg','a.jpg') RETURNING id`;
+    /* adding a picture moves the save's material on; the evidence is read
+       again for it, as the support pass does */
+    await t.sql`UPDATE signal_evidence e SET material_revision=r.personal_revision FROM inspiration_revisions r
+      WHERE e.inspiration_id=${p.ids[0][0]} AND r.inspiration_id=e.inspiration_id AND r.profile_id=e.owner_profile_id`;
+    const saves = await direct(p);
+    expect(saves?.find((save) => save.inspirationId === p.ids[0][0])).toMatchObject({ preview: '', quote: null, attachments: [{ id: photo.id, type: 'image', label: 'a.jpg' }] });
+  });
+});
+
+describe('the choice itself', () => {
+  const at = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
+  const save = (inspirationId: string, minutes: number, quote: string | null = null) => ({ inspirationId, preview: inspirationId, quote, createdAt: at(minutes) });
+  it('never holds two saves made within the same half hour, nor one save twice', () => {
+    const chosen = chooseGroundSaves(['s1', 's2'], new Map([
+      ['s1', [save('a', 0), save('b', 10), save('c', 200)]],
+      ['s2', [save('a', 0), save('d', 29), save('e', 100)]],
+    ]));
+    expect(chosen.map((item) => item.inspirationId)).toEqual(['a', 'e', 'c']);
+  });
+  it('prefers different signals over a better save from the same one', () => {
+    const chosen = chooseGroundSaves(['s1', 's2', 's3'], new Map([
+      ['s1', [save('a', 0, 'q'), save('b', 100, 'q'), save('c', 200, 'q')]],
+      ['s2', [save('d', 300)]],
+      ['s3', [save('e', 400)]],
+    ]));
+    expect(chosen.map((item) => item.inspirationId)).toEqual(['a', 'd', 'e']);
+  });
+  it('gives none for a single ground or no cited signal', () => {
+    expect(chooseGroundSaves(['s1'], new Map([['s1', [save('a', 0)]]]))).toEqual([]);
+    expect(chooseGroundSaves([], new Map())).toEqual([]);
+  });
+});

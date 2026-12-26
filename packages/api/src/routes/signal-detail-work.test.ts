@@ -11,7 +11,8 @@ function fixture(size:number){
  const date=new Date('2026-11-01T00:00:00Z'),evidence:any[]=[],enriched:any[]=[],support:any[]=[];
  for(let i=0;i<size;i++){
   const id=`source-${i}`,quote=`Synthetic evidence phrase number ${i}.`;
-  evidence.push({inspirationId:id,reason:'Synthetic support',quote,quoteSource:'enrichment',quoteReflectionId:null,material:true,current:true,createdAt:date,text:'Synthetic capture'});
+  /* `signalId` rides on each row since 2026-12-26: the evidence read serves several signals at once (`loadProfileSignalEvidence`). */
+  evidence.push({signalId:'signal',inspirationId:id,reason:'Synthetic support',quote,quoteSource:'enrichment',quoteReflectionId:null,material:true,current:true,createdAt:date,text:'Synthetic capture'});
   for(const text of [null,'Unrelated attachment',`Before. ${quote} After.`,quote,'Another attachment','Last attachment'])enriched.push({get inspirationId(){attachmentVisits++;return id;},text});
   support.push({signalId:'signal',unitId:id,kind:'inspiration',originId:id,createdAt:date,source:'app',current:true});
  }

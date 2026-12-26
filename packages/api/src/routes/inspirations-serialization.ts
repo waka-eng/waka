@@ -20,7 +20,10 @@
  * edit — which is the point.
  */
 
-import { inspirations, reflections, type Inspiration, type Reflection } from "../db/index.js";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
+
+import { attachments, inspirations, reflections, type Inspiration, type Reflection } from "../db/index.js";
+import type { getDb } from "../lib/db.js";
 import type { serializeAttachment } from "./attachments.js";
 import { readImageWords } from "../lib/image-description.js";
 
@@ -199,4 +202,56 @@ export function attachmentLabel(row: {
   return label.length > MAX_ATTACHMENT_LABEL_CHARS
     ? `${label.slice(0, MAX_ATTACHMENT_LABEL_CHARS - 1)}…`
     : label;
+}
+
+/**
+ * WHAT A SAVE CARRIES, FOR A LIST ROW. The archive list and the saves a
+ * top-of-mind entry rests on (`lib/ground-saves.ts`) read the same summary,
+ * so a picture save looks the same wherever it is shown. Scoped to the
+ * owning profile; at most `MAX_SUMMARY_ATTACHMENTS` per save, oldest first.
+ */
+export async function loadAttachmentSummaries(
+  db: Pick<ReturnType<typeof getDb>, "select">,
+  profileId: string,
+  inspirationIds: string[],
+): Promise<Map<string, AttachmentSummaryEntry[]>> {
+  const summaryByInspiration = new Map<string, AttachmentSummaryEntry[]>();
+  if (inspirationIds.length === 0) return summaryByInspiration;
+  const attachmentRows = await db
+    .select({
+      id: attachments.id,
+      inspirationId: attachments.inspirationId,
+      type: attachments.type,
+      name: attachments.name,
+      title: attachments.title,
+      hostname: attachments.hostname,
+      url: attachments.url,
+      /* A PICTURE'S FIRST READ LINE (founder, 2026-11-27, of rows that were
+         only "#8 Oct 27" beside a thumbnail): the row leads with it. Clipped
+         in Postgres, enough for a line; the whole of the words never rides
+         on a list. */
+      enrichmentStatus: attachments.enrichmentStatus,
+      /* pictures only: a recording's transcript or a link's page text never
+         leaves the row for a list (review, 2026-11-28) */
+      wordsSource: sql<string | null>`CASE WHEN ${attachments.type} = 'image' THEN left(${attachments.enrichmentText}, ${sql.raw(String(READ_LINE_SOURCE_CHARS))}) END`,
+      correction: sql<string | null>`CASE WHEN ${attachments.type} = 'image' THEN left(${attachments.transcriptCorrection}, ${sql.raw(String(READ_LINE_SOURCE_CHARS))}) END`,
+    })
+    .from(attachments)
+    .where(and(eq(attachments.profileId, profileId), inArray(attachments.inspirationId, inspirationIds)))
+    .orderBy(asc(attachments.createdAt), asc(attachments.id));
+  for (const attachment of attachmentRows) {
+    const inspirationId = attachment.inspirationId;
+    if (!inspirationId) continue; // filtered by inArray above; narrows the 0076 nullable
+    const bucket = summaryByInspiration.get(inspirationId) ?? [];
+    if (bucket.length >= MAX_SUMMARY_ATTACHMENTS) continue;
+    const readLine = attachment.type === "image" ? imageReadLine(attachment) : null;
+    bucket.push({
+      id: attachment.id,
+      type: attachment.type,
+      label: attachmentLabel(attachment),
+      ...(readLine ? { readLine } : {}),
+    });
+    summaryByInspiration.set(inspirationId, bucket);
+  }
+  return summaryByInspiration;
 }
