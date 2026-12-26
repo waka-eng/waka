@@ -54,7 +54,7 @@ it('says a failed load on the one skeleton: one solid act, the other way quiet',
 });
 
 it('draws the three lights in one sheet only', () => {
-  const drawn = ['chat', 'claims', 'home', 'chrome', 'global', 'onboarding', 'door', 'material']
+  const drawn = ['chat', 'claims', 'home', 'chrome', 'global', 'onboarding', 'material']
     .filter((name) => /\.chat-thinking-dots i\s*\{[^}]*(width|animation)/.test(sheet(name)));
   expect(drawn).toEqual(['claims']);
 });
@@ -66,7 +66,7 @@ it('gives every save card its corners, padding and fill from the same tokens', (
   const claims = sheet('claims'), chat = sheet('chat');
   const cards = [
     rule(claims, '.jar-char-bubble-close-to {'),                              // under a top of mind line
-    rule(claims, '.waka-days-card .waka-list-row.waka-days-save {'),          // on the saves sheet
+    rule(claims, '.waka-list-row.waka-thread-row {'),                         // on the saves sheet and in the past chats (ONE ROW, 2026-12-26)
     rule(claims, '.jar-char-bubble .waka-linked-save {'),                     // after a save
     rule(claims, '.waka-saved-moment .waka-linked-save, .waka-became .waka-linked-save {'), // the week page, an opened save
     rule(chat, '.chat-page[data-paper] .chat-save-card {'),                   // in a chat

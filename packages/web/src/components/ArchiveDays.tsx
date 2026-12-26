@@ -38,6 +38,39 @@ import { textLang } from "../lib/text-lang";
 /** A light's brightness step, as the class that draws it. */
 const LEVEL = ["waka-days-light--0", "waka-days-light--1", "waka-days-light--2", "waka-days-light--3"] as const;
 
+/**
+ * ═══ ONE DAY OF A THREAD, FOR EVERY LIST THAT IS ONE (2026-12-26) ═══
+ * Founder: "Every single text and design component must earn its place ...
+ * consistent across entire experience." A row of the saves sheet and a row
+ * of the past-chats list were two components under two sets of rules (a
+ * soft card beside its date here, a ruled line under a heading there). A
+ * day is now drawn once: when it was at the left, its light on the line,
+ * and its rows as the one card (`.waka-thread-row`, claims.css). What goes
+ * IN a row stays each list's own: a save's pictures and words, a chat's
+ * first words, its hour and its Delete.
+ */
+export function ThreadDay({ label, count, today = false, day, level = 4, children }: {
+  /** When, in the list's own words ("Fri 25", "Yesterday"). */
+  label: string;
+  /** How many rows the day holds: a busier day's light burns a step brighter. */
+  count: number;
+  today?: boolean;
+  /** The day's key, where a list can send focus to a day. */
+  day?: string;
+  /** The heading's level under whatever names the list above it. */
+  level?: 3 | 4;
+  children: ReactNode;
+}): JSX.Element {
+  const Heading = level === 3 ? "h3" : "h4";
+  return (
+    <div className="waka-days-day">
+      <Heading className="waka-days-date" {...(day ? { "data-day": day, tabIndex: -1 } : {})}>{label}</Heading>
+      <span className={`waka-days-knot ${LEVEL[lightLevel(count)]}${today ? " waka-days-light--today" : ""}`} aria-hidden="true" />
+      <ul className="waka-days-saves">{children}</ul>
+    </div>
+  );
+}
+
 function SaveRow({ row, onOpen }: { row: Inspiration; onOpen: (row: Inspiration) => void }): JSX.Element {
   const words = row.preview.trim();
   const picture = leadPicture(row.attachments);
@@ -72,7 +105,7 @@ function SaveRow({ row, onOpen }: { row: Inspiration; onOpen: (row: Inspiration)
   }, [frames]);
   return (
     <li>
-      <button type="button" className={`waka-list-row waka-days-save${picture ? " waka-days-save--picture" : ""}`} data-save={row.id} onClick={() => onOpen(row)}>
+      <button type="button" className={`waka-list-row waka-thread-row waka-days-save${picture ? " waka-days-save--picture" : ""}`} data-save={row.id} onClick={() => onOpen(row)}>
         {pictures.length ? (
           <span className="waka-days-pictures" ref={setFrames}>
             {pictures.map((id, at) => (
@@ -83,7 +116,7 @@ function SaveRow({ row, onOpen }: { row: Inspiration; onOpen: (row: Inspiration)
           </span>
         ) : null}
         {shown
-          ? <span className="waka-list-lead waka-days-words" lang={textLang(shown)}>{shown}</span>
+          ? <span className="waka-list-lead waka-thread-words waka-days-words" lang={textLang(shown)}>{shown}</span>
           : <span className="sr-only">{words}</span>}
       </button>
     </li>
@@ -255,13 +288,9 @@ export function ArchiveDays({ rows, now, locale, onOpen, pinned = false, onActiv
             {month.days.length ? (
               <div className="waka-days-thread">
                 {month.days.map((day) => (
-                  <div key={day.key} className="waka-days-day">
-                    <h4 className="waka-days-date" data-day={day.key} tabIndex={-1}>{dayWords(day.ms, locale)}</h4>
-                    <span className={`waka-days-knot ${LEVEL[lightLevel(day.rows.length)]}${day.key === today ? " waka-days-light--today" : ""}`} aria-hidden="true" />
-                    <ul className="waka-days-saves">
-                      {day.rows.map((row) => <SaveRow key={row.id} row={row} onOpen={onOpen} />)}
-                    </ul>
-                  </div>
+                  <ThreadDay key={day.key} label={dayWords(day.ms, locale)} count={day.rows.length} today={day.key === today} day={day.key}>
+                    {day.rows.map((row) => <SaveRow key={row.id} row={row} onOpen={onOpen} />)}
+                  </ThreadDay>
                 ))}
               </div>
             ) : null}

@@ -226,7 +226,9 @@
      dark tile on the creature's light bubble and a soft light one on the
      ground. */
   --save-card-r: var(--sp-14);
-  --save-card-pad: var(--sp-8) var(--sp-10);
+  --save-card-pad-y: var(--sp-8);
+  --save-card-pad-x: var(--sp-10);
+  --save-card-pad: var(--save-card-pad-y) var(--save-card-pad-x);
   --save-card-fill: color-mix(in srgb, currentColor 8%, transparent);
   --save-card-fill-lit: color-mix(in srgb, currentColor 12%, transparent);
   /* ═══ ONE LIST FOR SETTINGS AND ITS PAGES (the second whole-flow walk,
