@@ -23,6 +23,7 @@ import { z } from 'zod';
 import { and, eq, sql } from 'drizzle-orm';
 import { accounts, profiles } from '../db/index.js';
 import { readWhoElse } from '../lib/who-else.js';
+import { countDecline, noteWhoElseShown } from '../lib/cohort-sharing-record.js';
 import { readCohortAfter, readCohortPeople } from '../lib/cohort-place.js';
 import { answerPodStep, podsWithoutStep } from '../lib/pod-steps.js';
 import { answerTonightLine, readTonightLine, readTonightTotals } from '../lib/tonight-line.js';
@@ -104,6 +105,11 @@ async function readBody<T>(c: Context, schema: z.ZodType<T>): Promise<T | null> 
   try { const parsed = schema.safeParse(await c.req.json()); return parsed.success ? parsed.data : null; } catch { return null; }
 }
 
+/** Keeping the first showing never costs the student their answer: a write that does not go through is logged and the names are still served. */
+async function whoElseShown(db: Parameters<typeof noteWhoElseShown>[0], input: Parameters<typeof noteWhoElseShown>[1]): Promise<void> {
+  try { await noteWhoElseShown(db, input); } catch (error) { console.error('who-else first showing was not recorded', error instanceof Error ? error.name : 'error'); }
+}
+
 /** Mounted at `/api/groups`. */
 export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<AuthEnv> {
   const routes = new Hono<AuthEnv>();
@@ -130,6 +136,13 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     if (!available()) return c.json(NOT_AVAILABLE, 404);
     const preview = await readJoinPreview(getDatabase(), c.req.param('code'), normalizeSupportedLocale(c.req.query('locale')));
     return preview ? c.json(preview) : c.json(NOT_FOUND, 404);
+  });
+
+  /* "Not now" on the notice: counted for the cohort, with nobody in the
+     count ("what has to be true", 2). The answer says nothing either way. */
+  routes.post('/join/:code/decline', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    return await countDecline(getDatabase(), c.req.param('code')) ? c.body(null, 204) : c.json(NOT_FOUND, 404);
   });
 
   routes.get('/', async (c) => {
@@ -251,6 +264,8 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     const momentId = uuid.safeParse(c.req.param('momentId'));
     if (!membership || !momentId.success) return c.json(NOT_FOUND, 404);
     const after = await readCohortAfter(getDatabase(), { groupId: membership.groupId, momentId: momentId.data, profileId: me(c) });
+    const named = after?.mine.filter((mark) => mark.alsoBy.length).map((mark) => mark.inspirationId) ?? [];
+    if (named.length) await whoElseShown(getDatabase(), { profileId: me(c), inspirationIds: named, groupId: membership.groupId });
     return after ? c.json(after) : c.json(NOT_FOUND, 404);
   });
 
@@ -491,7 +506,11 @@ export function createCohortPlacementRoutes(deps: CohortRouteDependencies = {}):
     if (!available()) return c.json(NOT_AVAILABLE, 404);
     const id = c.req.param('id');
     if (!uuid.safeParse(id).success) return c.json(NOT_FOUND, 404);
-    return c.json({ people: await readWhoElse(getDatabase(), { inspirationId: id, profileId: c.get('session').profile.id }) });
+    const profileId = c.get('session').profile.id;
+    const people = await readWhoElse(getDatabase(), { inspirationId: id, profileId });
+    /* the first time this student is answered with a name is kept, for them alone ("what has to be true", 2) */
+    if (people.length) await whoElseShown(getDatabase(), { profileId, inspirationIds: [id] });
+    return c.json({ people });
   });
 
   const ids = (c: Context<AuthEnv>) => {

@@ -21,6 +21,7 @@
  *     profile on erasure).
  *   - The signals they shared into groups, and the seats, go.
  */
+import { recordTakenOut } from './cohort-sharing-record.js';
 import { dropPodSteps } from './pod-steps.js';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 
@@ -34,7 +35,10 @@ export async function leaveEveryGroup(tx: Tx, profileIds: string[]): Promise<voi
   if (!profileIds.length) return;
   const seats = await tx.select({ id: groupMembers.id, groupId: groupMembers.groupId, profileId: groupMembers.profileId, role: groupMembers.role })
     .from(groupMembers).where(inArray(groupMembers.profileId, profileIds));
-  await tx.delete(groupInspirations).where(inArray(groupInspirations.profileId, profileIds));
+  /* written down as having left; on erasure these lines go with the person a moment later */
+  const out = await tx.delete(groupInspirations).where(inArray(groupInspirations.profileId, profileIds))
+    .returning({ groupId: groupInspirations.groupId, profileId: groupInspirations.profileId, inspirationId: groupInspirations.inspirationId });
+  await recordTakenOut(tx, out, 'left');
   await tx.update(groupConsents).set({ withdrawnAt: new Date() })
     .where(and(inArray(groupConsents.profileId, profileIds), isNull(groupConsents.withdrawnAt)));
   if (!seats.length) {

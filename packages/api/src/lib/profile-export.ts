@@ -30,6 +30,7 @@ import { isPrincipleProposed } from "./principle-proposal.js";
 import {conversations,conversationMessages,conversationReplyRequests} from '../db/schema-conversations.js';
 import {principleGenerationSteps} from '../db/schema-principle-work.js';
 import { groupConsents, groupInspirations } from '../db/schema-cohorts.js';
+import { groupPlacementEvents, whoElseFirstShown } from '../db/schema-cohort-sharing.js';
 import { inspirationNoteOrigins, notes } from '../db/schema-notes.js';
 
 import {
@@ -278,6 +279,10 @@ async function readProfileExport(db: ExportReader, profileId: string) {
     inspirationNoteOrigins: await read(db.select().from(inspirationNoteOrigins).where(eq(inspirationNoteOrigins.profileId, profileId)).orderBy(asc(inspirationNoteOrigins.markedAt), asc(inspirationNoteOrigins.inspirationId))),
     cohortConsents: await read(db.select().from(groupConsents).where(eq(groupConsents.profileId, profileId)).orderBy(asc(groupConsents.acceptedAt), asc(groupConsents.id))),
     cohortPlacements: await read(db.select().from(groupInspirations).where(eq(groupInspirations.profileId, profileId)).orderBy(asc(groupInspirations.createdAt), asc(groupInspirations.inspirationId))),
+    /* What they did with their own sharing: each put-in and take-out, and
+       when they were first shown a classmate's name ("what has to be true", 2). */
+    cohortPlacementEvents: await read(db.select().from(groupPlacementEvents).where(eq(groupPlacementEvents.profileId, profileId)).orderBy(asc(groupPlacementEvents.at), asc(groupPlacementEvents.id))),
+    cohortWhoElseFirstShown: await read(db.select().from(whoElseFirstShown).where(eq(whoElseFirstShown.profileId, profileId)).orderBy(asc(whoElseFirstShown.shownAt), asc(whoElseFirstShown.groupId))),
     attachments: attachmentRows,
     reflections: reflectionRows,
     reviewSessions: await read(db.select().from(reviewSessions).where(eq(reviewSessions.profileId,profileId)).orderBy(asc(reviewSessions.createdAt),asc(reviewSessions.id))),
