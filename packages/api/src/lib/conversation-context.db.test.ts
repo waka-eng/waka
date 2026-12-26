@@ -109,3 +109,26 @@ it('pins the picked keep ahead of retrieval, ignores a foreign one and leaves ci
   expect(reopened.inspirations.map(row=>row.id)).toEqual([matching.id]);
   expect((await currentConversationReferences(t.db as never,f.profileId,[citation]))[0]).not.toBeNull();
 });
+/* A SAVE LEFT OUT OF MEMORY, ONE RULE FOR BOTH BRANCHES (2026-12-26;
+   conversation-material.ts): still shown to its owner, never reached for
+   by the machine. The word search stops finding it; the id read the machine
+   makes for itself refuses it; the citation under an earlier reply, which
+   the person's own record names, still opens with its words. */
+it('a save left out of memory is not found by the search, not read by the machine\'s own id read, and its earlier citation still opens',async()=>{
+  const {readConversationMaterial}=await import('./conversation-material.js');
+  const f=await owner();
+  const [save]=await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${f.profileId},'The lighthouse keeper logs every ship by hand.') RETURNING id`;
+  const citation=(await readConversationContext(t.db as never,f.profileId,'lighthouse')).inspirations[0]!;
+  expect(citation.id).toBe(save.id);
+  await t.sql`UPDATE inspirations SET memory_excluded_at=now() WHERE id=${save.id}`;
+  // The machine choosing what to read: the search, and its own re-read by id.
+  expect((await readConversationContext(t.db as never,f.profileId,'lighthouse')).inspirations).toEqual([]);
+  expect(await readConversationMaterial(t.db as never,f.profileId,['lighthouse'])).toEqual([]);
+  expect(await readConversationMaterial(t.db as never,f.profileId,[],[save.id as string],{inMemoryOnly:true})).toEqual([]);
+  // The person's own record naming it: the card under the earlier reply still shows their words.
+  const [reopened]=await currentConversationReferences(t.db as never,f.profileId,[citation]);
+  expect(reopened).toMatchObject({id:save.id,text:'The lighthouse keeper logs every ship by hand.'});
+  // Only a deleted save's card lets go.
+  await t.sql`DELETE FROM inspirations WHERE id=${save.id}`;
+  expect(await currentConversationReferences(t.db as never,f.profileId,[citation])).toEqual([null]);
+});

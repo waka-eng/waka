@@ -315,8 +315,28 @@ async function persistFeedback(tx: WakaTx, input: CreateFeedbackInput): Promise<
   }
   /* A verdict on a statement used to also wake every room it stood in
      (`refresh_group_top_of_mind`). The room engine retired on 2026-10-17;
-     the personal refresh below is the whole of what feedback asks for. */
-  if (row && target.profileId === input.profileId) await enqueueTopOfMindRefresh(input.profileId, 'manual', tx);
+     the personal refresh below is the whole of what feedback asks for.
+
+     WHICH VERDICTS ASK FOR A READING (the whole journey's walk, 2026-12-26;
+     "the world never moves unless the user moved it"). Every verdict used
+     to ask for a manual refresh, and a manual refresh always rewrites: a
+     yes or a no to a PRINCIPLE replaced the line on the home screen, though
+     the reading reads no verdict on a principle. Now:
+       a principle         asks for nothing here. What the verdict needs is
+                           done above, in this transaction (contested at a
+                           no; held-since and the contest check at a yes).
+       a signal            asks for a reading now: the reading is written
+                           from signals, and the person just judged one.
+       a line, no or       asks for a reading now: they moved it, so it is
+       "not quite"         rewritten (with their words, when they gave any).
+       a line, yes         joins the day's refresh (`signals_changed`): the
+                           line HOLDS (`acceptedLeadHold`), so nothing has
+                           to be written now, and the job is still queued in
+                           this transaction so the next reading reads the yes. */
+  if (row && target.profileId === input.profileId && input.targetType !== 'principle') {
+    const holds = input.targetType === 'top_of_mind_entry' && input.value === 'true' && !input.correctionText?.trim();
+    await enqueueTopOfMindRefresh(input.profileId, holds ? 'signals_changed' : 'manual', tx);
+  }
   return row ? serializeFeedback(row) : null;
 }
 

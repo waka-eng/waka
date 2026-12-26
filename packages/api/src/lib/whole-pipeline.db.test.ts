@@ -17,12 +17,18 @@
  *   d  a top of mind refresh          a lead from a chosen pair; its saves
  *                                     stored and served; each save's word
  *   e  "not quite", and a dismissal   the weights move; the writer reads the
- *                                     before/after and the never-again; a
- *                                     paraphrase is refused
- *   f  a proposed principle           served only as a question, to them
+ *                                     before/after and the never-again; the
+ *                                     dismissal asks for the next line now,
+ *                                     and a paraphrase of it is refused
+ *   e' yes to the line                it holds: a refresh they ask for, and
+ *                                     the answers below, do not replace it
+ *   f  a proposed principle           served only as a question, to them;
+ *                                     answering one never touches the line
  *   g  a chat from the line           pinned subject, one opener, a cited
  *                                     reply, a decline, one save from chat
- *   h  a save left out, then deleted  every place pointing at it lets go
+ *   h  a save left out, then deleted  every place pointing at it lets go;
+ *                                     it stood under the line, so the line
+ *                                     is rewritten now and the hold ends
  *   i  the account erased             nothing in any table
  *
  * The model calls of every step are held to `test/helpers/whole-journey.ts`,
@@ -464,22 +470,24 @@ describe.each([ENGLISH, KOREAN])("the whole journey, $locale", (who) => {
       expect(prompt).toContain(who.correction);
       expect(prompt).not.toContain("<<<they said no>>>");
     }
-    const readings = assessments();
-    await step("dismiss", "dismissing the line", async () => {
-      expect((await ask(`/api/top-of-mind/entries/${corrected.id}/dismiss`, "POST")).status).toBe(200);
-    });
-    expect(assessments(), "dismissing a line wrote a new reading").toBe(readings);
-    /* Fading never deletes: the line is still stored, marked, and no longer served. */
-    expect((await t.sql`SELECT dismissed_at FROM top_of_mind_entries WHERE id=${corrected.id}`)[0]?.dismissed_at, "the dismissed line was not kept").toBeTruthy();
-    expect((await liveEntries()).map((entry) => entry.id)).not.toContain(corrected.id);
-
+    /* DISMISSING THE LINE ASKS FOR THE NEXT ONE NOW (the person moved it, so
+       it may move). The writer of that run says the dismissed line again in
+       other words first, so the gate and the one retry are walked too. */
     script.paraphrase = who.paraphrase(corrected.body);
     expect(script.paraphrase).not.toBe(corrected.body);
     expect(paraphrasesRefusedLine(script.paraphrase, [corrected.body]), "the scripted line is not a paraphrase the gate can see").toBe(true);
-    await step("refresh_after_no", "the next refresh, with a writer that paraphrases", async () => {
-      expect((await ask("/api/top-of-mind/refresh", "POST")).status).toBe(202);
+    const readings = assessments();
+    await step("dismiss", "dismissing the line, with a writer that paraphrases", async () => {
+      expect((await ask(`/api/top-of-mind/entries/${corrected.id}/dismiss`, "POST")).status).toBe(200);
+      /* Until the refresh lands, home says nothing: never the dismissed line. */
+      expect((await liveEntries()).map((entry) => entry.id)).not.toContain(corrected.id);
     });
     script.paraphrase = null;
+    expect(assessments(), "dismissing the line did not write the next one at once").toBe(readings + 1);
+    /* Fading never deletes: the line is still stored on the live reading, marked, and no longer served. */
+    expect(await t.sql`SELECT e.id FROM top_of_mind_entries e JOIN top_of_minds a ON a.id=e.top_of_mind_id
+      WHERE a.profile_id=${profileId} AND a.status='live' AND e.body=${corrected.body} AND e.dismissed_at IS NOT NULL`, "the dismissed line was not kept").toHaveLength(1);
+    expect((await liveEntries()).map((entry) => entry.body)).not.toContain(corrected.body);
     const afterNo = await leadFromItsPair("the lead after a dismissal");
     {
       const report = assessment();
@@ -499,6 +507,35 @@ describe.each([ENGLISH, KOREAN])("the whole journey, $locale", (who) => {
       expect(prompt).toContain(who.correction);
     }
 
+    /* ═══ e'. YES TO THE LINE: IT HOLDS ═══════════════════════════════ */
+    const groundsOf = (entry: Json) => [...entry.groundSaves.map((row: Json) => row.inspirationId as string)].sort();
+    /** The line they said yes to is still the one home serves, over the same saves. */
+    const stillTheirLine = async (label: string) => {
+      const now = (await lead())!;
+      expect(now?.body, `${label}: the line they said yes to was replaced`).toBe(afterNo.body);
+      expect(groundsOf(now), label).toEqual(groundsOf(afterNo));
+    };
+    const beforeYes = assessments();
+    await step("lead_yes", "yes to the line", async () => {
+      expect((await ask("/api/feedback", "POST", { targetType: "top_of_mind_entry", targetId: afterNo.id, value: "true" })).status).toBe(201);
+    });
+    /* A yes asks for nothing now: no reading was written, and the line stands. */
+    expect(assessments(), "a yes to the line wrote a reading").toBe(beforeYes);
+    await stillTheirLine("after the yes");
+    await step("refresh_held", "a refresh they ask for after the yes", async () => { expect((await ask("/api/top-of-mind/refresh", "POST")).status).toBe(202); });
+    {
+      /* Even a refresh they ask for does not replace it. The run's own account says why. */
+      expect(assessments()).toBe(beforeYes + 1);
+      expect(assessment().leadHold).toMatchObject({ status: "held", days: 0 });
+      await stillTheirLine("after a refresh they asked for");
+      readingWithinItsLimit("the refresh under a held lead");
+      /* What the run did write went under the line, never in its place. */
+      const entries = await liveEntries();
+      expect(entries[0].body).toBe(afterNo.body);
+      for (const entry of entries.slice(1)) { expect(entry.body).not.toBe(afterNo.body); inTheirLanguage(entry.body, "an entry under the held line"); }
+      await groundSavesStand("under a held lead");
+    }
+
     /* ═══ f. A PRINCIPLE IS PROPOSED ══════════════════════════════════ */
     const proposals: Json[] = (await ask("/api/principles?proposed=1")).body.principles;
     expect(proposals.length, "the principle run proposed nothing").toBeGreaterThanOrEqual(3);
@@ -516,6 +553,7 @@ describe.each([ENGLISH, KOREAN])("the whole journey, $locale", (who) => {
     expect((await readConversationContext(getDb(), profileId, "")).principles).toEqual([]);
 
     const [yes, rewritten, no] = proposals as [Json, Json, Json];
+    const beforePrinciples = assessments();
     await step("principle_answer", "yes to a proposed principle", async () => {
       expect((await ask("/api/feedback", "POST", { targetType: "principle", targetId: yes.id, value: "true" })).status).toBe(201);
     });
@@ -525,6 +563,11 @@ describe.each([ENGLISH, KOREAN])("the whole journey, $locale", (who) => {
     await step("principle_answer", "no to a proposed principle", async () => {
       expect((await ask("/api/feedback", "POST", { targetType: "principle", targetId: no.id, value: "not_true" })).status).toBe(201);
     });
+    /* ANSWERING A PRINCIPLE NEVER TOUCHES THE LINE: no reading was asked for
+       or written by any of the three answers, and home says what it said. */
+    expect(assessments(), "an answer to a principle wrote a reading").toBe(beforePrinciples);
+    expect(ledger.filter((row) => row.key === "principle_answer").flatMap((row) => row.jobs)).not.toContain("refresh_top_of_mind");
+    await stillTheirLine("after the principle answers");
     {
       const held: Json[] = (await ask("/api/principles")).body.principles;
       expect(held.map((row) => row.id).sort()).toEqual([yes.id, rewritten.id].sort());
@@ -607,11 +650,33 @@ describe.each([ENGLISH, KOREAN])("the whole journey, $locale", (who) => {
     const citedFirst = async () => (await chat()).messages.flatMap((row: Json) => row.citations ?? []).filter((row: Json) => row.id === ids.first);
     expect((await citedFirst()).length).toBeGreaterThanOrEqual(1);
     {
+      /* The first save is one of the two the held line was written from. */
+      expect(groundsOf((await lead())!)).toContain(ids.first);
+      const beforeLeavingOut = assessments();
       const review = (await ask(`/api/inspiration-relevance/${ids.first}`)).body.item;
-      await step("exclude_save", "leaving the first save out of memory", async () => {
+      await step("exclude_save", "leaving out of memory a save the line was written from", async () => {
         expect((await ask(`/api/inspiration-relevance/${ids.first}`, "POST", { requestId: randomUUID(), sourceRevision: review.sourceRevision,
           reviewVersion: review.reviewVersion, choice: "not_relevant" })).status).toBe(200);
+        /* Before the refresh lands, only saves that still stand are served under the line. */
+        await groundSavesStand("the moment a save is left out");
       });
+      {
+        /* THE PERSON MOVED IT, SO THE LINE IS REWRITTEN NOW, not at the day's
+           refresh: the yes no longer holds a sentence about a save they took
+           away, the pair gate does not hold it either, and nothing stored
+           under the new line names that save. */
+        expect(assessments(), "leaving out a save under the line did not ask for the reading at once").toBe(beforeLeavingOut + 1);
+        const report = assessment();
+        expect(report.leadHold).toMatchObject({ status: "released", reason: "ground_save_gone" });
+        expect(report.leadPair.held).toBe(false);
+        const next = await lead();
+        expect(next?.body ?? null, "the line written from a save left out of memory still stands").not.toBe(afterNo.body);
+        if (next) inTheirLanguage(next.body, "the line after a save was left out");
+        const stored = await t.sql`SELECT e.ground_save_ids FROM top_of_mind_entries e JOIN top_of_minds a ON a.id=e.top_of_mind_id
+          WHERE a.profile_id=${profileId} AND a.status='live' AND e.dismissed_at IS NULL`;
+        expect(JSON.stringify(stored), "a live line still stores the save left out of memory").not.toContain(ids.first);
+        readingWithinItsLimit("the reading after a save was left out");
+      }
       /* The link, the ground saves and the chat's sources stop reading it. */
       for (const place of ["fog", "beacon"] as const) {
         const served = (await ask(`/api/inspirations/${ids[place]}/reaction`)).body;
@@ -629,9 +694,11 @@ describe.each([ENGLISH, KOREAN])("the whole journey, $locale", (who) => {
       });
       const given = calls.filter((row) => row.method === "answerConversation").at(-1)!.input;
       expect(JSON.stringify(given), "the model was given a save left out of memory").not.toContain(who.saves.first.text);
-      /* (The card under the earlier reply still shows the save: it is still
-         theirs and still in their list. Only a deleted save's card lets go,
-         below. Reported by the walk, not decided here.) */
+      /* STILL SHOWN TO THEM, NEVER GIVEN TO THE MODEL (conversation-material.ts):
+         the card under the earlier reply still opens with the save's words,
+         because it is still theirs and still in their list. Only a deleted
+         save's card lets go, below. */
+      for (const citation of await citedFirst()) expect(citation).toMatchObject({ kind: "inspiration", available: true, preview: who.saves.first.text });
     }
     await step("delete_save", "deleting the first save", async () => {
       expect((await send(`/api/inspirations/${ids.first}`, "DELETE")).status).toBe(200);
@@ -691,6 +758,9 @@ describe.each([ENGLISH, KOREAN])("the whole journey, $locale", (who) => {
     expect(logs.filter((row) => typeof row[0] === "string" && /\[save-reaction\] refused|\[top-of-mind\] .*failed/iu.test(row[0] as string))).toEqual([]);
     /* Every step of the journey's table was walked. */
     expect([...new Set(ledger.map((row) => row.key))]).toEqual(["first_save", "second_save", "later_save", "linking_save", "refresh", "not_quite", "dismiss",
-      "refresh_after_no", "principle_answer", "principle_edit", "chat_open", "chat_message", "chat_save", "exclude_save", "delete_save", "erase"]);
+      "lead_yes", "refresh_held", "principle_answer", "principle_edit", "chat_open", "chat_message", "chat_save", "exclude_save", "delete_save", "erase"]);
+    /* The calls each answer cost, for the record of this change: a yes or a
+       no to a principle used to buy a whole reading (8 to 9 calls here). */
+    expect(ledger.filter((row) => row.key === "principle_answer" || row.key === "lead_yes").map((row) => row.made.length)).toEqual([0, 0, 0]);
   }, 180_000);
 });
