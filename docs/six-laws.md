@@ -764,9 +764,11 @@ saves without showing the saves.
 expectations and anticipation with nothing found every time"*; people should
 *"want to save all their inspirations in waka and nowhere else"*): "Nothing
 like this yet. I'll keep it close." was said and then never read again, since
-the outcome of a moment was only counted. It is now kept on the save
-(`save_reactions.moment`, `lib/save-moment.ts`: the outcome, the earlier
-save's id, when it was shown and pressed; never words), and when a later save
+the outcome of a moment was only counted. It is now kept for the save, in its own row
+(`save_moments`, migration 0130, `lib/save-moment.ts`: the outcome, the
+earlier save's id, when it was shown and pressed; never words; it does not
+need the model's line, so a save whose line failed still made the promise
+and can have it kept), and when a later save
 links back to a save that was told that, the moment shows THE PROMISE KEPT:
 the same earlier-save row, lit, and where "Saved" would have stood alone, one
 line in the promise's own words, "The one I kept close." / "가까이 뒀던
