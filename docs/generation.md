@@ -2260,8 +2260,24 @@ said. Whether there is a link is decided in code, never by the model
    lands after they left is said once on the next visit, as the same card.
 
 Which ending was shown and whether the card was opened are counted as
-`save_moment` operational events (no ids); nothing is stored per row yet. The
-`links` wording has not been run on a live model. A first week reading is offered from the third
+`save_moment` operational events (no ids), and kept on the save's own
+reaction row (`save_reactions.moment`, migration 0128, `lib/save-moment.ts`):
+the outcome (`link_with_why`, `link_only`, `first_of_kind`, or `none` when the
+one question stood in its place or nothing was known), the id of the person's
+own earlier save it showed, and when the screen reported it shown and
+pressed. Never a line. It is written once as the reaction is written and
+frozen when the screen reports it shown. A save whose reaction was never
+written (the call failed, or its line was refused twice) has no row, so
+nothing is stored for it.
+
+*The promise kept.* A later save whose link is an earlier save with the
+stored outcome `first_of_kind` is served `keptPromise` (`readSaveMoment`), and
+the app shows that earlier save lit, with one fixed catalogue line when no
+line why stands. No model is asked. It is served once: the moment that shows
+it is marked `kept`, and no other save is served it after. A trigger takes the
+stored id out when that earlier save is deleted or leaves memory.
+`scripts/cohort-baseline.ts --moments` reads these rows as counts per person.
+The `links` wording has not been run on a live model. A first week reading is offered from the third
 save; later ones only when three saves are new and half a day has passed
 (`weekReadingOffered`, `lib/week-reading.ts`). It is written only when pressed.
 

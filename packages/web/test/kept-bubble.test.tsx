@@ -118,9 +118,11 @@ describe('what follows "Saved"', () => {
     expect(savedMoment({ phase: 'pending', candidates: [EARLIER, OTHER] })).toEqual({ kind: 'looking', saves: [EARLIER, OTHER] });
   });
   it('ends a looking in a save: with its line, alone, or (given up on) the first one it went through', () => {
-    expect(savedMoment(linked())).toEqual({ kind: 'link', save: EARLIER, why: REACTION });
-    expect(savedMoment(linked(null))).toEqual({ kind: 'link', save: EARLIER, why: null });
-    expect(savedMoment({ phase: 'pending', candidates: [OTHER, EARLIER] }, true)).toEqual({ kind: 'link', save: OTHER, why: null });
+    expect(savedMoment(linked())).toEqual({ kind: 'link', save: EARLIER, why: REACTION, kept: false });
+    expect(savedMoment(linked(null))).toEqual({ kind: 'link', save: EARLIER, why: null, kept: false });
+    /* The promise kept (2026-12-26): the server says the earlier save was the first of its kind. */
+    expect(savedMoment({ phase: 'ready', outcome: 'link_only', link: { save: EARLIER, why: null, keptPromise: true }, ask: null })).toEqual({ kind: 'link', save: EARLIER, why: null, kept: true });
+    expect(savedMoment({ phase: 'pending', candidates: [OTHER, EARLIER] }, true)).toEqual({ kind: 'link', save: OTHER, why: null, kept: false });
   });
   it('never asks beside a save, and says "first" only when the server did', () => {
     const ask = { question: 'The chair, or the gluing?', options: ['The chair', 'The gluing'] };
@@ -244,6 +246,39 @@ it('says plainly that nothing is like this yet, at once, with no lights and no m
   await settle(500, 8);
   expect(vi.mocked(fetchSaveReaction), 'it kept looking after saying there is nothing').toHaveBeenCalledTimes(1);
   expect(vi.mocked(markReactionSaid).mock.calls.map(call => call[0]), 'the outcome was not counted').toEqual(['new-save']);
+});
+
+/* THE PROMISE KEPT (founder, 2026-12-26: "i dont want to kill those
+   expectations and anticipation with nothing found every time"). A save that
+   was told "I'll keep it close" is come back to by a later one: the same
+   earlier-save row, lit, and where "Saved" would stand alone, the one line
+   that answers that promise. With a why, the why is the line and the light
+   alone says the rest. An ordinary earlier save is never lit. */
+it('shows the first-of-its-kind save come back to as the promise kept: lit, and one line in the promise\'s words', async () => {
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'ready', outcome: 'link_only', link: { save: EARLIER, why: null, keptPromise: true }, ask: null });
+  world = await mountWorld(FACTS); await settle();
+  await saveWords('Glued the chair myself.');
+  await settle(50, 6);
+  expect(bubble()).toBe('The one I kept close.');
+  expect(card()?.classList.contains('waka-linked-save--lit')).toBe(true);
+  expect(world.container.querySelectorAll('.jar-char-bubble [data-linked-save]'), 'one save, nothing beside it').toHaveLength(1);
+  expect(vi.mocked(markReactionSaid).mock.calls.map(call => call[0])).toEqual(['new-save']);
+});
+
+it('keeps the why as the one line when the promise kept has one, and never lights an ordinary earlier save', async () => {
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'ready', outcome: 'link_with_why', link: { save: EARLIER, why: REACTION, keptPromise: true }, ask: null });
+  world = await mountWorld(FACTS); await settle();
+  await saveWords('Glued the chair myself.');
+  await settle(50, 6);
+  expect(bubble()).toBe(REACTION);
+  expect(card()?.classList.contains('waka-linked-save--lit')).toBe(true);
+  world.unmount();
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue(linked(null));
+  world = await mountWorld(FACTS); await settle();
+  await saveWords('Glued the chair myself.');
+  await settle(50, 6);
+  expect(bubble()).toBe('Saved');
+  expect(card()?.classList.contains('waka-linked-save--lit')).toBe(false);
 });
 
 /* THE LIGHTS SAY WHAT THEY ARE DOING (the same day: "the light should make

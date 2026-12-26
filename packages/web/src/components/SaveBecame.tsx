@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { answerInWords, answerSaveReaction, fetchCloseSaves, fetchSaveReaction, fetchSaveThemes, markLinkOpened, type CloseSave, type SaveLink, type SaveReaction, type SaveReactionAsk, type SaveTheme } from '../lib/api';
+import { answerInWords, answerSaveReaction, fetchCloseSaves, fetchSaveReaction, fetchSaveThemes, markLinkOpened, markReactionSaid, type CloseSave, type SaveLink, type SaveReaction, type SaveReactionAsk, type SaveTheme } from '../lib/api';
 import { getWhoElse, type ApiWhoElsePerson } from '../lib/api/cohorts';
 import { inACohort } from '../lib/cohort-membership';
 import { momentSettled, reactionLooks, savedMoment } from '../lib/kept-bubble';
@@ -35,7 +35,7 @@ function useBecame(id: string, profileId: string | null, fresh: boolean): { read
       if (controller.signal.aborted) return;
       /* A looking that ran out still ends in the first save it went through. */
       const moment = savedMoment(answer, true);
-      const link = moment?.kind === 'link' ? { save: moment.save, why: moment.why } : null;
+      const link = moment?.kind === 'link' ? { save: moment.save, why: moment.why, ...(moment.kept ? { keptPromise: true as const } : {}) } : null;
       const [close, themes] = fresh ? [[], []] : await Promise.all([
         fetchCloseSaves(id, scope, controller.signal).catch(() => [] as CloseSave[]),
         fetchSaveThemes(id, scope, controller.signal).catch(() => [] as SaveTheme[]),
@@ -51,12 +51,14 @@ function useBecame(id: string, profileId: string | null, fresh: boolean): { read
 
 /** The earlier save itself, with the one line why over it when one stood
     (`LinkedSave`): no label, and a press opens that save. */
-function Linked({ of, link, profileId, locale, onOpen, still, here = false }: { of: string; link: SaveLink; profileId: string | null; locale: SupportedLocale; onOpen?: (id: string) => void; still?: boolean; /** Opened where it stands. */ here?: boolean }) {
+function Linked({ of, link, profileId, locale, onOpen, still, here = false, kept = false }: { of: string; link: SaveLink; profileId: string | null; locale: SupportedLocale; onOpen?: (id: string) => void; still?: boolean; /** Opened where it stands. */ here?: boolean; /** The promise kept, in the moment only. */ kept?: boolean }) {
   const [whole, setWhole] = useState(false);
+  /* One line: why the two connect, else (the promise kept) that this is the one. */
+  const line = link.why ?? (kept ? t(locale, 'worldBubblePromiseKept') : null);
   return (
     <>
-      {link.why ? <p className="waka-back-reading-line" data-line lang={textLang(link.why)}>{link.why}</p> : null}
-      <LinkedSave save={link.save} locale={locale} onOpen={here ? () => setWhole(open => !open) : onOpen} still={still} whole={here ? whole : undefined}
+      {line ? <p className="waka-back-reading-line" data-line lang={textLang(line)}>{line}</p> : null}
+      <LinkedSave save={link.save} locale={locale} kept={kept} onOpen={here ? () => setWhole(open => !open) : onOpen} still={still} whole={here ? whole : undefined}
         onOpened={() => { void markLinkOpened(of, profileId ? { profile: profileId } : {}).catch(() => { /* a count, never in the way */ }); }} />
     </>
   );
@@ -70,7 +72,8 @@ function Linked({ of, link, profileId, locale, onOpen, still, here = false }: { 
  * this one connects with, shown as that save with the one line why
  * (`LinkedSave`; the same day: "find connections with other things that they
  * saved throughout the week or in the past"), else one plain line that there
- * is nothing like it yet. Which one is settled as it appears and never
+ * is nothing like it yet. When the earlier save is one that was told that
+ * (`keptPromise`), it arrives lit: the promise kept. Which one is settled as it appears and never
  * swapped under a finger. Pressed, the earlier save is whole where it stands
  * (leaving would drop the talk they are in). While WAKA is still looking for the earlier save,
  * the saves it is going through pass under its lights. Everything else waits
@@ -88,6 +91,12 @@ export function SavedMoment({ id, profileId, locale, people, onRead, onStands }:
   const goingThrough = !under && !onRead && !people.length ? looking : null;
   const stands = Boolean(under || goingThrough);
   useEffect(() => { if (stands) onStands(); }, [stands]); // eslint-disable-line react-hooks/exhaustive-deps -- said once, as it comes to stand
+  /* What the moment came to is reported once, as home's bubble reports it:
+     the server keeps it on the save, so a first of its kind can be come
+     back to, and the promise kept is shown one time only. */
+  useEffect(() => {
+    if (under === 'link' || under === 'first') void markReactionSaid(id, profileId ? { profile: profileId } : {}).catch(() => { /* a record, never in the way */ });
+  }, [under, id, profileId]);
   if (!stands) return null;
   return (
     <div className="waka-saved-moment">
@@ -96,7 +105,7 @@ export function SavedMoment({ id, profileId, locale, people, onRead, onStands }:
         <LookingSaves saves={goingThrough} locale={locale} />
       </> : under === 'reading' && onRead ? <button type="button" className="waka-week-ask" data-act="read-now" onClick={onRead}>{t(locale, 'weekOfferReading')}</button>
         : under === 'who' ? <WhoElse people={people} locale={locale} />
-          : under === 'link' && read?.link ? <Linked of={id} link={read.link} profileId={profileId} locale={locale} here />
+          : under === 'link' && read?.link ? <Linked of={id} link={read.link} profileId={profileId} locale={locale} here kept={read.link.keptPromise === true} />
             : under === 'first' ? <p className="waka-back-reading-line" data-first>{t(locale, 'worldBubbleFirstOfKind')}</p> : null}
     </div>
   );

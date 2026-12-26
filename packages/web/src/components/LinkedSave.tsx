@@ -14,6 +14,11 @@
  * Nothing says "related": the person reads both and judges with their own
  * eyes, which is why this is the one thing shown.
  *
+ * `kept` (the same day: "i dont want to kill those expectations and
+ * anticipation with nothing found every time"): this earlier save was the
+ * first of its kind, the one told "I'll keep it close", and a later save has
+ * come back to it. The same row, lit: light is the only thing that differs.
+ *
  * `LookingSaves` is the same rows while WAKA is still looking: the earlier
  * saves it is going through, dim, one at a time and once (no loop), so the three lights say
  * what they are doing without a sentence (founder, the same day: "the light
@@ -56,11 +61,15 @@ type Card = {
   /** Opened where it stands: all of its words. Given (true or false), the
       press is this surface's own and says which it is. */
   whole?: boolean;
+  /** The promise kept: drawn lit. */
+  kept?: boolean;
 };
 
-function Pressed({ save, locale, onOpened, open, whole }: Card & { open: (id: string) => void }): JSX.Element {
+const rowClass = (kept?: boolean) => `waka-list-row waka-linked-save${kept ? ' waka-linked-save--lit' : ''}`;
+
+function Pressed({ save, locale, onOpened, open, whole, kept }: Card & { open: (id: string) => void }): JSX.Element {
   return (
-    <button type="button" className="waka-list-row waka-linked-save" data-linked-save={save.id} aria-expanded={whole}
+    <button type="button" className={rowClass(kept)} data-linked-save={save.id} aria-expanded={whole}
       onClick={() => { if (!whole) onOpened?.(); open(save.id); }}>
       <Row save={save} locale={locale} whole={whole} />
     </button>
@@ -76,7 +85,7 @@ function Routed(props: Card): JSX.Element {
 
 export function LinkedSave(props: Card): JSX.Element {
   const routed = useInRouterContext();
-  if (props.still) return <span className="waka-list-row waka-linked-save" data-linked-save={props.save.id}><Row save={props.save} locale={props.locale} /></span>;
+  if (props.still) return <span className={rowClass(props.kept)} data-linked-save={props.save.id}><Row save={props.save} locale={props.locale} /></span>;
   if (props.onOpen) return <Pressed {...props} open={props.onOpen} />;
   return routed ? <Routed {...props} /> : <Pressed {...props} open={(id) => window.location.assign(page(id))} />;
 }
