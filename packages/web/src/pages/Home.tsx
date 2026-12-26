@@ -6530,6 +6530,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
    * actually feel quite natural... having a separate entry point into saving
    * an inspiration versus talking about it with WAKA shouldn't be separate."
    *
+   * REPLACED FOR HOME'S BAR, 2026-12-26 (founder: "one box, save by default;
+   * a question mark or an open chat sends to chat"): the bar's field now
+   * takes a question too, and shows which it will do before the press (see
+   * `HomeBar`, `chatFromBar`). Saving is still what happens with no choice
+   * made. The rest of this note stands for the bubble's "Chat about this".
+   *
    * It is not a second entry point and it is not a mode on the box. The box
    * has one job and never asks you to classify what you are about to type —
    * that hesitation would land on the save, which is the one act that must
@@ -6570,9 +6576,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
     setRecentInspiration(null);
     viewNavigationRef.current.write({ ...EMPTY_VIEW, wallId: atWallRef.current.kind === 'agent' ? atWallRef.current.id : null, conversationId: 'new' });
   }, []);
-  const talkAbout = useCallback(async (kept: { id: string; text: string }) => {
+  /* Resolves true once the chat has begun. `failed` says, in the caller's
+     own place, that it did not; absent, the creature says it. */
+  const talkAbout = useCallback(async (kept: { id: string; text: string }, failed?: () => void): Promise<boolean> => {
     const profileId = memoryScope?.profileId;
-    if (!profileId || talking) return;
+    if (!profileId || talking) return false;
     setTalking(true);
     try {
       const conversationId = crypto.randomUUID();
@@ -6586,14 +6594,32 @@ const RETRY_READ_LIMIT_MS = 20_000;
       }, undefined, kept.id || undefined);
       setRecentInspiration(null);
       navigate(viewHref({ ...EMPTY_VIEW, wallId: profileId === storageScope?.profileId ? null : profileId, conversationId }));
+      return true;
     } catch {
       /* The keep itself already landed — this failed to open a room to talk
          about it in, which is a different and much smaller thing to say. */
-      setCharSay(say('worldTalkFailed'));
+      if (failed) failed(); else setCharSay(say('worldTalkFailed'));
+      return false;
     } finally {
       setTalking(false);
     }
   }, [navigate, say, memoryScope?.profileId, storageScope?.profileId, talking]);
+  /* ═══ ONE BOX: A QUESTION TYPED IN HOME'S BAR STARTS A CHAT (founder,
+     2026-12-26: "one box, save by default; a question mark or an open chat
+     sends to chat") ═══ The words are the person's first message and a
+     reply is asked for, by the call `talkAbout` already makes. THE WORDS
+     LEAVE THE FIELD ONLY WHEN THE CHAT HAS BEGUN: one that did not start
+     says so over the bar, where it was pressed, and the draft is as it was. */
+  const chatFromBar = useCallback(async () => {
+    const words = draftRef.current.trim();
+    if (!words) return;
+    setMouthNote('');
+    if (!await talkAbout({ id: '', text: words }, () => setMouthNote(say('worldBarChatFailed')))) return;
+    /* Typed on while it was starting: those are newer words, and stay. */
+    if (draftRef.current.trim() !== words) return;
+    draftRef.current = ''; setDraft('');
+    void composerDraft.flush().catch(() => undefined);
+  }, [talkAbout, say, setDraft, composerDraft]);
   const inspirationOwner=memoryScope?`${memoryScope.accountId}:${memoryScope.profileId}`:null;
   const visibleInspiration=recentInspiration?.owner===inspirationOwner?recentInspiration:null;
   /* ═══ THE WORDS READ OFF WHAT WAS JUST KEPT (design E4, E3/E3′) ════════
@@ -10139,6 +10165,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       Keep is the filled one because keeping is what the
                       product is for and what the placeholder describes.
 
+                      (REPLACED FOR HOME'S BAR, 2026-12-26: the founder
+                      ruled "one box, save by default; a question mark or an
+                      open chat sends to chat". The bar reads a trailing "?"
+                      and shows what it read before the press; a question
+                      meant as a save is one press from one. See `HomeBar`.)
+
                       NOT AUTO-DETECTED from a trailing "?" — an archive here
                       already holds "how do we ensure Korean is part of it?"
                       as a kept inspiration, so detection would misfire on
@@ -12567,6 +12599,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
               text: draft, ready: composerDraft.ready, canSend: composerCanKeep,
               onText: text => { draftRef.current = text; setDraft(text); setMouthNote(''); },
               onSend: () => { void keepIt(); },
+              /* ONE BOX: a question goes to a new chat as its first message
+                 (`chatFromBar`). Not on an agent's wall, where the words
+                 would be said as yours about the agent (see `talkAbout`). */
+              ...(standingAsAgent ? {} : { onChat: () => { void chatFromBar(); }, canChat: composerDraft.ready && Boolean(draft.trim()) && !talking }),
               /* Why a press did not save (the notepad's own line). A save
                  that was sent and not confirmed is said, with its Retry, by
                  the `AuthoredSaveNotice` home already draws. */
