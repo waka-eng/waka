@@ -1,98 +1,103 @@
 import { useEffect, useState } from 'react';
-import { answerInWords, answerSaveReaction, fetchCloseSaves, fetchSaveReaction, fetchSaveThemes, type CloseSave, type SaveReactionAsk, type SaveTheme } from '../lib/api';
+import { answerInWords, answerSaveReaction, fetchCloseSaves, fetchSaveReaction, fetchSaveThemes, markLinkOpened, type CloseSave, type SaveLink, type SaveReaction, type SaveReactionAsk, type SaveTheme } from '../lib/api';
 import { getWhoElse, type ApiWhoElsePerson } from '../lib/api/cohorts';
 import { inACohort } from '../lib/cohort-membership';
-import { reactionLooks } from '../lib/kept-bubble';
+import { momentSettled, reactionLooks, savedMoment } from '../lib/kept-bubble';
 import { t, type SupportedLocale } from '../lib/locales';
 import { textLang } from '../lib/text-lang';
-import { dateWords } from '../lib/words';
-import { SavedPhoto } from './SavedPhoto';
+import { LinkedSave, LookingSaves, saveLead } from './LinkedSave';
 import { WhoElse } from './WhoElse';
 
-type Became = { line: string | null; ask: SaveReactionAsk | null; close: CloseSave[]; themes: SaveTheme[] };
+/** `link`: the ONE earlier save this one connects with, and the line why
+    when one stood. `first`: nothing like it had been saved before. */
+type Became = { link: SaveLink | null; first: boolean; ask: SaveReactionAsk | null; close: CloseSave[]; themes: SaveTheme[] };
 
-/** What the save is close to is known once its meaning is read, a few seconds
-    after it lands: looked for this often again, then left. */
-const CLOSE_LOOKS_MS = [3_000, 6_000];
-
-/** What a save became, read from the server. `fresh`: just made, so its line
-    and its nearest saves are looked for as they come. */
-function useBecame(id: string, profileId: string | null, fresh: boolean): Became | null {
-  const [became, setBecame] = useState<{ id: string; read: Became } | null>(null);
+/** What a save became, read from the server. `fresh`: just made, so what it
+    comes to is looked for as it is written, and `looking` holds the earlier
+    saves the server is going through meanwhile. Otherwise read once, with
+    the other saves near it and the readings it feeds. */
+function useBecame(id: string, profileId: string | null, fresh: boolean): { read: Became | null; looking: CloseSave[] | null } {
+  const [became, setBecame] = useState<{ id: string; read: Became | null; looking: CloseSave[] | null } | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     const scope = profileId ? { profile: profileId } : {};
     void (async () => {
       const pause = (ms: number) => new Promise(resolve => window.setTimeout(resolve, ms));
       const look = () => fetchSaveReaction(id, scope, controller.signal).catch(() => null);
-      const closeTo = () => fetchCloseSaves(id, scope, controller.signal).catch(() => [] as CloseSave[]);
-      let reaction = await look();
+      let answer: SaveReaction | null = await look();
       for (const wait of fresh ? reactionLooks(true) : []) {
-        if (controller.signal.aborted || reaction?.phase === 'ready' || reaction?.phase === 'none') break;
+        if (controller.signal.aborted || !answer || momentSettled(answer, savedMoment(answer))) break;
+        const now = savedMoment(answer);
+        if (now?.kind === 'looking') setBecame({ id, read: null, looking: now.saves });
         await pause(wait);
-        if (!controller.signal.aborted) reaction = await look();
+        if (!controller.signal.aborted) answer = await look() ?? answer;
       }
-      const ready = reaction?.phase === 'ready' ? reaction : null;
       if (controller.signal.aborted) return;
-      const [first, themes] = await Promise.all([closeTo(), fresh ? [] : fetchSaveThemes(id, scope, controller.signal).catch(() => [] as SaveTheme[])]);
-      let close = first;
-      for (const wait of fresh && !ready ? CLOSE_LOOKS_MS : []) {
-        if (controller.signal.aborted || close.length) break;
-        await pause(wait);
-        if (!controller.signal.aborted) close = await closeTo();
-      }
+      /* A looking that ran out still ends in the first save it went through. */
+      const moment = savedMoment(answer, true);
+      const link = moment?.kind === 'link' ? { save: moment.save, why: moment.why } : null;
+      const [close, themes] = fresh ? [[], []] : await Promise.all([
+        fetchCloseSaves(id, scope, controller.signal).catch(() => [] as CloseSave[]),
+        fetchSaveThemes(id, scope, controller.signal).catch(() => [] as SaveTheme[]),
+      ]);
       /* Said once, whole: nothing is added under what they are reading. */
-      if (!controller.signal.aborted) setBecame({ id, read: { line: ready?.line ?? null, ask: ready?.ask ?? null, close, themes } });
+      if (!controller.signal.aborted) setBecame({ id, looking: null, read: { link, first: moment?.kind === 'first', ask: moment?.kind === 'ask' ? moment.ask : null,
+        close: close.filter(row => row.id !== link?.save.id), themes } });
     })();
     return () => controller.abort();
   }, [id, profileId, fresh]);
-  return became?.id === id ? became.read : null;
+  return became?.id === id ? { read: became.read, looking: became.looking } : { read: null, looking: null };
 }
 
-/** The first line of an earlier save; a picture with nothing read off it yet is named as one. */
-const lead = (row: CloseSave, locale: SupportedLocale) => row.words.split('\n')[0]!.trim() || t(locale, 'cohortPhoto');
-
-/** An earlier save, opened where it stands; it says what it is, with no heading over it. */
-function CloseHere({ row, locale }: { row: CloseSave; locale: SupportedLocale }) {
-  const [open, setOpen] = useState(false);
-  const day = dateWords(Date.parse(row.savedAt), Date.now(), locale);
+/** The earlier save itself, with the one line why over it when one stood
+    (`LinkedSave`): no label, and a press opens that save. */
+function Linked({ of, link, profileId, locale, onOpen, still, here = false }: { of: string; link: SaveLink; profileId: string | null; locale: SupportedLocale; onOpen?: (id: string) => void; still?: boolean; /** Opened where it stands. */ here?: boolean }) {
+  const [whole, setWhole] = useState(false);
   return (
-    <button type="button" className="waka-became-save waka-became-save--here" data-close-save={row.id} aria-expanded={open} onClick={() => setOpen(was => !was)}>
-      {row.photoId ? <SavedPhoto id={row.photoId} className="waka-became-photo" /> : null}
-      <span className="waka-became-body">
-        <span className="waka-became-words" lang={textLang(row.words)}>{open && row.words ? row.words : lead(row, locale)}</span>
-        <span className="waka-became-when">{t(locale, 'worldNoteBecameClose')} · {day}</span>
-      </span>
-    </button>
+    <>
+      {link.why ? <p className="waka-back-reading-line" data-line lang={textLang(link.why)}>{link.why}</p> : null}
+      <LinkedSave save={link.save} locale={locale} onOpen={here ? () => setWhole(open => !open) : onOpen} still={still} whole={here ? whole : undefined}
+        onOpened={() => { void markLinkOpened(of, profileId ? { profile: profileId } : {}).catch(() => { /* a count, never in the way */ }); }} />
+    </>
   );
 }
 
 /**
- * THE MOMENT A SAVE IS MADE: TWO THINGS (founder, 2026-12-26, of a first
+ * THE MOMENT A SAVE IS MADE: ONE THING (founder, 2026-12-26, of a first
  * version with a line, a label, two saves, a question and its answers: "is
- * this clean and simple and abstracted design? really?"). WAKA's line, and ONE
- * thing under it to follow: the reading of them when there is one to be had,
- * else who else kept it, else the earlier save it is closest to. Which one is
- * settled as it appears and never swapped under a finger. Everything else
- * waits in Back to you.
+ * this clean and simple and abstracted design? really?"). The reading of them
+ * when there is one to be had, else who else kept it, else the earlier save
+ * this one connects with, shown as that save with the one line why
+ * (`LinkedSave`; the same day: "find connections with other things that they
+ * saved throughout the week or in the past"), else one plain line that there
+ * is nothing like it yet. Which one is settled as it appears and never
+ * swapped under a finger. Pressed, the earlier save is whole where it stands
+ * (leaving would drop the talk they are in). While WAKA is still looking for the earlier save,
+ * the saves it is going through pass under its lights. Everything else waits
+ * in Back to you.
  */
 export function SavedMoment({ id, profileId, locale, people, onRead, onStands }: {
   id: string; profileId: string | null; locale: SupportedLocale; people: ApiWhoElsePerson[]; onRead?: () => void; onStands: () => void;
 }) {
-  const read = useBecame(id, profileId, true);
-  const [under, setUnder] = useState<'reading' | 'who' | 'close' | null>(null);
+  const { read, looking } = useBecame(id, profileId, true);
+  const [under, setUnder] = useState<'reading' | 'who' | 'link' | 'first' | null>(null);
   /* Names are said as soon as they are known: there is nothing in them to press. */
-  const now = onRead ? (read ? 'reading' : null) : people.length ? 'who' : read?.close.length ? 'close' : null;
+  const now = onRead ? (read ? 'reading' : null) : people.length ? 'who' : read?.link ? 'link' : read?.first ? 'first' : null;
   useEffect(() => { if (now && !under) setUnder(now); }, [now, under]);
-  const stands = Boolean(read?.line || under);
+  /* The lights only while the earlier save is what will be shown. */
+  const goingThrough = !under && !onRead && !people.length ? looking : null;
+  const stands = Boolean(under || goingThrough);
   useEffect(() => { if (stands) onStands(); }, [stands]); // eslint-disable-line react-hooks/exhaustive-deps -- said once, as it comes to stand
   if (!stands) return null;
   return (
     <div className="waka-saved-moment">
-      {read?.line ? <p className="waka-back-reading-line" data-line lang={textLang(read.line)}>{read.line}</p> : null}
-      {under === 'reading' && onRead ? <button type="button" className="waka-week-ask" data-act="read-now" onClick={onRead}>{t(locale, 'weekOfferReading')}</button>
+      {goingThrough ? <>
+        <span className="waka-saved-looking" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{t(locale, 'worldBubbleLooking')}</span></span>
+        <LookingSaves saves={goingThrough} locale={locale} />
+      </> : under === 'reading' && onRead ? <button type="button" className="waka-week-ask" data-act="read-now" onClick={onRead}>{t(locale, 'weekOfferReading')}</button>
         : under === 'who' ? <WhoElse people={people} locale={locale} />
-          : under === 'close' && read?.close[0] ? <CloseHere row={read.close[0]} locale={locale} /> : null}
+          : under === 'link' && read?.link ? <Linked of={id} link={read.link} profileId={profileId} locale={locale} here />
+            : under === 'first' ? <p className="waka-back-reading-line" data-first>{t(locale, 'worldBubbleFirstOfKind')}</p> : null}
     </div>
   );
 }
@@ -101,9 +106,11 @@ export function SavedMoment({ id, profileId, locale, people, onRead, onStands }:
  * ═══ WHAT A SAVE BECAME (journeys audit, item 7, 2026-12-06) ═══
  *
  * An opened save showed its words and nothing the product made of them, so
- * the line the creature said, the earlier saves it noticed and the readings
- * it now feeds were gone the moment the bubble faded. Under the words, in
- * the note's own column: the line as it was said, the saves it is close to
+ * the earlier save the creature showed, the other saves near it and the
+ * readings it now feeds were gone the moment the bubble faded. Under the
+ * words, in the note's own column: the earlier save it connects with, as
+ * that save, with the one line why (`LinkedSave`, 2026-12-26; the reaction's
+ * own line is no longer said anywhere), the other saves it is close to
  * (each opens that save), and the readings it is part of, an active one lit
  * and an emerging one dim — light, never a word for the state.
  *
@@ -113,15 +120,15 @@ export function SavedMoment({ id, profileId, locale, people, onRead, onStands }:
  * Nothing at all when there is nothing: no heading over an empty space, no
  * "not yet". Every read is best effort; a failed one leaves its part out.
  * `onOpen` is absent while the open note has unsaved words, so a press can
- * never leave them behind; the close saves then read as words, not links.
+ * never leave them behind; the saves then read as words, not links.
  *
- * With `follow` (Back to you) the closest save opens where it stands, whole, and
+ * With `follow` (Back to you) the earlier save opens on its own page, and
  * WAKA's question about the save can be answered in one press or in their own
- * words. An unanswered question costs nothing. What a save says the moment it
+ * words (never beside an earlier save: one thing). An unanswered question costs nothing. What a save says the moment it
  * is made is `SavedMoment`, below.
  */
 export function SaveBecame({ id, profileId, locale, onOpen, follow = false, asks = true }: { id: string; profileId: string | null; locale: SupportedLocale; onOpen?: (id: string) => void; follow?: boolean; /** False while something else on the page asks. */ asks?: boolean }) {
-  const read = useBecame(id, profileId, false);
+  const { read } = useBecame(id, profileId, false);
   /* Who else is read on its own, so the line and the readings never wait on it. */
   const [whoElse, setWhoElse] = useState<{ id: string; people: ApiWhoElsePerson[] } | null>(null);
   useEffect(() => {
@@ -134,20 +141,20 @@ export function SaveBecame({ id, profileId, locale, onOpen, follow = false, asks
     return () => controller.abort();
   }, [id, profileId]);
   const who = whoElse?.id === id ? whoElse.people : [];
-  if (!read || (!read.line && !read.close.length && !read.themes.length && !who.length)) return null;
+  if (!read || (!read.link && !read.close.length && !read.themes.length && !who.length && !(follow && asks && read.ask))) return null;
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   return (
     <section className="waka-became" aria-label={say('worldNoteBecame')}>
-      {read.line ? <p className={follow ? "waka-back-reading-line" : "waka-became-line"} lang={textLang(read.line)}>{read.line}</p> : null}
-      {follow && read.close[0] ? <CloseHere row={read.close[0]} locale={locale} /> : read.close.length ? (
+      {read.link ? <Linked of={id} link={read.link} profileId={profileId} locale={locale} onOpen={onOpen} still={!follow && !onOpen} /> : null}
+      {follow ? null : read.close.length ? (
         <div className="waka-became-part">
           <span className="waka-became-what">{say('worldNoteBecameClose')}</span>
           <ul className="waka-became-list">
             {read.close.map(row => (
               <li key={row.id}>
                 {onOpen
-                  ? <button type="button" className="waka-became-save" lang={textLang(row.words)} onClick={() => onOpen(row.id)}>{lead(row, locale)}</button>
-                  : <span className="waka-became-save" lang={textLang(row.words)}>{lead(row, locale)}</span>}
+                  ? <button type="button" className="waka-became-save" lang={textLang(row.words)} onClick={() => onOpen(row.id)}>{saveLead(row, locale)}</button>
+                  : <span className="waka-became-save" lang={textLang(row.words)}>{saveLead(row, locale)}</span>}
               </li>
             ))}
           </ul>

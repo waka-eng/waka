@@ -35,6 +35,10 @@ export interface ApiPrinciple {
   citedSignals: Array<{ id: string; statement: string; examples?: Array<{ text: string; createdAt: string }>; reviewExamples?: ApiSignalReviewEvidence[] }>;
   createdAt: string;
   disputeId?: string | null;
+  /** "Is this you?" has not been answered. Sent only to a read that asks
+      for it (`proposed`); the person holds nothing marked this way yet
+      (`lib/principle-question.ts` decides which one is asked, and when). */
+  proposed?: boolean;
 }
 
 export interface ApiPrincipleStatus {
@@ -86,7 +90,8 @@ export async function fetchPrincipleRead(profile?: string): Promise<{
   principles: ApiPrinciple[]; status: ApiPrincipleStatus;
 }> {
   const [rows, status] = await Promise.all([
-    getJson<{ principles: ApiPrinciple[] }>(apiPath(`/principles${profile ? `?profile=${encodeURIComponent(profile)}` : ""}`), "Principles could not be loaded"),
+    /* The person's own screen: what they hold, and what is asked of them. */
+    getJson<{ principles: ApiPrinciple[] }>(apiPath(`/principles${listQuery(profile, true)}`), "Principles could not be loaded"),
     fetchPrincipleStatus(profile),
   ]);
   return { principles: rows.principles, status };
@@ -101,9 +106,16 @@ export async function requestPrincipleRead(retry = false): Promise<ApiPrincipleS
   return (await postJson<{ status: ApiPrincipleStatus }>(apiPath(`/principles/refresh${retry ? "?retry=1" : ""}`), {}, "Principles could not be started")).status;
 }
 
+const listQuery=(profile?:string,proposed?:boolean)=>{
+  const params=new URLSearchParams();
+  if(profile)params.set('profile',profile);
+  if(proposed)params.set('proposed','1');
+  return params.size?`?${params}`:'';
+};
+
 /** GET /principles — the acting profile's ranked set. */
-export async function fetchPrinciples(options:ProfileScoped={},signal?:AbortSignal): Promise<ApiPrinciple[]> {
-  const query=options.profile?`?profile=${encodeURIComponent(options.profile)}`:'';
+export async function fetchPrinciples(options:ProfileScoped&{/** Also the sentences still asked of the person. */proposed?:boolean}={},signal?:AbortSignal): Promise<ApiPrinciple[]> {
+  const query=listQuery(options.profile,options.proposed);
   const body = await getJson<{ principles: ApiPrinciple[] }>(
     apiPath(`/principles${query}`),
     "Your principles could not be loaded",signal,
@@ -149,7 +161,7 @@ export async function deletePrinciple(principleId: string, profile?: string): Pr
 /** POST /principles/reorder — the whole order; sticky against generation. */
 export async function reorderPrinciples(order: string[], profile?: string): Promise<ApiPrinciple[]> {
   const body = await postJson<{ principles: ApiPrinciple[] }>(
-    apiPath(`/principles/reorder${profile ? `?profile=${encodeURIComponent(profile)}` : ""}`),
+    apiPath(`/principles/reorder${listQuery(profile, true)}`),
     { order },
     "That order could not be saved",
   );

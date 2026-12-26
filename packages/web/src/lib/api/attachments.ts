@@ -288,6 +288,7 @@ export async function uploadToPresignedUrl(
     throw new ApiError({
       status: res.status,
       message: `Upload failed (HTTP ${res.status}). Please try again.`,
+      unsaid: true,
     });
   }
 }

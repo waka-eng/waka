@@ -1,8 +1,10 @@
 import type {OpeningSelection} from '../lib/conversation-opening';
 import { startJourney } from '../lib/journey-performance';
 import { ReadingBubbleText } from '../components/ReadingBubbleText';
+import { PrincipleQuestion } from '../components/PrincipleQuestion';
+import { heldPrinciples, principleQuestion, principleVisitDone, principleVisitOpened, principleVisitVersion, subscribePrincipleVisit } from '../lib/principle-question';
 import { textLang } from '../lib/text-lang';
-import { firstPhoto, leadPicture, onlyAttachments, SavedPhoto } from '../components/SavedPhoto';
+import { firstPhoto, leadPicture, onlyAttachments } from '../components/SavedPhoto';
 import { GroundSaves, type GroundSaveCard } from '../components/GroundSaves';
 import { useHeldLead, useLeadGlow } from '../lib/held-lead';
 /**
@@ -64,6 +66,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -112,7 +115,7 @@ import type { ApiSignalReviewEvidence } from '../lib/api/signals';
 import { InspirationAttachments } from '../components/InspirationAttachments';
 import type { InspirationDraftMedia } from '../lib/inspiration-draft-store';
 import type { CreateInspirationRequest } from '../lib/api';
-import { answerSaveReaction, fetchCloseSaves, fetchSaveReaction, fetchUnsaidReaction, markReactionSaid, fetchWeeklyLine, type ApiWeeklyLine, type SaveReactionAsk } from '../lib/api';
+import { answerSaveReaction, fetchSaveReaction, fetchUnsaidReaction, markLinkOpened, markReactionSaid, fetchWeeklyLine, type ApiWeeklyLine, type SaveReaction } from '../lib/api';
 import { WeeklyCard } from '../components/WeeklyCard';
 import { IntroductionBubble, IntroductionChat, IntroductionPreview, IntroductionScene, introOnHome } from '../components/IntroductionVisit';
 import { useIntroductions } from '../lib/introductions';
@@ -140,7 +143,8 @@ import { deleteAccount } from "../lib/api/auth";
 import { canKeep, KEEP_FILE_LIMIT, whyNotKept, type KeepReadiness } from "../lib/keep-ready";
 import { dictationAvailable, useDictation } from "../lib/use-dictation";
 import { useImageWords } from "../lib/use-image-words";
-import { bubbleStayMs, reactionLooks } from "../lib/kept-bubble";
+import { bubbleStayMs, momentSettled, reactionLooks, savedMoment, type SavedMoment } from "../lib/kept-bubble";
+import { LinkedSave, LookingSaves } from "../components/LinkedSave";
 import { PrinciplesOverlay, PrinciplesAsterisk } from "../components/PrinciplesOverlay";
 import { useOpenClaimsLink } from "../lib/open-claims-link";
 import { InspirationReviewCard } from "../components/InspirationReviewCard";
@@ -852,7 +856,13 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
    * and the menu existed largely to carry it.
    */
   const [principleMemory, setPrincipleMemory] = useState<{ profileId: string | undefined; rows: ApiPrinciple[]; read: boolean }>({ profileId: undefined, rows: [], read: false });
-  const principles = principleMemory.profileId === memoryProfileId ? principleMemory.rows : [];
+  /* WHAT THEY HOLD, AND WHAT IS ASKED OF THEM, are read together and kept
+     apart (founder, 2026-12-26, "Is this you?"): `principles` is what the
+     person holds, as every reader below expects; a sentence still asked of
+     them is in `askedPrinciples`, and only the creature's question shows it. */
+  const principleRows = principleMemory.profileId === memoryProfileId ? principleMemory.rows : [];
+  const principles = useMemo(() => heldPrinciples(principleRows), [principleRows]);
+  const askedPrinciples = useMemo(() => principleRows.filter(row => row.proposed), [principleRows]);
   /* MORE OF THEM BELOW (design audit, 2026-12-07). The sky's list scrolls
      inside its own box, and with many principles it stopped on a whole card
      with nothing to say others were under it. While more is below, the list
@@ -894,7 +904,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   },[pick,pickedPrincipleExists,viewNavigation.view?.sharePrinciple]);
   const [pDraft, setPDraft] = useState<{ id: string; text: string } | null>(null);
   const [pGoing, setPGoing] = useState<string | null>(null);
-  useEffect(() => { setPDraft(null); setPGoing(null); setPRoots(null); }, [memoryProfileId]);
+  useEffect(() => { setPDraft(null); setPGoing(null); }, [memoryProfileId]);
   /**
    * WHAT A PRINCIPLE GREW FROM — the one edge the world could not draw.
    *
@@ -913,7 +923,6 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
    * `citedSignals` already arrives on every principle, so this needs no
    * request at all; the edge was in the payload the whole time.
    */
-  const [pRoots, setPRoots] = useState<string | null>(null);
   const [pBusy, setPBusy] = useState(false);
 
   const sky = useMemo(
@@ -5340,7 +5349,24 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /** THE READING'S PLACE IS FREE: nothing else is speaking and the creature is
       on its reading line. An introduction, the week's offer and the reading
       take it in that order, each derived from this one rule. */
-  const readingPlaceFree = !(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'reading';
+  const readingPlaceOpen = !(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'reading';
+  /* ═══ "IS THIS YOU?" TAKES THE READING'S PLACE (founder, 2026-12-26) ═══
+     A sentence the system wrote about the person is asked here, by the
+     creature, one at a time, on opening home (`lib/principle-question.ts`
+     holds the rules). THE ORDER: the after-save moment, then this question,
+     then the top of mind. The after-save moment speaks through `charSay`,
+     which already closes this place, and a visit in which the person saved
+     is done asking: the question is there the next time home is opened.
+     Never while typing (`mouthOpen`), never on an agent's wall, never
+     offline (the answer could not be saved). */
+  useSyncExternalStore(subscribePrincipleVisit, principleVisitVersion);
+  const askingProfileId = atWall.kind === 'self' ? storageScope?.profileId : undefined;
+  const savedNow = charSay === say('worldBubbleKept');
+  useEffect(() => { if (savedNow) principleVisitDone(askingProfileId); }, [savedNow, askingProfileId]);
+  const askedPrinciple = phase === 'ready' && askingProfileId && askingProfileId === memoryProfileId && !offline && !savedNow
+    ? principleQuestion(askedPrinciples, askingProfileId) : null;
+  const principleAsks = readingPlaceOpen && askedPrinciple !== null;
+  const readingPlaceFree = readingPlaceOpen && !principleAsks;
   const introSays = Boolean(intro.stage) && readingPlaceFree;
   useEffect(() => {
     if (phase !== 'ready' || !memoryScope || !composerDraft.ready) return;
@@ -6648,9 +6674,21 @@ const RETRY_READ_LIMIT_MS = 20_000;
      words. The server says "pending" while a line may still come and
      "none" once none will; at "none" it stops at once and falls back to
      the words it read, as before. */
+  /* ═══ THE EARLIER SAVE ITSELF, OR PLAINLY NOTHING LIKE IT (founder,
+     2026-12-26) ═══ "the experience project right after someone saves is
+     just like not providing immediate opportunities to follow up on that,
+     find connections with other things that they saved throughout the week
+     or in the past", and of the wait: "Light while it looks, but also if it
+     found nothing, make clear what happened ... the light should make clear
+     what its trying to do". So what follows "Saved" is ONE thing
+     (`savedMoment`, lib/kept-bubble.ts): an earlier save of their own, shown
+     as that save, with one line why when one stood; or one plain line that
+     there is nothing like it yet. The reaction's own line is no longer said.
+     The lights come on only once the server has earlier saves to look
+     through, and those saves pass under them. */
   /* Keyed on the save's beat as well as its id, so each "Saved" waits for
-     its own line and never shows the one before it. */
-  const [saveReaction, setSaveReaction] = useState<{ id: string; beat: number; line: string | null; done: boolean; ask?: SaveReactionAsk | null } | null>(null);
+     its own answer and never shows the one before it. */
+  const [saveReaction, setSaveReaction] = useState<{ id: string; beat: number; moment: SavedMoment | null; done: boolean } | null>(null);
   const keptMedia = Boolean(visibleInspiration && visibleInspiration.attachments.some(item => item.type === 'image' || item.type === 'link' || item.type === 'audio'));
   const reactTo = charSay === say('worldBubbleKept') && !standingAsAgent && !offline && visibleInspiration && !visibleInspiration.late && (visibleInspiration.own.trim() || keptMedia) ? visibleInspiration.id : null;
   useEffect(() => {
@@ -6661,36 +6699,44 @@ const RETRY_READ_LIMIT_MS = 20_000;
     /* A new save may have its line land after this look gives up: once the
        bubble is free again, home asks for it, in this same visit. */
     lateAsked.current = false;
-    setSaveReaction({ id: reactTo, beat, line: null, done: false });
+    setSaveReaction({ id: reactTo, beat, moment: null, done: false });
     void (async () => {
-      let line: string | null = null, ask: SaveReactionAsk | null = null;
+      let answer: SaveReaction | null = null;
+      const show = (done: boolean) => {
+        const moment = savedMoment(answer, done);
+        if (live) setSaveReaction({ id: reactTo, beat, moment, done: done || (answer ? momentSettled(answer, moment) : false) });
+        return moment;
+      };
       try {
-        let answer = await fetchSaveReaction(reactTo, profile);
+        answer = await fetchSaveReaction(reactTo, profile);
         for (const wait of waits) {
-          if (!live || answer.phase !== 'pending') break;
+          if (!live || momentSettled(answer, show(false))) break;
           await new Promise(resolve => window.setTimeout(resolve, wait));
           if (live) answer = await fetchSaveReaction(reactTo, profile);
         }
-        if (answer.phase === 'ready') { line = answer.line; ask = answer.ask ?? null; }
-      } catch { /* the bubble keeps "Saved"; nothing generic stands in */ }
-      if (live) setSaveReaction({ id: reactTo, beat, line, done: true, ask });
+      } catch { /* the bubble keeps what it has; a looking still ends in a save */ }
+      show(true);
     })();
     return () => { live = false; };
   }, [reactTo, keptSaves, keptMedia, memoryScope?.profileId]);
   const ownReaction = saveReaction && saveReaction.id === visibleInspiration?.id && saveReaction.beat === keptSaves ? saveReaction : null;
-  const keptReaction = ownReaction?.line ?? null;
+  const keptMoment = charSay === say('worldBubbleKept') ? ownReaction?.moment ?? null : null;
+  const keptLink = keptMoment?.kind === 'link' ? keptMoment : null;
+  /** The one line said in place of "Saved": why the two connect, or that
+      there is nothing like it yet. An earlier save alone leaves "Saved". */
+  const keptReaction = keptLink?.why ?? (keptMoment?.kind === 'first' ? say('worldBubbleFirstOfKind') : null);
   /* ═══ ONE QUESTION, OR NONE (founder, 2026-12-06: "right after saving only
      if it is high quality question (dont ask if not high quality). also no
      penalization for not saving. once saved, that should end experience,
      but agent can after saving not just say 'saved' and a generic 'chat
      about it' but ask a follow up related to what i save") ═══════════════
      The server asks only when the save's readings genuinely diverge and the
-     question passed `gateSaveReactionAsk`; otherwise there is none and the
-     bubble is the reaction alone. The readings are the foot row, one per
+     question passed `gateSaveReactionAsk`; otherwise there is none. Never
+     beside an earlier save (one thing), so it stands under "Saved" alone. The readings are the foot row, one per
      line: one press keeps the pick as the save's reflection. Nothing is
      owed: the bubble passes as it always does, and an unanswered question
      costs nothing. `picked`: the press, so the row shows what was kept. */
-  const keptAsk = keptReaction ? ownReaction?.ask ?? null : null;
+  const keptAsk = keptMoment?.kind === 'ask' ? keptMoment.ask : null;
   const [askPicked, setAskPicked] = useState<{ id: string; pick: number } | null>(null);
   const keptPick = askPicked && askPicked.id === visibleInspiration?.id ? askPicked.pick : null;
   const pickReading = (pick: number) => {
@@ -6701,37 +6747,21 @@ const RETRY_READ_LIMIT_MS = 20_000;
       /* Not kept: the row offers the readings again, nothing else is said. */
       .catch(() => setAskPicked(current => current?.id === id ? null : current));
   };
-  /* ═══ "CLOSE TO" (founder, 2026-11-30: "after it saves, the creature
-     reacts to it and says stuff like 'Oh, this is close to this'") ═══════
-     The reaction already knows: the one queued model call that wrote the
-     line may cite up to three of the person's last eight saves it noticed a
-     connection with, and `gateSaveReaction` keeps a citation only when the
-     line is grounded in it. So the bubble shows the first cited save under
-     the line, as its picture or first words and its day, and a press opens
-     it. One plain GET: no model is asked anything here. */
-  /* THE NEAREST, WHEN THE LINE CITED NONE (founder, 2026-12-26: right after a
-     save, "find connections with other things that they saved throughout the
-     week or in the past"). The server answers with what the line cited, then
-     what sits nearest by meaning; the bubble shows the first, line or no
-     line. The week page shows the few of them (`SaveBecame`). */
-  const closeOf = ownReaction?.done && charSay === say('worldBubbleKept') ? ownReaction.id : null;
-  const [closeTo, setCloseTo] = useState<{ of: string; id: string; words: string; photoId: string | null; capturedMs: number } | null>(null);
-  useEffect(() => {
-    if (!closeOf || closeTo?.of === closeOf) return undefined;
-    let live = true;
-    void fetchCloseSaves(closeOf, memoryScope?.profileId ? { profile: memoryScope.profileId } : {}).then(([row]) => {
-      if (live && row) setCloseTo({ of: closeOf, id: row.id, words: row.words || say('cohortPhoto'), photoId: row.photoId, capturedMs: Date.parse(row.savedAt) });
-    }).catch(() => { /* nothing to show: the line stands alone */ });
-    return () => { live = false; };
-  }, [closeOf, memoryScope?.profileId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const closeToShown = closeOf && closeTo?.of === closeOf ? closeTo : null;
-  /** Still looking for a picture's line: the bubble holds on "Saved". */
-  /** Still looking for any save's line: until then "Saved" stands alone. */
-  const reactionLooking = Boolean(reactTo) && !ownReaction?.done;
-  /* ONCE SAID, NEVER AGAIN. A reaction the bubble said is marked on the
-     server, so it is not said a second time on the next visit home. */
+  /** The earlier saves it is going through: the lights, and those saves. */
+  const keptLooking = keptMoment?.kind === 'looking' ? keptMoment.saves : null;
+  /** Opens the earlier save as the days card opens one: its own address
+      (`?open=saves&note=`), so Back steps to the days and the browser's
+      Back returns here. The press is counted. */
+  const openLinked = (id: string) => {
+    if (keptLink && visibleInspiration) void markLinkOpened(visibleInspiration.id, memoryScope?.profileId ? { profile: memoryScope.profileId } : {}).catch(() => { /* a count, never in the way */ });
+    const nav = viewNavigationRef.current;
+    nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', note: id, compose: false, conversationId: null });
+  };
+  /* ONCE SAID, NEVER AGAIN. What the bubble came to (an earlier save, or
+     nothing like it yet) is marked on the server, so it is not said a second
+     time on the next visit home, and counted by its outcome. */
   const saidReactions = useRef(new Set<string>());
-  const saidId = keptReaction && charSay === say('worldBubbleKept') ? visibleInspiration?.id ?? null : null;
+  const saidId = keptLink || keptAsk || keptMoment?.kind === 'first' ? visibleInspiration?.id ?? null : null;
   useEffect(() => {
     if (!saidId || saidReactions.current.has(saidId)) return;
     saidReactions.current.add(saidId);
@@ -6763,7 +6793,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       setRecentInspiration({ owner, id: late.inspirationId, text: late.text, own: late.text, attachments: [], late: true });
       const beat = keptBeatRef.current + 1;
       setKeptSaves(beat);
-      setSaveReaction({ id: late.inspirationId, beat, line: late.line, done: true, ask: late.ask ?? null });
+      setSaveReaction({ id: late.inspirationId, beat, moment: late.link ? { kind: 'link', save: late.link.save, why: late.link.why } : late.ask ? { kind: 'ask', ask: late.ask } : null, done: true });
       setCharSay(say('worldBubbleKept'));
     }).catch(() => { /* nothing to say; the next visit asks again */ });
     return () => { live = false; };
@@ -7150,9 +7180,22 @@ const RETRY_READ_LIMIT_MS = 20_000;
      list this short is not worth a reconciliation that can disagree with it. */
   const reloadPrinciples = useCallback(async () => {
     const profileId = memoryScopeRef.current?.profileId;
-    const rows = await fetchPrinciples(profileId ? { profile: profileId } : {});
+    const rows = await fetchPrinciples(profileId ? { profile: profileId, proposed: true } : { proposed: true });
     if (memoryScopeRef.current?.profileId === profileId) setPrincipleMemory({ profileId, rows, read: true });
   }, []);
+  /* OPENING HOME IS A NEW VISIT for "Is this you?" (`lib/principle-question.ts`):
+     the app loading, or coming back to it from the background, when what is
+     asked is read again so a sentence written meanwhile can be asked. */
+  useEffect(() => {
+    principleVisitOpened();
+    const onShown = () => {
+      if (document.hidden) return;
+      principleVisitOpened();
+      if (memoryScopeRef.current && !offlineRef.current) void reloadPrinciples().catch(() => undefined);
+    };
+    document.addEventListener('visibilitychange', onShown);
+    return () => document.removeEventListener('visibilitychange', onShown);
+  }, [reloadPrinciples]);
   /* HOME READS THE PRINCIPLES ONCE PER PROFILE: the sky marks the orbs a
      principle stands on from them. */
   const principlesAsked = useRef<string | null>(null);
@@ -8699,7 +8742,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                         <li
                           key={pr.id}
                           data-principle-id={pr.id}
-                          data-expanded={pick === pr.id || pDraft?.id === pr.id || pRoots === pr.id}
+                          data-expanded={pick === pr.id || pDraft?.id === pr.id}
                           className={
                             /* RANK AS PRESENCE, NEVER AS A NUMBER. The top
                                value is the one that wins when two conflict,
@@ -8734,13 +8777,50 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                   }
                                 }}
                               />
+                              {/* ONE ROW, AND THE WAY OUT OF THE SENTENCE IS IN IT
+                                  (founder, 2026-12-26, of this card: "very
+                                  very ugly"). Fixing the words and saying the
+                                  sentence is not theirs are the same door:
+                                  the pencil. So "Not really" (a sentence the
+                                  system wrote) and "Remove" (one they wrote)
+                                  stand here, at the row's far end, instead of
+                                  as a third grey link under every open card. */}
                               <span className="jar-ask jar-principle-actions">
+                                {pGoing === pr.id ? <>
+                                  {/* ASKED IN PLACE: the question, Cancel,
+                                      then the verb (the one destructive
+                                      pattern for what cannot be undone). */}
+                                  <span className="jar-principle-ask">{say("worldPrincipleRemoveQuestion")}</span>
+                                  <button type="button" className="jar-principle-quiet" onClick={() => setPGoing(null)}>
+                                    {say("worldCancel")}
+                                  </button>
+                                  <button type="button" disabled={pBusy} onClick={() => removePrinciple(pr.id)}>
+                                    {pBusy ? say("worldWithdrawing") : say("worldYesWithdrawIt")}
+                                  </button>
+                                </> : <>
                                 <button type="button" disabled={pBusy} onClick={savePrinciple}>
                                   {pBusy ? say("worldSaving") : say("worldSave")}
                                 </button>
-                                <button type="button" onClick={() => setPDraft(null)}>
+                                <button type="button" className="jar-principle-quiet" onClick={() => setPDraft(null)}>
                                   {say("worldLeaveIt")}
                                 </button>
+                                {/* WHOSE SENTENCE IT IS DECIDES WHICH WAY OUT
+                                    IT HAS (2026-08-26): you ANSWER what the
+                                    machine claims (`origin: minted`, a
+                                    counted stance, and fading never deletes),
+                                    and you WITHDRAW what you said yourself
+                                    (`declared`). Never both on one sentence. */}
+                                {pr.origin === "minted" ? !pr.disputeId ? (
+                                  <button type="button" disabled={pBusy} className="jar-principle-quiet jar-principle-disagree"
+                                    onClick={() => { setPDraft(null); disputeThisPrinciple(pr.id, undefined, pr.statementRevision); }}>
+                                    {say("worldNotMine")}
+                                  </button>
+                                ) : null : (
+                                  <button type="button" className="jar-principle-quiet jar-principle-disagree" onClick={() => setPGoing(pr.id)}>
+                                    {say("worldWithdraw")}
+                                  </button>
+                                )}
+                                </>}
                               </span>
                             </>
                           ) : (
@@ -8800,7 +8880,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
                               in the grounds band opens the memories under
                               IT. Four layers, reachable in hops, with no
                               second picture of the place. */}
-                          {pick === pr.id && pRoots === pr.id && !pDraft ? (
+                          {/* OPEN IS OPEN (founder, 2026-12-26, of this card:
+                              "very very ugly"; and the same day, every
+                              control must earn its place). What a principle
+                              rests on used to wait behind a second press,
+                              "See why", one more grey link in the row.
+                              Opening the sentence is already asking why, so
+                              the saves under it are simply there. */}
+                          {pick === pr.id && !pDraft && pr.citedSignals.length > 0 ? (
                             <PrincipleEvidence signals={pr.citedSignals} locale={locale} />
                           ) : null}
                           {pick === pr.id && !pDraft ? (
@@ -8811,126 +8898,47 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                 </button>
                               ) : null}
                               {storageScope&&!offline?<button type="button" onClick={()=>viewNavigation.write({...EMPTY_VIEW,wallId:atWall.kind==='agent'?atWall.id:null,conversationId:'new',principleId:pr.id})}>{say('worldTalkAboutThis')}</button>:null}
-                              {pr.citedSignals.length > 0 ? (
-                                <>
-                                  <button
-                                    type="button"
-                                    aria-expanded={pRoots === pr.id}
-                                    onClick={() =>
-                                      setPRoots((cur) => (cur === pr.id ? null : pr.id))
-                                    }
-                                  >
-                                    {say("worldPrincipleEvidence")}
-                                  </button>
-                                </>
-                              ) : null}
-                              <div className="jar-principle-secondary">
-                              {/* WHOSE SENTENCE IT IS DECIDES WHICH WAY OUT
-                                  IT HAS, and until 2026-08-26 both were
-                                  offered on every principle regardless.
-
-                                  `schema-principles.ts` already draws the
-                                  line: `origin` is `minted` — written by
-                                  the nightly generation — or `declared`,
-                                  the owner's own words. Offering both
-                                  verbs on both kinds got each one exactly
-                                  backwards. A sentence you wrote yourself
-                                  was offered `not mine`, which is not a
-                                  thing a person can coherently say about
-                                  their own words. And a sentence the
-                                  MACHINE concluded was offered a hard
-                                  `remove` — which is the flat screens'
-                                  administrative affordance, and precisely
-                                  the one this project refused to migrate
-                                  for signals, on the grounds that the
-                                  world answers a wrong claim with a
-                                  counted stance and that fading never
-                                  deletes.
-
-                                  The same ruling, applied to the other
-                                  noun: you ANSWER what the machine claims,
-                                  and you WITHDRAW what you said yourself.
-                                  Found because the founder asked whether
-                                  some of the flat wall was better deleted
-                                  than migrated — the answer being that the
-                                  question is not migrate-or-delete per
-                                  screen, it is whether a verb belongs on
-                                  that noun in that state. */}
-                              {pr.origin === "minted" ? !pr.disputeId ? (
-                                <>
-                                  <button
-                                    type="button"
-                                    disabled={pBusy}
-                                    onClick={() => disputeThisPrinciple(pr.id, undefined, pr.statementRevision)}
-                                    className="jar-principle-disagree"
-                                  >
-                                    {say("worldNotMine")}
-                                  </button>
-                                </>
-                              ) : null : (
-                                <>
-                                  {pGoing === pr.id ? (
-                                    /* ASKED IN PLACE: the question, Cancel,
-                                       then the verb (the one destructive
-                                       pattern for what cannot be undone). */
-                                    <>
-                                      <span className="jar-principle-ask">{say("worldPrincipleRemoveQuestion")}</span>
-                                      <button type="button" onClick={() => setPGoing(null)}>
-                                        {say("worldCancel")}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        disabled={pBusy}
-                                        onClick={() => removePrinciple(pr.id)}
-                                      >
-                                        {pBusy ? say("worldWithdrawing") : say("worldYesWithdrawIt")}
-                                      </button>
-                                    </>
-                                  ) : (
-                                    <button type="button" onClick={() => setPGoing(pr.id)}>
-                                      {say("worldWithdraw")}
-                                    </button>
-                                  )}
-                                </>
-                              )}
-                              </div>
+                              {/* THE TOOLS END THE SAME ROW (founder,
+                                  2026-12-26: the pencil floated on a line of
+                                  its own under a divider). Words on the
+                                  left, what the person says about the
+                                  sentence; marks on the right, what they do
+                                  to it. One row, two registers (Law 11). */}
+                              <span className="jar-principle-tools">
+                              <button
+                                type="button"
+                                className="jar-principle-edit"
+                                aria-label={say("worldPrincipleEdit")}
+                                title={say("worldPrincipleEdit")}
+                                onClick={() => { setPGoing(null); setPDraft({ id: pr.id, text: pr.statement }); }}
+                              >
+                                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                                  <path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15v5Z" />
+                                </svg>
+                              </button>
+                              {/* NOTHING TO RANK AGAINST (design audit,
+                                  2026-12-06, Law 4). With one principle both
+                                  arrows stood greyed, controls that can never
+                                  do anything; they come with the second. */}
+                              {ranked.length > 1 ? <>
+                              <button type="button" className="jar-principle-move"
+                                aria-label={say("worldMattersMore")} title={say("worldMattersMore")}
+                                disabled={pBusy || i === 0} onClick={() => movePrinciple(pr.id, -1)}>
+                                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                                  <path d="M12 19V5m-6 6 6-6 6 6" />
+                                </svg>
+                              </button>
+                              <button type="button" className="jar-principle-move"
+                                aria-label={say("worldMattersLess")} title={say("worldMattersLess")}
+                                disabled={pBusy || i === ranked.length - 1} onClick={() => movePrinciple(pr.id, 1)}>
+                                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                                  <path d="M12 5v14m-6-6 6 6 6-6" />
+                                </svg>
+                              </button>
+                              </> : null}
+                              </span>
                             </div>
                           ) : null}
-                          {/* Under the words and their verbs: in the corner
-                              they pushed every sentence down its card. */}
-                          {pDraft?.id !== pr.id && pick === pr.id ? <div className="jar-principle-tools">
-                          <button
-                            type="button"
-                            className="jar-principle-edit"
-                            aria-label={say("worldPrincipleEdit")}
-                            title={say("worldPrincipleEdit")}
-                            onClick={() => setPDraft({ id: pr.id, text: pr.statement })}
-                          >
-                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                              <path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15v5Z" />
-                            </svg>
-                          </button>
-                          {/* NOTHING TO RANK AGAINST (design audit,
-                              2026-12-06, Law 4). With one principle both
-                              arrows stood greyed, controls that can never
-                              do anything; they come with the second. */}
-                          {ranked.length > 1 ? <>
-                          <button type="button" className="jar-principle-move"
-                            aria-label={say("worldMattersMore")} title={say("worldMattersMore")}
-                            disabled={pBusy || i === 0} onClick={() => movePrinciple(pr.id, -1)}>
-                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                              <path d="M12 19V5m-6 6 6-6 6 6" />
-                            </svg>
-                          </button>
-                          <button type="button" className="jar-principle-move"
-                            aria-label={say("worldMattersLess")} title={say("worldMattersLess")}
-                            disabled={pBusy || i === ranked.length - 1} onClick={() => movePrinciple(pr.id, 1)}>
-                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                              <path d="M12 5v14m-6-6 6 6 6-6" />
-                            </svg>
-                          </button>
-                          </> : null}
-                          </div> : null}
                         </li>
                       ))}
                     </ul>
@@ -10372,6 +10380,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
               </span>
             </div>
           ) : null}
+          {principleAsks && askedPrinciple ? (
+            /* "IS THIS YOU?", in the reading's place (see `principleAsks`). */
+            <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
+              <span className="jar-char-bubble-body">
+                <PrincipleQuestion key={askedPrinciple.id} row={askedPrinciple} locale={locale} profileId={askingProfileId} variant="bubble" onAnswered={reloadPrinciples} />
+              </span>
+            </div>
+          ) : null}
           {reviewing && !mouthOpen && !charSay && !turning && !harvestWhy && !harvestQueue[0] && inspirationReviewQueue[0] ? (
             /* THE REVIEW'S QUESTION, IN THE CREATURE'S BUBBLE (founder,
                2026-11-29). It is the creature asking, so it is said where
@@ -10825,7 +10841,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                     (founder, 2026-11-12): only words read, or reading. */}
                 {/* A picture's reaction, or the wait for it, outranks its raw
                     words: they show only when no line came (2026-11-28). */}
-                {charSay === say('worldBubbleKept') && !keptReaction && reactionLooking ? <>
+                {keptLooking ? <>
                   {/* ═══ IT THINKS ABOUT WHAT YOU SAID; IT DOES NOT READ IT
                       BACK (founder, 2026-12-14: "instead of rereading what I
                       say maybe it should kind of process it and ask me
@@ -10844,7 +10860,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       in a voice the bubble has nowhere else. It is the chat's
                       own three lights now (Law 5: one material), the words
                       kept for a screen reader only. */}
-                  <span className="jar-char-bubble-thinking"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{say('worldBubbleThinking')}</span></span>
+                  <span className="jar-char-bubble-thinking"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{say('worldBubbleLooking')}</span></span>
+                  {/* WHAT THE LIGHTS ARE DOING (founder, 2026-12-26: "the light
+                      should make clear what its trying to do"): the earlier
+                      saves it is going through pass under them, dim, and the
+                      looking ends in one of them. */}
+                  <LookingSaves saves={keptLooking} locale={locale} />
                 </> : <span className="jar-char-bubble-reading" role="status">{
                   /* A SAVE OPENS A CONVERSATION, IT DOES NOT END ONE. Founder
                      meeting, 2026-11-20: "after you save something it should
@@ -10853,19 +10874,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
                      the act under it is the chat about it. */
                   charSay === say('worldBubbleKept') && keptReaction ? <span key={keptReaction} className="jar-char-bubble-reaction" lang={textLang(keptReaction)}>{keptReaction}</span> : companionLine}</span>}
                 {charSay === say('worldBubbleKept') && keptAsk ? <span className="jar-char-bubble-ask" lang={textLang(keptAsk.question)}>{keptAsk.question}</span> : null}
-                {charSay === say('worldBubbleKept') && closeToShown ? (
-                  <button type="button" className="jar-char-bubble-close-to" data-close-to={closeToShown.id}
-                    /* OPENS THAT SAVE, as the days card opens one: its own
-                       address (`?open=saves&note=`), so Back steps to the days
-                       and the browser's Back returns here. */
-                    onClick={() => { const nav = viewNavigationRef.current;
-                      nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', note: closeToShown.id, compose: false, conversationId: null }); }}>
-                    <span className="jar-char-bubble-close-to-of">{say('worldCloseTo')}</span>
-                    {closeToShown.photoId ? <SavedPhoto id={closeToShown.photoId} className="jar-char-bubble-close-to-photo" /> : null}
-                    <span className="jar-char-bubble-close-to-words" lang={textLang(closeToShown.words)}>{closeToShown.words}</span>
-                    <span className="jar-char-bubble-close-to-when">{dateWords(closeToShown.capturedMs, Date.now(), locale)}</span>
-                  </button>
-                ) : null}
+                {/* THE EARLIER SAVE ITSELF, as the saves list draws a save
+                    (`LinkedSave`): no label over it; the line above is why. */}
+                {keptLink ? <LinkedSave save={keptLink.save} locale={locale} onOpen={openLinked} /> : null}
                 {/* ═══ CHAT WHEN THERE IS SOMETHING, SAVE WHEN THERE IS NOT ══
                     Founder, of "Quiet lately — Let's talk about it":
                     "determine when it's appropriate to say 'lets chat about
@@ -10905,7 +10916,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                      (E5); See all pulls up the saves. A keep with no words
                      has nothing to talk about yet, so it offers See all. */
                   <span className="jar-char-bubble-acts">
-                    {visibleInspiration && (keptReaction || keptSubject(visibleInspiration).text) ? <button type="button" className="jar-char-bubble-act" data-invites="chat"
+                    {visibleInspiration && !keptLooking && (keptLink?.why || keptSubject(visibleInspiration).text) ? <button type="button" className="jar-char-bubble-act" data-invites="chat"
                       disabled={talking}
                       onClick={() => {
                         const kept = keptSubject(visibleInspiration), words = keptWords?.status==='ready'&&keptWords.text?.trim()&&keptImageId;
@@ -10913,7 +10924,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                            the chat, bound to the save it was about (its own
                            words, or the picture itself); a save shown with
                            its picture's words opens on those. */
-                        if (keptReaction) { const own = visibleInspiration.own.trim(); chatOn({ ask: keptReaction, quote: own, inspirationId: kept.id || undefined, selection:{locale,text:own,source:{kind:'inspiration',id:kept.id,reaction:true}} }); return; }
+                        if (keptLink?.why) { const own = visibleInspiration.own.trim(); chatOn({ ask: keptLink.why, quote: own, inspirationId: kept.id || undefined, selection:{locale,text:own,source:{kind:'inspiration',id:kept.id,reaction:true}} }); return; }
                         chatOn({ quote: kept.text, inspirationId: kept.id || undefined,selection:{locale,text:kept.text,source:{kind:'inspiration',id:kept.id,...(words?{imageId:keptImageId}:{})}} }); }}>
                       {say(talking ? 'worldTalkOpening' : 'worldTalkAboutThis')}
                     </button> : null}
@@ -12777,6 +12788,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         /* Always the plain act here (audit, 2026-11-26: "Continue draft" on
            Principles read like a bug); the notepad still opens on the draft. */
         newSaveLabel={say('worldDockSaves')}
+        onAnswered={reloadPrinciples}
         onClose={closePage} gesture={principlesCrossing ? null : viewNavigation.href}
         /* Opening one REPLACES the overlay rather than stacking on it: the
            principle's own surface is the next thing to read, not a sheet on

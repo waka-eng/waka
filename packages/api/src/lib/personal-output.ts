@@ -5,6 +5,7 @@ import { citationBodyCurrent, citationStatementCurrent, evidenceSupportCurrent }
 import {reviewEvidenceCurrent} from './review-evidence.js';
 import {feedbackWordingCurrent} from './feedback-revisions.js';
 import { directFirstPrincipleCitationCurrent, firstPrincipleCitationsIndependent, isDirectFirstPrinciple, usesFirstPrincipleBar } from './first-principle-evidence.js';
+import { principleProposed, principleRefused } from './principle-proposal.js';
 import { SIGNAL_PROMOTION_MIN_EVIDENCE } from './signal-derivation-thresholds.js';
 
 type Db = Pick<ReturnType<typeof getDb>, "select">;
@@ -81,9 +82,20 @@ export function personalPrincipleSupportCurrent(profileId: string, minimumSignal
         OR (${citationBodyCurrent('ps', 'principles', 'principle_statement_revision', 'statement_revision')}) IS NOT TRUE)))`;
 }
 
+/** A principle the person HOLDS. One the system proposed and they have not
+ * answered ("Is this you?", principle-proposal.ts) is not readable here, so
+ * no reader built on this can use it: the document for other AIs, chat
+ * context, the lists. */
 export function personalPrincipleReadable(profileId: string, minimumSignals: number) {
   return sql`(${principles.lockedAt} IS NOT NULL OR ${principles.origin} = 'declared'
-    OR ${personalPrincipleSupportCurrent(profileId, minimumSignals)})`;
+    OR (${personalPrincipleSupportCurrent(profileId, minimumSignals)} AND NOT ${principleProposed()}))`;
+}
+
+/** What the person themselves is shown: what they hold, and what is asked of
+ * them. A refused proposal is in neither. */
+export function personalPrincipleShown(profileId: string, minimumSignals: number) {
+  return sql`(${principles.lockedAt} IS NOT NULL OR ${principles.origin} = 'declared'
+    OR (${personalPrincipleSupportCurrent(profileId, minimumSignals)} AND NOT ${principleRefused()}))`;
 }
 
 interface EntryForProjection {

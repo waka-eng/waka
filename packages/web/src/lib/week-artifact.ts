@@ -23,15 +23,15 @@ import { ArtifactLayoutError, wrapArtifactText } from './principle-artifact';
 export const WEEK_PICTURE = { width: 390, height: 693, wordsTop: 144, wordsWidth: 318, being: 104, beingCenterY: 520 } as const;
 const OUT = { width: 1080, height: 1920 } as const;
 const K = OUT.width / WEEK_PICTURE.width;
-/** The reveal's measures at 390: label 13, line 28 on 1.3, from 13, gaps 16. */
-const SIZE = { label: 13, line: 28, lineLeading: 1.3, from: 13, foot: 13, mark: 10, gap: 16 } as const;
+/** The reveal's measures at 390: label 13, line 28 on 1.3, gaps 16. */
+const SIZE = { label: 13, line: 28, lineLeading: 1.3, foot: 13, mark: 10, gap: 16 } as const;
 const MAX_LINES = 3;
 
 function seeded(seed: number): () => number {
   return () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 }
 
-export async function renderWeekCard(words: { label: string; statement: string; from: string; foot: string }): Promise<Blob> {
+export async function renderWeekCard(words: { label: string; statement: string; foot: string }): Promise<Blob> {
   const line = words.statement.trim();
   if (!line) throw new ArtifactLayoutError('empty');
   if (line.length > 400 || words.foot.length > 80) throw new ArtifactLayoutError('too_long');
@@ -75,8 +75,7 @@ export async function renderWeekCard(words: { label: string; statement: string; 
       for (const one of wrapArtifactText(text, textW, value => ctx.measureText(value).width)) { if (draw) ctx.fillText(one, cx, y); y += size * K * leading; }
     };
     say(words.label, SIZE.label, 400, muted); y += SIZE.gap * K;
-    say(line, SIZE.line, 300, '#fff6e6', SIZE.lineLeading); y += SIZE.gap * K;
-    say(words.from, SIZE.from, 400, muted); y += SIZE.gap * 2 * K;
+    say(line, SIZE.line, 300, '#fff6e6', SIZE.lineLeading); y += SIZE.gap * 2 * K;
     say(words.foot, SIZE.foot, 400, muted); y += 6 * K;
     ctx.font = `500 ${SIZE.mark * K}px ${family}`; ctx.fillStyle = 'rgba(232,237,244,0.4)';
     if (draw) ctx.fillText('WAKA', cx, y);

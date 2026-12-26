@@ -7,6 +7,12 @@
  * meaning, three at most, never one saved later, left out of memory, or
  * somebody else's.
  *
+ * THE MOMENT AFTER A SAVE HAS THREE ENDINGS (founder, 2026-12-26: "Light
+ * while it looks, but also if it found nothing, make clear what happened"):
+ * the cheap check by stored vectors says at once whether there is anything
+ * to look through; the looking ends in the earlier save with its line, in
+ * the nearest earlier save alone, or in "nothing like this yet".
+ *
  * WHAT THIS MOCKS, AND WHY (gate G6): the vectors are synthetic unit axes
  * put through the real indexer with a fixture client and policy (no live
  * embedding model), the search handed to the reaction names what is near for
@@ -15,7 +21,7 @@
  */
 import { Hono, type MiddlewareHandler } from 'hono';
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { enableFixtureEmbedding2 } from '../../test/helpers/embedding2.js';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
@@ -23,6 +29,7 @@ import { createInspirationsRoutes } from '../routes/inspirations.js';
 import { EMBEDDING_2_SPACE } from './embedding-2-space.js';
 import { ensureInspirationEmbedding } from './inspiration-embeddings.js';
 import type { AuthEnv } from './middleware.js';
+import { enqueueSaveReaction } from './queue.js';
 import { CLOSE_SAVES_SHOWN } from './save-close.js';
 import { loadSaveReactionInput, SAVE_REACTION_RECENT } from './save-reactions.js';
 
@@ -50,7 +57,9 @@ async function person() {
     return row!.id as string;
   };
   const close = async (id: string) => { const res = await app.request(`/api/inspirations/${id}/close`); return { status: res.status, saves: ((await res.json()) as { saves?: Array<{ id: string; words: string }> }).saves }; };
-  return { profileId, save, close };
+  const moment = async (id: string) => (await app.request(`/api/inspirations/${id}/reaction`)).json() as Promise<{ phase: string; candidates?: Array<{ id: string }>; outcome?: string | null; link?: { save: { id: string; words: string }; why: string | null } | null; ask?: unknown }>;
+  const post = async (id: string, act: 'said' | 'opened') => (await app.request(`/api/inspirations/${id}/reaction/${act}`, { method: 'POST' })).json();
+  return { profileId, save, close, moment, post };
 }
 
 it('on the fifth day, what was saved on the first is offered to the line, in the same eight', async () => {
@@ -96,4 +105,94 @@ it('a save whose meaning is not read yet names nothing, and does not fail', asyn
   const p = await person();
   await p.save('작은 팀', '2027-01-20T00:00:00Z', 0);
   expect(await p.close(await p.save('방금 저장', '2027-01-25T00:00:00Z'))).toEqual({ status: 200, saves: [] });
+});
+
+describe('the moment after a save: a cheap check first, and three endings', () => {
+  const POTTER = 'A potter in Icheon who fires her kiln only at night, alone.';
+  const BAKER = 'The baker on our street starts the ovens before anyone is awake.';
+  const WHY = 'The potter at her kiln and the baker at the ovens both work while others sleep.';
+  const waiting = (p: Awaited<ReturnType<typeof person>>, id: string) => enqueueSaveReaction(p.profileId, id, t.db as never);
+
+  it('while the line is written: not known, nothing like it, or the saves it is looking through', async () => {
+    const p = await person();
+    const unread = await p.save(POTTER, '2027-01-25T12:00:00Z');
+    await waiting(p, unread);
+    expect(await p.moment(unread), 'its meaning is not read yet').toEqual({ phase: 'pending' });
+
+    const alone = await p.save('전혀 다른 얘기', '2027-01-25T13:00:00Z', 7);
+    await waiting(p, alone);
+    expect(await p.moment(alone), 'nothing like it: no saves to look through').toEqual({ phase: 'pending', candidates: [] });
+
+    const old = await p.save(BAKER, '2026-12-01T12:00:00Z', 0);
+    const today = await p.save('The baker, ovens lit at three.', '2027-01-26T08:00:00Z', 0);
+    const sitting = await p.save('A baker and the ovens, once more.', '2027-01-26T11:45:00Z', 0);
+    const now = await p.save(POTTER, '2027-01-26T12:00:00Z', 0);
+    await p.save('나중에 저장한 가마', '2027-01-27T12:00:00Z', 0);
+    await waiting(p, now);
+    const looking = await p.moment(now);
+    expect(looking.phase).toBe('pending');
+    expect(looking.candidates!.map((row) => row.id), 'the old one first, never the same sitting or a later save').toEqual([old, today]);
+    expect(looking.candidates!.map((row) => row.id)).not.toContain(sitting);
+  });
+
+  it('ends in the earlier save with its line when the line is held to both saves', async () => {
+    const p = await person();
+    const baker = await p.save(BAKER, '2026-12-01T12:00:00Z', 0);
+    const now = await p.save(POTTER, '2027-01-26T12:00:00Z', 0);
+    await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,connects_to,question,options) VALUES (${p.profileId},${now},${WHY},${[baker]},'The potter alone, or the kiln at night?',${['Working alone', 'The night hours']})`;
+    expect(await p.moment(now)).toEqual({ phase: 'ready', outcome: 'link_with_why', ask: null, link: { why: WHY, save: { id: baker, words: BAKER, photoId: null, savedAt: '2026-12-01T12:00:00.000Z' } } });
+  });
+
+  it('ends in the nearest earlier save alone when no line stood, or no line was ever written', async () => {
+    const p = await person();
+    const baker = await p.save(BAKER, '2026-12-01T12:00:00Z', 0);
+    const refused = await p.save(POTTER, '2027-01-26T12:00:00Z', 0);
+    /* The reaction's own line, with nothing of the baker in it: not a why. */
+    await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,question,options) VALUES (${p.profileId},${refused},'A potter firing her kiln at night.','The potter alone, or the kiln at night?',${['Working alone', 'The night hours']})`;
+    const sent = await p.moment(refused);
+    expect(sent).toEqual({ phase: 'ready', outcome: 'link_only', ask: null, link: { why: null, save: { id: baker, words: BAKER, photoId: null, savedAt: '2026-12-01T12:00:00.000Z' } } });
+    expect(JSON.stringify(sent), 'the unheld line is never sent').not.toContain('firing');
+    /* The model failed or timed out: no row at all, and the job is over. */
+    const failed = await p.save(POTTER, '2027-01-27T12:00:00Z', 0);
+    expect(await p.moment(failed)).toMatchObject({ phase: 'none', outcome: 'link_only', link: { why: null, save: { id: baker } } });
+  });
+
+  it('says it is the first of its kind when nothing is near, and when the one candidate is gone or from this sitting', async () => {
+    const p = await person();
+    const first = await p.save(POTTER, '2027-01-26T12:00:00Z', 3);
+    expect(await p.moment(first)).toEqual({ phase: 'none', outcome: 'first_of_kind', link: null });
+    const ask = { question: 'The potter alone, or the kiln at night?', options: ['Working alone', 'The night hours'] };
+    await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,question,options) VALUES (${p.profileId},${first},'A potter firing her kiln at night.',${ask.question},${ask.options})`;
+    expect(await p.moment(first), 'with no earlier save, the question may stand').toEqual({ phase: 'ready', outcome: 'first_of_kind', link: null, ask });
+
+    const sitting = await p.save('도예가의 가마', '2027-01-26T12:10:00Z', 3);
+    expect((await p.moment(sitting)).outcome, 'only this sitting is near').toBe('first_of_kind');
+    const later = await p.save('도예가 이야기 하나 더', '2027-01-28T12:00:00Z', 3);
+    expect([first, sitting], 'two days on, either is an earlier save').toContain((await p.moment(later)).link?.save.id);
+    await t.sql`UPDATE inspirations SET memory_excluded_at=now() WHERE id IN (${first},${sitting})`;
+    expect(await p.moment(later), 'the candidates left memory meanwhile').toEqual({ phase: 'none', outcome: 'first_of_kind', link: null });
+  });
+
+  it('says nothing at all when the save itself was never read by meaning', async () => {
+    const p = await person();
+    await p.save(BAKER, '2026-12-01T12:00:00Z', 0);
+    expect(await p.moment(await p.save(POTTER, '2027-01-26T12:00:00Z'))).toEqual({ phase: 'none' });
+  });
+
+  it('counts each ending as it is shown, and the press on the earlier save, with no id', async () => {
+    const p = await person();
+    const baker = await p.save(BAKER, '2026-12-01T12:00:00Z', 0);
+    const only = await p.save(POTTER, '2027-01-26T12:00:00Z', 0), first = await p.save('전혀 다른 얘기', '2027-01-27T12:00:00Z', 5);
+    const wrote = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    try {
+      expect(await p.post(only, 'said')).toEqual({ said: false });
+      expect(await p.post(only, 'opened')).toEqual({ opened: true });
+      expect(await p.post(first, 'said')).toEqual({ said: false });
+      expect(await p.post(first, 'opened')).toEqual({ opened: false });
+      const lines = wrote.mock.calls.map((call) => String(call[0])).filter((text) => text.includes('"save_moment"'));
+      expect(lines.map((text) => { const { act, outcome } = JSON.parse(text) as { act: string; outcome: string }; return `${act} ${outcome}`; }))
+        .toEqual(['shown link_only', 'opened link_only', 'shown first_of_kind']);
+      for (const id of [baker, only, first, p.profileId]) expect(lines.join('')).not.toContain(id);
+    } finally { wrote.mockRestore(); }
+  });
 });

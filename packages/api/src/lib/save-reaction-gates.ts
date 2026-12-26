@@ -56,11 +56,11 @@ export const SAVE_REACTION_MAX_KO = 80;
 
 const HANGUL = /[가-힣]/gu;
 const LATIN = /[A-Za-z]/g;
-const hangulShare = (text: string) => {
+export const hangulShare = (text: string) => {
   const ko = text.match(HANGUL)?.length ?? 0, en = text.match(LATIN)?.length ?? 0;
   return ko + en ? ko / (ko + en) : 0;
 };
-const letters = (text: string) => (text.match(HANGUL)?.length ?? 0) + (text.match(LATIN)?.length ?? 0);
+export const letters = (text: string) => (text.match(HANGUL)?.length ?? 0) + (text.match(LATIN)?.length ?? 0);
 
 /* ═══ WORDS ON WORD BOUNDARIES ═══════════════════════════════════════════
    A word character for a boundary includes a hyphen and an apostrophe, so
@@ -168,7 +168,7 @@ const RECURS = /\banother\b|\bagain\b|\bonce more\b|\bkeeps? (?:coming|showing) 
 /* A distance back in time ("months ago", "last spring", 몇 달 전). Said
    only with the words code chose for a cited echo, or copied from the save:
    a model's own "a year ago" is a date it does not have. */
-const AGO = /\b(?:(?:days?|weeks?|months?|years?|a while|ages)\s+ago|last\s+(?:week|month|year|spring|summer|autumn|fall|winter)|back in|long ago)\b|(?:주|달|개월|년|해)\s*(?:쯤|도\s*더)?\s*전|지난\s*(?:주|달|해|봄|여름|가을|겨울)|오래\s*전/iu;
+export const AGO = /\b(?:(?:days?|weeks?|months?|years?|a while|ages)\s+ago|last\s+(?:week|month|year|spring|summer|autumn|fall|winter)|back in|long ago)\b|(?:주|달|개월|년|해)\s*(?:쯤|도\s*더)?\s*전|지난\s*(?:주|달|해|봄|여름|가을|겨울)|오래\s*전/iu;
 
 /* "It came back" claims a return: a forgetting, then the subject again
    (`cameBack` in save-echoes.ts). Said only of a cited echo that did. */
@@ -292,20 +292,23 @@ export const GENERIC_ASK = /\bwhy (?:did|do) you (?:save|keep|like|pick|choose)\
 /* What an option may not be: our own escape, or no reading at all. */
 const NON_OPTION = /^(?:something else|other|others|none|neither|both|all of (?:them|it)|not sure|i don'?t know|기타|다른 거|둘 다|모두|없음|모르겠어요)[.!]*$/iu;
 
-/** Whether `text` names at least one content word that is in the save. */
-export function namesSomethingFrom(text: string, ground: string): boolean {
-  return (text.match(/[\p{L}\p{N}'’]+/gu) ?? []).some(token => {
+/** The content words of `text` that are really in `ground`, as written
+    there (a Korean word may carry a particle in either). */
+export function wordsFrom(text: string, ground: string): string[] {
+  return (text.match(/[\p{L}\p{N}'’]+/gu) ?? []).filter(token => {
     if (/[가-힣]/u.test(token)) { const stem = koStem(token); return stem.length >= 2 && !KO_STOP.has(stem) && ground.includes(stem); }
     const word = token.toLowerCase().replace(/['’]s$/u, '');
     return /\p{L}/u.test(word) && word.length >= 4 && !STOP.has(word) && saysWord(ground, word);
   });
 }
+/** Whether `text` names at least one content word that is in the save. */
+const namesSomethingFrom = (text: string, ground: string) => wordsFrom(text, ground).length > 0;
 
 function cleanPart(value: string): string {
   return value.replace(/\s+/g, ' ').trim().replace(/^["“'‘](.*)["”'’]$/u, '$1').trim();
 }
 
-function plainEnough(text: string, ground: string): boolean {
+export function plainEnough(text: string, ground: string): boolean {
   if (!text || DASH.test(text) || UUID.test(text) || HOROSCOPE.test(text) || FORMAL_KO.test(text) || /\p{Nd}/u.test(text)) return false;
   for (const m of text.matchAll(BANNED_WORDS)) if (!saysWord(ground, m[0])) return false;
   return !/\p{Extended_Pictographic}/u.test(text);

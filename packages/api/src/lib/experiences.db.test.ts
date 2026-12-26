@@ -198,8 +198,8 @@ describe("the named ground", () => {
       INSERT INTO signal_evidence (profile_id, owner_profile_id, signal_id, inspiration_id)
       VALUES (${ari.profileId}, ${ari.profileId}, ${signal.id}, ${during})`;
     const [principle] = await t.sql`
-      INSERT INTO principles (profile_id, statement, rank)
-      VALUES (${ari.profileId}, 'Depth is where the honest work happens', 1) RETURNING id`;
+      INSERT INTO principles (profile_id, statement, rank, held_since)
+      VALUES (${ari.profileId}, 'Depth is where the honest work happens', 1, now()) RETURNING id`;
     await t.sql`
       INSERT INTO principle_signals (profile_id, principle_id, signal_id)
       VALUES (${ari.profileId}, ${principle.id}, ${signal.id})`;

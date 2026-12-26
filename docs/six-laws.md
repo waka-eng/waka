@@ -247,6 +247,65 @@ the status; and a reply is one to three sentences held in code
 that repeats the screen.** Where else to look: the save card opened from
 chat, the chats list's previews, any model-written line with no length gate.
 
+2026-12-26, the same bar, *"I took screenshots of all the things that look
+'off'"* (Settings and Connect): Settings was four boxes under three small
+headings ("Account" over the one row that was the account), with a chevron,
+a download mark and an arrow at the ends of rows, three marks for "press
+me". Connect stood beside the cog on home as a second icon, offering Claude
+Code and Codex to students who will never use them, each row saying "Not
+connected" and then "Connect". Now Settings is one list of rows whose words
+are enough, with no heading and no mark; home's corner is the cog alone;
+what a developer connects is one quiet word, "Developer", at the foot of
+Settings, and its page has no headings. Every control is where it was or
+one press from it: export, bring in, Trash, the introductions switch and
+its note, terms, privacy, sign out, and Account's password, devices and
+delete. **A heading over one row says the row twice; a mark on every row
+says nothing.** Replaced: "Connect, a door of its own ... a separate button
+outside of settings with a connector icon" (2026-11-27), "four blocks"
+(2026-11-27), the group headings and their 14px edge (2026-11-26,
+2026-11-29), the arrow on Trash (2026-11-27). Where else to look: Account's
+own page (labels over fields), the devices list.
+
+2026-12-26, the same bar (the saves sheet): above the list of days stood a
+row of thirty dots, one per date, that said what the list under it says and
+scrolled to a day anybody scrolls to; and while a search ran the sheet was
+one sentence, "Searching…", alone on an empty sheet. The row of dots and the
+line that explained it are gone; the thread keeps each day's date and its
+light, a busier day a step brighter. Waiting is the app's three lights, with
+the words kept for a screen reader. A save is the soft card it is on home.
+**A summary drawn above the thing it summarises is the thing twice.**
+Replaced: the strip of "C · Days" and its legend (2026-11-30), "no lifted box
+on a row" (2026-11-30). Where else to look: every "…ing" sentence that stands
+where content will be (Connect's keys, the devices list, search in chat).
+
+2026-12-26, the same bar (the week's share card): a framed card stood inside
+a framed sheet; an English line sat under Korean labels; and two lines
+("From your inspirations", "My week ·") said what the label over them had
+said. The sheet is now the one frame and the picture stands on it bare. The
+card's label and dates are in the language of its line, never the menus'
+(`cardLocale`; the top of mind's share card takes its frame line the same
+way). The words are the label, the line, the week's dates and WAKA. One act:
+Share. **A frame inside a frame is one frame too many, and a card speaks one
+language: its line's.** Replaced: "the picture is the first principle's
+reveal, exactly" (2026-11-26) for the two lines removed, and the cream/night
+card with its own outline and shadow. Where else to look: the principle's
+share sheet (`jar-thing-share`: a header, a stage and a card).
+
+2026-12-26, the same bar ("How WAKA works"): four steps, each a title and up
+to three lines naming buttons the person can already see. Each step is now a
+title and one short sentence. It is reached from Settings only.
+
+2026-12-26, the same bar (error words): home said "Failed to load your
+captures (HTTP 404). Please try again." That sentence was never in a
+catalogue: it is the note the API client writes for the console when the
+server gives no reason, and `whyOf` printed it in English. Now a note of the
+client's own (`ApiError.unsaid`), an answer the client refused, and a
+program's error ("Failed to fetch") are never said in either language; the
+screen's own sentence stands alone, and a trouble that may pass adds "Try
+again in a moment." **A sentence written for the console is not copy, and
+no number that is not the person's is ever shown.** Where else to look: any
+place that prints `error.message` (today only `whyOf` does).
+
 ---
 
 ## Law 5 — The product is one material, and every surface wears it
@@ -331,6 +390,20 @@ deleted outright" (2026-10-10; back as at most two save cards), and Why?'s
 saves told as chat turns (2026-11-12). Where else to look: the chats list
 still wears the three-column row; the save card on home (`GroundSaves`) and
 this one should become one component.
+
+2026-12-26, the same day, *"tbh all screens here are too messy and ugly"*
+and *"Every single text and design component must earn its place so we strip
+out anything not absolutely necessary"* (the cohort's door: join, consent,
+joined, share setup): done. `Door.tsx` is now the skeleton itself. The
+invitation, "you're in", "this link isn't open" and the share key are the
+creature saying one thing in its bubble; the one act is the skeleton's
+pebble at the skeleton's width and height from the top; the other way is the
+one quiet line. The notice cannot be a bubble, so it is the one block on its
+page in the creature's place, whole and word for word, scrolling inside
+itself so the yes under it stands where every other page's act stands. A
+closed link's way home is now the page's one solid act, not a grey word.
+Replaced: the door's own 112px creature and headline, the boxed error
+banner, the visible label over the name field (the field now says it).
 
 ---
 
@@ -586,6 +659,30 @@ line begins with one question about the saves under that line. Where else to
 look: the reflection question and the week reading, which can still be
 written without citing a save.
 
+2026-12-26, the same complaint ruled on (*"the experience project right after
+someone saves is just like not providing immediate opportunities to follow up
+on that, find connections with other things that they saved throughout the
+week or in the past"*): what follows "Saved" is THE EARLIER SAVE ITSELF, drawn
+as the saves list draws a save, with one line why when one stands, on home, on
+the week page, in Back to you and under an opened save (`LinkedSave`). Whether
+there is a link is decided in code (`lib/save-link.ts`); the line must hold a
+word of each save and may claim no time or cause. The reaction's free-standing
+line and the "Close to" pill with its label are gone (Law 4: the save says
+what it is). Of the wait: *"Light while it looks, but also if it found
+nothing, make clear what happened. Also the light should make clear what its
+trying to do so the user has anticipations. But i dont want to kill those
+expectations and anticipation with nothing found every time."* So a cheap
+check runs first with no model: nothing near means no lights and one plain
+line, "Nothing like this yet. I'll keep it close."; something near means the
+lights, with the saves being gone through passing dim under them (motion
+explains; reduced motion keeps the lights only), and that looking always ends
+in a save, with its line or alone. Contradicted, simplicity winning: the
+2026-11-28 ruling that the creature says a reaction line to every save (the
+line is still written and stored, and chat still opens on it; it is no longer
+said), and on home the question now shows only when there is no earlier save.
+Where else: the evening line and the week reading still arrive as words about
+saves without showing the saves.
+
 ---
 
 ## Law 11 — Under a statement about the person, the controls answer it; they never administer it
@@ -671,6 +768,27 @@ sentence about themselves wears it. When the top of mind did not, the home
 screen carried two sentences about the same person asking for the same thing
 in two different languages — which is Law 5 as well, arriving by a different
 road.
+
+2026-12-26, *"This design is also just very very ugly"* (the principle card):
+under an open principle stood three grey text links, a fourth ruled off under
+them, and a pencil on a line of its own, in a card floating mid-screen. It was
+this law broken twice. The sentence was the system's claim about the person
+and was shown as settled fact, with the answer ("Not really") one of four
+equal links; and the upkeep (the pencil, the rank arrows) had a row to itself.
+Fixed there: a principle the system writes now ARRIVES as the question, "Is
+this you?", asked by the creature in its bubble on home, one at a time, with
+exactly three answers (Yes, Not quite, No) and Yes the one in full light; the
+Principles place holds the same question above what is held, and answering in
+either place answers both. Until it is answered nothing reads it as a
+principle. A held principle's open card is one row: the one thing to do in
+words, then the marks at the row's far end, and "Not really" behind the
+pencil with the wording. Two of this law's earlier readings moved with it and
+are logged, not hidden: the register here has one primary answer where
+`ClaimSlip` has two peers, and the marks share the answers' row (in another
+register, at its other end) where the law said never the same row. The
+founder's rule that day decided both: simple wins. Where else: any sentence
+the system writes about a person and shows without asking (the top of mind's
+lead, a week's line, an early guess on home).
 
 ## How to use this
 

@@ -94,12 +94,20 @@ export function whyOf(err: unknown, locale: SupportedLocale): string {
       if (err.status === 400 || err.status === 422) return t(locale, "worldWhyInvalidInput");
       return "";
     }
-    const reason = err.message.trim();
+    /* ONLY THE SERVER'S OWN REASON IS SAID (founder, 2026-12-26, meeting
+       "Failed to load your captures (HTTP 404)" on home). When the server
+       gave none, the message is this client's note to the console, with a
+       status code in it; the caller's own sentence stands alone, and a
+       trouble that may pass asks for another try. */
+    /* A status under 400 on an error is the client refusing an answer it
+       could not verify: its message is the client's too. */
+    const reason = err.unsaid || err.status < 400 ? "" : err.message.trim();
     const sentence = reason && !/[.!?。]$/.test(reason) ? `${reason}.` : reason;
     if (!sentence) return passing ? t(locale, "worldWhyServerBusy") : "";
     return formatMessage(locale, passing ? "worldWhyServerTryAgain" : "worldWhyServerSaidNo", { message: sentence });
   }
-  if (locale === "en-US" && err instanceof Error && err.message) return err.message;
+  /* Any other error's message is a program's ("Failed to fetch"), in
+     English, and not a thing a person can act on: nothing is added. */
   return "";
 }
 

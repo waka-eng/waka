@@ -42,7 +42,7 @@
 import { InspirationRelevanceControl } from "./InspirationRelevanceControl";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from "react";
 
-import { ArchiveDays, DaysPin, daysMonths, goToDay, useHeldGround, useObservedHeight } from "./ArchiveDays";
+import { ArchiveDays, DaysPin, daysMonths, useHeldGround, useObservedHeight } from "./ArchiveDays";
 import { DialogSurface } from "./DialogSurface";
 import { Grabber } from "./Grabber";
 import { NotePage } from "./NotePage";
@@ -1663,7 +1663,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                      then it loads the full thing ... the whole thing changes
                      ... we should just show loading"). A failed read still
                      falls back to the preview below. */
-                  : !loaded && !stored?.failed ? <p className="waka-note-loading" role="status">{say("worldInspirationsLoad")}</p>
+                  : !loaded && !stored?.failed ? <p className="waka-note-loading" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say("worldInspirationsLoad")}</span></p>
                   : <textarea
                   className="jar-panel-text waka-note-page"
                   /* UNTIL THE FULL TEXT ARRIVES the list's preview stands in,
@@ -1831,8 +1831,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                 {/* NO ALL / DELETED TABS (founder, 2026-11-26): tabs stand only
                     for real categories, and only while there are two. */}
                 {pinned ? (
-                  <DaysPin month={pinMonth} now={now} locale={locale} chips={chips} finding={findOpen}
-                    onDay={(key) => goToDay(listScroll.ref.current, key)} />
+                  <DaysPin month={pinMonth} now={now} locale={locale} chips={chips} finding={findOpen} />
                 ) : chips}
               </div>
               {restored ? <div className="waka-restore-notice">
@@ -1908,8 +1907,12 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                   )}
                 </div>
               ) : (searching ? search.phase : phase) === "loading" ? (
-                <p className="waka-over-status" role="status">
-                  {say(searching ? 'worldSearchingInspirations' : "worldInspirationsLoad")}
+                /* WAITING IS THE APP'S THREE LIGHTS, NOT A SENTENCE (founder,
+                   2026-12-26, of "Searching…" alone on this sheet: "off").
+                   The words stay for a screen reader. */
+                <p className="waka-over-status waka-over-wait" role="status">
+                  <span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span>
+                  <span className="sr-only">{say(searching ? 'worldSearchingInspirations' : "worldInspirationsLoad")}</span>
                 </p>
               ) : (searching ? search.phase : phase) === "failed" ? (
                 <>
@@ -1922,9 +1925,6 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                 </>
               ) : !searching && rows.length === 0 ? (
                 <>
-                  {/* NOTHING YET STILL HAS A MONTH: this month's strip, unlit, and
-                      the plain sentence under it. */}
-                  {pinned ? null : <ArchiveDays rows={[]} now={now} locale={locale} onOpen={pressNote} emptyNow />}
                   <p className="waka-over-status">{say("worldInspirationsEmpty")}</p>
                 </>
               ) : shown.length === 0 ? (

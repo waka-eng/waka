@@ -9,6 +9,8 @@
  * it still gives them four seconds to be read. Past the cap the words are
  * not lost: they are on the saved note.
  */
+import type { CloseSave, SaveReaction, SaveReactionAsk } from './api';
+
 export const LINE_STAY_MS = 4_000;
 /* Twenty seconds since the save became a question (founder meeting,
    2026-11-20): an invitation to talk has to stay long enough to be taken. */
@@ -47,3 +49,46 @@ export function bubbleStayMs(input: { kept: boolean; waitingForWords: boolean; e
   if (input.waitingForWords) return Math.max(0, KEPT_WORDS_CAP_MS - input.elapsedMs);
   return Math.max(LINE_STAY_MS, KEPT_STAY_MS - input.elapsedMs);
 }
+
+/**
+ * ═══ WHAT THE BUBBLE SHOWS AFTER "SAVED" (founder, 2026-12-26) ═══════════
+ * "Light while it looks, but also if it found nothing, make clear what
+ * happened. Also the light should make clear what its trying to do so the
+ * user has anticipations. But i dont want to kill those expectations and
+ * anticipation with nothing found every time."
+ *
+ * So the lights come on ONLY when the server's cheap check found earlier
+ * saves to look through, and a looking that began always ends in one of
+ * them: with the line why, or alone. Read from one answer of the server:
+ *
+ *   null      nothing yet, or nothing known: "Saved" stands alone, no lights
+ *   looking   the lights, and the earlier saves passing under them
+ *   link      the earlier save, with its one line why or without
+ *   first     nothing like it: one plain line, a beginning and not a failure
+ *   ask       no earlier save, and the one question
+ *
+ * `gaveUp`: the looking outlasted the bubble's patience. It still ends in
+ * the first of the saves it was looking through.
+ */
+export type SavedMoment =
+  | { kind: 'looking'; saves: CloseSave[] }
+  | { kind: 'link'; save: CloseSave; why: string | null }
+  | { kind: 'first' }
+  | { kind: 'ask'; ask: SaveReactionAsk };
+
+export function savedMoment(answer: SaveReaction | null, gaveUp = false): SavedMoment | null {
+  if (!answer) return null;
+  if (answer.phase === 'pending') {
+    if (!answer.candidates) return null;
+    const [nearest] = answer.candidates;
+    if (!nearest) return { kind: 'first' };
+    return gaveUp ? { kind: 'link', save: nearest, why: null } : { kind: 'looking', saves: answer.candidates };
+  }
+  if (answer.link) return { kind: 'link', save: answer.link.save, why: answer.link.why };
+  const ask = answer.phase === 'ready' ? answer.ask ?? null : null;
+  if (ask) return { kind: 'ask', ask };
+  return answer.outcome === 'first_of_kind' ? { kind: 'first' } : null;
+}
+
+/** Whether what is shown is final: nothing more is looked for. */
+export const momentSettled = (answer: SaveReaction, moment: SavedMoment | null) => answer.phase !== 'pending' || moment?.kind === 'first';

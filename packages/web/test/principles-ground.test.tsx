@@ -7,6 +7,7 @@
  * exciting waiting time."
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/api` supplies `fetchSignals`,
+ * `disputePrinciple` (the No to "Is this you?"),
  * `listClaims` and `fetchPrinciples`, the three reads the page is built from,
  * so what it says can be checked against what the server holds. Storage,
  * copy and the components are real.
@@ -17,7 +18,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { PrinciplesGround } from "../src/components/PrinciplesGround";
 import { PrinciplesOverlay } from "../src/components/PrinciplesOverlay";
-import { createFeedback, fetchPrincipleStatus, fetchPrinciples, fetchSignals, listClaims, type ApiPrinciple, type ApiSignal } from "../src/lib/api";
+import { createFeedback, disputePrinciple, fetchPrincipleStatus, fetchPrinciples, fetchSignals, listClaims, type ApiPrinciple, type ApiSignal } from "../src/lib/api";
 
 vi.mock("../src/lib/api", async (original) => ({
   ...await original<typeof import("../src/lib/api")>(),
@@ -26,6 +27,7 @@ vi.mock("../src/lib/api", async (original) => ({
   listClaims: vi.fn(),
   fetchPrinciples: vi.fn(),
   createFeedback: vi.fn(),
+  disputePrinciple: vi.fn(),
 }));
 
 const PROFILE = "33333333-3333-4333-8333-333333333333";
@@ -215,6 +217,38 @@ it("reveals the first principle from its saves, and That's me affirms it", async
     await act(async () => yes.click());
     expect(vi.mocked(createFeedback)).toHaveBeenCalledWith({ targetType: "principle", targetId: PRINCIPLE.id, value: "true" });
     expect(host.querySelector(".waka-reveal"), "the reveal stayed after the answer").toBeNull();
+  } finally { vi.useRealTimers(); }
+});
+
+/* A FIRST ONE STILL ASKED IS NOT ANNOUNCED AS FACT (founder, 2026-12-26,
+   "Is this you?"): the reveal asks, with the third answer, and the page does
+   not say "Here it is. Your first principle." over a sentence the person has
+   not accepted. No sends the dispute that removes it and remembers it. */
+it("asks about a first principle that is still a question, and No refuses it", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    const answered = vi.fn();
+    const overlay = () => act(async () => root.render(
+      <PrinciplesOverlay locale="en-US" profileId={PROFILE} name="Agi" title="Principles" onClose={() => {}} onOpen={() => {}} onAnswered={answered} />,
+    ));
+    vi.mocked(fetchSignals).mockResolvedValue([]);
+    vi.mocked(fetchPrinciples).mockResolvedValue([]);
+    vi.mocked(disputePrinciple).mockResolvedValue();
+    await overlay();
+    vi.mocked(fetchPrinciples).mockResolvedValue([{ ...PRINCIPLE, proposed: true, statementRevision: "1" }]);
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await overlay();
+    await act(async () => { await vi.advanceTimersByTimeAsync(2700); });
+    expect(host.querySelector(".waka-reveal-label")?.textContent).toBe("Is this you?");
+    expect([...host.querySelectorAll(".waka-reveal-acts button")].map(b => b.textContent)).toEqual(["That’s me", "Not quite", "No"]);
+    expect(host.querySelector(".waka-held-first"), "an unanswered sentence was announced as a principle").toBeNull();
+    expect(host.querySelectorAll(".waka-held .waka-held-card"), "an unanswered sentence stood in the held list").toHaveLength(0);
+    vi.mocked(fetchPrinciples).mockResolvedValue([]);
+    await act(async () => [...host.querySelectorAll<HTMLButtonElement>(".waka-reveal-acts button")].find(b => b.textContent === "No")!.click());
+    expect(vi.mocked(disputePrinciple)).toHaveBeenCalledWith(PRINCIPLE.id, "1", PROFILE);
+    expect(answered, "home was not told the question was answered").toHaveBeenCalled();
+    expect(host.querySelector("[data-principle-question]"), "a refused sentence was still asked").toBeNull();
   } finally { vi.useRealTimers(); }
 });
 
