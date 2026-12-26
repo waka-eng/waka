@@ -37,6 +37,7 @@ import * as harness from "./top-of-mind-harness.js";
 import * as distantPairs from "./distant-pairs.js";
 import * as quality from "./top-of-mind-quality.js";
 import * as gemini from "../queue/gemini.js";
+import * as saveLink from "./save-link.js";
 import * as signalRoutes from '../routes/signals.js';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
@@ -77,6 +78,8 @@ const MODULES: Record<string, Record<string, unknown>> = {
   // Which far-apart saves the writer reads side by side.
   "distant-pairs.ts": distantPairs,
   "gemini.ts": gemini,
+  // Whether a save links to an earlier one is decided by these, in code.
+  "save-link.ts": saveLink,
   "inspiration-embeddings.ts": embeddings,
   // What the pipeline is allowed to spend is tuning like any other: the
   // budget decides whether an account's derivation runs now or in an hour,

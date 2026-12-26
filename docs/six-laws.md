@@ -429,6 +429,30 @@ in chat is a first turn, not a bubble cut by the top of the screen; the lead
 reading is one or two sentences. Where else: anything written by a job, with no
 surface that says it came.
 
+2026-12-26, the same complaint ruled on (*"the experience project right after
+someone saves is just like not providing immediate opportunities to follow up
+on that, find connections with other things that they saved throughout the
+week or in the past"*): what follows "Saved" is THE EARLIER SAVE ITSELF, drawn
+as the saves list draws a save, with one line why when one stands, on home, on
+the week page, in Back to you and under an opened save (`LinkedSave`). Whether
+there is a link is decided in code (`lib/save-link.ts`); the line must hold a
+word of each save and may claim no time or cause. The reaction's free-standing
+line and the "Close to" pill with its label are gone (Law 4: the save says
+what it is). Of the wait: *"Light while it looks, but also if it found
+nothing, make clear what happened. Also the light should make clear what its
+trying to do so the user has anticipations. But i dont want to kill those
+expectations and anticipation with nothing found every time."* So a cheap
+check runs first with no model: nothing near means no lights and one plain
+line, "Nothing like this yet. I'll keep it close."; something near means the
+lights, with the saves being gone through passing dim under them (motion
+explains; reduced motion keeps the lights only), and that looking always ends
+in a save, with its line or alone. Contradicted, simplicity winning: the
+2026-11-28 ruling that the creature says a reaction line to every save (the
+line is still written and stored, and chat still opens on it; it is no longer
+said), and on home the question now shows only when there is no earlier save.
+Where else: the evening line and the week reading still arrive as words about
+saves without showing the saves.
+
 ---
 
 ## Law 11 — Under a statement about the person, the controls answer it; they never administer it

@@ -2227,12 +2227,41 @@ are deterministic application rules, not separate LLM calls. Current vector rows
 | `MAX_POD_STEP_SAVES` | 30 | Cohort saves one pod's step reads, the pod's members' only (plan F5); written by the `write_pod_steps` job, never in a request |
 | `MAX_TONIGHT_LINE_SAVES` | 12 | The day's saves tonight's line reads (goal `the-week-comes-home`, plan F1); written by the `write_tonight_line` job, never in a request |
 | `MAX_WEEK_READING_SAVES` | 24 | Week saves one week reading reads (goal `the-week-comes-home`, plan F2); written by the `write_week_reading` job, never in a request |
+| `SAVE_REACTION_MAX_OUTPUT_TOKENS` | 520 | Output ceiling of the one call a save gets; raised from 400 so its `links` fit (2026-12-26) |
+| `SAVE_LINKS_OFFERED` | 2 | Earlier saves that one call may offer as a link; code shows at most one (`save-link.ts`) |
+| `SAVE_LINK_MAX_WORDS_EN` | 20 | Longest line why, in English words; longer is refused, never cut |
+| `SAVE_LINK_MAX_KO` | 40 | Longest line why, in Korean characters |
+| `SAME_SITTING_MINUTES` | 30 | An earlier save this near in time is the same sitting and is never linked (the ask's burst window) |
 
-**Right after a save (2026-12-26).** Of the eight earlier saves the line may
-notice, up to three may be older than the newest eight because they sit nearest
-by meaning (`lib/save-reactions.ts`, no extra call). What a save is
-close to is at most three earlier ones: those its line cited, then the nearest
-by stored vectors (`lib/save-close.ts`, no model); the app shows the first. A first week reading is offered from the third
+**Right after a save (2026-12-26).** What follows "Saved" is one of the
+person's own earlier saves, shown as that save, with one line why when one
+stands; the reaction's own line is still written and stored but is no longer
+said. Whether there is a link is decided in code, never by the model
+(`lib/save-link.ts`):
+
+1. *Cheap check, no model* (`readLinkCandidates`, `lib/save-close.ts`): the
+   nearest earlier saves by stored vectors, leaving out the same sitting. None:
+   the outcome is `first_of_kind`, one fixed catalogue line, and the app shows
+   no lights. Some: the app shows its lights with those saves passing dim
+   under them, so a looking always ends in a save.
+2. *The line why* comes from the same single call that writes the reaction
+   (`links`, at most `SAVE_LINKS_OFFERED`; no extra call). Of the eight earlier
+   saves that call reads, up to three may be older than the newest eight
+   because they sit nearest by meaning. A line stands only if it names a
+   concrete word from the new save AND one from the earlier save, makes no
+   claim about time or cause that neither save makes, is not a question, is in
+   the person's language and is within the length caps (`judgeSaveLink`).
+3. *Which one* (`chooseSaveLink`): an echo (`ECHO_MIN_AGE_DAYS` or older) or a
+   save under no shared signal first, then another day, then the same day;
+   never the same sitting.
+4. *Three endings* (`readSaveMoment`): `link_with_why`; `link_only` (the line
+   was refused, or the call failed or ran out: the nearest candidate alone);
+   `first_of_kind`. A link is never shown with a question, and a link that
+   lands after they left is said once on the next visit, as the same card.
+
+Which ending was shown and whether the card was opened are counted as
+`save_moment` operational events (no ids); nothing is stored per row yet. The
+`links` wording has not been run on a live model. A first week reading is offered from the third
 save; later ones only when three saves are new and half a day has passed
 (`weekReadingOffered`, `lib/week-reading.ts`). It is written only when pressed.
 
