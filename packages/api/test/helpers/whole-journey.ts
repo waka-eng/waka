@@ -1,0 +1,130 @@
+/**
+ * THE WHOLE JOURNEY'S MODEL-CALL BUDGET, in one place.
+ *
+ * One table, read twice: `src/lib/whole-pipeline.db.test.ts` walks a person
+ * through every step on real rows and holds the calls it counts to these
+ * bounds, and `src/lib/generation-doc.test.ts` holds the table in
+ * `docs/generation.md` ("The whole journey") to the same rows. Change a
+ * number here and the doc must change in the same diff; make the pipeline
+ * spend more at a step and the walk fails.
+ *
+ * Each step names every provider method it may call, with the fewest and
+ * the most calls. A method that is not named may not be called at all.
+ * The fewest is what the step cannot happen without; the most is the
+ * ceiling the code enforces (a retry, a repair, a second judge pass).
+ */
+export type JourneyCalls = Record<string, readonly [min: number, max: number]>;
+
+/**
+ * The pieces of spend the steps are made of, as the doc names them.
+ * A piece "if any" may not run at all: the step asks for it, and the code
+ * decides whether there is anything to write.
+ */
+export const JOURNEY_SPENDS = {
+  /* Reading one save: the line said back (asked once more when its gate
+     refuses the first), and its statements. */
+  "one save": { reactToSave: [1, 2], extractSignalCandidates: [1, 1], judgeSignalMatch: [0, 2] },
+  /* The reading harness: at most TOP_OF_MIND_MAX_MODEL_CALLS (8) across its
+     three methods, and at least one write and one review when it runs. */
+  "a reading": { synthesizeTopOfMind: [1, 4], judgeTopOfMindCandidates: [0, 2], reviewTopOfMind: [1, 2] },
+  "a reading, if any": { synthesizeTopOfMind: [0, 4], judgeTopOfMindCandidates: [0, 2], reviewTopOfMind: [0, 2] },
+  /* The principle run a newly published reading asks for: one distillation
+     of at most PRINCIPLE_MAX_CANDIDATES_PER_RUN (3) candidates, one grounding
+     check, and a relation judgment per candidate against the standing set. */
+  "a principle run, if any": { distillPrinciples: [0, 1], assessPrincipleGrounding: [0, 1], judgePrincipleRelation: [0, 3] },
+  "a hunch, if any": { writeHunch: [0, 1] },
+  "an opening question": { openConversation: [1, 2] },
+  "a reply": { answerConversation: [1, 2] },
+} as const satisfies Record<string, JourneyCalls>;
+export type JourneySpend = keyof typeof JOURNEY_SPENDS;
+
+export interface JourneyStep {
+  key: string;
+  /** The step, as the doc's table names it. */
+  step: string;
+  /** What it may spend: pieces of `JOURNEY_SPENDS`. None is no model call at all. */
+  spends: readonly JourneySpend[];
+  /** The code gates that decide what may be shown, as the doc's table names them. */
+  gates: string;
+}
+
+const READING_AND_AFTER = ["a reading", "a principle run, if any"] as const;
+const READING_IF_ANY_AND_AFTER = ["a reading, if any", "a principle run, if any"] as const;
+
+export const JOURNEY_STEPS: readonly JourneyStep[] = [
+  { key: "first_save", step: "The first save", spends: ["one save", "a hunch, if any"],
+    gates: "`gateSaveReaction`; the outcome is `first_of_kind`, written to `save_moments`" },
+  { key: "second_save", step: "The second save, days later: the first top of mind", spends: ["one save", ...READING_IF_ANY_AND_AFTER, "a hunch, if any"],
+    gates: "the reading harness and `reviewTopOfMind`; a lead needs a qualifying pair" },
+  { key: "later_save", step: "Each later save while a top of mind stands", spends: ["one save"],
+    gates: "match or mint; `emerging` to `active` at `SIGNAL_PROMOTION_MIN_EVIDENCE` (3)" },
+  { key: "linking_save", step: "A save that links back to an earlier one", spends: ["one save"],
+    gates: "`judgeSaveLink` (never a newer save, itself, or the same sitting); the promise is kept once" },
+  { key: "refresh", step: "A top of mind refresh the person asks for", spends: READING_AND_AFTER,
+    gates: "`findLeadCollision` chooses the pair; `ground_save_ids` stored; `leadCarriesEachSave`" },
+  { key: "not_quite", step: "\"Not quite\", with their own words", spends: READING_AND_AFTER,
+    gates: "`loadPersonAnswers`: the pair is shown to the writer as you wrote / they answered" },
+  { key: "dismiss", step: "Dismissing a line", spends: [],
+    gates: "none: the line is kept, marked, and no refresh is requested" },
+  { key: "refresh_after_no", step: "The next refresh after a dismissal", spends: READING_AND_AFTER,
+    gates: "selection weights lowered; a paraphrase of the refused line is refused in code (`paraphrasesRefusedLine`)" },
+  { key: "principle_answer", step: "Yes or no to a proposed principle", spends: READING_IF_ANY_AND_AFTER,
+    gates: "`principleProposed`: served only under `?proposed=1` to the person's own session until answered" },
+  { key: "principle_edit", step: "Rewriting a proposed principle", spends: [],
+    gates: "their wording is locked and held from that moment" },
+  { key: "chat_open", step: "Opening a chat from the top of mind line", spends: ["an opening question"],
+    gates: "`gateConversationOpener`: one question, one repair, or none" },
+  { key: "chat_message", step: "Each message in the chat", spends: ["a reply"],
+    gates: "`judgeConversationReply`, then one repair: quotes and citations must be in the sources; an off-topic ask is declined" },
+  { key: "chat_save", step: "Saving their own message from the chat", spends: ["one save"],
+    gates: "the idempotency key: a second send is the same save" },
+  { key: "exclude_save", step: "Leaving a save out of memory", spends: READING_IF_ANY_AND_AFTER,
+    gates: "its evidence is removed; links, ground saves and the next reply stop reading it" },
+  { key: "delete_save", step: "Deleting a save", spends: READING_IF_ANY_AND_AFTER,
+    gates: "every place that pointed at it lets go" },
+  { key: "erase", step: "Erasing the account", spends: [],
+    gates: "no row is left in any table" },
+];
+
+export function journeyStep(key: string): JourneyStep {
+  const step = JOURNEY_STEPS.find((row) => row.key === key);
+  if (!step) throw new Error(`No journey step named ${key}`);
+  return step;
+}
+
+/** Every method the step may call, with its fewest and most calls. */
+export function journeyCalls(step: JourneyStep): JourneyCalls {
+  return Object.assign({}, ...step.spends.map((spend) => JOURNEY_SPENDS[spend])) as JourneyCalls;
+}
+
+/** `reactToSave` 1 to 2, `extractSignalCandidates` 1. */
+export function journeyCallsText(calls: JourneyCalls): string {
+  return Object.entries(calls).map(([method, [min, max]]) => `\`${method}\` ${min === max ? String(min) : `${min} to ${max}`}`).join(", ");
+}
+
+/** A spend's row in the doc's first table, exactly. */
+export function journeySpendRow(spend: JourneySpend): string {
+  return `| ${spend} | ${journeyCallsText(JOURNEY_SPENDS[spend])} |`;
+}
+
+/** A step's row in the doc's second table, exactly. */
+export function journeyRow(step: JourneyStep): string {
+  return `| ${step.step} | ${step.spends.length ? step.spends.join("; ") : "none"} | ${step.gates} |`;
+}
+
+/** What is wrong with the calls a step made, or nothing. */
+export function journeyCallProblems(key: string, made: readonly string[]): string[] {
+  const calls = journeyCalls(journeyStep(key));
+  const counts = new Map<string, number>();
+  for (const method of made) counts.set(method, (counts.get(method) ?? 0) + 1);
+  const problems: string[] = [];
+  for (const [method, count] of counts) {
+    const bound = calls[method];
+    if (!bound) problems.push(`${method} was called ${count} time(s) and the step does not name it`);
+    else if (count > bound[1]) problems.push(`${method} was called ${count} time(s), over its ${bound[1]}`);
+  }
+  for (const [method, [min]] of Object.entries(calls)) {
+    if ((counts.get(method) ?? 0) < min) problems.push(`${method} was called ${counts.get(method) ?? 0} time(s), under its ${min}`);
+  }
+  return problems;
+}

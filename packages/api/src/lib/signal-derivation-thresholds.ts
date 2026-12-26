@@ -31,6 +31,8 @@
  * not a move.
  */
 
+import { ASK } from "./save-ask-budget.js";
+
 /**
  * Above this cosine, identical wording can attach without a judge. Changed
  * wording still needs a meaning check, including negation and time scope. A false
@@ -228,5 +230,8 @@ export const RECALL_MIN_COSINE = 0.6;
 export const RECALL_LIMIT = 8;
 
 /** Two saves closer in time than this are one sitting, not two moments
-    (`ground-saves.ts`, `lead-collision.ts`). */
-export const GROUND_SAVES_SITTING_MS = 30 * 60_000;
+    (`ground-saves.ts`, `lead-collision.ts`). ONE NUMBER, NOT TWO: it is the
+    same half hour the right-after-a-save link calls one sitting
+    (`SAME_SITTING_MINUTES` in `save-link.ts`), so it is derived from the
+    same source and the two cannot drift apart (`one-sitting.test.ts`). */
+export const GROUND_SAVES_SITTING_MS = ASK.burstMinutes * 60_000;

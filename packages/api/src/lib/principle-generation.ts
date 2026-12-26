@@ -590,7 +590,12 @@ export async function refreshPrinciplesForProfile(
         .from(topOfMindEntries)
         .where(eq(topOfMindEntries.topOfMindId, liveTom.id))
     : [];
-  const currentEntries = (await projectPersonalEntries(db, input.profileId, storedEntries)).entries.filter((entry) => !entry.supportChanged);
+  /* A line the person said no to is not "current": it is still stored on
+     the live version (fading never deletes) but the proposer must not read
+     it as what is on their mind, nor take its signals as the focus. Chat
+     context already leaves it out (`conversation-readings.ts`). */
+  const currentEntries = (await projectPersonalEntries(db, input.profileId, storedEntries)).entries
+    .filter((entry) => !entry.supportChanged && entry.dismissedAt === null);
 
   const focus=currentEntries.length?await db.select({id:topOfMindEntrySignals.signalId}).from(topOfMindEntrySignals)
     .where(inArray(topOfMindEntrySignals.entryId,currentEntries.map(row=>row.id))):[];

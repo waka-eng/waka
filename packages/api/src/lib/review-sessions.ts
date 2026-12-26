@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { attachments, inspirationRevisions, inspirations, profiles, reflections, reviewItems, reviewSessions } from '../db/index.js';
 import {attachmentSelection,serializeAttachment} from '../routes/attachments.js';
-import {inspirationSelection,reflectionSelection,serializeInspirationDetail} from '../routes/inspirations-serialization.js';
+import {inspirationSelection,reflectionSelection,serializeInspirationDetail} from './inspiration-serialization.js';
 import {readConversationOrigin} from './conversation-capture.js';
 import type { getDb } from './db.js';
 import { hashEmbeddingInput } from './inspiration-embeddings.js';
