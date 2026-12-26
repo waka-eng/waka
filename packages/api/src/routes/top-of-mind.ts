@@ -32,7 +32,8 @@ import {
 } from "../db/index.js";
 import { getDb } from "../lib/db.js";
 import { requireAuth, type AuthEnv } from "../lib/middleware.js";
-import { enqueueTopOfMindRefresh } from "../lib/queue.js";
+import { readLiveLead } from "../lib/live-lead.js";
+import { enqueueTopOfMindRefresh, wakeCommittedBackgroundJobs } from "../lib/queue.js";
 import { loadTopOfMindRefreshStatus } from "../lib/top-of-mind-refresh-status.js";
 import { projectPersonalEntries } from "../lib/personal-output.js";
 import { readGenerationRevision } from "../lib/generation-revision.js";
@@ -352,14 +353,26 @@ export async function updateLiveEntry(
     const target = entry ?? (await resolveSupersededEntry(tx, input));
     if (!target) return null;
 
+    /* DISMISSING THE LINE ON THE HOME SCREEN ASKS FOR THE NEXT ONE NOW
+       (the whole journey's walk, 2026-12-26). Dismissing asked for nothing,
+       so home said nothing until the next save or the daily refresh. The
+       person moved it, so it may move: the same manual refresh "not quite"
+       asks for, queued in this transaction, inside the reading's ordinary
+       spend ceiling. Fading never deletes: the dismissed line is kept on
+       its row and carried into every later version, and it is never said
+       again in other words (`paraphrasesRefusedLine`). Only for the lead:
+       dismissing a line under it leaves the home line where it is. */
+    const wasLead = input.patch.dismissedAt instanceof Date && (await readLiveLead(tx, input.profileId))?.id === target.id;
     await tx
       .update(topOfMindEntries)
       .set({ ...input.patch, updatedAt: new Date() })
       .where(eq(topOfMindEntries.id, target.id));
-    return { topOfMindId: target.topOfMindId, entryId: target.id };
+    if (wasLead) await enqueueTopOfMindRefresh(input.profileId, "manual", tx);
+    return { topOfMindId: target.topOfMindId, entryId: target.id, wasLead };
   });
 
   if (topOfMindId === null) return null;
+  if (topOfMindId.wasLead) await wakeCommittedBackgroundJobs();
   // The owner may release/dismiss a now-withheld entry. Returning its mutation
   // receipt is not the same as serving it as a current generated conclusion.
   const { entries } = await loadEntries(db, input.profileId, topOfMindId.topOfMindId, true, true);

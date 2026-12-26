@@ -7,6 +7,7 @@ import { getDb } from '../lib/db.js';
 import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
 import { acquireSignalDerivationLock, reconcileSignalsAfterEvidenceLoss } from '../lib/signal-derivation.js';
 import { reconcilePrinciplesAfterSignalLoss } from '../lib/principle-generation.js';
+import { liveLeadStandsOn } from '../lib/live-lead.js';
 import { enqueueTopOfMindRefresh, wakeCommittedBackgroundJobs } from '../lib/queue.js';
 import { requestSignalDerivation } from '../lib/inspiration-derivation-requests.js';
 
@@ -89,7 +90,9 @@ export function createInspirationRelevanceRoutes(deps: {getDatabase?: typeof get
         if(ids.length)await tx.select({id:signals.id}).from(signals).where(and(eq(signals.profileId,profileId),inArray(signals.id,ids))).orderBy(signals.id).for('no key update');
         await reconcileSignalsAfterEvidenceLoss(tx,{profileId,signalIds:ids});
         await reconcilePrinciplesAfterSignalLoss(tx,{profileId,signalIds:ids});
-        await enqueueTopOfMindRefresh(profileId,'signals_changed',tx);
+        /* A save the line on the home screen was written from: the person moved
+           it, so the line is rewritten now, not at the day's refresh (live-lead.ts). */
+        await enqueueTopOfMindRefresh(profileId,await liveLeadStandsOn(tx,profileId,id.data)?'manual':'signals_changed',tx);
       }else if(changed){
         await requestSignalDerivation({profileId,inspirationId:id.data,reason:'edited'},tx);
       }

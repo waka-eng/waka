@@ -93,7 +93,15 @@ export async function loadPrincipleStatus(db: Db, profileId: string) {
 export async function requestPrincipleRefresh(db: Db, profileId: string, retry = false) {
   await db.transaction(async (tx) => {
     const supportQueued = await recoverPendingSignalSupport(tx, profileId);
-    if (supportQueued) await enqueueTopOfMindRefresh(profileId, 'manual', tx);
+    /* Evidence waiting on its review was found and re-queued: the reading
+       must follow it, but nobody touched the reading. This function runs
+       for every eligible profile from the NIGHTLY sweep (`principle-refresh.ts`)
+       and on a plain visit to the principles page, and it asked for a
+       `manual` refresh, which skips the day's floor and always rewrites the
+       line (audit, 2026-12-26: "the world never moves unless the user moved
+       it"). Only the person's own "Try again" is theirs; anything else joins
+       the day's refresh. */
+    if (supportQueued) await enqueueTopOfMindRefresh(profileId, retry ? 'manual' : 'signals_changed', tx);
     /* A RETRY ALSO RESTARTS A READING THAT FAILED. Before, it re-enqueued
        principles and pending support only, so "Try again" under a paused
        reading asked for the one job that was not the problem. Only on an
