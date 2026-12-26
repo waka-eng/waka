@@ -178,6 +178,19 @@ Replaced: the strip of "C · Days" and its legend (2026-11-30), "no lifted box
 on a row" (2026-11-30). Where else to look: every "…ing" sentence that stands
 where content will be (Connect's keys, the devices list, search in chat).
 
+2026-12-26, the same bar (the week's share card): a framed card stood inside
+a framed sheet; an English line sat under Korean labels; and two lines
+("From your inspirations", "My week ·") said what the label over them had
+said. The sheet is now the one frame and the picture stands on it bare. The
+card's label and dates are in the language of its line, never the menus'
+(`cardLocale`; the top of mind's share card takes its frame line the same
+way). The words are the label, the line, the week's dates and WAKA. One act:
+Share. **A frame inside a frame is one frame too many, and a card speaks one
+language: its line's.** Replaced: "the picture is the first principle's
+reveal, exactly" (2026-11-26) for the two lines removed, and the cream/night
+card with its own outline and shadow. Where else to look: the principle's
+share sheet (`jar-thing-share`: a header, a stage and a card).
+
 ---
 
 ## Law 5 — The product is one material, and every surface wears it

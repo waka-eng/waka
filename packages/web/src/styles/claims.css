@@ -8486,8 +8486,9 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
 /* Principles' "<" stands where every page's does, across the top, not in
    the page's centred column. */
 /* ═══ YOUR WEEK, IN ONE LINE (`WeeklyCard`) ═══════════════════════════════
-   A sheet from the foot over a dim, holding one cream card in the bubble's
-   own colours; Share is a word under it, never filled. */
+   A sheet from the foot over a dim. ONE FRAME (founder, 2026-12-26): the
+   sheet is the frame; the picture stands on it with no outline, ground or
+   shadow of its own. Share is a word under it, never filled. */
 .waka-week { position: fixed; inset: 0; z-index: 190; display: flex; align-items: flex-end; justify-content: center; }
 .waka-week-scrim { position: absolute; inset: 0; padding: 0; border: 0; cursor: default; background: color-mix(in srgb, var(--bg) 60%, transparent); }
 .waka-week-sheet {
@@ -8499,13 +8500,10 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
 }
 .waka-week-grab { display: flex; justify-content: center; align-items: center; width: 100%; height: var(--sp-28); padding: 0; border: 0; background: none; cursor: pointer; }
 .waka-week-grab::before { content: ""; width: var(--sp-32); height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 35%, transparent); }
-/* The image, story-shaped (9:16), as large as the screen allows; while it
-   is drawn the frame holds its shape on the night it will be drawn on. */
+/* The image, story-shaped (9:16), as large as the screen allows. */
 .waka-week-frame {
   display: grid; place-items: center; overflow: hidden;
   height: min(72dvh, calc((100vw - 2 * var(--sp-24)) * 16 / 9)); aspect-ratio: 9 / 16;
-  border-radius: var(--sp-20); background: var(--moon-ground);
-  box-shadow: 0 0 0 1px var(--line), 0 24px 64px color-mix(in srgb, var(--bg) 70%, transparent);
 }
 /* THE PICTURE: the first principle's reveal at the phone's own 390 by 693,
    scaled to the frame (`WEEK_PICTURE` in lib/week-artifact.ts draws the
@@ -8514,7 +8512,6 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
 .waka-week-frame { align-self: center; }
 .waka-week-picture {
   position: relative; transform-origin: 0 0; overflow: hidden; display: flex; flex-direction: column; align-items: center;
-  background: linear-gradient(to bottom, color-mix(in srgb, var(--moon-warm) 2%, var(--moon-ground)), var(--moon-ground));
 }
 .waka-week-picture > .waka-reveal-words { margin-top: calc(var(--sp-48) * 3); margin-bottom: var(--sp-24); width: calc(100% - 2 * var(--sp-36)); }
 .waka-week-picture .waka-reveal-statement { font-size: var(--t-reveal); color: var(--moon-warm); text-wrap: balance; }

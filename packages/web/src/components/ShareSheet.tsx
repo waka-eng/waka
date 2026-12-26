@@ -45,6 +45,7 @@ import { SurfaceHeader } from "./SurfaceHeader";
 import { fetchAttachmentUrl } from "../lib/api";
 import { ArtifactLayoutError, renderShareCard, type PrincipleArtifactContent, type ShareCardLayout } from "../lib/principle-artifact";
 import { formatMessage, t, type SupportedLocale } from "../lib/locales";
+import { cardLocale } from "../lib/text-lang";
 import { dateStamp } from "../lib/words";
 import { SHARE_NOTICE_KEY, useShareImage } from "../lib/use-share-image";
 
@@ -187,7 +188,9 @@ export function ShareSheet({ target, locale, onClose }: {
     format: CARD_LOOK.format,
     kind: target.kind,
     /* The top of mind opens with the home bubble's own line. */
-    ...(target.kind === "topOfMind" ? { frame: say("worldBubbleActMine") } : {}),
+    /* The card's own line speaks the language of its words, never the
+       menus' (founder, 2026-12-26, of an English line on a Korean card). */
+    ...(target.kind === "topOfMind" ? { frame: t(cardLocale(words, locale), "worldBubbleActMine") } : {}),
     ...(target.proof ? { proof: target.proof } : {}),
     /* `say` follows `locale`, which is the dependency. */
   }), [words, target.kind, target.proof, locale]);
