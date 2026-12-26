@@ -142,6 +142,13 @@ describe('the choice itself', () => {
     ]));
     expect(chosen.map((item) => item.inspirationId)).toEqual(['a', 'd', 'e']);
   });
+  it('reaches for the save farthest in time from those already chosen', () => {
+    const chosen = chooseGroundSaves(['s1', 's2'], new Map([
+      ['s1', [save('a', 0)]],
+      ['s2', [save('near', 60), save('far', 60 * 24 * 90), save('mid', 60 * 24 * 7)]],
+    ]));
+    expect(chosen.map((item) => item.inspirationId)).toEqual(['a', 'far', 'mid']);
+  });
   it('gives none for a single ground or no cited signal', () => {
     expect(chooseGroundSaves(['s1'], new Map([['s1', [save('a', 0)]]]))).toEqual([]);
     expect(chooseGroundSaves([], new Map())).toEqual([]);

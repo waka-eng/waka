@@ -18,7 +18,9 @@
  *   - a save from EACH cited signal before a second from any one of them:
  *     two saves behind different signals are the collision;
  *   - within a signal, a save with the person's own quoted words first,
- *     then the newest;
+ *     then the one farthest in time from the saves already chosen (a
+ *     collision across months says more than one inside a week), then the
+ *     newest;
  *   - never two saves made within the same half hour (one sitting told
  *     twice is one moment, as `WEEK_RETURN_GAP_MS` says of the week card);
  *   - at most three; fewer than two is none, and the sentence stands alone.
@@ -58,21 +60,25 @@ function ownQuote(item: SignalEvidenceItem): string | null {
  * the order chosen, which depends only on its inputs.
  */
 export function chooseGroundSaves(citedSignalIds: readonly string[], bySignal: ReadonlyMap<string, readonly Candidate[]>): Candidate[] {
-  const queues = [...new Set(citedSignalIds)].map((id) => [...(bySignal.get(id) ?? [])].sort((a, b) =>
-    Number(Boolean(b.quote)) - Number(Boolean(a.quote))
-    || Date.parse(b.createdAt) - Date.parse(a.createdAt)
-    || a.inspirationId.localeCompare(b.inspirationId)));
+  const queues = [...new Set(citedSignalIds)].map((id) => [...(bySignal.get(id) ?? [])]);
   const chosen: Candidate[] = [];
-  const fits = (candidate: Candidate) => chosen.every((held) => held.inspirationId !== candidate.inspirationId
-    && Math.abs(Date.parse(held.createdAt) - Date.parse(candidate.createdAt)) >= GROUND_SAVES_SITTING_MS);
+  const at = (candidate: Candidate) => Date.parse(candidate.createdAt);
+  /** How far in time a save stands from the nearest one already chosen. */
+  const apart = (candidate: Candidate) => chosen.length ? Math.min(...chosen.map((held) => Math.abs(at(held) - at(candidate)))) : 0;
+  const fits = (candidate: Candidate) => chosen.every((held) => held.inspirationId !== candidate.inspirationId) && (!chosen.length || apart(candidate) >= GROUND_SAVES_SITTING_MS);
   let took = true;
   while (took && chosen.length < GROUND_SAVES_MAX) {
     took = false;
     for (const queue of queues) {
       if (chosen.length >= GROUND_SAVES_MAX) break;
-      let next = queue.shift();
-      while (next && !fits(next)) next = queue.shift();
-      if (next) { chosen.push(next); took = true; }
+      /* quoted first; then the one farthest in time from what is already
+         chosen (months apart is the stronger collision); then the newest */
+      const next = queue.filter(fits).sort((a, b) => Number(Boolean(b.quote)) - Number(Boolean(a.quote))
+        || apart(b) - apart(a) || at(b) - at(a) || a.inspirationId.localeCompare(b.inspirationId))[0];
+      if (!next) continue;
+      queue.splice(queue.indexOf(next), 1);
+      chosen.push(next);
+      took = true;
     }
   }
   return chosen.length >= GROUND_SAVES_MIN ? chosen : [];
