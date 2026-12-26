@@ -18,6 +18,7 @@
  * is about what WAKA sends and how it treats what comes back, not about
  * OpenRouter's uptime.
  */
+import {judgeConversationReply,settleConversationReply} from './conversation-reply-gates.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setDefaultModelProviderForTests, getDefaultModelProvider } from "./model-provider.js";
@@ -173,9 +174,18 @@ describe("the translation", () => {
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({choices:[{finish_reason,message:{content:JSON.stringify({answer:'Partial but valid.',followUpQuestion:null,citations:[]})}}]}),{status:200}));
     await expect(createOpenRouterModelProvider().answerConversation({preferredLocale:'en-US',history:[{role:'user',content:'A choice.'}],sources:[]})).rejects.toThrow(ModelDidNotAnswerError);expect(fetchMock).toHaveBeenCalledTimes(1);
   });
-  it('still refuses an invented citation with JSON object decoding',async()=>{
+  /* REPLACED 2026-12-26 (founder: "chat experience SUCKs right now"). The
+     provider used to throw on an invented citation, which failed the whole
+     reply. It now hands the reply on, and the code after it still never
+     lets the invented citation through: the judge names it, the reply is
+     asked for once more, and what is left unmended is removed
+     (`conversation-reply-gates.ts`). The refusal moved; it did not go. */
+  it('never lets an invented citation through with JSON object decoding',async()=>{
     fetchMock.mockResolvedValueOnce(chatReply(JSON.stringify({answer:'A saved claim.',followUpQuestion:null,citations:[{sourceNumber:1,quote:'Invented memory'}]})));
-    await expect(createOpenRouterModelProvider().answerConversation({preferredLocale:'en-US',history:[{role:'user',content:'A choice.'}],sources:[{kind:'principle',text:'Actual words.',truncated:false}]})).rejects.toThrow(ModelDidNotAnswerError);
+    const input={preferredLocale:'en-US' as const,history:[{role:'user' as const,content:'A choice.'}],sources:[{kind:'principle' as const,text:'Actual words.',truncated:false}]};
+    const reply=await createOpenRouterModelProvider().answerConversation(input);
+    expect(judgeConversationReply(reply,input).problems).toContain('citation');
+    expect(settleConversationReply(reply,input)).toMatchObject({answer:'A saved claim.',citations:[]});
   });
   it("carries a judge request losslessly onto the chat shape", () => {
     const request = buildSignalMatchJudgementRequest({

@@ -64,6 +64,9 @@ export async function readConversationMaterial(db:Reader,profileId:string,terms:
       SELECT ${inspirations.id},${inspirations.createdAt} FROM ${inspirations} JOIN ${inspirationRevisions}
         ON ${inspirationRevisions.profileId}=${inspirations.profileId} AND ${inspirationRevisions.inspirationId}=${inspirations.id}
       WHERE ${inspirations.profileId}=${profileId}::uuid
+        /* Never a save its owner took out of machine memory (2026-12-26:
+           the word search let one through that the vector search refused). */
+        AND ${inspirations.memoryExcludedAt} IS NULL
     ),
     source_text AS (
       SELECT id,lower(text) AS folded,CASE WHEN (SELECT utf8 FROM encoding) THEN NULL ELSE text END AS original

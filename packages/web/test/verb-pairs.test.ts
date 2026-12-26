@@ -261,6 +261,13 @@ const REGISTER: Record<string, string> = {
      RULED, which is the outcome this gate was holding the question open
      for. */
   createConversation: "deleteConversation",
+  /* 2026-12-26: a chat opened from a line is made at once so WAKA can ask its
+     opening question. It is a chat like any other and is erased the same way;
+     until the person answers, it is not listed among past chats at all. */
+  openConversationWithQuestion: "deleteConversation",
+  /* SAVING A MESSAGE'S WORDS FROM THE CHAT (2026-12-26) adds no verb: the
+     panel calls `createInspiration`, whose partner is `deleteInspiration`
+     on the save itself. */
   deleteConversation: "createConversation",
   requestConversationReply: "stopConversationReply",
   stopConversationReply: "RULED: stops an in-flight reply. Retry reply is available only for failed attempts; a stopped reply stays stopped and the composer remains available.",

@@ -51,6 +51,18 @@ export async function fetchConversation(profile:string,id:string,signal?:AbortSi
     on the server. Absent is the person's own, as every chat before it. */
 /** `inspirationId` pins a save as what the chat is about (design E5): the server keeps it as `initialInspiration`, reads it first for the reply, and the chat shows it on top. */
 export async function createConversation(profile:string,id:string,signal?:AbortSignal,principleId?:string,firstMessage?:{id:string;content:string;requestReply?:boolean;attachmentIds?:string[]},talkWith?:{perspective:'agent'|'both';agentId:string},inspirationId?:string,opening?:ConversationOpening){return checked(await writeWindow(profile,'',{id,...(opening?{opening}:{}),...(principleId?{principleId}:{}),...(inspirationId?{inspirationId}:{}),...(firstMessage?{firstMessage}:{}),...(talkWith?talkWith:{})},'Could not start the conversation.',signal),profile,id);}
+/** OPENED FROM A LINE, A PRINCIPLE OR ONE SAVE (founder, 2026-12-26: "WAKA asks
+    one sharp question"). Makes the chat before the person has said anything
+    and asks the server for WAKA's opening question, which arrives as an
+    ordinary reply. A chat already opened from the same thing and not yet
+    answered comes back instead, so the id returned may not be the id sent.
+    Refused (409) when there is nothing to ask from: no chat is made then,
+    and the person speaks first. */
+export async function openConversationWithQuestion(profile:string,id:string,from:{opening?:ConversationOpening;principleId?:string;inspirationId?:string},signal?:AbortSignal){
+  const body=await writeWindow(profile,'',{id,...from,requestOpener:true},'Could not start the conversation.',signal);
+  const made=(body as {conversation?:{id?:unknown}})?.conversation?.id;
+  return checked(body,profile,typeof made==='string'?made:id);
+}
 /* `pinConversationInspiration` WENT WITH THE DRAWER THAT CALLED IT.
    Founder: "let's get rid of the side part and referencing inspiration ...
    it's too complicated right now." The ROUTE is live and tested — PATCH

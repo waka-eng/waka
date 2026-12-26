@@ -770,8 +770,10 @@ it('steps from a new chat to the list of them by Past chats, under the creature'
   expect(location.pathname.startsWith('/chat/'), 'the conversation never opened').toBe(true);
   /* Founder, 2026-11-08: "put Past Chats in top right corner instead"; under
      the creature since 2026-11-30, when the corners left the chat. */
-  const past = world.container.querySelector<HTMLButtonElement>('.chat-creature .chat-past');
-  expect(past?.textContent?.trim(), 'a chat offers no Past chats').toBe('Past chats');
+  const past = world.container.querySelector<HTMLButtonElement>('.chat-main > .chat-past');
+  /* 2026-12-26: one quiet mark in the chat's corner (replaces the word
+     under the creature, 2026-11-30). */
+  expect(past?.getAttribute('aria-label'), 'a chat offers no Past chats').toBe('Past chats');
   await act(async () => past!.click()); await settle();
   expect(location.pathname, 'it stayed in the conversation').not.toContain('/chat/');
   expect(new URLSearchParams(location.search).get('open'), 'Past chats did not land on the chats').toBe('conversations');
@@ -1049,7 +1051,7 @@ it('keeps archive navigation outside the composer, and reaches chat history from
   await openANewChat(world.container);
   expect(location.pathname, 'Chat did not open a NEW chat').toBe('/chat/new');
   expect(world.container.querySelector('header.jar-chat-top, .jar-chat-see-all'), 'the All chats header is back above the chat').toBeNull();
-  const pastChats = world.container.querySelector<HTMLButtonElement>('.chat-creature .chat-past');
+  const pastChats = world.container.querySelector<HTMLButtonElement>('.chat-main > .chat-past');
   expect(pastChats, 'a new chat offers no way to the chats').toBeTruthy();
   await act(async () => pastChats!.click()); await settle();
   expect(open(), 'Past chats did not open the chats list').toBe('conversations');
@@ -1092,7 +1094,7 @@ it('opens the archive from the handle with nothing lit, and leaves it by "Back"'
 it('returns home from chat history without stepping back into a chat', async () => {
   world = await mountWorld(FACTS, {routerTools: <RouterTools/>}); await settle();
   await openANewChat(world.container);
-  await act(async () => world.container.querySelector<HTMLButtonElement>('.chat-creature .chat-past')!.click()); await settle();
+  await act(async () => world.container.querySelector<HTMLButtonElement>('.chat-main > .chat-past')!.click()); await settle();
   expect(open()).toBe('conversations');
   await closeOverlay(world.container); await settle();
   expect(location.pathname + location.search).toBe('/');

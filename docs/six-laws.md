@@ -63,6 +63,13 @@ note and a draft that already holds one of those. Where else: the bubble's
 for words alone; a picture or the microphone pressed while words wait in the
 bar starts a fresh note and sets those words aside until it is done.
 
+2026-12-26, home's one box (a question goes to chat, a thought to a save): a
+thought sent to chat by mistake had no way to become a save. **Closed here:**
+the person's latest message in a chat carries one quiet save mark; one press
+saves those words (keyed by the message, never twice), the mark lights and
+stays lit, and the message stays in the chat. This closes the item the
+one-box piece logged as open under this law.
+
 2026-12-26, *"one box, save by default; a question mark or an open chat sends
 to chat"*, after *"Audit e2e experience against ... How easy it is to save
 and chat"*: home had one place to type a thought and a different door, with
@@ -240,6 +247,24 @@ the creature's bubble, and one act. No dots, no Skip, no headline.
 look: any surface where the creature's bubble and a heading both speak; any
 tour or coach mark that explains what the next press would have shown.
 
+2026-12-26, *"chat experience SUCKs right now"*; asked what was worst (generic
+replies, slow replies, replies too long, the screen itself): *"Literally all
+of this"*; *"chat about this from top of mind leads to this which feels like
+extremely ugly and poor ux"*. The screen printed what the person could see or
+did not need: "Past chats" under a second, smaller creature on every chat; a
+label ("The saves behind this:") over two cards that were plainly saves; the
+line the person had just pressed, said back to them as a WAKA turn;
+"Still waiting for the reply…" under three waiting lights. And the replies
+printed the person's own message back, with praise, at length. Now: the line
+and its saves stand at the top as the subject with no label; the creature
+stands only in the empty chat, with nothing over or under it, and the field
+asks; Past chats is one mark in the corner; while the lights show they are
+the status; and a reply is one to three sentences held in code
+(`conversation-reply-gates.ts`), never a summary of what was just said.
+**A reply is a surface too: the sentence that repeats the person is the label
+that repeats the screen.** Where else to look: the save card opened from
+chat, the chats list's previews, any model-written line with no length gate.
+
 2026-12-26, the same bar, *"I took screenshots of all the things that look
 'off'"* (Settings and Connect): Settings was four boxes under three small
 headings ("Account" over the one row that was the account), with a chevron,
@@ -368,6 +393,21 @@ hugs its word" and the lit ring (2026-12-15), "never a filled slab". Where
 else to look: the cohort's door (`Door.tsx`) still draws its own creature at
 its own size with a headline instead of the bubble; Join, consent and joined
 should move onto the same skeleton.
+
+2026-12-26, *"so slow and chat experience kinda ugly"*; *"Placement should
+also optimize for simplicity and beauty and consistent across entire
+experience"* (the chat): its bar was 88px narrower than home's and stood
+beside an empty 44px column, the creature came in two sizes, and a save
+looked different in each place it appeared. Now the chat's pill IS home's
+bar (same width, line and height, Back inside it), and one save card
+(`.chat-save-card`) is used under the line and under a reply. Replaced under
+the same standing permission: "the pill is centred, not the row" (2026-12-06,
+for the chat only), "the creature settles small at the top" and "Past chats
+is the one quiet word under the creature" (2026-11-30), "References …
+deleted outright" (2026-10-10; back as at most two save cards), and Why?'s
+saves told as chat turns (2026-11-12). Where else to look: the chats list
+still wears the three-column row; the save card on home (`GroundSaves`) and
+this one should become one component.
 
 2026-12-26, the same day, *"tbh all screens here are too messy and ugly"*
 and *"Every single text and design component must earn its place so we strip
@@ -626,6 +666,16 @@ plus instead of Photos and a "···"; no minute under every turn; a line opened
 in chat is a first turn, not a bubble cut by the top of the screen; the lead
 reading is one or two sentences. Where else: anything written by a job, with no
 surface that says it came.
+
+2026-12-26, *"chat experience SUCKs right now"* (generic replies): the server
+held every save the person had made, and a reply could be written without
+touching one. **What was collected must be what answers.** Now a reply is
+held to resting on a save whenever code found one close, quotes are checked
+against the person's own words, an older save comes back as an echo, the
+saves a reply used are returned and shown under it, and a chat opened from a
+line begins with one question about the saves under that line. Where else to
+look: the reflection question and the week reading, which can still be
+written without citing a save.
 
 2026-12-26, the same complaint ruled on (*"the experience project right after
 someone saves is just like not providing immediate opportunities to follow up

@@ -90,7 +90,7 @@ const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i
    WORD is allowed only when that same word is in the save itself (a song
    called "Memory"); the formal endings never are. */
 export const BANNED_WORDS = /(?<![\p{L}\p{N}'’-])(?:notes?|signals?|memory)(?![\p{L}\p{N}'’-])|영감|시그널|신호|노트|간직|리뷰|당신|메모리/giu;
-const FORMAL_KO = /니다(?=[\s.?!,]|$)|니까(?=[\s.?!]|$)/u;
+export const FORMAL_KO = /니다(?=[\s.?!,]|$)|니까(?=[\s.?!]|$)/u;
 /* "First" or "only" as a claim about their saves: true only of a first save. */
 const FIRST_CLAIM = /\b(?:your|the|my) (?:first|only) (?:one|save|time|inspiration)\b|\bfirst time\b|\bfor the first\b|처음(?:으로|이에요|이네요|이죠| 저장)|첫 번째|첫 저장/iu;
 /* A quoted span: what may carry the save's own digits. */
@@ -109,7 +109,7 @@ const STOP = new Set(['the', 'and', 'for', 'this', 'that', 'these', 'those', 'wi
 const KO_STOP = new Set(['이것', '그것', '저것', '이거', '그거', '사진', '이미지', '스크린샷', '링크', '글', '것', '저장', '영감', '좋은', '멋진']);
 const KO_TAILS = PARTICLE.slice(3, -2).split('|').sort((a, b) => b.length - a.length);
 const koStem = (word: string) => { for (const tail of KO_TAILS) if (word.length - tail.length >= 1 && word.endsWith(tail)) return word.slice(0, -tail.length); return word; };
-function hasContentWord(anchor: string): boolean {
+export function hasContentWord(anchor: string): boolean {
   return (anchor.match(/[\p{L}\p{N}'’]+/gu) ?? []).some(token => {
     if (/[가-힣]/u.test(token)) { const stem = koStem(token); return stem.length >= 2 && !KO_STOP.has(stem); }
     const word = token.toLowerCase().replace(/['’]s$/u, '');
@@ -288,7 +288,7 @@ export const SAVE_REACTION_ASK_MAX_KO = 56;
 export const SAVE_REACTION_OPTION_MAX = 36;
 
 /* The survey and the open door: questions that would fit any save. */
-const GENERIC_ASK = /\bwhy (?:did|do) you (?:save|keep|like|pick|choose)\b|\bwhat (?:made|makes|drew|draws|caught|catches)\b|\bwhat do you (?:think|feel|like)\b|\bmake(?:s)? you feel\b|\bhow (?:does|did|do)\b[^?]*\bmake you\b|\b(?:matter|mean) (?:to|for) you\b|\btell me (?:more|about)\b|\bwhat about (?:it|this|that)\b|\bwhy (?:this|that|it)\b|\bwhat stood out\b|왜 저장|왜 골랐|어떤 (?:느낌|점이|부분이)|무엇이 (?:좋|끌)|뭐가 (?:좋|끌)|더 (?:말해|얘기해|이야기해)|어땠어요/iu;
+export const GENERIC_ASK = /\bwhy (?:did|do) you (?:save|keep|like|pick|choose)\b|\bwhat (?:made|makes|drew|draws|caught|catches)\b|\bwhat do you (?:think|feel|like)\b|\bmake(?:s)? you feel\b|\bhow (?:does|did|do)\b[^?]*\bmake you\b|\b(?:matter|mean) (?:to|for) you\b|\btell me (?:more|about)\b|\bwhat about (?:it|this|that)\b|\bwhy (?:this|that|it)\b|\bwhat stood out\b|왜 저장|왜 골랐|어떤 (?:느낌|점이|부분이)|무엇이 (?:좋|끌)|뭐가 (?:좋|끌)|더 (?:말해|얘기해|이야기해)|어땠어요/iu;
 /* What an option may not be: our own escape, or no reading at all. */
 const NON_OPTION = /^(?:something else|other|others|none|neither|both|all of (?:them|it)|not sure|i don'?t know|기타|다른 거|둘 다|모두|없음|모르겠어요)[.!]*$/iu;
 

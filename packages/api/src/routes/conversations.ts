@@ -11,7 +11,7 @@ import {resolveTargetProfile} from './inspirations-tenancy.js';
 import {profileQuerySchema} from './inspirations-validation.js';
 import {CONVERSATION_LIMITS,conversationCapabilities,conversationMemory,conversationRepliesEnabled,currentConversationReferences,readPerspectiveContext,type ConversationSource} from '../lib/conversation-context.js';
 import {CONVERSATION_STARTERS,conversationPreview} from '../lib/conversation-preview.js';
-import {ConversationReplyError,conversationReplyWindow,projectConversationMessages,readConversationReference,readConversationReplyState,requestConversationReply,requestConversationReplyInTransaction,stopConversationReply} from '../lib/conversation-replies.js';
+import {ConversationReplyError,conversationReplyWindow,projectConversationMessages,readConversationReference,readConversationReplyState,requestConversationReply,requestConversationReplyInTransaction,requestConversationOpenerInTransaction,stopConversationReply} from '../lib/conversation-replies.js';
 import {wakeCommittedBackgroundJobs} from '../lib/queue.js';
 import {measurePerformanceStage} from '../lib/performance-stages.js';
 import {createConversationApiTiming} from '../lib/conversation-timing.js';
@@ -136,7 +136,11 @@ export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMid
       preview:sql<string>`coalesce((SELECT left(trim(m.content),120) FROM conversation_messages m
         WHERE m.profile_id=${profileId}::uuid AND m.conversation_id=conversations.id AND m.role='user' AND length(trim(m.content))>0
         ORDER BY CASE WHEN trim(m.content) IN (${sql.join(CONVERSATION_STARTERS.map(value=>sql`${value}`),sql`, `)}) THEN 1 ELSE 0 END,m.position LIMIT 1),'')`})
-      .from(conversations).where(and(eq(conversations.profileId,profileId),isNull(conversations.deletedAt),search)).orderBy(desc(conversations.updatedAt),asc(conversations.id)).limit(CONVERSATION_LIMITS.conversations);
+      .from(conversations).where(and(eq(conversations.profileId,profileId),isNull(conversations.deletedAt),search,
+        /* A chat that holds only WAKA's opening question, which nobody has
+           answered yet, is not a past chat (2026-12-26). */
+        sql`(NOT EXISTS(SELECT 1 FROM conversation_reply_requests r WHERE r.profile_id=${profileId}::uuid AND r.conversation_id=conversations.id AND r.user_message_id IS NULL)
+          OR EXISTS(SELECT 1 FROM conversation_messages m WHERE m.profile_id=${profileId}::uuid AND m.conversation_id=conversations.id AND m.role='user'))`)).orderBy(desc(conversations.updatedAt),asc(conversations.id)).limit(CONVERSATION_LIMITS.conversations);
     return c.json({profileId,conversations:rows,...conversationCapabilities()});
   });
   routes.post('/opening',async c=>{
@@ -152,8 +156,8 @@ export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMid
   });
   routes.post('/',async c=>{
     const window=messageWindow(c.req.query('from'),c.req.query('limit'));
-    const input=z.object({id:uuid,principleId:uuid.optional(),inspirationId:uuid.optional(),perspective:z.enum(conversationPerspectiveValues).optional(),agentId:uuid.optional(),firstMessage:firstMessageInput.optional(),opening:conversationOpeningSchema.optional()}).strict().refine(row=>!row.opening||Boolean(row.firstMessage)).safeParse(await c.req.json().catch(()=>null));if(!input.success)return c.json({error:'Invalid conversation'},400);
-    const profileId=c.get('conversationProfileId');let dropped:string[]=[];
+    const input=z.object({id:uuid,principleId:uuid.optional(),inspirationId:uuid.optional(),perspective:z.enum(conversationPerspectiveValues).optional(),agentId:uuid.optional(),firstMessage:firstMessageInput.optional(),opening:conversationOpeningSchema.optional(),requestOpener:z.boolean().optional()}).strict().refine(row=>!row.opening||Boolean(row.firstMessage)||row.requestOpener===true).refine(row=>!row.requestOpener||!row.firstMessage&&Boolean(row.opening||row.principleId||row.inspirationId)).safeParse(await c.req.json().catch(()=>null));if(!input.success)return c.json({error:'Invalid conversation'},400);
+    const profileId=c.get('conversationProfileId');let dropped:string[]=[],asked=false;
     const timing=createConversationApiTiming('create',input.data.firstMessage?.requestReply===true&&conversationRepliesEnabled());
     timing.mark('transaction');try{
     const row=await database().transaction(async tx=>{try{
@@ -202,6 +206,18 @@ export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMid
         timing.observe({requestId:null,revision:current.revision,admission:'replay'});
         return windowedConversation(current,window,input.data.firstMessage?.id);
       }
+      /* OPENED AGAIN FROM THE SAME THING, NOT YET ANSWERED: the same chat,
+         and the question it already has (founder, 2026-12-26). Nothing new
+         is made and nothing is asked for twice; the answer names the chat
+         it is, which may not be the id that was sent. */
+      if(input.data.requestOpener){
+        const waiting=await tx.select().from(conversations).where(and(eq(conversations.profileId,profileId),isNull(conversations.deletedAt),sql`${conversations.revision}<=1`,
+          sql`NOT EXISTS(SELECT 1 FROM conversation_messages m WHERE m.profile_id=${profileId}::uuid AND m.conversation_id=${conversations.id} AND m.role='user')`,
+          sql`EXISTS(SELECT 1 FROM conversation_reply_requests r WHERE r.profile_id=${profileId}::uuid AND r.conversation_id=${conversations.id} AND r.user_message_id IS NULL)`))
+          .orderBy(desc(conversations.updatedAt),asc(conversations.id)).limit(20);
+        const again=waiting.find(row=>openingIdentity(row.opening)===openingIdentity(input.data.opening)&&row.initialPrincipleId===(input.data.principleId??null)&&row.initialInspirationId===(input.data.inspirationId??null));
+        if(again){timing.observe({requestId:null,revision:again.revision,admission:'replay'});return windowedConversation(await readConversation(tx,profileId,again.id),window);}
+      }
       const [count]=await tx.select({n:sql<number>`count(*)::int`}).from(conversations).where(and(eq(conversations.profileId,profileId),isNull(conversations.deletedAt)));
       if(count.n>=CONVERSATION_LIMITS.conversations)throw new ConversationError('Conversation limit reached. Delete an old conversation first.',429,'conversation_limit_reached');
       if(input.data.principleId){const [source]=await tx.select({id:principles.id}).from(principles).where(and(eq(principles.profileId,profileId),eq(principles.id,input.data.principleId),personalPrincipleReadable(profileId,PRINCIPLE_MIN_SIGNALS)));if(!source)throw new ConversationError('This principle is not available.',404);}
@@ -219,12 +235,17 @@ export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMid
         dropped=await linkMessageAttachments(tx,{profileId,conversationId:input.data.id,messageId:first.id,attachmentIds:first.attachmentIds??[]});
         if(first.requestReply&&conversationRepliesEnabled())await requestConversationReplyInTransaction(tx,profileId,input.data.id,{messageId:first.id,afterRequestId:null},undefined,timing.observe);
       }
+      else if(input.data.requestOpener){const [made]=await tx.select().from(conversations).where(and(eq(conversations.profileId,profileId),eq(conversations.id,input.data.id)));if(made)asked=await requestConversationOpenerInTransaction(tx,profileId,made);
+        /* Nothing to ask from (or replies are off): no chat is made, so
+           opening and closing a line never fills the list with empty ones.
+           The person speaks first, and the chat is made when they do. */
+        if(!asked)throw new ConversationError('There is nothing to open this chat with yet.',409,'conversation_opener_unavailable');}
       const accepted=windowedConversation(await readConversation(tx,profileId,input.data.id),window,input.data.firstMessage?.id);
       await chargeChatRequest(tx,c.get('session').account.id);
       return accepted;
     }finally{timing.bodyFinished();}});
     timing.mark('resolved');timing.mark('sweep');await sweep(dropped);
-    if(input.data.firstMessage?.requestReply&&conversationRepliesEnabled()){timing.mark('wake');await wakeCommittedBackgroundJobs();}
+    if((input.data.firstMessage?.requestReply||asked)&&conversationRepliesEnabled()){timing.mark('wake');await wakeCommittedBackgroundJobs();}
     timing.finish(true);return c.json({conversation:row,...conversationCapabilities()});
     }finally{timing.finish();}
   });

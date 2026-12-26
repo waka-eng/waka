@@ -769,15 +769,37 @@ export interface ConversationReplyInput {
       only the agent's memory; 'both' reads both, each source marked `owner`. */
   perspective?:Exclude<ConversationPerspective,'mine'>;
   history:Array<{role:'user'|'assistant';content:string;correction?:boolean}>;
-  sources:Array<{kind:'principle'|'top_of_mind_entry'|'inspiration';text:string;owner?:'person'|'agent';recordedAt?:string;artifactVersion?:number;historical?:boolean;state?:string;rank?:number;locked?:boolean;supportCurrent?:boolean;truncated:boolean}>;
+  /** `savedAgo` ("months ago"): an inspiration saved three weeks or more
+      before the latest message, so the reply can bring it back as an echo. */
+  sources:Array<{kind:'principle'|'top_of_mind_entry'|'inspiration';text:string;owner?:'person'|'agent';recordedAt?:string;savedAgo?:string;artifactVersion?:number;historical?:boolean;state?:string;rank?:number;locked?:boolean;supportCurrent?:boolean;truncated:boolean}>;
+  /** The chat was opened from a line, a principle or a save, or a saved
+      inspiration came back close to the latest message: the reply is held
+      to resting on at least one source (`conversation-reply-gates.ts`). */
+  groundingExpected?:boolean;
+  /** Asked once more: the reply that broke a rule, and the rules it broke.
+      Never part of what is hashed or stored; set only for the second call. */
+  repair?:{answer:string;followUpQuestion:string|null;problems:string[]};
 }
 export const CONVERSATION_REPLY_OUTPUT_TOKENS=1200;
-export interface ConversationReplyResult {answer:string;followUpQuestion:string|null;citations:Array<{sourceNumber:number;quote:string}>}
+/** `kind` 'decline': the message asked for something outside thinking with
+    their saves, and the answer is one short line that brings it back. */
+export interface ConversationReplyResult {kind?:'reply'|'decline';answer:string;followUpQuestion:string|null;citations:Array<{sourceNumber:number;quote:string}>}
+/** THE OPENING QUESTION (founder, 2026-12-26): what the chat was opened from
+    (a top of mind line, a principle, or one save) and the saves under it. */
+export interface ConversationOpenerInput {
+  preferredLocale:SupportedLocale;
+  subject?:{kind:'top_of_mind_entry'|'principle'|'inspiration';text:string};
+  saves:Array<{text:string;savedAgo?:string}>;
+  repair?:{question:string;problems:string[]};
+}
+export interface ConversationOpenerResult {question:string;details:Array<{saveNumber:number;detail:string}>}
 
 export interface ModelProvider {
   readonly name: string;
   readonly pinnedModel?: string;
   answerConversation(input:ConversationReplyInput):Promise<ConversationReplyResult>;
+  /** Optional so a provider without it opens every chat with no question. */
+  openConversation?(input:ConversationOpenerInput):Promise<ConversationOpenerResult>;
   askReflectionQuestion(input: ReflectionQuestionInput): Promise<ReflectionQuestionResult>;
   /** Optional so a provider without it simply writes no hunch. */
   writeHunch?(input: HunchInput): Promise<HunchResult>;

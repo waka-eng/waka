@@ -1567,8 +1567,60 @@ or busy source refuses publication and retains the user message and billed
 attempt. No database lock spans a model/embedding request. Unrelated agents
 remain writable.
 
-Citations must refer to supplied sources with exact quotes; invalid references
-reject the reply. Reopening revalidates identity, hash and quote offsets rather
+### What a reply is held to (founder, 2026-12-26)
+
+"chat experience SUCKs right now": generic replies, slow replies, replies too
+long, "Literally all of this". Ruled that day: chat is for **thinking with my
+saves**, in the voice of **a sharp friend, one to three sentences**, and a chat
+opened from a line begins with **one sharp question** from WAKA.
+
+- **The instruction** (`CONVERSATION_REPLY_INSTRUCTION`, `queue/gemini.ts`) asks
+  for a reply that rests on what the person saved (quote it, connect two saves,
+  push back), in one to three short sentences, with at most one question back,
+  and for one short kind line (`kind: "decline"`) when the message asks for
+  something outside thinking with their saves.
+- **The gates** (`lib/conversation-reply-gates.ts`) hold it in code. After
+  parsing, `judgeConversationReply` checks: at most three sentences and about
+  60 English words or 120 Korean characters (more only when the last message
+  asked for detail in words); quotation marks only around words that are in a
+  source or in the person's own messages; citations that name a real source
+  with exact words; at least one citation when code found a save close (the
+  chat was opened from a line, a principle or a save, or the vector search
+  returned a save); one question at most; no 합니다 endings. Lists, headings and
+  bold are flattened to prose.
+- **One more asking, then a mend.** A reply that breaks a rule is asked for once
+  more with the reasons (only while the account's hour has room), and what is
+  still wrong is mended in code: the sentence carrying an invented quote goes,
+  the fourth sentence goes, a citation that does not hold goes. Only when
+  nothing is left does the reply fail. This second call is **not** counted in
+  the twenty hourly slots (the request row has no column for it); it is bounded
+  at one per reply and logged as `[conversation-gate]`.
+- **An echo.** Each inspiration saved three weeks or more before the message
+  carries `savedAgo`; when the vector search found close saves but chose none
+  that old, the closest older one takes the last place.
+- **Never a save taken out of memory**: the word search now filters
+  `memory_excluded_at` as the vector search always did.
+- **The saves a reply used** are its stored references (at most two), returned
+  with each message as `citations` and shown as save cards under the reply.
+
+### The opening question
+
+A chat opened from a top of mind line, a principle or one save is created at
+once with `requestOpener: true`. The same job that writes a reply writes one
+question, as a reply request that answers no message (`user_message_id` null):
+the saves the line rests on (or the save and its nearest by words; no embedding
+call), one call to `openConversation`, `gateConversationOpener` (one sentence
+ending in a question mark, at most 22 words or 64 Korean characters, open rather
+than yes/no, a detail copied from a save and present in the question, not the
+line again, not about the app), one more asking, and otherwise **no question at
+all**: the person speaks first and nothing is said about it. It counts in the
+hourly budget like a reply, is asked for only when a person opens such a chat
+(never when a line is written), and a chat already opened from the same thing
+and not yet answered is reopened rather than asked for twice. A chat that holds
+only an unanswered opening question is not listed among past chats.
+
+Citations must refer to supplied sources with exact quotes; a reference that
+does not hold is removed from the reply rather than rejecting it (2026-12-26). Reopening revalidates identity, hash and quote offsets rather
 than serving a copied old source. Historical assistant words remain in the
 conversation, marked when their memory changed, and are excluded from future
 model history. Structural quote checking is not a proof that every sentence is
