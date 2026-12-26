@@ -158,6 +158,33 @@ for any *illustration of the person's stuff*: slips in the ground's own
 material, a line in a person's words, dimmer as they recede, still until
 pressed. Look for the same in any other mock content drawn on a surface.
 
+2026-12-25, *"did u audit existing design too"*: the main app, looked at place
+by place. One save had two pages: pressing it opened the calm one, a link to it
+opened an older card with its controls elsewhere. Every line set in italic
+slanted Korean, which has no italic. Now one page, and Korean stands.
+
+2026-12-25, the same audit, on principles: the list was calm cards; opening one
+led to a second design, a rail of dots with lopsided boxes, a label naming what
+had just been named, and when the next review runs. Now the same cards with one
+open. The waiting bubble also offered to chat about its own schedule (Law 1).
+
+2026-12-25, *"tbh all screens here are too messy and ugly"* (join, sign-up,
+consent, joined): the pebble material had been laid over screens nobody had
+made simpler. The newer sign-in screen was already calm, so there were two
+materials at one door. Now one flat ground, the creature's light as the only
+light, one solid button in one place, and one thing asked on each screen.
+**Dressing a messy screen does not calm it: take things off it first.**
+
+2026-12-25, *"simple design is best design"* (the week, a phone surface built
+gate by gate and never looked at whole): two tall boxes and ten bare words
+stacked down the page, chosen photos shown as filenames, a list of names with
+stray bullets, saved lines printed twice, and no creature anywhere. Every
+behaviour passed its test; nothing wore the material. Now one page and one
+composer: the note is the page, a saved line lights where it stands, a photo
+is shown as itself, and the line about the student is the largest thing on
+its screen. **The check that was missing is a picture of the whole screen
+beside home's.** Where else: the organizer's console, Join and Share setup.
+
 ---
 
 ## Law 6 — Nothing moves unless the user moved it, and nothing is measured once
@@ -382,6 +409,25 @@ Two things worth keeping from the near-miss:
 **The test:** for every input the product collects, name the code that reads
 it. If there is none, either wire it or stop asking. If there is one and it
 deliberately changes no number, say so where someone auditing will look.
+
+2026-12-26, *"right after someone saves is just like not providing immediate
+opportunities to follow up on that, find connections with other things that
+they saved throughout the week or in the past"*, and *"a well moment feature
+from day one"*: the server already knew what a save was close to, had a
+question about it, had a first reading to give from the third save, and wrote
+a line every evening. The week page said "Saved" and none of it; the evening
+line landed with nobody told. What was made for the person has to stand where
+they are, when it is made. And ONE of it: the first version stood the line,
+two saves, a question and its answers together (*"is this clean and simple and
+abstracted design? really?"*), which is Law 4 broken to keep this one. Pick
+the one that matters most now; the rest waits. The same day, of the chat and
+home on their phone: *"i feel like we're not simplifying and making it the most
+frictionless experience possible enough"*, *"chat experience kinda ugly"*,
+*"this current top of mind feels so complex and not wow"*. Fixed there: one
+plus instead of Photos and a "···"; no minute under every turn; a line opened
+in chat is a first turn, not a bubble cut by the top of the screen; the lead
+reading is one or two sentences. Where else: anything written by a job, with no
+surface that says it came.
 
 ---
 

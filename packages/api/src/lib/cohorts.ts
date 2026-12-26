@@ -1,0 +1,287 @@
+/**
+ * Cohorts: a program's students joined by one link (goal
+ * `the-week-comes-home`, task group C). The data side of `routes/cohorts.ts`.
+ *
+ * Restored in spirit from the room doors removed in `f69e8565` (read from its
+ * parent): the join-code alphabet, the membership ledger, "humans only" and
+ * "a non-member gets 404". Nothing of the room engine comes back: no minds,
+ * no derivation into a group, no proposals, no wall.
+ *
+ * WHAT CROSSES. Only a save its owner put in the cohort, one at a time, as a
+ * `group_inspirations` row. {@link readCohortField} selects from that table
+ * and nowhere else; a private save cannot be in its result because the query
+ * never reaches a save without a row.
+ *
+ * Everything here sits behind {@link cohortsAvailable}. With `WAKA_COHORTS`
+ * unset the routes answer "not available" before calling any of it.
+ */
+import { randomBytes } from 'node:crypto';
+
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+
+import {
+  groupConsents,
+  groupInspirations,
+  groupMembers,
+  groupMembershipEvents,
+  groupMoments,
+  groups,
+  inspirations,
+  profiles,
+  type GroupMemberRole,
+} from '../db/index.js';
+import type { getDb } from './db.js';
+import { COHORT_NOTICE_VERSION, cohortNotice } from './cohort-notice.js';
+import { leavePods } from './pods.js';
+import type { SupportedLocale } from './locales.js';
+
+type Db = ReturnType<typeof getDb>;
+
+/** The feature flag, read exactly as `introductionsAvailable` reads its own. */
+export function cohortsAvailable(env: Record<string, string | undefined> = process.env): boolean {
+  return env.WAKA_COHORTS === '1';
+}
+
+/**
+ * Who may create a cohort: an allow-list of account emails in
+ * `WAKA_COHORT_ORGANIZERS` (comma separated). Empty means nobody.
+ */
+export function mayOrganizeCohorts(email: string, env: Record<string, string | undefined> = process.env): boolean {
+  const allowed = (env.WAKA_COHORT_ORGANIZERS ?? '').split(',').map((entry) => entry.trim().toLowerCase()).filter(Boolean);
+  return allowed.includes(email.trim().toLowerCase());
+}
+
+/** No ambiguous 0/O/1/I: the code is read aloud and typed by hand. */
+const JOIN_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const JOIN_CODE_LENGTH = 8;
+export const COHORT_FIELD_LIMIT = 400;
+
+function joinCode(): string {
+  const bytes = randomBytes(JOIN_CODE_LENGTH);
+  let code = '';
+  for (let i = 0; i < JOIN_CODE_LENGTH; i += 1) code += JOIN_CODE_ALPHABET[bytes[i]! % JOIN_CODE_ALPHABET.length];
+  return code;
+}
+
+export interface CohortMembership { groupId: string; profileId: string; role: GroupMemberRole }
+
+/** The caller's seat in a cohort, or null: a room or a pod is not a cohort. */
+export async function loadCohortMembership(db: Db, groupId: string, profileId: string): Promise<CohortMembership | null> {
+  const [row] = await db.select({ role: groupMembers.role }).from(groupMembers)
+    .innerJoin(groups, eq(groups.id, groupMembers.groupId))
+    .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.profileId, profileId), eq(groups.kind, 'cohort')))
+    .limit(1);
+  return row ? { groupId, profileId, role: row.role } : null;
+}
+
+export async function createCohort(db: Db, input: { name: string; timezone: string; ownerProfileId: string }) {
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const code = joinCode();
+    const created = await db.transaction(async (tx) => {
+      const [group] = await tx.insert(groups).values({ name: input.name, joinCode: code, createdByProfileId: input.ownerProfileId, kind: 'cohort', timezone: input.timezone })
+        .onConflictDoNothing().returning({ id: groups.id, name: groups.name, joinCode: groups.joinCode, timezone: groups.timezone });
+      if (!group) return null;
+      await tx.insert(groupMembers).values({ groupId: group.id, profileId: input.ownerProfileId, role: 'owner' });
+      await tx.insert(groupMembershipEvents).values({ groupId: group.id, profileId: input.ownerProfileId, kind: 'joined' });
+      return group;
+    });
+    if (created) return created;
+  }
+  throw new Error('Could not allocate a join code');
+}
+
+/** What anyone holding the link may read, signed out too: the name and the notice. */
+export async function readJoinPreview(db: Db, code: string, locale: SupportedLocale) {
+  const [group] = await db.select({ name: groups.name }).from(groups)
+    .where(and(eq(groups.joinCode, code.trim().toUpperCase()), eq(groups.kind, 'cohort'))).limit(1);
+  return group ? { name: group.name, notice: cohortNotice(locale) } : null;
+}
+
+export type JoinCohortResult =
+  | { ok: true; groupId: string; name: string; alreadyMember: boolean }
+  | { ok: false; reason: 'not_found' | 'stale_notice' };
+
+/** Join with an explicit yes to the current notice; the yes is stored with its version. */
+export async function joinCohort(db: Db, input: { code: string; profileId: string; noticeVersion: string; locale: SupportedLocale }): Promise<JoinCohortResult> {
+  if (input.noticeVersion !== COHORT_NOTICE_VERSION) return { ok: false, reason: 'stale_notice' };
+  const [group] = await db.select({ id: groups.id, name: groups.name }).from(groups)
+    .where(and(eq(groups.joinCode, input.code.trim().toUpperCase()), eq(groups.kind, 'cohort'))).limit(1);
+  if (!group) return { ok: false, reason: 'not_found' };
+  return db.transaction(async (tx) => {
+    const seated = await tx.insert(groupMembers).values({ groupId: group.id, profileId: input.profileId, role: 'member' })
+      .onConflictDoNothing().returning({ id: groupMembers.id });
+    if (seated.length) {
+      await tx.insert(groupMembershipEvents).values({ groupId: group.id, profileId: input.profileId, kind: 'joined' });
+      await tx.insert(groupConsents).values({ groupId: group.id, profileId: input.profileId, noticeVersion: input.noticeVersion, locale: input.locale });
+    }
+    return { ok: true as const, groupId: group.id, name: group.name, alreadyMember: !seated.length };
+  });
+}
+
+/** Leave: the seat goes, and with it (by cascade) every save of theirs in the cohort. */
+export async function leaveCohort(db: Db, groupId: string, profileId: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx.insert(groupMembershipEvents).values({ groupId, profileId, kind: 'left' });
+    await tx.delete(groupInspirations).where(and(eq(groupInspirations.groupId, groupId), eq(groupInspirations.profileId, profileId)));
+    await tx.update(groupConsents).set({ withdrawnAt: new Date() })
+      .where(and(eq(groupConsents.groupId, groupId), eq(groupConsents.profileId, profileId), isNull(groupConsents.withdrawnAt)));
+    await tx.delete(groupMembers).where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.profileId, profileId)));
+    /* Leaving the cohort leaves its pods too (task F4). */
+    await leavePods(tx as unknown as Db, groupId, profileId);
+  });
+}
+
+/**
+ * The organizer's roster (task G1): who joined and said yes, by name, with
+ * none of their words; and counts for the goal's gates.
+ */
+export async function readCohortRoster(db: Db, groupId: string) {
+  const people = await db.execute(sql`
+    SELECT gm.profile_id, p.name, gm.role, gm.created_at AS joined_at,
+      c.notice_version, c.locale, c.accepted_at,
+      (o.profile_id IS NOT NULL) AS pod_yes,
+      EXISTS (SELECT 1 FROM group_members pm JOIN groups pg ON pg.id = pm.group_id
+              WHERE pg.parent_group_id = gm.group_id AND pg.kind = 'pod' AND pm.profile_id = gm.profile_id) AS in_pod
+    FROM group_members gm
+    JOIN profiles p ON p.id = gm.profile_id
+    LEFT JOIN LATERAL (SELECT notice_version, locale, accepted_at FROM group_consents gc
+      WHERE gc.group_id = gm.group_id AND gc.profile_id = gm.profile_id AND gc.withdrawn_at IS NULL
+      ORDER BY gc.accepted_at DESC LIMIT 1) c ON true
+    LEFT JOIN pod_opt_ins o ON o.group_id = gm.group_id AND o.profile_id = gm.profile_id
+    WHERE gm.group_id = ${groupId}
+    ORDER BY gm.created_at, gm.profile_id`) as unknown as Array<{ profile_id: string; name: string | null; role: string; joined_at: string | Date;
+      notice_version: string | null; locale: string | null; accepted_at: string | Date | null; pod_yes: boolean; in_pod: boolean }>;
+  const [field] = await db.execute(sql`SELECT count(*)::int AS saves, count(DISTINCT gi.profile_id)::int AS savers
+    FROM group_inspirations gi JOIN group_members gm ON gm.group_id = gi.group_id AND gm.profile_id = gi.profile_id AND gm.role <> 'owner'
+    WHERE gi.group_id = ${groupId}`) as unknown as Array<{ saves: number; savers: number }>;
+  const [group] = await db.select({ joinCode: groups.joinCode, name: groups.name, timezone: groups.timezone }).from(groups).where(eq(groups.id, groupId));
+  const iso = (value: string | Date | null) => (value === null ? null : new Date(value).toISOString());
+  const students = people.filter((row) => row.role !== 'owner');
+  return {
+    /** The organizer's own: the link students join by. */
+    joinCode: group?.joinCode ?? null,
+    name: group?.name ?? '',
+    timezone: group?.timezone ?? null,
+    people: people.map((row) => ({ profileId: row.profile_id, name: row.name ?? '', organizer: row.role === 'owner', joinedAt: iso(row.joined_at),
+      consent: row.notice_version ? { version: row.notice_version, locale: row.locale, acceptedAt: iso(row.accepted_at) } : null,
+      podYes: row.pod_yes, inPod: row.in_pod })),
+    counts: {
+      students: students.length,
+      consented: students.filter((row) => row.notice_version === COHORT_NOTICE_VERSION).length,
+      podYes: students.filter((row) => row.pod_yes).length,
+      inPods: students.filter((row) => row.in_pod).length,
+      cohortSaves: field?.saves ?? 0,
+      studentsWhoPlaced: field?.savers ?? 0,
+    },
+  };
+}
+
+export interface MomentInput { id?: string; title: string; speaker?: string | null; startsAt: string; endsAt: string }
+
+export async function listMoments(db: Db, groupId: string) {
+  const rows = await db.select({ id: groupMoments.id, title: groupMoments.title, speaker: groupMoments.speaker, startsAt: groupMoments.startsAt, endsAt: groupMoments.endsAt, recording: sql<boolean>`${groupMoments.transcriptStatus} = 'done'` })
+    .from(groupMoments).where(eq(groupMoments.groupId, groupId)).orderBy(asc(groupMoments.startsAt), asc(groupMoments.id));
+  return rows.map((row) => ({ ...row, startsAt: row.startsAt.toISOString(), endsAt: row.endsAt.toISOString() }));
+}
+
+/**
+ * Replace the schedule: rows with an id are updated, rows without are added,
+ * and a moment left out is removed, unless saves sit under it. Then nothing
+ * changes and the ids that hold saves are returned, so no student's save
+ * silently loses its moment.
+ */
+export async function replaceMoments(db: Db, groupId: string, moments: MomentInput[]): Promise<{ ok: true } | { ok: false; reason: 'unknown_moment' | 'moment_has_saves'; ids: string[] }> {
+  return db.transaction(async (tx) => {
+    const existing = await tx.select({ id: groupMoments.id }).from(groupMoments).where(eq(groupMoments.groupId, groupId));
+    const known = new Set(existing.map((row) => row.id));
+    const unknown = moments.filter((m) => m.id && !known.has(m.id)).map((m) => m.id!);
+    if (unknown.length) return { ok: false as const, reason: 'unknown_moment' as const, ids: unknown };
+    const kept = new Set(moments.filter((m) => m.id).map((m) => m.id!));
+    const dropped = [...known].filter((id) => !kept.has(id));
+    if (dropped.length) {
+      const held = await tx.selectDistinct({ id: groupInspirations.groupMomentId }).from(groupInspirations)
+        .where(and(eq(groupInspirations.groupId, groupId), inArray(groupInspirations.groupMomentId, dropped)));
+      if (held.length) return { ok: false as const, reason: 'moment_has_saves' as const, ids: held.map((row) => row.id!) };
+      await tx.delete(groupMoments).where(and(eq(groupMoments.groupId, groupId), inArray(groupMoments.id, dropped)));
+    }
+    for (const m of moments) {
+      const values = { title: m.title, speaker: m.speaker ?? null, startsAt: new Date(m.startsAt), endsAt: new Date(m.endsAt), updatedAt: new Date() };
+      if (m.id) await tx.update(groupMoments).set(values).where(and(eq(groupMoments.groupId, groupId), eq(groupMoments.id, m.id)));
+      else await tx.insert(groupMoments).values({ groupId, ...values });
+    }
+    return { ok: true as const };
+  });
+}
+
+/**
+ * Put one of the caller's own saves in a cohort they belong to, optionally
+ * under one of its moments. The three composite foreign keys refuse anything
+ * else; this checks first only to answer 404 rather than 500.
+ */
+export async function placeInCohort(db: Db, input: { profileId: string; inspirationId: string; groupId: string; momentId?: string | null }): Promise<'ok' | 'not_found'> {
+  const [own] = await db.select({ id: inspirations.id }).from(inspirations)
+    .where(and(eq(inspirations.id, input.inspirationId), eq(inspirations.profileId, input.profileId))).limit(1);
+  if (!own) return 'not_found';
+  if (input.momentId) {
+    const [moment] = await db.select({ id: groupMoments.id }).from(groupMoments)
+      .where(and(eq(groupMoments.id, input.momentId), eq(groupMoments.groupId, input.groupId))).limit(1);
+    if (!moment) return 'not_found';
+  }
+  await db.insert(groupInspirations).values({ groupId: input.groupId, inspirationId: input.inspirationId, profileId: input.profileId, groupMomentId: input.momentId ?? null })
+    .onConflictDoUpdate({ target: [groupInspirations.groupId, groupInspirations.inspirationId], set: { groupMomentId: input.momentId ?? null } });
+  return 'ok';
+}
+
+export async function takeOutOfCohort(db: Db, input: { profileId: string; inspirationId: string; groupId: string }): Promise<void> {
+  await db.delete(groupInspirations).where(and(eq(groupInspirations.groupId, input.groupId),
+    eq(groupInspirations.inspirationId, input.inspirationId), eq(groupInspirations.profileId, input.profileId)));
+}
+
+export interface CohortFieldSave {
+  inspirationId: string;
+  text: string | null;
+  /** What it is, when it is not only words. Only that: what a photo shows, a voice note says or a link leads to is not in the field. */
+  kind: 'image' | 'link' | 'audio' | null;
+  saver: { profileId: string; name: string };
+  momentId: string | null;
+  savedAt: string;
+  mine: boolean;
+}
+
+/**
+ * The cohort's visible saves, newest first, optionally under one moment.
+ * Selected FROM `group_inspirations` only: a save with no row cannot appear.
+ */
+export async function readCohortField(db: Db, input: { groupId: string; viewerProfileId: string; momentId?: string }): Promise<CohortFieldSave[]> {
+  const rows = await db.select({
+    inspirationId: groupInspirations.inspirationId,
+    text: inspirations.text,
+    kind: sql<CohortFieldSave['kind']>`(SELECT a.type::text FROM attachments a WHERE a.inspiration_id = ${groupInspirations.inspirationId} AND a.profile_id = ${groupInspirations.profileId} AND a.type IN ('image', 'link', 'audio') ORDER BY a.type, a.id LIMIT 1)`,
+    profileId: groupInspirations.profileId,
+    name: profiles.name,
+    momentId: groupInspirations.groupMomentId,
+    savedAt: inspirations.createdAt,
+  }).from(groupInspirations)
+    .innerJoin(inspirations, and(eq(inspirations.profileId, groupInspirations.profileId), eq(inspirations.id, groupInspirations.inspirationId)))
+    .innerJoin(profiles, eq(profiles.id, groupInspirations.profileId))
+    .where(and(eq(groupInspirations.groupId, input.groupId), input.momentId ? eq(groupInspirations.groupMomentId, input.momentId) : sql`true`))
+    .orderBy(sql`${inspirations.createdAt} DESC`, asc(groupInspirations.inspirationId))
+    .limit(COHORT_FIELD_LIMIT);
+  return rows.map((row) => ({
+    inspirationId: row.inspirationId,
+    text: row.text,
+    kind: row.kind,
+    saver: { profileId: row.profileId, name: row.name },
+    momentId: row.momentId,
+    savedAt: row.savedAt.toISOString(),
+    mine: row.profileId === input.viewerProfileId,
+  }));
+}
+
+/** The cohorts the caller belongs to, for the client to find its own. */
+export async function listCohortsFor(db: Db, profileId: string) {
+  return db.select({ id: groups.id, name: groups.name, timezone: groups.timezone, role: groupMembers.role })
+    .from(groupMembers).innerJoin(groups, eq(groups.id, groupMembers.groupId))
+    .where(and(eq(groupMembers.profileId, profileId), eq(groups.kind, 'cohort')))
+    .orderBy(asc(groups.createdAt));
+}

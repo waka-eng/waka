@@ -75,6 +75,12 @@ describe('hard-fail detectors', () => {
     expect(inventedSpecifics('You met Clara on the 7 train, and the Whitehall waits.', saves)).toEqual(['7', 'Clara']);
     expect(inventedSpecifics('The 14 foot Whitehall is the beginning you wanted.', saves)).toEqual([]);
     expect(inventedSpecifics('Whitehall를 만드는 중이에요.', saves)).toEqual([]);
+    /* a Hangul name no save holds, shown by its title (audit 2026-12-23 finding 19) */
+    const ko = [{ words: '민지 씨랑 수확량 얘기를 했다. Brix meter 당도계' }];
+    expect(inventedSpecifics('민지 씨와 나눈 수확량 얘기로 돌아와요.', ko)).toEqual([]);
+    expect(inventedSpecifics('수아 선배가 말한 당도계로 돌아와요.', ko)).toEqual(['수아']);
+    expect(inventedSpecifics('지은언니처럼 당도계를 들고 밭에 가요.', ko)).toEqual(['지은']);
+    expect(inventedSpecifics('고양이가 아저씨 옆에서 괜찮아 하고, 솜씨 좋은 당도계 얘기.', ko)).toEqual([]);
   });
 
   it('matches numbers and names as whole tokens, never inside another word', () => {

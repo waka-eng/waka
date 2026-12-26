@@ -1388,22 +1388,25 @@
   box-sizing: border-box; width: 100%; max-width: calc(var(--chat-measure) + var(--sp-32)); margin: var(--sp-8) auto 0; padding: 0 var(--sp-16);
   border: 0; background: none; color: var(--compose-quiet); font-size: var(--t-ui); text-align: center;
 }
-.chat-page[data-paper] .chat-message .chat-bubble { font-size: var(--t-chat); font-weight: 300; }
+.chat-page[data-paper] .chat-message .chat-bubble { font-size: var(--t-chat); font-weight: 400; }
 .chat-page[data-paper] .chat-message[data-role="user"] { max-width: 80%; }
 .chat-page[data-paper] .chat-message[data-role="user"] .chat-bubble {
-  padding: var(--sp-14) var(--sp-20); border-radius: 20px;
+  padding: var(--sp-10) var(--sp-18); border-radius: 22px;
   background: var(--compose-paper); box-shadow: var(--chat-bubble-shadow); color: var(--ink);
 }
 .chat-page[data-paper] .chat-message[data-role="user"][data-run^="m"] .chat-bubble,
-.chat-page[data-paper] .chat-message[data-role="user"][data-run$="m"] .chat-bubble { border-radius: 20px; }
-.chat-page[data-paper] .chat-message[data-role="user"] .chat-bubble .chat-message-text { line-height: 1.6; }
+.chat-page[data-paper] .chat-message[data-role="user"][data-run$="m"] .chat-bubble { border-radius: 22px; }
+.chat-page[data-paper] .chat-message[data-role="user"] .chat-bubble .chat-message-text { line-height: 1.5; }
 .chat-page[data-paper] .chat-message[data-role="assistant"] .chat-bubble { padding: 0; background: none; box-shadow: none; }
-.chat-page[data-paper] .chat-message[data-role="assistant"] .chat-bubble .chat-message-text { line-height: 1.7; color: var(--ink); }
+.chat-page[data-paper] .chat-message[data-role="assistant"] .chat-bubble .chat-message-text { line-height: 1.6; color: var(--ink); }
 .chat-page[data-paper] .chat-message[data-role="assistant"] { margin-block-start: var(--sp-28); }
 .chat-page[data-paper] .chat-message[data-role="user"] { margin-block-start: var(--sp-36); }
 .chat-page[data-paper] .chat-message[data-run^="m"] { margin-block-start: var(--sp-8); }
 .chat-page[data-paper] .chat-messages > .chat-message:first-child { margin-block-start: 0; }
 .chat-page[data-paper] .chat-meta { color: var(--compose-faint); font-size: var(--t-meta); }
+/* The minute under every turn went (founder, 2026-12-26: "chat experience
+   kinda ugly"; numerals never): it is said to a screen reader only. */
+.chat-page[data-paper] .chat-meta--time { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* THE PICTURES ON THE PAPER: whole, soft cornered, a grid when there are
    several, as the save page lays them. */
 .chat-page[data-paper] .chat-bubble .chat-attachments { margin: var(--sp-12) 0 0; }
@@ -1417,10 +1420,12 @@
 .chat-page[data-paper] .chat-bubble .chat-attachment-photos[data-cols="1"] { width: min(100%, 320px); }
 .chat-page[data-paper] .chat-bubble .chat-attachment-photos[data-cols="1"] .chat-attachment-photo { aspect-ratio: 4 / 3; }
 .chat-page[data-paper] .chat-bubble .chat-attachment-photos[data-cols="1"] .chat-attachment-image { width: 100%; height: 100%; object-fit: contain; }
-/* THE CREATURE SHOWS ITS THINKING AT THE TOP; the dots that said the same
-   thing in the transcript step aside, and the sentence for a long wait stays. */
-.chat-page[data-paper] .chat-waiting { min-height: 0; margin-top: var(--sp-16); }
-.chat-page[data-paper] .chat-waiting .chat-said, .chat-page[data-paper] .chat-thinking-dots { display: none; }
+/* The three lights stand where the answer will land; the sentence for a long
+   wait comes beside them. */
+.chat-page[data-paper] .chat-waiting { min-height: 0; margin-top: var(--sp-28); }
+.chat-page[data-paper] .chat-thinking-dots { gap: var(--sp-6); min-height: var(--sp-24); color: var(--ink); }
+.chat-page[data-paper] .chat-thinking-dots i { width: 6px; height: 6px; }
+.chat-page[data-paper] .chat-waiting .chat-said { display: none; }
 .chat-page[data-paper] .chat-waiting .chat-thinking { min-height: 0; margin: 0; color: var(--compose-quiet); font-size: var(--t-ui); }
 
 /* THE FOOT: the status lines, then the one bar row on home's line. */
@@ -1494,23 +1499,6 @@
 .chat-pill[data-note-bar] .waka-note-bar-row > .chat-pebble[data-ready] { color: var(--ink); box-shadow: inset 0 0 0 1px var(--compose-edge), 0 0 22px var(--compose-glow); }
 .chat-pill[data-note-bar] .waka-note-bar-row > .chat-pebble:disabled { opacity: 0.5; }
 .chat-pill[data-note-bar] .waka-note-bar-row > .chat-pebble.chat-send--stop svg { width: var(--sp-18); height: var(--sp-18); }
-/* A phone's small More: File inside it, the menu standing over the pill. */
-.chat-pill[data-note-bar] .chat-file-tucked { display: none; }
-.chat-pill[data-note-bar] .chat-more { position: relative; display: inline-flex; }
-.chat-pill[data-note-bar] .chat-more > .waka-dock-tool {
-  width: var(--sp-44); height: var(--sp-44); min-width: var(--sp-44); min-height: var(--sp-44); padding: 0; border: 0; border-radius: 22px;
-  background: none; box-shadow: none; color: var(--ink-soft);
-}
-.chat-pill[data-note-bar] .chat-more > .waka-dock-tool svg { width: var(--sp-20); height: var(--sp-20); }
-.chat-more-menu {
-  position: absolute; right: 0; bottom: calc(100% + var(--sp-14)); z-index: 3; display: flex; flex-direction: column;
-  min-width: max-content; padding: var(--sp-6); border-radius: 18px; background: var(--mat-raised-solid); box-shadow: var(--mat-raised-shadow);
-}
-.chat-more-menu > button {
-  display: flex; align-items: center; gap: var(--sp-10); min-height: var(--sp-44); padding: 0 var(--sp-14); border: 0; border-radius: 12px; background: none;
-  color: var(--ink); font-family: var(--waka-face); font-size: var(--t-body); white-space: nowrap;
-}
-.chat-more-menu > button svg { width: var(--sp-18); height: var(--sp-18); color: var(--ink-soft); }
 /* The chats list: New chat stands where the chat's pill stands, the whole
    pill its press, but it HUGS ITS TWO WORDS (founder, 2026-12-09: "isnt this
    new chat button too big lol"). Stretched to the chat's field width it was

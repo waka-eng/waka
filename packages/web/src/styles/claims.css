@@ -2204,6 +2204,152 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 }
 .waka-became-theme { color: var(--muted); }
 .waka-became-theme--active { color: var(--ink); text-shadow: var(--glow-quiet); }
+/* Who else kept this (task D3): each classmate's name in their own light. */
+.waka-who-else { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-6) var(--sp-16); }
+.waka-who-else-name { color: var(--ink-soft); text-shadow: 0 0 12px hsl(var(--who-hue) 70% 60% / 0.55); }
+
+/* ═══ THE WEEK, ON A PHONE (task E1; one page, 2026-12-25) ═══════════════
+   Three places along the top. Save is a page exactly as tall as the screen
+   (or what the keyboard leaves of it, `--week-height`): the talk, its note
+   or the creature, then the composer at the foot. Every press is a thumb's
+   width; nothing is filled. */
+.waka-phone-week { box-sizing: border-box; max-width: 560px; margin: 0 auto; padding: calc(var(--sp-8) + env(safe-area-inset-top)) var(--sp-20) calc(var(--sp-44) + env(safe-area-inset-bottom)); display: grid; gap: var(--sp-24); font-family: var(--waka-face); overflow-wrap: anywhere; overflow-x: clip; }
+.waka-phone-week--save { position: relative; top: var(--week-top, 0px); display: flex; flex-direction: column; gap: var(--sp-8); height: var(--week-height, 100dvh); padding-bottom: calc(var(--sp-12) + env(safe-area-inset-bottom)); overflow-y: auto; }
+.waka-phone-week--save > * { flex: none; }
+.waka-phone-week-field, .waka-moment-note-field { box-sizing: border-box; width: 100%; margin: 0; padding: 0; border: 0; background: none; resize: none; outline: none; color: var(--ink); font: inherit; font-size: var(--t-input); line-height: 1.6; }
+.waka-phone-week-field { min-height: 1.6em; max-height: 8em; padding-inline: var(--sp-8); field-sizing: content; }
+.waka-week-composer { display: grid; gap: var(--sp-6); padding: var(--sp-14) var(--sp-10) var(--sp-6); border-radius: var(--sp-26); background: var(--waka-raised); }
+.waka-phone-week-row { display: flex; align-items: center; }
+.waka-week-tool, .waka-week-save { all: unset; box-sizing: border-box; min-width: var(--sp-44); height: var(--sp-44); display: grid; place-items: center; color: var(--ink-soft); cursor: pointer; }
+.waka-week-tool { position: relative; }
+.waka-week-tool svg, .waka-moment-note-export svg { width: var(--sp-22); height: var(--sp-22); }
+.waka-week-tool[aria-pressed="true"], .waka-week-tool:focus-within, .waka-week-tool:focus-visible { color: var(--ink); filter: var(--glow-glyph-lit); }
+.waka-week-save { margin-left: auto; padding-inline: var(--sp-14); color: var(--ink); font-size: var(--t-input); text-shadow: var(--glow-lit); }
+.waka-week-save:disabled, .waka-week-tool:disabled { opacity: 0.38; text-shadow: none; cursor: default; }
+.waka-week-pickeds { list-style: none; margin: 0; padding: 0 var(--sp-4); display: flex; gap: var(--sp-8); overflow-x: auto; }
+.waka-week-picked { all: unset; display: grid; place-items: center; width: var(--sp-64); height: var(--sp-64); border-radius: var(--sp-12); overflow: hidden; background: var(--waka-raised); color: var(--ink); cursor: pointer; }
+.waka-week-picked img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.waka-week-still { flex: 1 1 0 !important; min-height: 0; margin-inline: calc(-1 * var(--sp-20)); display: grid; place-items: center; overflow: hidden; }
+/* The moment a save is made: a line and one thing under it, in the place of
+   the note's own row, which comes back when they write on. It scrolls in
+   itself when the keyboard leaves it little room. */
+.waka-week-said { flex: 0 1 auto !important; min-height: 0; max-height: 52%; overflow-y: auto; padding-block: var(--sp-8) var(--sp-16); }
+.waka-week-said:has(.waka-saved-moment) { min-height: 7rem; }
+.waka-week-said > p { margin: 0; }
+.waka-saved-moment { display: grid; gap: var(--sp-16); }
+.waka-saved-moment > .waka-week-ask { justify-self: start; }
+.waka-phone-week--save:has(.waka-saved-moment) .waka-moment-note-row { display: none; }
+.waka-phone-week--save:has(.waka-saved-moment) .waka-moment-note { min-height: var(--sp-64); }
+/* With no talk the creature stands in the middle, and what it says under it. */
+.waka-week-still ~ .waka-week-said { text-align: center; }
+.waka-week-still ~ .waka-week-said :is(.waka-saved-moment, .waka-became-part, .waka-who-else) { justify-items: center; justify-content: center; }
+.waka-week-still ~ .waka-week-said .waka-week-ask { justify-self: center; }
+.waka-back-to-you > .waka-became { margin-top: 0; }
+/* A close save stands where it is: pressed, it is whole. */
+button.waka-became-save--here { min-height: var(--sp-44); display: flex; align-items: center; gap: var(--sp-12); }
+button.waka-became-save--here::after { content: none; }
+[aria-expanded="true"] > .waka-became-photo { width: var(--sp-64); height: var(--sp-64); }
+.waka-became-body { min-width: 0; display: grid; gap: var(--sp-2); }
+.waka-became-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+[aria-expanded="true"] .waka-became-words { display: block; white-space: pre-wrap; color: var(--ink); }
+.waka-became-when { color: var(--muted); font-size: var(--t-ui); }
+.waka-became-question { color: var(--ink); }
+.waka-became-said { margin: 0; color: var(--ink-soft); }
+.waka-became-more { display: flex; align-items: center; gap: var(--sp-12); }
+.waka-became-more > .field-input { flex: 1 1 auto; min-width: 0; font-family: inherit; }
+.waka-phone-week-pick { all: unset; min-height: var(--sp-44); display: inline-flex; align-items: center; color: var(--ink-soft); cursor: pointer; }
+.waka-phone-week-moment { all: unset; min-height: var(--sp-44); display: flex; flex-wrap: wrap; align-items: baseline; align-content: center; column-gap: 0.3em; cursor: pointer; color: var(--muted); }
+.waka-phone-week-moment[aria-pressed="true"] { color: var(--moon-warm); font-size: var(--t-reading); text-wrap: balance; }
+.waka-phone-week-when { white-space: pre; color: var(--muted); font-size: var(--t-ui); }
+.waka-phone-week-toggle { min-height: var(--sp-44); margin-left: auto; display: flex; align-items: center; gap: var(--sp-8); color: var(--ink-soft); font-size: var(--t-body); cursor: pointer; }
+.waka-phone-week-note { margin: 0; color: var(--muted); font-size: var(--t-ui); text-align: center; }
+/* The talk's note: the field over a copy of its words. The copy gives the
+   page its height, and its marked lines give their light through the field. */
+.waka-moment-note { flex: 1 1 0 !important; min-height: 8rem; display: flex; flex-direction: column; gap: var(--sp-6); }
+.waka-moment-note-page { flex: 1 1 0; min-height: 0; margin-inline: calc(-1 * var(--sp-20)); padding: var(--sp-8) var(--sp-20); overflow-y: auto; }
+.waka-moment-note-sheet { display: grid; min-height: 100%; }
+.waka-moment-note-field, .waka-moment-note-behind { grid-area: 1 / 1; white-space: pre-wrap; overflow-wrap: anywhere; }
+.waka-moment-note-field { position: relative; overflow: hidden; }
+.waka-moment-note-behind { font-size: var(--t-input); line-height: 1.6; color: transparent; pointer-events: none; }
+.waka-moment-note-lit { text-shadow: var(--glow-lit), 0 0 22px color-mix(in srgb, var(--mat-warm) 60%, transparent); animation: jar-bubble-arrive 600ms var(--ease-settle) backwards; }
+.waka-moment-note-row { display: flex; align-items: center; gap: var(--sp-4) var(--sp-12); }
+.waka-moment-note-act { all: unset; min-height: var(--sp-44); display: inline-flex; align-items: center; cursor: pointer; color: var(--ink); font-size: var(--t-body); }
+.waka-moment-note-export { min-width: var(--sp-44); justify-content: center; color: var(--muted); }
+.waka-moment-note-quiet { margin: 0; color: var(--muted); font-size: var(--t-ui); }
+.waka-back-to-you { display: grid; gap: var(--sp-40); }
+/* The creature's light is drawn wider than its body: the box is the body's. */
+.waka-week-body { position: relative; width: 132px; height: 132px; }
+.waka-back-being { position: relative; justify-self: center; width: 104px; height: 104px; margin-block: var(--sp-24) 0; }
+.waka-week-body > *, .waka-back-being > * { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.waka-back-reading { display: grid; gap: var(--sp-12); }
+.waka-back-reading-line { margin: 0; color: var(--moon-warm); font-size: var(--t-reading); line-height: 1.45; text-wrap: balance; }
+.waka-back-reading-line--arriving .jar-bubble-ph { animation: jar-bubble-focus var(--dur-focus) var(--ease-settle) backwards; animation-delay: calc(180ms + var(--ph, 0) * var(--dur-stagger)); }
+.waka-week-ask { all: unset; box-sizing: border-box; justify-self: center; min-height: var(--sp-48); padding-inline: var(--sp-24); display: inline-flex; align-items: center; border-radius: var(--sp-24); background: var(--waka-raised); color: var(--ink); cursor: pointer; }
+.waka-week-ask:focus-visible { text-shadow: var(--glow-lit); }
+.waka-back-reading-row { display: flex; flex-wrap: wrap; gap: 0 var(--sp-20); }
+.waka-back-act { all: unset; min-height: var(--sp-44); display: inline-flex; align-items: center; cursor: pointer; color: var(--ink-soft); font-size: var(--t-body); }
+.waka-back-act:focus-visible { color: var(--ink); text-shadow: var(--glow-quiet); }
+/* Only where a pointer hovers: a phone keeps `:hover` on the last tap (Law 4). */
+@media (hover: hover) {
+  .waka-back-act:hover, .waka-moment-note-act:hover, .waka-phone-week-pick:hover, .waka-week-tool:hover { color: var(--ink); text-shadow: var(--glow-quiet); }
+}
+.waka-moment-note-act:focus-visible, .waka-phone-week-pick:focus-visible, .waka-phone-week-moment:focus-visible { text-shadow: var(--glow-lit); }
+/* The week's reading (plan F2): the saves it rests on, quiet; my answer lit. */
+/* Under a line about them: each save as they kept it, and the talk it came
+   from, so a thread through three talks can be seen to run through three. */
+.waka-back-reading-saves { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-14); }
+.waka-back-reading-saves > li { display: grid; gap: var(--sp-2); color: var(--ink); font-size: var(--t-ui); }
+.waka-back-reading-talk { color: var(--muted); font-size: var(--t-ui); }
+.waka-back-act[aria-pressed="true"] { color: var(--ink); text-shadow: var(--glow-lit); }
+.waka-back-reading-wait { margin: 0; text-align: center; color: var(--muted); font-size: var(--t-ui); }
+.waka-cohort-place { display: grid; gap: var(--sp-40); }
+.waka-cohort-moments { margin: 0; padding: 0; list-style: none; display: grid; }
+.waka-cohort-day { padding-top: var(--sp-16); }
+.waka-cohort-day:first-child { padding-top: 0; }
+.waka-cohort-leave { justify-self: start; color: var(--muted); }
+.waka-cohort-foot { display: grid; justify-items: start; }
+.waka-cohort-foot > .waka-became-part { width: 100%; padding-block: var(--sp-12); }
+.waka-cohort-foot > .waka-became-part > .waka-back-act { justify-self: start; }
+.waka-cohort-foot .waka-who-else { padding-block: var(--sp-6) var(--sp-16); }
+.waka-cohort-foot .waka-who-else[hidden] { display: none; }
+.waka-cohort-moment { all: unset; min-height: var(--sp-44); display: flex; flex-wrap: wrap; align-items: baseline; align-content: center; cursor: pointer; color: var(--ink-soft); }
+.waka-cohort-moment[aria-expanded="true"] { color: var(--ink); text-shadow: var(--glow-quiet); }
+.waka-cohort-opened { display: grid; gap: var(--sp-24); padding-block: var(--sp-8) var(--sp-24); }
+.waka-cohort-saves { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-16); }
+.waka-cohort-save-words { margin: 0; color: var(--ink); }
+.waka-cohort-saver { color: var(--muted); font-size: var(--t-ui); }
+/* The pod's step (plan F5): what to make together; the pod's answer is lit. */
+.waka-cohort-pod-step { display: grid; gap: var(--sp-12); padding-top: var(--sp-12); }
+/* Someone to meet (Phase 9): a name, then two presses; mine is lit. */
+.waka-cohort-meetings { display: flex; flex-direction: column; gap: var(--sp-12); list-style: none; margin: 0; padding: 0; }
+.waka-cohort-meeting .waka-who-else-name { color: var(--moon-warm); font-size: var(--t-reading); }
+.waka-cohort-meeting { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-6) var(--sp-12); }
+.waka-cohort-meet-presses { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 0 var(--sp-20); }
+.waka-cohort-meet-presses [aria-pressed="true"] { color: var(--ink); border-color: currentColor; }
+.waka-week-places { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 var(--sp-24); }
+.waka-week-place { all: unset; min-height: var(--sp-44); display: inline-flex; align-items: center; cursor: pointer; color: var(--muted); font-size: var(--t-body); }
+.waka-week-place:focus-visible { color: var(--ink); text-shadow: var(--glow-lit); }
+.waka-week-place[aria-pressed="true"] { color: var(--ink); text-shadow: var(--glow-lit); }
+/* Something came back and has not been looked at: a small light by its name. */
+.waka-week-place[data-waiting-line]::after { content: ""; width: var(--sp-6); height: var(--sp-6); margin: 0 0 var(--sp-12) var(--sp-4); border-radius: 50%; background: var(--moon-warm); box-shadow: 0 0 var(--sp-8) var(--moon-warm); }
+.waka-console { display: grid; gap: var(--sp-32); max-width: 44rem; margin: 0 auto; padding: var(--sp-32) var(--sp-20) var(--sp-44); font-family: var(--waka-face); }
+.waka-console-title { margin: 0; color: var(--moon-warm); font-size: var(--t-page-title); font-weight: 400; }
+.waka-console .field-input { font-family: inherit; color-scheme: dark; }
+.waka-console-part { display: grid; gap: var(--sp-12); }
+.waka-console-talk { display: grid; gap: var(--sp-6); grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); align-items: center; }
+/* A talk's recording (plan F3): its own full row under the talk, one thing to a line. */
+.waka-console-recording { grid-column: 1 / -1; padding-bottom: var(--sp-12); }
+.waka-console-recording > * { display: block; width: fit-content; max-width: 100%; margin: 0 0 var(--sp-12); overflow-wrap: anywhere; }
+.waka-console-recording > summary { cursor: pointer; }
+.waka-console-recording > .waka-console-yes { display: flex; gap: var(--sp-6); align-items: center; color: var(--ink-soft); font-size: var(--t-ui); }
+.waka-console-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-12); }
+.waka-console-row { display: flex; flex-wrap: wrap; gap: var(--sp-12); align-items: baseline; }
+.waka-console-pod { display: grid; gap: var(--sp-12); padding-bottom: var(--sp-16); border-bottom: 1px solid var(--line); }
+.waka-console-counts { margin: 0; display: grid; gap: var(--sp-6) var(--sp-32); grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); }
+.waka-console-counts > div { display: flex; justify-content: space-between; gap: var(--sp-12); color: var(--ink-soft); font-size: var(--t-body); }
+.waka-console-counts dd { margin: 0; color: var(--ink); }
+.waka-console-why { display: grid; gap: var(--sp-6); }
+.waka-console-why [data-why-words] { display: flex; flex-wrap: wrap; gap: var(--sp-6) var(--sp-12); margin: 0; color: var(--ink); }
 .waka-became-theme--emerging { opacity: 0.72; }
 
 .waka-over-retry,
@@ -7517,6 +7663,11 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 @media (max-height: 500px) {
   .jar-char-bubble--reading .waka-reading-preview .jar-char-bubble-reading { max-height: 30dvh; }
 }
+/* Pressed, the whole line: the same bubble, as tall as its words. */
+.waka-reading-whole { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; padding: calc(var(--sp-24) + env(safe-area-inset-top)) var(--sp-24) var(--sp-24); background: color-mix(in srgb, var(--bg) 72%, transparent); animation: waka-soft-in var(--dur-fade) var(--ease-settle) backwards; }
+.waka-reading-whole > .waka-reading-whole-bubble { position: relative; box-sizing: border-box; display: flex; flex-direction: column; width: min(24rem, 100%); max-height: 100%; }
+.waka-reading-whole-words { margin: 0; min-height: 0; padding: var(--sp-24) var(--sp-24) var(--sp-18); overflow-y: auto; overscroll-behavior: contain; outline: none; color: var(--waka-on-light); font-family: var(--waka-face); font-size: var(--bubble-text); text-align: center; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .waka-reading-whole { animation: none; } }
 /* The read in full is a page now (2026-11-12); this only holds it. */
 .waka-reading-sheet { position: fixed; inset: 0; z-index: 120; display: grid; place-items: stretch; padding: 0; background: none; }
 .waka-reading-full { display: flex; flex-direction: column; width: min(36rem, 100%); max-height: 100%; overflow: hidden; padding: var(--sp-24); border: 1px solid var(--line); border-radius: var(--sp-24); background: var(--paper); color: var(--ink); font-family: var(--waka-face); }

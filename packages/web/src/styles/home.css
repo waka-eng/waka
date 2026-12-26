@@ -1129,8 +1129,9 @@
    Keep long lists and open evidence inside the sky's available viewport. */
 .jar-principles-list {
   list-style: none;
-  margin: 0;
-  padding: var(--sp-8) var(--sp-12) var(--sp-12) var(--sp-2);
+  /* room for the cards' shade, which the scroller would cut */
+  margin: 0 calc(-1 * var(--sp-16));
+  padding: var(--sp-8) var(--sp-16) var(--sp-24);
   /* TALLER, AND SAYING WHEN THERE IS MORE (design audit, 2026-12-07): at
      48dvh the list stopped on a whole third card with the screen's lower
      third empty beneath it, so nine more principles read as none. It runs
@@ -1146,46 +1147,32 @@
   -webkit-mask-image: linear-gradient(to bottom, black calc(100% - var(--sp-48)), transparent);
   mask-image: linear-gradient(to bottom, black calc(100% - var(--sp-48)), transparent);
 }
+/* The Principles page's own cards, one of them open. It was a rail of dots
+   with lopsided boxes beside it: the same principles in a second design. */
 .jar-principles-list > li {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   margin: 0;
-  padding: var(--sp-20) var(--sp-20) var(--sp-22) var(--sp-40);
-  border-bottom: 1px solid color-mix(in srgb, var(--jar-ink) 10%, transparent);
-  border-radius: 2px 14px 14px 2px;
-  transition: background 180ms var(--ease-settle);
+  padding: var(--sp-16) var(--sp-16) var(--sp-20);
+  border-radius: var(--r-surface-plump);
+  background: var(--mat-card);
+  box-shadow: var(--mat-card-shadow);
 }
-.jar-principles-list--personal > li { padding-top:calc(var(--sp-44) + var(--sp-12)); }
-.jar-principles-list > li + li,
-.jar-principles-list > .jar-values-held + .jar-values-held { margin-top: 0; }
 .jar-principles-list > li::before {
   content: "";
   position: absolute;
-  left: 10px;
-  top: 31px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--jar-ink);
-  opacity: 0.5;
-  box-shadow: 0 0 12px color-mix(in srgb, var(--jar-ink) 24%, transparent);
-}
-.jar-principles-list > li:not(:last-child)::after {
-  content: "";
-  position: absolute;
-  left: 12px;
-  top: 45px;
-  bottom: -18px;
-  width: 1px;
-  background: linear-gradient(var(--jar-faint), transparent);
-  opacity: 0.3;
+  inset: 0;
+  border-radius: inherit;
   pointer-events: none;
+  background: var(--mat-catch-light);
+  box-shadow: var(--mat-rim);
 }
-.jar-principles-list > li:first-child::before { opacity: 0.95; }
-.jar-principles-list > li:hover,
-.jar-principles-list > li:focus-within,
-.jar-principles-list > li[data-expanded="true"] {
-  background: color-mix(in srgb, var(--jar-ink) 4%, transparent);
-}
+.jar-principles-list > li + li,
+.jar-principles-list > .jar-values-held + .jar-values-held { margin-top: var(--sp-12); }
+/* The ones not open stand back; pressing one opens it instead. */
+.jar-principles-list:has(> li[data-expanded="true"]) > li[data-expanded="false"] > .jar-values-value { color: var(--jar-muted); }
 .jar-principles-list .jar-values-value,
 .jar-principles-list .jar-values-held--first .jar-values-value {
   display: block;
@@ -1204,7 +1191,7 @@
 }
 .jar-principles-list .jar-values-sub,
 .jar-principles-list .jar-ask { text-align: left; }
-.jar-principles-list .jar-values-sub { margin-top: var(--sp-12); }
+.jar-principles-list .jar-values-sub { margin-top: 0; }
 .jar-principles-list summary { cursor: pointer; padding: var(--sp-6) 0; }
 .jar-principle-actions {
   display: flex;
@@ -1229,12 +1216,11 @@
   border-left: 1px solid color-mix(in srgb, var(--jar-ink) 18%, transparent);
 }
 .jar-principle-tools {
-  position: absolute;
-  top: var(--sp-8);
-  right: var(--sp-8);
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--sp-2);
+  margin-left: calc(-1 * var(--sp-14));
 }
 .jar-principle-tools button {
   appearance: none;
@@ -1312,7 +1298,7 @@
   line-height: 1.5;
 }
 @media (max-width: 600px) {
-  .jar-principles-list > li { padding-right: var(--sp-10); padding-left: var(--sp-30); }
+  .jar-values-room { width: calc(100vw - var(--sp-32)); }
   .jar-principles-list > li > .jar-values-value {
     max-width: 100%;
   }
@@ -1320,9 +1306,6 @@
      starts ~120px down; at 66dvh it ends above the way back's line on both,
      and the next statement's first line, not only its dot, shows in the fade. */
   .jar-principles-list { max-height: 66dvh; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .jar-principles-list > li { transition: none; }
 }
 /* The layer names itself over the set — the board's TOP OF MIND ruling,
    applied standing in the sky, where the signpost that names the place is
@@ -1350,16 +1333,6 @@
 .jar-values-held--first .jar-values-value {
   font-size: clamp(22px, 2.4vw, 29px);
   text-shadow: 0 0 14px var(--jar-scroll);
-}
-/* A value's state — aspirational, written by hand — is a whisper under the
-   sentence, never a rival to it: the statement is the thing, the state is
-   the smallest true note about it. The voice comes from the label register
-   (the span wears `jar-label`); this only places and dims it. */
-.jar-values-room .jar-poster-away {
-  display: block;
-  margin-top: var(--sp-2);
-  color: var(--jar-faint);
-  text-shadow: none;
 }
 /* A contested value is a light that cannot settle — the same waver the
    grounds carry (#307), one layer up, and the same stillness under

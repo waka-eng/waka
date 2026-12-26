@@ -281,6 +281,22 @@ describe("declaring", () => {
        holds, it just no longer requires silence about an outage. */
     expect(JSON.stringify(body)).not.toMatch(/refus|verdict|reject|not a principle/i);
   });
+
+  it("says the same when there is no model to ask at all, rather than failing", async () => {
+    const provider = mockState.provider;
+    Object.defineProperty(mockState, "provider", { configurable: true, get: () => { throw new Error("no key"); } });
+    try {
+      const res = await createApp().request("/api/principles", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ statement: "Anything at all." }),
+      });
+      expect(res.status).toBe(503);
+      expect(mockState.db.inserted).toHaveLength(0);
+    } finally {
+      Object.defineProperty(mockState, "provider", { configurable: true, writable: true, value: provider });
+    }
+  });
 });
 
 describe("reorder stickiness", () => {

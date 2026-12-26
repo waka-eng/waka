@@ -614,13 +614,44 @@ export interface HunchInput {
   saves: Array<{ id: string; text: string; prompt: string | null; material?: string;
     /** One reason this kind of thing could matter, domain taken out
      * (`save_reactions.why`): a hint toward far pairs, never quotable. */
-    why?: string | null }>;
+    why?: string | null;
+    /** The talk it was saved in; null is their own time (`save-talks.ts`). */
+    talk?: string | null }>;
+  /** Week readings already said to them, newest first, with their answer. */
+  earlier?: Array<{ body: string; answer: 'not_true' | 'knew' | 'new' | null }>;
   /** Earlier hunches the person said Not quite to, with what they said instead. */
   declined: Array<{ body: string; correction: string }>;
   /** Saves among these that one standing signal already holds together: a
    * known link, offered beside the far pairs a hunch may also join. */
   kin?: Array<{ statement: string; saveIds: string[] }>;
 }
+/** THE POD'S STEP (plan F5): the members' cohort saves, each with whose it is. */
+/** One line back about a student's day (`tonight-line.ts`). */
+export interface TonightLineInput {
+  preferredLocale: SupportedLocale;
+  /** Their own saves of that day, newest first, as plain labelled material. */
+  saves: Array<{ id: string; material: string; talk?: string | null }>;
+  /** The check the first line failed, on the one second ask: a code only. */
+  refused?: string;
+}
+export interface TonightLineResult {
+  /** Empty when there is nothing true and specific to say. */
+  line: string;
+  /** One to four words copied exactly from a cited save. */
+  anchor: string;
+  inspirationIds: string[];
+}
+
+export interface PodStepInput {
+  preferredLocale: SupportedLocale;
+  /** The pod's members, by an opaque key (`m1`, `m2`, ...): never a name. */
+  saves: Array<{ id: string; member: string; material: string }>;
+}
+export interface PodStepResult {
+  step: string;
+  inspirationIds: string[];
+}
+
 export interface HunchResult {
   hunch: string;
   inspirationIds: string[];
@@ -735,6 +766,13 @@ export interface ModelProvider {
   askReflectionQuestion(input: ReflectionQuestionInput): Promise<ReflectionQuestionResult>;
   /** Optional so a provider without it simply writes no hunch. */
   writeHunch?(input: HunchInput): Promise<HunchResult>;
+  /** The week's reading over all of a student's week saves (`week-reading.ts`).
+   * Optional: without it the hunch writer is given the whole week instead. */
+  writeWeekReading?(input: HunchInput): Promise<HunchResult>;
+  /** One line about a student's day, or none. Optional: without it no evening is read. */
+  writeTonightLine?(input: TonightLineInput): Promise<TonightLineResult>;
+  /** One small thing a pod makes together (`pod-steps.ts`). Optional: without it no step is written. */
+  writePodStep?(input: PodStepInput): Promise<PodStepResult>;
   /** Optional so a provider without it leaves the bubble at "Saved". */
   reactToSave?(input: SaveReactionInput): Promise<SaveReactionResult>;
   /** Optional so a provider without it leaves a twin unchecked (shadow only). */

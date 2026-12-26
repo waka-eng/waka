@@ -167,6 +167,8 @@ import { ModelConfigurationError } from './model-routing.js';
 import {recordPerformanceStage} from './performance-stages.js';
 import { z } from 'zod';
 import { BackgroundJobHeldError } from './background-job-hold.js';
+import { chargeCohortSpend, cohortSpendHold, type CohortSpendHold } from './cohort-spend.js';
+import { meterModelSpend } from './model-spend-meter.js';
 import { recordOperationalFault } from './operational-fault.js';
 import {QUEUE_RECOVERY_LIMITS,type QueueRecoveryState} from './queue-recovery.js';
 import { loadPendingSignalSupportSources } from './signal-support-state.js';
@@ -191,6 +193,13 @@ import {
 import { isSupportedLocale } from "./locales.js";
 import { loadReflectionQuestionContext } from './reflection-question-context.js';
 import { hasLiveReading, hunchWindowIds, writeHunchForProfile } from './hunches.js';
+import { cohortsAvailable, loadCohortMembership } from './cohorts.js';
+import { momentIsTheirs } from './moment-notes.js';
+import { hearPassage } from './talk-passage.js';
+import { quoteMarks, talkStore, TalkSoundUnavailableError } from './talk-recordings.js';
+import { tonightDue, writeTonightLine } from './tonight-line.js';
+import { writeWeekReading } from './week-reading.js';
+import { writePodSteps } from './pod-steps.js';
 import { writeSaveReaction } from './save-reactions.js';
 import { embeddingEchoes } from './save-echoes.js';
 import { checkTwinRelation, recordWhyTwin } from './save-twins.js';
@@ -323,6 +332,11 @@ export interface BackgroundJobStore {
   claimNext(now: Date, overdueBefore?: Date, canClaim?: () => boolean): Promise<ClaimedBackgroundJob | null>;
   /** What this account has already started since `since`. */
   usageForAccount(accountId: string, since: Date): Promise<AccountModelUsage>;
+  /** Set when a cohort's monthly model ceiling is reached: whose work waits,
+      and until when. Optional so in-memory stores need not model cohorts. */
+  cohortSpendHold?(accountId: string, now: Date): Promise<CohortSpendHold | null>;
+  /** Add what a job cost to its cohort's month. */
+  chargeCohortSpend?(profileId: string, micros: number, now: Date): Promise<void>;
   /** Push this account's due, unstarted work out to `until`. Returns rows moved. */
   deferAccountBacklog(input: DeferAccountBacklogInput): Promise<number>;
   /** Settle a retired room-work head without claiming it. Optional so
@@ -407,7 +421,11 @@ async function enqueueKeyedJob(input: {
     | "derive_review_answer"
     | "generate_hunch"
     | "match_introductions"
-    | "react_to_save";
+    | "react_to_save"
+    | "write_week_reading"
+    | "write_pod_steps"
+    | "write_tonight_line"
+    | "quote_marks";
   payload:
     | EnrichAttachmentPayload
     | DeriveSignalsPayload
@@ -422,6 +440,9 @@ async function enqueueKeyedJob(input: {
     | {answerId:string;sessionId:string;signalIds?:string[]}
     | GenerateHunchPayload
     | { inspirationId: string }
+    | { groupId: string }
+    | { groupId: string; evening: string; due: string }
+    | { momentId: string }
     | { reason: string };
   idempotencyKey: string;
   /** Not before this moment (default now). Used for an introduction's quiet lapse. */
@@ -783,6 +804,39 @@ function upsertProfileHunch(profileId: string, transaction?: Pick<ReturnType<typ
     ...(options.immediate ? { pullEarlier: true } : {}) }, transaction);
 }
 
+/** A student's week reading (goal `the-week-comes-home`, plan F2), asked from
+ * /week. One job per student and cohort: asking again while one waits joins
+ * it. The model call is made by the drain, where the budget counts it. */
+export async function enqueueWeekReading(profileId: string, groupId: string,
+  transaction?: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> {
+  return enqueueKeyedJob({ profileId, type: "write_week_reading", payload: { groupId },
+    idempotencyKey: `write_week_reading:${profileId}:${groupId}`, maxAttempts: 1 }, transaction);
+}
+
+/** The pods' steps (plan F5), asked by the organizer: one job per cohort;
+ * asking again while it waits joins it. Queued under the organizer's
+ * profile, whose budget counts the calls. */
+export async function enqueuePodSteps(organizerProfileId: string, groupId: string,
+  transaction?: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> {
+  return enqueueKeyedJob({ profileId: organizerProfileId, type: "write_pod_steps", payload: { groupId },
+    idempotencyKey: `write_pod_steps:${groupId}`, maxAttempts: 1 }, transaction);
+}
+
+/** Tonight's line (plan F1), asked for by a save: one job an evening, due at
+ * that evening where the cohort is, however many saves ask. */
+export async function enqueueTonightLine(profileId: string, savedAt = new Date()): Promise<void> {
+  for (const { groupId, evening, due } of await tonightDue(getDb(), profileId, savedAt)) {
+    await enqueueKeyedJob({ profileId, type: "write_tonight_line", payload: { groupId, evening, due: due.toISOString() },
+      idempotencyKey: `write_tonight_line:${profileId}:${groupId}:${evening}`, runAfter: due, maxAttempts: 1 });
+  }
+}
+
+/** The speaker's words for one student's marks under one talk (plan F3): when
+ * the recording lands, and for a mark that reaches us after it. */
+export async function enqueueMarkQuotes(profileId: string, momentId: string): Promise<void> {
+  await enqueueKeyedJob({ profileId, type: "quote_marks", payload: { momentId }, idempotencyKey: `quote_marks:${profileId}:${momentId}`, maxAttempts: 3 });
+}
+
 /** A hunch after a save, while the profile has no reading yet (insight goal,
  * phase 3): the profile's one job. */
 export async function enqueueHunchAfterSave(profileId: string,
@@ -1083,6 +1137,9 @@ async function scheduleNextPendingBackgroundJobDrain(): Promise<void> {
  */
 const MAX_BUDGET_DEFERRALS_PER_DRAIN = 25;
 
+/** Due this long before anyone took it is a queue falling behind (task H3). */
+const QUEUE_LATE_MS = 10 * 60 * 1_000;
+
 export async function drainBackgroundJobs(
   options: DrainBackgroundJobsOptions = {},
 ): Promise<DrainBackgroundJobsResult> {
@@ -1102,6 +1159,7 @@ export async function drainBackgroundJobs(
   };
 
   let deferrals = 0;
+  let saidLate = false;
   let processed = 0;
   const stopForDeadline = () => {
     if (!options.canClaim || options.canClaim()) return false;
@@ -1170,6 +1228,16 @@ export async function drainBackgroundJobs(
         });
         continue;
       }
+      /* The cohort's month (task H2). The save behind this work is already
+         kept; at the ceiling only the model's part of it waits. */
+      const hold = await store.cohortSpendHold?.(head.accountId, now);
+      if (hold) {
+        if (deferrals >= MAX_BUDGET_DEFERRALS_PER_DRAIN) break;
+        deferrals += 1;
+        for (const accountId of hold.accountIds) result.deferred += await store.deferAccountBacklog({ accountId, until: hold.until, now });
+        console.log("[background-jobs] cohort model ceiling reached; deferred", { accounts: hold.accountIds.length, retryAfter: hold.until.toISOString() });
+        continue;
+      }
     }
 
     if (stopForDeadline()) break;
@@ -1180,12 +1248,19 @@ export async function drainBackgroundJobs(
     }
     processed += 1;
     result.claimed += 1;
+    /* Work that was due long ago is only now being taken: said once a drain. */
+    if (!head.reclaimed && !saidLate && now.getTime() - coerceDate(job.runAfter).getTime() > QUEUE_LATE_MS) {
+      saidLate = true;
+      recordOperationalFault('queue_late');
+    }
 
     let processorEntered = false;
     try {
       await options.onClaimed?.(job);
       processorEntered = true;
-      const completion = await (options.processor ?? processBackgroundJob)(job);
+      const completion = await meterModelSpend(() => (options.processor ?? processBackgroundJob)(job),
+        /* never the job's problem: a charge that fails is an operator's */
+        async (micros) => { try { await store.chargeCohortSpend?.(job.profileId, micros, clock()); } catch { recordOperationalFault('maintenance'); } });
       if (await store.markSucceeded(job, completion ?? null)) result.succeeded += 1;
     } catch (err) {
       const recovered = job.terminalRecoveryVersion === job.requestVersion.toString();
@@ -1408,6 +1483,43 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       const provider = await getDefaultModelProvider();
       await writeHunchForProfile(getDb(), provider, { profileId: job.profileId,
         beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
+      return;
+    }
+    case "write_week_reading": {
+      const groupId = readString(job.payload, "groupId");
+      if (!groupId) return dropPoisonPayload(job);
+      /* The flag and the seat are read again here: a job queued before the
+         flag went off, or before the student left, makes no call. */
+      if (!cohortsAvailable()) return;
+      const seat = await loadCohortMembership(getDb(), groupId, job.profileId);
+      if (!seat || seat.role === "owner") return;
+      await writeWeekReading(getDb(), await getDefaultModelProvider(), { profileId: job.profileId, groupId });
+      return;
+    }
+    case "write_tonight_line": {
+      const groupId = readString(job.payload, "groupId"), evening = readString(job.payload, "evening"), due = readString(job.payload, "due");
+      if (!groupId || !evening || !due) return dropPoisonPayload(job);
+      /* Still the flag, and still this cohort's student, when it runs. */
+      if (!cohortsAvailable()) return;
+      if ((await loadCohortMembership(getDb(), groupId, job.profileId))?.role !== "member") return;
+      await writeTonightLine(getDb(), await getDefaultModelProvider(), { profileId: job.profileId, groupId, evening, due: new Date(due) });
+      return;
+    }
+    case "quote_marks": {
+      const momentId = readString(job.payload, "momentId");
+      if (!momentId) return dropPoisonPayload(job);
+      if (!cohortsAvailable() || !await momentIsTheirs(getDb(), job.profileId, momentId)) return;
+      await quoteMarks(getDb(), { store: talkStore, hear: hearPassage }, { profileId: job.profileId, momentId });
+      return;
+    }
+    case "write_pod_steps": {
+      const groupId = readString(job.payload, "groupId");
+      if (!groupId) return dropPoisonPayload(job);
+      /* Still the flag, and still this cohort's organizer, when it runs. */
+      if (!cohortsAvailable()) return;
+      const seat = await loadCohortMembership(getDb(), groupId, job.profileId);
+      if (seat?.role !== "owner") return;
+      await writePodSteps(getDb(), await getDefaultModelProvider(), groupId);
       return;
     }
     case "react_to_save": {
@@ -2479,6 +2591,8 @@ export const postgresBackgroundJobStore: BackgroundJobStore = {
   headOfQueue: readBackgroundJobQueueHead,
   claimNext: claimNextBackgroundJob,
   usageForAccount: readAccountModelUsage,
+  cohortSpendHold: (accountId, now) => cohortSpendHold(getDb(), accountId, now),
+  chargeCohortSpend: (profileId, micros, now) => chargeCohortSpend(getDb(), profileId, micros, now),
   deferAccountBacklog: deferAccountBacklogForBudget,
   settleRetiredGroupWork: settleRetiredGroupWorkInPlace,
   markSucceeded: markJobSucceeded,
@@ -2580,7 +2694,7 @@ function failureDisposition(error: unknown, budgetSpent: boolean): 'retryable' |
   const state = databaseSqlState(error);
   if (state && ['40001', '40P01', '55P03'].includes(state)) return bounded;
   if (state && /^(22|23|42)/.test(state)) return 'permanent';
-  if (error instanceof MalformedModelOutputError || error instanceof TopOfMindPublicationError
+  if (error instanceof TalkSoundUnavailableError || error instanceof MalformedModelOutputError || error instanceof TopOfMindPublicationError
     || (error instanceof ModelDidNotAnswerError && !error.cause)) return bounded;
   // An untyped error cannot prove where it occurred relative to paid work.
   return 'ambiguous';

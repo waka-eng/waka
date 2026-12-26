@@ -37,6 +37,9 @@
  *      behaviour rather than retired behaviour. Setting the state up now
  *      means seeding `groups`/`group_members` in SQL, which belongs beside
  *      the erasure code rather than in a browser harness.
+ *      (`/api/groups` is back since 2026-12-23 for cohorts only; erasure of a
+ *      cohort member is proven by `pnpm e2e:groups` and
+ *      `packages/api/src/routes/cohorts.db.test.ts`.)
  *
  *   5. **Nothing of theirs survives anywhere the others can see.** The
  *      strongest form of the whole contract, and the one worth testing by

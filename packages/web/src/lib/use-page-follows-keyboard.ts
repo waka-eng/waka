@@ -16,17 +16,30 @@ import { useLayoutEffect, useRef, type RefObject } from 'react';
  * stand on one rule; `onUpdate` is the panel's own follow-up (its height
  * variables and its pin to the latest message).
  */
+/** HOW TALL THE PAGE IS WITH NO KEYBOARD. Safari keeps `innerHeight` at that
+    while its keyboard is up; Chrome on an iPhone shrinks `innerHeight` WITH
+    the keyboard while a fixed page keeps its full height, so the difference
+    read 0 and the bar stayed under the keys (founder's phone, 2026-12-26:
+    "what im typing is not visible"). So the tallest height seen at this width
+    counts too; turning the phone starts it again. */
+let tallest = { width: 0, height: 0 };
+function fullHeight(viewport: VisualViewport): number {
+  const seen = Math.max(window.innerHeight, document.documentElement.clientHeight, viewport.height);
+  tallest = tallest.width === window.innerWidth ? { width: tallest.width, height: Math.max(tallest.height, seen) } : { width: window.innerWidth, height: seen };
+  return tallest.height;
+}
+
 /** A KEYBOARD, NOT A PINCH. Pinch-zoom shrinks the visual viewport too (a
     page pinned to a zoomed viewport would fight the zoom; review): a
     keyboard leaves `scale` at 1, takes over 120px and has a field in focus
     to type into. Shared with `DialogSurface` (a writing sheet's bar). */
 export function keyboardUp(viewport: VisualViewport): boolean {
   const active = document.activeElement;
-  return Math.abs((viewport.scale ?? 1) - 1) < 0.01 && window.innerHeight - viewport.height > 120 &&
+  return Math.abs((viewport.scale ?? 1) - 1) < 0.01 && fullHeight(viewport) - viewport.height > 120 &&
     active instanceof HTMLElement && (active.isContentEditable || /^(TEXTAREA|INPUT|SELECT)$/.test(active.tagName));
 }
 
-export function usePageFollowsKeyboard(inside: RefObject<HTMLElement | null>, onUpdate?: (viewport: VisualViewport) => void): void {
+export function usePageFollowsKeyboard(inside: RefObject<HTMLElement | null>, onUpdate?: (viewport: VisualViewport) => void, /** false until the page is drawn; the week draws nothing while it asks for the seat */ drawn = true): void {
   const follow = useRef(onUpdate); follow.current = onUpdate;
   useLayoutEffect(() => {
     const viewport = window.visualViewport, node = inside.current;
@@ -55,5 +68,5 @@ export function usePageFollowsKeyboard(inside: RefObject<HTMLElement | null>, on
       document.removeEventListener('focusin', focus); document.removeEventListener('focusout', focus);
       release();
     };
-  }, [inside]);
+  }, [inside, drawn]);
 }

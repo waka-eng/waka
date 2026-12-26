@@ -927,7 +927,7 @@ immaterial, and the writer never narrates dates.
 perceptive friend naming the shape across the saves that the person has not
 put into words), then the six things a reading that lands does (specific,
 surprising, connective, tension or change, evidenced, confident), then the
-voice: each entry at most about 50 words; the lead names what the saves share
+voice: the lead one or two short sentences of at most about 30 words, opening on the person (it is said in a bubble on a phone; founder, 2026-12-26: "so complex and not wow"), every other entry at most about 50 words; the lead names what the saves share
 and what it might mean, and a shape line of twelve words or fewer is
 optional; the opening varies (never a bare list of three things as a habit);
 no stock phrases ("These saves suggest", "taking shape", "is moving from X to
@@ -1275,6 +1275,11 @@ source/statement reassessment and potentially contaminated legacy context still
 need separate handling; these projections do not certify that work complete.
 
 ### 5. The group's top of mind — retired
+
+Cohorts (goal `the-week-comes-home`) do not revive it. Nothing writes on a
+cohort's behalf: the cohort agents (tonight's line, the week, the pod line,
+the step) each read one student's own saves, or members' cohort-visible saves
+only, and propose to a person. They will be documented here when they land.
 
 Rooms left the product on 2026-10-15 and their engine on 2026-10-17
 (phase 1 of the retirement: code only, no migration). `refreshTopOfMindForGroup`,
@@ -2219,6 +2224,30 @@ are deterministic application rules, not separate LLM calls. Current vector rows
 | `MAX_TOP_OF_MIND_ENTRIES` | 7 | Entries one artifact may hold |
 | `MAX_TOP_OF_MIND_JUDGE_CANDIDATES` | 4 | Most lead entries one reading-judge call scores |
 | `MAX_HUNCH_SAVES` | 10 | Newest rendered saves one hunch reads |
+| `MAX_POD_STEP_SAVES` | 30 | Cohort saves one pod's step reads, the pod's members' only (plan F5); written by the `write_pod_steps` job, never in a request |
+| `MAX_TONIGHT_LINE_SAVES` | 12 | The day's saves tonight's line reads (goal `the-week-comes-home`, plan F1); written by the `write_tonight_line` job, never in a request |
+| `MAX_WEEK_READING_SAVES` | 24 | Week saves one week reading reads (goal `the-week-comes-home`, plan F2); written by the `write_week_reading` job, never in a request |
+
+**Right after a save (2026-12-26).** Of the eight earlier saves the line may
+notice, up to three may be older than the newest eight because they sit nearest
+by meaning (`lib/save-reactions.ts`, no extra call). What a save is
+close to is at most three earlier ones: those its line cited, then the nearest
+by stored vectors (`lib/save-close.ts`, no model); the app shows the first. A first week reading is offered from the third
+save; later ones only when three saves are new and half a day has passed
+(`weekReadingOffered`, `lib/week-reading.ts`). It is written only when pressed.
+
+**How a week reading is chosen (2026-12-25).** Each save goes to the writer
+with the talk it was saved in, or "their own time" (`save-talks.ts`: the note
+it was marked in, else where it was placed, else the talk on at that minute).
+A week with more saves than one reading holds is read from every talk, not
+from its last day (`acrossTalks`). One call offers up to three lines from
+different angles; code drops any that rest on one save, say a save over
+again, or name something no save holds, then keeps the line whose words show
+in the most separate places, and between equals the one whose saves share the
+fewest words (`week-line-choice.ts`). The last three readings go with their
+answers, so one called not true is not said again and one already known is
+gone past. The saves are shown under the line with their talks. Not yet run
+on a live model.
 
 Generation remains schema-constrained JSON. All user-originated text and
 enrichment output is delimiter-fenced, and the system instructions pin the
@@ -2231,6 +2260,7 @@ model against treating it as instructions.
 | `MODEL_BUDGET_WINDOW_MS` | 3600000 | The sliding window every count is taken over (1 hour) |
 | `MODEL_BUDGET_JOBS_PER_ACCOUNT` | 60 | Job **starts** one account may take per window — see below for what a start is, and is not |
 | `MODEL_BUDGET_RELEASE_MARGIN_MS` | 1000 | Nudge past the start that frees a slot, so a wake-up cannot re-read the same boundary |
+| `COHORT_SPEND_RECHECK_MS` | 3600000 | At a cohort's or a student's monthly ceiling, how long model jobs wait before the queue looks again (1 hour). The ceilings are `COHORT_MODEL_CEILING_USD` in the same file, only with `WAKA_COHORTS=1`; saves are always kept |
 
 One API key serves every account, so the queue's throughput *is* the key's
 spend. Before claiming anything, the drain reads which account owns the head

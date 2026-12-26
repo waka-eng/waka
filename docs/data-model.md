@@ -223,6 +223,14 @@ is enforced twice, deliberately: a positive route allowlist at the
 of the access matrix underneath — a standing credential in a config file
 on disk must not be the account's admin, however it is presented.
 
+A third capability, `share` (goal `the-week-comes-home`, plan G2, 2026-12-24),
+is narrower than both: a `waka_share_` + 48-hex key held by the phone's share
+sheet reaches `POST /api/share-door` and nothing else. It sends one picture or
+some words in as a private save of its holder, and puts that one save in the
+holder's cohort only when that request says so. It reads nothing. The existing
+kinds were deliberately not widened: a key in an MCP config file must not gain
+the power to show classmates a save. It can be made only while cohorts are on.
+
 A keeper key can identify and verify its own binding through
 `GET /api/auth/me`, `GET /api/profiles` (self only) and
 `POST /api/auth/cli/verify` (matching profile only). These exact endpoints
@@ -948,6 +956,19 @@ agent's relayed excerpt, an agent's own observation.
   kept, was a thinner room than the product wanted. The gate is per capture
   and never inferred.
 
+  **Cohorts do not ride on `visibility` (goal `the-week-comes-home`,
+  2026-12-23).** Rooms are gone, so `public` is now read by nothing that
+  crosses an account: the `/@handle` page never shows inspirations, and only
+  the embedding indexer still builds a `public`-scope copy. Reusing it for a
+  cohort would put every save a person marked `public` in the room era into
+  any cohort they later join, without a fresh choice. So a save enters a
+  cohort only through its own row, `group_inspirations (group_id,
+  inspiration_id, profile_id, group_moment_id)`, written per save by its
+  owner, with composite foreign keys so the row can name only an inspiration
+  of its own profile and a moment of its own group. Members of that group see
+  it with the saver's name; nobody else does; leaving the group or erasing
+  the account removes the rows. `visibility` is left as it is.
+
   What is still absolute: **evidence never crosses**. A signal's evidence
   names the exact spans of the memories behind it, and sharing a statement
   has never shipped its grounds. A consequence worth knowing: a shared
@@ -1586,10 +1607,11 @@ words on arrival.)
 
 ## Sharing and privacy, summarized
 
-1. Inspirations: private by default; `public` per capture by explicit
-   choice, and then visible only in the rooms that account belongs to.
-   Never world-readable. Evidence never crosses, whatever the capture's
-   visibility says.
+1. Inspirations: private by default. Shown to the members of a group only
+   when the owner put that one save in that group (`group_inspirations`,
+   per save, never automatic). The room-era `public` flag is not read for
+   this. Never world-readable. Evidence never crosses, whatever group a
+   capture is in.
 2. Signals: private by default; shared per group by explicit choice; the
    shared surface is the distilled statement, not the evidence.
 3. A profile's top of mind: account-private, unless the owner enables the
@@ -1597,7 +1619,21 @@ words on arrival.)
 4. Group top of mind: visible to members; entries may attribute
    contributing members' shared signals.
 5. Group membership is between **human profiles** for now; agent profiles
-   do not join walls (revisit if a use case appears).
+   do not join walls (revisit if a use case appears). Agents, MCP sessions
+   and keeper keys are refused on every group route.
+6. A talk's **notes** (`notes`) never leave their profile and are never read
+   by derivation, matching embeddings or any model prompt; only a **marked
+   line** (`inspiration_note_origins`), which is an inspiration, can be put
+   in a group.
+7. A talk's **recording** (`talk_recordings`, `talk_passages`, plan F3) is the
+   program's, sent by the organizer with the speaker's yes. The speaker's words
+   for a mark sit on the mark's origin row (`quote`, `quote_ko`): read only by the
+   student who marked it, never by a classmate, the organizer or the layers above,
+   and never as the student's own words. The sound is deleted after seven days;
+   taking the recording down deletes every quote made from it.
+8. Anything an agent shows to another person (a pod's line, who else kept
+   this) carries a `decision_trace` proving every input was visible to that
+   person.
 6. Principles: account-private, **not shareable** in v1 — the group wall
    stays signals-only. Served outward only as the canonical machine
    rendering, under the profile's own credential, per the matrix.

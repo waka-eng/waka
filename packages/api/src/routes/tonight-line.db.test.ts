@@ -1,0 +1,244 @@
+/**
+ * TONIGHT'S LINE (goal `the-week-comes-home`, plan F1).
+ *
+ * A save during the week asks for that evening's line, once an evening, nine
+ * at night where the cohort is; a save at eleven belongs to the next evening;
+ * a save outside the week, or by the organizer, asks for nothing. The writer
+ * reads the student's own saves of that day and nobody else's, checked on
+ * what it was given AND on the SQL. A line that fails a check is asked for
+ * once more, then the evening is silent. Every row carries a trace of ids and
+ * codes and no words. Another student can neither read nor answer it.
+ *
+ * AND WHAT QUOTES A SAVE GOES WITH IT (migration 0122): deleting a save takes
+ * the line, the week's reading and the pod's step that quote it; taking it out
+ * of the cohort takes the pod's step.
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6): `getDb` returns this file's database
+ * (the queue reads it itself) and `getDefaultModelProvider` returns a
+ * recording writer, so no model is called and the test reads exactly what the
+ * writer was given. Sessions are injected through `authMiddleware`. The
+ * database, routes and queue are real. Words mix Korean and English.
+ */
+import { Hono } from 'hono';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+
+import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
+const state = vi.hoisted(() => ({ db: null as unknown, provider: null as unknown }));
+vi.mock('../lib/db.js', () => ({ getDb: () => state.db }));
+vi.mock('../lib/model-provider.js', async (original) => ({ ...await original<object>(), getDefaultModelProvider: async () => state.provider }));
+import type { AuthEnv } from '../lib/middleware.js';
+import type { TonightLineInput, TonightLineResult } from '../lib/model-provider.js';
+import { drainBackgroundJobs } from '../lib/queue.js';
+import { tonightDue, writeTonightLine } from '../lib/tonight-line.js';
+import { createCohortRoutes } from './cohorts.js';
+import { createInspirationsRoutes } from './inspirations.js';
+
+let t: TestDatabase, seq = 0;
+const given: TonightLineInput[] = [];
+let answers: Array<(input: TonightLineInput) => TonightLineResult> = [];
+const provider = { name: 'recording', writeTonightLine: async (input: TonightLineInput) => {
+  given.push(input);
+  const next = answers.shift();
+  if (!next) throw new Error('no answer');
+  return next(input);
+} };
+beforeAll(async () => { t = await createTestDatabase(); state.db = t.db; state.provider = provider; });
+beforeEach(async () => { await t.truncateAll(); given.length = 0; answers = []; vi.stubEnv('WAKA_COHORTS', '1'); vi.stubEnv('WAKA_BACKGROUND_JOB_AUTODRAIN', '0'); });
+afterEach(() => vi.unstubAllEnvs());
+afterAll(async () => { await t.cleanup(); });
+
+interface Person { profileId: string; accountId: string }
+async function person(): Promise<Person> {
+  seq += 1;
+  const [account] = await t.sql`INSERT INTO accounts (email) VALUES (${`tonight-${seq}@example.test`}) RETURNING id`;
+  const [profile] = await t.sql`INSERT INTO profiles (account_id, type, name, preferred_locale) VALUES (${account!.id}, 'human', ${`학생 ${seq}`}, 'ko-KR') RETURNING id`;
+  return { profileId: profile!.id as string, accountId: account!.id as string };
+}
+/** A week of talks, Seoul time, January 18 to 24. */
+async function week(...students: Person[]): Promise<string> {
+  seq += 1;
+  const [group] = await t.sql`INSERT INTO groups (name, kind, join_code, timezone) VALUES ('2027 서울', 'cohort', ${`t-${seq}`}, 'Asia/Seoul') RETURNING id`;
+  await t.sql`INSERT INTO group_moments (group_id, title, starts_at, ends_at) VALUES
+    (${group!.id}, '첫 talk', '2027-01-18T10:00:00+09:00', '2027-01-18T11:00:00+09:00'), (${group!.id}, '마지막 talk', '2027-01-24T15:00:00+09:00', '2027-01-24T16:00:00+09:00')`;
+  for (const one of students) await t.sql`INSERT INTO group_members (group_id, profile_id) VALUES (${group!.id}, ${one.profileId})`;
+  return group!.id as string;
+}
+async function save(who: Person, text: string, at: string): Promise<string> {
+  const [row] = await t.sql`INSERT INTO inspirations (profile_id, text, kind, source, created_at) VALUES (${who.profileId}, ${text}, 'note', 'app', ${at}) RETURNING id`;
+  return row!.id as string;
+}
+const app = (who: Person) => {
+  const authMiddleware = async (c: { set: (key: 'session', value: never) => void }, next: () => Promise<void>) => {
+    c.set('session', { sessionId: 's', account: { id: who.accountId, email: 'x@example.test' },
+      profile: { id: who.profileId, accountId: who.accountId, type: 'human', name: 'x', preferredLocale: 'ko-KR' } } as never);
+    await next();
+  };
+  const getDatabase = () => t.db as never;
+  return new Hono<AuthEnv>().route('/groups', createCohortRoutes({ getDatabase, authMiddleware: authMiddleware as never }))
+    .route('/saves', createInspirationsRoutes({ getDatabase, authMiddleware: authMiddleware as never }));
+};
+const send = (who: Person, method: string, path: string, body?: unknown) => app(who).request(path, { method, headers: { 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
+const EVENING = { evening: '2027-01-20', due: new Date('2027-01-20T21:00:00+09:00') };
+const evening = (who: Person, groupId: string, over: Partial<Parameters<typeof writeTonightLine>[2]> = {}) =>
+  writeTonightLine(t.db as never, provider, { profileId: who.profileId, groupId, ...EVENING, now: EVENING.due, ...over });
+const TWO = ['당도계 숫자를 매일 밭에서 적는다', 'a farmer asked why 당도계 matters at all'];
+const good = (input: TonightLineInput): TonightLineResult => ({ line: '오늘은 당도계 얘기에 두 번 멈췄어요', anchor: '당도계', inspirationIds: input.saves.map((s) => s.id) });
+
+it('an evening is nine at night in Seoul: later belongs to the next, and only in the week', async () => {
+  const kim = await person(), group = await week(kim);
+  const at = async (time: string) => (await tonightDue(t.db as never, kim.profileId, new Date(time))).map((row) => [row.groupId, row.evening, row.due.toISOString()]);
+  expect(await at('2027-01-20T20:59:00+09:00')).toEqual([[group, '2027-01-20', '2027-01-20T12:00:00.000Z']]);
+  expect(await at('2027-01-20T21:00:00+09:00')).toEqual([[group, '2027-01-21', '2027-01-21T12:00:00.000Z']]);
+  expect(await at('2027-01-17T20:00:00+09:00')).toEqual([]);
+  expect(await at('2027-01-17T23:00:00+09:00')).toEqual([[group, '2027-01-18', '2027-01-18T12:00:00.000Z']]);
+  expect(await at('2027-01-24T22:00:00+09:00')).toEqual([]);
+  await t.sql`UPDATE group_members SET role = 'owner' WHERE profile_id = ${kim.profileId}`;
+  expect(await at('2027-01-20T12:00:00+09:00')).toEqual([]);
+});
+
+it('saves through the app ask once an evening, and the queue writes it; the flag off asks nothing', async () => {
+  const kim = await person(), group = await week(kim);
+  await t.sql`UPDATE group_moments SET starts_at = now() - interval '1 day', ends_at = now() + interval '2 days' WHERE group_id = ${group}`;
+  vi.stubEnv('WAKA_COHORTS', '0');
+  expect((await send(kim, 'POST', '/saves', { text: '깃발 꺼짐' })).status).toBe(201);
+  const jobs = () => t.sql`SELECT id, run_after, payload FROM background_jobs WHERE type = 'write_tonight_line'`;
+  expect(await jobs()).toHaveLength(0);
+  vi.stubEnv('WAKA_COHORTS', '1');
+  for (const text of TWO) expect((await send(kim, 'POST', '/saves', { text })).status).toBe(201);
+  const [job, ...more] = await jobs();
+  expect(more).toHaveLength(0);
+  expect(new Date(job!.run_after as string).getTime()).toBeGreaterThan(Date.now());
+  /* the evening arrives: the same day, moved to end now */
+  await t.sql`DELETE FROM background_jobs WHERE type <> 'write_tonight_line'`;
+  await t.sql`UPDATE background_jobs SET run_after = now() - interval '1 second', payload = payload || ${JSON.stringify({ due: new Date(Date.now() + 1_000).toISOString() })}::text::jsonb WHERE id = ${job!.id}`;
+  answers = [(input) => ({ ...good(input), inspirationIds: input.saves.slice(0, 2).map((s) => s.id) })];
+  await drainBackgroundJobs({ limit: 5 });
+  const seen = await (await send(kim, 'GET', `/groups/${group}/tonight`)).json() as { line: { body: string } };
+  expect(seen.line.body).toBe('오늘은 당도계 얘기에 두 번 멈췄어요');
+});
+
+it('reads the student\'s own day and nobody else\'s, in what the writer is given and in the SQL', async () => {
+  const kim = await person(), lee = await person(), group = await week(kim, lee);
+  await save(kim, TWO[0]!, '2027-01-20T10:00:00+09:00');
+  await save(kim, TWO[1]!, '2027-01-19T21:30:00+09:00');
+  await save(kim, '어제 낮의 저장', '2027-01-19T12:00:00+09:00');
+  const theirs = await save(lee, '이서의 비밀 양조장', '2027-01-20T11:00:00+09:00');
+  await t.sql`INSERT INTO group_inspirations (group_id, inspiration_id, profile_id) VALUES (${group}, ${theirs}, ${lee.profileId})`;
+  answers = [good];
+  const statements: Array<{ text: string; params: unknown[] }> = [];
+  const session = (t.db as unknown as { session: { prepareQuery: (query: { sql: string; params: unknown[] }, ...rest: unknown[]) => unknown } }).session;
+  const spy = vi.spyOn(session, 'prepareQuery');
+  expect(await evening(kim, group)).toBe('written');
+  for (const [query] of spy.mock.calls) statements.push({ text: query.sql, params: query.params });
+  spy.mockRestore();
+  expect(given).toHaveLength(1);
+  expect(given[0]!.saves.map((s) => s.material).join('\n')).toContain(TWO[0]);
+  expect(given[0]!.saves).toHaveLength(2);
+  expect(JSON.stringify(given)).not.toMatch(/양조장|어제 낮/);
+  const reads = statements.filter((s) => /from "(?:inspirations|attachments|reflections)"/i.test(s.text));
+  expect(reads.length).toBeGreaterThan(0);
+  for (const read of reads) { expect(read.text).toContain('"profile_id" = '); expect(read.params).toContain(kim.profileId); expect(read.params).not.toContain(lee.profileId); }
+  expect(statements.some((s) => /group_inspirations/.test(s.text))).toBe(false);
+
+  /* and the other student cannot reach it */
+  const mine = (await (await send(kim, 'GET', `/groups/${group}/tonight`)).json() as { line: { id: string; saves: unknown[] } }).line;
+  expect(mine.saves).toHaveLength(2);
+  expect(await (await send(lee, 'GET', `/groups/${group}/tonight`)).json()).toEqual({ line: null });
+  expect((await send(lee, 'PUT', `/groups/${group}/tonight/${mine.id}/answer`, { verdict: 'true' })).status).toBe(404);
+  expect((await send(await person(), 'GET', `/groups/${group}/tonight`)).status).toBe(404);
+});
+
+it('a line that fails a check is asked for once more, then the evening is silent; the trace has codes and no words', async () => {
+  const kim = await person(), group = await week(kim);
+  const a = await save(kim, TWO[0]!, '2027-01-20T10:00:00+09:00');
+  const b = await save(kim, 'yield forecast for a small farm', '2027-01-20T11:00:00+09:00');
+  const bad: Array<[string, TonightLineResult]> = [
+    ['stock_phrase', { line: 'You value 당도계 above all', anchor: '당도계', inspirationIds: [a] }],
+    ['anchor', { line: '오늘은 큰 회사 얘기였어요', anchor: '큰 회사', inspirationIds: [a] }],
+    ['uncited_save', { line: '당도계에 또 멈췄어요', anchor: '당도계', inspirationIds: ['11111111-1111-4111-8111-111111111111'] }],
+    ['restates_one_save', { line: '당도계 숫자를 매일 밭에서 적는다', anchor: '당도계', inspirationIds: [a] }],
+    ['factual_invention', { line: '당도계랑 yield forecast, 민지 씨도 멈췄겠어요', anchor: '당도계', inspirationIds: [a, b] }],
+  ];
+  for (const [code, result] of bad) {
+    given.length = 0; await t.sql`DELETE FROM tonight_lines`;
+    answers = [() => result, () => result];
+    expect(await evening(kim, group), code).toBe('silent');
+    expect(given.map((input) => input.refused), code).toEqual([undefined, code]);
+    const [row] = await t.sql`SELECT body, trace FROM tonight_lines`;
+    expect(row).toEqual({ body: null, trace: { rule: 'tonight-2', writer: 'recording', read: [b, a], refused: [code, code] } });
+  }
+  expect(await (await send(kim, 'GET', `/groups/${group}/tonight`)).json()).toEqual({ line: null });
+  /* once an evening, silent or not */
+  answers = [good];
+  expect(await evening(kim, group)).toBe('skipped');
+  expect(answers).toHaveLength(1);
+});
+
+it('nothing to say, no answer, no saves and a very late run each cost at most one ask', async () => {
+  const kim = await person(), group = await week(kim);
+  expect(await evening(kim, group)).toBe('skipped');
+  await save(kim, TWO[0]!, '2027-01-20T10:00:00+09:00');
+  expect(await evening(kim, group, { now: new Date('2027-01-21T10:00:00+09:00') })).toBe('skipped');
+  expect(given).toHaveLength(0);
+  answers = [() => ({ line: '', anchor: '', inspirationIds: [] })];
+  expect(await evening(kim, group)).toBe('silent');
+  expect(given).toHaveLength(1);
+  await t.sql`DELETE FROM tonight_lines`;
+  expect(await evening(kim, group)).toBe('silent');
+  expect((await t.sql`SELECT trace->'refused' AS refused FROM tonight_lines`)[0]!.refused).toEqual(['no_answer']);
+});
+
+it('is answered once on the server, counted without a name, and goes when they leave', async () => {
+  const kim = await person(), group = await week(kim), owner = await person();
+  await t.sql`INSERT INTO group_members (group_id, profile_id, role) VALUES (${group}, ${owner.profileId}, 'owner')`;
+  for (const text of TWO) await save(kim, text, '2027-01-20T10:00:00+09:00');
+  answers = [good];
+  await evening(kim, group);
+  const { line } = await (await send(kim, 'GET', `/groups/${group}/tonight`)).json() as { line: { id: string } };
+  const answered = await (await send(kim, 'PUT', `/groups/${group}/tonight/${line.id}/answer`, { verdict: 'partly', novelty: 'new' })).json();
+  expect(answered).toMatchObject({ line: { verdict: 'partly', novelty: 'new' } });
+  expect(await (await send(kim, 'PUT', `/groups/${group}/tonight/${line.id}/answer`, { verdict: 'not_true', novelty: 'new' })).json()).toMatchObject({ line: { verdict: 'not_true', novelty: null } });
+  const totals = await (await send(owner, 'GET', `/groups/${group}/reading-totals`)).json();
+  expect(totals).toMatchObject({ eveningsRead: 1, eveningsSaid: 1, eveningsTrue: 0, eveningsPartly: 0, eveningsNotTrue: 1 });
+  expect(JSON.stringify(totals)).not.toMatch(/당도계|학생/);
+  await t.sql`DELETE FROM group_members WHERE profile_id = ${kim.profileId}`;
+  expect(await t.sql`SELECT 1 FROM tonight_lines`).toHaveLength(0);
+});
+
+it('a save deleted while the writer runs leaves no line quoting it', async () => {
+  const kim = await person(), group = await week(kim);
+  const a = await save(kim, TWO[0]!, '2027-01-20T10:00:00+09:00');
+  const slow = { name: 'slow', writeTonightLine: async () => { await t.sql`DELETE FROM inspirations WHERE id = ${a}`; return { line: '당도계에 자꾸 눈이 가나 봐요', anchor: '당도계', inspirationIds: [a] }; } };
+  expect(await writeTonightLine(t.db as never, slow, { profileId: kim.profileId, groupId: group, ...EVENING, now: EVENING.due })).toBe('silent');
+  expect((await t.sql`SELECT body, trace->'refused' AS refused FROM tonight_lines`)[0]).toEqual({ body: null, refused: ['save_gone'] });
+});
+
+it('what quotes a save goes with it: deleted, out of memory, edited, or taken out of the cohort', async () => {
+  const kim = await person(), lee = await person(), group = await week(kim, lee);
+  const [pod] = await t.sql`INSERT INTO groups (name, kind, join_code, parent_group_id) VALUES ('pod', 'pod', ${`p-${seq}`}, ${group}) RETURNING id`;
+  let id = '';
+  const quote = async (answered: boolean) => {
+    await t.sql`DELETE FROM tonight_lines`; await t.sql`DELETE FROM week_readings`; await t.sql`DELETE FROM pod_steps`;
+    id = await save(kim, '당도계', '2027-01-20T10:00:00+09:00');
+    await t.sql`INSERT INTO group_inspirations (group_id, inspiration_id, profile_id) VALUES (${group}, ${id}, ${kim.profileId})`;
+    const verdict = answered ? 'true' : null;
+    await t.sql`INSERT INTO tonight_lines (group_id, profile_id, evening, body, inspiration_ids, trace, verdict) VALUES (${group}, ${kim.profileId}, '2027-01-20', '당도계', ${[id]}, '{}', ${verdict})`;
+    await t.sql`INSERT INTO week_readings (group_id, profile_id, body, inspiration_ids, saves_read, verdict) VALUES (${group}, ${kim.profileId}, '당도계', ${[id]}, 3, ${verdict})`;
+    await t.sql`INSERT INTO pod_steps (pod_group_id, body, inspiration_ids, answer) VALUES (${pod!.id}, '당도계', ${[id]}, ${answered ? 'done' : null})`;
+  };
+  const left = async () => (await t.sql`SELECT (SELECT count(*)::int FROM tonight_lines) AS line, (SELECT count(*)::int FROM week_readings) AS week, (SELECT count(*)::int FROM pod_steps) AS step`)[0];
+  const gone = { line: 0, week: 0, step: 0 };
+  await quote(true);
+  await save(kim, '다른 저장', '2027-01-20T10:00:00+09:00').then((other) => t.sql`DELETE FROM inspirations WHERE id = ${other}`);
+  expect(await left()).toEqual({ line: 1, week: 1, step: 1 });
+  await t.sql`DELETE FROM inspirations WHERE id = ${id}`;
+  expect(await left()).toEqual(gone);
+  await quote(true); await t.sql`UPDATE inspirations SET memory_excluded_at = now() WHERE id = ${id}`;
+  expect(await left()).toEqual(gone);
+  await quote(false); await t.sql`UPDATE inspirations SET text = '고침' WHERE id = ${id}`;
+  expect(await left()).toEqual(gone);
+  await quote(true); await t.sql`UPDATE inspirations SET text = '고침' WHERE id = ${id}`;
+  expect(await left()).toEqual({ line: 1, week: 1, step: 0 });
+  await quote(false); await t.sql`DELETE FROM group_inspirations WHERE inspiration_id = ${id}`;
+  expect(await left()).toEqual({ line: 1, week: 1, step: 0 });
+});

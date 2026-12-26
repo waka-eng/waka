@@ -110,7 +110,7 @@ import type { ApiSignalReviewEvidence } from '../lib/api/signals';
 import { InspirationAttachments } from '../components/InspirationAttachments';
 import type { InspirationDraftMedia } from '../lib/inspiration-draft-store';
 import type { CreateInspirationRequest } from '../lib/api';
-import { answerSaveReaction, fetchInspiration, fetchSaveReaction, fetchUnsaidReaction, markReactionSaid, fetchWeeklyLine, type ApiWeeklyLine, type SaveReactionAsk } from '../lib/api';
+import { answerSaveReaction, fetchCloseSaves, fetchSaveReaction, fetchUnsaidReaction, markReactionSaid, fetchWeeklyLine, type ApiWeeklyLine, type SaveReactionAsk } from '../lib/api';
 import { WeeklyCard } from '../components/WeeklyCard';
 import { IntroductionBubble, IntroductionChat, IntroductionPreview, IntroductionScene, introOnHome } from '../components/IntroductionVisit';
 import { useIntroductions } from '../lib/introductions';
@@ -6613,10 +6613,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      the words it read, as before. */
   /* Keyed on the save's beat as well as its id, so each "Saved" waits for
      its own line and never shows the one before it. */
-  /* `closeTo`: the earlier save the line itself noticed and cited
-     (`connectsTo`, checked by `gateSaveReaction` against the person's own
-     recent saves). See "CLOSE TO" below. */
-  const [saveReaction, setSaveReaction] = useState<{ id: string; beat: number; line: string | null; done: boolean; closeTo?: string | null; ask?: SaveReactionAsk | null } | null>(null);
+  const [saveReaction, setSaveReaction] = useState<{ id: string; beat: number; line: string | null; done: boolean; ask?: SaveReactionAsk | null } | null>(null);
   const keptMedia = Boolean(visibleInspiration && visibleInspiration.attachments.some(item => item.type === 'image' || item.type === 'link' || item.type === 'audio'));
   const reactTo = charSay === say('worldBubbleKept') && !standingAsAgent && !offline && visibleInspiration && !visibleInspiration.late && (visibleInspiration.own.trim() || keptMedia) ? visibleInspiration.id : null;
   useEffect(() => {
@@ -6629,7 +6626,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     lateAsked.current = false;
     setSaveReaction({ id: reactTo, beat, line: null, done: false });
     void (async () => {
-      let line: string | null = null, closeTo: string | null = null, ask: SaveReactionAsk | null = null;
+      let line: string | null = null, ask: SaveReactionAsk | null = null;
       try {
         let answer = await fetchSaveReaction(reactTo, profile);
         for (const wait of waits) {
@@ -6637,9 +6634,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
           await new Promise(resolve => window.setTimeout(resolve, wait));
           if (live) answer = await fetchSaveReaction(reactTo, profile);
         }
-        if (answer.phase === 'ready') { line = answer.line; closeTo = answer.connectsTo?.[0] ?? null; ask = answer.ask ?? null; }
+        if (answer.phase === 'ready') { line = answer.line; ask = answer.ask ?? null; }
       } catch { /* the bubble keeps "Saved"; nothing generic stands in */ }
-      if (live) setSaveReaction({ id: reactTo, beat, line, done: true, closeTo, ask });
+      if (live) setSaveReaction({ id: reactTo, beat, line, done: true, ask });
     })();
     return () => { live = false; };
   }, [reactTo, keptSaves, keptMedia, memoryScope?.profileId]);
@@ -6674,21 +6671,23 @@ const RETRY_READ_LIMIT_MS = 20_000;
      connection with, and `gateSaveReaction` keeps a citation only when the
      line is grounded in it. So the bubble shows the first cited save under
      the line, as its picture or first words and its day, and a press opens
-     it. Read with one plain GET of that save: no model is asked anything
-     here, and nothing is shown when the line cited nothing. */
-  const closeToId = ownReaction?.line && charSay === say('worldBubbleKept') ? ownReaction.closeTo ?? null : null;
-  const [closeTo, setCloseTo] = useState<{ id: string; words: string; photoId: string | null; capturedMs: number } | null>(null);
+     it. One plain GET: no model is asked anything here. */
+  /* THE NEAREST, WHEN THE LINE CITED NONE (founder, 2026-12-26: right after a
+     save, "find connections with other things that they saved throughout the
+     week or in the past"). The server answers with what the line cited, then
+     what sits nearest by meaning; the bubble shows the first, line or no
+     line. The week page shows the few of them (`SaveBecame`). */
+  const closeOf = ownReaction?.done && charSay === say('worldBubbleKept') ? ownReaction.id : null;
+  const [closeTo, setCloseTo] = useState<{ of: string; id: string; words: string; photoId: string | null; capturedMs: number } | null>(null);
   useEffect(() => {
-    if (!closeToId || closeTo?.id === closeToId) return undefined;
+    if (!closeOf || closeTo?.of === closeOf) return undefined;
     let live = true;
-    void fetchInspiration(closeToId, memoryScope?.profileId ? { profile: memoryScope.profileId } : {}).then(row => {
-      if (!live) return;
-      const detail = toInspirationDetail(row);
-      setCloseTo({ id: row.id, words: detail.preview, photoId: row.attachments?.find(item => item.type === 'image')?.id ?? null, capturedMs: detail.capturedMs });
-    }).catch(() => { /* a save gone since: the line stands alone */ });
+    void fetchCloseSaves(closeOf, memoryScope?.profileId ? { profile: memoryScope.profileId } : {}).then(([row]) => {
+      if (live && row) setCloseTo({ of: closeOf, id: row.id, words: row.words || say('cohortPhoto'), photoId: row.photoId, capturedMs: Date.parse(row.savedAt) });
+    }).catch(() => { /* nothing to show: the line stands alone */ });
     return () => { live = false; };
-  }, [closeToId, memoryScope?.profileId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const closeToShown = closeToId && closeTo?.id === closeToId ? closeTo : null;
+  }, [closeOf, memoryScope?.profileId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const closeToShown = closeOf && closeTo?.of === closeOf ? closeTo : null;
   /** Still looking for a picture's line: the bubble holds on "Saved". */
   /** Still looking for any save's line: until then "Saved" stands alone. */
   const reactionLooking = Boolean(reactTo) && !ownReaction?.done;
@@ -6727,7 +6726,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       setRecentInspiration({ owner, id: late.inspirationId, text: late.text, own: late.text, attachments: [], late: true });
       const beat = keptBeatRef.current + 1;
       setKeptSaves(beat);
-      setSaveReaction({ id: late.inspirationId, beat, line: late.line, done: true, closeTo: late.connectsTo?.[0] ?? null, ask: late.ask ?? null });
+      setSaveReaction({ id: late.inspirationId, beat, line: late.line, done: true, ask: late.ask ?? null });
       setCharSay(say('worldBubbleKept'));
     }).catch(() => { /* nothing to say; the next visit asks again */ });
     return () => { live = false; };
@@ -8142,7 +8141,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
       label: atWall.kind === 'agent' ? atWall.name : undefined, section: 'field', inspirationId: row.id }, { query: seek ?? '' });
   };
   const copyInspirationLink = async (reflectionId: string | null = observedView.reflectionId) => {
-    try { await navigator.clipboard.writeText(publicWebOrigin() + viewHref({ ...observedView, reflectionId, find: false })); setCharSay(say('worldLinkCopied')); }
+    try { await navigator.clipboard.writeText(publicWebOrigin() + viewHref(!reflectionId && !observedView.wallId && observedView.inspirationId
+      ? { ...EMPTY_VIEW, open: 'saves', note: observedView.inspirationId }
+      : { ...observedView, reflectionId, find: false })); setCharSay(say('worldLinkCopied')); }
     catch { setCharSay(say('worldLinkCopyFailed')); }
   };
 
@@ -8589,6 +8590,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       active={here && !offlineRef.current}
                       locale={locale}
                       onRead={acceptPrinciples}
+                      quiet={Boolean(pick)}
                     /> : null}
                     {here&&pick&&principlesRead&&!principles.some(row=>row.id===pick)?<p role="status" className="jar-values-sub">
                       {/* The header's "<" is the way out (nav system R2). */}
@@ -8612,12 +8614,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
                             nothing else says what kind of sentences these are,
                             because the signpost that names the place hides
                             while you are in it. */}
-                        <p className="jar-values-eyebrow jar-label">
+                        {/* Opened from the list, one stands open among the
+                            others and the list has just named them (Law 4). */}
+                        {pick ? null : <p className="jar-values-eyebrow jar-label">
                           {say("worldPrinciplesShortcut")}
-                        </p>
+                        </p>}
                     {/* Ranked, and the rank is the order — never a number
                         beside a statement. */}
-                    <ul ref={setPrincipleList} className="jar-principles-list jar-principles-list--personal" role="list" aria-label={say("worldPrinciplesShortcut")} data-jar-interactive="1" data-held-scroller="1">
+                    <ul ref={setPrincipleList} className="jar-principles-list" role="list" aria-label={say("worldPrinciplesShortcut")} data-jar-interactive="1" data-held-scroller="1">
                     {[...principles]
                       .sort((a, b) => a.rank - b.rank)
                       .map((pr, i, ranked) => (
@@ -8659,11 +8663,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                   }
                                 }}
                               />
-                              <span className="jar-ask">
+                              <span className="jar-ask jar-principle-actions">
                                 <button type="button" disabled={pBusy} onClick={savePrinciple}>
                                   {pBusy ? say("worldSaving") : say("worldSave")}
                                 </button>
-                                <span aria-hidden="true"> · </span>
                                 <button type="button" onClick={() => setPDraft(null)}>
                                   {say("worldLeaveIt")}
                                 </button>
@@ -8686,39 +8689,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
                               {pr.statement}
                             </button>
                           )}
-                          {pDraft?.id !== pr.id && pick === pr.id ? <div className="jar-principle-tools">
-                          <button
-                            type="button"
-                            className="jar-principle-edit"
-                            aria-label={say("worldPrincipleEdit")}
-                            title={say("worldPrincipleEdit")}
-                            onClick={() => setPDraft({ id: pr.id, text: pr.statement })}
-                          >
-                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                              <path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15v5Z" />
-                            </svg>
-                          </button>
-                          {/* NOTHING TO RANK AGAINST (design audit,
-                              2026-12-06, Law 4). With one principle both
-                              arrows stood greyed, controls that can never
-                              do anything; they come with the second. */}
-                          {ranked.length > 1 ? <>
-                          <button type="button" className="jar-principle-move"
-                            aria-label={say("worldMattersMore")} title={say("worldMattersMore")}
-                            disabled={pBusy || i === 0} onClick={() => movePrinciple(pr.id, -1)}>
-                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                              <path d="M12 19V5m-6 6 6-6 6 6" />
-                            </svg>
-                          </button>
-                          <button type="button" className="jar-principle-move"
-                            aria-label={say("worldMattersLess")} title={say("worldMattersLess")}
-                            disabled={pBusy || i === ranked.length - 1} onClick={() => movePrinciple(pr.id, 1)}>
-                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                              <path d="M12 5v14m-6-6 6 6 6-6" />
-                            </svg>
-                          </button>
-                          </> : null}
-                          </div> : null}
                           {pr.state === "contested" ? (
                             /* An unarbitrated conflict, one layer up — the
                                same truth #307 gave signals: the record holds
@@ -8734,17 +8704,17 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                 {say("worldPrincipleKeep")}
                               </button> : null}
                             </span>
-                          ) : pr.state === "aspirational" && !pr.unsupported ? (
+                          ) : pick !== pr.id || pDraft ? null : pr.state === "aspirational" && !pr.unsupported ? (
                             /* The one distinction worth carrying up here:
                                declared-but-not-yet-demonstrated is a
                                different claim from earned, and the canon
                                already has the word for it. */
-                            <span className="jar-poster-away jar-label"> {say("worldAspirational")}</span>
+                            <p className="jar-values-sub" data-state-of>{say("worldAspirational")}</p>
                           ) : pr.locked ? (
                             /* Your words, not the machine's — the same quiet
                                mark the board gives a sentence the person took
                                into their own hand. */
-                            <span className="jar-poster-away jar-label"> {say("worldWrittenByHand")}</span>
+                            <p className="jar-values-sub" data-state-of>{say("worldWrittenByHand")}</p>
                           ) : null}
                           {pr.unsupported ? <p className="jar-values-sub">{say("worldPrincipleSupportChanged")}</p> : null}
                           {!pr.unsupported && pr.supportChanged ? <p className="jar-values-sub">{say("worldPrincipleSupportUnconfirmed")}</p> : null}
@@ -8855,6 +8825,41 @@ const RETRY_READ_LIMIT_MS = 20_000;
                               </div>
                             </div>
                           ) : null}
+                          {/* Under the words and their verbs: in the corner
+                              they pushed every sentence down its card. */}
+                          {pDraft?.id !== pr.id && pick === pr.id ? <div className="jar-principle-tools">
+                          <button
+                            type="button"
+                            className="jar-principle-edit"
+                            aria-label={say("worldPrincipleEdit")}
+                            title={say("worldPrincipleEdit")}
+                            onClick={() => setPDraft({ id: pr.id, text: pr.statement })}
+                          >
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                              <path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15v5Z" />
+                            </svg>
+                          </button>
+                          {/* NOTHING TO RANK AGAINST (design audit,
+                              2026-12-06, Law 4). With one principle both
+                              arrows stood greyed, controls that can never
+                              do anything; they come with the second. */}
+                          {ranked.length > 1 ? <>
+                          <button type="button" className="jar-principle-move"
+                            aria-label={say("worldMattersMore")} title={say("worldMattersMore")}
+                            disabled={pBusy || i === 0} onClick={() => movePrinciple(pr.id, -1)}>
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                              <path d="M12 19V5m-6 6 6-6 6 6" />
+                            </svg>
+                          </button>
+                          <button type="button" className="jar-principle-move"
+                            aria-label={say("worldMattersLess")} title={say("worldMattersLess")}
+                            disabled={pBusy || i === ranked.length - 1} onClick={() => movePrinciple(pr.id, 1)}>
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                              <path d="M12 5v14m-6-6 6 6 6-6" />
+                            </svg>
+                          </button>
+                          </> : null}
+                          </div> : null}
                         </li>
                       ))}
                     </ul>
@@ -9013,7 +9018,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       >
                         {posterWords(c.text, c.prevText)}
                         {c.awayFrom ? (
-                          <span className="jar-poster-away"> {c.awayFrom}</span>
+                          <> {c.awayFrom}</>
                         ) : null}
                       </h1>
                     )
@@ -10761,7 +10766,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                      the act under it is the chat about it. */
                   charSay === say('worldBubbleKept') && keptReaction ? <span key={keptReaction} className="jar-char-bubble-reaction" lang={textLang(keptReaction)}>{keptReaction}</span> : companionLine}</span>}
                 {charSay === say('worldBubbleKept') && keptAsk ? <span className="jar-char-bubble-ask" lang={textLang(keptAsk.question)}>{keptAsk.question}</span> : null}
-                {charSay === say('worldBubbleKept') && keptReaction && closeToShown ? (
+                {charSay === say('worldBubbleKept') && closeToShown ? (
                   <button type="button" className="jar-char-bubble-close-to" data-close-to={closeToShown.id}
                     /* OPENS THAT SAVE, as the days card opens one: its own
                        address (`?open=saves&note=`), so Back steps to the days

@@ -69,6 +69,7 @@ import { hasSignedInHere, useAuth } from "../lib/auth-context";
 import { applyDocumentLocale, formatMessage, isSupportedLocale, readStoredLocale, t, writeStoredLocale } from "../lib/locales";
 import type { MessageKey, SupportedLocale } from "../lib/locales";
 import { resolveRedirect, safeInAppPath } from "../lib/sign-in-destination";
+import { insideKakaoTalk } from "../lib/in-app-browser";
 
 /**
  * THE ONE WAY BACK OUT OF THE DOOR, and why there is exactly one.
@@ -751,7 +752,6 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
       onInput={(event) => { if (event.target instanceof HTMLInputElement) pulse("typed"); }}
       onSubmit={askFocusSoon}
     >
-      <div className="waka-door-bloom" aria-hidden="true" />
       {/* BACK TO WHAT THEY WERE READING, as the shared header's "<" (nav
           system): see `wayBackFrom` for why this is the only arrival this
           page can honestly offer a way out of, and why most visitors
@@ -776,7 +776,7 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
         {/* LARGER NOW (sign-in board): the creature is the first thing anybody
             meets, and at 88 it read as an icon above a form. */}
         <div className="waka-door-hero">
-          <Companion size={short ? 96 : wide ? 164 : 140} />
+          <Companion size={short ? 96 : wide ? 140 : 112} />
         </div>
         {/* ONE THING SAID ONCE (craft audit, 2026-11-26). The door said
             "WAKA" over the title, then the title, then a subtitle restating
@@ -860,6 +860,11 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
         {/* A PASSKEY SIGNS IN ON THIS DOOR TOO, whatever the first visit's
             flags say (`DoorWaysBack`). */}
         <DoorWaysBack locale={locale} passkeys={passkeys} />
+        {/* INSIDE KAKAOTALK, FROM A COHORT LINK, say how to reach a real browser
+            before Google, which KakaoTalk's own browser refuses (goal
+            `the-week-comes-home`, task C). Only for a visitor the join page
+            sent, so nothing shows here while cohorts are not available. */}
+        {insideKakaoTalk() && resolveRedirect(location).startsWith("/join/") ? <p className="field-hint" data-kakao-hint>{t(locale, "loginKakaoOpenInBrowser")}</p> : null}
         {/* APPLE ABOVE GOOGLE: App Review asks that Sign in with Apple be at
             least as prominent as any other provider (`AppleSignIn.tsx`). */}
         <AppleSignInButton locale={locale} returnTo={resolveRedirect(location)} needsVerification={appleNeedsVerification(oauthErrorCode)} />

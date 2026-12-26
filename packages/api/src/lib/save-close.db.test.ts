@@ -1,0 +1,99 @@
+/** WHAT A SAVE IS CLOSE TO, right after it is made (founder, 2026-12-26).
+ *
+ * On the fifth day of a busy week, a save from the first day is out of the
+ * newest eight and too recent to be an echo: it is now among what the line may
+ * notice, in the same eight excerpts. And the save itself names the earlier
+ * ones it is close to: those its line cited first, then the nearest by
+ * meaning, three at most, never one saved later, left out of memory, or
+ * somebody else's.
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6): the vectors are synthetic unit axes
+ * put through the real indexer with a fixture client and policy (no live
+ * embedding model), the search handed to the reaction names what is near for
+ * the same reason, and the route's `authMiddleware` is a fixture owner. The
+ * scan, the reads, the routes and the SQL are real. Words mix Korean and English.
+ */
+import { Hono, type MiddlewareHandler } from 'hono';
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+
+import { enableFixtureEmbedding2 } from '../../test/helpers/embedding2.js';
+import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
+import { createInspirationsRoutes } from '../routes/inspirations.js';
+import { EMBEDDING_2_SPACE } from './embedding-2-space.js';
+import { ensureInspirationEmbedding } from './inspiration-embeddings.js';
+import type { AuthEnv } from './middleware.js';
+import { CLOSE_SAVES_SHOWN } from './save-close.js';
+import { loadSaveReactionInput, SAVE_REACTION_RECENT } from './save-reactions.js';
+
+let t: TestDatabase, seq = 0;
+beforeAll(async () => { t = await createTestDatabase(); });
+beforeEach(async () => { await t.truncateAll(); });
+afterAll(async () => { await t?.cleanup(); });
+
+const axis = (n: number) => Array.from({ length: 768 }, (_, i) => (i === n ? 1 : 0));
+async function person() {
+  const [account] = await t.sql`INSERT INTO accounts(email) VALUES (${`close-${++seq}@example.test`}) RETURNING id`;
+  const [profile] = await t.sql`INSERT INTO profiles(account_id,type,name) VALUES (${account!.id},'human','지민') RETURNING id`;
+  const profileId = profile!.id as string;
+  await enableFixtureEmbedding2(t, profileId);
+  const authMiddleware: MiddlewareHandler<AuthEnv> = async (c, next) => {
+    c.set('session', { sessionId: randomUUID(), account: { id: account!.id as string, email: 'close@example.test' },
+      profile: { id: profileId, accountId: account!.id as string, type: 'human', name: '지민', preferredLocale: 'ko-KR' } });
+    await next();
+  };
+  const app = new Hono<AuthEnv>();
+  app.route('/api/inspirations', createInspirationsRoutes({ getDatabase: () => t.db as never, authMiddleware }));
+  const save = async (text: string, at: string, about?: number) => {
+    const [row] = await t.sql`INSERT INTO inspirations(profile_id,text,created_at) VALUES (${profileId},${text},${at}::timestamptz) RETURNING id`;
+    if (about !== undefined) await ensureInspirationEmbedding({ db: t.db as never, profileId, inspirationId: row!.id as string, client: { model: EMBEDDING_2_SPACE.id, embed: async () => axis(about) } });
+    return row!.id as string;
+  };
+  const close = async (id: string) => { const res = await app.request(`/api/inspirations/${id}/close`); return { status: res.status, saves: ((await res.json()) as { saves?: Array<{ id: string; words: string }> }).saves }; };
+  return { profileId, save, close };
+}
+
+it('on the fifth day, what was saved on the first is offered to the line, in the same eight', async () => {
+  const p = await person();
+  const first = await p.save('작은 팀이 더 빨리 배운다', '2027-01-23T02:00:00Z');
+  const later: string[] = [];
+  for (let i = 0; i < 12; i += 1) later.push(await p.save(`다른 얘기 other ${i}`, `2027-01-${24 + Math.floor(i / 4)}T0${1 + (i % 4)}:00:00Z`));
+  const now = await p.save('Three people shipped this', '2027-01-27T02:00:00Z');
+  const near = [{ id: later[11]!, createdAt: new Date('2027-01-26T04:00:00Z') }, { id: first, createdAt: new Date('2027-01-23T02:00:00Z') }];
+  const read = async (found: typeof near) => (await loadSaveReactionInput(t.db as never, p.profileId, now, async () => ({ older: [], near: found })))!.input.recent.map((row) => row.id);
+  expect(await read([])).not.toContain(first);
+  const offered = await read(near);
+  expect(offered).toHaveLength(SAVE_REACTION_RECENT);
+  expect(offered).toEqual([...later.slice(5).reverse(), first]);
+});
+
+it('names what its line cited, then the nearest by meaning; three at most, earlier, in memory and mine', async () => {
+  const p = await person(), other = await person();
+  const cited = await p.save('할머니의 장보기 메모', '2027-01-20T00:00:00Z', 5);
+  const near: string[] = [];
+  for (let i = 0; i < 3; i += 1) near.push(await p.save(`small team ${i} 작은 팀`, `2027-01-2${1 + i}T00:00:00Z`, 0));
+  await p.save('전혀 다른 얘기', '2027-01-24T00:00:00Z', 1);
+  const now = await p.save('Three people shipped this', '2027-01-25T00:00:00Z', 0);
+  const after = await p.save('later, 같은 얘기', '2027-01-26T00:00:00Z', 0);
+  await other.save('someone else, 작은 팀', '2027-01-22T00:00:00Z', 0);
+
+  const byMeaning = (await p.close(now)).saves!;
+  expect(byMeaning.map((row) => row.id).sort()).toEqual([...near].sort());
+  expect(byMeaning.map((row) => row.words)).toContain('small team 0 작은 팀');
+  expect(byMeaning.map((row) => row.id)).not.toContain(after);
+
+  await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,connects_to) VALUES (${p.profileId},${now},'셋이서 만들었네요',${[cited]})`;
+  const withLine = (await p.close(now)).saves!;
+  expect(withLine).toHaveLength(CLOSE_SAVES_SHOWN);
+  expect(withLine[0]!.id).toBe(cited);
+
+  await t.sql`UPDATE inspirations SET memory_excluded_at=now() WHERE id=${near[1]!}`;
+  expect((await p.close(now)).saves!.map((row) => row.id)).not.toContain(near[1]);
+  expect((await other.close(now)).saves, "another person's save names nothing").toEqual([]);
+});
+
+it('a save whose meaning is not read yet names nothing, and does not fail', async () => {
+  const p = await person();
+  await p.save('작은 팀', '2027-01-20T00:00:00Z', 0);
+  expect(await p.close(await p.save('방금 저장', '2027-01-25T00:00:00Z'))).toEqual({ status: 200, saves: [] });
+});

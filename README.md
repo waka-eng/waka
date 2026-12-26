@@ -37,7 +37,8 @@ neither creates nor switches between them. See [the retention policy](docs/data-
 crosses one of three dialects (data/API infrastructure English, the world's
 UI language with its plain-line explanations, sales/docs English), and the
 glossary's translation table is where a metaphor must exist before it may
-be used. The product speaks English only (founder ruling, 2026-08-22).
+be used. The product speaks English and Korean (founder, 2026-08-31,
+reversing the English-only ruling of 2026-08-22).
 `docs/data-model.md` stays the schema's truth; the glossary is the dialect
 boundary's.
 

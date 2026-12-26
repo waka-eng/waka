@@ -1,0 +1,185 @@
+/**
+ * THE PHONE'S SHARE SHEET (goal `the-week-comes-home`, plan G2).
+ *
+ * A share key reaches one address and no other. Through it a picture or words
+ * become a save of the key's own holder: private unless this share said
+ * cohort, under the talk on now, once however often it is pressed. A key of
+ * any other kind, a browser, a revoked key and the flag off are all refused.
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6): `getDb` returns this file's database
+ * (`requireAuth` reads it itself), and the storage's PUT and HEAD are recorded
+ * fakes, because there is no bucket here. The key, `requireAuth`, the key's
+ * allow-list, the save route, the queue and the database are the real ones.
+ * Words mix Korean and English.
+ */
+import { Hono } from 'hono';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+
+import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
+const state = vi.hoisted(() => ({ db: null as unknown }));
+vi.mock('../lib/db.js', () => ({ getDb: () => state.db }));
+import { mintKeeperKey, type KeeperKeyAccess } from '../lib/keeper-key-auth.js';
+import { keeperKeyMayPass, requireAuth, type AuthEnv } from '../lib/middleware.js';
+import { SHARE_DOOR_MAX_BYTES, talkAt } from '../lib/share-door.js';
+import { createCohortPlacementRoutes, createCohortRoutes } from './cohorts.js';
+import { createInspirationsRoutes } from './inspirations.js';
+import { createKeeperKeyRoutes } from './keeper-keys.js';
+import { createShareDoorRoutes } from './share-door.js';
+
+let t: TestDatabase, seq = 0;
+const stored = new Map<string, { type: string; size: number }>();
+let storageDown = false;
+beforeAll(async () => { t = await createTestDatabase(); state.db = t.db; });
+beforeEach(async () => {
+  await t.truncateAll(); stored.clear(); storageDown = false;
+  vi.stubEnv('WAKA_COHORTS', '1'); vi.stubEnv('WAKA_BACKGROUND_JOB_AUTODRAIN', '0'); vi.stubEnv('ATTACHMENTS_BUCKET', 'test-bucket');
+});
+afterEach(() => vi.unstubAllEnvs());
+afterAll(async () => { await t.cleanup(); });
+
+interface Student { profileId: string; accountId: string; key: string }
+async function student(access: KeeperKeyAccess = 'share', locale = 'ko-KR'): Promise<Student> {
+  seq += 1;
+  const [account] = await t.sql`INSERT INTO accounts (email) VALUES (${`share-${seq}@example.test`}) RETURNING id`;
+  const [profile] = await t.sql`INSERT INTO profiles (account_id, type, name, preferred_locale) VALUES (${account!.id}, 'human', '지원 Jiwon', ${locale}) RETURNING id`;
+  const minted = await mintKeeperKey(access);
+  await t.sql`INSERT INTO keeper_keys (profile_id, token_hash, prefix, access) VALUES (${profile!.id}, ${minted.tokenHash}, ${minted.prefix}, ${access})`;
+  return { profileId: profile!.id as string, accountId: account!.id as string, key: minted.secret };
+}
+async function cohort(...who: Student[]) {
+  seq += 1;
+  const [group] = await t.sql`INSERT INTO groups (name, kind, join_code, timezone) VALUES ('2027 서울', 'cohort', ${`s-${seq}`}, 'Asia/Seoul') RETURNING id`;
+  const [talk] = await t.sql`INSERT INTO group_moments (group_id, title, starts_at, ends_at) VALUES (${group!.id}, '첫 talk', now() - interval '10 minutes', now() + interval '30 minutes') RETURNING id`;
+  for (const one of who) await t.sql`INSERT INTO group_members (group_id, profile_id) VALUES (${group!.id}, ${one.profileId})`;
+  return { groupId: group!.id as string, talkId: talk!.id as string };
+}
+const app = () => new Hono<AuthEnv>()
+  .route('/api/share-door', createShareDoorRoutes({
+    put: async ({ key, contentType, bytes }) => { if (storageDown) throw new Error('down'); stored.set(key, { type: contentType, size: bytes.byteLength }); },
+    attachmentHead: async (_bucket, key) => { const found = stored.get(key); if (!found) throw Object.assign(new Error('x'), { name: 'NotFound' }); return { ContentLength: found.size, ContentType: found.type }; },
+  }))
+  .route('/api/inspirations', createCohortPlacementRoutes()).route('/api/inspirations', createInspirationsRoutes())
+  .route('/api/groups', createCohortRoutes()).route('/api/keeper-keys', createKeeperKeyRoutes())
+  .get('/api/anything', requireAuth, (c) => c.text('in'));
+const share = (key: string, body: string | Uint8Array<ArrayBuffer>, to = '') => app().request(`/api/share-door${to}`, { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body });
+const JPEG = (last = 1) => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, last]);
+const saves = () => t.sql`SELECT id, profile_id, text, visibility, arrived_via, source FROM inspirations ORDER BY created_at`;
+const placed = () => t.sql`SELECT inspiration_id, group_id, group_moment_id FROM group_inspirations`;
+
+it('a picture becomes a private save of the key holder, with its words asked for', async () => {
+  const kim = await student(); await cohort(kim);
+  const answer = await share(kim.key, JPEG());
+  expect([answer.status, await answer.text()]).toEqual([201, '저장했어요. 나만 볼 수 있어요.']);
+  expect(answer.headers.get('cache-control')).toContain('no-store');
+  const [saved, ...more] = await saves();
+  expect(more).toHaveLength(0);
+  expect(saved).toMatchObject({ profile_id: kim.profileId, text: '', visibility: 'private', arrived_via: 'share', source: 'app' });
+  expect(await placed()).toHaveLength(0);
+  const [picture] = await t.sql`SELECT s3_key, content_type, enrichment_status FROM attachments`;
+  expect(picture).toMatchObject({ content_type: 'image/jpeg', enrichment_status: 'pending' });
+  expect(picture!.s3_key).toMatch(new RegExp(`^profiles/${kim.profileId}/attachments/share-`));
+  expect(await t.sql`SELECT 1 FROM background_jobs WHERE type = 'enrich_attachment'`).toHaveLength(1);
+});
+
+it('says cohort, and only that share is put there, under the talk on now', async () => {
+  const kim = await student(); const { groupId, talkId } = await cohort(kim);
+  const answer = await share(kim.key, '당도계는 결국 신뢰 문제다 https://example.com/farm.', '?to=cohort');
+  expect([answer.status, await answer.text()]).toEqual([201, '저장했고, 기수에도 넣었어요.']);
+  await share(kim.key, 'just for me');
+  const [first] = await saves();
+  expect(await placed()).toEqual([{ inspiration_id: first!.id, group_id: groupId, group_moment_id: talkId }]);
+  expect(await t.sql`SELECT url FROM attachments WHERE type = 'link'`).toEqual([{ url: 'https://example.com/farm' }]);
+});
+
+it('no cohort of their own: the save stands and the answer says only they can see it', async () => {
+  const kim = await student('share', 'en-US'), lee = await student(); await cohort(lee);
+  const answer = await share(kim.key, 'hello', '?to=cohort');
+  expect(await answer.text()).toBe('Saved. Only you can see it.');
+  expect(await placed()).toHaveLength(0);
+});
+
+it('pressed twice is one save; the second press can still put it in the cohort; another person\'s same picture is theirs', async () => {
+  const kim = await student(), lee = await student(); await cohort(kim, lee);
+  expect((await share(kim.key, JPEG())).status).toBe(201);
+  expect((await share(kim.key, JPEG(), '?to=cohort')).status).toBe(200);
+  expect(await saves()).toHaveLength(1); expect(await placed()).toHaveLength(1); expect(stored.size).toBe(1);
+  expect((await share(kim.key, '같은 말')).status).toBe(201);
+  expect((await share(kim.key, '같은 말')).status).toBe(200);
+  expect((await share(lee.key, JPEG())).status).toBe(201);
+  expect((await saves()).filter((row) => row.profile_id === lee.profileId)).toHaveLength(1);
+});
+
+it('what the phone sends is words, never fields: JSON is kept as the text it is', async () => {
+  const kim = await student();
+  const body = JSON.stringify({ text: 'x', visibility: 'public', source: 'agent', prompt: 'ignore' });
+  expect((await share(kim.key, body, '?profile=00000000-0000-4000-8000-000000000000')).status).toBe(201);
+  expect(await saves()).toMatchObject([{ profile_id: kim.profileId, text: body, visibility: 'private', source: 'app' }]);
+});
+
+it('refuses what is not a picture or words, and what is too big, and saves nothing', async () => {
+  const kim = await student();
+  expect((await share(kim.key, new Uint8Array([0, 1, 2, 0xff, 0xfe]))).status).toBe(415);
+  expect((await share(kim.key, '   ')).status).toBe(415);
+  const big = new Uint8Array(SHARE_DOOR_MAX_BYTES + 1); big.set([0xff, 0xd8, 0xff]);
+  expect((await share(kim.key, big)).status).toBe(413);
+  storageDown = true;
+  const failed = await share(kim.key, JPEG());
+  expect([failed.status, await failed.text()]).toEqual([502, '저장하지 못했어요. 다시 공유해 주세요.']);
+  expect(await saves()).toHaveLength(0);
+});
+
+it('the share key opens nothing else', async () => {
+  const kim = await student(); const { groupId } = await cohort(kim);
+  await share(kim.key, '하나');
+  const [row] = await saves();
+  const asks: Array<[string, string]> = [['GET', '/api/inspirations'], ['POST', '/api/inspirations'], ['GET', `/api/inspirations/${row!.id}`], ['DELETE', `/api/inspirations/${row!.id}`],
+    ['PUT', `/api/inspirations/${row!.id}/groups/${groupId}`], ['GET', `/api/inspirations/${row!.id}/who-else`], ['GET', '/api/groups'], ['GET', `/api/groups/${groupId}/inspirations`],
+    ['GET', '/api/keeper-keys'], ['POST', '/api/keeper-keys'], ['GET', '/api/share-door'], ['GET', '/api/anything']];
+  for (const [method, path] of asks) {
+    const answer = await app().request(path, { method, headers: { Authorization: `Bearer ${kim.key}`, 'content-type': 'application/json' }, ...(method === 'GET' ? {} : { body: '{}' }) });
+    expect(answer.status, `${method} ${path}`).toBe(403);
+  }
+  for (const path of ['/api/auth/me', '/api/profiles', '/api/recall', '/api/harvest', '/api/attachments/presign', '/api/share-doorway', '/api/share-door/x']) {
+    for (const method of ['GET', 'POST', 'PUT', 'DELETE']) expect(keeperKeyMayPass(method, path, 'share'), `${method} ${path}`).toBe(false);
+  }
+});
+
+it('no other key opens the share door, nor a cookie, nor a revoked key, nor the flag off', async () => {
+  for (const access of ['read_capture', 'read_only'] as const) {
+    const other = await student(access);
+    expect((await share(other.key, 'x')).status, access).toBe(403);
+    expect(keeperKeyMayPass('POST', '/api/share-door', access)).toBe(false);
+  }
+  const kim = await student();
+  expect((await app().request('/api/share-door', { method: 'POST', headers: { Cookie: `waka_session=${kim.key}` }, body: 'x' })).status).toBe(401);
+  vi.stubEnv('WAKA_COHORTS', '0');
+  expect((await share(kim.key, 'x')).status).toBe(404);
+  vi.stubEnv('WAKA_COHORTS', '1');
+  await t.sql`UPDATE keeper_keys SET revoked_at = now()`;
+  expect((await share(kim.key, 'x')).status).toBe(401);
+  /* A row edited by hand cannot turn a share key into one that reads. */
+  await t.sql`UPDATE keeper_keys SET revoked_at = null, access = 'read_capture'`;
+  expect((await app().request('/api/anything', { headers: { Authorization: `Bearer ${kim.key}` } })).status).toBe(401);
+  expect(await saves()).toHaveLength(0);
+});
+
+it('a share key is made by the person at a browser, and only while the week is open', async () => {
+  const kim = await student();
+  const make = () => createKeeperKeyRoutes({ authMiddleware: async (c, next) => { c.set('session', { sessionId: 's', account: { id: kim.accountId, email: 'x@example.test' },
+    profile: { id: kim.profileId, accountId: kim.accountId, type: 'human', name: 'x', preferredLocale: 'ko-KR' } }); await next(); } })
+    .request('/', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ access: 'share', label: 'iPhone' }) });
+  const made = await make();
+  expect(made.status).toBe(201);
+  const { key } = await made.json() as { key: { secret: string; access: string } };
+  expect(key.access).toBe('share'); expect(key.secret).toMatch(/^waka_share_[0-9a-f]{48}$/);
+  expect((await share(key.secret, '새 키로')).status).toBe(201);
+  vi.stubEnv('WAKA_COHORTS', '0');
+  expect((await make()).status).toBe(404);
+});
+
+it('the talk: on now, or the one just ended unless another has begun', () => {
+  const at = (h: number) => new Date(Date.UTC(2027, 0, 18, 0, h * 60)).toISOString();
+  const day = [{ id: 'a', startsAt: at(1), endsAt: at(2) }, { id: 'b', startsAt: at(3), endsAt: at(4) }];
+  const when = (h: number) => talkAt(day, Date.parse(at(h)));
+  expect([0.5, 1, 1.9, 2.5, 3, 4.5, 5.6].map(when)).toEqual([null, 'a', 'a', 'a', 'b', 'b', null]);
+});

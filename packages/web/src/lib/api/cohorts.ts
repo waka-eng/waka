@@ -1,0 +1,282 @@
+/**
+ * Client for the cohort join door — mirrors `packages/api/src/routes/cohorts.ts`
+ * (goal `the-week-comes-home`). Everything behind it answers "not available"
+ * while `WAKA_COHORTS` is unset on the server.
+ */
+import { ApiError, apiPath, getJson, postJson, putJson, requestVoid } from "./http";
+import type { SupportedLocale } from "../locales";
+
+export interface ApiCohortJoinPreview {
+  name: string;
+  notice: { version: string; locale: SupportedLocale; paragraphs: string[] };
+}
+
+export function getCohortJoinPreview(code: string, locale: SupportedLocale, signal?: AbortSignal) {
+  return getJson<ApiCohortJoinPreview>(apiPath(`/groups/join/${encodeURIComponent(code)}?locale=${locale}`), "Could not open this link", signal);
+}
+
+/** `locale` is the language the notice was shown in, recorded with the yes;
+    `name` is given only by a profile that has none (the door asks for one). */
+export function joinCohort(code: string, noticeVersion: string, locale: SupportedLocale, name?: string) {
+  return postJson<{ cohort: { id: string; name: string }; alreadyMember: boolean }>(apiPath("/groups/join"), { code, noticeVersion, locale, ...(name ? { name } : {}) }, "Could not join");
+}
+
+export interface ApiWhoElsePerson { profileId: string; name: string; hue: number }
+
+/** The person's cohorts; none while `WAKA_COHORTS` is off (the door answers 404). */
+export async function listMyCohorts(signal?: AbortSignal): Promise<{ id: string; name: string; timezone: string; role?: string }[]> {
+  try {
+    return (await getJson<{ cohorts: { id: string; name: string; timezone: string; role?: string }[] }>(apiPath("/groups"), "Could not read cohorts", signal)).cohorts;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return [];
+    throw error;
+  }
+}
+
+/** Classmates who kept the same thing in the cohort (task D2): names and hues, never a count. */
+export async function getWhoElse(inspirationId: string, signal?: AbortSignal): Promise<ApiWhoElsePerson[]> {
+  try {
+    return (await getJson<{ people: ApiWhoElsePerson[] }>(apiPath(`/inspirations/${encodeURIComponent(inspirationId)}/who-else`), "Could not read who else", signal)).people;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return [];
+    throw error;
+  }
+}
+
+export interface ApiCohortMoment { id: string; title: string; speaker: string | null; startsAt: string; endsAt: string; /** the program's recording is in (plan F3) */ recording?: boolean }
+
+/** The cohort's schedule, in order. */
+export async function listCohortMoments(groupId: string, signal?: AbortSignal): Promise<ApiCohortMoment[]> {
+  return (await getJson<{ moments: ApiCohortMoment[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/moments`), "Could not read the schedule", signal)).moments;
+}
+
+/** Put one of my saves in the cohort, under a moment or none. Repeating it is harmless. */
+export function placeInCohort(inspirationId: string, groupId: string, momentId: string | null, signal?: AbortSignal): Promise<void> {
+  return requestVoid(apiPath(`/inspirations/${encodeURIComponent(inspirationId)}/groups/${encodeURIComponent(groupId)}`), "PUT",
+    momentId ? { momentId } : {}, "Could not put it in the cohort", signal);
+}
+
+export interface ApiCohortPerson { profileId: string; name: string; hue: number; organizer: boolean; me: boolean }
+
+/** The cohort's people (task E4): names and hues, never a count. */
+export async function listCohortPeople(groupId: string, signal?: AbortSignal): Promise<ApiCohortPerson[]> {
+  return (await getJson<{ people: ApiCohortPerson[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/people`), "Could not read the cohort", signal)).people;
+}
+
+export interface ApiCohortSave { inspirationId: string; text: string; /** what it is, when it is not only words; what it holds is not in the field */ kind?: "image" | "link" | "audio" | null; saver: { profileId: string; name: string }; momentId: string | null; savedAt: string; mine: boolean }
+
+/** The saves their owners put in the cohort, under one talk. */
+export async function listCohortSaves(groupId: string, momentId: string, signal?: AbortSignal): Promise<ApiCohortSave[]> {
+  return (await getJson<{ saves: ApiCohortSave[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/field?moment=${encodeURIComponent(momentId)}`), "Could not read the cohort", signal)).saves;
+}
+
+export interface ApiCohortAfter { ended: boolean; mine: Array<{ inspirationId: string; text: string; /** what the speaker was saying, as spoken and in Korean; mine alone */ quote?: string | null; quoteKo?: string | null; alsoBy: ApiWhoElsePerson[] }>; others: ApiCohortSave[] }
+
+/** After a talk: my marks with who else kept the same, and the classmates' saves under it. */
+export async function readCohortAfter(groupId: string, momentId: string, signal?: AbortSignal): Promise<ApiCohortAfter> {
+  return getJson<ApiCohortAfter>(apiPath(`/groups/${encodeURIComponent(groupId)}/moments/${encodeURIComponent(momentId)}/after`), "Could not read the talk", signal);
+}
+
+const recordingPath = (groupId: string, momentId: string) => apiPath(`/groups/${encodeURIComponent(groupId)}/moments/${encodeURIComponent(momentId)}/recording`);
+
+/** The organizer's one recording of a talk (plan F3), as `lib/talk-sound` made it. The speaker has agreed. */
+export async function uploadTalkRecording(groupId: string, momentId: string, sound: { wav: Blob; seconds: number }, startedAt: string): Promise<void> {
+  const ticket = await postJson<{ uploadUrl: string; headers: Record<string, string> }>(recordingPath(groupId, momentId), { startedAt, seconds: sound.seconds, speakerSaidYes: true }, "Could not send the recording");
+  const sent = await fetch(ticket.uploadUrl, { method: "PUT", headers: ticket.headers, body: sound.wav });
+  if (!sent.ok) throw new Error("Could not send the recording");
+  await postJson(`${recordingPath(groupId, momentId)}/arrived`, {}, "Could not send the recording");
+}
+
+/** The speaker changed their mind: the sound and every quote made from it go. */
+export function takeDownTalkRecording(groupId: string, momentId: string): Promise<void> {
+  return requestVoid(recordingPath(groupId, momentId), "DELETE", undefined, "Could not take the recording down");
+}
+
+/** Take one of my saves out of the cohort; it stays mine. Works with the flag off. */
+export function takeOutOfCohort(inspirationId: string, groupId: string): Promise<void> {
+  return requestVoid(apiPath(`/inspirations/${encodeURIComponent(inspirationId)}/groups/${encodeURIComponent(groupId)}`), "DELETE", undefined, "Could not take it out");
+}
+
+/** Leave: the seat, the consent and every save in the cohort go. Works with the flag off. */
+export function leaveCohort(groupId: string): Promise<void> {
+  return requestVoid(apiPath(`/groups/${encodeURIComponent(groupId)}/leave`), "POST", {}, "Could not leave");
+}
+
+/* ═══ PODS (task F4, ruling 2) ═══════════════════════════════════════════ */
+
+export interface ApiPodStanding {
+  optedIn: boolean;
+  city: string | null;
+  pod: { line: string | null;
+    /** The pod's one small thing to make together (plan F5); its answer is the pod's. */
+    step: { body: string; answer: "done" | "not_for_me" | null } | null;
+    members: Array<{ profileId: string; name: string; hue: number; me: boolean }> } | null;
+}
+
+/** The pod's Done / Not for me, pressed by any member; pressing the other one changes it. */
+export function answerPodStep(groupId: string, answer: "done" | "not_for_me"): Promise<ApiPodStanding> {
+  return putJson<ApiPodStanding>(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-step/answer`), { answer }, "Could not answer");
+}
+
+/** The organizer's: a step for every approved pod that has none. */
+/** Asks for a step for every approved pod that has none; `asked` is how
+ * many. The queue writes them; each pod sees its step on its page. */
+export function writePodSteps(groupId: string): Promise<{ asked: number }> {
+  return postJson<{ asked: number }>(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-steps`), {}, "Could not write the steps");
+}
+
+/** My yes to a pod, and my pod once the organizer approved it. */
+export function readPodStanding(groupId: string, signal?: AbortSignal): Promise<ApiPodStanding> {
+  return getJson<ApiPodStanding>(apiPath(`/groups/${encodeURIComponent(groupId)}/pod`), "Could not read the pod", signal);
+}
+
+/** Say yes to a pod, with a city if I like. Its partner is `sayNoToPod`. */
+export function sayYesToPod(groupId: string, city: string | null): Promise<ApiPodStanding> {
+  return putJson<ApiPodStanding>(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-yes`), { city }, "Could not say yes");
+}
+
+/** Take back my yes: out of anything still waiting. Works with the flag off. */
+export function sayNoToPod(groupId: string): Promise<void> {
+  return requestVoid(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-yes`), "DELETE", undefined, "Could not say no");
+}
+
+/* ═══ MEETINGS DURING THE WEEK (Phase 9) ═════════════════════════════════ */
+
+export type ApiMeetingAnswer = "keep_talking" | "not_now";
+export interface ApiMeeting {
+  id: string;
+  with: { profileId: string; name: string; hue: number };
+  suggestedAt: string;
+  /** My own press only; never the other person's. */
+  mine: ApiMeetingAnswer | null;
+  /** True only when both said keep talking. */
+  both: boolean;
+}
+
+export function readMyMeetings(groupId: string, signal?: AbortSignal): Promise<ApiMeeting[]> {
+  return getJson<{ meetings: ApiMeeting[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/meetings`), "Could not read the meetings", signal).then((r) => r.meetings);
+}
+
+/** My one press after meeting; pressing the other one changes it. */
+export function answerMeeting(groupId: string, meetingId: string, answer: ApiMeetingAnswer): Promise<ApiMeeting[]> {
+  return putJson<{ meetings: ApiMeeting[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/meetings/${encodeURIComponent(meetingId)}/answer`), { answer }, "Could not answer").then((r) => r.meetings);
+}
+
+export interface ApiMeetingTotals { suggested: number; answered: number; mutual: number; people: number }
+
+export function readMeetingTotals(groupId: string, signal?: AbortSignal): Promise<ApiMeetingTotals> {
+  return getJson<ApiMeetingTotals>(apiPath(`/groups/${encodeURIComponent(groupId)}/meeting-totals`), "Could not read the totals", signal);
+}
+
+/** The organizer asks for one round of suggestions. */
+export function suggestMeetings(groupId: string): Promise<{ suggested: number; totals: ApiMeetingTotals }> {
+  return postJson<{ suggested: number; totals: ApiMeetingTotals }>(apiPath(`/groups/${encodeURIComponent(groupId)}/meetings`), {}, "Could not suggest");
+}
+
+/* ═══ THE ORGANIZER'S CONSOLE (task G1) ══════════════════════════════════ */
+
+export interface ApiCohortRoster {
+  joinCode: string | null;
+  name: string;
+  timezone: string | null;
+  people: Array<{ profileId: string; name: string; organizer: boolean; joinedAt: string | null;
+    consent: { version: string; locale: string | null; acceptedAt: string | null } | null; podYes: boolean; inPod: boolean }>;
+  counts: { students: number; consented: number; podYes: number; inPods: number; cohortSaves: number; studentsWhoPlaced: number };
+}
+
+export function readCohortRoster(groupId: string, signal?: AbortSignal): Promise<ApiCohortRoster> {
+  return getJson<ApiCohortRoster>(apiPath(`/groups/${encodeURIComponent(groupId)}/roster`), "Could not read the roster", signal);
+}
+
+export interface ApiPodPerson { profileId: string; name: string; hue: number; city: string | null }
+export interface ApiPodProposal {
+  id: string; status: "proposed" | "approved" | "rejected"; line: string | null; proposedAt: string; decidedAt: string | null;
+  members: ApiPodPerson[];
+  trace: { rule: string; read: string; meanAffinity: number; members: Array<{ profileId: string; cohortSaves: string[]; moments: string[]; city: string | null }>; unplaced: string[] };
+  /** Words two or more members put in the cohort that few others did, and up to three of their cohort saves holding them. */
+  why?: { words: string[]; saves: Array<{ profileId: string; inspirationId: string; text: string }> };
+}
+export interface ApiPodReview { proposals: ApiPodProposal[]; waiting: ApiPodPerson[] }
+
+export function readPodReview(groupId: string, signal?: AbortSignal): Promise<ApiPodReview> {
+  return getJson<ApiPodReview>(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-proposals`), "Could not read the proposals", signal);
+}
+
+/** Ask the former again: what still waits is replaced; approved pods stay. */
+export function proposePods(groupId: string): Promise<ApiPodReview> {
+  return postJson<ApiPodReview>(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-proposals`), {}, "Could not propose");
+}
+
+/** Approve (with any change to members or line) or reject one proposal. */
+export function decidePodProposal(groupId: string, proposalId: string, decision: { approve: boolean; line?: string | null; members?: string[] }): Promise<ApiPodReview> {
+  return postJson<ApiPodReview>(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-proposals/${encodeURIComponent(proposalId)}/decision`), decision, "Could not decide");
+}
+
+/** Make a cohort (an organizer's address only). */
+export function createCohort(name: string, timezone: string): Promise<{ cohort: { id: string; name: string; joinCode: string; timezone: string } }> {
+  return postJson(apiPath("/groups"), { name, timezone }, "Could not make the cohort");
+}
+
+/** Replace the week's schedule. A talk holding saves cannot be removed (409). */
+export async function replaceCohortMoments(groupId: string, moments: Array<{ id?: string; title: string; speaker?: string | null; startsAt: string; endsAt: string }>): Promise<ApiCohortMoment[]> {
+  return (await putJson<{ moments: ApiCohortMoment[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/moments`), { moments }, "Could not keep the schedule")).moments;
+}
+
+/* ── the week's reading (plan F2): mine only ─────────────────────────── */
+
+export type ApiWeekVerdict = "true" | "partly" | "not_true";
+export interface ApiWeekReading {
+  id: string;
+  body: string;
+  writtenAt: string;
+  /** The saves it rests on, in my own words, each with the talk it was saved in (null: my own time). */
+  saves: Array<{ id: string; text: string; talk: string | null }>;
+  verdict: ApiWeekVerdict | null;
+  novelty: "knew" | "new" | null;
+  /** Saves kept since it was written: a newer one can be asked for. */
+  newer: boolean;
+}
+/** `asked`: the queue writes it; the reading lands on a later read. */
+export type ApiWeekOutcome = "asked" | "current" | "too_few" | "unavailable";
+
+export function readWeekReading(groupId: string, signal?: AbortSignal): Promise<ApiWeekReading | null> {
+  return getJson<{ reading: ApiWeekReading | null }>(apiPath(`/groups/${encodeURIComponent(groupId)}/week-reading`), "Could not read the week", signal).then((r) => r.reading);
+}
+
+/** Right after a save: is there a reading to be had? Asks no model. */
+export function weekReadingOffered(groupId: string, signal?: AbortSignal): Promise<boolean> {
+  return getJson<{ offered: boolean }>(apiPath(`/groups/${encodeURIComponent(groupId)}/week-reading/offer`), "Could not read the week", signal).then((r) => r.offered);
+}
+
+/** Asked for by the student; a reading newer than the newest save is returned as it is. */
+export function askWeekReading(groupId: string): Promise<{ outcome: ApiWeekOutcome; reading: ApiWeekReading | null }> {
+  return postJson<{ outcome: ApiWeekOutcome; reading: ApiWeekReading | null }>(apiPath(`/groups/${encodeURIComponent(groupId)}/week-reading`), {}, "Could not read the week");
+}
+
+/** One answer per reading, kept on the server; pressing again replaces it. */
+export function answerWeekReading(groupId: string, readingId: string, verdict: ApiWeekVerdict, novelty: "knew" | "new" | null = null): Promise<ApiWeekReading | null> {
+  return putJson<{ reading: ApiWeekReading | null }>(apiPath(`/groups/${encodeURIComponent(groupId)}/week-reading/${encodeURIComponent(readingId)}/answer`), { verdict, novelty }, "Could not answer").then((r) => r.reading);
+}
+
+/* ── tonight's line (plan F1): mine only, written in the evening ─────── */
+
+export interface ApiTonightLine extends Pick<ApiWeekReading, "id" | "body" | "saves" | "verdict" | "novelty"> {
+  /** The evening it was written, as a date where the cohort is. */
+  evening: string;
+}
+
+export function readTonightLine(groupId: string, signal?: AbortSignal): Promise<ApiTonightLine | null> {
+  return getJson<{ line: ApiTonightLine | null }>(apiPath(`/groups/${encodeURIComponent(groupId)}/tonight`), "Could not read tonight's line", signal).then((r) => r.line);
+}
+
+/** One answer per line, kept on the server; pressing again replaces it. */
+export function answerTonightLine(groupId: string, lineId: string, verdict: ApiWeekVerdict, novelty: "knew" | "new" | null = null): Promise<ApiTonightLine | null> {
+  return putJson<{ line: ApiTonightLine | null }>(apiPath(`/groups/${encodeURIComponent(groupId)}/tonight/${encodeURIComponent(lineId)}/answer`), { verdict, novelty }, "Could not answer").then((r) => r.line);
+}
+
+export interface ApiReadingTotals { eveningsRead: number; eveningsSaid: number; eveningsTrue: number; eveningsPartly: number; eveningsNotTrue: number; minSaves: number; students: number; saves: number; readSaves: number; days: number; keepers: number; read: number; answered: number; true: number; partly: number; notTrue: number; knew: number; new: number }
+
+/** The organizer's: outcome 1 counted, nobody named. */
+export function readReadingTotals(groupId: string, signal?: AbortSignal): Promise<ApiReadingTotals> {
+  return getJson<ApiReadingTotals>(apiPath(`/groups/${encodeURIComponent(groupId)}/reading-totals`), "Could not read the totals", signal);
+}

@@ -571,8 +571,9 @@
    centred column, and pebbles keep fixed widths (360 for ways in, 300 for a
    single act), never full width. No corner X anywhere: the acts are words. */
 .onb {
-  --onb-peb: rgba(239, 233, 222, 0.035);
-  --onb-peb-rim: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(239, 233, 222, 0.11), 0 12px 32px rgba(0, 0, 0, 0.35);
+  /* ONE DOOR (2026-12-25): the ways in are the flat fills `door.css` wears,
+     so sign-in and sign-up are one place. No rim, no drop shadow. */
+  --onb-peb: rgba(255, 242, 220, 0.07);
   --onb-peb-lit: rgba(243, 236, 223, 0.07);
   --onb-peb-lit-rim: inset 0 1px 0 rgba(255, 255, 255, 0.38), inset 0 0 0 1px rgba(243, 236, 223, 0.40), 0 0 30px rgba(243, 236, 223, 0.16), 0 12px 32px rgba(0, 0, 0, 0.35);
   --onb-quiet-ink: rgba(239, 233, 222, 0.62);
@@ -582,18 +583,23 @@
 .onb .onb-unfold .btn-primary {
   display: flex; align-items: center; justify-content: center; gap: var(--sp-10);
   width: 100%; height: 56px; min-height: 56px; box-sizing: border-box; padding: 0 var(--sp-20);
-  border: 0; border-radius: 999px; background: var(--onb-peb); box-shadow: var(--onb-peb-rim);
+  border: 0; border-radius: 999px; background: var(--onb-peb);
   color: var(--onb-ink); font-family: Jost, Pretendard, sans-serif; font-size: var(--t-lead); font-weight: 400; line-height: 1;
   text-decoration: none; cursor: pointer;
   transition: box-shadow 200ms var(--ease-settle), background-color 200ms var(--ease-settle);
 }
-.onb .onb-peb--lit,
-.onb .onb-unfold .btn-primary { background: var(--onb-peb-lit); box-shadow: var(--onb-peb-lit-rim); }
-@media (hover: hover) { .onb .onb-peb:hover:not(:disabled), .onb .onb-unfold .btn-primary:hover:not(:disabled) { box-shadow: var(--onb-peb-lit-rim); } }
-.onb .onb-peb:disabled, .onb .onb-unfold .btn-primary:disabled { color: var(--onb-ink-faint); cursor: default; }
+.onb .onb-peb--lit { background: var(--onb-peb-lit); box-shadow: var(--onb-peb-lit-rim); }
+/* sending the fields is the door's one solid button */
+.onb .onb-unfold .btn-primary { background: #f2ece1; color: #11131a; font-weight: 500; }
+@media (hover: hover) {
+  .onb .onb-peb:hover:not(:disabled) { background: rgba(255, 242, 220, 0.11); }
+  .onb .onb-unfold .btn-primary:hover:not(:disabled) { background: #fffaf0; }
+}
+.onb .onb-peb:disabled { color: var(--onb-ink-faint); cursor: default; }
+.onb .onb-unfold .btn-primary:disabled { background: #8c867b; cursor: default; }
 /* Apple's own style: white, its black logo and words, nothing recoloured. */
-.onb .onb-peb--apple { background: #ffffff; color: #000000; font-weight: 500; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); }
-@media (hover: hover) { .onb .onb-peb--apple:hover:not(:disabled) { box-shadow: 0 0 30px rgba(243, 236, 223, 0.16), 0 12px 32px rgba(0, 0, 0, 0.35); } }
+.onb .onb-peb--apple { background: #ffffff; color: #000000; font-weight: 500; }
+@media (hover: hover) { .onb .onb-peb--apple:hover:not(:disabled) { background: #f4f4f4; } }
 .onb .onb-peb .btn-apple__icon { width: 17px; height: 20px; }
 .onb .onb-peb svg { flex: none; }
 /* A quiet line: plain words, never underlined, never filled. */
@@ -650,7 +656,7 @@
 .onb .onb-say-note { margin: var(--sp-2) 0 0; color: #5b5549; }
 .onb-ways { flex: 0 0 auto; display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-12); width: 100%; }
 .onb-ways-one { display: contents; }
-.onb-ways .form-error { margin: 0; color: var(--onb-ink); font-size: var(--t-body); text-align: center; background: none; border: 0; padding: 0; }
+.onb-ways .form-error { margin: 0; font-style: normal; color: var(--onb-ink); font-size: var(--t-body); text-align: center; background: none; border: 0; padding: 0; }
 .onb-ways .waka-settings-note { margin: 0; color: var(--onb-ink-soft); font-size: var(--t-ui); text-align: center; }
 /* A HOVER ONLY WHERE A POINTER HOVERS: on a phone the last tap's spot keeps
    :hover, and the next screen's link under it was lit as if chosen (the
@@ -675,12 +681,22 @@
 .onb .onb-unfold .field-label { margin: 0 0 0 var(--sp-6); color: var(--onb-quiet-ink); font-size: var(--t-ui); font-weight: 400; letter-spacing: 0; }
 .onb .onb-unfold .field-input,
 .onb .onb-well {
-  width: 100%; height: 54px; box-sizing: border-box; padding: 0 var(--sp-18); border: 0; border-radius: 18px;
-  background: rgba(239, 233, 222, 0.05); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgba(239, 233, 222, 0.06);
+  width: 100%; height: 54px; box-sizing: border-box; padding: 0 var(--sp-18); border: 0; border-radius: 16px;
+  background: rgba(255, 242, 220, 0.07);
   color: var(--onb-ink); font-family: Jost, Pretendard, sans-serif; font-size: var(--t-input); outline: none;
 }
 .onb .onb-well::placeholder { color: rgba(239, 233, 222, 0.45); }
-.onb .onb-unfold .field-input:focus-visible, .onb .onb-well:focus-visible { box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgba(243, 236, 223, 0.40); }
+.onb .onb-unfold .field-input:focus-visible, .onb .onb-well:focus-visible { background: rgba(255, 242, 220, 0.1); box-shadow: inset 0 0 0 1.5px rgba(255, 242, 220, 0.6); }
+/* email and password: one card of two rows, as on the door */
+.onb .onb-unfold .login-form > .field { position: relative; gap: 0; }
+.onb .onb-unfold .login-form > .field > .field-label {
+  position: absolute; z-index: 1; top: 0; left: var(--sp-18); display: flex; align-items: center; height: 54px; margin: 0;
+  font-size: var(--t-input); pointer-events: none;
+}
+.onb .onb-unfold .login-form > .field > .field-input { padding-left: 116px; }
+.onb .onb-unfold .login-form > .field:has(+ .field) > .field-input { border-radius: 16px 16px 0 0; }
+.onb .onb-unfold .login-form > .field + .field { margin-top: calc(1px - var(--sp-12)); }
+.onb .onb-unfold .login-form > .field + .field > .field-input { border-radius: 0 0 16px 16px; }
 .onb .onb-unfold .field-error { color: var(--onb-ink); font-size: var(--t-ui); margin-left: var(--sp-6); }
 .onb .onb-unfold .login-recover { display: block; margin-top: var(--sp-4); color: var(--onb-ink-soft); }
 .onb-well-label { display: block; width: 100%; }

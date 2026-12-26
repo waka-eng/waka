@@ -1,0 +1,173 @@
+/**
+ * THE MOMENT'S NOTE, ON THE PHONE (goal `the-week-comes-home`, task E2).
+ *
+ * A running page for the talk on now. It is kept on the phone at every
+ * keystroke and sent a beat after typing stops, so a cut network loses
+ * nothing; the phone's copy wins on opening only while it has not been sent.
+ * "Save this line" marks the line under the caret (or the selected lines):
+ * those words, and only those, become a save, in the cohort under this talk
+ * when the page's "In the cohort" is on, private otherwise. With nothing typed, the save
+ * holds only the time. Marked lines are lit; the rest stay the student's
+ * own. One press downloads the whole note as Markdown.
+ *
+ * A MARKED LINE LIGHTS WHERE IT STANDS (2026-12-25): the lines were repeated
+ * in a list under the page (Law 4). A copy of the page lies behind the field,
+ * letter for letter, and only its marked lines give light. The copy also
+ * makes the field as tall as its words, so the page scrolls and the field
+ * never does. While a line is being typed, the lit ones stay lit.
+ *
+ * Order is kept: every write of the note and every mark goes through one
+ * chain, so an older write can never land after a newer one. A mark carries
+ * the words the phone sees and its own id; it is queued on the phone first,
+ * so a mark made in a dead hall is sent when the network returns, once. A
+ * mark the server refuses (the note changed elsewhere, or longer than a
+ * save) is said plainly and dropped.
+ */
+import { useEffect, useRef, useState, type ReactNode } from "react";
+
+import { ApiError } from "../lib/api/http";
+import { HomeActionIcon } from "./HomeActionIcon";
+import { markNoteLines, noteExportPath, readMomentNote, writeMomentNote, type ApiMomentNote } from "../lib/api/notes";
+import { t, type SupportedLocale } from "../lib/i18n";
+import { linesAt, litLines } from "../lib/note-lines";
+import { readProfileText, writeProfileText, type ProfileStorageScope } from "../lib/profile-storage";
+import { textLang } from "../lib/text-lang";
+
+export const NOTE_SEND_PAUSE_MS = 800;
+
+interface Unsent { text: string; unsent: boolean }
+interface QueuedMark { clientMarkId: string; text: string; lineStart: number; lineEnd: number; expected: string; inCohort: boolean; /** when it was pressed, not when the network let it go */ at?: string }
+
+/** A refusal that sending again will not change. */
+const refused = (error: unknown) => error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429;
+const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`);
+
+export function MomentNote({ scope, momentId, locale, focus = false, inCohort = false, beside }: { scope: ProfileStorageScope; momentId: string; locale: SupportedLocale; focus?: boolean; inCohort?: boolean; /** stands at the end of the note's own row */ beside?: ReactNode }) {
+  const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  const name = `weekNote:${momentId}`;
+  const [text, setText] = useState("");
+  const [note, setNote] = useState<ApiMomentNote | null>(null);
+  const [waiting, setWaiting] = useState(false);
+  /** A saved line says so by lighting; one with no words to light says it in words. */
+  const [kept, setKept] = useState<false | "lit" | "said">(false);
+  const [notKept, setNotKept] = useState(false);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const timer = useRef<number | null>(null);
+  const latest = useRef("");
+  const chain = useRef<Promise<unknown>>(Promise.resolve());
+  const marksName = `weekNoteMarks:${momentId}`;
+
+  const remember = (value: Unsent) => writeProfileText(scope, name, JSON.stringify(value));
+  const queued = (): QueuedMark[] => { try { return JSON.parse(readProfileText(scope, marksName) ?? "[]") as QueuedMark[]; } catch { return []; } };
+  const setQueued = (list: QueuedMark[]) => writeProfileText(scope, marksName, JSON.stringify(list));
+  /* One after another, in the order asked: the note's writes and its marks. */
+  const inOrder = <T,>(work: () => Promise<T>): Promise<T> => {
+    const next = chain.current.then(work, work);
+    chain.current = next.catch(() => undefined);
+    return next;
+  };
+
+  const sendNow = async (value: string): Promise<ApiMomentNote | null> => {
+    try {
+      const sent = await writeMomentNote(momentId, value);
+      if (latest.current === value) remember({ text: value, unsent: false });
+      setNote(sent); setWaiting(false);
+      return sent;
+    } catch { setWaiting(true); return null; }
+  };
+  const send = (value: string) => inOrder(() => sendNow(value));
+
+  /* Send the marks waiting on the phone, oldest first, each after its own
+     words are on the server. Stops at the first that cannot go yet. */
+  const sendMarks = () => inOrder(async () => {
+    for (const mark of queued()) {
+      const current = await sendNow(mark.text);
+      if (!current) return;
+      try {
+        const saved = await markNoteLines(current.id, { lineStart: mark.lineStart, lineEnd: mark.lineEnd, inCohort: mark.inCohort, expected: mark.expected, clientMarkId: mark.clientMarkId, ...(mark.at ? { markedAt: mark.at } : {}) });
+        setNote((was) => (was ? { ...was, marks: [...was.marks.filter((m) => m.inspirationId !== saved.inspirationId), { inspirationId: saved.inspirationId, lineStart: mark.lineStart, lineEnd: mark.lineEnd, markedAt: new Date().toISOString() }] } : was));
+        setKept(mark.expected ? "lit" : "said");
+      } catch (error) {
+        if (!refused(error)) { setWaiting(true); return; }
+        setNotKept(true);
+      }
+      setQueued(queued().filter((m) => m.clientMarkId !== mark.clientMarkId));
+    }
+    setWaiting(false);
+  });
+
+  useEffect(() => {
+    let alive = true;
+    let local: Unsent | null = null;
+    try { local = JSON.parse(readProfileText(scope, name) ?? "null") as Unsent | null; } catch { local = null; }
+    void readMomentNote(momentId).then((server) => {
+      if (!alive) return;
+      const value = local?.unsent ? local.text : server?.text ?? local?.text ?? "";
+      latest.current = value; setText(value); setNote(server);
+      if (local?.unsent) void send(local.text);
+      if (queued().length) void sendMarks();
+      if (focus) field.current?.focus();
+    }).catch(() => { if (alive && local) { latest.current = local.text; setText(local.text); setWaiting(local.unsent || queued().length > 0); } });
+    const online = () => {
+      let stored: Unsent | null = null;
+      try { stored = JSON.parse(readProfileText(scope, name) ?? "null") as Unsent | null; } catch { stored = null; }
+      if (stored?.unsent) void send(stored.text);
+      if (queued().length) void sendMarks();
+    };
+    window.addEventListener("online", online);
+    return () => { alive = false; window.removeEventListener("online", online); if (timer.current) window.clearTimeout(timer.current); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one read per talk and profile
+  }, [momentId, scope.profileId]);
+
+  const change = (value: string) => {
+    latest.current = value; setText(value); setKept(false); setNotKept(false);
+    remember({ text: value, unsent: true });
+    if (timer.current) window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => void send(value), NOTE_SEND_PAUSE_MS);
+  };
+
+  const mark = async () => {
+    const area = field.current;
+    /* The field, not the last change event: a tap while Korean is still
+       being composed must keep the syllable on screen (E5). */
+    const words = area?.value ?? text;
+    if (words !== text) change(words);
+    const lines = linesAt(words, area?.selectionStart ?? 0, area?.selectionEnd ?? 0);
+    if (timer.current) window.clearTimeout(timer.current);
+    const expected = words.split("\n").slice(lines.lineStart, lines.lineEnd + 1).join("\n").trim();
+    setKept(false); setNotKept(false);
+    /* On the phone first: a mark made with no network is sent when it returns. */
+    setQueued([...queued(), { clientMarkId: newId(), text: words, ...lines, expected, inCohort, at: new Date().toISOString() }]);
+    await sendMarks();
+  };
+
+  const lines = text.split("\n");
+  const lit = note ? litLines(note.text, note.marks, text) : new Set<number>();
+
+  return (
+    <section className="waka-moment-note" data-note>
+      <div className="waka-moment-note-page">
+        <div className="waka-moment-note-sheet">
+          <div className="waka-moment-note-behind" aria-hidden="true" lang={textLang(text)}>
+            {lines.map((line, at) => <span key={at} className={lit.has(at) ? "waka-moment-note-lit" : undefined}>{line}{"\n"}</span>)}
+          </div>
+          <textarea ref={field} className="waka-moment-note-field" value={text} rows={1} lang={textLang(text)}
+            aria-label={say("weekNoteLabel")} placeholder={say("weekNoteLabel")} onChange={(event) => change(event.target.value)} />
+        </div>
+      </div>
+      {lit.size ? (
+        <ul className="sr-only" data-lit>
+          {lines.map((line, at) => (lit.has(at) ? <li key={at} lang={textLang(line)}>{line}</li> : null))}
+        </ul>
+      ) : null}
+      {kept ? <p className={kept === "lit" ? "sr-only" : "waka-moment-note-quiet"} role="status" data-kept>{say("weekMarked")}</p> : null}
+      {notKept ? <p className="waka-moment-note-quiet" role="status" data-not-kept>{say("weekMarkNotKept")}</p> : null}
+      {waiting ? <p className="waka-moment-note-quiet" role="status" data-note-waiting>{say("weekWaiting")}</p> : null}
+      <div className="waka-moment-note-row">
+        <button type="button" className="waka-moment-note-act" data-act="mark" onMouseDown={(event) => event.preventDefault()} onClick={() => void mark()}>{say("weekMark")}</button>
+        {note?.text ? <a className="waka-moment-note-act waka-moment-note-export" data-act="export" href={noteExportPath(note.id)} download aria-label={say("weekExport")} title={say("weekExport")}><HomeActionIcon kind="download" /></a> : null}
+        {beside}
+      </div>
+    </section>
+  );
+}

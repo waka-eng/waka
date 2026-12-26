@@ -28,7 +28,8 @@ describe('the reading instruction leads with what a reading is for',()=>{
     for(const criterion of ['Specific:','Surprising:','Connective:','Tension or change:','Evidenced:','Confident:'])expect(text).toContain(criterion);
     expect(text).toContain('The trace test');
     expect(text).toContain('Dissolve, never stack');
-    expect(text).toContain('at most about 50 words');
+    expect(text).toContain('at most about 30 words');
+    expect(text).toContain('never a description of what one save says');
     expect(text).toContain('twelve words or fewer');
     expect(text).toContain('at most eight of their own words');
     expect(text.indexOf('WHAT A READING THAT LANDS DOES')).toBeLessThan(text.indexOf('FACTS STAY STRICT'));

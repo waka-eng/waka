@@ -1,0 +1,2 @@
+ALTER TABLE "keeper_keys" DROP CONSTRAINT "keeper_keys_access_check";--> statement-breakpoint
+ALTER TABLE "keeper_keys" ADD CONSTRAINT "keeper_keys_access_check" CHECK ("keeper_keys"."access" IN ('read_capture', 'read_only', 'share'));

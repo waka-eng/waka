@@ -104,3 +104,18 @@ export function assessModelBudget(usage: AccountModelUsage, now: Date): ModelBud
     ),
   };
 }
+
+/**
+ * A cohort's monthly model ceilings in US dollars (ruling 4 of goal
+ * `the-week-comes-home`), read by `cohort-spend.ts`.
+ *
+ * PROPOSED, NOT CONFIRMED. The cohort's $35 is the least the goal's cost table
+ * says January needs (about $30 for 150 students, plus recordings); the
+ * account's $1 is five times one student's estimated week. They only ever
+ * hold work back. The founder's numbers replace them here, in a diff, for the
+ * reason given at the hourly budget above.
+ */
+export const COHORT_MODEL_CEILING_USD = { account: 1, cohort: 35 } as const;
+
+/** How long work held at a cohort ceiling waits before the ceiling is read again. */
+export const COHORT_SPEND_RECHECK_MS = 60 * 60 * 1_000;

@@ -1,0 +1,109 @@
+/**
+ * POST /api/share-door — THE PHONE'S SHARE SHEET (goal `the-week-comes-home`,
+ * plan G2). The body is what was shared; `?to=cohort` also puts it in the
+ * holder's cohort, and without it the save is private (ruling 1).
+ *
+ * Opened by one kind of key only, made for this and good for nothing else:
+ * `keeperKeyMayPass` lets a `waka_share_` key reach this path and no other,
+ * and this route refuses everyone but that key. The save itself goes through
+ * the ordinary save route, with a body built here, so nothing the phone sends
+ * can name a source, a principle, a question or another profile.
+ *
+ * It answers with one plain sentence, which the Shortcut shows as it is.
+ */
+import { Hono, type Context, type MiddlewareHandler } from 'hono';
+
+import { AttachmentUploadCapacityError, recordAttachmentUpload } from '../lib/attachment-uploads.js';
+import { getAttachmentsBucket } from '../lib/attachment-storage.js';
+import { cohortsAvailable, listCohortsFor, listMoments, placeInCohort } from '../lib/cohorts.js';
+import { getDb } from '../lib/db.js';
+import type { AttachmentHead } from '../lib/inspiration-attachments.js';
+import { requireAuth, type AuthEnv } from '../lib/middleware.js';
+import type { AuthenticatedSession } from '../lib/session.js';
+import { linksIn, putPicture, readPictureKind, readSharedWords, sameShareAlready, SHARE_DOOR_MAX_BYTES, sharedPictureKey, talkAt, type PutPicture } from '../lib/share-door.js';
+import { createInspirationsRoutes } from './inspirations.js';
+
+const SAID = {
+  saved: { en: 'Saved. Only you can see it.', ko: '저장했어요. 나만 볼 수 있어요.' },
+  inCohort: { en: 'Saved, and in the cohort.', ko: '저장했고, 기수에도 넣었어요.' },
+  tooBig: { en: 'That is too big to send. Make it smaller and share it again.', ko: '너무 커서 보내지 못했어요. 크기를 줄여서 다시 공유해 주세요.' },
+  unreadable: { en: 'Only a picture, a link or words can be sent from here.', ko: '여기서는 사진, 링크, 글만 보낼 수 있어요.' },
+  busy: { en: 'Too many pictures this hour. Try again later.', ko: '한 시간에 보낼 수 있는 사진을 다 보냈어요. 나중에 다시 해 주세요.' },
+  notSaved: { en: 'That was not saved. Share it again.', ko: '저장하지 못했어요. 다시 공유해 주세요.' },
+  closed: { en: 'This is not open right now.', ko: '지금은 열려 있지 않아요.' },
+  wrongKey: { en: 'Make a new key in WAKA for sharing.', ko: 'WAKA에서 공유용 키를 새로 만들어 주세요.' },
+} as const;
+
+export interface ShareDoorDependencies {
+  getDatabase?: typeof getDb;
+  authMiddleware?: MiddlewareHandler<AuthEnv>;
+  available?: () => boolean;
+  put?: PutPicture;
+  attachmentHead?: AttachmentHead;
+  now?: () => number;
+}
+
+export function createShareDoorRoutes(deps: ShareDoorDependencies = {}): Hono<AuthEnv> {
+  const routes = new Hono<AuthEnv>();
+  const getDatabase = deps.getDatabase ?? getDb;
+  const say = (c: Context<AuthEnv>, what: keyof typeof SAID, status: 200 | 201 | 403 | 404 | 413 | 415 | 429 | 502) =>
+    c.text(SAID[what][c.get('session').profile.preferredLocale === 'ko-KR' ? 'ko' : 'en'], status);
+
+  routes.use('*', deps.authMiddleware ?? requireAuth);
+
+  /* The save, by the ordinary route, as the person: a share from their own
+     phone is theirs, so the creature answers it like any other. */
+  const save = async (session: AuthenticatedSession, body: object): Promise<string | null> => {
+    const person: AuthenticatedSession = { sessionId: session.sessionId, account: session.account, profile: session.profile };
+    const response = await createInspirationsRoutes({ getDatabase, attachmentHead: deps.attachmentHead,
+      authMiddleware: async (c, next) => { c.set('session', person); await next(); } })
+      .request('/', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, arrivedVia: 'share' }) });
+    if (!response.ok) return null;
+    return ((await response.json()) as { inspiration: { id: string } }).inspiration.id;
+  };
+
+  routes.post('/', async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    const session = c.get('session');
+    if (!session.keyScoped || session.keeperAccess !== 'share') return say(c, 'wrongKey', 403);
+    if (!(deps.available ?? (() => cohortsAvailable()))()) return say(c, 'closed', 404);
+    if (Number(c.req.header('content-length') ?? 0) > SHARE_DOOR_MAX_BYTES) return say(c, 'tooBig', 413);
+    const bytes = new Uint8Array(await c.req.arrayBuffer());
+    if (bytes.byteLength > SHARE_DOOR_MAX_BYTES) return say(c, 'tooBig', 413);
+
+    const db = getDatabase(), profileId = session.profile.id, now = deps.now?.() ?? Date.now();
+    const picture = readPictureKind(bytes);
+    const words = picture ? null : readSharedWords(bytes);
+    if (!picture && !words) return say(c, 'unreadable', 415);
+
+    let id = await sameShareAlready(db, profileId, picture ? { bytes } : { text: words! }, now);
+    const again = Boolean(id);
+    if (!id && picture) {
+      const key = sharedPictureKey(profileId, bytes, picture);
+      try {
+        /* Counted against the hour's uploads, and recorded so an upload whose save fails is swept. */
+        if (!await recordAttachmentUpload(db, { key, size: bytes.byteLength, accountId: session.account.id, profileId, expiresAt: new Date(Date.now() + 5 * 60_000) })) return say(c, 'notSaved', 404);
+        await (deps.put ?? putPicture)({ bucket: getAttachmentsBucket(), key, contentType: picture.contentType, bytes });
+      } catch (error) {
+        return error instanceof AttachmentUploadCapacityError ? say(c, 'busy', 429) : say(c, 'notSaved', 502);
+      }
+      id = await save(session, { text: '', kind: 'image', attachments: [{ type: 'image', key, contentType: picture.contentType, size: bytes.byteLength }] });
+    } else if (!id) {
+      const links = linksIn(words!);
+      id = await save(session, { text: words, ...(links.length ? { kind: 'link', attachments: links.map((url) => ({ type: 'link', url })) } : {}) });
+    }
+    if (!id) return say(c, 'notSaved', 502);
+
+    /* Asked for each time and never remembered here. If it cannot be put
+       there, the save stands and the answer says only they can see it. */
+    if (c.req.query('to') === 'cohort') {
+      const cohort = (await listCohortsFor(db, profileId))[0];
+      if (cohort && await placeInCohort(db, { profileId, inspirationId: id, groupId: cohort.id, momentId: talkAt(await listMoments(db, cohort.id), now) }) === 'ok') {
+        return say(c, 'inCohort', again ? 200 : 201);
+      }
+    }
+    return say(c, 'saved', again ? 200 : 201);
+  });
+
+  return routes;
+}

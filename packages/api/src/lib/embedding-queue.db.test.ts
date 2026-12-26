@@ -57,7 +57,7 @@ it('keeps unknown work held across human Retry and denies foreign and key-scoped
 it('dispatches actual public-scope fallback one call per claim and completes both scoped cells with two truthful starts',async()=>{
  const f=await owner(),[item]=await t.sql`INSERT INTO inspirations(profile_id,text,visibility) VALUES(${f.profileId},'Exact public synthetic words.','public') RETURNING id`;
  const first=await claimOnly('index_embedding');await processBackgroundJob(first);expect(await postgresBackgroundJobStore.markSucceeded(first,null)).toBe(true);expect(wire).toHaveBeenCalledOnce();
- await t.sql`UPDATE background_jobs SET run_after=now() WHERE id=${first.id}`;const second=await claimOnly('index_embedding');await processBackgroundJob(second);await postgresBackgroundJobStore.markSucceeded(second,null);expect(wire).toHaveBeenCalledTimes(2);
+ await t.sql`UPDATE background_jobs SET run_after=now()-interval '1 second' WHERE id=${first.id}`;const second=await claimOnly('index_embedding');await processBackgroundJob(second);await postgresBackgroundJobStore.markSucceeded(second,null);expect(wire).toHaveBeenCalledTimes(2);
  expect((await t.sql`SELECT input_scope,outcome,requested_version=completed_version AS done FROM embedding_index_work WHERE source_id=${item.id} ORDER BY input_scope`)).toEqual([{input_scope:'personal',outcome:'current',done:true},{input_scope:'public',outcome:'current',done:true}]);
  expect(await t.sql`SELECT id FROM background_job_runs WHERE account_id=${f.accountId}`).toHaveLength(2);
 });
