@@ -45,6 +45,24 @@ lying.
 effect beyond its label; every place colour or weight carries meaning that
 isn't stated.
 
+2026-12-26, *"i feel like we're not simplifying and making it the most
+frictionless experience possible enough"* (home's bar on a phone): the pill
+was drawn as a field, one word with a picture and a microphone at its end,
+and it was a button. A tap left home for a separate page with its own date
+line, its own toolbar and its own "Save", to write one sentence. **What is
+drawn as a field is a field.** Now the caret goes into the pill where it
+stands and the keyboard comes up under it; the pill grows upward with the
+lines; the arrow that saves is drawn only once there are words, and it is the
+notepad's own save, on the notepad's own draft, so nothing about keeping
+changed. This sets aside two earlier rulings for words alone, on purpose:
+*"i want save to open up a notepad"* (#463) and *"make this bar shorter so it
+doesn't feel like a text [field] like chat"* (2026-11-10); at rest the pill
+still hugs its word. The notepad stays for a picture, a recording, a saved
+note and a draft that already holds one of those. Where else: the bubble's
+"Save an inspiration" and the empty archive's "save" still open the notepad
+for words alone; a picture or the microphone pressed while words wait in the
+bar starts a fresh note and sets those words aside until it is done.
+
 ---
 
 ## Law 2 — Every surface you can enter has a visible way out, and it costs one press

@@ -29,7 +29,7 @@
  */
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 
 import type { FieldAudit } from "../../src/pages/Home";
 
@@ -320,6 +320,32 @@ async function withFixtureAlarm<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
+/**
+ * THE NOTEPAD BY ITS ADDRESS. Until 2026-12-26 the home bar's "Save an
+ * inspiration" was a button that opened the notepad, and most suites about
+ * the notepad came in through it. A thought is typed in the bar itself now
+ * (founder: "not simplifying and making it the most frictionless experience
+ * possible enough"), so the bar's words are a field and no longer a door.
+ * The notepad is still a page with an address (`?compose=1`: a reload on it,
+ * a share arriving, the empty archive's "save"), and that is how a suite
+ * about the notepad reaches it. Where the bar still draws the door (a draft
+ * holding a picture, or away from now) it is pressed instead.
+ */
+let writingDoor: { go: (to: string) => void; path: string } | null = null;
+function WritingDoor(): null {
+  const go = useNavigate(), { pathname } = useLocation();
+  writingDoor = { go, path: pathname };
+  return null;
+}
+const KEEP_NAME = "Save an inspiration";
+export async function openWritingPage(container: HTMLElement): Promise<void> {
+  const door = [...container.querySelectorAll<HTMLButtonElement>(".waka-home-bar-row button")].find((node) => accessibleName(node) === KEEP_NAME);
+  if (door) { await act(async () => door.click()); return; }
+  if (!writingDoor) throw new Error("no world is mounted to open the notepad in");
+  const { go, path } = writingDoor;
+  await act(async () => go(`${path}?compose=1`));
+}
+
 export async function mountWorld(facts: WorldFacts, options: { initialEntries?: string[]; routerTools?: ReactElement } = {}): Promise<MountedWorld> {
   const { default: HomePage } = await import("../../src/pages/Home");
   const { AuthProvider } = await import("../../src/lib/auth-context");
@@ -340,6 +366,7 @@ export async function mountWorld(facts: WorldFacts, options: { initialEntries?: 
             { initialEntries: options.initialEntries },
             createElement(AuthProvider, null, createElement(HomePage) as ReactElement),
             options.routerTools,
+            createElement(WritingDoor),
           ),
         );
       });
@@ -399,7 +426,7 @@ export async function mountWorld(facts: WorldFacts, options: { initialEntries?: 
     async rerender() {
       await act(async () => {
         root.render(createElement(MemoryRouter, { initialEntries: options.initialEntries },
-          createElement(AuthProvider, null, createElement(HomePage) as ReactElement), options.routerTools));
+          createElement(AuthProvider, null, createElement(HomePage) as ReactElement), options.routerTools, createElement(WritingDoor)));
       });
       await step(30);
     },
@@ -531,12 +558,15 @@ export async function mountWorld(facts: WorldFacts, options: { initialEntries?: 
 export function homeBarShape(container: HTMLElement): string[] {
   const bar = container.querySelector(".waka-home-bar-row");
   if (!bar) throw new Error("the home bar is not on screen");
-  return [...bar.querySelectorAll<HTMLElement>("button")].map(accessibleName);
+  /* The pill's words are a field since 2026-12-26; it keeps its name. */
+  return [...bar.querySelectorAll<HTMLElement>("button, textarea")].map(accessibleName);
 }
 
 /** Press the home bar's button named exactly `label`. */
 export async function pressHomeBar(container: HTMLElement, label: string): Promise<void> {
   for (let turn = 0; turn < 40; turn += 1) {
+    /* "Save an inspiration" meant "open the notepad" (see `openWritingPage`). */
+    if (label === KEEP_NAME && container.querySelector(".waka-home-bar-type")) { await openWritingPage(container); return; }
     const button = [...container.querySelectorAll<HTMLButtonElement>(".waka-home-bar-row button")].find((node) => accessibleName(node) === label);
     if (button) { await act(async () => button.click()); return; }
     await act(async () => { await Promise.resolve(); });
@@ -631,6 +661,7 @@ export async function pressDockRow(container: HTMLElement, label: string): Promi
     return;
   }
   if (RENAMED[label]) label = RENAMED[label]!;
+  if (label === KEEP_NAME && container.querySelector(".waka-home-bar-type")) { await openWritingPage(container); return; }
   if (label === "Past chats" && await pressPastChatsAside(container)) return;
   if (label === "New chat" && !dockRows(container).some(node => accessibleName(node) === label)) {
     await pressDockRow(container, "Chats");
