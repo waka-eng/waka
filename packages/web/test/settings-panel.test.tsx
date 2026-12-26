@@ -232,3 +232,25 @@ it("names nothing with the words it already shows, on the overview or the accoun
   expect(twice()).toEqual([]);
   expect(host.querySelector("label select[aria-label]"), "a menu inside its label takes the label's name").toBeNull();
 });
+
+/* ONE LIST, AND THE DEVELOPER'S DOOR AT ITS FOOT (founder, 2026-12-26:
+   "Every single text and design component must earn its place so we strip
+   out anything not absolutely necessary"). */
+it("is one list with no headings, keeps every control, and ends in the quiet Developer row, which opens", async () => {
+  for (const locale of ["en-US", "ko-KR"] as const) {
+    let opened = 0;
+    await render({ locale, onDeveloper: () => { opened += 1; }, onOpenTrash: () => undefined, onBringIn: () => undefined });
+    expect(host.querySelectorAll("h3").length, "a heading is back").toBe(0);
+    expect(host.querySelectorAll(".waka-settings-list").length).toBe(1);
+    const rows = [...host.querySelectorAll(".waka-settings-list .waka-settings-row")].map((row) => row.textContent);
+    expect(rows).toEqual(locale === "en-US"
+      ? ["Someonesomeone@example.test", "Download my data", "Bring in saves from other apps", "Trash", "How WAKA works", "Terms of Service", "Privacy Policy", "Sign out"]
+      : ["Someonesomeone@example.test", "내 데이터 받기", "다른 앱에 저장한 것 가져오기", "휴지통", "WAKA 이용 방법", "이용약관(영문)", "개인정보 처리방침(영문)", "로그아웃"]);
+    const buttons = [...host.querySelectorAll<HTMLButtonElement>("button")];
+    const developer = buttons.at(-1)!;
+    expect(developer.hasAttribute("data-settings-developer"), "Developer is not the last thing").toBe(true);
+    expect(developer.textContent).toBe(locale === "en-US" ? "Developer" : "개발자");
+    await act(async () => developer.click());
+    expect(opened).toBe(1);
+  }
+});

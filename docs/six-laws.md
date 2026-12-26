@@ -147,6 +147,25 @@ the creature's bubble, and one act. No dots, no Skip, no headline.
 look: any surface where the creature's bubble and a heading both speak; any
 tour or coach mark that explains what the next press would have shown.
 
+2026-12-26, the same bar, *"I took screenshots of all the things that look
+'off'"* (Settings and Connect): Settings was four boxes under three small
+headings ("Account" over the one row that was the account), with a chevron,
+a download mark and an arrow at the ends of rows, three marks for "press
+me". Connect stood beside the cog on home as a second icon, offering Claude
+Code and Codex to students who will never use them, each row saying "Not
+connected" and then "Connect". Now Settings is one list of rows whose words
+are enough, with no heading and no mark; home's corner is the cog alone;
+what a developer connects is one quiet word, "Developer", at the foot of
+Settings, and its page has no headings. Every control is where it was or
+one press from it: export, bring in, Trash, the introductions switch and
+its note, terms, privacy, sign out, and Account's password, devices and
+delete. **A heading over one row says the row twice; a mark on every row
+says nothing.** Replaced: "Connect, a door of its own ... a separate button
+outside of settings with a connector icon" (2026-11-27), "four blocks"
+(2026-11-27), the group headings and their 14px edge (2026-11-26,
+2026-11-29), the arrow on Trash (2026-11-27). Where else to look: Account's
+own page (labels over fields), the devices list.
+
 ---
 
 ## Law 5 — The product is one material, and every surface wears it

@@ -5944,14 +5944,6 @@ button.waka-became-save--here::after { content: none; }
    single small heading style, every word on the card's one left edge. */
 .waka-settings-content:has(> .waka-settings-section) { gap: var(--sp-24); padding-bottom: var(--sp-8); }
 .waka-settings-section { display: flex; flex-direction: column; gap: var(--sp-12); }
-.waka-settings-heading {
-  margin: 0;
-  color: var(--ink);
-  font-family: var(--waka-face);
-  font-size: var(--t-meta);
-  font-weight: 500;
-  letter-spacing: normal;
-}
 .waka-settings-section > .waka-account-field { margin-top: 0; }
 .waka-settings-section > .waka-account-failed { margin-top: 0; }
 /* The address, read-only: a value under its label, as the fields are. */
@@ -5968,7 +5960,6 @@ button.waka-became-save--here::after { content: none; }
 /* Every row in the card at one size: the same 15px Sign out is set in. */
 .waka-settings-section .waka-settings-row,
 .waka-settings-section > .waka-settings-delete { font-size: var(--t-body); }
-.waka-settings-row .waka-settings-chevron { flex: none; color: var(--muted); }
 /* ═══ CONNECT, IN PLAIN WORDS (founder, 2026-11-27) ═══ One soft card per
    tool. Light is the meaning: a lit dot is connected, a dim one is not. */
 .waka-connect-tools { display: flex; flex-direction: column; gap: var(--sp-8); }
@@ -5986,7 +5977,6 @@ button.waka-became-save--here::after { content: none; }
 .waka-connect-tool--on .waka-connect-dot { background: var(--moon-warm); box-shadow: 0 0 8px color-mix(in srgb, var(--moon-warm) 70%, transparent), 0 0 18px color-mix(in srgb, var(--moon-warm) 35%, transparent); }
 .waka-connect-tool-name { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: var(--t-body); }
 .waka-connect-tool-status { color: var(--muted); font-size: var(--t-meta); }
-.waka-connect-tool-act { display: flex; align-items: center; gap: var(--sp-8); color: var(--muted); font-size: var(--t-ui); }
 .waka-connect-steps { margin: 0; padding: 0 var(--sp-14) var(--sp-14) calc(var(--sp-14) + var(--sp-20)); display: flex; flex-direction: column; gap: var(--sp-14); }
 .waka-connect-steps > li { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-8); color: var(--muted); }
 .waka-connect-steps > li::marker { color: var(--muted); font-size: var(--t-ui); }
@@ -6044,7 +6034,6 @@ button.waka-became-save--here::after { content: none; }
    gap it put 32 between Connect's groups where Settings, the same card one
    corner over, keeps 24. One rhythm, the content's own. */
 /* The connector glyph sits on the corner's optical weight, as the gear does. */
-.waka-corner--connect svg { display: block; }
 /* Terms and Privacy as Settings pages: reading type, one column. */
 .waka-legal-inline { display: flex; flex-direction: column; gap: var(--sp-12); color: var(--ink); font-size: var(--t-ui); line-height: 1.6; }
 .waka-legal-inline h2 { margin: var(--sp-12) 0 0; font-size: var(--t-body); font-weight: 500; }
@@ -6080,17 +6069,23 @@ button.waka-became-save--here::after { content: none; }
 .waka-account .waka-settings-block .waka-settings-list .waka-settings-row:is(a, button):is(:hover, :focus-visible):not(:disabled) {
   background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
-/* THE HEADING STANDS ON THE WORDS' EDGE, NOT THE PANEL'S (craft audit,
-   2026-11-29). MEASURED at 390: Settings' headings at x 33 (4px in) over row
-   words at 43 (14px in); Connect's at 29 (0px in) over card words at 43. Two
-   panels of the same kind, three left edges, against the 2026-11-26 ruling
-   above: "every word on the card's one left edge". Both now sit 14px in,
-   on the words of the rows they name. */
-.waka-account :is(.waka-settings-block, .waka-connect .waka-settings-section) > .waka-settings-heading { padding-inline: var(--sp-14); }
+/* NO HEADINGS (founder, 2026-12-26: "Every single text and design component
+   must earn its place"). Settings is one list and Connect two cards; a
+   small heading over them named what the rows already said. What stands on
+   the cards' one left edge now is only what is below. */
 /* Connect's other states stand on that edge too (code review): while the
    tools load, the note; if they fail, the message and its Retry. Each sat
    at 0 under a heading at 14. */
 .waka-account .waka-connect .waka-settings-section > :is(.waka-settings-note, .waka-account-failed, .waka-settings-erase) { padding-inline-start: var(--sp-14); }
+/* ONE QUIET WORD AT THE VERY FOOT (2026-12-26): the door to what a
+   developer connects. Dimmer and smaller than a row, on the rows' edge. */
+.waka-account .waka-settings-quiet {
+  align-self: flex-start; min-height: var(--waka-corner); padding: 0 var(--sp-14); border: 0; background: none;
+  color: var(--muted); font-family: var(--waka-face); font-size: var(--t-ui); cursor: pointer;
+}
+.waka-account .waka-settings-quiet:focus-visible { color: var(--ink); }
+@media (hover: hover) { .waka-account .waka-settings-quiet:hover { color: var(--ink); background: none; } }
+.waka-settings-content:has(> .waka-settings-quiet) { gap: var(--sp-8); }
 /* Account: your name over your address. */
 .waka-settings-me-text { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; text-align: left; }
 .waka-settings-me-email { color: var(--muted); font-size: var(--t-ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
