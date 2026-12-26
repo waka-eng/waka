@@ -1543,6 +1543,15 @@ artifacts**.
   `not_true` verdict, or a judged conflict between two principles,
   marked as a pair). Contested stays visible; rank decides operationally
   until the owner resolves.
+- **Proposed, before any state counts** (founder, 2026-12-26). A principle
+  the system writes for a person is a question first: "Is this you?" It is
+  *proposed* while it is minted, unlocked and has no `held_since` (no new
+  column or state value; see `packages/api/src/lib/principle-proposal.ts`),
+  and until the person says yes or saves their own wording it is in no
+  serve but their own app's. A no keeps the row, out of every view, so the
+  sentence is not proposed again. What a person already had, and what they
+  declared themselves, is never asked. Details in
+  [generation.md](generation.md).
 - **Human wording survives evidence loss.** A declared or human-edited
   principle is never automatically deleted when its support changes, even
   when it was originally minted. `unsupported_at` records loss of demonstrated

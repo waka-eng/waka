@@ -36,6 +36,7 @@ import {
 import { resolveContestedPairs } from "../lib/contested-pairs.js";
 import { cohortsAvailable } from "../lib/cohorts.js";
 import { getDb } from "../lib/db.js";
+import { contestOnConfirmation, principleProposed } from "../lib/principle-proposal.js";
 import { humanSessionsOnly, requireAuth, type AuthEnv } from "../lib/middleware.js";
 import { loadProfileTarget, resolveProfileScope } from "./signals.js";
 import { enqueueTopOfMindRefresh, wakeCommittedBackgroundJobs } from "../lib/queue.js";
@@ -296,6 +297,21 @@ async function persistFeedback(tx: WakaTx, input: CreateFeedbackInput): Promise<
       .where(
         and(eq(principles.id, input.targetId), eq(principles.profileId, input.profileId)),
       );
+  }
+  /* YES TO "IS THIS YOU?" (founder, 2026-12-26; principle-proposal.ts). A
+     sentence the system wrote counts as a principle from the moment the
+     person says it is theirs, and not before: "held since" starts here.
+     Only a proposed row is touched, so a yes to a principle they already
+     hold changes nothing about when they came to hold it. */
+  if (row && input.targetType === "principle" && input.value === "true") {
+    const now = new Date();
+    const confirmed = await tx
+      .update(principles)
+      .set({ heldSince: now, updatedAt: now })
+      .where(
+        and(eq(principles.id, input.targetId), eq(principles.profileId, input.profileId), principleProposed()),
+      ).returning({ id: principles.id });
+    if (confirmed.length) await contestOnConfirmation(tx, input.profileId, input.targetId, now);
   }
   /* A verdict on a statement used to also wake every room it stood in
      (`refresh_group_top_of_mind`). The room engine retired on 2026-10-17;

@@ -719,6 +719,27 @@ screen carried two sentences about the same person asking for the same thing
 in two different languages — which is Law 5 as well, arriving by a different
 road.
 
+2026-12-26, *"This design is also just very very ugly"* (the principle card):
+under an open principle stood three grey text links, a fourth ruled off under
+them, and a pencil on a line of its own, in a card floating mid-screen. It was
+this law broken twice. The sentence was the system's claim about the person
+and was shown as settled fact, with the answer ("Not really") one of four
+equal links; and the upkeep (the pencil, the rank arrows) had a row to itself.
+Fixed there: a principle the system writes now ARRIVES as the question, "Is
+this you?", asked by the creature in its bubble on home, one at a time, with
+exactly three answers (Yes, Not quite, No) and Yes the one in full light; the
+Principles place holds the same question above what is held, and answering in
+either place answers both. Until it is answered nothing reads it as a
+principle. A held principle's open card is one row: the one thing to do in
+words, then the marks at the row's far end, and "Not really" behind the
+pencil with the wording. Two of this law's earlier readings moved with it and
+are logged, not hidden: the register here has one primary answer where
+`ClaimSlip` has two peers, and the marks share the answers' row (in another
+register, at its other end) where the law said never the same row. The
+founder's rule that day decided both: simple wins. Where else: any sentence
+the system writes about a person and shows without asking (the top of mind's
+lead, a week's line, an early guess on home).
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

@@ -14,6 +14,7 @@ import { BackgroundJobHeldError } from './background-job-hold.js';
 import { buildPrincipleDistillRequest, buildPrincipleGroundingRequest, parseDistilledPrinciples, principleDistillInstruction, PRINCIPLE_DISTILL_SYSTEM_INSTRUCTION } from '../queue/gemini.js';
 import { loadPrincipleStatus } from './principle-status.js';
 import { loadPrincipleViews } from '../routes/principles.js';
+import { createFeedbackForProfile } from '../routes/feedback.js';
 import { createOpenAiModelProvider } from './openai-model-provider.js';
 import { principleMaterialKey } from './principle-material-key.js';
 import { loadFirstPrincipleExcerpts, ownWords } from './first-principle-evidence.js';
@@ -56,6 +57,13 @@ function model(distill:ModelProvider['distillPrinciples'],ground:ModelProvider['
   return {name:'first-principle-fixture',distillPrinciples:distill,assessPrincipleGrounding:ground,judgePrincipleRelation:independent} as ModelProvider;
 }
 async function json<T>(response:Response):Promise<T>{ return await response.json() as T; }
+/* "IS THIS YOU?" (principle-proposal.ts). What generation writes is a
+   question, read by nothing until it is answered. These tests are about what
+   stands once the person has said yes, so each says it the way the app does. */
+async function answerYes(profileId:string){
+  const asked=(await loadPrincipleViews(getDb(),profileId,{proposed:true})).filter(row=>row.proposed);
+  for(const row of asked)await createFeedbackForProfile(getDb(),{profileId,targetType:'principle',targetId:row.id,value:'true'});
+}
 async function actor(preferredLocale:'en-US'|'ko-KR'='en-US'){
   const response=await app.request('/api/auth/signup',{
     method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
@@ -200,6 +208,7 @@ it.each([
     }
     const expectGrounding=publish||forceProposal||direct==='quoted'||direct==='aspiration';
     expect([distills,groundings]).toEqual([1,expectGrounding?1:0]);
+    await answerYes(a.id);
     const view=(await json<{principles:Awaited<ReturnType<typeof loadPrincipleViews>>}>(await request(a,'/api/principles'))).principles;
     if(publish){
       expect(view).toHaveLength(1);
@@ -304,6 +313,7 @@ it('publishes a readable Principle from two ordinary saves before the reading ca
     expect([...new Set((await t.sql`SELECT status FROM signals WHERE profile_id=${a.id}`).map(row=>row.status))]).toEqual(['emerging']);
     expect([distills,groundings]).toEqual([1,1]);
     expect(modelSteps).toEqual(['distill','ground']);
+    await answerYes(a.id);
     const view=(await json<{principles:Awaited<ReturnType<typeof loadPrincipleViews>>}>(await request(a,'/api/principles'))).principles;
     expect(view).toHaveLength(1);
     expect(view[0]).toMatchObject({statement:directive,origin:'minted',state:'held',supportChanged:false});
@@ -480,6 +490,7 @@ it.each([
   const result=await refreshPrinciplesForProfile({profileId:a.id},{db:getDb(),modelProvider:provider});
   expect(result.minted).toBe(1);
   expect([proposed,checked]).toEqual([1,1]);
+  await answerYes(a.id);
   const [view]=await loadPrincipleViews(getDb(),a.id);
   expect(view?.statement).toBe(ordinarySupported?ordinary:fallback);
   expect(view?.citedSignals).toHaveLength(ordinarySupported?3:direct?1:2);
@@ -496,6 +507,7 @@ it('holds a principle on what they did, starts one on what they mean as aspirati
     }
     const result = await refreshPrinciplesForProfile({ profileId: a.id }, { db: getDb(),
       modelProvider: model(async input => ({ candidates: [candidate(input.signals.map(row => row.id))] })) });
+    await answerYes(a.id);
     const [view] = await loadPrincipleViews(getDb(), a.id);
     await t.sql`DELETE FROM background_jobs WHERE profile_id = ${a.id}`;
     return { minted: result.minted, state: view?.state };
@@ -520,6 +532,7 @@ it('mints a further principle on the deed bar from saves no principle cites yet,
   ];
   const second = await refresh('Borrow it for a week, like the kayak and the ladder, before buying.');
   expect(second.minted).toBe(1);
+  await answerYes(a.id);
   const views = await loadPrincipleViews(getDb(), a.id);
   expect(views).toHaveLength(2);
   const newest = views.find(view => view.statement.includes('kayak'))!;
@@ -544,6 +557,7 @@ it('keeps one waived mint across concurrent work and deletion, then requires ord
   const refresh=()=>refreshPrinciplesForProfile({profileId:a.id},{db:getDb(),modelProvider:provider});
   const results=await Promise.allSettled([refresh(),refresh()]);
   expect(results.filter(row=>row.status==='fulfilled'&&row.value.minted===1)).toHaveLength(1);
+  await answerYes(a.id);
   const [first]=await loadPrincipleViews(getDb(),a.id);
   expect(first?.state).toBe('held');
   expect((await request(a,'/api/principles/'+first!.id,'DELETE')).status).toBe(200);
@@ -560,6 +574,7 @@ it('keeps one waived mint across concurrent work and deletion, then requires ord
     return acceptPrincipleGroundingForFixture(input);
   })});
   expect(ordinary.minted).toBe(1);
+  await answerYes(a.id);
   const [next]=await loadPrincipleViews(getDb(),a.id);
   expect(next?.citedSignals).toHaveLength(3);
   expect(next?.id).not.toBe(first!.id);
@@ -580,6 +595,7 @@ it('respects declared and human-edited history after deletion or lost support',a
   const run=await refreshPrinciplesForProfile({profileId:b.id},{db:getDb(),
     modelProvider:model(async input=>({candidates:[candidate(input.signals.map(row=>row.id))]}))});
   expect(run.minted).toBe(1);
+  await answerYes(b.id);
   const [first]=await loadPrincipleViews(getDb(),b.id);
   await t.sql`UPDATE principles SET statement='My exact saved wording.',locked_at=now() WHERE id=${first!.id}`;
   await t.sql`DELETE FROM inspirations WHERE id=${evidence.inspiration}`;

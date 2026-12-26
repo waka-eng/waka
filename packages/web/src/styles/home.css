@@ -1197,30 +1197,27 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--sp-8) var(--sp-20);
+  gap: 0 var(--sp-20);
+  margin-top: var(--sp-8);
 }
-.jar-principle-actions > button { min-height: 44px; font-size:var(--t-ui); color:var(--jar-ink); }
+/* ONE ROW, TWO REGISTERS (founder, 2026-12-26, of this card: "very very
+   ugly"; three grey links, a ruled-off fourth, and the pencil on a line of
+   its own). The first words are the one thing to do, in full light; the
+   rest of the words stand back; the marks (fix, matters more, matters less)
+   end the row at its far side. Nothing sits under the row. */
+.jar-principle-actions > button { min-height: 44px; font-size:var(--t-ui); color:var(--jar-ink); white-space: nowrap; }
+.jar-principle-actions > button.jar-principle-quiet { color: var(--jar-muted); }
+.jar-principle-actions > button.jar-principle-quiet:hover:not(:disabled),
+.jar-principle-actions > button.jar-principle-quiet:focus-visible { color: var(--jar-ink); }
+.jar-principle-actions > button.jar-principle-disagree { margin-left: auto; }
 
 .jar-board-acts button.jar-board-act { font-size:var(--t-ui); letter-spacing:normal; text-transform:none; }
-.jar-principle-secondary {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--sp-8) var(--sp-16);
-}
-.jar-principle-secondary button {
-  min-height: 44px;
-}
-.jar-principle-secondary button.jar-principle-disagree {
-  padding-left: var(--sp-16);
-  border-left: 1px solid color-mix(in srgb, var(--jar-ink) 18%, transparent);
-}
 .jar-principle-tools {
-  position: relative;
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
-  margin-left: calc(-1 * var(--sp-14));
+  margin-left: auto;
+  /* The last mark's glyph meets the card's text edge, not its own box's. */
+  margin-right: calc(-1 * var(--sp-14));
 }
 .jar-principle-tools button {
   appearance: none;

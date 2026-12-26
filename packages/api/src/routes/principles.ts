@@ -31,7 +31,8 @@
 import { safeErrorDiagnostic } from '../lib/error-diagnostics.js';
 import { recordConsultation } from "../lib/consultations.js";
 import { and, asc, desc, eq, getTableColumns, sql } from "drizzle-orm";
-import { personalPrincipleReadable, personalPrincipleSupportCurrent, personalSignalReadable } from '../lib/personal-output.js';
+import { personalPrincipleReadable, personalPrincipleShown, personalPrincipleSupportCurrent, personalSignalReadable } from '../lib/personal-output.js';
+import { contestOnConfirmation, isPrincipleProposed, principleProposed } from '../lib/principle-proposal.js';
 import { directFirstPrincipleCitationCurrent, directFirstPrincipleSourceMatches, isDirectFirstPrinciple, ownWords } from '../lib/first-principle-evidence.js';
 import { citationBodyCurrent, citationStatementCurrent, evidenceSupportCurrent } from '../lib/signal-support-state.js';
 import { Hono, type MiddlewareHandler } from "hono";
@@ -80,6 +81,9 @@ const scopeQuerySchema = z
   .object({ profile: z.string().uuid("profile must be a uuid").optional() })
   .strict();
 
+/** The person's own screen also asks for what is still asked of them. */
+const listQuerySchema = scopeQuerySchema.extend({ proposed: z.literal("1").optional() }).strict();
+
 const principleParamsSchema = z.object({
   principleId: z.string().uuid("principleId must be a uuid"),
 });
@@ -123,20 +127,28 @@ export interface PrincipleView {
   citedSignals: Array<{ id: string; statement: string; examples?: Array<{ text: string; createdAt: string; inspirationId?: string; did?: boolean }>; reviewExamples?: Array<{answerId:string;sessionId:string;preview:string;createdAt:string}> }>;
   createdAt: string;
   disputeId?: string | null;
+  /** "Is this you?" has not been answered (principle-proposal.ts). Only ever
+   * true on a list read with `proposed`; absent from every other serve. */
+  proposed?: boolean;
 }
 
-export async function loadPrincipleViews(db: WakaDb, profileId: string): Promise<PrincipleView[]> {
+/**
+ * `proposed` adds the sentences still asked of the person. Only the person's
+ * own screen passes it (`GET /api/principles?proposed=1` on a human session);
+ * every other caller gets what they hold and nothing else.
+ */
+export async function loadPrincipleViews(db: WakaDb, profileId: string, options: { proposed?: boolean } = {}): Promise<PrincipleView[]> {
   // One statement owns wording, support, verdict and examples. Besides saving
   // round trips, this cannot stamp old wording with newer citations.
   // Personal and agent profiles only (group_id IS NULL). A room mind's
   // principles were served by the room engine's predicates, retired with it;
   // a mind never resolves through this scope, and is refused here regardless.
   const support=sql<boolean>`(${profiles.groupId} IS NULL AND ${personalPrincipleSupportCurrent(profileId,PRINCIPLE_MIN_SIGNALS)})`;
-  const readable=sql<boolean>`(${profiles.groupId} IS NULL AND ${personalPrincipleReadable(profileId,PRINCIPLE_MIN_SIGNALS)})`;
+  const readable=sql<boolean>`(${profiles.groupId} IS NULL AND ${options.proposed?personalPrincipleShown(profileId,PRINCIPLE_MIN_SIGNALS):personalPrincipleReadable(profileId,PRINCIPLE_MIN_SIGNALS)})`;
   const direct=isDirectFirstPrinciple();
   type Citation={id:string;statement:string;current:boolean|null;examples:Array<{text:string;createdAt:string;inspirationId:string;did?:boolean}>;
     reviewExamples:Array<{answerId:string;sessionId:string;preview:string;createdAt:string}>};
-  const rows=await db.select({...getTableColumns(principles),supportCurrent:support,
+  const rows=await db.select({...getTableColumns(principles),supportCurrent:support,proposed:principleProposed(),
     disputeId:sql<string|null>`(SELECT CASE WHEN ${feedback.value}='not_true' THEN ${feedback.id} END
       FROM ${feedback} WHERE ${feedback.profileId}=${profileId}::uuid AND ${feedback.targetType}='principle'
         AND ${feedback.targetId}=${principles.id} AND ${feedbackWordingCurrent()}
@@ -182,6 +194,7 @@ export async function loadPrincipleViews(db: WakaDb, profileId: string): Promise
         examples:c.examples.map(({did,...x})=>({...x,createdAt:new Date(x.createdAt).toISOString(),...(did?{did:true}:{})})),
         reviewExamples:c.reviewExamples.map(x=>({...x,createdAt:new Date(x.createdAt).toISOString()}))})),
       createdAt:row.createdAt.toISOString(),disputeId:row.disputeId,
+      ...(row.proposed?{proposed:true}:{}),
     };
   });
 }
@@ -199,7 +212,9 @@ export async function undoPrincipleDispute(db: WakaDb, profileId: string, princi
     await tx.delete(feedback).where(and(predicate, eq(feedback.id, disputeId)));
     const [previous] = await tx.select().from(feedback).where(and(predicate, feedbackWordingCurrent()))
       .orderBy(desc(feedback.createdAt), desc(feedback.id)).limit(1);
-    const state = principle.conflictsWithId || previous?.value === "not_true" ? "contested"
+    /* A sentence still asked of them only remembers what it was judged
+       against; it is contested by nothing until it is answered. */
+    const state = (principle.conflictsWithId && !isPrincipleProposed(principle)) || previous?.value === "not_true" ? "contested"
       : principle.unsupportedAt !== null || (principle.origin === "declared" && !principle.heldSince) ? "aspirational" : "held";
     await tx.update(principles).set({ state, updatedAt: new Date() })
       .where(and(eq(principles.id, principleId), eq(principles.profileId, profileId)));
@@ -295,8 +310,16 @@ export function createPrincipleRoutes(deps: PrincipleRouteDependencies = {}): Ho
 
   routes.use("*", deps.authMiddleware ?? requireAuth);
 
-  const resolveRead = async (c: Parameters<MiddlewareHandler<AuthEnv>>[0]) => {
-    const parsed = scopeQuerySchema.safeParse(c.req.query());
+  /* WHO IS SHOWN A QUESTION. Only the person at their own app: a human
+     session that is not a key in a config file. An agent session, a keeper
+     key and the MCP client read what the person holds, whatever they send. */
+  const asksThePerson = (c: Parameters<MiddlewareHandler<AuthEnv>>[0], proposed: unknown) => {
+    const session = c.get("session");
+    return proposed === "1" && session.profile.type === "human" && !session.keyScoped;
+  };
+
+  const resolveRead = async (c: Parameters<MiddlewareHandler<AuthEnv>>[0], schema: typeof scopeQuerySchema | typeof listQuerySchema = scopeQuerySchema) => {
+    const parsed = schema.safeParse(c.req.query());
     if (!parsed.success) return { error: c.json({ error: "Invalid query" }, 400 as const) };
     const scope = await resolveProfileScope(
       getDatabase(),
@@ -306,14 +329,14 @@ export function createPrincipleRoutes(deps: PrincipleRouteDependencies = {}): Ho
       loadProfile,
     );
     if (!scope.ok) return { error: c.json(scope.body, scope.status) };
-    return { profileId: scope.profileId };
+    return { profileId: scope.profileId, proposed: asksThePerson(c, (parsed.data as { proposed?: string }).proposed) };
   };
 
   routes.get("/", async (c) => {
-    const resolved = await resolveRead(c);
+    const resolved = await resolveRead(c, listQuerySchema);
     if ("error" in resolved) return resolved.error;
     const db = getDatabase();
-    const views = await loadPrincipleViews(db, resolved.profileId);
+    const views = await loadPrincipleViews(db, resolved.profileId, { proposed: resolved.proposed });
     /* the read side answers for itself: the JSON list is the serve the MCP
        client actually reads, so it is on the record like the rendering */
     await recordConsultation(db, {
@@ -514,7 +537,8 @@ export function createPrincipleRoutes(deps: PrincipleRouteDependencies = {}): Ho
     const now = new Date();
     const updated = await db.transaction(async (tx) => {
       const [before] = await tx
-        .select({ statement: principles.statement, lockedAt: principles.lockedAt,statementRevision:principles.statementRevision })
+        .select({ statement: principles.statement, lockedAt: principles.lockedAt,statementRevision:principles.statementRevision,
+          state: principles.state, proposed: principleProposed() })
         .from(principles)
         .where(
           and(
@@ -541,13 +565,18 @@ export function createPrincipleRoutes(deps: PrincipleRouteDependencies = {}): Ho
       });
       await tx
         .update(principles)
-        .set({ statement: parsed.data.statement, lockedAt: now, updatedAt: now })
+        /* NOT QUITE, SAID IN THEIR OWN WORDS, IS A YES (founder, 2026-12-26):
+           saving the edit of a sentence still asked of them makes it one
+           they hold, from now. A no said first is answered by the edit too. */
+        .set({ statement: parsed.data.statement, lockedAt: now, updatedAt: now,
+          ...(before.proposed ? { heldSince: now, ...(before.state === "contested" ? { state: "held" as const } : {}) } : {}) })
         .where(
           and(
             eq(principles.id, params.data.principleId),
             eq(principles.profileId, scope.profileId),
           ),
         );
+      if (before.proposed) await contestOnConfirmation(tx, scope.profileId, params.data.principleId, now);
       return 'saved';
     });
     if (updated==='missing') return c.json({ error: "Principle not found" }, 404);
@@ -647,7 +676,7 @@ export function createPrincipleRoutes(deps: PrincipleRouteDependencies = {}): Ho
    * per-profile unique index would reject a permutation applied in place.
    */
   routes.post("/reorder", async (c) => {
-    const parsedQuery = scopeQuerySchema.safeParse(c.req.query());
+    const parsedQuery = listQuerySchema.safeParse(c.req.query());
     if (!parsedQuery.success) return c.json({ error: "Invalid query" }, 400);
     const rawBody = await c.req.json().catch(() => null);
     const parsed = reorderSchema.safeParse(rawBody);
@@ -665,15 +694,23 @@ export function createPrincipleRoutes(deps: PrincipleRouteDependencies = {}): Ho
     );
     if (!scope.ok) return c.json(scope.body, scope.status);
 
+    /* THE ORDER IS OF WHAT THE PERSON CAN SEE. It must name every principle
+       they hold exactly once; a sentence still asked of them may be in it or
+       not, and one they refused never is (it is kept only as memory). What
+       the order leaves out follows what it names, in the order it had. */
+    const proposed = asksThePerson(c, parsedQuery.data.proposed);
     const rows = await db
-      .select({ id: principles.id })
+      .select({ id: principles.id, proposed: principleProposed() })
       .from(principles)
-      .where(eq(principles.profileId, scope.profileId));
+      .where(eq(principles.profileId, scope.profileId))
+      .orderBy(asc(principles.rank));
     const known = new Set(rows.map((row) => row.id));
-    const order = parsed.data.order;
-    if (order.length !== known.size || !order.every((id) => known.has(id))) {
+    const listed = new Set(parsed.data.order);
+    if (listed.size !== parsed.data.order.length || !parsed.data.order.every((id) => known.has(id))
+      || !rows.every((row) => row.proposed || listed.has(row.id))) {
       return c.json({ error: "Order must list every principle exactly once" }, 400);
     }
+    const order = [...parsed.data.order, ...rows.filter((row) => !listed.has(row.id)).map((row) => row.id)];
 
     const now = new Date();
     await db.transaction(async (tx) => {
@@ -691,7 +728,7 @@ export function createPrincipleRoutes(deps: PrincipleRouteDependencies = {}): Ho
       }
     });
 
-    return c.json({ principles: await loadPrincipleViews(db, scope.profileId) });
+    return c.json({ principles: await loadPrincipleViews(db, scope.profileId, { proposed }) });
   });
 
   /**
