@@ -1,0 +1,110 @@
+// @vitest-environment jsdom
+/**
+ * A NEW LINE: HELD WHILE YOU LOOK, LIT ONCE WHEN YOU MEET IT (founder,
+ * 2026-12-26: the person finds out the top of mind changed by "a soft glow,
+ * once"; and the standing law, nothing moves unless the user moved it).
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6): nothing. The two hooks are mounted in a
+ * small stand-in for home's bubble and driven with plain props; the clock is
+ * vitest's fake timer and the storage is jsdom's own `localStorage`.
+ */
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { LEAD_GLOW_MS, LEAD_OWN_MOVE_MS, lineMark, useHeldLead, useLeadGlow } from '../src/lib/held-lead';
+
+type Line = { id: string; body: string };
+function Bubble({ lead, away = false, moving = false }: { lead: Line | null; away?: boolean; moving?: boolean }) {
+  const shown = useHeldLead(lead, { away, moving });
+  const glows = useLeadGlow('profile-1', shown?.body ?? null, !away);
+  return <p data-new-line={glows ? '' : undefined}>{shown?.body ?? ''}</p>;
+}
+
+let host: HTMLDivElement, root: Root;
+const line = () => host.querySelector('p')!;
+const show = (props: Parameters<typeof Bubble>[0]) => act(async () => root.render(<Bubble {...props} />));
+const OLD = { id: 'e1', body: 'You keep choosing places over plans.' };
+const NEW = { id: 'e2', body: 'You want the city and the quiet at once.' };
+
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  localStorage.clear(); vi.useFakeTimers();
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+});
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); });
+
+it('never swaps the line while it is being looked at, and shows the new one after home is left and come back to', async () => {
+  await show({ lead: OLD });
+  expect(line().textContent).toBe(OLD.body);
+  await show({ lead: NEW });
+  expect(line().textContent, 'the sentence changed under the reader').toBe(OLD.body);
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+  await show({ lead: NEW });
+  expect(line().textContent).toBe(OLD.body);
+  /* something opens over home, then closes: the new line is simply there */
+  await show({ lead: NEW, away: true });
+  await show({ lead: NEW });
+  expect(line().textContent).toBe(NEW.body);
+});
+
+it('shows the new line when the window was hidden and is come back to', async () => {
+  await show({ lead: OLD }); await show({ lead: NEW });
+  expect(line().textContent).toBe(OLD.body);
+  const visibility = vi.spyOn(document, 'visibilityState', 'get');
+  visibility.mockReturnValue('hidden'); await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+  visibility.mockReturnValue('visible'); await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+  expect(line().textContent).toBe(NEW.body);
+  visibility.mockRestore();
+});
+
+it('shows at once what the person changed themselves, and a first line or a reworded same entry', async () => {
+  await show({ lead: null });
+  await show({ lead: OLD });
+  expect(line().textContent, 'a first reading waited').toBe(OLD.body);
+  /* their own edit keeps the entry and changes its words */
+  await show({ lead: { ...OLD, body: 'In my own words.' } });
+  expect(line().textContent).toBe('In my own words.');
+  /* Not quite: they asked, and the answer lands a moment after the asking ends */
+  await show({ lead: { ...OLD, body: 'In my own words.' }, moving: true });
+  await show({ lead: NEW });
+  expect(line().textContent).toBe(NEW.body);
+  /* long after their act, the next line is the background's again and waits */
+  await act(async () => { await vi.advanceTimersByTimeAsync(LEAD_OWN_MOVE_MS + 1); });
+  await show({ lead: { id: 'e3', body: 'A third line.' } });
+  expect(line().textContent).toBe(NEW.body);
+});
+
+it('glows once the first time a wording is seen, and never again for it', async () => {
+  await show({ lead: OLD });
+  expect(line().hasAttribute('data-new-line'), 'a new line did not glow').toBe(true);
+  /* the words themselves are not kept on the device, only a mark of them */
+  expect(localStorage.getItem('waka:lead-seen:profile-1')).toBe(lineMark(OLD.body));
+  expect(JSON.stringify({ ...localStorage })).not.toContain('places over plans');
+  await act(async () => { await vi.advanceTimersByTimeAsync(LEAD_GLOW_MS + 1); });
+  expect(line().hasAttribute('data-new-line'), 'the glow did not settle').toBe(false);
+  /* home is opened again with the same wording, even under a new entry id */
+  await act(async () => root.unmount()); root = createRoot(host);
+  await show({ lead: { id: 'e9', body: OLD.body } });
+  expect(line().hasAttribute('data-new-line'), 'the same line glowed twice').toBe(false);
+});
+
+it('keeps the glow for when the line is actually met, and gives a new wording its own', async () => {
+  await show({ lead: OLD }); await act(async () => { await vi.advanceTimersByTimeAsync(LEAD_GLOW_MS + 1); });
+  /* the new line arrives while a page is open over home: nothing is lit behind it */
+  await show({ lead: NEW, away: true });
+  expect(localStorage.getItem('waka:lead-seen:profile-1')).toBe(lineMark(OLD.body));
+  await show({ lead: NEW });
+  expect(line().textContent).toBe(NEW.body);
+  expect(line().hasAttribute('data-new-line')).toBe(true);
+});
+
+it('is said in light alone, and plays nothing under reduced motion', () => {
+  const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src/styles/claims.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  expect(css).toMatch(/\.jar-char-bubble\[data-new-line\]\s*\{\s*animation:\s*waka-lead-glow [^;]* 1;\s*\}/);
+  const frames = css.slice(css.indexOf('@keyframes waka-lead-glow'), css.indexOf('@media', css.indexOf('@keyframes waka-lead-glow')));
+  expect(frames, 'the glow moves or resizes the bubble').not.toMatch(/transform|translate|scale|width|height|content/);
+  expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.jar-char-bubble\[data-new-line\]\s*\{\s*animation:\s*none;\s*\}\s*\}/);
+});
