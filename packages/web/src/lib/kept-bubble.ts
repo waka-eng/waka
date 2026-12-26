@@ -63,7 +63,10 @@ export function bubbleStayMs(input: { kept: boolean; waitingForWords: boolean; e
  *
  *   null      nothing yet, or nothing known: "Saved" stands alone, no lights
  *   looking   the lights, and the earlier saves passing under them
- *   link      the earlier save, with its one line why or without
+ *   link      the earlier save, with its one line why or without. `kept`:
+ *             that save had been the first of its kind, told it would be
+ *             kept close, and this is the promise kept: the save arrives
+ *             lit, and when no why stands the one line says so
  *   first     nothing like it: one plain line, a beginning and not a failure
  *   ask       no earlier save, and the one question
  *
@@ -72,7 +75,7 @@ export function bubbleStayMs(input: { kept: boolean; waitingForWords: boolean; e
  */
 export type SavedMoment =
   | { kind: 'looking'; saves: CloseSave[] }
-  | { kind: 'link'; save: CloseSave; why: string | null }
+  | { kind: 'link'; save: CloseSave; why: string | null; kept: boolean }
   | { kind: 'first' }
   | { kind: 'ask'; ask: SaveReactionAsk };
 
@@ -82,9 +85,9 @@ export function savedMoment(answer: SaveReaction | null, gaveUp = false): SavedM
     if (!answer.candidates) return null;
     const [nearest] = answer.candidates;
     if (!nearest) return { kind: 'first' };
-    return gaveUp ? { kind: 'link', save: nearest, why: null } : { kind: 'looking', saves: answer.candidates };
+    return gaveUp ? { kind: 'link', save: nearest, why: null, kept: false } : { kind: 'looking', saves: answer.candidates };
   }
-  if (answer.link) return { kind: 'link', save: answer.link.save, why: answer.link.why };
+  if (answer.link) return { kind: 'link', save: answer.link.save, why: answer.link.why, kept: answer.link.keptPromise === true };
   const ask = answer.phase === 'ready' ? answer.ask ?? null : null;
   if (ask) return { kind: 'ask', ask };
   return answer.outcome === 'first_of_kind' ? { kind: 'first' } : null;

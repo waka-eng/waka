@@ -26,10 +26,10 @@
  * POST /:id/reaction/said — what the moment came to was shown. Marks the
  * stored line said, and counts the outcome (`save_moment`, no ids).
  * POST /:id/reaction/opened — the person pressed the earlier save. Counted
- * the same way, with the outcome it was shown under. The row itself says a
- * line was shown (`shown_at`) and which save (`connects_to`); which of the
- * three outcomes, and the press, live in these counts only: `save_reactions`
- * has no free column for them.
+ * the same way, with the outcome it was shown under. Both are also kept on
+ * the save's own row (`save_reactions.moment`, `lib/save-moment.ts`): the
+ * outcome, the earlier save's id, and when it was shown and pressed. A link
+ * whose earlier save had been the first of its kind carries `keptPromise`.
  *
  * GET /api/inspirations/:id/close — the earlier saves it is close to: those
  * its line cited, then the nearest by meaning. Empty when there are none.
@@ -48,6 +48,7 @@ import { saveReactionJobKey, wakeCommittedBackgroundJobs } from "../lib/queue.js
 import type { getDb } from "../lib/db.js";
 import type { AuthEnv } from "../lib/middleware.js";
 import { markReactionAnswered, markReactionSaid, pickedAnswer, readSaveReaction, readUnsaidReaction } from "../lib/save-reactions.js";
+import { recordSaveMoment } from "../lib/save-moment.js";
 import { readCloseSaves, readLinkCandidates, readSaveLink, readSaveMoment, type SaveMomentOutcome } from "../lib/save-close.js";
 import { emitOperationalMetric } from "../lib/operational-metrics.js";
 import { reflectionSelection, serializeReflection } from "./inspirations-serialization.js";
@@ -84,7 +85,7 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
     const [own] = await db.select({ id: inspirations.id }).from(inspirations).where(and(eq(inspirations.profileId, target.profileId), eq(inspirations.id, id))).limit(1);
     if (!own) return c.json({ said: false }, 200);
     const said = await markReactionSaid(db, target.profileId, id);
-    const moment = await readSaveMoment(db, target.profileId, id, await readSaveReaction(db, target.profileId, id));
+    const moment = await recordSaveMoment(db, target.profileId, id, 'shown');
     if (moment.outcome) countSaveMoment('shown', moment.outcome);
     return c.json({ said }, 200);
   });
@@ -101,7 +102,7 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
     const target = await resolveTargetProfile(db, c.get("session"), query.data.profile, "write");
     if (!target.ok) return c.json(target.body, target.status);
     const id = idCheck.data.toLowerCase();
-    const moment = await readSaveMoment(db, target.profileId, id, await readSaveReaction(db, target.profileId, id));
+    const moment = await recordSaveMoment(db, target.profileId, id, 'opened');
     if (moment.link) countSaveMoment('opened', moment.outcome!);
     return c.json({ opened: Boolean(moment.link) }, 200);
   });

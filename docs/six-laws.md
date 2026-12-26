@@ -701,6 +701,25 @@ said), and on home the question now shows only when there is no earlier save.
 Where else: the evening line and the week reading still arrive as words about
 saves without showing the saves.
 
+2026-12-26, the promise in that plain line (*"i dont want to kill those
+expectations and anticipation with nothing found every time"*; people should
+*"want to save all their inspirations in waka and nowhere else"*): "Nothing
+like this yet. I'll keep it close." was said and then never read again, since
+the outcome of a moment was only counted. It is now kept on the save
+(`save_reactions.moment`, `lib/save-moment.ts`: the outcome, the earlier
+save's id, when it was shown and pressed; never words), and when a later save
+links back to a save that was told that, the moment shows THE PROMISE KEPT:
+the same earlier-save row, lit, and where "Saved" would have stood alone, one
+line in the promise's own words, "The one I kept close." / "가까이 뒀던
+거예요." With a line why, the why is the one line and the light says the
+rest. Compared in screenshots against light alone: in the bubble, which is
+already light, a lit row under "Saved" cannot be told from an ordinary one, so
+the line earns its place; it takes the place of "Saved" and adds nothing to
+the count of things in the bubble. Once per kept save, and only in the moment
+after a save (home, the week page), never as a mark on an opened save. Where
+else: a principle or a top of mind line that a person corrected is not yet
+shown to have been read when the next one is written.
+
 ---
 
 ## Law 11 — Under a statement about the person, the controls answer it; they never administer it

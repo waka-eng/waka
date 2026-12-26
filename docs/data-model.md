@@ -1275,6 +1275,20 @@ agent's relayed excerpt, an agent's own observation.
   together. A failed queue insertion cannot leave an accepted but unprocessed
   correction behind.
 
+### What the moment after a save came to (2026-12-26)
+
+`save_reactions` holds one row per save that got a line back. Its `moment`
+column (jsonb, nullable, migration 0128, `lib/save-moment.ts`) keeps what the
+moment after that save came to: `outcome` (`link_with_why`, `link_only`,
+`first_of_kind`, `none`), `linkedId` (the person's own earlier save it showed),
+`kept` (this moment was shown as the promise kept for that earlier save),
+`shownAt` and `openedAt` (as the screen reported them). Ids, times and closed
+words only; never a line or a save's words. Scope: the row and both ids are
+the profile's own; the row goes with its save and with the account, and a
+trigger removes `linkedId` and `kept` when the earlier save is deleted or
+leaves memory. Read only by `readSaveMoment` (to serve `keptPromise`) and by
+`scripts/cohort-baseline.ts --moments` (counts, no ids).
+
 ## Harvest candidates (before layer 1)
 
 `harvest_candidates`, added 2026-10-15 (migration 0072). A sentence of the
