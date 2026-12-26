@@ -53,7 +53,6 @@
    gradient styles"). The world's canvas keeps its own. */
 
 .onb--lift { background: radial-gradient(circle at 50% 46%, var(--onb-ground-lift) 0%, var(--onb-ground) 58%) var(--onb-ground); }
-.onb--deep { background: radial-gradient(circle at 50% 42%, var(--onb-ground-deep) 0%, var(--onb-ground) 58%) var(--onb-ground); }
 
 /* The column: a phone's width, centred on a wide screen. */
 .onb-stage {
@@ -113,64 +112,25 @@
 .onb-scene--out { opacity: 0; }
 
 /* THE BAR. One 64px pill; what is in it never fills. */
-.onb-pill {
-  display: flex;
-  align-items: center;
-  height: 64px;
-  box-sizing: border-box;
-  border-radius: 999px;
-  background: var(--onb-pill);
-}
 /* THE WORD THAT MOVES ON — Next, Start, Continue, Try again. Plain text at
    full white, never a filled pill (founder: "next button too big"; and
    nothing in a bottom row fills). 44px tall so it is still easy to hit;
    `button.` so it outranks the reset above (audit, 2026-11-26: it measured
    71 by 23). */
-.onb button.onb-go {
-  min-height: 44px;
-  padding: 0 var(--sp-20);
-  border: 0;
-  background: none;
-  color: var(--onb-white);
-  font-size: var(--t-input);
-  cursor: pointer;
-}
-.onb .onb-go:disabled { color: var(--onb-ink-faint); cursor: default; }
 
 /* ─── questions ────────────────────────────────────────────────────── */
 .onb-ask {
   align-items: center;
   padding: 0 var(--sp-16);
 }
-.onb-ask-dots { height: 56px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.onb-ask-dots--tight { height: 48px; }
 /* THE OPTICAL CENTRE. The free room between the dots and the bar holds the
    bubble and creature centred, then nudged up: the bottom padding is a share
    of the room itself (5% of the stage's height), so the nudge scales with the
    window instead of being a fixed offset. */
-.onb-center {
-  flex: 1 1 auto;
-  min-height: 0;
-  align-self: stretch;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: var(--sp-12) 0 calc(var(--sp-12) + 5dvh);
-}
-.onb-group { display: flex; flex-direction: column; align-items: center; width: 100%; }
 /* ─── what the creature says: HOME'S bubble (`SayBubble`) ───────────────
    Fill, grain, halo, radius and tail are `.jar-char-bubble-body`'s, and so
    are its size, words and measure — the shared bubble spec (`claims.css`,
    "ONE BUBBLE"). This sheet only places it. */
-.onb-ask-room {
-  position: relative;
-  align-self: stretch;
-  /* Room for a question; a taller one grows upward into the free space. The
-     bubble is held to this room's floor, so changing size never moves the
-     creature below it. */
-  height: 100px;
-}
 .onb .onb-ask-bubble {
   position: absolute;
   bottom: 0;
@@ -187,117 +147,16 @@
   animation: onb-swap 250ms var(--ease-settle) 150ms both;
 }
 .onb-tail-gap { height: 22px; flex-shrink: 0; }
-.onb-grow { flex: 1 1 auto; min-height: var(--sp-16); }
-.onb-nudge { margin-bottom: var(--sp-10); animation: onb-nudge 1.8s var(--ease-settle) infinite; }
 
 /* THE HOME BAR'S PILL (2026-11-09): "Keep a thought…" dim at the left, the
    whole left the press, then a picture and a mic as glyphs alone. */
-.onb-choose { width: 100%; max-width: 560px; box-sizing: border-box; gap: var(--sp-2); padding: var(--sp-6) var(--sp-8) var(--sp-6) var(--sp-6); margin-bottom: var(--sp-28); }
-.onb-choose--call { animation: onb-call 2.4s var(--ease-settle) infinite; }
-.onb-choice {
-  height: 52px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--onb-white);
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.onb-choice--field {
-  flex: 1 1 auto;
-  min-width: 0;
-  justify-content: flex-start;
-  padding-inline: var(--sp-16) var(--sp-8);
-  color: var(--onb-ink-soft);
-  font-size: var(--t-input);
-  text-align: left;
-}
-.onb-choice--field > span { overflow: hidden; text-overflow: ellipsis; }
-.onb-choice--field:focus-visible { color: var(--onb-white); }
-@media (hover: hover) { .onb-choice--field:hover { color: var(--onb-white); } }
-.onb-choice--glyph { flex: none; width: 48px; }
-
-.onb-error { margin: 0 0 var(--sp-8); font-size: var(--t-ui); line-height: 1.4; color: var(--onb-ink); text-align: center; }
 
 /* THE WORDS GET THE WHOLE WIDTH; mic and Save sit in a slim row under them. */
-.onb-note {
-  width: 100%;
-  box-sizing: border-box;
-  padding: var(--sp-14) var(--sp-8) var(--sp-4) var(--sp-18);
-  margin-bottom: var(--sp-28);
-  border-radius: 28px;
-  background: var(--onb-pill);
-}
-.onb-note textarea {
-  display: block;
-  width: 100%;
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0 var(--sp-10) 0 0;
-  border: 0;
-  background: none;
-  resize: none;
-  color: var(--onb-ink);
-  font: inherit;
-  font-size: var(--t-input);
-  line-height: 1.45;
-  max-height: 34dvh;
-  overflow-y: auto;
-}
-.onb-note textarea::placeholder { color: var(--onb-ink-quiet); opacity: 1; }
-.onb-note textarea:focus-visible { outline: none; }
-.onb-note-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 44px;
-  margin-left: calc(-1 * var(--sp-10));
-}
-.onb-note-tools { display: flex; align-items: center; }
-.onb-icon-btn {
-  width: 44px;
-  height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  background: none;
-  color: var(--onb-white);
-  cursor: pointer;
-}
-.onb .onb-word-btn {
-  height: 44px;
-  padding: 0 var(--sp-12);
-  border: 0;
-  background: none;
-  color: var(--onb-white);
-  font-size: var(--t-input);
-  cursor: pointer;
-}
-.onb .onb-word-btn:disabled,
-.onb-icon-btn:disabled { color: var(--onb-ink-faint); cursor: default; }
 
 /* PHOTO: the image is the hero. */
-.onb-photo-head { display: flex; align-items: center; gap: var(--sp-10); width: 100%; }
 .onb .onb-chip { flex: 0 1 auto; }
 /* Its tail points left, at the small creature beside it. */
 .onb .onb-chip::after { left: -4px; bottom: auto; top: 50%; transform: translateY(-50%) rotate(45deg); border-radius: 0 0 0 4px; }
-.onb-photo {
-  position: relative;
-  width: 100%;
-  height: min(330px, 40dvh);
-  margin-top: var(--sp-12);
-  border-radius: 18px;
-  overflow: hidden;
-  background: #111318;
-  flex-shrink: 0;
-}
-.onb-photo img { width: 100%; height: 100%; object-fit: contain; display: block; }
-.onb-photo .onb-icon-btn { position: absolute; right: var(--sp-4); top: var(--sp-4); filter: drop-shadow(0 0 4px rgba(0, 0, 0, 0.7)); }
 
 .onb-said {
   align-self: stretch;
@@ -325,70 +184,17 @@
 }
 
 /* VOICE: tap to start, tap Done. */
-.onb-listen {
-  width: 100%;
-  gap: var(--sp-4);
-  padding: var(--sp-6) var(--sp-6) var(--sp-6) var(--sp-20);
-  margin-bottom: var(--sp-28);
-}
-.onb-wave { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-4); height: 32px; overflow: hidden; }
-.onb-wave span { width: 3px; border-radius: 2px; background: var(--onb-ink); flex-shrink: 0; transform: scaleY(0.4); }
-.onb-wave--on span { animation: onb-wv 1s var(--ease-settle) infinite; }
-.onb-mic {
-  width: 52px;
-  height: 52px;
-  flex-shrink: 0;
-  box-sizing: border-box;
-  border-radius: 50%;
-  border: 1px solid var(--onb-white);
-  background: none;
-  color: var(--onb-white);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: var(--t-ui);
-  cursor: pointer;
-}
-.onb-mic--on { animation: onb-ring 1.4s var(--ease-settle) infinite; }
-.onb .onb-listen .onb-word-btn { height: 52px; padding: 0 var(--sp-16); }
 
 /* THE BAR ZONE: whatever the bar is showing (the three ways, the note, the
    listening bar), and the cue above it. During a handoff the cue goes quiet
    and the ways are dim: nothing can be pressed. */
-.onb-bar-zone { align-self: stretch; display: flex; flex-direction: column; align-items: center; }
-.onb-share-cue { display: flex; flex-direction: column; align-items: center; transition: opacity 200ms var(--ease-settle); }
-.onb-share-cue--quiet { opacity: 0; }
-.onb .onb-choice:disabled { color: var(--onb-ink-faint); cursor: default; }
 /* What was answered, on its way into the creature (`flyInto`). */
-.onb-ghost { z-index: 3; pointer-events: none; }
 
 /* ARRIVING: the creature lands first (it is the page's one creature and hops
    in on its own), then the bubble grows out of its tail, then the dots and the
    bar rise in. Runs once, when a screen mounts; reduced motion skips it. */
-.onb-arrive .jar-char-bubble-body { animation: onb-grow-in 300ms var(--ease-settle) 600ms both; transform-origin: 50% 100%; }
-.onb-arrive .onb-ask-dots,
-.onb-arrive .onb-bar-zone,
-.onb-arrive > .onb-stage > .onb-go { animation: onb-rise-in 250ms var(--ease-settle) 900ms both; }
-.onb-arrive .onb-reading-words,
-.onb-arrive .onb-reading-wait { animation: onb-enter 300ms var(--ease-settle) 500ms both; }
 
 /* ─── reading and reveal ───────────────────────────────────────────── */
-.onb-reading { align-items: center; }
-.onb-orbs { position: relative; width: 116px; height: 86px; margin-top: max(var(--sp-96), calc(50dvh - 43px)); flex-shrink: 0; }
-.onb-orb { position: absolute; left: 52px; top: 22px; border-radius: 50%; }
-.onb-reading-words { margin: var(--sp-40) 0 0; font-size: var(--t-body); color: #b9b3a7; text-align: center; }
-.onb-reading-wait {
-  margin: auto var(--sp-16) var(--sp-40);
-  font-size: var(--t-meta);
-  line-height: 1.45;
-  color: var(--onb-ink-faint);
-  text-align: center;
-}
-
-.onb-reveal { align-items: center; padding: 0 var(--sp-16); }
-.onb-read-why { margin: var(--sp-4) 0 0; padding: 0; list-style: none; text-align: left; display: flex; flex-direction: column; gap: var(--sp-6); }
-.onb-read-why li { font-family: var(--waka-face); font-size: var(--t-body); line-height: 1.4; padding-left: var(--sp-10); border-left: 2px solid color-mix(in srgb, var(--waka-on-light) 18%, var(--bubble-fill)); text-wrap: pretty; }
-.onb-reveal > .onb-go { margin-bottom: var(--sp-36); }
 
 /* Waiting before home: the app's three lights where the one act will stand. */
 .onb-wait-lights { justify-content: center; min-height: var(--sp-56); color: var(--onb-ink-soft); }
@@ -474,7 +280,6 @@
 }
 .onb .onb-quiet:focus-visible { color: var(--onb-white); }
 @media (hover: hover) { .onb .onb-quiet:hover:not(:disabled) { color: var(--onb-white); } }
-.onb .onb-quiet--gone { visibility: hidden; }
 
 /* ─── ONE SKELETON: the hello, the account, sign-in, the name ──────────
    (`Skeleton.tsx`; founder, 2026-12-26.) Every measure that places
@@ -530,7 +335,6 @@
 .onb-lang--inline { gap: var(--sp-4); }
 .onb .onb-lang--inline .onb-lang-choice { padding: 0 var(--sp-14); }
 .onb-lang--inline .onb-lang-choice--on { box-shadow: inset 0 0 0 1px rgba(243, 236, 223, 0.28); }
-.onb-ways-one { display: contents; }
 .onb-ways .form-error { margin: 0; font-style: normal; color: var(--onb-ink); font-size: var(--t-body); text-align: center; background: none; border: 0; padding: 0; }
 .onb-ways .waka-settings-note { margin: 0; color: var(--onb-ink-soft); font-size: var(--t-ui); text-align: center; }
 /* A HOVER ONLY WHERE A POINTER HOVERS: on a phone the last tap's spot keeps

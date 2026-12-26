@@ -187,7 +187,7 @@ function onTheScale(value: string): boolean {
    gate. Four is also exactly the slack this ceiling had, which is the
    companion test below earning its keep for the fourth time: left at 19 it
    would have gone on permitting four new literals nobody decided on. */
-const SPACE_CEILING = 15;
+const SPACE_CEILING = 11;
 /* 38 -> 33 on 2026-08-26, for the same reason as `CEILING` above: the
    literals left with the dead rules that carried them.
    33 -> 32 on 2026-09-08: the mouth's coarse-pointer air was a raw 13px on

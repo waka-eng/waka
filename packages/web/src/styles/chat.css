@@ -618,7 +618,6 @@
    was 132 characters in a column that fits about 118, which is why the word
    "is." sat alone on a line. The string was shortened to 69. */
 .chat-notice,
-.chat-opening,
 .chat-message-text p {
   text-wrap: pretty;
 }
@@ -639,13 +638,6 @@
    founder calls their favourite. The negative margin pulls the line back up
    through the aura's lower falloff: the glow box is three times the body, so
    without it the sentence sits a creature's height below the creature. */
-.chat-opening {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin: 0;
-  text-align: center;
-}
 
 /* `.chat-opening p` went with the line it set: the empty chat shows the
    creature alone (founder, 2026-11-12: "strip all unnecessary descriptive
@@ -958,19 +950,11 @@
    chat with me vs my agent or both perspectives." Three words in the
    archive's own tab shape, under the opening line, only before the first
    message. The creatures above them change with the choice. */
-.chat-opening-beings {
-  display: inline-flex;
-  align-items: center;
-}
 
 /* SIDE BY SIDE, CLOSE ENOUGH TO SHARE ONE LIGHT. Each creature's box is four
    times its body (its own glow), so two boxes side by side stood two bodies
    apart; they overlap until the bodies are a nub's width from each other.
    The agent is the smaller, and is set down so their feet meet one line. */
-.chat-opening-beings > .waka-companion + .waka-companion {
-  margin-left: calc(var(--waka-companion-size) * -2.75);
-  translate: 0 6px;
-}
 
 .chat-with {
   display: inline-flex;
@@ -1266,11 +1250,8 @@
    same question in home's own bubble, its tail pointing down at it, so the
    chat reads as the question carried over rather than a page that blinked
    open. */
-.chat-opening--asks { gap: var(--sp-16); }
-.chat-opening--asks .chat-opening-ask { max-width: min(32ch, 100%); }
 /* The creature's box is four times its body (its glow), so it is drawn back
    up under the tail rather than standing a body and a half below it. */
-.chat-opening--asks .chat-opening-beings { margin-top: calc(var(--sp-8) - 96px); }
 }
 
 @layer chrome {

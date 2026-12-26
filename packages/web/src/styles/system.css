@@ -418,7 +418,6 @@
    8-9px with 0.18-0.22em tracking -- the single most repeated gesture in the
    product, and the one that made every screen read as an instrument panel.
    ======================================================================= */
-.login-eyebrow,
 .field-label {
   font-family: var(--voice-you);
   font-size: var(--t-meta);
@@ -525,9 +524,6 @@
   transition-timing-function: var(--ease);
 }
 
-@media (prefers-reduced-motion: reduce) {
-}
-
 /* ==========================================================================
    12. A SAVE — TWO COMPOSITIONS, DECIDED BY HOW YOU ARRIVED
 
@@ -535,9 +531,6 @@
    was which spans got marked. That is why both felt wrong: the two arrivals
    are different questions, and a screen answering both answers neither.
    ======================================================================= */
-
-@media (prefers-reduced-motion: reduce) {
-  }
 
 /* ==========================================================================
    14. THE GROUND
@@ -558,10 +551,6 @@
 
 body {
   background: var(--bg);
-}
-
-
-@media (prefers-reduced-motion: reduce) {
 }
 
 
