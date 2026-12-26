@@ -1259,7 +1259,16 @@ function buildTopOfMindSynthesisPrompt(input: TopOfMindSynthesisInput): string {
         ? 'what moved: for a signal shown with an earliest and a latest save months apart, read the two together and name what changed between them, what was there then and what is there now, or what stayed the same while everything around it moved'
         : 'where the attention has moved, what was there earlier and what is there now',
     }[input.angle];
-    sections.push(`For this draft, look first for ${look}. If the saves do not show that, write the strongest shape they do show.`);
+    /* With a chosen pair the lead's material is decided, so the angle is a
+       way of reading that pair, never a different place to look. */
+    const between = {
+      cross_context: 'what the two chosen saves share underneath that neither says alone',
+      tension: 'where the two chosen saves pull against each other',
+      change: 'what moved between the earlier chosen save and the later one, or what stayed while everything around it moved',
+    }[input.angle];
+    sections.push(input.collision
+      ? `For this draft, read the lead's two chosen saves first for ${between}. If they do not show that, name the pull they do show.`
+      : `For this draft, look first for ${look}. If the saves do not show that, write the strongest shape they do show.`);
   }
 
   /* A revision of the change draft still renders its span lines, so it gets
@@ -1277,6 +1286,27 @@ function buildTopOfMindSynthesisPrompt(input: TopOfMindSynthesisInput): string {
         .map(entry => `[${entry.type}] ${entry.body} (cites: ${entry.citedSignalIds.join(', ')})`).join("\n")) + "\n\n" +
       fence("what a careful reader said is wrong with it", input.revision.reasons.map(reason => `- ${reason}`).join("\n")) +
       "\n\nRewrite the reading so it fixes every point above and keeps what was right. Never add a fact to answer a critique; when a point says a fact is not in the saves, take the fact out.",
+    );
+  }
+
+  /* THE SAVES THE LEAD IS WRITTEN FROM (founder, 2026-12-26). Code chose
+     this pair before the call (`lib/lead-collision.ts`); the writer only
+     words it. Placed after everything else so it is read last, and checked
+     in code afterwards (`leadCarriesEachSave`). The person's earlier leads
+     and the saves are fenced as data. */
+  if (!input.group && input.collision) {
+    const chosen = input.collision;
+    sections.push(
+      'THE LEAD IS DECIDED. The first entry is written from exactly the saves below and from nothing else: not from the signals, not from any other save. ' +
+      'They are this person\'s own saves, chosen because they sit close in meaning without saying the same thing, and the person has never put them side by side. ' +
+      'Write ONE sentence, said to the person, about the pull between them: what one does to the other when they are read together. ' +
+      'The sentence must carry one concrete detail from EACH save in that save\'s own words (a name, an object, a place, a number, a phrase of one to four words), a different one for each, and must not retell either save. ' +
+      'Never name a theme, a topic or a category they share; say the particular thing. ' +
+      `The lead cites exactly: ${chosen.signalIds.join(', ')}. Every other entry is written as usual from the signals and saves above.\n` +
+      fence("the saves the lead is written from", chosen.saves.map(save => `save ${save.id}\n${save.material}`).join("\n\n")) +
+      (chosen.hint ? '\n' + fence("where these saves sit (a label only, never the sentence)", chosen.hint) : '') +
+      (chosen.alreadySaid.length ? '\nAlready said to this person. Never say any of these again, in these words or in others:\n' +
+        fence("already said", chosen.alreadySaid.map(line => `- ${line}`).join("\n")) : ''),
     );
   }
 

@@ -54,6 +54,8 @@ import {
 import {embeddingCandidateRules,type EmbeddingIndexPolicy} from "./embedding-policy.js";
 import { readableEmbeddingSpace } from './embedding-provider.js';
 import { loadSignalVectors } from './signal-vectors.js';
+import { chooseCollision, leadCarriesEachSave, loadCollisionVectors, loadRecentLeads, COLLISION_RECENT_LEADS, COLLISION_SAVE_CHARS,
+  type CollisionChoice, type RecentLead } from './lead-collision.js';
 import { centerOnPoolMean, rerankForDistinctness, type PreparedVectors } from './meaning-distinctness.js';
 import { getDb } from "./db.js";
 import { computeSignalConfidence, selectIndependentEvidence, type ConfidenceEvidence } from "./signal-lifecycle.js";
@@ -232,6 +234,10 @@ export interface TopOfMindRefreshDependencies {
   distantGroups?: boolean;
   /** Tests only: how the distant pool is read (defaults to `loadDistantPool`). */
   distantPool?: typeof loadDistantPool;
+  /** false: no pair is chosen for the lead; it is written as before 2026-12-26. */
+  collision?: boolean;
+  /** Tests only: how the candidate saves' vectors are read (defaults to `loadCollisionVectors`). */
+  collisionVectors?: typeof loadCollisionVectors;
   /** Worker claim fence, inside the final transaction after input validation. */
   beforeCommit?: (tx: Pick<WakaTx, "select">) => Promise<void>;
   onPublished?: (tx: WakaTx, publication: { profileId: string; result: BackgroundJobResult }) => Promise<void>;
@@ -317,6 +323,8 @@ export interface CarriedEntry {
   sortOrder: number;
   citedSignalIds: string[];
   supportChanged?: boolean;
+  /** The saves the sentence was written from, when code chose them (migration 0127). */
+  groundSaveIds?: string[] | null;
 }
 
 interface LiveArtifactSnapshot {
@@ -1059,6 +1067,7 @@ async function loadLiveArtifact(
       sortOrder: row.sortOrder,
       citedSignalIds: citationsByEntry.get(row.id) ?? [],
       supportChanged: row.supportChanged,
+      groundSaveIds: Array.isArray(row.groundSaveIds) ? row.groundSaveIds : null,
   });
   const projected = await projectPersonalEntries(db, profileId, entryRows);
   return {
@@ -1161,6 +1170,8 @@ export interface PersistedEntry {
   pinnedAt: Date | null;
   dismissedAt: Date | null;
   citedSignalIds: string[];
+  /** The saves the sentence was written from; null when no choice was made. */
+  groundSaveIds?: string[] | null;
 }
 
 const entryWordingKey = (body: string) => body.normalize('NFKC').toLowerCase().trim().replace(/\s+/gu, ' ').replace(/[.!?。！？]+$/u, '');
@@ -1346,6 +1357,7 @@ async function writeVersion(
         pinnedAt: entry.pinnedAt,
         dismissedAt: entry.dismissedAt,
         sortOrder: index,
+        groundSaveIds: entry.groundSaveIds?.length ? entry.groundSaveIds : null,
       })
       .returning({ id: topOfMindEntries.id, bodyRevision: topOfMindEntries.bodyRevision });
     if (!insertedEntry) throw new Error("Failed to insert top of mind entry");
@@ -1372,6 +1384,39 @@ async function writeVersion(
 // ---------------------------------------------------------------------------
 // The pass
 // ---------------------------------------------------------------------------
+
+/**
+ * THE PAIR THE LEAD IS WRITTEN FROM, for one refresh (`lib/lead-collision.ts`).
+ * Candidates are the saves that stand as an inspiration's own evidence under
+ * a selected signal with no open dispute, whose material this snapshot read.
+ * No model call. A failed vector read is `unmeasured`, inside a savepoint so
+ * it cannot abort the snapshot; only the error's name is logged.
+ */
+async function findLeadCollision(db: WakaTx, profileId: string, selection: SelectionOutcome, quality: TopOfMindQualityContext,
+  policy: EmbeddingIndexPolicy | undefined, readVectors: typeof loadCollisionVectors): Promise<{ choice: CollisionChoice; recent: RecentLead[] }> {
+  const covered = new Map<string, string[]>();
+  for (const row of selection.signals) {
+    if (selection.contested.get(row.id)?.length) continue;
+    for (const id of new Set((selection.evidence.get(row.id) ?? []).flatMap(item => item.lineage?.kind === 'inspiration' ? item.lineage.originIds : []))) {
+      if (!quality.materials?.has(id)) continue;
+      const list = covered.get(id);
+      if (list) list.push(row.id); else covered.set(id, [row.id]);
+    }
+  }
+  try {
+    return await db.transaction(async savepoint => {
+      const tx = savepoint as unknown as WakaTx;
+      const [vectors, recent] = await Promise.all([readVectors(tx, profileId, policy, [...covered.keys()]), loadRecentLeads(tx, profileId)]);
+      const choice = chooseCollision([...covered].map(([id, signalIds]) => ({ id, signalIds, savedAt: quality.materials!.get(id)!.createdAt,
+        vector: vectors.get(id) ?? null, texts: quality.sourceTexts.get(id) ?? [],
+        fingerprint: readingSourceFingerprint(quality.sourceTexts.get(id) ?? []) })), recent.map(lead => lead.groundSaveIds));
+      return { choice, recent };
+    });
+  } catch (error) {
+    console.warn('[top-of-mind] lead pair unavailable', JSON.stringify({ error: error instanceof Error ? error.name : 'unknown' }));
+    return { choice: { status: 'unmeasured', reason: 'no_vectors', measured: 0 }, recent: [] };
+  }
+}
 
 /** Newest verdicts, with the text each one was about, bounded for the prompt. */
 const RECENT_FEEDBACK_LIMIT = 20;
@@ -1506,11 +1551,17 @@ export async function refreshTopOfMindForProfile(
        the selection already reaches two different saves. */
     const distant = deps.distantGroups !== false && !maintain && distinctReadingOrigins(selection.signals.map(row => row.id), quality) >= 2
       ? await findDistantGroupsOrNone(tx, input.profileId, selection, revision.embeddingPolicy, deps.distantPool ?? loadDistantPool, quality.materials ?? new Map()) : NO_GROUPS;
-    return { revision, preferredLocale, selection, liveBefore, quality, materialAsOf, liveVisible, maintain, distant };
+    /* CHOOSE THE SAVES FIRST (founder, 2026-12-26): the one pair the lead
+       will be written from, whenever a reading will be written from the
+       material. Never on the maintain path: nothing new arrived, so there
+       is no new lead to choose for. */
+    const collision = deps.collision !== false && !maintain
+      ? await findLeadCollision(tx, input.profileId, selection, quality, revision.embeddingPolicy, deps.collisionVectors ?? loadCollisionVectors) : null;
+    return { revision, preferredLocale, selection, liveBefore, quality, materialAsOf, liveVisible, maintain, distant, collision };
   }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
   if (!snapshot) return { status: 'nothing_to_synthesize', topOfMindId: null, version: 0,
     reason: null, entryCount: 0, droppedCitations: 0, lockViolations: 0 };
-  const { revision, preferredLocale, selection, liveBefore, quality, materialAsOf, liveVisible, maintain, distant } = snapshot;
+  const { revision, preferredLocale, selection, liveBefore, quality, materialAsOf, liveVisible, maintain, distant, collision } = snapshot;
   const lockedBefore = (liveBefore?.entries ?? []).filter(
     (entry) => (entry.lockedAt !== null || entry.pinnedAt !== null) && entry.dismissedAt === null,
   );
@@ -1523,8 +1574,19 @@ export async function refreshTopOfMindForProfile(
     (distinctReadingOrigins(pickedIds, quality) >= 2 && readingOccasions(pickedIds, quality) >= 2)
     ? selection.signals : [];
   const provisional = selection.provisional;
+  /* THE GATE MAY SURFACE NOTHING. Closeness was measured and no pair of
+     saves qualifies: no new lead is written. A standing reading is kept as
+     it is (its support is still reviewed); with no reading yet nothing is
+     written and the early guess keeps speaking. `unmeasured` (no readable
+     vectors) is not this: the refresh then writes as it did before. */
+  const holdLead = selected.length > 0 && collision?.choice.status === 'none';
+  const chosenPair = selected.length > 0 && collision?.choice.status === 'chosen' ? collision.choice : null;
+  const logCollision = () => console.info('[top-of-mind] lead pair', JSON.stringify({ profileId: input.profileId,
+    // Ids, numbers and labels only: never wording or source text.
+    ...(collision ? collision.choice : { status: 'not_run' }), held: holdLead }));
 
-  if (selected.length === 0 && liveBefore === null) {
+  if ((selected.length === 0 || holdLead) && liveBefore === null) {
+    if (holdLead) logCollision();
     // There is no artifact and nothing to make one from. Recording versions
     // of nothing would fill the chain with entries that say only that the
     // profile is new.
@@ -1595,7 +1657,10 @@ export async function refreshTopOfMindForProfile(
   const readerSaveIds = new Set(readerSaves.map(save => save.id));
   const offeredGroups = reading.groups;
   const spansShown = reading.spans;
-  const savesFor = (entry: TopOfMindSynthesisEntry) =>
+  /* The leads written from the chosen pair, by their words: what the code
+     check, the judge's reading and the stored grounds all key on. */
+  const collisionLeads = new Set<string>();
+  const savesFor = (entry: TopOfMindSynthesisEntry) => chosenPair && collisionLeads.has(entry.body) ? [...chosenPair.saveIds] :
     [...new Set(entry.citedSignalIds.flatMap(id => quality.signalOrigins.get(id) ?? []))].filter(id => readerSaveIds.has(id));
 
   /* The deterministic gates, as one function: what the refresh reports and
@@ -1623,8 +1688,30 @@ export async function refreshTopOfMindForProfile(
         report?.('checks', detail.reason, { entryIndex, fields: detail.fields, distinctOrigins: detail.distinctOrigins });
       }, { style: !publishedWording.has(publishedKey(entry)) }) === null;
     });
-    return { validated, kept, reasons };
+    if (!chosenPair) return { validated, kept, reasons };
+    /* THE CODE CHECK (founder, 2026-12-26): the lead written from the chosen
+       pair carries a concrete word from EACH save. A draft whose lead fails,
+       here or at any gate above, offers no machine entry at all: a
+       secondary entry never steps up to lead in its place. */
+    const lead = entries.find(entry => !keptWording(entry));
+    const standing = lead ? kept.find(entry => entry.body === lead.body && !keptWording(entry)) : undefined;
+    if (!lead || !standing) return { validated, kept: kept.filter(keptWording), reasons };
+    if (collisionLeads.has(lead.body) && leadCarriesEachSave(lead.body, chosenPair.saveIds.map(id => quality.sourceTexts.get(id) ?? []))) return { validated, kept, reasons };
+    note('collision_detail');
+    report?.('checks', 'collision_detail', { entryIndex: entries.indexOf(lead) });
+    return { validated, kept: kept.filter(keptWording), reasons };
   };
+
+  /* Code chose the saves, so code sets the lead's citations: the signals
+     the chosen pair stands under. The model only words the sentence. */
+  const pinLead = (result: TopOfMindSynthesisResult): TopOfMindSynthesisResult => {
+    if (!chosenPair) return result;
+    const at = result.entries.findIndex(entry => !keptWording(entry));
+    if (at < 0) return result;
+    collisionLeads.add(result.entries[at]!.body);
+    return { ...result, entries: result.entries.map((entry, index) => index === at ? { ...entry, citedSignalIds: [...chosenPair.signalIds] } : entry) };
+  };
+  const write = async (request: TopOfMindSynthesisInput) => pinLead(await provider.synthesizeTopOfMind(request));
 
   let feedbackReasons: string[] = [];
   let lastDraft: TopOfMindSynthesisEntry[] = [];
@@ -1678,8 +1765,17 @@ export async function refreshTopOfMindForProfile(
     const span = describeSignalSpan(quality.signalOrigins.get(signalId) ?? [], quality.materials ?? new Map(), readerSaveIds);
     return span ? { span } : {};
   };
-  const synthesisInput: TopOfMindSynthesisInput | null = selected.length === 0 ? null : {
+  const liveLead = (liveBefore?.entries ?? []).find(entry => entry.dismissedAt === null)?.body;
+  const alreadySaid = [...new Set([...(liveLead ? [liveLead] : []), ...(collision?.recent ?? []).map(lead => lead.body)])].slice(0, COLLISION_RECENT_LEADS);
+  const synthesisInput: TopOfMindSynthesisInput | null = selected.length === 0 || holdLead ? null : {
     ...(maintain ? { maintain: true } : {}),
+    ...(chosenPair ? { collision: {
+      saves: chosenPair.saveIds.map(id => ({ id, material: renderSaveMaterial(quality.materials!.get(id)!, COLLISION_SAVE_CHARS) })),
+      signalIds: [...chosenPair.signalIds],
+      // One cited statement, as a label only.
+      hint: selectedStatements.get(chosenPair.signalIds[0]!),
+      alreadySaid,
+    } } : {}),
     recentFeedback: await loadRecentFeedback(db, input.profileId),
     provisional,
     profileId: input.profileId,
@@ -1719,8 +1815,11 @@ export async function refreshTopOfMindForProfile(
 
   if (synthesisInput) {
     try {
-      const written = await writeReading({ provider: fullHarness ? provider
-        : { synthesizeTopOfMind: request => provider.synthesizeTopOfMind(request) }, input: synthesisInput, budget, savesFor, publicationReserve,
+      const written = await writeReading({ provider: !chosenPair ? (fullHarness ? provider
+        : { synthesizeTopOfMind: request => provider.synthesizeTopOfMind(request) })
+        : { synthesizeTopOfMind: write, ...(fullHarness && provider.judgeTopOfMindCandidates
+          ? { judgeTopOfMindCandidates: (request: Parameters<NonNullable<ModelProvider['judgeTopOfMindCandidates']>>[0]) => provider.judgeTopOfMindCandidates!(request) } : {}) },
+        input: synthesisInput, budget, savesFor, publicationReserve,
         priorReadingVisible: liveVisible,
         check: result => {
           const outcome = checkEntries(result.entries);
@@ -1796,7 +1895,7 @@ export async function refreshTopOfMindForProfile(
   if (synthesisInput && budget.remaining() >= retryReserve &&
     (generationFailure instanceof TopOfMindPublicationError || (generationFailure === null && emptyReply))) {
     try {
-      const retried = await budget.spend('retry', () => provider.synthesizeTopOfMind({ ...synthesisInput,
+      const retried = await budget.spend('retry', () => write({ ...synthesisInput,
         revision: { draft: lastDraft, reasons: feedbackReasons.length ? feedbackReasons : [readingFeedback('empty', preferredLocale)] } }));
       applyWritten(retried);
       await review();
@@ -1826,6 +1925,8 @@ export async function refreshTopOfMindForProfile(
       // Why it surfaced: angles, six scores and save ids, never wording.
       surfaced: harness.surfaced } : null,
     saves: readerSaves.length, distantGroups: offeredGroups.length,
+    // The pair the lead was written from, or why none was: ids, numbers and labels.
+    leadPair: collision ? { ...collision.choice, held: holdLead } : null,
     // Selection's redundancy step: how many restatements it held back, and
     // whether the standing vectors were centered (P0-1).
     selection: { offered: selected.length, heldBack: selection.redundant, basis: selection.vectors.basis },
@@ -1850,12 +1951,19 @@ export async function refreshTopOfMindForProfile(
     // noChange may not carry an old-language quotation or a one-source
     // reading forward. Accept valid replacement entries even when the model
     // incorrectly labels its repair as noChange.
-    const preserveCurrent = previous !== null && (generationFailure !== null || selected.length === 0 ||
+    const preserveCurrent = previous !== null && (generationFailure !== null || selected.length === 0 || holdLead ||
       (modelSaidNoChange && (generated.length === 0 || validPrevious.length === previous.entries.length)));
     const entries = preserveCurrent
       ? carryEverything({...previous,entries:validPrevious
           .map(entry=>isHumanTouched(entry)?entry:{...entry,belief:entry.citedSignalIds.some(id=>selection.contested.get(id)?.length)?null:machineBelief(entry,selectedStatements)??null})}, generated)
       : assembleEntries({ carried: previous?.entries ?? [], generated });
+    /* STORE THE CHOICE: an accepted lead written from the chosen pair keeps
+       that pair; any other entry keeps what its words were stored with. */
+    const groundsBefore = new Map((previous?.storedEntries ?? []).flatMap(entry => entry.groundSaveIds?.length ? [[entry.body, entry.groundSaveIds] as const] : []));
+    const pairAccepted = new Set(chosenPair ? generated.filter(entry => collisionLeads.has(entry.body) && !keptWording(entry)).map(entry => entry.body) : []);
+    for (const entry of entries) {
+      entry.groundSaveIds = pairAccepted.has(entry.body) && entry.lockedAt === null ? [...chosenPair!.saveIds] : groundsBefore.get(entry.body) ?? null;
+    }
 
     const unchanged =
       previous !== null &&

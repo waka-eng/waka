@@ -269,6 +269,16 @@ export interface TopOfMindSynthesisInput {
    * nothing meaningfully changed (`noChange`) and keep the reading.
    */
   maintain?: boolean;
+  /**
+   * THE SAVES THE LEAD IS WRITTEN FROM (founder, 2026-12-26): one pair of
+   * the person's own saves, chosen by code before this call
+   * (`lib/lead-collision.ts`). The lead is one sentence about the pull
+   * between them, carrying a concrete detail from each, and cites exactly
+   * `signalIds`. `hint` is one cited statement, a label only. `alreadySaid`
+   * are the person's last leads, never to be said again. Absent: the lead is
+   * written as before.
+   */
+  collision?: { saves: Array<{ id: string; material: string }>; signalIds: string[]; hint?: string; alreadySaid: string[] };
   /** Harness only: the angle one candidate looks from first. */
   angle?: TopOfMindCandidateAngle;
   /**

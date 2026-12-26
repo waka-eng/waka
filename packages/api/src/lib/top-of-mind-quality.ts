@@ -445,6 +445,7 @@ function feedbackFor(code: string, locale: SupportedLocale): string {
     case 'grounding': return 'Remove every event, person, action, habit or quote the saves do not show. Interpretation may stay.';
     case 'synthesis': return 'Name what two or more saves share instead of restating one of them.';
     case 'generic': return 'It would be true of almost anyone. Name the particular thing, act, place or phrase these saves share.';
+    case 'collision_detail': return 'The lead must be written from the two chosen saves only and carry one concrete word or short phrase from EACH of them, in that save\'s own words (a name, an object, a place, a number). A different one for each save.';
     case 'empty': return 'Return at least the lead entry: the sharpest specific shape across these saves.';
     default: return 'Rewrite the lead so it passes every rule in the instruction.';
   }
