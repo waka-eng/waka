@@ -1526,20 +1526,26 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
     case "react_to_save": {
       const save = readString(job.payload, "inspirationId");
       if (!save) return dropPoisonPayload(job);
+      /* What the moment comes to is kept for the save however this ends
+         (`save-moment.ts`, `save_moments`): with a line, with none (the call
+         failed, the line was refused, nothing to write from) or never asked
+         (too late). A first-of-its-kind save was told so by the cheap check,
+         not by the line, and must know it when a later save comes back to
+         it. Never in the line's way. */
+      const keepMoment = () => recordSaveMoment(getDb(), job.profileId, save).then(() => undefined, (error: unknown) => {
+        console.warn('[save-reaction] the moment was not kept', { reason: error instanceof Error ? error.name : 'unknown' });
+      });
       /* Nobody waits for a line this late (a backlog after an outage, or a
          read that never landed): settled without a model call. Measured
          from when it became due, so a job woken by its read is fresh. */
-      if ((job.payload as Record<string, unknown> | null)?.waitingForRead === true) return;
-      if (Date.now() - Math.max(coerceDate(job.createdAt).getTime(), coerceDate(job.runAfter).getTime()) > SAVE_REACTION_STALE_MS) return;
-      const provider = await getDefaultModelProvider();
-      const outcome = await writeSaveReaction(getDb(), provider, { profileId: job.profileId, inspirationId: save, findEchoes: embeddingEchoes(getDb()),
-        beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
-      /* What the moment comes to is kept on the row as it is written, so a
-         first-of-its-kind save knows it was one when a later save comes
-         back to it (`save-moment.ts`). Never in the line's way. */
-      if (outcome === 'written') await recordSaveMoment(getDb(), job.profileId, save).catch((error: unknown) => {
-        console.warn('[save-reaction] the moment was not kept', { reason: error instanceof Error ? error.name : 'unknown' });
-      });
+      if ((job.payload as Record<string, unknown> | null)?.waitingForRead === true) return keepMoment();
+      if (Date.now() - Math.max(coerceDate(job.createdAt).getTime(), coerceDate(job.runAfter).getTime()) > SAVE_REACTION_STALE_MS) return keepMoment();
+      let provider: Awaited<ReturnType<typeof getDefaultModelProvider>>, outcome: Awaited<ReturnType<typeof writeSaveReaction>>;
+      try {
+        provider = await getDefaultModelProvider();
+        outcome = await writeSaveReaction(getDb(), provider, { profileId: job.profileId, inspirationId: save, findEchoes: embeddingEchoes(getDb()),
+          beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
+      } finally { await keepMoment(); }
       /* After the line is committed, so it never waits on this: the save's
          why is embedded and its hidden twin looked for, in shadow. */
       if (outcome === 'written' && await recordWhyTwin(getDb(), { profileId: job.profileId, inspirationId: save })) {

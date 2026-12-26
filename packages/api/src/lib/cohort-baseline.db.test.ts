@@ -8,7 +8,7 @@
  * `profile_embedding_indexes`, `groups`, `group_members` and
  * `signal_shares`, and for the mission measure `group_moments`,
  * `pod_meetings` and `group_inspirations`, and for the moments after a save
- * `save_reactions`; the SQL is what is under test, so rows are written
+ * `save_moments` and `save_reactions`; the SQL is what is under test, so rows are written
  * straight in. Saves mix Korean and English, and the report must print none
  * of their words.
  */
@@ -139,12 +139,16 @@ it('mission: zeros before pods exist, and an unknown or non-cohort id says so', 
   expect(renderCohortMission(await readCohortMission(t.db as never, legacy, now), now)).toContain('No cohort with that id.');
 });
 
-/* A save with the moment it came to stored on its reaction row, as
-   `lib/save-moment.ts` writes it. `null`: a reaction row from before the
-   column; `undefined`: no reaction row at all. */
-async function momentSave(profileId: string, daysAgo: number, moment?: Record<string, unknown> | null) {
+/* A save with the moment it came to stored for it (`save_moments`), as
+   `lib/save-moment.ts` writes it. `null`: a line from before moments were
+   kept, with nothing stored; `undefined`: no line and no moment at all.
+   `line: false`: a moment with no line (the call failed, or its line was
+   refused): counted like any other. */
+async function momentSave(profileId: string, daysAgo: number, moment?: { outcome: string; linkedId?: string; kept?: true; shownAt?: string; openedAt?: string } | null, opts: { line?: boolean } = {}) {
   const [row] = await t.sql`INSERT INTO inspirations (profile_id, text, created_at) VALUES (${profileId}, ${`${MIXED} ${Math.random()}`}, ${ago(daysAgo)}) RETURNING id`;
-  if (moment !== undefined) await t.sql`INSERT INTO save_reactions (profile_id, inspiration_id, line, moment) VALUES (${profileId}, ${row!.id}, '작은 팀 small team', ${moment === null ? null : JSON.stringify(moment)}::text::jsonb)`;
+  if (moment !== undefined && opts.line !== false) await t.sql`INSERT INTO save_reactions (profile_id, inspiration_id, line) VALUES (${profileId}, ${row!.id}, '작은 팀 small team')`;
+  if (moment) await t.sql`INSERT INTO save_moments (profile_id, inspiration_id, outcome, linked_id, kept, shown_at, opened_at)
+    VALUES (${profileId}, ${row!.id}, ${moment.outcome}, ${moment.linkedId ?? null}, ${moment.kept ?? false}, ${moment.shownAt ?? null}, ${moment.openedAt ?? null})`;
   return row!.id as string;
 }
 
@@ -152,10 +156,12 @@ it('counts, per person, saves around their first link, each outcome, and links s
   const a = await person(), b = await person(), guest = await person({ guest: true });
   /* a: two saves in the week before the first link, three in the week after,
      one long before and one long after. */
-  await momentSave(a, 40, { outcome: 'first_of_kind', shownAt: ago(40) });
-  await momentSave(a, 24, { outcome: 'none' });
+  /* The first of its kind had no line (its call failed): it is counted, and
+     its promise is the one kept below. */
+  const promised = await momentSave(a, 40, { outcome: 'first_of_kind', shownAt: ago(40) }, { line: false });
+  await momentSave(a, 24, { outcome: 'none' }, { line: false });
   await momentSave(a, 22);
-  const first = await momentSave(a, 20, { outcome: 'link_only', linkedId: '00000000-0000-4000-8000-000000000001', shownAt: ago(20), kept: true });
+  const first = await momentSave(a, 20, { outcome: 'link_only', linkedId: promised, shownAt: ago(20), kept: true });
   await momentSave(a, 19, { outcome: 'link_with_why', linkedId: first, shownAt: ago(19), openedAt: ago(19) });
   await momentSave(a, 16, { outcome: 'link_with_why', linkedId: first });
   await momentSave(a, 14, null);
@@ -180,8 +186,9 @@ it('counts, per person, saves around their first link, each outcome, and links s
   const report = renderSaveMoments(moments, now);
   expect(report).toContain('| A person | 8 | 2 | 3 | 2 | 1 | 2 | 1 | 2 | 2 | 1 | 1 |');
   expect(report).toContain('| All | 9 | 2 | 3 |');
-  for (const secret of [a, b, first, '서울', 'small team', '00000000-0000-4000-8000-000000000001']) expect(report).not.toContain(secret);
+  for (const secret of [a, b, first, promised, '서울', 'small team']) expect(report).not.toContain(secret);
   expect(JSON.stringify(moments)).not.toContain(first);
+  expect(JSON.stringify(moments)).not.toContain(promised);
 });
 
 it('for one cohort: sums only, and nothing at all under the floor', async () => {
