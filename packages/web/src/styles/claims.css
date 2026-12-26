@@ -2230,22 +2230,30 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-week-picked { all: unset; display: grid; place-items: center; width: var(--sp-64); height: var(--sp-64); border-radius: var(--sp-12); overflow: hidden; background: var(--waka-raised); color: var(--ink); cursor: pointer; }
 .waka-week-picked img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .waka-week-still { flex: 1 1 0 !important; min-height: 0; margin-inline: calc(-1 * var(--sp-20)); display: grid; place-items: center; overflow: hidden; }
-/* What a save became, above the composer: never more than the talk's note or
-   the keyboard can spare, and it scrolls in itself. */
-.waka-week-said { flex: 0 1 auto !important; min-height: 0; max-height: 52%; overflow-y: auto; display: grid; align-content: start; gap: var(--sp-8); }
-.waka-week-said:has(.waka-became) { min-height: 9rem; }
+/* The moment a save is made: a line and one thing under it, in the place of
+   the note's own row, which comes back when they write on. It scrolls in
+   itself when the keyboard leaves it little room. */
+.waka-week-said { flex: 0 1 auto !important; min-height: 0; max-height: 52%; overflow-y: auto; padding-block: var(--sp-8) var(--sp-16); }
+.waka-week-said:has(.waka-saved-moment) { min-height: 7rem; }
 .waka-week-said > p { margin: 0; }
-.waka-phone-week--save:has(.waka-week-said) .waka-moment-note { min-height: var(--sp-72); }
-.waka-week-said > .waka-became, .waka-back-to-you > .waka-became { margin-top: 0; }
+.waka-saved-moment { display: grid; gap: var(--sp-16); }
+.waka-saved-moment > .waka-week-ask { justify-self: start; }
+.waka-phone-week--save:has(.waka-saved-moment) .waka-moment-note-row { display: none; }
+.waka-phone-week--save:has(.waka-saved-moment) .waka-moment-note { min-height: var(--sp-64); }
+/* With no talk the creature stands in the middle, and what it says under it. */
+.waka-week-still ~ .waka-week-said { text-align: center; }
+.waka-week-still ~ .waka-week-said :is(.waka-saved-moment, .waka-became-part, .waka-who-else) { justify-items: center; justify-content: center; }
+.waka-week-still ~ .waka-week-said .waka-week-ask { justify-self: center; }
+.waka-back-to-you > .waka-became { margin-top: 0; }
 /* A close save stands where it is: pressed, it is whole. */
-button.waka-became-save--here { box-sizing: border-box; width: 100%; min-height: var(--sp-44); display: flex; align-items: center; gap: var(--sp-12); }
+button.waka-became-save--here { min-height: var(--sp-44); display: flex; align-items: center; gap: var(--sp-12); }
 button.waka-became-save--here::after { content: none; }
-.waka-became-words { flex: 1 1 auto; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-[aria-expanded="true"] > .waka-became-words { display: block; white-space: pre-wrap; color: var(--ink); }
-.waka-became-when { flex: none; color: var(--muted); font-size: var(--t-ui); }
 [aria-expanded="true"] > .waka-became-photo { width: var(--sp-64); height: var(--sp-64); }
+.waka-became-body { min-width: 0; display: grid; gap: var(--sp-2); }
+.waka-became-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+[aria-expanded="true"] .waka-became-words { display: block; white-space: pre-wrap; color: var(--ink); }
+.waka-became-when { color: var(--muted); font-size: var(--t-ui); }
 .waka-became-question { color: var(--ink); }
-.waka-became-act { justify-self: start; }
 .waka-became-said { margin: 0; color: var(--ink-soft); }
 .waka-became-more { display: flex; align-items: center; gap: var(--sp-12); }
 .waka-became-more > .field-input { flex: 1 1 auto; min-width: 0; font-family: inherit; }

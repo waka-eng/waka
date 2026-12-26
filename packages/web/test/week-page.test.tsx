@@ -10,11 +10,10 @@
  * phone opened in a dead hall keeps the last seat it saw. A voice recording
  * joins the save.
  *
- * After a save, what it became stands above the composer, to follow at once
- * (founder, 2026-12-26): a close save opens where it stands, WAKA's question
- * is one press, more can be said in their own words, the first reading is
- * offered from the third save; it stays until they write on. A line written
- * in the evening lights its place until it is looked at.
+ * After a save, its line and one thing under it (founder, 2026-12-26): the
+ * first reading when it is offered, else who else, else the closest earlier
+ * save. It stays until they touch what they write in. The question waits in
+ * Back to you. A line written in the evening lights its place until seen.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6). HTTP only: `createInspiration` and
  * what a save became (its line, close saves, answers) in
@@ -297,45 +296,45 @@ const keep = async (text: string) => { await type(text); await act(async () => $
 const press = async (selector: string) => { await act(async () => $<HTMLButtonElement>(selector)!.click()); await settle(); };
 const DAY_ONE = { id: 'old-1', words: '작은 팀이 더 빨리 배운다\n큰 회사는 회의가 많다', photoId: null, savedAt: '2027-01-23T02:00:00+09:00' };
 
-it('after a save: its line, the earlier save it is close to, opened where it stands, and the question in one press', async () => {
-  Object.assign(after, { line: '셋이서 만든 것에 또 멈췄네요', ask: { question: '팀이 작아서였나요?', options: ['작아서', '빨라서'] }, close: [DAY_ONE] });
+it('after a save: its line and ONE thing under it, the closest earlier save, opened where it stands', async () => {
+  Object.assign(after, { line: '셋이서 만든 것에 또 멈췄네요', ask: { question: '팀이 작아서였나요?', options: ['작아서', '빨라서'] }, close: [DAY_ONE, { ...DAY_ONE, id: 'old-2', words: '둘째' }] });
   await open();
   await keep('Three people shipped this');
   const card = $('[data-saved]')!;
-  expect(card.querySelector('[role="status"]')?.textContent, 'a screen reader hears only that it is saved').toBe('저장했어요');
-  expect(card.querySelector('.waka-became-line')?.textContent).toBe('셋이서 만든 것에 또 멈췄네요');
-  const old = () => $<HTMLButtonElement>('[data-close-save="old-1"]')!;
-  expect(old().querySelector('.waka-became-words')?.textContent).toBe('작은 팀이 더 빨리 배운다');
+  expect(card.querySelector('[role="status"]')?.textContent).toBe('저장했어요');
+  expect(card.querySelector('[role="status"]')?.className, 'heard, not printed beside the line').toBe('sr-only');
+  expect(card.querySelector('[data-line]')?.textContent).toBe('셋이서 만든 것에 또 멈췄네요');
+  expect(card.querySelectorAll('button'), 'one thing to press').toHaveLength(1);
+  expect(card.textContent, 'the question waits in Back to you').not.toContain('팀이 작아서였나요?');
   await press('[data-close-save="old-1"]');
-  expect(old().getAttribute('aria-expanded')).toBe('true');
-  expect(old().textContent).toContain('큰 회사는 회의가 많다');
-  await press('[data-answer="1"]');
-  expect(after.picked).toEqual([1]);
-  expect($('[data-answer="1"]')?.getAttribute('aria-pressed')).toBe('true');
-  expect($('[data-answer="0"]')).toBeNull();
-  /* it stays until they write on */
-  await type('다음 생각');
+  expect($('[data-close-save="old-1"]')?.getAttribute('aria-expanded')).toBe('true');
+  expect($('[data-close-save="old-1"]')?.textContent).toContain('큰 회사는 회의가 많다');
+  /* a touch on what they write in clears it */
+  await act(async () => { $('.waka-phone-week-field')!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })); });
   expect($('[data-saved]')).toBeNull();
 });
 
-it('with no question, more can be said about it; the words are kept on the save, and stay in the field when that fails', async () => {
-  after.line = '셋이서 만들었네요';
+it('in Back to you the question is one press, or their own words, which stay in the field when keeping them fails', async () => {
+  Object.assign(after, { line: '셋이서 만들었네요', ask: { question: '팀이 작아서였나요?', options: ['작아서', '빨라서'] } });
   await open();
   await keep('Three people shipped this');
+  await press('[data-place="back"]');
   await press('[data-act="say-more"]');
   const field = $<HTMLInputElement>('[data-more]')!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, '나도 셋이서 해 보고 싶어서');
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  expect($('[data-saved]'), 'writing in the card is not writing on').not.toBeNull();
   after.down = true;
   await press('[data-act="add-more"]');
   expect($<HTMLInputElement>('[data-more]')!.value).toBe('나도 셋이서 해 보고 싶어서');
   after.down = false;
   await press('[data-act="add-more"]');
-  expect(after.said).toEqual([['셋이서 만들었네요', '나도 셋이서 해 보고 싶어서']]);
-  expect($('[data-said]')?.textContent).toBe('나도 셋이서 해 보고 싶어서');
+  expect(after.said).toEqual([['팀이 작아서였나요?', '나도 셋이서 해 보고 싶어서']]);
+  await press('[data-place="save"]'); await press('[data-place="back"]');
+  await press('[data-answer="1"]');
+  expect(after.picked).toEqual([1]);
+  expect($('[data-answer="0"]')).toBeNull();
 });
 
 it('when there is a reading to be had it is the one thing offered, and one press asks for it', async () => {
@@ -343,7 +342,7 @@ it('when there is a reading to be had it is the one thing offered, and one press
   await open();
   await keep('셋째 save');
   expect($('[data-act="read-now"]')?.textContent).toBe('지금까지 저장한 걸로 나를 읽어 주기');
-  expect($('[data-act="say-more"]')).toBeNull();
+  expect($('[data-saved]')!.querySelectorAll('button')).toHaveLength(1);
   expect(after.asks, 'nothing is read until they press').toBe(0);
   await press('[data-act="read-now"]');
   expect($('[data-back-to-you]')).not.toBeNull();

@@ -1352,7 +1352,7 @@ Two founder messages: nothing follows a save, and the top of mind must be a reas
 | All week | Top of mind itself | Needs patterns with three saves each. 29 pretend students of 150 had none after the week, so it is not what a student should wait for. The week's reading is |
 
 **Changed:**
-- after a save the week page shows the line, up to three close saves that open where they stand, who else, and one thing to press: the reading when there is one, else the question, else more in their own words. It stays until they write on. The main app's bubble shows the nearest earlier save too, line or no line;
+- after a save the week page shows two things: the line, and one thing under it. That is the reading when there is one to be had, else who else, else the closest earlier save, which opens where it stands. The note's own row steps aside until they write on. The question about the save waits in Back to you, which asks one thing at a time. A first version put all of it on the screen at once; the founder: *"is this clean and simple and abstracted design? really?"* It was not. The main app's bubble shows the nearest earlier save too, line or no line;
 - a first reading is offered from the third save, then about once a day when three saves are new;
 - an evening line not yet looked at puts a small light on Back to you;
 - up to three of the eight saves the line may notice are now the nearest from earlier in the weeks before. No extra model call.

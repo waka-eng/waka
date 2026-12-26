@@ -12,10 +12,10 @@
  * Only a cohort member reaches it. Anyone else, and everyone while
  * `WAKA_COHORTS` is off (the cohort door answers 404), is sent home.
  *
- * AFTER A SAVE (founder, 2026-12-26), what it became stands where it was
- * made: WAKA's line, the earlier saves it is close to, who else kept the same
- * thing, and one thing to press (`SaveBecame`, `follow`). From the third save,
- * on the first day, that is a reading of them. It stays until they write on.
+ * AFTER A SAVE (founder, 2026-12-26), two things: WAKA's line, and one thing
+ * under it to follow (`SavedMoment`); from the third save, on the first day,
+ * that is a reading of them. The note's own row steps aside while it stands.
+ * It stays until they touch what they write in.
  *
  * ONE PAGE, ONE COMPOSER (2026-12-25). It was a stack of ten controls with
  * two tall boxes in it. During a talk the note IS the page; between talks
@@ -35,7 +35,7 @@ import { CohortPlace } from "../components/CohortPlace";
 import { Companion } from "../components/Companion";
 import { HomeActionIcon } from "../components/HomeActionIcon";
 import { MomentNote } from "../components/MomentNote";
-import { SaveBecame } from "../components/SaveBecame";
+import { SavedMoment } from "../components/SaveBecame";
 import { getWhoElse, listCohortMoments, listMyCohorts, readTonightLine, weekReadingOffered, type ApiCohortMoment, type ApiWhoElsePerson } from "../lib/api/cohorts";
 import { ApiError } from "../lib/api/http";
 import { useAuth } from "../lib/auth-context";
@@ -251,10 +251,11 @@ export default function Week() {
 
   return (
     <main ref={page} className={`waka-phone-week${place === "save" ? " waka-phone-week--save" : ""}`} lang={locale === "ko-KR" ? "ko" : "en"}
+      onPointerDown={(event) => { if (saved?.stands && (event.target as HTMLElement).matches("textarea")) setSaved(null); }}
       onInput={(event) => {
         /* They went on: a thread already there makes way, one still coming
            does not arrive under what they are writing. Both wait in Back to you. */
-        if (!saved || (event.target as HTMLElement).closest("[data-saved]") || !(event.target as HTMLElement).matches("textarea")) return;
+        if (!saved || !(event.target as HTMLElement).matches("textarea")) return;
         setSaved((current) => (!current ? null : current.stands ? null : current.on ? current : { ...current, on: true }));
       }}>
       <nav className="waka-week-places" aria-label={say("weekPlaceCohort")}>
@@ -280,8 +281,9 @@ export default function Week() {
           : <div className="waka-week-still"><div className="waka-week-body"><Companion size={132} flareKey={saved?.at ?? 0} /></div></div>}
         {saved ? (
           <section className="waka-week-said" data-saved>
-            <p className="waka-became-what" role="status">{say("weekSaved")}</p>
-            {saved.id && !saved.on ? <SaveBecame id={saved.id} profileId={scope?.profileId ?? null} locale={locale} fresh follow people={saved.people}
+            {/* the line itself says it is saved; heard, it is still said */}
+            <p className={saved.stands ? "sr-only" : "waka-became-what"} role="status">{say("weekSaved")}</p>
+            {saved.id && !saved.on ? <SavedMoment key={saved.id} id={saved.id} profileId={scope?.profileId ?? null} locale={locale} people={saved.people}
               onRead={saved.offered ? () => { setReadNow(true); setPlace("back"); setSaved(null); } : undefined}
               onStands={() => setSaved((current) => (current ? { ...current, stands: true } : current))} /> : null}
           </section>

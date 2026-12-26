@@ -2230,9 +2230,9 @@ are deterministic application rules, not separate LLM calls. Current vector rows
 
 **Right after a save (2026-12-26).** Of the eight earlier saves the line may
 notice, up to three may be older than the newest eight because they sit nearest
-by meaning (`lib/save-reactions.ts`, no extra call). Beside the save stand up to
-three earlier ones: those its line cited, then the nearest by stored vectors
-(`lib/save-close.ts`, no model). A first week reading is offered from the third
+by meaning (`lib/save-reactions.ts`, no extra call). What a save is
+close to is at most three earlier ones: those its line cited, then the nearest
+by stored vectors (`lib/save-close.ts`, no model); the app shows the first. A first week reading is offered from the third
 save; later ones only when three saves are new and half a day has passed
 (`weekReadingOffered`, `lib/week-reading.ts`). It is written only when pressed.
 

@@ -417,7 +417,10 @@ from day one"*: the server already knew what a save was close to, had a
 question about it, had a first reading to give from the third save, and wrote
 a line every evening. The week page said "Saved" and none of it; the evening
 line landed with nobody told. What was made for the person has to stand where
-they are, when it is made. Where else: anything written by a job, with no
+they are, when it is made. And ONE of it: the first version stood the line,
+two saves, a question and its answers together (*"is this clean and simple and
+abstracted design? really?"*), which is Law 4 broken to keep this one. Pick
+the one that matters most now; the rest waits. Where else: anything written by a job, with no
 surface that says it came.
 
 ---
