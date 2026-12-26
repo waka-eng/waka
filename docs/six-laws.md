@@ -324,6 +324,17 @@ again in a moment." **A sentence written for the console is not copy, and
 no number that is not the person's is ever shown.** Where else to look: any
 place that prints `error.message` (today only `whyOf` does).
 
+2026-12-26, the whole-flow walk (the day's eight pieces pictured together for
+the first time), *"Every single text and design component must earn its place so we strip out anything not absolutely necessary. Placement should also optimize for simplicity and beauty and consistent across entire experience."*: waiting still spoke in three places after the
+ruling that waiting is three lights. Arriving printed the spaced-out word
+LOADING under the creature, an opening chat printed "Loading…" at its top,
+and first run printed "Keeping your saves…". All three are the lights now,
+and the words stay only as the screen's name for a screen reader. And the
+saves sheet, when everything was down, said two sentences with two Try
+agains: one for the saves, one for the deleted saves nobody had asked to see.
+The second is said only in the trash. Replaced: "LOADING" as the one line
+under the loading creature (2026-08-27).
+
 ---
 
 ## Law 5 — The product is one material, and every surface wears it
@@ -422,6 +433,38 @@ itself so the yes under it stands where every other page's act stands. A
 closed link's way home is now the page's one solid act, not a grey word.
 Replaced: the door's own 112px creature and headline, the boxed error
 banner, the visible label over the name field (the field now says it).
+
+2026-12-26, the whole-flow walk, *"Every single text and design component must earn its place so we strip out anything not absolutely necessary. Placement should also optimize for simplicity and beauty and consistent across entire experience."* and *"simple design is best design … apple style"*: each of the day's
+eight pieces had been pictured alone; laid side by side, the same thing was
+drawn several ways.
+**A save as a card, four ways:** a tile under a top of mind line (14px
+corners, 8/10, 13px), a card in the chat (12px, 6/12, 12px, a raised rim), a
+card on the saves sheet (14px, 12/14, weight 300) and a ruled row after a
+save. One card now (`--save-card-r`, `--save-card-pad`, `--save-card-fill`
+in `system.css`): the tile, the chat's card, the sheet's card, and the
+earlier save shown after a save, on the week page and under an opened save.
+Replaced: "the row over the foot's hairline" for the earlier save, whose own
+rule was "drawn as the saves list draws a save" on the day the list became
+cards. **Waiting, three drawings:** the lights were 4px in the chat's sheet,
+6px on the chat's page, and drawn a third time, still, for the week page; one
+drawing now, in `claims.css`. **A screen that cannot load, four looks:** home
+(a 190px creature, another typeface and ink written inline, two outlined
+buttons of equal weight), first run (an 88px creature, a grey line, up to
+three bare words), the saves sheet (a boxed button under its sentence) and
+the chat (a quiet word beside its sentence). The two full screens now stand
+on the one skeleton (`Door`): the creature says it in its bubble, Try again
+is the one solid act, any other way is the quiet line. On a sheet and in a
+chat, Try again is the quiet word beside its sentence, brighter than the
+sentence. Smaller: the chat's send ring stood 2px right of home's; the mark
+that saves your own message stood up to 135px from a short bubble; "Past
+chats" was set larger than every other surface's title; a day's date broke
+onto two lines for some days and not others. **The check is the walk
+itself: every state of every piece, in order, on one sheet.** Where else to
+look: the principles page still leaves by a star at its left where every
+other page leaves by "<" at the bottom left; the creature is 104 there, 112
+on the skeleton, 132 on the week page and 60 in an empty chat; the week's
+share card sets English in a different face from the rest of the app; the
+chat's trouble line is centred at the top while a sheet's is at the left.
 
 ---
 
@@ -532,6 +575,16 @@ and the world asks too before each frame. **Ask the screen when you draw,
 don't wait to be told it changed**: look for any backing store sized from a
 measurement and kept until an event.
 
+2026-12-26, the whole-flow walk, *"Placement should also optimize for
+simplicity and beauty and consistent across entire experience"*: on every
+arrival the creature stood at 190px on the loading screen and shrank to
+home's 120 in the same spot the moment home was ready. Nobody had pressed
+anything. The loading screen now draws it at home's size (see Law 7).
+Measured at rest on the same walk (two pictures 2.5s apart): saves, settings,
+chat and sign-in do not change by one pixel; home changes only in the
+creature and the dust around it ("the atmosphere, not decoration", in
+`canvas/simulation.ts`). Left as it is, and named here so it is a decision.
+
 ---
 
 ## Law 7 — A ruling is applied to the class, not the instance it was pointed at
@@ -564,6 +617,12 @@ under the scrim, so the dock now hands the bar line to any corner sheet, as it
 already did for pages. And Saves and Chat, opened offline, mounted nothing at
 all: a page of sky and a lone Back. That page now says it opens once you are
 back online.
+
+2026-12-26, the whole-flow walk: "character shouldnt be responsive to
+screensize. it should always be consistent size" (2026-08-28) was applied to
+home's canvas and nowhere else, so the loading screen kept its own 190. It is
+120 now. Still open under the same ruling: 104 on the principles page, 132 on
+the week page, 112 on the pages before home, 60 in an empty chat.
 
 ---
 
