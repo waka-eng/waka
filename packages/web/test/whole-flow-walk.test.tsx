@@ -54,7 +54,7 @@ it('says a failed load on the one skeleton: one solid act, the other way quiet',
 });
 
 it('draws the three lights in one sheet only', () => {
-  const drawn = ['chat', 'claims', 'home', 'chrome', 'global', 'onboarding', 'door', 'material']
+  const drawn = ['chat', 'claims', 'home', 'chrome', 'global', 'onboarding', 'material']
     .filter((name) => /\.chat-thinking-dots i\s*\{[^}]*(width|animation)/.test(sheet(name)));
   expect(drawn).toEqual(['claims']);
 });

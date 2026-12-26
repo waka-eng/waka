@@ -72,8 +72,23 @@
 .onb button[type="submit"] { font-family: inherit; text-decoration: none; min-height: 0; }
 .onb button:disabled,
 .onb button[type="submit"]:disabled { opacity: 1; }
-.onb button:focus-visible,
-.onb textarea:focus-visible { outline: 2px solid var(--onb-ink); outline-offset: 2px; }
+/* FOCUS IS LIGHT, AND IT WAS NOTHING (2026-12-26). This block said
+   `outline: 2px solid` for every button here, and no button ever wore it:
+   `layers.css` holds an unlayered `:focus-visible { outline: none }`
+   (founder, 2026-08-27: "never show this white border ANYWHERE"), which
+   beats every layer, and its replacement light is scoped to the world
+   (`.jar`). MEASURED with the keyboard on `/login`: Continue with Google
+   and Sign in computed `outline-style: none` and no shadow, so a person
+   tabbing through the door had no cursor on its two acts. The old door
+   (`door.css`, gone the same day) drew a soft rim of light for exactly
+   this; the pebbles wear that rim again, as a shadow, which nothing a
+   pebble wears under hover or a press redraws. A quiet line's focus is its
+   words brightening (`.onb-quiet:focus-visible`), and a field's is its
+   well's inner rim, both below. `test/skeleton-material.test.ts`. */
+.onb { --onb-rim: 0 0 0 2px rgba(255, 242, 220, 0.6), 0 0 18px 2px rgba(255, 242, 220, 0.35); }
+.onb .onb-peb:focus-visible,
+.onb .onb-unfold .btn-primary:focus-visible,
+.onb .onb-lang-choice:focus-visible { box-shadow: var(--onb-rim); }
 
 /* ─── the creature ───────────────────────────────────────────────────
    The real `Companion`, centred in the frame's footprint for it. Its aura is
@@ -233,8 +248,8 @@
    frame the hello, the account page, sign-in and the name all share (below).
    No corner X anywhere: the acts are words. */
 .onb {
-  /* ONE DOOR (2026-12-25): the ways in are the flat fills `door.css` wears,
-     so sign-in and sign-up are one place. No rim, no drop shadow. */
+  /* ONE DOOR (2026-12-25): the ways in are flat fills, so sign-in and
+     sign-up are one place. No rim, no drop shadow. */
   --onb-peb: rgba(255, 242, 220, 0.07);
   --onb-quiet-ink: rgba(239, 233, 222, 0.62);
 }
@@ -248,7 +263,7 @@
   text-decoration: none; cursor: pointer;
   transition: box-shadow 200ms var(--ease-settle), background-color 200ms var(--ease-settle);
 }
-/* THE ONE ACT IS THE DOOR'S ONE SOLID BUTTON (`door.css`, 2026-12-25: "one
+/* THE ONE ACT IS THE DOOR'S ONE SOLID BUTTON (2026-12-25: "one
    solid button in one place"; founder, 2026-12-26, of these pages: "off").
    The lit pebble was a ring of light around the same grey as the quiet ways
    beside it, so no page had one obvious act. Now the act is the only solid
@@ -271,6 +286,8 @@
 .onb .onb-peb--apple { background: #ffffff; color: #000000; font-weight: 500; }
 @media (hover: hover) { .onb .onb-peb--apple:hover:not(:disabled) { background: #f4f4f4; } }
 .onb .onb-peb .btn-apple__icon { width: 17px; height: 20px; }
+/* The passkey's mark beside its words (`PasskeyMark`). */
+.waka-passkey-mark { flex: none; width: var(--sp-20); height: var(--sp-20); }
 .onb .onb-peb svg { flex: none; }
 /* A quiet line: plain words, never underlined, never filled. */
 .onb .onb-quiet {
