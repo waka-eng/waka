@@ -1493,3 +1493,43 @@ The founder named four assumptions the long-term idea rests on (section "What ha
 **Still to build for assumption 3:** the pod's origin stored at approval, cities compared, a lasting "made something", and the reads at weeks 1, 4 and 12.
 
 **Check on a phone (dev, cohort switch on, in a pod):** two presses under the pod's names; press one, it stands alone; press it again, both return.
+
+### 2026-12-26 — assumption 2: what a student did with their own sharing
+
+**Now recorded** (migration 0129, three tables, all behind the cohort switch):
+- each time a save goes into a cohort and each time it comes out (`group_placement_events`): the time, why it came out (taken out by choice, left the cohort, deleted the save), the notice version the student had said yes to, and who did it. Who did it is always the student: the table refuses a line that says otherwise, and refuses any change to a line. Saves already in a cohort got their put-in line, dated when they were placed;
+- the first time a student is answered with a classmate's name (`who_else_first_shown`): the time, for the one who asked. Who was named is not written. Kept when the server answers with a name, on the save's who-else and on a talk's after;
+- two counts per cohort with no person and no time in them (`group_tallies`): "Not now" pressed on the notice, and members who erased their account. A guest swept after its week is not counted.
+
+Nobody is served any of it. The student's own data export carries their lines. Erasing an account removes them.
+
+**The "never" rules, and the test that holds each:**
+- never a save visible by default: `cohort-sharing-scope.test.ts` lists the three acts that place a save (the toggle, the share link that says "cohort", a mark made with the toggle on) and fails when a fourth caller or another insert appears; `cohort-sharing-record.db.test.ts` saves and joins and finds no placement and no line; the page's toggle starting off is held by `week-page.test.tsx` (earlier entry);
+- never anything inferred or shown from a private save: `cohort-sharing-record.db.test.ts` records every statement the record runs and fails if one reads `inspirations`, or looks a save up other than through a placement its owner made; a private save pushed at every writer leaves no row; after a classmate takes a save out, nothing served to another student or to the organizer (nineteen payloads) carries the save, the act or its time; `cohort-sharing-scope.test.ts` fails if a route file, or any file but the four listed, names the three tables. The older tests (`who-else.db.test.ts`, `pods.db.test.ts`, `cohort-place.db.test.ts`) still hold who-else, pods and the cohort place;
+- every way out is written down: the same source test lists each file that removes a placement and fails unless it writes the line; the delete door for a save writes it before the row goes.
+
+**Not enforced by a test:**
+- "shown" is the server answering with a name, not the phone drawing it. A student who never opened the answer still counts as shown;
+- "Not now" counts presses, not people: nothing is kept that could tell one person pressing twice from two people;
+- a cohort removed whole takes its lines with it, so no take-out line is written for that.
+
+**Held for the founder (consent wording, not changed):** the notice says what is kept is "what you save… and when you saved it". It does not say that putting a save in and taking it out are kept with their times, nor the first time who-else was shown. `COHORT_NOTICE_VERSION` and both languages are untouched; whether the notice should say so is the founder's.
+
+**Not built, because the section does not ask for it:** the audit's "who can see this, at a glance" line on every save and "who viewed my cohort saves, by name". The section's "read from" names only the put-in and take-out record, the first showing, the consents and the nameless counts.
+
+**Check on a phone (dev, cohort switch on):** nothing new on screen. "Not now" on the notice still goes home at once. Putting a save in the cohort and taking it out behave as before.
+
+### 2026-12-26 — all four assumptions read in one place (`--assumptions`)
+
+`cohort-baseline.ts --assumptions <groupId>` prints the four for one cohort, read-only, counts only, as far as each is recorded:
+1. readings written, answered, True or Partly, Not true and "I hadn't seen this", by saves read and language;
+2. students by how much of what they saved they put in (nothing saved, none, under half, half or more); saves made, put in, still in, and out by choice, by leaving or by deleting; students who took one out; saves made and put in before and after the first showing of who else; the notice said yes to, withdrawn, "Not now" pressed, accounts erased;
+3. pods, members in a pod, pods that met on two or more days, pods that made something, meeting days in person and online;
+4. nothing yet: it says the ledger is not recorded.
+
+**The floor** is five, the one `--moments` uses. A cohort of fewer than five students prints nothing. A count of people from one to four prints as "fewer than 5", and when one part of a split is that small every part of the split is held back, so it cannot be worked out by taking away. A row of readings that fewer than five students stand in is not printed. A pod figure about fewer than five people is held back. Fixture tests in `cohort-assumptions.db.test.ts` print the page and look for an id, a name and a word.
+
+**To read with care:** who else is only ever shown to a student who has already put a save in, so "before the first showing" is never nothing. Before and after is a guide, not proof. Sums of saves (not people) are printed whole once the cohort has five students.
+
+**Not recorded yet, so not printed:** same city or different, how each pod formed, a lasting "made something", the reads at weeks 1, 4 and 12 (assumption 3); the ledger of reads by others (assumption 4).
+
