@@ -19,6 +19,7 @@ import { and, desc, eq, gte, inArray, isNull } from "drizzle-orm";
 import { inspirations, signalEvidence, signals, topOfMinds } from "../db/index.js";
 import { evidenceSupportCurrent } from "./signal-support-state.js";
 import type { getDb } from "./db.js";
+import { READING_SITTING_GAP_MS } from "./top-of-mind-quality.js";
 
 type WakaDb = ReturnType<typeof getDb>;
 
@@ -30,7 +31,9 @@ export const WEEK_MIN_SAVES = 2;
    "This week you came back to" over two saves from one dinner: "kinda odd
    no?"). Two saves of one sitting are one moment told twice. The earliest
    and latest of the week's saves under the line must stand this far apart. */
-export const WEEK_RETURN_GAP_MS = 12 * 3_600_000;
+export const WEEK_RETURN_GAP_MS = READING_SITTING_GAP_MS;
+/* (Derived, not repeated: the reading's "two sittings" rule names this same
+   twelve hours, and the two must stay one number. `one-sitting.test.ts`.) */
 /* THE CARD HOLDS A LINE, NOT A PARAGRAPH ("so ugly", 2026-12-19: a seven-line
    reading ran into the creature, and the shared file refused it). A lead
    reading longer than this gives the card its own last sentence, which is
