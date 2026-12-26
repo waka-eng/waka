@@ -7388,7 +7388,19 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 /* Pressed, the whole line: the same bubble, as tall as its words. */
 .waka-reading-whole { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; padding: calc(var(--sp-24) + env(safe-area-inset-top)) var(--sp-24) var(--sp-24); background: color-mix(in srgb, var(--bg) 72%, transparent); animation: waka-soft-in var(--dur-fade) var(--ease-settle) backwards; }
 .waka-reading-whole > .waka-reading-whole-bubble { position: relative; box-sizing: border-box; display: flex; flex-direction: column; width: min(24rem, 100%); max-height: 100%; }
-.waka-reading-whole-words { margin: 0; min-height: 0; padding: var(--sp-24) var(--sp-24) var(--sp-18); overflow-y: auto; overscroll-behavior: contain; outline: none; color: var(--waka-on-light); font-family: var(--waka-face); font-size: var(--bubble-text); text-align: center; overflow-wrap: anywhere; }
+/* IT STANDS OUTSIDE THE WORLD (a portal on the body), where `--jar-deep` is
+   not named, so every colour the bubble mixes with it was invalid and the
+   bubble drew with no fill at all: the line's own bubble showed through it
+   (pictured 2026-12-26, the first time it was opened by a touch). The same
+   literal `.jar` names. No tail: it is not above the creature here. And its
+   one row is the screen's height, not its own, so "no taller than the
+   screen" is a height that exists: a long read ran off both ends. */
+.waka-reading-whole { --jar-deep: var(--moon-ground); grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
+.waka-reading-whole > .waka-reading-whole-bubble::after { content: none; }
+/* The words and the saves under them scroll as one when they are taller than the screen. */
+.waka-reading-whole-all { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.waka-reading-whole-all > .waka-ground-saves { margin: 0 var(--sp-16) var(--sp-12); align-self: auto; }
+.waka-reading-whole-words { flex: none; margin: 0; padding: var(--sp-24) var(--sp-24) var(--sp-18); outline: none; color: var(--waka-on-light); font-family: var(--waka-face); font-size: var(--bubble-text); text-align: center; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { .waka-reading-whole { animation: none; } }
 /* The read in full is a page now (2026-11-12); this only holds it. */
 .waka-reading-sheet { position: fixed; inset: 0; z-index: 120; display: grid; place-items: stretch; padding: 0; background: none; }
@@ -7497,6 +7509,11 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
    pill stayed on the creature's line, which left the pair visibly off
    centre on the first screen anyone sees. */
 .waka-home-bar-saves[data-none] { display: none; }
+/* AND SO DOES CHAT, WITH NOTHING SAVED (2026-12-26, "Every single text and
+   design component must earn its place"): nothing to chat about yet. The
+   pill stands alone on the centre line, where it stands between the two
+   circles in every other state, so the first save moves nothing. */
+.waka-home-bar-chat[data-nothing] { display: none; }
 /* MEASURED 2026-12-06 at 320px (the smallest phone): the cluster is 313px
    and the bar 288px, so "Save" was cut. Narrower glyphs and pads fit it. */
 @media (max-width: 359px) {
@@ -10237,22 +10254,36 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    it, SIDE BY SIDE, so the eye sees them meet. Each wears the bubble's own
    earlier-save card (`.jar-char-bubble-close-to`, above: its fill, its
    corner, its type); nothing new is drawn. Only the arrangement is theirs:
-   equal tiles in one row, the words on up to three lines, a picture filling
+   equal tiles in one row, the words on up to two lines, a picture filling
    its tile. The row never shrinks: the sentence clamps before a save does,
-   and keeps two lines to be read in. */
+   and keeps two lines to be read in.
+   TWO LINES, NOT THREE (founder, 2026-12-26: "Every single text and design
+   component must earn its place"): the bubble stood about nine lines tall.
+   A tile is as tall as its two lines; longer words end in an ellipsis, the
+   same in both languages, and a press on the bubble shows every save whole
+   (`.waka-ground-saves--whole`, in the bubble `WholeLine` opens). Fading
+   never deletes. */
 .waka-ground-saves { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--sp-6); align-self: stretch; flex: none; }
 .waka-ground-saves > .waka-ground-save {
-  position: relative; display: block; box-sizing: border-box; width: 100%; height: var(--sp-72); margin-top: 0; padding: var(--save-card-pad); overflow: hidden;
+  position: relative; display: block; box-sizing: border-box; width: 100%; height: calc(var(--t-ui) * var(--bubble-lh) * 2 + var(--sp-8) * 2); margin-top: 0; padding: var(--save-card-pad); overflow: hidden;
   font-family: inherit;
 }
 .waka-ground-saves > .waka-ground-save:disabled { cursor: default; }
 .waka-ground-save > .jar-char-bubble-close-to-words {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; white-space: normal; line-height: var(--bubble-lh);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; line-height: var(--bubble-lh);
+  /* An address has no space to break at: without this it ran out of the tile's side, cut with no ellipsis. */
+  overflow-wrap: anywhere;
 }
 .waka-ground-save > .jar-char-bubble-close-to-photo { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; }
 /* A picture that carries a line read off it: the picture on the left third, the line beside it. */
 .waka-ground-save:has(> .jar-char-bubble-close-to-photo):has(> .jar-char-bubble-close-to-words) { display: flex; align-items: center; gap: var(--sp-8); padding-inline-start: var(--sp-6); }
-.waka-ground-save:has(> .jar-char-bubble-close-to-words) > .jar-char-bubble-close-to-photo { position: static; flex: none; width: var(--sp-36); height: var(--sp-56); border-radius: 7px; }
+.waka-ground-save:has(> .jar-char-bubble-close-to-words) > .jar-char-bubble-close-to-photo { position: static; flex: none; width: var(--sp-36); height: 100%; border-radius: 7px; }
+/* Whole: one under the other, each as tall as its words; a picture keeps a tile's height. */
+.waka-ground-saves.waka-ground-saves--whole { grid-auto-flow: row; }
+.waka-ground-saves--whole > .waka-ground-save { height: auto; min-height: calc(var(--t-ui) * var(--bubble-lh) * 2 + var(--sp-8) * 2); }
+.waka-ground-saves--whole > .waka-ground-save > .jar-char-bubble-close-to-words { display: block; -webkit-line-clamp: none; line-clamp: none; overflow: visible; overflow-wrap: anywhere; }
+.waka-ground-saves--whole > .waka-ground-save:has(> .jar-char-bubble-close-to-words) > .jar-char-bubble-close-to-photo { height: var(--sp-36); align-self: flex-start; }
+.waka-ground-saves--whole > .waka-ground-save:not(:has(> .jar-char-bubble-close-to-words)) { height: var(--sp-72); }
 .jar-char-bubble--reading .waka-reading-preview:has(+ .waka-ground-saves) { min-height: calc(var(--bubble-text) * var(--bubble-lh) * 2); }
 .waka-ground-save:focus-visible { outline: 2px solid color-mix(in srgb, var(--waka-on-light) 55%, transparent); outline-offset: 1px; }
 /* ═══ A NEW LINE GLOWS ONCE (founder, 2026-12-26: "a soft glow, once") ═════
