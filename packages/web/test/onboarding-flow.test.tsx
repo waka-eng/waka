@@ -105,8 +105,8 @@ async function until(reached: () => boolean, ms = 4000): Promise<void> {
 
 const atHome = () => Boolean(container?.textContent?.includes("HOME"));
 
+/* ONE PAGE (founder, 2026-12-26, "strip out anything not absolutely necessary"; replaces the four beats, their Next and Skip) */
 async function passIntro(): Promise<void> {
-  for (let i = 0; i < 3; i += 1) press("Next");
   press("Start");
 }
 
@@ -156,7 +156,7 @@ describe("the onboarding gate", () => {
     await act(async () => { page.querySelector("form")!.requestSubmit(); });
     await flush();
     expect(vi.mocked(updateAuthProfile).mock.calls[0]![0]).toEqual({ name: "Mina", preferredLocale: "en-US" });
-    expect(page.textContent).toContain("How many things have you saved and never looked at again?");
+    expect(page.textContent).toContain("Save what stays with you.");
     expect(completions()).toHaveLength(0);
     await passIntro();
     await until(atHome);
@@ -192,7 +192,7 @@ describe("resuming", () => {
   it("opens on the intro when the name was confirmed but the intro not seen", async () => {
     window.localStorage.setItem("waka.onboarding:acc-1", JSON.stringify({ named: true }));
     const page = await render();
-    expect(page.textContent).toContain("How many things have you saved and never looked at again?");
+    expect(page.textContent).toContain("Save what stays with you.");
     expect(page.querySelector('input[name="name"]')).toBeNull();
     expect(completions()).toHaveLength(0);
   });

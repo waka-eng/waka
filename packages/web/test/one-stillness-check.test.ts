@@ -14,7 +14,6 @@ import { expect, it } from "vitest";
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../src");
 const CALLERS = [
   "components/Companion.tsx",
-  "components/WalkingCompanion.tsx",
   "components/onboarding/CreatureStage.tsx",
   "components/onboarding/SayBubble.tsx",
 ];
