@@ -3,7 +3,7 @@
 import {describe,expect,it} from 'vitest';
 import {TOP_OF_MIND_SYNTHESIS_SYSTEM_INSTRUCTION,TOP_OF_MIND_JUDGE_SYSTEM_INSTRUCTION,buildTopOfMindJudgeRequest,buildTopOfMindReviewRequest,buildTopOfMindSynthesisRequest,parseTopOfMindJudge} from './gemini.js';
 import type {TopOfMindSynthesisInput} from '../lib/model-provider.js';
-import {usesDash,usesStockPhrase} from '../lib/top-of-mind-quality.js';
+import {READING_LEAD_MAX_KOREAN_CHARS,READING_LEAD_MAX_WORDS,usesDash,usesStockPhrase} from '../lib/top-of-mind-quality.js';
 
 const input:TopOfMindSynthesisInput={profileId:'p',preferredLocale:'en-US',provisional:false,
   signals:[{id:'a',statement:'Possible attention to slow mornings.',confidence:40,evidenceCount:2,lastEvidenceAt:null,inspirationIds:['s1','s2']}],
@@ -28,17 +28,27 @@ describe('the reading instruction leads with what a reading is for',()=>{
     for(const criterion of ['Specific:','Surprising:','Connective:','Tension or change:','Evidenced:','Confident:'])expect(text).toContain(criterion);
     expect(text).toContain('The trace test');
     expect(text).toContain('Dissolve, never stack');
-    expect(text).toContain('at most about 30 words');
+    /* ONE SENTENCE OVER THE SAVES (founder, 2026-12-26: "this current top of
+       mind feels so complex and not wow"). This asserted "at most about 30
+       words" in one or two sentences; the lead is now one sentence, because
+       the saves it rests on are shown under it and need no retelling. */
+    expect(text).toContain(`The lead is ONE sentence`);
+    expect(text).toContain(`at most about\n  ${READING_LEAD_MAX_WORDS} words in English, or about ${READING_LEAD_MAX_KOREAN_CHARS} characters in Korean`);
+    expect(text).toContain('tension or\n  pull BETWEEN them');
+    expect(text).toContain('does not retell any of them');
+    expect(text).not.toContain('30 words');
     expect(text).toContain('never a description of what one save says');
-    expect(text).toContain('twelve words or fewer');
     expect(text).toContain('at most eight of their own words');
     expect(text.indexOf('WHAT A READING THAT LANDS DOES')).toBeLessThan(text.indexOf('FACTS STAY STRICT'));
     expect(text).toContain('Never invent an event, person, place, action, habit or outcome');
   });
   it('breaks the formula: optional shape line, varied openings, no stock phrases, and a cross-context hunt',()=>{
     const text=TOP_OF_MIND_SYNTHESIS_SYSTEM_INSTRUCTION;
-    expect(text).toContain('A short shape line, twelve words or fewer,');
-    expect(text).toContain('is optional: use it only when it earns its place');
+    /* The optional shape line (2026-11-28) broke the formula of "list, short
+       line, insight". With the lead one sentence (2026-12-26) there is no
+       second line left to be optional: the sentence is the shape. What is
+       pinned now is that no shape line or explanation follows it. */
+    expect(text).toContain('It has no separate\n  shape line and no explanation after it');
     expect(text).toContain('Vary the opening');
     expect(text).toContain('No stock phrases');
     expect(text).toContain('Look across contexts');
@@ -47,6 +57,14 @@ describe('the reading instruction leads with what a reading is for',()=>{
     // The examples' own leads never open on a bare list of three, nor use the stock phrases.
     const leads=text.slice(text.indexOf('EXAMPLES')).split('\n').filter(line=>line.startsWith('Lead'));
     for(const line of leads){expect(line).not.toMatch(/^Lead[^:]*: [^.]+, [^.]+, [^.]+\./);expect(usesStockPhrase(line)).toBe(false);}
+    /* Each example lead is itself one sentence within the asked length (2026-12-26). */
+    const examples=text.slice(text.indexOf('EXAMPLES'));
+    for(const match of examples.matchAll(/^Lead[^:]*: ([^]*?)\n\n/gm)){
+      const lead=match[1]!.replace(/\s+/g,' ').trim();
+      expect(lead.match(/[.!?]/g)).toHaveLength(1);
+      expect(lead.split(' ').length).toBeLessThanOrEqual(READING_LEAD_MAX_WORDS);
+    }
+    expect([...examples.matchAll(/^Lead[^:]*: ([^]*?)\n\n/gm)]).toHaveLength(3);
   });
   it('carries three invented examples and three anti-examples, written without dashes',()=>{
     const examples=TOP_OF_MIND_SYNTHESIS_SYSTEM_INSTRUCTION.slice(TOP_OF_MIND_SYNTHESIS_SYSTEM_INSTRUCTION.indexOf('EXAMPLES'));

@@ -70,6 +70,28 @@ saves those words (keyed by the message, never twice), the mark lights and
 stays lit, and the message stays in the chat. This closes the item the
 one-box piece logged as open under this law.
 
+2026-12-26, *"one box, save by default; a question mark or an open chat sends
+to chat"*, after *"Audit e2e experience against ... How easy it is to save
+and chat"*: home had one place to type a thought and a different door, with
+its own page and its own field, to type a question. **One box, and its button
+shows what the press will do before it is pressed.** Words typed in home's
+bar are saved; words that end in a question mark (`barSendFor`, the whole
+rule, in `lib/bar-send.ts`) start a chat with them as the first message. The
+ring holds the arrow for a save and the chat glyph for a chat; the other of
+the two stands bare beside it while the caret is in the field (where the mic
+stands otherwise), and one press turns them over. No word explains it. A wrong guess costs one press either way before sending, and a
+question that was saved carries "Chat about this" on the bubble that said
+"Saved". A chat that does not start leaves the words in the field and says
+so over the bar. This sets aside, for home's bar: *"THE ANSWER IS NOT A MODE
+… deciding after you type is an action"* and *"NOT AUTO-DETECTED from a
+trailing ?"* (both notes in `Home.tsx`, kept there with the date they were
+replaced). The round Chat stays, because it is the only way from home to a
+chat that already exists; it steps out while the ring holds the chat glyph,
+so two never stand side by side. Where else, still open: a thought sent to a
+chat by mistake has no one-press "save this" on the chat page (the chat
+screen is being redrawn on another branch); a draft holding a picture is
+still written in the notepad, where a question mark sends nothing to chat.
+
 ---
 
 ## Law 2 — Every surface you can enter has a visible way out, and it costs one press
@@ -159,6 +181,41 @@ the next screen put Terms. Every `:hover` now lives in `@media (hover: hover)`
 focus-visible outside it. **Where else to look:** any `:hover` outside such a
 query, above all on a control that a screen change can slide under a finger.
 
+2026-12-26, *"this current top of mind feels so complex and not wow"* and
+*"idk why we're having such a hard time making wow-inducing top of minds"*:
+the lead sentence had to carry every save in words, so it read like the
+summary of a post. The person already has the saves; printing them again as
+prose is this law. **The decision: the lead is ONE short sentence, and
+directly under it stand the two or three of the person's OWN saves it rests
+on, shown as saves** (their own words, or the picture), side by side, each
+opened by a press. They see their saves collide and judge with their own
+eyes. **This REPLACES the 2026-11-12 ruling that the bubble holds the whole
+reading** (*"on your mind lately should never be cut off like this"*): there
+is no longer a whole reading for the bubble to hold in words. A reading
+written before this is still long; it is clamped with its foot faded and a
+press shows all of it, until its next rewrite. It also replaces the "one or
+two sentences" asked of the writer earlier the same day (Law 10's entry),
+and the "From your inspirations" act of 2026-11-26, which the cards now say
+by standing there. The server picks the saves each time the reading is
+served (`packages/api/src/lib/ground-saves.ts`: a save from each cited
+signal first, never two from one half hour, none when fewer than two
+stand); the writer is asked for about 18 words, or 40 characters in Korean,
+naming the pull between the saves and retelling none.
+
+Two rulings the same day ride with it. **"An early guess"**: before there is
+a top of mind the hunch keeps speaking, in the same shape (one sentence over
+the one or two saves it names), under one quiet label saying it is a first
+guess. This puts back one of the eyebrows stripped on 2026-11-12 (*"strip
+all unnecessary descriptive text"*), on purpose: a guess that does not say
+it is one reads as a verdict. **"A soft glow, once"** (Law 6): a new line is
+never swapped in under the reader. It is held until home is left and come
+back to, then it is simply there, and its bubble glows once, the first time
+that wording is seen (`packages/web/src/lib/held-lead.ts`). No badge, no
+word; nothing plays under reduced motion.
+
+**Where else to look:** a principle and its saves; the weekly card (it still
+prints the line alone, by design, and its saves stay ids); any sentence
+WAKA says about the person that retells something they can be shown instead.
 2026-12-26, *"I took screenshots of all the things that look 'off'"* and
 *"The experience just isnt too great imo"* (the first-run pages): the first
 page stacked seven things and spoke in two voices, a bubble saying hello and a

@@ -2,7 +2,9 @@ import type {OpeningSelection} from '../lib/conversation-opening';
 import { startJourney } from '../lib/journey-performance';
 import { ReadingBubbleText } from '../components/ReadingBubbleText';
 import { textLang } from '../lib/text-lang';
-import { firstPhoto, onlyAttachments, SavedPhoto } from '../components/SavedPhoto';
+import { firstPhoto, leadPicture, onlyAttachments, SavedPhoto } from '../components/SavedPhoto';
+import { GroundSaves, type GroundSaveCard } from '../components/GroundSaves';
+import { useHeldLead, useLeadGlow } from '../lib/held-lead';
 /**
  * WAKA — the world. Home, at `/`.
  *
@@ -977,14 +979,19 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     if (!readingMountedRef.current || mutation !== readingMutationRef.current || readingActionsPendingRef.current) throw new Error("Reading request superseded");
     return tom;
   }, [storageScope?.profileId]);
+  /** When the person last changed the reading themselves: a new line that
+      follows their own act is shown at once, never held (`useHeldLead`). */
+  const readingOwnMoveAtRef = useRef(Number.NEGATIVE_INFINITY);
   const beginReadingMutation = useCallback(() => {
     readingMutationRef.current += 1;
     readingActionsPendingRef.current += 1;
     readingNeedsLatestRef.current = true;
+    readingOwnMoveAtRef.current = Date.now();
     let finished = false;
     return () => {
       if (finished) return;
       finished = true;
+      readingOwnMoveAtRef.current = Date.now();
       readingActionsPendingRef.current -= 1;
       readingMutationRef.current += 1;
     };
@@ -6498,6 +6505,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
    * actually feel quite natural... having a separate entry point into saving
    * an inspiration versus talking about it with WAKA shouldn't be separate."
    *
+   * REPLACED FOR HOME'S BAR, 2026-12-26 (founder: "one box, save by default;
+   * a question mark or an open chat sends to chat"): the bar's field now
+   * takes a question too, and shows which it will do before the press (see
+   * `HomeBar`, `chatFromBar`). Saving is still what happens with no choice
+   * made. The rest of this note stands for the bubble's "Chat about this".
+   *
    * It is not a second entry point and it is not a mode on the box. The box
    * has one job and never asks you to classify what you are about to type —
    * that hesitation would land on the save, which is the one act that must
@@ -6538,9 +6551,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
     setRecentInspiration(null);
     viewNavigationRef.current.write({ ...EMPTY_VIEW, wallId: atWallRef.current.kind === 'agent' ? atWallRef.current.id : null, conversationId: 'new' });
   }, []);
-  const talkAbout = useCallback(async (kept: { id: string; text: string }) => {
+  /* Resolves true once the chat has begun. `failed` says, in the caller's
+     own place, that it did not; absent, the creature says it. */
+  const talkAbout = useCallback(async (kept: { id: string; text: string }, failed?: () => void): Promise<boolean> => {
     const profileId = memoryScope?.profileId;
-    if (!profileId || talking) return;
+    if (!profileId || talking) return false;
     setTalking(true);
     try {
       const conversationId = crypto.randomUUID();
@@ -6554,14 +6569,32 @@ const RETRY_READ_LIMIT_MS = 20_000;
       }, undefined, kept.id || undefined);
       setRecentInspiration(null);
       navigate(viewHref({ ...EMPTY_VIEW, wallId: profileId === storageScope?.profileId ? null : profileId, conversationId }));
+      return true;
     } catch {
       /* The keep itself already landed — this failed to open a room to talk
          about it in, which is a different and much smaller thing to say. */
-      setCharSay(say('worldTalkFailed'));
+      if (failed) failed(); else setCharSay(say('worldTalkFailed'));
+      return false;
     } finally {
       setTalking(false);
     }
   }, [navigate, say, memoryScope?.profileId, storageScope?.profileId, talking]);
+  /* ═══ ONE BOX: A QUESTION TYPED IN HOME'S BAR STARTS A CHAT (founder,
+     2026-12-26: "one box, save by default; a question mark or an open chat
+     sends to chat") ═══ The words are the person's first message and a
+     reply is asked for, by the call `talkAbout` already makes. THE WORDS
+     LEAVE THE FIELD ONLY WHEN THE CHAT HAS BEGUN: one that did not start
+     says so over the bar, where it was pressed, and the draft is as it was. */
+  const chatFromBar = useCallback(async () => {
+    const words = draftRef.current.trim();
+    if (!words) return;
+    setMouthNote('');
+    if (!await talkAbout({ id: '', text: words }, () => setMouthNote(say('worldBarChatFailed')))) return;
+    /* Typed on while it was starting: those are newer words, and stay. */
+    if (draftRef.current.trim() !== words) return;
+    draftRef.current = ''; setDraft('');
+    void composerDraft.flush().catch(() => undefined);
+  }, [talkAbout, say, setDraft, composerDraft]);
   const inspirationOwner=memoryScope?`${memoryScope.accountId}:${memoryScope.profileId}`:null;
   const visibleInspiration=recentInspiration?.owner===inspirationOwner?recentInspiration:null;
   /* ═══ THE WORDS READ OFF WHAT WAS JUST KEPT (design E4, E3/E3′) ════════
@@ -8201,6 +8234,40 @@ const RETRY_READ_LIMIT_MS = 20_000;
         .catch(() => undefined);
     }
   }, [whyMissing, offline, Boolean(inspirations), memoryProfileId]);
+  /* ═══ THE LEAD: ONE SENTENCE OVER THE SAVES IT RESTS ON (founder,
+     2026-12-26: "this current top of mind feels so complex and not wow")
+     ═══ The server picks the two or three saves each time it serves the
+     reading (`groundSaves`); here they become the bubble's save cards. The
+     person's quoted words first, else the save's first line, else what a
+     picture says of itself; a picture with no words is its picture. */
+  const groundCards = (saves: Entry['groundSaves']): GroundSaveCard[] => (saves ?? []).map(save => {
+    const picture = leadPicture(save.attachments);
+    const own = (save.quote || save.preview).split('\n')[0]!.trim();
+    return { id: save.inspirationId, photoId: picture?.id ?? null,
+      words: own || picture?.line || (picture ? '' : save.attachments[0]?.label ?? '') };
+  });
+  /* THE LINE NEVER CHANGES UNDER YOUR EYES, AND A NEW ONE GLOWS ONCE (founder,
+     2026-12-26, "a soft glow, once"; see `lib/held-lead.ts`). Home's bubble
+     is not being looked at while anything is open over it or another section
+     is in front; Not quite, an edit or a re-read the person asked for is
+     their own move. */
+  const leadAway = phase !== 'ready' || Boolean(viewNavigation.view && (viewNavigation.view.open || viewNavigation.view.conversationId
+    || viewNavigation.view.compose || viewNavigation.view.inspirationId || viewNavigation.view.find || viewNavigation.view.principleId
+    || viewNavigation.view.section !== 'top'));
+  const shownLead = useHeldLead(lead, { away: leadAway,
+    moving: notQuite !== null || readingRefresh.phase !== 'idle' || readingActionsPendingRef.current > 0 || Date.now() - readingOwnMoveAtRef.current < 20_000 });
+  const leadGlows = useLeadGlow(storageScope?.profileId ?? null, shownLead && !standingAsAgent ? shownLead.body : null, !leadAway);
+  const openGroundSave = (id: string) => { const nav = viewNavigationRef.current;
+    nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', note: id, compose: false, conversationId: null }); };
+  /* AN EARLY GUESS RESTS ON SAVES TOO: the one or two the hunch names, from
+     the saves already on this page. */
+  const hunchGrounds: GroundSaveCard[] = (hunch?.inspirationIds ?? []).flatMap(id => {
+    const row = inspirations?.find(item => item.id === id);
+    if (!row) return [];
+    const picture = leadPicture(row.attachments);
+    return [{ id, photoId: picture?.id ?? null,
+      words: onlyAttachments(row.preview, row.attachments) ? picture?.line ?? (picture ? '' : row.preview) : row.preview.split('\n')[0]!.trim() }];
+  }).slice(0, 2);
   /* ═══ A PATTERN STILL FORMING, ASKED IN THE BUBBLE (design F3) ════════
      Only before there is a read — with one, the read is what the bubble is
      for — and never on an agent's wall, whose patterns are the agent's. */
@@ -10095,6 +10162,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       Keep is the filled one because keeping is what the
                       product is for and what the placeholder describes.
 
+                      (REPLACED FOR HOME'S BAR, 2026-12-26: the founder
+                      ruled "one box, save by default; a question mark or an
+                      open chat sends to chat". The bar reads a trailing "?"
+                      and shows what it read before the press; a question
+                      meant as a save is one press from one. See `HomeBar`.)
+
                       NOT AUTO-DETECTED from a trailing "?" — an archive here
                       already holds "how do we ensure Korean is part of it?"
                       as a kept inspiration, so detection would misfire on
@@ -10408,6 +10481,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 <div
                   className={`jar-char-bubble${(lead && !standingAsAgent) || agentSays ? ' jar-char-bubble--reading' : ''}`}
                   data-invites={standingAsAgent || agentSays ? undefined : lead ? 'chat' : hunch || importRun || askToImport ? undefined : 'save'}
+                  /* A NEW LINE, MET FOR THE FIRST TIME: one soft glow, said in
+                     light alone (founder, 2026-12-26). */
+                  data-new-line={leadGlows ? '' : undefined}
                   data-jar-chrome="1"
                   /* Both states of this bubble are pressable — a reading and
                      the empty line — so the flag is unconditional. */
@@ -10527,31 +10603,28 @@ const RETRY_READ_LIMIT_MS = 20_000;
                             <span className="waka-reading-old">{notQuite.old}</span>
                             <span className="jar-char-bubble-reading" role="status"><BreathWords text={say(notQuite.phase === 'slow' ? 'worldReadingRethinkSlow' : 'worldReadingRethinking')} /></span>
                           </>
-                      ) : lead && !standingAsAgent ? (
+                      ) : shownLead && !standingAsAgent ? (
                         <>
-                          <ReadingBubbleText key={atWall.kind === 'agent' ? atWall.id : 'human'} text={lead.body} locale={locale}
-                            why={whyFor(lead)}
-                            /* ═══ "FROM 3 INSPIRATIONS" IS THE WHY (insight
-                               goal, phase 1; founder, 2026-11-26, of saves
-                               as chips beside Why?: "so many action buttons
-                               in a small space") ═══ One act names how many
-                               saves the read rests on and opens exactly
-                               those, in the sheet; Chat about this is the
-                               conversation. */
-                            whyLabel={t(locale, 'worldReadingFrom')}
-                            onWhy={() => {
-                              const ids = whyIds(lead, Infinity);
-                              setSavesFocus({ label: t(locale, 'worldReadingFrom'), ids });
-                              openSheet();
-                            }}
+                          <ReadingBubbleText key={atWall.kind === 'agent' ? atWall.id : 'human'} text={shownLead.body} locale={locale}
+                            /* ═══ THE SAVES ARE THE WHY (founder, 2026-12-26:
+                               "this current top of mind feels so complex and
+                               not wow") ═══ This row carried "From your
+                               inspirations" (insight goal, phase 1,
+                               2026-11-26), one act that opened the saves the
+                               read rests on. Those saves now stand under the
+                               sentence as cards, each opened by a press, so
+                               the act would say the same thing twice (Law 4)
+                               and is gone. Chat about this stays; Not quite,
+                               Edit and Share stay on the long press. */
+                            grounds={groundCards(shownLead.groundSaves)} onOpenGround={openGroundSave}
                             details={storageScope && !offline ? { profileId: storageScope.profileId, onMutation: beginReadingMutation,
                               onUpdated: () => verifyReadingRef.current(true) } : undefined}
                             /* `why`: the chat stands on the line AND the saves under it
                                (2026-12-26), so WAKA can ask about them. */
-                            onChat={() => chatOn({ ask: lead.body, turn: true,selection:{locale,text:lead.body,source:{kind:'top_of_mind_entry',id:lead.id,why:true}} })} chatDisabled={talking}
-                            onNotQuite={storageScope && !offline ? () => setNotQuite({ entryId: lead.id, old: lead.body, phase: 'asking' }) : undefined}
+                            onChat={() => chatOn({ ask: shownLead.body, turn: true,selection:{locale,text:shownLead.body,source:{kind:'top_of_mind_entry',id:shownLead.id,why:true}} })} chatDisabled={talking}
+                            onNotQuite={storageScope && !offline ? () => setNotQuite({ entryId: shownLead.id, old: shownLead.body, phase: 'asking' }) : undefined}
                             onShare={storageScope && !offline ? () => setThingShare({
-                              kind: "topOfMind", text: lead.body,
+                              kind: "topOfMind", text: shownLead.body,
                               proof: formatMessage(locale, "worldShareOnMyMind", { date: dateStamp(Date.now(), locale) }),
                             }) : undefined} />
                         </>
@@ -10627,7 +10700,15 @@ const RETRY_READ_LIMIT_MS = 20_000;
                             </> : hunchStep?.phase === 'thanks'
                               ? <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldHunchThanks')} /></span>
                               : <>
+                                {/* ═══ AN EARLY GUESS (founder, 2026-12-26) ═══
+                                    Before there is a top of mind, home says
+                                    its first guess, and says that it is one:
+                                    a single quiet label, then the sentence,
+                                    then the one or two saves it rests on, in
+                                    the lead's own shape. */}
+                                <span className="jar-char-bubble-of">{say('worldHunchEarlyGuess')}</span>
                                 <span className="jar-char-bubble-reading"><BreathWords text={hunch.body} /></span>
+                                <GroundSaves saves={hunchGrounds} locale={locale} onOpen={openGroundSave} />
                                 <span className="jar-char-bubble-acts">
                                   <button type="button" className="jar-char-bubble-act" onClick={answerHunchYes}>{say('worldBubbleYes')}</button>
                                   <button type="button" className="jar-char-bubble-act"
@@ -12509,6 +12590,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
               text: draft, ready: composerDraft.ready, canSend: composerCanKeep,
               onText: text => { draftRef.current = text; setDraft(text); setMouthNote(''); },
               onSend: () => { void keepIt(); },
+              /* ONE BOX: a question goes to a new chat as its first message
+                 (`chatFromBar`). Not on an agent's wall, where the words
+                 would be said as yours about the agent (see `talkAbout`). */
+              ...(standingAsAgent ? {} : { onChat: () => { void chatFromBar(); }, canChat: composerDraft.ready && Boolean(draft.trim()) && !talking }),
               /* Why a press did not save (the notepad's own line). A save
                  that was sent and not confirmed is said, with its Retry, by
                  the `AuthoredSaveNotice` home already draws. */

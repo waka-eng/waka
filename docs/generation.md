@@ -927,9 +927,7 @@ immaterial, and the writer never narrates dates.
 perceptive friend naming the shape across the saves that the person has not
 put into words), then the six things a reading that lands does (specific,
 surprising, connective, tension or change, evidenced, confident), then the
-voice: the lead one or two short sentences of at most about 30 words, opening on the person (it is said in a bubble on a phone; founder, 2026-12-26: "so complex and not wow"), every other entry at most about 50 words; the lead names what the saves share
-and what it might mean, and a shape line of twelve words or fewer is
-optional; the opening varies (never a bare list of three things as a habit);
+voice: the lead is ONE sentence of at most about `READING_LEAD_MAX_WORDS` (18) words in English or about `READING_LEAD_MAX_KOREAN_CHARS` (40) characters in Korean, said to the person, naming the tension or pull between the saves it cites and retelling none of them (founder, 2026-12-26: "this current top of mind feels so complex and not wow"; the saves themselves are shown under the sentence, chosen at serve time by `packages/api/src/lib/ground-saves.ts`, so the words no longer carry them; this replaces the one or two sentences of about 30 words asked earlier the same day, and the optional shape line), every other entry at most about 50 words; the lead has no shape line and no explanation after it; the opening varies (never a bare list of three things as a habit);
 no stock phrases ("These saves suggest", "taking shape", "is moving from X to
 Y"); look across contexts (the same behaviour at work and at home, a plain
 phrase that carries more than its words, a change over months); dissolve, never
@@ -2121,6 +2119,8 @@ The authoritative values. Machine-checked against code — see
 |---|---|---|
 | `TOP_OF_MIND_CANDIDATES` | 2 | Angled candidate readings written before the judge chooses |
 | `TOP_OF_MIND_MAX_MODEL_CALLS` | 8 | Every model call one refresh may make, counted and logged |
+| `READING_LEAD_MAX_WORDS` | 18 | The lead is one sentence of about this many words in English (asked of the writer, flagged by the judge, not a hard gate) |
+| `READING_LEAD_MAX_KOREAN_CHARS` | 40 | The same lead in Korean, in characters |
 | `READING_QUOTE_MAX_WORDS` | 8 | One quoted span of the person's words per entry, at most this long |
 | `READING_QUOTE_MIN_WORDS` | 3 | Quotes shorter than this do not count toward the one-quote limit |
 | `READING_COPY_MIN_OWN_CHARS` | 12 | With the quote removed, less own text than this is not measured |
