@@ -250,17 +250,21 @@ describe('a chat writes in one input pill, and leaves by "Back" on its row', () 
      the picture and the mic are glyphs alone, decorative and hidden, so each
      is named by its whole act (and titled with it, for a pointer). The round
      Chat is a glyph with a name. */
+  /* THE WORDS ARE A FIELD (2026-12-26, founder: "not simplifying and making
+     it the most frictionless experience possible enough"): a thought is
+     typed in the pill itself. It keeps its name and shows the same one word
+     until there are others. */
   it('reads Saves, then "Save" with a hidden picture and mic glyph, then the round Chat', async () => {
     world = await mountWorld(FACTS, { routerTools: <RouterTools /> }); await settle();
     expect(homeBarShape(world!.container)).toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
     const named = (name: string) => [...world!.container.querySelectorAll<HTMLButtonElement>('.waka-home-bar-row button')]
       .find(node => (node.getAttribute('aria-label') || node.textContent?.trim()) === name);
-    /* The visible words begin with the name, so speech input by the
-       visible words still lands. */
-    const thought = named('Save an inspiration');
-    expect(thought, 'no home bar button reads Save an inspiration').toBeTruthy();
-    expect(thought!.textContent!.trim(), 'the pill reads more than its one word').toBe('Save');
-    expect(thought!.querySelector('svg'), 'Save an inspiration carries a glyph').toBeNull();
+    /* The visible word begins the name, so speech input by the visible
+       word still lands. */
+    const thought = world!.container.querySelector<HTMLTextAreaElement>('.waka-home-bar-row textarea');
+    expect(thought?.getAttribute('aria-label'), 'the pill\'s field is not named Save an inspiration').toBe('Save an inspiration');
+    expect(thought!.placeholder, 'the pill reads more than its one word').toBe('Save');
+    expect(thought!.closest('.waka-home-bar-field')!.querySelector('svg'), 'Save an inspiration carries a glyph').toBeNull();
     for (const [name, kind] of [['Save a screenshot', 'photo'], ['Save your voice', 'record'], ['Chat', 'bubble']] as const) {
       const button = named(name);
       expect(button, `no home bar button reads ${name}`).toBeTruthy();
