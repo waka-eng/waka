@@ -190,7 +190,10 @@ it('all four assumptions for one cohort: counts only, and no count of fewer than
     consent: { accepted: 10, withdrawn: null, declinedPresses: 7, erased: null },
   });
   /* 3: the pod of three that made something is fewer than five people */
-  expect(read.lasting).toEqual({ pods: 2, membersInPods: 8, podsMetTwice: 1, podsMadeSomething: null, meetingDays: { inPerson: 1, online: 1, notSaid: 1 } });
+  expect(read.lasting).toMatchObject({ pods: 2, membersInPods: 8, podsMetTwice: 1, podsMadeSomething: null, meetingDays: { inPerson: 1, online: 1, notSaid: 1 } });
+  /* both pods are older than the record of how a pod formed, so they stand in one part of each split; no schedule, so no week is due */
+  expect(read.lasting!.byOrigin).toEqual({ mutual: { pods: 0, metTwice: 0 }, shared_saves: { pods: 0, metTwice: 0 }, not_recorded: { pods: 2, metTwice: 1 } });
+  expect(read.lasting).toMatchObject({ ended: false, reads: [{ week: 1, due: false }, { week: 4, due: false }, { week: 12, due: false }] });
 
   /* 4: the report (nine seated students), and the ledger by door; the door two people were read through is held back */
   expect(read.paying!.report).toMatchObject({ found: true, belowFloor: false, students: 9,
@@ -234,8 +237,71 @@ it('when one part of a split is small, every part of it is held back', async () 
   expect(read.sharing!.byShare).toEqual({ noSaves: null, none: null, underHalf: null, halfOrMore: null });
   expect(read.sharing).toMatchObject({ students: 6, saves: 5, putIn: 5, stillIn: 5, studentsShownWhoElse: 0, aroundFirstWhoElse: null });
   /* no pods: nothing to hold back, and nothing invented */
-  expect(read.lasting).toEqual({ pods: 0, membersInPods: 0, podsMetTwice: null, podsMadeSomething: null, meetingDays: null });
+  expect(read.lasting).toMatchObject({ pods: 0, membersInPods: 0, podsMetTwice: null, podsMadeSomething: null, meetingDays: null, byCities: null, byOrigin: null });
   expect(renderAssumptions(read, NOW)).toContain('| Pods that met on two or more days | — |');
+});
+
+it('assumption 3: pods by city and by how they formed, a lasting "made something", and the reads at weeks 1, 4 and 12', async () => {
+  const snuti = await cohort('SNUTI 2027 서울');
+  const members: string[] = [];
+  for (let i = 0; i < 22; i += 1) members.push(await student(snuti));
+  /* the cohort's last talk ended 30 days ago: weeks 1 and 4 have come, week 12 has not */
+  await t.sql`INSERT INTO group_moments (group_id, title, starts_at, ends_at) VALUES (${snuti}, '마지막 talk', ${ago(30.1)}, ${ago(30)})`;
+  const pod = async (seats: string[], approvedDaysAgo: number, origin: string | null, cities: string | null, madeDaysAgo: number | null, metDaysAgo: number[]) => {
+    const [row] = await t.sql`INSERT INTO groups (name, join_code, kind, parent_group_id, created_at) VALUES ('팟 pod', ${`code-${Math.random()}`}, 'pod', ${snuti}, ${ago(approvedDaysAgo)}) RETURNING id`;
+    for (const m of seats) await seat(row!.id as string, m);
+    if (origin) await t.sql`INSERT INTO pod_lasting (pod_group_id, group_id, origin, cities, approved_at, made_something_at)
+      VALUES (${row!.id}, ${snuti}, ${origin}, ${cities}, ${ago(approvedDaysAgo)}, ${madeDaysAgo === null ? null : ago(madeDaysAgo)})`;
+    for (const day of metDaysAgo) await t.sql`INSERT INTO pod_meetings (group_id, profile_id, met_at, how) VALUES (${row!.id}, ${seats[0]!}, ${ago(day)}, 'online')`;
+  };
+  /* A: same city, mutual, met twice in week 1, made something in week 1 */
+  await pod(members.slice(0, 5), 31, 'mutual', 'same', 26, [29, 27]);
+  /* B: different cities, shared saves alone, met once in week 1 and again in week 3, made something in week 3 */
+  await pod(members.slice(5, 10), 31, 'shared_saves', 'different', 12, [28, 12]);
+  /* C: different cities, mutual, met twice only this week (after week 4), made nothing */
+  await pod(members.slice(10, 16), 31, 'mutual', 'different', null, [2, 0.2]);
+  /* D: same city, shared saves alone, approved in week 2, never met */
+  await pod(members.slice(16, 22), 20, 'shared_saves', 'same', null, []);
+
+  const read = (await readAssumptions(t.db, snuti, NOW)).lasting!;
+  expect(read).toMatchObject({ pods: 4, membersInPods: 22, podsMetTwice: 3, podsMadeSomething: 2, ended: true });
+  expect(read.byCities).toEqual({ same: { pods: 2, metTwice: 1 }, different: { pods: 2, metTwice: 2 }, not_said: { pods: 0, metTwice: 0 }, not_recorded: { pods: 0, metTwice: 0 } });
+  expect(read.byOrigin).toEqual({ mutual: { pods: 2, metTwice: 2 }, shared_saves: { pods: 2, metTwice: 1 }, not_recorded: { pods: 0, metTwice: 0 } });
+  const [week1, week4, week12] = read.reads;
+  /* week 1: D is not approved yet; only A has met twice and made something */
+  expect(week1).toEqual({ week: 1, due: true, pods: 3, podsMetTwice: 1, podsMadeSomething: 1,
+    byCities: { same: { pods: 1, metTwice: 1 }, different: { pods: 2, metTwice: 0 }, not_said: { pods: 0, metTwice: 0 }, not_recorded: { pods: 0, metTwice: 0 } },
+    byOrigin: { mutual: { pods: 2, metTwice: 1 }, shared_saves: { pods: 1, metTwice: 0 }, not_recorded: { pods: 0, metTwice: 0 } } });
+  /* week 4: D is there; B has met twice and made something; C's two meetings came later */
+  expect(week4).toMatchObject({ week: 4, due: true, pods: 4, podsMetTwice: 2, podsMadeSomething: 2,
+    byCities: { same: { pods: 2, metTwice: 1 }, different: { pods: 2, metTwice: 1 } },
+    byOrigin: { mutual: { pods: 2, metTwice: 1 }, shared_saves: { pods: 2, metTwice: 1 } } });
+  expect(week12).toEqual({ week: 12, due: false, pods: 0, podsMetTwice: null, podsMadeSomething: null, byCities: null, byOrigin: null });
+
+  const printed = renderAssumptions(await readAssumptions(t.db, snuti, NOW), NOW);
+  expect(printed).toContain('| Now | 4 | 3 | 2 | 2 / 1 | 2 / 2 | 0 / 0 | 2 / 2 | 2 / 1 | 0 / 0 |');
+  expect(printed).toContain('| Week 1 | 3 | 1 | 1 | 1 / 1 | 2 / 0 | 0 / 0 | 2 / 1 | 1 / 0 | 0 / 0 |');
+  expect(printed).toContain('| Week 4 | 4 | 2 | 2 | 2 / 1 | 2 / 1 | 0 / 0 | 2 / 1 | 2 / 1 | 0 / 0 |');
+  expect(printed).toContain('| Week 12 | not yet |');
+  expect(printed).not.toContain('Not recorded yet');
+  expect(printed).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
+
+  /* THE STEP GOES, THE RECORD STAYS: a pod_steps "done" was never written here, yet A and B still count as having made something */
+  expect(await t.sql`SELECT 1 FROM pod_steps`).toHaveLength(0);
+
+  /* THE FLOOR ON A SPLIT: one member leaves pod A, so the same-city mutual pod is four people. Both splits hold that pod alone in a part at week 1, so both are held back */
+  await t.sql`DELETE FROM group_members WHERE profile_id = ${members[1]!} AND group_id IN (SELECT id FROM groups WHERE kind = 'pod')`;
+  const after = (await readAssumptions(t.db, snuti, NOW)).lasting!;
+  expect(after.reads[0]).toMatchObject({ week: 1, due: true, pods: 3, podsMetTwice: null, podsMadeSomething: null, byCities: null });
+  /* mutual at week 1 is A (four now) and C (six): ten people, so that split stands, and its met-twice (A alone) is held back */
+  expect(after.reads[0]!.byOrigin).toMatchObject({ mutual: { pods: 2, metTwice: null } });
+  expect(renderAssumptions(await readAssumptions(t.db, snuti, NOW), NOW)).toContain('| Week 1 | 3 | fewer than 5 | fewer than 5 | — | — | — | 2 / fewer than 5 |');
+
+  /* WHAT LASTS AND WHAT DOES NOT: a "we met" leaves with the member who pressed it. When B's presser goes, B no longer reads as having met twice
+     (A alone is four people, so the figure is held back), while "made something" stands for both pods */
+  await t.sql`DELETE FROM group_members WHERE profile_id = ${members[5]!} AND group_id IN (SELECT id FROM groups WHERE kind = 'pod')`;
+  expect(await t.sql`SELECT 1 FROM pod_meetings pm JOIN group_members gm ON gm.group_id = pm.group_id WHERE gm.profile_id = ${members[6]!}`).toHaveLength(0);
+  expect((await readAssumptions(t.db, snuti, NOW)).lasting!.reads[1]).toMatchObject({ week: 4, pods: 4, podsMetTwice: null, podsMadeSomething: 2 });
 });
 
 it('a cohort of fewer than five students shows nothing; an unknown id and a pod are not a cohort', async () => {

@@ -96,6 +96,29 @@ export interface SharingCounts {
   consent: { accepted: Held; withdrawn: Held; declinedPresses: Held; erased: Held };
 }
 
+/** Pods of one kind: how many, and how many of them met on two or more days. Null where the people in them are fewer than the floor. */
+export interface PodPart { pods: Held; metTwice: Held }
+export const POD_CITIES = ['same', 'different', 'not_said', 'not_recorded'] as const;
+export const POD_ORIGINS = ['mutual', 'shared_saves', 'not_recorded'] as const;
+export const LASTING_WEEKS = [1, 4, 12] as const;
+
+/** One read of the pods, as they stood at a time. */
+export interface LastingRead {
+  /** Weeks after the cohort's last talk ended. */
+  week: typeof LASTING_WEEKS[number];
+  /** False when that week has not come yet, or the cohort has no schedule: nothing else is filled. */
+  due: boolean;
+  /** Pods approved by then. */
+  pods: number;
+  /** Of those, met on two or more days between the cohort's end and then. */
+  podsMetTwice: Held;
+  /** Of those, had said they made something by then. */
+  podsMadeSomething: Held;
+  /** Null when one part of the split holds fewer people than the floor: every part is held back. */
+  byCities: Record<typeof POD_CITIES[number], PodPart> | null;
+  byOrigin: Record<typeof POD_ORIGINS[number], PodPart> | null;
+}
+
 export interface LastingCounts {
   pods: number;
   membersInPods: number;
@@ -103,6 +126,13 @@ export interface LastingCounts {
   podsMetTwice: Held;
   podsMadeSomething: Held;
   meetingDays: { inPerson: number; online: number; notSaid: number } | null;
+  /** The same pods by whether their members gave one city or several, and by how they formed. Null when held back, or when all the pods together are. */
+  byCities: Record<typeof POD_CITIES[number], PodPart> | null;
+  byOrigin: Record<typeof POD_ORIGINS[number], PodPart> | null;
+  /** When the cohort's last talk ended; null with no schedule. */
+  ended: boolean;
+  /** At weeks 1, 4 and 12 after that. */
+  reads: LastingRead[];
 }
 
 export interface Assumptions {
@@ -217,38 +247,82 @@ async function readSharing(db: Executor, groupId: string): Promise<SharingCounts
   };
 }
 
+interface PodRow {
+  members: number; created: number; origin: typeof POD_ORIGINS[number]; cities: typeof POD_CITIES[number];
+  madeAt: number | null; days: Array<{ at: number; how: 'in_person' | 'online' | 'not_said' }>;
+}
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
 /**
- * Assumption 3, as far as it is recorded today: pods, the ones that met on
- * two or more days, the ones that made something (`pod_steps.answer`), and
- * meeting days by in person or online. A pod's origin and its members'
- * cities are not stored in a form that can be counted yet.
+ * Assumption 3: pods, the ones that met on two or more days, the ones that
+ * made something, and meeting days by in person or online; the same split by
+ * same-city and different-city pods and by how each pod formed
+ * (`pod_lasting`, written at approval); and all of it as it stood at weeks
+ * 1, 4 and 12 after the cohort's last talk ended.
+ *
+ * A READ AT A WEEK is worked out from the times on stored rows: pods
+ * approved by then, meeting days between the cohort's end and then, "made
+ * something" said by then. It is not a copy taken that day: a "we met" that
+ * later left with the member who pressed it is no longer counted, and the
+ * people counted for the floor are the pod's members now.
+ *
+ * "Made something" is the lasting record, or for a pod older than it the
+ * step's own "done" while the step still stands.
  */
-async function readLasting(db: Executor, groupId: string): Promise<LastingCounts> {
-  const [row] = rowsOf<Record<string, unknown>>(await db.execute(sql`
-    WITH pods AS (SELECT g.id FROM groups g WHERE g.parent_group_id = ${groupId}::uuid AND g.kind = 'pod'),
-    seats AS (SELECT gm.group_id, gm.profile_id FROM group_members gm JOIN pods ON pods.id = gm.group_id),
-    days AS (SELECT pm.group_id, (pm.met_at AT TIME ZONE 'UTC')::date AS day,
-        CASE WHEN bool_or(pm.how = 'in_person') THEN 'in_person' WHEN bool_or(pm.how = 'online') THEN 'online' ELSE 'not_said' END AS how
-      FROM pod_meetings pm JOIN pods ON pods.id = pm.group_id GROUP BY 1, 2),
-    twice AS (SELECT group_id FROM days GROUP BY group_id HAVING count(*) >= 2),
-    made AS (SELECT ps.pod_group_id AS group_id FROM pod_steps ps JOIN pods ON pods.id = ps.pod_group_id WHERE ps.answer = 'done')
-    SELECT (SELECT count(*) FROM pods)::int AS pods,
-      (SELECT count(DISTINCT profile_id) FROM seats)::int AS members,
-      (SELECT count(*) FROM twice)::int AS twice,
-      (SELECT count(DISTINCT profile_id) FROM seats WHERE group_id IN (SELECT group_id FROM twice))::int AS twice_members,
-      (SELECT count(*) FROM made)::int AS made,
-      (SELECT count(DISTINCT profile_id) FROM seats WHERE group_id IN (SELECT group_id FROM made))::int AS made_members,
-      (SELECT count(*) FROM days WHERE how = 'in_person')::int AS in_person,
-      (SELECT count(*) FROM days WHERE how = 'online')::int AS online,
-      (SELECT count(*) FROM days WHERE how = 'not_said')::int AS not_said
-  `));
-  const members = int(row?.members), enough = members >= ASSUMPTION_FLOOR;
-  const pods = (count: number, people: number): Held => (count === 0 ? 0 : enough && people >= ASSUMPTION_FLOOR ? count : null);
+async function readLasting(db: Executor, groupId: string, now: Date): Promise<LastingCounts> {
+  const rows = rowsOf<Record<string, unknown>>(await db.execute(sql`
+    SELECT p.created_at AS created,
+      (SELECT count(*) FROM group_members gm WHERE gm.group_id = p.id)::int AS members,
+      coalesce(l.origin, 'not_recorded') AS origin, coalesce(l.cities, 'not_recorded') AS cities,
+      coalesce(l.made_something_at, (SELECT coalesce(ps.answered_at, ps.written_at) FROM pod_steps ps WHERE ps.pod_group_id = p.id AND ps.answer = 'done')) AS made_at,
+      coalesce((SELECT jsonb_agg(jsonb_build_object('at', d.first_at, 'how', d.how) ORDER BY d.day) FROM (
+        SELECT (pm.met_at AT TIME ZONE 'UTC')::date AS day, min(pm.met_at) AS first_at,
+          CASE WHEN bool_or(pm.how = 'in_person') THEN 'in_person' WHEN bool_or(pm.how = 'online') THEN 'online' ELSE 'not_said' END AS how
+        FROM pod_meetings pm WHERE pm.group_id = p.id GROUP BY 1) d), '[]'::jsonb) AS days
+    FROM groups p LEFT JOIN pod_lasting l ON l.pod_group_id = p.id
+    WHERE p.parent_group_id = ${groupId}::uuid AND p.kind = 'pod'`));
+  const [cohort] = rowsOf<{ ended: string | Date | null }>(await db.execute(sql`SELECT max(m.ends_at) AS ended FROM group_moments m WHERE m.group_id = ${groupId}::uuid`));
+  const time = (value: unknown) => (value === null || value === undefined ? null : new Date(value as string).getTime());
+  const all: PodRow[] = rows.map((row) => ({
+    members: int(row.members), created: time(row.created) ?? 0, origin: row.origin as PodRow['origin'], cities: row.cities as PodRow['cities'], madeAt: time(row.made_at),
+    days: (typeof row.days === 'string' ? JSON.parse(row.days) as unknown[] : row.days as unknown[]).map((day) => ({ at: time((day as { at: string }).at) ?? 0, how: (day as { how: PodRow['days'][number]['how'] }).how })),
+  }));
+  const ended = time(cohort?.ended);
+  const people = (pods: PodRow[]) => pods.reduce((sum, pod) => sum + pod.members, 0);
+
+  /** The pods as they stood: all of them now (`until` null), or at a time after the cohort's end. */
+  const stand = (until: number | null) => {
+    const pods = until === null ? all : all.filter((pod) => pod.created <= until);
+    const twice = (pod: PodRow) => pod.days.filter((day) => until === null || (ended !== null && day.at >= ended && day.at <= until)).length >= 2;
+    const made = (pod: PodRow) => pod.madeAt !== null && (until === null || pod.madeAt <= until);
+    const enough = people(pods) >= ASSUMPTION_FLOOR;
+    const count = (some: PodRow[]): Held => (some.length === 0 ? 0 : enough && people(some) >= ASSUMPTION_FLOOR ? some.length : null);
+    const part = (some: PodRow[]): PodPart => ({ pods: count(some), metTwice: count(some.filter(twice)) });
+    const by = <K extends string>(keys: readonly K[], of: (pod: PodRow) => K): Record<K, PodPart> | null => {
+      const parts = keys.map((key) => pods.filter((pod) => of(pod) === key));
+      if (!enough || parts.some((some) => some.length > 0 && people(some) < ASSUMPTION_FLOOR)) return null;
+      return Object.fromEntries(keys.map((key, index) => [key, part(parts[index]!)])) as Record<K, PodPart>;
+    };
+    return {
+      enough, pods: enough ? pods.length : 0, members: enough ? people(pods) : 0,
+      podsMetTwice: enough ? count(pods.filter(twice)) : null, podsMadeSomething: enough ? count(pods.filter(made)) : null,
+      byCities: by(POD_CITIES, (pod) => pod.cities), byOrigin: by(POD_ORIGINS, (pod) => pod.origin),
+    };
+  };
+  const today = stand(null);
+  const days = all.flatMap((pod) => pod.days);
   return {
-    pods: enough ? int(row?.pods) : 0, membersInPods: enough ? members : 0,
-    podsMetTwice: enough ? pods(int(row?.twice), int(row?.twice_members)) : null,
-    podsMadeSomething: enough ? pods(int(row?.made), int(row?.made_members)) : null,
-    meetingDays: enough ? { inPerson: int(row?.in_person), online: int(row?.online), notSaid: int(row?.not_said) } : null,
+    pods: today.pods, membersInPods: today.members, podsMetTwice: today.podsMetTwice, podsMadeSomething: today.podsMadeSomething,
+    meetingDays: today.enough ? { inPerson: days.filter((day) => day.how === 'in_person').length, online: days.filter((day) => day.how === 'online').length,
+      notSaid: days.filter((day) => day.how === 'not_said').length } : null,
+    byCities: today.byCities, byOrigin: today.byOrigin,
+    ended: ended !== null,
+    reads: LASTING_WEEKS.map((week) => {
+      const at = ended === null ? null : ended + week * WEEK_MS;
+      if (at === null || at > now.getTime()) return { week, due: false, pods: 0, podsMetTwice: null, podsMadeSomething: null, byCities: null, byOrigin: null };
+      const then = stand(at);
+      return { week, due: true, pods: then.pods, podsMetTwice: then.podsMetTwice, podsMadeSomething: then.podsMadeSomething, byCities: then.byCities, byOrigin: then.byOrigin };
+    }),
   };
 }
 
@@ -273,7 +347,7 @@ async function readPaying(db: Executor, groupId: string): Promise<PayingCounts> 
 }
 
 /** The four assumptions for one cohort, as far as each is recorded. Counts only, the floor applied. */
-export async function readAssumptions(db: Executor, groupId: string): Promise<Assumptions> {
+export async function readAssumptions(db: Executor, groupId: string, now: Date = new Date()): Promise<Assumptions> {
   const [cohort] = rowsOf<{ students: number }>(await db.execute(sql`
     SELECT (SELECT count(DISTINCT gc.profile_id) FROM group_consents gc WHERE gc.group_id = g.id)::int AS students
     FROM groups g WHERE g.id = ${groupId}::uuid AND g.kind = 'cohort'`));
@@ -286,9 +360,27 @@ export async function readAssumptions(db: Executor, groupId: string): Promise<As
     groupId, found: true, belowFloor: false,
     readings: { rows: shownRows.map(accuracyOf), heldBackRows: readings.length - shownRows.length },
     sharing: await readSharing(db, groupId),
-    lasting: await readLasting(db, groupId),
+    lasting: await readLasting(db, groupId, now),
     paying: await readPaying(db, groupId),
   };
+}
+
+/** The columns of the pods table, in order: [where it is read from, its heading]. */
+const POD_PARTS = [
+  ['cities.same', 'Same city'], ['cities.different', 'Different cities'], ['cities.not_said', 'City not said'],
+  ['origin.mutual', 'From both saying "keep talking"'], ['origin.shared_saves', 'From shared saves alone'],
+  ['not_recorded', 'Older than the record'],
+] as const;
+
+function lastingRow(label: string, enough: boolean, read: Pick<LastingRead, 'pods' | 'podsMetTwice' | 'podsMadeSomething' | 'byCities' | 'byOrigin'>): string {
+  const show = (value: Held) => (value === null ? `fewer than ${ASSUMPTION_FLOOR}` : String(value));
+  const part = (value: PodPart | undefined) => (value ? `${show(value.pods)} / ${show(value.metTwice)}` : '—');
+  const cells = POD_PARTS.map(([from]) => {
+    if (from === 'not_recorded') return part(read.byOrigin?.not_recorded);
+    const [split, key] = from.split('.') as ['cities' | 'origin', string];
+    return part(split === 'cities' ? read.byCities?.[key as typeof POD_CITIES[number]] : read.byOrigin?.[key as typeof POD_ORIGINS[number]]);
+  });
+  return `| ${label} | ${read.pods} | ${enough ? show(read.podsMetTwice) : '—'} | ${enough ? show(read.podsMadeSomething) : '—'} | ${cells.join(' | ')} |`;
 }
 
 export function renderAssumptions(a: Assumptions, now: Date): string {
@@ -343,7 +435,14 @@ export function renderAssumptions(a: Assumptions, now: Date): string {
     `| Pods that made something | ${l.meetingDays ? show(l.podsMadeSomething) : '—'} |`,
     `| Meeting days in person / online / not said | ${l.meetingDays ? `${l.meetingDays.inPerson} / ${l.meetingDays.online} / ${l.meetingDays.notSaid}` : '—'} |`,
     '',
-    'Not recorded yet: same city or different, how each pod formed, a lasting "made something", the reads at weeks 1, 4 and 12.',
+    'Pods, and of those the ones that met on two or more days, by city and by how each formed. "—" is a split held back because one part of it is fewer than 5 people.',
+    'A read at a week counts meeting days from the cohort\'s last talk to that week, from the rows that still stand.',
+    '',
+    `| When | Pods | Met twice | Made something | ${POD_PARTS.map(([, label]) => label).join(' | ')} |`,
+    `| --- | --- | --- | --- | ${POD_PARTS.map(() => '---').join(' | ')} |`,
+    lastingRow('Now', l.meetingDays !== null, l),
+    ...l.reads.map((read) => (read.due ? lastingRow(`Week ${read.week}`, true, read)
+      : `| Week ${read.week} | ${l.ended ? 'not yet' : 'no schedule'} | | | ${POD_PARTS.map(() => '').join(' | ')} |`)),
     '',
     '## 4. WAKA can be paid for without selling the people in it',
     '',

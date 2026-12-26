@@ -27,6 +27,7 @@ import type { getDb } from './db.js';
 import { formPods, podAffinity, POD_RULE_VERSION, type PodCandidate } from './pod-former.js';
 import { readCohortAffinity } from './cohort-affinity.js';
 import { readMutualPairs } from './meetings.js';
+import { citiesOf, originOf, recordPodFormed } from './pod-lasting.js';
 import { wordsIn } from './placed-words.js';
 import { hueOf, rareWeight } from './who-else.js';
 
@@ -305,7 +306,8 @@ export async function decidePodProposal(db: Db, input: { groupId: string; propos
     }
     const proposed = (await tx.select({ profileId: podProposalMembers.profileId }).from(podProposalMembers).where(eq(podProposalMembers.proposalId, proposal.id))).map((m) => m.profileId);
     const chosen = [...new Set(input.members ?? proposed)];
-    const said = new Set((await tx.select({ profileId: podOptIns.profileId }).from(podOptIns).where(eq(podOptIns.groupId, input.groupId))).map((o) => o.profileId));
+    const yeses = await tx.select({ profileId: podOptIns.profileId, city: podOptIns.city }).from(podOptIns).where(eq(podOptIns.groupId, input.groupId));
+    const said = new Set(yeses.map((o) => o.profileId));
     const seated = new Set((await podsOf(tx as unknown as Db, input.groupId)).flatMap((pod) => pod.members));
     if (chosen.length < POD_EDIT_MIN || chosen.length > POD_EDIT_MAX || chosen.some((id) => !said.has(id) || seated.has(id))) return { ok: false as const, reason: 'members' as const };
 
@@ -314,6 +316,12 @@ export async function decidePodProposal(db: Db, input: { groupId: string; propos
     const [pod] = await tx.insert(groups).values({ name: line || cohort?.name || 'pod', joinCode: `P${randomBytes(9).toString('hex').toUpperCase()}`, kind: 'pod',
       parentGroupId: input.groupId, timezone: cohort?.timezone ?? null, createdByProfileId: input.decidedBy }).returning({ id: groups.id });
     await tx.insert(groupMembers).values(chosen.map((profileId) => ({ groupId: pod!.id, profileId, role: 'member' as const })));
+    /* What stays of the pod, with nobody in it ("what has to be true", 3):
+       whether it formed from a both-sided "keep talking" or from shared saves
+       alone, and whether its members gave one city or several. */
+    await recordPodFormed(tx, { cohortId: input.groupId, podGroupId: pod!.id,
+      origin: originOf(chosen, await readMutualPairs(tx as unknown as Db, input.groupId)),
+      cities: citiesOf(chosen.map((id) => yeses.find((o) => o.profileId === id)?.city ?? null)) });
     await tx.insert(groupMembershipEvents).values(chosen.map((profileId) => ({ groupId: pod!.id, profileId, kind: 'joined' as const })));
     await tx.delete(podProposalMembers).where(eq(podProposalMembers.proposalId, proposal.id));
     await tx.insert(podProposalMembers).values(chosen.map((profileId) => ({ proposalId: proposal.id, groupId: input.groupId, profileId })));
