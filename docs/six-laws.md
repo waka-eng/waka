@@ -195,6 +195,17 @@ share sheet (`jar-thing-share`: a header, a stage and a card).
 to three lines naming buttons the person can already see. Each step is now a
 title and one short sentence. It is reached from Settings only.
 
+2026-12-26, the same bar (error words): home said "Failed to load your
+captures (HTTP 404). Please try again." That sentence was never in a
+catalogue: it is the note the API client writes for the console when the
+server gives no reason, and `whyOf` printed it in English. Now a note of the
+client's own (`ApiError.unsaid`), an answer the client refused, and a
+program's error ("Failed to fetch") are never said in either language; the
+screen's own sentence stands alone, and a trouble that may pass adds "Try
+again in a moment." **A sentence written for the console is not copy, and
+no number that is not the person's is ever shown.** Where else to look: any
+place that prints `error.message` (today only `whyOf` does).
+
 ---
 
 ## Law 5 — The product is one material, and every surface wears it

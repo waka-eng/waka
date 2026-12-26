@@ -232,6 +232,7 @@ export async function fetchCurrentViewer(): Promise<ApiViewer | null> {
       status: res.status,
       message:
         errorBody.error ?? `Failed to load session (HTTP ${res.status}).`,
+      unsaid: typeof errorBody.error !== "string",
     });
   }
 
@@ -313,6 +314,7 @@ export async function deleteAccount(): Promise<void> {
     throw new ApiError({
       status: res.status,
       message: errorBody.error ?? `Failed to delete account (HTTP ${res.status}).`,
+      unsaid: typeof errorBody.error !== "string",
       fieldErrors: errorBody.details,
     });
   }

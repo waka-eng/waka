@@ -54,7 +54,7 @@
   "oauthInvalidToken": "Google sign-in didn’t finish. Try again.",
   "oauthMismatch": "Couldn’t confirm your sign-in. Try Google again.",
   "oauthMissingCode": "Google sign-in didn’t finish. Try again.",
-  "oauthUpsertFailed": "Something went wrong while finishing your account. Try again.",
+  "oauthUpsertFailed": "Your account didn’t finish setting up. Try again.",
   "onboardingContinue": "Continue",
   "onboardingStart": "Start",
   "onboardingLoadFailed": "Couldn’t reach WAKA.",

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { ApiError } from "../src/lib/api";
 import { t } from "../src/lib/locales";
-import { whyOf } from "../src/lib/why-failed";
+import { whyFailed, whyOf } from "../src/lib/why-failed";
 
 /* CODE REVIEW, 2026-11-09: the language pass turned every refusal into
    "Something went wrong. Try again." — so a 413 (too large), a 422 (not
@@ -46,4 +46,21 @@ it("keeps Korean status explanations actionable without using English API text",
   }
   expect(whyOf(new ApiError({ status: 409, message }), "ko-KR")).toBe("");
   expect(whyOf(new Error(message), "ko-KR")).toBe("");
+});
+
+/* FOUNDER, 2026-12-26, on home: "Failed to load your captures (HTTP 404)".
+   When the server gives no reason the client writes its own note for the
+   console, status code and all (`ApiError.unsaid`). That note is never
+   said to a person, in either language; nor is a plain program error's
+   message ("Failed to fetch"). */
+it("never says the client's own note, a status code or a program's error", () => {
+  for (const locale of ["en-US", "ko-KR"] as const) {
+    const gone = new ApiError({ status: 404, message: "Failed to load your captures (HTTP 404). Please try again.", unsaid: true });
+    expect(whyOf(gone, locale), `${locale}, 404`).toBe("");
+    expect(whyFailed(gone, t(locale, "homeLoadFailed"), locale)).toBe(t(locale, "homeLoadFailed"));
+    const busy = whyOf(new ApiError({ status: 503, message: "Failed to load your week (HTTP 503). Please try again.", unsaid: true }), locale);
+    expect(busy, `${locale}, 503`).toBe(t(locale, "worldWhyServerBusy"));
+    expect(whyOf(new ApiError({ status: 200, message: "Could not verify this save" }), locale), `${locale}, an answer the client refused`).toBe("");
+    expect(whyOf(new TypeError("Failed to fetch"), locale), `${locale}, a program's error`).toBe("");
+  }
 });
