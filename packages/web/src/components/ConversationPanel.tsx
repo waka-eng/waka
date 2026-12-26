@@ -82,7 +82,7 @@ import { startJourney, startReplyTiming, observeReplyTiming, cancelReplyTiming }
  * saying which. A quiet surface is not the same as a quiet failure.
  */
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {prepareConversationOpening,createConversation,fetchConversation,listConversations,saveConversationMessage,type ApiConversation} from '../lib/api/conversations';
+import {prepareConversationOpening,createConversation,openConversationWithQuestion,fetchConversation,listConversations,saveConversationMessage,type ApiConversation} from '../lib/api/conversations';
 import {profileStorageKey,type ProfileStorageScope} from '../lib/profile-storage';
 import {useConversationReply} from '../lib/use-conversation-reply';
 import {Companion} from './Companion';
@@ -162,6 +162,8 @@ type ConversationPanelProps={scope:ProfileStorageScope;id:string|null;initialPri
   /** "Past chats", the quiet word under the creature: present only when
       there are other chats to go to. */
   onPastChats?:()=>void;
+  /** Opens one save (a card under a reply, or under the line the chat is about). */
+  onOpenSave?:(id:string)=>void;
   /** The creature's question the chat was opened from ("Chat about this"
       under it on home): it asks it again here, in its own bubble, so the
       first message is an answer to it (founder, 2026-11-12). */
@@ -183,7 +185,7 @@ export function ConversationPanel(props:ConversationPanelProps){
   const key=props.id??(selection?journal!.key:`new:${props.initialPrincipleId??'general'}`);
   return <ConversationPanelBody {...props} key={`${props.scope.accountId}:${props.scope.profileId}:${key}`} journal={key}/>;
 }
-function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,locale,onChoose,onCreated,onHistory,onClose,onPastChats,opener:requestedOpener,journal:boundJournal}:ConversationPanelProps&{journal:string}){
+function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,locale,onChoose,onCreated,onHistory,onClose,onPastChats,onOpenSave,opener:requestedOpener,journal:boundJournal}:ConversationPanelProps&{journal:string}){
   /* THE MIC AND THE ATTACH TOOLS LIVE IN THIS PANEL'S OWN NOTE BAR (`NoteBar`,
      2026-11-08): the page's bar no longer lends them a slot. */
   const selection=selectionFor({scope,id,locale,onChoose,opener:requestedOpener});
@@ -337,8 +339,14 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   /* Only a 404 (`terminal`) is not a reply in flight: Send comes back and the
      notice offers a reload. An answer older than the screen (`behind`) keeps
      the reply unconfirmed — `reply.state` stays null — so Send stays off. */
-  const awaitingReply=!reply.terminal&&(reply.busy||replyPending||replyUnconfirmed);
-  const waitingVisible=Boolean(busy&&sending||awaitingReply&&!reply.error);
+  /* WAKA'S OPENING QUESTION IS ON ITS WAY (founder, 2026-12-26: from a line,
+     "WAKA asks one sharp question"). It answers no message, so the lights
+     show while it comes, and it never holds the person's own words back:
+     they may send first, and the question is then simply not asked. */
+  const openerPending=replyPending&&reply.state?.messageId===null&&!conversation?.messages.some(message=>message.role==='user');
+  const awaitingReply=!reply.terminal&&(reply.busy||replyPending&&!openerPending||replyUnconfirmed);
+  const [openerAsking,setOpenerAsking]=useState(false);
+  const waitingVisible=Boolean(busy&&sending||(awaitingReply||openerPending||openerAsking)&&!reply.error);
   const [longWait,setLongWait]=useState(false);
   useEffect(()=>{setLongWait(false);if(!waitingVisible)return;const timer=window.setTimeout(()=>setLongWait(true),8000);return()=>window.clearTimeout(timer);},[waitingVisible]);
   // The send guards as they stand now, for code that resumes after an await.
@@ -779,7 +787,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
         disabled={busy||draft?.pending}
         onClick={()=>dictation.start()}>
         <HomeActionIcon kind="record"/></button>;
-  const micInSendsPlace=mobile&&dictationAvailable()&&whyNoSend==='worldConversationNeedsWords'&&!draft?.pending&&!replyPending;
+  const micInSendsPlace=mobile&&dictationAvailable()&&whyNoSend==='worldConversationNeedsWords'&&!draft?.pending&&!(replyPending&&!openerPending);
   /* PHOTOS, VOICE, FILE (2026-11-30): the save page's order, on the
      notepad's own pair; Voice between them. At the server's cap the attach
      presses dim and their title is the reason. */
@@ -798,7 +806,6 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
       onPhotos={files=>{void pick(files,'photo');}} onFiles={files=>{void pick(files,'file');}}/>;
   /* THE CREATURE THINKS WHILE A REPLY IS COMING: once your words have
      landed and WAKA is answering, not while they are still on their way. */
-  const creatureThinking=waitingVisible&&!(busy&&sending);
   /* ═══ AN EMPTY CHAT IS THE CREATURE, ASKING (founder, 2026-11-30) ═══════
      Until the first message is on its way, the creature stands in the middle
      of the screen in its light, its cream bubble saying "What's on your
@@ -811,9 +818,37 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const empty=!conversation?.messages.length&&!sending&&!hasOpeningQuote&&!first&&!savedOrigin&&!opener?.ask&&!opener?.sources?.length&&!dictation.active&&!loading&&!error&&!focusFailed&&!openingUnavailable;
   /* It eases to the top only when it leaves the middle (a first message);
      arriving, it is simply where it belongs. */
-  const wasEmpty=useRef(false);
-  const settling=wasEmpty.current&&!empty;
-  if(empty)wasEmpty.current=true;
+  /* ═══ WHAT THE CHAT IS ABOUT, AT THE TOP (founder, 2026-12-26) ═══════════
+     "chat about this from top of mind leads to this which feels like
+     extremely ugly and poor ux." The line and the saves it rests on used to
+     arrive as three WAKA turns in the middle of the screen, under a label.
+     They are the SUBJECT, not something said: they stand at the top, small,
+     and stay there while WAKA asks its question and the person answers.
+     A principle the chat began from stands in the same place. */
+  const lineBinding=resolvedOpening?.binding??(conversation?.opening||detached?undefined:openingView?.binding);
+  const aboutLine=lineBinding?lineBinding.kind==='source'&&lineBinding.source.kind==='top_of_mind_entry':!id&&!detached&&selection?.source?.kind==='top_of_mind_entry'&&Boolean(opener);
+  const subjectText=aboutLine?opener?.ask?.trim():first?.statement;
+  const subjectSaves=aboutLine?(opener?.sources??[]).filter(row=>row.preview.trim()||row.photoId).slice(0,3):[];
+  /* The saves a reply used, under it: at most two, and never one already
+     standing at the top. */
+  const usedSaves=(message:ApiConversation['messages'][number])=>message.role!=='assistant'?[]:(message.citations??[])
+    .filter((row,at,all)=>row.kind==='inspiration'&&row.available&&Boolean(row.preview?.trim())&&all.findIndex(other=>other.id===row.id)===at&&!subjectSaves.some(save=>save.id===row.id)).slice(0,2);
+  /* ASKED FOR ONCE, WHEN THE CHAT OPENS ON SOMETHING: a line, a principle,
+     or a save with nothing said about it yet. The chat is made now so the
+     question has somewhere to arrive; refused (nothing to ask from, replies
+     off) leaves this an ordinary new chat where the person speaks first. */
+  const askedOpener=useRef(false);
+  useEffect(()=>{
+    if(id||askedOpener.current||generationEnabled!==true||loading||openingBusy||draftRef.current)return;
+    const binding=!detached&&openingView?.available?openingView.binding:undefined;
+    const from=binding?.kind==='source'&&!binding.question&&!binding.reaction&&binding.source.kind!=='principle'?{opening:binding}
+      :!selection&&initialPrincipleId&&focusPrinciple?{principleId:initialPrincipleId}:null;
+    if(!from)return;
+    askedOpener.current=true;setOpenerAsking(true);const owner=lifecycle.current;
+    void run(signal=>openConversationWithQuestion(scope.profileId,crypto.randomUUID(),from,signal))
+      .then(next=>{if(!mine(owner)||draftRef.current)return;onCreated?.(next);onChoose(next.id);},()=>undefined)
+      .finally(()=>{if(mine(owner))setOpenerAsking(false);});
+  },[id,generationEnabled,loading,openingBusy,openingView,focusPrinciple,detached]);
   return <main ref={root} className="chat-page" data-paper="1">
     {/* NO ROW ACROSS THE TOP AT ALL. `.chat-top` held "Your memory" and a
         `···` menu, and a comment arguing it was "not a second header" — which
@@ -829,14 +864,18 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
           own light, at the top of the column (it shows its thinking while a
           reply is coming), and the way out is "Back to now" in the bar.
           "Past chats" is the one quiet word under it, when there are others. */}
-      <div className="chat-creature" data-empty={empty?'1':undefined} data-settling={settling?'1':undefined}>
-        {empty?<p className="chat-creature-says">{say('worldConversationFirst')}</p>:null}
-        {/* DRAWN AT THE SIZE IT IS SEEN (2026-11-30): the empty chat's larger
-            creature is the canvas body at that size, never a small one
-            scaled up, so it is as crisp as home's. */}
-        <Companion size={empty?(mobile?60:72):(mobile?40:48)} label="WAKA" thinking={creatureThinking}/>
-        {onPastChats?<button type="button" className="chat-past" onClick={onPastChats}>{say('worldPastChats')}</button>:null}
-      </div>
+      {/* ═══ THE CREATURE ONLY WHERE NOTHING HAS BEEN SAID (2026-12-26) ═══
+          Founder on this screen: "chat experience kinda ugly"; the bar:
+          "Every single text and design component must earn its place". It
+          stood at the top of every chat in a second, smaller size with
+          "Past chats" printed under it. Now there is ONE size, in the empty
+          chat only, with nothing under it and no bubble (the field asks);
+          once words are on the page the page is theirs. Past chats is one
+          quiet mark in the corner, where home keeps its own.
+          REPLACES 2026-11-30 "the creature settles small at the top" and
+          "Past chats is the one quiet word under the creature". */}
+      {empty?<div className="chat-creature" data-empty="1"><Companion size={mobile?60:72} label="WAKA"/></div>:null}
+      {onPastChats?<button type="button" className="chat-past" aria-label={say('worldPastChats')} title={say('worldPastChats')} onClick={onPastChats}><HomeActionIcon kind="bubble"/></button>:null}
       {error?<div className="chat-notice" role="alert">{error} {limitReached
         ? onHistory?<button type="button" onClick={onHistory}>{say('worldPastChats')}</button>:null
         : (unsent&&!draft?.pending&&Boolean(draft?.content.trim()||draft?.attachments?.length))||(draft?.pending&&(!id||conversation))?
@@ -860,6 +899,12 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
         {id&&!conversation&&!draft?.pending?<button type="button" disabled={busy} onClick={()=>onChoose(null)}>{say('worldConversationNew')}</button>:null}</div>:null}
       {loading?<p className="chat-notice" role="status">{say('worldChatLoading')}</p>:null}
       {focusFailed?<p className="chat-notice" role="alert">{say('worldPrincipleUnavailable')} <button type="button" onClick={()=>onChoose(null)}>{say('worldConversationNew')}</button></p>:null}
+      {subjectText?<header className="chat-subject" aria-label={say('worldConversationStartingFrom')}>
+        <p className="chat-subject-line">{subjectText}</p>
+        {subjectSaves.length?<ul className="chat-subject-saves">{subjectSaves.map(row=><li key={row.id}>
+          <button type="button" className="chat-save-card" disabled={!onOpenSave} onClick={()=>onOpenSave?.(row.id)}>
+            {row.photoId?<SavedPhoto id={row.photoId}/>:null}<span>{row.preview}</span></button></li>)}</ul>:null}
+      </header>:null}
       <div className="jar-conversation-body chat-scroll" ref={body} onScroll={onScroll}>
         <div className="chat-transcript">
           {/* WHOSE MEMORY THIS CHAT READS is said once, by the creature's line in
@@ -874,7 +919,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
               no sign of where you came from is its own confusion; the state
               word under it ("Marked as disputed") went, because a principle's
               standing is the principles surface's sentence to say. */}
-          {first?<div className="chat-topic"><span>{say('worldConversationStartingFrom')}</span><blockquote>{first.statement}</blockquote></div>:null}
+          {/* The principle a chat began from stands at the top now (`chat-subject`). */}
           {/* ═══ THE SAVE ON TOP (design E5) ═════════════════════════════
               A chat opened from a save ("Talk about it") carries it as
               `initialInspiration`. It stands on top as what the chat is
@@ -956,7 +1001,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
               <p className="chat-said">{say('worldConversationWaka')}</p>
               <figure className="chat-shared"><figcaption>{say('worldInspirationReviewOriginal')}</figcaption>{opener?.photoId?<SavedPhoto id={opener.photoId}/>:null}{opener?.quote?(opener.wordless?<span className="sr-only">{opener.quote}</span>:<ConversationText text={opener.quote}/>):null}</figure>
             </article>:null}
-            {opener?.ask&&!empty&&(hasOpeningQuote||opener.turn||conversation?.messages.length||sending||!loading&&!error&&!dictation.active)?<article className="chat-message" data-role="assistant" data-provenance="application" data-run={hasOpeningQuote?'ml':opener.sources?.length?'fm':'fl'}>
+            {opener?.ask&&!aboutLine&&!empty&&(hasOpeningQuote||opener.turn||conversation?.messages.length||sending||!loading&&!error&&!dictation.active)?<article className="chat-message" data-role="assistant" data-provenance="application" data-run={hasOpeningQuote?'ml':opener.sources?.length?'fm':'fl'}>
               <p className="chat-said">{say('worldConversationWaka')}</p>
               <div className="chat-bubble"><ConversationText text={opener.ask}/></div>
             </article>:null}
@@ -964,7 +1009,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                 After WAKA says the read, it says where it came from: each
                 save it rests on, as a card (its picture when it is one),
                 and you can ask about any of it. */}
-            {opener?.sources?.length?<article className="chat-message chat-message--shared" data-role="assistant" data-provenance="application" data-run="ml">
+            {opener?.sources?.length&&!aboutLine?<article className="chat-message chat-message--shared" data-role="assistant" data-provenance="application" data-run="ml">
               <p className="chat-said">{say('worldConversationWaka')}</p>
               <div className="chat-bubble"><p>{say('worldReadingWhyLabel')}:</p></div>
               {opener.sources.map(row=><figure key={row.id} className="chat-shared">
@@ -1012,6 +1057,13 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                     a bubble and its enclosing message." A timestamp under
                     every bubble in a run is the repetition the speaker
                     label was already removed for. */}
+                {/* THE SAVES THIS REPLY RESTS ON (founder, 2026-12-26: chat is
+                    for "thinking with my saves"). At most two, small, and
+                    each opens its save. REPLACES 2026-10-10 "References …
+                    deleted outright": that was a numbered list of sources
+                    and hashes; this is the person's own words, to tap. */}
+                {usedSaves(message).length?<ul className="chat-used-saves">{usedSaves(message).map(row=><li key={row.id}>
+                  <button type="button" className="chat-save-card" disabled={!onOpenSave} onClick={()=>onOpenSave?.(row.id)}><span>{row.preview}</span></button></li>)}</ul>:null}
                 {run.endsWith('l')&&message.createdAt?<p className="chat-meta chat-meta--time">{timeOf(Date.parse(message.createdAt),locale)}</p>:null}
               </article>;
             })}
@@ -1103,7 +1155,12 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             the founder reported, and the reference happens to ship the
             variant that avoids it. */}
         {canCompose?<>
-        {generationEnabled&&replyNotice?<p className="chat-reply-status" role="status">{say(replyNotice)}
+        {/* WHILE THE LIGHTS ARE SHOWING, THEY ARE THE STATUS (founder,
+            2026-12-26; law 4: do not print what the person can already
+            see). "Still waiting for the reply…" under three waiting lights
+            said it twice, so those two lines are for screen readers only;
+            a notice that something FAILED keeps its words and its way on. */}
+        {generationEnabled&&replyNotice?<p className={`chat-reply-status${waitingVisible&&!reply.stopped&&(replyNotice==='worldConversationReplyBehind'||replyNotice==='worldConversationReplyCheckFailed')?' sr-only':''}`} role="status">{say(replyNotice)}
           {reply.state?.phase==='failed' && reply.state.canRetry && !reply.error && !reply.behind && !reply.stopped ? <button type="button" className="chat-recheck" disabled={reply.busy || busy || Boolean(draft?.pending)} onClick={() => void reply.retry()}>{say(reply.busy ? 'worldConversationRetryingReply' : 'worldConversationRetryReply')}</button> : null}
         </p>:null}
         {/* THE WAY PAST "COULDN'T CHECK", and past the bounded wait running
@@ -1170,7 +1227,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                 onRemove={()=>dropUpload(item.key)} onRetry={()=>void upload(item)}/>)}
             </ul>:null):undefined}
             action={!canCompose?null:<>
-              {micInSendsPlace?mic:replyPending
+              {micInSendsPlace?mic:replyPending&&!openerPending
                 ?<button type="button" className="chat-send chat-send--stop chat-pebble waka-note-bar-action" aria-label={say('worldConversationStop')} title={say('worldConversationStop')}
                    disabled={reply.busy||!reply.state?.requestId} onClick={()=>void reply.stop()}><HomeActionIcon kind="stop"/></button>
                 :<button type="button" className="chat-send chat-pebble waka-note-bar-action"
@@ -1193,7 +1250,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                   typed (six lines, then they scroll). Only where there is
                   something to write into: loading, unreadable or gone, the
                   row is Back and the notice, with no field. */}
-              {canCompose?<label className="chat-input-label"><span>{say('worldConversationMessage')}</span><textarea ref={editor} autoFocus={!mobile} maxLength={4000} rows={1} aria-label={say('worldConversationMessage')} placeholder={say('worldConversationWriteHere')} value={draft?.pending?'':draft?.content??''} disabled={busy||draft?.pending} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.altKey&&(!mobile||event.metaKey||event.ctrlKey)&&!event.nativeEvent.isComposing&&event.nativeEvent.keyCode!==229&&!event.repeat){event.preventDefault();void save();}}} onChange={event=>edit(event.target.value)}/></label>:null}
+              {canCompose?<label className="chat-input-label"><span>{say('worldConversationMessage')}</span><textarea ref={editor} autoFocus={!mobile} maxLength={4000} rows={1} aria-label={say('worldConversationMessage')} placeholder={say(empty?'worldConversationFirst':'worldConversationWriteHere')} value={draft?.pending?'':draft?.content??''} disabled={busy||draft?.pending} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.altKey&&(!mobile||event.metaKey||event.ctrlKey)&&!event.nativeEvent.isComposing&&event.nativeEvent.keyCode!==229&&!event.repeat){event.preventDefault();void save();}}} onChange={event=>edit(event.target.value)}/></label>:null}
           </ChatBar>}
         {/* "CHECK IF IT WAS SENT" WENT (founder, 2026-11-12: "never write
             that"). A save that was not confirmed is read back by the chat

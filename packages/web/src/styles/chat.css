@@ -1601,4 +1601,71 @@
    (it was capped 48px short of the window). */
 .waka-page > .waka-over.waka-over--chats { max-height: none; height: 100%; }
 
+/* ═══ THE CHAT'S BAR IS HOME'S BAR (founder, 2026-12-26) ════════════════════
+   "so slow and chat experience kinda ugly"; "Placement should also optimize
+   for simplicity and beauty and consistent across entire experience". The
+   2026-12-06 row mirrored Back with an empty 44px column so the pill stood
+   under the creature; the creature no longer stands over a conversation,
+   and that empty column read as a dead band at the pill's right while the
+   pill itself was 88px narrower than home's. So in a chat the pill IS the
+   bar: home's width, home's line, centred, edge to edge of the bar, and
+   Back is the first thing inside it. REPLACES, for the chat only, "the pill
+   is centred, not the row" (P0-2): both of its complaints ("not centered",
+   "space on left and right") are answered by one bar with nothing beside
+   it. The chats list keeps its three columns. */
+.chat-page .chat-bar { grid-template-columns: minmax(0, 1fr); }
+.chat-page .chat-bar > .chat-back-now { grid-column: 1; grid-row: 1; justify-self: start; align-self: end; position: relative; z-index: 1; width: var(--sp-48); padding: 0; }
+.chat-page .chat-bar > .waka-note-bar { grid-column: 1; grid-row: 1; }
+.chat-page .chat-bar > .waka-note-bar.chat-pill[data-note-bar] { padding-inline-start: var(--sp-48); }
+
+/* ═══ THE EMPTY CHAT, AND THE CORNER (2026-12-26) ═══════════════════════════
+   The creature stands only where nothing has been said, at one size, with
+   nothing over or under it. Past chats is one quiet mark in the top corner,
+   where home keeps its corner marks. */
+.chat-page[data-paper] .chat-creature[data-empty] { position: absolute; inset: 0 0 auto; }
+.chat-page[data-paper] .chat-past {
+  position: absolute; top: calc(var(--sp-8) + env(safe-area-inset-top)); inset-inline-end: var(--sp-8); z-index: 2;
+  display: grid; place-items: center; width: var(--sp-44); height: var(--sp-44); padding: 0; border: 0; border-radius: 22px; background: none;
+  color: var(--compose-quiet);
+}
+.chat-page[data-paper] .chat-past svg { width: var(--sp-20); height: var(--sp-20); }
+.chat-page[data-paper] .chat-past:is(:hover, :focus-visible) { color: var(--ink); }
+
+/* ═══ WHAT THE CHAT IS ABOUT, AND THE SAVES UNDER A REPLY (2026-12-26) ══════
+   The line (or the principle) stands at the top in the chat's own measure,
+   two lines at most; the saves it rests on are one row of small cards
+   under it. A card is the person's own words on the raised material, one
+   line, and it opens that save. The same card stands under a reply that
+   used a save. With the keyboard up the row of saves steps aside and the
+   line keeps one line, so the conversation has the room. */
+.chat-page[data-paper] .chat-subject {
+  flex: none; box-sizing: border-box; width: 100%; max-width: calc(var(--chat-measure) + var(--sp-32)); margin: 0 auto;
+  padding: calc(var(--sp-16) + env(safe-area-inset-top)) var(--sp-16) var(--sp-8);
+}
+.chat-page[data-paper] .chat-main:has(> .chat-past) > .chat-subject { padding-inline-end: var(--sp-56); }
+.chat-page[data-paper] .chat-subject-line {
+  margin: 0; color: var(--ink-soft); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; line-height: 1.5;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+}
+.chat-page[data-paper] .chat-subject-saves, .chat-page[data-paper] .chat-used-saves {
+  display: flex; gap: var(--sp-8); margin: var(--sp-10) 0 0; padding: 0; list-style: none; min-width: 0;
+}
+.chat-page[data-paper] .chat-subject-saves > li, .chat-page[data-paper] .chat-used-saves > li { flex: 0 1 auto; min-width: 0; }
+.chat-page[data-paper] .chat-save-card {
+  display: flex; align-items: center; gap: var(--sp-8); box-sizing: border-box; max-width: 100%; min-height: var(--sp-36); margin: 0; padding: var(--sp-6) var(--sp-12);
+  border: 0; border-radius: var(--sp-12); background: var(--mat-raised); box-shadow: var(--mat-rim);
+  color: var(--ink-soft); font-family: var(--waka-face); font-size: var(--t-meta); font-weight: 400; line-height: 1.4; text-align: start;
+}
+.chat-page[data-paper] .chat-save-card > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
+.chat-page[data-paper] .chat-save-card > img, .chat-page[data-paper] .chat-save-card > .saved-photo { flex: none; width: var(--sp-24); height: var(--sp-24); border-radius: var(--sp-6); object-fit: cover; }
+.chat-page[data-paper] .chat-save-card:is(:hover, :focus-visible):not(:disabled) { color: var(--ink); }
+/* The corner mark keeps its corner: words scroll under the fade below it,
+   never under the mark; while typing it steps aside with the saves. */
+.chat-page[data-paper] .chat-main:has(> .chat-past):not(:has(> .chat-subject)) > .chat-scroll { margin-top: calc(var(--sp-48) + env(safe-area-inset-top)); }
+.waka-page[data-keyboard] .chat-page[data-paper] .chat-past { display: none; }
+.waka-page[data-keyboard] .chat-page[data-paper] .chat-main:has(> .chat-past):not(:has(> .chat-subject)) > .chat-scroll { margin-top: 0; }
+.waka-page[data-keyboard] .chat-page[data-paper] .chat-main:has(> .chat-past) > .chat-subject { padding-inline-end: var(--sp-16); }
+.waka-page[data-keyboard] .chat-page[data-paper] .chat-subject-saves { display: none; }
+.waka-page[data-keyboard] .chat-page[data-paper] .chat-subject-line { -webkit-line-clamp: 1; line-clamp: 1; }
+
 }
