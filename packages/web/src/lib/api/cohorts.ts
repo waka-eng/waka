@@ -110,7 +110,14 @@ export interface ApiPodStanding {
   pod: { line: string | null;
     /** The pod's one small thing to make together (plan F5); its answer is the pod's. */
     step: { body: string; answer: "done" | "not_for_me" | null } | null;
+    /** Somebody in it pressed that they met today. */
+    met?: boolean;
     members: Array<{ profileId: string; name: string; hue: number; me: boolean }> } | null;
+}
+
+/** We met today: the pod's, by any member; false takes it back. */
+export function setPodMet(groupId: string, met: boolean): Promise<ApiPodStanding> {
+  return putJson<ApiPodStanding>(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-met`), { met }, "Could not keep that you met");
 }
 
 /** The pod's Done / Not for me, pressed by any member; pressing the other one changes it. */

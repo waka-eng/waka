@@ -28,6 +28,7 @@ import { eraseAccount } from '../lib/account-erasure.js';
 import type { PodStepInput } from '../lib/model-provider.js';
 import type { AuthEnv } from '../lib/middleware.js';
 import type { AuthenticatedSession } from '../lib/session.js';
+import { readCohortMission as readMission } from '../lib/cohort-baseline.js';
 import { writePodSteps } from '../lib/pod-steps.js';
 import { enqueuePodSteps } from '../lib/queue.js';
 import { createCohortPlacementRoutes, createCohortRoutes } from './cohorts.js';
@@ -246,3 +247,33 @@ it('asking queues one job per cohort under the organizer; asking again while it 
   expect(given).toHaveLength(0);
 });
 
+
+it('we met today: the pod\'s, by any member, once a day, taken back by a press, and it is what the week-four measure counts', async () => {
+  const { organizer, cohort, people } = await seatedFour();
+  const press = (person: Person, met: unknown) => appFor(person).request(`/api/groups/${cohort.id}/pod-met`, put({ met }));
+  const metOf = async (person: Person) => (await standing(person, cohort.id) as unknown as { pod: { met: boolean } }).pod.met;
+  const rows = async () => (await t.sql`SELECT count(*)::int AS n FROM pod_meetings`)[0]!.n;
+  const active = async () => (await readMission(t.db as never, cohort.id)).podsActiveRecently;
+  expect(await metOf(people[0]!)).toBe(false);
+  expect(await active()).toBe(0);
+  expect((await press(people[5]!, true)).status, 'not in a pod').toBe(404);
+  expect((await press(organizer, true)).status).toBe(404);
+  expect((await press(people[0]!, 'yes')).status).toBe(400);
+  expect((await Promise.all([press(people[0]!, true), press(people[3]!, true)])).map((r) => r.status)).toEqual([200, 200]);
+  expect(await rows(), 'two members pressing for one meeting').toBe(1);
+  expect(await metOf(people[2]!)).toBe(true);
+  expect(await active()).toBe(1);
+  await press(people[2]!, false);
+  expect(await rows()).toBe(0);
+  /* a meeting of another day is never taken back by today's press */
+  await press(people[1]!, true);
+  await t.sql`UPDATE pod_meetings SET met_at = now() - interval '3 days'`;
+  expect(await metOf(people[0]!)).toBe(false);
+  await press(people[0]!, true); await press(people[0]!, false);
+  expect(await rows()).toBe(1);
+  flagOn = false;
+  expect((await press(people[0]!, true)).status).toBe(404);
+  flagOn = true;
+  await appFor(people[1]!).request(`/api/groups/${cohort.id}/pod-yes`, del);
+  expect(await rows(), 'it goes with the one who pressed it').toBe(0);
+});
