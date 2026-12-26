@@ -104,7 +104,10 @@ export const podMeetings = pgTable('pod_meetings', {
   groupId: uuid('group_id').notNull(),
   profileId: uuid('profile_id').notNull(),
   metAt: timestamp('met_at', { withTimezone: true }).notNull().defaultNow(),
+  /** In person or online, as the one who pressed said (null: not said). */
+  how: text('how'),
 }, (table) => ({
+  howCheck: check('pod_meetings_how_check', sql`${table.how} IS NULL OR ${table.how} IN ('in_person', 'online')`),
   memberFk: foreignKey({ columns: [table.groupId, table.profileId], foreignColumns: [groupMembers.groupId, groupMembers.profileId],
     name: 'pod_meetings_member_fk' }).onDelete('cascade'),
   groupMetIdx: index('pod_meetings_group_met_idx').on(table.groupId, table.metAt),

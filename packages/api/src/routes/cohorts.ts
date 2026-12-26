@@ -76,7 +76,7 @@ const recordingSchema = z.object({ startedAt: z.string().datetime(), seconds: z.
 const momentsSchema = z.object({ moments: z.array(momentSchema).max(200) }).strict();
 const placeSchema = z.object({ momentId: uuid.nullable().optional() }).strict();
 const podYesSchema = z.object({ city: z.string().trim().max(80).nullable().optional() }).strict();
-const podMetSchema = z.object({ met: z.boolean() }).strict();
+const podMetSchema = z.object({ met: z.boolean(), how: z.enum(['in_person', 'online']).optional() }).strict();
 const podStepAnswerSchema = z.object({ answer: z.enum(['done', 'not_for_me']) }).strict();
 const weekAnswerSchema = z.object({ verdict: z.enum(['true', 'partly', 'not_true']), novelty: z.enum(['knew', 'new']).nullable().optional() }).strict();
 const meetingAnswerSchema = z.object({ answer: z.enum(['keep_talking', 'not_now']) }).strict();
@@ -292,7 +292,7 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     if (!membership) return c.json(NOT_FOUND, 404);
     const body = await readBody(c, podMetSchema);
     if (!body) return c.json({ error: 'Invalid' }, 400);
-    if (!await setPodMet(getDatabase(), { cohortId: membership.groupId, profileId: me(c), met: body.met })) return c.json(NOT_FOUND, 404);
+    if (!await setPodMet(getDatabase(), { cohortId: membership.groupId, profileId: me(c), met: body.met, how: body.how })) return c.json(NOT_FOUND, 404);
     return c.json(await readPodStanding(getDatabase(), membership.groupId, me(c)));
   });
 
