@@ -1,0 +1,73 @@
+/**
+ * WHAT AN ORGANIZER CAN READ, ROUTE BY ROUTE ("what has to be true", 4:
+ * a program is paid for without selling the people in it).
+ *
+ * The rule: no endpoint, export or report gives an organizer, a host, a
+ * program or a third party a named student's words, readings or pods unless
+ * that student made that exact item visible to them. A test must fail if such
+ * a path exists.
+ *
+ * This is that test's first half: every route the API serves to an organizer
+ * is listed here with what it gives back. A new organizer route, or an
+ * organizer check appearing in another route file, fails until somebody reads
+ * it and writes down which kind it is. The payloads of the "counts" routes
+ * are checked against real rows in `cohort-baseline.db.test.ts` and
+ * `meetings.db.test.ts`.
+ *
+ * TWO KNOWN EXCEPTIONS, HELD FOR THE FOUNDER'S RULING (goal Log, 2026-12-26):
+ * the roster (names, who said yes to a pod, who is in one) and the pod
+ * proposals (names, city, the words of saves placed in the cohort). Both
+ * show an organizer named students. They are listed as `named` so nobody
+ * adds a third without noticing, not because they are settled.
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6). It mocks nothing: it reads the route
+ * files off disk.
+ */
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const DIR = join(import.meta.dirname, '.');
+type Kind = 'counts' | 'writes' | 'named';
+/** Every organizer route, and what it returns. */
+const ORGANIZER_ROUTES: Record<string, Kind> = {
+  'POST /:groupId/moments/:momentId/recording': 'writes',
+  'POST /:groupId/moments/:momentId/recording/arrived': 'writes',
+  'DELETE /:groupId/moments/:momentId/recording': 'writes',
+  'GET /:groupId/roster': 'named',
+  'POST /:groupId/pod-steps': 'writes',
+  'GET /:groupId/reading-totals': 'counts',
+  'GET /:groupId/meeting-totals': 'counts',
+  'POST /:groupId/meetings': 'writes',
+  'GET /:groupId/pod-proposals': 'named',
+  'POST /:groupId/pod-proposals': 'named',
+  'POST /:groupId/pod-proposals/:proposalId/decision': 'named',
+};
+
+function organizerRoutes(source: string): string[] {
+  const starts = [...source.matchAll(/routes\.(get|put|post|delete|patch)\('([^']+)'/g)];
+  return starts.flatMap((match, index) => {
+    /* the handler alone: up to its own closing line, so a helper defined after it is not counted as its body */
+    const rest = source.slice(match.index, starts[index + 1]?.index ?? source.length), end = rest.indexOf('\n  });');
+    const body = end < 0 ? rest : rest.slice(0, end);
+    return /await (organizer|recordingOf)\(c\)/.test(body) ? [`${match[1]!.toUpperCase()} ${match[2]}`] : [];
+  });
+}
+
+describe('what an organizer can read', () => {
+  it('every organizer route is listed with what it gives back', () => {
+    const found = organizerRoutes(readFileSync(join(DIR, 'cohorts.ts'), 'utf8'));
+    expect(found.sort()).toEqual(Object.keys(ORGANIZER_ROUTES).sort());
+  });
+
+  it('no other route file serves an organizer', () => {
+    const others = readdirSync(DIR).filter((file) => file.endsWith('.ts') && !file.includes('.test.') && file !== 'cohorts.ts')
+      .filter((file) => /organizer/i.test(readFileSync(join(DIR, file), 'utf8')));
+    expect(others).toEqual([]);
+  });
+
+  it('only the two held exceptions name a student, and both are still awaiting the ruling', () => {
+    const named = Object.entries(ORGANIZER_ROUTES).filter(([, kind]) => kind === 'named').map(([route]) => route.split(' ')[1]!.split('/')[2]);
+    expect([...new Set(named)].sort()).toEqual(['pod-proposals', 'roster']);
+  });
+});

@@ -1455,3 +1455,11 @@ The founder named four assumptions the long-term idea rests on (section "What ha
 **A decision the code cannot make alone (assumption 4).** The organizer forms pods in the console and today sees names, cities and the cohort-placed lines each proposal rests on. The notice a student agrees to says the organizer sees "who has joined and agreed, and never what you did not put in the cohort": names beside placed words are inside that sentence, but a student did not choose to show the organizer their pod yes or their city. Under the new rule either the notice says so plainly (a new notice version, the founder's wording) or the console forms pods without names. Held for the founder; the test for the rule is written against the outcomes report and every other organizer path now, and lists these two routes as the known exceptions until the ruling.
 
 **For a person's own agent, later (not built).** What would block it today: sharing is a join row with no record of the act or the consent version it was made under; taking out or leaving destroys the record; every cohort route refuses agent and keeper keys, and no key is scoped to "what I shared"; the personal export has placements and consents but not week readings or tonight's lines. The append-only placement record in assumption 2 is made with the act and the notice version on each row so this stays open.
+
+### 2026-12-26 — assumption 4, first piece: every organizer route is listed
+
+**The "never":** no endpoint gives an organizer a named student's words, readings or pods unless that student made that item visible to them. `organizer-reads.test.ts` now lists all eleven routes the API serves to an organizer and what each returns (counts, a write, or named students), and fails when a twelfth appears or when another route file starts checking for an organizer.
+
+**Not enforced:** two of them do name students today, the roster (names, who said yes to a pod, who is in one) and the pod proposals (names, city, the words of saves placed in the cohort). They are listed as known exceptions, held for the founder's ruling: new notice wording that says so, or forming pods without names.
+
+**Still to build for assumption 4:** the outcomes report with a small-group floor, and the ledger of every read of a person's data by someone else.
