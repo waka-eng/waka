@@ -7,9 +7,10 @@
  * might not have something that's stuck with them like right now ... just
  * do the intro and then the first save ... after they create an account."
  *
- *   1  the intro, with the creature's hello, the language and the quiet
- *      sign-in line; Begin walks the other three beats (Skip works)
+ *   1  the hello: one page, with the language and the quiet sign-in line
  *   2  the ways to make an account. Not now returns to the first screen.
+ *
+ * Both wear the one skeleton (`Skeleton.tsx`, 2026-12-26).
  *
  * Once an account exists the signed-in onboarding takes over
  * (`pages/Onboarding.tsx`): the name, then the three questions (the first

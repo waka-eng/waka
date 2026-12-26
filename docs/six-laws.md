@@ -174,6 +174,19 @@ the next screen put Terms. Every `:hover` now lives in `@media (hover: hover)`
 focus-visible outside it. **Where else to look:** any `:hover` outside such a
 query, above all on a control that a screen change can slide under a finger.
 
+2026-12-26, *"I took screenshots of all the things that look 'off'"* and
+*"The experience just isnt too great imo"* (the first-run pages): the first
+page stacked seven things and spoke in two voices, a bubble saying hello and a
+headline asking a question; four beats each explained the app before the
+person had saved anything; four dots filled up like a meter while pretending
+to mark a place. The bar set the same day: *"Every single text and design
+component must earn its place so we strip out anything not absolutely
+necessary."* Now the hello is one page: one sentence and one line, both in
+the creature's bubble, and one act. No dots, no Skip, no headline.
+**A second voice on a screen is a second screen laid over it.** Where else to
+look: any surface where the creature's bubble and a heading both speak; any
+tour or coach mark that explains what the next press would have shown.
+
 ---
 
 ## Law 5 — The product is one material, and every surface wears it
@@ -224,6 +237,25 @@ composer: the note is the page, a saved line lights where it stands, a photo
 is shown as itself, and the line about the student is the largest thing on
 its screen. **The check that was missing is a picture of the whole screen
 beside home's.** Where else: the organizer's console, Join and Share setup.
+
+2026-12-26, *"I took screenshots of all the things that look 'off'"*; *"The
+experience just isnt too great imo"* (first-run and sign-in): each page was
+calm alone and none shared a frame with the next. The creature stood at three
+sizes in four places, the button changed width and sat 20px lower after
+"Next", the account page's bubble was twice the hello's, and Google sat in
+the same grey as the two links under it. Now one skeleton
+(`components/onboarding/Skeleton.tsx`) for the hello, the account page,
+sign-in and the name: the creature at one size and one height, its bubble the
+only voice and growing upward so nothing under it moves, one solid act (the
+door's, from the day before) at one width in one place, one quiet line under
+it, one row of fine print. **One material is also one frame: the same thing
+in the same place at the same size on every page of a run.** Replaced under
+the founder's standing permission of that day ("Simplicity wins"): the four
+continuous intro beats (2026-11), Skip and the swipe (2026-11-26), "Begin
+hugs its word" and the lit ring (2026-12-15), "never a filled slab". Where
+else to look: the cohort's door (`Door.tsx`) still draws its own creature at
+its own size with a headline instead of the bubble; Join, consent and joined
+should move onto the same skeleton.
 
 ---
 
