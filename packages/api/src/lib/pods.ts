@@ -95,6 +95,32 @@ async function namesOf(db: Db, ids: string[]): Promise<Map<string, string>> {
 }
 
 /** A student's own standing: their yes, their city, and their pod once approved (names only). */
+/** A press stands for the day they met: long enough to be taken back, gone
+    before the next meeting. */
+const MET_STANDS = sql.raw("interval '12 hours'");
+
+async function podMetToday(db: Pick<Db, 'execute'>, podId: string): Promise<boolean> {
+  const [row] = await db.execute(sql`SELECT EXISTS (SELECT 1 FROM pod_meetings WHERE group_id = ${podId} AND met_at > now() - ${MET_STANDS}) AS met`) as unknown as Array<{ met: boolean }>;
+  return Boolean(row?.met);
+}
+
+/**
+ * "We met today", the pod's, pressed by any member; pressed again it is taken
+ * back. Only that they met is kept: no place, no words, nobody's absence.
+ * False when the asker sits in no pod of this cohort.
+ */
+export async function setPodMet(db: Db, input: { cohortId: string; profileId: string; met: boolean }): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const [pod] = await tx.execute(sql`
+      SELECT g.id FROM groups g JOIN group_members gm ON gm.group_id = g.id
+      WHERE g.parent_group_id = ${input.cohortId} AND g.kind = 'pod' AND gm.profile_id = ${input.profileId} FOR UPDATE OF g`) as unknown as Array<{ id: string }>;
+    if (!pod) return false;
+    if (!input.met) await tx.execute(sql`DELETE FROM pod_meetings WHERE group_id = ${pod.id} AND met_at > now() - ${MET_STANDS}`);
+    else if (!await podMetToday(tx, pod.id)) await tx.execute(sql`INSERT INTO pod_meetings (group_id, profile_id) VALUES (${pod.id}, ${input.profileId})`);
+    return true;
+  });
+}
+
 export async function readPodStanding(db: Db, groupId: string, profileId: string) {
   const [optIn] = await db.select({ city: podOptIns.city }).from(podOptIns).where(and(eq(podOptIns.groupId, groupId), eq(podOptIns.profileId, profileId)));
   const mine = (await podsOf(db, groupId)).find((pod) => pod.members.includes(profileId)) ?? null;
@@ -102,7 +128,7 @@ export async function readPodStanding(db: Db, groupId: string, profileId: string
   const names = await namesOf(db, mine.members);
   return {
     optedIn: Boolean(optIn), city: optIn?.city ?? null,
-    pod: { line: mine.line, step: await readPodStep(db, mine.podId), members: mine.members.map((id) => ({ profileId: id, name: names.get(id) ?? '', hue: hueOf(id), me: id === profileId }))
+    pod: { line: mine.line, step: await readPodStep(db, mine.podId), met: await podMetToday(db, mine.podId), members: mine.members.map((id) => ({ profileId: id, name: names.get(id) ?? '', hue: hueOf(id), me: id === profileId }))
       .sort((a, b) => a.name.localeCompare(b.name, 'ko')) },
   };
 }

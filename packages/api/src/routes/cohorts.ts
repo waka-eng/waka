@@ -30,7 +30,7 @@ import { answerWeekReading, readWeekReading, readWeekReadingTotals, weekReadingD
 import { enqueueMarkQuotes, enqueuePodSteps, enqueueWeekReading } from '../lib/queue.js';
 import { askTalkRecording, takeDownTalkRecording, talkRecordingArrived, talkStore, TALK_MAX_SECONDS, type TalkStore } from '../lib/talk-recordings.js';
 import { answerMeeting, readMeetingTotals, readMyMeetings, suggestMeetings } from '../lib/meetings.js';
-import { clearPodOptIn, decidePodProposal, listPodProposals, POD_EDIT_MAX, POD_LINE_MAX, proposePods, readPodStanding, setPodOptIn } from '../lib/pods.js';
+import { clearPodOptIn, decidePodProposal, listPodProposals, POD_EDIT_MAX, POD_LINE_MAX, proposePods, readPodStanding, setPodMet, setPodOptIn } from '../lib/pods.js';
 
 import {
   cohortsAvailable,
@@ -76,6 +76,7 @@ const recordingSchema = z.object({ startedAt: z.string().datetime(), seconds: z.
 const momentsSchema = z.object({ moments: z.array(momentSchema).max(200) }).strict();
 const placeSchema = z.object({ momentId: uuid.nullable().optional() }).strict();
 const podYesSchema = z.object({ city: z.string().trim().max(80).nullable().optional() }).strict();
+const podMetSchema = z.object({ met: z.boolean() }).strict();
 const podStepAnswerSchema = z.object({ answer: z.enum(['done', 'not_for_me']) }).strict();
 const weekAnswerSchema = z.object({ verdict: z.enum(['true', 'partly', 'not_true']), novelty: z.enum(['knew', 'new']).nullable().optional() }).strict();
 const meetingAnswerSchema = z.object({ answer: z.enum(['keep_talking', 'not_now']) }).strict();
@@ -281,6 +282,17 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     const body = await readBody(c, podStepAnswerSchema);
     if (!body) return c.json({ error: 'Invalid answer' }, 400);
     if (!await answerPodStep(getDatabase(), { cohortId: membership.groupId, profileId: me(c), answer: body.answer })) return c.json(NOT_FOUND, 404);
+    return c.json(await readPodStanding(getDatabase(), membership.groupId, me(c)));
+  });
+
+  /* We met today: the pod's, by any member; pressed again it is taken back. */
+  routes.put('/:groupId/pod-met', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    const body = await readBody(c, podMetSchema);
+    if (!body) return c.json({ error: 'Invalid' }, 400);
+    if (!await setPodMet(getDatabase(), { cohortId: membership.groupId, profileId: me(c), met: body.met })) return c.json(NOT_FOUND, 404);
     return c.json(await readPodStanding(getDatabase(), membership.groupId, me(c)));
   });
 

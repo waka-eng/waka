@@ -29,7 +29,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 
 import {
-  answerMeeting, answerPodStep, leaveCohort, listCohortPeople, listCohortSaves, readCohortAfter, readMyMeetings, readPodStanding, sayNoToPod, sayYesToPod, takeOutOfCohort,
+  answerMeeting, answerPodStep, leaveCohort, listCohortPeople, listCohortSaves, readCohortAfter, readMyMeetings, readPodStanding, sayNoToPod, sayYesToPod, setPodMet, takeOutOfCohort,
   type ApiCohortAfter, type ApiCohortMoment, type ApiCohortPerson, type ApiCohortSave, type ApiMeeting, type ApiMeetingAnswer, type ApiPodStanding,
 } from "../lib/api/cohorts";
 import { forgetCohortMembership } from "../lib/cohort-membership";
@@ -60,6 +60,7 @@ function PodPart({ cohortId, locale }: { cohortId: string; locale: SupportedLoca
   /* A no also takes them out of the pod they sit in: the yes was the consent. */
   const no = async () => { try { await sayNoToPod(cohortId); setStanding({ ...standing, optedIn: false, pod: null }); setAsking(false); } catch { /* the press stays available */ } };
   const step = async (answer: "done" | "not_for_me") => { try { setStanding(await answerPodStep(cohortId, answer)); } catch { /* the press stays available */ } };
+  const met = async (now: boolean) => { try { setStanding(await setPodMet(cohortId, now)); } catch { /* the press stays available */ } };
   if (standing.pod) {
     return (
       <div className="waka-became-part" data-pod>
@@ -70,6 +71,7 @@ function PodPart({ cohortId, locale }: { cohortId: string; locale: SupportedLoca
             <li key={person.profileId} className="waka-who-else-name" style={{ ["--who-hue" as string]: String(person.hue) }} lang={textLang(person.name)}>{person.name}</li>
           ))}
         </ul>
+        <button type="button" className="waka-back-act" data-act="pod-met" aria-pressed={standing.pod.met === true} onClick={() => void met(!standing.pod?.met)}>{say("cohortPodMet")}</button>
         {standing.pod.step ? (
           <div className="waka-cohort-pod-step" data-pod-step>
             <span className="waka-became-what">{say("cohortPodStepLabel")}</span>
