@@ -37,6 +37,27 @@
    running, because the run stops earlier than both — said plainly rather
    than left to be assumed.
    ═══════════════════════════════════════════════════════════════════════ */
+/* ═════════════════════════════════════════════════════════════════
+   RETIRED, 2026-12-26 (third whole-flow walk): THE JOURNEY IS GONE
+   ═════════════════════════════════════════════════════════════════
+   The note above found the middle third gone and left the first third
+   "worth having". Read against today's markup and catalogue, that third
+   is gone too: `Kept. Waiting to be read.`, `See reading`, `read
+   reflection`, `Your reading still holds.` and `sign out` are not in the
+   English catalogue, and `.jar-source-previous` (the earlier reading shown
+   beside the new one) has no renderer. After a save the product now says
+   what it found in the creature's bubble (`docs/six-laws.md`, Law 10,
+   2026-12-26), which is a different journey, walked by
+   `packages/web/test/whole-flow-walk.test.tsx` with a mocked API.
+   So this script does not run: it says so and exits 2 before opening a
+   browser. `--run-anyway` runs the old body for whoever rebuilds it. The
+   body is kept, not deleted, and is not kept in step with the app.
+   ═════════════════════════════════════════════════════════════════ */
+if (!process.argv.includes('--run-anyway')) {
+  console.error('[source-processing] RETIRED 2026-12-26: the journey this walks (save, queued notice, See reading, earlier version) is no longer in the product. ' +
+    'See the note at the top of tools/e2e/source-processing.ts. Nothing was checked. Pass --run-anyway to run the old body.');
+  process.exit(2);
+}
 /** Manual rendered check of capture → reflection → explicit reading adoption.
  * All API traffic is synthetic and non-local resources are blocked. This is
  * UI evidence, not proof of a deployed worker or a live-model result.
