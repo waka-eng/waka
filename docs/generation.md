@@ -95,6 +95,78 @@ proof that an already-published reading remains supported after a later edit.
 
 ---
 
+## The whole journey
+
+One person, from their first save to the erasure of their account, with what
+each step may spend and what decides what they are shown. This is the table
+`packages/api/src/lib/whole-pipeline.db.test.ts` walks, in English and again
+in Korean, on real rows with the real routes and the real queue; the model is
+the repo's fake (`tools/eval/fake-model.ts`), so the walk proves the plumbing
+and the gates, never what a live model writes. The numbers live in
+`packages/api/test/helpers/whole-journey.ts`: the walk fails when a step
+calls a method its row does not name, or more often than its row allows, and
+the drift lock holds both tables below to that file.
+
+| What is spent | Model calls (fewest to most) |
+|---|---|
+| one save | `reactToSave` 1 to 2, `extractSignalCandidates` 1, `judgeSignalMatch` 0 to 2 |
+| a reading | `synthesizeTopOfMind` 1 to 4, `judgeTopOfMindCandidates` 0 to 2, `reviewTopOfMind` 1 to 2 |
+| a reading, if any | `synthesizeTopOfMind` 0 to 4, `judgeTopOfMindCandidates` 0 to 2, `reviewTopOfMind` 0 to 2 |
+| a principle run, if any | `distillPrinciples` 0 to 1, `assessPrincipleGrounding` 0 to 1, `judgePrincipleRelation` 0 to 3 |
+| a hunch, if any | `writeHunch` 0 to 1 |
+| an opening question | `openConversation` 1 to 2 |
+| a reply | `answerConversation` 1 to 2 |
+
+A reading's ceiling is `TOP_OF_MIND_MAX_MODEL_CALLS` (8); a principle run
+distils at most `PRINCIPLE_MAX_CANDIDATES_PER_RUN` (3) candidates. The second
+call of `reactToSave`, `openConversation` and `answerConversation` is each
+one's single repair after a refused first answer.
+
+| Step | Spends | What decides what is shown |
+|---|---|---|
+| The first save | one save; a hunch, if any | `gateSaveReaction`; the outcome is `first_of_kind`, written to `save_moments` |
+| The second save, days later: the first top of mind | one save; a reading, if any; a principle run, if any; a hunch, if any | the reading harness and `reviewTopOfMind`; a lead needs a qualifying pair |
+| Each later save while a top of mind stands | one save | match or mint; `emerging` to `active` at `SIGNAL_PROMOTION_MIN_EVIDENCE` (3) |
+| A save that links back to an earlier one | one save | `judgeSaveLink` (never a newer save, itself, or the same sitting); the promise is kept once |
+| A top of mind refresh the person asks for | a reading; a principle run, if any | `findLeadCollision` chooses the pair; `ground_save_ids` stored; `leadCarriesEachSave` |
+| "Not quite", with their own words | a reading; a principle run, if any | `loadPersonAnswers`: the pair is shown to the writer as you wrote / they answered |
+| Dismissing a line | none | none: the line is kept, marked, and no refresh is requested |
+| The next refresh after a dismissal | a reading; a principle run, if any | selection weights lowered; a paraphrase of the refused line is refused in code (`paraphrasesRefusedLine`) |
+| Yes or no to a proposed principle | a reading, if any; a principle run, if any | `principleProposed`: served only under `?proposed=1` to the person's own session until answered |
+| Rewriting a proposed principle | none | their wording is locked and held from that moment |
+| Opening a chat from the top of mind line | an opening question | `gateConversationOpener`: one question, one repair, or none |
+| Each message in the chat | a reply | `judgeConversationReply`, then one repair: quotes and citations must be in the sources; an off-topic ask is declined |
+| Saving their own message from the chat | one save | the idempotency key: a second send is the same save |
+| Leaving a save out of memory | a reading, if any; a principle run, if any | its evidence is removed; links, ground saves and the next reply stop reading it |
+| Deleting a save | a reading, if any; a principle run, if any | every place that pointed at it lets go |
+| Erasing the account | none | no row is left in any table |
+
+Three things the walk shows that the rows above record as they are today,
+not as a decision:
+
+- **Any verdict asks for a reading, a principle's included.** `POST
+  /api/feedback` requests a manual refresh for every target type, and a
+  manual refresh always rewrites. So a yes or a no to a proposed principle
+  replaces the line on the home screen with one written from another pair of
+  saves, and buys a principle run behind it, although the reading reads no
+  verdict on a principle. Rewriting a proposed principle and dismissing a
+  line request nothing.
+- **A dismissed line leaves the top of mind empty until the next save or
+  the daily refresh**, because dismissing requests no refresh.
+- **Leaving a save out, or deleting it, joins the day's pending refresh**
+  rather than running one now. Until then the line stands as written; what
+  is served under it is re-chosen from the saves that still stand
+  (`standingStoredSaves`, then `chooseGroundSaves`), so a save that is gone
+  is never served, though the sentence may still say its word and
+  `ground_save_ids` still stores its id.
+
+"One sitting" is one number per meaning: `GROUND_SAVES_SITTING_MS` is derived
+from the same half hour as `SAME_SITTING_MINUTES` (30), and the week card's
+return gap is `READING_SITTING_GAP_MS` (43200000) itself
+(`packages/api/src/lib/one-sitting.test.ts`).
+
+---
+
 ## Layer 1 → Layer 2: how a signal is generated
 
 **The whole layer in one table.** Existing support is checked separately before
@@ -2862,6 +2934,9 @@ running in the standard unit suite (so CI blocks the drift):
    selection limit, and the existence of the named functions.
 3. **Path integrity.** Every repo path cited in this doc must exist. Rename a
    file and the doc must follow.
+4. **The whole journey's budget.** Both tables under "The whole journey" are
+   compared, row for row, with `packages/api/test/helpers/whole-journey.ts`,
+   the same file the walk holds the real pipeline's model calls to.
 
 The convention that makes this cheap: behavior worth documenting lives behind
 a **named export**. If a change has no named constant or function to point
