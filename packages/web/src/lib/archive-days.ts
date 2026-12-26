@@ -33,14 +33,6 @@ export interface ArchiveMonth<T extends Dated> {
   days: ArchiveDay<T>[];
 }
 
-/** One dot on a month's strip. `level` 0 is a day with nothing kept. */
-export interface DayLight {
-  key: string;
-  ms: number;
-  level: 0 | 1 | 2 | 3;
-  today: boolean;
-}
-
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** `YYYY-MM-DD` of a moment, as the reader's own clock names it. */
@@ -95,28 +87,6 @@ export function lightLevel(count: number): 0 | 1 | 2 | 3 {
   if (count === 1) return 1;
   if (count === 2) return 2;
   return 3;
-}
-
-/**
- * Every date of a month as a light, oldest first, the way a month is read.
- * The month you are in stops at today: a day that has not happened is not a
- * quiet day.
- */
-export function monthLights<T extends Dated>(month: Pick<ArchiveMonth<T>, "ms" | "days">, now: number): DayLight[] {
-  const first = new Date(month.ms);
-  const year = first.getFullYear(), index = first.getMonth();
-  const length = new Date(year, index + 1, 0).getDate();
-  const today = new Date(now);
-  const thisMonth = today.getFullYear() === year && today.getMonth() === index;
-  const last = thisMonth ? today.getDate() : length;
-  const counts = new Map(month.days.map((day) => [day.key, day.rows.length]));
-  const out: DayLight[] = [];
-  for (let date = 1; date <= last; date += 1) {
-    const ms = new Date(year, index, date).getTime();
-    const key = dayKey(ms);
-    out.push({ key, ms, level: lightLevel(counts.get(key) ?? 0), today: thisMonth && date === today.getDate() });
-  }
-  return out;
 }
 
 /**
