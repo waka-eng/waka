@@ -982,6 +982,17 @@ agent's relayed excerpt, an agent's own observation.
   `cohort-baseline.ts --assumptions` prints counts with a floor of five.
   Erasure removes the person's lines.
 
+  **Every read of a person by someone else is kept, for that person
+  (2026-12-26).** When a cohort door answers somebody with another person in
+  the answer, one line is added to `group_read_ledger` before the answer
+  leaves: whose data, who read it, in which seat (organizer or member),
+  which door, which day. One line per person, reader, door and day. If the
+  line cannot be written the answer is not served. Lines are never rewritten
+  (a trigger refuses, except that a reader who erases their account goes
+  blank in it). No route serves any of it; the person's export carries
+  their own lines summed by day, without which classmate it was; erasing
+  the person removes them.
+
   What is still absolute: **evidence never crosses**. A signal's evidence
   names the exact spans of the memories behind it, and sharing a statement
   has never shipped its grounds. A consequence worth knowing: a shared
