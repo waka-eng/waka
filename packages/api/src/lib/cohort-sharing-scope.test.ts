@@ -53,6 +53,7 @@ const RECORD_READ_BY: Record<string, string> = {
   'db/schema-cohort-sharing.ts': 'the tables',
   'lib/cohort-sharing-record.ts': 'the one writer',
   'lib/profile-export.ts': 'the person\'s own data export',
+  'lib/cohort-assumptions.ts': 'counts only, with the small-number floor',
 };
 const RECORD = /group_placement_events|groupPlacementEvents|who_else_first_shown|whoElseFirstShown|group_tallies|groupTallies/;
 
