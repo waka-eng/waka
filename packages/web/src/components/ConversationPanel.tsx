@@ -1043,7 +1043,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                     says so under the bubble; this row says it only to a screen
                     reader, and shows only what that line does not — that
                     delivery is taking long. */}
-                <span className={(busy&&sending?!longWait:!busy&&!longWait&&!reply.waiting)?'sr-only':undefined}>{say(busy&&sending?(longWait?'worldConversationSendWaiting':'worldChatSending'):reply.waiting?'worldConversationReplyWaiting':longWait?'worldConversationLongWait':'worldConversationThinking')}</span>
+                <span className="sr-only">{say(busy&&sending?(longWait?'worldConversationSendWaiting':'worldChatSending'):reply.waiting?'worldConversationReplyWaiting':longWait?'worldConversationLongWait':'worldConversationThinking')}</span>
               </div>
             </div>:null}
           </div>
