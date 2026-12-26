@@ -120,6 +120,9 @@ describe('a save gets one line back', () => {
     expect(react).toHaveBeenCalledTimes(1);
     expect(react.mock.calls[0]![0].save.material).toContain('their words: A studio with one chair in it');
     expect(await p.reaction(id)).toEqual({ phase: 'ready', line: 'A one-chair studio. Small on purpose?', connectsTo: [], ask: null });
+    /* The job keeps what the moment came to on the row it wrote
+       (`save-moment.ts`, 2026-12-26): here nothing was read by meaning. */
+    expect((await t.sql`SELECT moment FROM save_reactions WHERE inspiration_id=${id}`)[0]!.moment).toEqual({ outcome: 'none' });
   });
 
   it('keeps what the save is to them, held to their own words, and never shows it (2026-12-09)', async () => {

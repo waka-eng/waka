@@ -9,9 +9,9 @@
  * real saves. No model is asked: a save whose vector is not made yet has only
  * what its line cited, and the web looks again a little later.
  */
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 
-import { attachments, inspirationEmbeddings, inspirations } from '../db/index.js';
+import { attachments, inspirationEmbeddings, inspirations, saveReactions } from '../db/index.js';
 import type { getDb } from './db.js';
 import { readEmbeddingIndexPolicy } from './embedding-index-coordination.js';
 import { judgeSaveLink, linkTier, SAME_SITTING_MINUTES } from './save-link.js';
@@ -134,12 +134,35 @@ export async function readLinkCandidates(db: Db, profileId: string, inspirationI
  *   null            its meaning was never read, so nothing can be said.
  */
 export type SaveMomentOutcome = 'link_with_why' | 'link_only' | 'first_of_kind';
-export interface SaveMoment { outcome: SaveMomentOutcome | null; link: { save: CloseSave; why: string | null } | null }
+/** `keptPromise`: the earlier save was told it was the first of its kind
+    ("I'll keep it close"), and this is the save that comes back to it. */
+export interface SaveMoment { outcome: SaveMomentOutcome | null; link: { save: CloseSave; why: string | null; keptPromise?: true } | null }
 
 export async function readSaveMoment(db: Db, profileId: string, inspirationId: string, reaction: { line: string; connectsTo: readonly string[] } | null): Promise<SaveMoment> {
+  const kept = async (link: { save: CloseSave; why: string | null }) =>
+    (await promiseKept(db, profileId, inspirationId, link.save.id) ? { ...link, keptPromise: true as const } : link);
   const held = await readSaveLink(db, profileId, inspirationId, reaction);
-  if (held) return { outcome: 'link_with_why', link: held };
+  if (held) return { outcome: 'link_with_why', link: await kept(held) };
   const candidates = await readLinkCandidates(db, profileId, inspirationId);
   if (!candidates) return { outcome: null, link: null };
-  return candidates[0] ? { outcome: 'link_only', link: { save: candidates[0], why: null } } : { outcome: 'first_of_kind', link: null };
+  return candidates[0] ? { outcome: 'link_only', link: await kept({ save: candidates[0], why: null }) } : { outcome: 'first_of_kind', link: null };
+}
+
+/**
+ * ═══ THE PROMISE KEPT (founder, 2026-12-26; `save-moment.ts`) ═══
+ * True when the earlier save's own stored moment was `first_of_kind`, and no
+ * OTHER save has already been shown as the one that kept it: said once, so
+ * it stays a moment and never becomes a mark on that save. Both reads are
+ * the person's own rows only; the earlier save is one this read already
+ * found among their saves in memory, so a deleted or left-out save has no
+ * link and no payoff.
+ */
+async function promiseKept(db: Db, profileId: string, inspirationId: string, earlierId: string): Promise<boolean> {
+  const [first] = await db.select({ id: saveReactions.inspirationId }).from(saveReactions)
+    .where(and(eq(saveReactions.profileId, profileId), eq(saveReactions.inspirationId, earlierId), sql`${saveReactions.moment} ->> 'outcome' = 'first_of_kind'`)).limit(1);
+  if (!first) return false;
+  const [taken] = await db.select({ id: saveReactions.inspirationId }).from(saveReactions)
+    .where(and(eq(saveReactions.profileId, profileId), ne(saveReactions.inspirationId, inspirationId),
+      sql`${saveReactions.moment} ->> 'linkedId' = ${earlierId}`, sql`${saveReactions.moment} ->> 'kept' = 'true'`)).limit(1);
+  return !taken;
 }

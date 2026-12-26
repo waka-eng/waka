@@ -2,6 +2,20 @@ import { sql } from 'drizzle-orm';
 import { check, foreignKey, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { inspirations } from './schema-inspirations';
 
+/** `none`: neither an earlier save nor the first-of-its-kind line was what
+    the moment came to (the one question stood, or nothing was known). */
+export type StoredSaveMomentOutcome = 'link_with_why' | 'link_only' | 'first_of_kind' | 'none';
+export interface StoredSaveMoment {
+  outcome: StoredSaveMomentOutcome;
+  /** The person's own earlier save the moment showed. */
+  linkedId?: string;
+  /** That earlier save had been the first of its kind, and this moment was
+      the one shown as its promise kept. */
+  kept?: true;
+  shownAt?: string;
+  openedAt?: string;
+}
+
 /**
  * WHAT THE CREATURE SAID BACK TO A SAVE (founder, 2026-11-28: "when I save
  * something this is so generic I think it should have like a reaction to what
@@ -61,6 +75,17 @@ export const saveReactions = pgTable('save_reactions', {
      saves reacted to before stances were named. Never shown: it types the
      principles it is evidence for, in shadow. */
   stance: text('stance'),
+  /* ═══ WHAT THE MOMENT AFTER THE SAVE CAME TO (migration 0128, 2026-12-26;
+     `lib/save-moment.ts`) ═══
+     Which of the outcomes this save ended in, the earlier save it showed
+     when there was one, and when the screen said it was shown and pressed.
+     Ids, times and closed words only, never a line. It is what lets a later
+     save that links back to a first-of-its-kind save be shown as the promise
+     kept (`kept`: this save was the one that showed it, once), and what the
+     baseline counts per person. Null: written before the column, or nothing
+     recorded. A trigger takes `linkedId` and `kept` out when that earlier
+     save is deleted or leaves memory. */
+  moment: jsonb('moment').$type<StoredSaveMoment>(),
 }, (table) => ({
   whyShape: check('save_reactions_why_check', sql`(${table.why} IS NULL OR char_length(${table.why}) BETWEEN 8 AND 200)
     AND (${table.whyEmbedding} IS NULL OR (${table.why} IS NOT NULL AND ${table.whyEmbeddingModel} IS NOT NULL))`),
