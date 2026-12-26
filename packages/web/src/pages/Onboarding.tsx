@@ -54,8 +54,8 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { fetchInspirationSnapshot } from "../lib/api";
 import { Companion } from "../components/Companion";
-import { CreatureSlot, CreatureStage } from "../components/onboarding/CreatureStage";
-import { SayBubble } from "../components/onboarding/SayBubble";
+import { CreatureStage } from "../components/onboarding/CreatureStage";
+import { Fine, QuietLine, Said } from "../components/onboarding/Skeleton";
 import { pendingShare, renewShare } from "../components/ShareArrival";
 import { OnboardingIntro } from "../components/onboarding/OnboardingIntro";
 import { useAuth } from "../lib/auth-context";
@@ -343,17 +343,9 @@ function NameStep({ onNamed, kept = false }: { onNamed: () => void; kept?: boole
        finishing onboarding sends it, and the server refuses an empty one. */
     <main className="onb onb--lift onb-entry">
       <div className="onb-stage">
-        <div className="onb-entry-top">
-          <div className="onb-entry-room">
-            <SayBubble say={`name-${locale}`} className="onb-entry-bubble">
-              <h1 id="onboarding-title">{t(locale, kept ? "onboardingNameAskKept" : "onboardingNameAsk")}</h1>
-              {error ? <p className="onb-say-note" role="alert">{error}</p> : null}
-            </SayBubble>
-          </div>
-          <div className="onb-tail-gap" />
-          <CreatureSlot size="large" />
-        </div>
-        <form className="onb-ways onb-name-form" onSubmit={handleSubmit} noValidate aria-labelledby="onboarding-title">
+        <Said sayKey={`name-${locale}`} titleId="onboarding-title" noteRole="alert"
+          line={t(locale, kept ? "onboardingNameAskKept" : "onboardingNameAsk")} note={error} />
+        <form className="onb-ways" onSubmit={handleSubmit} noValidate aria-labelledby="onboarding-title">
           <label className="onb-well-label">
             <span className="sr-only">{t(locale, "profileNickname")}</span>
             <input className="onb-well" type="text" name="name" autoComplete="name" value={name} disabled={submitting} required
@@ -387,13 +379,16 @@ function NameStep({ onNamed, kept = false }: { onNamed: () => void; kept?: boole
             {submitting ? t(locale, "profileSaving") : t(locale, "onboardingContinue")}
           </button>
           {/* THE WAY OUT, one press, named for what it actually does. */}
-          {alreadySetUp ? (
-            <Link className="onb-quiet" to="/">{t(locale, "profileBackHome")}</Link>
-          ) : (
-            <button type="button" className="onb-quiet" disabled={submitting} onClick={() => { void logout(); }}>
-              {t(locale, "signOut")}
-            </button>
-          )}
+          <QuietLine>
+            {alreadySetUp ? (
+              <Link className="onb-quiet" to="/">{t(locale, "profileBackHome")}</Link>
+            ) : (
+              <button type="button" className="onb-quiet" disabled={submitting} onClick={() => { void logout(); }}>
+                {t(locale, "signOut")}
+              </button>
+            )}
+          </QuietLine>
+          <Fine />
         </form>
       </div>
     </main>

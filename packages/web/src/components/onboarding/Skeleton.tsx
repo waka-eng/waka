@@ -1,0 +1,71 @@
+/**
+ * ═══ ONE SKELETON FOR EVERY PAGE BEFORE HOME ════════════════════════════
+ *
+ * Founder, 2026-12-26, of the first-run pages and sign-in: "I took
+ * screenshots of all the things that look 'off'" and "The experience just
+ * isnt too great imo". What was off was that no two pages shared a frame:
+ * the creature stood at three sizes in four places, a headline spoke beside
+ * its bubble, the dots filled up instead of marking a place, and the button
+ * changed width and height from one page to the next.
+ *
+ * So the hello, the account page, sign-in and the name are ONE frame, and
+ * only the words change:
+ *
+ *   the creature   one size (`large`), one place, measured from the top
+ *   its bubble     the only voice: one sentence, at most one short line
+ *                  under it. It stands on a fixed floor above the creature
+ *                  and grows upward, so its size never moves anything.
+ *   the pebble     the one act, one width, one place
+ *   a quiet line   one row under the pebble for what is secondary; its row
+ *                  is kept when it is empty
+ *   fine print     one row under that (the legal links); kept when empty
+ *
+ * Nothing here counts pages: there are too few to count.
+ */
+import { Children, Fragment, type ReactNode } from "react";
+
+import { CreatureSlot } from "./CreatureStage";
+import { SayBubble } from "./SayBubble";
+
+/** The creature and the one thing it says. */
+export function Said({ line, note, sayKey, titleId, noteRole = "status" }: {
+  line: string;
+  note?: string | null;
+  /** What it is saying: a change of this is a change of words, and of size. */
+  sayKey: string;
+  titleId?: string;
+  noteRole?: "status" | "alert";
+}): JSX.Element {
+  return (
+    <div className="onb-entry-top">
+      <div className="onb-entry-say">
+        <SayBubble say={sayKey} className="onb-entry-bubble">
+          <h1 id={titleId}>{line}</h1>
+          {note ? <p className="onb-say-note" role={noteRole}>{note}</p> : null}
+        </SayBubble>
+      </div>
+      <div className="onb-tail-gap" />
+      <CreatureSlot size="large" />
+    </div>
+  );
+}
+
+/** What is secondary, as one row of plain words with a dot between them. */
+export function QuietLine({ children }: { children?: ReactNode }): JSX.Element {
+  const words = Children.toArray(children);
+  return (
+    <div className="onb-foot-line">
+      {words.map((word, at) => (
+        <Fragment key={at}>
+          {at > 0 ? <span className="onb-line-dot" aria-hidden="true">·</span> : null}
+          {word}
+        </Fragment>
+      ))}
+    </div>
+  );
+}
+
+/** The fine print's row, kept when there is none so the pebble never moves. */
+export function Fine({ children }: { children?: ReactNode }): JSX.Element {
+  return <div className="onb-fine">{children}</div>;
+}

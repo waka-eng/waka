@@ -1455,3 +1455,41 @@ The founder named four assumptions the long-term idea rests on (section "What ha
 **A decision the code cannot make alone (assumption 4).** The organizer forms pods in the console and today sees names, cities and the cohort-placed lines each proposal rests on. The notice a student agrees to says the organizer sees "who has joined and agreed, and never what you did not put in the cohort": names beside placed words are inside that sentence, but a student did not choose to show the organizer their pod yes or their city. Under the new rule either the notice says so plainly (a new notice version, the founder's wording) or the console forms pods without names. Held for the founder; the test for the rule is written against the outcomes report and every other organizer path now, and lists these two routes as the known exceptions until the ruling.
 
 **For a person's own agent, later (not built).** What would block it today: sharing is a join row with no record of the act or the consent version it was made under; taking out or leaving destroys the record; every cohort route refuses agent and keeper keys, and no key is scoped to "what I shared"; the personal export has placements and consents but not week readings or tonight's lines. The append-only placement record in assumption 2 is made with the act and the notice version on each row so this stays open.
+
+### 2026-12-26 — every save starts private (assumption 2, its "never")
+
+**Found by the audit:** "In the cohort" started off, but the week page remembered the last choice (recorded for the founder on E1 as a choice). After one yes, the next save started as visible, which is a default.
+
+**Changed:** the choice belongs to one save. After a save, and whenever the page opens, the toggle is off. A test holds it (`week-page.test.tsx`). The server never placed a save by itself and still does not; the share door places only when its link says so.
+
+**Check on a phone (dev, with the cohort switch on):** save one thing with "In the cohort" on; the toggle is off again for the next one.
+
+### 2026-12-26 — assumption 1: what a reading was written from, and in which language
+
+**Now recorded:** the language of every week reading and every tonight's line (`locale`, migration 0125; older rows read as `unknown`). The saves read were already kept (`week_readings.saves_read`; tonight's from its trace).
+
+**Now counted** (`readReadingAccuracy`, `lib/cohort-assumptions.ts`): per cohort, readings written, answered, True or Partly, Not true and "I hadn't seen this", by saves read (3 to 4, 5 to 7, 8 to 14, 15 or more) and by language. Every reading counts, not only a student's latest; an evening that stayed silent is not a reading. Counts only; its test prints the result and looks for a name, an id and a word. `--assumptions` prints it (T5).
+
+**The never:** `human-made-saves.test.ts` lists the four places the API creates a save, each with the act behind it, and fails when a fifth appears; no queued job creates one. **Not enforced by a test:** a capture key the person made can post a save for them with no press per item. That is the share shortcut's road too, where the press is in iOS. Whether a key may save at all is the founder's.
+
+**The pretend cohort** (`pnpm eval:cohort`, fake model): the week's reading names the planted want for 15 of 52. All 52 readings were written from 8 to 14 saves, so the pretend cohort says nothing about 3 or 5 saves: its people all keep about the same number. It is a guide, not proof, and for this question not even a guide until personas who keep three and five saves are added.
+
+**Check on a phone:** nothing changes on screen.
+
+### 2026-12-26 — assumption 4, first piece: every organizer route is listed
+
+**The "never":** no endpoint gives an organizer a named student's words, readings or pods unless that student made that item visible to them. `organizer-reads.test.ts` now lists all eleven routes the API serves to an organizer and what each returns (counts, a write, or named students), and fails when a twelfth appears or when another route file starts checking for an organizer.
+
+**Not enforced:** two of them do name students today, the roster (names, who said yes to a pod, who is in one) and the pod proposals (names, city, the words of saves placed in the cohort). They are listed as known exceptions, held for the founder's ruling: new notice wording that says so, or forming pods without names.
+
+**Still to build for assumption 4:** the outcomes report with a small-group floor, and the ledger of every read of a person's data by someone else.
+
+
+
+### 2026-12-26 — assumption 3, first piece: "we met", in person or online
+
+**Now recorded:** `pod_meetings.how` (`in_person`, `online`, or not said; migration 0126). The pod's part of the cohort place has two presses, "We met in person today" and "We met online today"; the one pressed stands, and pressing it takes it back. Nothing else about the meeting is kept: a test sends a place in its stead and is refused.
+
+**Still to build for assumption 3:** the pod's origin stored at approval, cities compared, a lasting "made something", and the reads at weeks 1, 4 and 12.
+
+**Check on a phone (dev, cohort switch on, in a pod):** two presses under the pod's names; press one, it stands alone; press it again, both return.

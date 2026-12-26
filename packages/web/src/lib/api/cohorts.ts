@@ -112,12 +112,14 @@ export interface ApiPodStanding {
     step: { body: string; answer: "done" | "not_for_me" | null } | null;
     /** Somebody in it pressed that they met today. */
     met?: boolean;
+    /** In person or online, as the one who pressed said. */
+    metHow?: "in_person" | "online" | null;
     members: Array<{ profileId: string; name: string; hue: number; me: boolean }> } | null;
 }
 
 /** We met today: the pod's, by any member; false takes it back. */
-export function setPodMet(groupId: string, met: boolean): Promise<ApiPodStanding> {
-  return putJson<ApiPodStanding>(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-met`), { met }, "Could not keep that you met");
+export function setPodMet(groupId: string, met: boolean, how?: "in_person" | "online"): Promise<ApiPodStanding> {
+  return putJson<ApiPodStanding>(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-met`), { met, ...(how ? { how } : {}) }, "Could not keep that you met");
 }
 
 /** The pod's Done / Not for me, pressed by any member; pressing the other one changes it. */

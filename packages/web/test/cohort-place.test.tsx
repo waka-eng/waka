@@ -42,7 +42,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   readPodStanding: async () => net.pod,
   sayYesToPod: async (_id: string, city: string | null) => { net.yes.push(city); net.pod = { ...net.pod, optedIn: true, city }; return net.pod; },
   sayNoToPod: async () => { net.no += 1; },
-  setPodMet: async (_g: string, met: boolean) => { net.pod = { ...net.pod, pod: { ...net.pod.pod!, met } }; return net.pod; },
+  setPodMet: async (_g: string, met: boolean, how?: 'in_person' | 'online') => { net.pod = { ...net.pod, pod: { ...net.pod.pod!, met, metHow: met ? how ?? null : null } }; return net.pod; },
   answerPodStep: async (_g: string, answer: 'done' | 'not_for_me') => {
     net.stepAnswers.push(answer);
     net.pod = { ...net.pod, pod: { ...net.pod.pod!, step: { ...net.pod.pod!.step!, answer } } };
@@ -205,13 +205,15 @@ it('the pod\'s step: one thing to make together, and the pod\'s Done / Not for u
 it('we met today: one press for the pod, lit; pressed again it is taken back', async () => {
   net.pod = { optedIn: true, city: null, pod: { line: null, step: null, members: [{ profileId: 'p-a', name: '지민 Jimin', hue: 10, me: true }] } };
   await open();
-  const met = () => host.querySelector('[data-act="pod-met"]');
-  expect(met()?.textContent).toBe('오늘 만났어요');
-  expect(met()?.getAttribute('aria-pressed')).toBe('false');
-  await click(met());
-  expect(met()?.getAttribute('aria-pressed')).toBe('true');
-  await click(met());
-  expect(met()?.getAttribute('aria-pressed')).toBe('false');
+  const met = () => [...host.querySelectorAll('[data-act="pod-met"]')];
+  /* in person or online: one press either way */
+  expect(met().map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([['오늘 직접 만났어요', 'false'], ['오늘 온라인으로 만났어요', 'false']]);
+  await click(met()[1]!);
+  expect(met().map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([['오늘 온라인으로 만났어요', 'true']]);
+  await click(met()[0]!);
+  expect(met().map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false']);
+  await click(met()[0]!);
+  expect(met().map((b) => b.textContent)).toEqual(['오늘 직접 만났어요']);
 });
 
 it('a pod without a step shows none', async () => {

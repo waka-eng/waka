@@ -250,7 +250,7 @@ it('asking queues one job per cohort under the organizer; asking again while it 
 
 it('we met today: the pod\'s, by any member, once a day, taken back by a press, and it is what the week-four measure counts', async () => {
   const { organizer, cohort, people } = await seatedFour();
-  const press = (person: Person, met: unknown) => appFor(person).request(`/api/groups/${cohort.id}/pod-met`, put({ met }));
+  const press = (person: Person, met: unknown, how?: string) => appFor(person).request(`/api/groups/${cohort.id}/pod-met`, put({ met, ...(how ? { how } : {}) }));
   const metOf = async (person: Person) => (await standing(person, cohort.id) as unknown as { pod: { met: boolean } }).pod.met;
   const rows = async () => (await t.sql`SELECT count(*)::int AS n FROM pod_meetings`)[0]!.n;
   const active = async () => (await readMission(t.db as never, cohort.id)).podsActiveRecently;
@@ -265,8 +265,14 @@ it('we met today: the pod\'s, by any member, once a day, taken back by a press, 
   expect(await active()).toBe(1);
   await press(people[2]!, false);
   expect(await rows()).toBe(0);
+  /* in person or online is kept as the one who pressed said, and nothing else is */
+  expect((await press(people[0]!, true, 'at 민지 house')).status).toBe(400);
+  await press(people[0]!, true, 'online');
+  expect((await standing(people[3]!, cohort.id) as unknown as { pod: { metHow: string } }).pod.metHow).toBe('online');
+  expect(await t.sql`SELECT how FROM pod_meetings`).toEqual([{ how: 'online' }]);
+  await press(people[0]!, false);
   /* a meeting of another day is never taken back by today's press */
-  await press(people[1]!, true);
+  await press(people[1]!, true, 'in_person');
   await t.sql`UPDATE pod_meetings SET met_at = now() - interval '3 days'`;
   expect(await metOf(people[0]!)).toBe(false);
   await press(people[0]!, true); await press(people[0]!, false);
