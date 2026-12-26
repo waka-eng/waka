@@ -950,7 +950,7 @@
   "weekSave": "저장",
   "weekSaved": "저장했어요",
   "shareSetupTitle": "다른 앱에서 저장하기",
-  "shareSetupWhat": "아이폰의 공유 버튼으로 스크린샷, 링크, 글을 WAKA에 보낼 수 있어요. 기수에도 보일지는 보낼 때마다 골라요.",
+  "shareSetupWhat": "아이폰 공유 버튼으로 WAKA에 보내요. 기수에 보일지는 그때마다 골라요.",
   "shareSetupKey": "키를 복사해 주세요. 보내기만 할 수 있고, 저장한 것을 읽을 수는 없어요. 한 번만 보여요.",
   "shareSetupMake": "키 만들기",
   "shareSetupCopy": "키 복사",

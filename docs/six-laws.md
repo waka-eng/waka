@@ -217,6 +217,20 @@ else to look: the cohort's door (`Door.tsx`) still draws its own creature at
 its own size with a headline instead of the bubble; Join, consent and joined
 should move onto the same skeleton.
 
+2026-12-26, the same day, *"tbh all screens here are too messy and ugly"*
+and *"Every single text and design component must earn its place so we strip
+out anything not absolutely necessary"* (the cohort's door: join, consent,
+joined, share setup): done. `Door.tsx` is now the skeleton itself. The
+invitation, "you're in", "this link isn't open" and the share key are the
+creature saying one thing in its bubble; the one act is the skeleton's
+pebble at the skeleton's width and height from the top; the other way is the
+one quiet line. The notice cannot be a bubble, so it is the one block on its
+page in the creature's place, whole and word for word, scrolling inside
+itself so the yes under it stands where every other page's act stands. A
+closed link's way home is now the page's one solid act, not a grey word.
+Replaced: the door's own 112px creature and headline, the boxed error
+banner, the visible label over the name field (the field now says it).
+
 ---
 
 ## Law 6 — Nothing moves unless the user moved it, and nothing is measured once

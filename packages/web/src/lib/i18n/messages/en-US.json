@@ -950,7 +950,7 @@
   "weekSave": "Save",
   "weekSaved": "Saved",
   "shareSetupTitle": "Save from any app",
-  "shareSetupWhat": "On an iPhone, send a screenshot, a link or words to WAKA with the share button. You choose each time whether the cohort sees it.",
+  "shareSetupWhat": "Send to WAKA with the iPhone share button. You choose each time if the cohort sees it.",
   "shareSetupKey": "Copy this key. It can only send things in. It cannot read anything you saved, and it is shown once.",
   "shareSetupMake": "Make a key",
   "shareSetupCopy": "Copy the key",
