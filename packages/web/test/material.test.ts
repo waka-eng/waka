@@ -119,10 +119,13 @@ describe("the material", () => {
       expect(body).toContain("circle closest-side");
       expect(body).toMatch(/transparent min\(100%, /);
     }
-    /* the sign-in door draws its own creature light, under the same law */
-    const door = read("door.css");
-    const aura = door.slice(door.indexOf(".waka-door-hero > .waka-companion {"));
-    expect(aura.slice(0, aura.indexOf("}"))).toMatch(/circle closest-side[\s\S]*transparent min\(100%, /);
+    /* The sign-in door once drew its own creature light (`door.css`, gone
+       2026-12-26: nothing rendered it). The skeleton that replaced it stands
+       the real creature in its own light, so the law holds there as long as
+       the skeleton's sheet never draws a light of its own over it. */
+    for (const m of read("onboarding.css").matchAll(/([^{}]*\.waka-companion(?![\w-])[^{}]*)\{([^}]*)\}/g)) {
+      expect(m[2], `onboarding.css: ${m[1]!.trim()}`).not.toMatch(/(?<![-\w])background(?:-image)?\s*:/);
+    }
     /* only the scrolling lists, only their top edge: never a header, the
        note bar or a share control */
     const masked = [...MATERIAL.matchAll(/([^{}]+)\{[^}]*mask-image:([^;]+);/g)];

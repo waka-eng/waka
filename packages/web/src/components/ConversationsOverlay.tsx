@@ -20,8 +20,9 @@
  * Founder, this time: "chat and inspirations should have same look and feel
  * and workflow and experience."
  *
- * So the row is `SavesOverlay`'s row — `.waka-list-*`, lead line and then
- * its meta — and what is left here is only what a chat genuinely has that a
+ * So the row is the saves sheet's row: one day of a thread (`ThreadDay`),
+ * each chat the same soft card a save is (2026-12-26, "ONE ROW" in
+ * claims.css). What is left here is only what a chat genuinely has that a
  * save does not.
  *
  * GROUPED BY DAY, BECAUSE THAT IS HOW THE QUESTION IS ASKED. Nobody looks
@@ -39,9 +40,10 @@ import { ChatBar } from "./ChatBar";
 import { usePageFollowsKeyboard } from "../lib/use-page-follows-keyboard";
 import { useNativeBack } from "./SurfaceHeader";
 import { t, type SupportedLocale } from "../lib/locales";
-import { dateWords, timeOf } from "../lib/words";
+import { dayWords, timeOf } from "../lib/words";
 import { textLang } from "../lib/text-lang";
 import { useListFilters, useListScroll, type ListViewState } from '../lib/list-view-state';
+import { ThreadDay } from "./ArchiveDays";
 
 /** How far a row is pulled before its Delete shows, and how long it is held. */
 const PULL_PX = 24, HOLD_MS = 500, HOLD_SLOP = 8;
@@ -147,8 +149,9 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
      the row was under it; on a phone, where nothing hovers, it stood on
      every row of a list people scan, so the list read as a list of things
      to delete. On a phone a row now shows its Delete when it is pulled to
-     the left or held, the way a list row does on that phone, in the place
-     the word always stood, so nothing moves. One row at a time; a press
+     the left or held, the way a list row does on that phone, at the end of
+     the row's own second line (over the card's corner: `.waka-rail-item`
+     in claims.css), so nothing moves. One row at a time; a press
      anywhere else puts it away. Pressing it still deletes at once (founder,
      2026-11-26: "dont confirm and just delete"), and a failure is still
      said on the row. */
@@ -213,7 +216,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
     const startOfDay = (value: Date): number =>
       new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
     const today = startOfDay(new Date());
-    const out: Array<{ label: string; rows: ConversationSummary[] }> = [];
+    const out: Array<{ label: string; today: boolean; rows: ConversationSummary[] }> = [];
     for (const row of rows) {
       const when = new Date(row.updatedAt);
       const daysAgo = Number.isNaN(when.getTime())
@@ -225,29 +228,20 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
           : daysAgo === 1
             ? say("worldChatsYesterday")
             : daysAgo <= 7
-              /* `dateWords` RATHER THAN A FOURTH OPTION BAG. This heading
-                 printed `Oct 11` / `10월 11일` out of its own
-                 `toLocaleDateString`, which is the same string `dateWords`
-                 returns — so nothing a person sees moves, and the phrasing
-                 stops being this file's to get wrong.
-
-                 AND NOT `dateStamp`, WHICH WAS THE SUGGESTION. That one
-                 always carries its year ("Oct 11, 2026") because a memory
-                 product's dates are read across years. A heading over chats
-                 from inside the last week is the one place that argument does
-                 not reach: the year is never in doubt there, every heading on
-                 screen would wear the same one, and the paragraph above this
-                 block is about headings a person can USE — "past a week 'the
-                 14th' stops being a memory and starts being a lookup". A
-                 year printed four times down a list nobody needs it in is
-                 the same noise, one rung smaller. `dateWords` is the
-                 function whose stated rule is "the year is only there when it
-                 is not this one", which is this heading's rule exactly. */
-              ? dateWords(when.getTime(), today, locale)
+              /* THE THREAD'S OWN WORD FOR A DAY (`dayWords`: "Wed 23",
+                 "23일 (수)"), the one the saves sheet's thread says in this
+                 same place (2026-12-26). It was `dateWords` ("Dec 23"),
+                 under a heading with a whole line to itself; in the
+                 thread's 56px column that is 58px in Korean, and in the
+                 first week of a year it carries the year ("2026년 12월
+                 28일") and runs under the card beside it. Inside the last
+                 week the weekday is also how the day is remembered ("that
+                 was Tuesday"), and the month is never in doubt. */
+              ? dayWords(when.getTime(), locale)
               : say("worldChatsOlder");
       const last = out[out.length - 1];
       if (last && last.label === label) last.rows.push(row);
-      else out.push({ label, rows: [row] });
+      else out.push({ label, today: daysAgo <= 0, rows: [row] });
     }
     return out;
   })();
@@ -297,24 +291,22 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
               Founder: "chat and inspirations should have same look and feel
               and workflow and experience."
 
-              This wore `.waka-rail-*` — the register of a left sidebar that
-              was deleted when this became one of four peer destinations —
-              so the two lists disagreed about the size, the weight, the
-              casing and the ground of every part they both have. They share
-              `.waka-list-*` now, and the row has the anatomy the archive's
-              row has: the line you recognise it by, and under it the facts
-              that tell you whether this is the one.
+              AND IT HAD STOPPED BEING THAT (2026-12-26). The saves sheet
+              became a thread of days (2026-11-30) and its rows soft cards,
+              and this list stayed the ruled list under headings that the
+              sheet had left. So it is the same thread now, drawn by the
+              same `ThreadDay`: the day at the left, its light on the line,
+              each chat one card (`.waka-thread-row`). "Every single text
+              and design component must earn its place ... consistent
+              across entire experience."
 
-              WHAT IS STILL ITS OWN, because a chat is not a save: the
-              headings are days rather than chapters (nobody looks for a
-              conversation by "Previous 30 Days"), there is no ordinal
-              (a conversation is not a numbered thing you collected), and
-              a row can be erased. */
-          <nav className="waka-list" aria-label={title}>
+              WHAT IS STILL ITS OWN, because a chat is not a save: the days
+              are named the way a chat is looked for (Today, Yesterday, the
+              date, then Older), a row says its hour, and a row can be
+              erased. */
+          <nav className="waka-days-thread" aria-label={title}>
             {groups.map((group) => (
-              <section key={group.label} className="waka-list-chapter">
-                <h3 className="waka-list-when">{group.label}</h3>
-                <ul className="waka-list-rows">
+              <ThreadDay key={group.label} label={group.label} count={group.rows.length} today={group.today} level={3}>
                   {group.rows.map((row) => (
                     <li key={row.id} className="waka-rail-item" data-reached={reached === row.id || failed === row.id || going === row.id ? "" : undefined}
                       onPointerDown={(event) => {
@@ -333,7 +325,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
                         setReached(dx < 0 ? row.id : null);
                       }}
                       onPointerUp={letGo} onPointerCancel={letGo}>
-                      <button type="button" className="waka-list-row" onClick={() => {
+                      <button type="button" className="waka-list-row waka-thread-row" onClick={() => {
                         if (gestured.current) { gestured.current = false; return; }
                         if (reached !== null) { setReached(null); return; }
                         onOpen(row.id);
@@ -343,7 +335,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
                             which conversation this is, and a leading blank
                             line or a stray backtick spends that recognition
                             on punctuation. */}
-                        <span className="waka-list-lead" lang={textLang(lead(row))}>
+                        <span className="waka-list-lead waka-thread-words" lang={textLang(lead(row))}>
                           {lead(row) || say("worldConversationNew")}
                         </span>
                         {/* THE SECOND LINE IS THE ONE THAT DECIDES IT, the
@@ -377,8 +369,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
                       </button>
                     </li>
                   ))}
-                </ul>
-              </section>
+              </ThreadDay>
             ))}
           </nav>
         )}

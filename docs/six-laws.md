@@ -689,13 +689,75 @@ every root after the change: the app, the week page, the saves sheet, a
 chat, settings, the share sheet and its card all resolve to Jost with
 Pretendard behind it.
 
-Where else to look: `door.css` (539 lines) dresses `.login-shell.waka-door`,
-which nothing renders since the sign-up form moved; `test/door-material.test.ts`
-and one case of `test/material.test.ts` still read it. A row of the chats
-list and a row of the saves sheet are still two components. The creature's
-second line at home ("activity") shows its question for an instant and is
-then replaced by what it found to say (`sayTheWeather`'s grace), so its
-words change once without a press.
+Where else to look: the creature's second line at home ("activity") shows
+its question for an instant and is then replaced by what it found to say
+(`sayTheWeather`'s grace), so its words change once without a press.
+
+**One row, and the door's dead sheet (2026-12-26).** Founder: "Every single
+text and design component must earn its place so we strip out anything not
+absolutely necessary. Placement should also optimize for simplicity and
+beauty and consistent across entire experience." Two things the paragraph
+above this one named.
+
+*A row of the past chats and a row of the saves were two sets of rules.*
+The saves sheet became a thread of days (2026-11-30) and its rows soft
+cards (this day); the chats list stayed the ruled list under headings the
+sheet had left, so the same kind of thing was drawn two ways one press
+apart: 14/0 against 8/10 of padding, a 1.4 line running to four against
+1.55 clamped at three, a hairline against a card, a heading above against a
+date at the left, no press state against a step of light, and 40px of every
+chat's row given to an unseen Delete. Both are one row now ("ONE ROW",
+`claims.css`): the day at the left of the thread, said once (`ThreadDay`,
+one component, drawn by both lists); the row the save card
+(`--save-card-*`), 44px at least, a step of light under hover, focus or a
+press; the words at the reading size, three lines at most; Delete, where a
+row has one, over the card's own corner at the end of the row's second
+line, unseen until the row is pulled left or held, so the row's words keep
+the whole card. Measured at 390x760 in both languages: a chat's row and a
+save's row start at 110, are 258 wide, 8/10 inside, 15px on a 23.25 line,
+18 apart; a chat's row is exactly as wide reached for as at rest (and at
+320). The saves sheet is pixel for pixel what it was, at 390, 496 and 1280.
+What a row holds is still each list's own, so the rows are one rule and one
+day component, not one row component: a save's row measures its pictures,
+a chat's row carries its hour, the pull and the hold, and Delete.
+Replaced: "HAIRLINES, AND NO SHAPE AROUND THEM" for the chats list (it
+still rules Trash, which is not a thread); the chats' day heading above
+its rows; `dateWords` for a day inside the last week ("Dec 23"), which is
+now the thread's own `dayWords` ("Wed 23", the saves sheet's word in the
+same place; "12월 23일" is 58px in the thread's 56px column, and in the first
+week of a year it carried the year); and the 560px block that gave the
+delete question its own line, a question nobody has been asked since
+2026-11-26.
+
+*`door.css` dressed a page nothing renders.* 539 lines scoped to
+`.login-shell.waka-door`, which no component has drawn since sign-in and
+sign-up moved to the one skeleton. Every class in it was checked against
+`src` (the lazy routes, the public page, the join page, the share card, the
+legal pages and `index.html`): one rule was alive, the passkey mark's size,
+and it moved to `onboarding.css`. The sheet is gone and sign-in is pixel
+for pixel what it was. Its tests are repointed at the skeleton, not
+deleted (`test/skeleton-material.test.ts`, one case of
+`test/material.test.ts`), and repointing found the reason this law has a
+"measured" habit: **the skeleton's focus light was written and never
+rendered.** `onboarding.css` said `outline: 2px solid` for every button;
+`layers.css` holds an unlayered `:focus-visible { outline: none }`
+(founder, 2026-08-27: "never show this white border ANYWHERE"), whose
+replacement light is scoped to the world. With the keyboard on `/login`,
+Continue with Google and Sign in computed no outline and no shadow. A test
+reading the sheet would have passed on a rule nobody ever saw. The pebbles
+wear the old door's soft rim of light again, as a shadow no hover or press
+redraws; measured after, focused and focused under a pointer.
+
+Where else to look: Trash's rows are still the ruled list (a third row, in
+a list that is not a thread). `chrome.css` still dresses `.login-card`,
+`.login-divider` and `.login-google-hint` for the flat screens; the door no
+longer wears them, and what still does should be counted before they are
+trusted. On the skeleton the creature's own press and the quiet lines'
+focus are colour only. With nothing saved and an earlier chat, home draws
+no round Chat (2026-12-26) and nothing home reads at rest says a chat
+exists (measured: fifteen requests, none of them about chats), so that
+chat is reached only by typing a question; drawing the circle for it needs
+the server to say so on a read home already makes.
 
 ---
 

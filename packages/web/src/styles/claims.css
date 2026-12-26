@@ -2848,23 +2848,31 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
  * answer to "nothing led back" in a product where nothing led back; the dock
  * answers that now. */
 
-.waka-rail-item {
+/* ═══ THE REVEALED DELETE, ON THE ONE ROW (2026-12-26) ═══════════════════
+   A row that can be erased is the thread's card like any other
+   (`.waka-thread-row`, below with the days), and its Delete is laid over
+   the card's own corner, at the end of the row's quiet second line. So the
+   words of the row keep the whole width of the card whether Delete shows
+   or not, and nothing moves when it does. (It stood in a 40px column of
+   its own beside the row, which made a chat's row narrower than a save's.)
+   The second line stops short of it, so the two never overlap. */
+.waka-days-saves > .waka-rail-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  touch-action: pan-y;
+}
+.waka-rail-item > .waka-list-row,
+.waka-rail-item > .waka-rail-del { grid-area: 1 / 1; }
+.waka-rail-item > .waka-list-row > .waka-list-meta { padding-inline-end: var(--sp-64); }
+
+.waka-rail-del {
+  justify-self: end;
+  align-self: end;
   display: flex;
-  align-items: flex-start;
-  gap: var(--sp-8);
-}
-
-.waka-rail-item > .waka-list-row {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.waka-rail-del,
-.waka-rail-ask button {
-  flex: 0 0 auto;
-  align-self: center;
-  min-height: 44px;
-  padding: 0 var(--sp-4);
+  align-items: flex-end;
+  min-height: var(--sp-44);
+  /* the card's own padding, so the word stands on the second line */
+  padding: 0 var(--save-card-pad-x) var(--save-card-pad-y);
   border: 0;
   background: transparent;
   /* Transparent until reached for: a destructive verb on every row of a list
@@ -2872,20 +2880,18 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
   color: transparent;
   font-family: var(--waka-face);
   font-size: var(--t-meta);
+  line-height: 1.4;
   cursor: pointer;
   white-space: nowrap;
 }
 
 .waka-rail-item:hover .waka-rail-del,
-.waka-rail-item:focus-within .waka-rail-del,
-.waka-rail-ask button {
+.waka-rail-item:focus-within .waka-rail-del {
   color: var(--muted);
 }
 
 .waka-rail-del:hover,
-.waka-rail-del:focus-visible,
-.waka-rail-ask button:hover,
-.waka-rail-ask button:focus-visible {
+.waka-rail-del:focus-visible {
   color: var(--ink);
 }
 
@@ -2899,20 +2905,12 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
   .waka-rail-item:not([data-reached], :focus-within) > .waka-rail-del { pointer-events: none; }
   .waka-rail-item[data-reached] > .waka-rail-del { color: var(--ink); }
 }
-.waka-rail-item { touch-action: pan-y; }
-
-.waka-rail-ask {
-  flex: 0 1 20rem;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-4);
-}
 
 /* No fill to dim, so the label stays legible and the cursor carries it. */
 
 .waka-rail-warn {
-  flex: 1 1 100%;
+  grid-area: 2 / 1;
+  padding: var(--sp-4) var(--save-card-pad-x) 0;
   font-family: var(--waka-face);
   font-size: var(--t-meta);
   color: var(--muted);
@@ -6520,100 +6518,15 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
  * come back mobile-first; that is a goal, not a side effect of this pass.
  * ═══════════════════════════════════════════════════════════════════════════ */
 
-/**
- * THE CONFIRM ROW GETS ITS OWN LINE ON A PHONE.
- *
- * MEASURED on `.waka-talks-ask` — the "that didn't go through / delete it
- * anyway / not now" group that replaces the delete verb in place:
- *
- *   320  the group wants 334px in a 230px row  →  83px off the right edge
- *   360  the group wants 334px in a 270px row  →  43px off the right edge
- *   390  the group wants 334px in a 300px row  →  13px off the right edge
- *   414  34px past the overlay's content box, absorbed by its padding
- *   768  311px of preview still beside it      →  fits
- *
- * Letting it shrink (see the rule itself) stops the overflow, but shrinking
- * alone squeezes the conversation's own preview toward nothing — and the
- * preview is the only thing that tells you WHICH conversation you are about
- * to erase. Three controls and a sentence cannot share one line with a
- * readable preview under about 566px (334 + a 16px gap + 8rem of preview +
- * the overlay's 48px of padding + the scrim's 40px), so under 560 the row
- * wraps and the question stands on its own line beneath the thing it is
- * about.
- *
- * 560 and not 480: it is the step `home.css` already breaks the top row at,
- * and the arithmetic lands four pixels under it. One breakpoint in the
- * product beats two that nearly agree.
- *
- * ── THE THREE SELECTORS WERE `.waka-talks-*` AND NONE OF THEM EXISTS ──────
- *
- * Repointed 2026-10-12. The whole `.waka-talks-` family — `-row`, `-ask`,
- * `-open`, `-del`, `-words` — has zero renderers anywhere in
- * `packages/web/src`, and had NO BASE RULES LEFT EITHER: every surviving
- * mention in this file was inside a media query. Three `max-width` overrides
- * and one coarse-pointer override of rules that are not here, which is the
- * orphaned-modifier shape this file has now been bitten by three times
- * (`.jar-char-bubble--aside`, `.jar-keep-via:hover`, and these).
- *
- * The list was rebuilt under `.waka-rail-*` and `.waka-list-*`:
- *
- *   .waka-talks-row    ->  .waka-rail-item        the <li>
- *   .waka-talks-ask    ->  .waka-rail-ask         the confirm group
- *   .waka-talks-open   ->  .waka-list-row         the press that opens it
- *   .waka-talks-del    ->  .waka-rail-del         the verb it replaces
- *   .waka-talks-words  ->  .waka-list-lead        the preview
- *
- * AND HALF OF WHAT THIS BLOCK PREVENTED CAME BACK WITH THE RENAME, which is
- * why these are moved rather than deleted. MEASURED in Chromium at 320x568
- * with touch, on a real account with one conversation in the list and its
- * delete asked:
- *
- *   the overflow does NOT recur. `.waka-rail-ask` right edge 276,
- *   `.waka-rail-item` right edge 276, `documentElement.scrollWidth` 320.
- *   The group is 145.5px now, not 334 — two buttons instead of three
- *   controls and a sentence, because the failure line is
- *   `.waka-rail-warn { flex: 1 1 100% }` and already takes its own line.
- *
- *   THE PREVIEW COLLAPSE DOES. `.waka-list-row` is 183.7px wide at rest and
- *   78.5px with the question open — about seven characters and an ellipsis.
- *   Screenshot read back: "a message ...". `.waka-rail-ask` carries
- *   `flex: 0 0 auto`, exactly the pin the old `.waka-talks-ask` was measured
- *   for, and `.waka-rail-item` does not wrap.
- *
- * So the second half of the founder-facing fact is live again: the preview
- * is the only thing that tells you WHICH conversation you are about to
- * erase, and under 560 it is seven characters. Same breakpoint, same three
- * declarations, new names.
- */
-@media (max-width: 560px) {
-  .waka-rail-item {
-    flex-wrap: wrap;
-  }
-
-  /* Its own line, at the end of it — the verbs stay under the delete they
-     replaced rather than jumping to the opposite side of the row.
-     `flex: 1 0 100%` also overrides the base `flex: 0 0 auto` that pinned it,
-     which is the declaration the measurement above is about. */
-  .waka-rail-ask {
-    flex: 1 0 100%;
-    justify-content: flex-end;
-  }
-
-  /* AND THE RESTING ROW STAYS ONE LINE. Wrapping the row without this sent
-     `delete` down onto a second line on every row in the list, because the
-     preview's `flex-basis: auto` is its full un-truncated text — 461px for
-     an ordinary title — so it alone asked for more than the row had and
-     pushed its neighbour off. From a zero basis the preview claims only what
-     is left after the verb, which is what it was already doing before the
-     row could wrap. Only the confirm group takes a line of its own, and only
-     while it is open.
-     WRITTEN AS THE BASE RULE'S OWN SELECTOR so it is the same specificity
-     and later in the file, which is how this sheet decides a tie. */
-  .waka-rail-item > .waka-list-row {
-    flex: 1 1 0;
-  }
-}
-
+/* THE CONFIRM ROW'S OWN LINE UNDER 560 IS GONE WITH THE CONFIRM ROW
+   (2026-12-26). A chat's Delete has asked nothing since 2026-11-26 ("dont
+   confirm and just delete"), so `.waka-rail-ask` had no renderer and the
+   560 block wrapped a row for a question nobody is asked. What it protected
+   is still held, by layout rather than by a breakpoint: Delete is laid over
+   the row's own corner (`.waka-rail-item`, above), so the words that say
+   WHICH chat is being erased keep the whole row at every width. MEASURED at
+   390 and at 320, a row reached for its Delete: the first words are as wide
+   as they are at rest. `test/phone-breakpoints.test.ts` reads the rule. */
 /**
  * AN OVERLAY'S CLOSE BUTTON MUST NOT BE DRAWN ON THE SETTINGS COG.
  *
@@ -8992,26 +8905,58 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   min-width: 0; margin: 0; padding: 0 0 0 var(--sp-24); list-style: none;
 }
 .waka-days-saves > li { display: flex; }
-/* A SAVE IS A SOFT CARD (2026-12-26, replacing "no lifted box on a row",
-   2026-11-30): the same tile a save wears on home. A hovered one lifts a
-   step; focus is a soft ring of light. */
-/* THE ROW USES THE COLUMN (founder, 2026-11-30): its pictures are a row
-   that wraps, the words beside them while there is room and under them when
-   there is not, up to a reading measure. */
-.waka-days-card .waka-list-row.waka-days-save {
-  flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-12) var(--sp-20);
-  /* The whole width of the day, so whether the words fit beside the
-     pictures is decided by the column, not by the words' own length. */
-  /* ONE CARD FOR A SAVE, HERE AS ON HOME (2026-12-26): the soft tile a save
-     wears in the creature's bubble, a step off the ground, no border. */
-  box-sizing: border-box; flex: 1 1 auto; width: 100%; margin: 0; padding: var(--save-card-pad);
+/* ═══ ONE ROW (founder, 2026-12-26) ═══════════════════════════════════════
+   "Every single text and design component must earn its place so we strip
+   out anything not absolutely necessary. Placement should also optimize for
+   simplicity and beauty and consistent across entire experience."
+
+   A row of the saves sheet and a row of the past-chats list were two sets
+   of rules: here a soft card beside its day, 8/10 of padding, words at the
+   reading size on a 1.55 line, three lines at most, a card that lights
+   under a press; there a bare line under a heading, 14/0, a 1.4 line that
+   ran to four, a hairline between rows, no press state, and 40px of the
+   row given to an unseen Delete. Both are this row now, in the thread
+   `ThreadDay` draws:
+
+     when         at the left of the thread, once for the day; what tells
+                  two rows of one day apart (a chat's hour) is the row's own
+                  quiet second line
+     the card     `--save-card-*`: its padding, corners and fill, 44px at
+                  least, a step of light under hover, focus or a press
+     the words    the reading size, 1.55, three lines at most
+     between      the thread's gap; no hairline, the cards are the edges
+     Delete       where a row has one: over the card's own corner at the end
+                  of the second line, unseen until reached for
+                  (`.waka-rail-item`)
+
+   (A SAVE IS A SOFT CARD, 2026-12-26, replacing "no lifted box on a row",
+   2026-11-30: the same tile a save wears on home. This replaces, for the
+   chats list, "HAIRLINES, AND NO SHAPE AROUND THEM" at `.waka-list-rows`,
+   which still rules the lists that are not a thread: Trash, and search.) */
+.waka-list-row.waka-thread-row {
+  box-sizing: border-box; flex: 1 1 auto; width: 100%; min-width: 0; margin: 0; padding: var(--save-card-pad);
   border-radius: var(--save-card-r); background: var(--save-card-fill);
 }
-.waka-days-card .waka-list-row.waka-days-save:is(:hover, :focus-visible) { background: var(--save-card-fill-lit); }
-.waka-days-card .waka-list-row.waka-days-save:hover .waka-days-words { color: var(--ink); text-shadow: var(--glow-quiet); }
-.waka-days-card .waka-list-row.waka-days-save:focus-visible {
+.waka-list-row.waka-thread-row:is(:hover, :focus-visible, :active) { background: var(--save-card-fill-lit); }
+.waka-list-row.waka-thread-row:hover .waka-thread-words { color: var(--ink); text-shadow: var(--glow-quiet); }
+.waka-list-row.waka-thread-row:focus-visible {
   outline: none;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 26%, transparent), 0 0 14px color-mix(in srgb, var(--mat-warm) 10%, transparent);
+}
+.waka-list-lead.waka-thread-words {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3;
+  min-width: 0; overflow: hidden; white-space: pre-line; text-overflow: ellipsis;
+  font-size: var(--t-input); font-weight: 400; line-height: 1.55;
+  color: color-mix(in srgb, var(--ink) 88%, transparent);
+  transition: color 280ms var(--ease-settle), text-shadow 280ms var(--ease-settle);
+}
+/* THE SAVES' ROW USES THE COLUMN (founder, 2026-11-30): its pictures are a
+   row that wraps, the words beside them while there is room and under them
+   when there is not, up to a reading measure. The whole width of the day,
+   so whether the words fit beside the pictures is decided by the column,
+   not by the words' own length. */
+.waka-days-card .waka-list-row.waka-days-save {
+  flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-12) var(--sp-20);
 }
 /* A picture is shown whole in shape, cropped to its frame; a tall one (a
    phone screenshot) gets a taller frame read from its top, where its words
@@ -9029,16 +8974,13 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   display: block; width: 100%; height: 100%; border-radius: 0; box-shadow: none; background: none;
 }
 .waka-days-frame--tall > .waka-days-photo > img { object-position: top; }
-.waka-days-card .waka-list-lead.waka-days-words {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3;
-  flex: 1 1 320px; max-width: 720px; min-width: 0; overflow: hidden; white-space: pre-line; text-overflow: ellipsis;
-  font-size: var(--t-input); font-weight: 400; line-height: 1.55;
-  color: color-mix(in srgb, var(--ink) 88%, transparent);
-  transition: color 280ms var(--ease-settle), text-shadow 280ms var(--ease-settle);
-}
+.waka-days-card .waka-list-lead.waka-days-words { flex: 1 1 320px; max-width: 720px; }
 /* Beside a picture the words have its height to fill. */
 .waka-days-card .waka-days-save--picture .waka-days-words { -webkit-line-clamp: 5; line-clamp: 5; }
 .waka-days-end { height: 1px; }
+/* The past chats wear the same thread on their own page, which has its own
+   gutter; a step of air between the search and the first day. */
+.waka-over--chats > .waka-days-thread { --days-gutter: 0px; margin-top: var(--sp-20); }
 
 /* "BACK" WHERE HOME'S BAR IS (founder, 2026-11-30: every page's bottom
    line sits exactly where home's entry bar sits). Home's bar is a 64px pill
@@ -9155,8 +9097,12 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   .waka-days-frame, .waka-days-frame--tall { width: 88px; height: 112px; border-radius: var(--sp-12); scroll-snap-align: start; }
   .waka-days-frame + .waka-days-frame { width: 70px; }
   .waka-days-frame--tall > .waka-days-photo > img { object-position: center; }
+  .waka-list-lead.waka-thread-words { font-size: var(--t-body); }
   .waka-days-card .waka-list-lead.waka-days-words,
-  .waka-days-card .waka-days-save--picture .waka-days-words { flex: none; max-width: none; font-size: var(--t-body); -webkit-line-clamp: 3; line-clamp: 3; }
+  .waka-days-card .waka-days-save--picture .waka-days-words { flex: none; max-width: none; -webkit-line-clamp: 3; line-clamp: 3; }
+  /* The chats' thread stands where the saves' does: 22px in from the window
+     (the page's own 16 and this). */
+  .waka-over--chats > .waka-days-thread { --days-gutter: var(--sp-6); }
 
 }
 @media (prefers-reduced-motion: reduce) {

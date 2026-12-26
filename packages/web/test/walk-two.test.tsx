@@ -21,6 +21,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { ArchiveDays } from "../src/components/ArchiveDays";
 import { ConversationsOverlay } from "../src/components/ConversationsOverlay";
 import { listConversations } from "../src/lib/api/conversations";
 
@@ -132,6 +133,48 @@ it("a past chat does not print Delete on every row; a pull or a hold shows one r
   expect(open).not.toHaveBeenCalled();
   await act(async () => rows[0]!.querySelector<HTMLButtonElement>(".waka-list-row")!.click());
   expect(open).toHaveBeenCalledWith("a");
+});
+
+/* ═══ ONE ROW (founder, 2026-12-26) ═══ "Every single text and design
+   component must earn its place ... consistent across entire experience."
+   A row of the past chats and a row of the saves sheet were two components
+   under two sets of rules; they are one day of one thread, and one card.
+   Measured in Chromium at 390x760 in both languages (docs/six-laws.md, Law
+   5, this date); held here by what each list renders and what the sheet
+   says once. */
+it("a past chat and a save are the same row in the same thread", async () => {
+  vi.mocked(listConversations).mockResolvedValue({ conversations: [
+    { id: "a", profileId: "p", revision: 1, updatedAt: new Date().toISOString(), preview: "First" },
+  ] } as never);
+  await act(async () => root.render(<ConversationsOverlay locale="en-US" profileId="p" title="Chats" onClose={() => undefined} onOpen={() => undefined} />));
+  await act(async () => undefined);
+  const shape = (within: Element) => {
+    const day = within.querySelector(".waka-days-thread > .waka-days-day, .waka-days-thread .waka-days-day")!;
+    expect(day, "no day of a thread").not.toBeNull();
+    return {
+      parts: [...day.children].map((part) => part.className.split(" ")[0]),
+      row: [...day.querySelector(".waka-days-saves > li > button")!.classList].filter((name) => /^waka-(list|thread)-row$/.test(name)),
+      words: [...day.querySelector(".waka-list-lead")!.classList].filter((name) => /^waka-(list-lead|thread-words)$/.test(name)),
+    };
+  };
+  const chats = shape(host);
+  await act(async () => root.render(<ArchiveDays locale="en-US" now={Date.now()} onOpen={() => undefined}
+    rows={[{ id: "s", preview: "A save", createdAt: Date.now(), attachments: [] } as never]} />));
+  const saves = shape(host);
+  expect(chats).toEqual(saves);
+  expect(chats).toEqual({ parts: ["waka-days-date", "waka-days-knot", "waka-days-saves"], row: ["waka-list-row", "waka-thread-row"], words: ["waka-list-lead", "waka-thread-words"] });
+
+  /* The card and its words are said once, for both, from the save card's tokens. */
+  const card = claims.match(/\n\.waka-list-row\.waka-thread-row \{([^}]*)\}/)?.[1] ?? "";
+  for (const said of ["padding: var(--save-card-pad)", "border-radius: var(--save-card-r)", "background: var(--save-card-fill)"]) expect(card).toContain(said);
+  expect(claims).toMatch(/\.waka-list-row\.waka-thread-row:is\(:hover, :focus-visible, :active\) \{ background: var\(--save-card-fill-lit\); \}/);
+  expect(claims).toMatch(/\n\.waka-list-lead\.waka-thread-words \{[^}]*line-clamp: 3;[^}]*line-height: 1\.55;/);
+  /* Neither list restates what the one row says. */
+  for (const own of [".waka-days-card .waka-list-row.waka-days-save", ".waka-days-card .waka-list-lead.waka-days-words", ".waka-rail-item > .waka-list-row"]) {
+    for (const rule of claims.matchAll(new RegExp(`${own.replace(/[.>]/g, "\\$&")}(?:,[^{]*)? \\{([^}]*)\\}`, "g"))) {
+      expect(rule[1], `${own} restates the row`).not.toMatch(/(?:^|[;\s])(?:padding|border-radius|background|font-size|line-height|color)\s*:/);
+    }
+  }
 });
 
 it("the catalogue has one English noun for what a person saved: an inspiration", async () => {

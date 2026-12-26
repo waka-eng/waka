@@ -593,7 +593,7 @@ a:focus-visible {
   white-space: nowrap;
 }
 /* THE TAB PAIR IS GONE (sign-in board, 2026-11-28): the door switches
-   faces with one sentence, `.waka-door-switch` in `door.css`. */
+   faces with one quiet line (`#login-switch`, dressed in `onboarding.css`). */
 
 /* ================= THE ACCOUNT SCREEN, IN THE WORLD'S VOICE =================
    The profile page grew rooms, memories and connections — three lists that
@@ -1017,9 +1017,9 @@ body .login-shell .login-form .field {
   margin-bottom: 0;
 }
 /* A SHORT WINDOW (a 1280x720 laptop, a phone in a browser with its bars
-   showing) still has "Create account" to fit. The door's own short-window
-   sizes are in `door.css` (it out-ranks this block); these still dress the
-   other `.login-shell` screens. The headline
+   showing) still has "Create account" to fit. Sign-in and sign-up stand on the one
+   skeleton now (`onboarding.css`); these still dress the other
+   `.login-shell` screens. The headline
    steps down to the reading size and the creature's light
    tucks in further, so the submit is on screen without scrolling. */
 @media (max-height: 800px) {
@@ -1055,8 +1055,8 @@ body .login-shell .field {
    name" at 12px; 35px tabs; and the Google note at 16px full ink, louder
    than the subtitle and every label. Now the gutter is the product's 16,
    labels are sentence case like Settings and the note is a quiet 12px line.
-   (The tabs went on 2026-11-28 for one switch; `door.css` dresses the door
-   itself.) */
+   (The tabs went on 2026-11-28 for one switch; the door itself is the one
+   skeleton in `onboarding.css`.) */
 body .login-shell {
   padding-inline: max(var(--sp-16), env(safe-area-inset-left)) max(var(--sp-16), env(safe-area-inset-right));
 }
