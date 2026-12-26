@@ -12,7 +12,7 @@ import { act } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
-import { mountWorld, dataMockFrom, apiMockFrom, openSavesSheet, chooseFromMenu, pressChatCorner, closeOverlay, keepBox, barShape, homeBarShape, pressDockRow, VIEWER_ID, type MountedWorld } from './helpers/render-home';
+import { mountWorld, dataMockFrom, apiMockFrom, openSavesSheet, chooseFromMenu, pressChatCorner, closeOverlay, keepBox, barShape, homeBarShape, pressDockRow, openWritingPage, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import { pressesAboveTheWords, pressesInTopRow } from './helpers/note-top-row';
 import { openNoteActions } from './helpers/note-actions';
 import { loadInspirations, loadInspiration, type InspirationDetail } from '../src/lib/data';
@@ -935,7 +935,7 @@ const typeInNote = async (words: string) => {
 
 it('makes a new note from Inspiration, and its Close goes home with the draft kept', async () => {
   world = await mountWorld(FACTS, {routerTools: <RouterTools/>}); await settle();
-  await act(async () => row('Save an inspiration').click()); await settle();
+  await openWritingPage(world.container); await settle();
   const field = world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text');
   expect(field, 'Inspiration did not open a new note').toBeTruthy();
   expect(new URLSearchParams(location.search).get('compose')).toBe('1');
@@ -958,16 +958,20 @@ it('makes a new note from Inspiration, and its Close goes home with the draft ke
   expect(open(), 'Close on a note went somewhere other than home').toBeNull();
   expect(world.container.querySelector('textarea.jar-composer-text'), 'the note is still up').toBeNull();
   expect(close(), 'home still offers a Close').toBeNull();
-  expect(homeBarShape(world.container), 'home is not back to the home bar').toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
+  /* THE DRAFT WAITS IN THE BAR (2026-12-26): the pill's field is the
+     notepad's own draft, so the words are there to go on with, and Save is
+     drawn beside them because there is something to save. */
+  expect(homeBarShape(world.container), 'home is not back to the home bar').toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Save', 'Chat']);
+  expect(world.container.querySelector<HTMLTextAreaElement>('.waka-home-bar-type textarea')?.value, 'the draft is not in the bar').toBe('half a thought');
 
-  await act(async () => row('Save an inspiration').click()); await settle();
+  await openWritingPage(world.container); await settle();
   expect(world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')?.value,
     'going home threw the draft away').toBe('half a thought');
 });
 
 it('leaves an empty note on "<" without asking', async () => {
   world = await mountWorld(FACTS, {routerTools: <RouterTools/>}); await settle();
-  await act(async () => row('Save an inspiration').click()); await settle();
+  await openWritingPage(world.container); await settle();
   expect(world.container.querySelector('.jar-note-actions-trigger, .jar-inspiration-composer .waka-surface-head button[aria-label="More"]'), 'the ⋯ is back in the notepad header').toBeNull();
   await act(async () => close()!.click()); await settle();
   expect(world.container.querySelector('.waka-note-ask'), 'an empty note asked before leaving').toBeNull();
@@ -980,18 +984,18 @@ it('leaves an empty note on "<" without asking', async () => {
    is held in `inspiration-composer.test.tsx`. */
 it('keeps the words on Later and on Escape, asking nothing', async () => {
   world = await mountWorld(FACTS, {routerTools: <RouterTools/>}); await settle();
-  await act(async () => row('Save an inspiration').click()); await settle();
+  await openWritingPage(world.container); await settle();
   await typeInNote('a line worth keeping');
   await leaveKeepingDraft();
   expect(world.container.querySelector('.waka-note-ask'), 'Later asked').toBeNull();
   expect(new URLSearchParams(location.search).get('compose')).toBeNull();
-  await act(async () => row('Save an inspiration').click()); await settle();
+  await openWritingPage(world.container); await settle();
   const field = world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')!;
   expect(field.value, 'Later lost the words').toBe('a line worth keeping');
   await act(async () => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))); await settle();
   expect(world.container.querySelector('.waka-note-ask'), 'Escape asked').toBeNull();
   expect(new URLSearchParams(location.search).get('compose'), 'Escape did not leave like Later').toBeNull();
-  await act(async () => row('Save an inspiration').click()); await settle();
+  await openWritingPage(world.container); await settle();
   expect(world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')?.value, 'Escape lost the words').toBe('a line worth keeping');
 });
 
@@ -1001,7 +1005,7 @@ it('keeps archive navigation outside the composer, and reaches chat history from
      Close, no rule. */
   expect(homeBarShape(world.container), 'Now\'s bar is not the home bar').toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
 
-  await act(async () => row('Save an inspiration').click()); await settle();
+  await openWritingPage(world.container); await settle();
   /* NOTHING IN THE CORNER (2026-10-15): the archive's door is the first
      word of the note's own bar, not a word beside its date. */
   expect(world.container.querySelector('.jar-note-see-all, .jar-note-lead'), 'the archive door is back in the note\'s corner').toBeNull();
@@ -1125,7 +1129,7 @@ it('gives a new note a labeled Save and separate Close, without archive navigati
   (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition = StubRecognition;
   try {
     world = await mountWorld(FACTS, {routerTools: <RouterTools/>}); await settle();
-    await act(async () => row('Save an inspiration').click()); await settle();
+    await openWritingPage(world.container); await settle();
     /* THE NOTE BAR (design E3): the words across the full width, and under
        them the mic, Add photo and Add file on the left and Save on the right.
        The way out is the labelled Close in the corner, apart from Save. */
@@ -1216,7 +1220,7 @@ it('shows only owned profiles when a signed-in account has no agents', async () 
    where it saves, and "...". The count of saves and its door are gone. */
 it('keeps the count of saves off a new note (founder: "i also dont like seeing 0 inspirations while im saving sth new")', async () => {
   world = await mountWorld(FACTS, {routerTools: <RouterTools/>}); await settle();
-  await act(async () => row('Save an inspiration').click()); await settle();
+  await openWritingPage(world.container); await settle();
   expect(world.container.querySelector('.jar-inspiration-composer'), 'the notepad did not open').toBeTruthy();
   expect(world.container.querySelector('button.waka-note-to-list'), 'the count door came back').toBeNull();
   expect(world.container.textContent, 'a count of saves is printed on the new note').not.toMatch(/\d+ inspirations?/);

@@ -23,6 +23,11 @@ import { prefersStillness, scriptEasing } from "../../lib/motion";
 
 /** How long the bubble takes to change size. */
 const RESIZE_MS = 300;
+/* ONE BUBBLE ACROSS PAGES. Each page before home mounts its own bubble in the
+   same place (`Skeleton.tsx`), so the size the last one had when it left is
+   remembered for a moment: the next one grows from it instead of cutting. */
+const HANDOVER_MS = 400;
+let left: { width: number; height: number; say: string; at: number } | null = null;
 
 
 export function SayBubble({ say, children, className = "", label }: {
@@ -38,7 +43,7 @@ export function SayBubble({ say, children, className = "", label }: {
     const node = box.current;
     if (!node) return;
     const now = node.getBoundingClientRect();
-    const before = was.current;
+    const before = was.current ?? (left && performance.now() - left.at < HANDOVER_MS ? left : null);
     was.current = { width: now.width, height: now.height, say };
     if (!before || before.say === say || !before.width || !now.width || prefersStillness() || typeof node.animate !== "function") return;
     node.animate(
@@ -46,6 +51,7 @@ export function SayBubble({ say, children, className = "", label }: {
       { duration: RESIZE_MS, easing: scriptEasing("settle") },
     );
   }, [say]);
+  useLayoutEffect(() => () => { if (was.current) left = { ...was.current, at: performance.now() }; }, []);
   return (
     <div ref={box} className={`jar-char-bubble-body onb-say ${className}`.trim()} aria-label={label}>
       <div key={say} className="onb-say-words">{children}</div>
