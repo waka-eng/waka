@@ -99,3 +99,20 @@ it('centres the bar at none: the Saves circle gives up its place', async () => {
   const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src/styles/claims.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   expect(css, 'the empty circle still holds its place').toMatch(/\.waka-home-bar-saves\[data-none\] \{ display: none; \}/);
 });
+
+/* NOTHING SAVED, NOTHING TO CHAT ABOUT (founder, 2026-12-26: "Every single
+   text and design component must earn its place"). This REPLACES, in part,
+   the 2026-12-15 ruling pinned above ("make … the bottom bar centered with
+   what's already there": the pill and Chat centred as one group): the pill
+   is now what is there, alone, on the creature's line, where it stands in
+   every other state. */
+it('draws no round Chat at none either: the pill stands alone on the centre line', async () => {
+  world = await mountWorld(FACTS);
+  await arrive();
+  const chat = world.container.querySelector<HTMLButtonElement>('.waka-home-bar-chat')!;
+  expect(chat.hasAttribute('data-nothing'), 'Chat is drawn with nothing to chat about').toBe(true);
+  expect(chat.disabled).toBe(true);
+  expect(chat.getAttribute('aria-hidden')).toBe('true');
+  /* the field that takes a question is still there */
+  expect(world.container.querySelector('.waka-home-bar-pill textarea')).not.toBeNull();
+});
