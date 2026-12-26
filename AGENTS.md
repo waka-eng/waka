@@ -2,8 +2,8 @@
 
 ## What WAKA is for
 
-End the geography of ambition. Where you were born should not decide
-what you dare to want, or who you build it with.
+Make ambition portable. Where you spend time shapes what you dare to want.
+You shouldn't have to stay there to keep it.
 
 The test for any piece of work: does this help someone find their group
 without having to move for it? If not, it belongs under "After this

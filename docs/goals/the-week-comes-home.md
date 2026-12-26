@@ -1359,3 +1359,6 @@ Two founder messages: nothing follows a save, and the top of mind must be a reas
 
 **Not shown yet:** that any of this feels like a wow. The week's reading and the evening line have never been written by the live model, and no student has answered one. How close is "close" is a first guess, not set on real saves. The offer will bring more readings than an unmentioned button did, so the cost of a week goes up by up to one reading a student a day; the per-account limit still holds.
 
+### 2026-12-26 — the mission's wording
+
+The founder revised the mission's wording in `AGENTS.md` and `GOAL.md` to "Make ambition portable. Where you spend time shapes what you dare to want. You shouldn't have to stay there to keep it.", because place does matter; the claim is that it need not be permanent. The test and the measure are unchanged.
