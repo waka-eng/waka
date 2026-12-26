@@ -228,9 +228,16 @@ it('speaks its own line when the weather does not come back', async () => {
 
   await act(async () => { press()!.click(); });
   await world.step(0);
-  /* Before the grace period, nothing — the product still prefers the real
-     answer and will wait a moment for it. */
-  expect(speech(), 'the tap should immediately offer a conversation').toBe('Want to chat about what’s on your mind?');
+  /* Before the grace period, nothing: the product still prefers the real
+     answer and will wait a moment for it. REPLACED 2026-12-26 (founder law,
+     "the world never moves unless the user moved it"): this used to expect
+     the line's resting question at once ("Want to chat about what's on your
+     mind?"), which the answer then replaced under the person's eyes, one
+     press and two sentences. The line is held until its words are known and
+     said once (`activityHeld` in Home; `test/activity-line-once.test.tsx`).
+     The ruling this test is for stands: a press is always answered, within
+     the grace. */
+  expect(speech(), 'the line was drawn before its words were known').toBeNull();
 
   await act(async () => { await vi.advanceTimersByTimeAsync(400); });
   await settle();

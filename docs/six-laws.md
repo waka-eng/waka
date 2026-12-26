@@ -394,6 +394,33 @@ sentence under "Welcome." saying what WAKA is, went with the frame that
 held them (see Law 5). **A second line has to say a second thing.** Held by
 `test/walk-three.test.tsx` and `test/empty-home-asks.test.tsx`.
 
+2026-12-26, home at rest, *"Every single text and design component must earn its place so we strip out anything not absolutely necessary."* and
+*"also this current top of mind feels so complex and not wow"*: the top of
+mind's bubble stood about nine lines tall, because each of the saves under
+the sentence took three lines of its own. A save is there to be recognised,
+not read again; the person wrote it. **Each save clamps to two lines with an
+ellipsis, the same clamp in both languages, and a tile is as tall as its two
+lines** (measured at 390x760: the bubble 226px, now 206px; a tile 72px, now
+52px). *"Fading never deletes"*: a press on the bubble shows every save
+whole, one under the other (`WholeLine`), and a press on a save still opens
+it, there and in the bubble. What the saves are and their order did not
+change. The same for an early guess (Law 7). **This replaces "the words on up
+to three lines" of the entry above, same day.** And the same bar on the bar:
+with nothing saved the round Chat had nothing to chat about, so it is not
+drawn in that state (nor while the count is unknown, the Saves circle's own
+rule); the pill stands alone on the centre line, where it stands between the
+two circles in every other state (see Law 6). A question typed in the pill
+still starts a chat, and that chat's "Past chats" still reaches an earlier
+one. **This replaces, in part, "make … the bottom bar centered with what's
+already there" (2026-12-15), which centred the pill and Chat as a pair, and
+narrows "the round Chat stays" (2026-12-26, `HomeBar`) to homes with a
+save.** Held by `test/reading-bubble-text.test.tsx`,
+`test/home-bar-types.test.tsx` and `test/empty-home-asks.test.tsx`. **Where
+else to look:** a person with nothing saved and an earlier chat reaches it
+only by asking a question in the bar and then "Past chats"; home does not
+read the list of chats at rest, so it cannot know to draw the circle for
+them.
+
 2026-12-26, the whole-flow walk (the day's eight pieces pictured together for
 the first time), *"Every single text and design component must earn its place so we strip out anything not absolutely necessary. Placement should also optimize for simplicity and beauty and consistent across entire experience."*: waiting still spoke in three places after the
 ruling that waiting is three lights. Arriving printed the spaced-out word
@@ -801,6 +828,50 @@ own height. It is on the skeleton, at home's place (centre 380 at 390x760),
 and its pebble is where sign-in keeps its own. This closes "the sign-up
 form is the older page" in the entry above.
 
+2026-12-26, home at rest, *"the world never moves unless the user moved
+it"*: three places where a line was drawn before its words were known, so
+the words changed under the person's eyes with no press. **The cause each
+time was data arriving after first paint, and the fix each time is to hold
+the line until it is known, never to draw a stand-in.**
+(1) The creature's second ("activity") line. Its words come from a request;
+the press drew the line's resting question ("Want to chat about what's on
+your mind?") and the answer replaced it (measured at 390x760 with the answer
+60ms away: the question at +639ms, "You saved two thoughts today." at
++706ms). The line is held for that press (`activityHeld`), the request is
+made at the press and not after the old line has dissolved, and the line
+wells up once in its final words; a request that does not answer is given
+the grace it always had (220ms) and the creature then says its own line,
+which a late answer never replaces. The bubble stands outside the flow, so
+nothing shifts when it arrives. *"sometimes clicking on the character
+doesn't do anything for a while. It feels stuck"* stands: a press is always
+answered within the grace. **Replaced:** that the resting question is drawn
+at once while the answer is out (`test/speech-on-switch.test.tsx`, updated).
+(2) The first line, with saves and no top of mind: "Nothing to say yet…"
+stood for 76ms and was replaced by the early guess, or by the day one ask
+(measured; 430ms with the read 400ms away). It waits for the first read of
+the guess, as it already waited for the reading itself, and its dots come
+with it; a read that has not answered in 3s gives the line back.
+(3) The bar. With nothing saved the pill stood 36px left of centre beside
+Chat (66 to 252 of 390), and jumped to the centre (102 to 288) when the
+first save brought the Saves circle in. With no round Chat at none (Law 4)
+the pill is at 102 to 288 in every state, from first paint, and the first
+save moves nothing: the two circles come in around it.
+And the press that *"should reveal whole thing"* (2026-12-26) had never
+shown anything by touch: the whole was opened at the finger's lift, the
+browser then sent the tap's click, it landed on the whole, and "a press
+anywhere puts it back" put it back at once. It also drew with no fill (it
+stands outside `.jar`, where `--jar-deep` is not named) and ran off both
+ends of the screen when long. It opens on the click, has the bubble's fill,
+and is never taller than the screen. Held by
+`test/activity-line-once.test.tsx` (every text the bubble shows after a
+press is recorded, and a second text fails), `test/hunch-bubble.test.tsx`
+and `test/reading-bubble-text.test.tsx`. **Where else to look:** any line
+whose words come from a request and that has a default to show meanwhile;
+"it should return to top of mind after a few sec" (2026-11-09) still takes
+a pressed line away after six seconds with no press, a ruling left
+standing; the reply to a save (`keptReaction`) arrives after "Saved" by
+design.
+
 2026-12-26, the whole journey walked on the API
 (`packages/api/src/lib/whole-pipeline.db.test.ts`), *"the world never moves
 unless the user moved it"*: the same law, off the screen. The line on the
@@ -907,6 +978,14 @@ another face; it is answered at `body` now (Law 5). And "it should wear the
 glasses" for the first ask (2026-12-15) reused the review's call and took
 the review's rise with it (Law 6). **When a fix is applied to each place
 that shows the fault, look for the one place that causes it.**
+
+2026-12-26, home at rest. The two-line clamp and the press that shows a save
+whole were asked for on the top of mind; an early guess stands the same
+saves under its sentence, so it has both (`WholeLine` is one surface for the
+two). And "the second line changes its words without a press" was reported
+on one line; the first line did the same thing for the same reason, and so
+did the bar (Law 6). **A fault reported on one line is looked for on every
+line that gets its words the same way.**
 
 ---
 
