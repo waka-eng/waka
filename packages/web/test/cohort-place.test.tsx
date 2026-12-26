@@ -42,6 +42,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   readPodStanding: async () => net.pod,
   sayYesToPod: async (_id: string, city: string | null) => { net.yes.push(city); net.pod = { ...net.pod, optedIn: true, city }; return net.pod; },
   sayNoToPod: async () => { net.no += 1; },
+  setPodMet: async (_g: string, met: boolean) => { net.pod = { ...net.pod, pod: { ...net.pod.pod!, met } }; return net.pod; },
   answerPodStep: async (_g: string, answer: 'done' | 'not_for_me') => {
     net.stepAnswers.push(answer);
     net.pod = { ...net.pod, pod: { ...net.pod.pod!, step: { ...net.pod.pod!.step!, answer } } };
@@ -199,6 +200,18 @@ it('the pod\'s step: one thing to make together, and the pod\'s Done / Not for u
   await click(host.querySelector('[data-act="step-not-for-us"]'));
   expect(net.stepAnswers).toEqual(['done', 'not_for_me']);
   expect(host.querySelector('[data-act="step-done"]')?.getAttribute('aria-pressed')).toBe('false');
+});
+
+it('we met today: one press for the pod, lit; pressed again it is taken back', async () => {
+  net.pod = { optedIn: true, city: null, pod: { line: null, step: null, members: [{ profileId: 'p-a', name: '지민 Jimin', hue: 10, me: true }] } };
+  await open();
+  const met = () => host.querySelector('[data-act="pod-met"]');
+  expect(met()?.textContent).toBe('오늘 만났어요');
+  expect(met()?.getAttribute('aria-pressed')).toBe('false');
+  await click(met());
+  expect(met()?.getAttribute('aria-pressed')).toBe('true');
+  await click(met());
+  expect(met()?.getAttribute('aria-pressed')).toBe('false');
 });
 
 it('a pod without a step shows none', async () => {
