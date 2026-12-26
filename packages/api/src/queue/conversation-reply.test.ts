@@ -1,7 +1,7 @@
 /** WHAT THIS MOCKS, AND WHY (gate G6): nothing. The production prompt,
  * schema and parser run against synthetic memories and responses. */
 import {expect,it} from 'vitest';
-import {buildConversationReplyRequest,parseConversationReply} from './gemini.js';
+import {buildConversationReplyRequest,parseConversationReply,replyLanguageLine} from './gemini.js';
 import type {ConversationReplyInput} from '../lib/model-provider.js';
 const input:ConversationReplyInput={preferredLocale:'en-US',history:[{role:'user',content:'I disagree with the old plan. What else could I try?'}],sources:[{kind:'principle',text:'Leave room to reconsider a plan.',state:'contested',supportCurrent:false,truncated:false}]};
 it('fences untrusted memories, preserves standing and bounds the output',()=>{
@@ -75,4 +75,13 @@ it('asks for a follow-up question while little is saved, and not once memory can
   const source=input.sources[0]!;
   const rich=buildConversationReplyRequest({...input,history:[{role:'user',content:'Life is great.'}],sources:[source,source,source]}).contents[0].parts[0].text;
   expect(rich).not.toContain('Little saved memory is available');
+});
+
+/* Founder's phone, 2026-12-26: "hi" was answered in Korean. */
+it('says the language of the latest message last, after the locale and the sources',()=>{
+  const text=(content:string)=>buildConversationReplyRequest({...input,preferredLocale:'ko-KR',history:[{role:'user',content}]}).contents[0].parts[0].text;
+  expect(text('hi').trimEnd().endsWith(replyLanguageLine('hi')[0]!)).toBe(true);
+  expect(replyLanguageLine('hi')[0]).toContain('not in Korean');
+  expect(replyLanguageLine('안녕 hi')[0]).toContain('is in Korean');
+  expect(replyLanguageLine('👍 ?')).toEqual([]);
 });

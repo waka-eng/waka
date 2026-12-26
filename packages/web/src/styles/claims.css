@@ -7663,6 +7663,11 @@ button.waka-became-save--here::after { content: none; }
 @media (max-height: 500px) {
   .jar-char-bubble--reading .waka-reading-preview .jar-char-bubble-reading { max-height: 30dvh; }
 }
+/* Pressed, the whole line: the same bubble, as tall as its words. */
+.waka-reading-whole { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; padding: calc(var(--sp-24) + env(safe-area-inset-top)) var(--sp-24) var(--sp-24); background: color-mix(in srgb, var(--bg) 72%, transparent); animation: waka-soft-in var(--dur-fade) var(--ease-settle) backwards; }
+.waka-reading-whole > .waka-reading-whole-bubble { position: relative; box-sizing: border-box; display: flex; flex-direction: column; width: min(24rem, 100%); max-height: 100%; }
+.waka-reading-whole-words { margin: 0; min-height: 0; padding: var(--sp-24) var(--sp-24) var(--sp-18); overflow-y: auto; overscroll-behavior: contain; outline: none; color: var(--waka-on-light); font-family: var(--waka-face); font-size: var(--bubble-text); text-align: center; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .waka-reading-whole { animation: none; } }
 /* The read in full is a page now (2026-11-12); this only holds it. */
 .waka-reading-sheet { position: fixed; inset: 0; z-index: 120; display: grid; place-items: stretch; padding: 0; background: none; }
 .waka-reading-full { display: flex; flex-direction: column; width: min(36rem, 100%); max-height: 100%; overflow: hidden; padding: var(--sp-24); border: 1px solid var(--line); border-radius: var(--sp-24); background: var(--paper); color: var(--ink); font-family: var(--waka-face); }

@@ -936,8 +936,9 @@ it('opens with the home bubble\'s question and keeps it above the first answer',
   const opener='Want to chat about what’s on your mind?';
   stored.opening={provenance:'application',available:true,ask:opener,binding:{version:1,locale:'en-US',kind:'prompt',key:'worldCompanionChatPrompt',hash:'0'.repeat(64)}};
   await act(async()=>root.render(<ConversationPanel scope={scope} id={id} locale="en-US" onChoose={choose} opener={{ask:opener}}/>));
-  /* Empty, it is the creature's own bubble, in the middle (2026-11-30). */
-  expect(host.querySelector('.chat-creature[data-empty] .chat-creature-says')?.textContent).toBe(opener);
+  /* It is WAKA's first turn at once, whole, where turns are read (2026-12-26). */
+  expect(host.querySelector('.chat-creature-says')).toBeNull();
+  expect(host.querySelector('.chat-message[data-role="assistant"] .chat-bubble')?.textContent).toBe(opener);
   expect(host.textContent).not.toContain('WAKA answers from what you saved.');
   await type('The move, mostly');await click('Send');
   const turns=[...host.querySelectorAll('.chat-message')];
@@ -1010,8 +1011,8 @@ it('stands the creature in the middle asking, and settles it at the top once som
 });
 
 /* On a phone the words keep their room: voice and send share one place,
-   and File waits in a small More. */
-it('puts the mic in the send arrow\'s place on a phone until there are words, and File in a small More',async()=>{
+   and one plus takes photos and files. */
+it('puts the mic in the send arrow\'s place on a phone until there are words, and one plus for photos and files',async()=>{
   class StubRecognition{start():void{}stop():void{}abort():void{}}
   (window as unknown as {SpeechRecognition?:unknown}).SpeechRecognition=StubRecognition;
   const wide=window.matchMedia;
@@ -1024,18 +1025,13 @@ it('puts the mic in the send arrow\'s place on a phone until there are words, an
     await type('Words');
     expect(pill().querySelector('.chat-send')?.getAttribute('aria-label')).toBe('Send');
     expect(pill().querySelector('.chat-dictate'),'the mic stayed beside the arrow').toBeNull();
-    const more=pill().querySelector<HTMLButtonElement>('.chat-more > button')!;
-    expect(more.getAttribute('aria-label')).toBe('More');
-    await act(async()=>more.click());
-    expect([...host.querySelectorAll('.chat-more-menu [role="menuitem"]')].map(node=>node.textContent)).toEqual(['Add file']);
-    /* Pressing the item does not take focus first, so the menu is still
-       there for its click (review). */
-    const down=new MouseEvent('mousedown',{bubbles:true,cancelable:true});
-    host.querySelector('.chat-more-menu [role="menuitem"]')!.dispatchEvent(down);
-    expect(down.defaultPrevented,'the item\'s press moved focus before its click').toBe(true);
-    expect(host.querySelector('.chat-more-menu'),'the menu closed before its item was clicked').toBeTruthy();
-    await act(async()=>host.querySelector('.chat-more-menu')!.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));
-    expect(host.querySelector('.chat-more-menu'),'Escape did not close the menu').toBeNull();
+    /* One press for photos, the camera and files: a phone's own chooser has them. */
+    const attach=[...pill().querySelectorAll<HTMLButtonElement>('.waka-note-bar-tools button')];
+    expect(attach.map(node=>node.getAttribute('aria-label'))).toEqual(['Add a photo or file']);
+    const input=pill().querySelector<HTMLInputElement>('input[type="file"]')!,opened=vi.spyOn(input,'click').mockImplementation(()=>undefined);
+    await act(async()=>attach[0]!.click());
+    expect(opened).toHaveBeenCalledOnce();
+    expect(input.accept).toContain('image/jpeg');expect(input.accept).toContain('application/pdf');
   }finally{
     Object.defineProperty(window,'matchMedia',{configurable:true,value:wide});
     delete (window as unknown as {SpeechRecognition?:unknown}).SpeechRecognition;

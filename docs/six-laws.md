@@ -420,7 +420,13 @@ line landed with nobody told. What was made for the person has to stand where
 they are, when it is made. And ONE of it: the first version stood the line,
 two saves, a question and its answers together (*"is this clean and simple and
 abstracted design? really?"*), which is Law 4 broken to keep this one. Pick
-the one that matters most now; the rest waits. Where else: anything written by a job, with no
+the one that matters most now; the rest waits. The same day, of the chat and
+home on their phone: *"i feel like we're not simplifying and making it the most
+frictionless experience possible enough"*, *"chat experience kinda ugly"*,
+*"this current top of mind feels so complex and not wow"*. Fixed there: one
+plus instead of Photos and a "···"; no minute under every turn; a line opened
+in chat is a first turn, not a bubble cut by the top of the screen; the lead
+reading is one or two sentences. Where else: anything written by a job, with no
 surface that says it came.
 
 ---
