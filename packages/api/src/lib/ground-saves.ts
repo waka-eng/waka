@@ -47,7 +47,11 @@ import type { getDb } from "./db.js";
 export const GROUND_SAVES_MAX = 3;
 /** One save is not a collision. */
 export const GROUND_SAVES_MIN = 2;
-export const GROUND_SAVES_SITTING_MS = 30 * 60_000;
+/* Lives in a leaf module so `lead-collision.ts` can read it without importing
+   this file, which reaches the signals route (an import cycle left that
+   route unmounted in tests). */
+export { GROUND_SAVES_SITTING_MS } from './signal-derivation-thresholds.js';
+import { GROUND_SAVES_SITTING_MS } from './signal-derivation-thresholds.js';
 
 export interface GroundSave {
   inspirationId: string;

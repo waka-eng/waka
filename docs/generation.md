@@ -2166,6 +2166,7 @@ The authoritative values. Machine-checked against code — see
 | `COLLISION_MIN_COSINE` | 0.6 | Below this two saves are not close in meaning (the related-save floor) |
 | `COLLISION_MAX_COSINE` | 0.86 | At or above this two saves say the same thing (the signal-match bar) |
 | `COLLISION_HOLD_MAX_DAYS` | 7 | Longest the gate may hold a standing reading; past it a run with no pair writes as before |
+| `GROUND_SAVES_SITTING_MS` | 1800000 | Two saves closer in time than this (30 minutes) are one sitting: never both under one line, never a lead pair |
 | `COLLISION_RECENT_LEADS` | 3 | The person's last leads that count as already said |
 | `COLLISION_SAVE_CHARS` | 800 | Characters of each chosen save the lead writer reads |
 | `COLLISION_SAME_SIGNAL_WEIGHT` | 0.6 | Score share of a pair behind one signal, against a pair behind two |

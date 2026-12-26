@@ -49,8 +49,7 @@ import { DISTANT_MIN_DAYS } from './distant-pairs.js';
 import { cosineSimilarity } from '../scoring/vector.js';
 import type { EmbeddingIndexPolicy } from './embedding-policy.js';
 import { embeddingInSpace, readableEmbeddingSpace } from './embedding-provider.js';
-import { GROUND_SAVES_SITTING_MS } from './ground-saves.js';
-import { RELATED_INSPIRATION_MIN_COSINE, SIGNAL_MATCH_MIN_COSINE } from './signal-derivation-thresholds.js';
+import { GROUND_SAVES_SITTING_MS, RELATED_INSPIRATION_MIN_COSINE, SIGNAL_MATCH_MIN_COSINE } from './signal-derivation-thresholds.js';
 import { readingWords, sameStem } from './top-of-mind-quality.js';
 
 type Db = Pick<ReturnType<typeof getDb>, 'select'>;
