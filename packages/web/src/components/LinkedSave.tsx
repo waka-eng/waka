@@ -15,7 +15,7 @@
  * eyes, which is why this is the one thing shown.
  *
  * `LookingSaves` is the same rows while WAKA is still looking: the earlier
- * saves it is going through, dim, one at a time, so the three lights say
+ * saves it is going through, dim, one at a time and once (no loop), so the three lights say
  * what they are doing without a sentence (founder, the same day: "the light
  * should make clear what its trying to do"). Motion explains: with reduced
  * motion there are the lights only. It ends in one of those saves, lit.
@@ -82,10 +82,12 @@ export function LinkedSave(props: Card): JSX.Element {
 }
 
 export function LookingSaves({ saves, locale }: { saves: readonly CloseSave[]; locale: SupportedLocale }): JSX.Element {
+  /* Each passes once, the farthest first; the nearest comes last and stays. */
+  const shown = Math.min(saves.length, 3);
   return (
-    <span className="waka-looking-saves" data-looking={saves.length} aria-hidden="true">
-      {saves.slice(0, 3).map((save, at) => (
-        <span key={save.id} className="waka-list-row waka-linked-save waka-looking-save" style={{ animationDelay: `${at * 1.2}s` }}><Row save={save} locale={locale} /></span>
+    <span className="waka-looking-saves" aria-hidden="true">
+      {saves.slice(0, shown).map((save, at) => (
+        <span key={save.id} className="waka-list-row waka-linked-save waka-looking-save" style={{ animationDelay: `${(at ? shown - 1 - at : shown - 1) * 1.1}s` }}><Row save={save} locale={locale} /></span>
       ))}
     </span>
   );
