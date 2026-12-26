@@ -33,7 +33,15 @@ async function fixture() {
 async function context(profileId: string) {
   let seen: TopOfMindRecentFeedback[] = [];
   await refreshTopOfMindForProfile({ profileId, reason: 'manual' }, { db: t.db as never,
-    modelProvider: { reviewTopOfMind: approveReadingReview, synthesizeTopOfMind: async (input: TopOfMindSynthesisInput) => { seen = input.recentFeedback; return { entries: [] }; } } as unknown as ModelProvider });
+    modelProvider: { reviewTopOfMind: approveReadingReview, synthesizeTopOfMind: async (input: TopOfMindSynthesisInput) => {
+      /* Since 2026-12-26 a correction of a top-of-mind line travels to the
+         writer as a before and after pair (`input.answers`, person-answers.ts)
+         and is not repeated among the general verdicts. Both places are read
+         here, so every case below holds for wherever the words would go. */
+      seen = [...input.recentFeedback, ...(input.answers?.corrections ?? []).map(pair =>
+        ({ target: 'entry' as const, about: pair.before, value: 'partly' as const, correction: pair.after })),
+        ...(input.answers?.refused ?? []).map(line => ({ target: 'entry' as const, about: line, value: 'not_true' as const, correction: null }))];
+      return { entries: [] }; } } as unknown as ModelProvider });
   return seen;
 }
 
