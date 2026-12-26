@@ -1,0 +1,113 @@
+/**
+ * ═══ THE SAVES A TOP-OF-MIND ENTRY RESTS ON (founder, 2026-12-26) ═════════
+ *
+ * "this current top of mind feels so complex and not wow". The sentence was
+ * carrying everything in words, so it read like the summary of a post. The
+ * ruling: one short sentence, and under it the two or three of the person's
+ * OWN saves it rests on, shown as saves. They see their saves collide and
+ * judge with their own eyes.
+ *
+ * Chosen here, in code, each time the reading is served. No model call, no
+ * stored column: the grounds are whatever evidence stands NOW under the
+ * signals the entry cites, so a deleted or hidden save leaves the moment it
+ * goes. The evidence is read through `loadProfileSignalEvidence`, the same
+ * profile-scoped read a signal's own page uses.
+ *
+ * The rules, in the order they apply:
+ *   - only evidence that currently stands (never a deleted or hidden save);
+ *   - a save from EACH cited signal before a second from any one of them:
+ *     two saves behind different signals are the collision;
+ *   - within a signal, a save with the person's own quoted words first,
+ *     then the one farthest in time from the saves already chosen (a
+ *     collision across months says more than one inside a week), then the
+ *     newest;
+ *   - never two saves made within the same half hour (one sitting told
+ *     twice is one moment, as `WEEK_RETURN_GAP_MS` says of the week card);
+ *   - at most three; fewer than two is none, and the sentence stands alone.
+ */
+import type { AttachmentSummaryEntry } from "../routes/inspirations-serialization.js";
+import { loadAttachmentSummaries } from "../routes/inspirations-serialization.js";
+import { loadProfileSignalEvidence, type SignalEvidenceItem } from "../routes/signals.js";
+import type { getDb } from "./db.js";
+
+export const GROUND_SAVES_MAX = 3;
+/** One save is not a collision. */
+export const GROUND_SAVES_MIN = 2;
+export const GROUND_SAVES_SITTING_MS = 30 * 60_000;
+
+export interface GroundSave {
+  inspirationId: string;
+  /** A bounded excerpt of the save's own text; empty for a wordless save. */
+  preview: string;
+  /** The person's own words the signal quoted from this save, when it did. */
+  quote: string | null;
+  /** Pictures and links, as a saves-list row carries them. */
+  attachments: AttachmentSummaryEntry[];
+  savedAt: string;
+}
+
+type Candidate = Pick<SignalEvidenceItem, "inspirationId" | "preview" | "quote" | "createdAt">;
+
+/** The person's own words only: a line lifted from a link's page or read
+    off a picture is not something they said. */
+function ownQuote(item: SignalEvidenceItem): string | null {
+  return item.quoteSource === "own" ? item.quote : null;
+}
+
+/**
+ * Pure choice: `bySignal` holds each cited signal's standing evidence, and
+ * `citedSignalIds` gives the order the entry cites them in. The result is in
+ * the order chosen, which depends only on its inputs.
+ */
+export function chooseGroundSaves(citedSignalIds: readonly string[], bySignal: ReadonlyMap<string, readonly Candidate[]>): Candidate[] {
+  const queues = [...new Set(citedSignalIds)].map((id) => [...(bySignal.get(id) ?? [])]);
+  const chosen: Candidate[] = [];
+  const at = (candidate: Candidate) => Date.parse(candidate.createdAt);
+  /** How far in time a save stands from the nearest one already chosen. */
+  const apart = (candidate: Candidate) => chosen.length ? Math.min(...chosen.map((held) => Math.abs(at(held) - at(candidate)))) : 0;
+  const fits = (candidate: Candidate) => chosen.every((held) => held.inspirationId !== candidate.inspirationId) && (!chosen.length || apart(candidate) >= GROUND_SAVES_SITTING_MS);
+  let took = true;
+  while (took && chosen.length < GROUND_SAVES_MAX) {
+    took = false;
+    for (const queue of queues) {
+      if (chosen.length >= GROUND_SAVES_MAX) break;
+      /* quoted first; then the one farthest in time from what is already
+         chosen (months apart is the stronger collision); then the newest */
+      const next = queue.filter(fits).sort((a, b) => Number(Boolean(b.quote)) - Number(Boolean(a.quote))
+        || apart(b) - apart(a) || at(b) - at(a) || a.inspirationId.localeCompare(b.inspirationId))[0];
+      if (!next) continue;
+      queue.splice(queue.indexOf(next), 1);
+      chosen.push(next);
+      took = true;
+    }
+  }
+  return chosen.length >= GROUND_SAVES_MIN ? chosen : [];
+}
+
+/** Ground saves for each entry, keyed by entry id. One evidence read and one
+    attachment read for the whole reading. */
+export async function loadGroundSaves(
+  db: Pick<ReturnType<typeof getDb>, "select">,
+  profileId: string,
+  entries: ReadonlyArray<{ id: string; signalIds: readonly string[] }>,
+): Promise<Map<string, GroundSave[]>> {
+  const result = new Map<string, GroundSave[]>();
+  const signalIds = [...new Set(entries.flatMap((entry) => entry.signalIds))];
+  if (signalIds.length === 0) return result;
+  const evidence = await loadProfileSignalEvidence(db, { profileId, signalIds });
+  const standing = new Map([...evidence].map(([id, items]) => [id, items.filter((item) => item.current)
+    .map((item) => ({ inspirationId: item.inspirationId, preview: item.preview, quote: ownQuote(item), createdAt: item.createdAt }))]));
+  const chosenByEntry = entries.map((entry) => ({ id: entry.id, chosen: chooseGroundSaves(entry.signalIds, standing) }));
+  const attachments = await loadAttachmentSummaries(db, profileId,
+    [...new Set(chosenByEntry.flatMap((entry) => entry.chosen.map((save) => save.inspirationId)))]);
+  for (const entry of chosenByEntry) {
+    result.set(entry.id, entry.chosen.map((save) => ({
+      inspirationId: save.inspirationId,
+      preview: save.preview,
+      quote: save.quote,
+      attachments: attachments.get(save.inspirationId) ?? [],
+      savedAt: save.createdAt,
+    })));
+  }
+  return result;
+}

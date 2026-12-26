@@ -152,6 +152,41 @@ the next screen put Terms. Every `:hover` now lives in `@media (hover: hover)`
 focus-visible outside it. **Where else to look:** any `:hover` outside such a
 query, above all on a control that a screen change can slide under a finger.
 
+2026-12-26, *"this current top of mind feels so complex and not wow"* and
+*"idk why we're having such a hard time making wow-inducing top of minds"*:
+the lead sentence had to carry every save in words, so it read like the
+summary of a post. The person already has the saves; printing them again as
+prose is this law. **The decision: the lead is ONE short sentence, and
+directly under it stand the two or three of the person's OWN saves it rests
+on, shown as saves** (their own words, or the picture), side by side, each
+opened by a press. They see their saves collide and judge with their own
+eyes. **This REPLACES the 2026-11-12 ruling that the bubble holds the whole
+reading** (*"on your mind lately should never be cut off like this"*): there
+is no longer a whole reading for the bubble to hold in words. A reading
+written before this is still long; it is clamped with its foot faded and a
+press shows all of it, until its next rewrite. It also replaces the "one or
+two sentences" asked of the writer earlier the same day (Law 10's entry),
+and the "From your inspirations" act of 2026-11-26, which the cards now say
+by standing there. The server picks the saves each time the reading is
+served (`packages/api/src/lib/ground-saves.ts`: a save from each cited
+signal first, never two from one half hour, none when fewer than two
+stand); the writer is asked for about 18 words, or 40 characters in Korean,
+naming the pull between the saves and retelling none.
+
+Two rulings the same day ride with it. **"An early guess"**: before there is
+a top of mind the hunch keeps speaking, in the same shape (one sentence over
+the one or two saves it names), under one quiet label saying it is a first
+guess. This puts back one of the eyebrows stripped on 2026-11-12 (*"strip
+all unnecessary descriptive text"*), on purpose: a guess that does not say
+it is one reads as a verdict. **"A soft glow, once"** (Law 6): a new line is
+never swapped in under the reader. It is held until home is left and come
+back to, then it is simply there, and its bubble glows once, the first time
+that wording is seen (`packages/web/src/lib/held-lead.ts`). No badge, no
+word; nothing plays under reduced motion.
+
+**Where else to look:** a principle and its saves; the weekly card (it still
+prints the line alone, by design, and its saves stay ids); any sentence
+WAKA says about the person that retells something they can be shown instead.
 2026-12-26, *"I took screenshots of all the things that look 'off'"* and
 *"The experience just isnt too great imo"* (the first-run pages): the first
 page stacked seven things and spoke in two voices, a bubble saying hello and a

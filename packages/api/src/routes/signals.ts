@@ -22,7 +22,7 @@
 
 import { safeErrorDiagnostic } from '../lib/error-diagnostics.js';
 import { recordConsultation } from "../lib/consultations.js";
-import { and, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 
 import { buildLikePattern } from "./inspirations-recall.js";
 import { Hono, type MiddlewareHandler } from "hono";
@@ -625,6 +625,80 @@ export async function listClaimsToAskAgain(
   });
 }
 
+/**
+ * THE EVIDENCE UNDER A PROFILE'S SIGNALS, AS THE OWNER MAY READ IT. One read
+ * path for every surface that shows the saves behind a statement: a signal's
+ * own page (`getProfileSignal`) and the saves a top-of-mind entry rests on
+ * (`lib/ground-saves.ts`, 2026-12-26). Scoped twice: the signal is this
+ * profile's, and the evidence row is owned by this profile, so another
+ * profile's save can never ride along. Newest save first per signal.
+ */
+export async function loadProfileSignalEvidence(
+  db: Pick<WakaDb, "select">,
+  input: { profileId: string; signalIds: string[] },
+): Promise<Map<string, SignalEvidenceItem[]>> {
+  const bySignal = new Map<string, SignalEvidenceItem[]>();
+  if (input.signalIds.length === 0) return bySignal;
+  const evidenceRows = await db
+    .select({
+      signalId: signalEvidence.signalId,
+      inspirationId: signalEvidence.inspirationId,
+      reason: signalEvidence.reason,
+      quote: signalEvidence.quote,
+      quoteSource: signalEvidence.quoteSource,
+      quoteReflectionId: signalEvidence.quoteReflectionId,
+      material: signalEvidence.material,
+      current: evidenceSupportCurrent(),
+      /* dated by the CAPTURE that witnesses it (dev, PR #266): evidence is
+         as old as the memory, not as the pass that noticed it */
+      createdAt: inspirations.createdAt,
+      text: inspirations.text,
+    })
+    .from(signalEvidence)
+    .innerJoin(signals, eq(signals.id, signalEvidence.signalId))
+    .innerJoin(inspirations, eq(inspirations.id, signalEvidence.inspirationId))
+    .where(and(inArray(signalEvidence.signalId, input.signalIds), eq(signals.profileId, input.profileId), eq(signalEvidence.ownerProfileId, input.profileId)))
+    .orderBy(desc(inspirations.createdAt), asc(inspirations.id));
+
+  const reflectionIds = evidenceRows.flatMap((row) => row.quoteReflectionId ? [row.quoteReflectionId] : []);
+  const quotedAnswers = reflectionIds.length ? await db.select({ id: reflections.id, answer: reflections.answer })
+    .from(reflections).where(and(eq(reflections.profileId, input.profileId), inArray(reflections.id, reflectionIds),
+      eq(reflections.skipped, false), isNotNull(reflections.answer))) : [];
+  const answersById = new Map(quotedAnswers.map((row) => [row.id, row.answer ?? ""]));
+  const enrichedIds = evidenceRows.filter((row) => row.quoteSource === "enrichment").map((row) => row.inspirationId);
+  const enriched = enrichedIds.length ? await db.select({ inspirationId: attachments.inspirationId, text: effectiveAttachmentText })
+    .from(attachments).where(and(eq(attachments.profileId, input.profileId), inArray(attachments.inspirationId, enrichedIds),
+      eq(effectiveAttachmentStatus, "ready"), isNotNull(effectiveAttachmentText))) : [];
+  // Request-local only: preserve attachment order/first matching quote while
+  // avoiding a full attachment-array scan for every evidence row.
+  const enrichedByInspiration = new Map<string, string[]>();
+  for (const { inspirationId, text } of enriched) {
+    if (inspirationId === null) continue;
+    const texts = enrichedByInspiration.get(inspirationId) ?? [];
+    texts.push(text ?? "");
+    enrichedByInspiration.set(inspirationId, texts);
+  }
+  for (const evidence of evidenceRows) {
+      const sources = evidence.quoteSource === "enrichment"
+        ? enrichedByInspiration.get(evidence.inspirationId) ?? []
+        : evidence.quoteReflectionId ? [answersById.get(evidence.quoteReflectionId) ?? ""] : [evidence.text];
+      const quote = evidence.current === true ? sources.map((text) => quoteForEvidence(evidence.quote, { text, enrichment: null }, 500)).find(Boolean) ?? null : null;
+      const item: SignalEvidenceItem = {
+        inspirationId: evidence.inspirationId,
+        current: evidence.current === true,
+        preview: truncatePreview(evidence.text),
+        reason: evidence.current === true && evidence.material ? evidence.reason : null,
+        quote,
+        quoteSource: quote ? evidence.quoteSource : null,
+        quoteReflectionId: quote ? evidence.quoteReflectionId : null,
+        createdAt: evidence.createdAt.toISOString(),
+      };
+      const bucket = bySignal.get(evidence.signalId);
+      if (bucket) bucket.push(item); else bySignal.set(evidence.signalId, [item]);
+  }
+  return bySignal;
+}
+
 export async function getProfileSignal(
   db: WakaDb,
   input: GetSignalInput,
@@ -649,44 +723,7 @@ export async function getProfileSignal(
   const [summary] = await decorateSignals(db, input.profileId, [row]);
   if (!summary) return null;
 
-  const evidenceRows = await db
-    .select({
-      inspirationId: signalEvidence.inspirationId,
-      reason: signalEvidence.reason,
-      quote: signalEvidence.quote,
-      quoteSource: signalEvidence.quoteSource,
-      quoteReflectionId: signalEvidence.quoteReflectionId,
-      material: signalEvidence.material,
-      current: evidenceSupportCurrent(),
-      /* dated by the CAPTURE that witnesses it (dev, PR #266): evidence is
-         as old as the memory, not as the pass that noticed it */
-      createdAt: inspirations.createdAt,
-      text: inspirations.text,
-    })
-    .from(signalEvidence)
-    .innerJoin(signals, eq(signals.id, signalEvidence.signalId))
-    .innerJoin(inspirations, eq(inspirations.id, signalEvidence.inspirationId))
-    .where(and(eq(signalEvidence.signalId, input.signalId), eq(signalEvidence.ownerProfileId, input.profileId)))
-    .orderBy(desc(inspirations.createdAt));
-
-  const reflectionIds = evidenceRows.flatMap((row) => row.quoteReflectionId ? [row.quoteReflectionId] : []);
-  const quotedAnswers = reflectionIds.length ? await db.select({ id: reflections.id, answer: reflections.answer })
-    .from(reflections).where(and(eq(reflections.profileId, input.profileId), inArray(reflections.id, reflectionIds),
-      eq(reflections.skipped, false), isNotNull(reflections.answer))) : [];
-  const answersById = new Map(quotedAnswers.map((row) => [row.id, row.answer ?? ""]));
-  const enrichedIds = evidenceRows.filter((row) => row.quoteSource === "enrichment").map((row) => row.inspirationId);
-  const enriched = enrichedIds.length ? await db.select({ inspirationId: attachments.inspirationId, text: effectiveAttachmentText })
-    .from(attachments).where(and(eq(attachments.profileId, input.profileId), inArray(attachments.inspirationId, enrichedIds),
-      eq(effectiveAttachmentStatus, "ready"), isNotNull(effectiveAttachmentText))) : [];
-  // Request-local only: preserve attachment order/first matching quote while
-  // avoiding a full attachment-array scan for every evidence row.
-  const enrichedByInspiration = new Map<string, string[]>();
-  for (const { inspirationId, text } of enriched) {
-    if (inspirationId === null) continue;
-    const texts = enrichedByInspiration.get(inspirationId) ?? [];
-    texts.push(text ?? "");
-    enrichedByInspiration.set(inspirationId, texts);
-  }
+  const evidence = (await loadProfileSignalEvidence(db, { profileId: input.profileId, signalIds: [input.signalId] })).get(input.signalId) ?? [];
   const reviewEvidence=await db.select({answerId:reviewAnswers.id,sessionId:reviewAnswers.sessionId,answer:reviewAnswers.answer,createdAt:reviewAnswers.createdAt})
     .from(signalReviewEvidence).innerJoin(signals,and(eq(signals.profileId,signalReviewEvidence.profileId),eq(signals.id,signalReviewEvidence.signalId)))
     .innerJoin(reviewAnswers,and(eq(reviewAnswers.profileId,signalReviewEvidence.profileId),eq(reviewAnswers.sessionId,signalReviewEvidence.sessionId),eq(reviewAnswers.id,signalReviewEvidence.answerId)))
@@ -696,22 +733,7 @@ export async function getProfileSignal(
   return {
     ...summary,
     reviewEvidence:reviewEvidence.map(item=>({answerId:item.answerId,sessionId:item.sessionId,preview:truncatePreview(item.answer??''),createdAt:item.createdAt.toISOString()})),
-    evidence: evidenceRows.map((evidence) => {
-      const sources = evidence.quoteSource === "enrichment"
-        ? enrichedByInspiration.get(evidence.inspirationId) ?? []
-        : evidence.quoteReflectionId ? [answersById.get(evidence.quoteReflectionId) ?? ""] : [evidence.text];
-      const quote = evidence.current === true ? sources.map((text) => quoteForEvidence(evidence.quote, { text, enrichment: null }, 500)).find(Boolean) ?? null : null;
-      return {
-        inspirationId: evidence.inspirationId,
-        current: evidence.current === true,
-        preview: truncatePreview(evidence.text),
-        reason: evidence.current === true && evidence.material ? evidence.reason : null,
-        quote,
-        quoteSource: quote ? evidence.quoteSource : null,
-        quoteReflectionId: quote ? evidence.quoteReflectionId : null,
-        createdAt: evidence.createdAt.toISOString(),
-      };
-    }),
+    evidence,
   };
 }
 
