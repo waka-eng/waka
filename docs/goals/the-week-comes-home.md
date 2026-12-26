@@ -1456,6 +1456,14 @@ The founder named four assumptions the long-term idea rests on (section "What ha
 
 **For a person's own agent, later (not built).** What would block it today: sharing is a join row with no record of the act or the consent version it was made under; taking out or leaving destroys the record; every cohort route refuses agent and keeper keys, and no key is scoped to "what I shared"; the personal export has placements and consents but not week readings or tonight's lines. The append-only placement record in assumption 2 is made with the act and the notice version on each row so this stays open.
 
+### 2026-12-26 — every save starts private (assumption 2, its "never")
+
+**Found by the audit:** "In the cohort" started off, but the week page remembered the last choice (recorded for the founder on E1 as a choice). After one yes, the next save started as visible, which is a default.
+
+**Changed:** the choice belongs to one save. After a save, and whenever the page opens, the toggle is off. A test holds it (`week-page.test.tsx`). The server never placed a save by itself and still does not; the share door places only when its link says so.
+
+**Check on a phone (dev, with the cohort switch on):** save one thing with "In the cohort" on; the toggle is off again for the next one.
+
 ### 2026-12-26 — assumption 4, first piece: every organizer route is listed
 
 **The "never":** no endpoint gives an organizer a named student's words, readings or pods unless that student made that item visible to them. `organizer-reads.test.ts` now lists all eleven routes the API serves to an organizer and what each returns (counts, a write, or named students), and fails when a twelfth appears or when another route file starts checking for an organizer.
