@@ -1362,3 +1362,15 @@ Two founder messages: nothing follows a save, and the top of mind must be a reas
 ### 2026-12-26 — the mission's wording
 
 The founder revised the mission's wording in `AGENTS.md` and `GOAL.md` to "Make ambition portable. Where you spend time shapes what you dare to want. You shouldn't have to stay there to keep it.", because place does matter; the claim is that it need not be permanent. The test and the measure are unchanged.
+
+### 2026-12-26 — assumption 1: what a reading was written from, and in which language
+
+**Now recorded:** the language of every week reading and every tonight's line (`locale`, migration 0125; older rows read as `unknown`). The saves read were already kept (`week_readings.saves_read`; tonight's from its trace).
+
+**Now counted** (`readReadingAccuracy`, `lib/cohort-assumptions.ts`): per cohort, readings written, answered, True or Partly, Not true and "I hadn't seen this", by saves read (3 to 4, 5 to 7, 8 to 14, 15 or more) and by language. Every reading counts, not only a student's latest; an evening that stayed silent is not a reading. Counts only; its test prints the result and looks for a name, an id and a word. `--assumptions` prints it (T5).
+
+**The never:** `human-made-saves.test.ts` lists the four places the API creates a save, each with the act behind it, and fails when a fifth appears; no queued job creates one. **Not enforced by a test:** a capture key the person made can post a save for them with no press per item. That is the share shortcut's road too, where the press is in iOS. Whether a key may save at all is the founder's.
+
+**The pretend cohort** (`pnpm eval:cohort`, fake model): the week's reading names the planted want for 15 of 52. All 52 readings were written from 8 to 14 saves, so the pretend cohort says nothing about 3 or 5 saves: its people all keep about the same number. It is a guide, not proof, and for this question not even a guide until personas who keep three and five saves are added.
+
+**Check on a phone:** nothing changes on screen.
