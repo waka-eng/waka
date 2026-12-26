@@ -2453,23 +2453,46 @@ said. Whether there is a link is decided in code, never by the model
    lands after they left is said once on the next visit, as the same card.
 
 Which ending was shown and whether the card was opened are counted as
-`save_moment` operational events (no ids), and kept on the save's own
-reaction row (`save_reactions.moment`, migration 0128, `lib/save-moment.ts`):
-the outcome (`link_with_why`, `link_only`, `first_of_kind`, or `none` when the
-one question stood in its place or nothing was known), the id of the person's
-own earlier save it showed, and when the screen reported it shown and
-pressed. Never a line. It is written once as the reaction is written and
-frozen when the screen reports it shown. A save whose reaction was never
-written (the call failed, or its line was refused twice) has no row, so
-nothing is stored for it.
+`save_moment` operational events (no ids), and kept for the save in its own
+row (`save_moments`, migration 0130, `lib/save-moment.ts`): the outcome
+(`link_with_why`, `link_only`, `first_of_kind`, or `none` when the one question
+stood in its place or nothing was known), the id of the person's own earlier
+save it showed, and when the screen reported it shown and pressed. Never a
+line: the table has no column for one.
+
+*It does not need the line.* "Nothing like this yet. I'll keep it close." is
+said from the cheap check, with no model, so the moment is not stored on the
+reaction row (which requires a line; 0128 put it there, and a save whose call
+failed or whose line was refused twice could then never make or keep the
+promise it had been told). It is written:
+
+- when the screen reports it shown (`POST /:id/reaction/said`), whether or not
+  the job has written anything yet. That freezes it: what the person saw is
+  what stays. A first of its kind that was shown stays `first_of_kind` even if
+  the line lands a moment later with a question. A question already standing
+  when the screen reports is stored `none`, as before. A report with nothing
+  to show (nothing known, no question) freezes nothing;
+- when the `react_to_save` job ends, however it ends (a line written, the call
+  failed, the line refused, nothing to write from, or settled too late to
+  ask), so a save knows its outcome with the screen closed. It never rewrites
+  a moment already shown;
+- when the earlier save is pressed (`POST /:id/reaction/opened`): the time.
+
+Only for the person's own save while it is in memory. A save not made by the
+person at the app has no job and no screen, so nothing is stored for it.
 
 *The promise kept.* A later save whose link is an earlier save with the
 stored outcome `first_of_kind` is served `keptPromise` (`readSaveMoment`), and
 the app shows that earlier save lit, with one fixed catalogue line when no
 line why stands. No model is asked. It is served once: the moment that shows
-it is marked `kept`, and no other save is served it after. A trigger takes the
-stored id out when that earlier save is deleted or leaves memory.
-`scripts/cohort-baseline.ts --moments` reads these rows as counts per person.
+it is marked `kept`, and no other save is served it after. The earlier save's
+id is held to the same profile by a foreign key; triggers take it and the
+`kept` mark out when that earlier save is deleted or leaves memory, and
+remove a save's own moment when it leaves memory (it goes with a deleted save
+by cascade). Editing a save's words does not remove its moment: nothing in it
+quotes the save. `scripts/cohort-baseline.ts --moments` reads these rows as
+counts per person; `unrecorded` there is a save with no moment stored (from
+before moments were kept, or never made by the person at the app).
 The `links` wording has not been run on a live model. A first week reading is offered from the third
 save; later ones only when three saves are new and half a day has passed
 (`weekReadingOffered`, `lib/week-reading.ts`). It is written only when pressed.

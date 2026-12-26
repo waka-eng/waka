@@ -1290,17 +1290,37 @@ agent's relayed excerpt, an agent's own observation.
 
 ### What the moment after a save came to (2026-12-26)
 
-`save_reactions` holds one row per save that got a line back. Its `moment`
-column (jsonb, nullable, migration 0128, `lib/save-moment.ts`) keeps what the
-moment after that save came to: `outcome` (`link_with_why`, `link_only`,
-`first_of_kind`, `none`), `linkedId` (the person's own earlier save it showed),
-`kept` (this moment was shown as the promise kept for that earlier save),
-`shownAt` and `openedAt` (as the screen reported them). Ids, times and closed
-words only; never a line or a save's words. Scope: the row and both ids are
-the profile's own; the row goes with its save and with the account, and a
-trigger removes `linkedId` and `kept` when the earlier save is deleted or
-leaves memory. Read only by `readSaveMoment` (to serve `keptPromise`) and by
+`save_reactions` holds one row per save that got a line back, and `line` is
+required there. What the moment after a save came to is kept apart from it, in
+`save_moments` (migration 0130, `lib/save-moment.ts`), one row per save
+whether or not a line was ever written: the first-of-its-kind line is said
+from the cheap check with no model, so the promise it makes cannot depend on
+the model's line.
+
+| Column | |
+| --- | --- |
+| `profile_id`, `inspiration_id` | primary key; foreign key to the save, cascade |
+| `outcome` | `link_with_why`, `link_only`, `first_of_kind` or `none` (checked) |
+| `linked_id` | the person's own earlier save it showed; foreign key to `inspirations (profile_id, id)`, so it is always the same profile's |
+| `kept` | this moment was shown as the promise kept for that earlier save (needs `linked_id`) |
+| `shown_at`, `opened_at` | as the screen reported them |
+| `created_at` | |
+
+Ids, times and one closed word only: there is no column a line or a save's
+words could be put in. Written when the screen reports the moment shown
+(which freezes it), when the `react_to_save` job ends with or without a line,
+and when the earlier save is pressed. Scope: the row and both ids are the
+profile's own; the row goes with its save and with the account (cascade), and
+when its save leaves memory (trigger); `linked_id` and `kept` are cleared when
+the earlier save is deleted (before the delete) or leaves memory (triggers).
+Not in the profile export, as the 0128 column was not. Read only by
+`readSaveMoment` (to serve `keptPromise`) and by
 `scripts/cohort-baseline.ts --moments` (counts, no ids).
+
+`save_reactions.moment` (jsonb, migration 0128) is superseded: 0130 copied its
+rows across (own saves in memory only; an earlier save only while it is the
+same profile's and in memory), and nothing writes or reads it now. The column
+and its trigger are left in place.
 
 ## Harvest candidates (before layer 1)
 
