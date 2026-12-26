@@ -166,6 +166,18 @@ outside of settings with a connector icon" (2026-11-27), "four blocks"
 2026-11-29), the arrow on Trash (2026-11-27). Where else to look: Account's
 own page (labels over fields), the devices list.
 
+2026-12-26, the same bar (the saves sheet): above the list of days stood a
+row of thirty dots, one per date, that said what the list under it says and
+scrolled to a day anybody scrolls to; and while a search ran the sheet was
+one sentence, "Searching…", alone on an empty sheet. The row of dots and the
+line that explained it are gone; the thread keeps each day's date and its
+light, a busier day a step brighter. Waiting is the app's three lights, with
+the words kept for a screen reader. A save is the soft card it is on home.
+**A summary drawn above the thing it summarises is the thing twice.**
+Replaced: the strip of "C · Days" and its legend (2026-11-30), "no lifted box
+on a row" (2026-11-30). Where else to look: every "…ing" sentence that stands
+where content will be (Connect's keys, the devices list, search in chat).
+
 ---
 
 ## Law 5 — The product is one material, and every surface wears it
