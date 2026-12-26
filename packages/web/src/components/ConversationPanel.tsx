@@ -94,6 +94,7 @@ import {SavedPhoto} from './SavedPhoto';
 import {timeOf} from '../lib/words';
 import {dictationAvailable,useDictation} from '../lib/use-dictation';
 import {ApiError,fetchPrinciples,type ApiPrinciple} from '../lib/api';
+import {createInspiration} from '../lib/api/inspirations';
 import {t,type SupportedLocale} from '../lib/locales';
 import {readConversationDrafts,storeConversationDraft,clearConversationDraft,type ConversationDraft as Draft,type ConversationDraftAttachment,type StoredConversationDraft} from '../lib/conversation-drafts';
 import {clearDraftLineage,recordDraftStored} from '../lib/draft-lineage';
@@ -837,6 +838,23 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      or a save with nothing said about it yet. The chat is made now so the
      question has somewhere to arrive; refused (nothing to ask from, replies
      off) leaves this an ordinary new chat where the person speaks first. */
+  /* ═══ A THOUGHT SENT HERE BY MISTAKE BECOMES A SAVE IN ONE PRESS ══════════
+     Home's one box sends a question to chat and a thought to a save
+     (2026-12-26), so a thought can land here. The person's LATEST message
+     carries one quiet mark; pressing it saves those words as a save and the
+     mark lights and stays lit. Nothing is said, and the message stays where
+     it is. The save is keyed by the message, so a second press or a lost
+     answer is the same save, never a second one. Law 1: the mark is the
+     save glyph and it saves; law 2's way back is the save's own delete. */
+  const [keptWords,setKeptWords]=useState<Record<string,'saving'|'saved'>>({});
+  const keepWords=async(message:{id:string;content:string})=>{
+    if(keptWords[message.id]||!message.content.trim())return;
+    setKeptWords(current=>({...current,[message.id]:'saving'}));
+    try{await createInspiration({text:message.content.trim(),source:'app',arrivedVia:'chat'},{profile:scope.profileId,requestId:message.id});
+      setKeptWords(current=>({...current,[message.id]:'saved'}));}
+    catch{setKeptWords(current=>{const {[message.id]:_gone,...rest}=current;return rest;});}
+  };
+  const lastOwnId=[...(conversation?.messages??[])].reverse().find(message=>message.role==='user'&&message.content.trim())?.id;
   const askedOpener=useRef(false);
   useEffect(()=>{
     if(id||askedOpener.current||generationEnabled!==true||loading||openingBusy||draftRef.current)return;
@@ -1062,6 +1080,9 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                     each opens its save. REPLACES 2026-10-10 "References …
                     deleted outright": that was a numbered list of sources
                     and hashes; this is the person's own words, to tap. */}
+                {message.role==='user'&&(message.id===lastOwnId||keptWords[message.id])?<button type="button" className="chat-keep-words" data-kept={keptWords[message.id]==='saved'?'1':undefined}
+                  aria-label={say(keptWords[message.id]==='saved'?'worldChatWordsSaved':'worldChatSaveWords')} aria-pressed={keptWords[message.id]==='saved'} disabled={keptWords[message.id]==='saving'}
+                  onClick={()=>void keepWords(message)}><HomeActionIcon kind="keep"/></button>:null}
                 {usedSaves(message).length?<ul className="chat-used-saves">{usedSaves(message).map(row=><li key={row.id}>
                   <button type="button" className="chat-save-card" disabled={!onOpenSave} onClick={()=>onOpenSave?.(row.id)}><span>{row.preview}</span></button></li>)}</ul>:null}
                 {run.endsWith('l')&&message.createdAt?<p className="chat-meta chat-meta--time">{timeOf(Date.parse(message.createdAt),locale)}</p>:null}

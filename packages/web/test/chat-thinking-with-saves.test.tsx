@@ -3,6 +3,8 @@
  * opening, the chat and the reply state, so a chat opened from a top of mind
  * line can be driven without a server. The real panel, its drafts and its
  * reply polling run; every word of a reply here is synthetic.
+ * `lib/api/inspirations` `createInspiration` is replaced so saving a message's
+ * words can be counted without a server.
  *
  * Founder, 2026-12-26: "chat about this from top of mind leads to this which
  * feels like extremely ugly and poor ux"; chat is for "thinking with my
@@ -16,6 +18,8 @@ import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {ConversationPanel} from '../src/components/ConversationPanel';
 import {createConversation,fetchConversation,fetchConversationReply,listConversations,openConversationWithQuestion,prepareConversationOpening,saveConversationMessage,type ApiConversation,type ConversationReplyState} from '../src/lib/api/conversations';
 import {ApiError} from '../src/lib/api/http';
+import {createInspiration} from '../src/lib/api/inspirations';
+vi.mock('../src/lib/api/inspirations',async original=>({...await original<typeof import('../src/lib/api/inspirations')>(),createInspiration:vi.fn()}));
 vi.mock('../src/lib/api/conversations',async original=>({...await original<typeof import('../src/lib/api/conversations')>(),createConversation:vi.fn(),fetchConversation:vi.fn(),fetchConversationReply:vi.fn(),requestConversationReply:vi.fn(),stopConversationReply:vi.fn(),listConversations:vi.fn(),saveConversationMessage:vi.fn(),prepareConversationOpening:vi.fn(),openConversationWithQuestion:vi.fn()}));
 const scope={accountId:'owner',profileId:'profile'},id='11111111-1111-4111-8111-111111111111',entry='33333333-3333-4333-8333-333333333333',ship='44444444-4444-4444-8444-444444444444',polish='55555555-5555-4555-8555-555555555555';
 const LINE='You keep circling the gap between finishing and releasing.',QUESTION='You saved “Ship before it feels ready” and a week polishing one page: which one is this month?';
@@ -111,4 +115,41 @@ it('makes the chat’s bar home’s bar: one pill the width of the bar, Back ins
   expect(css).toMatch(/\.chat-page \.chat-bar \{ grid-template-columns: minmax\(0, 1fr\); \}/);
   expect(css).toMatch(/\.chat-bar \{[^}]*width: var\(--bar-width\)/);
   expect(css).toMatch(/\.chat-page\[data-paper\] \.chat-composer \{[^}]*var\(--bar-bottom\)/);
+});
+
+/* A THOUGHT SENT TO CHAT BY MISTAKE (home's one box, 2026-12-26) becomes a
+   save in one press, from the person's own latest message. */
+it('saves the person’s latest words as a save in one press, lights the mark, and leaves the message in the chat',async()=>{
+  const first='99999999-9999-4999-8999-999999999991',last='99999999-9999-4999-8999-999999999993';
+  stored={...stored,opening:undefined,revision:3,messages:[
+    {id:first,profileId:scope.profileId,conversationId:id,position:1,role:'user',content:'An earlier thought.',createdAt:'2026-12-26T00:00:00Z'},
+    {id:'99999999-9999-4999-8999-999999999992',profileId:scope.profileId,conversationId:id,position:2,role:'assistant',content:'A reply.',createdAt:'2026-12-26T00:00:05Z'},
+    {id:last,profileId:scope.profileId,conversationId:id,position:3,role:'user',content:'  Ship before it feels ready.  ',createdAt:'2026-12-26T00:00:09Z'}]} as ApiConversation;
+  replyState={...replyState,phase:'idle',revision:3,messageId:last,requestId:null};
+  let settle!:()=>void;vi.mocked(createInspiration).mockImplementation(()=>new Promise(resolve=>{settle=()=>resolve({id:'kept'} as never);}));
+  await act(async()=>root.render(<ConversationPanel scope={scope} id={id} locale="en-US" initialConversation={stored} onChoose={choose}/>));await tick(0);
+  const marks=()=>[...host.querySelectorAll<HTMLButtonElement>('.chat-keep-words')];
+  expect(marks(),'one mark, on the latest own message only').toHaveLength(1);
+  expect(marks()[0]!.closest('.chat-message')?.textContent).toContain('Ship before it feels ready.');
+  expect(marks()[0]!.getAttribute('aria-label')).toBe('Save these words');
+  await act(async()=>marks()[0]!.click());await act(async()=>marks()[0]!.click());
+  expect(createInspiration).toHaveBeenCalledTimes(1);
+  expect(createInspiration).toHaveBeenCalledWith({text:'Ship before it feels ready.',source:'app',arrivedVia:'chat'},{profile:scope.profileId,requestId:last});
+  await act(async()=>settle());
+  expect(marks()[0]!.hasAttribute('data-kept')).toBe(true);expect(marks()[0]!.getAttribute('aria-label')).toBe('Saved');
+  /* Light, not a sentence; and the message is still there. */
+  expect(host.querySelector('[role="alert"]')).toBeNull();expect(host.textContent).not.toContain('Saved');
+  expect(host.querySelectorAll('.chat-message[data-role="user"]')).toHaveLength(2);
+  await act(async()=>marks()[0]!.click());expect(createInspiration).toHaveBeenCalledTimes(1);
+});
+
+it('puts the mark back, unlit, when the save did not go through',async()=>{
+  const last='99999999-9999-4999-8999-999999999993';
+  stored={...stored,opening:undefined,revision:1,messages:[{id:last,profileId:scope.profileId,conversationId:id,position:1,role:'user',content:'A thought.',createdAt:'2026-12-26T00:00:09Z'}]} as ApiConversation;
+  replyState={...replyState,phase:'idle',revision:1,messageId:last,requestId:null};
+  vi.mocked(createInspiration).mockRejectedValue(new Error('offline'));
+  await act(async()=>root.render(<ConversationPanel scope={scope} id={id} locale="en-US" initialConversation={stored} onChoose={choose}/>));await tick(0);
+  const mark=()=>host.querySelector<HTMLButtonElement>('.chat-keep-words')!;
+  await act(async()=>mark().click());await tick(0);
+  expect(mark().hasAttribute('data-kept')).toBe(false);expect(mark().disabled).toBe(false);
 });

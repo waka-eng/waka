@@ -1664,6 +1664,19 @@
 .waka-page[data-keyboard] .chat-page[data-paper] .chat-past { display: none; }
 .waka-page[data-keyboard] .chat-page[data-paper] .chat-main:has(> .chat-past):not(:has(> .chat-subject)) > .chat-scroll { margin-top: 0; }
 .waka-page[data-keyboard] .chat-page[data-paper] .chat-main:has(> .chat-past) > .chat-subject { padding-inline-end: var(--sp-16); }
+/* THE PERSON'S LATEST WORDS, SAVED IN ONE PRESS: one quiet mark beside
+   their newest bubble. It lights when the words are a save, and that light
+   is the whole confirmation. */
+.chat-page[data-paper] .chat-message[data-role="user"]:has(> .chat-keep-words) { position: relative; }
+.chat-page[data-paper] .chat-keep-words {
+  position: absolute; inset-inline-end: 100%; bottom: 0; display: grid; place-items: center; width: var(--sp-44); height: var(--sp-44);
+  margin: 0; padding: 0; border: 0; border-radius: 22px; background: none; color: var(--compose-quiet);
+  transition: color var(--dur-fade) var(--ease-settle), filter var(--dur-fade) var(--ease-settle);
+}
+.chat-page[data-paper] .chat-keep-words svg { width: var(--sp-20); height: var(--sp-20); }
+.chat-page[data-paper] .chat-keep-words[data-kept] { color: var(--ink); filter: drop-shadow(0 0 var(--sp-8) var(--compose-glow)); }
+.chat-page[data-paper] .chat-keep-words:disabled { opacity: 0.5; }
+@media (prefers-reduced-motion: reduce) { .chat-page[data-paper] .chat-keep-words { transition: none; } }
 .waka-page[data-keyboard] .chat-page[data-paper] .chat-subject-saves { display: none; }
 .waka-page[data-keyboard] .chat-page[data-paper] .chat-subject-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 

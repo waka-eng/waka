@@ -559,7 +559,7 @@ it('sends one durable reply intent and displays the follow-up',async()=>{
      control on the surface goes away with the sentence it interrupted. */
   /* 2026-12-26: the creature stands only in the empty chat (it replaced
      2026-11-30 "stays at the top of every chat"). */
-  expect(host.textContent).not.toContain('Your message is sent. WAKA’s reply is pending.');expect(named()).toEqual(['Add photo','Add file','Send']);
+  expect(host.textContent).not.toContain('Your message is sent. WAKA’s reply is pending.');/* 2026-12-26: the person's latest message carries one quiet mark that saves its words. */expect(named()).toEqual(['Save these words','Add photo','Add file','Send']);
 });
 it('stops a pending reply and still shows that the message was saved',async()=>{
   stored.generationEnabled=true;await mount();await type('Keep this question');await click('Send');
@@ -568,7 +568,7 @@ it('stops a pending reply and still shows that the message was saved',async()=>{
   /* AND NO WAY TO RE-RUN THE GENERATOR. "Try again" was the other half of
      this test; a stopped reply now ends in a sentence, and asking again means
      saying something again through the box. */
-  expect(named()).toEqual(['Add photo','Add file','Send']);
+  /* 2026-12-26: the person's latest message carries one quiet mark that saves its words. */expect(named()).toEqual(['Save these words','Add photo','Add file','Send']);
   expect(host.querySelector('textarea')!.disabled).toBe(false);
 });
 it('does not jump away from older messages when a new reply arrives',async()=>{
