@@ -227,7 +227,7 @@ export function createFakeModelProvider(): ModelProvider {
        longest word, and a stance the production gate then checks. */
     reactToSave: async input => {
       const anchor = concreteWord(input.save.material) ?? input.save.material.trim().split(/\s+/u)[0] ?? '';
-      return { line: korean(input.preferredLocale) ? `${anchor}, 남겨둘게요.` : `Keeping ${anchor}.`, anchor, connectsTo: [], readings: [], why: null, stance: 'did' as const, ask: null };
+      return { line: korean(input.preferredLocale) ? `${anchor}, 남겨둘게요.` : `Keeping ${anchor}.`, anchor, connectsTo: [], links: [], readings: [], why: null, stance: 'did' as const, ask: null };
     },
     answerConversation: unused('answerConversation'),
     askReflectionQuestion: unused('askReflectionQuestion'),

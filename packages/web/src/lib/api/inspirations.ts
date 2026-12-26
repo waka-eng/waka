@@ -325,11 +325,20 @@ export async function restoreInspiration(id: string, options: ProfileScoped = {}
   await requestVoid(apiPath(`/inspirations/deleted/${encodeURIComponent(id)}/restore${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "POST", undefined, "Failed to bring this back");
 }
 
-/** The creature's one line back to a save (founder, 2026-11-28). The save
-    itself asked for it; this only looks. `none` means none is coming. */
-/** `pending`: a line may still come. `none`: none will (its job ended
-    without one, or there was nothing to ask from). */
-export type SaveReaction = { phase: "pending" | "none" } | { phase: "ready"; line: string; connectsTo: string[]; ask?: SaveReactionAsk | null };
+/** WHAT THE MOMENT AFTER A SAVE COMES TO (founder, 2026-12-26: the earlier
+    save itself, with one line why, or plainly that there is nothing like it
+    yet). The save itself asked for it; this only looks.
+    `pending`: still being written. `candidates` is the server's cheap check:
+    absent while it is not known, empty when nothing is like this save, else
+    the earlier saves it is looking through.
+    `ready` / `none`: settled. `link` is the ONE earlier save, as that save,
+    with the line why when one stood (`link_with_why`) or alone (`link_only`);
+    `first_of_kind` has none. No outcome: nothing is known, nothing is said. */
+export type SaveMomentOutcome = "link_with_why" | "link_only" | "first_of_kind";
+export type SaveLink = { save: CloseSave; why: string | null };
+export type SaveReaction = { phase: "pending"; candidates?: CloseSave[] }
+  | { phase: "none"; outcome?: SaveMomentOutcome | null; link?: SaveLink | null }
+  | { phase: "ready"; outcome?: SaveMomentOutcome | null; link?: SaveLink | null; ask?: SaveReactionAsk | null };
 /** ONE QUESTION, OR NONE (founder, 2026-12-06): asked only when the readings
     of a save genuinely diverge, answered with one press. Null: nothing open. */
 export type SaveReactionAsk = { question: string; options: string[] };
@@ -358,7 +367,7 @@ export async function fetchSaveThemes(id: string, options: ProfileScoped = {}, s
 
 /** A line that landed after the person moved on: the newest not yet said
     (founder, 2026-11-28). `text` is the save's own words, maybe empty. */
-export type UnsaidReaction = { inspirationId: string; line: string; text: string; connectsTo?: string[]; ask?: SaveReactionAsk | null };
+export type UnsaidReaction = { inspirationId: string; text: string; link?: SaveLink | null; ask?: SaveReactionAsk | null };
 export async function fetchUnsaidReaction(options: ProfileScoped = {}, signal?: AbortSignal): Promise<UnsaidReaction | null> {
   return (await getJson<{ reaction: UnsaidReaction | null }>(apiPath(`/inspirations/reactions/unsaid${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read the reaction", signal)).reaction;
 }
@@ -370,6 +379,11 @@ export async function answerSaveReaction(id: string, pick: number, options: Prof
 /** The creature has said this line (and so never says it, or an older one, again). */
 export async function markReactionSaid(id: string, options: ProfileScoped = {}): Promise<void> {
   await postJson(apiPath(`/inspirations/${encodeURIComponent(id)}/reaction/said${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), {}, "Failed to mark the reaction said");
+}
+/** The person pressed the earlier save the moment showed: counted, so
+    whether that moment is worth following is measured (founder, 2026-12-26). */
+export async function markLinkOpened(id: string, options: ProfileScoped = {}): Promise<void> {
+  await postJson(apiPath(`/inspirations/${encodeURIComponent(id)}/reaction/opened${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), {}, "Failed to count the open");
 }
 
 /* The after-save question (askSaveQuestion, 2026-11-26) went when the

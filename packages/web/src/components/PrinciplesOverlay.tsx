@@ -451,7 +451,7 @@ export function PrinciplesAsterisk(): JSX.Element {
  * "From n of your saves", and under them what that screen offers (the
  * reveal's That's me / Not quite, the week's "My week · …" and mark).
  */
-export function RevealWords({ label, statement, from, children }: {
+function RevealWords({ label, statement, from, children }: {
   label: string; statement: string; from: string; children?: ReactNode;
 }): JSX.Element {
   return (

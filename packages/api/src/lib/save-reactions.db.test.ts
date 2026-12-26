@@ -81,8 +81,21 @@ async function person(locale: 'en-US' | 'ko-KR' = 'en-US') {
     expect(response.status).toBe(201);
     return ((await response.json()) as { inspiration: { id: string } }).inspiration.id;
   };
-  const reaction = async (id: string) => (await app.request(`/api/inspirations/${id}/reaction`)).json() as Promise<{ phase: string; line?: string; connectsTo?: string[] }>;
-  return { profileId, app, saveWords, reaction };
+  /* WHAT THE ROUTE SENDS, AND WHAT IS STORED (founder, 2026-12-26: the
+     moment after a save shows the earlier save itself, or nothing). The
+     route no longer sends the reaction's own line: `served` is its answer as
+     it is. `reaction` puts the stored line and what it cites beside the
+     route's phase and question, so every case below still holds the line
+     that was written to the same checks as before. */
+  const served = async (id: string) => (await app.request(`/api/inspirations/${id}/reaction`)).json() as Promise<{ phase: string; link?: { save: { id: string; words: string; photoId: string | null; savedAt: string }; why: string } | null; ask?: { question: string; options: string[] } | null }>;
+  const reaction = async (id: string): Promise<{ phase: string; line?: string; connectsTo?: string[]; ask?: { question: string; options: string[] } | null }> => {
+    const sent = await served(id);
+    if (sent.phase !== 'ready') return sent;
+    const stored = (await readSaveReaction(t.db as never, profileId, id))!;
+    /* The question is the stored one: the route holds it back beside a link. */
+    return { phase: sent.phase, line: stored.line, connectsTo: stored.connectsTo, ask: stored.ask };
+  };
+  return { profileId, app, saveWords, reaction, served };
 }
 async function save(profileId: string, text: string, at: string) {
   const [row] = await t.sql`INSERT INTO inspirations(profile_id,text,created_at) VALUES (${profileId},${text},${at}::timestamptz) RETURNING id`;
@@ -684,50 +697,182 @@ describe('a screenshot or a link saved without words', () => {
   });
 });
 
+/* WHAT IS SAID LATE IS WHAT WOULD HAVE BEEN SAID THEN (founder, 2026-12-26):
+   the earlier save itself with its one line, or an open question; a reaction
+   with neither has nothing to say on the next visit either. */
 describe('a line that landed after they moved on (founder, 2026-11-28)', () => {
+  type Late = { inspirationId: string; text: string; link: { save: { id: string; words: string; photoId: string | null; savedAt: string }; why: string } | null; ask: unknown } | null;
   const unsaid = async (p: Awaited<ReturnType<typeof person>>) =>
-    ((await (await p.app.request('/api/inspirations/reactions/unsaid')).json()) as { reaction: { inspirationId: string; line: string; text: string } | null }).reaction;
+    ((await (await p.app.request('/api/inspirations/reactions/unsaid')).json()) as { reaction: Late }).reaction;
   const said = async (p: Awaited<ReturnType<typeof person>>, id: string) => p.app.request(`/api/inspirations/${id}/reaction/said`, { method: 'POST' });
   const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
-  async function reacted(p: Awaited<ReturnType<typeof person>>, text: string, line: string, at: string) {
+  const BAKER = 'The baker on our street starts the ovens before anyone is awake.';
+  const baker = (p: Awaited<ReturnType<typeof person>>) => save(p.profileId, BAKER, hoursAgo(24 * 40));
+  async function reacted(p: Awaited<ReturnType<typeof person>>, text: string, line: string, at: string, to: string[] = []) {
     const id = await save(p.profileId, text, at);
-    await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,created_at) VALUES (${p.profileId},${id},${line},${at}::timestamptz)`;
+    await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,connects_to,created_at) VALUES (${p.profileId},${id},${line},${to}::uuid[],${at}::timestamptz)`;
     return id;
   }
 
-  it('offers only the newest line not yet said, once, and never the older ones after it', async () => {
-    const p = await person();
-    await reacted(p, 'A studio with one chair.', 'One chair. Small on purpose?', hoursAgo(3));
-    const newer = await reacted(p, 'A garden of herbs on a fire escape.', 'Herbs on a fire escape. Which ones?', hoursAgo(1));
-    /* `connectsTo` rides along (2026-11-30): home shows the cited save as "Close to". */
-    expect(await unsaid(p)).toEqual({ inspirationId: newer, line: 'Herbs on a fire escape. Which ones?', text: 'A garden of herbs on a fire escape.', connectsTo: [], ask: null });
+  it('offers only the newest link not yet said, once, and never the older ones after it', async () => {
+    const p = await person(), earlier = await baker(p);
+    await reacted(p, 'A studio with one chair.', 'One chair in the studio, and the baker alone at the ovens.', hoursAgo(3), [earlier]);
+    const newer = await reacted(p, 'A garden of herbs on a fire escape.', 'Herbs on a fire escape and the baker at the ovens.', hoursAgo(1), [earlier]);
+    const late = await unsaid(p);
+    expect(late).toEqual({ inspirationId: newer, text: 'A garden of herbs on a fire escape.', ask: null,
+      link: { why: 'Herbs on a fire escape and the baker at the ovens.', save: { id: earlier, words: BAKER, photoId: null, savedAt: expect.any(String) } } });
     expect((await said(p, newer)).status).toBe(200);
     expect(await unsaid(p), 'an older line came back after the newest was said').toBeNull();
     expect(await unsaid(p), 'a said line repeated').toBeNull();
   });
 
-  it('never offers a line the bubble already said, or one whose save left memory', async () => {
+  it('says nothing late for a reaction with no link and no question', async () => {
+    const p = await person(), earlier = await baker(p);
+    await reacted(p, 'A studio with one chair.', 'One chair. Small on purpose?', hoursAgo(2));
+    expect(await unsaid(p), 'a line with no earlier save').toBeNull();
+    await reacted(p, 'A garden of herbs on a fire escape.', 'Herbs on a fire escape. Which ones?', hoursAgo(1), [earlier]);
+    expect(await unsaid(p), 'a line not held to the earlier save').toBeNull();
+  });
+
+  it('still asks an open question late, with no link beside it', async () => {
     const p = await person();
-    const kept = await reacted(p, 'A studio with one chair.', 'One chair. Small on purpose?', hoursAgo(2));
+    const id = await save(p.profileId, 'A studio with one chair.', hoursAgo(1));
+    await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,question,options) VALUES (${p.profileId},${id},'One chair in a studio.','The one chair, or the empty studio?',${['The chair', 'The empty studio']}::text[])`;
+    expect(await unsaid(p)).toEqual({ inspirationId: id, text: 'A studio with one chair.', link: null, ask: { question: 'The one chair, or the empty studio?', options: ['The chair', 'The empty studio'] } });
+  });
+
+  it('never offers a line the bubble already said, or one whose save left memory', async () => {
+    const p = await person(), earlier = await baker(p);
+    const kept = await reacted(p, 'A studio with one chair.', 'One chair in the studio, and the baker alone at the ovens.', hoursAgo(2), [earlier]);
     await said(p, kept);
     expect(await unsaid(p)).toBeNull();
-    const excluded = await reacted(p, 'A garden of herbs.', 'Herbs. Which ones?', hoursAgo(1));
+    const excluded = await reacted(p, 'A garden of herbs.', 'Herbs in a garden and the baker at the ovens.', hoursAgo(1), [earlier]);
     await t.sql`UPDATE inspirations SET memory_excluded_at=now() WHERE id=${excluded}`;
     expect(await unsaid(p)).toBeNull();
   });
 
   it('never offers a line for a save older than a day', async () => {
-    const p = await person();
-    await reacted(p, 'A studio with one chair.', 'One chair. Small on purpose?', hoursAgo(30));
+    const p = await person(), earlier = await baker(p);
+    await reacted(p, 'A studio with one chair.', 'One chair in the studio, and the baker alone at the ovens.', hoursAgo(30), [earlier]);
     expect(await unsaid(p)).toBeNull();
   });
 
   it('keeps each person\'s lines their own', async () => {
-    const p = await person(), q = await person();
-    const theirs = await reacted(q, 'A studio with one chair.', 'One chair. Small on purpose?', hoursAgo(2));
+    const p = await person(), q = await person(), earlier = await baker(q);
+    const theirs = await reacted(q, 'A studio with one chair.', 'One chair in the studio, and the baker alone at the ovens.', hoursAgo(2), [earlier]);
     expect(await unsaid(p)).toBeNull();
     expect(await (await said(p, theirs)).json()).toEqual({ said: false });
     expect(await unsaid(q)).toMatchObject({ inspirationId: theirs });
+  });
+});
+
+/* ═══ THE EARLIER SAVE ITSELF, OR NOTHING (founder, 2026-12-26: "find
+   connections with other things that they saved throughout the week or in
+   the past") ═══ Whether there is a link is decided in code (`save-link.ts`):
+   the one reaction call offers, the gate decides, and the route leads with
+   the earlier save and its one line, or says nothing. */
+describe('right after a save: the earlier save itself, or nothing', () => {
+  const POTTER = 'A potter in Icheon who fires her kiln only at night, alone.';
+  const BAKER = 'The baker on our street starts the ovens before anyone is awake.';
+  const WHY = 'The potter at her kiln and the baker at the ovens both work while others sleep.';
+  const line = 'A potter firing her kiln at night.';
+  const write = (p: Awaited<ReturnType<typeof person>>, id: string) => writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: id });
+
+  it('leads with the earlier save and the one line why, and never the reaction line or a question beside it', async () => {
+    const p = await person();
+    const baker = await save(p.profileId, BAKER, '2026-11-01T12:00:00Z');
+    const now = await save(p.profileId, POTTER, '2026-12-20T12:00:00Z');
+    react.mockResolvedValue({ line, connectsTo: [], readings: ['Working alone', 'The night hours'],
+      ask: { question: 'The potter alone, or the kiln at night?', options: ['Working alone', 'The night hours'] }, links: [{ to: baker, line: WHY }] });
+    expect(await write(p, now)).toBe('written');
+    expect(react).toHaveBeenCalledTimes(1);
+    expect(await p.served(now)).toEqual({ phase: 'ready', outcome: 'link_with_why', ask: null, link: { why: WHY, save: { id: baker, words: BAKER, photoId: null, savedAt: '2026-11-01T12:00:00.000Z' } } });
+    /* Stored for measurement: the line shown, which save, and no question. */
+    const [row] = await t.sql`SELECT line, connects_to, question, readings, shown_at FROM save_reactions WHERE inspiration_id=${now}`;
+    expect(row).toMatchObject({ line: WHY, connects_to: [baker], question: null, readings: ['Working alone', 'The night hours'], shown_at: null });
+  });
+
+  it('a link whose line fails the gate yields no line and no link', async () => {
+    const p = await person();
+    const baker = await save(p.profileId, BAKER, '2026-11-01T12:00:00Z');
+    for (const [at, why] of [
+      ['2026-12-20T12:00:00Z', 'The potter and her kiln stand alone in the dark.'],
+      ['2026-12-21T12:00:00Z', 'The potter at her kiln came a day after the baker at the ovens.'],
+      ['2026-12-22T12:00:00Z', 'The potter at her kiln, because you liked the baker at the ovens.'],
+    ] as const) {
+      const now = await save(p.profileId, POTTER, at);
+      react.mockResolvedValue({ line, connectsTo: [], links: [{ to: baker, line: why }] });
+      expect(await write(p, now)).toBe('written');
+      const sent = await p.served(now);
+      expect(sent, why).toEqual({ phase: 'ready', outcome: null, link: null, ask: null });
+      expect(JSON.stringify(sent)).not.toContain('potter');
+      expect((await t.sql`SELECT connects_to FROM save_reactions WHERE inspiration_id=${now}`)[0]!.connects_to).toEqual([]);
+    }
+  });
+
+  it('with no link the question stands as it did; nothing else is said', async () => {
+    const p = await person();
+    const now = await save(p.profileId, POTTER, '2026-12-20T12:00:00Z');
+    const ask = { question: 'The potter alone, or the kiln at night?', options: ['Working alone', 'The night hours'] };
+    react.mockResolvedValue({ line, connectsTo: [], readings: ask.options, ask, links: [] });
+    expect(await write(p, now)).toBe('written');
+    expect(await p.served(now)).toEqual({ phase: 'ready', outcome: null, link: null, ask });
+  });
+
+  it('never links a save from the same sitting, and prefers the old one over the same-day near-repeat', async () => {
+    const p = await person();
+    const old = await save(p.profileId, BAKER, '2026-11-01T12:00:00Z');
+    const today = await save(p.profileId, 'The baker again, ovens lit at three.', '2026-12-20T08:00:00Z');
+    const sitting = await save(p.profileId, 'A baker and the ovens, once more.', '2026-12-20T11:50:00Z');
+    const now = await save(p.profileId, POTTER, '2026-12-20T12:00:00Z');
+    react.mockResolvedValue({ line, connectsTo: [], links: [{ to: sitting, line: WHY }] });
+    expect(await write(p, now)).toBe('written');
+    expect(await p.served(now)).toEqual({ phase: 'ready', outcome: null, link: null, ask: null });
+    const next = await save(p.profileId, POTTER, '2026-12-20T12:00:01Z');
+    react.mockResolvedValue({ line, connectsTo: [], links: [{ to: today, line: WHY }, { to: old, line: WHY }] });
+    expect(await write(p, next)).toBe('written');
+    expect((await p.served(next)).link?.save.id).toBe(old);
+  });
+
+  it('a link stands though the reaction line was refused, with no second ask', async () => {
+    const p = await person();
+    const baker = await save(p.profileId, BAKER, '2026-11-01T12:00:00Z');
+    const now = await save(p.profileId, POTTER, '2026-12-20T12:00:00Z');
+    react.mockResolvedValue({ line: 'Nice find!', anchor: 'potter', connectsTo: [], links: [{ to: baker, line: WHY }] });
+    expect(await write(p, now)).toBe('written');
+    expect(react).toHaveBeenCalledTimes(1);
+    expect((await p.served(now)).link).toMatchObject({ why: WHY, save: { id: baker } });
+  });
+
+  it('shows nothing once either save no longer holds the line, or the earlier save is gone', async () => {
+    const p = await person();
+    const baker = await save(p.profileId, BAKER, '2026-11-01T12:00:00Z');
+    const now = await save(p.profileId, POTTER, '2026-12-20T12:00:00Z');
+    /* A row as an older build stored it: read against the saves as they are. */
+    await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,connects_to) VALUES (${p.profileId},${now},'The potter again, a few weeks after the baker.',${[baker]}::uuid[])`;
+    expect(await p.served(now)).toEqual({ phase: 'ready', outcome: null, link: null, ask: null });
+    await t.sql`UPDATE save_reactions SET line=${WHY} WHERE inspiration_id=${now}`;
+    expect((await p.served(now)).link?.save.id).toBe(baker);
+    await t.sql`UPDATE inspirations SET memory_excluded_at=now() WHERE id=${baker}`;
+    expect((await p.served(now)).link ?? null).toBeNull();
+  });
+
+  it('counts what was shown and what was opened, by outcome and with no id', async () => {
+    const p = await person();
+    const baker = await save(p.profileId, BAKER, '2026-11-01T12:00:00Z');
+    const now = await save(p.profileId, POTTER, '2026-12-20T12:00:00Z'), plain = await save(p.profileId, 'A studio with one chair.', '2026-12-21T12:00:00Z');
+    await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,connects_to) VALUES (${p.profileId},${now},${WHY},${[baker]}::uuid[]), (${p.profileId},${plain},'One chair in a studio.','{}')`;
+    const wrote = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    try {
+      const post = async (id: string, act: 'said' | 'opened') => (await p.app.request(`/api/inspirations/${id}/reaction/${act}`, { method: 'POST' })).json();
+      expect(await post(now, 'said')).toEqual({ said: true });
+      expect(await post(now, 'opened')).toEqual({ opened: true });
+      expect(await post(plain, 'opened')).toEqual({ opened: false });
+      const counted = wrote.mock.calls.map(call => String(call[0])).filter(text => text.includes('"save_moment"')).map(text => { const { act, outcome } = JSON.parse(text) as { act: string; outcome: string }; return `${act} ${outcome}`; });
+      expect(counted).toEqual(['shown link_with_why', 'opened link_with_why']);
+      expect(wrote.mock.calls.map(call => String(call[0])).join('')).not.toContain(now);
+    } finally { wrote.mockRestore(); }
+    expect((await t.sql`SELECT shown_at FROM save_reactions WHERE inspiration_id=${now}`)[0]!.shown_at).not.toBeNull();
   });
 });
 

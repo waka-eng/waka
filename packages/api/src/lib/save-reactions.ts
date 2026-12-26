@@ -9,10 +9,20 @@
  * in its own nouns, and may notice a grounded connection with the person's
  * last eight saves (up to three of them nearer ones from earlier in the last
  * weeks), or with an older save that sits near it by meaning and
- * came back after going quiet (`save-echoes.ts`). The line passes `gateSaveReaction` or is not kept. The
- * web polls for about three seconds and swaps the line in; when nothing
- * lands in time the bubble stays "Saved". A late line is still stored, so a
- * chat opened on the save later binds to it.
+ * came back after going quiet (`save-echoes.ts`). The line passes `gateSaveReaction` or is not kept.
+ *
+ * WHAT IS SHOWN IS THE LINK, OR NOTHING (founder, 2026-12-26; `save-link.ts`).
+ * The same call may offer up to two earlier saves that connect with this
+ * one, each with one line saying what the two hold in common. Code decides
+ * whether one stands (`chooseSaveLink`). When one does, the stored line IS
+ * that line and `connectsTo` is that one save: the web shows the earlier save
+ * itself under it. When none does, the reaction's own line is kept for the
+ * row (the question's gate and the readings rest on it) and is not shown as
+ * it is: the read (`readSaveLink`) holds whatever is stored to the link's
+ * checks against the first save it cites, so a line from before links, or one
+ * that happens to be held to both saves, shows as a link and any other shows
+ * nothing. The bubble then stays "Saved", with the one question when one may
+ * be asked. A question never stands beside a link.
  *
  * A SAVE WITH NO WORDS (a screenshot, a link) asks once what was read off
  * it has landed (`enqueueSaveReactionAfterRead`, from the enrichment
@@ -22,11 +32,11 @@
  * single attempt; a failure is logged and leaves no line). The input is at
  * most ~2.4k characters of the save plus ten 160-character excerpts (eight
  * recent, two echoes); the echo search reuses the save's stored vector; the
- * output is capped at 400 tokens (the line, its readings and at most one
- * question with its options).
+ * output is capped at 520 tokens (the line, its readings, at most one
+ * question with its options, and at most two links).
  */
 import { and, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
-import { attachments, inspirations, profiles, reflections, saveReactions } from '../db/index.js';
+import { attachments, inspirations, profiles, reflections, saveReactions, signalEvidence } from '../db/index.js';
 import type { getDb } from './db.js';
 import { isSupportedLocale } from './locales.js';
 import type { ModelProvider, SaveReactionInput, SaveReactionResult } from './model-provider.js';
@@ -35,6 +45,7 @@ import { saveExcerpt, saveGround, saveVoice } from './save-reaction-material.js'
 import { gateStance } from './save-stance.js';
 import { gateSaveReactionAsk, judgeSaveReaction } from './save-reaction-gates.js';
 import { askWithheld, ASK } from './save-ask-budget.js';
+import { chooseSaveLink, type SaveLinkCandidate } from './save-link.js';
 import { seasonWords } from './seasons.js';
 import { agoWords, cameBack, ECHO_MIN_AGE_DAYS, echoCutoff, pickEchoes, type FindEchoes } from './save-echoes.js';
 import { OpenRouterHttpError } from './openrouter-http.js';
@@ -134,7 +145,20 @@ export async function loadSaveReactionInput(db: Reader, profileId: string, inspi
           ...withSeason(seasonWords(older.createdAt, save.createdAt, profile.seasonZone)) }] : [];
     }),
   };
-  return { input, ground, voice: saveVoice(save), text: save.text, materials, savedAt: save.createdAt };
+  /* Every earlier save offered, as a link may be judged against it
+     (`save-link.ts`): its own ground, whether it cleared the closeness bar,
+     and whether a signal already holds it together with this save. */
+  const offered = [...input.recent, ...input.echoes ?? []].map(row => row.id);
+  const evidence = offered.length ? await db.select({ inspirationId: signalEvidence.inspirationId, signalId: signalEvidence.signalId }).from(signalEvidence)
+    .where(and(eq(signalEvidence.ownerProfileId, profileId), inArray(signalEvidence.inspirationId, [own.id, ...offered]))) : [];
+  const mine = new Set(evidence.filter(row => row.inspirationId === own.id).map(row => row.signalId));
+  const closeIds = new Set([...found.near, ...found.older].map(row => row.id));
+  const candidates: SaveLinkCandidate[] = offered.map(id => {
+    const earlier = materials.get(id)!;
+    return { id, savedAt: earlier.createdAt, ground: saveGround(earlier), near: closeIds.has(id),
+      sharesSignal: mine.size ? evidence.some(row => row.inspirationId === id && mine.has(row.signalId)) : null };
+  });
+  return { input, ground, voice: saveVoice(save), text: save.text, materials, savedAt: save.createdAt, candidates };
 }
 
 /** A dropped connection (Node's fetch reports it as a TypeError, usually
@@ -155,7 +179,7 @@ function fingerprint(materials: Map<string, SaveMaterial>, inspirationId: string
   const save = materials.get(inspirationId);
   if (!save || cited.some(id => !materials.has(id))) return null;
   return JSON.stringify([renderSaveMaterial(save, SAVE_REACTION_MATERIAL_CHARS), saveGround(save), saveVoice(save), save.text,
-    cited.map(id => saveExcerpt(materials.get(id)!))]);
+    cited.map(id => [saveExcerpt(materials.get(id)!), saveGround(materials.get(id)!)])]);
 }
 
 export type SaveReactionOutcome = 'written' | 'skipped' | 'refused' | 'failed';
@@ -187,30 +211,40 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
     }
   }
   const judge = (answer: typeof result) => judgeSaveReaction(answer, { ground: loaded.ground, voice: loaded.voice, preferredLocale: loaded.input.preferredLocale, recent: loaded.input.recent, echoes: loaded.input.echoes, earlierCount: loaded.input.earlierCount });
+  /* THE LINK IS CHOSEN IN CODE (`save-link.ts`): every one offered is held
+     to both saves' own words, and the best placed that stands is the one. */
+  const choose = (answer: typeof result) => chooseSaveLink(answer.links, { ground: loaded.ground, voice: loaded.voice,
+    preferredLocale: loaded.input.preferredLocale, savedAt: loaded.savedAt, candidates: loaded.candidates });
+  let link = choose(result);
   let gated = judge(result);
   /* A REFUSED LINE IS ASKED FOR ONCE MORE, told which check it failed
      (founder, 2026-12-15: replies "often" missing). One refusal used to cost
      the save its line for good, and the checks are strict on purpose; the
      second answer is held to the same checks, and its question rides with
      it. Never a third ask, and never a stock line in its place. */
-  if ('refused' in gated) {
+  /* A link that stands needs no second ask: its line is what is said. */
+  if ('refused' in gated && !link) {
     console.warn('[save-reaction] refused; asking once more', { reason: gated.refused });
     try {
       const second = await provider.reactToSave({ ...loaded.input, refused: gated.refused });
       const judged = judge(second);
-      if (!('refused' in judged)) { result = second; gated = judged; }
-      else gated = judged;
+      link = choose(second);
+      if (!('refused' in judged) || link) result = second;
+      gated = judged;
     } catch (error) {
       console.warn('[save-reaction] no second line', { reason: error instanceof Error ? error.name : 'unknown' });
     }
   }
-  if ('refused' in gated) {
+  if ('refused' in gated && !link) {
     /* The reason only, never the line: which check costs a save its line. */
     console.warn('[save-reaction] refused; the bubble keeps "Saved"', { reason: gated.refused });
     return 'refused';
   }
-  /* A question rides on a line that stands, or is not asked at all. */
-  const gatedAsk = gateSaveReactionAsk(result.ask, { ground: loaded.ground, line: gated.line, anchor: result.anchor });
+  /* Where it stood and whether it was near by meaning, never which save. */
+  if (link) console.info('[save-reaction] a link stands', { tier: link.tier, near: link.near });
+  /* ONE THING: a link, or the question, never both. A question rides on a
+     line that stands, or is not asked at all. */
+  const gatedAsk = link || 'refused' in gated ? null : gateSaveReactionAsk(result.ask, { ground: loaded.ground, line: gated.line, anchor: result.anchor });
   /* And only as often as code allows (`save-ask-budget.ts`). */
   const withheld = gatedAsk ? askWithheld(input.inspirationId, loaded.savedAt, await readAskHistory(db, input.profileId, input.inspirationId, loaded.savedAt)) : null;
   const ask = withheld ? null : gatedAsk;
@@ -221,6 +255,11 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
   const why = result.why && result.why.length >= 8 && result.why.length <= 200 && result.why.trim().split(/\s+/).length >= 4 ? result.why.trim() : null;
   /* What the save is to them, held to their own words (`save-stance.ts`). */
   const stance = gateStance(result.stance, loaded.voice);
+  /* What is stored: the link's line and the one save it is about, or the
+     reaction's own line with what it cited (never shown as it is: the read
+     holds it to the link's checks again, `readSaveLink`). */
+  const standing = 'refused' in gated ? null : gated;
+  const line = link ? link.line : standing!.line, cites = link ? [link.to] : standing!.connectsTo;
   return db.transaction(async (tx) => {
     await input.beforeCommit?.(tx);
     /* The save it reacted to is still the save (its words, question,
@@ -228,7 +267,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
        the same and is in memory: a fingerprint of exactly that, read under
        share locks so an edit cannot slip between the check and the write.
        Otherwise the line is about something gone. */
-    const ids = [input.inspirationId, ...gated.connectsTo];
+    const ids = [input.inspirationId, ...cites];
     const held = await tx.select({ id: inspirations.id }).from(inspirations)
       .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, ids), isNull(inspirations.memoryExcludedAt))).for('share');
     if (held.length !== ids.length) return 'skipped';
@@ -236,11 +275,11 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
       .where(and(eq(attachments.profileId, input.profileId), inArray(attachments.inspirationId, ids))).for('share');
     await tx.select({ id: reflections.id }).from(reflections)
       .where(and(eq(reflections.profileId, input.profileId), inArray(reflections.inspirationId, ids))).for('share');
-    const before = fingerprint(loaded.materials, input.inspirationId, gated.connectsTo);
-    const now = fingerprint(await loadSaveMaterials(tx, input.profileId, ids), input.inspirationId, gated.connectsTo);
+    const before = fingerprint(loaded.materials, input.inspirationId, cites);
+    const now = fingerprint(await loadSaveMaterials(tx, input.profileId, ids), input.inspirationId, cites);
     if (!before || before !== now) return 'skipped';
     /* Never replace a stored line: it may have been said, or bound to a chat. */
-    const written = await tx.insert(saveReactions).values({ profileId: input.profileId, inspirationId: input.inspirationId, line: gated.line, connectsTo: gated.connectsTo,
+    const written = await tx.insert(saveReactions).values({ profileId: input.profileId, inspirationId: input.inspirationId, line, connectsTo: cites,
         question: ask?.question ?? null, options: ask?.options ?? [], readings, askWithheld: withheld, why, stance })
       .onConflictDoNothing().returning({ id: saveReactions.inspirationId });
     return written.length ? 'written' : 'skipped';

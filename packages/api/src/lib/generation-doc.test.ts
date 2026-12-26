@@ -38,6 +38,7 @@ import * as distantPairs from "./distant-pairs.js";
 import * as leadCollision from "./lead-collision.js";
 import * as quality from "./top-of-mind-quality.js";
 import * as gemini from "../queue/gemini.js";
+import * as saveLink from "./save-link.js";
 import * as signalRoutes from '../routes/signals.js';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
@@ -80,6 +81,8 @@ const MODULES: Record<string, Record<string, unknown>> = {
   // Which pair of saves the lead is written from, and the band that decides.
   "lead-collision.ts": leadCollision,
   "gemini.ts": gemini,
+  // Whether a save links to an earlier one is decided by these, in code.
+  "save-link.ts": saveLink,
   "inspiration-embeddings.ts": embeddings,
   // What the pipeline is allowed to spend is tuning like any other: the
   // budget decides whether an account's derivation runs now or in an hour,
