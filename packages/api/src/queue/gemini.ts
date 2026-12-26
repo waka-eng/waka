@@ -76,7 +76,7 @@
 import { z } from "zod";
 import {conversationUsesSavedSources} from '../lib/conversation-corrections.js';
 import {fence} from '../lib/prompt-fence.js';
-import {KOREAN_BANNED_WORDS,breaksKoreanStyle,usesDash,usesStockPhrase} from '../lib/top-of-mind-quality.js';
+import {KOREAN_BANNED_WORDS,READING_LEAD_MAX_KOREAN_CHARS,READING_LEAD_MAX_WORDS,breaksKoreanStyle,usesDash,usesStockPhrase} from '../lib/top-of-mind-quality.js';
 import {MAX_INSPIRATION_ATTACHMENTS} from '../lib/inspiration-attachment-input.js';
 import {FIRST_PRINCIPLE_DIRECT_QUOTE_MIN,FIRST_PRINCIPLE_EXCERPT_LIMITS,PRINCIPLE_COMPARISON_LIMITS,PRINCIPLE_DISTILL_CONTEXT_MAX,PRINCIPLE_GROUNDING_LIMITS,PRINCIPLE_INPUT_LIMITS,PRINCIPLE_SAVE_LIMITS,renderPrincipleDistillContext,renderPrincipleGroundingContext} from '../lib/principle-input.js';
 import {PRINCIPLE_OVER_MAX_CHARS} from '../lib/principle-quality.js';
@@ -876,14 +876,20 @@ WHAT A READING THAT LANDS DOES (all six, as far as the saves allow)
    nothing ("perhaps you might sometimes") and not as a question.
 
 VOICE
-- The lead is said in a speech bubble on a phone: one or two short
-  sentences, at most about 30 words. Its first sentence is about the person,
-  never a description of what one save says ("The post you kept sorts...").
-  If it needs a third sentence, it is two readings: say the sharper one.
+- The lead is ONE sentence, said in a speech bubble on a phone: at most about
+  ${READING_LEAD_MAX_WORDS} words in English, or about ${READING_LEAD_MAX_KOREAN_CHARS} characters in Korean. The saves it
+  rests on are shown to the person right under it, as their own saves, so
+  the sentence is never a description of what one save says ("The post you
+  kept sorts...") and does not retell any of them. It names the tension or
+  pull BETWEEN them: what one save wants that another pulls against, or the
+  one thing saves from different places turn out to share. It is said to the
+  person ("you"; natural Korean leaves the pronoun out and ends in 요). If
+  it needs a second sentence, it is saying what the saves already show: cut
+  it.
 - Every other entry body is at most about 50 words, usually fewer.
-- The first entry is the lead and carries the reading. It names what the
-  saves share and what it might mean. A short shape line, twelve words or fewer,
-  is optional: use it only when it earns its place.
+- The first entry is the lead and carries the reading. It has no separate
+  shape line and no explanation after it: the one sentence is the shape, and
+  the saves under it are the explanation.
 - Vary the opening. Do not open with a bare list of three things ("A window,
   a bench, a city at 6am.") as a habit; open with the observation, a tension,
   the person's own phrase, or one concrete thing. No fixed formula of list,
@@ -976,31 +982,26 @@ anything, she cooked by smell" | [b] 2026-04-18 image, image words: "nothing
 lasts, nothing is finished, nothing is perfect", image shows: a cracked bowl
 mended with gold | [c] 2026-05-30 link "Why the best engineers delete code",
 their words: "this!!"
-Lead: You trust hands over plans. The cook who never measured, the bowl
-mended where it broke, the code that got better by losing lines: the finish
-you are after is a feel, not a spec.
+Lead: You trust what a hand can feel over anything a plan can spell out.
 
 Saves: [a] January recording: "I think I want a job where nobody needs me
 after six" | [b] March note: "the founders who answered emails at 2am were
 the ones I trusted" | [c] May answer to "What made you lose track of time this
 week?": "fixing the onboarding with Mina until the cafe closed"
-Lead (tension): You ask for evenings nobody can touch, then save the people
-who never had them. The late nights you keep are never alone. What you are
-guarding against is lonely work, not late work.
+Lead (tension): You ask for evenings nobody can touch, and keep admiring the
+people who never had them.
 
 Saves: [a] 2026-02-11 work note: "rewrote her deck myself instead of telling
 her it was weak" | [b] 2026-08-20 note: "Mom fixed my collar before the
 interview and said nothing"
-Lead (across contexts): At work you fix the deck instead of saying it is weak.
-Months later you keep your mother fixing your collar and saying "nothing".
-Care in your family is done, not said, and you have carried that into how you
-lead.
+Lead (across contexts): At work and at home, you show care by fixing the
+thing instead of saying so.
 
 Not this (the formula; a list of three, a stock phrase, a vague arc): A
 window, a bench, a city at 6am. These saves suggest a quieter life taking
 shape. You are moving from busyness to stillness.
-Not this (a stacked summary; every sentence traces to one save, and it ends on
-a trait): You saved a note about your grandmother's cooking. You also saved an
+Not this (a stacked summary; every sentence retells one save the person can
+already see under the lead, and it ends on a trait): You saved a note about your grandmother's cooking. You also saved an
 image about imperfection and an article about deleting code. These show that
 you value simplicity.
 Not this (a horoscope; true of anyone who saves anything): You are someone
@@ -1281,7 +1282,7 @@ function buildTopOfMindSynthesisPrompt(input: TopOfMindSynthesisInput): string {
      too, itself in Korean. Locked entries stay exempt: their words are the
      person's, whatever language they wrote them in. The noChange pull that
      used to sit here is gone: the last word is now what to write. */
-  if(!input.group)sections.push('Final check: no invented events, people, actions or habits. Name a supplied return without inventing its cause. Always write the lead entry: the sharpest specific shape across these saves, in one or two short sentences of about 30 words or fewer that open on the person and never on what a save says, with no dashes, no stock phrases, an opening that is not a bare list, and at most one quote of eight words or fewer.');
+  if(!input.group)sections.push('Final check: no invented events, people, actions or habits. Name a supplied return without inventing its cause. Always write the lead entry: the sharpest specific pull between these saves, in ONE sentence of about '+READING_LEAD_MAX_WORDS+' words or fewer (about '+READING_LEAD_MAX_KOREAN_CHARS+' characters in Korean), said to the person, that never retells what a save says (the saves are shown under it), with no dashes, no stock phrases, an opening that is not a bare list, and at most one quote of eight words or fewer.');
   if (input.preferredLocale === "ko-KR") {
     sections.push(
       "Final check — the person reads in Korean: every entry body, belief, and " +
@@ -1603,8 +1604,8 @@ reasons: up to four short, concrete fixes, each naming the exact problem (for
 example: "the second sentence only restates the bench photo", "the quote is
 not in any save", "ends on a trait anyone has"). Also flag walking through the
 saves one by one, opening with a bare list of three things, stock phrases
-("these saves suggest", "taking shape", "moving from X to Y"), more than
-about 30 words in the first entry, a first sentence that only describes what a save says, dashes used as punctuation, Korean sentences ending in 니다, and
+("these saves suggest", "taking shape", "moving from X to Y"), a first
+entry of more than one sentence or more than about ${READING_LEAD_MAX_WORDS} words (about ${READING_LEAD_MAX_KOREAN_CHARS} Korean characters), a first entry that retells a save instead of naming what pulls between the saves, dashes used as punctuation, Korean sentences ending in 니다, and
 more than one quote or a quote over eight words. Empty when nothing needs
 fixing. Never copy more than a few words of a save into a reason.
 `.trim();
