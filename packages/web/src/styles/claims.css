@@ -2349,7 +2349,9 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-console-why [data-why-words] { display: flex; flex-wrap: wrap; gap: var(--sp-6) var(--sp-12); margin: 0; color: var(--ink); }
 .waka-became-theme--emerging { opacity: 0.72; }
 
-.waka-over-retry,
+/* "New chat" over the list of chats: raised material is a door (Law 5).
+   `.waka-over-retry` shared this box until the third walk (2026-12-26); a
+   retry and "more" are words in the line now (`.waka-over-status > button`). */
 .waka-over-new {
   align-self: flex-start;
   min-height: 44px;
@@ -2371,8 +2373,6 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
   /* full ink, not underlined (founder, 2026-11-27: "dont underline the buttons") */
   color: var(--ink); font: inherit; text-decoration: none; cursor: pointer;
 }
-.waka-over-retry:hover,
-.waka-over-retry:focus-visible,
 .waka-over-new:hover,
 .waka-over-new:focus-visible {
   border-color: var(--ink);
@@ -7136,6 +7136,17 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
    gone (its gradient ends at 55% of the square). A row-level clip did this
    once and WebKit cut the glow under the creature with it. */
 .waka-over.waka-over--principles { overflow-x: hidden; }
+/* ROOM FOR THE WAY BACK, HERE TOO (third whole-flow walk, 2026-12-26).
+   MEASURED at 496x578 with three principles: the column ended at 490 and
+   the chevron's box began at 486, so a card passing under ran to the "<".
+   Every other surface with the foot keeps the foot's height and a step of
+   air clear (`.waka-surface-foot`, "ROOM FOR THE WAY BACK"); this page's
+   foot stands beside its column, so the page keeps that room and the
+   column's last step fades into the ground (`material.css`) rather than
+   cutting a card in a straight line. Kept whether or not the foot is drawn,
+   so nothing moves when the creature finishes its walk. */
+.waka-page.waka-page--timeless { padding-bottom: calc(var(--bar-bottom) + var(--bar-height) + var(--sp-12)); }
+.waka-page--timeless > .waka-over.waka-over--principles { padding-bottom: var(--sp-24); }
 
 @media (prefers-reduced-motion: reduce) {
   .waka-page--crossing-in .waka-over,
@@ -8152,16 +8163,9 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
    A sheet from the foot over a dim. ONE FRAME (founder, 2026-12-26): the
    sheet is the frame; the picture stands on it with no outline, ground or
    shadow of its own. Share is a word under it, never filled. */
-/* ═══ A LAYER LAID ON THE BODY SPEAKS IN THE APP'S FACE (the second
-   whole-flow walk, 2026-12-26) ═══ These are portalled to `document.body`,
-   outside the page that sets the face, so whatever in them named no face of
-   its own fell through to the body's: MEASURED on the week's share sheet,
-   its label, line, dates and WAKA were set in Pretendard while every other
-   word of the app is Jost with Pretendard behind it for Korean, so an
-   English line there was a different face from the rest. `:where` weighs
-   nothing, so a rule that names a face still wins. The exported picture
-   already names both faces itself (`lib/week-artifact.ts`). */
-:where(.waka-week, .waka-review-reader, .waka-picture-whole, .waka-reading-whole, .waka-action-sheet, .waka-reading-sheet, .jar-reading-comparison) { font-family: var(--waka-face); }
+/* A LAYER LAID ON THE BODY SPEAKS IN THE APP'S FACE because the body does
+   (`chrome.css`, `body`, 2026-12-26): the rule that stood here named each
+   portalled root one by one. */
 .waka-week { position: fixed; inset: 0; z-index: 190; display: flex; align-items: flex-end; justify-content: center; }
 .waka-week-scrim { position: absolute; inset: 0; padding: 0; border: 0; cursor: default; background: color-mix(in srgb, var(--bg) 60%, transparent); }
 .waka-week-sheet {
@@ -8428,7 +8432,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 .waka-reading-full-body button { min-height: var(--sp-44); }
 /* A LOGIN-SHELL'S HEADER (sign in, the error screen) stands at the top of
    the screen on the 16px gutter, above the centred card. */
-.login-shell > .login-head {
+.login-shell > .login-head, .onb-entry > .login-head {
   position: absolute; top: calc(var(--sp-12) + env(safe-area-inset-top));
   /* On the same 602px column as every page's "<" (2026-11-12). */
   left: 0; right: 0; margin-inline: auto; width: min(calc(100% - 2 * var(--sp-16)), 602px, calc(100vw - 88px));
@@ -8844,7 +8848,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   height: env(safe-area-inset-top); background: var(--days-ground);
 }
 /* Everything above and below the thread stands on the card's gutter. */
-.waka-days-card > :is(.waka-over-find, .waka-tabs, .waka-over-status, .waka-restore-notice, .waka-search-more, .waka-over-retry, .waka-list.waka-shelf, .waka-over-undo, .waka-days-focus),
+.waka-days-card > :is(.waka-over-find, .waka-tabs, .waka-over-status, .waka-restore-notice, .waka-search-more, .waka-list.waka-shelf, .waka-over-undo, .waka-days-focus),
 .waka-days-top:not(.waka-days-pin) > :is(.waka-over-find, .waka-tabs) {
   width: auto; max-width: none; margin-inline: var(--days-gutter);
 }
@@ -8869,7 +8873,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   display: flex; flex-direction: column; flex-shrink: 0;
   --veil-fade: none;
 }
-.waka-days-card > .waka-search-more { margin-top: var(--sp-16); }
+
 /* In Trash the shelf's own head, with its "<", is what stays. */
 .waka-days-card > .waka-days-shelf-head {
   position: sticky; top: env(safe-area-inset-top); z-index: 4;

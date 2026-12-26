@@ -1856,7 +1856,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                   <p className="waka-over-what">{say("worldDeletedKeptFor")}</p>
                   {shelfFailed ? <p className="waka-over-status" role="alert">{say("worldDeletedBackFailed")}</p> : null}
                   {shelfShown.length === 0 && !shelf.length ? null : shelfShown.length === 0 ? (
-                    <p className="waka-over-status">{say("worldInspirationsNoHits")} <button type="button" className="waka-over-retry" onClick={resetFilters}>{say('worldClearFilters')}</button></p>
+                    <p className="waka-over-status">{say("worldInspirationsNoHits")} <button type="button" onClick={resetFilters}>{say('worldClearFilters')}</button></p>
                   ) : (
                     <ul className="waka-list-rows">
                       {shelfShown.map((item) => {
@@ -1961,19 +1961,16 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
               {shelfOn ? null : <div ref={endOfList} className="waka-days-end" aria-hidden="true" />}
               {addressError ? <p className="waka-over-status" role="alert">{say('worldNoteOpenFailed')} <button type="button" onClick={() => setAddressAttempt(value => value + 1)}>{say('worldRetry')}</button></p> : null}
               {searching && search.refreshFailed ? <p className="waka-over-status" role="status">{say('worldSearchRefreshFailed')} <button type="button" onClick={refreshSearch}>{say('worldRetry')}</button></p> : null}
-              {!searching && !shelfOn && !focus && archiveCursor && phase === 'ready' ? <div className="waka-search-more">
-                {archiveMoreFailed ? <p role="alert">{say('worldInspirationsFail')}</p> : null}
-                <button type="button" className="waka-over-retry" disabled={archiveMoreBusy} onClick={() => void moreArchive()}>
-                  {say(archiveMoreBusy ? 'worldInspirationsLoad' : archiveMoreFailed ? 'worldRetry' : 'worldMoreInspirations')}
-                </button>
-              </div> : null}
+              {/* MORE IS A WORD, AND ITS TROUBLE IS THE ONE LINE (third walk, 2026-12-26):
+                  it was the last boxed button on a sheet, with its failure a
+                  sentence stacked over the box. Law 5, the fourth look. */}
+              {!searching && !shelfOn && !focus && archiveCursor && phase === 'ready'
+                ? <MoreLine busy={archiveMoreBusy} failed={archiveMoreFailed} onMore={() => void moreArchive()}
+                    words={{ more: say('worldMoreInspirations'), failed: say('worldInspirationsFail'), retry: say('worldRetry'), busy: say('worldInspirationsLoad') }} /> : null}
 
-              {searching && search.phase === 'ready' && search.cursor ? <div className="waka-search-more">
-                {search.moreFailed ? <p role="alert">{say('worldSearchFailed')}</p> : null}
-                <button type="button" className="waka-over-retry" disabled={search.moreBusy || search.refreshing} onClick={() => void search.more()}>
-                  {say(search.moreBusy ? 'worldSearchingInspirations' : search.moreFailed ? 'worldRetry' : 'worldMoreResults')}
-                </button>
-              </div> : null}
+              {searching && search.phase === 'ready' && search.cursor
+                ? <MoreLine busy={search.moreBusy || search.refreshing} waiting={search.moreBusy} failed={search.moreFailed} onMore={() => void search.more()}
+                    words={{ more: say('worldMoreResults'), failed: say('worldSearchFailed'), retry: say('worldRetry'), busy: say('worldSearchingInspirations') }} /> : null}
 
               {eraseFailed ? (
                 <p className="waka-over-undo" role="alert">{say("worldDeleteFailed")}</p>
@@ -1984,5 +1981,22 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
       )}
       {shareOf ? <ShareSheet target={shareOf} locale={locale} onClose={() => setShareOf(null)} /> : null}
     </>
+  );
+}
+
+/** The end of a list that has more: one line, the word in full ink. When
+ *  reading on fails the line says so and the word becomes Try again; while
+ *  it reads, the word gives way to the three lights (waiting never speaks). */
+function MoreLine({ busy, waiting = busy, failed, onMore, words }: {
+  busy: boolean; waiting?: boolean; failed: boolean; onMore: () => void;
+  words: { more: string; failed: string; retry: string; busy: string };
+}): JSX.Element {
+  return (
+    <p className="waka-over-status waka-search-more" role={failed ? 'alert' : undefined}>
+      {failed ? <>{words.failed} </> : null}
+      <button type="button" disabled={busy} onClick={onMore}>
+        {waiting ? <><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{words.busy}</span></> : failed ? words.retry : words.more}
+      </button>
+    </p>
   );
 }

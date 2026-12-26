@@ -568,6 +568,11 @@
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, black 48px);
   mask-image: linear-gradient(to bottom, transparent 0, black 48px);
 }
+/* Principles fades out at its foot as well, over the way back (2026-12-26). */
+.waka-page--timeless > .waka-over.waka-over--principles:has(.waka-ground-being) {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, black 48px, black calc(100% - var(--sp-24)), transparent);
+  mask-image: linear-gradient(to bottom, transparent 0, black 48px, black calc(100% - var(--sp-24)), transparent);
+}
 
 /* ═══ TYPE, SOFTENED ════════════════════════════════════════════════════
    Light words carry a faint glow of the creature's light; labels sit in the
