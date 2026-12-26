@@ -60,6 +60,9 @@ export interface ApiProfile {
 export interface ApiViewer {
   account: ApiAccount;
   profile: ApiProfile;
+  /** Whether this profile has a chat that still stands. `GET /auth/me` and
+      a sign-in's own answer say; absent elsewhere, where it means "not said". */
+  hasChat?: boolean;
 }
 
 /**
@@ -243,7 +246,7 @@ export async function fetchCurrentViewer(): Promise<ApiViewer | null> {
     throw new ApiError({ status: 403, message: 'Mobile sign-in requires your personal profile.' });
   }
   if (isMobileBuild) void revokeRetiredNativeSessions();
-  return { account: payload.account, profile: payload.profile };
+  return { account: payload.account, profile: payload.profile, ...(typeof payload.hasChat === 'boolean' ? { hasChat: payload.hasChat } : {}) };
 }
 
 export interface UpdateAuthPreferencesRequest {

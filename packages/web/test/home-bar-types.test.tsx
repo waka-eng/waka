@@ -337,6 +337,33 @@ describe('the bar alone', () => {
     expect(css).toMatch(/\.waka-home-bar-chat\[data-nothing\] \{ display: none; \}/);
   });
 
+  /* ONE RULE FOR EVERY STATE: THE PILL IS ON THE CENTRE LINE (2026-12-26).
+     Nothing saved and no chat: both circles give up their place. Nothing
+     saved and a chat that stands: Chat is drawn, so Saves holds its place
+     unseen. With saves: both drawn, as before. */
+  it('holds the Saves place unseen while Chat is drawn alone, so the pill never leaves the centre line', async () => {
+    const saves = () => host.querySelector<HTMLButtonElement>('.waka-home-bar-saves')!;
+    const round = () => host.querySelector<HTMLButtonElement>('.waka-home-bar-chat')!;
+    await act(async () => root.render(<HomeBar locale="en-US" save={{ ...doors, type: both({ text: '' }) }} onChat={() => undefined} />));
+    expect(round().hasAttribute('data-nothing')).toBe(false);
+    expect(saves().hasAttribute('data-none')).toBe(true);
+    expect(saves().hasAttribute('data-held')).toBe(true);
+    expect(saves().disabled).toBe(true);
+    expect(saves().getAttribute('aria-hidden')).toBe('true');
+    /* neither: nothing held */
+    await act(async () => root.render(<HomeBar locale="en-US" save={{ ...doors, type: both({ text: '' }) }} />));
+    expect(saves().hasAttribute('data-held')).toBe(false);
+    /* with saves: unchanged, both drawn and pressable */
+    await act(async () => root.render(<HomeBar locale="en-US" save={{ ...doors, type: both({ text: '' }) }} onChat={() => undefined} pull={{ onOpen: () => undefined }} />));
+    expect(saves().hasAttribute('data-none')).toBe(false);
+    expect(saves().hasAttribute('data-held')).toBe(false);
+    expect(saves().disabled).toBe(false);
+    expect(round().disabled).toBe(false);
+    const { readFileSync } = await import('node:fs'); const { dirname, resolve } = await import('node:path'); const { fileURLToPath } = await import('node:url');
+    const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src/styles/claims.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).toMatch(/\.waka-home-bar-saves\[data-none\]\[data-held\] \{ display: flex; visibility: hidden; \}/);
+  });
+
   it('holds the choice while the words change, and forgets it when the field is empty', async () => {
     await drawTyping(both({ text: 'is this a save?' }));
     await act(async () => turn()!.click());

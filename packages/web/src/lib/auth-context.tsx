@@ -38,6 +38,7 @@ import {
   useRef,
   useState,
 } from "react";
+import {chatStands, forgetChatStands, noteChatStands, onChatStands} from './chat-stands';
 import {clearUnsentDrafts} from './draft-eviction';
 import {setInspirationSnapshotOwner} from './inspiration-snapshots';
 import type { ReactNode } from "react";
@@ -124,6 +125,7 @@ function readCachedViewer(): ApiViewer | null {
         publicProfileEnabled: profile.publicProfileEnabled === true,
         publicTopOfMindEnabled: profile.publicTopOfMindEnabled === true,
       },
+      ...(typeof parsed?.hasChat === "boolean" ? { hasChat: parsed.hasChat } : {}),
     };
   } catch {
     return null;
@@ -264,7 +266,13 @@ export interface AuthProviderProps {
  *      guards can show a spinner instead of redirecting prematurely.
  */
 export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
-  const [viewer, setViewer] = useState<ApiViewer | null>(() => readCachedViewer());
+  /* The cached viewer says whether a chat stood at the last visit, so home's
+     round Chat is there at first paint and does not arrive a moment later. */
+  const [viewer, setViewer] = useState<ApiViewer | null>(() => {
+    const cached = readCachedViewer();
+    if (cached && typeof cached.hasChat === "boolean") noteChatStands(cached.profile.id, cached.hasChat);
+    return cached;
+  });
   useEffect(() => { resetAnalyticsIdentity(); }, [viewer?.account.id]);
   /* WHICH WAY THE SEASONS RUN HERE, for echoes' season words: one word, from
      this device, for the account holder's own profile (`season-zone.ts`). */
@@ -301,7 +309,12 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
       setViewer(next);
       viewerRef.current = next;
       setInspirationSnapshotOwner(next?{accountId:next.account.id,profileId:next.profile.id}:null);
-      writeCachedViewer(next);
+      /* What is cached is what is known now, not what the answer happened to
+         carry: `/auth/me` and a sign-in say, and a chat begun or deleted since has
+         been heard by `chat-stands`. */
+      writeCachedViewer(next ? { ...next, hasChat: typeof next.hasChat === "boolean" ? next.hasChat : chatStands(next.profile.id) } : null);
+      if (!next) forgetChatStands();
+      else if (typeof next.hasChat === "boolean") noteChatStands(next.profile.id, next.hasChat);
       if (next) {
         writeStoredLocale(normalizeSupportedLocale(next.profile.preferredLocale));
       }
@@ -391,10 +404,17 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
     };
   }, [applyViewer]);
 
+  /* A CHAT BEGUN OR THE LAST ONE DELETED is kept for the next load too, so
+     its first paint is right before the server has answered. */
+  useEffect(() => onChatStands(() => {
+    const current = viewerRef.current;
+    if (current) writeCachedViewer({ ...current, hasChat: chatStands(current.profile.id) });
+  }), []);
+
   const login = useCallback(
     async (input: LoginRequest): Promise<ApiViewer> => {
       const startedAt = ++authMutationRef.current;
-      const { account, profile } = await apiLogin(input);
+      const { account, profile, hasChat } = await apiLogin(input);
       if (!aliveRef.current || startedAt !== authMutationRef.current) throw new ApiError({ status: 409, message: 'Sign-in changed. Please try again.' });
       /* THE SERVER ANSWERED, so whatever the door was told earlier is stale.
          Without this the flag survived the whole page session: a person who
@@ -404,7 +424,9 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
          `logout` is deliberately not one of those, because it wipes state
          first and swallows its own network errors by design. */
       setServerUnreachable(false);
-      const next: ApiViewer = { account, profile };
+      /* A sign-in on this page has no load after it, so its own answer says
+         whether a chat stands (home's round Chat with nothing saved). */
+      const next: ApiViewer = { account, profile, ...(typeof hasChat === "boolean" ? { hasChat } : {}) };
       applyViewer(next);
       return next;
     },
@@ -413,7 +435,7 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
 
   const adoptViewer = useCallback((next: ApiViewer): void => {
     setServerUnreachable(false);
-    applyViewer({ account: next.account, profile: next.profile });
+    applyViewer({ account: next.account, profile: next.profile, ...(typeof next.hasChat === "boolean" ? { hasChat: next.hasChat } : {}) });
   }, [applyViewer]);
 
   const signup = useCallback(

@@ -432,6 +432,29 @@ agains: one for the saves, one for the deleted saves nobody had asked to see.
 The second is said only in the trash. Replaced: "LOADING" as the one line
 under the loading creature (2026-08-27).
 
+2026-12-26, the gap named under "home at rest" above (*"Every single text
+and design component must earn its place"*): with nothing saved and an
+earlier chat, the round Chat does earn its place, because without it that
+chat was reached only by typing a question first. Home still makes no
+request about chats. `GET /api/auth/me`, which every load already makes,
+carries `hasChat` (one probe by the owner index, scoped to the profile; the
+same predicate the "Past chats" list reads, so the circle never opens onto
+an empty list: not deleted, and not an opening question nobody answered), a
+sign-in's own answer carries it too, a chat begun or sent into makes it true,
+and a chat's delete answers with whether one is left (`lib/chat-stands`).
+The cached viewer keeps it, so the circle is there at first paint. **The
+round Chat is drawn with nothing saved when a chat of yours still stands,
+and not otherwise.** The pill stays on the centre line (Law 6): while Chat
+is drawn alone the Saves circle holds its place unseen, and gives it up
+when Chat goes, so the first save and the last chat's delete move nothing.
+**This sets aside, for a bar that shows Chat and no Saves (this state, and
+an agent's wall with nothing saved), "the pill and Talk centre as one
+group" (2026-12-15).** Held by `routes/chat-stands.db.test.ts`,
+`test/chat-stands.test.tsx`, `test/empty-home-asks.test.tsx` and
+`test/home-bar-types.test.tsx`. Measured at 390x760 against a mocked API:
+the pill at 102 to 288 with neither circle, and at 102 to 288 with Chat
+alone at 296 to 360. Not verified: against a live stack.
+
 ---
 
 ## Law 5 — The product is one material, and every surface wears it

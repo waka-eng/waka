@@ -20,6 +20,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vite
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import { DUR } from '../src/lib/motion';
+import { forgetChatStands, noteChatStands } from '../src/lib/chat-stands';
 
 const FACTS = vi.hoisted(() => ({
   inspirations: [] as never[],
@@ -52,7 +53,7 @@ beforeAll(() => {
 });
 afterAll(() => { if (!hadAnimate) delete (Element.prototype as unknown as { animate?: unknown }).animate; });
 beforeEach(() => { localStorage.clear(); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
-afterEach(() => { world?.unmount(); vi.useRealTimers(); });
+afterEach(() => { world?.unmount(); vi.useRealTimers(); forgetChatStands(); });
 
 const jar = () => world.container.querySelector<HTMLElement>('.jar')!;
 const bubbles = () => [...world.container.querySelectorAll<HTMLElement>('.jar .jar-char-bubble')];
@@ -115,4 +116,41 @@ it('draws no round Chat at none either: the pill stands alone on the centre line
   expect(chat.getAttribute('aria-hidden')).toBe('true');
   /* the field that takes a question is still there */
   expect(world.container.querySelector('.waka-home-bar-pill textarea')).not.toBeNull();
+});
+
+/* BUT AN EARLIER CHAT KEEPS ITS DOOR (2026-12-26). With nothing saved the
+   circle was the one way from home back to a chat that already exists;
+   without it that chat was reached only by typing a question first. What
+   says a chat stands is `chat-stands`, fed by reads and writes the page
+   already makes (`chat-stands.test.tsx`); here it is told directly. The
+   pill does not move for it: Saves holds its place unseen while Chat is
+   drawn, and gives it up when Chat goes. */
+it('draws the round Chat at none when an earlier chat stands, and takes it away with the last chat', async () => {
+  world = await mountWorld(FACTS);
+  await arrive();
+  /* as when `/auth/me` answers (the fixture's own answer names nobody) */
+  await act(async () => { noteChatStands(VIEWER_ID, true); });
+  const chat = () => world.container.querySelector<HTMLButtonElement>('.waka-home-bar-chat')!;
+  const saves = () => world.container.querySelector<HTMLButtonElement>('.waka-home-bar-saves')!;
+  expect(chat().hasAttribute('data-nothing'), 'an earlier chat cannot be reached from home').toBe(false);
+  expect(chat().disabled).toBe(false);
+  expect(chat().getAttribute('aria-hidden')).toBeNull();
+  expect(saves().hasAttribute('data-none')).toBe(true);
+  expect(saves().hasAttribute('data-held'), 'the pill is off the centre line beside a lone Chat').toBe(true);
+  await act(async () => { chat().click(); }); await wait(400);
+  expect(world.container.querySelector('.waka-over--talk'), 'the circle did not open a chat').not.toBeNull();
+  /* the last chat is deleted: the circle goes, and Saves gives up its place again */
+  await act(async () => { noteChatStands(VIEWER_ID, false); });
+  expect(chat().hasAttribute('data-nothing')).toBe(true);
+  expect(saves().hasAttribute('data-held')).toBe(false);
+  /* a chat is begun: it is back */
+  await act(async () => { noteChatStands(VIEWER_ID, true); });
+  expect(chat().hasAttribute('data-nothing')).toBe(false);
+});
+
+it("is not drawn for another profile's chat", async () => {
+  world = await mountWorld(FACTS);
+  await arrive();
+  await act(async () => { noteChatStands('profile-someone-else', true); });
+  expect(world.container.querySelector('.waka-home-bar-chat')!.hasAttribute('data-nothing')).toBe(true);
 });
