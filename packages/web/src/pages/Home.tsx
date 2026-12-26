@@ -11813,7 +11813,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
                   }}
                 >
                   <span className="jar-prov-text">{salience(e)}</span>
-                  {e.reason ? <span className="jar-prov-why">{e.reason}</span> : null}
+                  {/* THEIR WORDS STAND ALONE (founder, 2026-12-26, screenshot: a
+                      paragraph of the reading explaining itself under the
+                      save). The reading's sentence shows only where the save
+                      has no words of its own to show, a picture or a link. */}
+                  {e.reason && !(e.preview ?? "").trim() && !(e.quote ?? "").trim() ? <span className="jar-prov-why">{e.reason}</span> : null}
                 </button>
               ))}
               <ReviewEvidence rows={(prov.reviewSignalIds??[]).flatMap(id=>reviewEvidenceBySignal.get(id)??[])} locale={locale}/>
