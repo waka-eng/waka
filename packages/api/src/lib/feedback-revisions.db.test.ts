@@ -122,21 +122,70 @@ describe('feedback stays with its words, not just its ID', () => {
     const f = await fixture();
     const [a, b] = [...f.signals].sort();
     await t.sql`INSERT INTO signal_contradictions(profile_id,a_signal_id,b_signal_id) VALUES (${f.profileId},${a!},${b!})`;
-    const [principle] = await t.sql`INSERT INTO principles(profile_id,statement,type,origin,rank,state)
-      VALUES (${f.profileId},'My own principle','value','declared',1,'aspirational') RETURNING id`;
+    const [reading] = await t.sql`INSERT INTO top_of_minds(profile_id,version) VALUES (${f.profileId},1) RETURNING id`;
+    const [entry] = await t.sql`INSERT INTO top_of_mind_entries(top_of_mind_id,type,body) VALUES (${reading.id},'pattern','A line of the reading') RETURNING id`;
     await t.sql`CREATE FUNCTION reject_feedback_read() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN RAISE EXCEPTION 'Synthetic queue failure'; END $$`;
     await t.sql`CREATE TRIGGER reject_feedback_read BEFORE INSERT ON background_jobs FOR EACH ROW EXECUTE FUNCTION reject_feedback_read()`;
     try {
       await expect(createFeedbackForProfile(t.db as never, { profileId: f.profileId, targetType: 'signal', targetId: f.signals[0]!, value: 'not_true' })).rejects.toThrow();
       expect(await t.sql`SELECT resolved_at,yielded_signal_id FROM signal_contradictions`).toEqual([{ resolved_at: null, yielded_signal_id: null }]);
-      await expect(createFeedbackForProfile(t.db as never, { profileId: f.profileId, targetType: 'principle', targetId: principle.id as string, value: 'not_true' })).rejects.toThrow();
-      expect((await t.sql`SELECT state FROM principles WHERE id=${principle.id}`)[0].state).toBe('aspirational');
+      /* Until 2026-12-26 the second case here was a `not_true` on a PRINCIPLE.
+         A principle verdict no longer asks for a reading (the reading reads
+         no verdict on a principle; see the next test), so the guarantee is
+         held for the two kinds that do require the job: a signal (above)
+         and a line of the reading, with a no, a "not quite" and a yes. */
+      for (const value of ['not_true', 'partly', 'true'] as const) {
+        await expect(createFeedbackForProfile(t.db as never, { profileId: f.profileId, targetType: 'top_of_mind_entry', targetId: entry.id as string, value,
+          ...(value === 'partly' ? { correctionText: 'closer to this' } : {}) })).rejects.toThrow();
+      }
       expect(await t.sql`SELECT id FROM feedback`).toHaveLength(0);
+      expect(await t.sql`SELECT id FROM background_jobs`).toHaveLength(0);
     } finally {
       await t.sql`DROP TRIGGER reject_feedback_read ON background_jobs`;
       await t.sql`DROP FUNCTION reject_feedback_read()`;
     }
+  });
+
+  /* THE OPPOSITE CASE (the whole journey's walk, 2026-12-26; "the world
+     never moves unless the user moved it"). A verdict on a principle changes
+     nothing the reading reads, so it asks for no reading job: it is
+     acknowledged, and does its own work, even where no job could be queued. */
+  it('acknowledges a verdict on a principle with no reading job, and still does the principle\'s own work', async () => {
+    const f = await fixture();
+    const [refuted] = await t.sql`INSERT INTO principles(profile_id,statement,type,origin,rank,state)
+      VALUES (${f.profileId},'My own principle','value','declared',1,'aspirational') RETURNING id`;
+    const [affirmed] = await t.sql`INSERT INTO principles(profile_id,statement,type,origin,rank,state)
+      VALUES (${f.profileId},'Another principle','value','declared',2,'aspirational') RETURNING id`;
+    await t.sql`CREATE FUNCTION reject_feedback_read() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'Synthetic queue failure'; END $$`;
+    await t.sql`CREATE TRIGGER reject_feedback_read BEFORE INSERT ON background_jobs FOR EACH ROW EXECUTE FUNCTION reject_feedback_read()`;
+    try {
+      expect(await createFeedbackForProfile(t.db as never, { profileId: f.profileId, targetType: 'principle', targetId: refuted.id as string, value: 'not_true' }))
+        .toMatchObject({ targetType: 'principle', value: 'not_true' });
+      expect((await t.sql`SELECT state FROM principles WHERE id=${refuted.id}`)[0].state).toBe('contested');
+      expect(await createFeedbackForProfile(t.db as never, { profileId: f.profileId, targetType: 'principle', targetId: affirmed.id as string, value: 'true' }))
+        .toMatchObject({ targetType: 'principle', value: 'true' });
+    } finally {
+      await t.sql`DROP TRIGGER reject_feedback_read ON background_jobs`;
+      await t.sql`DROP FUNCTION reject_feedback_read()`;
+    }
+    expect(await t.sql`SELECT id FROM feedback`).toHaveLength(2);
+    expect(await t.sql`SELECT id FROM background_jobs WHERE type='refresh_top_of_mind'`).toHaveLength(0);
+  });
+
+  /* Which verdicts ask for a reading, and how soon. A yes to a line joins
+     the day's refresh, because the line holds and nothing has to be written
+     now; everything else the reading reads asks for it at once. */
+  it.each([
+    ['signal', 'true', 'manual'], ['signal', 'not_true', 'manual'], ['signal', 'partly', 'manual'],
+    ['top_of_mind_entry', 'not_true', 'manual'], ['top_of_mind_entry', 'partly', 'manual'], ['top_of_mind_entry', 'true', 'signals_changed'],
+  ] as const)('a %s verdict of %s queues the reading as %s', async (targetType, value, reason) => {
+    const f = await fixture();
+    const [reading] = await t.sql`INSERT INTO top_of_minds(profile_id,version) VALUES (${f.profileId},1) RETURNING id`;
+    const [entry] = await t.sql`INSERT INTO top_of_mind_entries(top_of_mind_id,type,body) VALUES (${reading.id},'pattern','A line of the reading') RETURNING id`;
+    await createFeedbackForProfile(t.db as never, { profileId: f.profileId, targetType, targetId: targetType === 'signal' ? f.signals[0]! : entry.id as string, value });
+    expect(await t.sql`SELECT payload->>'reason' AS reason FROM background_jobs WHERE type='refresh_top_of_mind'`).toEqual([{ reason }]);
   });
 
   it('refuses a verdict on an older displayed revision without changing standing or jobs', async () => {

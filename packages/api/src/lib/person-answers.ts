@@ -36,6 +36,19 @@
  * The latest answer on a wording wins, so restoring a dismissed line or
  * saying yes after a no lifts the penalty at the next refresh.
  *
+ * WHAT EACH ANSWER DOES TO THE LINE ITSELF (founder, 2026-12-26: a person
+ * who says "yes, that's me" and then watches the line get replaced has been
+ * punished for the best answer they can give):
+ *   no          the line is rewritten: it is never held, and never said again.
+ *   corrected   the line is rewritten using their words.
+ *   yes         THE LINE HOLDS. A plain `true` on the live lead keeps that
+ *               sentence where it is for up to `ACCEPTED_LEAD_HOLD_MAX_DAYS`
+ *               from the yes; later refreshes may write the entries under
+ *               it, never replace it (`acceptedLeadHold`, read by the
+ *               refresh). It lets go sooner when a save it was written from
+ *               is deleted or left out, or when they answer it again with a
+ *               no, a correction, a dismissal or an edit.
+ *
  * ONLY THIS PERSON'S ANSWERS, EVER. Every row is read through
  * `feedback.profile_id` AND the owning reading's `top_of_minds.profile_id`;
  * a verdict filed by anyone else, or about anyone else's line, cannot match.
@@ -59,6 +72,14 @@ type Db = Pick<ReturnType<typeof getDb>, 'select'>;
  * it the answer is still stored; it only stops weighing. A first choice,
  * not calibrated on real people. */
 export const ANSWER_WINDOW_DAYS = 30;
+/** How long a yes holds the lead it was said to, counted from the yes. Twice
+ * `COLLISION_HOLD_MAX_DAYS` (7), the longest an UNANSWERED lead may be held:
+ * an accepted line has earned more than one nobody answered. It is also the
+ * line this code already draws for "recent" (`COMEBACK_MAX_RETURN_AGE_DAYS`),
+ * and it must stay inside `ANSWER_WINDOW_DAYS`, the only span a yes is read
+ * in. Not longer, because a top of mind that cannot move for a month has
+ * stopped being about now. A first choice, not calibrated on real people. */
+export const ACCEPTED_LEAD_HOLD_MAX_DAYS = 14;
 /** How many corrections, and how many refused lines, the writer is shown. */
 export const ANSWER_PROMPT_LINES = 3;
 /** How many refused lines the paraphrase gate compares a new entry against. */
@@ -90,9 +111,13 @@ export interface PersonAnswers {
   refusedSignalIds: ReadonlySet<string>;
   /** Saves a refused line was written from, and no accepted or corrected one. Ids only. */
   refusedSaveIds: ReadonlySet<string>;
+  /** Lines whose latest answer is a plain yes (`true`, no words of their own),
+   * newest first, with when they said it. Compared in code only (the hold);
+   * never sent to a model. */
+  affirmed: ReadonlyArray<{ body: string; at: Date }>;
 }
 
-export const NO_ANSWERS: PersonAnswers = { corrections: [], refused: [], refusedSignalIds: new Set(), refusedSaveIds: new Set() };
+export const NO_ANSWERS: PersonAnswers = { corrections: [], refused: [], refusedSignalIds: new Set(), refusedSaveIds: new Set(), affirmed: [] };
 
 /** One wording, however it was spaced, cased or closed. */
 export const answerLineKey = (body: string) => body.normalize('NFKC').toLowerCase().trim().replace(/\s+/gu, ' ').replace(/[.!?。！？]+$/u, '');
@@ -148,7 +173,9 @@ export async function loadPersonAnswers(db: Db, profileId: string, now: Date): P
     .where(and(eq(topOfMinds.profileId, profileId), eq(topOfMinds.status, 'live'),
       sql`(${topOfMindEntries.dismissedAt} IS NOT NULL OR ${topOfMindEntries.lockedAt} IS NOT NULL OR ${topOfMindEntries.pinnedAt} IS NOT NULL)`));
 
-  interface Line { key: string; body: string; entryId: string; standing: Standing; after: string | null; at: Date; saveIds: string[] }
+  interface Line { key: string; body: string; entryId: string; standing: Standing; after: string | null; at: Date; saveIds: string[];
+    /** When they said a plain yes to these words, if that is still their latest answer. */
+    yesAt: Date | null }
   const lines = new Map<string, Line>();
   const savesOf = (value: unknown) => Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
   // The latest verdict on a wording wins: rows arrive newest first.
@@ -158,7 +185,8 @@ export async function loadPersonAnswers(db: Db, profileId: string, now: Date): P
     const after = row.correction?.trim() || null;
     const standing: Standing | null = row.value === 'not_true' ? 'refused' : after ? 'corrected' : row.value === 'true' ? 'accepted' : null;
     // A bare "partly" says neither yes nor no; it still settles which verdict is latest.
-    lines.set(key, { key, body: row.body, entryId: row.entryId, standing: standing ?? 'accepted', after, at: row.at, saveIds: savesOf(row.groundSaveIds) });
+    lines.set(key, { key, body: row.body, entryId: row.entryId, standing: standing ?? 'accepted', after, at: row.at, saveIds: savesOf(row.groundSaveIds),
+      yesAt: standing === 'accepted' ? row.at : null });
   }
   /* What the live reading says now outranks an older verdict on the same
      words: a dismissal is a no, a kept line is a yes. */
@@ -168,10 +196,11 @@ export async function loadPersonAnswers(db: Db, profileId: string, now: Date): P
     if (row.dismissedAt !== null) {
       if (row.dismissedAt < since) { lines.delete(key); continue; }
       const earlier = lines.get(key);
-      lines.set(key, { key, body: row.body, entryId: row.entryId, standing: 'refused', after: earlier?.after ?? null, at: row.dismissedAt, saveIds: savesOf(row.groundSaveIds) });
+      lines.set(key, { key, body: row.body, entryId: row.entryId, standing: 'refused', after: earlier?.after ?? null, at: row.dismissedAt, saveIds: savesOf(row.groundSaveIds), yesAt: null });
     } else if (lines.get(key)?.standing !== 'corrected') {
       // Kept words they also corrected stay a correction: the pair is still worth showing.
-      lines.set(key, { key, body: row.body, entryId: row.entryId, standing: 'accepted', after: null, at: row.lockedAt ?? row.pinnedAt ?? now, saveIds: savesOf(row.groundSaveIds) });
+      lines.set(key, { key, body: row.body, entryId: row.entryId, standing: 'accepted', after: null, at: row.lockedAt ?? row.pinnedAt ?? now, saveIds: savesOf(row.groundSaveIds),
+        yesAt: lines.get(key)?.yesAt ?? null });
     }
   }
   if (lines.size === 0) return NO_ANSWERS;
@@ -214,7 +243,36 @@ export async function loadPersonAnswers(db: Db, profileId: string, now: Date): P
     corrections: sayable.filter(line => line.after).slice(0, ANSWER_PROMPT_LINES).map(line => ({ before: line.body, after: line.after! })),
     refused: sayable.filter(line => line.standing === 'refused').slice(0, ANSWER_GATE_LINES).map(line => line.body),
     refusedSignalIds, refusedSaveIds,
+    affirmed: all.flatMap(line => line.yesAt ? [{ body: line.body, at: line.yesAt }] : []),
   };
+}
+
+/** Why an accepted lead is, or is no longer, held. Labels only: safe for the trace. */
+export type AcceptedLeadHold =
+  | { status: 'held'; days: number; maxDays: number }
+  | { status: 'released'; reason: 'ground_save_gone' | 'max_age' | 'support_gone'; days: number; maxDays: number };
+
+/**
+ * SAYING YES TO THE LEAD HOLDS IT, pure. `lead` is the standing reading's
+ * first visible line as the machine wrote it (a line the person edited,
+ * pinned or dismissed is theirs already and never reaches here), with the
+ * saves it was written from and which of those still stand (exist, and are
+ * in memory). Null when they have not said a plain yes to these words: the
+ * latest answer on a wording wins, so a later no or correction ends the hold
+ * by no longer being a yes.
+ */
+export function acceptedLeadHold(lead: { body: string; groundSaveIds: readonly string[]; standingSaveIds: ReadonlySet<string>; supported: boolean } | null,
+  answers: Pick<PersonAnswers, 'affirmed'>, now: Date): AcceptedLeadHold | null {
+  if (!lead) return null;
+  const key = answerLineKey(lead.body);
+  const yes = answers.affirmed.find(line => answerLineKey(line.body) === key);
+  if (!yes) return null;
+  const days = Math.max(0, Math.floor((now.getTime() - yes.at.getTime()) / MS_PER_DAY));
+  const base = { days, maxDays: ACCEPTED_LEAD_HOLD_MAX_DAYS };
+  if (now.getTime() - yes.at.getTime() >= ACCEPTED_LEAD_HOLD_MAX_DAYS * MS_PER_DAY) return { status: 'released', reason: 'max_age', ...base };
+  if (lead.groundSaveIds.some(id => !lead.standingSaveIds.has(id))) return { status: 'released', reason: 'ground_save_gone', ...base };
+  if (!lead.supported) return { status: 'released', reason: 'support_gone', ...base };
+  return { status: 'held', ...base };
 }
 
 const clip = (text: string) => { const flat = text.replace(/\s+/gu, ' ').trim(); return flat.length > ANSWER_LINE_CHARS ? `${flat.slice(0, ANSWER_LINE_CHARS - 1)}…` : flat; };

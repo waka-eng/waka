@@ -934,6 +934,49 @@ a pressed line away after six seconds with no press, a ruling left
 standing; the reply to a save (`keptReaction`) arrives after "Saved" by
 design.
 
+2026-12-26, the whole journey walked on the API
+(`packages/api/src/lib/whole-pipeline.db.test.ts`), *"the world never moves
+unless the user moved it"*: the same law, off the screen. The line on the
+home screen is the one thing the backend shows a person every day, and it
+moved when they had not touched it. A yes or a no to a proposed PRINCIPLE
+replaced it, because every verdict asked for a "manual" refresh and a manual
+refresh always rewrites, though the reading reads no verdict on a principle
+(8 to 9 model calls an answer in the walk, 0 now). And a person who said
+"yes, that's me" to the line itself watched the next refresh replace it:
+punished for the best answer they can give. **A refresh is "manual" only
+when the person's own act was on the reading; everything else joins the
+day's refresh, and a line they said yes to stands.** Now: a principle
+verdict asks for no reading; a plain yes holds the lead for up to 14 days
+from the yes, through every refresh including one they ask for, until a
+save it was written from is deleted or left out or they answer it again
+(`acceptedLeadHold`; section 6 of the top of mind in `docs/generation.md`).
+
+The law has a second half, and the walk found it broken too: **when they
+did move it, it may move, and it should move now.** Dismissing the line
+asked for nothing, so home said nothing until the next save or the daily
+refresh; leaving out or deleting a save the line was written from waited
+for the same refresh while the sentence went on naming it. Both now ask for
+the reading at once. Fading never deletes: the dismissed line is kept on
+its row and is never said again in other words; when no other line can be
+written honestly, home says nothing rather than something weak (asserted,
+`packages/api/src/lib/line-holds.db.test.ts`).
+
+The prediction was that other call sites ask for "manual" without the
+person having touched the reading. Audited, every one
+(`enqueueTopOfMindRefresh(…, 'manual')`; the list is in "The whole journey"
+in `docs/generation.md`): one more was found and fixed. The NIGHTLY sweep
+(`principle-refresh.ts`, through `requestPrincipleRefresh`) asked for a
+manual refresh for every eligible profile whose evidence was waiting on its
+review, which skips the day's floor and rewrites the line while the person
+sleeps; so did a plain visit to the principles page. Both now join the
+day's refresh; only their own "Try again" is manual. Left as they are, on
+purpose: "Read it again", a language change, a yes to a hunch (shown only
+while no reading stands), and a verdict on a signal. Where else, not
+changed: a yes to a SIGNAL still asks for a manual refresh, so it rewrites
+the line unless a yes holds it; a save that is edited (not deleted) under
+the line still waits for the day's refresh; a lead written before pairs
+were stored has no stored saves, so losing one of its saves still waits.
+
 ---
 
 ## Law 7 — A ruling is applied to the class, not the instance it was pointed at
@@ -1180,6 +1223,8 @@ else: a principle or a top of mind line that a person corrected is not yet
 shown to have been read when the next one is written.
 
 2026-12-26, *"We did a lot of explorations on creating the top of minds but why are they still not wow-inducing?"*: the audit this law asks for, run on every answer a person can give, found that "read" had been met at its weakest. A "Not quite" with the person's own words did reach the writer, as one unlabelled line among twenty verdicts, and moved nothing else: not which signals were picked, not which two saves the next line was written from, not any gate. A dismissal was read by an exact-wording check and by no writer at all, so the same line could come back in other words. A principle the person refused was shown to the proposer under "Principles the person already holds". And a fresh lead the person had just answered could be held unchanged for a week because no new pair of saves qualified. **Read by one consumer is not read: name every place the answer should change the outcome, and the ones where it deliberately does not.** Now (`packages/api/src/lib/person-answers.ts`, section 6 of the top of mind in `docs/generation.md`): a no to a line lowers, and never removes, the signals and saves under it for 30 days; a line they accepted or corrected protects them; the writer is shown their corrections as before and after and the refused lines as never again; a new line that says a refused one again is refused in code; an answered lead is never held; the principle proposer is shown what they refused as refused and how they rewrote as the register to write in. Only the person's own answers, and no added model call. Not verified against a live model. Where else: "I hadn't seen that" (`feedback.novelty`) is still read by no generation; a declined hunch teaches the next hunch and not the top of mind; a top-of-mind line edited in place keeps no "before", so there is nothing to show the writer; the week reading and the evening line have their own answers, not audited here.
+
+2026-12-26, the whole journey's walk: the one answer the entry above left unread was the best one. "No" and "not quite" each changed what was written next; **"yes" changed nothing the person could see, and the line they had just accepted was replaced at the next refresh like any other.** The three answers now read as one rule: no, the line is rewritten and never said again; corrected, it is rewritten using their words; yes, it holds (`acceptedLeadHold` in `packages/api/src/lib/person-answers.ts`: up to 14 days from the yes, twice the 7 an unanswered lead may be held, ending sooner when a save under it goes or they answer it again). This replaces "an answered lead is never held" above, which is still true of a no and a correction. Also from the walk: a lead already said lately, word for word, was held back by a prompt line alone; code refuses it now (`already_said`), with the one retry. Not verified against a live model. Where else: a yes to a line under the lead, and a yes to a signal, hold nothing.
 
 ---
 
