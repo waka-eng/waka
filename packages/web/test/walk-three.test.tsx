@@ -52,7 +52,6 @@ const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "..", "src");
 const read = (path: string): string => readFileSync(resolve(SRC, path), "utf8");
 const bare = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, "");
 const claims = bare(read("styles/claims.css"));
-const material = bare(read("styles/material.css"));
 
 let host: HTMLDivElement, root: Root;
 beforeEach(() => { localStorage.clear(); localStorage.setItem("waka.ui.locale", "en-US"); host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
@@ -119,10 +118,9 @@ it("a sheet's 'more' and its retry are words in the one line, never a box", () =
   expect(saves).toMatch(/waiting \? <><span className="chat-thinking-dots" aria-hidden="true">/);
 });
 
-it("Principles keeps the room every page with the way back keeps, and fades into it", () => {
+it("Principles keeps the room every page with the way back keeps", () => {
   expect(claims).toMatch(/\.waka-page\.waka-page--timeless \{ padding-bottom: calc\(var\(--bar-bottom\) \+ var\(--bar-height\) \+ var\(--sp-12\)\); \}/);
   expect(claims).toMatch(/\.waka-page--timeless > \.waka-over\.waka-over--principles \{ padding-bottom: var\(--sp-24\); \}/);
-  expect(material).toMatch(/\.waka-over--principles:has\(\.waka-ground-being\) \{[^}]*black calc\(100% - var\(--sp-24\)\), transparent\)/);
 });
 
 it("the creature rises for a review sitting only, never for the glasses alone", () => {
@@ -137,4 +135,9 @@ it("with nothing saved the creature has one line, and one line draws no dots", (
   const home = bare(read("pages/Home.tsx"));
   expect(home).toMatch(/\.\.\.\(nothingSaved \? \[\] : \['activity' as const\]\)/);
   expect(home).toMatch(/homeChromeShown && promptLines\.length > 1 \?/);
+});
+
+it("a chat's trouble line sets its word as a sheet's does: the line's own weight, in full ink", () => {
+  const chat = bare(read("styles/chat.css"));
+  expect(chat).toMatch(/\.chat-page \.chat-notice > button \{ color: var\(--ink\); font-weight: inherit; font-size: inherit; \}/);
 });

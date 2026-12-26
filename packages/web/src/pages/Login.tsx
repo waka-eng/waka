@@ -691,7 +691,9 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
     if (!switched) return;
     const title = document.getElementById("login-title");
     title?.setAttribute("tabindex", "-1");
-    title?.focus();
+    /* never scrolled to: with the fields open the page is taller than a
+       phone, and the focus would pull it up under the thumb that pressed */
+    title?.focus({ preventScroll: true });
   }, [mode, switched]);
   const returnTo = resolveRedirect(location);
   return (

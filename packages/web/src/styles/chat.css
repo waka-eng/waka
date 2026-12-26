@@ -1342,6 +1342,12 @@
 .chat-page[data-paper] .chat-transcript {
   box-sizing: border-box; max-width: calc(var(--chat-measure) + var(--sp-32)); padding: var(--sp-24) var(--sp-16) var(--sp-32);
 }
+/* AND ITS WORD IS THE LINE'S OWN, IN FULL INK (third whole-flow walk,
+   2026-12-26). MEASURED: "Try again" and "New chat" beside the chat's
+   trouble were weight 300 at 80% ink, from `.chat-page button` above, where
+   a sheet's are the sentence's weight in full ink (`.waka-over-status >
+   button`, `claims.css`). One trouble line, one way. */
+.chat-page .chat-notice > button { color: var(--ink); font-weight: inherit; font-size: inherit; }
 .chat-page[data-paper] > .chat-main > .chat-notice {
   box-sizing: border-box; width: 100%; max-width: calc(var(--chat-measure) + var(--sp-32)); margin: var(--sp-8) auto 0; padding: 0 var(--sp-16);
   border: 0; background: none; color: var(--compose-quiet); font-size: var(--t-ui); text-align: start;

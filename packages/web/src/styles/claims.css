@@ -7141,10 +7141,11 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
    the chevron's box began at 486, so a card passing under ran to the "<".
    Every other surface with the foot keeps the foot's height and a step of
    air clear (`.waka-surface-foot`, "ROOM FOR THE WAY BACK"); this page's
-   foot stands beside its column, so the page keeps that room and the
-   column's last step fades into the ground (`material.css`) rather than
-   cutting a card in a straight line. Kept whether or not the foot is drawn,
-   so nothing moves when the creature finishes its walk. */
+   foot stands beside its column, so the page keeps that room, and the
+   list keeps a step of its own under its last card. The foot's held ground
+   (`useHeldGround` on the list, `Home.tsx`) already fades what passes
+   beneath. Kept whether or not the foot is drawn, so nothing moves when
+   the creature finishes its walk. */
 .waka-page.waka-page--timeless { padding-bottom: calc(var(--bar-bottom) + var(--bar-height) + var(--sp-12)); }
 .waka-page--timeless > .waka-over.waka-over--principles { padding-bottom: var(--sp-24); }
 

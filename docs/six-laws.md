@@ -128,6 +128,18 @@ the same star on the left to go back" (2026-11-19), "remove < and bring back
 the star" (2026-11-26) and the star's place in the creature's row
 (2026-11-29).
 
+2026-12-26, the third whole-flow walk, *"Every single text and design component must earn its place so we strip out anything not absolutely necessary. Placement should also optimize for simplicity and beauty and consistent across entire experience."*:
+in a window 496 wide and 578 tall (the founder's iPad split view) Principles'
+column ended 4px inside the box of the "<" beside it, so a card scrolling
+under ran right to the way back (measured with three principles: the column
+ended at 490, the chevron's box began at 486). Every other surface with that
+control keeps the foot's height and a step of air clear at its end ("ROOM
+FOR THE WAY BACK", 2026-12-06); this page had been left out because its foot
+stands beside its column, not inside it. The page keeps that room now and
+the list a step under its last card: the column ends at 474 and the last
+card at 450. At 390x760 nothing moves. **A way out keeps the same room on
+every page, or it has to be checked again on each window.**
+
 ---
 
 ## Law 3 — A change to the system lands on every surface, not the one being looked at
@@ -366,6 +378,22 @@ founder's word is the first one ("say save inspiration for the button", Law
 1). The verb is Save, the thing is an inspiration, 메모 in Korean; held by
 `test/walk-two.test.tsx`.
 
+2026-12-26, the third whole-flow walk, *"Every single text and design component must earn its place so we strip out anything not absolutely necessary. Placement should also optimize for simplicity and beauty and consistent across entire experience."* and, of the deployed app that
+night, *"i cant tell what changed lol"*: home at rest was pictured in every
+state a returning person can meet, which no earlier walk had done (they
+pictured what follows a press). With nothing saved, the creature asked
+"What's something that recently inspired you?" and its second line asked
+again, "Any moment staying with you? Save your first one.", over a word,
+"Save a thought", that opened what the bar under it already is. Two dots
+stood under the creature to step between the two. With nothing saved there
+is one line now, and one line draws no dots; the dots stay wherever there
+is a second thing to say ("it's not very intuitive that you have to keep
+tapping on it", 2026-11-20, stands). And on the sign-up form
+(`/login?signup=1`) the "Or" rule between the form and Google, and the
+sentence under "Welcome." saying what WAKA is, went with the frame that
+held them (see Law 5). **A second line has to say a second thing.** Held by
+`test/walk-three.test.tsx` and `test/empty-home-asks.test.tsx`.
+
 2026-12-26, the whole-flow walk (the day's eight pieces pictured together for
 the first time), *"Every single text and design component must earn its place so we strip out anything not absolutely necessary. Placement should also optimize for simplicity and beauty and consistent across entire experience."*: waiting still spoke in three places after the
 ruling that waiting is three lights. Arriving printed the spaced-out word
@@ -572,6 +600,53 @@ problem and still names one face; the saves sheet's "more" and its retry
 are still boxed (`.waka-over-retry`); a row of the chats list and a row of
 the saves sheet are still two components.
 
+2026-12-26, the third whole-flow walk, *"Every single text and design component must earn its place so we strip out anything not absolutely necessary. Placement should also optimize for simplicity and beauty and consistent across entire experience."* and *"simple design is best
+design ... apple style"*: the three things that entry left open, closed.
+
+**The sign-up form is on the skeleton.** `/login?signup=1` (a cohort link's
+"sign up", and the browser the app opens to make a password account) was
+the last page before home with a frame of its own: a creature over a
+headline, an "Or" rule, boxed buttons in a card. It is the frame sign-in
+and "Want me to remember this?" stand on: the creature says the headline
+and whatever came back wrong, Google is the one lit pebble, email and
+password unfold from the quiet line's first word, the switch to the other
+face is its second word, the legal links are the fine print. Every field,
+check, error and legal link is the one it was (the same two form
+components), and no legal sentence changed. The fields start open where
+they are the way in: the app's handoff, and inside KakaoTalk, whose browser
+Google refuses. What Google hands over is said above the pebble, because
+under the fine print it pushed the pebble 47px up from where sign-in keeps
+it. Replaced under the standing permission of this day ("Simplicity wins"):
+"the alternative comes after the thing it is an alternative to" for this
+page (Google had already become the one act on sign-in, 2026-12-06: "so
+many buttons. dont make it overwhelming"), the "Or" rule, the sentence
+under "Welcome.", and "the creature answers the person" (it brightened as a
+field was typed in, here and on no other page).
+
+**A sheet's "more" is a word.** The saves sheet's "See more", "More
+results" and their retries were the last boxed buttons on a sheet, a
+failure stacked over the box as its own sentence. Each is one line now, by
+the fourth look of the rule above: the word in full ink, a failure beside
+it with Try again, and the three lights while it reads on (waiting never
+speaks). `.waka-over-retry` has no rule and no wearer.
+
+**The face, at the root.** `body` named Pretendard and the platform sans,
+over `global.css`'s own `html, body` rule that names the token. Two passes
+patched the roots that showed it (the login shell and the public page in
+2026-11, the week page and six sheets in the second walk). The body wears
+`--waka-face` and both patches are gone. Measured by computed style on
+every root after the change: the app, the week page, the saves sheet, a
+chat, settings, the share sheet and its card all resolve to Jost with
+Pretendard behind it.
+
+Where else to look: `door.css` (539 lines) dresses `.login-shell.waka-door`,
+which nothing renders since the sign-up form moved; `test/door-material.test.ts`
+and one case of `test/material.test.ts` still read it. A row of the chats
+list and a row of the saves sheet are still two components. The creature's
+second line at home ("activity") shows its question for an instant and is
+then replaced by what it found to say (`sayTheWeather`'s grace), so its
+words change once without a press.
+
 ---
 
 ## Law 6 — Nothing moves unless the user moved it, and nothing is measured once
@@ -707,6 +782,25 @@ stand and were not touched: "AND THE BREATH NEVER STOPS" and "the
 atmosphere, not decoration" in `canvas/simulation.ts`, and the entry above.
 Reduced motion stills it.
 
+2026-12-26, the third whole-flow walk, *"Placement should also optimize for
+simplicity and beauty and consistent across entire experience"*: with
+nothing saved, home stood the creature 184px above where every other home
+has it (measured at 390x760: centre 196 against 380), glasses on, over an
+empty screen. Nobody chose that. The glasses go on to ask for a first save
+(2026-12-15) through `think()`, and `think()` also carried the review
+sitting's rise ("up out of the save's way while it asks", 2026-11-29), which
+exists to clear the save shown beneath the creature. With nothing beneath
+it, the rise only moved the creature away from its place. The rise is the
+sitting's own call now (`sit`); the glasses move nothing. So the creature
+stands at one place on home in every state at rest, the same place the
+pages before home hand it over at. Both rulings stand: glasses for the
+first ask, the rise for a sitting.
+
+The same walk, the sign-up form: its creature stood above a headline at its
+own height. It is on the skeleton, at home's place (centre 380 at 390x760),
+and its pebble is where sign-in keeps its own. This closes "the sign-up
+form is the older page" in the entry above.
+
 ---
 
 ## Law 7 — A ruling is applied to the class, not the instance it was pointed at
@@ -763,6 +857,14 @@ control or pair and is not this rule's (the listening button's 40, the two
 at 56 on an introduction). `test/creature-sizes.test.ts` fails on any other
 number passed as a size.
 
+2026-12-26, the third whole-flow walk, two rulings that had been applied to
+the instance. "Can we make the font consistent across all the experience?"
+was answered root by root for three passes while `body` itself named
+another face; it is answered at `body` now (Law 5). And "it should wear the
+glasses" for the first ask (2026-12-15) reused the review's call and took
+the review's rise with it (Law 6). **When a fix is applied to each place
+that shows the fault, look for the one place that causes it.**
+
 ---
 
 ## Law 8 — A control's handler must be reachable, and a test must press it
@@ -789,6 +891,22 @@ rendered perfectly and did nothing.
 effect** — never that it is on screen. Prefer structure over lookup: a visible
 close on an overlay cannot go stale, because there is no destination to
 resolve.
+
+2026-12-26, the third whole-flow walk: three scripts in `tools/e2e`
+(`journeys.ts`, `when-it-fails.ts`, `source-processing.ts`) pressed classes
+no component renders (`#login-tab-signup`, `.waka-home-bar-pull`,
+`.waka-stream-door`, `.waka-settings-add`, `.jar-char-face`,
+`.waka-reading-open`, `.jar-source-previous`). A script that presses
+nothing proves nothing, and two of the three are wired into CI as blocking
+gates. Repointed to what renders today, by reading the markup, not by
+running them: signing up, counting the archive (by its rows; the sheet
+prints no count), sharing a reading. Marked RETIRED, kept and skipped with
+the reason printed where the journey itself is gone: making an agent from
+the web (`agent-ground`, `make-agent`), the email submit outranking Google
+(`doorway`, which the ruling of 2026-12-06 reversed), and
+`source-processing` as a whole. **A journey that is gone is said to be
+gone, in the run's own output, not left failing or deleted.** Not verified:
+that the repointed journeys pass against a live stack.
 
 ---
 
