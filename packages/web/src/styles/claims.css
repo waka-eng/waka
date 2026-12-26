@@ -6647,24 +6647,17 @@ button.waka-became-save--here::after { content: none; }
 }
 
 .waka-about-steps li { padding: 0; }
-.waka-about-steps h3, .waka-about-details dt {
+.waka-about-steps h3 {
   margin: 0;
   font-size: var(--t-body);
   font-weight: 500;
   color: var(--ink);
 }
-.waka-about-steps p, .waka-about-details dd {
+.waka-about-steps p {
   margin: var(--sp-4) 0 0;
   font-size: var(--t-ui);
   line-height: 1.5;
   color: var(--muted);
-}
-.waka-about-details {
-  display: grid;
-  gap: var(--sp-20);
-  margin: 0;
-  padding-top: var(--sp-20);
-  border-top: 1px solid var(--line);
 }
 
 /* ═══ THE THREE MACHINERY DOORS ARE GONE FROM THE FOOT OF THE CARD ═════
@@ -8897,6 +8890,21 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    the screen's top row is the card's own "<", as on every sheet. */
 .waka-corners:has(.waka-account) .waka-corner-place > .waka-corner { visibility: hidden; }
 .waka-corner-place > .waka-account { top: 0; }
+/* CENTRED, AND CLEAR OF THE WAY BACK (founder, 2026-12-26, screenshots of an
+   iPad split view: the card hung from the right corner with 64px of screen
+   to its left and 16 to its right, and its last row ran down beside the
+   chevron). Below the desk's width the card is the screen's, not the
+   corner's: it stands centred, and it ends a step above the bar's line so
+   the way back always has that line to itself.
+   MEASURED at 496x578 in a browser: before, the card stood at x 64 to 480 and
+   ran to y 510 with the chevron's line starting at 486; after, x 40 to 456,
+   ending at y 478. At 390x760 it is unchanged (x 16 to 374, y 12 to 634). */
+@media (max-width: 899px) {
+  .waka-corner-place > .waka-account {
+    position: fixed; top: calc(env(safe-area-inset-top) + var(--sp-12)); left: 0; right: 0; margin-inline: auto;
+    max-height: calc(100dvh - env(safe-area-inset-top) - var(--sp-12) - var(--bar-bottom) - var(--bar-height) - var(--sp-8));
+  }
+}
 }
 
 @layer chrome {
